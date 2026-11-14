@@ -135,4 +135,27 @@ describe("patient-ratio rule", () => {
     const violations = patientRatioRule.evaluate(ctx);
     expect(violations).toHaveLength(1);
   });
+
+  it("ignores another unit's band", () => {
+    // ER shift; the only band belongs to Med-Surg. The old code matched it
+    // anyway and flagged 8:1 against 2:1.
+    const shift = makeShift({ id: "s1", unit: "ER", actualCensus: 8 });
+    const rn = makeStaff({ id: "staff-1", role: "RN" });
+    const a1 = makeAssignment({ id: "a1", shiftId: "s1", staffId: "staff-1" });
+    const ctx = makeContext({
+      shiftMap: new Map([["s1", shift]]),
+      staffMap: new Map([["staff-1", rn]]),
+      assignments: [a1],
+      censusBands: [
+        {
+          ...defaultCensusBand,
+          unit: "Med-Surg",
+          minPatients: 6,
+          maxPatients: 12,
+          patientToNurseRatio: "2:1",
+        },
+      ],
+    });
+    expect(patientRatioRule.evaluate(ctx)).toHaveLength(0);
+  });
 });

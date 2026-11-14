@@ -5,6 +5,7 @@ import {
   makeShift,
   makeAssignment,
   makeStaff,
+  makeNeed,
 } from "../helpers/context";
 
 describe("min-staff rule", () => {
@@ -77,18 +78,24 @@ describe("min-staff rule", () => {
       requiredChargeNurses: 1,
       patientToNurseRatio: "2:1",
     };
-    // Only 2 staff assigned, but band needs 3+1=4
-    const assignments = ["s1", "s2"].map((id, i) =>
+    // Two RNs assigned, but the band needs 3 RN + 1 CNA
+    const assignments = ["rn1", "rn2"].map((id, i) =>
       makeAssignment({ id: `a${i}`, shiftId: "s1", staffId: id }),
     );
+    const staffMap = new Map([
+      ["rn1", makeStaff({ id: "rn1", role: "RN" })],
+      ["rn2", makeStaff({ id: "rn2", role: "RN" })],
+    ]);
     const ctx = makeContext({
       shiftMap: new Map([["s1", shift]]),
+      staffMap,
       assignments,
       censusBands: [band],
     });
     const violations = minStaffRule.evaluate(ctx);
     expect(violations).toHaveLength(1);
-    expect(violations[0].description).toContain("requires 4");
+    expect(violations[0].description).toContain("short 1 RN, 1 CNA");
+    expect(violations[0].description).toContain("needs 3 RN, 1 CNA");
   });
 
   it("uses shift requiredStaffCount when no matching census band", () => {
@@ -138,5 +145,114 @@ describe("min-staff rule", () => {
     });
     const violations = minStaffRule.evaluate(ctx);
     expect(violations).toHaveLength(2); // Both shifts are short
+  });
+
+  it("flags a shift short of an RN even at full headcount", () => {
+    const shift = makeShift({
+      id: "s1",
+      shiftType: "night",
+      need: makeNeed(2, 1, 1),
+    });
+    const staffMap = new Map([
+      ["rn1", makeStaff({ id: "rn1", role: "RN" })],
+      ["lv1", makeStaff({ id: "lv1", role: "LPN" })],
+      ["c1", makeStaff({ id: "c1", role: "CNA" })],
+      ["c2", makeStaff({ id: "c2", role: "CNA" })],
+    ]);
+    const assignments = ["rn1", "lv1", "c1", "c2"].map((id) =>
+      makeAssignment({ id: `a-${id}`, shiftId: "s1", staffId: id }),
+    );
+    const v = minStaffRule.evaluate(
+      makeContext({
+        shiftMap: new Map([["s1", shift]]),
+        staffMap,
+        assignments,
+      }),
+    );
+    expect(v).toHaveLength(1);
+    expect(v[0].description).toBe(
+      "Shift on 2026-02-10 (night) is short 1 RN — needs 2 RN, 1 LVN, 1 CNA; has 1 RN, 1 LVN, 2 CNA",
+    );
+  });
+
+  it("passes when an RN covers the LVN place", () => {
+    const shift = makeShift({ id: "s1", need: makeNeed(2, 1, 1) });
+    const staffMap = new Map([
+      ["rn1", makeStaff({ id: "rn1", role: "RN" })],
+      ["rn2", makeStaff({ id: "rn2", role: "RN" })],
+      ["rn3", makeStaff({ id: "rn3", role: "RN" })],
+      ["c1", makeStaff({ id: "c1", role: "CNA" })],
+    ]);
+    const assignments = ["rn1", "rn2", "rn3", "c1"].map((id) =>
+      makeAssignment({ id: `a-${id}`, shiftId: "s1", staffId: id }),
+    );
+    const v = minStaffRule.evaluate(
+      makeContext({
+        shiftMap: new Map([["s1", shift]]),
+        staffMap,
+        assignments,
+      }),
+    );
+    expect(v).toHaveLength(0);
+  });
+
+  it("counts the LVN place the old rule ignored", () => {
+    const shift = makeShift({ id: "s1", need: makeNeed(2, 1, 1) });
+    const staffMap = new Map([
+      ["rn1", makeStaff({ id: "rn1", role: "RN" })],
+      ["rn2", makeStaff({ id: "rn2", role: "RN" })],
+      ["c1", makeStaff({ id: "c1", role: "CNA" })],
+    ]);
+    const assignments = ["rn1", "rn2", "c1"].map((id) =>
+      makeAssignment({ id: `a-${id}`, shiftId: "s1", staffId: id }),
+    );
+    const v = minStaffRule.evaluate(
+      makeContext({
+        shiftMap: new Map([["s1", shift]]),
+        staffMap,
+        assignments,
+      }),
+    );
+    expect(v).toHaveLength(1);
+    expect(v[0].description).toContain("short 1 LVN");
+  });
+
+  it("skips shifts that do not count toward staffing", () => {
+    const shift = makeShift({
+      id: "s1",
+      countsTowardStaffing: false,
+      need: makeNeed(2, 1, 1),
+    });
+    const v = minStaffRule.evaluate(
+      makeContext({ shiftMap: new Map([["s1", shift]]), assignments: [] }),
+    );
+    expect(v).toHaveLength(0);
+  });
+
+  it("an on-call shift needs only its own count", () => {
+    const shift = makeShift({
+      id: "s1",
+      shiftType: "on_call",
+      requiredStaffCount: 1,
+      censusBandId: "b1",
+    });
+    const band = {
+      id: "b1",
+      minPatients: 0,
+      maxPatients: 6,
+      requiredRNs: 2,
+      requiredLPNs: 0,
+      requiredCNAs: 1,
+      requiredChargeNurses: 1,
+      patientToNurseRatio: "2:1",
+    };
+    const ctx = makeContext({
+      shiftMap: new Map([["s1", shift]]),
+      assignments: [
+        makeAssignment({ id: "a1", shiftId: "s1", staffId: "staff-1" }),
+      ],
+      censusBands: [band],
+    });
+    expect(minStaffRule.evaluate(ctx)).toHaveLength(0);
   });
 });

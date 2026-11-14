@@ -23,6 +23,14 @@ Stage 1, part 1: one calculation of how many staff each shift needs.
   (`src/lib/staffing/need.ts`, `src/lib/engine/rule-engine.ts`,
   `src/lib/engine/rules/types.ts`, `src/db/schema.ts`; production picks up
   the three new columns through `drizzle-kit push`, no migration file)
+- **"Minimum Staff Per Shift" checks coverage by role.** It counted heads, so
+  a shift with the right number of people but no second RN passed. It now
+  reads the shift's need by role and reports what is missing, for example
+  "short 1 RN — needs 2 RN, 1 LVN, 1 CNA; has 1 RN, 1 LVN, 2 CNA". An RN may
+  cover an LVN or CNA place, never the other way round. Shifts that do not
+  count toward staffing are skipped. The patient-ratio rule now picks its
+  census band from the shift's own unit only.
+  (`src/lib/engine/rules/min-staff.ts`, `src/lib/engine/rules/patient-ratio.ts`)
 
 ## [1.11.2] - 2026-10-16
 

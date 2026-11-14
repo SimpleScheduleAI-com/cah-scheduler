@@ -26,6 +26,7 @@ export const patientRatioRule: RuleEvaluator = {
 
       const band = context.censusBands.find(
         (b) =>
+          (b.unit === undefined || b.unit === shift.unit) &&
           shift.actualCensus! >= b.minPatients &&
           shift.actualCensus! <= b.maxPatients,
       );
