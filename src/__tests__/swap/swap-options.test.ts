@@ -44,18 +44,18 @@ describe("eligibleSwapColleagues", () => {
       { id: "lpn-other", role: "LPN", isActive: true },
       { id: "rn-x", role: "RN", isActive: true },
     ];
-    const result = eligibleSwapColleagues({ id: "lpn-me", role: "LPN" }, lpnPool);
+    const result = eligibleSwapColleagues(
+      { id: "lpn-me", role: "LPN" },
+      lpnPool,
+    );
     expect(result.map((r) => r.id)).toEqual(["lpn-other"]);
   });
 
   it("returns an empty list when no colleague shares the role", () => {
-    const result = eligibleSwapColleagues(
-      { id: "solo", role: "RN" },
-      [
-        { id: "solo", role: "RN", isActive: true },
-        { id: "a", role: "LPN", isActive: true },
-      ]
-    );
+    const result = eligibleSwapColleagues({ id: "solo", role: "RN" }, [
+      { id: "solo", role: "RN", isActive: true },
+      { id: "a", role: "LPN", isActive: true },
+    ]);
     expect(result).toEqual([]);
   });
 

@@ -43,7 +43,11 @@ export interface SwapSideParams {
    * excluding their current assignment that is being swapped out.
    * Used for the ≥10h rest-between-shifts check.
    */
-  adjacentAssignments: Array<{ date: string; startTime: string; endTime: string }>;
+  adjacentAssignments: Array<{
+    date: string;
+    startTime: string;
+    endTime: string;
+  }>;
   /** True when staff has an approved leave record covering takesShift.date */
   hasApprovedLeave: boolean;
   /**
@@ -77,7 +81,7 @@ export function shiftsOverlap(
   startA: string,
   endA: string,
   startB: string,
-  endB: string
+  endB: string,
 ): boolean {
   const sA = timesToMins(startA);
   const eA = timesToMins(endA);
@@ -98,7 +102,7 @@ export function shiftsOverlap(
 export function computeRestGapMins(
   prevEnd: string,
   prevIsOvernight: boolean,
-  nextStart: string
+  nextStart: string,
 ): number {
   const prevEndMins = timesToMins(prevEnd);
   const nextStartMins = timesToMins(nextStart);
@@ -155,7 +159,9 @@ export function validateSwapSide(side: SwapSideParams): SwapViolation[] {
 
   // 4. Level 2 supervision: Level 2 staff in ICU/ER needs a Level 4+ coworker on the same shift
   if (staff.icuCompetencyLevel === 2) {
-    const hasLevel4Coworker = coworkersOnTakesShift.some((c) => c.icuCompetencyLevel >= 4);
+    const hasLevel4Coworker = coworkersOnTakesShift.some(
+      (c) => c.icuCompetencyLevel >= 4,
+    );
     if (!hasLevel4Coworker) {
       violations.push({
         staffId: staff.id,
@@ -169,7 +175,14 @@ export function validateSwapSide(side: SwapSideParams): SwapViolation[] {
 
   // 5. Same-date shift overlap
   for (const other of otherAssignmentsOnDate) {
-    if (shiftsOverlap(takesShift.startTime, takesShift.endTime, other.startTime, other.endTime)) {
+    if (
+      shiftsOverlap(
+        takesShift.startTime,
+        takesShift.endTime,
+        other.startTime,
+        other.endTime,
+      )
+    ) {
       violations.push({
         staffId: staff.id,
         staffName: staff.name,
@@ -191,8 +204,13 @@ export function validateSwapSide(side: SwapSideParams): SwapViolation[] {
 
     if (isPrev) {
       // Gap: from adj.endTime → takesShift.startTime
-      const adjIsOvernight = timesToMins(adj.endTime) <= timesToMins(adj.startTime);
-      const gapMins = computeRestGapMins(adj.endTime, adjIsOvernight, takesShift.startTime);
+      const adjIsOvernight =
+        timesToMins(adj.endTime) <= timesToMins(adj.startTime);
+      const gapMins = computeRestGapMins(
+        adj.endTime,
+        adjIsOvernight,
+        takesShift.startTime,
+      );
       if (gapMins < 10 * 60) {
         violations.push({
           staffId: staff.id,
@@ -206,7 +224,11 @@ export function validateSwapSide(side: SwapSideParams): SwapViolation[] {
 
     if (isNext) {
       // Gap: from takesShift.endTime → adj.startTime
-      const gapMins = computeRestGapMins(takesShift.endTime, newShiftIsOvernight, adj.startTime);
+      const gapMins = computeRestGapMins(
+        takesShift.endTime,
+        newShiftIsOvernight,
+        adj.startTime,
+      );
       if (gapMins < 10 * 60) {
         violations.push({
           staffId: staff.id,
@@ -275,7 +297,7 @@ export function validateSwapSide(side: SwapSideParams): SwapViolation[] {
 /** Validate both sides of a proposed swap. Returns all hard violations found. */
 export function validateSwap(
   requestingSide: SwapSideParams,
-  targetSide: SwapSideParams
+  targetSide: SwapSideParams,
 ): SwapViolation[] {
   return [...validateSwapSide(requestingSide), ...validateSwapSide(targetSide)];
 }

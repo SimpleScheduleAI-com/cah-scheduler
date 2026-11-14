@@ -1,5 +1,10 @@
 import type { StaffInfo } from "@/lib/engine/rules/types";
-import type { AssignmentDraft, GenerationResult, SchedulerContext, WeightProfile } from "./types";
+import type {
+  AssignmentDraft,
+  GenerationResult,
+  SchedulerContext,
+  WeightProfile,
+} from "./types";
 import { SchedulerState, getWeekStart } from "./state";
 import { passesHardRules, isICUUnit } from "./eligibility";
 import { softPenalty } from "./scoring";
@@ -43,7 +48,7 @@ function computeTotalPenalty(
   assignments: AssignmentDraft[],
   state: SchedulerState,
   context: SchedulerContext,
-  weights: WeightProfile
+  weights: WeightProfile,
 ): number {
   // Precompute shift → all assignments map once (O(n)) to avoid O(n²) filter in the loop below
   const shiftCoworkers = new Map<string, AssignmentDraft[]>();
@@ -59,8 +64,9 @@ function computeTotalPenalty(
     const shiftInfo = context.shiftMap.get(a.shiftId);
     if (!staffInfo || !shiftInfo) continue;
 
-    const currentShiftAssignments = (shiftCoworkers.get(a.shiftId) ?? [])
-      .filter((x) => x.staffId !== a.staffId);
+    const currentShiftAssignments = (
+      shiftCoworkers.get(a.shiftId) ?? []
+    ).filter((x) => x.staffId !== a.staffId);
 
     total += softPenalty(
       staffInfo,
@@ -72,7 +78,7 @@ function computeTotalPenalty(
       a.isChargeNurse,
       context.unitConfig,
       context.historicalWeekendCounts ?? new Map(),
-      context.publicHolidays.map((h) => h.date)
+      context.publicHolidays.map((h) => h.date),
     );
   }
   return total;
@@ -101,14 +107,17 @@ function computeTotalPenalty(
 function buildAffectedSet(
   a: AssignmentDraft,
   b: AssignmentDraft,
-  state: SchedulerState
+  state: SchedulerState,
 ): AssignmentDraft[] {
   const seen = new Set<string>();
   const result: AssignmentDraft[] = [];
 
   const add = (x: AssignmentDraft) => {
     const k = `${x.staffId}:${x.shiftId}`;
-    if (!seen.has(k)) { seen.add(k); result.push(x); }
+    if (!seen.has(k)) {
+      seen.add(k);
+      result.push(x);
+    }
   };
 
   // 1. Everyone on shiftA and shiftB (coworker effects)
@@ -147,20 +156,28 @@ function scoreSubset(
   state: SchedulerState,
   context: SchedulerContext,
   weights: WeightProfile,
-  holidayAvg?: number
+  holidayAvg?: number,
 ): number {
   let total = 0;
   for (const x of subset) {
     const staffInfo = context.staffMap.get(x.staffId);
     const shiftInfo = context.shiftMap.get(x.shiftId);
     if (!staffInfo || !shiftInfo) continue;
-    const coworkers = state.getShiftAssignments(x.shiftId).filter((c) => c.staffId !== x.staffId);
+    const coworkers = state
+      .getShiftAssignments(x.shiftId)
+      .filter((c) => c.staffId !== x.staffId);
     total += softPenalty(
-      staffInfo, shiftInfo, state, weights, coworkers,
-      context.staffMap, x.isChargeNurse, context.unitConfig,
+      staffInfo,
+      shiftInfo,
+      state,
+      weights,
+      coworkers,
+      context.staffMap,
+      x.isChargeNurse,
+      context.unitConfig,
       context.historicalWeekendCounts ?? new Map(),
       context.publicHolidays.map((h) => h.date),
-      holidayAvg
+      holidayAvg,
     );
   }
   return total;
@@ -183,16 +200,20 @@ function scoreSubset(
 // every candidate swap × every sweep restart). The same ~42 date strings appear throughout a
 // 6-week schedule, so memoization eliminates nearly all Date object allocation.
 const _weekendIdCache = new Map<string, string | null>();
-const _satMsCache     = new Map<string, number>();
+const _satMsCache = new Map<string, number>();
 
 /** Returns the Saturday-anchored weekend ID for a date, or null if it is a weekday. */
 function weekendIdForDate(dateStr: string): string | null {
   const hit = _weekendIdCache.get(dateStr);
   if (hit !== undefined) return hit;
-  const d   = new Date(dateStr + "T00:00:00Z");
+  const d = new Date(dateStr + "T00:00:00Z");
   const day = d.getUTCDay();
-  if (day === 0) d.setUTCDate(d.getUTCDate() - 1); // Sunday → Saturday
-  else if (day !== 6) { _weekendIdCache.set(dateStr, null); return null; } // weekday → null
+  if (day === 0)
+    d.setUTCDate(d.getUTCDate() - 1); // Sunday → Saturday
+  else if (day !== 6) {
+    _weekendIdCache.set(dateStr, null);
+    return null;
+  } // weekday → null
   const result = d.toISOString().slice(0, 10);
   _weekendIdCache.set(dateStr, result);
   return result;
@@ -201,9 +222,15 @@ function weekendIdForDate(dateStr: string): string | null {
 /** True if two Saturday-anchored weekend IDs are exactly one week apart. */
 function areConsecutiveWeekendIds(satA: string, satB: string): boolean {
   let msA = _satMsCache.get(satA);
-  if (msA === undefined) { msA = new Date(satA + "T00:00:00Z").getTime(); _satMsCache.set(satA, msA); }
+  if (msA === undefined) {
+    msA = new Date(satA + "T00:00:00Z").getTime();
+    _satMsCache.set(satA, msA);
+  }
   let msB = _satMsCache.get(satB);
-  if (msB === undefined) { msB = new Date(satB + "T00:00:00Z").getTime(); _satMsCache.set(satB, msB); }
+  if (msB === undefined) {
+    msB = new Date(satB + "T00:00:00Z").getTime();
+    _satMsCache.set(satB, msB);
+  }
   return Math.abs((msB - msA) / 604800000 - 1) < 0.01;
 }
 
@@ -220,7 +247,7 @@ function areConsecutiveWeekendIds(satA: string, satB: string): boolean {
 function totalStreakPenalty(
   sortedIds: string[],
   maxConsecutive: number,
-  weights: WeightProfile
+  weights: WeightProfile,
 ): number {
   if (!sortedIds.length) return 0;
   let penalty = 0;
@@ -253,7 +280,7 @@ function staffConsecWeekendDelta(
   gainedDate: string | null,
   state: SchedulerState,
   maxConsecutive: number,
-  weights: WeightProfile
+  weights: WeightProfile,
 ): number {
   const oldIds = new Set<string>();
   for (const a of state.getStaffAssignments(staffId)) {
@@ -262,8 +289,14 @@ function staffConsecWeekendDelta(
   }
 
   const newIds = new Set(oldIds);
-  if (removedDate !== null) { const wid = weekendIdForDate(removedDate); if (wid) newIds.delete(wid); }
-  if (gainedDate  !== null) { const wid = weekendIdForDate(gainedDate);  if (wid) newIds.add(wid); }
+  if (removedDate !== null) {
+    const wid = weekendIdForDate(removedDate);
+    if (wid) newIds.delete(wid);
+  }
+  if (gainedDate !== null) {
+    const wid = weekendIdForDate(gainedDate);
+    if (wid) newIds.add(wid);
+  }
 
   const oldP = totalStreakPenalty([...oldIds].sort(), maxConsecutive, weights);
   const newP = totalStreakPenalty([...newIds].sort(), maxConsecutive, weights);
@@ -282,7 +315,7 @@ function staffConsecWeekendDelta(
 function computeHolidayAvg(
   state: SchedulerState,
   staffMap: Map<string, StaffInfo>,
-  publicHolidayDates: string[]
+  publicHolidayDates: string[],
 ): number {
   if (publicHolidayDates.length === 0) return 0;
   let total = 0;
@@ -311,7 +344,7 @@ function computeSwapDeltaPenalty(
   state: SchedulerState,
   context: SchedulerContext,
   weights: WeightProfile,
-  holidayAvg?: number
+  holidayAvg?: number,
 ): number {
   const affected = buildAffectedSet(a, b, state);
   const oldScore = scoreSubset(affected, state, context, weights, holidayAvg);
@@ -328,7 +361,13 @@ function computeSwapDeltaPenalty(
     if (x.staffId === b.staffId && x.shiftId === b.shiftId) return newB;
     return x;
   });
-  const newScore = scoreSubset(newAffected, state, context, weights, holidayAvg);
+  const newScore = scoreSubset(
+    newAffected,
+    state,
+    context,
+    weights,
+    holidayAvg,
+  );
 
   // Restore
   state.removeAssignment(newA);
@@ -341,10 +380,17 @@ function computeSwapDeltaPenalty(
   // staffConsecWeekendDelta works on the original (now-restored) state.
   const maxC = context.unitConfig?.maxConsecutiveWeekends ?? 2;
   const cwDelta =
-    staffConsecWeekendDelta(a.staffId, a.date, newB.date, state, maxC, weights) +
+    staffConsecWeekendDelta(
+      a.staffId,
+      a.date,
+      newB.date,
+      state,
+      maxC,
+      weights,
+    ) +
     staffConsecWeekendDelta(b.staffId, b.date, newA.date, state, maxC, weights);
 
-  return (newScore - oldScore) + cwDelta;
+  return newScore - oldScore + cwDelta;
 }
 
 /**
@@ -360,7 +406,7 @@ function computeReplacementDeltaPenalty(
   state: SchedulerState,
   context: SchedulerContext,
   weights: WeightProfile,
-  holidayAvg?: number
+  holidayAvg?: number,
 ): number {
   // Build minimal affected set (mirrors buildAffectedSet logic for a single replacement):
   //  1. All coworkers on the shift (skill mix, charge clustering)
@@ -370,7 +416,10 @@ function computeReplacementDeltaPenalty(
   const affected: AssignmentDraft[] = [];
   const addToAffected = (x: AssignmentDraft) => {
     const k = `${x.staffId}:${x.shiftId}`;
-    if (!seen.has(k)) { seen.add(k); affected.push(x); }
+    if (!seen.has(k)) {
+      seen.add(k);
+      affected.push(x);
+    }
   };
 
   for (const x of state.getShiftAssignments(old.shiftId)) addToAffected(x);
@@ -388,9 +437,15 @@ function computeReplacementDeltaPenalty(
   state.addAssignment(replacement);
 
   const newAffected = affected.map((x) =>
-    x.staffId === old.staffId && x.shiftId === old.shiftId ? replacement : x
+    x.staffId === old.staffId && x.shiftId === old.shiftId ? replacement : x,
   );
-  const newScore = scoreSubset(newAffected, state, context, weights, holidayAvg);
+  const newScore = scoreSubset(
+    newAffected,
+    state,
+    context,
+    weights,
+    holidayAvg,
+  );
 
   // Restore
   state.removeAssignment(replacement);
@@ -400,9 +455,16 @@ function computeReplacementDeltaPenalty(
   const maxC = context.unitConfig?.maxConsecutiveWeekends ?? 2;
   const cwDelta =
     staffConsecWeekendDelta(old.staffId, old.date, null, state, maxC, weights) +
-    staffConsecWeekendDelta(replacement.staffId, null, replacement.date, state, maxC, weights);
+    staffConsecWeekendDelta(
+      replacement.staffId,
+      null,
+      replacement.date,
+      state,
+      maxC,
+      weights,
+    );
 
-  return (newScore - oldScore) + cwDelta;
+  return newScore - oldScore + cwDelta;
 }
 
 /**
@@ -415,7 +477,7 @@ function isSwapValid(
   allAssignments: AssignmentDraft[],
   indexA: number,
   indexB: number,
-  context: SchedulerContext
+  context: SchedulerContext,
 ): boolean {
   const a = allAssignments[indexA];
   const b = allAssignments[indexB];
@@ -443,7 +505,10 @@ function isSwapValid(
     durationHours: shiftB.durationHours,
     unit: shiftB.unit,
     isFloat: !!(staffA.homeUnit && staffA.homeUnit !== shiftB.unit),
-    floatFromUnit: staffA.homeUnit && staffA.homeUnit !== shiftB.unit ? (staffA.homeUnit ?? null) : null,
+    floatFromUnit:
+      staffA.homeUnit && staffA.homeUnit !== shiftB.unit
+        ? (staffA.homeUnit ?? null)
+        : null,
   };
   let draftAAdded = false;
 
@@ -451,18 +516,27 @@ function isSwapValid(
     // ── Collective constraint checks ──────────────────────────────────────────
 
     // Guard 1: Charge-slot integrity.
-    if (a.isChargeNurse && (!staffB.isChargeNurseQualified || staffB.icuCompetencyLevel < 4)) return false;
-    if (b.isChargeNurse && (!staffA.isChargeNurseQualified || staffA.icuCompetencyLevel < 4)) return false;
+    if (
+      a.isChargeNurse &&
+      (!staffB.isChargeNurseQualified || staffB.icuCompetencyLevel < 4)
+    )
+      return false;
+    if (
+      b.isChargeNurse &&
+      (!staffA.isChargeNurseQualified || staffA.icuCompetencyLevel < 4)
+    )
+      return false;
 
     // Guard 2: Level 2 supervision.
     if (isICUUnit(shiftA.unit)) {
       const remainingOnA = currentState.getShiftAssignments(shiftA.id);
       const hasLevel2OnA = remainingOnA.some(
-        (r) => (context.staffMap.get(r.staffId)?.icuCompetencyLevel ?? 0) === 2
+        (r) => (context.staffMap.get(r.staffId)?.icuCompetencyLevel ?? 0) === 2,
       );
       if (hasLevel2OnA) {
         const stillHasLevel4OnA = remainingOnA.some(
-          (r) => (context.staffMap.get(r.staffId)?.icuCompetencyLevel ?? 0) >= 4
+          (r) =>
+            (context.staffMap.get(r.staffId)?.icuCompetencyLevel ?? 0) >= 4,
         );
         if (!stillHasLevel4OnA && staffB.icuCompetencyLevel < 4) return false;
       }
@@ -470,11 +544,12 @@ function isSwapValid(
     if (isICUUnit(shiftB.unit)) {
       const remainingOnB = currentState.getShiftAssignments(shiftB.id);
       const hasLevel2OnB = remainingOnB.some(
-        (r) => (context.staffMap.get(r.staffId)?.icuCompetencyLevel ?? 0) === 2
+        (r) => (context.staffMap.get(r.staffId)?.icuCompetencyLevel ?? 0) === 2,
       );
       if (hasLevel2OnB) {
         const stillHasLevel4OnB = remainingOnB.some(
-          (r) => (context.staffMap.get(r.staffId)?.icuCompetencyLevel ?? 0) >= 4
+          (r) =>
+            (context.staffMap.get(r.staffId)?.icuCompetencyLevel ?? 0) >= 4,
         );
         if (!stillHasLevel4OnB && staffA.icuCompetencyLevel < 4) return false;
       }
@@ -520,7 +595,7 @@ export function localSearch(
   context: SchedulerContext,
   weights: WeightProfile,
   maxIterations = 500,
-  seed = 0
+  seed = 0,
 ): GenerationResult {
   if (result.assignments.length < 4) return result;
 
@@ -534,7 +609,12 @@ export function localSearch(
   // Prior-period seed: keeps boundary rest/consecutive/60h checks valid in swaps
   for (const p of context.priorAssignments ?? []) state.addAssignment(p);
 
-  let currentPenalty = computeTotalPenalty(assignments, state, context, weights);
+  let currentPenalty = computeTotalPenalty(
+    assignments,
+    state,
+    context,
+    weights,
+  );
 
   // Late Acceptance circular buffer — stores penalties of past solutions
   const laBuffer = new Array<number>(LA_BUFFER_SIZE).fill(currentPenalty);
@@ -547,14 +627,21 @@ export function localSearch(
   // Precompute holiday average once for this pass — forwarded to softPenalty()
   // Section 9, avoiding O(staff × assignments) recomputation on every call.
   const publicHolidayDates = context.publicHolidays.map((h) => h.date);
-  let holidayAvg = computeHolidayAvg(state, context.staffMap, publicHolidayDates);
+  let holidayAvg = computeHolidayAvg(
+    state,
+    context.staffMap,
+    publicHolidayDates,
+  );
 
   for (let iter = 0; iter < maxIterations; iter++) {
     // Pick two distinct random assignments on different shifts
     const i = Math.floor(rand() * assignments.length);
     let j = Math.floor(rand() * assignments.length);
     let tries = 0;
-    while ((j === i || assignments[i].shiftId === assignments[j].shiftId) && tries < 10) {
+    while (
+      (j === i || assignments[i].shiftId === assignments[j].shiftId) &&
+      tries < 10
+    ) {
       j = Math.floor(rand() * assignments.length);
       tries++;
     }
@@ -574,19 +661,34 @@ export function localSearch(
       staffId: b.staffId,
       unit: shiftA.unit,
       isFloat: !!(staffB.homeUnit && staffB.homeUnit !== shiftA.unit),
-      floatFromUnit: staffB.homeUnit && staffB.homeUnit !== shiftA.unit ? (staffB.homeUnit ?? null) : null,
+      floatFromUnit:
+        staffB.homeUnit && staffB.homeUnit !== shiftA.unit
+          ? (staffB.homeUnit ?? null)
+          : null,
     };
     const newB: AssignmentDraft = {
       ...b,
       staffId: a.staffId,
       unit: shiftB.unit,
       isFloat: !!(staffA.homeUnit && staffA.homeUnit !== shiftB.unit),
-      floatFromUnit: staffA.homeUnit && staffA.homeUnit !== shiftB.unit ? (staffA.homeUnit ?? null) : null,
+      floatFromUnit:
+        staffA.homeUnit && staffA.homeUnit !== shiftB.unit
+          ? (staffA.homeUnit ?? null)
+          : null,
     };
 
     // Delta penalty: only re-scores the ~15-30 affected assignments instead of
     // all ~280.  Temporarily mutates and restores state internally.
-    const delta = computeSwapDeltaPenalty(a, b, newA, newB, state, context, weights, holidayAvg);
+    const delta = computeSwapDeltaPenalty(
+      a,
+      b,
+      newA,
+      newB,
+      state,
+      context,
+      weights,
+      holidayAvg,
+    );
     const newPenalty = currentPenalty + delta;
 
     // Late Acceptance: accept if no worse than K iterations ago
@@ -607,7 +709,11 @@ export function localSearch(
 
       // Refresh holiday average after an accepted swap (O(staff×assignments) but
       // only runs on accepted moves, not every iteration).
-      holidayAvg = computeHolidayAvg(state, context.staffMap, publicHolidayDates);
+      holidayAvg = computeHolidayAvg(
+        state,
+        context.staffMap,
+        publicHolidayDates,
+      );
     }
 
     // Always advance the buffer with the current (post-accept/reject) solution
@@ -626,7 +732,9 @@ export function localSearch(
  */
 export function recomputeOvertimeFlags(assignments: AssignmentDraft[]): void {
   const sorted = [...assignments].sort((a, b) =>
-    a.date !== b.date ? a.date.localeCompare(b.date) : a.startTime.localeCompare(b.startTime)
+    a.date !== b.date
+      ? a.date.localeCompare(b.date)
+      : a.startTime.localeCompare(b.startTime),
   );
   const weekHours = new Map<string, number>();
   for (const draft of sorted) {
@@ -651,7 +759,7 @@ export function recomputeOvertimeFlags(assignments: AssignmentDraft[]): void {
 export function overtimeReductionSweep(
   initialAssignments: AssignmentDraft[],
   context: SchedulerContext,
-  weights: WeightProfile
+  weights: WeightProfile,
 ): AssignmentDraft[] {
   const assignments = [...initialAssignments];
 
@@ -661,7 +769,12 @@ export function overtimeReductionSweep(
   // Prior-period seed: keeps boundary rest/consecutive/60h checks valid in swaps
   for (const p of context.priorAssignments ?? []) state.addAssignment(p);
 
-  let currentPenalty = computeTotalPenalty(assignments, state, context, weights);
+  let currentPenalty = computeTotalPenalty(
+    assignments,
+    state,
+    context,
+    weights,
+  );
   let madeProgress = true;
   let sweepIter = 0;
   const MAX_SWEEP_ITERS = 500;
@@ -669,7 +782,9 @@ export function overtimeReductionSweep(
 
   while (madeProgress) {
     if (++sweepIter > MAX_SWEEP_ITERS) {
-      console.warn(`[scheduler] overtimeReductionSweep: hit ${MAX_SWEEP_ITERS}-iteration cap`);
+      console.warn(
+        `[scheduler] overtimeReductionSweep: hit ${MAX_SWEEP_ITERS}-iteration cap`,
+      );
       break;
     }
     madeProgress = false;
@@ -677,7 +792,11 @@ export function overtimeReductionSweep(
 
     // Precompute holiday average once per sweep iteration — avoids O(staff×assignments)
     // inside every softPenalty call during the inner swap/replacement loops.
-    const otHolidayAvg = computeHolidayAvg(state, context.staffMap, otPublicHolidayDates);
+    const otHolidayAvg = computeHolidayAvg(
+      state,
+      context.staffMap,
+      otPublicHolidayDates,
+    );
 
     const otIndices = assignments
       .map((_, i) => i)
@@ -717,7 +836,16 @@ export function overtimeReductionSweep(
               : null,
         };
 
-        const delta = computeSwapDeltaPenalty(a, b, newA, newB, state, context, weights, otHolidayAvg);
+        const delta = computeSwapDeltaPenalty(
+          a,
+          b,
+          newA,
+          newB,
+          state,
+          context,
+          weights,
+          otHolidayAvg,
+        );
         if (delta < 0) {
           state.removeAssignment(a);
           state.removeAssignment(b);
@@ -744,7 +872,7 @@ export function overtimeReductionSweep(
 
         // Quick lookup: staff already on this specific shift (to skip them)
         const staffOnShift = new Set(
-          state.getShiftAssignments(a.shiftId).map((x) => x.staffId)
+          state.getShiftAssignments(a.shiftId).map((x) => x.staffId),
         );
 
         for (const staffInfo of context.staffList) {
@@ -753,13 +881,18 @@ export function overtimeReductionSweep(
           // If this is a charge slot, replacement must be charge-qualified
           if (
             a.isChargeNurse &&
-            (!staffInfo.isChargeNurseQualified || staffInfo.icuCompetencyLevel < 4)
-          ) continue;
+            (!staffInfo.isChargeNurseQualified ||
+              staffInfo.icuCompetencyLevel < 4)
+          )
+            continue;
 
           // Replacement must not push this staff into OT in shiftA's week
           if (
-            state.getWeeklyHours(staffInfo.id, shiftA.date) + shiftA.durationHours > 40
-          ) continue;
+            state.getWeeklyHours(staffInfo.id, shiftA.date) +
+              shiftA.durationHours >
+            40
+          )
+            continue;
 
           // Check hard rules — temporarily remove OT assignment so overlap/rest
           // checks reflect the state after the original is gone.
@@ -775,7 +908,9 @@ export function overtimeReductionSweep(
           const replacement: AssignmentDraft = {
             ...a,
             staffId: staffInfo.id,
-            isFloat: !!(staffInfo.homeUnit && staffInfo.homeUnit !== shiftA.unit),
+            isFloat: !!(
+              staffInfo.homeUnit && staffInfo.homeUnit !== shiftA.unit
+            ),
             floatFromUnit:
               staffInfo.homeUnit && staffInfo.homeUnit !== shiftA.unit
                 ? (staffInfo.homeUnit ?? null)
@@ -784,7 +919,12 @@ export function overtimeReductionSweep(
           };
 
           const delta = computeReplacementDeltaPenalty(
-            a, replacement, state, context, weights, otHolidayAvg
+            a,
+            replacement,
+            state,
+            context,
+            weights,
+            otHolidayAvg,
           );
           if (delta < 0) {
             state.removeAssignment(a);
@@ -818,7 +958,7 @@ export function overtimeReductionSweep(
 export function weekendRedistributionSweep(
   initialAssignments: AssignmentDraft[],
   context: SchedulerContext,
-  weights: WeightProfile
+  weights: WeightProfile,
 ): AssignmentDraft[] {
   const assignments = [...initialAssignments];
 
@@ -828,7 +968,12 @@ export function weekendRedistributionSweep(
   // Prior-period seed: keeps boundary rest/consecutive/60h checks valid in swaps
   for (const p of context.priorAssignments ?? []) state.addAssignment(p);
 
-  let currentPenalty = computeTotalPenalty(assignments, state, context, weights);
+  let currentPenalty = computeTotalPenalty(
+    assignments,
+    state,
+    context,
+    weights,
+  );
   let madeProgress = true;
   let sweepIter = 0;
   const MAX_SWEEP_ITERS = 500;
@@ -836,13 +981,19 @@ export function weekendRedistributionSweep(
 
   while (madeProgress) {
     if (++sweepIter > MAX_SWEEP_ITERS) {
-      console.warn(`[scheduler] weekendRedistributionSweep: hit ${MAX_SWEEP_ITERS}-iteration cap`);
+      console.warn(
+        `[scheduler] weekendRedistributionSweep: hit ${MAX_SWEEP_ITERS}-iteration cap`,
+      );
       break;
     }
     madeProgress = false;
 
     // Precompute holiday average once per sweep iteration
-    const wrHolidayAvg = computeHolidayAvg(state, context.staffMap, wrPublicHolidayDates);
+    const wrHolidayAvg = computeHolidayAvg(
+      state,
+      context.staffMap,
+      wrPublicHolidayDates,
+    );
 
     // Compute weekend-shift count per staff (include staff with 0 weekend shifts)
     const weekendCounts = new Map<string, number>();
@@ -864,7 +1015,7 @@ export function weekendRedistributionSweep(
     const deficitStaffIds = new Set(
       [...weekendCounts.entries()]
         .filter(([, c]) => c < mean)
-        .map(([id]) => id)
+        .map(([id]) => id),
     );
 
     // Indices of weekend assignments held by staff with above-average weekend count
@@ -872,7 +1023,9 @@ export function weekendRedistributionSweep(
       .map((a, i) => ({ a, i }))
       .filter(({ a }) => {
         const day = new Date(a.date + "T00:00:00Z").getUTCDay();
-        return (day === 0 || day === 6) && (weekendCounts.get(a.staffId) ?? 0) > mean;
+        return (
+          (day === 0 || day === 6) && (weekendCounts.get(a.staffId) ?? 0) > mean
+        );
       })
       .map(({ i }) => i);
 
@@ -898,7 +1051,8 @@ export function weekendRedistributionSweep(
         // combined delta can still be negative even with a high OT weight. Without this
         // guard, weekendRedistributionSweep undoes OT gains from overtimeReductionSweep,
         // causing all three variants to converge to the same OT count.
-        const sameWeek = getWeekStart(shiftA.date) === getWeekStart(shiftB.date);
+        const sameWeek =
+          getWeekStart(shiftA.date) === getWeekStart(shiftB.date);
         const staffANewHoursInWeekB =
           state.getWeeklyHours(staffA.id, shiftB.date) -
           (sameWeek ? shiftA.durationHours : 0) +
@@ -929,7 +1083,16 @@ export function weekendRedistributionSweep(
               : null,
         };
 
-        const delta = computeSwapDeltaPenalty(a, b, newA, newB, state, context, weights, wrHolidayAvg);
+        const delta = computeSwapDeltaPenalty(
+          a,
+          b,
+          newA,
+          newB,
+          state,
+          context,
+          weights,
+          wrHolidayAvg,
+        );
         if (delta < 0) {
           state.removeAssignment(a);
           state.removeAssignment(b);
@@ -951,7 +1114,8 @@ export function weekendRedistributionSweep(
     // streak-violating nurse (not just deficit nurses). Sorted ascending by
     // weekend count so deficit nurses are still tried first within this pool.
     if (!madeProgress) {
-      const maxConsecutiveWknd = context.unitConfig?.maxConsecutiveWeekends ?? 2;
+      const maxConsecutiveWknd =
+        context.unitConfig?.maxConsecutiveWeekends ?? 2;
       const lookBound = context.unitConfig?.schedulePeriodWeeks ?? 6;
 
       streakRepairOuter: for (const exIdx of excessIndices) {
@@ -969,7 +1133,10 @@ export function weekendRedistributionSweep(
           const prevSun = new Date(prevSat);
           prevSun.setDate(prevSun.getDate() + 1);
           if (
-            state.hasWorkedDate(exStaffId, prevSat.toISOString().slice(0, 10)) ||
+            state.hasWorkedDate(
+              exStaffId,
+              prevSat.toISOString().slice(0, 10),
+            ) ||
             state.hasWorkedDate(exStaffId, prevSun.toISOString().slice(0, 10))
           ) {
             streakBack++;
@@ -987,12 +1154,12 @@ export function weekendRedistributionSweep(
             ({ a, j }) =>
               j !== exIdx &&
               a.shiftId !== assignments[exIdx].shiftId &&
-              (weekendCounts.get(a.staffId) ?? 0) < exWeekendCount
+              (weekendCounts.get(a.staffId) ?? 0) < exWeekendCount,
           )
           .sort(
             (x, y) =>
               (weekendCounts.get(x.a.staffId) ?? 0) -
-              (weekendCounts.get(y.a.staffId) ?? 0)
+              (weekendCounts.get(y.a.staffId) ?? 0),
           );
 
         for (const { j } of candidates) {
@@ -1006,7 +1173,8 @@ export function weekendRedistributionSweep(
           const staffB = context.staffMap.get(b.staffId)!;
 
           // OT guard (same as Phase 1)
-          const sameWeek = getWeekStart(shiftA.date) === getWeekStart(shiftB.date);
+          const sameWeek =
+            getWeekStart(shiftA.date) === getWeekStart(shiftB.date);
           const staffANewHoursInWeekB =
             state.getWeeklyHours(staffA.id, shiftB.date) -
             (sameWeek ? shiftA.durationHours : 0) +
@@ -1037,7 +1205,16 @@ export function weekendRedistributionSweep(
                 : null,
           };
 
-          const delta = computeSwapDeltaPenalty(a, b, newA, newB, state, context, weights, wrHolidayAvg);
+          const delta = computeSwapDeltaPenalty(
+            a,
+            b,
+            newA,
+            newB,
+            state,
+            context,
+            weights,
+            wrHolidayAvg,
+          );
           if (delta < 0) {
             state.removeAssignment(a);
             state.removeAssignment(b);
@@ -1054,6 +1231,8 @@ export function weekendRedistributionSweep(
     }
   }
 
-  console.log(`[scheduler] weekendRedistributionSweep: ${sweepIter} iterations`);
+  console.log(
+    `[scheduler] weekendRedistributionSweep: ${sweepIter} iterations`,
+  );
   return assignments;
 }

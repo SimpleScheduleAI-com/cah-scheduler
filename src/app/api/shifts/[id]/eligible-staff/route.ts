@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { buildContext } from "@/lib/engine/rule-engine";
 import { SchedulerState } from "@/lib/engine/scheduler/state";
-import { passesHardRules, getRejectionReasons } from "@/lib/engine/scheduler/eligibility";
+import {
+  passesHardRules,
+  getRejectionReasons,
+} from "@/lib/engine/scheduler/eligibility";
 import type { SchedulerContext } from "@/lib/engine/scheduler/types";
 import type { StaffInfo } from "@/lib/engine/rules/types";
 
@@ -20,14 +23,17 @@ import type { StaffInfo } from "@/lib/engine/rules/types";
  */
 export async function GET(
   request: Request,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   const { id: shiftId } = await params;
   const url = new URL(request.url);
   const scheduleId = url.searchParams.get("scheduleId");
 
   if (!scheduleId) {
-    return NextResponse.json({ error: "scheduleId is required" }, { status: 400 });
+    return NextResponse.json(
+      { error: "scheduleId is required" },
+      { status: 400 },
+    );
   }
 
   // Build full rule context — fetches staff, shifts, all assignments, PRN, leaves, etc.
@@ -35,7 +41,10 @@ export async function GET(
   const shiftInfo = ruleContext.shiftMap.get(shiftId);
 
   if (!shiftInfo) {
-    return NextResponse.json({ error: "Shift not found in schedule" }, { status: 404 });
+    return NextResponse.json(
+      { error: "Shift not found in schedule" },
+      { status: 404 },
+    );
   }
 
   // Capture date after null guard so closures can reference it without TS narrowing issues
@@ -77,7 +86,9 @@ export async function GET(
 
   // IDs of staff already on this specific shift
   const assignedToShift = new Set(
-    ruleContext.assignments.filter((a) => a.shiftId === shiftId).map((a) => a.staffId)
+    ruleContext.assignments
+      .filter((a) => a.shiftId === shiftId)
+      .map((a) => a.staffId),
   );
 
   // Scheduling context fields — shared shape for both assigned and non-assigned staff
@@ -120,7 +131,9 @@ export async function GET(
     .filter((s) => s.isActive && !assignedToShift.has(s.id))
     .map((s) => {
       const eligible = passesHardRules(s, shiftInfo, state, context);
-      const ineligibleReasons = eligible ? [] : getRejectionReasons(s, shiftInfo, state, context);
+      const ineligibleReasons = eligible
+        ? []
+        : getRejectionReasons(s, shiftInfo, state, context);
       const ctx = staffContext(s);
       const wouldCauseOT = ctx.weeklyHours + shiftInfo.durationHours > 40;
 

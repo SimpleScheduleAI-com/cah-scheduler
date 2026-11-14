@@ -80,7 +80,13 @@ describe("validateSwapSide", () => {
 
   it("flags Level 1 staff (below ICU minimum of 2)", () => {
     const side = makeSide({
-      staff: { id: "s1", name: "Bob", role: "RN", icuCompetencyLevel: 1, isChargeNurseQualified: false },
+      staff: {
+        id: "s1",
+        name: "Bob",
+        role: "RN",
+        icuCompetencyLevel: 1,
+        isChargeNurseQualified: false,
+      },
     });
     const violations = validateSwapSide(side);
     expect(violations).toHaveLength(1);
@@ -90,8 +96,20 @@ describe("validateSwapSide", () => {
 
   it("flags Level 3 staff taking a charge nurse assignment", () => {
     const side = makeSide({
-      staff: { id: "s1", name: "Carol", role: "RN", icuCompetencyLevel: 3, isChargeNurseQualified: true },
-      takesShift: { date: "2026-03-10", startTime: "07:00", endTime: "19:00", isChargeNurse: true, unit: "ICU" },
+      staff: {
+        id: "s1",
+        name: "Carol",
+        role: "RN",
+        icuCompetencyLevel: 3,
+        isChargeNurseQualified: true,
+      },
+      takesShift: {
+        date: "2026-03-10",
+        startTime: "07:00",
+        endTime: "19:00",
+        isChargeNurse: true,
+        unit: "ICU",
+      },
     });
     const violations = validateSwapSide(side);
     expect(violations).toHaveLength(1);
@@ -101,16 +119,37 @@ describe("validateSwapSide", () => {
 
   it("passes Level 4 staff taking a charge nurse assignment", () => {
     const side = makeSide({
-      staff: { id: "s1", name: "Dan", role: "RN", icuCompetencyLevel: 4, isChargeNurseQualified: true },
-      takesShift: { date: "2026-03-10", startTime: "07:00", endTime: "19:00", isChargeNurse: true, unit: "ICU" },
+      staff: {
+        id: "s1",
+        name: "Dan",
+        role: "RN",
+        icuCompetencyLevel: 4,
+        isChargeNurseQualified: true,
+      },
+      takesShift: {
+        date: "2026-03-10",
+        startTime: "07:00",
+        endTime: "19:00",
+        isChargeNurse: true,
+        unit: "ICU",
+      },
     });
     expect(validateSwapSide(side)).toHaveLength(0);
   });
 
   it("flags Level 2 staff with no Level 4+ coworker (supervision violation)", () => {
     const side = makeSide({
-      staff: { id: "s1", name: "Eve", role: "RN", icuCompetencyLevel: 2, isChargeNurseQualified: false },
-      coworkersOnTakesShift: [{ icuCompetencyLevel: 3 }, { icuCompetencyLevel: 2 }],
+      staff: {
+        id: "s1",
+        name: "Eve",
+        role: "RN",
+        icuCompetencyLevel: 2,
+        isChargeNurseQualified: false,
+      },
+      coworkersOnTakesShift: [
+        { icuCompetencyLevel: 3 },
+        { icuCompetencyLevel: 2 },
+      ],
     });
     const violations = validateSwapSide(side);
     expect(violations).toHaveLength(1);
@@ -119,8 +158,17 @@ describe("validateSwapSide", () => {
 
   it("passes Level 2 staff when a Level 4+ coworker is present", () => {
     const side = makeSide({
-      staff: { id: "s1", name: "Frank", role: "RN", icuCompetencyLevel: 2, isChargeNurseQualified: false },
-      coworkersOnTakesShift: [{ icuCompetencyLevel: 4 }, { icuCompetencyLevel: 2 }],
+      staff: {
+        id: "s1",
+        name: "Frank",
+        role: "RN",
+        icuCompetencyLevel: 2,
+        isChargeNurseQualified: false,
+      },
+      coworkersOnTakesShift: [
+        { icuCompetencyLevel: 4 },
+        { icuCompetencyLevel: 2 },
+      ],
     });
     expect(validateSwapSide(side)).toHaveLength(0);
   });
@@ -153,13 +201,25 @@ describe("validateSwapSide", () => {
   it("reports multiple violations simultaneously", () => {
     // Level 1, charge nurse required, AND approved leave
     const side = makeSide({
-      staff: { id: "s1", name: "Grace", role: "RN", icuCompetencyLevel: 1, isChargeNurseQualified: false },
-      takesShift: { date: "2026-03-10", startTime: "07:00", endTime: "19:00", isChargeNurse: true, unit: "ICU" },
+      staff: {
+        id: "s1",
+        name: "Grace",
+        role: "RN",
+        icuCompetencyLevel: 1,
+        isChargeNurseQualified: false,
+      },
+      takesShift: {
+        date: "2026-03-10",
+        startTime: "07:00",
+        endTime: "19:00",
+        isChargeNurse: true,
+        unit: "ICU",
+      },
       hasApprovedLeave: true,
     });
     const violations = validateSwapSide(side);
     // icu-competency + charge-nurse + leave-conflict (level 1 < 4 covers charge too)
-    const ruleIds = violations.map(v => v.ruleId);
+    const ruleIds = violations.map((v) => v.ruleId);
     expect(ruleIds).toContain("icu-competency");
     expect(ruleIds).toContain("charge-nurse");
     expect(ruleIds).toContain("leave-conflict");
@@ -282,11 +342,29 @@ describe("validateSwapSide — max consecutive days", () => {
 describe("validateSwap", () => {
   it("passes when both sides are fully eligible", () => {
     const requesting = makeSide({
-      staff: { id: "s1", name: "Alice", role: "RN", icuCompetencyLevel: 3, isChargeNurseQualified: false },
+      staff: {
+        id: "s1",
+        name: "Alice",
+        role: "RN",
+        icuCompetencyLevel: 3,
+        isChargeNurseQualified: false,
+      },
     });
     const target = makeSide({
-      staff: { id: "s2", name: "Bob", role: "RN", icuCompetencyLevel: 4, isChargeNurseQualified: true },
-      takesShift: { date: "2026-03-11", startTime: "19:00", endTime: "07:00", isChargeNurse: false, unit: "ICU" },
+      staff: {
+        id: "s2",
+        name: "Bob",
+        role: "RN",
+        icuCompetencyLevel: 4,
+        isChargeNurseQualified: true,
+      },
+      takesShift: {
+        date: "2026-03-11",
+        startTime: "19:00",
+        endTime: "07:00",
+        isChargeNurse: false,
+        unit: "ICU",
+      },
     });
     expect(validateSwap(requesting, target)).toHaveLength(0);
   });
@@ -294,45 +372,105 @@ describe("validateSwap", () => {
   it("catches a violation on the requesting side only", () => {
     // Emily Davis (Level 3) tries to take a charge nurse slot she can't fill
     const requesting = makeSide({
-      staff: { id: "emily", name: "Emily Davis", role: "RN", icuCompetencyLevel: 3, isChargeNurseQualified: false },
-      takesShift: { date: "2026-03-10", startTime: "07:00", endTime: "19:00", isChargeNurse: true, unit: "ICU" },
+      staff: {
+        id: "emily",
+        name: "Emily Davis",
+        role: "RN",
+        icuCompetencyLevel: 3,
+        isChargeNurseQualified: false,
+      },
+      takesShift: {
+        date: "2026-03-10",
+        startTime: "07:00",
+        endTime: "19:00",
+        isChargeNurse: true,
+        unit: "ICU",
+      },
     });
     const target = makeSide({
-      staff: { id: "ashley", name: "Ashley Johnson", role: "RN", icuCompetencyLevel: 4, isChargeNurseQualified: true },
-      takesShift: { date: "2026-03-11", startTime: "07:00", endTime: "19:00", isChargeNurse: false, unit: "ICU" },
+      staff: {
+        id: "ashley",
+        name: "Ashley Johnson",
+        role: "RN",
+        icuCompetencyLevel: 4,
+        isChargeNurseQualified: true,
+      },
+      takesShift: {
+        date: "2026-03-11",
+        startTime: "07:00",
+        endTime: "19:00",
+        isChargeNurse: false,
+        unit: "ICU",
+      },
     });
     const violations = validateSwap(requesting, target);
-    expect(violations.some(v => v.staffId === "emily" && v.ruleId === "charge-nurse")).toBe(true);
-    expect(violations.every(v => v.staffId !== "ashley")).toBe(true);
+    expect(
+      violations.some(
+        (v) => v.staffId === "emily" && v.ruleId === "charge-nurse",
+      ),
+    ).toBe(true);
+    expect(violations.every((v) => v.staffId !== "ashley")).toBe(true);
   });
 
   it("catches a violation on the target side (Level 2 taking charge role)", () => {
     // Level 2 staff taking a charge nurse slot — no Level 4+ will remain on their new shift
     const requesting = makeSide({
-      staff: { id: "s1", name: "Alice", role: "RN", icuCompetencyLevel: 5, isChargeNurseQualified: true },
-      takesShift: { date: "2026-03-10", startTime: "07:00", endTime: "19:00", isChargeNurse: false, unit: "ICU" },
+      staff: {
+        id: "s1",
+        name: "Alice",
+        role: "RN",
+        icuCompetencyLevel: 5,
+        isChargeNurseQualified: true,
+      },
+      takesShift: {
+        date: "2026-03-10",
+        startTime: "07:00",
+        endTime: "19:00",
+        isChargeNurse: false,
+        unit: "ICU",
+      },
     });
     const target = makeSide({
-      staff: { id: "lvl2", name: "Level2 Nurse", role: "RN", icuCompetencyLevel: 2, isChargeNurseQualified: false },
+      staff: {
+        id: "lvl2",
+        name: "Level2 Nurse",
+        role: "RN",
+        icuCompetencyLevel: 2,
+        isChargeNurseQualified: false,
+      },
       takesShift: {
-        date: "2026-03-11", startTime: "07:00", endTime: "19:00", isChargeNurse: true, unit: "ICU",
+        date: "2026-03-11",
+        startTime: "07:00",
+        endTime: "19:00",
+        isChargeNurse: true,
+        unit: "ICU",
       },
       coworkersOnTakesShift: [{ icuCompetencyLevel: 3 }], // no Level 4+ on the shift they'd take
     });
     const violations = validateSwap(requesting, target);
-    const targetViolations = violations.filter(v => v.staffId === "lvl2");
-    expect(targetViolations.some(v => v.ruleId === "charge-nurse")).toBe(true);
+    const targetViolations = violations.filter((v) => v.staffId === "lvl2");
+    expect(targetViolations.some((v) => v.ruleId === "charge-nurse")).toBe(
+      true,
+    );
   });
 
   it("catches violations on both sides", () => {
     // Both staff have approved leave on the dates they'd be swapping to
     const s1 = makeSide({ hasApprovedLeave: true });
     const s2 = makeSide({
-      staff: { id: "s2", name: "Bob", role: "RN", icuCompetencyLevel: 3, isChargeNurseQualified: false },
+      staff: {
+        id: "s2",
+        name: "Bob",
+        role: "RN",
+        icuCompetencyLevel: 3,
+        isChargeNurseQualified: false,
+      },
       hasApprovedLeave: true,
     });
     const violations = validateSwap(s1, s2);
-    expect(violations.filter(v => v.ruleId === "leave-conflict")).toHaveLength(2);
+    expect(
+      violations.filter((v) => v.ruleId === "leave-conflict"),
+    ).toHaveLength(2);
   });
 });
 
@@ -377,19 +515,39 @@ describe("validateSwapSide rest-hours", () => {
   it("passes when D-1 shift leaves exactly 10h rest (07:00 start, D-1 ends 21:00)", () => {
     // 24h - 21h + 7h = 10h exactly — boundary pass
     const side = makeSide({
-      takesShift: { date: "2026-03-10", startTime: "07:00", endTime: "19:00", isChargeNurse: false, unit: "ICU" },
-      adjacentAssignments: [{ date: "2026-03-09", startTime: "09:00", endTime: "21:00" }],
+      takesShift: {
+        date: "2026-03-10",
+        startTime: "07:00",
+        endTime: "19:00",
+        isChargeNurse: false,
+        unit: "ICU",
+      },
+      adjacentAssignments: [
+        { date: "2026-03-09", startTime: "09:00", endTime: "21:00" },
+      ],
     });
-    expect(validateSwapSide(side).filter(v => v.ruleId === "rest-hours")).toHaveLength(0);
+    expect(
+      validateSwapSide(side).filter((v) => v.ruleId === "rest-hours"),
+    ).toHaveLength(0);
   });
 
   it("flags a D-1 assignment that leaves only 9h rest", () => {
     // D-1 shift ends 22:00, new shift starts 07:00 → 9h rest (< 10h)
     const side = makeSide({
-      takesShift: { date: "2026-03-10", startTime: "07:00", endTime: "19:00", isChargeNurse: false, unit: "ICU" },
-      adjacentAssignments: [{ date: "2026-03-09", startTime: "10:00", endTime: "22:00" }],
+      takesShift: {
+        date: "2026-03-10",
+        startTime: "07:00",
+        endTime: "19:00",
+        isChargeNurse: false,
+        unit: "ICU",
+      },
+      adjacentAssignments: [
+        { date: "2026-03-09", startTime: "10:00", endTime: "22:00" },
+      ],
     });
-    const violations = validateSwapSide(side).filter(v => v.ruleId === "rest-hours");
+    const violations = validateSwapSide(side).filter(
+      (v) => v.ruleId === "rest-hours",
+    );
     expect(violations).toHaveLength(1);
     expect(violations[0].description).toContain("9h rest before");
   });
@@ -397,10 +555,20 @@ describe("validateSwapSide rest-hours", () => {
   it("flags a D+1 assignment that leaves only 8h rest after an overnight shift", () => {
     // Overnight shift ends 07:00 on D+1, D+1 shift starts 15:00 on D+1 → 8h rest
     const side = makeSide({
-      takesShift: { date: "2026-03-10", startTime: "19:00", endTime: "07:00", isChargeNurse: false, unit: "ICU" },
-      adjacentAssignments: [{ date: "2026-03-11", startTime: "15:00", endTime: "23:00" }],
+      takesShift: {
+        date: "2026-03-10",
+        startTime: "19:00",
+        endTime: "07:00",
+        isChargeNurse: false,
+        unit: "ICU",
+      },
+      adjacentAssignments: [
+        { date: "2026-03-11", startTime: "15:00", endTime: "23:00" },
+      ],
     });
-    const violations = validateSwapSide(side).filter(v => v.ruleId === "rest-hours");
+    const violations = validateSwapSide(side).filter(
+      (v) => v.ruleId === "rest-hours",
+    );
     expect(violations).toHaveLength(1);
     expect(violations[0].description).toContain("8h rest after");
   });
@@ -408,19 +576,39 @@ describe("validateSwapSide rest-hours", () => {
   it("passes when D+1 assignment starts 12h after a day shift ends", () => {
     // Day shift ends 19:00 on D, D+1 shift starts 07:00 → 12h rest
     const side = makeSide({
-      takesShift: { date: "2026-03-10", startTime: "07:00", endTime: "19:00", isChargeNurse: false, unit: "ICU" },
-      adjacentAssignments: [{ date: "2026-03-11", startTime: "07:00", endTime: "19:00" }],
+      takesShift: {
+        date: "2026-03-10",
+        startTime: "07:00",
+        endTime: "19:00",
+        isChargeNurse: false,
+        unit: "ICU",
+      },
+      adjacentAssignments: [
+        { date: "2026-03-11", startTime: "07:00", endTime: "19:00" },
+      ],
     });
-    expect(validateSwapSide(side).filter(v => v.ruleId === "rest-hours")).toHaveLength(0);
+    expect(
+      validateSwapSide(side).filter((v) => v.ruleId === "rest-hours"),
+    ).toHaveLength(0);
   });
 
   it("overnight D-1 shift ending 07:00 gives 0h rest if new shift also starts 07:00 (flags)", () => {
     // D-1 overnight ends 07:00, new shift starts 07:00 → 0h
     const side = makeSide({
-      takesShift: { date: "2026-03-10", startTime: "07:00", endTime: "19:00", isChargeNurse: false, unit: "ICU" },
-      adjacentAssignments: [{ date: "2026-03-09", startTime: "19:00", endTime: "07:00" }],
+      takesShift: {
+        date: "2026-03-10",
+        startTime: "07:00",
+        endTime: "19:00",
+        isChargeNurse: false,
+        unit: "ICU",
+      },
+      adjacentAssignments: [
+        { date: "2026-03-09", startTime: "19:00", endTime: "07:00" },
+      ],
     });
-    const violations = validateSwapSide(side).filter(v => v.ruleId === "rest-hours");
+    const violations = validateSwapSide(side).filter(
+      (v) => v.ruleId === "rest-hours",
+    );
     expect(violations).toHaveLength(1);
     expect(violations[0].description).toContain("0h rest before");
   });

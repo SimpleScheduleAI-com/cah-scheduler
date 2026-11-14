@@ -1,11 +1,23 @@
 import { describe, it, expect, vi } from "vitest";
-import { localSearch, mulberry32, weekendRedistributionSweep } from "@/lib/engine/scheduler/local-search";
+import {
+  localSearch,
+  mulberry32,
+  weekendRedistributionSweep,
+} from "@/lib/engine/scheduler/local-search";
 import { greedyConstruct } from "@/lib/engine/scheduler/greedy";
 import { BALANCED, FAIR } from "@/lib/engine/scheduler/weight-profiles";
 import { SchedulerState } from "@/lib/engine/scheduler/state";
 import { softPenalty } from "@/lib/engine/scheduler/scoring";
-import type { SchedulerContext, AssignmentDraft, GenerationResult } from "@/lib/engine/scheduler/types";
-import type { StaffInfo, ShiftInfo, UnitConfig } from "@/lib/engine/rules/types";
+import type {
+  SchedulerContext,
+  AssignmentDraft,
+  GenerationResult,
+} from "@/lib/engine/scheduler/types";
+import type {
+  StaffInfo,
+  ShiftInfo,
+  UnitConfig,
+} from "@/lib/engine/rules/types";
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -30,7 +42,11 @@ function makeStaff(id: string, overrides: Partial<StaffInfo> = {}): StaffInfo {
   };
 }
 
-function makeShift(id: string, date: string, overrides: Partial<ShiftInfo> = {}): ShiftInfo {
+function makeShift(
+  id: string,
+  date: string,
+  overrides: Partial<ShiftInfo> = {},
+): ShiftInfo {
   return {
     id,
     date,
@@ -67,7 +83,7 @@ const defaultUnitConfig: UnitConfig = {
 function makeContext(
   shifts: ShiftInfo[],
   staff: StaffInfo[],
-  overrides: Partial<SchedulerContext> = {}
+  overrides: Partial<SchedulerContext> = {},
 ): SchedulerContext {
   return {
     scheduleId: "sched-1",
@@ -84,7 +100,10 @@ function makeContext(
   };
 }
 
-function computePenalty(assignments: AssignmentDraft[], ctx: SchedulerContext): number {
+function computePenalty(
+  assignments: AssignmentDraft[],
+  ctx: SchedulerContext,
+): number {
   const state = new SchedulerState();
   for (const a of assignments) state.addAssignment(a);
   let total = 0;
@@ -92,8 +111,19 @@ function computePenalty(assignments: AssignmentDraft[], ctx: SchedulerContext): 
     const staff = ctx.staffMap.get(a.staffId);
     const shift = ctx.shifts.find((s) => s.id === a.shiftId);
     if (!staff || !shift) continue;
-    const others = assignments.filter((x) => x.shiftId === a.shiftId && x.staffId !== a.staffId);
-    total += softPenalty(staff, shift, state, BALANCED, others, ctx.staffMap, a.isChargeNurse, ctx.unitConfig);
+    const others = assignments.filter(
+      (x) => x.shiftId === a.shiftId && x.staffId !== a.staffId,
+    );
+    total += softPenalty(
+      staff,
+      shift,
+      state,
+      BALANCED,
+      others,
+      ctx.staffMap,
+      a.isChargeNurse,
+      ctx.unitConfig,
+    );
   }
   return total;
 }
@@ -163,8 +193,15 @@ describe("localSearch", () => {
     const staff = Array.from({ length: 6 }, (_, i) => makeStaff(`s${i + 1}`));
     // Two shifts on the same date — staff should not appear on both
     const shifts = [
-      makeShift("sh1", "2026-02-09", { startTime: "07:00", requiredStaffCount: 2 }),
-      makeShift("sh2", "2026-02-09", { startTime: "19:00", durationHours: 12, requiredStaffCount: 2 }),
+      makeShift("sh1", "2026-02-09", {
+        startTime: "07:00",
+        requiredStaffCount: 2,
+      }),
+      makeShift("sh2", "2026-02-09", {
+        startTime: "19:00",
+        durationHours: 12,
+        requiredStaffCount: 2,
+      }),
       makeShift("sh3", "2026-02-10", { requiredStaffCount: 2 }),
     ];
     const ctx = makeContext(shifts, staff);
@@ -172,8 +209,12 @@ describe("localSearch", () => {
     const result = localSearch(greedyResult, ctx, BALANCED, 200);
 
     // Verify no staff member appears twice on the same overlapping shift pair (sh1/sh2 on same day)
-    const sh1Staff = result.assignments.filter((a) => a.shiftId === "sh1").map((a) => a.staffId);
-    const sh2Staff = result.assignments.filter((a) => a.shiftId === "sh2").map((a) => a.staffId);
+    const sh1Staff = result.assignments
+      .filter((a) => a.shiftId === "sh1")
+      .map((a) => a.staffId);
+    const sh2Staff = result.assignments
+      .filter((a) => a.shiftId === "sh2")
+      .map((a) => a.staffId);
     const overlap = sh1Staff.filter((id) => sh2Staff.includes(id));
     expect(overlap).toHaveLength(0);
   });
@@ -184,16 +225,36 @@ describe("localSearch", () => {
     // But greedy might put them on wrong shifts — local search should correct it
     const staff = [
       makeStaff("s1", {
-        preferences: { preferredShift: "night", preferredDaysOff: [], avoidWeekends: false, maxHoursPerWeek: 40, maxConsecutiveDays: 5 },
+        preferences: {
+          preferredShift: "night",
+          preferredDaysOff: [],
+          avoidWeekends: false,
+          maxHoursPerWeek: 40,
+          maxConsecutiveDays: 5,
+        },
       }),
       makeStaff("s2", {
-        preferences: { preferredShift: "day", preferredDaysOff: [], avoidWeekends: false, maxHoursPerWeek: 40, maxConsecutiveDays: 5 },
+        preferences: {
+          preferredShift: "day",
+          preferredDaysOff: [],
+          avoidWeekends: false,
+          maxHoursPerWeek: 40,
+          maxConsecutiveDays: 5,
+        },
       }),
     ];
     // One day shift and one night shift on different days (no overlap)
     const shifts = [
-      makeShift("sh-day", "2026-02-09", { shiftType: "day", startTime: "07:00", durationHours: 12 }),
-      makeShift("sh-night", "2026-02-10", { shiftType: "night", startTime: "19:00", durationHours: 12 }),
+      makeShift("sh-day", "2026-02-09", {
+        shiftType: "day",
+        startTime: "07:00",
+        durationHours: 12,
+      }),
+      makeShift("sh-night", "2026-02-10", {
+        shiftType: "night",
+        startTime: "19:00",
+        durationHours: 12,
+      }),
     ];
     const ctx = makeContext(shifts, staff);
     const greedyResult = greedyConstruct(ctx, FAIR);
@@ -287,15 +348,18 @@ describe("mulberry32", () => {
 describe("weekendRedistributionSweep", () => {
   // Consecutive Saturdays in Jan–Feb 2026 (Jan 3, 2026 is a Saturday)
   const SATS = [
-    "2026-01-03", "2026-01-10", "2026-01-17",
-    "2026-01-24", "2026-01-31",
+    "2026-01-03",
+    "2026-01-10",
+    "2026-01-17",
+    "2026-01-24",
+    "2026-01-31",
   ];
 
   function makeSweepDraft(
     shiftId: string,
     staffId: string,
     date: string,
-    unit = "Med-Surg"
+    unit = "Med-Surg",
   ): AssignmentDraft {
     return {
       shiftId,
@@ -313,7 +377,10 @@ describe("weekendRedistributionSweep", () => {
   }
 
   // Compute the longest consecutive-weekend streak for a staff member
-  function maxConsecWeekendStreak(assignments: AssignmentDraft[], staffId: string): number {
+  function maxConsecWeekendStreak(
+    assignments: AssignmentDraft[],
+    staffId: string,
+  ): number {
     const satIds = [
       ...new Set(
         assignments
@@ -326,7 +393,7 @@ describe("weekendRedistributionSweep", () => {
             const d = new Date(a.date + "T00:00:00Z");
             if (d.getUTCDay() === 0) d.setUTCDate(d.getUTCDate() - 1);
             return d.toISOString().slice(0, 10);
-          })
+          }),
       ),
     ].sort();
     if (!satIds.length) return 0;
@@ -351,7 +418,9 @@ describe("weekendRedistributionSweep", () => {
     const staffA = makeStaff("staff-a");
     const staffB = makeStaff("staff-b");
     const shifts = [
-      ...SATS.map((d, i) => makeShift(`sat-${i}`, d, { unit: "Med-Surg", staffRequired: 1 })),
+      ...SATS.map((d, i) =>
+        makeShift(`sat-${i}`, d, { unit: "Med-Surg", staffRequired: 1 }),
+      ),
       makeShift("mon", "2026-01-05", { unit: "Med-Surg", staffRequired: 1 }),
     ];
     const assignments: AssignmentDraft[] = [
@@ -374,10 +443,14 @@ describe("weekendRedistributionSweep", () => {
     const result = weekendRedistributionSweep(assignments, ctx, FAIR);
 
     const aAfter = result.filter(
-      (a) => a.staffId === "staff-a" && [0, 6].includes(new Date(a.date + "T00:00:00Z").getUTCDay())
+      (a) =>
+        a.staffId === "staff-a" &&
+        [0, 6].includes(new Date(a.date + "T00:00:00Z").getUTCDay()),
     ).length;
     const bAfter = result.filter(
-      (a) => a.staffId === "staff-b" && [0, 6].includes(new Date(a.date + "T00:00:00Z").getUTCDay())
+      (a) =>
+        a.staffId === "staff-b" &&
+        [0, 6].includes(new Date(a.date + "T00:00:00Z").getUTCDay()),
     ).length;
     expect(aAfter).toBeLessThan(5);
     expect(bAfter).toBeGreaterThan(0);

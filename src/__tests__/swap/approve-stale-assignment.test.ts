@@ -38,7 +38,12 @@ vi.mock("drizzle-orm", () => ({
 }));
 
 vi.mock("@/db/schema", () => {
-  const t = (name: string) => ({ _table: name, id: `${name}$id`, date: `${name}$date`, status: `${name}$status` });
+  const t = (name: string) => ({
+    _table: name,
+    id: `${name}$id`,
+    date: `${name}$date`,
+    status: `${name}$status`,
+  });
   return {
     shiftSwapRequest: t("shiftSwapRequest"),
     assignment: t("assignment"),
@@ -67,8 +72,12 @@ vi.mock("@/db", () => {
   };
   return {
     db: {
-      select: () => ({ from: (table: { _table?: string }) => makeChain(table) }),
-      update: () => ({ set: () => ({ where: () => ({ run: mockUpdateRun }) }) }),
+      select: () => ({
+        from: (table: { _table?: string }) => makeChain(table),
+      }),
+      update: () => ({
+        set: () => ({ where: () => ({ run: mockUpdateRun }) }),
+      }),
       insert: () => ({ values: () => ({ run: mockInsertRun }) }),
       transaction: (fn: () => unknown) => fn(),
     },
@@ -114,27 +123,63 @@ describe("PUT /api/swap-requests/[id] — stale-assignment guard", () => {
 
   it("returns 422 when the requesting assignment was cancelled (e.g. by leave approval)", async () => {
     mockAssignmentGet
-      .mockReturnValueOnce({ id: "assign-req", shiftId: "shift-1", status: "cancelled", isChargeNurse: false })
-      .mockReturnValueOnce({ id: "assign-tgt", shiftId: "shift-2", status: "assigned", isChargeNurse: false });
-    const res = await PUT(makeRequest({ status: "approved" }), { params: makeParams() });
+      .mockReturnValueOnce({
+        id: "assign-req",
+        shiftId: "shift-1",
+        status: "cancelled",
+        isChargeNurse: false,
+      })
+      .mockReturnValueOnce({
+        id: "assign-tgt",
+        shiftId: "shift-2",
+        status: "assigned",
+        isChargeNurse: false,
+      });
+    const res = await PUT(makeRequest({ status: "approved" }), {
+      params: makeParams(),
+    });
     expect((res as { status: number }).status).toBe(422);
     expect(mockUpdateRun).not.toHaveBeenCalled();
   });
 
   it("returns 422 when the target assignment was called out", async () => {
     mockAssignmentGet
-      .mockReturnValueOnce({ id: "assign-req", shiftId: "shift-1", status: "assigned", isChargeNurse: false })
-      .mockReturnValueOnce({ id: "assign-tgt", shiftId: "shift-2", status: "called_out", isChargeNurse: false });
-    const res = await PUT(makeRequest({ status: "approved" }), { params: makeParams() });
+      .mockReturnValueOnce({
+        id: "assign-req",
+        shiftId: "shift-1",
+        status: "assigned",
+        isChargeNurse: false,
+      })
+      .mockReturnValueOnce({
+        id: "assign-tgt",
+        shiftId: "shift-2",
+        status: "called_out",
+        isChargeNurse: false,
+      });
+    const res = await PUT(makeRequest({ status: "approved" }), {
+      params: makeParams(),
+    });
     expect((res as { status: number }).status).toBe(422);
     expect(mockUpdateRun).not.toHaveBeenCalled();
   });
 
   it("explains that the assignment is no longer active", async () => {
     mockAssignmentGet
-      .mockReturnValueOnce({ id: "assign-req", shiftId: "shift-1", status: "cancelled", isChargeNurse: false })
-      .mockReturnValueOnce({ id: "assign-tgt", shiftId: "shift-2", status: "assigned", isChargeNurse: false });
-    const res = (await PUT(makeRequest({ status: "approved" }), { params: makeParams() })) as {
+      .mockReturnValueOnce({
+        id: "assign-req",
+        shiftId: "shift-1",
+        status: "cancelled",
+        isChargeNurse: false,
+      })
+      .mockReturnValueOnce({
+        id: "assign-tgt",
+        shiftId: "shift-2",
+        status: "assigned",
+        isChargeNurse: false,
+      });
+    const res = (await PUT(makeRequest({ status: "approved" }), {
+      params: makeParams(),
+    })) as {
       _data: { error: string };
     };
     expect(res._data.error).toMatch(/no longer active/i);
@@ -142,9 +187,21 @@ describe("PUT /api/swap-requests/[id] — stale-assignment guard", () => {
 
   it("proceeds past the guard when both assignments are active", async () => {
     mockAssignmentGet
-      .mockReturnValueOnce({ id: "assign-req", shiftId: "shift-1", status: "assigned", isChargeNurse: false })
-      .mockReturnValueOnce({ id: "assign-tgt", shiftId: "shift-2", status: "assigned", isChargeNurse: false });
-    const res = (await PUT(makeRequest({ status: "approved" }), { params: makeParams() })) as {
+      .mockReturnValueOnce({
+        id: "assign-req",
+        shiftId: "shift-1",
+        status: "assigned",
+        isChargeNurse: false,
+      })
+      .mockReturnValueOnce({
+        id: "assign-tgt",
+        shiftId: "shift-2",
+        status: "assigned",
+        isChargeNurse: false,
+      });
+    const res = (await PUT(makeRequest({ status: "approved" }), {
+      params: makeParams(),
+    })) as {
       _data: { error?: string };
       status: number;
     };
