@@ -15,6 +15,7 @@ import {
 } from "@/db/schema";
 import { eq, and, gte, lte, lt, ne } from "drizzle-orm";
 import { getEvaluator } from "./rules";
+import { computeShiftNeed } from "@/lib/staffing/need";
 import type {
   RuleContext,
   EvaluationResult,
@@ -195,31 +196,46 @@ export function buildContext(scheduleId: string): RuleContext {
     .all();
   const censusBandInfos: CensusBandInfo[] = bands.map((b) => ({
     id: b.id,
+    unit: b.unit,
+    color: b.color,
     minPatients: b.minPatients,
     maxPatients: b.maxPatients,
     requiredRNs: b.requiredRNs,
     requiredLPNs: b.requiredLPNs,
     requiredCNAs: b.requiredCNAs,
+    requiredRNsNight: b.requiredRNsNight,
+    requiredLPNsNight: b.requiredLPNsNight,
+    requiredCNAsNight: b.requiredCNAsNight,
     requiredChargeNurses: b.requiredChargeNurses,
     patientToNurseRatio: b.patientToNurseRatio,
   }));
 
-  // When a census tier has been selected (censusBandId is set on a shift), override
-  // requiredStaffCount with the band's total staffing requirement so the scheduler
-  // fills to the correct target (e.g. 4 RNs + 1 CNA = 5 for Green) rather than the
-  // shift definition's base count (e.g. 4 for Day). Also zero acuityExtraStaff to
-  // prevent double-counting — the band total already includes any elevated-census extra.
+  // Attach the role-typed need to every shift, computed from the raw shift and
+  // definition values (bands are matched by unit inside computeShiftNeed), then
+  // overwrite the headcount fields the scheduler reads so it fills the same
+  // total the checker counts. acuityExtraStaff is zeroed because the need
+  // already includes it; summing both would double-count.
   for (const [shiftId, shiftInfo] of shiftMap) {
-    if (shiftInfo.censusBandId) {
-      const band = censusBandInfos.find((b) => b.id === shiftInfo.censusBandId);
-      if (band) {
-        shiftMap.set(shiftId, {
-          ...shiftInfo,
-          requiredStaffCount: band.requiredRNs + band.requiredCNAs,
-          acuityExtraStaff: 0,
-        });
-      }
-    }
+    const need = computeShiftNeed(
+      {
+        shiftType: shiftInfo.shiftType,
+        unit: shiftInfo.unit,
+        requiredStaffCount: shiftInfo.requiredStaffCount,
+        acuityExtraStaff: shiftInfo.acuityExtraStaff,
+        censusBandId: shiftInfo.censusBandId,
+        acuityLevel: shiftInfo.acuityLevel,
+        actualCensus: shiftInfo.actualCensus,
+        requiresChargeNurse: shiftInfo.requiresChargeNurse,
+      },
+      censusBandInfos,
+      unitConfig,
+    );
+    shiftMap.set(shiftId, {
+      ...shiftInfo,
+      need,
+      requiredStaffCount: need.total,
+      acuityExtraStaff: 0,
+    });
   }
 
   // Fetch PRN availability — load all submissions across all schedules, then

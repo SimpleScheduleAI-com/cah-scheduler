@@ -11,6 +11,7 @@ import type {
   CensusBandInfo,
   UnitConfig,
 } from "@/lib/engine/rules/types";
+import type { ShiftNeed } from "@/lib/staffing/need";
 
 export function makeShift(overrides: Partial<ShiftInfo> = {}): ShiftInfo {
   return {
@@ -114,5 +115,22 @@ export function makeContext(overrides: Partial<RuleContext> = {}): RuleContext {
     scheduleUnit: "ICU",
     ruleParameters: {},
     ...overrides,
+  };
+}
+
+export function makeNeed(
+  rn: number,
+  lvn: number,
+  cna: number,
+  anyRole = 0,
+): ShiftNeed {
+  return {
+    rn,
+    lvn,
+    cna,
+    anyRole,
+    total: rn + lvn + cna + anyRole,
+    chargeRequired: false,
+    typed: anyRole === 0,
   };
 }

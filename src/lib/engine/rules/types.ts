@@ -1,3 +1,5 @@
+import type { ShiftNeed } from "@/lib/staffing/need";
+
 export type RuleCategory =
   "staffing" | "rest" | "fairness" | "cost" | "skill" | "preference";
 export type RuleType = "hard" | "soft";
@@ -68,15 +70,22 @@ export interface ShiftInfo {
   acuityLevel: string | null;
   acuityExtraStaff: number;
   sitterCount: number;
+  /** Role-typed staffing need, set by buildContext. Read it via shiftNeed(). */
+  need?: ShiftNeed;
 }
 
 export interface CensusBandInfo {
   id: string;
+  unit?: string;
+  color?: string;
   minPatients: number;
   maxPatients: number;
   requiredRNs: number;
   requiredLPNs: number;
   requiredCNAs: number;
+  requiredRNsNight?: number | null;
+  requiredLPNsNight?: number | null;
+  requiredCNAsNight?: number | null;
   requiredChargeNurses: number;
   patientToNurseRatio: string;
 }

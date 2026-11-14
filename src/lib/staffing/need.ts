@@ -1,3 +1,5 @@
+import type { ShiftInfo } from "@/lib/engine/rules/types";
+
 /**
  * The one calculation of "how many staff does this shift need, by role".
  *
@@ -135,4 +137,32 @@ export function computeShiftNeed(
     chargeRequired,
     typed,
   };
+}
+
+/**
+ * The need for a shift as the rest of the app should read it: the need
+ * buildContext attached, else computed from the shift's own fields.
+ */
+export function shiftNeed(
+  shift: ShiftInfo,
+  context: {
+    censusBands?: readonly NeedBand[];
+    unitConfig: NeedUnitFloor | null;
+  },
+): ShiftNeed {
+  if (shift.need) return shift.need;
+  return computeShiftNeed(
+    {
+      shiftType: shift.shiftType,
+      unit: shift.unit,
+      requiredStaffCount: shift.requiredStaffCount,
+      acuityExtraStaff: shift.acuityExtraStaff,
+      censusBandId: shift.censusBandId ?? null,
+      acuityLevel: shift.acuityLevel ?? null,
+      actualCensus: shift.actualCensus ?? null,
+      requiresChargeNurse: shift.requiresChargeNurse,
+    },
+    context.censusBands ?? [],
+    context.unitConfig,
+  );
 }

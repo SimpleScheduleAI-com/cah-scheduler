@@ -338,6 +338,10 @@ export const censusBand = sqliteTable(
     requiredRNs: integer("required_rns").notNull(),
     requiredLPNs: integer("required_lpns").notNull().default(0), // Added for Texas units
     requiredCNAs: integer("required_cnas").notNull().default(0),
+    // Night-shift staffing; null = same as the day numbers above
+    requiredRNsNight: integer("required_rns_night"),
+    requiredLPNsNight: integer("required_lpns_night"),
+    requiredCNAsNight: integer("required_cnas_night"),
     requiredChargeNurses: integer("required_charge_nurses")
       .notNull()
       .default(1),

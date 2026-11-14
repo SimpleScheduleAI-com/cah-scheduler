@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.12.0] - 2026-11-14
+
+Stage 1, part 1: one calculation of how many staff each shift needs.
+
+### Fixed
+
+- **Staffing need is computed once, by role, for every shift.** The schedule
+  generator now fills the same headcount the staffing check counts. LVNs are
+  counted (the old override used RNs + CNAs only), on-call shifts no longer
+  inherit the grid total of their census band (a one-person on-call shift
+  asked for 3), and a shift with no band chosen matches bands of its own unit
+  only (it could pick up another unit's band by colour). Bands gain optional
+  night numbers (`required_rns_night`, `required_lpns_night`,
+  `required_cnas_night`; empty = same as day); nothing in the UI sets them yet.
+  (`src/lib/staffing/need.ts`, `src/lib/engine/rule-engine.ts`,
+  `src/lib/engine/rules/types.ts`, `src/db/schema.ts`; production picks up
+  the three new columns through `drizzle-kit push`, no migration file)
+
 ## [1.11.2] - 2026-10-16
 
 Closes the gap left open by 1.11.1: the yearly holiday counts now also follow
