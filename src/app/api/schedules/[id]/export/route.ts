@@ -14,7 +14,7 @@ import * as XLSX from "xlsx";
 
 export async function GET(
   _request: Request,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
 
@@ -60,8 +60,8 @@ export async function GET(
           .where(
             and(
               eq(assignment.scheduleId, id),
-              inArray(assignment.shiftId, shiftIds)
-            )
+              inArray(assignment.shiftId, shiftIds),
+            ),
           )
           .all();
 
@@ -90,8 +90,8 @@ export async function GET(
     .where(
       and(
         lte(staffLeave.startDate, sched.endDate),
-        gte(staffLeave.endDate, sched.startDate)
-      )
+        gte(staffLeave.endDate, sched.startDate),
+      ),
     )
     .orderBy(staffLeave.startDate)
     .all();
@@ -122,9 +122,7 @@ export async function GET(
 
   // ── Sheet 1: Schedule Grid ────────────────────────────────────────────────
   // Collect all unique shift types (column headers)
-  const shiftTypes = Array.from(
-    new Set(shifts.map((s) => s.defName))
-  ).sort();
+  const shiftTypes = Array.from(new Set(shifts.map((s) => s.defName))).sort();
 
   // Collect all unique dates (row keys)
   const dates = Array.from(new Set(shifts.map((s) => s.date))).sort();
@@ -163,7 +161,7 @@ export async function GET(
   // Set column widths
   gridSheet["!cols"] = [
     { wch: 12 }, // Date
-    { wch: 5 },  // Day
+    { wch: 5 }, // Day
     ...shiftTypes.map(() => ({ wch: 50 })),
   ];
   XLSX.utils.book_append_sheet(wb, gridSheet, "Schedule Grid");
@@ -232,12 +230,20 @@ export async function GET(
   const shiftInfoMap = new Map(
     shifts.map((s) => [
       s.id,
-      { date: s.date, name: s.defName, start: s.defStartTime, end: s.defEndTime },
-    ])
+      {
+        date: s.date,
+        name: s.defName,
+        start: s.defStartTime,
+        end: s.defEndTime,
+      },
+    ]),
   );
 
   // Collect all per-staff rows, grouped by staff name
-  const staffAssignments = new Map<string, { name: string; role: string; rows: string[][] }>();
+  const staffAssignments = new Map<
+    string,
+    { name: string; role: string; rows: string[][] }
+  >();
   for (const a of assignments) {
     if (a.status === "called_out" || a.status === "cancelled") continue;
     const shiftInfo = shiftInfoMap.get(a.shiftId);
@@ -251,22 +257,24 @@ export async function GET(
       });
     }
     const dayName = DAY_NAMES[new Date(shiftInfo.date + "T00:00:00").getDay()];
-    staffAssignments.get(key)!.rows.push([
-      `${a.firstName} ${a.lastName}`,
-      a.role,
-      shiftInfo.date,
-      dayName,
-      shiftInfo.name,
-      shiftInfo.start,
-      shiftInfo.end,
-      a.isChargeNurse ? "Yes" : "",
-      a.isOvertime ? "Yes" : "",
-    ]);
+    staffAssignments
+      .get(key)!
+      .rows.push([
+        `${a.firstName} ${a.lastName}`,
+        a.role,
+        shiftInfo.date,
+        dayName,
+        shiftInfo.name,
+        shiftInfo.start,
+        shiftInfo.end,
+        a.isChargeNurse ? "Yes" : "",
+        a.isOvertime ? "Yes" : "",
+      ]);
   }
 
   // Sort by staff name, then by date within each staff
   const sortedStaff = Array.from(staffAssignments.values()).sort((a, b) =>
-    a.name.localeCompare(b.name)
+    a.name.localeCompare(b.name),
   );
   for (const s of sortedStaff) {
     s.rows.sort((a, b) => a[2].localeCompare(b[2]));
@@ -288,7 +296,10 @@ export async function GET(
   XLSX.utils.book_append_sheet(wb, staffSheet, "Per-Staff List");
 
   // ── Serialize and return ──────────────────────────────────────────────────
-  const buffer = XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+  const buffer = XLSX.write(wb, {
+    type: "array",
+    bookType: "xlsx",
+  }) as ArrayBuffer;
   const fileName = `${sched.name.replace(/[^a-zA-Z0-9-_ ]/g, "")}-schedule.xlsx`;
 
   return new Response(buffer, {

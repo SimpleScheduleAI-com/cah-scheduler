@@ -74,7 +74,7 @@ export function StaffDetailDialog({
 
   // PRN availability summary (per_diem staff only).
   const [availability, setAvailability] = useState<StaffAvailability | null>(
-    null
+    null,
   );
   const [loadingAvailability, setLoadingAvailability] = useState(false);
   const [recordOpen, setRecordOpen] = useState(false);
@@ -135,12 +135,18 @@ export function StaffDetailDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {staff.firstName} {staff.lastName}
-            <Badge variant={staff.role === "RN" ? "default" : staff.role === "LPN" ? "outline" : "secondary"}>
+            <Badge
+              variant={
+                staff.role === "RN"
+                  ? "default"
+                  : staff.role === "LPN"
+                    ? "outline"
+                    : "secondary"
+              }
+            >
               {staff.role}
             </Badge>
-            {!staff.isActive && (
-              <Badge variant="secondary">Inactive</Badge>
-            )}
+            {!staff.isActive && <Badge variant="secondary">Inactive</Badge>}
           </DialogTitle>
         </DialogHeader>
 
@@ -148,7 +154,9 @@ export function StaffDetailDialog({
         <div className="mb-4 grid grid-cols-4 gap-4 rounded-lg border p-3 text-sm">
           <div>
             <p className="text-muted-foreground">Employment</p>
-            <p className="font-medium">{employmentLabels[staff.employmentType] || staff.employmentType}</p>
+            <p className="font-medium">
+              {employmentLabels[staff.employmentType] || staff.employmentType}
+            </p>
           </div>
           <div>
             <p className="text-muted-foreground">FTE</p>
@@ -164,7 +172,9 @@ export function StaffDetailDialog({
           </div>
           <div>
             <p className="text-muted-foreground">Charge RN</p>
-            <p className="font-medium">{staff.isChargeNurseQualified ? "Yes" : "No"}</p>
+            <p className="font-medium">
+              {staff.isChargeNurseQualified ? "Yes" : "No"}
+            </p>
           </div>
         </div>
 
@@ -172,14 +182,17 @@ export function StaffDetailDialog({
         <div className="mb-4">
           <h3 className="mb-2 font-medium">Shift Preferences</h3>
           {loadingPrefs ? (
-            <p className="text-sm text-muted-foreground">Loading preferences...</p>
+            <p className="text-sm text-muted-foreground">
+              Loading preferences...
+            </p>
           ) : preferences ? (
             <div className="grid grid-cols-3 gap-4 rounded-lg border p-3 text-sm">
               <div>
                 <p className="text-muted-foreground">Preferred Shift</p>
                 <p className="font-medium">
                   {preferences.preferredShift
-                    ? shiftLabels[preferences.preferredShift] || preferences.preferredShift
+                    ? shiftLabels[preferences.preferredShift] ||
+                      preferences.preferredShift
                     : "Any"}
                 </p>
               </div>
@@ -189,11 +202,15 @@ export function StaffDetailDialog({
               </div>
               <div>
                 <p className="text-muted-foreground">Max Consecutive Days</p>
-                <p className="font-medium">{preferences.maxConsecutiveDays} days</p>
+                <p className="font-medium">
+                  {preferences.maxConsecutiveDays} days
+                </p>
               </div>
               <div>
                 <p className="text-muted-foreground">Avoid Weekends</p>
-                <p className="font-medium">{preferences.avoidWeekends ? "Yes" : "No"}</p>
+                <p className="font-medium">
+                  {preferences.avoidWeekends ? "Yes" : "No"}
+                </p>
               </div>
               <div className="col-span-2">
                 <p className="text-muted-foreground">Preferred Days Off</p>
@@ -223,9 +240,7 @@ export function StaffDetailDialog({
             <h3 className="mb-2 font-medium">Availability</h3>
             <div className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
               {loadingAvailability ? (
-                <p className="text-muted-foreground">
-                  Loading availability...
-                </p>
+                <p className="text-muted-foreground">Loading availability...</p>
               ) : availableDates.length > 0 ? (
                 <p>
                   <span className="font-medium">
@@ -238,16 +253,14 @@ export function StaffDetailDialog({
                       (next:{" "}
                       {format(
                         new Date(nextAvailable + "T00:00:00"),
-                        "EEE MMM d"
+                        "EEE MMM d",
                       )}
                       )
                     </span>
                   )}
                 </p>
               ) : (
-                <p className="text-muted-foreground">
-                  No availability on file
-                </p>
+                <p className="text-muted-foreground">No availability on file</p>
               )}
               <Button
                 variant="outline"

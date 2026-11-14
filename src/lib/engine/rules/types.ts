@@ -1,4 +1,5 @@
-export type RuleCategory = "staffing" | "rest" | "fairness" | "cost" | "skill" | "preference";
+export type RuleCategory =
+  "staffing" | "rest" | "fairness" | "cost" | "skill" | "preference";
 export type RuleType = "hard" | "soft";
 
 export interface RuleViolation {

@@ -1,6 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { level1PreceptorRule, level2SupervisionRule } from "@/lib/engine/rules/competency-pairing";
-import { makeContext, makeAssignment, makeStaff, makeShift } from "../helpers/context";
+import {
+  level1PreceptorRule,
+  level2SupervisionRule,
+} from "@/lib/engine/rules/competency-pairing";
+import {
+  makeContext,
+  makeAssignment,
+  makeStaff,
+  makeShift,
+} from "../helpers/context";
 
 describe("level1-preceptor rule", () => {
   it("passes when no level-1 staff are assigned", () => {
@@ -23,7 +31,10 @@ describe("level1-preceptor rule", () => {
     const a2 = makeAssignment({ id: "a2", shiftId: "s1", staffId: "expert" });
     const ctx = makeContext({
       shiftMap: new Map([["s1", shift]]),
-      staffMap: new Map([["novice", novice], ["expert", expert]]),
+      staffMap: new Map([
+        ["novice", novice],
+        ["expert", expert],
+      ]),
       assignments: [a1, a2],
     });
     expect(level1PreceptorRule.evaluate(ctx)).toHaveLength(0);
@@ -37,7 +48,10 @@ describe("level1-preceptor rule", () => {
     const a2 = makeAssignment({ id: "a2", shiftId: "s1", staffId: "mid" });
     const ctx = makeContext({
       shiftMap: new Map([["s1", shift]]),
-      staffMap: new Map([["novice", novice], ["mid", mid]]),
+      staffMap: new Map([
+        ["novice", novice],
+        ["mid", mid],
+      ]),
       assignments: [a1, a2],
     });
     const violations = level1PreceptorRule.evaluate(ctx);
@@ -72,7 +86,11 @@ describe("level1-preceptor rule", () => {
     ];
     const ctx = makeContext({
       shiftMap: new Map([["s1", shift]]),
-      staffMap: new Map([["novice-1", n1], ["novice-2", n2], ["mid", mid]]),
+      staffMap: new Map([
+        ["novice-1", n1],
+        ["novice-2", n2],
+        ["mid", mid],
+      ]),
       assignments,
     });
     const violations = level1PreceptorRule.evaluate(ctx);
@@ -101,7 +119,10 @@ describe("level2-supervision rule", () => {
     const a2 = makeAssignment({ id: "a2", shiftId: "s1", staffId: "staff-2" });
     const ctx = makeContext({
       shiftMap: new Map([["s1", shift]]),
-      staffMap: new Map([["staff-1", beginner], ["staff-2", supervisor]]),
+      staffMap: new Map([
+        ["staff-1", beginner],
+        ["staff-2", supervisor],
+      ]),
       assignments: [a1, a2],
     });
     expect(level2SupervisionRule.evaluate(ctx)).toHaveLength(0);
@@ -115,13 +136,18 @@ describe("level2-supervision rule", () => {
     const a2 = makeAssignment({ id: "a2", shiftId: "s1", staffId: "staff-2" });
     const ctx = makeContext({
       shiftMap: new Map([["s1", shift]]),
-      staffMap: new Map([["staff-1", beginner], ["staff-2", mid]]),
+      staffMap: new Map([
+        ["staff-1", beginner],
+        ["staff-2", mid],
+      ]),
       assignments: [a1, a2],
     });
     const violations = level2SupervisionRule.evaluate(ctx);
     // One for level-2 without supervisor, one for all-level-3 situation
     expect(violations.length).toBeGreaterThan(0);
-    expect(violations.some(v => v.ruleId === "level2-supervision")).toBe(true);
+    expect(violations.some((v) => v.ruleId === "level2-supervision")).toBe(
+      true,
+    );
   });
 
   it("flags ICU shift with only level-3 staff (no Level 4+ at all)", () => {
@@ -132,11 +158,16 @@ describe("level2-supervision rule", () => {
     const a2 = makeAssignment({ id: "a2", shiftId: "s1", staffId: "staff-2" });
     const ctx = makeContext({
       shiftMap: new Map([["s1", shift]]),
-      staffMap: new Map([["staff-1", s1], ["staff-2", s2]]),
+      staffMap: new Map([
+        ["staff-1", s1],
+        ["staff-2", s2],
+      ]),
       assignments: [a1, a2],
     });
     const violations = level2SupervisionRule.evaluate(ctx);
-    expect(violations.some(v => v.description.includes("no Level 4+"))).toBe(true);
+    expect(violations.some((v) => v.description.includes("no Level 4+"))).toBe(
+      true,
+    );
   });
 
   it("flags ER unit the same way as ICU", () => {

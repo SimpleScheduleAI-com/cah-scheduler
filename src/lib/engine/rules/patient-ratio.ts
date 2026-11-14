@@ -27,12 +27,12 @@ export const patientRatioRule: RuleEvaluator = {
       const band = context.censusBands.find(
         (b) =>
           shift.actualCensus! >= b.minPatients &&
-          shift.actualCensus! <= b.maxPatients
+          shift.actualCensus! <= b.maxPatients,
       );
       if (!band) continue;
 
       const shiftAssignments = context.assignments.filter(
-        (a) => a.shiftId === shiftId
+        (a) => a.shiftId === shiftId,
       );
 
       // Count RNs only — the 2:1 ICU ratio is RN-to-patient per AACN standard.

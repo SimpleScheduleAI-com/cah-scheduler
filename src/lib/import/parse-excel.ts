@@ -63,7 +63,14 @@ export interface CensusBandImport {
 export interface LeaveImport {
   firstName: string;
   lastName: string;
-  leaveType: "vacation" | "sick" | "maternity" | "medical" | "personal" | "bereavement" | "other";
+  leaveType:
+    | "vacation"
+    | "sick"
+    | "maternity"
+    | "medical"
+    | "personal"
+    | "bereavement"
+    | "other";
   startDate: string;
   endDate: string;
   status: "pending" | "approved" | "denied";
@@ -94,11 +101,33 @@ export interface ImportResult {
 
 // Valid enum values
 const VALID_ROLES = ["RN", "LPN", "CNA"];
-const VALID_EMPLOYMENT_TYPES = ["full_time", "part_time", "per_diem", "float", "agency"];
+const VALID_EMPLOYMENT_TYPES = [
+  "full_time",
+  "part_time",
+  "per_diem",
+  "float",
+  "agency",
+];
 const VALID_PREFERRED_SHIFTS = ["day", "night", "any"];
-const VALID_LEAVE_TYPES = ["vacation", "sick", "maternity", "medical", "personal", "bereavement", "other"];
+const VALID_LEAVE_TYPES = [
+  "vacation",
+  "sick",
+  "maternity",
+  "medical",
+  "personal",
+  "bereavement",
+  "other",
+];
 const VALID_LEAVE_STATUSES = ["pending", "approved", "denied"];
-const VALID_DAYS_OF_WEEK = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+const VALID_DAYS_OF_WEEK = [
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+  "sunday",
+];
 
 // Helper to parse Yes/No to boolean
 function parseBoolean(value: unknown): boolean {
@@ -111,8 +140,14 @@ function parseBoolean(value: unknown): boolean {
 }
 
 // Helper to parse number with default
-function parseNumber(value: unknown, defaultValue: number, min?: number, max?: number): number {
-  if (value === undefined || value === null || value === "") return defaultValue;
+function parseNumber(
+  value: unknown,
+  defaultValue: number,
+  min?: number,
+  max?: number,
+): number {
+  if (value === undefined || value === null || value === "")
+    return defaultValue;
   const num = typeof value === "number" ? value : parseFloat(String(value));
   if (isNaN(num)) return defaultValue;
   if (min !== undefined && num < min) return min;
@@ -160,13 +195,20 @@ function formatDate(value: unknown): string {
 
 // Map abbreviated and full day names to full capitalized day names
 const PRN_DAY_ABBREV_MAP: Record<string, string> = {
-  sun: "Sunday", sunday: "Sunday",
-  mon: "Monday", monday: "Monday",
-  tue: "Tuesday", tuesday: "Tuesday",
-  wed: "Wednesday", wednesday: "Wednesday",
-  thu: "Thursday", thursday: "Thursday",
-  fri: "Friday", friday: "Friday",
-  sat: "Saturday", saturday: "Saturday",
+  sun: "Sunday",
+  sunday: "Sunday",
+  mon: "Monday",
+  monday: "Monday",
+  tue: "Tuesday",
+  tuesday: "Tuesday",
+  wed: "Wednesday",
+  wednesday: "Wednesday",
+  thu: "Thursday",
+  thursday: "Thursday",
+  fri: "Friday",
+  friday: "Friday",
+  sat: "Saturday",
+  saturday: "Saturday",
 };
 
 /**
@@ -178,8 +220,18 @@ function parsePRNAvailableDays(value: unknown): string[] {
   if (!value || typeof value !== "string") return [];
   const raw = value.trim().toLowerCase();
   if (!raw) return [];
-  if (raw === "all") return ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-  if (raw === "weekdays") return ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+  if (raw === "all")
+    return [
+      "Sunday",
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+      "Saturday",
+    ];
+  if (raw === "weekdays")
+    return ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
   if (raw === "weekends") return ["Saturday", "Sunday"];
   return raw
     .split(",")
@@ -192,16 +244,16 @@ function normalizeEmploymentType(value: string): string {
   const lower = value.toLowerCase().trim().replace(/[\s-]/g, "_");
   // Map common variations
   const mappings: Record<string, string> = {
-    "fulltime": "full_time",
-    "full_time": "full_time",
-    "parttime": "part_time",
-    "part_time": "part_time",
-    "per_diem": "per_diem",
-    "perdiem": "per_diem",
-    "prn": "per_diem",
-    "float": "float",
-    "float_pool": "float",
-    "agency": "agency",
+    fulltime: "full_time",
+    full_time: "full_time",
+    parttime: "part_time",
+    part_time: "part_time",
+    per_diem: "per_diem",
+    perdiem: "per_diem",
+    prn: "per_diem",
+    float: "float",
+    float_pool: "float",
+    agency: "agency",
   };
   return mappings[lower] || lower;
 }
@@ -210,81 +262,185 @@ function normalizeEmploymentType(value: string): string {
 function parseStaffSheet(
   sheet: XLSX.WorkSheet,
   errors: ValidationError[],
-  warnings: ValidationWarning[]
+  warnings: ValidationWarning[],
 ): StaffImport[] {
-  const data = XLSX.utils.sheet_to_json(sheet, { defval: "" }) as Record<string, unknown>[];
+  const data = XLSX.utils.sheet_to_json(sheet, { defval: "" }) as Record<
+    string,
+    unknown
+  >[];
   const staff: StaffImport[] = [];
 
   data.forEach((row, index) => {
     const rowNum = index + 2; // Excel rows are 1-indexed, plus header row
 
     // Get values with flexible column name matching
-    const firstName = String(row["First Name"] ?? row["FirstName"] ?? row["first_name"] ?? "").trim();
-    const lastName = String(row["Last Name"] ?? row["LastName"] ?? row["last_name"] ?? "").trim();
-    const role = String(row["Role"] ?? row["role"] ?? "").toUpperCase().trim();
-    const employmentTypeRaw = String(row["Employment Type"] ?? row["EmploymentType"] ?? row["employment_type"] ?? "");
+    const firstName = String(
+      row["First Name"] ?? row["FirstName"] ?? row["first_name"] ?? "",
+    ).trim();
+    const lastName = String(
+      row["Last Name"] ?? row["LastName"] ?? row["last_name"] ?? "",
+    ).trim();
+    const role = String(row["Role"] ?? row["role"] ?? "")
+      .toUpperCase()
+      .trim();
+    const employmentTypeRaw = String(
+      row["Employment Type"] ??
+        row["EmploymentType"] ??
+        row["employment_type"] ??
+        "",
+    );
     const employmentType = normalizeEmploymentType(employmentTypeRaw);
 
     // Validate required fields
     if (!firstName) {
-      errors.push({ sheet: "Staff", row: rowNum, message: "First Name is required" });
+      errors.push({
+        sheet: "Staff",
+        row: rowNum,
+        message: "First Name is required",
+      });
       return;
     }
     if (!lastName) {
-      errors.push({ sheet: "Staff", row: rowNum, message: "Last Name is required" });
+      errors.push({
+        sheet: "Staff",
+        row: rowNum,
+        message: "Last Name is required",
+      });
       return;
     }
     if (!role || !VALID_ROLES.includes(role)) {
-      errors.push({ sheet: "Staff", row: rowNum, message: `Invalid Role "${role}". Must be RN, LPN, or CNA` });
+      errors.push({
+        sheet: "Staff",
+        row: rowNum,
+        message: `Invalid Role "${role}". Must be RN, LPN, or CNA`,
+      });
       return;
     }
     if (!employmentType || !VALID_EMPLOYMENT_TYPES.includes(employmentType)) {
-      errors.push({ sheet: "Staff", row: rowNum, message: `Invalid Employment Type "${employmentTypeRaw}". Must be full_time, part_time, per_diem, float, or agency` });
+      errors.push({
+        sheet: "Staff",
+        row: rowNum,
+        message: `Invalid Employment Type "${employmentTypeRaw}". Must be full_time, part_time, per_diem, float, or agency`,
+      });
       return;
     }
 
     // Parse optional fields
     const fte = parseNumber(row["FTE"] ?? row["fte"], 1.0, 0, 1);
-    const homeUnit = String(row["Home Unit"] ?? row["HomeUnit"] ?? row["home_unit"] ?? "").trim() || null;
-    const crossTrainedUnits = parseCommaSeparated(row["Cross-Trained Units"] ?? row["CrossTrainedUnits"] ?? row["cross_trained_units"]);
-    const competencyLevel = parseNumber(row["Competency Level"] ?? row["CompetencyLevel"] ?? row["competency_level"] ?? row["ICU Competency Level"], 3, 1, 5);
-    const isChargeNurseQualified = parseBoolean(row["Charge Nurse Qualified"] ?? row["ChargeNurseQualified"] ?? row["charge_nurse_qualified"]);
-    const reliabilityRating = parseNumber(row["Reliability Rating"] ?? row["ReliabilityRating"] ?? row["reliability_rating"], 3, 1, 5);
+    const homeUnit =
+      String(
+        row["Home Unit"] ?? row["HomeUnit"] ?? row["home_unit"] ?? "",
+      ).trim() || null;
+    const crossTrainedUnits = parseCommaSeparated(
+      row["Cross-Trained Units"] ??
+        row["CrossTrainedUnits"] ??
+        row["cross_trained_units"],
+    );
+    const competencyLevel = parseNumber(
+      row["Competency Level"] ??
+        row["CompetencyLevel"] ??
+        row["competency_level"] ??
+        row["ICU Competency Level"],
+      3,
+      1,
+      5,
+    );
+    const isChargeNurseQualified = parseBoolean(
+      row["Charge Nurse Qualified"] ??
+        row["ChargeNurseQualified"] ??
+        row["charge_nurse_qualified"],
+    );
+    const reliabilityRating = parseNumber(
+      row["Reliability Rating"] ??
+        row["ReliabilityRating"] ??
+        row["reliability_rating"],
+      3,
+      1,
+      5,
+    );
     const email = String(row["Email"] ?? row["email"] ?? "").trim() || null;
     const phone = String(row["Phone"] ?? row["phone"] ?? "").trim() || null;
-    const hireDate = formatDate(row["Hire Date"] ?? row["HireDate"] ?? row["hire_date"]);
-    const weekendExempt = parseBoolean(row["Weekend Exempt"] ?? row["WeekendExempt"] ?? row["weekend_exempt"]);
-    const voluntaryFlexAvailable = parseBoolean(row["VTO Available"] ?? row["VTOAvailable"] ?? row["vto_available"] ?? row["Voluntary Flex Available"]);
+    const hireDate = formatDate(
+      row["Hire Date"] ?? row["HireDate"] ?? row["hire_date"],
+    );
+    const weekendExempt = parseBoolean(
+      row["Weekend Exempt"] ?? row["WeekendExempt"] ?? row["weekend_exempt"],
+    );
+    const voluntaryFlexAvailable = parseBoolean(
+      row["VTO Available"] ??
+        row["VTOAvailable"] ??
+        row["vto_available"] ??
+        row["Voluntary Flex Available"],
+    );
     const notes = String(row["Notes"] ?? row["notes"] ?? "").trim() || null;
 
     // Parse staff preference fields
-    const preferredShiftRaw = String(row["Preferred Shift"] ?? row["PreferredShift"] ?? row["preferred_shift"] ?? "any").toLowerCase().trim();
-    const preferredShift = VALID_PREFERRED_SHIFTS.includes(preferredShiftRaw) ? preferredShiftRaw : "any";
+    const preferredShiftRaw = String(
+      row["Preferred Shift"] ??
+        row["PreferredShift"] ??
+        row["preferred_shift"] ??
+        "any",
+    )
+      .toLowerCase()
+      .trim();
+    const preferredShift = VALID_PREFERRED_SHIFTS.includes(preferredShiftRaw)
+      ? preferredShiftRaw
+      : "any";
 
     // Parse preferred days off - comma-separated list of day names
-    const preferredDaysOffRaw = parseCommaSeparated(row["Preferred Days Off"] ?? row["PreferredDaysOff"] ?? row["preferred_days_off"]);
+    const preferredDaysOffRaw = parseCommaSeparated(
+      row["Preferred Days Off"] ??
+        row["PreferredDaysOff"] ??
+        row["preferred_days_off"],
+    );
     const preferredDaysOff = preferredDaysOffRaw
-      .map(day => {
+      .map((day) => {
         const normalized = day.toLowerCase().trim();
         // Find matching day and return properly capitalized version
-        const validDay = VALID_DAYS_OF_WEEK.find(d => d === normalized);
-        return validDay ? validDay.charAt(0).toUpperCase() + validDay.slice(1) : null;
+        const validDay = VALID_DAYS_OF_WEEK.find((d) => d === normalized);
+        return validDay
+          ? validDay.charAt(0).toUpperCase() + validDay.slice(1)
+          : null;
       })
       .filter((day): day is string => day !== null);
 
-    const maxConsecutiveDays = parseNumber(row["Max Consecutive Days"] ?? row["MaxConsecutiveDays"] ?? row["max_consecutive_days"], 3, 1, 7);
-    const maxHoursPerWeek = parseNumber(row["Max Hours Per Week"] ?? row["MaxHoursPerWeek"] ?? row["max_hours_per_week"], 40, 8, 60);
-    const avoidWeekends = parseBoolean(row["Avoid Weekends"] ?? row["AvoidWeekends"] ?? row["avoid_weekends"]);
+    const maxConsecutiveDays = parseNumber(
+      row["Max Consecutive Days"] ??
+        row["MaxConsecutiveDays"] ??
+        row["max_consecutive_days"],
+      3,
+      1,
+      7,
+    );
+    const maxHoursPerWeek = parseNumber(
+      row["Max Hours Per Week"] ??
+        row["MaxHoursPerWeek"] ??
+        row["max_hours_per_week"],
+      40,
+      8,
+      60,
+    );
+    const avoidWeekends = parseBoolean(
+      row["Avoid Weekends"] ?? row["AvoidWeekends"] ?? row["avoid_weekends"],
+    );
 
     // PRN available days — only relevant for per_diem employment type
     const prnAvailableDays =
       employmentType === "per_diem"
-        ? parsePRNAvailableDays(row["PRN Available Days"] ?? row["PRNAvailableDays"] ?? row["prn_available_days"])
+        ? parsePRNAvailableDays(
+            row["PRN Available Days"] ??
+              row["PRNAvailableDays"] ??
+              row["prn_available_days"],
+          )
         : [];
 
     // Add warnings for missing optional data
     if (!homeUnit) {
-      warnings.push({ sheet: "Staff", row: rowNum, message: `No Home Unit specified for ${firstName} ${lastName}` });
+      warnings.push({
+        sheet: "Staff",
+        row: rowNum,
+        message: `No Home Unit specified for ${firstName} ${lastName}`,
+      });
     }
 
     staff.push({
@@ -321,30 +477,44 @@ function parseStaffSheet(
 function parseUnitsSheet(
   sheet: XLSX.WorkSheet,
   errors: ValidationError[],
-  warnings: ValidationWarning[]
+  warnings: ValidationWarning[],
 ): UnitImport[] {
-  const data = XLSX.utils.sheet_to_json(sheet, { defval: "" }) as Record<string, unknown>[];
+  const data = XLSX.utils.sheet_to_json(sheet, { defval: "" }) as Record<
+    string,
+    unknown
+  >[];
   const units: UnitImport[] = [];
 
   data.forEach((row, index) => {
     const rowNum = index + 2;
 
-    const name = String(row["Name"] ?? row["name"] ?? row["Unit Name"] ?? "").trim();
-    const description = String(row["Description"] ?? row["description"] ?? "").trim() || null;
-    const minStaffDay = parseNumber(row["Min Staff Day"] ?? row["MinStaffDay"] ?? row["min_staff_day"], 0);
-    const minStaffNight = parseNumber(row["Min Staff Night"] ?? row["MinStaffNight"] ?? row["min_staff_night"], 0);
+    const name = String(
+      row["Name"] ?? row["name"] ?? row["Unit Name"] ?? "",
+    ).trim();
+    const description =
+      String(row["Description"] ?? row["description"] ?? "").trim() || null;
+    const minStaffDay = parseNumber(
+      row["Min Staff Day"] ?? row["MinStaffDay"] ?? row["min_staff_day"],
+      0,
+    );
+    const minStaffNight = parseNumber(
+      row["Min Staff Night"] ?? row["MinStaffNight"] ?? row["min_staff_night"],
+      0,
+    );
     const weekendShiftsRequired = parseNumber(
       row["Target Weekends Per Nurse Per Schedule"] ??
-      row["Min Weekends Per Nurse Per Schedule"] ??
-      row["Weekend Shifts Required"] ??
-      row["WeekendShiftsRequired"],
-      3, 0
+        row["Min Weekends Per Nurse Per Schedule"] ??
+        row["Weekend Shifts Required"] ??
+        row["WeekendShiftsRequired"],
+      3,
+      0,
     );
     const holidayShiftsRequired = parseNumber(
       row["Min Holidays Per Nurse Per Year"] ??
-      row["Holiday Shifts Required"] ??
-      row["HolidayShiftsRequired"],
-      1, 0
+        row["Holiday Shifts Required"] ??
+        row["HolidayShiftsRequired"],
+      1,
+      0,
     );
 
     // Validate required fields
@@ -353,11 +523,19 @@ function parseUnitsSheet(
       return;
     }
     if (minStaffDay <= 0) {
-      errors.push({ sheet: "Units", row: rowNum, message: "Min Staff Day must be greater than 0" });
+      errors.push({
+        sheet: "Units",
+        row: rowNum,
+        message: "Min Staff Day must be greater than 0",
+      });
       return;
     }
     if (minStaffNight <= 0) {
-      errors.push({ sheet: "Units", row: rowNum, message: "Min Staff Night must be greater than 0" });
+      errors.push({
+        sheet: "Units",
+        row: rowNum,
+        message: "Min Staff Night must be greater than 0",
+      });
       return;
     }
 
@@ -378,24 +556,37 @@ function parseUnitsSheet(
 function parseHolidaysSheet(
   sheet: XLSX.WorkSheet,
   errors: ValidationError[],
-  warnings: ValidationWarning[]
+  warnings: ValidationWarning[],
 ): HolidayImport[] {
-  const data = XLSX.utils.sheet_to_json(sheet, { defval: "" }) as Record<string, unknown>[];
+  const data = XLSX.utils.sheet_to_json(sheet, { defval: "" }) as Record<
+    string,
+    unknown
+  >[];
   const holidays: HolidayImport[] = [];
 
   data.forEach((row, index) => {
     const rowNum = index + 2;
 
-    const name = String(row["Name"] ?? row["name"] ?? row["Holiday Name"] ?? "").trim();
+    const name = String(
+      row["Name"] ?? row["name"] ?? row["Holiday Name"] ?? "",
+    ).trim();
     const dateRaw = row["Date"] ?? row["date"];
 
     // Validate required fields
     if (!name) {
-      errors.push({ sheet: "Holidays", row: rowNum, message: "Name is required" });
+      errors.push({
+        sheet: "Holidays",
+        row: rowNum,
+        message: "Name is required",
+      });
       return;
     }
     if (!dateRaw) {
-      errors.push({ sheet: "Holidays", row: rowNum, message: "Date is required" });
+      errors.push({
+        sheet: "Holidays",
+        row: rowNum,
+        message: "Date is required",
+      });
       return;
     }
 
@@ -403,7 +594,11 @@ function parseHolidaysSheet(
     const year = parseInt(date.split("-")[0], 10);
 
     if (isNaN(year)) {
-      errors.push({ sheet: "Holidays", row: rowNum, message: `Invalid date format: ${dateRaw}` });
+      errors.push({
+        sheet: "Holidays",
+        row: rowNum,
+        message: `Invalid date format: ${dateRaw}`,
+      });
       return;
     }
 
@@ -421,38 +616,86 @@ function parseHolidaysSheet(
 function parseCensusBandsSheet(
   sheet: XLSX.WorkSheet,
   errors: ValidationError[],
-  warnings: ValidationWarning[]
+  warnings: ValidationWarning[],
 ): CensusBandImport[] {
-  const data = XLSX.utils.sheet_to_json(sheet, { defval: "" }) as Record<string, unknown>[];
+  const data = XLSX.utils.sheet_to_json(sheet, { defval: "" }) as Record<
+    string,
+    unknown
+  >[];
   const bands: CensusBandImport[] = [];
 
   data.forEach((row, index) => {
     const rowNum = index + 2;
 
-    const name = String(row["Name"] ?? row["name"] ?? row["Band Name"] ?? "").trim();
+    const name = String(
+      row["Name"] ?? row["name"] ?? row["Band Name"] ?? "",
+    ).trim();
     const unit = String(row["Unit"] ?? row["unit"] ?? "ICU").trim();
-    const colorRaw = String(row["Color"] ?? row["Tier"] ?? row["color"] ?? row["tier"] ?? "").toLowerCase().trim();
+    const colorRaw = String(
+      row["Color"] ?? row["Tier"] ?? row["color"] ?? row["tier"] ?? "",
+    )
+      .toLowerCase()
+      .trim();
     const VALID_COLORS = ["blue", "green", "yellow", "red"];
-    const color = VALID_COLORS.includes(colorRaw) ? colorRaw as "blue" | "green" | "yellow" | "red" : undefined;
-    const minPatients = parseNumber(row["Min Patients"] ?? row["MinPatients"] ?? row["min_patients"], 0);
-    const maxPatients = parseNumber(row["Max Patients"] ?? row["MaxPatients"] ?? row["max_patients"], 0);
-    const requiredRNs = parseNumber(row["Required RNs"] ?? row["RequiredRNs"] ?? row["required_rns"], 1);
-    const requiredLPNs = parseNumber(row["Required LPNs"] ?? row["RequiredLPNs"] ?? row["required_lpns"], 0);
-    const requiredCNAs = parseNumber(row["Required CNAs"] ?? row["RequiredCNAs"] ?? row["required_cnas"], 0);
-    const requiredChargeNurses = parseNumber(row["Required Charge"] ?? row["RequiredCharge"] ?? row["required_charge_nurses"], 1);
-    const patientToNurseRatio = String(row["Ratio"] ?? row["Patient Ratio"] ?? row["patient_to_nurse_ratio"] ?? "2:1").trim();
+    const color = VALID_COLORS.includes(colorRaw)
+      ? (colorRaw as "blue" | "green" | "yellow" | "red")
+      : undefined;
+    const minPatients = parseNumber(
+      row["Min Patients"] ?? row["MinPatients"] ?? row["min_patients"],
+      0,
+    );
+    const maxPatients = parseNumber(
+      row["Max Patients"] ?? row["MaxPatients"] ?? row["max_patients"],
+      0,
+    );
+    const requiredRNs = parseNumber(
+      row["Required RNs"] ?? row["RequiredRNs"] ?? row["required_rns"],
+      1,
+    );
+    const requiredLPNs = parseNumber(
+      row["Required LPNs"] ?? row["RequiredLPNs"] ?? row["required_lpns"],
+      0,
+    );
+    const requiredCNAs = parseNumber(
+      row["Required CNAs"] ?? row["RequiredCNAs"] ?? row["required_cnas"],
+      0,
+    );
+    const requiredChargeNurses = parseNumber(
+      row["Required Charge"] ??
+        row["RequiredCharge"] ??
+        row["required_charge_nurses"],
+      1,
+    );
+    const patientToNurseRatio = String(
+      row["Ratio"] ??
+        row["Patient Ratio"] ??
+        row["patient_to_nurse_ratio"] ??
+        "2:1",
+    ).trim();
 
     // Validate required fields
     if (!name) {
-      errors.push({ sheet: "Census Bands", row: rowNum, message: "Name is required" });
+      errors.push({
+        sheet: "Census Bands",
+        row: rowNum,
+        message: "Name is required",
+      });
       return;
     }
     if (minPatients < 0) {
-      errors.push({ sheet: "Census Bands", row: rowNum, message: "Min Patients must be >= 0" });
+      errors.push({
+        sheet: "Census Bands",
+        row: rowNum,
+        message: "Min Patients must be >= 0",
+      });
       return;
     }
     if (maxPatients < minPatients) {
-      errors.push({ sheet: "Census Bands", row: rowNum, message: "Max Patients must be >= Min Patients" });
+      errors.push({
+        sheet: "Census Bands",
+        row: rowNum,
+        message: "Max Patients must be >= Min Patients",
+      });
       return;
     }
 
@@ -477,48 +720,88 @@ function parseCensusBandsSheet(
 function parseLeaves(
   sheet: XLSX.WorkSheet,
   errors: ValidationError[],
-  warnings: ValidationWarning[]
+  warnings: ValidationWarning[],
 ): LeaveImport[] {
-  const data = XLSX.utils.sheet_to_json(sheet, { defval: "" }) as Record<string, unknown>[];
+  const data = XLSX.utils.sheet_to_json(sheet, { defval: "" }) as Record<
+    string,
+    unknown
+  >[];
   const leaves: LeaveImport[] = [];
 
   data.forEach((row, index) => {
     const rowNum = index + 2;
 
-    const firstName = String(row["First Name"] ?? row["FirstName"] ?? row["first_name"] ?? "").trim();
-    const lastName = String(row["Last Name"] ?? row["LastName"] ?? row["last_name"] ?? "").trim();
-    const leaveTypeRaw = String(row["Leave Type"] ?? row["LeaveType"] ?? row["leave_type"] ?? "").toLowerCase().trim();
-    const startDateRaw = row["Start Date"] ?? row["StartDate"] ?? row["start_date"];
+    const firstName = String(
+      row["First Name"] ?? row["FirstName"] ?? row["first_name"] ?? "",
+    ).trim();
+    const lastName = String(
+      row["Last Name"] ?? row["LastName"] ?? row["last_name"] ?? "",
+    ).trim();
+    const leaveTypeRaw = String(
+      row["Leave Type"] ?? row["LeaveType"] ?? row["leave_type"] ?? "",
+    )
+      .toLowerCase()
+      .trim();
+    const startDateRaw =
+      row["Start Date"] ?? row["StartDate"] ?? row["start_date"];
     const endDateRaw = row["End Date"] ?? row["EndDate"] ?? row["end_date"];
-    const statusRaw = String(row["Status"] ?? row["status"] ?? "pending").toLowerCase().trim();
+    const statusRaw = String(row["Status"] ?? row["status"] ?? "pending")
+      .toLowerCase()
+      .trim();
     const reason = String(row["Reason"] ?? row["reason"] ?? "").trim() || null;
 
     if (!firstName) {
-      errors.push({ sheet: "Staff Leave", row: rowNum, message: "First Name is required" });
+      errors.push({
+        sheet: "Staff Leave",
+        row: rowNum,
+        message: "First Name is required",
+      });
       return;
     }
     if (!lastName) {
-      errors.push({ sheet: "Staff Leave", row: rowNum, message: "Last Name is required" });
+      errors.push({
+        sheet: "Staff Leave",
+        row: rowNum,
+        message: "Last Name is required",
+      });
       return;
     }
     if (!leaveTypeRaw || !VALID_LEAVE_TYPES.includes(leaveTypeRaw)) {
-      errors.push({ sheet: "Staff Leave", row: rowNum, message: `Invalid Leave Type "${leaveTypeRaw}". Must be one of: ${VALID_LEAVE_TYPES.join(", ")}` });
+      errors.push({
+        sheet: "Staff Leave",
+        row: rowNum,
+        message: `Invalid Leave Type "${leaveTypeRaw}". Must be one of: ${VALID_LEAVE_TYPES.join(", ")}`,
+      });
       return;
     }
     if (!startDateRaw) {
-      errors.push({ sheet: "Staff Leave", row: rowNum, message: "Start Date is required" });
+      errors.push({
+        sheet: "Staff Leave",
+        row: rowNum,
+        message: "Start Date is required",
+      });
       return;
     }
     if (!endDateRaw) {
-      errors.push({ sheet: "Staff Leave", row: rowNum, message: "End Date is required" });
+      errors.push({
+        sheet: "Staff Leave",
+        row: rowNum,
+        message: "End Date is required",
+      });
       return;
     }
 
-    const status: LeaveImport["status"] = VALID_LEAVE_STATUSES.includes(statusRaw)
+    const status: LeaveImport["status"] = VALID_LEAVE_STATUSES.includes(
+      statusRaw,
+    )
       ? (statusRaw as LeaveImport["status"])
       : "pending";
     if (!VALID_LEAVE_STATUSES.includes(statusRaw)) {
-      warnings.push({ sheet: "Staff Leave", row: rowNum, message: `Unknown status "${statusRaw}", defaulting to "pending"` });
+      warnings.push({
+        sheet: "Staff Leave",
+        row: rowNum,
+        message: `Unknown status "${statusRaw}", defaulting to "pending"`,
+      });
     }
 
     leaves.push({
@@ -549,9 +832,19 @@ export function parseExcelFile(buffer: ArrayBuffer): ImportResult {
   // Find sheets (case-insensitive)
   const staffSheetName = sheetNames.find((n) => n.toLowerCase() === "staff");
   const unitsSheetName = sheetNames.find((n) => n.toLowerCase() === "units");
-  const holidaysSheetName = sheetNames.find((n) => n.toLowerCase() === "holidays");
-  const censusBandsSheetName = sheetNames.find((n) => n.toLowerCase() === "census bands" || n.toLowerCase() === "censusbands");
-  const leavesSheetName = sheetNames.find((n) => n.toLowerCase() === "staff leave" || n.toLowerCase() === "staffleave" || n.toLowerCase() === "leaves");
+  const holidaysSheetName = sheetNames.find(
+    (n) => n.toLowerCase() === "holidays",
+  );
+  const censusBandsSheetName = sheetNames.find(
+    (n) =>
+      n.toLowerCase() === "census bands" || n.toLowerCase() === "censusbands",
+  );
+  const leavesSheetName = sheetNames.find(
+    (n) =>
+      n.toLowerCase() === "staff leave" ||
+      n.toLowerCase() === "staffleave" ||
+      n.toLowerCase() === "leaves",
+  );
 
   // Parse each sheet
   let staff: StaffImport[] = [];
@@ -563,23 +856,43 @@ export function parseExcelFile(buffer: ArrayBuffer): ImportResult {
   if (staffSheetName) {
     staff = parseStaffSheet(workbook.Sheets[staffSheetName], errors, warnings);
   } else {
-    warnings.push({ sheet: "Staff", row: 0, message: "No 'Staff' sheet found - no staff will be imported" });
+    warnings.push({
+      sheet: "Staff",
+      row: 0,
+      message: "No 'Staff' sheet found - no staff will be imported",
+    });
   }
 
   if (unitsSheetName) {
     units = parseUnitsSheet(workbook.Sheets[unitsSheetName], errors, warnings);
   } else {
-    warnings.push({ sheet: "Units", row: 0, message: "No 'Units' sheet found - no units will be imported" });
+    warnings.push({
+      sheet: "Units",
+      row: 0,
+      message: "No 'Units' sheet found - no units will be imported",
+    });
   }
 
   if (holidaysSheetName) {
-    holidays = parseHolidaysSheet(workbook.Sheets[holidaysSheetName], errors, warnings);
+    holidays = parseHolidaysSheet(
+      workbook.Sheets[holidaysSheetName],
+      errors,
+      warnings,
+    );
   } else {
-    warnings.push({ sheet: "Holidays", row: 0, message: "No 'Holidays' sheet found - no holidays will be imported" });
+    warnings.push({
+      sheet: "Holidays",
+      row: 0,
+      message: "No 'Holidays' sheet found - no holidays will be imported",
+    });
   }
 
   if (censusBandsSheetName) {
-    censusBands = parseCensusBandsSheet(workbook.Sheets[censusBandsSheetName], errors, warnings);
+    censusBands = parseCensusBandsSheet(
+      workbook.Sheets[censusBandsSheetName],
+      errors,
+      warnings,
+    );
   }
   // Census bands are optional - if not provided, defaults will be created
 
@@ -636,36 +949,611 @@ export function generateTemplate(): ArrayBuffer {
   //          AvoidWeekends, PRNAvailableDays
   const staffRows = [
     // ── Full-time RNs (12) ────────────────────────────────────────────────────
-    ["Maria",       "Garcia",    "RN",  "full_time", 1.0, "ICU", "ER",           4, "Yes", 5, "maria.garcia@hospital.com",       "555-0101", "2018-03-15", "No",  "No",  "Lead charge nurse",           "day",   "Saturday, Sunday", 4, 40, "No", ""],
-    ["James",       "Wilson",    "RN",  "full_time", 1.0, "ICU", "",             5, "Yes", 5, "james.wilson@hospital.com",       "555-0102", "2015-06-01", "No",  "No",  "Senior charge — nights",      "night", "Saturday, Sunday", 4, 40, "No", ""],
-    ["Sarah",       "Johnson",   "RN",  "full_time", 1.0, "ICU", "",             3, "No",  4, "sarah.johnson@hospital.com",      "555-0103", "2020-09-10", "No",  "No",  "",                            "day",   "Saturday, Sunday", 4, 40, "No", ""],
-    ["Michael",     "Brown",     "RN",  "full_time", 1.0, "ICU", "",             3, "No",  4, "michael.brown@hospital.com",      "555-0104", "2019-11-20", "No",  "No",  "",                            "night", "Saturday, Sunday", 4, 40, "No", ""],
-    ["Jennifer",    "Davis",     "RN",  "full_time", 1.0, "ICU", "ER",           4, "Yes", 4, "jennifer.davis@hospital.com",     "555-0105", "2017-04-05", "No",  "No",  "Charge nurse backup",         "day",   "Saturday, Sunday", 4, 40, "No", ""],
-    ["Robert",      "Williams",  "RN",  "full_time", 1.0, "ICU", "",             2, "No",  3, "robert.williams@hospital.com",    "555-0106", "2022-01-15", "No",  "No",  "",                            "day",   "Saturday, Sunday", 4, 40, "No", ""],
-    ["Ashley",      "Jones",     "RN",  "full_time", 1.0, "ICU", "",             3, "No",  4, "ashley.jones@hospital.com",       "555-0107", "2021-07-01", "No",  "No",  "",                            "night", "Saturday, Sunday", 4, 40, "No", ""],
-    ["Kevin",       "Taylor",    "RN",  "full_time", 1.0, "ICU", "",             3, "No",  4, "kevin.taylor@hospital.com",       "555-0108", "2020-03-22", "No",  "No",  "",                            "day",   "Monday, Tuesday",  4, 40, "No", ""],
-    ["Emily",       "Anderson",  "RN",  "full_time", 1.0, "ICU", "",             3, "No",  3, "emily.anderson@hospital.com",     "555-0109", "2021-08-15", "No",  "No",  "",                            "night", "Wednesday, Thursday", 4, 40, "No", ""],
-    ["David",       "Martinez",  "RN",  "full_time", 1.0, "ICU", "",             3, "No",  4, "david.martinez@hospital.com",     "555-0110", "2019-05-10", "No",  "No",  "",                            "night", "Monday, Tuesday",  4, 40, "No", ""],
-    ["Lisa",        "Thomas",    "RN",  "full_time", 1.0, "ICU", "Med-Surg",     4, "Yes", 5, "lisa.thomas@hospital.com",        "555-0111", "2016-09-01", "No",  "Yes", "Charge nurse — flex",         "any",   "Friday, Saturday", 4, 40, "No", ""],
-    ["William",     "Jackson",   "RN",  "full_time", 1.0, "ICU", "",             3, "No",  3, "william.jackson@hospital.com",    "555-0112", "2021-02-14", "No",  "No",  "",                            "day",   "Saturday, Sunday", 4, 40, "No", ""],
+    [
+      "Maria",
+      "Garcia",
+      "RN",
+      "full_time",
+      1.0,
+      "ICU",
+      "ER",
+      4,
+      "Yes",
+      5,
+      "maria.garcia@hospital.com",
+      "555-0101",
+      "2018-03-15",
+      "No",
+      "No",
+      "Lead charge nurse",
+      "day",
+      "Saturday, Sunday",
+      4,
+      40,
+      "No",
+      "",
+    ],
+    [
+      "James",
+      "Wilson",
+      "RN",
+      "full_time",
+      1.0,
+      "ICU",
+      "",
+      5,
+      "Yes",
+      5,
+      "james.wilson@hospital.com",
+      "555-0102",
+      "2015-06-01",
+      "No",
+      "No",
+      "Senior charge — nights",
+      "night",
+      "Saturday, Sunday",
+      4,
+      40,
+      "No",
+      "",
+    ],
+    [
+      "Sarah",
+      "Johnson",
+      "RN",
+      "full_time",
+      1.0,
+      "ICU",
+      "",
+      3,
+      "No",
+      4,
+      "sarah.johnson@hospital.com",
+      "555-0103",
+      "2020-09-10",
+      "No",
+      "No",
+      "",
+      "day",
+      "Saturday, Sunday",
+      4,
+      40,
+      "No",
+      "",
+    ],
+    [
+      "Michael",
+      "Brown",
+      "RN",
+      "full_time",
+      1.0,
+      "ICU",
+      "",
+      3,
+      "No",
+      4,
+      "michael.brown@hospital.com",
+      "555-0104",
+      "2019-11-20",
+      "No",
+      "No",
+      "",
+      "night",
+      "Saturday, Sunday",
+      4,
+      40,
+      "No",
+      "",
+    ],
+    [
+      "Jennifer",
+      "Davis",
+      "RN",
+      "full_time",
+      1.0,
+      "ICU",
+      "ER",
+      4,
+      "Yes",
+      4,
+      "jennifer.davis@hospital.com",
+      "555-0105",
+      "2017-04-05",
+      "No",
+      "No",
+      "Charge nurse backup",
+      "day",
+      "Saturday, Sunday",
+      4,
+      40,
+      "No",
+      "",
+    ],
+    [
+      "Robert",
+      "Williams",
+      "RN",
+      "full_time",
+      1.0,
+      "ICU",
+      "",
+      2,
+      "No",
+      3,
+      "robert.williams@hospital.com",
+      "555-0106",
+      "2022-01-15",
+      "No",
+      "No",
+      "",
+      "day",
+      "Saturday, Sunday",
+      4,
+      40,
+      "No",
+      "",
+    ],
+    [
+      "Ashley",
+      "Jones",
+      "RN",
+      "full_time",
+      1.0,
+      "ICU",
+      "",
+      3,
+      "No",
+      4,
+      "ashley.jones@hospital.com",
+      "555-0107",
+      "2021-07-01",
+      "No",
+      "No",
+      "",
+      "night",
+      "Saturday, Sunday",
+      4,
+      40,
+      "No",
+      "",
+    ],
+    [
+      "Kevin",
+      "Taylor",
+      "RN",
+      "full_time",
+      1.0,
+      "ICU",
+      "",
+      3,
+      "No",
+      4,
+      "kevin.taylor@hospital.com",
+      "555-0108",
+      "2020-03-22",
+      "No",
+      "No",
+      "",
+      "day",
+      "Monday, Tuesday",
+      4,
+      40,
+      "No",
+      "",
+    ],
+    [
+      "Emily",
+      "Anderson",
+      "RN",
+      "full_time",
+      1.0,
+      "ICU",
+      "",
+      3,
+      "No",
+      3,
+      "emily.anderson@hospital.com",
+      "555-0109",
+      "2021-08-15",
+      "No",
+      "No",
+      "",
+      "night",
+      "Wednesday, Thursday",
+      4,
+      40,
+      "No",
+      "",
+    ],
+    [
+      "David",
+      "Martinez",
+      "RN",
+      "full_time",
+      1.0,
+      "ICU",
+      "",
+      3,
+      "No",
+      4,
+      "david.martinez@hospital.com",
+      "555-0110",
+      "2019-05-10",
+      "No",
+      "No",
+      "",
+      "night",
+      "Monday, Tuesday",
+      4,
+      40,
+      "No",
+      "",
+    ],
+    [
+      "Lisa",
+      "Thomas",
+      "RN",
+      "full_time",
+      1.0,
+      "ICU",
+      "Med-Surg",
+      4,
+      "Yes",
+      5,
+      "lisa.thomas@hospital.com",
+      "555-0111",
+      "2016-09-01",
+      "No",
+      "Yes",
+      "Charge nurse — flex",
+      "any",
+      "Friday, Saturday",
+      4,
+      40,
+      "No",
+      "",
+    ],
+    [
+      "William",
+      "Jackson",
+      "RN",
+      "full_time",
+      1.0,
+      "ICU",
+      "",
+      3,
+      "No",
+      3,
+      "william.jackson@hospital.com",
+      "555-0112",
+      "2021-02-14",
+      "No",
+      "No",
+      "",
+      "day",
+      "Saturday, Sunday",
+      4,
+      40,
+      "No",
+      "",
+    ],
     // ── Part-time RNs (3) ─────────────────────────────────────────────────────
-    ["Rachel",      "White",     "RN",  "part_time", 0.6, "ICU", "",             3, "No",  4, "rachel.white@hospital.com",       "555-0201", "2021-10-01", "No",  "No",  "",                            "day",   "Sunday",           3, 40, "No", ""],
-    ["Christopher", "Harris",    "RN",  "part_time", 0.6, "ICU", "",             3, "No",  4, "christopher.harris@hospital.com", "555-0202", "2022-03-01", "No",  "No",  "",                            "night", "Sunday",           3, 40, "No", ""],
-    ["Lauren",      "Adams",     "RN",  "part_time", 0.8, "ICU", "",             3, "No",  3, "lauren.adams@hospital.com",       "555-0203", "2020-06-15", "No",  "No",  "",                            "day",   "",                 4, 40, "No", ""],
+    [
+      "Rachel",
+      "White",
+      "RN",
+      "part_time",
+      0.6,
+      "ICU",
+      "",
+      3,
+      "No",
+      4,
+      "rachel.white@hospital.com",
+      "555-0201",
+      "2021-10-01",
+      "No",
+      "No",
+      "",
+      "day",
+      "Sunday",
+      3,
+      40,
+      "No",
+      "",
+    ],
+    [
+      "Christopher",
+      "Harris",
+      "RN",
+      "part_time",
+      0.6,
+      "ICU",
+      "",
+      3,
+      "No",
+      4,
+      "christopher.harris@hospital.com",
+      "555-0202",
+      "2022-03-01",
+      "No",
+      "No",
+      "",
+      "night",
+      "Sunday",
+      3,
+      40,
+      "No",
+      "",
+    ],
+    [
+      "Lauren",
+      "Adams",
+      "RN",
+      "part_time",
+      0.8,
+      "ICU",
+      "",
+      3,
+      "No",
+      3,
+      "lauren.adams@hospital.com",
+      "555-0203",
+      "2020-06-15",
+      "No",
+      "No",
+      "",
+      "day",
+      "",
+      4,
+      40,
+      "No",
+      "",
+    ],
     // ── PRN / Per-diem RNs (3) ────────────────────────────────────────────────
-    ["Patricia",    "Clark",     "RN",  "per_diem",  0.0, "ICU", "",             3, "No",  4, "patricia.clark@hospital.com",     "555-0301", "2023-03-01", "No",  "No",  "PRN — Mon/Wed/Fri",           "any",   "",                 3, 40, "No", "Mon, Wed, Fri"],
-    ["Amanda",      "Rodriguez", "RN",  "per_diem",  0.0, "ICU", "",             2, "No",  3, "amanda.rodriguez@hospital.com",   "555-0302", "2023-07-01", "No",  "No",  "PRN — weekends",              "any",   "",                 3, 40, "No", "Weekends"],
-    ["Carlos",      "Nguyen",    "RN",  "per_diem",  0.0, "ICU", "",             3, "No",  4, "carlos.nguyen@hospital.com",      "555-0303", "2022-11-01", "No",  "No",  "PRN — weekdays",              "any",   "",                 3, 40, "No", "Weekdays"],
+    [
+      "Patricia",
+      "Clark",
+      "RN",
+      "per_diem",
+      0.0,
+      "ICU",
+      "",
+      3,
+      "No",
+      4,
+      "patricia.clark@hospital.com",
+      "555-0301",
+      "2023-03-01",
+      "No",
+      "No",
+      "PRN — Mon/Wed/Fri",
+      "any",
+      "",
+      3,
+      40,
+      "No",
+      "Mon, Wed, Fri",
+    ],
+    [
+      "Amanda",
+      "Rodriguez",
+      "RN",
+      "per_diem",
+      0.0,
+      "ICU",
+      "",
+      2,
+      "No",
+      3,
+      "amanda.rodriguez@hospital.com",
+      "555-0302",
+      "2023-07-01",
+      "No",
+      "No",
+      "PRN — weekends",
+      "any",
+      "",
+      3,
+      40,
+      "No",
+      "Weekends",
+    ],
+    [
+      "Carlos",
+      "Nguyen",
+      "RN",
+      "per_diem",
+      0.0,
+      "ICU",
+      "",
+      3,
+      "No",
+      4,
+      "carlos.nguyen@hospital.com",
+      "555-0303",
+      "2022-11-01",
+      "No",
+      "No",
+      "PRN — weekdays",
+      "any",
+      "",
+      3,
+      40,
+      "No",
+      "Weekdays",
+    ],
     // ── Float Pool (2) ────────────────────────────────────────────────────────
-    ["Jessica",     "Moore",     "RN",  "float",     1.0, "ICU", "ER, Med-Surg", 3, "No",  4, "jessica.moore@hospital.com",      "555-0401", "2020-01-10", "No",  "No",  "Float pool",                  "any",   "Saturday, Sunday", 4, 40, "No", ""],
-    ["Brandon",     "Scott",     "RN",  "float",     1.0, "ICU", "Med-Surg",     3, "No",  3, "brandon.scott@hospital.com",      "555-0402", "2021-05-20", "No",  "No",  "Float pool",                  "any",   "Saturday, Sunday", 4, 40, "No", ""],
+    [
+      "Jessica",
+      "Moore",
+      "RN",
+      "float",
+      1.0,
+      "ICU",
+      "ER, Med-Surg",
+      3,
+      "No",
+      4,
+      "jessica.moore@hospital.com",
+      "555-0401",
+      "2020-01-10",
+      "No",
+      "No",
+      "Float pool",
+      "any",
+      "Saturday, Sunday",
+      4,
+      40,
+      "No",
+      "",
+    ],
+    [
+      "Brandon",
+      "Scott",
+      "RN",
+      "float",
+      1.0,
+      "ICU",
+      "Med-Surg",
+      3,
+      "No",
+      3,
+      "brandon.scott@hospital.com",
+      "555-0402",
+      "2021-05-20",
+      "No",
+      "No",
+      "Float pool",
+      "any",
+      "Saturday, Sunday",
+      4,
+      40,
+      "No",
+      "",
+    ],
     // ── Agency RNs (2) ────────────────────────────────────────────────────────
-    ["Michelle",    "Kim",       "RN",  "agency",    0.0, "ICU", "",             2, "No",  3, "michelle.kim@agency.com",         "555-0501", "2024-01-01", "No",  "No",  "Agency nurse",                "any",   "",                 4, 60, "No", ""],
-    ["Nathan",      "Parker",    "RN",  "agency",    0.0, "ICU", "",             2, "No",  3, "nathan.parker@agency.com",        "555-0502", "2024-01-01", "No",  "No",  "Agency nurse",                "any",   "",                 4, 60, "No", ""],
+    [
+      "Michelle",
+      "Kim",
+      "RN",
+      "agency",
+      0.0,
+      "ICU",
+      "",
+      2,
+      "No",
+      3,
+      "michelle.kim@agency.com",
+      "555-0501",
+      "2024-01-01",
+      "No",
+      "No",
+      "Agency nurse",
+      "any",
+      "",
+      4,
+      60,
+      "No",
+      "",
+    ],
+    [
+      "Nathan",
+      "Parker",
+      "RN",
+      "agency",
+      0.0,
+      "ICU",
+      "",
+      2,
+      "No",
+      3,
+      "nathan.parker@agency.com",
+      "555-0502",
+      "2024-01-01",
+      "No",
+      "No",
+      "Agency nurse",
+      "any",
+      "",
+      4,
+      60,
+      "No",
+      "",
+    ],
     // ── CNAs (3) — competency 2 required for ICU assignment ───────────────────
-    ["Marcus",      "Thompson",  "CNA", "full_time", 1.0, "ICU", "",             2, "No",  4, "marcus.thompson@hospital.com",    "555-0601", "2021-09-01", "No",  "No",  "",                            "day",   "Saturday, Sunday", 4, 40, "No", ""],
-    ["Stephanie",   "Clark",     "CNA", "full_time", 1.0, "ICU", "",             2, "No",  3, "stephanie.clark@hospital.com",    "555-0602", "2022-04-01", "No",  "No",  "",                            "night", "Saturday, Sunday", 4, 40, "No", ""],
-    ["Rachel",      "Martinez",  "CNA", "part_time", 0.5, "ICU", "",             2, "No",  3, "rachel.martinez@hospital.com",    "555-0603", "2023-01-15", "No",  "No",  "",                            "any",   "",                 3, 40, "No", ""],
+    [
+      "Marcus",
+      "Thompson",
+      "CNA",
+      "full_time",
+      1.0,
+      "ICU",
+      "",
+      2,
+      "No",
+      4,
+      "marcus.thompson@hospital.com",
+      "555-0601",
+      "2021-09-01",
+      "No",
+      "No",
+      "",
+      "day",
+      "Saturday, Sunday",
+      4,
+      40,
+      "No",
+      "",
+    ],
+    [
+      "Stephanie",
+      "Clark",
+      "CNA",
+      "full_time",
+      1.0,
+      "ICU",
+      "",
+      2,
+      "No",
+      3,
+      "stephanie.clark@hospital.com",
+      "555-0602",
+      "2022-04-01",
+      "No",
+      "No",
+      "",
+      "night",
+      "Saturday, Sunday",
+      4,
+      40,
+      "No",
+      "",
+    ],
+    [
+      "Rachel",
+      "Martinez",
+      "CNA",
+      "part_time",
+      0.5,
+      "ICU",
+      "",
+      2,
+      "No",
+      3,
+      "rachel.martinez@hospital.com",
+      "555-0603",
+      "2023-01-15",
+      "No",
+      "No",
+      "",
+      "any",
+      "",
+      3,
+      40,
+      "No",
+      "",
+    ],
   ];
   const staffSheet = XLSX.utils.aoa_to_sheet([staffHeaders, ...staffRows]);
   XLSX.utils.book_append_sheet(workbook, staffSheet, "Staff");
@@ -700,21 +1588,35 @@ export function generateTemplate(): ArrayBuffer {
     ["New Year's Day", "2026-01-01"],
     ["Christmas Day", "2026-12-25"],
   ];
-  const holidaysSheet = XLSX.utils.aoa_to_sheet([holidaysHeaders, ...holidaysExamples]);
+  const holidaysSheet = XLSX.utils.aoa_to_sheet([
+    holidaysHeaders,
+    ...holidaysExamples,
+  ]);
   XLSX.utils.book_append_sheet(workbook, holidaysSheet, "Holidays");
 
   // Census Bands sheet — 4 tiers for ICU
   const censusBandsHeaders = [
-    "Name", "Unit", "Color", "Min Patients", "Max Patients",
-    "Required RNs", "Required LPNs", "Required CNAs", "Required Charge", "Ratio",
+    "Name",
+    "Unit",
+    "Color",
+    "Min Patients",
+    "Max Patients",
+    "Required RNs",
+    "Required LPNs",
+    "Required CNAs",
+    "Required Charge",
+    "Ratio",
   ];
   const censusBandsExamples = [
-    ["Low Census",      "ICU", "blue",   1,  4, 2, 0, 0, 1, "2:1"],
-    ["Normal Census",   "ICU", "green",  5,  8, 4, 0, 0, 1, "2:1"],
-    ["High Census",     "ICU", "yellow", 9, 10, 5, 0, 0, 1, "2:1"],
-    ["Critical Census", "ICU", "red",   11, 12, 6, 0, 0, 1, "2:1"],
+    ["Low Census", "ICU", "blue", 1, 4, 2, 0, 0, 1, "2:1"],
+    ["Normal Census", "ICU", "green", 5, 8, 4, 0, 0, 1, "2:1"],
+    ["High Census", "ICU", "yellow", 9, 10, 5, 0, 0, 1, "2:1"],
+    ["Critical Census", "ICU", "red", 11, 12, 6, 0, 0, 1, "2:1"],
   ];
-  const censusBandsSheet = XLSX.utils.aoa_to_sheet([censusBandsHeaders, ...censusBandsExamples]);
+  const censusBandsSheet = XLSX.utils.aoa_to_sheet([
+    censusBandsHeaders,
+    ...censusBandsExamples,
+  ]);
   XLSX.utils.book_append_sheet(workbook, censusBandsSheet, "Census Bands");
 
   // Staff Leave sheet — 7 sample rows, one per leave type, spanning March–June 2026
@@ -728,15 +1630,74 @@ export function generateTemplate(): ArrayBuffer {
     "Reason",
   ];
   const staffLeaveExamples = [
-    ["Maria",    "Garcia",   "vacation",    "2026-03-09", "2026-03-13", "approved", "Spring break"],
-    ["Patricia", "Clark",    "sick",        "2026-03-23", "2026-03-24", "approved", "Flu"],
-    ["Sarah",    "Johnson",  "maternity",   "2026-04-01", "2026-06-30", "approved", "Maternity leave"],
-    ["Michael",  "Brown",    "medical",     "2026-04-20", "2026-04-24", "pending",  "Scheduled procedure"],
-    ["Jennifer", "Davis",    "personal",    "2026-05-04", "2026-05-04", "pending",  "Family event"],
-    ["Robert",   "Wilson",   "bereavement", "2026-05-18", "2026-05-20", "approved", "Bereavement"],
-    ["Lisa",     "Martinez", "other",       "2026-06-08", "2026-06-09", "pending",  "Other reason"],
+    [
+      "Maria",
+      "Garcia",
+      "vacation",
+      "2026-03-09",
+      "2026-03-13",
+      "approved",
+      "Spring break",
+    ],
+    [
+      "Patricia",
+      "Clark",
+      "sick",
+      "2026-03-23",
+      "2026-03-24",
+      "approved",
+      "Flu",
+    ],
+    [
+      "Sarah",
+      "Johnson",
+      "maternity",
+      "2026-04-01",
+      "2026-06-30",
+      "approved",
+      "Maternity leave",
+    ],
+    [
+      "Michael",
+      "Brown",
+      "medical",
+      "2026-04-20",
+      "2026-04-24",
+      "pending",
+      "Scheduled procedure",
+    ],
+    [
+      "Jennifer",
+      "Davis",
+      "personal",
+      "2026-05-04",
+      "2026-05-04",
+      "pending",
+      "Family event",
+    ],
+    [
+      "Robert",
+      "Wilson",
+      "bereavement",
+      "2026-05-18",
+      "2026-05-20",
+      "approved",
+      "Bereavement",
+    ],
+    [
+      "Lisa",
+      "Martinez",
+      "other",
+      "2026-06-08",
+      "2026-06-09",
+      "pending",
+      "Other reason",
+    ],
   ];
-  const staffLeaveSheet = XLSX.utils.aoa_to_sheet([staffLeaveHeaders, ...staffLeaveExamples]);
+  const staffLeaveSheet = XLSX.utils.aoa_to_sheet([
+    staffLeaveHeaders,
+    ...staffLeaveExamples,
+  ]);
   XLSX.utils.book_append_sheet(workbook, staffLeaveSheet, "Staff Leave");
 
   // Generate buffer

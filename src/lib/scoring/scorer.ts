@@ -25,7 +25,13 @@ export function scoreSchedule(scheduleId: string): ScoreBreakdown {
   const skillMix = scoreSkillMix(context);
 
   // Weighted average
-  const weights = { coverage: 3, fairness: 2, cost: 2, preference: 1.5, skillMix: 1 };
+  const weights = {
+    coverage: 3,
+    fairness: 2,
+    cost: 2,
+    preference: 1.5,
+    skillMix: 1,
+  };
   const totalWeight = Object.values(weights).reduce((a, b) => a + b, 0);
   const overall =
     (coverage * weights.coverage +
@@ -52,14 +58,16 @@ function scoreCoverage(ctx: RuleContext): number {
   let chargesFilled = 0;
 
   for (const [shiftId, shift] of ctx.shiftMap) {
-    const assigned = ctx.assignments.filter((a) => a.shiftId === shiftId).length;
+    const assigned = ctx.assignments.filter(
+      (a) => a.shiftId === shiftId,
+    ).length;
     totalSlots += shift.requiredStaffCount;
     filledSlots += Math.min(assigned, shift.requiredStaffCount);
 
     if (shift.requiresChargeNurse) {
       chargeSlots++;
       const hasCharge = ctx.assignments.some(
-        (a) => a.shiftId === shiftId && a.isChargeNurse
+        (a) => a.shiftId === shiftId && a.isChargeNurse,
       );
       if (hasCharge) chargesFilled++;
     }
@@ -94,7 +102,8 @@ function scoreFairness(ctx: RuleContext): number {
   if (counts.length < 2) return 0;
 
   const mean = counts.reduce((a, b) => a + b, 0) / counts.length;
-  const variance = counts.reduce((sum, c) => sum + (c - mean) ** 2, 0) / counts.length;
+  const variance =
+    counts.reduce((sum, c) => sum + (c - mean) ** 2, 0) / counts.length;
   const stdDev = Math.sqrt(variance);
 
   // Normalize: stdDev of 3+ is worst case
@@ -108,7 +117,7 @@ function scoreCost(ctx: RuleContext): number {
   if (totalAssignments === 0) return 0;
 
   // OT ratio: >30% is worst case
-  return Math.min((otAssignments / totalAssignments) / 0.3, 1);
+  return Math.min(otAssignments / totalAssignments / 0.3, 1);
 }
 
 function scorePreference(ctx: RuleContext): number {
@@ -123,12 +132,17 @@ function scorePreference(ctx: RuleContext): number {
 
     // Shift type preference
     totalChecks++;
-    if (prefs.preferredShift !== "any" && prefs.preferredShift !== a.shiftType) {
+    if (
+      prefs.preferredShift !== "any" &&
+      prefs.preferredShift !== a.shiftType
+    ) {
       mismatches++;
     }
 
     // Day off preference
-    const dayOfWeek = new Date(a.date).toLocaleDateString("en-US", { weekday: "long" });
+    const dayOfWeek = new Date(a.date).toLocaleDateString("en-US", {
+      weekday: "long",
+    });
     if (prefs.preferredDaysOff.length > 0) {
       totalChecks++;
       if (prefs.preferredDaysOff.includes(dayOfWeek)) {

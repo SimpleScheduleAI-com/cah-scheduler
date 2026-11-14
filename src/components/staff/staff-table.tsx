@@ -51,7 +51,11 @@ export function StaffTable({
 }: {
   staff: Staff[];
   onEdit: (id: string) => void;
-  onNameClick?: (staff: { id: string; firstName: string; lastName: string }) => void;
+  onNameClick?: (staff: {
+    id: string;
+    firstName: string;
+    lastName: string;
+  }) => void;
 }) {
   if (staff.length === 0) {
     return (
@@ -59,7 +63,10 @@ export function StaffTable({
         <p className="text-muted-foreground">No staff members found.</p>
         <p className="mt-1 text-sm text-muted-foreground">
           Import your staff roster from{" "}
-          <a href="/setup" className="text-primary underline underline-offset-4">
+          <a
+            href="/setup"
+            className="text-primary underline underline-offset-4"
+          >
             Import / Export
           </a>{" "}
           to get started, or add staff manually using the button above.
@@ -80,7 +87,9 @@ export function StaffTable({
           <TableHead>
             <span className="inline-flex items-center gap-1">
               ICU Level
-              <InfoTip label="What do ICU competency levels mean?">{TERM_HELP.competency}</InfoTip>
+              <InfoTip label="What do ICU competency levels mean?">
+                {TERM_HELP.competency}
+              </InfoTip>
             </span>
           </TableHead>
           <TableHead>Charge RN</TableHead>
@@ -100,11 +109,21 @@ export function StaffTable({
                   {s.firstName} {s.lastName}
                 </button>
               ) : (
-                <span>{s.firstName} {s.lastName}</span>
+                <span>
+                  {s.firstName} {s.lastName}
+                </span>
               )}
             </TableCell>
             <TableCell>
-              <Badge variant={s.role === "RN" ? "default" : s.role === "LPN" ? "outline" : "secondary"}>
+              <Badge
+                variant={
+                  s.role === "RN"
+                    ? "default"
+                    : s.role === "LPN"
+                      ? "outline"
+                      : "secondary"
+                }
+              >
                 {s.role}
               </Badge>
             </TableCell>
@@ -118,7 +137,9 @@ export function StaffTable({
                 )}
               </div>
             </TableCell>
-            <TableCell>{employmentLabels[s.employmentType] || s.employmentType}</TableCell>
+            <TableCell>
+              {employmentLabels[s.employmentType] || s.employmentType}
+            </TableCell>
             <TableCell>{s.fte}</TableCell>
             <TableCell>
               <span className="flex items-center gap-1">
@@ -135,8 +156,19 @@ export function StaffTable({
             <TableCell>
               {s.isChargeNurseQualified ? (
                 <span className="inline-flex items-center gap-1.5 text-sm">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-green-600">
-                    <path d="M20 6 9 17l-5-5"/>
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="text-green-600"
+                  >
+                    <path d="M20 6 9 17l-5-5" />
                   </svg>
                   <span className="text-green-600 font-medium">Yes</span>
                 </span>
@@ -146,14 +178,24 @@ export function StaffTable({
             </TableCell>
             <TableCell>
               <div className="flex flex-wrap items-center gap-1">
-                <Badge variant={s.isActive ? "default" : "secondary"} className="text-xs">
+                <Badge
+                  variant={s.isActive ? "default" : "secondary"}
+                  className="text-xs"
+                >
                   {s.isActive ? "Active" : "Inactive"}
                 </Badge>
                 {s.weekendExempt && (
-                  <Badge variant="outline" className="text-[10px] px-1 py-0">WE</Badge>
+                  <Badge variant="outline" className="text-[10px] px-1 py-0">
+                    WE
+                  </Badge>
                 )}
                 {s.voluntaryFlexAvailable && (
-                  <Badge variant="outline" className="text-[10px] px-1 py-0 text-green-600 border-green-600">VTO</Badge>
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] px-1 py-0 text-green-600 border-green-600"
+                  >
+                    VTO
+                  </Badge>
                 )}
               </div>
             </TableCell>

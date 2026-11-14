@@ -39,9 +39,12 @@ export const level1PreceptorRule: RuleEvaluator = {
       const level1Staff = staffLevels.filter((s) => s.level === 1);
 
       // If there are Level 1 staff, check for preceptor at or above minPreceptorLevel
-      const minPreceptorLevel = (context.ruleParameters.minPreceptorLevel as number) ?? 5;
+      const minPreceptorLevel =
+        (context.ruleParameters.minPreceptorLevel as number) ?? 5;
       if (level1Staff.length > 0) {
-        const hasPreceptor = staffLevels.some((s) => s.level >= minPreceptorLevel);
+        const hasPreceptor = staffLevels.some(
+          (s) => s.level >= minPreceptorLevel,
+        );
 
         if (!hasPreceptor) {
           for (const novice of level1Staff) {
@@ -96,7 +99,7 @@ export const level2SupervisionRule: RuleEvaluator = {
       // e.g. "Med-Surg" must not match "ED" just because "MED" contains "ED"
       const unitWords = shiftInfo.unit.toUpperCase().split(/[\s\-_]+/);
       const isSupervisionRequired = supervisedUnits.some((u) =>
-        unitWords.includes(u)
+        unitWords.includes(u),
       );
       if (!isSupervisionRequired) continue;
 
@@ -113,9 +116,12 @@ export const level2SupervisionRule: RuleEvaluator = {
       const level2Staff = staffLevels.filter((s) => s.level === 2);
 
       // If there are Level 2 staff, check for supervisor at or above minSupervisorLevel
-      const minSupervisorLevel = (context.ruleParameters.minSupervisorLevel as number) ?? 4;
+      const minSupervisorLevel =
+        (context.ruleParameters.minSupervisorLevel as number) ?? 4;
       if (level2Staff.length > 0) {
-        const hasSupervisor = staffLevels.some((s) => s.level >= minSupervisorLevel);
+        const hasSupervisor = staffLevels.some(
+          (s) => s.level >= minSupervisorLevel,
+        );
 
         if (!hasSupervisor) {
           for (const beginner of level2Staff) {

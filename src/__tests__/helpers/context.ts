@@ -53,7 +53,9 @@ export function makeStaff(overrides: Partial<StaffInfo> = {}): StaffInfo {
   };
 }
 
-export function makeAssignment(overrides: Partial<AssignmentInfo> = {}): AssignmentInfo {
+export function makeAssignment(
+  overrides: Partial<AssignmentInfo> = {},
+): AssignmentInfo {
   return {
     id: "assign-1",
     shiftId: "shift-1",

@@ -28,18 +28,18 @@ Auto-generation does **not** guess or take shortcuts. Every assignment it makes 
 
 Every generation run produces three independent schedules, each optimised for a different priority:
 
-| Variant | What it optimises for |
-|---|---|
-| **Balanced** | A reasonable mix of fairness, cost, and staff preferences. Overtime avoidance takes priority over preference matching. This is applied to the schedule automatically. |
-| **Fairness-Optimized** | Redistributes weekend shifts as evenly as possible across all staff. Guaranteed to have equal or better weekend equity than the Balanced variant. |
-| **Cost-Optimized** | Minimises overtime and float assignments. Guaranteed to have equal or fewer overtime assignments than the Balanced variant. |
+| Variant                | What it optimises for                                                                                                                                                 |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Balanced**           | A reasonable mix of fairness, cost, and staff preferences. Overtime avoidance takes priority over preference matching. This is applied to the schedule automatically. |
+| **Fairness-Optimized** | Redistributes weekend shifts as evenly as possible across all staff. Guaranteed to have equal or better weekend equity than the Balanced variant.                     |
+| **Cost-Optimized**     | Minimises overtime and float assignments. Guaranteed to have equal or fewer overtime assignments than the Balanced variant.                                           |
 
-All three variants obey exactly the same hard rules — only their *preferences and trade-offs* differ.
+All three variants obey exactly the same hard rules — only their _preferences and trade-offs_ differ.
 
 **How the Fairness and Cost variants are built:** Both start from the same optimised base schedule as Balanced, then apply additional improvement passes:
 
-- **Fairness-Optimized** runs a *weekend redistribution sweep* — it identifies nurses who are carrying significantly more weekend shifts than others (or who have long consecutive-weekend streaks) and swaps those shifts with nurses who have fewer weekends. The sweep continues until no further improvement is possible.
-- **Cost-Optimized** runs an *overtime reduction sweep* followed by a weekend redistribution sweep — it first swaps out assignments that would trigger overtime pay, then balances weekends. Both sweeps are deterministic, so the Cost variant is fully reproducible from the same Balanced output.
+- **Fairness-Optimized** runs a _weekend redistribution sweep_ — it identifies nurses who are carrying significantly more weekend shifts than others (or who have long consecutive-weekend streaks) and swaps those shifts with nurses who have fewer weekends. The sweep continues until no further improvement is possible.
+- **Cost-Optimized** runs an _overtime reduction sweep_ followed by a weekend redistribution sweep — it first swaps out assignments that would trigger overtime pay, then balances weekends. Both sweeps are deterministic, so the Cost variant is fully reproducible from the same Balanced output.
 
 All variants also apply a **capacity-spreading preference**: when two staff members are otherwise equally suitable for a shift, the one who has worked fewer hours that week is preferred. This mirrors what a charge nurse naturally does when filling a gap ("who has the most availability this week?") and reduces the chance of one nurse accumulating overtime while another is underused.
 
@@ -76,9 +76,10 @@ Shown in **yellow**. These are not rule breaches but indicate that the schedule 
 The soft violations panel shows two breakdowns:
 
 **By rule** — which optimisation rules fired and how many times. Common ones include:
-- *Preference Match* — staff assigned to a shift type, day, or weekend they prefer to avoid
-- *Weekend Fairness* — a staff member has more weekend shifts than their required count
-- *Overtime* — a nurse's hours exceed their FTE target for the week
+
+- _Preference Match_ — staff assigned to a shift type, day, or weekend they prefer to avoid
+- _Weekend Fairness_ — a staff member has more weekend shifts than their required count
+- _Overtime_ — a nurse's hours exceed their FTE target for the week
 
 **Affected staff** — every nurse who has at least one soft violation, sorted by how many they have. This tells you at a glance who is most impacted. For example:
 
@@ -124,6 +125,7 @@ If no eligible staff member exists for a slot — because everyone is on leave, 
 Understaffed shifts appear with an orange border in the grid and show a "0/N staff" indicator. The hard violations panel will list them under a "Minimum Staffing" entry.
 
 To fix an understaffed shift:
+
 1. Click the shift in the grid.
 2. The assignment dialog shows you which staff are eligible and any who were excluded (with the reason).
 3. Assign a staff member manually, or consider whether on-call or per-diem staff can cover the gap.
@@ -136,25 +138,25 @@ The assignment dialog has three sections. **Currently Assigned** and **Available
 
 Each nurse already on this shift shows:
 
-| Indicator | What it means |
-|-----------|--------------|
-| **Xh this week** | Total hours in the same week as this shift, *including* this shift. Shown in amber if a part-time nurse is above their FTE target. |
-| **Xh FTE target** | Shown for part-time staff only. If their total is at or above this number, the text turns amber — they are working extra hours above their contracted level. |
-| **OT** (red badge) | This nurse is working overtime this week — their total hours for the week exceed 40h. The badge appears on every shift that falls in the overtime zone, not just the first one to cross the threshold. |
-| **Preference mismatches** (amber) | Shift type conflict, preferred day off, or weekend avoidance — same indicators as for available staff. |
+| Indicator                         | What it means                                                                                                                                                                                          |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Xh this week**                  | Total hours in the same week as this shift, _including_ this shift. Shown in amber if a part-time nurse is above their FTE target.                                                                     |
+| **Xh FTE target**                 | Shown for part-time staff only. If their total is at or above this number, the text turns amber — they are working extra hours above their contracted level.                                           |
+| **OT** (red badge)                | This nurse is working overtime this week — their total hours for the week exceed 40h. The badge appears on every shift that falls in the overtime zone, not just the first one to cross the threshold. |
+| **Preference mismatches** (amber) | Shift type conflict, preferred day off, or weekend avoidance — same indicators as for available staff.                                                                                                 |
 
 #### Available Staff
 
 Each eligible staff member shows a detail line to help you make the right choice:
 
-| Indicator | What it means |
-|-----------|--------------|
-| **Xh this week** | Hours already worked in the same week as this shift. Lower is better — they have more capacity. |
-| **Xh FTE target** | Shown for part-time staff. If their weekly hours are already at or above this number, the text turns amber — they are working above their contracted hours even before this shift. |
-| **Would OT** (red) | Assigning this shift would push the person above 40 hours for the week, incurring overtime pay. Choose someone without this badge when possible. |
-| **Prefers [shift type]** (amber) | This person prefers a different shift type (e.g., prefers nights but this is a day shift). |
-| **Prefers [day] off** (amber) | This person listed this day as a preferred day off. |
-| **Avoids weekends** (amber) | This person prefers not to work weekends and this is a Saturday or Sunday shift. |
+| Indicator                        | What it means                                                                                                                                                                      |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Xh this week**                 | Hours already worked in the same week as this shift. Lower is better — they have more capacity.                                                                                    |
+| **Xh FTE target**                | Shown for part-time staff. If their weekly hours are already at or above this number, the text turns amber — they are working above their contracted hours even before this shift. |
+| **Would OT** (red)               | Assigning this shift would push the person above 40 hours for the week, incurring overtime pay. Choose someone without this badge when possible.                                   |
+| **Prefers [shift type]** (amber) | This person prefers a different shift type (e.g., prefers nights but this is a day shift).                                                                                         |
+| **Prefers [day] off** (amber)    | This person listed this day as a preferred day off.                                                                                                                                |
+| **Avoids weekends** (amber)      | This person prefers not to work weekends and this is a Saturday or Sunday shift.                                                                                                   |
 
 Amber indicators are not blocking — the assignment is still allowed — but they flag that the assignment will generate a soft violation and may affect staff satisfaction.
 
@@ -191,4 +193,4 @@ No. The Balanced variant uses a different random seed on each run, so the result
 
 ---
 
-*Last Updated: March 2026 — v1.7.19*
+_Last Updated: March 2026 — v1.7.19_

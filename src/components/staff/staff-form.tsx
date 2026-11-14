@@ -101,7 +101,9 @@ export function StaffFormDialog({
               <Input
                 id="firstName"
                 value={form.firstName}
-                onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+                onChange={(e) =>
+                  setForm({ ...form, firstName: e.target.value })
+                }
                 required
               />
             </div>
@@ -143,7 +145,9 @@ export function StaffFormDialog({
                 value={form.role}
                 onValueChange={(v) => setForm({ ...form, role: v })}
               >
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="RN">RN</SelectItem>
                   <SelectItem value="LPN">LPN</SelectItem>
@@ -157,7 +161,9 @@ export function StaffFormDialog({
                 value={form.employmentType}
                 onValueChange={(v) => setForm({ ...form, employmentType: v })}
               >
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="full_time">Full Time</SelectItem>
                   <SelectItem value="part_time">Part Time</SelectItem>
@@ -179,7 +185,9 @@ export function StaffFormDialog({
                 min="0"
                 max="1"
                 value={form.fte}
-                onChange={(e) => setForm({ ...form, fte: parseFloat(e.target.value) })}
+                onChange={(e) =>
+                  setForm({ ...form, fte: parseFloat(e.target.value) })
+                }
               />
             </div>
             <div>
@@ -198,10 +206,14 @@ export function StaffFormDialog({
                 value={form.homeUnit || "ICU"}
                 onValueChange={(v) => setForm({ ...form, homeUnit: v })}
               >
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
                   {UNITS.map((unit) => (
-                    <SelectItem key={unit} value={unit}>{unit}</SelectItem>
+                    <SelectItem key={unit} value={unit}>
+                      {unit}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -212,9 +224,13 @@ export function StaffFormDialog({
             <Label>ICU Competency Level</Label>
             <Select
               value={form.icuCompetencyLevel.toString()}
-              onValueChange={(v) => setForm({ ...form, icuCompetencyLevel: parseInt(v) })}
+              onValueChange={(v) =>
+                setForm({ ...form, icuCompetencyLevel: parseInt(v) })
+              }
             >
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
                 {[1, 2, 3, 4, 5].map((level) => (
                   <SelectItem key={level} value={level.toString()}>
@@ -235,11 +251,16 @@ export function StaffFormDialog({
                     checked={form.crossTrainedUnits.includes(unit)}
                     onChange={(e) => {
                       if (e.target.checked) {
-                        setForm({ ...form, crossTrainedUnits: [...form.crossTrainedUnits, unit] });
+                        setForm({
+                          ...form,
+                          crossTrainedUnits: [...form.crossTrainedUnits, unit],
+                        });
                       } else {
                         setForm({
                           ...form,
-                          crossTrainedUnits: form.crossTrainedUnits.filter((u) => u !== unit),
+                          crossTrainedUnits: form.crossTrainedUnits.filter(
+                            (u) => u !== unit,
+                          ),
                         });
                       }
                     }}
@@ -261,7 +282,10 @@ export function StaffFormDialog({
                 max="5"
                 value={form.reliabilityRating}
                 onChange={(e) =>
-                  setForm({ ...form, reliabilityRating: parseInt(e.target.value) })
+                  setForm({
+                    ...form,
+                    reliabilityRating: parseInt(e.target.value),
+                  })
                 }
               />
             </div>
@@ -271,7 +295,10 @@ export function StaffFormDialog({
                   type="checkbox"
                   checked={form.isChargeNurseQualified}
                   onChange={(e) =>
-                    setForm({ ...form, isChargeNurseQualified: e.target.checked })
+                    setForm({
+                      ...form,
+                      isChargeNurseQualified: e.target.checked,
+                    })
                   }
                   className="h-4 w-4"
                 />
@@ -293,7 +320,10 @@ export function StaffFormDialog({
                   type="checkbox"
                   checked={form.voluntaryFlexAvailable}
                   onChange={(e) =>
-                    setForm({ ...form, voluntaryFlexAvailable: e.target.checked })
+                    setForm({
+                      ...form,
+                      voluntaryFlexAvailable: e.target.checked,
+                    })
                   }
                   className="h-4 w-4"
                 />
@@ -308,7 +338,9 @@ export function StaffFormDialog({
                 <input
                   type="checkbox"
                   checked={form.isActive}
-                  onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+                  onChange={(e) =>
+                    setForm({ ...form, isActive: e.target.checked })
+                  }
                   className="h-4 w-4"
                 />
                 <span className="text-sm">Active</span>
@@ -326,10 +358,16 @@ export function StaffFormDialog({
           </div>
 
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+            >
               Cancel
             </Button>
-            <Button type="submit">{isEditing ? "Save Changes" : "Add Staff"}</Button>
+            <Button type="submit">
+              {isEditing ? "Save Changes" : "Add Staff"}
+            </Button>
           </div>
         </form>
       </DialogContent>

@@ -58,11 +58,14 @@ export function ShiftViolationsModal({
       <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <AlertTriangle className={`h-5 w-5 ${hardViolations.length > 0 ? "text-red-500" : "text-yellow-500"}`} />
+            <AlertTriangle
+              className={`h-5 w-5 ${hardViolations.length > 0 ? "text-red-500" : "text-yellow-500"}`}
+            />
             Shift Issues
           </DialogTitle>
           <p className="text-sm text-muted-foreground">
-            {format(dateObj, "EEEE, MMMM d, yyyy")} - {shift.shiftType === "day" ? "Day Shift" : "Night Shift"}
+            {format(dateObj, "EEEE, MMMM d, yyyy")} -{" "}
+            {shift.shiftType === "day" ? "Day Shift" : "Night Shift"}
           </p>
         </DialogHeader>
 
@@ -75,14 +78,20 @@ export function ShiftViolationsModal({
                 <span className="font-medium text-red-800">
                   Compliance Rules Broken ({hardViolations.length})
                 </span>
-                <Badge variant="destructive" className="ml-auto">Must Fix</Badge>
+                <Badge variant="destructive" className="ml-auto">
+                  Must Fix
+                </Badge>
               </div>
               <p className="mb-2 text-xs text-red-700">
-                These violations must be resolved before the schedule can be published.
+                These violations must be resolved before the schedule can be
+                published.
               </p>
               <ul className="space-y-2">
                 {hardViolations.map((v, idx) => (
-                  <li key={idx} className="rounded bg-white p-2 text-sm shadow-sm">
+                  <li
+                    key={idx}
+                    className="rounded bg-white p-2 text-sm shadow-sm"
+                  >
                     <div className="font-medium text-red-900">{v.ruleName}</div>
                     <div className="text-red-700">{v.description}</div>
                   </li>
@@ -99,21 +108,33 @@ export function ShiftViolationsModal({
                 <span className="font-medium text-yellow-800">
                   Fairness Flags ({softViolations.length})
                 </span>
-                <Badge variant="outline" className="ml-auto border-yellow-600 text-yellow-700">
+                <Badge
+                  variant="outline"
+                  className="ml-auto border-yellow-600 text-yellow-700"
+                >
                   Preferences
                 </Badge>
               </div>
               <p className="mb-2 text-xs text-yellow-700">
-                These are preference violations that add penalties to the schedule score.
+                These are preference violations that add penalties to the
+                schedule score.
               </p>
               <ul className="space-y-2">
                 {softViolations.map((v, idx) => (
-                  <li key={idx} className="rounded bg-white p-2 text-sm shadow-sm">
+                  <li
+                    key={idx}
+                    className="rounded bg-white p-2 text-sm shadow-sm"
+                  >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-yellow-900">{v.ruleName}</span>
+                      <span className="font-medium text-yellow-900">
+                        {v.ruleName}
+                      </span>
                       <div className="flex items-center gap-1 shrink-0">
                         {!v.shiftId && (
-                          <Badge variant="outline" className="text-xs border-yellow-500 text-yellow-700">
+                          <Badge
+                            variant="outline"
+                            className="text-xs border-yellow-500 text-yellow-700"
+                          >
                             Schedule-wide
                           </Badge>
                         )}
@@ -134,7 +155,9 @@ export function ShiftViolationsModal({
           {/* No violations */}
           {hardViolations.length === 0 && softViolations.length === 0 && (
             <div className="rounded-lg border border-green-200 bg-green-50 p-4 text-center">
-              <span className="text-green-800">No issues found for this shift.</span>
+              <span className="text-green-800">
+                No issues found for this shift.
+              </span>
             </div>
           )}
         </div>

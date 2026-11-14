@@ -1,8 +1,16 @@
 import { describe, it, expect } from "vitest";
 import { greedyConstruct } from "@/lib/engine/scheduler/greedy";
-import { BALANCED, FAIR, COST_OPTIMIZED } from "@/lib/engine/scheduler/weight-profiles";
+import {
+  BALANCED,
+  FAIR,
+  COST_OPTIMIZED,
+} from "@/lib/engine/scheduler/weight-profiles";
 import type { SchedulerContext } from "@/lib/engine/scheduler/types";
-import type { StaffInfo, ShiftInfo, UnitConfig } from "@/lib/engine/rules/types";
+import type {
+  StaffInfo,
+  ShiftInfo,
+  UnitConfig,
+} from "@/lib/engine/rules/types";
 
 // ─── Minimal fixture helpers ──────────────────────────────────────────────────
 
@@ -27,7 +35,11 @@ function makeStaff(id: string, overrides: Partial<StaffInfo> = {}): StaffInfo {
   };
 }
 
-function makeShift(id: string, date: string, overrides: Partial<ShiftInfo> = {}): ShiftInfo {
+function makeShift(
+  id: string,
+  date: string,
+  overrides: Partial<ShiftInfo> = {},
+): ShiftInfo {
   return {
     id,
     date,
@@ -64,7 +76,7 @@ const defaultUnitConfig: UnitConfig = {
 function makeContext(
   shifts: ShiftInfo[],
   staff: StaffInfo[],
-  overrides: Partial<SchedulerContext> = {}
+  overrides: Partial<SchedulerContext> = {},
 ): SchedulerContext {
   return {
     scheduleId: "sched-1",
@@ -102,7 +114,9 @@ describe("greedyConstruct", () => {
     const ctx = makeContext(shifts, staff);
     const result = greedyConstruct(ctx, BALANCED);
 
-    const assignedToShift1 = result.assignments.filter((a) => a.shiftId === "sh1");
+    const assignedToShift1 = result.assignments.filter(
+      (a) => a.shiftId === "sh1",
+    );
     const staffIds = assignedToShift1.map((a) => a.staffId);
     const uniqueIds = new Set(staffIds);
     expect(uniqueIds.size).toBe(staffIds.length);
@@ -110,10 +124,20 @@ describe("greedyConstruct", () => {
 
   it("respects hard rule: fills charge nurse slot when requiresChargeNurse is true", () => {
     // Charge nurse must be Level 4+ qualified
-    const chargeNurse = makeStaff("charge-1", { isChargeNurseQualified: true, icuCompetencyLevel: 5 });
-    const regular = Array.from({ length: 4 }, (_, i) => makeStaff(`rn${i + 1}`, { isChargeNurseQualified: false }));
+    const chargeNurse = makeStaff("charge-1", {
+      isChargeNurseQualified: true,
+      icuCompetencyLevel: 5,
+    });
+    const regular = Array.from({ length: 4 }, (_, i) =>
+      makeStaff(`rn${i + 1}`, { isChargeNurseQualified: false }),
+    );
     const staff = [chargeNurse, ...regular];
-    const shifts = [makeShift("sh1", "2026-02-09", { requiresChargeNurse: true, requiredStaffCount: 3 })];
+    const shifts = [
+      makeShift("sh1", "2026-02-09", {
+        requiresChargeNurse: true,
+        requiredStaffCount: 3,
+      }),
+    ];
     const ctx = makeContext(shifts, staff);
     const result = greedyConstruct(ctx, BALANCED);
 
@@ -132,15 +156,24 @@ describe("greedyConstruct", () => {
     });
     const regularStaff = makeStaff("rn1");
     const staff = [level2BadData, regularStaff];
-    const shifts = [makeShift("sh1", "2026-02-09", { requiresChargeNurse: true, requiredStaffCount: 2 })];
+    const shifts = [
+      makeShift("sh1", "2026-02-09", {
+        requiresChargeNurse: true,
+        requiredStaffCount: 2,
+      }),
+    ];
     const ctx = makeContext(shifts, staff);
     const result = greedyConstruct(ctx, BALANCED);
 
     // Level 2 must NOT be assigned as charge
-    const level2Assignment = result.assignments.find((a) => a.staffId === "charge-l2");
+    const level2Assignment = result.assignments.find(
+      (a) => a.staffId === "charge-l2",
+    );
     expect(level2Assignment?.isChargeNurse).toBeFalsy();
     // All staff slots are still filled (charge absence is a rule violation, not an understaffing gap)
-    expect(result.assignments.filter((a) => a.shiftId === "sh1")).toHaveLength(2);
+    expect(result.assignments.filter((a) => a.shiftId === "sh1")).toHaveLength(
+      2,
+    );
   });
 
   it("prefers Level 5 over Level 4 for charge when both are eligible", () => {
@@ -154,7 +187,12 @@ describe("greedyConstruct", () => {
       isChargeNurseQualified: true,
     });
     const staff = [level4Charge, level5Charge];
-    const shifts = [makeShift("sh1", "2026-02-09", { requiresChargeNurse: true, requiredStaffCount: 1 })];
+    const shifts = [
+      makeShift("sh1", "2026-02-09", {
+        requiresChargeNurse: true,
+        requiredStaffCount: 1,
+      }),
+    ];
     const ctx = makeContext(shifts, staff);
     const result = greedyConstruct(ctx, BALANCED);
 
@@ -169,7 +207,12 @@ describe("greedyConstruct", () => {
       isChargeNurseQualified: true,
     });
     const regularStaff = makeStaff("rn1");
-    const shifts = [makeShift("sh1", "2026-02-09", { requiresChargeNurse: true, requiredStaffCount: 2 })];
+    const shifts = [
+      makeShift("sh1", "2026-02-09", {
+        requiresChargeNurse: true,
+        requiredStaffCount: 2,
+      }),
+    ];
     const ctx = makeContext(shifts, [level4Charge, regularStaff]);
     const result = greedyConstruct(ctx, BALANCED);
 
@@ -203,7 +246,9 @@ describe("greedyConstruct", () => {
     const result = greedyConstruct(ctx, BALANCED);
 
     // Staff can only be on one of the two overlapping shifts
-    const assignmentsForS1 = result.assignments.filter((a) => a.staffId === "s1");
+    const assignmentsForS1 = result.assignments.filter(
+      (a) => a.staffId === "s1",
+    );
     expect(assignmentsForS1.length).toBe(1);
   });
 
@@ -214,16 +259,28 @@ describe("greedyConstruct", () => {
     const ctx = makeContext(shifts, [inactive, active]);
     const result = greedyConstruct(ctx, BALANCED);
 
-    expect(result.assignments.every((a) => a.staffId !== "inactive-1")).toBe(true);
+    expect(result.assignments.every((a) => a.staffId !== "inactive-1")).toBe(
+      true,
+    );
   });
 
   it("marks float assignments when staff assigned outside home unit", () => {
-    const floatStaff = makeStaff("float-1", { homeUnit: "ICU", crossTrainedUnits: ["Med-Surg"] });
-    const shifts = [makeShift("sh1", "2026-02-09", { unit: "Med-Surg", requiredStaffCount: 1 })];
+    const floatStaff = makeStaff("float-1", {
+      homeUnit: "ICU",
+      crossTrainedUnits: ["Med-Surg"],
+    });
+    const shifts = [
+      makeShift("sh1", "2026-02-09", {
+        unit: "Med-Surg",
+        requiredStaffCount: 1,
+      }),
+    ];
     const ctx = makeContext(shifts, [floatStaff]);
     const result = greedyConstruct(ctx, BALANCED);
 
-    const floatAssignment = result.assignments.find((a) => a.staffId === "float-1");
+    const floatAssignment = result.assignments.find(
+      (a) => a.staffId === "float-1",
+    );
     expect(floatAssignment?.isFloat).toBe(true);
     expect(floatAssignment?.floatFromUnit).toBe("ICU");
   });
@@ -255,14 +312,24 @@ describe("greedyConstruct", () => {
     // Level 3 can work Med-Surg independently (Level 1 would need a preceptor)
     const medSurgStaff = makeStaff("ms-1", { icuCompetencyLevel: 3 });
 
-    const icuShift = makeShift("icu-sh", "2026-02-09", { unit: "ICU", requiredStaffCount: 1 });
-    const medSurgShift = makeShift("ms-sh", "2026-02-09", { unit: "Med-Surg", requiredStaffCount: 1 });
+    const icuShift = makeShift("icu-sh", "2026-02-09", {
+      unit: "ICU",
+      requiredStaffCount: 1,
+    });
+    const medSurgShift = makeShift("ms-sh", "2026-02-09", {
+      unit: "Med-Surg",
+      requiredStaffCount: 1,
+    });
 
     const ctx = makeContext([medSurgShift, icuShift], [icuStaff, medSurgStaff]);
     const result = greedyConstruct(ctx, BALANCED);
 
     // ICU shift should be filled (with the ICU-qualified nurse)
-    expect(result.assignments.some((a) => a.shiftId === "icu-sh" && a.staffId === "icu-1")).toBe(true);
+    expect(
+      result.assignments.some(
+        (a) => a.shiftId === "icu-sh" && a.staffId === "icu-1",
+      ),
+    ).toBe(true);
     // Med-Surg should also be filled with the remaining staff
     expect(result.assignments.some((a) => a.shiftId === "ms-sh")).toBe(true);
   });
@@ -294,14 +361,23 @@ describe("greedyConstruct", () => {
     const staff = [makeStaff("s1")];
     const shifts = [makeShift("sh1", "2026-02-09", { requiredStaffCount: 2 })];
     const ctx = makeContext(shifts, staff, {
-      staffLeaves: [{ staffId: "s1", status: "approved", startDate: "2026-02-09", endDate: "2026-02-09" }],
+      staffLeaves: [
+        {
+          staffId: "s1",
+          status: "approved",
+          startDate: "2026-02-09",
+          endDate: "2026-02-09",
+        },
+      ],
     });
     const result = greedyConstruct(ctx, BALANCED);
 
     expect(result.understaffed).toHaveLength(1);
     expect(result.understaffed[0].assigned).toBe(0);
     // Reasons should mention leave
-    expect(result.understaffed[0].reasons.some((r) => r.includes("leave"))).toBe(true);
+    expect(
+      result.understaffed[0].reasons.some((r) => r.includes("leave")),
+    ).toBe(true);
   });
 });
 
@@ -335,7 +411,9 @@ describe("greedyConstruct — prior-schedule boundary", () => {
       ],
     });
     const result = greedyConstruct(ctx, BALANCED);
-    expect(result.assignments.filter((a) => a.staffId === "n1")).toHaveLength(0);
+    expect(result.assignments.filter((a) => a.staffId === "n1")).toHaveLength(
+      0,
+    );
     expect(result.understaffed).toHaveLength(1);
   });
 
@@ -354,7 +432,9 @@ describe("greedyConstruct — prior-schedule boundary", () => {
       ],
     });
     const result = greedyConstruct(ctx, BALANCED);
-    expect(result.assignments.filter((a) => a.staffId === "n1")).toHaveLength(0);
+    expect(result.assignments.filter((a) => a.staffId === "n1")).toHaveLength(
+      0,
+    );
   });
 
   it("does not include prior assignments in the generation result", () => {
@@ -363,7 +443,9 @@ describe("greedyConstruct — prior-schedule boundary", () => {
       priorAssignments: [priorDraft("2026-02-20")],
     });
     const result = greedyConstruct(ctx, BALANCED);
-    expect(result.assignments.every((a) => !a.shiftId.startsWith("prior-"))).toBe(true);
+    expect(
+      result.assignments.every((a) => !a.shiftId.startsWith("prior-")),
+    ).toBe(true);
     expect(result.assignments).toHaveLength(1); // n1 fills the shift normally
   });
 });

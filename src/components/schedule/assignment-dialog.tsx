@@ -71,7 +71,9 @@ export function AssignmentDialog({
   onRemove: (assignmentId: string) => void;
 }) {
   const [availableStaff, setAvailableStaff] = useState<StaffOption[]>([]);
-  const [assignedContext, setAssignedContext] = useState<Map<string, StaffOption>>(new Map());
+  const [assignedContext, setAssignedContext] = useState<
+    Map<string, StaffOption>
+  >(new Map());
 
   useEffect(() => {
     if (open && shift) {
@@ -83,7 +85,9 @@ export function AssignmentDialog({
         .then((staff: StaffOption[]) => {
           setAvailableStaff(staff.filter((s) => !s.alreadyAssigned));
           setAssignedContext(
-            new Map(staff.filter((s) => s.alreadyAssigned).map((s) => [s.id, s]))
+            new Map(
+              staff.filter((s) => s.alreadyAssigned).map((s) => [s.id, s]),
+            ),
           );
         });
     }
@@ -99,7 +103,10 @@ export function AssignmentDialog({
    * Uses context from the eligible-staff API for richer signals.
    * Never recommends the charge nurse. Returns up to `excessCount` entries.
    */
-  function getFlexRecommendations(): Array<{ assignment: ShiftAssignment; reasons: string[] }> {
+  function getFlexRecommendations(): Array<{
+    assignment: ShiftAssignment;
+    reasons: string[];
+  }> {
     if (!isOverstaffed) return [];
 
     const scored = shift!.assignments
@@ -122,14 +129,18 @@ export function AssignmentDialog({
         }
         if (ctx && ctx.weeklyHours >= (ctx.standardWeeklyHours ?? 40)) {
           score += 30;
-          reasons.push(`At FTE target (${ctx.weeklyHours}h / ${ctx.standardWeeklyHours}h)`);
+          reasons.push(
+            `At FTE target (${ctx.weeklyHours}h / ${ctx.standardWeeklyHours}h)`,
+          );
         } else if (ctx) {
           score += ctx.weeklyHours; // more hours = higher priority to go home
         }
         // Lower competency = can more easily spare (higher score = flex first)
         score += (5 - a.staffCompetency) * 10;
         if (a.staffCompetency <= 2 && reasons.length === 0) {
-          reasons.push(`Level ${a.staffCompetency}/5 — lower competency can be spared`);
+          reasons.push(
+            `Level ${a.staffCompetency}/5 — lower competency can be spared`,
+          );
         }
 
         if (reasons.length === 0 && ctx) {
@@ -140,10 +151,14 @@ export function AssignmentDialog({
       })
       .sort((a, b) => {
         if (b.score !== a.score) return b.score - a.score;
-        return a.assignment.staffLastName.localeCompare(b.assignment.staffLastName);
+        return a.assignment.staffLastName.localeCompare(
+          b.assignment.staffLastName,
+        );
       });
 
-    return scored.slice(0, excessCount).map(({ assignment, reasons }) => ({ assignment, reasons }));
+    return scored
+      .slice(0, excessCount)
+      .map(({ assignment, reasons }) => ({ assignment, reasons }));
   }
 
   const flexRecs = getFlexRecommendations();
@@ -167,7 +182,10 @@ export function AssignmentDialog({
         <div className="space-y-4">
           {/* Shift info */}
           <div className="flex gap-2 text-sm flex-wrap">
-            <Badge variant={isOverstaffed ? "outline" : "secondary"} className={isOverstaffed ? "border-blue-400 text-blue-700" : ""}>
+            <Badge
+              variant={isOverstaffed ? "outline" : "secondary"}
+              className={isOverstaffed ? "border-blue-400 text-blue-700" : ""}
+            >
               {shift.assignments.length}/{shift.requiredStaffCount} staff
             </Badge>
             {needsCharge && (
@@ -184,10 +202,10 @@ export function AssignmentDialog({
                   shift.acuityLevel === "blue"
                     ? "text-blue-600"
                     : shift.acuityLevel === "green"
-                    ? "text-green-600"
-                    : shift.acuityLevel === "yellow"
-                    ? "text-yellow-600"
-                    : "text-red-600"
+                      ? "text-green-600"
+                      : shift.acuityLevel === "yellow"
+                        ? "text-yellow-600"
+                        : "text-red-600"
                 }`}
               >
                 <span
@@ -195,19 +213,19 @@ export function AssignmentDialog({
                     shift.acuityLevel === "blue"
                       ? "bg-blue-500"
                       : shift.acuityLevel === "green"
-                      ? "bg-green-500"
-                      : shift.acuityLevel === "yellow"
-                      ? "bg-yellow-500"
-                      : "bg-red-500"
+                        ? "bg-green-500"
+                        : shift.acuityLevel === "yellow"
+                          ? "bg-yellow-500"
+                          : "bg-red-500"
                   }`}
                 />
                 {shift.acuityLevel === "blue"
                   ? "Low Census"
                   : shift.acuityLevel === "green"
-                  ? "Normal"
-                  : shift.acuityLevel === "yellow"
-                  ? "Elevated"
-                  : "Critical"}
+                    ? "Normal"
+                    : shift.acuityLevel === "yellow"
+                      ? "Elevated"
+                      : "Critical"}
               </span>
               <a
                 href="/census"
@@ -225,18 +243,27 @@ export function AssignmentDialog({
                 <span className="text-sm font-medium text-blue-800 dark:text-blue-200">
                   {excessCount} excess staff — Flex-Home / VTO Suggestions
                 </span>
-                <Badge className="bg-blue-500 text-white text-xs">+{excessCount} excess</Badge>
+                <Badge className="bg-blue-500 text-white text-xs">
+                  +{excessCount} excess
+                </Badge>
               </div>
               <div className="space-y-2">
                 {flexRecs.map(({ assignment: a, reasons }, i) => (
-                  <div key={a.id} className="rounded border border-blue-200 bg-white px-3 py-2 dark:border-blue-700 dark:bg-blue-900/40">
+                  <div
+                    key={a.id}
+                    className="rounded border border-blue-200 bg-white px-3 py-2 dark:border-blue-700 dark:bg-blue-900/40"
+                  >
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-xs font-medium text-blue-900 dark:text-blue-100">
                         {i + 1}. {a.staffFirstName} {a.staffLastName}
                       </span>
-                      <Badge variant="secondary" className="text-xs">{a.staffRole}</Badge>
+                      <Badge variant="secondary" className="text-xs">
+                        {a.staffRole}
+                      </Badge>
                       {a.isOvertime && (
-                        <Badge variant="destructive" className="text-xs">OT</Badge>
+                        <Badge variant="destructive" className="text-xs">
+                          OT
+                        </Badge>
                       )}
                       <span className="text-xs text-blue-600 dark:text-blue-400">
                         Level {a.staffCompetency}/5
@@ -244,14 +271,20 @@ export function AssignmentDialog({
                     </div>
                     <ul className="mt-0.5 ml-2">
                       {reasons.map((r, j) => (
-                        <li key={j} className="text-[11px] text-blue-700 dark:text-blue-300">• {r}</li>
+                        <li
+                          key={j}
+                          className="text-[11px] text-blue-700 dark:text-blue-300"
+                        >
+                          • {r}
+                        </li>
                       ))}
                     </ul>
                   </div>
                 ))}
               </div>
               <p className="mt-2 text-[11px] text-blue-600 dark:text-blue-400">
-                Offer flex-home (on-call) or VTO to these staff first. Use Remove below to update the schedule if they accept.
+                Offer flex-home (on-call) or VTO to these staff first. Use
+                Remove below to update the schedule if they accept.
               </p>
             </div>
           )}
@@ -264,16 +297,26 @@ export function AssignmentDialog({
                 {shift.assignments.map((a) => {
                   const ctx = assignedContext.get(a.staffId);
                   const shiftDayName = format(parseISO(shift.date), "EEEE");
-                  const isWeekend = [0, 6].includes(parseISO(shift.date).getDay());
+                  const isWeekend = [0, 6].includes(
+                    parseISO(shift.date).getDay(),
+                  );
                   const prefMismatch =
-                    ctx?.preferredShift && ctx.preferredShift !== "any" && ctx.preferredShift !== shift.shiftType
+                    ctx?.preferredShift &&
+                    ctx.preferredShift !== "any" &&
+                    ctx.preferredShift !== shift.shiftType
                       ? `Prefers ${ctx.preferredShift}`
                       : null;
-                  const dayOffMismatch =
-                    ctx?.preferredDaysOff.includes(shiftDayName) ? `Prefers ${shiftDayName} off` : null;
-                  const weekendMismatch = isWeekend && ctx?.avoidWeekends ? "Avoids weekends" : null;
+                  const dayOffMismatch = ctx?.preferredDaysOff.includes(
+                    shiftDayName,
+                  )
+                    ? `Prefers ${shiftDayName} off`
+                    : null;
+                  const weekendMismatch =
+                    isWeekend && ctx?.avoidWeekends ? "Avoids weekends" : null;
                   const aboveFTE =
-                    ctx && ctx.standardWeeklyHours < 40 && ctx.weeklyHours >= ctx.standardWeeklyHours;
+                    ctx &&
+                    ctx.standardWeeklyHours < 40 &&
+                    ctx.weeklyHours >= ctx.standardWeeklyHours;
 
                   return (
                     <div
@@ -302,18 +345,27 @@ export function AssignmentDialog({
                         </div>
                         {ctx && (
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className={`text-xs ${aboveFTE ? "text-amber-600" : "text-muted-foreground"}`}>
+                            <span
+                              className={`text-xs ${aboveFTE ? "text-amber-600" : "text-muted-foreground"}`}
+                            >
                               {ctx.weeklyHours}h this week
-                              {ctx.standardWeeklyHours < 40 && ` (${ctx.standardWeeklyHours}h FTE target)`}
+                              {ctx.standardWeeklyHours < 40 &&
+                                ` (${ctx.standardWeeklyHours}h FTE target)`}
                             </span>
                             {prefMismatch && (
-                              <span className="text-xs text-amber-600">{prefMismatch}</span>
+                              <span className="text-xs text-amber-600">
+                                {prefMismatch}
+                              </span>
                             )}
                             {dayOffMismatch && (
-                              <span className="text-xs text-amber-600">{dayOffMismatch}</span>
+                              <span className="text-xs text-amber-600">
+                                {dayOffMismatch}
+                              </span>
                             )}
                             {weekendMismatch && (
-                              <span className="text-xs text-amber-600">{weekendMismatch}</span>
+                              <span className="text-xs text-amber-600">
+                                {weekendMismatch}
+                              </span>
                             )}
                           </div>
                         )}
@@ -358,24 +410,39 @@ export function AssignmentDialog({
                   </h3>
                   {eligible.length === 0 ? (
                     <p className="text-sm text-muted-foreground">
-                      No staff available for this shift (all blocked by scheduling rules).
+                      No staff available for this shift (all blocked by
+                      scheduling rules).
                     </p>
                   ) : (
                     <div className="space-y-1">
                       {eligible.map((s) => {
                         // Build detail hints for the second line
-                        const shiftDayName = format(parseISO(shift.date), "EEEE");
-                        const isWeekend = [0, 6].includes(parseISO(shift.date).getDay());
+                        const shiftDayName = format(
+                          parseISO(shift.date),
+                          "EEEE",
+                        );
+                        const isWeekend = [0, 6].includes(
+                          parseISO(shift.date).getDay(),
+                        );
                         const prefMismatch =
-                          s.preferredShift && s.preferredShift !== "any" && s.preferredShift !== shift.shiftType
+                          s.preferredShift &&
+                          s.preferredShift !== "any" &&
+                          s.preferredShift !== shift.shiftType
                             ? `Prefers ${s.preferredShift}`
                             : null;
-                        const dayOffMismatch =
-                          s.preferredDaysOff.includes(shiftDayName) ? `Prefers ${shiftDayName} off` : null;
-                        const weekendMismatch = isWeekend && s.avoidWeekends ? "Avoids weekends" : null;
+                        const dayOffMismatch = s.preferredDaysOff.includes(
+                          shiftDayName,
+                        )
+                          ? `Prefers ${shiftDayName} off`
+                          : null;
+                        const weekendMismatch =
+                          isWeekend && s.avoidWeekends
+                            ? "Avoids weekends"
+                            : null;
 
                         const aboveFTE =
-                          s.standardWeeklyHours < 40 && s.weeklyHours >= s.standardWeeklyHours;
+                          s.standardWeeklyHours < 40 &&
+                          s.weeklyHours >= s.standardWeeklyHours;
 
                         return (
                           <div
@@ -391,7 +458,8 @@ export function AssignmentDialog({
                                   {s.role}
                                 </Badge>
                                 <span className="text-xs text-muted-foreground">
-                                  {employmentLabels[s.employmentType] || s.employmentType}
+                                  {employmentLabels[s.employmentType] ||
+                                    s.employmentType}
                                 </span>
                                 <span className="text-xs text-muted-foreground">
                                   Level {s.icuCompetencyLevel}/5
@@ -404,35 +472,51 @@ export function AssignmentDialog({
                               </div>
                               {/* Detail line */}
                               <div className="flex items-center gap-2 flex-wrap">
-                                <span className={`text-xs ${aboveFTE ? "text-amber-600" : "text-muted-foreground"}`}>
+                                <span
+                                  className={`text-xs ${aboveFTE ? "text-amber-600" : "text-muted-foreground"}`}
+                                >
                                   {s.weeklyHours}h this week
-                                  {s.standardWeeklyHours < 40 && ` (${s.standardWeeklyHours}h FTE target)`}
+                                  {s.standardWeeklyHours < 40 &&
+                                    ` (${s.standardWeeklyHours}h FTE target)`}
                                 </span>
                                 {s.wouldCauseOT && (
-                                  <Badge variant="destructive" className="text-xs py-0">
+                                  <Badge
+                                    variant="destructive"
+                                    className="text-xs py-0"
+                                  >
                                     Would OT
                                   </Badge>
                                 )}
                                 {prefMismatch && (
-                                  <span className="text-xs text-amber-600">{prefMismatch}</span>
+                                  <span className="text-xs text-amber-600">
+                                    {prefMismatch}
+                                  </span>
                                 )}
                                 {dayOffMismatch && (
-                                  <span className="text-xs text-amber-600">{dayOffMismatch}</span>
+                                  <span className="text-xs text-amber-600">
+                                    {dayOffMismatch}
+                                  </span>
                                 )}
                                 {weekendMismatch && (
-                                  <span className="text-xs text-amber-600">{weekendMismatch}</span>
+                                  <span className="text-xs text-amber-600">
+                                    {weekendMismatch}
+                                  </span>
                                 )}
                               </div>
                             </div>
                             <div className="flex gap-1 shrink-0 ml-2">
-                              {s.isChargeNurseQualified && s.icuCompetencyLevel >= 4 && needsCharge && (
-                                <Button
-                                  size="sm"
-                                  onClick={() => onAssign(shift.id, s.id, true)}
-                                >
-                                  Assign as Charge
-                                </Button>
-                              )}
+                              {s.isChargeNurseQualified &&
+                                s.icuCompetencyLevel >= 4 &&
+                                needsCharge && (
+                                  <Button
+                                    size="sm"
+                                    onClick={() =>
+                                      onAssign(shift.id, s.id, true)
+                                    }
+                                  >
+                                    Assign as Charge
+                                  </Button>
+                                )}
                               <Button
                                 size="sm"
                                 variant="outline"

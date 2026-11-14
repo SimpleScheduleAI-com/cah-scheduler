@@ -1,5 +1,9 @@
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
-import type { AssignmentDraft, GenerationResult, SchedulerContext } from "./types";
+import type {
+  AssignmentDraft,
+  GenerationResult,
+  SchedulerContext,
+} from "./types";
 import { SchedulerState, shiftEndDateTime } from "./state";
 import { passesHardRules, isICUUnit } from "./eligibility";
 
@@ -7,7 +11,7 @@ import { passesHardRules, isICUUnit } from "./eligibility";
 
 function buildStateFrom(
   assignments: AssignmentDraft[],
-  priorAssignments?: AssignmentDraft[]
+  priorAssignments?: AssignmentDraft[],
 ): SchedulerState {
   const s = new SchedulerState();
   for (const a of assignments) s.addAssignment(a);
@@ -21,7 +25,7 @@ function makeDraft(
   shift: ShiftInfo,
   isChargeNurse: boolean,
   state: SchedulerState,
-  context: SchedulerContext
+  context: SchedulerContext,
 ): AssignmentDraft {
   const staff = context.staffMap.get(staffId)!;
   const weekHours = state.getWeeklyHours(staffId, shift.date);
@@ -63,23 +67,26 @@ function shiftCriticality(shift: ShiftInfo): number {
 function pickLeastLoaded(
   candidates: StaffInfo[],
   date: string,
-  state: SchedulerState
+  state: SchedulerState,
 ): StaffInfo {
   return candidates.reduce((best, c) =>
-    state.getRolling7DayHours(c.id, date) < state.getRolling7DayHours(best.id, date) ? c : best
+    state.getRolling7DayHours(c.id, date) <
+    state.getRolling7DayHours(best.id, date)
+      ? c
+      : best,
   );
 }
 
 interface ViolatedShift {
   shift: ShiftInfo;
-  needsCharge: boolean;   // requiresChargeNurse but no isChargeNurse assignment present
-  needsLevel4: boolean;   // ICU/ER with staff present but no Level 4+ supervisor
-  shortfall: number;      // assigned < required
+  needsCharge: boolean; // requiresChargeNurse but no isChargeNurse assignment present
+  needsLevel4: boolean; // ICU/ER with staff present but no Level 4+ supervisor
+  shortfall: number; // assigned < required
 }
 
 function findViolations(
   assignments: AssignmentDraft[],
-  context: SchedulerContext
+  context: SchedulerContext,
 ): ViolatedShift[] {
   const state = buildStateFrom(assignments, context.priorAssignments);
   const result: ViolatedShift[] = [];
@@ -92,7 +99,7 @@ function findViolations(
     const needsCharge = shift.requiresChargeNurse && !hasCharge;
 
     const hasLevel4 = sa.some(
-      (a) => (context.staffMap.get(a.staffId)?.icuCompetencyLevel ?? 0) >= 4
+      (a) => (context.staffMap.get(a.staffId)?.icuCompetencyLevel ?? 0) >= 4,
     );
     // ICU shift that has some staff but is missing Level 4+ supervision.
     // (Empty ICU shifts are covered by shortfall — once Level 4+ is added,
@@ -107,7 +114,9 @@ function findViolations(
   }
 
   // Repair most critical shifts first
-  return result.sort((a, b) => shiftCriticality(a.shift) - shiftCriticality(b.shift));
+  return result.sort(
+    (a, b) => shiftCriticality(a.shift) - shiftCriticality(b.shift),
+  );
 }
 
 // ── Assignment attempt helpers ────────────────────────────────────────────────
@@ -124,14 +133,17 @@ function tryDirect(
   asCharge: boolean,
   asLevel4: boolean,
   assignments: AssignmentDraft[],
-  context: SchedulerContext
+  context: SchedulerContext,
 ): AssignmentDraft[] | null {
   const state = buildStateFrom(assignments, context.priorAssignments);
-  const onShift = new Set(state.getShiftAssignments(shift.id).map((a) => a.staffId));
+  const onShift = new Set(
+    state.getShiftAssignments(shift.id).map((a) => a.staffId),
+  );
 
   const candidates = context.staffList.filter((s) => {
     if (!s.isActive || onShift.has(s.id)) return false;
-    if (asCharge && (!s.isChargeNurseQualified || s.icuCompetencyLevel < 4)) return false;
+    if (asCharge && (!s.isChargeNurseQualified || s.icuCompetencyLevel < 4))
+      return false;
     if (asLevel4 && s.icuCompetencyLevel < 4) return false;
     return passesHardRules(s, shift, state, context);
   });
@@ -168,7 +180,7 @@ function trySwap(
   asCharge: boolean,
   requireCharge: boolean,
   assignments: AssignmentDraft[],
-  context: SchedulerContext
+  context: SchedulerContext,
 ): AssignmentDraft[] | null {
   const shiftCrit = shiftCriticality(shift);
   const shiftLookup = new Map(context.shifts.map((s) => [s.id, s]));
@@ -207,7 +219,9 @@ function trySwap(
 
     // ── Safety checks on the donor shift ───────────────────────────────────
 
-    const donorRemaining = tempAssignments.filter((a) => a.shiftId === donorShift.id);
+    const donorRemaining = tempAssignments.filter(
+      (a) => a.shiftId === donorShift.id,
+    );
 
     // Never empty a shift completely
     if (donorRemaining.length === 0) continue;
@@ -222,10 +236,10 @@ function trySwap(
     // creates a new hard violation)
     if (isICUUnit(donorShift.unit)) {
       const donorHasLevel2 = donorRemaining.some(
-        (a) => (context.staffMap.get(a.staffId)?.icuCompetencyLevel ?? 0) === 2
+        (a) => (context.staffMap.get(a.staffId)?.icuCompetencyLevel ?? 0) === 2,
       );
       const donorHasOtherLevel4 = donorRemaining.some(
-        (a) => (context.staffMap.get(a.staffId)?.icuCompetencyLevel ?? 0) >= 4
+        (a) => (context.staffMap.get(a.staffId)?.icuCompetencyLevel ?? 0) >= 4,
       );
       if (donorHasLevel2 && !donorHasOtherLevel4) continue;
     }
@@ -239,15 +253,22 @@ function trySwap(
     // This restores the donor shift's staffing so it doesn't stay understaffed.
     const backfillState = buildStateFrom(result, context.priorAssignments);
     const donorOnShift = new Set(
-      backfillState.getShiftAssignments(donorShift.id).map((a) => a.staffId)
+      backfillState.getShiftAssignments(donorShift.id).map((a) => a.staffId),
     );
     const backfillCandidates = context.staffList.filter((s) => {
       if (!s.isActive || donorOnShift.has(s.id)) return false;
       return passesHardRules(s, donorShift, backfillState, context);
     });
     if (backfillCandidates.length > 0) {
-      const bf = pickLeastLoaded(backfillCandidates, donorShift.date, backfillState);
-      result = [...result, makeDraft(bf.id, donorShift, false, backfillState, context)];
+      const bf = pickLeastLoaded(
+        backfillCandidates,
+        donorShift.date,
+        backfillState,
+      );
+      result = [
+        ...result,
+        makeDraft(bf.id, donorShift, false, backfillState, context),
+      ];
     }
 
     return result;
@@ -291,7 +312,7 @@ function trySwap(
  */
 export function repairHardViolations(
   result: GenerationResult,
-  context: SchedulerContext
+  context: SchedulerContext,
 ): GenerationResult {
   const MAX_PASSES = 3;
   let assignments = [...result.assignments];
@@ -306,21 +327,37 @@ export function repairHardViolations(
       // ── 1. Repair missing charge nurse ─────────────────────────────────
       if (needsCharge) {
         const direct = tryDirect(shift, true, false, assignments, context);
-        if (direct) { assignments = direct; madeProgress = true; continue; }
+        if (direct) {
+          assignments = direct;
+          madeProgress = true;
+          continue;
+        }
 
         const swapped = trySwap(shift, true, true, assignments, context);
-        if (swapped) { assignments = swapped; madeProgress = true; continue; }
+        if (swapped) {
+          assignments = swapped;
+          madeProgress = true;
+          continue;
+        }
       }
 
       // ── 2. Repair missing Level 4+ ICU supervisor (shift has staff but ──
       //       no Level 4+; not the same as a missing charge nurse)
       if (needsLevel4 && !needsCharge) {
         const direct = tryDirect(shift, false, true, assignments, context);
-        if (direct) { assignments = direct; madeProgress = true; continue; }
+        if (direct) {
+          assignments = direct;
+          madeProgress = true;
+          continue;
+        }
 
         // requireCharge=false: any Level 4+ suffices for supervision
         const swapped = trySwap(shift, false, false, assignments, context);
-        if (swapped) { assignments = swapped; madeProgress = true; continue; }
+        if (swapped) {
+          assignments = swapped;
+          madeProgress = true;
+          continue;
+        }
       }
 
       // ── 3. Fill understaffed slots ──────────────────────────────────────
@@ -329,7 +366,10 @@ export function repairHardViolations(
       // (each pass fills one slot; next pass re-scans and fills the next).
       if (shortfall > 0) {
         const direct = tryDirect(shift, false, false, assignments, context);
-        if (direct) { assignments = direct; madeProgress = true; }
+        if (direct) {
+          assignments = direct;
+          madeProgress = true;
+        }
       }
     }
 
@@ -341,7 +381,8 @@ export function repairHardViolations(
   const finalUnderstaffed = context.shifts.flatMap((shift) => {
     const sa = finalState.getShiftAssignments(shift.id);
     const required = shift.requiredStaffCount + shift.acuityExtraStaff;
-    const chargeMet = !shift.requiresChargeNurse || sa.some((a) => a.isChargeNurse);
+    const chargeMet =
+      !shift.requiresChargeNurse || sa.some((a) => a.isChargeNurse);
     if (sa.length >= required && chargeMet) return [];
     return [
       {
@@ -351,7 +392,9 @@ export function repairHardViolations(
         unit: shift.unit,
         required,
         assigned: sa.length,
-        reasons: ["genuine shortage — no eligible staff available after repair"],
+        reasons: [
+          "genuine shortage — no eligible staff available after repair",
+        ],
       },
     ];
   });

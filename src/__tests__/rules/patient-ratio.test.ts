@@ -1,9 +1,20 @@
 import { describe, it, expect } from "vitest";
 import { patientRatioRule } from "@/lib/engine/rules/patient-ratio";
-import { makeContext, makeShift, makeAssignment, makeStaff, defaultCensusBand } from "../helpers/context";
+import {
+  makeContext,
+  makeShift,
+  makeAssignment,
+  makeStaff,
+  defaultCensusBand,
+} from "../helpers/context";
 
 describe("patient-ratio rule", () => {
-  const band = { ...defaultCensusBand, minPatients: 0, maxPatients: 10, patientToNurseRatio: "3:1" };
+  const band = {
+    ...defaultCensusBand,
+    minPatients: 0,
+    maxPatients: 10,
+    patientToNurseRatio: "3:1",
+  };
 
   it("skips shifts with no census data", () => {
     const shift = makeShift({ id: "s1", actualCensus: null });
@@ -49,7 +60,10 @@ describe("patient-ratio rule", () => {
     const a2 = makeAssignment({ id: "a2", shiftId: "s1", staffId: "staff-2" });
     const ctx = makeContext({
       shiftMap: new Map([["s1", shift]]),
-      staffMap: new Map([["staff-1", s1], ["staff-2", s2]]),
+      staffMap: new Map([
+        ["staff-1", s1],
+        ["staff-2", s2],
+      ]),
       assignments: [a1, a2],
       censusBands: [band], // ratio 3:1
     });
@@ -65,7 +79,10 @@ describe("patient-ratio rule", () => {
     const a2 = makeAssignment({ id: "a2", shiftId: "s1", staffId: "staff-2" });
     const ctx = makeContext({
       shiftMap: new Map([["s1", shift]]),
-      staffMap: new Map([["staff-1", s1], ["staff-2", s2]]),
+      staffMap: new Map([
+        ["staff-1", s1],
+        ["staff-2", s2],
+      ]),
       assignments: [a1, a2],
       censusBands: [band], // ratio 3:1
     });
@@ -86,7 +103,10 @@ describe("patient-ratio rule", () => {
     const a2 = makeAssignment({ id: "a2", shiftId: "s1", staffId: "staff-2" });
     const ctx = makeContext({
       shiftMap: new Map([["s1", shift]]),
-      staffMap: new Map([["staff-1", rnStaff], ["staff-2", lpnStaff]]),
+      staffMap: new Map([
+        ["staff-1", rnStaff],
+        ["staff-2", lpnStaff],
+      ]),
       assignments: [a1, a2],
       censusBands: [band], // 3:1
     });
@@ -104,7 +124,10 @@ describe("patient-ratio rule", () => {
     const a2 = makeAssignment({ id: "a2", shiftId: "s1", staffId: "staff-2" });
     const ctx = makeContext({
       shiftMap: new Map([["s1", shift]]),
-      staffMap: new Map([["staff-1", rnStaff], ["staff-2", cnaStaff]]),
+      staffMap: new Map([
+        ["staff-1", rnStaff],
+        ["staff-2", cnaStaff],
+      ]),
       assignments: [a1, a2],
       censusBands: [band], // 3:1
     });

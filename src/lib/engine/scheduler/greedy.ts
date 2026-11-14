@@ -1,5 +1,10 @@
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
-import type { AssignmentDraft, GenerationResult, SchedulerContext, WeightProfile } from "./types";
+import type {
+  AssignmentDraft,
+  GenerationResult,
+  SchedulerContext,
+  WeightProfile,
+} from "./types";
 import { SchedulerState, shiftEndDateTime } from "./state";
 import { passesHardRules, getRejectionReasons, isICUUnit } from "./eligibility";
 import { softPenalty } from "./scoring";
@@ -42,7 +47,7 @@ function buildDraft(
   staff: StaffInfo,
   shift: ShiftInfo,
   isChargeNurse: boolean,
-  state: SchedulerState
+  state: SchedulerState,
 ): AssignmentDraft {
   const weekHours = state.getWeeklyHours(staff.id, shift.date);
   const isOvertime = weekHours + shift.durationHours > 40;
@@ -74,7 +79,7 @@ function pickBest(
   currentShiftAssignments: AssignmentDraft[],
   staffMap: Map<string, StaffInfo>,
   isChargeCandidate: boolean,
-  context: SchedulerContext
+  context: SchedulerContext,
 ): StaffInfo {
   return eligible.reduce((best, candidate) => {
     const score = softPenalty(
@@ -87,7 +92,7 @@ function pickBest(
       isChargeCandidate,
       context.unitConfig,
       context.historicalWeekendCounts ?? new Map(),
-      context.publicHolidays.map((h) => h.date)
+      context.publicHolidays.map((h) => h.date),
     );
     const bestScore = softPenalty(
       best,
@@ -99,7 +104,7 @@ function pickBest(
       isChargeCandidate,
       context.unitConfig,
       context.historicalWeekendCounts ?? new Map(),
-      context.publicHolidays.map((h) => h.date)
+      context.publicHolidays.map((h) => h.date),
     );
     return score < bestScore ? candidate : best;
   });
@@ -118,7 +123,7 @@ function pickBest(
  */
 export function greedyConstruct(
   context: SchedulerContext,
-  weights: WeightProfile
+  weights: WeightProfile,
 ): GenerationResult {
   const state = new SchedulerState();
   // Seed the prior period's final week so rest-hours, consecutive-days, and
@@ -136,7 +141,7 @@ export function greedyConstruct(
   // Pre-compute all ICU/ER charge shifts so the charge protection look-ahead
   // can reference upcoming slots without re-scanning on every iteration.
   const icuChargeShifts = sortedShifts.filter(
-    (s) => isICUUnit(s.unit) && s.requiresChargeNurse
+    (s) => isICUUnit(s.unit) && s.requiresChargeNurse,
   );
 
   for (const shift of sortedShifts) {
@@ -145,14 +150,18 @@ export function greedyConstruct(
 
     // ── Pass 1: Fill charge nurse slot ──────────────────────────────────────
     if (shift.requiresChargeNurse) {
-      const alreadyHasCharge = state.getShiftAssignments(shift.id).some((a) => a.isChargeNurse);
+      const alreadyHasCharge = state
+        .getShiftAssignments(shift.id)
+        .some((a) => a.isChargeNurse);
       if (!alreadyHasCharge) {
         const eligible = activeStaff.filter(
           (s) =>
             s.isChargeNurseQualified &&
             s.icuCompetencyLevel >= 4 && // Hard rule: charge requires Level 4+ competency
-            !state.getShiftAssignments(shift.id).some((a) => a.staffId === s.id) &&
-            passesHardRules(s, shift, state, context)
+            !state
+              .getShiftAssignments(shift.id)
+              .some((a) => a.staffId === s.id) &&
+            passesHardRules(s, shift, state, context),
         );
 
         if (eligible.length > 0) {
@@ -160,12 +169,16 @@ export function greedyConstruct(
           // Level 5 nurse who is already running at full weekly capacity. Level 4 stand-ins
           // are used once Level 5 nurses would exceed the 40h target.
           const nonOTCharge = eligible.filter(
-            (s) => state.getWeeklyHours(s.id, shift.date) + shift.durationHours <= 40
+            (s) =>
+              state.getWeeklyHours(s.id, shift.date) + shift.durationHours <=
+              40,
           );
           const chargePool = nonOTCharge.length > 0 ? nonOTCharge : eligible;
 
           // Within the non-OT pool, still prefer Level 5 (primary charge) over Level 4 (stand-in)
-          const level5Pool = chargePool.filter((s) => s.icuCompetencyLevel === 5);
+          const level5Pool = chargePool.filter(
+            (s) => s.icuCompetencyLevel === 5,
+          );
           const topTier = level5Pool.length > 0 ? level5Pool : chargePool;
           const currentSlotAssignments = state.getShiftAssignments(shift.id);
           const best = pickBest(
@@ -176,7 +189,7 @@ export function greedyConstruct(
             currentSlotAssignments,
             context.staffMap,
             true,
-            context
+            context,
           );
           const draft = buildDraft(best, shift, true, state);
           assignments.push(draft);
@@ -193,14 +206,14 @@ export function greedyConstruct(
     if (isICUUnit(shift.unit)) {
       const shiftAssigns1 = state.getShiftAssignments(shift.id);
       const alreadyHasLevel4 = shiftAssigns1.some(
-        (a) => (context.staffMap.get(a.staffId)?.icuCompetencyLevel ?? 0) >= 4
+        (a) => (context.staffMap.get(a.staffId)?.icuCompetencyLevel ?? 0) >= 4,
       );
       if (!alreadyHasLevel4) {
         const supervisorEligible = activeStaff.filter(
           (s) =>
             s.icuCompetencyLevel >= 4 &&
             !shiftAssigns1.some((a) => a.staffId === s.id) &&
-            passesHardRules(s, shift, state, context)
+            passesHardRules(s, shift, state, context),
         );
         if (supervisorEligible.length > 0) {
           const currentSlotAssignments = state.getShiftAssignments(shift.id);
@@ -212,14 +225,15 @@ export function greedyConstruct(
             currentSlotAssignments,
             context.staffMap,
             false,
-            context
+            context,
           );
           // If the shift still needs a charge nurse and this Level 4+ is charge-qualified,
           // designate them as charge — satisfies supervision AND charge requirement at once.
           const stillNeedsCharge =
             shift.requiresChargeNurse &&
             !state.getShiftAssignments(shift.id).some((a) => a.isChargeNurse);
-          const assignAsCharge = stillNeedsCharge && best.isChargeNurseQualified;
+          const assignAsCharge =
+            stillNeedsCharge && best.isChargeNurseQualified;
           const draft = buildDraft(best, shift, assignAsCharge, state);
           assignments.push(draft);
           state.addAssignment(draft);
@@ -247,8 +261,10 @@ export function greedyConstruct(
 
       for (const upcoming of icuChargeShifts) {
         // Only look ahead: shifts after the current one, within 7 days, not yet charged
-        if (upcoming.date <= shift.date || upcoming.date > lookAheadCutoffStr) continue;
-        if (state.getShiftAssignments(upcoming.id).some((a) => a.isChargeNurse)) continue;
+        if (upcoming.date <= shift.date || upcoming.date > lookAheadCutoffStr)
+          continue;
+        if (state.getShiftAssignments(upcoming.id).some((a) => a.isChargeNurse))
+          continue;
 
         // Identify Level 4+ nurses who would still be eligible for the upcoming
         // charge shift WITHOUT today's proposed assignment consuming their hours.
@@ -257,7 +273,7 @@ export function greedyConstruct(
             s.isChargeNurseQualified &&
             s.icuCompetencyLevel >= 4 &&
             !assignedIds.has(s.id) &&
-            passesHardRules(s, upcoming, state, context)
+            passesHardRules(s, upcoming, state, context),
         );
 
         // For each candidate that would become ineligible for `upcoming` after
@@ -269,7 +285,7 @@ export function greedyConstruct(
             shift.durationHours,
             upcoming.date,
             upcoming.durationHours,
-            60
+            60,
           );
           if (!wouldBeBlocked) continue;
 
@@ -284,8 +300,8 @@ export function greedyConstruct(
                 shift.durationHours,
                 upcoming.date,
                 upcoming.durationHours,
-                60
-              )
+                60,
+              ),
           ).length;
 
           if (otherCount === 0) {
@@ -300,7 +316,7 @@ export function greedyConstruct(
         (s) =>
           !assignedIds.has(s.id) &&
           !protectedChargeNurseIds.has(s.id) &&
-          passesHardRules(s, shift, state, context)
+          passesHardRules(s, shift, state, context),
       );
 
       // Non-OT preference: any nurse who can cover this shift without crossing
@@ -311,14 +327,20 @@ export function greedyConstruct(
       // actual overtime.  If every eligible candidate would cause OT, fall back
       // to the full eligible pool so the slot is filled rather than left empty.
       const nonOTEligible = allEligible.filter(
-        (s) => state.getWeeklyHours(s.id, shift.date) + shift.durationHours <= 40
+        (s) =>
+          state.getWeeklyHours(s.id, shift.date) + shift.durationHours <= 40,
       );
       const eligible = nonOTEligible.length > 0 ? nonOTEligible : allEligible;
 
       if (eligible.length === 0) {
         // Collect why the top-5 staff were rejected (for reporting)
         const unassigned = activeStaff.filter((s) => !assignedIds.has(s.id));
-        const reasons = collectRejectionReasonsSummary(unassigned, shift, state, context);
+        const reasons = collectRejectionReasonsSummary(
+          unassigned,
+          shift,
+          state,
+          context,
+        );
         slotReasons.push(...reasons);
         break; // no point checking further slots
       }
@@ -331,12 +353,13 @@ export function greedyConstruct(
       // scoring factors (preference match, weekend quota, skill mix) that would otherwise
       // cause a 3rd+ charge-qualified nurse to be placed on the same shift.
       const hasChargeAlready = currentSlotAssignments.some(
-        (a) => context.staffMap.get(a.staffId)?.isChargeNurseQualified
+        (a) => context.staffMap.get(a.staffId)?.isChargeNurseQualified,
       );
       const nonChargePool = hasChargeAlready
         ? eligible.filter((s) => !s.isChargeNurseQualified)
         : eligible;
-      const chargeFilteredEligible = nonChargePool.length > 0 ? nonChargePool : eligible;
+      const chargeFilteredEligible =
+        nonChargePool.length > 0 ? nonChargePool : eligible;
 
       const best = pickBest(
         chargeFilteredEligible,
@@ -346,7 +369,7 @@ export function greedyConstruct(
         currentSlotAssignments,
         context.staffMap,
         false,
-        context
+        context,
       );
       const draft = buildDraft(best, shift, false, state);
       assignments.push(draft);
@@ -376,7 +399,7 @@ function collectRejectionReasonsSummary(
   staff: StaffInfo[],
   shift: ShiftInfo,
   state: SchedulerState,
-  context: SchedulerContext
+  context: SchedulerContext,
 ): string[] {
   const reasonCounts = new Map<string, number>();
   for (const s of staff.slice(0, 10)) {

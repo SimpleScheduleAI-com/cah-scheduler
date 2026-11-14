@@ -47,7 +47,14 @@ interface ScheduleGridProps {
   softViolations?: Map<string, string[]>;
 }
 
-export function ScheduleGrid({ shifts, onShiftClick, onViolationsClick, violations, violationDetails, softViolations }: ScheduleGridProps) {
+export function ScheduleGrid({
+  shifts,
+  onShiftClick,
+  onViolationsClick,
+  violations,
+  violationDetails,
+  softViolations,
+}: ScheduleGridProps) {
   // Group shifts by date
   const dateGroups = new Map<string, ShiftData[]>();
   for (const s of shifts) {
@@ -87,10 +94,14 @@ export function ScheduleGrid({ shifts, onShiftClick, onViolationsClick, violatio
                 key={date}
                 className={`border-b transition-colors hover:bg-accent/20 ${isWeekend ? "bg-blue-50/50 dark:bg-blue-950/20" : ""}`}
               >
-                <td className={`sticky left-0 px-4 py-3 font-medium whitespace-nowrap ${isWeekend ? "bg-blue-50/50 dark:bg-blue-950/20" : "bg-background"}`}>
+                <td
+                  className={`sticky left-0 px-4 py-3 font-medium whitespace-nowrap ${isWeekend ? "bg-blue-50/50 dark:bg-blue-950/20" : "bg-background"}`}
+                >
                   <div>{format(dateObj, "EEE, MMM d")}</div>
                   {isWeekend && (
-                    <span className="text-xs text-muted-foreground">Weekend</span>
+                    <span className="text-xs text-muted-foreground">
+                      Weekend
+                    </span>
                   )}
                 </td>
                 {[day, night].map((shiftData, i) => (
@@ -101,11 +112,17 @@ export function ScheduleGrid({ shifts, onShiftClick, onViolationsClick, violatio
                         onClick={() => onShiftClick(shiftData)}
                         onViolationsClick={
                           onViolationsClick
-                            ? () => onViolationsClick(shiftData, violationDetails?.get(shiftData.id) ?? [])
+                            ? () =>
+                                onViolationsClick(
+                                  shiftData,
+                                  violationDetails?.get(shiftData.id) ?? [],
+                                )
                             : undefined
                         }
                         violations={violations.get(shiftData.id) ?? []}
-                        softViolationCount={softViolations?.get(shiftData.id)?.length ?? 0}
+                        softViolationCount={
+                          softViolations?.get(shiftData.id)?.length ?? 0
+                        }
                       />
                     ) : (
                       <span className="text-muted-foreground">-</span>
@@ -121,7 +138,6 @@ export function ScheduleGrid({ shifts, onShiftClick, onViolationsClick, violatio
   );
 }
 
-
 function ShiftCell({
   shift,
   onClick,
@@ -135,8 +151,12 @@ function ShiftCell({
   violations: string[];
   softViolationCount: number;
 }) {
-  const activeAssignments = shift.assignments.filter((a) => a.status !== "cancelled");
-  const cancelledAssignments = shift.assignments.filter((a) => a.status === "cancelled");
+  const activeAssignments = shift.assignments.filter(
+    (a) => a.status !== "cancelled",
+  );
+  const cancelledAssignments = shift.assignments.filter(
+    (a) => a.status === "cancelled",
+  );
   const staffCount = activeAssignments.length;
   const isFull = staffCount >= shift.requiredStaffCount;
   const isOverstaffed = staffCount > shift.requiredStaffCount;
@@ -177,8 +197,20 @@ function ShiftCell({
                 onViolationsClick?.();
               }}
             >
-              <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="10"
+                height="10"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                <path d="M12 9v4" />
+                <path d="M12 17h.01" />
               </svg>
               {violations.length}
             </Badge>
@@ -191,16 +223,39 @@ function ShiftCell({
                 onViolationsClick?.();
               }}
             >
-              <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="10"
+                height="10"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <path d="M12 8v4" />
+                <path d="M12 16h.01" />
               </svg>
               {softViolationCount}
             </Badge>
           )}
           {isOverstaffed && !hasHardViolations && (
             <Badge className="text-[10px] px-1.5 py-0.5 bg-blue-500 text-white flex items-center gap-0.5">
-              <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="10"
+                height="10"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M12 5v14" />
+                <path d="m19 12-7 7-7-7" />
               </svg>
               {excessCount}
             </Badge>
@@ -220,12 +275,26 @@ function ShiftCell({
                 {a.staffFirstName} {a.staffLastName[0]}.
               </span>
               {a.isChargeNurse && (
-                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-blue-500 shrink-0">
-                  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="text-blue-500 shrink-0"
+                >
+                  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
                 </svg>
               )}
               {a.isOvertime && (
-                <Badge variant="destructive" className="text-[8px] px-1 py-0 shrink-0">
+                <Badge
+                  variant="destructive"
+                  className="text-[8px] px-1 py-0 shrink-0"
+                >
                   OT
                 </Badge>
               )}
@@ -233,7 +302,10 @@ function ShiftCell({
           </div>
         ))}
         {cancelledAssignments.map((a) => (
-          <div key={a.id} className="flex items-center gap-1 text-xs opacity-60">
+          <div
+            key={a.id}
+            className="flex items-center gap-1 text-xs opacity-60"
+          >
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-orange-400" />
             <span className="truncate line-through text-muted-foreground">
               {a.staffFirstName} {a.staffLastName[0]}.

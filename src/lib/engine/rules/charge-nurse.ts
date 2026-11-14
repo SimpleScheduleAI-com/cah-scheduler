@@ -12,7 +12,7 @@ export const chargeNurseRule: RuleEvaluator = {
       if (!shift.requiresChargeNurse) continue;
 
       const shiftAssignments = context.assignments.filter(
-        (a) => a.shiftId === shiftId
+        (a) => a.shiftId === shiftId,
       );
 
       const hasChargeNurse = shiftAssignments.some((a) => {

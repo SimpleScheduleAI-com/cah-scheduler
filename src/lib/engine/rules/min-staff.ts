@@ -10,7 +10,7 @@ export const minStaffRule: RuleEvaluator = {
 
     for (const [shiftId, shift] of context.shiftMap) {
       const shiftAssignments = context.assignments.filter(
-        (a) => a.shiftId === shiftId
+        (a) => a.shiftId === shiftId,
       );
 
       let requiredCount = shift.requiredStaffCount;
@@ -19,7 +19,9 @@ export const minStaffRule: RuleEvaluator = {
       // staffing spec directly. This prevents double-counting with acuityExtraStaff
       // (which is zeroed out when censusBandId is set by the acuity API).
       if (shift.censusBandId) {
-        const band = context.censusBands.find((b) => b.id === shift.censusBandId);
+        const band = context.censusBands.find(
+          (b) => b.id === shift.censusBandId,
+        );
         if (band) {
           requiredCount = band.requiredRNs + band.requiredCNAs;
         }
@@ -28,7 +30,7 @@ export const minStaffRule: RuleEvaluator = {
         const band = context.censusBands.find(
           (b) =>
             shift.actualCensus! >= b.minPatients &&
-            shift.actualCensus! <= b.maxPatients
+            shift.actualCensus! <= b.maxPatients,
         );
         if (band) {
           requiredCount = band.requiredRNs + band.requiredCNAs;
@@ -38,9 +40,10 @@ export const minStaffRule: RuleEvaluator = {
       // Apply unit-level absolute floor: effective = max(censusRequired, unitMinimum).
       // on_call shifts don't count toward staffing, so no floor applies.
       if (context.unitConfig && shift.shiftType !== "on_call") {
-        const unitMin = shift.shiftType === "day"
-          ? context.unitConfig.minStaffDay
-          : context.unitConfig.minStaffNight;
+        const unitMin =
+          shift.shiftType === "day"
+            ? context.unitConfig.minStaffDay
+            : context.unitConfig.minStaffNight;
         requiredCount = Math.max(requiredCount, unitMin);
       }
 
