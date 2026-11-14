@@ -8,11 +8,15 @@ import {
   callout,
   staffHolidayAssignment,
   shiftDefinition,
-  censusBand,
   scenario,
 } from "@/db/schema";
-import { sql, eq, and, desc, inArray, ne } from "drizzle-orm";
-import { getEffectiveRequired } from "@/lib/analytics/effective-required";
+import { sql, eq, and, desc, inArray, notInArray, ne } from "drizzle-orm";
+import {
+  loadStaffingInputs,
+  needForShiftRow,
+  WORKING_STATUS_EXCLUDED,
+} from "@/lib/staffing/load";
+import { computeCoverage } from "@/lib/staffing/coverage";
 
 export async function GET(request: Request) {
   try {
@@ -69,11 +73,9 @@ export async function GET(request: Request) {
       ),
     );
 
-    // Load census bands once (shared by fill rate + unfilled shift calculations)
-    const bands = await db
-      .select()
-      .from(censusBand)
-      .where(eq(censusBand.isActive, true));
+    // Band and unit-floor numbers are loaded once (shared by fill rate + unfilled
+    // shift calculations); need per shift comes from the one shared calculation.
+    const staffingInputs = loadStaffingInputs();
 
     // ─── 1. Fill Rate Trend ───────────────────────────────────────────────────
 
@@ -82,12 +84,17 @@ export async function GET(request: Request) {
       .select({
         shiftId: shift.id,
         date: shift.date,
+        shiftType: shiftDefinition.shiftType,
         requiredStaff: shift.requiredStaffCount,
+        requiresChargeNurse: shift.requiresChargeNurse,
+        acuityExtraStaff: shift.acuityExtraStaff,
         censusBandId: shift.censusBandId,
         acuityLevel: shift.acuityLevel,
         actualCensus: shift.actualCensus,
         defUnit: shiftDefinition.unit,
         defRequired: shiftDefinition.requiredStaffCount,
+        defRequiresCharge: shiftDefinition.requiresChargeNurse,
+        defCountsTowardStaffing: shiftDefinition.countsTowardStaffing,
       })
       .from(shift)
       .innerJoin(
@@ -96,56 +103,73 @@ export async function GET(request: Request) {
       )
       .where(eq(shift.scheduleId, scheduleId));
 
-    // Load active assignment counts per shift (exclude cancelled + called_out)
+    // Load working assignments per shift (exclude cancelled, swapped and
+    // called_out). The staff role is needed because coverage is by role.
     const shiftIds = shiftsWithData.map((s) => s.shiftId);
     const activeAssignments =
       shiftIds.length > 0
         ? await db
-            .select({ shiftId: assignment.shiftId })
+            .select({ shiftId: assignment.shiftId, role: staff.role })
             .from(assignment)
+            .innerJoin(staff, eq(assignment.staffId, staff.id))
             .where(
               and(
                 inArray(assignment.shiftId, shiftIds),
-                ne(assignment.status, "cancelled"),
-                ne(assignment.status, "swapped"),
-                ne(assignment.status, "called_out"),
+                notInArray(assignment.status, [...WORKING_STATUS_EXCLUDED]),
               ),
             )
         : [];
 
-    const activeCountByShift = new Map<string, number>();
+    const rolesByShift = new Map<string, string[]>();
     for (const a of activeAssignments) {
-      activeCountByShift.set(
-        a.shiftId,
-        (activeCountByShift.get(a.shiftId) ?? 0) + 1,
-      );
+      const list = rolesByShift.get(a.shiftId) ?? [];
+      list.push(a.role);
+      rolesByShift.set(a.shiftId, list);
     }
 
-    // Group by ISO week and calculate fill rate using census-band-derived required counts
+    // Need and coverage per shift. Shifts that do not count toward staffing
+    // (e.g. on-call) are left out of fill rate and unfilled counts.
+    const shiftCoverage = shiftsWithData
+      .filter((s) => s.defCountsTowardStaffing)
+      .map((s) => {
+        const need = needForShiftRow(
+          {
+            shiftType: s.shiftType,
+            unit: s.defUnit,
+            requiredStaffCount: s.requiredStaff,
+            defRequiredStaffCount: s.defRequired,
+            acuityExtraStaff: s.acuityExtraStaff,
+            censusBandId: s.censusBandId,
+            acuityLevel: s.acuityLevel,
+            actualCensus: s.actualCensus,
+            requiresChargeNurse: s.requiresChargeNurse,
+            defRequiresChargeNurse: s.defRequiresCharge,
+          },
+          staffingInputs,
+        );
+        const coverage = computeCoverage(
+          rolesByShift.get(s.shiftId) ?? [],
+          need,
+        );
+        return { date: s.date, need, coverage };
+      });
+
+    // Group by ISO week and calculate fill rate: places filled by the right
+    // kind of person, over places needed.
     // Use Monday as week start (matching the assignment dialog and schedule grid display)
     const weeklyFillRate: { [key: string]: { total: number; filled: number } } =
       {};
-    for (const s of shiftsWithData) {
+    for (const s of shiftCoverage) {
       const date = new Date(s.date);
       const weekStart = new Date(date);
       const dow = date.getDay(); // 0=Sun
       weekStart.setDate(date.getDate() - (dow === 0 ? 6 : dow - 1));
       const weekKey = weekStart.toISOString().split("T")[0];
 
-      const base = s.requiredStaff ?? s.defRequired;
-      const required = getEffectiveRequired(
-        s.censusBandId,
-        s.acuityLevel,
-        s.defUnit,
-        s.actualCensus,
-        base,
-        bands,
-      );
-
       if (!weeklyFillRate[weekKey])
         weeklyFillRate[weekKey] = { total: 0, filled: 0 };
-      weeklyFillRate[weekKey].total += required;
-      weeklyFillRate[weekKey].filled += activeCountByShift.get(s.shiftId) ?? 0;
+      weeklyFillRate[weekKey].total += s.need.total;
+      weeklyFillRate[weekKey].filled += s.need.total - s.coverage.shortTotal;
     }
 
     const fillRateTrend = Object.entries(weeklyFillRate)
@@ -368,34 +392,10 @@ export async function GET(request: Request) {
       )
       .then((r) => r[0]?.count ?? 0);
 
-    // Unfilled shifts using census-band-derived required counts
-    const totalRequired = shiftsWithData.reduce((sum, s) => {
-      const base = s.requiredStaff ?? s.defRequired;
-      return (
-        sum +
-        getEffectiveRequired(
-          s.censusBandId,
-          s.acuityLevel,
-          s.defUnit,
-          s.actualCensus,
-          base,
-          bands,
-        )
-      );
-    }, 0);
-    const totalFilled = activeAssignments.length;
-    const unfilledShifts = shiftsWithData.filter((s) => {
-      const base = s.requiredStaff ?? s.defRequired;
-      const required = getEffectiveRequired(
-        s.censusBandId,
-        s.acuityLevel,
-        s.defUnit,
-        s.actualCensus,
-        base,
-        bands,
-      );
-      return (activeCountByShift.get(s.shiftId) ?? 0) < required;
-    }).length;
+    // Unfilled shifts: any place still short, by role
+    const unfilledShifts = shiftCoverage.filter(
+      (s) => s.coverage.shortTotal > 0,
+    ).length;
 
     return NextResponse.json({
       scheduleId,

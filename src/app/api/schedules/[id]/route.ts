@@ -5,9 +5,7 @@ import {
   shiftDefinition,
   assignment,
   staff,
-  censusBand,
   exceptionLog,
-  unit,
   notification,
 } from "@/db/schema";
 import { eq, and, ne } from "drizzle-orm";
@@ -16,6 +14,12 @@ import {
   insertNotification,
   composeSchedulePublished,
 } from "@/lib/notifications/notify";
+import {
+  loadStaffingInputs,
+  needForShiftRow,
+  isWorkingStatus,
+} from "@/lib/staffing/load";
+import { computeCoverage, formatCoverageLine } from "@/lib/staffing/coverage";
 
 export async function GET(
   _request: Request,
@@ -93,84 +97,36 @@ export async function GET(
     assignmentsByShift.set(a.shiftId, list);
   }
 
-  // Get census bands for calculating effective required count
-  const censusBands = db
-    .select()
-    .from(censusBand)
-    .where(eq(censusBand.isActive, true))
-    .all();
-
-  // Get unit minimums — the absolute floor regardless of census level
-  const schedUnit = db
-    .select({
-      minStaffDay: unit.minStaffDay,
-      minStaffNight: unit.minStaffNight,
-    })
-    .from(unit)
-    .where(eq(unit.name, sched.unit))
-    .get();
-  const unitMinDay = schedUnit?.minStaffDay ?? 3;
-  const unitMinNight = schedUnit?.minStaffNight ?? 2;
-
-  // Helper to calculate effective required staff based on census tier or patient count,
-  // then applies the unit's absolute staffing floor: effectiveRequired = max(censusRequired, unitMin).
-  // Priority 1: censusBandId direct lookup — census band sets the census-based count.
-  // Priority 2: acuityLevel + unit fallback — handles stale censusBandId (e.g. after DB re-seed).
-  // Priority 3: actualCensus (legacy numeric patient count path).
-  // Floor: unit.minStaffDay (day shifts) or unit.minStaffNight (night/evening). on_call excluded.
-  function getEffectiveRequired(
-    censusBandId: string | null,
-    acuityLevel: string | null,
-    unitName: string | null,
-    actualCensus: number | null,
-    baseRequired: number,
-    shiftType: string,
-  ): number {
-    let censusRequired: number;
-
-    if (censusBandId) {
-      const band = censusBands.find((b) => b.id === censusBandId);
-      if (band) {
-        censusRequired = band.requiredRNs + band.requiredCNAs;
-      } else {
-        censusRequired = baseRequired;
-      }
-    } else if (acuityLevel && unitName) {
-      const band = censusBands.find(
-        (b) => b.color === acuityLevel && b.unit === unitName,
-      );
-      if (band) {
-        censusRequired = band.requiredRNs + band.requiredCNAs;
-      } else {
-        censusRequired = baseRequired;
-      }
-    } else if (actualCensus !== null) {
-      const band = censusBands.find(
-        (b) => actualCensus >= b.minPatients && actualCensus <= b.maxPatients,
-      );
-      censusRequired = band
-        ? Math.max(band.requiredRNs + band.requiredCNAs, baseRequired)
-        : baseRequired;
-    } else {
-      censusRequired = baseRequired;
-    }
-
-    // On-call shifts never use census-band staffing — return their base count (typically 1)
-    if (shiftType === "on_call") return baseRequired;
-    const unitMin = shiftType === "day" ? unitMinDay : unitMinNight;
-    return Math.max(censusRequired, unitMin);
-  }
+  // Need and coverage come from the one shared calculation (band, night
+  // numbers, unit floor); this route only joins the rows and shapes the payload.
+  const staffingInputs = loadStaffingInputs();
 
   // Build response
   const shiftsWithAssignments = shifts.map((s) => {
     const baseRequired = s.requiredStaffCount ?? s.defRequiredStaff;
-    const effectiveRequired = getEffectiveRequired(
-      s.censusBandId,
-      s.acuityLevel,
-      s.defUnit,
-      s.actualCensus,
-      baseRequired,
-      s.defShiftType,
+    const need = needForShiftRow(
+      {
+        shiftType: s.defShiftType,
+        unit: s.defUnit,
+        requiredStaffCount: s.requiredStaffCount,
+        defRequiredStaffCount: s.defRequiredStaff,
+        acuityExtraStaff: s.acuityExtraStaff,
+        censusBandId: s.censusBandId,
+        acuityLevel: s.acuityLevel,
+        actualCensus: s.actualCensus,
+        requiresChargeNurse: s.requiresChargeNurse,
+        defRequiresChargeNurse: s.defRequiresCharge,
+      },
+      staffingInputs,
+    );
+    const shiftAssignments = assignmentsByShift.get(s.id) ?? [];
+    // Coverage counts only people who are actually working the shift; the grid
+    // still gets every assignment so cancelled ones show struck through.
+    const coverage = computeCoverage(
+      shiftAssignments
+        .filter((a) => isWorkingStatus(a.status))
+        .map((a) => a.staffRole),
+      need,
     );
 
     return {
@@ -182,8 +138,11 @@ export async function GET(
       startTime: s.defStartTime,
       endTime: s.defEndTime,
       durationHours: s.defDurationHours,
-      requiredStaffCount: effectiveRequired,
+      requiredStaffCount: need.total,
       baseRequiredStaffCount: baseRequired,
+      need,
+      coverage,
+      coverageLine: formatCoverageLine(need, coverage),
       requiresChargeNurse: s.requiresChargeNurse ?? s.defRequiresCharge,
       countsTowardStaffing: s.defCountsTowardStaffing,
       actualCensus: s.actualCensus,
@@ -191,7 +150,7 @@ export async function GET(
       acuityExtraStaff: s.acuityExtraStaff,
       sitterCount: s.sitterCount,
       notes: s.notes,
-      assignments: assignmentsByShift.get(s.id) ?? [],
+      assignments: shiftAssignments,
     };
   });
 

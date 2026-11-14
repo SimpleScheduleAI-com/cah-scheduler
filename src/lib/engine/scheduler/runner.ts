@@ -23,6 +23,8 @@ import {
   recomputeOvertimeFlags,
 } from "./local-search";
 import { checkForUnexplainedUnderstaffing } from "./validate-output";
+import { shiftNeed } from "@/lib/staffing/need";
+import { computeCoverage } from "@/lib/staffing/coverage";
 import type {
   AssignmentDraft,
   UnderstaffedShift,
@@ -44,15 +46,20 @@ function scoreFromDrafts(
   drafts: AssignmentDraft[],
   context: SchedulerContext,
 ): ScoreBreakdown {
-  // Coverage: filled / required slots
+  // Coverage: places filled by the right kind of person / places needed.
+  // The need comes from the one shared calculation (shifts carry it from buildContext).
   let totalSlots = 0;
   let filledSlots = 0;
   let chargeSlots = 0;
   let chargesFilled = 0;
   for (const shift of context.shifts) {
-    const assigned = drafts.filter((d) => d.shiftId === shift.id).length;
-    totalSlots += shift.requiredStaffCount;
-    filledSlots += Math.min(assigned, shift.requiredStaffCount);
+    const need = shiftNeed(shift, { unitConfig: context.unitConfig });
+    const roles = drafts
+      .filter((d) => d.shiftId === shift.id)
+      .map((d) => context.staffMap.get(d.staffId)?.role ?? "");
+    const coverage = computeCoverage(roles, need);
+    totalSlots += need.total;
+    filledSlots += need.total - coverage.shortTotal;
     if (shift.requiresChargeNurse) {
       chargeSlots++;
       if (drafts.some((d) => d.shiftId === shift.id && d.isChargeNurse))

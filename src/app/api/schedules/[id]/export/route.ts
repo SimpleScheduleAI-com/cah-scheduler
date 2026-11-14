@@ -11,6 +11,12 @@ import {
 import { eq, and, gte, lte, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import * as XLSX from "xlsx";
+import {
+  loadStaffingInputs,
+  needForShiftRow,
+  isWorkingStatus,
+} from "@/lib/staffing/load";
+import { computeCoverage, formatCoverageLine } from "@/lib/staffing/coverage";
 
 export async function GET(
   _request: Request,
@@ -32,6 +38,15 @@ export async function GET(
       defShiftType: shiftDefinition.shiftType,
       defStartTime: shiftDefinition.startTime,
       defEndTime: shiftDefinition.endTime,
+      defUnit: shiftDefinition.unit,
+      defRequiredStaff: shiftDefinition.requiredStaffCount,
+      defRequiresCharge: shiftDefinition.requiresChargeNurse,
+      requiredStaffCount: shift.requiredStaffCount,
+      requiresChargeNurse: shift.requiresChargeNurse,
+      acuityExtraStaff: shift.acuityExtraStaff,
+      censusBandId: shift.censusBandId,
+      acuityLevel: shift.acuityLevel,
+      actualCensus: shift.actualCensus,
     })
     .from(shift)
     .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
@@ -72,6 +87,35 @@ export async function GET(
     const list = assignmentsByShift.get(a.shiftId) ?? [];
     list.push(a);
     assignmentsByShift.set(a.shiftId, list);
+  }
+
+  // Coverage line per shift ("RN 1/2 · LVN 0/1 · CNA 1/1"), from the one shared
+  // need calculation; only working assignments count toward it.
+  const staffingInputs = loadStaffingInputs();
+  const coverageLineByShift = new Map<string, string>();
+  for (const s of shifts) {
+    const need = needForShiftRow(
+      {
+        shiftType: s.defShiftType,
+        unit: s.defUnit,
+        requiredStaffCount: s.requiredStaffCount,
+        defRequiredStaffCount: s.defRequiredStaff,
+        acuityExtraStaff: s.acuityExtraStaff,
+        censusBandId: s.censusBandId,
+        acuityLevel: s.acuityLevel,
+        actualCensus: s.actualCensus,
+        requiresChargeNurse: s.requiresChargeNurse,
+        defRequiresChargeNurse: s.defRequiresCharge,
+      },
+      staffingInputs,
+    );
+    const roles = assignments
+      .filter((a) => a.shiftId === s.id && isWorkingStatus(a.status))
+      .map((a) => a.role);
+    coverageLineByShift.set(
+      s.id,
+      formatCoverageLine(need, computeCoverage(roles, need)),
+    );
   }
 
   // ── Fetch leave records overlapping the schedule period ───────────────────
@@ -152,7 +196,12 @@ export async function GET(
         const name = `${a.firstName} ${a.lastName}`;
         return a.isChargeNurse ? `★ ${name}` : name;
       });
-      row.push(names.join(", "));
+      const coverageLine = coverageLineByShift.get(shiftId) ?? "";
+      row.push(
+        names.length > 0 && coverageLine
+          ? `${names.join(", ")} — ${coverageLine}`
+          : names.join(", ") || coverageLine,
+      );
     }
     gridRows.push(row);
   }

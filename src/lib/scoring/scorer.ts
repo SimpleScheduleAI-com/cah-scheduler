@@ -1,5 +1,7 @@
 import { buildContext } from "@/lib/engine/rule-engine";
 import type { RuleContext } from "@/lib/engine/rules/types";
+import { shiftNeed } from "@/lib/staffing/need";
+import { computeCoverage } from "@/lib/staffing/coverage";
 
 export interface ScoreBreakdown {
   overall: number;
@@ -58,11 +60,14 @@ function scoreCoverage(ctx: RuleContext): number {
   let chargesFilled = 0;
 
   for (const [shiftId, shift] of ctx.shiftMap) {
-    const assigned = ctx.assignments.filter(
-      (a) => a.shiftId === shiftId,
-    ).length;
-    totalSlots += shift.requiredStaffCount;
-    filledSlots += Math.min(assigned, shift.requiredStaffCount);
+    // Places filled by the right kind of person, against the one shared need.
+    const need = shiftNeed(shift, ctx);
+    const roles = ctx.assignments
+      .filter((a) => a.shiftId === shiftId)
+      .map((a) => ctx.staffMap.get(a.staffId)?.role ?? "");
+    const coverage = computeCoverage(roles, need);
+    totalSlots += need.total;
+    filledSlots += need.total - coverage.shortTotal;
 
     if (shift.requiresChargeNurse) {
       chargeSlots++;

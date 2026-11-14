@@ -188,7 +188,12 @@ describe("describeStaffing", () => {
     });
 
     const snap = getStaffingSnapshot("sh1");
-    expect(snap).toEqual({ assigned: 5, required: 3, delta: 2 });
+    expect(snap).toEqual({
+      assigned: 5,
+      required: 3,
+      delta: 2,
+      shortByRole: null,
+    });
 
     const note = describeStaffing("sh1");
     expect(note).toContain("5 assigned / 3 required");
@@ -227,6 +232,7 @@ describe("describeStaffing", () => {
       assigned: 3,
       required: 3,
       delta: 0,
+      shortByRole: null,
     });
   });
 

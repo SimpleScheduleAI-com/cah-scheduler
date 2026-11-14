@@ -7,7 +7,6 @@ import {
   callout,
   exceptionLog,
   shiftDefinition,
-  censusBand,
   staffLeave,
   openShift,
   prnAvailability,
@@ -16,7 +15,12 @@ import {
 } from "@/db/schema";
 import { eq, desc, inArray, or, and, gt, count, ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { getEffectiveRequired } from "@/lib/analytics/effective-required";
+import {
+  loadStaffingInputs,
+  needForShiftRow,
+  isWorkingStatus,
+} from "@/lib/staffing/load";
+import { computeCoverage } from "@/lib/staffing/coverage";
 
 export async function GET() {
   // Active staff count
@@ -42,16 +46,22 @@ export async function GET() {
   let totalShifts = 0;
   let totalAssignments = 0;
   let totalSlots = 0;
+  let filledSlots = 0;
 
   if (latestSchedule) {
     const shifts = db
       .select({
         id: shift.id,
+        shiftType: shiftDefinition.shiftType,
         requiredStaffCount: shift.requiredStaffCount,
+        requiresChargeNurse: shift.requiresChargeNurse,
+        acuityExtraStaff: shift.acuityExtraStaff,
         censusBandId: shift.censusBandId,
         acuityLevel: shift.acuityLevel,
         actualCensus: shift.actualCensus,
         defRequiredStaff: shiftDefinition.requiredStaffCount,
+        defRequiresCharge: shiftDefinition.requiresChargeNurse,
+        defCountsTowardStaffing: shiftDefinition.countsTowardStaffing,
         defUnit: shiftDefinition.unit,
       })
       .from(shift)
@@ -64,54 +74,64 @@ export async function GET() {
 
     totalShifts = shifts.length;
 
-    // Load census bands once — same priority logic as the schedule detail API
-    const bands = db
-      .select()
-      .from(censusBand)
-      .where(eq(censusBand.isActive, true))
-      .all();
+    // Band and unit-floor numbers are loaded once; the need for each shift
+    // comes from the one shared calculation.
+    const staffingInputs = loadStaffingInputs();
 
-    // Load all assignments for this schedule in one query (avoids N+1)
+    // Load all assignments for this schedule in one query (avoids N+1). The
+    // staff role is needed because coverage is by role, not by headcount.
     const shiftIds = shifts.map((s) => s.id);
     const allAssignments =
       shiftIds.length > 0
         ? db
-            .select({ shiftId: assignment.shiftId, status: assignment.status })
+            .select({
+              shiftId: assignment.shiftId,
+              status: assignment.status,
+              role: staff.role,
+            })
             .from(assignment)
+            .innerJoin(staff, eq(assignment.staffId, staff.id))
             .where(inArray(assignment.shiftId, shiftIds))
             .all()
         : [];
 
-    // Only count active assignments — exclude cancelled (leave) and called_out
-    const activeCountByShift = new Map<string, number>();
+    // Only count working assignments — exclude cancelled (leave), called_out
+    // and swapped.
+    const rolesByShift = new Map<string, string[]>();
     for (const a of allAssignments) {
-      if (
-        a.status === "cancelled" ||
-        a.status === "called_out" ||
-        a.status === "swapped"
-      )
-        continue;
-      activeCountByShift.set(
-        a.shiftId,
-        (activeCountByShift.get(a.shiftId) ?? 0) + 1,
-      );
+      if (!isWorkingStatus(a.status)) continue;
+      const list = rolesByShift.get(a.shiftId) ?? [];
+      list.push(a.role);
+      rolesByShift.set(a.shiftId, list);
     }
 
     for (const s of shifts) {
-      const base = s.requiredStaffCount ?? s.defRequiredStaff;
-      const required = getEffectiveRequired(
-        s.censusBandId,
-        s.acuityLevel,
-        s.defUnit,
-        s.actualCensus,
-        base,
-        bands,
+      const roles = rolesByShift.get(s.id) ?? [];
+      totalAssignments += roles.length;
+      // Shifts that do not count toward staffing (e.g. on-call) stay out of
+      // fill rate, understaffed and overstaffed.
+      if (!s.defCountsTowardStaffing) continue;
+
+      const need = needForShiftRow(
+        {
+          shiftType: s.shiftType,
+          unit: s.defUnit,
+          requiredStaffCount: s.requiredStaffCount,
+          defRequiredStaffCount: s.defRequiredStaff,
+          acuityExtraStaff: s.acuityExtraStaff,
+          censusBandId: s.censusBandId,
+          acuityLevel: s.acuityLevel,
+          actualCensus: s.actualCensus,
+          requiresChargeNurse: s.requiresChargeNurse,
+          defRequiresChargeNurse: s.defRequiresCharge,
+        },
+        staffingInputs,
       );
-      totalSlots += required;
-      const assigned = activeCountByShift.get(s.id) ?? 0;
-      totalAssignments += assigned;
-      if (assigned < required) understaffedShifts++;
-      else if (assigned > required) overstaffedShifts++;
+      const coverage = computeCoverage(roles, need);
+      totalSlots += need.total;
+      filledSlots += need.total - coverage.shortTotal;
+      if (coverage.shortTotal > 0) understaffedShifts++;
+      else if (coverage.surplus > 0) overstaffedShifts++;
     }
   }
 
@@ -234,8 +254,9 @@ export async function GET() {
     totalShifts,
     totalAssignments,
     totalSlots,
-    fillRate:
-      totalSlots > 0 ? Math.round((totalAssignments / totalSlots) * 100) : 0,
+    // places filled by the right kind of person: totalSlots minus what is short
+    filledSlots,
+    fillRate: totalSlots > 0 ? Math.round((filledSlots / totalSlots) * 100) : 0,
     understaffedShifts,
     overstaffedShifts,
     openCallouts: openCallouts.length,

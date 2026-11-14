@@ -1,66 +1,77 @@
 import { db } from "@/db";
-import { shift, shiftDefinition, censusBand, assignment } from "@/db/schema";
+import { shift, shiftDefinition, assignment, staff } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { getEffectiveRequired } from "@/lib/analytics/effective-required";
+import {
+  loadStaffingInputs,
+  needForShiftRow,
+  isWorkingStatus,
+} from "@/lib/staffing/load";
+import { computeCoverage, formatCounts } from "@/lib/staffing/coverage";
 
 export interface StaffingSnapshot {
+  /** people working the shift (cancelled, called out and swapped excluded) */
   assigned: number;
+  /** places the shift needs, all roles (need.total) */
   required: number;
   /** assigned - required. Positive = excess staff, negative = short. */
   delta: number;
+  /** what is short by role, e.g. "1 RN, 1 LVN"; null when nothing is short */
+  shortByRole: string | null;
 }
 
 /**
  * Current staffing position for one shift: how many people are actually on it
- * versus how many the census band requires right now.
+ * versus how many places it needs right now, and which roles are short.
  *
- * Counting rules are deliberately identical to the dashboard's overstaffed /
- * understaffed counters (`src/app/api/dashboard/route.ts`) — cancelled and
- * called_out assignments are excluded — so an audit line can never disagree
- * with the number the manager sees on screen.
+ * Need and coverage come from the same shared calculation the dashboard, the
+ * schedule page and the Minimum Staff rule use — cancelled, called_out and
+ * swapped assignments are excluded — so an audit line can never disagree with
+ * the number the manager sees on screen.
  */
 export function getStaffingSnapshot(shiftId: string): StaffingSnapshot | null {
   const s = db.select().from(shift).where(eq(shift.id, shiftId)).get();
   if (!s) return null;
 
   const def = db
-    .select({
-      unit: shiftDefinition.unit,
-      requiredStaffCount: shiftDefinition.requiredStaffCount,
-    })
+    .select()
     .from(shiftDefinition)
     .where(eq(shiftDefinition.id, s.shiftDefinitionId))
     .get();
+  if (!def) return null;
 
-  const bands = db
-    .select()
-    .from(censusBand)
-    .where(eq(censusBand.isActive, true))
-    .all();
-
-  const base = s.requiredStaffCount ?? def?.requiredStaffCount ?? 0;
-  const required = getEffectiveRequired(
-    s.censusBandId,
-    s.acuityLevel,
-    def?.unit ?? null,
-    s.actualCensus,
-    base,
-    bands,
+  const need = needForShiftRow(
+    {
+      shiftType: def.shiftType,
+      unit: def.unit,
+      requiredStaffCount: s.requiredStaffCount,
+      defRequiredStaffCount: def.requiredStaffCount,
+      acuityExtraStaff: s.acuityExtraStaff,
+      censusBandId: s.censusBandId,
+      acuityLevel: s.acuityLevel,
+      actualCensus: s.actualCensus,
+      requiresChargeNurse: s.requiresChargeNurse,
+      defRequiresChargeNurse: def.requiresChargeNurse,
+    },
+    loadStaffingInputs(),
   );
 
   const rows = db
-    .select({ status: assignment.status })
+    .select({ status: assignment.status, role: staff.role })
     .from(assignment)
+    .innerJoin(staff, eq(assignment.staffId, staff.id))
     .where(eq(assignment.shiftId, shiftId))
     .all();
-  const assigned = rows.filter(
-    (a) =>
-      a.status !== "cancelled" &&
-      a.status !== "called_out" &&
-      a.status !== "swapped",
-  ).length;
+  const roles = rows
+    .filter((a) => isWorkingStatus(a.status))
+    .map((a) => a.role);
+  const coverage = computeCoverage(roles, need);
 
-  return { assigned, required, delta: assigned - required };
+  return {
+    assigned: roles.length,
+    required: need.total,
+    delta: roles.length - need.total,
+    shortByRole: coverage.shortTotal > 0 ? formatCounts(coverage.short) : null,
+  };
 }
 
 /**

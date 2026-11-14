@@ -59,6 +59,32 @@ Stage 1, part 1: one calculation of how many staff each shift needs.
   `src/app/api/swap-requests/[id]/validate/route.ts`,
   `src/app/api/shifts/[id]/eligible-staff/route.ts`,
   `src/components/schedule/assignment-dialog.tsx`)
+- **Schedule page, dashboard, analytics, audit trail, scores and the Excel
+  export read the same need and coverage.** Each had its own copy of "how many
+  staff does this shift need", and the copies disagreed: the schedule page and
+  dashboard counted RNs + CNAs only (LVNs missed), applied the unit floor in
+  one place and not the other, and counted heads, so a shift with three CNAs
+  and no RN looked full. They now call the one calculation, so the dashboard's
+  "understaffed", the analytics "unfilled shifts" and the Minimum Staff
+  violation list the same shifts. **Dashboard and analytics numbers will move:**
+  fill rate is now places filled by the right kind of person over places
+  needed (an RN place held by a CNA is not filled, an extra CNA does not make
+  up for a missing RN), and shifts that do not count toward staffing
+  (on-call) are left out of fill rate and the understaffed, overstaffed and
+  unfilled counts. A shift is overstaffed only when every place is filled and
+  someone is left over. The schedule page payload gains `need`, `coverage` and
+  `coverageLine` per shift ("RN 1/2 · LVN 0/1 · CNA 1/1") and
+  `requiredStaffCount` is now the shift's total need; the dashboard gains
+  `filledSlots`. The two coverage scores (generator variants and the saved
+  schedule score) count filled places the same way. The audit staffing
+  snapshot gains `shortByRole` (for example "1 RN, 1 LVN"); its `required`,
+  `assigned` and `delta` keep their meaning, with `assigned` counting working
+  people only. The Excel export adds the coverage line to each shift cell. The
+  old `src/lib/analytics/effective-required.ts` is deleted.
+  (`src/lib/staffing/load.ts`, `src/app/api/schedules/[id]/route.ts`,
+  `src/app/api/schedules/[id]/export/route.ts`, `src/app/api/dashboard/route.ts`,
+  `src/app/api/analytics/route.ts`, `src/lib/audit/staffing-context.ts`,
+  `src/lib/engine/scheduler/runner.ts`, `src/lib/scoring/scorer.ts`)
 
 ## [1.11.2] - 2026-10-16
 
