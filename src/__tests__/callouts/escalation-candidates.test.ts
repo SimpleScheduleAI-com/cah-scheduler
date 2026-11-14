@@ -413,7 +413,10 @@ describe("getEscalationOptions — charge nurse", () => {
   it("adds charge-qualified reason when original held charge and candidate qualifies", () => {
     setupQueues({
       calledOutAssignment: { isChargeNurse: true },
-      candidates: [makeCandidate({ isChargeNurseQualified: true })],
+      // Level 4: charge has always required Level 4+ (was an inconsistent Level 3 fixture)
+      candidates: [
+        makeCandidate({ isChargeNurseQualified: true, icuCompetencyLevel: 4 }),
+      ],
     });
 
     const result = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID);
@@ -422,6 +425,43 @@ describe("getEscalationOptions — charge nurse", () => {
 
     const reasonsText = eligible[0].reasons.join(" ").toLowerCase();
     expect(reasonsText).toContain("charge");
+  });
+
+  it("marks an RN Level 3 charge-qualified candidate ineligible for a charge vacancy", () => {
+    setupQueues({
+      calledOutAssignment: { isChargeNurse: true },
+      candidates: [
+        makeCandidate({ isChargeNurseQualified: true, icuCompetencyLevel: 3 }),
+      ],
+    });
+
+    const result = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID);
+    const candidate = result.find((c) => c.staffId === CANDIDATE_ID);
+    expect(candidate).toBeDefined();
+    expect(candidate!.isEligible).toBe(false);
+    expect(candidate!.ineligibilityReasons.some((r) => /charge/i.test(r))).toBe(
+      true,
+    );
+  });
+
+  it("marks an LPN Level 5 charge-qualified candidate ineligible for a charge vacancy", () => {
+    // Vacancy left by a charge-flagged LPN, so an LPN candidate clears role ranking.
+    setupQueues({
+      calledOut: { role: "LPN", icuCompetencyLevel: 4 },
+      calledOutAssignment: { isChargeNurse: true },
+      candidates: [
+        makeCandidate({
+          role: "LPN",
+          isChargeNurseQualified: true,
+          icuCompetencyLevel: 5,
+        }),
+      ],
+    });
+
+    const result = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID);
+    const candidate = result.find((c) => c.staffId === CANDIDATE_ID);
+    expect(candidate).toBeDefined();
+    expect(candidate!.isEligible).toBe(false);
   });
 
   it("marks candidate ineligible when original held charge but candidate does not qualify", () => {

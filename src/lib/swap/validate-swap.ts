@@ -5,7 +5,7 @@
  */
 
 import { addDays } from "@/lib/engine/scheduler/state";
-import { canBeCharge } from "@/lib/staffing/qualifications";
+import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 
 export interface SwapStaffInfo {
   id: string;
@@ -33,7 +33,7 @@ export interface SwapSideParams {
    * Other staff already assigned to takesShift (excluding the person who is leaving it).
    * Used for Level 2 supervision check.
    */
-  coworkersOnTakesShift: Array<{ icuCompetencyLevel: number }>;
+  coworkersOnTakesShift: Array<{ role: string; icuCompetencyLevel: number }>;
   /**
    * Staff member's other assignments on takesShift.date (excluding their current position).
    * Used to detect same-date overlaps.
@@ -160,8 +160,8 @@ export function validateSwapSide(side: SwapSideParams): SwapViolation[] {
 
   // 4. Level 2 supervision: Level 2 staff in ICU/ER needs a Level 4+ coworker on the same shift
   if (staff.icuCompetencyLevel === 2) {
-    const hasLevel4Coworker = coworkersOnTakesShift.some(
-      (c) => c.icuCompetencyLevel >= 4,
+    const hasLevel4Coworker = coworkersOnTakesShift.some((c) =>
+      canSupervise(c),
     );
     if (!hasLevel4Coworker) {
       violations.push({

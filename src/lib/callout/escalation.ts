@@ -9,6 +9,7 @@ import {
 } from "@/db/schema";
 import { eq, and, ne, gte, lte } from "drizzle-orm";
 import { weekBounds } from "@/lib/date/week";
+import { canBeCharge } from "@/lib/staffing/qualifications";
 import {
   ROLE_RANK,
   countWeekendsInSchedulePeriod,
@@ -243,7 +244,7 @@ export function getEscalationOptions(
     if (candidateRoleRank < calledOutRoleRank) continue;
 
     // Charge nurse requirement
-    if (chargeNurseRequired && !s.isChargeNurseQualified) {
+    if (chargeNurseRequired && !canBeCharge(s)) {
       ineligibilityReasons.push(
         "Not charge nurse qualified — called-out nurse held charge role",
       );

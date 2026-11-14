@@ -520,30 +520,20 @@ export function isSwapValid(
     if (a.isChargeNurse && !canBeCharge(staffB)) return false;
     if (b.isChargeNurse && !canBeCharge(staffA)) return false;
 
-    // Guard 2: Level 2 supervision.
+    // Guard 2: ICU/ER supervision. After the swap each ICU/ER shift keeps its
+    // remaining staff plus the incoming person; at least one of them must be an
+    // RN Level 4+ supervisor (whether or not a Level 2 is on the shift).
     if (isICUUnit(shiftA.unit)) {
-      const remainingOnA = currentState.getShiftAssignments(shiftA.id);
-      const hasLevel2OnA = remainingOnA.some(
-        (r) => (context.staffMap.get(r.staffId)?.icuCompetencyLevel ?? 0) === 2,
-      );
-      if (hasLevel2OnA) {
-        const stillHasLevel4OnA = remainingOnA.some((r) =>
-          canSupervise(context.staffMap.get(r.staffId)),
-        );
-        if (!stillHasLevel4OnA && !canSupervise(staffB)) return false;
-      }
+      const stillHasSupervisorOnA = currentState
+        .getShiftAssignments(shiftA.id)
+        .some((r) => canSupervise(context.staffMap.get(r.staffId)));
+      if (!stillHasSupervisorOnA && !canSupervise(staffB)) return false;
     }
     if (isICUUnit(shiftB.unit)) {
-      const remainingOnB = currentState.getShiftAssignments(shiftB.id);
-      const hasLevel2OnB = remainingOnB.some(
-        (r) => (context.staffMap.get(r.staffId)?.icuCompetencyLevel ?? 0) === 2,
-      );
-      if (hasLevel2OnB) {
-        const stillHasLevel4OnB = remainingOnB.some((r) =>
-          canSupervise(context.staffMap.get(r.staffId)),
-        );
-        if (!stillHasLevel4OnB && !canSupervise(staffA)) return false;
-      }
+      const stillHasSupervisorOnB = currentState
+        .getShiftAssignments(shiftB.id)
+        .some((r) => canSupervise(context.staffMap.get(r.staffId)));
+      if (!stillHasSupervisorOnB && !canSupervise(staffA)) return false;
     }
 
     // ── Individual eligibility checks ─────────────────────────────────────────

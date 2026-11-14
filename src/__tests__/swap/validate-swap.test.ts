@@ -27,7 +27,7 @@ function makeSide(overrides: Partial<SwapSideParams> = {}): SwapSideParams {
       isChargeNurse: false,
       unit: "ICU",
     },
-    coworkersOnTakesShift: [{ icuCompetencyLevel: 4 }],
+    coworkersOnTakesShift: [{ role: "RN", icuCompetencyLevel: 4 }],
     otherAssignmentsOnDate: [],
     adjacentAssignments: [],
     hasApprovedLeave: false,
@@ -168,8 +168,8 @@ describe("validateSwapSide", () => {
         isChargeNurseQualified: false,
       },
       coworkersOnTakesShift: [
-        { icuCompetencyLevel: 3 },
-        { icuCompetencyLevel: 2 },
+        { role: "RN", icuCompetencyLevel: 3 },
+        { role: "RN", icuCompetencyLevel: 2 },
       ],
     });
     const violations = validateSwapSide(side);
@@ -187,11 +187,37 @@ describe("validateSwapSide", () => {
         isChargeNurseQualified: false,
       },
       coworkersOnTakesShift: [
-        { icuCompetencyLevel: 4 },
-        { icuCompetencyLevel: 2 },
+        { role: "RN", icuCompetencyLevel: 4 },
+        { role: "RN", icuCompetencyLevel: 2 },
       ],
     });
     expect(validateSwapSide(side)).toHaveLength(0);
+  });
+
+  it("rejects Level 2 staff whose only Level 4+ coworker is an LVN, and passes with an RN Level 4", () => {
+    const level2 = {
+      id: "s1",
+      name: "Gina",
+      role: "RN",
+      icuCompetencyLevel: 2,
+      isChargeNurseQualified: false,
+    };
+    const withLvn = validateSwapSide(
+      makeSide({
+        staff: level2,
+        coworkersOnTakesShift: [{ role: "LPN", icuCompetencyLevel: 4 }],
+      }),
+    );
+    expect(withLvn).toHaveLength(1);
+    expect(withLvn[0].ruleId).toBe("competency-pairing");
+
+    const withRn = validateSwapSide(
+      makeSide({
+        staff: level2,
+        coworkersOnTakesShift: [{ role: "RN", icuCompetencyLevel: 4 }],
+      }),
+    );
+    expect(withRn).toHaveLength(0);
   });
 
   it("flags approved leave conflict", () => {
@@ -466,7 +492,7 @@ describe("validateSwap", () => {
         isChargeNurse: true,
         unit: "ICU",
       },
-      coworkersOnTakesShift: [{ icuCompetencyLevel: 3 }], // no Level 4+ on the shift they'd take
+      coworkersOnTakesShift: [{ role: "RN", icuCompetencyLevel: 3 }], // no Level 4+ on the shift they'd take
     });
     const violations = validateSwap(requesting, target);
     const targetViolations = violations.filter((v) => v.staffId === "lvl2");

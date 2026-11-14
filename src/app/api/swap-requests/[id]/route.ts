@@ -95,7 +95,10 @@ function getShiftDetails(assignmentRow: { shiftId: string }) {
 // ---------------------------------------------------------------------------
 function getCoworkers(shiftId: string, excludeStaffId: string) {
   return db
-    .select({ icuCompetencyLevel: staff.icuCompetencyLevel })
+    .select({
+      role: staff.role,
+      icuCompetencyLevel: staff.icuCompetencyLevel,
+    })
     .from(assignment)
     .innerJoin(staff, eq(assignment.staffId, staff.id))
     .where(

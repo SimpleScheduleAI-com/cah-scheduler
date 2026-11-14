@@ -6,7 +6,7 @@ import {
   overtimeReductionSweep,
   weekendRedistributionSweep,
 } from "@/lib/engine/scheduler/local-search";
-import { canSupervise } from "@/lib/staffing/qualifications";
+import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import { greedyConstruct } from "@/lib/engine/scheduler/greedy";
 import { BALANCED, FAIR } from "@/lib/engine/scheduler/weight-profiles";
 import { SchedulerState } from "@/lib/engine/scheduler/state";
@@ -594,5 +594,85 @@ describe("local search keeps charge and ICU/ER supervision with RNs", () => {
         onShift.some((a) => canSupervise(ctx.staffMap.get(a.staffId))),
       ).toBe(true);
     }
+  });
+
+  it("a swap cannot remove the only RN supervisor from an ICU shift even with no Level 2", () => {
+    const rn4 = makeStaff("rn4", { icuCompetencyLevel: 4, homeUnit: "ICU" });
+    const rn3 = makeStaff("rn3", { icuCompetencyLevel: 3, homeUnit: "ICU" });
+    const lpn4 = makeStaff("lpn4", {
+      role: "LPN",
+      icuCompetencyLevel: 4,
+      homeUnit: "ICU",
+    });
+    const shifts = [
+      makeShift("icu1", "2026-02-09", { unit: "ICU", requiredStaffCount: 2 }),
+      makeShift("icu2", "2026-02-10", { unit: "ICU" }),
+    ];
+    const ctx = makeContext(shifts, [rn4, rn3, lpn4]);
+    const assignments = [
+      makeDraft("icu1", "rn4", "2026-02-09", { unit: "ICU" }),
+      makeDraft("icu1", "rn3", "2026-02-09", { unit: "ICU" }),
+      makeDraft("icu2", "lpn4", "2026-02-10", { unit: "ICU" }),
+    ];
+    expect(isSwapValid(stateOf(assignments), assignments, 0, 2, ctx)).toBe(
+      false,
+    );
+  });
+
+  it("a swap between two RN Level 4s on ICU shifts is valid", () => {
+    const rn4 = makeStaff("rn4", { icuCompetencyLevel: 4, homeUnit: "ICU" });
+    const rn3 = makeStaff("rn3", { icuCompetencyLevel: 3, homeUnit: "ICU" });
+    const rn4b = makeStaff("rn4b", { icuCompetencyLevel: 4, homeUnit: "ICU" });
+    const shifts = [
+      makeShift("icu1", "2026-02-09", { unit: "ICU", requiredStaffCount: 2 }),
+      makeShift("icu2", "2026-02-10", { unit: "ICU" }),
+    ];
+    const ctx = makeContext(shifts, [rn4, rn3, rn4b]);
+    const assignments = [
+      makeDraft("icu1", "rn4", "2026-02-09", { unit: "ICU" }),
+      makeDraft("icu1", "rn3", "2026-02-09", { unit: "ICU" }),
+      makeDraft("icu2", "rn4b", "2026-02-10", { unit: "ICU" }),
+    ];
+    expect(isSwapValid(stateOf(assignments), assignments, 0, 2, ctx)).toBe(
+      true,
+    );
+  });
+
+  // rn works four 12h shifts in one week (Mon-Thu), so the fourth is overtime.
+  const OT_DAYS = ["2026-02-09", "2026-02-10", "2026-02-11", "2026-02-12"];
+
+  it("the overtime sweep never gives a charge-flagged assignment to someone who cannot be charge", () => {
+    const rn5 = makeStaff("rn5", {
+      icuCompetencyLevel: 5,
+      isChargeNurseQualified: true,
+    });
+    const lpn5 = makeStaff("lpn5", {
+      role: "LPN",
+      icuCompetencyLevel: 5,
+      isChargeNurseQualified: true,
+    });
+    const shifts = OT_DAYS.map((d, i) =>
+      makeShift(`sh${i}`, d, { requiresChargeNurse: true }),
+    );
+    const ctx = makeContext(shifts, [rn5, lpn5]);
+    const assignments = OT_DAYS.map((d, i) =>
+      makeDraft(`sh${i}`, "rn5", d, { isChargeNurse: true }),
+    );
+    const result = overtimeReductionSweep(assignments, ctx, BALANCED);
+    const charged = result.filter((a) => a.isChargeNurse);
+    expect(charged).toHaveLength(4);
+    for (const a of charged) {
+      expect(canBeCharge(ctx.staffMap.get(a.staffId))).toBe(true);
+    }
+  });
+
+  it("the overtime sweep may replace an RN with a non-RN on a non-ICU/ER shift", () => {
+    const rn4 = makeStaff("rn4", { icuCompetencyLevel: 4 });
+    const lpn4 = makeStaff("lpn4", { role: "LPN", icuCompetencyLevel: 4 });
+    const shifts = OT_DAYS.map((d, i) => makeShift(`sh${i}`, d));
+    const ctx = makeContext(shifts, [rn4, lpn4]);
+    const assignments = OT_DAYS.map((d, i) => makeDraft(`sh${i}`, "rn4", d));
+    const result = overtimeReductionSweep(assignments, ctx, BALANCED);
+    expect(result.some((a) => a.staffId === "lpn4")).toBe(true);
   });
 });

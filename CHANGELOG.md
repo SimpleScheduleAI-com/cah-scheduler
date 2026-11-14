@@ -44,14 +44,19 @@ Stage 1, part 1: one calculation of how many staff each shift needs.
   generator's local-search passes (swap guards and the overtime replacement
   pass, which previously let an LVN or CNA take a charge slot or replace the
   only RN supervisor), the manual assignment dialog ("Assign as Charge"),
-  the shift-swap validator's charge check, and the coverage-candidate lists
-  for a charge vacancy.
+  the shift-swap validator (both its charge check and its "Level 2 needs a
+  Level 4+ supervisor" check, which now sees each coworker's role), the
+  coverage-candidate lists and the callout replacement list for a charge
+  vacancy. Local-search swaps now keep an RN Level 4+ on every ICU/ER shift
+  whether or not a Level 2 is on it.
   (`src/lib/staffing/qualifications.ts`, `src/lib/engine/rules/charge-nurse.ts`,
   `src/lib/engine/rules/competency-pairing.ts`,
   `src/lib/engine/scheduler/eligibility.ts`,
   `src/lib/engine/scheduler/greedy.ts`, `src/lib/engine/scheduler/repair.ts`,
   `src/lib/engine/scheduler/local-search.ts`, `src/lib/swap/validate-swap.ts`,
-  `src/lib/coverage/find-candidates.ts`,
+  `src/lib/coverage/find-candidates.ts`, `src/lib/callout/escalation.ts`,
+  `src/app/api/swap-requests/[id]/route.ts`,
+  `src/app/api/swap-requests/[id]/validate/route.ts`,
   `src/app/api/shifts/[id]/eligible-staff/route.ts`,
   `src/components/schedule/assignment-dialog.tsx`)
 
