@@ -58,15 +58,14 @@ export function passesHardRules(
     if (!hasLevel5) return false;
   }
 
-  // 3c. Level 2 staff on ICU/ER require a Level 4+ supervisor already on the same shift.
+  // 3c. Level 2 staff on ICU/ER require a Level 4+ RN supervisor already on the same shift.
   //     The greedy pre-pass fills that Level 4+ slot first; if it couldn't, Level 2
   //     staff are also excluded from regular slots, leaving the shift understaffed.
   if (isICUUnit(shiftInfo.unit) && staffInfo.icuCompetencyLevel === 2) {
-    const hasLevel4Plus = state
-      .getShiftAssignments(shiftInfo.id)
-      .some(
-        (a) => (context.staffMap.get(a.staffId)?.icuCompetencyLevel ?? 0) >= 4,
-      );
+    const hasLevel4Plus = state.getShiftAssignments(shiftInfo.id).some((a) => {
+      const s = context.staffMap.get(a.staffId);
+      return s?.role === "RN" && (s.icuCompetencyLevel ?? 0) >= 4;
+    });
     if (!hasLevel4Plus) return false;
   }
 
@@ -184,11 +183,10 @@ export function getRejectionReasons(
   }
 
   if (isICUUnit(shiftInfo.unit) && staffInfo.icuCompetencyLevel === 2) {
-    const hasLevel4Plus = state
-      .getShiftAssignments(shiftInfo.id)
-      .some(
-        (a) => (context.staffMap.get(a.staffId)?.icuCompetencyLevel ?? 0) >= 4,
-      );
+    const hasLevel4Plus = state.getShiftAssignments(shiftInfo.id).some((a) => {
+      const s = context.staffMap.get(a.staffId);
+      return s?.role === "RN" && (s.icuCompetencyLevel ?? 0) >= 4;
+    });
     if (!hasLevel4Plus)
       reasons.push(
         "Level 2 on ICU/ER needs a Level 4+ supervisor on the shift first",

@@ -31,6 +31,18 @@ Stage 1, part 1: one calculation of how many staff each shift needs.
   count toward staffing are skipped. The patient-ratio rule now picks its
   census band from the shift's own unit only.
   (`src/lib/engine/rules/min-staff.ts`, `src/lib/engine/rules/patient-ratio.ts`)
+- **Charge nurse and the ICU/ER Level 4+ supervisor must be RNs.** Neither
+  rule looked at role, so an LVN or CNA with a high competency level could be
+  marked charge, or count as the supervisor a Level 2 nurse needs on an ICU/ER
+  shift. Both now require an RN, in the checker and in the schedule generator
+  (charge pass, ICU/ER supervisor pass, charge look-ahead, and the repair
+  step), so the two agree. **Existing schedules that have an LVN or CNA marked
+  as charge will now show a charge-nurse violation; this is intended.** The
+  Level 1 preceptor rule and the "Level 2+ to work ICU/ER" rule are unchanged.
+  (`src/lib/engine/rules/charge-nurse.ts`,
+  `src/lib/engine/rules/competency-pairing.ts`,
+  `src/lib/engine/scheduler/eligibility.ts`,
+  `src/lib/engine/scheduler/greedy.ts`, `src/lib/engine/scheduler/repair.ts`)
 
 ## [1.11.2] - 2026-10-16
 

@@ -267,6 +267,40 @@ describe("passesHardRules", () => {
     expect(passesHardRules(comp2, icuShift, state, ctx)).toBe(false);
   });
 
+  it("Level 2 is not eligible with only an LVN Level 4 on the shift", () => {
+    const comp2 = makeStaff({ icuCompetencyLevel: 2 });
+    const lvn4 = makeStaff({
+      id: "lvn",
+      role: "LPN",
+      icuCompetencyLevel: 4,
+    });
+    const icuShift = makeShift({ id: "icu-s", unit: "ICU" });
+    ctx = makeContext({
+      staffMap: new Map([
+        ["staff-1", comp2],
+        ["lvn", lvn4],
+      ]),
+    });
+    state.addAssignment({
+      shiftId: "icu-s",
+      staffId: "lvn",
+      date: "2026-02-09",
+      shiftType: "day",
+      startTime: "07:00",
+      endTime: "19:00",
+      durationHours: 12,
+      unit: "ICU",
+      isChargeNurse: false,
+      isOvertime: false,
+      isFloat: false,
+      floatFromUnit: null,
+    });
+    expect(passesHardRules(comp2, icuShift, state, ctx)).toBe(false);
+    expect(getRejectionReasons(comp2, icuShift, state, ctx)).toContain(
+      "Level 2 on ICU/ER needs a Level 4+ supervisor on the shift first",
+    );
+  });
+
   // Rule 4: No overlapping shifts
   it("blocks staff already assigned to an overlapping shift", () => {
     // Add a day shift 07:00–19:00 on Feb 9

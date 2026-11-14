@@ -182,4 +182,48 @@ describe("level2-supervision rule", () => {
     const violations = level2SupervisionRule.evaluate(ctx);
     expect(violations.length).toBeGreaterThan(0);
   });
+
+  it("an LVN at Level 4 does not supervise", () => {
+    const shift = makeShift({ id: "s1", unit: "ICU" });
+    const beginner = makeStaff({ id: "staff-1", icuCompetencyLevel: 2 });
+    const lvn = makeStaff({
+      id: "staff-2",
+      role: "LPN",
+      icuCompetencyLevel: 4,
+    });
+    const a1 = makeAssignment({ id: "a1", shiftId: "s1", staffId: "staff-1" });
+    const a2 = makeAssignment({ id: "a2", shiftId: "s1", staffId: "staff-2" });
+    const ctx = makeContext({
+      shiftMap: new Map([["s1", shift]]),
+      staffMap: new Map([
+        ["staff-1", beginner],
+        ["staff-2", lvn],
+      ]),
+      assignments: [a1, a2],
+    });
+    const violations = level2SupervisionRule
+      .evaluate(ctx)
+      .filter((v) => v.ruleId === "level2-supervision");
+    expect(violations.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("an RN at Level 4 still supervises", () => {
+    const shift = makeShift({ id: "s1", unit: "ICU" });
+    const beginner = makeStaff({ id: "staff-1", icuCompetencyLevel: 2 });
+    const rn = makeStaff({ id: "staff-2", role: "RN", icuCompetencyLevel: 4 });
+    const a1 = makeAssignment({ id: "a1", shiftId: "s1", staffId: "staff-1" });
+    const a2 = makeAssignment({ id: "a2", shiftId: "s1", staffId: "staff-2" });
+    const ctx = makeContext({
+      shiftMap: new Map([["s1", shift]]),
+      staffMap: new Map([
+        ["staff-1", beginner],
+        ["staff-2", rn],
+      ]),
+      assignments: [a1, a2],
+    });
+    const violations = level2SupervisionRule
+      .evaluate(ctx)
+      .filter((v) => v.ruleId === "level2-supervision");
+    expect(violations).toHaveLength(0);
+  });
 });

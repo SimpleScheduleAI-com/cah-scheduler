@@ -156,6 +156,7 @@ export function greedyConstruct(
       if (!alreadyHasCharge) {
         const eligible = activeStaff.filter(
           (s) =>
+            s.role === "RN" && // Hard rule: charge must be an RN
             s.isChargeNurseQualified &&
             s.icuCompetencyLevel >= 4 && // Hard rule: charge requires Level 4+ competency
             !state
@@ -205,12 +206,15 @@ export function greedyConstruct(
     // We fill that slot before regular candidates so Level 2 staff can be placed safely.
     if (isICUUnit(shift.unit)) {
       const shiftAssigns1 = state.getShiftAssignments(shift.id);
-      const alreadyHasLevel4 = shiftAssigns1.some(
-        (a) => (context.staffMap.get(a.staffId)?.icuCompetencyLevel ?? 0) >= 4,
-      );
+      // Only an RN counts as the supervisor (an LVN/CNA Level 4+ does not)
+      const alreadyHasLevel4 = shiftAssigns1.some((a) => {
+        const s = context.staffMap.get(a.staffId);
+        return s?.role === "RN" && (s.icuCompetencyLevel ?? 0) >= 4;
+      });
       if (!alreadyHasLevel4) {
         const supervisorEligible = activeStaff.filter(
           (s) =>
+            s.role === "RN" &&
             s.icuCompetencyLevel >= 4 &&
             !shiftAssigns1.some((a) => a.staffId === s.id) &&
             passesHardRules(s, shift, state, context),
@@ -270,6 +274,7 @@ export function greedyConstruct(
         // charge shift WITHOUT today's proposed assignment consuming their hours.
         const eligibleForUpcoming = activeStaff.filter(
           (s) =>
+            s.role === "RN" &&
             s.isChargeNurseQualified &&
             s.icuCompetencyLevel >= 4 &&
             !assignedIds.has(s.id) &&

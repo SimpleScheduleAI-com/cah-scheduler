@@ -107,6 +107,7 @@ export const level2SupervisionRule: RuleEvaluator = {
       const staffLevels = staffIds.map((id) => ({
         id,
         level: context.staffMap.get(id)?.icuCompetencyLevel ?? 1,
+        isRN: context.staffMap.get(id)?.role === "RN",
         name: context.staffMap.get(id)
           ? `${context.staffMap.get(id)!.firstName} ${context.staffMap.get(id)!.lastName}`
           : "Unknown",
@@ -119,8 +120,9 @@ export const level2SupervisionRule: RuleEvaluator = {
       const minSupervisorLevel =
         (context.ruleParameters.minSupervisorLevel as number) ?? 4;
       if (level2Staff.length > 0) {
+        // Only an RN counts as the supervisor; an LVN or CNA at a high level does not
         const hasSupervisor = staffLevels.some(
-          (s) => s.level >= minSupervisorLevel,
+          (s) => s.isRN && s.level >= minSupervisorLevel,
         );
 
         if (!hasSupervisor) {
@@ -138,14 +140,17 @@ export const level2SupervisionRule: RuleEvaluator = {
       }
 
       // Also check: if max competency on ICU/ER is below minSupervisorLevel, flag the shift
-      const maxLevel = Math.max(...staffLevels.map((s) => s.level));
+      const maxLevel = Math.max(
+        ...staffLevels.filter((s) => s.isRN).map((s) => s.level),
+        0,
+      );
       if (staffLevels.length > 0 && maxLevel < minSupervisorLevel) {
         violations.push({
           ruleId: "level2-supervision",
           ruleName: "Level 2 ICU/ER Supervision",
           ruleType: "hard",
           shiftId,
-          description: `${shiftInfo.unit} ${shiftInfo.shiftType} shift on ${shiftInfo.date} has no Level ${minSupervisorLevel}+ supervisor. ICU/ER requires at least one Level ${minSupervisorLevel}+ staff member.`,
+          description: `${shiftInfo.unit} ${shiftInfo.shiftType} shift on ${shiftInfo.date} has no Level ${minSupervisorLevel}+ supervisor. ICU/ER requires at least one Level ${minSupervisorLevel}+ RN.`,
         });
       }
     }

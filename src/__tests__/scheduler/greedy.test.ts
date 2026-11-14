@@ -146,6 +146,32 @@ describe("greedyConstruct", () => {
     expect(chargeAssignment!.staffId).toBe("charge-1");
   });
 
+  it("charge goes to the RN, not the higher-level LVN", () => {
+    const lvn = makeStaff("lvn-5", {
+      role: "LPN",
+      icuCompetencyLevel: 5,
+      isChargeNurseQualified: true,
+    });
+    const rn = makeStaff("rn-4", {
+      role: "RN",
+      icuCompetencyLevel: 4,
+      isChargeNurseQualified: true,
+    });
+    const shifts = [
+      makeShift("sh1", "2026-02-09", {
+        unit: "ICU",
+        requiresChargeNurse: true,
+        requiredStaffCount: 2,
+      }),
+    ];
+    const ctx = makeContext(shifts, [lvn, rn]);
+    const result = greedyConstruct(ctx, BALANCED);
+
+    const chargeAssignment = result.assignments.find((a) => a.isChargeNurse);
+    expect(chargeAssignment).toBeDefined();
+    expect(chargeAssignment!.staffId).toBe("rn-4");
+  });
+
   it("never assigns a Level 2 nurse as charge even when isChargeNurseQualified is true", () => {
     // Level 2 with charge flag set (bad data / legacy) — must be blocked as a hard rule.
     // The shift slots are still filled by regular assignment; the missing charge nurse is

@@ -177,4 +177,28 @@ describe("charge-nurse rule", () => {
     });
     expect(chargeNurseRule.evaluate(ctx)).toHaveLength(0);
   });
+
+  it("an LVN cannot be charge", () => {
+    const shift = makeShift({ id: "s1", requiresChargeNurse: true });
+    const lvn = makeStaff({
+      id: "staff-1",
+      role: "LPN",
+      icuCompetencyLevel: 5,
+      isChargeNurseQualified: true,
+    });
+    const a1 = makeAssignment({
+      id: "a1",
+      shiftId: "s1",
+      staffId: "staff-1",
+      isChargeNurse: true,
+    });
+    const ctx = makeContext({
+      shiftMap: new Map([["s1", shift]]),
+      staffMap: new Map([["staff-1", lvn]]),
+      assignments: [a1],
+    });
+    const violations = chargeNurseRule.evaluate(ctx);
+    expect(violations).toHaveLength(1);
+    expect(violations[0].ruleId).toBe("charge-nurse");
+  });
 });
