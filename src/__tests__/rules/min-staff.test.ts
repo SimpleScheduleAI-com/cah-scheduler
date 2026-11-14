@@ -255,4 +255,34 @@ describe("min-staff rule", () => {
     });
     expect(minStaffRule.evaluate(ctx)).toHaveLength(0);
   });
+
+  it("an acuity extra on an unbanded shift must be an RN", () => {
+    const shift = makeShift({
+      id: "s1",
+      requiredStaffCount: 2,
+      acuityExtraStaff: 1,
+    });
+    const run = (roles: string[]) => {
+      const ids = roles.map((_, i) => `p${i}`);
+      const staffMap = new Map(
+        ids.map((id, i) => [id, makeStaff({ id, role: roles[i] })]),
+      );
+      const assignments = ids.map((id) =>
+        makeAssignment({ id: `a-${id}`, shiftId: "s1", staffId: id }),
+      );
+      return minStaffRule.evaluate(
+        makeContext({
+          shiftMap: new Map([["s1", shift]]),
+          staffMap,
+          assignments,
+          unitConfig: null,
+        }),
+      );
+    };
+    const short = run(["CNA", "CNA", "CNA"]);
+    expect(short).toHaveLength(1);
+    expect(short[0].description).toContain("short 1 RN");
+    expect(short[0].description).toContain("needs 1 RN, 2 any role");
+    expect(run(["RN", "CNA", "CNA"])).toHaveLength(0);
+  });
 });

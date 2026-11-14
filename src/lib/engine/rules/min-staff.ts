@@ -22,25 +22,19 @@ export const minStaffRule: RuleEvaluator = {
         .map((a) => context.staffMap.get(a.staffId)?.role ?? "");
       const coverage = computeCoverage(roles, need);
 
-      if (need.typed) {
-        if (coverage.shortTotal === 0) continue;
-        const { rn, lvn, cna } = coverage.have;
-        violations.push({
-          ruleId: "min-staff",
-          ruleName: "Minimum Staff Per Shift",
-          ruleType: "hard",
-          shiftId,
-          description: `Shift on ${shift.date} (${shift.shiftType}) is short ${formatCounts(coverage.short)} — needs ${formatCounts(need)}; has ${formatCounts({ rn, lvn, cna })}`,
-        });
-      } else if (roles.length < need.total) {
-        violations.push({
-          ruleId: "min-staff",
-          ruleName: "Minimum Staff Per Shift",
-          ruleType: "hard",
-          shiftId,
-          description: `Shift on ${shift.date} (${shift.shiftType}) has ${roles.length} staff, requires ${need.total}`,
-        });
-      }
+      if (coverage.shortTotal === 0) continue;
+
+      const roleSpecific = need.rn + need.lvn + need.cna > 0;
+      const description = roleSpecific
+        ? `Shift on ${shift.date} (${shift.shiftType}) is short ${formatCounts(coverage.short)} — needs ${formatCounts(need)}; has ${formatCounts({ rn: coverage.have.rn, lvn: coverage.have.lvn, cna: coverage.have.cna })}`
+        : `Shift on ${shift.date} (${shift.shiftType}) has ${roles.length} staff, requires ${need.total}`;
+      violations.push({
+        ruleId: "min-staff",
+        ruleName: "Minimum Staff Per Shift",
+        ruleType: "hard",
+        shiftId,
+        description,
+      });
     }
 
     return violations;
