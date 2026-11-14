@@ -1,5 +1,6 @@
 import type { StaffInfo, ShiftInfo } from "@/lib/engine/rules/types";
 import type { SchedulerContext } from "./types";
+import { canSupervise } from "@/lib/staffing/qualifications";
 import { SchedulerState, toDateTime, shiftEndDateTime } from "./state";
 
 import { isICUUnit } from "@/lib/engine/unit-utils";
@@ -62,10 +63,9 @@ export function passesHardRules(
   //     The greedy pre-pass fills that Level 4+ slot first; if it couldn't, Level 2
   //     staff are also excluded from regular slots, leaving the shift understaffed.
   if (isICUUnit(shiftInfo.unit) && staffInfo.icuCompetencyLevel === 2) {
-    const hasLevel4Plus = state.getShiftAssignments(shiftInfo.id).some((a) => {
-      const s = context.staffMap.get(a.staffId);
-      return s?.role === "RN" && (s.icuCompetencyLevel ?? 0) >= 4;
-    });
+    const hasLevel4Plus = state
+      .getShiftAssignments(shiftInfo.id)
+      .some((a) => canSupervise(context.staffMap.get(a.staffId)));
     if (!hasLevel4Plus) return false;
   }
 
@@ -183,10 +183,9 @@ export function getRejectionReasons(
   }
 
   if (isICUUnit(shiftInfo.unit) && staffInfo.icuCompetencyLevel === 2) {
-    const hasLevel4Plus = state.getShiftAssignments(shiftInfo.id).some((a) => {
-      const s = context.staffMap.get(a.staffId);
-      return s?.role === "RN" && (s.icuCompetencyLevel ?? 0) >= 4;
-    });
+    const hasLevel4Plus = state
+      .getShiftAssignments(shiftInfo.id)
+      .some((a) => canSupervise(context.staffMap.get(a.staffId)));
     if (!hasLevel4Plus)
       reasons.push(
         "Level 2 on ICU/ER needs a Level 4+ supervisor on the shift first",

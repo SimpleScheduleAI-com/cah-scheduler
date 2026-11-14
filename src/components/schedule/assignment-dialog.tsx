@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { format, parseISO } from "date-fns";
+import { canSupervise } from "@/lib/staffing/qualifications";
 
 interface ShiftAssignment {
   id: string;
@@ -42,6 +43,8 @@ interface StaffOption {
   employmentType: string;
   icuCompetencyLevel: number;
   isChargeNurseQualified: boolean;
+  /** Computed by the API with canBeCharge: RN, charge-qualified, Level 4+ */
+  canBeCharge: boolean;
   reliabilityRating: number;
   isActive: boolean;
   eligible: boolean;
@@ -163,12 +166,21 @@ export function AssignmentDialog({
 
   const flexRecs = getFlexRecommendations();
 
-  // A shift still "needs charge" if no VALID charge nurse (Level 4+) is assigned.
-  // A Level 3 nurse with isChargeNurse=true satisfies the flag but violates the
-  // hard rule, so we must not treat them as a valid charge nurse here.
+  // A shift still "needs charge" if no VALID charge nurse (an RN, Level 4+) is assigned.
+  // A Level 3 nurse, or an LVN/CNA, with isChargeNurse=true satisfies the flag but
+  // violates the hard rule, so we must not treat them as a valid charge nurse here.
+  // (The assignment payload carries role and level, not the charge-qualified flag,
+  // so this is the role-and-level half of canBeCharge: canSupervise.)
   const needsCharge =
     shift.requiresChargeNurse &&
-    !shift.assignments.some((a) => a.isChargeNurse && a.staffCompetency >= 4);
+    !shift.assignments.some(
+      (a) =>
+        a.isChargeNurse &&
+        canSupervise({
+          role: a.staffRole,
+          icuCompetencyLevel: a.staffCompetency,
+        }),
+    );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -505,18 +517,14 @@ export function AssignmentDialog({
                               </div>
                             </div>
                             <div className="flex gap-1 shrink-0 ml-2">
-                              {s.isChargeNurseQualified &&
-                                s.icuCompetencyLevel >= 4 &&
-                                needsCharge && (
-                                  <Button
-                                    size="sm"
-                                    onClick={() =>
-                                      onAssign(shift.id, s.id, true)
-                                    }
-                                  >
-                                    Assign as Charge
-                                  </Button>
-                                )}
+                              {s.canBeCharge && needsCharge && (
+                                <Button
+                                  size="sm"
+                                  onClick={() => onAssign(shift.id, s.id, true)}
+                                >
+                                  Assign as Charge
+                                </Button>
+                              )}
                               <Button
                                 size="sm"
                                 variant="outline"

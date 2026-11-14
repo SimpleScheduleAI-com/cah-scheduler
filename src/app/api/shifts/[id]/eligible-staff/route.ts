@@ -7,6 +7,7 @@ import {
 } from "@/lib/engine/scheduler/eligibility";
 import type { SchedulerContext } from "@/lib/engine/scheduler/types";
 import type { StaffInfo } from "@/lib/engine/rules/types";
+import { canBeCharge } from "@/lib/staffing/qualifications";
 
 /**
  * GET /api/shifts/[id]/eligible-staff?scheduleId=xxx
@@ -116,6 +117,7 @@ export async function GET(
         employmentType: s.employmentType,
         icuCompetencyLevel: s.icuCompetencyLevel,
         isChargeNurseQualified: s.isChargeNurseQualified,
+        canBeCharge: canBeCharge(s),
         reliabilityRating: s.reliabilityRating,
         isActive: s.isActive,
         eligible: false,
@@ -145,6 +147,7 @@ export async function GET(
         employmentType: s.employmentType,
         icuCompetencyLevel: s.icuCompetencyLevel,
         isChargeNurseQualified: s.isChargeNurseQualified,
+        canBeCharge: canBeCharge(s),
         reliabilityRating: s.reliabilityRating,
         isActive: s.isActive,
         eligible,

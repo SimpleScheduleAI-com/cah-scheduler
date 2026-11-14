@@ -631,3 +631,59 @@ describe("findCandidatesForShift — overtime tier: OT reasons removed", () => {
     expect(ot.isOvertime).toBe(true);
   });
 });
+
+// ─── RN-only charge coverage ───────────────────────────────────────────────
+
+describe("findCandidatesForShift — charge vacancy needs an RN", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  // Vacancy left by a charge-flagged LPN, so an LPN candidate clears the role
+  // ranking and reaches the charge check.
+  function queueChargeVacancy(floatStaff: Record<string, unknown>) {
+    mockGet
+      .mockReturnValueOnce(makeShiftRow()) // shiftRow
+      .mockReturnValueOnce({ role: "LPN", icuCompetencyLevel: 4 }) // originalStaff
+      .mockReturnValueOnce({ isChargeNurse: true }); // originalAssignment
+    mockAll.mockReturnValueOnce([floatStaff]); // floatStaff
+  }
+
+  it("does not offer a charge-qualified Level 5 LVN for a charge vacancy", async () => {
+    queueChargeVacancy(
+      makeFloatStaff({
+        role: "LPN",
+        icuCompetencyLevel: 5,
+        isChargeNurseQualified: true,
+      }),
+    );
+    mockAll.mockReturnValueOnce([]).mockReturnValueOnce([]); // prnStaff, regularStaff
+
+    const { candidates } = await findCandidatesForShift(SHIFT_ID, "called-out");
+    expect(candidates.some((c) => c.source === "float")).toBe(false);
+  });
+
+  it("offers a charge-qualified Level 4 RN for a charge vacancy", async () => {
+    queueChargeVacancy(
+      makeFloatStaff({
+        role: "RN",
+        icuCompetencyLevel: 4,
+        isChargeNurseQualified: true,
+      }),
+    );
+    mockGet
+      .mockReturnValueOnce({ startDate: "2026-02-01", endDate: "2026-03-31" }) // sched
+      .mockReturnValueOnce(undefined); // end of consecutive-day loop
+    mockAll
+      .mockReturnValueOnce([]) // leaveRecords
+      .mockReturnValueOnce([]) // existingAssignments
+      .mockReturnValueOnce([]) // weekAssignments
+      .mockReturnValueOnce([]) // onCallThisWeek
+      .mockReturnValueOnce([]) // adjacentAssignments
+      .mockReturnValueOnce([]) // calloutReplacementsThisWeek
+      .mockReturnValueOnce([]) // weekendRows
+      .mockReturnValueOnce([]) // prnStaff
+      .mockReturnValueOnce([]); // regularStaff
+
+    const { candidates } = await findCandidatesForShift(SHIFT_ID, "called-out");
+    expect(candidates.some((c) => c.source === "float")).toBe(true);
+  });
+});

@@ -1,9 +1,12 @@
 import { describe, it, expect, vi } from "vitest";
 import {
+  isSwapValid,
   localSearch,
   mulberry32,
+  overtimeReductionSweep,
   weekendRedistributionSweep,
 } from "@/lib/engine/scheduler/local-search";
+import { canSupervise } from "@/lib/staffing/qualifications";
 import { greedyConstruct } from "@/lib/engine/scheduler/greedy";
 import { BALANCED, FAIR } from "@/lib/engine/scheduler/weight-profiles";
 import { SchedulerState } from "@/lib/engine/scheduler/state";
@@ -464,5 +467,132 @@ describe("weekendRedistributionSweep", () => {
     const { assignments, ctx } = makeScenario();
     const result = weekendRedistributionSweep(assignments, ctx, FAIR);
     expect(maxConsecWeekendStreak(result, "staff-a")).toBeLessThanOrEqual(2);
+  });
+});
+
+// ─── RN-only charge and supervisor ────────────────────────────────────────────
+describe("local search keeps charge and ICU/ER supervision with RNs", () => {
+  function makeDraft(
+    shiftId: string,
+    staffId: string,
+    date: string,
+    overrides: Partial<AssignmentDraft> = {},
+  ): AssignmentDraft {
+    return {
+      shiftId,
+      staffId,
+      date,
+      shiftType: "day",
+      startTime: "07:00",
+      endTime: "19:00",
+      durationHours: 12,
+      unit: "Med-Surg",
+      isChargeNurse: false,
+      isOvertime: false,
+      isFloat: false,
+      floatFromUnit: null,
+      ...overrides,
+    };
+  }
+
+  function stateOf(assignments: AssignmentDraft[]): SchedulerState {
+    const state = new SchedulerState();
+    for (const a of assignments) state.addAssignment(a);
+    return state;
+  }
+
+  it("a swap can hand a charge assignment to a charge-qualified RN", () => {
+    const rn5 = makeStaff("rn5", {
+      icuCompetencyLevel: 5,
+      isChargeNurseQualified: true,
+    });
+    const rn4 = makeStaff("rn4", {
+      icuCompetencyLevel: 4,
+      isChargeNurseQualified: true,
+    });
+    const shifts = [
+      makeShift("sh1", "2026-02-09", { requiresChargeNurse: true }),
+      makeShift("sh2", "2026-02-10"),
+    ];
+    const ctx = makeContext(shifts, [rn5, rn4]);
+    const assignments = [
+      makeDraft("sh1", "rn5", "2026-02-09", { isChargeNurse: true }),
+      makeDraft("sh2", "rn4", "2026-02-10"),
+    ];
+    expect(isSwapValid(stateOf(assignments), assignments, 0, 1, ctx)).toBe(
+      true,
+    );
+  });
+
+  it("a swap cannot hand a charge assignment to an LVN", () => {
+    const rn5 = makeStaff("rn5", {
+      icuCompetencyLevel: 5,
+      isChargeNurseQualified: true,
+    });
+    const lpn5 = makeStaff("lpn5", {
+      role: "LPN",
+      icuCompetencyLevel: 5,
+      isChargeNurseQualified: true,
+    });
+    const shifts = [
+      makeShift("sh1", "2026-02-09", { requiresChargeNurse: true }),
+      makeShift("sh2", "2026-02-10"),
+    ];
+    const ctx = makeContext(shifts, [rn5, lpn5]);
+    const assignments = [
+      makeDraft("sh1", "rn5", "2026-02-09", { isChargeNurse: true }),
+      makeDraft("sh2", "lpn5", "2026-02-10"),
+    ];
+    expect(isSwapValid(stateOf(assignments), assignments, 0, 1, ctx)).toBe(
+      false,
+    );
+  });
+
+  it("a swap cannot remove the only RN supervisor from an ICU shift with a Level 2", () => {
+    const rn4 = makeStaff("rn4", { icuCompetencyLevel: 4, homeUnit: "ICU" });
+    const rn2 = makeStaff("rn2", { icuCompetencyLevel: 2, homeUnit: "ICU" });
+    const lpn4 = makeStaff("lpn4", {
+      role: "LPN",
+      icuCompetencyLevel: 4,
+      homeUnit: "ICU",
+    });
+    const shifts = [
+      makeShift("icu1", "2026-02-09", { unit: "ICU", requiredStaffCount: 2 }),
+      makeShift("sh2", "2026-02-10", { unit: "ICU" }),
+    ];
+    const ctx = makeContext(shifts, [rn4, rn2, lpn4]);
+    const assignments = [
+      makeDraft("icu1", "rn4", "2026-02-09", { unit: "ICU" }),
+      makeDraft("icu1", "rn2", "2026-02-09", { unit: "ICU" }),
+      makeDraft("sh2", "lpn4", "2026-02-10", { unit: "ICU" }),
+    ];
+    expect(isSwapValid(stateOf(assignments), assignments, 0, 2, ctx)).toBe(
+      false,
+    );
+  });
+
+  it("the overtime sweep does not replace the only RN supervisor with a non-RN", () => {
+    const rn4 = makeStaff("rn4", { icuCompetencyLevel: 4, homeUnit: "ICU" });
+    const lpn4 = makeStaff("lpn4", {
+      role: "LPN",
+      icuCompetencyLevel: 4,
+      homeUnit: "ICU",
+    });
+    // rn4 works four 12h ICU shifts in one week: the fourth is overtime.
+    const days = ["2026-02-09", "2026-02-10", "2026-02-11", "2026-02-12"];
+    const shifts = days.map((d, i) =>
+      makeShift(`icu${i}`, d, { unit: "ICU", requiredStaffCount: 1 }),
+    );
+    const ctx = makeContext(shifts, [rn4, lpn4]);
+    const assignments = days.map((d, i) =>
+      makeDraft(`icu${i}`, "rn4", d, { unit: "ICU" }),
+    );
+    const result = overtimeReductionSweep(assignments, ctx, BALANCED);
+    for (const sh of shifts) {
+      const onShift = result.filter((a) => a.shiftId === sh.id);
+      expect(
+        onShift.some((a) => canSupervise(ctx.staffMap.get(a.staffId))),
+      ).toBe(true);
+    }
   });
 });

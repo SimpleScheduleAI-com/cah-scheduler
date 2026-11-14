@@ -10,6 +10,7 @@ import {
 import { eq, and, ne, gte, lte, or } from "drizzle-orm";
 import { addDays, parseISO, format } from "date-fns";
 import { weekBounds } from "@/lib/date/week";
+import { canBeCharge } from "@/lib/staffing/qualifications";
 import {
   SOURCE_BONUS,
   bestPickAdjustment,
@@ -302,7 +303,7 @@ async function findFloatCandidates(
       isHomeUnit || !!s.crossTrainedUnits?.includes(shiftDetails.unit);
     if (!isQualified) continue;
 
-    if (vacancyContext.chargeRequired && !s.isChargeNurseQualified) continue;
+    if (vacancyContext.chargeRequired && !canBeCharge(s)) continue;
 
     const availability = await checkStaffAvailability(s.id, shiftDetails);
     if (!availability.available) continue;
@@ -409,7 +410,7 @@ async function findPRNCandidates(
     }
     if (!availableSet.has(shiftDetails.date)) continue;
 
-    if (vacancyContext.chargeRequired && !s.isChargeNurseQualified) continue;
+    if (vacancyContext.chargeRequired && !canBeCharge(s)) continue;
 
     const availability = await checkStaffAvailability(s.id, shiftDetails);
     if (!availability.available) continue;
@@ -503,7 +504,7 @@ async function findOvertimeCandidates(
       isHomeUnit || !!s.crossTrainedUnits?.includes(shiftDetails.unit);
     if (!isQualified) continue;
 
-    if (vacancyContext.chargeRequired && !s.isChargeNurseQualified) continue;
+    if (vacancyContext.chargeRequired && !canBeCharge(s)) continue;
 
     const availability = await checkStaffAvailability(s.id, shiftDetails);
     if (!availability.available) continue;

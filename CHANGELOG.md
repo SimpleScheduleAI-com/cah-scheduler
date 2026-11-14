@@ -39,10 +39,21 @@ Stage 1, part 1: one calculation of how many staff each shift needs.
   step), so the two agree. **Existing schedules that have an LVN or CNA marked
   as charge will now show a charge-nurse violation; this is intended.** The
   Level 1 preceptor rule and the "Level 2+ to work ICU/ER" rule are unchanged.
-  (`src/lib/engine/rules/charge-nurse.ts`,
+  The definition lives in one place, `canBeCharge` and `canSupervise`
+  (`src/lib/staffing/qualifications.ts`), and is also applied to the
+  generator's local-search passes (swap guards and the overtime replacement
+  pass, which previously let an LVN or CNA take a charge slot or replace the
+  only RN supervisor), the manual assignment dialog ("Assign as Charge"),
+  the shift-swap validator's charge check, and the coverage-candidate lists
+  for a charge vacancy.
+  (`src/lib/staffing/qualifications.ts`, `src/lib/engine/rules/charge-nurse.ts`,
   `src/lib/engine/rules/competency-pairing.ts`,
   `src/lib/engine/scheduler/eligibility.ts`,
-  `src/lib/engine/scheduler/greedy.ts`, `src/lib/engine/scheduler/repair.ts`)
+  `src/lib/engine/scheduler/greedy.ts`, `src/lib/engine/scheduler/repair.ts`,
+  `src/lib/engine/scheduler/local-search.ts`, `src/lib/swap/validate-swap.ts`,
+  `src/lib/coverage/find-candidates.ts`,
+  `src/app/api/shifts/[id]/eligible-staff/route.ts`,
+  `src/components/schedule/assignment-dialog.tsx`)
 
 ## [1.11.2] - 2026-10-16
 

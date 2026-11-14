@@ -8,6 +8,7 @@ import type {
 import { SchedulerState, shiftEndDateTime } from "./state";
 import { passesHardRules, getRejectionReasons, isICUUnit } from "./eligibility";
 import { softPenalty } from "./scoring";
+import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -156,9 +157,7 @@ export function greedyConstruct(
       if (!alreadyHasCharge) {
         const eligible = activeStaff.filter(
           (s) =>
-            s.role === "RN" && // Hard rule: charge must be an RN
-            s.isChargeNurseQualified &&
-            s.icuCompetencyLevel >= 4 && // Hard rule: charge requires Level 4+ competency
+            canBeCharge(s) && // Hard rule: charge must be an RN, qualified, Level 4+
             !state
               .getShiftAssignments(shift.id)
               .some((a) => a.staffId === s.id) &&
@@ -207,15 +206,13 @@ export function greedyConstruct(
     if (isICUUnit(shift.unit)) {
       const shiftAssigns1 = state.getShiftAssignments(shift.id);
       // Only an RN counts as the supervisor (an LVN/CNA Level 4+ does not)
-      const alreadyHasLevel4 = shiftAssigns1.some((a) => {
-        const s = context.staffMap.get(a.staffId);
-        return s?.role === "RN" && (s.icuCompetencyLevel ?? 0) >= 4;
-      });
+      const alreadyHasLevel4 = shiftAssigns1.some((a) =>
+        canSupervise(context.staffMap.get(a.staffId)),
+      );
       if (!alreadyHasLevel4) {
         const supervisorEligible = activeStaff.filter(
           (s) =>
-            s.role === "RN" &&
-            s.icuCompetencyLevel >= 4 &&
+            canSupervise(s) &&
             !shiftAssigns1.some((a) => a.staffId === s.id) &&
             passesHardRules(s, shift, state, context),
         );
@@ -236,8 +233,7 @@ export function greedyConstruct(
           const stillNeedsCharge =
             shift.requiresChargeNurse &&
             !state.getShiftAssignments(shift.id).some((a) => a.isChargeNurse);
-          const assignAsCharge =
-            stillNeedsCharge && best.isChargeNurseQualified;
+          const assignAsCharge = stillNeedsCharge && canBeCharge(best);
           const draft = buildDraft(best, shift, assignAsCharge, state);
           assignments.push(draft);
           state.addAssignment(draft);
@@ -274,9 +270,7 @@ export function greedyConstruct(
         // charge shift WITHOUT today's proposed assignment consuming their hours.
         const eligibleForUpcoming = activeStaff.filter(
           (s) =>
-            s.role === "RN" &&
-            s.isChargeNurseQualified &&
-            s.icuCompetencyLevel >= 4 &&
+            canBeCharge(s) &&
             !assignedIds.has(s.id) &&
             passesHardRules(s, upcoming, state, context),
         );

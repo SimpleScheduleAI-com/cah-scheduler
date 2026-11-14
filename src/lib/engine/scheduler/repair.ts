@@ -6,6 +6,7 @@ import type {
 } from "./types";
 import { SchedulerState, shiftEndDateTime } from "./state";
 import { passesHardRules, isICUUnit } from "./eligibility";
+import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 
 // ── Internal helpers ──────────────────────────────────────────────────────────
 
@@ -95,16 +96,15 @@ function findViolations(
     const sa = state.getShiftAssignments(shift.id);
     const required = shift.requiredStaffCount + shift.acuityExtraStaff;
 
-    // A valid charge is flagged as charge AND is an RN (the checker's rule)
+    // A valid charge is flagged as charge AND can be charge (the checker's rule)
     const hasCharge = sa.some(
-      (a) => a.isChargeNurse && context.staffMap.get(a.staffId)?.role === "RN",
+      (a) => a.isChargeNurse && canBeCharge(context.staffMap.get(a.staffId)),
     );
     const needsCharge = shift.requiresChargeNurse && !hasCharge;
 
-    const hasLevel4 = sa.some((a) => {
-      const s = context.staffMap.get(a.staffId);
-      return s?.role === "RN" && (s.icuCompetencyLevel ?? 0) >= 4;
-    });
+    const hasLevel4 = sa.some((a) =>
+      canSupervise(context.staffMap.get(a.staffId)),
+    );
     // ICU shift that has some staff but is missing Level 4+ supervision.
     // (Empty ICU shifts are covered by shortfall — once Level 4+ is added,
     // Level 2 nurses become newly eligible and the shortfall shrinks.)
@@ -146,12 +146,8 @@ function tryDirect(
 
   const candidates = context.staffList.filter((s) => {
     if (!s.isActive || onShift.has(s.id)) return false;
-    if (
-      asCharge &&
-      (s.role !== "RN" || !s.isChargeNurseQualified || s.icuCompetencyLevel < 4)
-    )
-      return false;
-    if (asLevel4 && (s.role !== "RN" || s.icuCompetencyLevel < 4)) return false;
+    if (asCharge && !canBeCharge(s)) return false;
+    if (asLevel4 && !canSupervise(s)) return false;
     return passesHardRules(s, shift, state, context);
   });
 
@@ -197,10 +193,8 @@ function trySwap(
     .filter((a) => {
       if (a.shiftId === shift.id) return false;
       const staff = context.staffMap.get(a.staffId);
-      if (!staff || staff.role !== "RN" || staff.icuCompetencyLevel < 4)
-        return false;
-      if (requireCharge && !staff.isChargeNurseQualified) return false;
-      return true;
+      if (!staff) return false;
+      return requireCharge ? canBeCharge(staff) : canSupervise(staff);
     })
     .sort((a, b) => {
       const sa = shiftLookup.get(a.shiftId);
@@ -239,7 +233,7 @@ function trySwap(
       if (
         !donorRemaining.some(
           (a) =>
-            a.isChargeNurse && context.staffMap.get(a.staffId)?.role === "RN",
+            a.isChargeNurse && canBeCharge(context.staffMap.get(a.staffId)),
         )
       )
         continue;
@@ -252,10 +246,9 @@ function trySwap(
       const donorHasLevel2 = donorRemaining.some(
         (a) => (context.staffMap.get(a.staffId)?.icuCompetencyLevel ?? 0) === 2,
       );
-      const donorHasOtherLevel4 = donorRemaining.some((a) => {
-        const s = context.staffMap.get(a.staffId);
-        return s?.role === "RN" && (s.icuCompetencyLevel ?? 0) >= 4;
-      });
+      const donorHasOtherLevel4 = donorRemaining.some((a) =>
+        canSupervise(context.staffMap.get(a.staffId)),
+      );
       if (donorHasLevel2 && !donorHasOtherLevel4) continue;
     }
 
@@ -399,8 +392,7 @@ export function repairHardViolations(
     const chargeMet =
       !shift.requiresChargeNurse ||
       sa.some(
-        (a) =>
-          a.isChargeNurse && context.staffMap.get(a.staffId)?.role === "RN",
+        (a) => a.isChargeNurse && canBeCharge(context.staffMap.get(a.staffId)),
       );
     if (sa.length >= required && chargeMet) return [];
     return [

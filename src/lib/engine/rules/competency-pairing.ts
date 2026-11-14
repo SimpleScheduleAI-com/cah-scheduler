@@ -1,4 +1,5 @@
 import type { RuleEvaluator, RuleContext, RuleViolation } from "./types";
+import { canSupervise } from "@/lib/staffing/qualifications";
 
 /**
  * Level 1 Preceptor Rule (Hard)
@@ -107,7 +108,6 @@ export const level2SupervisionRule: RuleEvaluator = {
       const staffLevels = staffIds.map((id) => ({
         id,
         level: context.staffMap.get(id)?.icuCompetencyLevel ?? 1,
-        isRN: context.staffMap.get(id)?.role === "RN",
         name: context.staffMap.get(id)
           ? `${context.staffMap.get(id)!.firstName} ${context.staffMap.get(id)!.lastName}`
           : "Unknown",
@@ -119,11 +119,11 @@ export const level2SupervisionRule: RuleEvaluator = {
       // If there are Level 2 staff, check for supervisor at or above minSupervisorLevel
       const minSupervisorLevel =
         (context.ruleParameters.minSupervisorLevel as number) ?? 4;
+      const isSupervisor = (id: string) =>
+        canSupervise(context.staffMap.get(id), minSupervisorLevel);
       if (level2Staff.length > 0) {
         // Only an RN counts as the supervisor; an LVN or CNA at a high level does not
-        const hasSupervisor = staffLevels.some(
-          (s) => s.isRN && s.level >= minSupervisorLevel,
-        );
+        const hasSupervisor = staffLevels.some((s) => isSupervisor(s.id));
 
         if (!hasSupervisor) {
           for (const beginner of level2Staff) {
@@ -140,11 +140,10 @@ export const level2SupervisionRule: RuleEvaluator = {
       }
 
       // Also check: if max competency on ICU/ER is below minSupervisorLevel, flag the shift
-      const maxLevel = Math.max(
-        ...staffLevels.filter((s) => s.isRN).map((s) => s.level),
-        0,
-      );
-      if (staffLevels.length > 0 && maxLevel < minSupervisorLevel) {
+      if (
+        staffLevels.length > 0 &&
+        !staffLevels.some((s) => isSupervisor(s.id))
+      ) {
         violations.push({
           ruleId: "level2-supervision",
           ruleName: "Level 2 ICU/ER Supervision",

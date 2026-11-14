@@ -1,4 +1,5 @@
 import type { RuleEvaluator, RuleContext, RuleViolation } from "./types";
+import { canBeCharge } from "@/lib/staffing/qualifications";
 
 export const chargeNurseRule: RuleEvaluator = {
   id: "charge-nurse",
@@ -17,16 +18,10 @@ export const chargeNurseRule: RuleEvaluator = {
 
       const hasChargeNurse = shiftAssignments.some((a) => {
         const staff = context.staffMap.get(a.staffId);
-        // Valid charge: flagged as charge on this assignment, nurse is an RN,
-        // charge-qualified, AND has Level 4+ competency (Level 5 = primary charge;
-        // Level 4 = stand-in). Level 1–3 cannot be charge regardless of the
-        // isChargeNurseQualified flag, and an LVN or CNA cannot be charge at any level.
-        return (
-          a.isChargeNurse &&
-          staff?.role === "RN" &&
-          staff?.isChargeNurseQualified === true &&
-          (staff?.icuCompetencyLevel ?? 0) >= 4
-        );
+        // Valid charge: flagged as charge on this assignment AND the nurse can be
+        // charge (an RN, charge-qualified, Level 4+; see canBeCharge). Level 1–3
+        // and any LVN or CNA cannot be charge whatever their flags say.
+        return a.isChargeNurse && canBeCharge(staff);
       });
 
       if (!hasChargeNurse && shiftAssignments.length > 0) {

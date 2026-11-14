@@ -5,6 +5,7 @@
  */
 
 import { addDays } from "@/lib/engine/scheduler/state";
+import { canBeCharge } from "@/lib/staffing/qualifications";
 
 export interface SwapStaffInfo {
   id: string;
@@ -146,8 +147,8 @@ export function validateSwapSide(side: SwapSideParams): SwapViolation[] {
     });
   }
 
-  // 3. Charge nurse qualification: assignment carries charge role → need Level 4+
-  if (takesShift.isChargeNurse && staff.icuCompetencyLevel < 4) {
+  // 3. Charge nurse qualification: assignment carries charge role → must be able to be charge
+  if (takesShift.isChargeNurse && !canBeCharge(staff)) {
     violations.push({
       staffId: staff.id,
       staffName: staff.name,

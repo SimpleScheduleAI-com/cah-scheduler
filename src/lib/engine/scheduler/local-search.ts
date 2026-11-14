@@ -8,6 +8,7 @@ import type {
 import { SchedulerState, getWeekStart } from "./state";
 import { passesHardRules, isICUUnit } from "./eligibility";
 import { softPenalty } from "./scoring";
+import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 
 // ---------------------------------------------------------------------------
 // Seeded PRNG — mulberry32
@@ -472,7 +473,7 @@ function computeReplacementDeltaPenalty(
  * Temporarily removes the two assignments from `currentState` in-place,
  * checks hard rules, then restores — no clone required.
  */
-function isSwapValid(
+export function isSwapValid(
   currentState: SchedulerState,
   allAssignments: AssignmentDraft[],
   indexA: number,
@@ -516,16 +517,8 @@ function isSwapValid(
     // ── Collective constraint checks ──────────────────────────────────────────
 
     // Guard 1: Charge-slot integrity.
-    if (
-      a.isChargeNurse &&
-      (!staffB.isChargeNurseQualified || staffB.icuCompetencyLevel < 4)
-    )
-      return false;
-    if (
-      b.isChargeNurse &&
-      (!staffA.isChargeNurseQualified || staffA.icuCompetencyLevel < 4)
-    )
-      return false;
+    if (a.isChargeNurse && !canBeCharge(staffB)) return false;
+    if (b.isChargeNurse && !canBeCharge(staffA)) return false;
 
     // Guard 2: Level 2 supervision.
     if (isICUUnit(shiftA.unit)) {
@@ -534,11 +527,10 @@ function isSwapValid(
         (r) => (context.staffMap.get(r.staffId)?.icuCompetencyLevel ?? 0) === 2,
       );
       if (hasLevel2OnA) {
-        const stillHasLevel4OnA = remainingOnA.some(
-          (r) =>
-            (context.staffMap.get(r.staffId)?.icuCompetencyLevel ?? 0) >= 4,
+        const stillHasLevel4OnA = remainingOnA.some((r) =>
+          canSupervise(context.staffMap.get(r.staffId)),
         );
-        if (!stillHasLevel4OnA && staffB.icuCompetencyLevel < 4) return false;
+        if (!stillHasLevel4OnA && !canSupervise(staffB)) return false;
       }
     }
     if (isICUUnit(shiftB.unit)) {
@@ -547,11 +539,10 @@ function isSwapValid(
         (r) => (context.staffMap.get(r.staffId)?.icuCompetencyLevel ?? 0) === 2,
       );
       if (hasLevel2OnB) {
-        const stillHasLevel4OnB = remainingOnB.some(
-          (r) =>
-            (context.staffMap.get(r.staffId)?.icuCompetencyLevel ?? 0) >= 4,
+        const stillHasLevel4OnB = remainingOnB.some((r) =>
+          canSupervise(context.staffMap.get(r.staffId)),
         );
-        if (!stillHasLevel4OnB && staffA.icuCompetencyLevel < 4) return false;
+        if (!stillHasLevel4OnB && !canSupervise(staffA)) return false;
       }
     }
 
@@ -878,11 +869,21 @@ export function overtimeReductionSweep(
         for (const staffInfo of context.staffList) {
           if (staffOnShift.has(staffInfo.id)) continue;
 
-          // If this is a charge slot, replacement must be charge-qualified
+          // If this is a charge slot, replacement must be able to be charge
+          if (a.isChargeNurse && !canBeCharge(staffInfo)) continue;
+
+          // On an ICU/ER shift the replacement must not leave the shift without
+          // an RN Level 4+ supervisor (the others stay, `a` leaves, staffInfo joins).
           if (
-            a.isChargeNurse &&
-            (!staffInfo.isChargeNurseQualified ||
-              staffInfo.icuCompetencyLevel < 4)
+            isICUUnit(shiftA.unit) &&
+            !canSupervise(staffInfo) &&
+            !state
+              .getShiftAssignments(a.shiftId)
+              .some(
+                (x) =>
+                  x.staffId !== a.staffId &&
+                  canSupervise(context.staffMap.get(x.staffId)),
+              )
           )
             continue;
 

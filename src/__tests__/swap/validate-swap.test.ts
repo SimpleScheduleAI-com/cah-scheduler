@@ -137,6 +137,27 @@ describe("validateSwapSide", () => {
     expect(validateSwapSide(side)).toHaveLength(0);
   });
 
+  it("flags a charge-qualified Level 5 LVN taking a charge nurse assignment", () => {
+    const side = makeSide({
+      staff: {
+        id: "s1",
+        name: "Lena",
+        role: "LPN",
+        icuCompetencyLevel: 5,
+        isChargeNurseQualified: true,
+      },
+      takesShift: {
+        date: "2026-03-10",
+        startTime: "07:00",
+        endTime: "19:00",
+        isChargeNurse: true,
+        unit: "ICU",
+      },
+    });
+    const violations = validateSwapSide(side);
+    expect(violations.map((v) => v.ruleId)).toEqual(["charge-nurse"]);
+  });
+
   it("flags Level 2 staff with no Level 4+ coworker (supervision violation)", () => {
     const side = makeSide({
       staff: {
