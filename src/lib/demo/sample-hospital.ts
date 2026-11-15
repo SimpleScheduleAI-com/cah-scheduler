@@ -55,6 +55,65 @@ interface SamplePerson {
 const SAMPLE_UNIT = "Med-Surg";
 const ICU_UNIT = "ICU";
 
+/** Agency bill rates by role, dollars an hour. */
+const AGENCY_RATES: Record<Role, number> = { RN: 85, LVN: 55, CNA: 38 };
+
+/** Whole years from `hired` (YYYY-MM-DD) to `on` (a UTC date), never below 0. */
+function fullYears(hired: string, on: Date): number {
+  const [y, m, d] = hired.split("-").map(Number);
+  let years = on.getUTCFullYear() - y;
+  if (
+    on.getUTCMonth() + 1 < m ||
+    (on.getUTCMonth() + 1 === m && on.getUTCDate() < d)
+  ) {
+    years -= 1;
+  }
+  return Math.max(0, years);
+}
+
+/**
+ * The hourly rate of a sample person, in dollars, to the nearest $0.25. One
+ * rule, not a literal per person:
+ *
+ *   RN   $36 + $2 per competency level above 3 + $0.50 per full year of
+ *        service, capped at $45; an ICU RN gets $2 more, capped at $47
+ *   LVN  $24 + $0.50 per year, capped at $29 (stored role "LPN")
+ *   CNA  $15 + $0.30 per year, capped at $18
+ *   float pool: that figure + $4; per diem: that figure x 1.15
+ *   agency: the agency's bill rate by role (RN $85, LVN $55, CNA $38)
+ *
+ * Years of service count to 1 January of the build day's year, not to the day
+ * itself, so the rates (and the committed snapshot, which a test compares with
+ * the code) change only once a year and not on every build day.
+ */
+export function sampleHourlyRate(
+  person: Pick<SamplePerson, "role" | "employment" | "level" | "hired"> & {
+    unit?: string;
+  },
+  buildDay: Date,
+): number {
+  if (person.employment === "agency") return AGENCY_RATES[person.role];
+  const years = fullYears(
+    person.hired,
+    new Date(Date.UTC(buildDay.getUTCFullYear(), 0, 1)),
+  );
+  let rate: number;
+  if (person.role === "RN") {
+    const icu = person.unit === ICU_UNIT;
+    rate = Math.min(
+      icu ? 47 : 45,
+      36 + 2 * Math.max(0, person.level - 3) + 0.5 * years + (icu ? 2 : 0),
+    );
+  } else if (person.role === "LVN") {
+    rate = Math.min(29, 24 + 0.5 * years);
+  } else {
+    rate = Math.min(18, 15 + 0.3 * years);
+  }
+  if (person.employment === "float") rate += 4;
+  if (person.employment === "per_diem") rate *= 1.15;
+  return Math.round(rate * 4) / 4;
+}
+
 const PERSON_DEFAULTS = { charge: false, daysOff: [] as string[] };
 
 function p(
@@ -367,6 +426,7 @@ const STAFF_HEADERS = [
   "Role",
   "Employment Type",
   "FTE",
+  "Hourly Rate",
   "Home Unit",
   "Cross-Trained Units",
   "Competency Level",
@@ -390,7 +450,11 @@ function yesNo(value: boolean | undefined): string {
   return value ? "Yes" : "No";
 }
 
-function staffRow(person: SamplePerson, index: number): (string | number)[] {
+function staffRow(
+  person: SamplePerson,
+  index: number,
+  today: Date,
+): (string | number)[] {
   const email = `${person.first}.${person.last}@cah.local`.toLowerCase();
   const phone = `325-555-${String(101 + index).padStart(4, "0")}`;
   return [
@@ -399,6 +463,7 @@ function staffRow(person: SamplePerson, index: number): (string | number)[] {
     person.role,
     person.employment,
     person.fte,
+    sampleHourlyRate(person, today),
     person.unit ?? SAMPLE_UNIT,
     (person.crossTrained ?? []).join(", "),
     person.level,
@@ -440,7 +505,7 @@ export function buildSampleWorkbook(today: Date): Buffer<ArrayBuffer> {
 
   const staffSheet = XLSX.utils.aoa_to_sheet([
     STAFF_HEADERS,
-    ...ALL_STAFF.map(staffRow),
+    ...ALL_STAFF.map((person, i) => staffRow(person, i, today)),
   ]);
   XLSX.utils.book_append_sheet(workbook, staffSheet, "Staff");
 

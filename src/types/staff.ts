@@ -58,6 +58,8 @@ export interface Staff {
   role: StaffRole;
   employmentType: EmploymentType;
   fte: number;
+  // Dollars per hour; null when unknown. Manager-only: never sent to a nurse.
+  hourlyRate: number | null;
   hireDate: string;
   icuCompetencyLevel: number;
   isChargeNurseQualified: boolean;

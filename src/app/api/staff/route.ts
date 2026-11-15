@@ -9,6 +9,7 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { roleLabel } from "@/lib/staffing/labels";
 import { resolveStaffUnits } from "@/lib/units/names";
+import { parseHourlyRate } from "@/lib/cost/rate";
 import {
   isUnschedulable,
   UNSCHEDULABLE_MESSAGE,
@@ -26,6 +27,12 @@ export async function GET() {
 
 export async function POST(request: Request) {
   const body = await request.json();
+
+  // The hourly rate is optional: blank stores null, a bad value is refused.
+  const rate = parseHourlyRate(body.hourlyRate);
+  if (!rate.ok) {
+    return NextResponse.json({ error: rate.error }, { status: 400 });
+  }
 
   // Units are matched by name; the stored value is the unit's own name.
   const unitNames = db
@@ -69,6 +76,7 @@ export async function POST(request: Request) {
       role: body.role,
       employmentType: body.employmentType,
       fte: body.fte ?? 1.0,
+      hourlyRate: rate.rate,
       hireDate: body.hireDate,
       icuCompetencyLevel: body.icuCompetencyLevel ?? 1,
       isChargeNurseQualified: body.isChargeNurseQualified ?? false,

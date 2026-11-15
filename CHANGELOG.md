@@ -6,6 +6,52 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.18.0] - 2026-11-16
+
+Labour cost (dollars). First part: an hourly rate on every staff member.
+
+### Added
+
+- **An hourly rate per staff member.** Each staff member has an optional hourly
+  rate in dollars (0 to 500, kept to the cent); blank means unknown. The Add and
+  Edit Staff form has "Hourly rate ($)" next to FTE, with the hint "For agency
+  staff, the hourly rate the agency bills."; a rate that is text, negative or
+  above 500 is refused with "Hourly rate must be a number between 0 and 500."
+  (the staff API answers 400 with the same text). The staff detail shows the rate
+  (or "Not set"), and the staff list shows a "No rate" badge beside the "No unit"
+  badge for an active staff member without one. A staff update changes the rate
+  only when the request sends it. The audit entry for a staff change records
+  that the rate changed (`hourlyRateChanged`), never its value, because audit
+  entries are shown on a page other roles may read. The rate is never returned by
+  any route a signed-in nurse may call; a test walks each of them against a
+  database with rates. Nothing is calculated from the rate yet.
+  (`src/db/schema.ts`, `src/lib/cost/rate.ts`, `src/lib/cost/format.ts`,
+  `src/types/staff.ts`, `src/app/api/staff/route.ts`,
+  `src/app/api/staff/[id]/route.ts`, `src/components/staff/staff-form.tsx`,
+  `src/components/staff/staff-detail-dialog.tsx`,
+  `src/components/staff/staff-table.tsx`, `src/app/staff/page.tsx`)
+- **"Hourly Rate" in the import workbook.** The Staff sheet takes an optional
+  "Hourly Rate" column (also `HourlyRate` or `hourly_rate`). A value that is not a
+  number between 0 and 500 gives the warning `Staff row N (First Last): hourly
+rate "X" is not a number between 0 and 500, so it was left blank`, and the row
+  still imports with no rate. A workbook exported before this change (no such
+  column) imports as before, with every rate unknown. The blank template (with
+  plausible example rates) and the full-data export carry the column right after
+  "FTE". (`src/lib/import/parse-excel.ts`, `src/app/api/import/route.ts`)
+- **Sample rates in the demo workbook.** Every one of the 43 demo staff has a
+  rate, set by one rule in the code: RN $36 plus $2 per competency level above 3
+  plus $0.50 per full year of service, capped at $45 (ICU RNs $2 more, capped at
+  $47); LVN $24 plus $0.50 a year, capped at $29; CNA $15 plus $0.30 a year,
+  capped at $18; float pool $4 more; per diem 15% more; agency at its bill rate
+  (RN $85, LVN $55, CNA $38); rounded to the nearest $0.25. Years of service
+  count to 1 January of the build day's year, so the rates change only once a
+  year. (`src/lib/demo/sample-hospital.ts`, `public/sample-hospital-data.xlsx`)
+
+### Database
+
+- New nullable column `staff.hourly_rate` (real). It reaches existing databases
+  through `drizzle-kit push`, as for earlier additive columns.
+
 ## [1.17.0] - 2026-11-16
 
 Generate all units.

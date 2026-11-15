@@ -33,6 +33,8 @@ interface StaffFormData {
   role: string;
   employmentType: string;
   fte: number;
+  /** Dollars an hour as typed; blank means unknown. */
+  hourlyRate: string;
   hireDate: string;
   icuCompetencyLevel: number;
   isChargeNurseQualified: boolean;
@@ -64,6 +66,7 @@ const defaultData: StaffFormData = {
   role: "RN",
   employmentType: "full_time",
   fte: 1.0,
+  hourlyRate: "",
   hireDate: new Date().toISOString().split("T")[0],
   icuCompetencyLevel: 1,
   isChargeNurseQualified: false,
@@ -247,7 +250,7 @@ export function StaffFormDialog({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 gap-4">
             <div>
               <Label htmlFor="fte">FTE</Label>
               <Input
@@ -262,6 +265,24 @@ export function StaffFormDialog({
                 }
               />
             </div>
+            <div>
+              <Label htmlFor="hourlyRate">Hourly rate ($)</Label>
+              <Input
+                id="hourlyRate"
+                type="text"
+                inputMode="decimal"
+                value={form.hourlyRate}
+                onChange={(e) =>
+                  setForm({ ...form, hourlyRate: e.target.value })
+                }
+              />
+              <p className="mt-1 text-xs text-muted-foreground">
+                For agency staff, the hourly rate the agency bills.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
             <div>
               <Label htmlFor="hireDate">Hire Date</Label>
               <Input

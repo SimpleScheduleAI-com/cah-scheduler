@@ -9,6 +9,7 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { roleLabel } from "@/lib/staffing/labels";
 import { resolveStaffUnits } from "@/lib/units/names";
+import { parseHourlyRate } from "@/lib/cost/rate";
 import {
   isUnschedulable,
   UNSCHEDULABLE_MESSAGE,
@@ -40,6 +41,16 @@ export async function PUT(
 ) {
   const { id } = await params;
   const body = await request.json();
+
+  // The hourly rate is left alone when the request does not send it; blank or
+  // null clears it; a bad value is refused.
+  const rate =
+    body.hourlyRate === undefined
+      ? ({ ok: true, rate: undefined } as const)
+      : parseHourlyRate(body.hourlyRate);
+  if (!rate.ok) {
+    return NextResponse.json({ error: rate.error }, { status: 400 });
+  }
 
   // Units are matched by name; the stored value is the unit's own name. A
   // field the request leaves out is left alone, and a value the nurse already
@@ -99,6 +110,7 @@ export async function PUT(
       role: body.role,
       employmentType: body.employmentType,
       fte: body.fte,
+      hourlyRate: rate.rate,
       hireDate: body.hireDate,
       icuCompetencyLevel: body.icuCompetencyLevel,
       isChargeNurseQualified: body.isChargeNurseQualified,
@@ -127,10 +139,15 @@ export async function PUT(
       entityId: id,
       action: "updated",
       description: `Staff record updated: ${updated.firstName} ${updated.lastName}`,
+      // Audit entries are shown on a page other roles may read: record that
+      // the rate changed, never its value.
       newState: {
         isActive: updated.isActive,
         role: updated.role,
         fte: updated.fte,
+        hourlyRateChanged:
+          rate.rate !== undefined &&
+          (current?.hourlyRate ?? null) !== (updated.hourlyRate ?? null),
       },
       performedBy: "nurse_manager",
     })

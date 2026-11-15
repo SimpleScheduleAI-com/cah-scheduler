@@ -19,6 +19,7 @@ interface StaffMember {
   role: string;
   employmentType: string;
   fte: number;
+  hourlyRate: number | null;
   hireDate: string;
   icuCompetencyLevel: number;
   isChargeNurseQualified: boolean;
@@ -181,6 +182,10 @@ export default function StaffPage() {
                 role: editingStaff.role,
                 employmentType: editingStaff.employmentType,
                 fte: editingStaff.fte,
+                hourlyRate:
+                  editingStaff.hourlyRate === null
+                    ? ""
+                    : String(editingStaff.hourlyRate),
                 hireDate: editingStaff.hireDate,
                 icuCompetencyLevel: editingStaff.icuCompetencyLevel,
                 isChargeNurseQualified: editingStaff.isChargeNurseQualified,

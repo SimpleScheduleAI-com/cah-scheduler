@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { RecordAvailabilityDialog } from "@/components/prn-availability/record-availability-dialog";
 import { toIsoDate } from "@/lib/prn-availability";
 import { StaffCalendar } from "./staff-calendar";
+import { formatRate } from "@/lib/cost/format";
 
 interface Staff {
   id: string;
@@ -23,6 +24,7 @@ interface Staff {
   role: string;
   employmentType: string;
   fte: number;
+  hourlyRate: number | null;
   icuCompetencyLevel: number;
   isChargeNurseQualified: boolean;
   homeUnit: string | null;
@@ -162,6 +164,14 @@ export function StaffDetailDialog({
           <div>
             <p className="text-muted-foreground">FTE</p>
             <p className="font-medium">{staff.fte}</p>
+          </div>
+          <div>
+            <p className="text-muted-foreground">Hourly rate</p>
+            <p className="font-medium">
+              {staff.hourlyRate === null
+                ? "Not set"
+                : formatRate(staff.hourlyRate)}
+            </p>
           </div>
           <div>
             <p className="text-muted-foreground">Home Unit</p>

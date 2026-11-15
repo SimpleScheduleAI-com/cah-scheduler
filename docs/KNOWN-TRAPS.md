@@ -62,6 +62,9 @@ rule is in CLAUDE.md and is not optional.
   migrations for unrelated tables that already exist. Do not commit that
   output; additive columns (like the three night-number columns on
   `census_band` in 1.12.0) reach production through `push` alone.
+  Hit again on 2026-11-16 (`staff.hourly_rate`): `db:generate` also emitted the
+  `notification`, `open_shift_interest` and `user` tables and the night-number
+  columns, so the generated file and its snapshot were discarded.
 
 - **`roleLabel` reads `NEXT_PUBLIC_VOCATIONAL_NURSE_LABEL` at two different
   times.** Client code gets the value fixed at build time; server code reads

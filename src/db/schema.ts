@@ -119,6 +119,10 @@ export const staff = sqliteTable(
       enum: ["full_time", "part_time", "per_diem", "float", "agency"],
     }).notNull(),
     fte: real("fte").notNull().default(1.0),
+    // Dollars per hour; null = unknown (hours of staff with no rate are left
+    // out of every labour-cost figure and counted, never guessed). Never sent
+    // to a route a nurse may call.
+    hourlyRate: real("hourly_rate"),
     hireDate: text("hire_date").notNull(),
     // ICU Competency Levels:
     // 1 = Novice/Orientee: Cannot take patient alone, must be paired with preceptor (FTE contribution = 0)

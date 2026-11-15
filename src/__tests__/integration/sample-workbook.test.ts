@@ -15,7 +15,10 @@ import { describe, it, expect, vi } from "vitest";
 import fs from "fs";
 import path from "path";
 import * as XLSX from "xlsx";
-import { buildSampleWorkbook } from "@/lib/demo/sample-hospital";
+import {
+  buildSampleWorkbook,
+  sampleHourlyRate,
+} from "@/lib/demo/sample-hospital";
 import { parseExcelFile } from "@/lib/import/parse-excel";
 import { getStandardHolidays } from "@/lib/holidays/standard-holidays";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
@@ -389,6 +392,80 @@ describe("the demo workbook", () => {
       "2026-12-02",
       "2026-12-02",
     ]);
+  });
+
+  it("every one of the 43 staff has an hourly rate set by the rule, inside the ranges of her role and employment type", () => {
+    const parsed = parseExcelFile(toArrayBuffer(buildSampleWorkbook(TODAY)));
+    expect(parsed.staff).toHaveLength(43);
+    expect(parsed.warnings).toEqual([]);
+    // [lowest, highest] by stored role and employment type, before the
+    // rounding to $0.25 (so a quarter of a dollar of slack on each side).
+    const base = {
+      RN: [36, 45],
+      LPN: [24, 29],
+      CNA: [15, 18],
+    } as const;
+    const seen = new Map<string, number[]>();
+    for (const s of parsed.staff) {
+      const rate = s.hourlyRate;
+      expect(rate, `${s.firstName} ${s.lastName}`).not.toBeNull();
+      expect(rate! * 4, `${s.firstName} ${s.lastName}`).toBe(
+        Math.round(rate! * 4),
+      );
+      const [lo0, hi0] = base[s.role];
+      const icu = s.role === "RN" && s.homeUnit === "ICU";
+      let lo = lo0 + (icu ? 2 : 0);
+      let hi = icu ? 47 : hi0;
+      if (s.employmentType === "float") {
+        lo += 4;
+        hi += 4;
+      } else if (s.employmentType === "per_diem") {
+        lo *= 1.15;
+        hi *= 1.15;
+      }
+      if (s.employmentType === "agency") {
+        expect(rate).toBe({ RN: 85, LPN: 55, CNA: 38 }[s.role]);
+      } else {
+        expect(rate!, `${s.firstName} ${s.lastName}`).toBeGreaterThanOrEqual(
+          lo - 0.25,
+        );
+        expect(rate!, `${s.firstName} ${s.lastName}`).toBeLessThanOrEqual(
+          hi + 0.25,
+        );
+      }
+      const key = `${s.role} ${s.employmentType}${icu ? " ICU" : ""}`;
+      seen.set(key, [...(seen.get(key) ?? []), rate!]);
+    }
+    // A rate worked out by hand: Carlos Mendez, ICU RN, Level 2, hired
+    // 2024-01-29: $36 + $0 + $0.50 x 1 year + $2 (ICU) = $38.50.
+    const carlos = parsed.staff.find((s) => s.firstName === "Carlos")!;
+    expect(carlos.hourlyRate).toBe(38.5);
+    // James Wilson, RN Level 5, 10 years: 36 + 4 + 5 = 45, at the cap.
+    const james = parsed.staff.find((s) => s.firstName === "James")!;
+    expect(james.hourlyRate).toBe(45);
+    // The rule is one function of the person and the build day.
+    expect(
+      sampleHourlyRate(
+        {
+          role: "CNA",
+          employment: "float",
+          level: 2,
+          hired: "2020-06-01",
+        },
+        new Date(Date.UTC(2026, 10, 16)),
+      ),
+    ).toBe(20.5); // 15 + 0.30 x 5 = 16.5, + 4 float
+    // Years of service count to 1 January of the build day's year, so the
+    // rates (and the committed snapshot) change only once a year.
+    const hired = {
+      role: "RN",
+      employment: "full_time",
+      level: 3,
+      hired: "2020-06-01",
+    } as const;
+    expect(sampleHourlyRate(hired, new Date(Date.UTC(2026, 0, 1)))).toBe(
+      sampleHourlyRate(hired, new Date(Date.UTC(2026, 11, 31))),
+    );
   });
 
   it("the committed snapshot's Staff sheet equals the code's, row for row", () => {

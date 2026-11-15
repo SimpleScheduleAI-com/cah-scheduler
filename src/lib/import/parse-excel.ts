@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import { matchUnitName } from "@/lib/units/names";
+import { parseHourlyRate } from "@/lib/cost/rate";
 
 // Types for imported data
 export interface StaffImport {
@@ -8,6 +9,8 @@ export interface StaffImport {
   role: "RN" | "LPN" | "CNA";
   employmentType: "full_time" | "part_time" | "per_diem" | "float" | "agency";
   fte: number;
+  /** Dollars per hour; null when the column is missing, blank or invalid. */
+  hourlyRate: number | null;
   homeUnit: string | null;
   crossTrainedUnits: string[];
   icuCompetencyLevel: number;
@@ -337,6 +340,21 @@ function parseStaffSheet(
 
     // Parse optional fields
     const fte = parseNumber(row["FTE"] ?? row["fte"], 1.0, 0, 1);
+    // The hourly rate is optional. A bad value (text, below 0, above 500) is
+    // left blank with a warning; the row still imports.
+    const hourlyRateRaw =
+      row["Hourly Rate"] ?? row["HourlyRate"] ?? row["hourly_rate"];
+    const parsedRate = parseHourlyRate(hourlyRateRaw);
+    let hourlyRate: number | null = null;
+    if (parsedRate.ok) {
+      hourlyRate = parsedRate.rate;
+    } else {
+      warnings.push({
+        sheet: "Staff",
+        row: rowNum,
+        message: `Staff row ${rowNum} (${firstName} ${lastName}): hourly rate "${String(hourlyRateRaw).trim()}" is not a number between 0 and 500, so it was left blank`,
+      });
+    }
     // A typed unit is matched against the Units sheet ignoring case and
     // surrounding spaces and stored under the unit's own name; one that is not
     // on the sheet is stored as typed, with a warning.
@@ -487,6 +505,7 @@ function parseStaffSheet(
       role,
       employmentType: employmentType as StaffImport["employmentType"],
       fte,
+      hourlyRate,
       homeUnit,
       crossTrainedUnits,
       icuCompetencyLevel: competencyLevel,
@@ -1065,6 +1084,7 @@ export function generateTemplate(): ArrayBuffer {
     "Role",
     "Employment Type",
     "FTE",
+    "Hourly Rate",
     "Home Unit",
     "Cross-Trained Units",
     "Competency Level",
@@ -1084,7 +1104,7 @@ export function generateTemplate(): ArrayBuffer {
     "PRN Available Days",
   ];
   // 25 staff: 12 FT RNs + 3 PT RNs + 3 PRN RNs + 2 float + 2 agency + 3 CNAs
-  // Columns: FirstName, LastName, Role, EmploymentType, FTE, HomeUnit, CrossTrained,
+  // Columns: FirstName, LastName, Role, EmploymentType, FTE, HourlyRate, HomeUnit, CrossTrained,
   //          CompetencyLevel, ChargeNurseQualified, ReliabilityRating, Email, Phone,
   //          HireDate, WeekendExempt, VTOAvailable, Notes,
   //          PreferredShift, PreferredDaysOff, MaxConsecutiveDays, MaxHoursPerWeek,
@@ -1097,6 +1117,7 @@ export function generateTemplate(): ArrayBuffer {
       "RN",
       "full_time",
       1.0,
+      42,
       "ICU",
       "ER",
       4,
@@ -1121,6 +1142,7 @@ export function generateTemplate(): ArrayBuffer {
       "RN",
       "full_time",
       1.0,
+      45,
       "ICU",
       "",
       5,
@@ -1145,6 +1167,7 @@ export function generateTemplate(): ArrayBuffer {
       "RN",
       "full_time",
       1.0,
+      39,
       "ICU",
       "",
       3,
@@ -1169,6 +1192,7 @@ export function generateTemplate(): ArrayBuffer {
       "RN",
       "full_time",
       1.0,
+      39.5,
       "ICU",
       "",
       3,
@@ -1193,6 +1217,7 @@ export function generateTemplate(): ArrayBuffer {
       "RN",
       "full_time",
       1.0,
+      42.5,
       "ICU",
       "ER",
       4,
@@ -1217,6 +1242,7 @@ export function generateTemplate(): ArrayBuffer {
       "RN",
       "full_time",
       1.0,
+      38,
       "ICU",
       "",
       2,
@@ -1241,6 +1267,7 @@ export function generateTemplate(): ArrayBuffer {
       "RN",
       "full_time",
       1.0,
+      38.5,
       "ICU",
       "",
       3,
@@ -1265,6 +1292,7 @@ export function generateTemplate(): ArrayBuffer {
       "RN",
       "full_time",
       1.0,
+      39,
       "ICU",
       "",
       3,
@@ -1289,6 +1317,7 @@ export function generateTemplate(): ArrayBuffer {
       "RN",
       "full_time",
       1.0,
+      38.5,
       "ICU",
       "",
       3,
@@ -1313,6 +1342,7 @@ export function generateTemplate(): ArrayBuffer {
       "RN",
       "full_time",
       1.0,
+      39.5,
       "ICU",
       "",
       3,
@@ -1337,6 +1367,7 @@ export function generateTemplate(): ArrayBuffer {
       "RN",
       "full_time",
       1.0,
+      43,
       "ICU",
       "Med-Surg",
       4,
@@ -1361,6 +1392,7 @@ export function generateTemplate(): ArrayBuffer {
       "RN",
       "full_time",
       1.0,
+      38.5,
       "ICU",
       "",
       3,
@@ -1386,6 +1418,7 @@ export function generateTemplate(): ArrayBuffer {
       "RN",
       "part_time",
       0.6,
+      38.5,
       "ICU",
       "",
       3,
@@ -1410,6 +1443,7 @@ export function generateTemplate(): ArrayBuffer {
       "RN",
       "part_time",
       0.6,
+      38,
       "ICU",
       "",
       3,
@@ -1434,6 +1468,7 @@ export function generateTemplate(): ArrayBuffer {
       "RN",
       "part_time",
       0.8,
+      39,
       "ICU",
       "",
       3,
@@ -1459,6 +1494,7 @@ export function generateTemplate(): ArrayBuffer {
       "RN",
       "per_diem",
       0.0,
+      43,
       "ICU",
       "",
       3,
@@ -1483,6 +1519,7 @@ export function generateTemplate(): ArrayBuffer {
       "RN",
       "per_diem",
       0.0,
+      43,
       "ICU",
       "",
       2,
@@ -1507,6 +1544,7 @@ export function generateTemplate(): ArrayBuffer {
       "RN",
       "per_diem",
       0.0,
+      43.75,
       "ICU",
       "",
       3,
@@ -1532,6 +1570,7 @@ export function generateTemplate(): ArrayBuffer {
       "RN",
       "float",
       1.0,
+      43,
       "ICU",
       "ER, Med-Surg",
       3,
@@ -1556,6 +1595,7 @@ export function generateTemplate(): ArrayBuffer {
       "RN",
       "float",
       1.0,
+      42.5,
       "ICU",
       "Med-Surg",
       3,
@@ -1581,6 +1621,7 @@ export function generateTemplate(): ArrayBuffer {
       "RN",
       "agency",
       0.0,
+      85,
       "ICU",
       "",
       2,
@@ -1605,6 +1646,7 @@ export function generateTemplate(): ArrayBuffer {
       "RN",
       "agency",
       0.0,
+      85,
       "ICU",
       "",
       2,
@@ -1630,6 +1672,7 @@ export function generateTemplate(): ArrayBuffer {
       "CNA",
       "full_time",
       1.0,
+      16.5,
       "ICU",
       "",
       2,
@@ -1654,6 +1697,7 @@ export function generateTemplate(): ArrayBuffer {
       "CNA",
       "full_time",
       1.0,
+      16.25,
       "ICU",
       "",
       2,
@@ -1678,6 +1722,7 @@ export function generateTemplate(): ArrayBuffer {
       "CNA",
       "part_time",
       0.5,
+      16,
       "ICU",
       "",
       2,
