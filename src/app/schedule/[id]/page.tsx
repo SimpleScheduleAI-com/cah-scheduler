@@ -15,6 +15,8 @@ import { ChangeReasonDialog } from "@/components/schedule/change-reason-dialog";
 import { ShiftViolationsModal } from "@/components/schedule/shift-violations-modal";
 import { format, parseISO } from "date-fns";
 import { fetchJson, FetchJsonError } from "@/lib/fetch-json";
+import type { Coverage } from "@/lib/staffing/coverage";
+import type { ShiftNeed } from "@/lib/staffing/need";
 
 interface ShiftAssignment {
   id: string;
@@ -34,7 +36,11 @@ interface ShiftData {
   shiftType: string;
   name: string;
   requiredStaffCount: number;
+  need?: ShiftNeed;
+  coverage?: Coverage;
+  coverageLine?: string;
   requiresChargeNurse: boolean;
+  countsTowardStaffing?: boolean;
   actualCensus: number | null;
   acuityLevel: "blue" | "green" | "yellow" | "red" | null;
   assignments: ShiftAssignment[];
@@ -434,16 +440,17 @@ export default function ScheduleBuilderPage() {
     }
   }
 
-  const totalAssignments = schedule.shifts.reduce(
-    (sum, s) => sum + s.assignments.length,
-    0,
-  );
-  const totalSlots = schedule.shifts.reduce(
-    (sum, s) => sum + s.requiredStaffCount,
-    0,
-  );
+  // Places filled by the right kind of person, over the shifts that count
+  // toward staffing (the server works out need and coverage per shift).
+  let totalSlots = 0;
+  let filledSlots = 0;
+  for (const s of schedule.shifts) {
+    if (s.countsTowardStaffing === false || !s.need) continue;
+    totalSlots += s.need.total;
+    filledSlots += s.need.total - (s.coverage?.shortTotal ?? 0);
+  }
   const fillRate =
-    totalSlots > 0 ? Math.round((totalAssignments / totalSlots) * 100) : 0;
+    totalSlots > 0 ? Math.round((filledSlots / totalSlots) * 100) : 0;
 
   return (
     <div>
@@ -592,7 +599,7 @@ export default function ScheduleBuilderPage() {
             <p className="text-sm text-muted-foreground">Fill Rate</p>
             <p className="text-2xl font-bold">{fillRate}%</p>
             <p className="text-xs text-muted-foreground">
-              {totalAssignments}/{totalSlots} slots filled
+              {filledSlots}/{totalSlots} places filled
             </p>
           </CardContent>
         </Card>

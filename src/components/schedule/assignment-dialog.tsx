@@ -11,6 +11,9 @@ import {
 } from "@/components/ui/dialog";
 import { format, parseISO } from "date-fns";
 import { canSupervise } from "@/lib/staffing/qualifications";
+import { formatCounts } from "@/lib/staffing/coverage";
+import type { Coverage } from "@/lib/staffing/coverage";
+import type { ShiftNeed } from "@/lib/staffing/need";
 
 interface ShiftAssignment {
   id: string;
@@ -29,6 +32,9 @@ interface ShiftData {
   shiftType: string;
   name: string;
   requiredStaffCount: number;
+  need?: ShiftNeed;
+  coverage?: Coverage;
+  coverageLine?: string;
   requiresChargeNurse: boolean;
   actualCensus: number | null;
   acuityLevel: "blue" | "green" | "yellow" | "red" | null;
@@ -98,8 +104,14 @@ export function AssignmentDialog({
 
   if (!shift) return null;
 
-  const excessCount = shift.assignments.length - shift.requiredStaffCount;
-  const isOverstaffed = excessCount > 0;
+  // Coverage comes from the server, by role. A payload without it (older
+  // cached response) reads as "not short, no surplus".
+  const coverage = shift.coverage;
+  const isShort = (coverage?.shortTotal ?? 0) > 0;
+  const excessCount = coverage?.surplus ?? 0;
+  const isOverstaffed = !isShort && excessCount > 0;
+  const overQualified = coverage?.overQualified ?? 0;
+  const showOverQualified = !isShort && overQualified > 0;
 
   /**
    * Build a ranked flex-home recommendation list.
@@ -198,12 +210,25 @@ export function AssignmentDialog({
               variant={isOverstaffed ? "outline" : "secondary"}
               className={isOverstaffed ? "border-blue-400 text-blue-700" : ""}
             >
-              {shift.assignments.length}/{shift.requiredStaffCount} staff
+              {shift.coverageLine ??
+                `${shift.assignments.length}/${shift.requiredStaffCount} staff`}
             </Badge>
+            {isShort && coverage && (
+              <Badge variant="destructive">
+                Short {formatCounts(coverage.short)}
+              </Badge>
+            )}
             {needsCharge && (
               <Badge variant="destructive">Needs charge nurse</Badge>
             )}
           </div>
+          {showOverQualified && (
+            <p className="text-xs text-muted-foreground">
+              {overQualified === 1
+                ? `${overQualified} place covered by a higher license`
+                : `${overQualified} places covered by a higher license`}
+            </p>
+          )}
 
           {/* Census tier (read-only — set on the Census page) */}
           {shift.acuityLevel ? (

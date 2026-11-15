@@ -27,6 +27,7 @@ interface DashboardData {
   totalShifts: number;
   totalAssignments: number;
   totalSlots: number;
+  filledSlots: number;
   fillRate: number;
   understaffedShifts: number;
   overstaffedShifts: number;
@@ -810,7 +811,7 @@ export default function DashboardPage() {
               strokeWidth={10}
             />
             <p className="mt-2 text-xs text-muted-foreground">
-              {data.totalAssignments}/{data.totalSlots} slots filled
+              {data.filledSlots}/{data.totalSlots} places filled
             </p>
           </CardContent>
         </Card>

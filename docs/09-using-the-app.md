@@ -205,6 +205,10 @@ Required information:
 - **Calendar Grid** - Days across the top, shifts down the side
 - **Assignments** - Who's working each shift
 - **Coverage Indicators** - Green (good), Yellow (warning), Red (problem)
+- **Coverage by role** - Each shift cell says how many places are filled for each kind of staff, for example **RN 3/4 · CNA 1/1** (3 of the 4 RN places filled, 1 of the 1 CNA place filled). A shift that is not set up by role shows a plain count such as **2/3 staff**
+- **Short** - When any place is open, the cell adds a red line such as **Short 1 RN**. A shift only counts as full when every place is filled by the right kind of person. A shift with the right number of people but no second RN is still short. An RN can fill an LVN or CNA place, but a CNA can never fill an RN place
+- **Covered by a higher license** - If a place is filled by someone with a higher license than it needs (for example an RN in a CNA place), a small grey note says so. Nothing is wrong; it is just worth knowing
+- **Fill Rate card** - Shows places filled over places needed, for example **38/42 places filled**. On-call shifts are left out
 - **Schedule Status** - Draft or Published. A published schedule that has been changed by hand since publishing also shows an amber **Amended ×N** badge — N is how many changes were made
 
 ### Common Tasks
@@ -225,7 +229,8 @@ Required information:
 
 When you click any shift in the grid, a dialog opens showing:
 
-- **Flex-Home / VTO Suggestions** _(blue panel — only appears when overstaffed)_ — if the census tier was reduced (e.g., to Blue) and there are more staff assigned than required, this panel lists which staff to offer flex-home or VTO first, in priority order, with a reason for each:
+- **Coverage by role** — the same line as the shift cell (for example **RN 1/2 · CNA 1/1**), plus a red **Short …** tag when a place is open
+- **Flex-Home / VTO Suggestions** _(blue panel — only appears when overstaffed)_ — it appears only when every place is filled and there are still extra people on the shift (for example after the census tier was reduced to Blue). A shift that is short a role never shows "excess", even if it has plenty of people in other roles. The panel lists which staff to offer flex-home or VTO first, in priority order, with a reason for each:
   - Staff on overtime are listed first (sending them home stops the OT clock and saves payroll)
   - Agency staff next (flex before permanent staff)
   - PRN staff before full-time
@@ -328,7 +333,7 @@ Once you save a census tier for a shift:
 - The **Schedule grid** immediately shows the updated required count (e.g., "3/5 staff" instead of "3/4")
 - The **rule engine** evaluates staffing against the tier — if short, a hard violation badge appears
 - The **auto-scheduler** (when you generate a new schedule) fills to the tier's required count, not just the shift definition's baseline
-- If the tier is reduced (e.g., Green → Blue) and more staff are assigned than the tier requires, the shift cell shows a **blue border** and a **"+X excess" badge** — click the shift to see ranked flex-home / VTO suggestions
+- If the tier is reduced (e.g., Green → Blue) and more staff are assigned than the tier requires, the shift cell shows a **blue border** and a **"+X excess" badge** (only when every place is filled and someone is left over) — click the shift to see ranked flex-home / VTO suggestions
 
 ### Typical Workflow
 

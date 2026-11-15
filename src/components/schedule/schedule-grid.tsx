@@ -3,6 +3,9 @@
 import { Badge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
 import { format, parseISO } from "date-fns";
+import { formatCounts } from "@/lib/staffing/coverage";
+import type { Coverage } from "@/lib/staffing/coverage";
+import type { ShiftNeed } from "@/lib/staffing/need";
 
 interface ShiftAssignment {
   id: string;
@@ -22,6 +25,9 @@ interface ShiftData {
   shiftType: string;
   name: string;
   requiredStaffCount: number;
+  need?: ShiftNeed;
+  coverage?: Coverage;
+  coverageLine?: string;
   requiresChargeNurse: boolean;
   actualCensus: number | null;
   acuityLevel: "blue" | "green" | "yellow" | "red" | null;
@@ -158,9 +164,17 @@ function ShiftCell({
     (a) => a.status === "cancelled",
   );
   const staffCount = activeAssignments.length;
-  const isFull = staffCount >= shift.requiredStaffCount;
-  const isOverstaffed = staffCount > shift.requiredStaffCount;
-  const excessCount = isOverstaffed ? staffCount - shift.requiredStaffCount : 0;
+  // Coverage comes from the server, by role. A payload without it (older
+  // cached response) reads as "not short, no surplus".
+  const coverage = shift.coverage;
+  const shortTotal = coverage?.shortTotal ?? 0;
+  const isShort = shortTotal > 0;
+  const isFull = !isShort;
+  const surplus = coverage?.surplus ?? 0;
+  const isOverstaffed = !isShort && surplus > 0;
+  const excessCount = isOverstaffed ? surplus : 0;
+  const overQualified = coverage?.overQualified ?? 0;
+  const showOverQualified = !isShort && overQualified > 0;
   const hasCharge = activeAssignments.some((a) => a.isChargeNurse);
   const hasHardViolations = violations.length > 0;
   const hasSoftViolations = softViolationCount > 0;
@@ -185,7 +199,13 @@ function ShiftCell({
     >
       <div className="mb-1 flex items-center justify-between">
         <span className="text-xs text-muted-foreground">
-          {staffCount}/{shift.requiredStaffCount} staff
+          {shift.coverageLine ??
+            `${staffCount}/${shift.requiredStaffCount} staff`}
+          {isShort && coverage && (
+            <span className="block font-medium text-red-600">
+              Short {formatCounts(coverage.short)}
+            </span>
+          )}
         </span>
         <div className="flex gap-1">
           {hasHardViolations && (
@@ -324,6 +344,13 @@ function ShiftCell({
       {shift.actualCensus !== null && (
         <div className="mt-1 text-[10px] text-muted-foreground">
           Census: {shift.actualCensus}
+        </div>
+      )}
+      {showOverQualified && (
+        <div className="mt-1 text-[10px] text-muted-foreground">
+          {overQualified === 1
+            ? `${overQualified} place covered by a higher license`
+            : `${overQualified} places covered by a higher license`}
         </div>
       )}
       {isOverstaffed && (

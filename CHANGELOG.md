@@ -85,6 +85,22 @@ Stage 1, part 1: one calculation of how many staff each shift needs.
   `src/app/api/schedules/[id]/export/route.ts`, `src/app/api/dashboard/route.ts`,
   `src/app/api/analytics/route.ts`, `src/lib/audit/staffing-context.ts`,
   `src/lib/engine/scheduler/runner.ts`, `src/lib/scoring/scorer.ts`)
+- **Shift cells, the assignment dialog and the Fill Rate cards show coverage by
+  role.** They compared a plain headcount to the shift's total need, so a
+  shift with the right number of people but no second RN looked full. The
+  schedule grid cell and the dialog header now show the server's coverage line
+  ("RN 1/2 · LVN 1/1 · CNA 1/1"), and when a place is open they add "Short 1
+  RN" in red. A shift is full only when nothing is short. The blue "excess"
+  badge and the flex-home panel now appear only when nothing is short and
+  someone is left over, counted from the server's surplus. A grey note
+  "n place(s) covered by a higher license" shows when a higher license fills a
+  lower place. The Fill Rate card on the schedule page is places filled over
+  places needed ("38/42 places filled"), leaving out on-call shifts, and the
+  dashboard Fill Rate card reads `filledSlots` the same way. Screens fall back
+  to the old "n/required staff" text if an older payload has no coverage.
+  (`src/components/schedule/schedule-grid.tsx`,
+  `src/components/schedule/assignment-dialog.tsx`,
+  `src/app/schedule/[id]/page.tsx`, `src/app/dashboard/page.tsx`)
 
 ## [1.11.2] - 2026-10-16
 
