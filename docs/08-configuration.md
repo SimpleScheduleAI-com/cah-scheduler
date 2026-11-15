@@ -220,7 +220,7 @@ Each band says how many **RNs, LVNs and CNAs** a shift needs. All three numbers 
 
 **The unit minimum is a floor.** The Min Staff numbers in unit settings do not add to the band. If a band's RNs, LVNs and CNAs add up to fewer people than the unit minimum, the shift needs the minimum number of people, and anyone can fill the extra places. If the band already adds up to more, the band wins.
 
-**Night numbers.** A band can have its own night numbers. Where a night number is left empty, the night shift uses the day number. There is no screen to enter night numbers yet; that comes in a later update.
+**Night numbers.** A band can have its own night numbers. Where a night number is left empty, the night shift uses the day number. Enter them under Rules → Census Bands (click Edit on a band; the Night fields are blank by default, which means the same as day), or in the Night RNs, Night LVNs and Night CNAs columns of the Census Bands sheet when you import. A night number of 0 means none, for example no CNA at night. The Band Thresholds tab on the Census page shows the day and night numbers side by side, and a night number shown in grey is the same as the day number.
 
 **On-call shifts** do not use the band at all. They only need the number of people set on the shift itself.
 

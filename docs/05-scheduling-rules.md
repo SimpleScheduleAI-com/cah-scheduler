@@ -62,7 +62,7 @@ These are **preferences**. The scheduler tries to satisfy them but can break the
 
 **How it works:**
 
-- Each unit has a staffing grid (the census tiers below) that says how many RNs, LVNs and CNAs a shift needs. Night shifts can have their own numbers, but there is no screen to enter night numbers yet, so today night shifts use the same numbers as day
+- Each unit has a staffing grid (the census tiers below) that says how many RNs, LVNs and CNAs a shift needs. Night shifts can have their own numbers (Rules → Census Bands, or the Night columns of the Excel sheet); where a night number is left blank, night shifts use the day number
 - The nurse manager sets a **census tier** each day using the Census page — this directly determines the required staffing for that shift
 - The unit minimum (set in unit settings) is a **floor**: if the staffing grid adds up to fewer people than the minimum, the extra places can be filled by anyone
 - On-call shifts do not follow the staffing grid. They only need the number of people set for that on-call shift

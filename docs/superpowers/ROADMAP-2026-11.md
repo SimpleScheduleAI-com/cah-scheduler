@@ -13,7 +13,7 @@ Design: `docs/superpowers/specs/2026-11-14-stage1-role-and-unit-foundations-desi
 | ---- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | 1    | Truth first: one calculation of staffing need and coverage by role; charge and supervisor are RNs; LVN wording | Done on branch `stage1/truth-first` (v1.12.0), not merged                           |
 | 2    | Generator fills by role; demo workbook that fills                                                              | Plan written: `docs/superpowers/plans/2026-11-15-stage1-plan2-generator-by-role.md` |
-| 3    | Every unit set up: shifts and staffing grid per unit, night numbers editable                                   | Not written                                                                         |
+| 3    | Every unit set up: shifts and staffing grid per unit (night numbers are editable and importable since 1.13.1)  | Not written                                                                         |
 | 4    | Units aware of each other: Unit Qualification rule (rule count becomes 23), shared nurses never double-booked  | Not written                                                                         |
 | 5    | Generate all units for a period; say so when variants are the same                                             | Not written                                                                         |
 

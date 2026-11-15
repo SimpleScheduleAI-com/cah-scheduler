@@ -61,7 +61,7 @@ Here's every page in the application and what you can do on each.
 7. Done! Changes are applied
 ```
 
-**First-time setup:** If the database is empty, "Download Data" gives you a sample hospital instead of a blank file. It is a small Texas-style Medical-Surgical and Swing Bed hospital with one unit (Med-Surg) and 36 staff: 20 RNs, 7 LVNs and 9 CNAs, including full-time, part-time, float, per-diem and agency staff. It has four census bands, the standard holidays for this year and next, and four leave rows: two approved and two waiting for your approval. The leave dates are set relative to the day you download the file, so they always fall in the next few weeks. Upload the file to try the app, or use it as a model and replace the rows with your own hospital's data.
+**First-time setup:** If the database is empty, "Download Data" gives you a sample hospital instead of a blank file. It is a small Texas-style Medical-Surgical and Swing Bed hospital with one unit (Med-Surg) and 39 staff: 20 RNs, 7 LVNs and 12 CNAs, including full-time, part-time, float, per-diem and agency staff. It has four census bands (at Normal Census a day shift needs 5 people and a night shift 4), the standard holidays for this year and next, and four leave rows: two approved and two waiting for your approval. The leave dates are set relative to the day you download the file, so they always fall in the next few weeks. Upload the file to try the app, or use it as a model and replace the rows with your own hospital's data.
 
 ### Excel Template Sheets
 
@@ -94,6 +94,7 @@ Here's every page in the application and what you can do on each.
 - Color (required): blue, green, yellow, or red
 - Min Patients, Max Patients (required) - patient count range for this tier
 - Required RNs, Required LVNs, Required CNAs - staffing targets for this census level. Fill in Required RNs; if you leave a number out, RNs count as 1 and LVNs and CNAs count as 0 (a sheet headed "Required LPNs" is also accepted)
+- Night RNs, Night LVNs, Night CNAs (optional) - the numbers for night shifts. Leave a cell blank, or leave the columns out, and nights use the day numbers. A night number must be a whole number, 0 or more; 0 is allowed (for example no CNA at night). A sheet headed "Night LPNs" is also accepted
 - Sort Order (optional): display order (1 = lowest census)
 
 **Sheet 5: Staff Leave** (optional)

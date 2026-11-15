@@ -9,9 +9,9 @@
  * src/lib/auth/provision-users.ts binds to staff rows by name.
  *
  * The roster is sized so the schedule generator can staff every shift of a
- * 6-week schedule at the Normal Census band (2 RN, 1 LVN, 1 CNA) with no
- * agency staff. A test (src/__tests__/integration/sample-workbook.test.ts)
- * holds it to that.
+ * 6-week schedule at the Normal Census band (by day 2 RN, 1 LVN, 2 CNA; by
+ * night 2 RN, 1 LVN, 1 CNA) with no agency staff. A test
+ * (src/__tests__/integration/sample-workbook.test.ts) holds it to that.
  */
 import * as XLSX from "xlsx";
 import { getStandardHolidays } from "@/lib/holidays/standard-holidays";
@@ -70,7 +70,7 @@ function p(
   };
 }
 
-/** The 36 people, in the order they appear on the Staff sheet. */
+/** The 39 people, in the order they appear on the Staff sheet. */
 const ROSTER: SamplePerson[] = [
   // Full-time RNs (11): 2 at Level 5, 4 at Level 4 (all charge-qualified), 5 at Level 3
   p("James", "Wilson", "RN", "full_time", 0.9, 5, 5, "2015-06-01", "night", {
@@ -219,6 +219,15 @@ const ROSTER: SamplePerson[] = [
     daysOff: ["Sunday"],
     notes: "Float pool",
   }),
+  p("Renee", "Foster", "CNA", "full_time", 0.9, 2, 4, "2020-09-14", "day", {
+    daysOff: ["Tuesday"],
+  }),
+  p("Marcus", "Dunn", "CNA", "full_time", 0.9, 2, 4, "2021-10-04", "night", {
+    daysOff: ["Wednesday"],
+  }),
+  p("Tonya", "Pierce", "CNA", "full_time", 0.9, 2, 4, "2022-06-20", "day", {
+    daysOff: ["Thursday"],
+  }),
 ];
 
 const STAFF_HEADERS = [
@@ -313,7 +322,14 @@ export function buildSampleWorkbook(today: Date): Buffer<ArrayBuffer> {
       "Target Weekends Per Nurse Per Schedule",
       "Min Holidays Per Nurse Per Year",
     ],
-    [SAMPLE_UNIT, "Medical-Surgical and Swing Bed, 21 beds", 3, 3, 3, 1],
+    [
+      SAMPLE_UNIT,
+      "Medical-Surgical and Swing Bed, 21 beds, usual census 8 to 12",
+      3,
+      2,
+      3,
+      1,
+    ],
   ]);
   XLSX.utils.book_append_sheet(workbook, unitsSheet, "Units");
 
@@ -338,13 +354,16 @@ export function buildSampleWorkbook(today: Date): Buffer<ArrayBuffer> {
       "Required RNs",
       "Required LVNs",
       "Required CNAs",
+      "Night RNs",
+      "Night LVNs",
+      "Night CNAs",
       "Required Charge",
       "Ratio",
     ],
-    ["Low Census", SAMPLE_UNIT, "blue", 1, 5, 1, 1, 1, 1, "6:1"],
-    ["Normal Census", SAMPLE_UNIT, "green", 6, 12, 2, 1, 1, 1, "6:1"],
-    ["High Census", SAMPLE_UNIT, "yellow", 13, 18, 3, 1, 2, 1, "6:1"],
-    ["Critical Census", SAMPLE_UNIT, "red", 19, 21, 3, 2, 2, 1, "6:1"],
+    ["Low Census", SAMPLE_UNIT, "blue", 1, 5, 1, 1, 1, 1, 1, 0, 1, "6:1"],
+    ["Normal Census", SAMPLE_UNIT, "green", 6, 12, 2, 1, 2, 2, 1, 1, 1, "6:1"],
+    ["High Census", SAMPLE_UNIT, "yellow", 13, 18, 3, 1, 2, 3, 1, 1, 1, "6:1"],
+    ["Critical Census", SAMPLE_UNIT, "red", 19, 21, 3, 2, 3, 3, 2, 2, 1, "6:1"],
   ]);
   XLSX.utils.book_append_sheet(workbook, bandsSheet, "Census Bands");
 

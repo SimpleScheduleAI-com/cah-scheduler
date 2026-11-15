@@ -291,12 +291,12 @@ describe("the demo workbook", () => {
     expect(parsed.errors).toEqual([]);
     expect(parsed.warnings).toEqual([]);
 
-    expect(parsed.staff).toHaveLength(36);
+    expect(parsed.staff).toHaveLength(39);
     const count = (pred: (s: (typeof parsed.staff)[number]) => boolean) =>
       parsed.staff.filter(pred).length;
     expect(count((s) => s.role === "RN")).toBe(20);
     expect(count((s) => s.role === "LPN")).toBe(7);
-    expect(count((s) => s.role === "CNA")).toBe(9);
+    expect(count((s) => s.role === "CNA")).toBe(12);
 
     // role x employment type
     const table: Record<string, number> = {};
@@ -313,7 +313,7 @@ describe("the demo workbook", () => {
       "LPN/full_time": 5,
       "LPN/part_time": 1,
       "LPN/per_diem": 1,
-      "CNA/full_time": 5,
+      "CNA/full_time": 8,
       "CNA/part_time": 1,
       "CNA/per_diem": 1,
       "CNA/agency": 1,
@@ -330,8 +330,8 @@ describe("the demo workbook", () => {
     expect(parsed.staff.every((s) => s.maxConsecutiveDays === 3)).toBe(true);
     expect(
       new Set(parsed.staff.map((s) => `${s.firstName} ${s.lastName}`)).size,
-    ).toBe(36);
-    expect(new Set(parsed.staff.map((s) => s.email)).size).toBe(36);
+    ).toBe(39);
+    expect(new Set(parsed.staff.map((s) => s.email)).size).toBe(39);
     expect(
       parsed.staff.every(
         (s) =>
@@ -402,9 +402,10 @@ describe("the demo workbook", () => {
     expect(parsed.units).toEqual([
       {
         name: "Med-Surg",
-        description: "Medical-Surgical and Swing Bed, 21 beds",
+        description:
+          "Medical-Surgical and Swing Bed, 21 beds, usual census 8 to 12",
         minStaffDay: 3,
-        minStaffNight: 3,
+        minStaffNight: 2,
         weekendShiftsRequired: 3,
         holidayShiftsRequired: 1,
       },
@@ -418,13 +419,16 @@ describe("the demo workbook", () => {
         b.requiredRNs,
         b.requiredLPNs,
         b.requiredCNAs,
+        b.requiredRNsNight,
+        b.requiredLPNsNight,
+        b.requiredCNAsNight,
         b.patientToNurseRatio,
       ]),
     ).toEqual([
-      ["Low Census", "blue", 1, 5, 1, 1, 1, "6:1"],
-      ["Normal Census", "green", 6, 12, 2, 1, 1, "6:1"],
-      ["High Census", "yellow", 13, 18, 3, 1, 2, "6:1"],
-      ["Critical Census", "red", 19, 21, 3, 2, 2, "6:1"],
+      ["Low Census", "blue", 1, 5, 1, 1, 1, 1, 1, 0, "6:1"],
+      ["Normal Census", "green", 6, 12, 2, 1, 2, 2, 1, 1, "6:1"],
+      ["High Census", "yellow", 13, 18, 3, 1, 2, 3, 1, 1, "6:1"],
+      ["Critical Census", "red", 19, 21, 3, 2, 3, 3, 2, 2, "6:1"],
     ]);
 
     // holidays: this year's and next year's standard list
@@ -545,6 +549,26 @@ describe("the demo hospital, imported and generated", () => {
       expect(g.importBody.warnings).toEqual([]);
       expect(g.shiftIds).toHaveLength(84);
 
+      // The import stored the night numbers beside the day numbers.
+      const storedBands = (await import("@/db")).db
+        .select()
+        .from((await import("@/db/schema")).censusBand)
+        .all()
+        .sort((x, y) => x.minPatients - y.minPatients);
+      expect(
+        storedBands.map((b) => [
+          b.color,
+          b.requiredRNsNight,
+          b.requiredLPNsNight,
+          b.requiredCNAsNight,
+        ]),
+      ).toEqual([
+        ["blue", 1, 1, 0],
+        ["green", 2, 1, 1],
+        ["yellow", 3, 1, 1],
+        ["red", 3, 2, 2],
+      ]);
+
       // Assertion 2: no staffing violation, no warning, no agency assignment.
       expect(
         g.staffingViolations.map((v) => g.describeShift(v.shiftId ?? "")),
@@ -566,19 +590,38 @@ describe("the demo hospital, imported and generated", () => {
         `seed ${seed}: agency assignments`,
       ).toEqual([]);
 
-      let usual = 0;
-      for (const shiftId of g.shiftIds) {
+      // Normal Census: every day shift holds exactly 2 RN + 1 LVN + 2 CNA,
+      // every night shift exactly 2 RN + 1 LVN + 1 CNA.
+      const mixOf = (shiftId: string) => {
         const roles = g.rolesOn(shiftId);
-        if (
-          roles.length === 4 &&
-          roles.filter((r) => r === "RN").length === 2 &&
-          roles.filter((r) => r === "LPN").length === 1 &&
-          roles.filter((r) => r === "CNA").length === 1
-        )
-          usual++;
+        return `${roles.filter((r) => r === "RN").length} RN + ${roles.filter((r) => r === "LPN").length} LVN + ${roles.filter((r) => r === "CNA").length} CNA`;
+      };
+      let usualDay = 0;
+      let usualNight = 0;
+      let days = 0;
+      let nights = 0;
+      const offMix: string[] = [];
+      for (const shiftId of g.shiftIds) {
+        const isNight = g.ctx.shiftMap.get(shiftId)?.shiftType === "night";
+        const expected = isNight
+          ? "2 RN + 1 LVN + 1 CNA"
+          : "2 RN + 1 LVN + 2 CNA";
+        if (isNight) nights++;
+        else days++;
+        if (mixOf(shiftId) === expected) {
+          if (isNight) usualNight++;
+          else usualDay++;
+        } else {
+          offMix.push(`${g.describeShift(shiftId)} => ${mixOf(shiftId)}`);
+        }
       }
       console.log(
-        `[sample-workbook] seed ${seed}: ${g.staffingViolations.length} staffing violations, ${g.warnings.length} warnings, ${agency.length} agency shifts, ${usual}/${g.shiftIds.length} shifts hold exactly 2 RN, 1 LVN, 1 CNA`,
+        `[sample-workbook] seed ${seed}: ${g.staffingViolations.length} staffing violations, ${g.warnings.length} warnings, ${agency.length} agency shifts, ${usualDay}/${days} day shifts hold exactly 2 RN, 1 LVN, 2 CNA, ${usualNight}/${nights} night shifts hold exactly 2 RN, 1 LVN, 1 CNA`,
+      );
+      expect(days, "day shifts").toBe(42);
+      expect(nights, "night shifts").toBe(42);
+      expect(offMix, `seed ${seed}: shifts off the Normal Census mix`).toEqual(
+        [],
       );
 
       // Assertion 3 (seed 1 only): callout candidates in the second week.

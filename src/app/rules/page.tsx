@@ -155,6 +155,10 @@ interface CensusBand {
   requiredRNs: number;
   requiredLPNs: number;
   requiredCNAs: number;
+  // Night numbers; null = same as the day number
+  requiredRNsNight: number | null;
+  requiredLPNsNight: number | null;
+  requiredCNAsNight: number | null;
   requiredChargeNurses: number;
   patientToNurseRatio: string;
   isActive: boolean;
@@ -575,20 +579,34 @@ export default function RulesPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Band</TableHead>
-                    <TableHead>Patient Range</TableHead>
-                    <TableHead>Required RNs</TableHead>
-                    <TableHead>Required {roleLabel("LPN")}s</TableHead>
-                    <TableHead>Required CNAs</TableHead>
-                    <TableHead>
+                    <TableHead rowSpan={2}>Band</TableHead>
+                    <TableHead rowSpan={2}>Patient Range</TableHead>
+                    <TableHead colSpan={3} className="text-center">
+                      Day
+                    </TableHead>
+                    <TableHead colSpan={3} className="text-center">
+                      Night
+                      <span className="block text-xs font-normal text-muted-foreground">
+                        (blank = same as day)
+                      </span>
+                    </TableHead>
+                    <TableHead rowSpan={2}>
                       Charge Nurses
                       <span className="block text-xs font-normal text-muted-foreground">
                         (in RN count)
                       </span>
                     </TableHead>
-                    <TableHead>Ratio</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead></TableHead>
+                    <TableHead rowSpan={2}>Ratio</TableHead>
+                    <TableHead rowSpan={2}>Status</TableHead>
+                    <TableHead rowSpan={2}></TableHead>
+                  </TableRow>
+                  <TableRow>
+                    <TableHead>RNs</TableHead>
+                    <TableHead>{roleLabel("LPN")}s</TableHead>
+                    <TableHead>CNAs</TableHead>
+                    <TableHead>RNs</TableHead>
+                    <TableHead>{roleLabel("LPN")}s</TableHead>
+                    <TableHead>CNAs</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -693,6 +711,66 @@ export default function RulesPage() {
                                 type="number"
                                 min={0}
                                 className="w-16 h-7 text-sm"
+                                placeholder={String(
+                                  bandDraft?.requiredRNs ?? b.requiredRNs,
+                                )}
+                                value={bandDraft?.requiredRNsNight ?? ""}
+                                onChange={(e) =>
+                                  setBandDraft((d) => ({
+                                    ...d,
+                                    requiredRNsNight:
+                                      e.target.value === ""
+                                        ? null
+                                        : Number(e.target.value),
+                                  }))
+                                }
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <Input
+                                type="number"
+                                min={0}
+                                className="w-16 h-7 text-sm"
+                                placeholder={String(
+                                  bandDraft?.requiredLPNs ?? b.requiredLPNs,
+                                )}
+                                value={bandDraft?.requiredLPNsNight ?? ""}
+                                onChange={(e) =>
+                                  setBandDraft((d) => ({
+                                    ...d,
+                                    requiredLPNsNight:
+                                      e.target.value === ""
+                                        ? null
+                                        : Number(e.target.value),
+                                  }))
+                                }
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <Input
+                                type="number"
+                                min={0}
+                                className="w-16 h-7 text-sm"
+                                placeholder={String(
+                                  bandDraft?.requiredCNAs ?? b.requiredCNAs,
+                                )}
+                                value={bandDraft?.requiredCNAsNight ?? ""}
+                                onChange={(e) =>
+                                  setBandDraft((d) => ({
+                                    ...d,
+                                    requiredCNAsNight:
+                                      e.target.value === ""
+                                        ? null
+                                        : Number(e.target.value),
+                                  }))
+                                }
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <Input
+                                type="number"
+                                min={0}
+                                className="w-16 h-7 text-sm"
                                 value={
                                   bandDraft?.requiredChargeNurses ??
                                   b.requiredChargeNurses
@@ -757,6 +835,24 @@ export default function RulesPage() {
                             <TableCell>{b.requiredRNs}</TableCell>
                             <TableCell>{b.requiredLPNs}</TableCell>
                             <TableCell>{b.requiredCNAs}</TableCell>
+                            {(
+                              [
+                                [b.requiredRNsNight, b.requiredRNs],
+                                [b.requiredLPNsNight, b.requiredLPNs],
+                                [b.requiredCNAsNight, b.requiredCNAs],
+                              ] as const
+                            ).map(([night, day], i) => (
+                              <TableCell
+                                key={i}
+                                className={
+                                  night === null
+                                    ? "text-muted-foreground"
+                                    : undefined
+                                }
+                              >
+                                {night ?? day}
+                              </TableCell>
+                            ))}
                             <TableCell>{b.requiredChargeNurses}</TableCell>
                             <TableCell>
                               <Badge variant="secondary">

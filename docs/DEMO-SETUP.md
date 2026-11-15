@@ -61,16 +61,19 @@ real first-time user would.
 A Texas-style 21-bed Medical-Surgical and Swing Bed hospital with one unit,
 **Med-Surg**, built so the schedule generator can staff every shift:
 
-- **36 staff** (all fictional except the two demo logins, James Wilson and
-  Olivia Bennett): 20 RNs, 7 LVNs and 9 CNAs. By employment type: 11 full-time
+- **39 staff** (all fictional except the two demo logins, James Wilson and
+  Olivia Bennett): 20 RNs, 7 LVNs and 12 CNAs. By employment type: 11 full-time
   RNs (2 at Level 5 and 4 at Level 4, all charge-qualified), 2 part-time RNs,
   2 float RNs, 3 per-diem RNs and 2 agency RNs; 5 full-time LVNs, 1 part-time
-  LVN and 1 per-diem LVN; 5 full-time CNAs, 1 part-time CNA, 1 per-diem CNA,
+  LVN and 1 per-diem LVN; 8 full-time CNAs, 1 part-time CNA, 1 per-diem CNA,
   1 float CNA and 1 agency CNA. Per-diem staff each list three available
   weekdays, and between them every day of the week is covered.
 - **Four census bands** (Low, Normal, High, Critical Census) with the number
-  of RNs, LVNs and CNAs each one needs. At Normal Census a shift needs 2 RNs,
-  1 LVN and 1 CNA.
+  of RNs, LVNs and CNAs each one needs, one set of numbers for days and one
+  for nights. The unit is described as "usual census 8 to 12", so Normal
+  Census is the band a shift usually falls in. At Normal Census a day shift
+  needs 2 RNs, 1 LVN and 2 CNAs (5 people) and a night shift needs 2 RNs,
+  1 LVN and 1 CNA (4 people). The unit minimum is 3 by day and 2 by night.
 - **Leave and holidays follow the day the file is downloaded.** Approved
   vacation for one RN (9 to 13 days out), approved sick leave for one CNA
   (3 to 4 days out), one **pending** week-long vacation request for an LVN

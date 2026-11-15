@@ -56,6 +56,10 @@ export interface CensusBandImport {
   requiredRNs: number;
   requiredLPNs: number;
   requiredCNAs: number;
+  /** Night numbers; null = same as the day number (blank or missing column). */
+  requiredRNsNight: number | null;
+  requiredLPNsNight: number | null;
+  requiredCNAsNight: number | null;
   requiredChargeNurses: number;
   patientToNurseRatio: string;
 }
@@ -614,6 +618,21 @@ function parseHolidaysSheet(
   return holidays;
 }
 
+// A night staffing number: blank or missing = null (same as day); otherwise a
+// whole number, zero or more. `invalid` is set for anything else.
+function parseNightCount(value: unknown): {
+  value: number | null;
+  invalid: boolean;
+} {
+  if (value === undefined || value === null)
+    return { value: null, invalid: false };
+  if (typeof value === "string" && value.trim() === "")
+    return { value: null, invalid: false };
+  const num = typeof value === "number" ? value : Number(String(value).trim());
+  if (!Number.isInteger(num) || num < 0) return { value: null, invalid: true };
+  return { value: num, invalid: false };
+}
+
 // Parse Census Bands sheet
 function parseCensusBandsSheet(
   sheet: XLSX.WorkSheet,
@@ -665,6 +684,11 @@ function parseCensusBandsSheet(
       row["Required CNAs"] ?? row["RequiredCNAs"] ?? row["required_cnas"],
       0,
     );
+    const nightRNs = parseNightCount(row["Night RNs"] ?? row["NightRNs"]);
+    const nightLPNs = parseNightCount(
+      row["Night LVNs"] ?? row["Night LPNs"] ?? row["NightLPNs"],
+    );
+    const nightCNAs = parseNightCount(row["Night CNAs"] ?? row["NightCNAs"]);
     const requiredChargeNurses = parseNumber(
       row["Required Charge"] ??
         row["RequiredCharge"] ??
@@ -704,6 +728,22 @@ function parseCensusBandsSheet(
       return;
     }
 
+    const badNight = (
+      [
+        ["Night RNs", nightRNs],
+        ["Night LVNs", nightLPNs],
+        ["Night CNAs", nightCNAs],
+      ] as const
+    ).find(([, n]) => n.invalid);
+    if (badNight) {
+      errors.push({
+        sheet: "Census Bands",
+        row: rowNum,
+        message: `${badNight[0]} must be a whole number, 0 or more (or blank for the same as day)`,
+      });
+      return;
+    }
+
     bands.push({
       name,
       unit,
@@ -713,6 +753,9 @@ function parseCensusBandsSheet(
       requiredRNs,
       requiredLPNs,
       requiredCNAs,
+      requiredRNsNight: nightRNs.value,
+      requiredLPNsNight: nightLPNs.value,
+      requiredCNAsNight: nightCNAs.value,
       requiredChargeNurses,
       patientToNurseRatio,
     });
@@ -1609,14 +1652,18 @@ export function generateTemplate(): ArrayBuffer {
     "Required RNs",
     "Required LVNs",
     "Required CNAs",
+    "Night RNs",
+    "Night LVNs",
+    "Night CNAs",
     "Required Charge",
     "Ratio",
   ];
+  // The three Night columns are optional: blank = same as day.
   const censusBandsExamples = [
-    ["Low Census", "ICU", "blue", 1, 4, 2, 0, 0, 1, "2:1"],
-    ["Normal Census", "ICU", "green", 5, 8, 4, 0, 0, 1, "2:1"],
-    ["High Census", "ICU", "yellow", 9, 10, 5, 0, 0, 1, "2:1"],
-    ["Critical Census", "ICU", "red", 11, 12, 6, 0, 0, 1, "2:1"],
+    ["Low Census", "ICU", "blue", 1, 4, 2, 0, 0, "", "", "", 1, "2:1"],
+    ["Normal Census", "ICU", "green", 5, 8, 4, 0, 0, "", "", "", 1, "2:1"],
+    ["High Census", "ICU", "yellow", 9, 10, 5, 0, 0, "", "", "", 1, "2:1"],
+    ["Critical Census", "ICU", "red", 11, 12, 6, 0, 0, "", "", "", 1, "2:1"],
   ];
   const censusBandsSheet = XLSX.utils.aoa_to_sheet([
     censusBandsHeaders,

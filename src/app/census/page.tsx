@@ -49,6 +49,10 @@ type CensusBand = {
   requiredRNs: number;
   requiredLPNs: number;
   requiredCNAs: number;
+  // Night numbers; null = same as the day number
+  requiredRNsNight: number | null;
+  requiredLPNsNight: number | null;
+  requiredCNAsNight: number | null;
   requiredChargeNurses: number;
   patientToNurseRatio: string;
   isActive: boolean;
@@ -476,18 +480,29 @@ export default function CensusPage() {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Tier</TableHead>
-                        <TableHead>Patient Range</TableHead>
-                        <TableHead>Required RNs</TableHead>
-                        <TableHead>Required {roleLabel("LPN")}s</TableHead>
-                        <TableHead>Required CNAs</TableHead>
-                        <TableHead>
+                        <TableHead rowSpan={2}>Tier</TableHead>
+                        <TableHead rowSpan={2}>Patient Range</TableHead>
+                        <TableHead colSpan={3} className="text-center">
+                          Day
+                        </TableHead>
+                        <TableHead colSpan={3} className="text-center">
+                          Night
+                        </TableHead>
+                        <TableHead rowSpan={2}>
                           Charge Nurses
                           <span className="block text-xs font-normal text-muted-foreground">
                             (in RN count)
                           </span>
                         </TableHead>
-                        <TableHead>Ratio</TableHead>
+                        <TableHead rowSpan={2}>Ratio</TableHead>
+                      </TableRow>
+                      <TableRow>
+                        <TableHead>RNs</TableHead>
+                        <TableHead>{roleLabel("LPN")}s</TableHead>
+                        <TableHead>CNAs</TableHead>
+                        <TableHead>RNs</TableHead>
+                        <TableHead>{roleLabel("LPN")}s</TableHead>
+                        <TableHead>CNAs</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -513,6 +528,24 @@ export default function CensusPage() {
                               <TableCell>{b.requiredRNs}</TableCell>
                               <TableCell>{b.requiredLPNs}</TableCell>
                               <TableCell>{b.requiredCNAs}</TableCell>
+                              {(
+                                [
+                                  [b.requiredRNsNight, b.requiredRNs],
+                                  [b.requiredLPNsNight, b.requiredLPNs],
+                                  [b.requiredCNAsNight, b.requiredCNAs],
+                                ] as const
+                              ).map(([night, day], i) => (
+                                <TableCell
+                                  key={i}
+                                  className={
+                                    night === null
+                                      ? "text-muted-foreground"
+                                      : undefined
+                                  }
+                                >
+                                  {night ?? day}
+                                </TableCell>
+                              ))}
                               <TableCell>{b.requiredChargeNurses}</TableCell>
                               <TableCell>
                                 <Badge variant="secondary">
@@ -525,7 +558,8 @@ export default function CensusPage() {
                     </TableBody>
                   </Table>
                   <p className="mt-3 text-xs text-muted-foreground">
-                    To edit patient ranges or staffing requirements, go to{" "}
+                    A night number in grey is the same as the day number. To
+                    edit patient ranges or staffing requirements, go to{" "}
                     <a
                       href="/rules"
                       className="underline hover:text-foreground"

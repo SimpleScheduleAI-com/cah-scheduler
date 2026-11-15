@@ -525,6 +525,9 @@ function importData(data: ImportResult) {
           requiredRNs: cb.requiredRNs,
           requiredLPNs: cb.requiredLPNs,
           requiredCNAs: cb.requiredCNAs,
+          requiredRNsNight: cb.requiredRNsNight,
+          requiredLPNsNight: cb.requiredLPNsNight,
+          requiredCNAsNight: cb.requiredCNAsNight,
           requiredChargeNurses: cb.requiredChargeNurses,
           patientToNurseRatio: cb.patientToNurseRatio,
         })
@@ -871,6 +874,9 @@ function exportCurrentData(): ArrayBuffer {
     "Required RNs",
     `Required ${roleLabel("LPN")}s`,
     "Required CNAs",
+    "Night RNs",
+    `Night ${roleLabel("LPN")}s`,
+    "Night CNAs",
     "Required Charge",
     "Ratio",
   ];
@@ -884,6 +890,9 @@ function exportCurrentData(): ArrayBuffer {
     cb.requiredRNs,
     cb.requiredLPNs,
     cb.requiredCNAs,
+    cb.requiredRNsNight ?? "",
+    cb.requiredLPNsNight ?? "",
+    cb.requiredCNAsNight ?? "",
     cb.requiredChargeNurses,
     cb.patientToNurseRatio,
   ]);

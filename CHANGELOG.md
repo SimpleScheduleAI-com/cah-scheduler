@@ -108,11 +108,39 @@ Fixes after the founder's check of the demo.
   (full name on hover) and grows its bottom padding to hold the rotated labels.
   (`src/app/api/analytics/route.ts`, `src/components/ui/line-chart.tsx`,
   `src/components/ui/bar-chart.tsx`)
+- **Day and night numbers in the Excel sheet, the import and the grid screens;
+  the demo sample staffs 5 by day and 4 by night.** The Census Bands sheet takes
+  three optional columns, `Night RNs`, `Night LVNs` (or `Night LPNs`) and
+  `Night CNAs`. Blank or missing means the same as day and is stored as null
+  (a file with no night columns imports exactly as before); a value must be a
+  whole number, 0 or more, or the row gets an error. 0 is kept as 0 (no CNA at
+  night). The import writes `required_rns_night`, `required_lpns_night`,
+  `required_cnas_night`; the template and the data export carry the three
+  columns. Rules → Census Bands shows Day and Night groups of three columns and
+  the edit row has three Night fields (blank = same as day); `POST` and `PUT
+/api/census-bands` accept `requiredRNsNight`, `requiredLPNsNight`,
+  `requiredCNAsNight` (null or "" clears, a missing key keeps the stored value,
+  a negative or fractional number is a 400). The Band Thresholds tab on the
+  Census page shows day and night side by side; a blank night number shows the
+  day number in grey. The demo sample: unit described as "usual census 8 to 12",
+  Min Staff Day 3, Min Staff Night 2, and a day grid and a night grid (Normal
+  Census: day 2 RN + 1 LVN + 2 CNA, night 2 RN + 1 LVN + 1 CNA; Low Census night
+  has no CNA). Three full-time CNAs were added (Renee Foster, Marcus Dunn, Tonya
+  Pierce; 39 staff, 12 CNAs) so the generator still fills every shift of a 6-week
+  schedule with no agency staff. Need, coverage, the generator and the rules are
+  unchanged. (`src/lib/import/parse-excel.ts`, `src/app/api/import/route.ts`,
+  `src/app/api/census-bands/route.ts`, `src/app/census/page.tsx`,
+  `src/app/rules/page.tsx`, `src/lib/demo/sample-hospital.ts`,
+  `public/sample-hospital-data.xlsx`)
 - Tests: the weekend-count expectations in `escalation-candidates.test.ts` and
   `find-candidates-fields.test.ts` now count weekends (a Saturday and Sunday are
   1, not 2); `scoring.test.ts` passes `shiftIsWeekend`; new tests cover
   cautions versus reasons, weekday shifts, the distinct-weekend count (also
   against a scratch database) and same-license ranking.
+  `sample-workbook.test.ts` now asserts every day shift holds exactly 2 RN +
+  1 LVN + 2 CNA and every night shift 2 RN + 1 LVN + 1 CNA (staff counts 39 /
+  20 RN / 7 LVN / 12 CNA); new `census-night.test.ts` and `census-bands-api.test.ts`
+  cover the night columns and the API.
 
 ---
 
