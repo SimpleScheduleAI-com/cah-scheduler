@@ -22,7 +22,9 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    a charge-qualified nurse is already on the shift; then the existing soft
    scoring picks. The charge place uses `narrowForCharge` (no overtime, within
    contract, preference, Level 5 before Level 4). The same order is used by
-   repair's direct fill and release back-fill and by the overtime sweep's
+   repair's direct fill and release back-fill (a missing charge nurse or ICU/ER
+   supervisor too: no overtime, then `narrowForCharge` or `narrowForPlace`),
+   by the supervisor pass of construction, and by the overtime sweep's
    replacement pass. Any-role places carry no role preference. A place nobody can fill is skipped and the
    shift is reported short with the role named (`shortByRole`).
 2. **Repair** — `repair.ts`, most critical shifts first: missing charge,
@@ -73,17 +75,30 @@ FAIR runs have lost to it before (a prior version's local-search pass under
 FAIR weights interacted badly with `staffConsecWeekendDelta` and was removed in
 v1.7.10). `chooseCandidate` (`src/lib/scenarios/variants.ts`) considers only
 acceptable candidates (at least as many places filled as Balanced, no more
-overtime or agency) and stores the one that is a real alternative to Balanced
-(`isRealAlternative`: better on the variant's own goal by at least 0.005 and at
-least 5% of pairs different; `runner.ts` gives each candidate its
-`differsFromBalanced` share); if both are, the lower penalty (a difference under
-0.005 keeps the own run); if neither, the lower penalty, the derived one on a
-tie. `GET /api/scenarios` adds `sameAsBalanced` through the same
-`isRealAlternative` (so chosen and offered cannot disagree) and the page then
-shows no Apply button. Whatever
+overtime or agency, no fewer shifts with a valid charge nurse or an RN
+supervisor; `runner.ts` counts the last two with `countCoverFlags` in
+`understaffed.ts`, the tests `describeUnderstaffed` uses), takes the lower
+penalty (within 0.005, the candidate that changes more pairs; `runner.ts` gives
+each candidate its `changedPairs`), and returns null unless the winner is
+better than Balanced by 0.005 (`isOffered`). When it is null the runner stores
+Balanced's own assignments and scores under the variant's name (description
+ending "No better schedule was found for this goal.", audit
+`storedCandidate: "balanced"`). `GET /api/scenarios` adds `sameAsBalanced` (the
+same `isOffered` test, so chosen and offered cannot disagree; rows from before
+that change go through it too), `changedAssignments` and `balancedAssignments`;
+an offered card shows "Changes N of M assignments compared with Balanced." and
+Apply, one that is not shows no Apply button. Whatever
 "reverted guard" question comes up about FAIR/COST regressions, start by
 reading the comments at `runner.ts` around the BALANCED → FAIR → COST
 generation, not the weight tables themselves.
+
+`overtimeReductionSweep` ends because every swap it takes lowers the two
+nurses' combined hours over 40 (and `isSwapValid` refuses a nurse's own two
+assignments) and every replacement removes an overtime assignment; its pass
+count is in the same `[scheduler]` log line. `isSwapValid` and the weekend
+sweep share one 40-hour check, `wouldAddOvertime` (`local-search.ts`).
+`buildContext` resolves each nurse's home and cross-trained units against the
+stored unit names (`matchUnitName`) so nothing downstream compares raw text.
 
 `weekendRedistributionSweep` ends because each accepted swap lowers a count
 (phase 1: the sum of squared weekend counts; phase 2: the consecutive-weekend

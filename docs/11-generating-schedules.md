@@ -62,7 +62,7 @@ The list is sorted with the biggest difference first. A difference of one shift 
 2. Click the **Generate Schedule** button in the top-right corner of the schedule page.
 3. You will be taken to the **Scenarios** page, which shows a progress bar and a three-step tracker — **Balanced → Fairness → Cost** — highlighting each variant as it is built. During the initial "Starting…" phase, the bar shows a continuous sweeping animation so you can see that generation has begun even before the first percentage appears.
 4. Generation typically takes a few seconds for a 6-week schedule (about 2 seconds on the demo hospital).
-5. When complete, the schedule is immediately updated with the Balanced variant. The Scenarios page shows the two alternatives, each either as a real alternative or marked "Same schedule as Balanced" (see below).
+5. When complete, the schedule is immediately updated with the Balanced variant. The Scenarios page shows the two alternatives, each either offered (with an Apply button) or saying "No better schedule was found for this goal." (see below).
 
 > **Note:** Generating a new schedule replaces all existing assignments. If you have manual changes you want to keep, do not regenerate — use the assignment dialog to make individual edits instead.
 
@@ -75,21 +75,27 @@ Every generation run produces three independent schedules, each optimised for a 
 | Variant                | What it optimises for                                                                                                                                                 |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Balanced**           | A reasonable mix of fairness, cost, and staff preferences. Overtime avoidance takes priority over preference matching. This is applied to the schedule automatically. |
-| **Fairness-Optimized** | Shares weekend shifts and hours as evenly as possible across all staff. Only offered when it is different from Balanced and better on fairness.                       |
-| **Cost-Optimized**     | Minimises overtime, float and agency assignments. Only offered when it is different from Balanced and better on cost.                                                 |
+| **Fairness-Optimized** | Shares weekend shifts and hours as evenly as possible across all staff. Only offered when it is better than Balanced on fairness.                                     |
+| **Cost-Optimized**     | Minimises overtime, float and agency assignments. Only offered when it is better than Balanced on cost.                                                               |
 
 All three variants obey exactly the same hard rules — only their _preferences and trade-offs_ differ.
 
-Each variant's card says either "Full coverage achieved." or how many shifts are short of a required role, for example "5 shift(s) short of a required role." The generator fills each shift by role, so a shift is only short when nobody on the roster could fill a place. The warning and the Schedule page name the role that is short.
+Each offered variant's card says either "Full coverage achieved." or how many shifts are short of a required role, for example "5 shift(s) short of a required role." The generator fills each shift by role, so a shift is only short when nobody on the roster could fill a place. The warning and the Schedule page name the role that is short.
 
 **How the Fairness and Cost variants are built:** Each one is tried two ways and the better result is kept.
 
 - **Its own run:** a complete new schedule built with that variant's priorities (its own weights and its own random start).
 - **An adjusted copy of Balanced:** Fairness runs a _weekend redistribution sweep_ on a copy of Balanced (moving weekend shifts from nurses with many to nurses with few); Cost runs an _overtime reduction sweep_ and then the weekend sweep. Both are followed by the same final pass that shares hours by contract.
 
-A try only counts when it fills at least as many places as Balanced with no more overtime and no more agency shifts. Of the tries that count, the one that is a real alternative to Balanced is stored: better than Balanced on the variant's own goal (by at least half a point out of a hundred) and different from it in at least 1 shift in 20. If both are, the better score wins (and a difference of less than half a point keeps the full new run); if neither is, the better score wins and the adjusted copy keeps ties. A schedule that differs from Balanced in only a handful of places is not a real choice, so a different one is kept even when the nearly identical one scores slightly better.
+A try only counts when it fills at least as many places as Balanced with no more overtime and no more agency shifts. A try also has to cover at least as many shifts with a valid charge nurse, and as many ICU or ER shifts with an RN who can supervise, as Balanced does. Of the tries that count, the one with the better score on the variant's own goal is kept; when two are within half a point out of a hundred, the one that changes more assignments is kept. It is offered only if it is better than Balanced on that goal by at least half a point, however few assignments it changes. A small change that makes a better schedule is still a better schedule, so it is offered.
 
-**"Same schedule as Balanced."** When the variant is almost the same as Balanced (fewer than 1 shift in 20 differs) or nothing better was found for its goal, its card says "Same schedule as Balanced: nothing better was found for this goal." and has no Apply button. That is normal: it means Balanced is already about as good as it gets for that goal on your roster. On the demo hospital Fairness is offered on most start dates (its own run is a different schedule, about half of its shifts differ from Balanced, and it is fairer on weekends); on some starts Balanced is already about as even as the alternatives and the card says "Same schedule as Balanced". Cost is not offered on the demo hospital because it has no overtime or agency shifts to save. You can still Reject the card.
+**What a card can say.**
+
+- **An offered variant** shows its description, then **"Changes N of M assignments compared with Balanced."** and an Apply button. M is how many assignments Balanced has; N is how many of the variant's assignments are not in Balanced (a nurse on a shift she does not hold in Balanced). A small N is fine: it means the variant is Balanced with a few well-chosen changes that make it better on that goal.
+- **A variant that is not offered** says **"No better schedule was found for this goal."**, shows exactly Balanced's numbers (it holds Balanced's own schedule) and has no Apply button. That is normal: it means Balanced is already about as good as it gets for that goal on your roster, or the better tries lost a charge nurse, an ICU or ER supervisor, a place filled, or added overtime. You can still Reject the card.
+- **The coverage sentence.** An offered card ends with "Full coverage achieved." or how many shifts are short of a required role.
+
+On the demo hospital Fairness is offered on most start dates (sometimes a few assignments different from Balanced, sometimes about half of them) and Cost is not offered, because the demo hospital has no overtime or agency shifts to save.
 
 **What the Fairness percentage counts.** It shows how evenly weekend shifts are shared among the nurses who can work weekends. A nurse who is exempt from weekends is left out, and it counts weekend shifts, not whole weekends.
 

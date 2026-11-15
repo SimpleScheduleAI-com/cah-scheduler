@@ -88,6 +88,17 @@ describe("import: Census Bands night columns", () => {
     expect(result.censusBands[0].requiredLPNsNight).toBe(2);
   });
 
+  it("a real 0 in Night LVNs is kept and not replaced by the Night LPNs column", () => {
+    const result = parseExcelFile(
+      bandsBuffer(
+        [...BASE_HEADERS, "Night LVNs", "Night LPNs"],
+        [...DAY_ROW, 0, 2],
+      ),
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.censusBands[0].requiredLPNsNight).toBe(0);
+  });
+
   it("a filled Night LVNs cell still wins over Night LPNs", () => {
     const result = parseExcelFile(
       bandsBuffer(

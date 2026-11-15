@@ -224,6 +224,45 @@ Fair hours: who gets the shifts.
   it has nothing to save. (`src/lib/engine/scheduler/local-search.ts`,
   `runner.ts`, `levelling.ts`, `src/lib/scenarios/variants.ts`)
 
+### Fixed
+
+- **The overtime sweep ends; one 40-hour check for swaps; home units are
+  resolved once; charge and supervisor picks follow the order of choice.** On a
+  short roster over six weeks every overtime sweep ran to its 500-pass cap: a
+  nurse's own two assignments "swapped" into the same schedule and read as a
+  gain (so the replacement pass was never reached), and, with that fixed, a swap
+  and its reverse both passed the penalty test. `isSwapValid` now refuses a
+  pair of one nurse's assignments, and the sweep's swap phase takes a swap only
+  when the two nurses' combined hours over 40 fall (one pass on that roster;
+  314 of 336 places, 50 of 84 charge shifts and 56 overtime assignments before
+  and after). One function, `wouldAddOvertime`, is the 40-hour check of
+  `isSwapValid` and of the weekend sweep, and it judges a same-week swap of
+  shifts of different length too. `buildContext` resolves each nurse's home unit
+  and cross-trained units against the stored unit names, so a nurse stored as
+  "med-surg" is home staff of "Med-Surg" with a target, and one whose home unit
+  names no stored unit (such as "Float Pool") is float-pool staff. The charge
+  and supervisor picks of repair and of construction now take nobody in
+  overtime first and then the preferences, like every other place. The
+  fair-hours speed bound times its four phases three times and counts the
+  fastest. (`src/lib/engine/scheduler/local-search.ts`, `repair.ts`, `greedy.ts`,
+  `src/lib/engine/rule-engine.ts`)
+- **A better variant is offered however few assignments it changes; one that
+  is not better shows Balanced's numbers; charge cover counts as coverage.** The
+  5% rule hid a better Fairness schedule on the running app (76% against
+  Balanced's 70% under "Same schedule as Balanced", no Apply button). A variant
+  is now offered when it is better than Balanced on its own goal by at least
+  0.005, and its card says "Changes N of M assignments compared with Balanced.".
+  A candidate must also keep at least as many shifts with a valid charge nurse
+  and as many ICU/ER shifts with an RN supervisor as Balanced. A variant that is
+  not offered stores Balanced's schedule and scores ("No better schedule was
+  found for this goal."), so its card shows Balanced's numbers. Rows stored
+  before this change go through the same read-time test. (`src/lib/scenarios/variants.ts`,
+  `src/lib/engine/scheduler/runner.ts`, `understaffed.ts`, `src/app/scenarios/page.tsx`)
+- **The audit trail is sorted by time.** The audit API sorted `created_at` as
+  text, so an ISO value with a "T" listed above a "YYYY-MM-DD HH:MM:SS" value of
+  the same day ("Published" above a later "Generated"). It now sorts by the
+  parsed instant, newest first. (`src/app/api/audit/route.ts`)
+
 ### Demo
 
 - **The demo sample is sized to its shifts.** 31 staff instead of 39: regular

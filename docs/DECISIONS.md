@@ -372,3 +372,57 @@ Shifts, census bands and staff refer to a unit by its name, not by id, so
 renaming the unit row alone would leave them pointing at a name that no longer
 exists. The Units page therefore makes the name read-only once the unit has
 shifts, bands or staff ("Renaming a unit is not supported yet.").
+
+## 2026-11-16 — The 5% rule is gone; a variant that is not better shows Balanced's numbers
+
+The rule that a variant differing from Balanced in under 5% of pairs is "the
+same" hid a better schedule on the running app: the Fairness card showed 76%
+against Balanced's 70% under "Same schedule as Balanced" with no Apply button,
+because the stored candidate changed only a few assignments. A better schedule
+is offered however few assignments it changes, and the card says how many
+("Changes N of M assignments compared with Balanced."). A variant is offered
+only when an acceptable candidate beats Balanced on its own goal by 0.005, and
+"acceptable" now also means no fewer shifts with a valid charge nurse and no
+fewer ICU/ER shifts with an RN supervisor than Balanced (charge cover is
+coverage, the same weight as a place). A variant that is not offered stores
+BALANCED's schedule and scores under its own name, so its card shows Balanced's
+numbers and "No better schedule was found for this goal."; before, it stored its
+own (better or worse) numbers under a sentence that said it was the same.
+Supersedes the 5% parts of the two 2026-11-15 variants entries above. Measured on
+the sample after the change: Fairness offered on 4 of the 5 runs, the small
+changes (6, 8 and 13 of 378) included; Cost never offered.
+
+## 2026-11-16 — The overtime sweep's swap rule
+
+A swap in the overtime sweep is taken only when the two nurses' combined hours
+over 40, summed over the weeks it touches, are lower after it than before, as
+well as the penalty going down; `isSwapValid` refuses a pair that belongs to one
+nurse. The penalty estimate alone passed a nurse's own two assignments (a no-op)
+and, once that was fixed, a swap and its reverse, so on a short roster over six
+weeks every overtime sweep ran to its 500-pass cap and the replacement pass was
+never reached. The total hours over 40 cannot fall for ever, so the sweep ends
+(one pass on that roster). Coverage, charge shifts and overtime on that roster
+are unchanged (314 of 336 places, 50 of 84 charge shifts, 56 overtime, measured
+at 252c476 and after). One helper, `wouldAddOvertime`, is also the 40-hour check
+of `isSwapValid` and the weekend sweep, same-week swaps included.
+
+## 2026-11-16 — Home units are resolved against stored unit names when the context is built
+
+The staff API stores a home unit as typed, so a full-time nurse stored as
+"med-surg" got no target and no shifts, and one stored as "Float Pool" was
+missing from "Hours against contract". `buildContext` now resolves each nurse's
+home unit and cross-trained units with `matchUnitName`: a match becomes the
+unit's stored name, a home unit that names no stored unit becomes none (a
+float-pool nurse), unmatched cross-trained entries are dropped. Everything
+downstream (`isHomeStaff`, the float flag and penalty) compares clean values
+and was not changed. The charge and supervisor picks of repair and construction
+now follow the order of choice (no overtime, then the preferences) like every
+other place.
+
+## 2026-11-16 — Contract hours are "max hours per week x FTE" (note for the founder)
+
+A nurse's weekly contract is her max hours per week times her FTE
+(`weeklyContractHours`). A manager who enters 24 as the max hours of a 0.6 FTE
+nurse gets a contract of 14.4 hours, probably not what was meant (she meant 24).
+`min(40 x FTE, max hours)` may read more naturally. Not changed here: it moves
+every target, so it needs a decision first.

@@ -1,8 +1,9 @@
 import { db } from "@/db";
 import { exceptionLog } from "@/db/schema";
-import { desc, eq, and, gte, lte } from "drizzle-orm";
+import { eq, and, gte, lte } from "drizzle-orm";
 import type { InferSelectModel } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { parseDbTime } from "@/lib/date/db-time";
 
 type EntityType = InferSelectModel<typeof exceptionLog>["entityType"];
 type ActionType = InferSelectModel<typeof exceptionLog>["action"];
@@ -36,14 +37,21 @@ export async function GET(request: Request) {
     conditions.push(lte(exceptionLog.createdAt, `${to}T23:59:59`));
   }
 
-  const logs =
-    conditions.length > 0
-      ? query
-          .where(and(...conditions))
-          .orderBy(desc(exceptionLog.createdAt))
-          .limit(limit)
-          .all()
-      : query.orderBy(desc(exceptionLog.createdAt)).limit(limit).all();
+  const rows =
+    conditions.length > 0 ? query.where(and(...conditions)).all() : query.all();
+
+  // Newest first by the instant, not by the text: the column holds both
+  // SQLite's "YYYY-MM-DD HH:MM:SS" and ISO strings with a "T", and as text an
+  // ISO value sorts after a space-separated one of the same day.
+  const instant = (createdAt: string) =>
+    parseDbTime(createdAt)?.getTime() ?? Number.NEGATIVE_INFINITY;
+  const logs = rows
+    .sort(
+      (a, b) =>
+        instant(b.createdAt) - instant(a.createdAt) ||
+        b.createdAt.localeCompare(a.createdAt),
+    )
+    .slice(0, Number.isNaN(limit) ? 100 : limit);
 
   return NextResponse.json(logs);
 }

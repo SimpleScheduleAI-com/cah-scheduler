@@ -168,7 +168,12 @@ schedule that differs in a handful of places is not a choice; see `docs/DECISION
 agency shifts, and meets the bounds of section 8.
 
 A kept variant is offered as a choice when it differs from Balanced in at least 5% of places and
-is better than Balanced on its own goal. Otherwise its card has no Apply button and says: "Same
+is better than Balanced on its own goal (2026-11-16 note: superseded. A variant is offered when it
+is better than Balanced on its own goal by at least 0.005, however few assignments it changes; the
+5% test is gone because it hid a better schedule on the running app. A variant that is not offered
+stores Balanced's schedule and scores, and its card says "No better schedule was found for this
+goal."; an offered card says "Changes N of M assignments compared with Balanced."; see
+`docs/DECISIONS.md`). Otherwise its card has no Apply button and says: "Same
 schedule as Balanced: nothing better was found for this goal." Whether a variant is the same is
 worked out from the stored schedules when the page loads; nothing new is stored. Balanced is always
 offered. On a roster with no overtime, agency or extra shifts to save, Cost will honestly say it is

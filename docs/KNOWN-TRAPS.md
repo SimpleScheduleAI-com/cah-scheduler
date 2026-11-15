@@ -268,17 +268,34 @@ subagent completes work in the same tree, before building on top of them.
 
 ## Fair hours: limits to know before changing the generator (2026-11-15)
 
-- **`isHomeStaff` compares the home unit's stored text exactly.** A home unit
-  that differs from the unit's name only in case or spacing zeroes the nurse's
-  target (and so her "within contract" and levelling share). The import now
-  stores the unit's own name; do not write a home unit by hand in another
-  spelling.
+- **`isHomeStaff` compares the home unit's text exactly, so the context must
+  hand it clean text.** `buildContext` resolves each nurse's home and
+  cross-trained units against the stored unit names (`matchUnitName`) before
+  anything compares them: "med-surg" becomes "Med-Surg", a home unit that
+  names no stored unit becomes none (float pool). A new reader of
+  `staff.homeUnit` outside the context builder still sees the raw text.
 - **Do not remove the 40-hour swap guard as "redundant".** Local search's
   penalty delta does not see overtime created in a week that neither moved
   shift belonged to before the guard existed. `isSwapValid` refuses a swap
   between two weeks that puts either nurse over 40 hours in the week she
   receives; on the sized sample it took overtime from 13-19 assignments per run to 0. The overtime sweep's swap phase is exempt on purpose (removing overtime
   outranks preference).
+- **A sweep whose acceptance test passes for a nurse's own two shifts, or for
+  a swap and its reverse, runs to its cap.** The overtime sweep did both on a
+  short roster over six weeks (every sweep ran to 501 passes and its
+  replacement pass was never reached): `isSwapValid` now refuses a pair of one
+  nurse's assignments, and the sweep takes a swap only when the two nurses'
+  combined hours over 40 fall. Both sweeps are now guarded. Any new sweep needs
+  a count that every accepted move lowers, and the `[scheduler]` pass counts
+  of both sweeps should be well under 500.
+- **The no-overtime swap guard must stay, and it is one function.**
+  `wouldAddOvertime` is the 40-hour check of `isSwapValid` and of both phases
+  of the weekend sweep; it compares each nurse's hours in each touched week
+  before and after, so a same-week 8-hour for 12-hour swap is judged. Do not
+  inline a second copy.
+- **On the sample every regular nurse is one or two shifts under contract in
+  "Hours against contract".** The roster is 110% of the need, so nobody can be at
+  contract; that is not a bug.
 - **The preceptor gap is unchanged** in `trySwap`, `isSwapValid` and the
   overtime replacement pass: they can still take the only Level 5 preceptor off
   a shift with a Level 1 orientee. Levelling does respect it.
