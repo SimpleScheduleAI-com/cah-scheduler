@@ -281,4 +281,135 @@ describe("repairHardViolations by role", () => {
     expect(out!.understaffed).toHaveLength(1);
     expect(out!.understaffed[0].shortByRole).toBe("1 RN");
   });
+
+  it("does not release when the only back-fill would make the donor worse", () => {
+    // Y needs 2 RN. Moving an RN to A and back-filling Y with the only free
+    // person (a CNA) would leave Y short an RN.
+    const a = msShift("A", makeNeed(2, 0, 0));
+    const y = msShift("Y", makeNeed(2, 0, 0));
+    const staff = [
+      makeStaff({ id: "rn1", homeUnit: MS.homeUnit }),
+      makeStaff({ id: "rn2", homeUnit: MS.homeUnit }),
+      makeStaff({ id: "rn3", homeUnit: MS.homeUnit }),
+      makeStaff({ id: "cna1", role: "CNA", homeUnit: MS.homeUnit }),
+    ];
+    const ctx = buildCtx([a, y], staff);
+    const out = repairHardViolations(
+      {
+        assignments: [
+          { ...draft("rn1", "A"), unit: MS.unit },
+          { ...draft("rn2", "Y"), unit: MS.unit },
+          { ...draft("rn3", "Y"), unit: MS.unit },
+        ],
+        understaffed: [],
+      },
+      ctx,
+    );
+    expect(rolesOn(out.assignments, ctx, "A")).toEqual(["RN"]);
+    expect(rolesOn(out.assignments, ctx, "Y")).toEqual(["RN", "RN"]);
+    expect(out.understaffed.map((u) => u.shiftId)).toEqual(["A"]);
+  });
+
+  // A is a day shift and Y a night shift on the same date: a person on Y has no
+  // rest before A, so Direct fails and only a release can move them. The free
+  // RN worked the night before (ends 07:00 on the day), so she cannot take A
+  // directly either, but can back-fill Y.
+  function nightDonorSetup() {
+    const a = msShift("A", makeNeed(2, 0, 0));
+    const y = makeShift({
+      id: "Y",
+      unit: MS.unit,
+      shiftType: "night",
+      startTime: "19:00",
+      need: makeNeed(2, 0, 0),
+      requiredStaffCount: 2,
+    });
+    const nightDraft = (staffId: string, shiftId: string, date: string) => ({
+      ...draft(staffId, shiftId),
+      date,
+      shiftType: "night",
+      startTime: "19:00",
+      endTime: "07:00",
+      unit: MS.unit,
+    });
+    const dayDraft = (staffId: string, shiftId: string) => ({
+      ...draft(staffId, shiftId),
+      unit: MS.unit,
+    });
+    return { a, y, nightDraft, dayDraft };
+  }
+
+  it("never releases the donor's charge nurse", () => {
+    const { a, nightDraft, dayDraft } = nightDonorSetup();
+    const y = makeShift({
+      id: "Y",
+      unit: MS.unit,
+      shiftType: "night",
+      startTime: "19:00",
+      requiresChargeNurse: true,
+      need: makeNeed(1, 0, 1),
+      requiredStaffCount: 2,
+    });
+    const staff = [
+      makeStaff({ id: "rn1", homeUnit: MS.homeUnit }),
+      makeStaff({
+        id: "charge",
+        icuCompetencyLevel: 5,
+        isChargeNurseQualified: true,
+        homeUnit: MS.homeUnit,
+      }),
+      makeStaff({ id: "cna1", role: "CNA", homeUnit: MS.homeUnit }),
+      makeStaff({ id: "free", homeUnit: MS.homeUnit }),
+    ];
+    const ctx = buildCtx([a, y], staff);
+    const out = repairHardViolations(
+      {
+        assignments: [
+          dayDraft("rn1", "A"),
+          nightDraft("charge", "Y", "2026-02-10"),
+          nightDraft("cna1", "Y", "2026-02-10"),
+          nightDraft("free", "W", "2026-02-09"),
+        ],
+        understaffed: [],
+      },
+      ctx,
+    );
+    expect(
+      out.assignments
+        .filter((x) => x.shiftId === "Y")
+        .map((x) => x.staffId)
+        .sort(),
+    ).toEqual(["charge", "cna1"]);
+    expect(rolesOn(out.assignments, ctx, "A")).toEqual(["RN"]);
+  });
+
+  it("does not release the only Level 5 from a shift that keeps a Level 1", () => {
+    const { a, y, nightDraft, dayDraft } = nightDonorSetup();
+    const staff = [
+      makeStaff({ id: "rn1", homeUnit: MS.homeUnit }),
+      makeStaff({ id: "rn5", icuCompetencyLevel: 5, homeUnit: MS.homeUnit }),
+      makeStaff({ id: "rnL1", icuCompetencyLevel: 1, homeUnit: MS.homeUnit }),
+      makeStaff({ id: "free", homeUnit: MS.homeUnit }),
+    ];
+    const ctx = buildCtx([a, y], staff);
+    const out = repairHardViolations(
+      {
+        assignments: [
+          dayDraft("rn1", "A"),
+          nightDraft("rn5", "Y", "2026-02-10"),
+          nightDraft("rnL1", "Y", "2026-02-10"),
+          nightDraft("free", "W", "2026-02-09"),
+        ],
+        understaffed: [],
+      },
+      ctx,
+    );
+    expect(
+      out.assignments
+        .filter((x) => x.shiftId === "Y")
+        .map((x) => x.staffId)
+        .sort(),
+    ).toEqual(["rn5", "rnL1"]);
+    expect(rolesOn(out.assignments, ctx, "A")).toEqual(["RN"]);
+  });
 });

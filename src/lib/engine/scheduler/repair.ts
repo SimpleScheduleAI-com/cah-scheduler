@@ -335,14 +335,31 @@ function tryDirectPlace(
   return [...assignments, makeDraft(best.id, shift, false, state, context)];
 }
 
+/** Whole days between two YYYY-MM-DD dates (absolute value). */
+function daysApart(x: string, y: string): number {
+  const ms = (d: string) => {
+    const [yr, mo, dy] = d.split("-").map(Number);
+    return Date.UTC(yr, mo - 1, dy);
+  };
+  return Math.abs(ms(x) - ms(y)) / 86_400_000;
+}
+
+/** Longest distance between two shifts at which removing one assignment can
+ *  change a hard-rule outcome for the other (7-day hours window, 5-day run). */
+const RELEASE_WINDOW_DAYS = 7;
+
 /**
  * Release: move a person who can fill the short `place` on `shift` off another
  * shift Y, and back-fill Y in the same step. The move is made only when:
  *  - the person passes the hard rules for `shift` with their Y assignment gone,
  *  - someone eligible can back-fill Y,
  *  - Y's shortfall does not get worse, Y keeps a valid charge if it requires
- *    one, and Y (ICU/ER, staffed) keeps someone who can supervise.
+ *    one, Y (ICU/ER, staffed) keeps an RN Level 4+, and Y does not end with a
+ *    Level 1 and no Level 5 to precept them.
  * The charge flag is never moved: a person flagged charge on Y is not released.
+ *
+ * One SchedulerState serves the whole call: each mover is removed, tested and
+ * put back (try/finally), as local-search does for swaps.
  */
 function tryRelease(
   shift: ShiftInfo,
@@ -354,11 +371,15 @@ function tryRelease(
   const onShift = new Set(
     state.getShiftAssignments(shift.id).map((a) => a.staffId),
   );
+  // On-call limits look back a month, so only other shift types are windowed.
+  const windowed = shift.shiftType !== "on_call";
 
   const movers = assignments
     .filter((a) => {
       if (a.shiftId === shift.id || a.isChargeNurse) return false;
       if (onShift.has(a.staffId)) return false;
+      if (windowed && daysApart(a.date, shift.date) > RELEASE_WINDOW_DAYS)
+        return false;
       const staff = context.staffMap.get(a.staffId);
       return !!staff && staff.isActive && canFillPlace(staff.role, place);
     })
@@ -373,65 +394,74 @@ function tryRelease(
     if (!donorShift) continue;
     const staff = context.staffMap.get(mover.staffId)!;
 
-    // (a) the mover must pass the hard rules for `shift` without their Y slot
-    const tempAssignments = assignments.filter((a) => a !== mover);
-    const tempState = buildStateFrom(tempAssignments, context.priorAssignments);
-    if (!passesHardRules(staff, shift, tempState, context)) continue;
-
-    const moved = [
-      ...tempAssignments,
-      makeDraft(staff.id, shift, false, tempState, context),
-    ];
-    const movedState = buildStateFrom(moved, context.priorAssignments);
-
-    // (b) + (c) find a back-fill for Y that keeps Y no worse and valid
+    // Donor-side facts that do not depend on who back-fills
+    const donorBefore = state.getShiftAssignments(donorShift.id);
+    const rolesBefore = donorBefore.map((a) => roleOf(a, context));
+    const donorRemaining = donorBefore.filter((a) => a !== mover);
+    // The charge flag stays on Y's remaining people (the back-fill is not charge)
+    if (
+      donorShift.requiresChargeNurse &&
+      !donorRemaining.some(
+        (a) => a.isChargeNurse && canBeCharge(context.staffMap.get(a.staffId)),
+      )
+    )
+      continue;
     const donorNeed = shiftNeed(donorShift, { unitConfig: context.unitConfig });
-    const rolesBefore = assignments
-      .filter((a) => a.shiftId === donorShift.id)
-      .map((a) => roleOf(a, context));
-    const donorOn = new Set(
-      movedState.getShiftAssignments(donorShift.id).map((a) => a.staffId),
+    const remainingRoles = donorRemaining.map((a) => roleOf(a, context));
+    const remainingLevels = donorRemaining.map(
+      (a) => context.staffMap.get(a.staffId)?.icuCompetencyLevel ?? 0,
     );
+    const remainingHasSupervisor = donorRemaining.some((a) =>
+      canSupervise(context.staffMap.get(a.staffId)),
+    );
+    const remainingIds = new Set(donorRemaining.map((a) => a.staffId));
+    const icuDonor = isICUUnit(donorShift.unit);
 
-    let bestFill: StaffInfo | null = null;
-    let bestShort = Infinity;
-    let bestLoad = Infinity;
-    for (const b of context.staffList) {
-      if (!b.isActive || b.id === staff.id || donorOn.has(b.id)) continue;
-      if (!passesHardRules(b, donorShift, movedState, context)) continue;
+    // (a) the mover must pass the hard rules for `shift` without their Y slot
+    state.removeAssignment(mover);
+    let moveDraft: AssignmentDraft | null = null;
+    let fillDraft: AssignmentDraft | null = null;
+    try {
+      if (!passesHardRules(staff, shift, state, context)) continue;
+      moveDraft = makeDraft(staff.id, shift, false, state, context);
+      state.addAssignment(moveDraft);
+      try {
+        // (b) + (c) find a back-fill for Y that keeps Y no worse and valid
+        let bestFill: StaffInfo | null = null;
+        let bestShort = Infinity;
+        let bestLoad = Infinity;
+        for (const b of context.staffList) {
+          if (!b.isActive || b.id === staff.id) continue;
+          // Cheap, state-free checks first
+          const rolesAfter = [...remainingRoles, b.role];
+          if (worsensShortfall(rolesBefore, rolesAfter, donorNeed)) continue;
+          if (icuDonor && !remainingHasSupervisor && !canSupervise(b)) continue;
+          const levels = [...remainingLevels, b.icuCompetencyLevel];
+          if (levels.includes(1) && !levels.includes(5)) continue;
+          if (remainingIds.has(b.id)) continue;
+          if (!passesHardRules(b, donorShift, state, context)) continue;
 
-      const donorAfter = movedState.getShiftAssignments(donorShift.id);
-      const rolesAfter = [...donorAfter.map((a) => roleOf(a, context)), b.role];
-      if (worsensShortfall(rolesBefore, rolesAfter, donorNeed)) continue;
-      if (
-        donorShift.requiresChargeNurse &&
-        !donorAfter.some(
-          (a) =>
-            a.isChargeNurse && canBeCharge(context.staffMap.get(a.staffId)),
-        )
-      )
-        continue;
-      if (
-        isICUUnit(donorShift.unit) &&
-        !canSupervise(b) &&
-        !donorAfter.some((a) => canSupervise(context.staffMap.get(a.staffId)))
-      )
-        continue;
-
-      const short = computeCoverage(rolesAfter, donorNeed).shortTotal;
-      const load = movedState.getRolling7DayHours(b.id, donorShift.date);
-      if (short < bestShort || (short === bestShort && load < bestLoad)) {
-        bestFill = b;
-        bestShort = short;
-        bestLoad = load;
+          const short = computeCoverage(rolesAfter, donorNeed).shortTotal;
+          const load = state.getRolling7DayHours(b.id, donorShift.date);
+          if (short < bestShort || (short === bestShort && load < bestLoad)) {
+            bestFill = b;
+            bestShort = short;
+            bestLoad = load;
+          }
+        }
+        if (bestFill) {
+          fillDraft = makeDraft(bestFill.id, donorShift, false, state, context);
+        }
+      } finally {
+        state.removeAssignment(moveDraft);
       }
+    } finally {
+      state.addAssignment(mover);
     }
-    if (!bestFill) continue;
 
-    return [
-      ...moved,
-      makeDraft(bestFill.id, donorShift, false, movedState, context),
-    ];
+    if (moveDraft && fillDraft) {
+      return [...assignments.filter((a) => a !== mover), moveDraft, fillDraft];
+    }
   }
 
   return null;

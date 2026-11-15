@@ -52,7 +52,11 @@ Stage 1, part 2: the schedule generator fills shifts by role.
   unchanged. The final understaffed list is rebuilt by role: an entry for every
   shift with a short place (with `shortByRole`), a missing valid charge nurse,
   or a staffed ICU/ER shift with no RN Level 4+ ("no RN Level 4+ supervisor").
-  `required` is the shift's total need. No scoring weight was added or changed.
+  `required` is the shift's total need. Release also refuses to leave the
+  other shift with a Level 1 nurse and no Level 5 to precept them. It reuses
+  one scheduling state per call and only considers people whose other shift is
+  within 7 days (on-call shifts excepted, their limits look back a month), so
+  a repair pass stays fast. No scoring weight was added or changed.
   (`src/lib/engine/scheduler/repair.ts`)
 
 ## [1.12.0] - 2026-11-14
