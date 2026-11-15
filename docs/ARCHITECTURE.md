@@ -199,28 +199,41 @@ way (added in 1.15.0). Pointers, not logic:
   and "Night Shift" when the unit has no shift definition at all (inactive ones
   count as existing) and a default four-band grid when it has no census band at
   all; never changes an existing row. `ensureAllUnitDefaults()` does this for
-  every unit in one transaction. Callers: the import route (after the
-  workbook's own bands are written), `POST /api/units` (same transaction as the
-  unit) and `register()` in `src/instrumentation.ts`.
+  every unit in one immediate transaction. `normaliseStaffUnits()` rewrites staff
+  home and cross-trained unit names that match a stored unit ignoring case and
+  spaces to the stored name. `runStartupUnitChecks()` runs both and logs one
+  line. Callers: the import route (after the workbook's own bands are written),
+  `POST /api/units` (same transaction as the unit) and `register()` in
+  `src/instrumentation.ts`.
 - `src/instrumentation.ts` — Next.js `register()`, run once per server start:
   nodejs runtime only, skipped during `next build`, logs and swallows any
-  error so start-up never fails. It is why a database that already holds a
-  unit without shifts is repaired on the next start.
+  error so start-up never fails; it calls `runStartupUnitChecks()` and logs
+  `[startup] units checked: ...` on every start. It is why a database that
+  already holds a unit without shifts is repaired on the next start.
 - `src/lib/units/names.ts` — `matchUnitName`: trimmed, case-insensitive match
   against the stored unit names, returns the stored name. Used by
-  `parse-excel.ts` (staff Home Unit and Cross-Trained Units, Census Bands Unit)
-  and by `POST /api/schedules`. Compare unit names through it, never with `===`.
+  `parse-excel.ts` (staff Home Unit and Cross-Trained Units, Census Bands Unit),
+  by `POST /api/schedules`, `POST` and `PUT /api/units` (duplicate names) and,
+  through `resolveStaffUnits` (same file), by `POST` and `PUT /api/staff`.
+  Compare unit names through it, never with `===`.
 - `src/lib/units/shift-hours.ts` — `shiftHours`, `validateShiftTimes`: hours
   from the two times (an earlier end means the next day; equal times refused);
   used by the Units page and the shift-definition routes.
-  `src/lib/units/shift-rules.ts` — default staff counts, `isLastActiveShift`.
+  `src/lib/units/shift-rules.ts` — default staff counts, `isLastActiveShift`,
+  `addableShiftTypes` (one active day and one active night per unit).
+  `src/lib/units/shift-usage.ts` — how many schedules use a shift definition
+  (a used one cannot change times or type, or be deleted).
+  `src/lib/units/band-tiers.ts` — the census tiers a unit has an active band for
+  (the Census page's tier list).
 - The Units page (`src/app/settings/units/`: `page.tsx`, `unit-shifts.tsx`,
   `unit-grid.tsx`) shows each unit's shifts and grid. The band form is one
   shared component, `src/components/census/band-editor.tsx` (`useBandEditor`,
   `BandEditCells`, `BandViewCells`), used by the Units page and by Rules →
   Census Bands.
-- `POST /api/schedules` refuses a unit with no active shift (HTTP 400) before
-  creating anything. Which rules run for a unit still depends on its name:
+- `POST /api/schedules` refuses an unknown unit and a unit with no active shift
+  (HTTP 400) before creating anything. `DELETE /api/units/[id]` is refused while
+  staff or live schedules use the unit and otherwise removes its shifts and
+  bands with it. Which rules run for a unit still depends on its name:
   `isICUUnit` in `src/lib/engine/unit-utils.ts`.
 
 Key files: `src/lib/units/setup.ts`, `src/lib/units/names.ts`,

@@ -70,6 +70,25 @@ Every unit set up.
   `docs/09-using-the-app.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`,
   `docs/KNOWN-TRAPS.md`, `docs/DEMO-SETUP.md`,
   `docs/superpowers/ROADMAP-2026-11.md`, `CLAUDE.md`, `package.json`)
+- **Units fix wave: staff units come from the hospital's units; a shift in use
+  is protected; no duplicate or orphaned units.** The Staff form's Home Unit and
+  Cross-Trained Units are now the hospital's own units (one unit is
+  preselected, several make the manager choose, "No home unit (float pool)"
+  stores none), and the staff routes store a matching unit under its own name
+  and refuse an unknown one; the start-up check also tidies older rows and logs
+  one line every start (`[startup] units checked: ...`). The Units page's Add
+  Shift offers Day or Night only, one active of each per unit, and the schedule
+  grid's headings take their times from the schedule's own shifts. A shift
+  definition that schedules use cannot change times or type or be deleted. A
+  unit name that matches another ignoring case is refused; a unit with staff or
+  live schedules cannot be deleted; a schedule for an unknown unit is refused.
+  The census tier list shows only the tiers a unit has a band for, a float-pool
+  replacement is no longer marked "floated", and the guides now say plainly that
+  importing a workbook replaces everything, schedules and Units-page edits
+  included, and give the second-unit steps without a re-import. (`src/lib/units/`,
+  staff, units, shift-definitions and schedules routes, `src/components/staff/`,
+  `src/app/settings/units/`, `src/app/census/`, `docs/08-configuration.md`,
+  `docs/09-using-the-app.md`, `RULES_SPECIFICATION.md` 1.10.2)
 
 ---
 

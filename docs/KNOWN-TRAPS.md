@@ -147,34 +147,48 @@ rule is in CLAUDE.md and is not optional.
   reported short by the generator while the checker skips it.** Not reachable
   through import (import sets the flag on). Known limit.
 
-- **Start-up creates missing unit defaults.** `register()` in
-  `src/instrumentation.ts` runs `ensureAllUnitDefaults()` on every server start
-  (nodejs runtime only, not during `next build`, errors logged and swallowed).
+- **Start-up creates missing unit defaults and tidies staff unit names.**
+  `register()` in `src/instrumentation.ts` runs `runStartupUnitChecks()` on
+  every server start (nodejs runtime only, not during `next build`, errors
+  logged and swallowed): `ensureAllUnitDefaults()` in an immediate transaction,
+  then `normaliseStaffUnits()`, then one log line (`[startup] units checked: ...`).
   A unit with no shift definition at all gets "Day Shift" and "Night Shift", a
   unit with no census band gets the default grid; existing rows are never
   touched, and inactive shifts count as existing. So a test or script that
   expects a freshly added unit to have no shifts will see two after the next
-  start, and a unit whose shifts were all deleted gets them back (2026-11-16).
+  start. A script that writes a staff row with " icu " for a unit "ICU" has it
+  rewritten to "ICU" at the next start (2026-11-16).
 - **A unit's nurses count toward its hours only when their home unit is stored
-  exactly as the unit's name** (`isHomeStaff`, `contract.ts`). The import
-  normalises names for this reason (`matchUnitName`, ignoring case and
-  surrounding spaces). Rows written another way (the staff API, old data) are
-  not normalised: a nurse stored as "icu" in a unit named "ICU" reads as
-  another unit's nurse with target 0 (2026-11-16).
-- **Defaults to "ICU" remain.** `src/app/api/shift-definitions/route.ts` still
-  defaults a missing `unit` to "ICU", the schema's unit columns default to
-  "ICU", and the Staff form's Home Unit list is the fixed list ICU, ER,
-  Med-Surg, PACU, L&D (`src/components/staff/staff-form.tsx`), so a unit with
-  another name cannot be picked there. Always send the unit; give staff of
-  other units their Home Unit through the import (2026-11-16).
-- **A case-variant duplicate unit name is accepted.** `POST /api/units` has no
-  duplicate check and the unit table has no unique name, so "icu" can be added
-  beside "ICU". Each gets its own defaults, but `matchUnitName` returns the
-  first stored match, so typed names (import, New Schedule) reach only one of
-  them. Not fixed (checked at 1.15.0) (2026-11-16).
-- **Editing a shift definition's times changes the shifts of existing
-  schedules too.** Hours live on the definition, not on the shift rows, so a
-  schedule already built reads the new times and hours (2026-11-16).
+  exactly as the unit's name** (`isHomeStaff`, `contract.ts`). The import, the
+  staff routes (`resolveStaffUnits`) and the start-up tidy-up store the unit's
+  own name; a row written by any other path (a script, a direct database edit)
+  is not normalised until the next start, and one that matches no unit is left
+  as typed (2026-11-16).
+- **Some "ICU" defaults remain.** The schema's unit columns default to "ICU",
+  `POST /api/census-bands` defaults a missing `unit` to "ICU", and the callout
+  fill and the rule engine fall back to "ICU" when a schedule record is missing
+  (`src/app/api/callouts/[id]/route.ts`, `src/lib/engine/rule-engine.ts`).
+  Always send the unit (2026-11-16).
+- **A database made before 1.15.0 may still hold units whose names differ only
+  by case.** The app now refuses a new one (`POST` and `PUT /api/units`), but
+  `matchUnitName` returns the first stored match, so typed names reach only
+  that one. Rename or remove the extra by hand (2026-11-16).
+- **A unit that has ever had a schedule cannot be deleted from the screens.**
+  `DELETE /api/units/[id]` is refused while a schedule that is not archived uses
+  it, and while an archived schedule's shift rows still use its shifts or bands;
+  the app has no screen to archive or remove a schedule yet (2026-11-16).
+- **The schedule grid shows one day shift and one night shift per date**
+  (`schedule-grid.tsx` picks the first of each type), which is why the Units
+  page and the shift-definition routes allow one active day and one active night
+  shift per unit. An evening or on-call definition left from older data is not
+  shown in the grid. Its two column headings take their times from the
+  schedule's own shifts (2026-11-16).
+- **The dashboard and analytics show one "latest" schedule even with two units.**
+  Both read the newest non-archived schedule by start date
+  (`src/app/api/dashboard/route.ts`, `src/app/api/analytics/route.ts`), so with a
+  schedule for each unit only the one that starts later is shown (analytics can
+  be pointed at another by id; the dashboard cannot). To be addressed with
+  "generate all units" (2026-11-16).
 
 ## Process
 
@@ -223,6 +237,12 @@ rule is in CLAUDE.md and is not optional.
   shift-definitions route, the schema and the Staff form; a case-variant
   duplicate unit is accepted; editing a shift definition's times reaches
   existing schedules.
+- 2026-11-16 — Plan 3 fix wave: closed four of those (the Staff form's fixed
+  unit list and the shift-definitions "ICU" default, the duplicate-unit check,
+  home-unit normalisation outside the import, and edits to a shift's times under
+  existing schedules); added traps for the schedule grid's one day and one night
+  shift, the dashboard and analytics "latest" schedule, units that cannot be
+  deleted, and old case-variant duplicate units.
 
 ## Derived ledgers go stale when assignments are replaced wholesale (2026-10-16)
 

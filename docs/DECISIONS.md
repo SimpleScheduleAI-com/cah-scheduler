@@ -366,6 +366,41 @@ on purpose is not refilled at the next server start (it runs for every unit,
 every start). A refused schedule ("This unit has no shifts set
 up yet") tells the manager where to add shifts instead.
 
+## 2026-11-16 — A shift definition that schedules use cannot change times or type
+
+Hours and times live on the shift definition, not on the shift rows, so editing
+a definition under a schedule already built changed that schedule's hours and
+times without anyone seeing it. A definition that at least one shift row refers
+to now refuses a change of start time, end time or type, and refuses deletion
+(HTTP 409, with the number of schedules); name, charge-nurse flag,
+counts-toward-staffing and active still change. To use new times the manager
+turns the old shift off and adds a new one. Sending the stored time back is not
+a change.
+
+## 2026-11-16 — One active day shift and one active night shift per unit, for now
+
+The schedule grid shows one day shift and one night shift per date, so a second
+active shift of either type would be generated and counted but not shown. The
+Units page offers only Day and Night, only for a type the unit has no active
+shift of, and the shift-definition routes refuse a second active one (409).
+Evening and on-call rows are created through the routes only with
+`allowOtherTypes: true` (seed scripts, tests); no existing caller needed it.
+Several shifts of one type per unit (a 06:00 and a 07:00 start) wait for a
+grid that can show them.
+
+## 2026-11-16 — Staff unit names are resolved on write and tidied at start-up
+
+The staff form offered a fixed list of units, and the staff API stored a unit as
+typed, so a nurse could be stored as "icu" in a unit named "ICU" and read as
+another unit's nurse with a target of 0. `POST` and `PUT /api/staff` now resolve
+the home unit and each cross-trained unit with `matchUnitName` and store the
+unit's own name; an unknown unit is a 400 (`No unit named "X". Add it under Units
+first.`), an empty home unit stores none (a float-pool nurse). The form's lists
+come from `GET /api/units`. Rows already stored another way are rewritten once
+per start by `normaliseStaffUnits()`; values that match no unit are left alone.
+A nurse whose stored unit is not a current unit still shows it, marked, and
+saving her form without changing it is refused until it is fixed.
+
 ## 2026-11-16 — Renaming a unit is not supported yet
 
 Shifts, census bands and staff refer to a unit by its name, not by id, so

@@ -109,20 +109,25 @@ If leave is approved and shift is beyond 7 days → Creates Open Shift (for pick
 
 ### Setting Up a Second Unit
 
-Every unit needs its own shifts and its own staffing grid before it can be scheduled. The app creates both for you with sensible starting values, so a new unit is ready to schedule straight away. To set one up from the screens:
+Every unit needs its own shifts and its own staffing grid before it can be scheduled. The app creates both for you with sensible starting values, so a new unit is ready to schedule straight away. Do it all from the screens, in this order:
 
-1. Go to **Units** and click **Add Unit**. Type the unit's name and save.
+1. Go to **Units** and click **Add Unit**. Type the unit's name and save. The name cannot match another unit's name ignoring capital letters and extra spaces (the app says `A unit named "ICU" already exists.`).
 2. The unit's card now shows its **Shifts** (a Day Shift 07:00 to 19:00 and a Night Shift 19:00 to 07:00, 12 hours each, charge nurse required) and its **Staffing grid** (four tiers, Low to Critical, with how many RNs, LVNs and CNAs a shift needs at each). These are starting values.
-3. Change them to fit the unit. On a shift, click **Edit** to change the times (the hours are worked out for you; an end time earlier than the start means the shift ends the next day), or **Add Shift** for another one. On the grid, click **Edit** on a tier to change its patient range and the day and night numbers. Leave a night number blank to mean "same as day".
-4. Give the unit its nurses: set each nurse's Home Unit to the unit's name. The Staff page's Home Unit list offers only ICU, ER, Med-Surg, PACU and L&D, so for any other unit name put the unit in the Home Unit column of the import file (an import replaces all data, so download the current data first, add the rows and import the whole file).
+3. Change them to fit the unit. On a shift, click **Edit** to change the times (the hours are worked out for you; an end time earlier than the start means the shift ends the next day). On the grid, click **Edit** on a tier to change its patient range and the day and night numbers. Leave a night number blank to mean "same as day".
+4. Give the unit its nurses on the **Staff** page. Click **Add Staff** (or **Edit** on a nurse who is already there) and choose the unit in **Home Unit**. The Home Unit list is your hospital's own units. If you have only one unit it is already chosen; with several you must choose one, or choose "No home unit (float pool)" for a nurse who belongs to none.
 5. Go to **Schedule**, click **New Schedule**, choose the new unit and create the schedule.
+
+**Do not use Import to add a unit.** Importing a workbook replaces everything the app holds, not just the rows in the file. It first deletes all staff and their preferences, all schedules with their shifts and assignments, scenarios, callouts, coverage requests, swap requests, leave, the audit trail, holidays, rules, and all units with their shifts and staffing grids; then it loads the file. Anything you did on the Units page (a changed shift time, an extra shift, an edited tier) or on the Staff page since the file was made is lost unless the file has it, and the app then gives every unit the standard Day Shift and Night Shift again. The **Download Template (.xlsx)** button on the **Import / Export** page downloads your current Staff, Units, Holidays, Census Bands and Staff Leave when the hospital has staff, but that file has no schedules, callouts or shift times, so importing it back loses them. Import is for first-time setup or starting over.
 
 **Good to know**
 
-- **Names are matched without regard to capital letters or extra spaces.** "icu" and " ICU " in an import file both mean the unit named "ICU". A unit name that is not on the Units sheet is kept as you typed it, and the import tells you which row.
+- **Names are matched without regard to capital letters or extra spaces.** "icu" and " ICU " in an import file both mean the unit named "ICU". A unit name that is not on the Units sheet is kept as you typed it, and the import tells you which row. On the Staff page a nurse's unit can only be one of your units; if you ever see `No unit named "X". Add it under Units first.`, add the unit under Units first or pick another. A nurse saved before this check whose unit is not a current unit shows it marked "(not a current unit)" in her form.
 - **Some safety rules go by the unit's name.** The ICU and ER rules (minimum competency level, Level 2 nurses need a Level 4 or 5 RN beside them) apply to a unit whose name contains the word ICU, ER, ED or Emergency. A unit called "Intensive Care" does not get them; call it "ICU".
 - **A unit's name cannot be changed** once it has shifts, a staffing grid or staff.
+- **A unit has one day shift and one night shift.** The schedule grid shows one of each per date, so **Add Shift** offers only Day or Night, and only a type the unit has no active shift of. With both active the button is off and the page says "A unit has one day shift and one night shift. To change times, turn a shift off and add a new one." Turning a shift on while another of its type is on is refused the same way.
 - **A unit must keep one active shift.** The Units page does not let you turn off or delete a unit's last active shift ("A unit needs at least one active shift.").
+- **A shift that schedules already use cannot be changed under them.** Its start time, end time and type are locked, and it cannot be deleted, as soon as any schedule has shifts built from it. You can still rename it, change the charge nurse and counts-toward-staffing settings, and turn it off. To use new times, turn the old shift off and add a new one.
+- **A unit with people or schedules cannot be deleted.** Change its nurses' Home Unit first. The app has no screen yet to remove a schedule, so a unit that has had schedules stays. When a delete is allowed, the unit's shifts and staffing grid go with it.
 - **Nothing you change on one unit changes another.** Each unit has its own shifts and grid.
 - **Each nurse works in her own unit for now.** Units are not yet aware of each other, so give each nurse one home unit and do not cross-train anyone yet.
 
@@ -131,7 +136,19 @@ Every unit needs its own shifts and its own staffing grid before it can be sched
 | Message                                                                                     | What it means and what to do                                                                                                                                                                         |
 | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | "Choose a unit for this schedule."                                                          | The hospital has more than one unit and none was chosen. Pick a unit in the New Schedule box.                                                                                                        |
+| "No unit named "X"."                                                                        | The unit typed or chosen is not one of your units. Pick one from the list, or add it under Units first.                                                                                              |
 | "This unit has no shifts set up yet. Add its shifts under Units, then create the schedule." | The unit has no active shift (they were all turned off or deleted). Go to **Units**, find the unit and click **Add Shift**, or edit a shift and make it active. Then try again. Nothing was created. |
+
+**If the Units page refuses a change**
+
+| Message                                                                                                                             | What it means and what to do                                                                                       |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| "A unit has one day shift and one night shift. To change times, turn a shift off and add a new one."                                | The unit already has an active shift of that type. Turn that one off first.                                        |
+| "This shift is used by N schedule(s), so its times and type cannot be changed. Turn it off and add a new shift with the new times." | Schedules were built from this shift. Turn it off and add a new shift.                                             |
+| "This shift is used by N schedule(s) and cannot be deleted. Turn it off instead."                                                   | Same reason. Use Edit and untick Active.                                                                           |
+| "A unit named "X" already exists."                                                                                                  | Another unit has that name, ignoring capital letters and extra spaces.                                             |
+| "This unit still has N staff and M schedule(s). Move or remove them first."                                                         | Change those nurses' Home Unit. A schedule cannot be removed from the screens yet, so a unit with schedules stays. |
+| "This unit has N archived schedule(s) that still use its shifts, so it cannot be deleted."                                          | Archived schedules keep the unit's shifts for their history, so the unit stays.                                    |
 
 ---
 

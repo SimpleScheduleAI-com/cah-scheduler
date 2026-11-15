@@ -33,35 +33,44 @@ Here's every page in the application and what you can do on each.
 ### When to Use This Page
 
 - **First time setup** - Import all your staff, units, holidays, census bands, and leave at once
-- **Bulk updates** - Export current data, edit in Excel, and re-import
+- **Starting over** - Download your current data, change it in Excel and import the file. This replaces everything (see "Importing Replaces Everything" below), so it is not the way to make small changes
 - **Reset** - Upload a new Excel file to replace all existing data
 
 ### What You'll See
 
-- **Download Data** - Export current database as Excel file
+- **Download Template (.xlsx)** - Step 1 on the page. With staff in the database it downloads your current data as an Excel file; with none it downloads a sample hospital
 - **Upload Area** - Drag and drop your Excel file
 - **Preview** - See counts of what will be imported
 - **Errors/Warnings** - Issues that need fixing before import
 
-### The Export → Edit → Import Workflow
+### Importing Replaces Everything
+
+Importing is for first-time setup or starting over. It does not add to what you have: before it loads the file it **deletes all existing data** (the page asks you to confirm first):
+
+- all staff and their preferences
+- all schedules with their shifts and assignments, and scenarios
+- all callouts, coverage requests, swap requests, leave and availability, and the audit trail
+- all units with their shifts and staffing grids, the holidays and the rules
+
+Then it loads the file and gives every unit the standard Day Shift and Night Shift again (and the default staffing grid, unless the file has band rows for the unit). So anything you did on the Units page (a changed shift time, an extra shift, an edited staffing tier) or on the Staff page since the file was made is lost unless the file holds it. The file you can download holds only Staff, Units, Holidays, Census Bands and Staff Leave: it does not hold schedules, callouts or your shift times.
+
+To add a unit or a nurse once you are using the app, use the **Units** page and the **Staff** page. Do not import.
 
 ```
-1. Click "Download Data" (exports current Staff, Units, Holidays, Census Bands, Staff Leave)
+1. Click "Download Template (.xlsx)" (with staff in the database: your current Staff, Units, Holidays, Census Bands, Staff Leave)
         ↓
-2. Edit in Excel (add rows, remove rows, change values)
+2. Edit in Excel
         ↓
-3. Upload the modified Excel file
+3. Upload the Excel file
         ↓
 4. Review the preview (fix any errors)
         ↓
 5. Click "Import Data"
         ↓
-6. Confirm the data reset
-        ↓
-7. Done! Changes are applied
+6. Confirm the data reset: everything above is deleted and the file is loaded
 ```
 
-**First-time setup:** If the database is empty, "Download Data" gives you a sample hospital instead of a blank file. It is a small Texas-style critical access hospital with two units and 43 staff. Med-Surg (Medical-Surgical and Swing Bed) has 31 staff: 14 RNs, 7 LVNs and 10 CNAs, including full-time, part-time, float, per-diem and agency staff. The ICU (4 beds) has 12 staff of its own, all RNs: 9 full-time, 2 part-time and 1 per-diem, six of them charge-qualified. Each nurse belongs to one unit, so you can create a schedule for either unit and it is staffed from that unit's people. The regular staff (full-time, part-time and float) have a little more contract time than the shifts need, so a schedule generated from the sample gives each of them hours close to their contract, with per-diem and agency staff held in reserve. Med-Surg has four census bands (at Normal Census a day shift needs 5 people and a night shift 4) and the ICU three (at Normal Census every shift needs 2 RNs); both units come with their Day and Night shifts, which the Units page shows next to each unit's staffing grid. The file also has the standard holidays for this year and next and five leave rows: three approved (one of them an ICU RN's) and two waiting for your approval. The leave dates are set relative to the day you download the file, so they always fall in the next few weeks. Upload the file to try the app, or use it as a model and replace the rows with your own hospital's data.
+**First-time setup:** If the database is empty, "Download Template (.xlsx)" gives you a sample hospital instead of a blank file. It is a small Texas-style critical access hospital with two units and 43 staff. Med-Surg (Medical-Surgical and Swing Bed) has 31 staff: 14 RNs, 7 LVNs and 10 CNAs, including full-time, part-time, float, per-diem and agency staff. The ICU (4 beds) has 12 staff of its own, all RNs: 9 full-time, 2 part-time and 1 per-diem, six of them charge-qualified. Each nurse belongs to one unit, so you can create a schedule for either unit and it is staffed from that unit's people. The regular staff (full-time, part-time and float) have a little more contract time than the shifts need, so a schedule generated from the sample gives each of them hours close to their contract, with per-diem and agency staff held in reserve. Med-Surg has four census bands (at Normal Census a day shift needs 5 people and a night shift 4) and the ICU three (at Normal Census every shift needs 2 RNs); both units come with their Day and Night shifts, which the Units page shows next to each unit's staffing grid. The file also has the standard holidays for this year and next and five leave rows: three approved (one of them an ICU RN's) and two waiting for your approval. The leave dates are set relative to the day you download the file, so they always fall in the next few weeks. Upload the file to try the app, or use it as a model and replace the rows with your own hospital's data.
 
 ### Excel Template Sheets
 
@@ -109,13 +118,13 @@ Here's every page in the application and what you can do on each.
 
 ### Common Tasks
 
-| Task                | How To                                       |
-| ------------------- | -------------------------------------------- |
-| Export current data | Click "Download Data" button                 |
-| Upload data         | Drag file to upload area or click "Browse"   |
-| Fix errors          | Read error messages, fix in Excel, re-upload |
-| Import              | Click "Import Data" after preview looks good |
-| Start over          | Click "Remove" on uploaded file              |
+| Task                  | How To                                       |
+| --------------------- | -------------------------------------------- |
+| Download current data | Click "Download Template (.xlsx)" button     |
+| Upload data           | Drag file to upload area or click "Browse"   |
+| Fix errors            | Read error messages, fix in Excel, re-upload |
+| Import                | Click "Import Data" after preview looks good |
+| Start over            | Click "Remove" on uploaded file              |
 
 ### After a Successful Import
 
@@ -127,11 +136,11 @@ When import completes, the page shows a success screen with:
 
 ### Important Notes
 
-- **Data Reset**: Importing REPLACES all existing data with the uploaded file
+- **Data Reset**: Importing REPLACES everything with the uploaded file: all existing data, including schedules, callouts and edits made on the Units page, is deleted first
 - **Validation**: System checks for errors before importing
 - **Defaults**: After import, default rules are created, and every unit that has no shifts gets a Day Shift and a Night Shift and every unit that has no staffing grid gets a default one
 - **Unit names**: A unit typed in the Staff sheet (Home Unit, Cross-Trained Units) or the Census Bands sheet is matched to the Units sheet without regard to capital letters or extra spaces, and saved under the Units sheet's spelling. A staff unit that is not on the Units sheet is kept as typed and the import warns you with the row; a census band row for such a unit is skipped with a warning
-- **Bulk edits**: For bulk changes, export → edit in Excel → re-import is faster than UI edits
+- **Changes after setup**: make them on the Units, Staff and Schedule pages. Re-importing a downloaded file to change a few rows deletes everything else
 
 ---
 
@@ -192,7 +201,7 @@ Required information:
 1. First name, Last name
 2. Role (RN, LVN, CNA)
 3. Employment type (Full-time, Part-time, PRN, etc.)
-4. Home unit
+4. Home unit (the list is your hospital's own units; with one unit it is already chosen, with several you choose, or pick "No home unit (float pool)")
 5. Competency level
 6. FTE (for non-PRN)
 
@@ -262,13 +271,14 @@ When you click **New Schedule**, a dialog opens where you:
 2. Set the start and end dates
 3. Select a unit from the dropdown
 
-The unit dropdown shows the **staff count** for each unit. If a unit has no active staff, a red error appears and the **Create Schedule** button is disabled — import your roster from Import / Export first. If a unit has fewer than 5 staff, a yellow caution note is shown.
+The unit dropdown shows the **staff count** for each unit. If a unit has no active staff, a red error appears and the **Create Schedule** button is disabled — add the unit's nurses on the Staff page first (for first-time setup you can import a roster; see Importing Replaces Everything). If a unit has fewer than 5 staff, a yellow caution note is shown.
 
 The dialog defaults to the unit used in your most recent non-archived schedule, so returning users don't have to re-select it every time.
 
 Every unit can be scheduled once it has an active shift. If the app refuses, the dialog shows the reason:
 
 - **"Choose a unit for this schedule."** — the hospital has more than one unit and none was chosen. Pick one from the dropdown.
+- **"No unit named "X"."** — the unit is not one of your units. Pick one from the dropdown, or add it under Units first.
 - **"This unit has no shifts set up yet. Add its shifts under Units, then create the schedule."** — the unit has no active shift. Open **Units**, find the unit's card, click **Add Shift** (or edit a shift and tick Active), then create the schedule again. Nothing was created by the refused request.
 
 ### Schedule Workflow
@@ -692,24 +702,24 @@ Values outside the recommended clinical range show an amber warning — you can 
 
 ### Common Tasks
 
-| Task                     | How To                                                                        |
-| ------------------------ | ----------------------------------------------------------------------------- |
-| Add a unit               | Click "Add Unit". It comes with a Day Shift, a Night Shift and a default grid |
-| Edit unit settings       | Click "Edit" on the unit card                                                 |
-| Change a shift's times   | Click "Edit" on the shift. The hours are worked out for you                   |
-| Add another shift        | Click "Add Shift" on the unit card                                            |
-| Delete a shift           | Click "Delete" on the shift (a unit's last active shift cannot be removed)    |
-| Change the staffing grid | Click "Edit" on a tier, change the numbers, click "Save"                      |
-| Delete a unit            | Click "Delete" (careful!)                                                     |
+| Task                     | How To                                                                                       |
+| ------------------------ | -------------------------------------------------------------------------------------------- |
+| Add a unit               | Click "Add Unit". It comes with a Day Shift, a Night Shift and a default grid                |
+| Edit unit settings       | Click "Edit" on the unit card                                                                |
+| Change a shift's times   | Click "Edit" on the shift. The hours are worked out for you                                  |
+| Add another shift        | Click "Add Shift" on the unit card. It offers Day or Night, only a type with no active shift |
+| Delete a shift           | Click "Delete" on the shift (a unit's last active shift cannot be removed)                   |
+| Change the staffing grid | Click "Edit" on a tier, change the numbers, click "Save"                                     |
+| Delete a unit            | Click "Delete" (careful!). Refused while it has staff or schedules                           |
 
 ### Setting Up a Second Unit
 
 1. Click **Add Unit**, type the unit's name and save.
 2. Its card shows a Day Shift (07:00 to 19:00), a Night Shift (19:00 to 07:00) and a default staffing grid. Edit them to fit the unit.
-3. Make sure the unit's nurses have it as their home unit (see the Configuration guide for how).
+3. On the **Staff** page, add or edit the unit's nurses and choose the unit as their **Home Unit**.
 4. Go to **Schedule**, click **New Schedule**, choose the unit and create the schedule.
 
-If the New Schedule box refuses, see "Creating a New Schedule" above. The ICU and ER safety rules apply to a unit whose name contains the word ICU, ER, ED or Emergency. A unit's name cannot be changed once it has shifts, a grid or staff.
+If the New Schedule box refuses, see "Creating a New Schedule" above. The ICU and ER safety rules apply to a unit whose name contains the word ICU, ER, ED or Emergency. A unit's name cannot be changed once it has shifts, a grid or staff. A unit has one day shift and one night shift, and a shift that schedules already use cannot have its times changed: turn it off and add a new one. Do not use Import to add a unit; it replaces everything (see the Configuration guide).
 
 ### What You Can Configure
 
