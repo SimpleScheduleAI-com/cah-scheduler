@@ -1,5 +1,15 @@
 import { db } from "@/db";
-import { staffLeave, openShift, callout, shiftSwapRequest, staff, prnAvailability, unit, schedule, assignment } from "@/db/schema";
+import {
+  staffLeave,
+  openShift,
+  callout,
+  shiftSwapRequest,
+  staff,
+  prnAvailability,
+  unit,
+  schedule,
+  assignment,
+} from "@/db/schema";
 import { eq, or, count, countDistinct, and, ne, desc } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
@@ -13,7 +23,12 @@ export async function GET() {
   const pendingOpenShifts = db
     .select({ count: count() })
     .from(openShift)
-    .where(or(eq(openShift.status, "pending_approval"), eq(openShift.status, "no_candidates")))
+    .where(
+      or(
+        eq(openShift.status, "pending_approval"),
+        eq(openShift.status, "no_candidates"),
+      ),
+    )
     .get();
 
   const openCallouts = db
@@ -35,14 +50,28 @@ export async function GET() {
     .all();
 
   const submittedPrnIds = new Set(
-    db.select({ staffId: prnAvailability.staffId }).from(prnAvailability).all().map((r) => r.staffId)
+    db
+      .select({ staffId: prnAvailability.staffId })
+      .from(prnAvailability)
+      .all()
+      .map((r) => r.staffId),
   );
-  const prnMissingCount = prnStaff.filter((s) => !submittedPrnIds.has(s.id)).length;
+  const prnMissingCount = prnStaff.filter(
+    (s) => !submittedPrnIds.has(s.id),
+  ).length;
 
   // Onboarding progress — drives the sidebar "next step" beacon until the
   // manager completes one full cycle (first published schedule).
-  const staffCount = db.select({ count: count() }).from(staff).where(eq(staff.isActive, true)).get();
-  const unitsCount = db.select({ count: count() }).from(unit).where(eq(unit.isActive, true)).get();
+  const staffCount = db
+    .select({ count: count() })
+    .from(staff)
+    .where(eq(staff.isActive, true))
+    .get();
+  const unitsCount = db
+    .select({ count: count() })
+    .from(unit)
+    .where(eq(unit.isActive, true))
+    .get();
   const scheduleCount = db.select({ count: count() }).from(schedule).get();
   const publishedCount = db
     .select({ count: count() })
@@ -65,7 +94,11 @@ export async function GET() {
     .orderBy(desc(schedule.createdAt))
     .get();
 
-  let activeSchedule: { id: string; status: string; hasAssignments: boolean } | null = null;
+  let activeSchedule: {
+    id: string;
+    status: string;
+    hasAssignments: boolean;
+  } | null = null;
   if (newestSchedule) {
     const assignmentForSchedule = db
       .select({ count: count() })
