@@ -138,6 +138,21 @@ Stage 1, part 2: the schedule generator fills shifts by role.
   `src/app/api/import/route.ts`, `src/components/staff/staff-table.tsx`,
   `src/components/staff/staff-detail-dialog.tsx`, `docs/DEMO-SETUP.md`,
   `docs/09-using-the-app.md`)
+- **Final review fixes: the replacement pass skips inactive staff, and the
+  unfilled list is described once, from the final schedule.** The overtime
+  replacement pass looped over every staff row, so a deactivated nurse (zero
+  hours, passes the hard rules) could be picked; it now skips inactive staff.
+  The list of unfilled shifts was written by repair with one fixed text and
+  then returned unchanged after local search and the sweeps, so a role label
+  could be stale, and the Fair and Cost variants reused Balanced's list. One
+  function, `describeUnderstaffed`, now builds it from the final assignments of
+  each variant, with role-prefixed reasons ("RN: no staff of this role", "RN:
+  no more staff of this role available", the hard-rule reasons, or "RN: no
+  eligible staff found"); repair's one-size "genuine shortage" reason is gone.
+  The sample-workbook test also runs a
+  Wednesday today with the schedule three days later and a mid-December today.
+  (`src/lib/engine/scheduler/understaffed.ts`, `greedy.ts`, `repair.ts`,
+  `index.ts`, `runner.ts`, `local-search.ts`)
 - **Documentation for the generator by role.** `RULES_SPECIFICATION.md`
   (version 1.8.0: the fill order and candidate tiers, repair by role with
   Direct and Release, the swap and replacement guard), the guides

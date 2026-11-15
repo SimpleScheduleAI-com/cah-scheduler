@@ -132,10 +132,20 @@ rule is in CLAUDE.md and is not optional.
   compares the file's Staff sheet with `buildSampleWorkbook` row for row and
   fails if they drift. The file's leave and holiday dates are frozen at the day
   it was generated; only the copy `GET /api/import` builds is date-fresh.
-- **Repair's `trySwap` can take the only Level 5 preceptor off a donor shift**
-  that has a Level 1 orientee (`src/lib/engine/scheduler/repair.ts`). The newer
-  Release step refuses that; `trySwap` (the older "move a Level 4+ nurse"
-  step) does not. Known gap, Stage 2.
+- **Three generator steps can take the only Level 5 preceptor off a shift that
+  keeps a Level 1 orientee.** `trySwap` in `repair.ts` (the older "move a
+  Level 4+ nurse" step), `isSwapValid` in `local-search.ts` (local search and
+  the weekend sweep) and the overtime replacement pass (also
+  `local-search.ts`) none of them checks preceptor cover. Only repair's
+  Release does. The checker flags the result (Level 1 supervision) and
+  Publish stays locked until a manager fixes it. First item for Stage 2.
+- **A higher license in a lower place is not counted by the Cost score.** An
+  RN covering a CNA place costs the same in the score as a CNA would; the
+  generator's tiers avoid it when overtime does not force it, but the Cost
+  variant does not price the difference. Known limit.
+- **An on-call shift definition with "counts toward staffing" off is still
+  reported short by the generator while the checker skips it.** Not reachable
+  through import (import sets the flag on). Known limit.
 
 ## Process
 

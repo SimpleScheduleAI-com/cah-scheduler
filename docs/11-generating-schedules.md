@@ -121,15 +121,19 @@ Click any shift cell in the grid to open the violations detail panel for that sh
 
 After the initial schedule is built, the system runs an automatic repair pass before finalising the roster. This pass looks for any remaining hard violations — missing charge nurse, missing Level 4+ ICU supervisor, understaffed slots — and attempts to resolve each one without manager involvement.
 
-For each violation it tries two approaches in order:
+What it tries depends on the kind of problem.
+
+**A missing charge nurse or ICU/ER supervisor** gets two approaches, in order:
 
 1. **Direct assignment** — find an eligible staff member not yet on the affected shift and assign them. This catches cases where the initial build was overly cautious about "saving" a nurse for a later shift that turned out not to need them.
 
 2. **Staff swap** — move a Level 4+ nurse from a lower-priority shift to the critical slot, then back-fill the vacated slot with any eligible nurse. Moving the nurse changes their weekly hour totals, which can bring them within the 60-hour rolling limit for the critical shift even if they appeared ineligible before.
 
+**A short place** (for example a missing RN or CNA) gets Direct assignment first. If that finds no one and the place is an RN or LVN place, it then tries a **release**, described below. A short CNA place or any-role place gets Direct assignment only.
+
 This process runs up to three times in sequence, because fixing one violation (adding a Level 4+ supervisor) can make other staff eligible for the same shift, which the next pass then fills.
 
-The repair pass also fixes a shortfall in one role, such as a missing RN. For each short place it first tries to add someone who is not on the shift and can fill the place, preferring someone with no higher license than the place needs. If that fails, it can move a person off another shift, but only when someone else can take over that other shift. The repair never opens a new gap to close an old one. A place it cannot fill stays in the warnings with the role named (see "What changed in version 1.13" above).
+The repair pass also fixes a shortfall in one role, such as a missing RN. For each short place it first tries to add someone who is not on the shift and can fill the place, preferring someone with no higher license than the place needs. If that fails for an RN or LVN place, it can move a person off another shift, but only when someone else can take over that other shift. (A short CNA place or any-role place is not tried this way.) The repair never opens a new gap to close an old one. A place it cannot fill stays in the warnings with the role named (see "What changed in version 1.13" above).
 
 A hard violation is only left in the final schedule if there is genuinely no eligible staff member anywhere in the roster — for example, every charge-qualified nurse is on approved leave or at their hour limit. In that case the shift is flagged for manager review.
 
@@ -140,6 +144,19 @@ A hard violation is only left in the final schedule if there is genuinely no eli
 If no eligible staff member exists for a slot — because everyone is on leave, on another shift, or at their hour limit — the system leaves the slot empty rather than breaking a hard rule. This is called an **understaffed shift**.
 
 A shift that is short appears with a red border in the grid and shows what is missing, for example **"RN 1/2 · CNA 0/1"** with a red **"Short 1 RN, 1 CNA"** line (a shift with no staffing grid shows a plain count such as "0/3 staff", and its message gives the number of people missing rather than a role). The hard violations panel will list them under a "Minimum Staffing" entry; for a shift with a staffing grid the message names the missing role.
+
+### How to Read a Warning Line
+
+After generation, each unfilled shift is listed with what is short and why. For example:
+
+`2026-11-16 night (ICU): short 2 RN — RN: would exceed 60h in 7 days (peak window currently 60h); RN: on approved leave`
+
+- **"short 2 RN"** is the role that is still open on the schedule you were given. It is worked out from the finished schedule, so it matches the Schedule page.
+- Each reason after the dash starts with the role it is about: "RN:", "LVN:", "CNA:" or "Any role:". It is what stopped the people who could have filled that place. Reasons such as "on approved leave", "insufficient rest" or "would exceed 60h in 7 days" are the same hard rules described elsewhere in this guide.
+- **"RN: no staff of this role"** means nobody active on your roster is an RN. **"RN: no more staff of this role available"** means every RN you have is already on this shift.
+- **"no eligible charge nurse"** or **"no RN Level 4+ supervisor"** is listed when the shift also lacks one of those.
+
+Use the role and the reasons to decide the fix: wait for someone to return from leave, bring in a per-diem or agency nurse of that role, or cover the place with a higher license.
 
 To fix an understaffed shift:
 

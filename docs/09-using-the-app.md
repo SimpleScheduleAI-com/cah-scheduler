@@ -332,7 +332,7 @@ Once you save a census tier for a shift:
 
 - The **Schedule grid** immediately shows the updated counts by role (e.g., "RN 3/4 · CNA 1/1"), and "Short 1 RN" in red if a place is open. A shift with no staffing grid still shows a plain count such as "2/3 staff".
 - The **rule engine** evaluates staffing against the tier — if short, a hard violation badge appears
-- The **auto-scheduler** (when you generate a new schedule) fills each shift to the tier's total number of people, not just the shift definition's baseline. It does not yet choose people by role, so some shifts may still show "Short 1 RN" after generating (see [Generating Schedules](./11-generating-schedules.md))
+- The **auto-scheduler** (when you generate a new schedule) fills each shift to the tier's total number of people, not just the shift definition's baseline, and it fills by role (RN places first, then LVN, CNA and any role). A shift still shows "Short 1 RN" after generating only when nobody eligible of that role, or of a higher license, was available for it. In that case assign a nurse of that role by hand, bring in a per-diem or agency nurse, or cover the place with a higher license (see [Generating Schedules](./11-generating-schedules.md))
 - If the tier is reduced (e.g., Green → Blue) and more staff are assigned than the tier requires, the shift cell shows a **blue border** and a **"+X excess" badge** (only when every place is filled and someone is left over) — click the shift to see ranked flex-home / VTO suggestions
 
 ### Typical Workflow

@@ -22,13 +22,23 @@ Generation is a pipeline, not one algorithm, and it works by role (1.13.0):
 2. **Repair** — `repair.ts`, most critical shifts first: missing charge,
    missing supervisor, then short places by role. A short place is tried with
    Direct (add an eligible person) then Release (move a person from another
-   shift and back-fill it; never opens a new hole). A charge nurse is never
+   shift and back-fill it; never opens a new hole; RN and LVN places only, a
+   CNA or any-role place gets Direct only). A charge nurse is never
    released. The older `trySwap` step is unchanged.
 3. **Improvement** — `localSearch()` (`local-search.ts`) runs randomized swap
-   improvement. A swap between different roles, and an overtime-sweep
-   replacement of a different role, is refused when it worsens either shift's
-   shortfall (`worsensShortfall` in `isSwapValid`). Same-role swaps skip the
-   role check on purpose.
+   improvement. A swap between different roles is refused when it worsens
+   either shift's shortfall (`worsensShortfall` in `isSwapValid`); the overtime
+   sweep's replacement pass calls `worsensShortfall` directly, for the one
+   shift it changes, when the replacement has a different role, and it
+   considers active staff only. Same-role swaps skip the role check on
+   purpose.
+4. **Description** — `understaffed.ts`. `describeUnderstaffed()` is the one
+   place the "unfilled" list is made: it runs on the final assignments in
+   `generateSchedule` (after local search and both sweeps), is what repair
+   returns, and is recomputed in `runner.ts` for the Fair and Cost variants.
+   `placeShortReasons()` gives the role-prefixed reasons for one short place
+   (greedy uses it too, so the three texts exist once). `buildStateFrom()`
+   (state plus prior-period seed) lives there as well.
 
 The place logic (`nextShortPlace`, `canFillPlace`, `overRank`,
 `worsensShortfall`) is pure and lives in `src/lib/staffing/places.ts`. The
@@ -62,7 +72,8 @@ repeat; production does not pass it and the seed comes from the clock.
 
 Key files: `src/lib/engine/scheduler/greedy.ts`,
 `src/lib/engine/scheduler/repair.ts`,
-`src/lib/engine/scheduler/local-search.ts`, `src/lib/staffing/places.ts`,
+`src/lib/engine/scheduler/local-search.ts`,
+`src/lib/engine/scheduler/understaffed.ts`, `src/lib/staffing/places.ts`,
 `src/lib/engine/scheduler/weight-profiles.ts`,
 `src/lib/engine/scheduler/runner.ts`.
 
@@ -119,8 +130,7 @@ rules; the schedule page route (`src/app/api/schedules/[id]/route.ts`) and its
 export route; the dashboard and analytics routes; the audit staffing snapshot
 (`src/lib/audit/staffing-context.ts`); both scorers (`runner.ts`
 `scoreFromDrafts` and `src/lib/scoring/scorer.ts`); the generator's fill target
-(it reads `buildContext`'s `requiredStaffCount`, which is `need.total`) and
-charge/supervisor guards; swap validation, manual assignment, and the
+(it reads `shiftNeed` directly) and charge/supervisor guards; swap validation, manual assignment, and the
 callout and open-shift candidate lists.
 
 The generator is role-aware since 1.13.0 (see Scheduling engine): it fills
