@@ -80,7 +80,7 @@ Here's every page in the application and what you can do on each.
 
 **Sheet 2: Units**
 
-- Name (required) - e.g., ICU, ER, Med-Surg
+- Name (required) - e.g., ICU, ER, Med-Surg. The ICU and ER safety rules apply to a unit whose name contains the word ICU, ER, ED or Emergency
 - Min Staff Day, Min Staff Night (required)
 
 **Sheet 3: Holidays**
@@ -90,7 +90,7 @@ Here's every page in the application and what you can do on each.
 
 **Sheet 4: Census Bands** (optional)
 
-- Unit (required) - must match a unit name in the Units sheet
+- Unit (required) - must match a unit name in the Units sheet (capital letters and extra spaces do not matter; a blank Unit belongs to the hospital's only unit, if it has exactly one)
 - Color (required): blue, green, yellow, or red
 - Min Patients, Max Patients (required) - patient count range for this tier
 - Required RNs, Required LVNs, Required CNAs - staffing targets for this census level. Fill in Required RNs; if you leave a number out, RNs count as 1 and LVNs and CNAs count as 0 (a sheet headed "Required LPNs" is also accepted)
@@ -129,7 +129,8 @@ When import completes, the page shows a success screen with:
 
 - **Data Reset**: Importing REPLACES all existing data with the uploaded file
 - **Validation**: System checks for errors before importing
-- **Defaults**: After import, default rules and shift definitions are created
+- **Defaults**: After import, default rules are created, and every unit that has no shifts gets a Day Shift and a Night Shift and every unit that has no staffing grid gets a default one
+- **Unit names**: A unit typed in the Staff sheet (Home Unit, Cross-Trained Units) or the Census Bands sheet is matched to the Units sheet without regard to capital letters or extra spaces, and saved under the Units sheet's spelling. A staff unit that is not on the Units sheet is kept as typed and the import warns you with the row; a census band row for such a unit is skipped with a warning
 - **Bulk edits**: For bulk changes, export → edit in Excel → re-import is faster than UI edits
 
 ---
@@ -264,6 +265,11 @@ When you click **New Schedule**, a dialog opens where you:
 The unit dropdown shows the **staff count** for each unit. If a unit has no active staff, a red error appears and the **Create Schedule** button is disabled — import your roster from Import / Export first. If a unit has fewer than 5 staff, a yellow caution note is shown.
 
 The dialog defaults to the unit used in your most recent non-archived schedule, so returning users don't have to re-select it every time.
+
+Every unit can be scheduled once it has an active shift. If the app refuses, the dialog shows the reason:
+
+- **"Choose a unit for this schedule."** — the hospital has more than one unit and none was chosen. Pick one from the dropdown.
+- **"This unit has no shifts set up yet. Add its shifts under Units, then create the schedule."** — the unit has no active shift. Open **Units**, find the unit's card, click **Add Shift** (or edit a shift and tick Active), then create the schedule again. Nothing was created by the refused request.
 
 ### Schedule Workflow
 
@@ -675,30 +681,45 @@ Values outside the recommended clinical range show an amber warning — you can 
 
 ## Unit Configuration (`/settings/units`)
 
-**Purpose:** Configure scheduling rules per unit.
+**Purpose:** Configure each unit: its scheduling settings, its shifts and its staffing grid.
 
 ### What You'll See
 
 - **Unit Cards** - Each unit with its settings
 - **Settings Summary** - Key values at a glance
+- **Shifts** - Under each card: the unit's shifts (name, type, start, end, hours, charge nurse required, active or inactive)
+- **Staffing grid** - Under the shifts: the unit's four census tiers, with how many RNs, LVNs and CNAs a shift needs by day and by night (a blank night number means "same as day")
 
 ### Common Tasks
 
-| Task               | How To                        |
-| ------------------ | ----------------------------- |
-| Add a unit         | Click "Add Unit"              |
-| Edit unit settings | Click "Edit" on the unit card |
-| Delete a unit      | Click "Delete" (careful!)     |
+| Task                     | How To                                                                        |
+| ------------------------ | ----------------------------------------------------------------------------- |
+| Add a unit               | Click "Add Unit". It comes with a Day Shift, a Night Shift and a default grid |
+| Edit unit settings       | Click "Edit" on the unit card                                                 |
+| Change a shift's times   | Click "Edit" on the shift. The hours are worked out for you                   |
+| Add another shift        | Click "Add Shift" on the unit card                                            |
+| Delete a shift           | Click "Delete" on the shift (a unit's last active shift cannot be removed)    |
+| Change the staffing grid | Click "Edit" on a tier, change the numbers, click "Save"                      |
+| Delete a unit            | Click "Delete" (careful!)                                                     |
+
+### Setting Up a Second Unit
+
+1. Click **Add Unit**, type the unit's name and save.
+2. Its card shows a Day Shift (07:00 to 19:00), a Night Shift (19:00 to 07:00) and a default staffing grid. Edit them to fit the unit.
+3. Make sure the unit's nurses have it as their home unit (see the Configuration guide for how).
+4. Go to **Schedule**, click **New Schedule**, choose the unit and create the schedule.
+
+If the New Schedule box refuses, see "Creating a New Schedule" above. The ICU and ER safety rules apply to a unit whose name contains the word ICU, ER, ED or Emergency. A unit's name cannot be changed once it has shifts, a grid or staff.
 
 ### What You Can Configure
 
 - Weekend shift requirements
-- Holiday requirements
 - Callout escalation order
 - Low census order
 - Acuity staffing levels
 - On-call limits
 - OT thresholds
+- The unit's shifts and staffing grid
 
 ---
 

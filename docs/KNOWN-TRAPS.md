@@ -147,6 +147,35 @@ rule is in CLAUDE.md and is not optional.
   reported short by the generator while the checker skips it.** Not reachable
   through import (import sets the flag on). Known limit.
 
+- **Start-up creates missing unit defaults.** `register()` in
+  `src/instrumentation.ts` runs `ensureAllUnitDefaults()` on every server start
+  (nodejs runtime only, not during `next build`, errors logged and swallowed).
+  A unit with no shift definition at all gets "Day Shift" and "Night Shift", a
+  unit with no census band gets the default grid; existing rows are never
+  touched, and inactive shifts count as existing. So a test or script that
+  expects a freshly added unit to have no shifts will see two after the next
+  start, and a unit whose shifts were all deleted gets them back (2026-11-16).
+- **A unit's nurses count toward its hours only when their home unit is stored
+  exactly as the unit's name** (`isHomeStaff`, `contract.ts`). The import
+  normalises names for this reason (`matchUnitName`, ignoring case and
+  surrounding spaces). Rows written another way (the staff API, old data) are
+  not normalised: a nurse stored as "icu" in a unit named "ICU" reads as
+  another unit's nurse with target 0 (2026-11-16).
+- **Defaults to "ICU" remain.** `src/app/api/shift-definitions/route.ts` still
+  defaults a missing `unit` to "ICU", the schema's unit columns default to
+  "ICU", and the Staff form's Home Unit list is the fixed list ICU, ER,
+  Med-Surg, PACU, L&D (`src/components/staff/staff-form.tsx`), so a unit with
+  another name cannot be picked there. Always send the unit; give staff of
+  other units their Home Unit through the import (2026-11-16).
+- **A case-variant duplicate unit name is accepted.** `POST /api/units` has no
+  duplicate check and the unit table has no unique name, so "icu" can be added
+  beside "ICU". Each gets its own defaults, but `matchUnitName` returns the
+  first stored match, so typed names (import, New Schedule) reach only one of
+  them. Not fixed (checked at 1.15.0) (2026-11-16).
+- **Editing a shift definition's times changes the shifts of existing
+  schedules too.** Hours live on the definition, not on the shift rows, so a
+  schedule already built reads the new times and hours (2026-11-16).
+
 ## Process
 
 - **A subagent's self-report is a hypothesis.** One under-reported its edits
@@ -187,6 +216,13 @@ rule is in CLAUDE.md and is not optional.
   `requiredStaffCount`; charge/supervisor eligibility goes through
   `canBeCharge` / `canSupervise`; the pre-commit hook is not executable on a
   fresh macOS clone; prettier is not pinned; the `drizzle/` folder is stale.
+
+- 2026-11-16 — five traps from Stage 1 Plan 3 (every unit set up, v1.15.0):
+  start-up creates missing unit defaults; home staff are matched by the exact
+  stored unit name (import normalises it); "ICU" defaults remain in the
+  shift-definitions route, the schema and the Staff form; a case-variant
+  duplicate unit is accepted; editing a shift definition's times reaches
+  existing schedules.
 
 ## Derived ledgers go stale when assignments are replaced wholesale (2026-10-16)
 

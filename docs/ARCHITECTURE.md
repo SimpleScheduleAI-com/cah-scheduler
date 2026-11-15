@@ -2,7 +2,7 @@
 
 Session-boot system map. Pointers, not duplicated logic — code is the truth.
 Sections: Scheduling engine · Rule engine · Staffing need and coverage ·
-Onboarding guide · Auth ·
+Units · Onboarding guide · Auth ·
 Nurse portal · PRN availability · Notifications · Env flags · Deploy (Railway).
 
 ## Scheduling engine
@@ -165,7 +165,7 @@ callout and open-shift candidate lists.
 
 The generator is role-aware since 1.13.0 (see Scheduling engine): it fills
 each shift's places by role and the checker names the same short shifts. Not
-done: shift blocks (Stage 2); one unit per schedule (Plans 3-5). Hours are
+done: shift blocks (Stage 2); one unit per schedule, with units unaware of each other (Plans 4-5). Hours are
 aimed at contract since 1.14.0: the schedule route's `hoursAgainstContract`
 (`src/lib/staffing/hours-against-contract.ts`, built on the generator's own
 context, `buildTargets` and one `SchedulerState`) feeds the "Hours against
@@ -173,6 +173,42 @@ contract" list on the schedule page. Design: `docs/superpowers/specs/2026-11-14-
 
 Key files: `src/lib/staffing/need.ts`, `src/lib/staffing/coverage.ts`,
 `src/lib/staffing/qualifications.ts`, `src/lib/engine/rule-engine.ts`.
+
+## Units
+
+Every unit gets its shifts and staffing grid, and unit names are matched one
+way (added in 1.15.0). Pointers, not logic:
+
+- `src/lib/units/setup.ts` — `ensureUnitDefaults(unitName)`: creates "Day Shift"
+  and "Night Shift" when the unit has no shift definition at all (inactive ones
+  count as existing) and a default four-band grid when it has no census band at
+  all; never changes an existing row. `ensureAllUnitDefaults()` does this for
+  every unit in one transaction. Callers: the import route (after the
+  workbook's own bands are written), `POST /api/units` (same transaction as the
+  unit) and `register()` in `src/instrumentation.ts`.
+- `src/instrumentation.ts` — Next.js `register()`, run once per server start:
+  nodejs runtime only, skipped during `next build`, logs and swallows any
+  error so start-up never fails. It is why a database that already holds a
+  unit without shifts is repaired on the next start.
+- `src/lib/units/names.ts` — `matchUnitName`: trimmed, case-insensitive match
+  against the stored unit names, returns the stored name. Used by
+  `parse-excel.ts` (staff Home Unit and Cross-Trained Units, Census Bands Unit)
+  and by `POST /api/schedules`. Compare unit names through it, never with `===`.
+- `src/lib/units/shift-hours.ts` — `shiftHours`, `validateShiftTimes`: hours
+  from the two times (an earlier end means the next day; equal times refused);
+  used by the Units page and the shift-definition routes.
+  `src/lib/units/shift-rules.ts` — default staff counts, `isLastActiveShift`.
+- The Units page (`src/app/settings/units/`: `page.tsx`, `unit-shifts.tsx`,
+  `unit-grid.tsx`) shows each unit's shifts and grid. The band form is one
+  shared component, `src/components/census/band-editor.tsx` (`useBandEditor`,
+  `BandEditCells`, `BandViewCells`), used by the Units page and by Rules →
+  Census Bands.
+- `POST /api/schedules` refuses a unit with no active shift (HTTP 400) before
+  creating anything. Which rules run for a unit still depends on its name:
+  `isICUUnit` in `src/lib/engine/unit-utils.ts`.
+
+Key files: `src/lib/units/setup.ts`, `src/lib/units/names.ts`,
+`src/instrumentation.ts`, `src/components/census/band-editor.tsx`.
 
 ## Onboarding guide
 

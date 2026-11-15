@@ -104,8 +104,8 @@ the workbook is imported.
 - **12 staff**, all RNs (no LVNs or CNAs work in the ICU): 9 full-time RNs
   (36 hours a week), 2 part-time RNs (24 hours) and 1 per-diem RN. Two are
   Level 5 and four are Level 4, all six charge-qualified (one Level 5 prefers
-  days and one nights); three are Level 3 and two (the part-time RNs) are
-  Level 2, who work the ICU only with a Level 4 or 5 RN on the shift, which
+  days and one nights); four are Level 3 (three full-time and the per-diem RN)
+  and two (the part-time RNs) are Level 2, who work the ICU only with a Level 4 or 5 RN on the shift, which
   the charge nurse provides. Nobody is Level 1.
 - **Sized to the shifts it has to fill.** Four beds, usual census 2 to 3. At
   Normal Census every shift needs 2 RNs, day and night, so the weekly need is

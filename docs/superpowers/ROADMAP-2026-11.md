@@ -9,18 +9,19 @@ Stage 3 does not depend on Stage 2 and may be started before it.
 
 Design: `docs/superpowers/specs/2026-11-14-stage1-role-and-unit-foundations-design.md`
 
-| Plan | What                                                                                                           | Status                                                    |
-| ---- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| 1    | Truth first: one calculation of staffing need and coverage by role; charge and supervisor are RNs; LVN wording | Done on branch `stage1/truth-first` (v1.12.0), not merged |
-| 2    | Generator fills by role; demo workbook that fills                                                              | Done on branch `stage1/truth-first` (v1.13.0), not merged |
-| 2b   | Demo readiness: fixes after the founder's check of the demo (candidate cards, weekend counts, night numbers)   | Done on branch `stage1/truth-first` (v1.13.1), not merged |
-| 2c   | Fair hours: each nurse's hours follow her contract; variants really differ and are offered only when better    | Done on branch `stage1/truth-first` (v1.14.0), not merged |
-| 3    | Every unit set up: shifts and staffing grid per unit (night numbers are editable and importable since 1.13.1)  | Not written                                               |
-| 4    | Units aware of each other: Unit Qualification rule (rule count becomes 23), shared nurses never double-booked  | Not written                                               |
-| 5    | Generate all units for a period; say so when variants are the same                                             | Not written                                               |
+| Plan | What                                                                                                           | Status                                                                                                  |
+| ---- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| 1    | Truth first: one calculation of staffing need and coverage by role; charge and supervisor are RNs; LVN wording | Done on branch `stage1/truth-first` (v1.12.0), not merged                                               |
+| 2    | Generator fills by role; demo workbook that fills                                                              | Done on branch `stage1/truth-first` (v1.13.0), not merged                                               |
+| 2b   | Demo readiness: fixes after the founder's check of the demo (candidate cards, weekend counts, night numbers)   | Done on branch `stage1/truth-first` (v1.13.1), not merged                                               |
+| 2c   | Fair hours: each nurse's hours follow her contract; variants really differ and are offered only when better    | Done on branch `stage1/truth-first` (v1.14.0), not merged                                               |
+| 3    | Every unit set up: shifts and staffing grid per unit (night numbers are editable and importable since 1.13.1)  | Done on branch `stage1/truth-first` (v1.15.0), not merged                                               |
+| 4    | Units aware of each other: Unit Qualification rule (rule count becomes 23), shared nurses never double-booked  | Plan written, not built (`docs/superpowers/plans/2026-11-16-stage1-plan4-units-aware-of-each-other.md`) |
+| 5    | Generate all units for a period; say so when variants are the same                                             | Not written                                                                                             |
 
-Plans 1, 2, 2b and 2c merge and deploy together. Until Plans 3 and 4 land, demos stay
-on one unit.
+Plans 1, 2, 2b, 2c and 3 merge and deploy together. The demo sample is two units
+(Med-Surg/Swing and ICU), each with its own staff: nobody is cross-trained and
+no nurse works in both, until Plan 4 makes units aware of each other.
 
 ## Stage 2 — A schedule a nurse manager would post
 

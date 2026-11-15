@@ -343,3 +343,32 @@ mid-December start 0.19 against 0.30, offered. Cost has nothing to save on the
 sample and is never offered. The phase 2 weekday tests in the weekend sweep now
 use the UTC-safe helpers of `lib/date/week.ts` (local-time `getDay()` read a
 Saturday as Friday west of UTC).
+
+## 2026-11-16 — The sample's second unit is an ICU, not the ER
+
+The Stage 1 design named an ER as the second unit. The founder asked on
+2026-11-15 for an ICU instead, so the ICU-specific rules (competency, Level 2
+supervision with a Level 4+ RN) can be shown in a demo. The sample's ICU is 4
+beds with 12 RNs of its own; it is named "ICU" because those rules switch on
+by the whole word ICU, ER, ED or Emergency in the unit's name (`isICUUnit`).
+Nobody in the sample is cross-trained and every nurse's home unit is one of
+the two units, because units are not yet aware of each other (Plan 4 adds the
+Unit Qualification rule and shared-nurse checks). The sample has no Level 1
+orientee: the ICU competency rule keeps a Level 1 out of the ICU entirely, and
+scheduling an orientee with her preceptor is open work (Stage 2).
+
+## 2026-11-16 — Unit defaults are created only when a unit has none at all
+
+`ensureUnitDefaults` creates the two default shifts only when the unit has no
+shift definition, and the default grid only when it has no census band. An
+inactive shift counts as existing, so a unit whose shifts a manager turned off
+on purpose is not refilled at the next server start (it runs for every unit,
+every start). A refused schedule ("This unit has no shifts set
+up yet") tells the manager where to add shifts instead.
+
+## 2026-11-16 — Renaming a unit is not supported yet
+
+Shifts, census bands and staff refer to a unit by its name, not by id, so
+renaming the unit row alone would leave them pointing at a name that no longer
+exists. The Units page therefore makes the name read-only once the unit has
+shifts, bands or staff ("Renaming a unit is not supported yet.").

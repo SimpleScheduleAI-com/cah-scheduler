@@ -59,6 +59,17 @@ Every unit set up.
   fair-hours bounds 1 to 6 hold for the ICU as they do for Med-Surg.
   (`src/lib/demo/sample-hospital.ts`, `public/sample-hospital-data.xlsx`,
   `docs/DEMO-SETUP.md`)
+- **Documentation for every unit set up.** `RULES_SPECIFICATION.md` (version
+  1.10.0) gets section 5.1: unit defaults, name matching, the schedule
+  refusals, and the ICU/ER rules applying by whole word in the unit's name
+  (rule count stays 22); the configuration and app guides say how to set up a
+  second unit from the screens and what the two refusal messages mean; the
+  architecture map, decision log, known traps and roadmap are brought up to
+  date; the demo guide's ICU Level 3 count is corrected. Version 1.15.0.
+  (`RULES_SPECIFICATION.md`, `docs/08-configuration.md`,
+  `docs/09-using-the-app.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`,
+  `docs/KNOWN-TRAPS.md`, `docs/DEMO-SETUP.md`,
+  `docs/superpowers/ROADMAP-2026-11.md`, `CLAUDE.md`, `package.json`)
 
 ---
 

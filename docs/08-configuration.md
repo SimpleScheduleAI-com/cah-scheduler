@@ -107,6 +107,32 @@ If leave is approved and shift is within 7 days → Creates Callout (urgent)
 If leave is approved and shift is beyond 7 days → Creates Open Shift (for pickup)
 ```
 
+### Setting Up a Second Unit
+
+Every unit needs its own shifts and its own staffing grid before it can be scheduled. The app creates both for you with sensible starting values, so a new unit is ready to schedule straight away. To set one up from the screens:
+
+1. Go to **Units** and click **Add Unit**. Type the unit's name and save.
+2. The unit's card now shows its **Shifts** (a Day Shift 07:00 to 19:00 and a Night Shift 19:00 to 07:00, 12 hours each, charge nurse required) and its **Staffing grid** (four tiers, Low to Critical, with how many RNs, LVNs and CNAs a shift needs at each). These are starting values.
+3. Change them to fit the unit. On a shift, click **Edit** to change the times (the hours are worked out for you; an end time earlier than the start means the shift ends the next day), or **Add Shift** for another one. On the grid, click **Edit** on a tier to change its patient range and the day and night numbers. Leave a night number blank to mean "same as day".
+4. Give the unit its nurses: set each nurse's Home Unit to the unit's name. The Staff page's Home Unit list offers only ICU, ER, Med-Surg, PACU and L&D, so for any other unit name put the unit in the Home Unit column of the import file (an import replaces all data, so download the current data first, add the rows and import the whole file).
+5. Go to **Schedule**, click **New Schedule**, choose the new unit and create the schedule.
+
+**Good to know**
+
+- **Names are matched without regard to capital letters or extra spaces.** "icu" and " ICU " in an import file both mean the unit named "ICU". A unit name that is not on the Units sheet is kept as you typed it, and the import tells you which row.
+- **Some safety rules go by the unit's name.** The ICU and ER rules (minimum competency level, Level 2 nurses need a Level 4 or 5 RN beside them) apply to a unit whose name contains the word ICU, ER, ED or Emergency. A unit called "Intensive Care" does not get them; call it "ICU".
+- **A unit's name cannot be changed** once it has shifts, a staffing grid or staff.
+- **A unit must keep one active shift.** The Units page does not let you turn off or delete a unit's last active shift ("A unit needs at least one active shift.").
+- **Nothing you change on one unit changes another.** Each unit has its own shifts and grid.
+- **Each nurse works in her own unit for now.** Units are not yet aware of each other, so give each nurse one home unit and do not cross-train anyone yet.
+
+**If the app refuses to create a schedule**
+
+| Message                                                                                     | What it means and what to do                                                                                                                                                                         |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Choose a unit for this schedule."                                                          | The hospital has more than one unit and none was chosen. Pick a unit in the New Schedule box.                                                                                                        |
+| "This unit has no shifts set up yet. Add its shifts under Units, then create the schedule." | The unit has no active shift (they were all turned off or deleted). Go to **Units**, find the unit and click **Add Shift**, or edit a shift and make it active. Then try again. Nothing was created. |
+
 ---
 
 ## Holiday Configuration
@@ -250,7 +276,9 @@ Each band says how many **RNs, LVNs and CNAs** a shift needs. All three numbers 
 
 ### Configuring Census Bands
 
-Go to **Rules → Census Bands** to edit each tier's staffing specification:
+**Each unit has its own bands.** A unit that has none gets four starting ones (Low 1–4 patients: 2 RNs; Normal 5–8: 4 RNs; High 9–10: 5 RNs; Critical 11–12: 6 RNs; one charge nurse). Edit them on the unit's card under **Units** (the Staffing grid), or under **Rules → Census Bands**, which lists the bands grouped by unit and links back to the Units page. Both use the same form. Editing one unit's grid never changes another's.
+
+Go to **Units** (or **Rules → Census Bands**) to edit each tier's staffing specification:
 
 - Patient range (min – max)
 - Required RNs, LVNs, CNAs
@@ -263,7 +291,7 @@ Go to **Rules → Census Bands** to edit each tier's staffing specification:
 
 ### What Are Shift Definitions?
 
-Templates for the types of shifts your hospital uses.
+Templates for the types of shifts your hospital uses. Each unit has its own. A unit that has none gets a Day Shift (07:00 to 19:00) and a Night Shift (19:00 to 07:00), 12 hours each, charge nurse required. You see and change them on the unit's card under **Units**; the hours come from the start and end times.
 
 ### Example Shift Definitions
 
@@ -334,13 +362,14 @@ Before changing rules:
 
 **What you see:**
 
-- List of all units
-- Current settings for each
+- A card for each unit with its settings
+- Under each card, the unit's **Shifts** and its **Staffing grid**
 
 **What you can do:**
 
-- Add new units
-- Edit existing units
+- Add new units (they come with default shifts and a default staffing grid)
+- Edit existing units (a unit's name is fixed once it has shifts, a grid or staff)
+- Add, edit and delete the unit's shifts, and edit its staffing grid
 - Delete units (careful!)
 
 ### Holidays Page (`/settings/holidays`)
