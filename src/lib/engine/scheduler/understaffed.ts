@@ -86,6 +86,60 @@ export function placeShortReasons(
 
 const PLACE_ORDER: readonly PlaceKind[] = ["rn", "lvn", "cna", "anyRole"];
 
+/** A shift that requires a charge nurse and holds no flagged nurse who can be charge. */
+export function isChargeMissing(
+  shift: ShiftInfo,
+  onShift: AssignmentDraft[],
+  context: SchedulerContext,
+): boolean {
+  return (
+    shift.requiresChargeNurse &&
+    !onShift.some(
+      (a) => a.isChargeNurse && canBeCharge(context.staffMap.get(a.staffId)),
+    )
+  );
+}
+
+/** An ICU/ER shift with staff on it but no RN who can supervise. */
+export function isSupervisorMissing(
+  shift: ShiftInfo,
+  onShift: AssignmentDraft[],
+  context: SchedulerContext,
+): boolean {
+  return (
+    isICUUnit(shift.unit) &&
+    onShift.length > 0 &&
+    !onShift.some((a) => canSupervise(context.staffMap.get(a.staffId)))
+  );
+}
+
+/**
+ * How many shifts that require a charge nurse hold a valid one, and how many
+ * ICU/ER shifts with staff hold an RN who can supervise, in `assignments`.
+ * The same tests describeUnderstaffed reports its missing charge and
+ * supervisor with.
+ */
+export function countCoverFlags(
+  assignments: AssignmentDraft[],
+  context: SchedulerContext,
+): { chargeCovered: number; supervisorCovered: number } {
+  const state = buildStateFrom(assignments, context.priorAssignments);
+  let chargeCovered = 0;
+  let supervisorCovered = 0;
+  for (const shift of context.shifts) {
+    const onShift = state.getShiftAssignments(shift.id);
+    if (shift.requiresChargeNurse && !isChargeMissing(shift, onShift, context))
+      chargeCovered++;
+    if (
+      isICUUnit(shift.unit) &&
+      onShift.length > 0 &&
+      !isSupervisorMissing(shift, onShift, context)
+    )
+      supervisorCovered++;
+  }
+  return { chargeCovered, supervisorCovered };
+}
+
 /** Every shift that is short of a place, or misses a required charge nurse or an ICU/ER
  *  RN Level 4+ supervisor, described from `assignments` as they stand. */
 export function describeUnderstaffed(
@@ -100,15 +154,8 @@ export function describeUnderstaffed(
       sa.map((a) => context.staffMap.get(a.staffId)?.role ?? ""),
       need,
     );
-    const chargeMissing =
-      shift.requiresChargeNurse &&
-      !sa.some(
-        (a) => a.isChargeNurse && canBeCharge(context.staffMap.get(a.staffId)),
-      );
-    const supervisorMissing =
-      isICUUnit(shift.unit) &&
-      sa.length > 0 &&
-      !sa.some((a) => canSupervise(context.staffMap.get(a.staffId)));
+    const chargeMissing = isChargeMissing(shift, sa, context);
+    const supervisorMissing = isSupervisorMissing(shift, sa, context);
     const isShort = coverage.shortTotal > 0;
     if (!isShort && !chargeMissing && !supervisorMissing) return [];
 

@@ -25,16 +25,17 @@ import {
 } from "./local-search";
 import { levelHours } from "./levelling";
 import { checkForUnexplainedUnderstaffing } from "./validate-output";
-import { describeUnderstaffed } from "./understaffed";
+import { countCoverFlags, describeUnderstaffed } from "./understaffed";
 import { shiftNeed } from "@/lib/staffing/need";
 import { computeCoverage } from "@/lib/staffing/coverage";
 import {
   SCENARIO_NAMES,
+  SAME_AS_BALANCED_SENTENCE,
   chooseCandidate,
-  differingShare,
+  comparePairs,
   type CandidateMeasure,
   type ChoosableCandidate,
-  type CandidateSource,
+  type CandidateSource as ChosenCandidateSource,
 } from "@/lib/scenarios/variants";
 import type {
   AssignmentDraft,
@@ -225,6 +226,9 @@ function countShortShifts(
   return { shortShifts, shortPlaces, placesFilled };
 }
 
+/** Where a stored variant's schedule came from: a candidate, or Balanced itself. */
+type CandidateSource = ChosenCandidateSource | "balanced";
+
 /** A candidate schedule for Fairness or Cost, measured for the choice. */
 interface VariantCandidate extends ChoosableCandidate {
   source: CandidateSource;
@@ -244,6 +248,7 @@ function measureCandidate(
 ): VariantCandidate {
   const score = scoreFromDrafts(assignments, context);
   const short = countShortShifts(assignments, context);
+  const cover = countCoverFlags(assignments, context);
   return {
     source,
     assignments,
@@ -255,9 +260,11 @@ function measureCandidate(
     agency: assignments.filter(
       (d) => context.staffMap.get(d.staffId)?.employmentType === "agency",
     ).length,
+    chargeCovered: cover.chargeCovered,
+    supervisorCovered: cover.supervisorCovered,
     goalScore: score[goal],
-    // The same share the scenarios API reads from the stored snapshots.
-    differsFromBalanced: differingShare(balancedAssignments, assignments),
+    // The same count the scenarios API reads from the stored snapshots.
+    changedPairs: comparePairs(balancedAssignments, assignments).changed,
   };
 }
 
@@ -265,11 +272,24 @@ function measureCandidate(
 function candidateSummary(c: VariantCandidate) {
   return {
     goalScore: c.goalScore,
-    differsFromBalanced: c.differsFromBalanced,
+    changedPairs: c.changedPairs,
     placesFilled: c.placesFilled,
     overtime: c.overtime,
     agency: c.agency,
+    chargeCovered: c.chargeCovered,
+    supervisorCovered: c.supervisorCovered,
   };
+}
+
+/**
+ * The description a stored variant carries. A variant that was offered ends
+ * with its coverage sentence; one that was not (it holds Balanced's schedule)
+ * ends with the sentence that says no better schedule was found.
+ */
+function variantText(lead: string, c: VariantCandidate): string {
+  return c.source === "balanced"
+    ? `${lead} ${SAME_AS_BALANCED_SENTENCE}`
+    : `${lead} ${coverageSentence(c.short.shortShifts)}`;
 }
 
 function coverageSentence(shortShifts: number): string {
@@ -325,8 +345,8 @@ function writeAssignments(drafts: AssignmentDraft[], scheduleId: string): void {
  *  0–10%   Setup
  *  10–40%  Balanced variant (greedy + local search)
  *  40–45%  Write Balanced to DB
- *  45–65%  Fair variant (its own run, and Balanced adjusted; the chosen
- *          acceptable one is stored)
+ *  45–65%  Fair variant (its own run, and Balanced adjusted; the better
+ *          acceptable one is stored if it beats Balanced, else Balanced's)
  *  65–85%  Cost-Optimized variant (same two candidates)
  *  85–100% Score, save scenarios, audit log
  */
@@ -431,19 +451,35 @@ export async function runGenerationJob(
     // consecutive-weekend streak repair under FAIR's consecutiveWeekends: 15.0
     // weight is handled by the sweep directly.
     //
-    // A candidate is stored only if it fills no fewer places than Balanced and
-    // has no more overtime or agency assignments; among acceptable candidates
-    // the one that is a real alternative to Balanced (better on fairness and
-    // different in enough places) wins, else the better fairness score; if
-    // neither is acceptable the derived one is stored. See chooseCandidate in
-    // @/lib/scenarios/variants.
+    // A candidate is considered only if it fills no fewer places than Balanced,
+    // has no more overtime or agency assignments, and covers no fewer shifts
+    // with a valid charge nurse or an RN supervisor; the lower fairness score
+    // wins (the one that differs in more pairs when they are within 0.005), and
+    // it is offered only if it is better than Balanced by at least 0.005. If
+    // none is, Balanced's own schedule and scores are stored under this
+    // variant's name. See chooseCandidate in @/lib/scenarios/variants.
+    const balancedCover = countCoverFlags(balancedResult.assignments, context);
     const balancedMeasure: CandidateMeasure = {
       placesFilled: balancedShort.placesFilled,
+      chargeCovered: balancedCover.chargeCovered,
+      supervisorCovered: balancedCover.supervisorCovered,
       overtime: balancedResult.assignments.filter((d) => d.isOvertime).length,
       agency: balancedResult.assignments.filter(
         (d) => context.staffMap.get(d.staffId)?.employmentType === "agency",
       ).length,
       goalScore: balancedScore.fairness,
+    };
+
+    // What a variant that is not offered stores: Balanced's own schedule and
+    // scores, so its card shows Balanced's numbers.
+    const balancedAsVariant: VariantCandidate = {
+      ...balancedMeasure,
+      source: "balanced",
+      assignments: balancedResult.assignments,
+      understaffed: balancedResult.understaffed,
+      score: balancedScore,
+      short: balancedShort,
+      changedPairs: 0,
     };
 
     setProgress(jobId, 45, "Building Fairness-Optimized schedule (own run)");
@@ -483,7 +519,9 @@ export async function runGenerationJob(
     );
 
     setProgress(jobId, 62, "Scoring Fairness-Optimized schedule");
-    const fairChosen = chooseCandidate(fairDerived, fairOwn, balancedMeasure);
+    const fairChosen =
+      chooseCandidate(fairDerived, fairOwn, balancedMeasure) ??
+      balancedAsVariant;
     const fairFinalResult = fairChosen;
     const fairScore = fairChosen.score;
     const fairShort = fairChosen.short;
@@ -553,7 +591,9 @@ export async function runGenerationJob(
     );
 
     setProgress(jobId, 82, "Scoring Cost-Optimized schedule");
-    const costChosen = chooseCandidate(costDerived, costOwn, costMeasureBase);
+    const costChosen =
+      chooseCandidate(costDerived, costOwn, costMeasureBase) ??
+      balancedAsVariant;
     const costResult = costChosen;
     const costScore = costChosen.score;
     const costShort = costChosen.short;
@@ -592,9 +632,10 @@ export async function runGenerationJob(
       .values({
         scheduleId,
         name: SCENARIO_NAMES.fair,
-        description:
-          "Maximises weekend equity by redistributing shifts for balanced staff coverage. " +
-          coverageSentence(fairShort.shortShifts),
+        description: variantText(
+          "Maximises weekend equity by redistributing shifts for balanced staff coverage.",
+          fairChosen,
+        ),
         overallScore: fairScore.overall,
         coverageScore: fairScore.coverage,
         fairnessScore: fairScore.fairness,
@@ -617,9 +658,10 @@ export async function runGenerationJob(
       .values({
         scheduleId,
         name: SCENARIO_NAMES.cost,
-        description:
-          "Minimises overtime and float/agency use. " +
-          coverageSentence(costShort.shortShifts),
+        description: variantText(
+          "Minimises overtime and float/agency use.",
+          costChosen,
+        ),
         overallScore: costScore.overall,
         coverageScore: costScore.coverage,
         fairnessScore: costScore.fairness,

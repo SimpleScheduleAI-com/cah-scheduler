@@ -4,9 +4,10 @@
  *  - the stored Fairness and Cost schedules fill as many places as Balanced,
  *    with no more overtime or agency, and are no worse on their own goal
  *    (scores are penalties: lower is better);
- *  - the API marks a variant `sameAsBalanced` when it differs from Balanced in
- *    fewer than 5% of pairs or is not better on its own goal, and does not
- *    when it differs in 20% of pairs and is better.
+ *  - a variant is offered when it is better than Balanced on its own goal by
+ *    at least 0.005, however few assignments it changes (the API says how many
+ *    it changes of Balanced's); one that is not better is stored as Balanced's
+ *    own schedule and scores, and the API marks it `sameAsBalanced`.
  *
  * Scratch-database hooks and `importAndGenerate` come from ./sample-harness.
  */
@@ -25,6 +26,9 @@ interface ScenarioRow {
   fairnessScore: number | null;
   costScore: number | null;
   sameAsBalanced: boolean;
+  changedAssignments: number | null;
+  balancedAssignments: number | null;
+  description: string | null;
   assignmentSnapshot:
     | {
         shiftId: string;
@@ -44,8 +48,8 @@ async function getScenarios(scheduleId: string): Promise<ScenarioRow[]> {
   return (await res.json()) as ScenarioRow[];
 }
 
-describe("variants: own run, kept only when acceptable and better", () => {
-  it("stored Fairness and Cost are no worse than Balanced on places, overtime, agency and own goal, and the API marks sameAsBalanced (seed 1)", async () => {
+describe("variants: offered when better, Balanced's numbers when not", () => {
+  it("stored Fairness and Cost are no worse than Balanced on places, overtime, agency and own goal; an offered one is better by 0.005, one that is not shows Balanced's schedule and scores (seed 1)", async () => {
     const warn = vi.spyOn(console, "warn");
     const g = await importAndGenerate(
       buildSampleWorkbook(TODAY),
@@ -112,6 +116,49 @@ describe("variants: own run, kept only when acceptable and better", () => {
         .toBeLessThanOrEqual(balanced[goal]!);
     }
 
+    // An offered variant is better than Balanced on its own goal by at least
+    // 0.005; one that is not offered IS Balanced's schedule and scores.
+    const pairKey = (r: ScenarioRow) =>
+      (r.assignmentSnapshot ?? [])
+        .map((a) => `${a.shiftId}|${a.staffId}`)
+        .sort();
+    for (const [name, goal] of [
+      ["Fairness Optimized", "fairnessScore"],
+      ["Cost Optimized", "costScore"],
+    ] as const) {
+      const variant = byName.get(name)!;
+      if (variant.sameAsBalanced) {
+        expect
+          .soft(pairKey(variant), `${name} not offered: same pairs`)
+          .toEqual(pairKey(balanced));
+        for (const score of ["fairnessScore", "costScore"] as const)
+          expect
+            .soft(variant[score], `${name} not offered: ${score}`)
+            .toBe(balanced[score]);
+        expect
+          .soft(
+            variant.description?.endsWith(
+              "No better schedule was found for this goal.",
+            ),
+            `${name} not offered: description`,
+          )
+          .toBe(true);
+      } else {
+        expect
+          .soft(
+            balanced[goal]! - variant[goal]!,
+            `${name} offered: ${goal} better than Balanced by at least 0.005`,
+          )
+          .toBeGreaterThanOrEqual(0.005 - 1e-9);
+        expect
+          .soft(variant.changedAssignments, `${name} offered: changed pairs`)
+          .toBeGreaterThan(0);
+        expect(variant.balancedAssignments).toBe(
+          (balanced.assignmentSnapshot ?? []).length,
+        );
+      }
+    }
+
     // The audit entry of each variant records its own seed and the candidate
     // that was stored.
     const { db } = await import("@/db");
@@ -133,9 +180,14 @@ describe("variants: own run, kept only when acceptable and better", () => {
       expect(state?.variantSeed, `${variantKey} variantSeed`).toEqual(
         expect.any(Number),
       );
-      expect(["own run", "derived from Balanced"]).toContain(
+      expect(["own run", "derived from Balanced", "balanced"]).toContain(
         state?.storedCandidate,
       );
+      // A variant that is not offered stores Balanced.
+      const row = byName.get(
+        variantKey === "fair" ? "Fairness Optimized" : "Cost Optimized",
+      )!;
+      expect(state?.storedCandidate === "balanced").toBe(row.sameAsBalanced);
       // The own run is always built and recorded, so it cannot silently stop
       // being one of the two candidates.
       expect(
@@ -182,9 +234,9 @@ describe("variants: own run, kept only when acceptable and better", () => {
         .where(eq(scenario.id, rows.find((r) => r.name === name)!.id))
         .run();
     };
-    const flagOf = async (name: string) =>
-      (await getScenarios(g.scheduleId)).find((r) => r.name === name)!
-        .sameAsBalanced;
+    const rowOf = async (name: string) =>
+      (await getScenarios(g.scheduleId)).find((r) => r.name === name)!;
+    const flagOf = async (name: string) => (await rowOf(name)).sameAsBalanced;
 
     // A stored copy of Balanced is the same, even with a better score.
     store("Fairness Optimized", withDifferent(0), {
@@ -192,6 +244,21 @@ describe("variants: own run, kept only when acceptable and better", () => {
       costScore: 0.5,
     });
     expect(await flagOf("Fairness Optimized")).toBe(true);
+
+    // A better variant is offered however few assignments it changes: 6 of n
+    // here (it was hidden below 5%), and the API says how many.
+    store("Fairness Optimized", withDifferent(6), {
+      fairnessScore: 0.4,
+      costScore: 0.5,
+    });
+    const six = await rowOf("Fairness Optimized");
+    expect(six.sameAsBalanced).toBe(false);
+    expect(six.changedAssignments).toBe(6);
+    expect(six.balancedAssignments).toBe(n);
+    const { changesSentence } = await import("@/lib/scenarios/variants");
+    expect(changesSentence(6, n)).toBe(
+      `Changes 6 of ${n} assignments compared with Balanced.`,
+    );
 
     // 20% of pairs different and better on its own goal: offered.
     store("Fairness Optimized", withDifferent(Math.ceil(n * 0.2)), {
@@ -218,17 +285,12 @@ describe("variants: own run, kept only when acceptable and better", () => {
     });
     expect(await flagOf("Fairness Optimized")).toBe(true);
 
-    // Better, but under 5% different: the same; at 5% different: offered.
-    store("Cost Optimized", withDifferent(Math.floor(n * 0.04)), {
-      fairnessScore: 0.5,
-      costScore: 0.3,
-    });
+    // A row with no snapshot (an old row) is read without throwing.
+    db.update(scenario)
+      .set({ assignmentSnapshot: null })
+      .where(eq(scenario.id, rows.find((r) => r.name === "Cost Optimized")!.id))
+      .run();
     expect(await flagOf("Cost Optimized")).toBe(true);
-    store("Cost Optimized", withDifferent(Math.ceil(n * 0.05)), {
-      fairnessScore: 0.5,
-      costScore: 0.3,
-    });
-    expect(await flagOf("Cost Optimized")).toBe(false);
 
     // Balanced itself is never the same.
     expect(await flagOf("Balanced")).toBe(false);

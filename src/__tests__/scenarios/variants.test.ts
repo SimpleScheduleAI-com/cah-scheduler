@@ -2,11 +2,12 @@ import { describe, it, expect } from "vitest";
 import {
   SAME_AS_BALANCED_SENTENCE,
   SCORE_EPSILON,
+  changesSentence,
   chooseCandidate,
-  differingShare,
+  comparePairs,
   isAcceptable,
   isBetterScore,
-  isRealAlternative,
+  isOffered,
   variantDescription,
   withSameAsBalanced,
   type CandidateMeasure,
@@ -16,27 +17,40 @@ const balanced: CandidateMeasure = {
   placesFilled: 100,
   overtime: 2,
   agency: 0,
+  chargeCovered: 20,
+  supervisorCovered: 10,
   goalScore: 0.5,
 };
-// A candidate differs from Balanced in half the pairs unless a test says otherwise.
+// A candidate is better than Balanced and differs in 40 pairs unless a test says otherwise.
 const cand = (
-  over: Partial<CandidateMeasure & { differsFromBalanced: number }>,
+  over: Partial<CandidateMeasure & { changedPairs: number }>,
   tag = "c",
 ) => ({
   ...balanced,
-  differsFromBalanced: 0.5,
+  goalScore: 0.4,
+  changedPairs: 40,
   ...over,
   tag,
 });
 
 describe("choosing the stored candidate", () => {
-  it("a candidate is acceptable when it fills no fewer places and has no more overtime or agency", () => {
+  it("a candidate is acceptable when it fills no fewer places, has no more overtime or agency, and covers no fewer charge and supervisor shifts", () => {
     expect(isAcceptable(cand({}), balanced)).toBe(true);
     expect(isAcceptable(cand({ placesFilled: 99 }), balanced)).toBe(false);
     expect(isAcceptable(cand({ overtime: 3 }), balanced)).toBe(false);
     expect(isAcceptable(cand({ agency: 1 }), balanced)).toBe(false);
+    expect(isAcceptable(cand({ chargeCovered: 19 }), balanced)).toBe(false);
+    expect(isAcceptable(cand({ supervisorCovered: 9 }), balanced)).toBe(false);
     expect(
-      isAcceptable(cand({ placesFilled: 101, overtime: 1 }), balanced),
+      isAcceptable(
+        cand({
+          placesFilled: 101,
+          overtime: 1,
+          chargeCovered: 21,
+          supervisorCovered: 11,
+        }),
+        balanced,
+      ),
     ).toBe(true);
   });
 
@@ -48,158 +62,134 @@ describe("choosing the stored candidate", () => {
     expect(isBetterScore(0.51, 0.5)).toBe(false);
   });
 
-  it("stores the better acceptable candidate", () => {
-    const derived = cand({ goalScore: 0.4 }, "derived");
-    const own = cand({ goalScore: 0.3 }, "own");
-    expect(chooseCandidate(derived, own, balanced).tag).toBe("own");
+  it("stores the better acceptable candidate (the lower penalty)", () => {
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.4 }, "derived"),
+        cand({ goalScore: 0.3 }, "own"),
+        balanced,
+      )?.tag,
+    ).toBe("own");
     expect(
       chooseCandidate(
         cand({ goalScore: 0.3 }, "derived"),
         cand({ goalScore: 0.4 }, "own"),
         balanced,
-      ).tag,
+      )?.tag,
     ).toBe("derived");
   });
 
-  it("when neither candidate is a real alternative, the derived one is kept on a tie or a difference under 0.005", () => {
-    // Neither is better than Balanced (0.5) by 0.005: not real alternatives.
+  it("when the two are within 0.005, the one that differs from Balanced in more pairs wins; the own run on a tie", () => {
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.4, changedPairs: 6 }, "d"),
+        cand({ goalScore: 0.397, changedPairs: 30 }, "o"),
+        balanced,
+      )?.tag,
+    ).toBe("o");
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.397, changedPairs: 30 }, "d"),
+        cand({ goalScore: 0.4, changedPairs: 6 }, "o"),
+        balanced,
+      )?.tag,
+    ).toBe("d");
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.4, changedPairs: 6 }, "d"),
+        cand({ goalScore: 0.4, changedPairs: 6 }, "o"),
+        balanced,
+      )?.tag,
+    ).toBe("o");
+    // 0.005 or more apart: the lower penalty, however few pairs it changes.
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.39, changedPairs: 6 }, "d"),
+        cand({ goalScore: 0.4, changedPairs: 300 }, "o"),
+        balanced,
+      )?.tag,
+    ).toBe("d");
+  });
+
+  it("a better candidate is offered however few pairs it changes", () => {
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.4, changedPairs: 6 }, "d"),
+        cand({ goalScore: 0.45, changedPairs: 1 }, "o"),
+        balanced,
+      )?.tag,
+    ).toBe("d");
+  });
+
+  it("is null when neither candidate is acceptable", () => {
+    const bad = (tag: string) => cand({ placesFilled: 90 }, tag);
+    expect(chooseCandidate(bad("d"), bad("o"), balanced)).toBeNull();
+  });
+
+  it("is null when the winner is not better than Balanced by 0.005, or changes no pair", () => {
     expect(
       chooseCandidate(
         cand({ goalScore: 0.52 }, "d"),
         cand({ goalScore: 0.517 }, "o"),
         balanced,
-      ).tag,
-    ).toBe("d");
-    // Both better than Balanced but both differ in under 5% of pairs: not real alternatives either.
+      ),
+    ).toBeNull();
     expect(
       chooseCandidate(
-        cand({ goalScore: 0.4, differsFromBalanced: 0.02 }, "d"),
-        cand({ goalScore: 0.397, differsFromBalanced: 0.03 }, "o"),
+        cand({ goalScore: 0.497 }, "d"),
+        cand({ goalScore: 0.5 }, "o"),
         balanced,
-      ).tag,
-    ).toBe("d");
-    // ... and the lower penalty wins when it is lower by 0.005 or more.
+      ),
+    ).toBeNull();
     expect(
       chooseCandidate(
-        cand({ goalScore: 0.4, differsFromBalanced: 0.02 }, "d"),
-        cand({ goalScore: 0.39, differsFromBalanced: 0.03 }, "o"),
+        cand({ goalScore: 0.2, changedPairs: 0 }, "d"),
+        cand({ goalScore: 0.3, changedPairs: 0 }, "o"),
         balanced,
-      ).tag,
-    ).toBe("o");
+      ),
+    ).toBeNull();
   });
 
-  it("when both are real alternatives, the lower penalty wins and a difference under 0.005 keeps the own run", () => {
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.4 }, "d"),
-        cand({ goalScore: 0.397 }, "o"),
-        balanced,
-      ).tag,
-    ).toBe("o");
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.397 }, "d"),
-        cand({ goalScore: 0.4 }, "o"),
-        balanced,
-      ).tag,
-    ).toBe("o");
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.39 }, "d"),
-        cand({ goalScore: 0.4 }, "o"),
-        balanced,
-      ).tag,
-    ).toBe("d");
-  });
-
-  it("when exactly one is a real alternative, it is stored even if the other scores marginally better", () => {
-    // Own: better than Balanced and 48% different. Derived: a little better
-    // still, but only 2% different, so it is not a choice.
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.2, differsFromBalanced: 0.02 }, "d"),
-        cand({ goalScore: 0.22, differsFromBalanced: 0.48 }, "o"),
-        balanced,
-      ).tag,
-    ).toBe("o");
-    // The other way round: the derived one is the real alternative.
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.3, differsFromBalanced: 0.3 }, "d"),
-        cand({ goalScore: 0.1, differsFromBalanced: 0.01 }, "o"),
-        balanced,
-      ).tag,
-    ).toBe("d");
-    // An own run that is different but not better than Balanced is not a real alternative.
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.45, differsFromBalanced: 0.02 }, "d"),
-        cand({ goalScore: 0.55, differsFromBalanced: 0.48 }, "o"),
-        balanced,
-      ).tag,
-    ).toBe("d");
-  });
-
-  it("an own run worse than Balanced is not stored when the derived one is acceptable and better", () => {
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.45 }, "d"),
-        cand({ goalScore: 0.7 }, "o"),
-        balanced,
-      ).tag,
-    ).toBe("d");
-  });
-
-  it("a real alternative is never stored if it is not acceptable", () => {
-    const derived = cand({ goalScore: 0.45, differsFromBalanced: 0.02 }, "d");
+  it("an unacceptable candidate is never stored, even when it scores far better", () => {
     for (const bad of [
       { placesFilled: 90 },
       { overtime: 5 },
       { agency: 2 },
-    ] as const)
+      { chargeCovered: 19 },
+      { supervisorCovered: 9 },
+    ] as const) {
       expect(
         chooseCandidate(
-          derived,
-          cand({ goalScore: 0.1, differsFromBalanced: 0.5, ...bad }, "o"),
+          cand({ goalScore: 0.45, changedPairs: 6 }, "d"),
+          cand({ goalScore: 0.1, ...bad }, "o"),
           balanced,
-        ).tag,
+        )?.tag,
       ).toBe("d");
-    // and the other way round: an unacceptable derived candidate never beats an acceptable own run
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.1, differsFromBalanced: 0.5, overtime: 5 }, "d"),
-        cand({ goalScore: 0.6, differsFromBalanced: 0.01 }, "o"),
-        balanced,
-      ).tag,
-    ).toBe("o");
+      expect(
+        chooseCandidate(
+          cand({ goalScore: 0.1, ...bad }, "d"),
+          cand({ goalScore: 0.45, changedPairs: 6 }, "o"),
+          balanced,
+        )?.tag,
+      ).toBe("o");
+    }
   });
 
-  it("a real alternative is the same test the scenarios API applies (not sameAsBalanced)", () => {
-    expect(isRealAlternative(0.4, 0.5, 0.05)).toBe(true);
-    expect(isRealAlternative(0.4, 0.5, 0.049)).toBe(false);
-    expect(isRealAlternative(0.497, 0.5, 0.5)).toBe(false);
-    expect(isRealAlternative(null, 0.5, 0.5)).toBe(false);
-    expect(isRealAlternative(0.4, null, 0.5)).toBe(false);
-  });
-
-  it("skips an unacceptable candidate even when it scores better", () => {
-    const derived = cand({ goalScore: 0.45 }, "derived");
-    const ownFewer = cand({ goalScore: 0.1, placesFilled: 90 }, "own");
-    const ownOvertime = cand({ goalScore: 0.1, overtime: 5 }, "own");
-    const ownAgency = cand({ goalScore: 0.1, agency: 2 }, "own");
-    for (const own of [ownFewer, ownOvertime, ownAgency])
-      expect(chooseCandidate(derived, own, balanced).tag).toBe("derived");
-  });
-
-  it("stores the own run when only it is acceptable, and the derived one when neither is", () => {
-    const bad = (tag: string) => cand({ placesFilled: 90 }, tag);
-    expect(
-      chooseCandidate(bad("derived"), cand({ goalScore: 0.6 }, "own"), balanced)
-        .tag,
-    ).toBe("own");
-    expect(chooseCandidate(bad("derived"), bad("own"), balanced).tag).toBe(
-      "derived",
+  it("a candidate with one fewer charge shift than Balanced is not acceptable, so the variant is not offered", () => {
+    const fewerCharge = (tag: string) =>
+      cand({ goalScore: 0.1, chargeCovered: 19 }, tag);
+    expect(isAcceptable(fewerCharge("c"), balanced)).toBe(false);
+    expect(chooseCandidate(fewerCharge("d"), fewerCharge("o"), balanced)).toBe(
+      null,
     );
+  });
+
+  it("offered is the test the scenarios API applies: better by 0.005 and not the same pairs", () => {
+    expect(isOffered(0.4, 0.5, 6)).toBe(true);
+    expect(isOffered(0.4, 0.5, 0)).toBe(false);
+    expect(isOffered(0.497, 0.5, 50)).toBe(false);
+    expect(isOffered(null, 0.5, 50)).toBe(false);
+    expect(isOffered(0.4, null, 50)).toBe(false);
   });
 });
 
@@ -209,25 +199,41 @@ const pairs = (n: number, from = 0) =>
     staffId: `p${i + from}`,
   }));
 
-describe("how different a variant is from Balanced", () => {
-  it("counts the share of Balanced's pairs the variant does not have", () => {
+describe("how a variant's pairs compare with Balanced's", () => {
+  it("counts the pairs the variant has that Balanced does not, out of Balanced's", () => {
     const b = pairs(100);
-    expect(differingShare(b, b)).toBe(0);
-    const v = [...pairs(80), ...pairs(20, 1000)];
-    expect(differingShare(b, v)).toBeCloseTo(0.2);
+    expect(comparePairs(b, b)).toEqual({
+      changed: 0,
+      total: 100,
+      identical: true,
+    });
+    const v = [...pairs(94), ...pairs(6, 1000)];
+    expect(comparePairs(b, v)).toEqual({
+      changed: 6,
+      total: 100,
+      identical: false,
+    });
   });
 
-  it("does not call a variant the same for having dropped or added people", () => {
-    const b = pairs(100);
-    expect(differingShare(b, pairs(60))).toBeCloseTo(0.4);
-    expect(differingShare(b, [...pairs(100), ...pairs(30, 1000)])).toBeCloseTo(
-      0.3,
-    );
+  it("a variant that only dropped people changes no pair but is not identical", () => {
+    expect(comparePairs(pairs(100), pairs(60))).toEqual({
+      changed: 0,
+      total: 100,
+      identical: false,
+    });
   });
 
   it("handles an empty Balanced", () => {
-    expect(differingShare([], [])).toBe(0);
-    expect(differingShare([], pairs(3))).toBe(1);
+    expect(comparePairs([], [])).toEqual({
+      changed: 0,
+      total: 0,
+      identical: true,
+    });
+    expect(comparePairs([], pairs(3))).toEqual({
+      changed: 3,
+      total: 0,
+      identical: false,
+    });
   });
 });
 
@@ -236,7 +242,7 @@ describe("withSameAsBalanced", () => {
     id: string,
     scheduleId: string,
     name: string,
-    snap: ReturnType<typeof pairs>,
+    snap: ReturnType<typeof pairs> | null,
     scores: { fairnessScore: number | null; costScore: number | null },
   ) => ({
     id,
@@ -245,8 +251,8 @@ describe("withSameAsBalanced", () => {
     ...scores,
     assignmentSnapshot: snap,
   });
-  const b = pairs(100);
-  const twenty = [...pairs(80), ...pairs(20, 1000)];
+  const b = pairs(378);
+  const sixChanged = [...pairs(372), ...pairs(6, 1000)];
 
   it("flags a copy of Balanced, and a variant that is not better on its own goal", () => {
     const out = withSameAsBalanced([
@@ -255,7 +261,7 @@ describe("withSameAsBalanced", () => {
         fairnessScore: 0.1,
         costScore: 0.5,
       }),
-      row("3", "A", "Cost Optimized", twenty, {
+      row("3", "A", "Cost Optimized", sixChanged, {
         fairnessScore: 0.1,
         costScore: 0.5,
       }),
@@ -263,19 +269,26 @@ describe("withSameAsBalanced", () => {
     expect(out.map((r) => r.sameAsBalanced)).toEqual([false, true, true]);
   });
 
-  it("does not flag a variant 20% different and better on its own goal", () => {
+  it("offers a better variant that changes 6 of 378 assignments, and says so", () => {
     const out = withSameAsBalanced([
       row("1", "A", "Balanced", b, { fairnessScore: 0.5, costScore: 0.5 }),
-      row("2", "A", "Fairness Optimized", twenty, {
+      row("2", "A", "Fairness Optimized", sixChanged, {
         fairnessScore: 0.4,
         costScore: 0.5,
       }),
-      row("3", "A", "Cost Optimized", twenty, {
+      row("3", "A", "Cost Optimized", sixChanged, {
         fairnessScore: 0.5,
-        costScore: 0.4,
+        costScore: 0.497,
       }),
     ]);
-    expect(out.map((r) => r.sameAsBalanced)).toEqual([false, false, false]);
+    expect(out.map((r) => r.sameAsBalanced)).toEqual([false, false, true]);
+    expect(out[1].changedAssignments).toBe(6);
+    expect(out[1].balancedAssignments).toBe(378);
+    expect(
+      changesSentence(out[1].changedAssignments!, out[1].balancedAssignments!),
+    ).toBe("Changes 6 of 378 assignments compared with Balanced.");
+    // Balanced itself has no such numbers.
+    expect(out[0].changedAssignments).toBeNull();
   });
 
   it("compares each variant with the Balanced scenario of its own schedule", () => {
@@ -289,7 +302,7 @@ describe("withSameAsBalanced", () => {
         fairnessScore: 0.1,
         costScore: 0.5,
       }),
-      row("4", "A", "Fairness Optimized", twenty, {
+      row("4", "A", "Fairness Optimized", sixChanged, {
         fairnessScore: 0.1,
         costScore: 0.5,
       }),
@@ -312,24 +325,36 @@ describe("withSameAsBalanced", () => {
       row("3", "B", "Custom", b, { fairnessScore: 0.5, costScore: 0.5 }),
     ]);
     expect(out.map((r) => r.sameAsBalanced)).toEqual([false, false, false]);
+    expect(out.map((r) => r.changedAssignments)).toEqual([null, null, null]);
   });
 
   it("a missing score cannot show an improvement", () => {
     const out = withSameAsBalanced([
       row("1", "A", "Balanced", b, { fairnessScore: 0.5, costScore: 0.5 }),
-      row("2", "A", "Fairness Optimized", twenty, {
+      row("2", "A", "Fairness Optimized", sixChanged, {
         fairnessScore: null,
         costScore: 0.5,
       }),
     ]);
     expect(out[1].sameAsBalanced).toBe(true);
   });
+
+  it("rows with no stored snapshot (old rows) do not throw", () => {
+    const out = withSameAsBalanced([
+      row("1", "A", "Balanced", null, { fairnessScore: 0.5, costScore: 0.5 }),
+      row("2", "A", "Fairness Optimized", null, {
+        fairnessScore: 0.2,
+        costScore: 0.5,
+      }),
+    ]);
+    expect(out.map((r) => r.sameAsBalanced)).toEqual([false, true]);
+  });
 });
 
 describe("the text a card shows", () => {
   it("replaces the final coverage sentence with the same-as-Balanced sentence", () => {
     expect(SAME_AS_BALANCED_SENTENCE).toBe(
-      "Same schedule as Balanced: nothing better was found for this goal.",
+      "No better schedule was found for this goal.",
     );
     expect(
       variantDescription(
@@ -337,7 +362,7 @@ describe("the text a card shows", () => {
         true,
       ),
     ).toBe(
-      "Maximises weekend equity. Same schedule as Balanced: nothing better was found for this goal.",
+      "Maximises weekend equity. No better schedule was found for this goal.",
     );
     expect(
       variantDescription(
@@ -345,7 +370,7 @@ describe("the text a card shows", () => {
         true,
       ),
     ).toBe(
-      "Minimises overtime and float/agency use. Same schedule as Balanced: nothing better was found for this goal.",
+      "Minimises overtime and float/agency use. No better schedule was found for this goal.",
     );
   });
 
@@ -357,6 +382,11 @@ describe("the text a card shows", () => {
       ),
     ).toBe("Maximises weekend equity. Full coverage achieved.");
     expect(variantDescription(null, false)).toBeNull();
+  });
+
+  it("does not repeat the sentence a stored description already ends with", () => {
+    const stored = `Maximises weekend equity. ${SAME_AS_BALANCED_SENTENCE}`;
+    expect(variantDescription(stored, true)).toBe(stored);
   });
 
   it("works without a description or without a coverage sentence", () => {

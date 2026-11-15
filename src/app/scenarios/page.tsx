@@ -15,7 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { fetchJson } from "@/lib/fetch-json";
-import { variantDescription } from "@/lib/scenarios/variants";
+import { changesSentence, variantDescription } from "@/lib/scenarios/variants";
 
 interface Schedule {
   id: string;
@@ -35,8 +35,11 @@ interface Scenario {
   preferenceScore: number | null;
   skillMixScore: number | null;
   status: string;
-  /** True when this variant is Balanced again (nothing better was found). */
+  /** True when no better schedule was found for this variant's goal (it is Balanced again). */
   sameAsBalanced: boolean;
+  /** For a variant: assignments it has that Balanced does not, and Balanced's total (null otherwise). */
+  changedAssignments: number | null;
+  balancedAssignments: number | null;
   hardViolations: unknown[];
   softViolations: unknown[];
 }
@@ -498,6 +501,16 @@ function ScenariosPageContent() {
                       {variantDescription(s.description, s.sameAsBalanced)}
                     </p>
                   )}
+                  {!s.sameAsBalanced &&
+                    s.changedAssignments !== null &&
+                    s.balancedAssignments !== null && (
+                      <p className="text-xs text-muted-foreground">
+                        {changesSentence(
+                          s.changedAssignments,
+                          s.balancedAssignments,
+                        )}
+                      </p>
+                    )}
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <div className="space-y-2">

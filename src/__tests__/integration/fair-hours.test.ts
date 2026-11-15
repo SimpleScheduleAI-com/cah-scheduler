@@ -458,6 +458,8 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
         id: string;
         name: string;
         sameAsBalanced: boolean;
+        fairnessScore: number | null;
+        costScore: number | null;
         assignmentSnapshot: Placed[] | null;
       }[];
       const variantLines: string[] = [];
@@ -466,6 +468,17 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
           `${v.name} ${v.sameAsBalanced ? "same as Balanced (not offered)" : "offered"}`,
         );
         if (v.sameAsBalanced) continue;
+        // An offered variant is better than Balanced on its own goal by at
+        // least 0.005 (scores are penalties: lower is better).
+        const balancedRow = stored.find((x) => x.name === "Balanced")!;
+        const goal =
+          v.name === "Cost Optimized" ? "costScore" : "fairnessScore";
+        expect
+          .soft(
+            balancedRow[goal]! - v[goal]!,
+            `${v.name}: ${goal} better than Balanced's by at least 0.005`,
+          )
+          .toBeGreaterThanOrEqual(0.005 - 1e-9);
         checkBounds(v.name, v.assignmentSnapshot ?? []);
         const res = await scenarioRoute.PUT(
           new Request(`http://localhost/api/scenarios/${v.id}`, {

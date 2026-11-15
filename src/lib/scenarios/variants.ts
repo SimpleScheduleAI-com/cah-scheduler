@@ -3,7 +3,9 @@
  * Pure functions, no database: the runner uses the first group while it
  * generates, the scenarios API and page use the second when they read what was
  * stored (nothing about "same as Balanced" is stored; it is worked out from the
- * stored schedules every time).
+ * stored schedules every time). A variant is offered when it is better than
+ * Balanced on its own goal; one that is not better is stored as Balanced's own
+ * schedule and scores.
  *
  * Scores are 0-1 penalties: lower is better (the page shows 1 - score).
  */
@@ -17,11 +19,12 @@ export const SCENARIO_NAMES = {
 /** A score difference under this is not an improvement (scores are 2 decimals). */
 export const SCORE_EPSILON = 0.005;
 
-/** A variant that differs from Balanced in a smaller share of places is "the same". */
-export const MIN_DIFFERENT_SHARE = 0.05;
-
+/**
+ * What a card says for a variant that is not offered (it shows Balanced's
+ * schedule and Balanced's numbers).
+ */
 export const SAME_AS_BALANCED_SENTENCE =
-  "Same schedule as Balanced: nothing better was found for this goal.";
+  "No better schedule was found for this goal.";
 
 // ─── Choosing which candidate is stored (runner) ────────────────────────────
 
@@ -35,6 +38,10 @@ export interface CandidateMeasure {
   overtime: number;
   /** Assignments held by agency staff. */
   agency: number;
+  /** Shifts that require a charge nurse and hold a flagged nurse who can be charge. */
+  chargeCovered: number;
+  /** ICU/ER shifts with staff that hold an RN who can supervise. */
+  supervisorCovered: number;
   /** The score on the variant's own goal (fairness or cost), lower is better. */
   goalScore: number;
 }
@@ -44,7 +51,10 @@ export function isBetterScore(score: number, reference: number): boolean {
   return reference - score >= SCORE_EPSILON - 1e-9;
 }
 
-/** Fills no fewer places and has no more overtime or agency than Balanced. */
+/**
+ * Fills no fewer places, has no more overtime or agency, and covers no fewer
+ * shifts with a valid charge nurse or an RN supervisor than Balanced.
+ */
 export function isAcceptable(
   candidate: CandidateMeasure,
   balanced: CandidateMeasure,
@@ -52,64 +62,59 @@ export function isAcceptable(
   return (
     candidate.placesFilled >= balanced.placesFilled &&
     candidate.overtime <= balanced.overtime &&
-    candidate.agency <= balanced.agency
+    candidate.agency <= balanced.agency &&
+    candidate.chargeCovered >= balanced.chargeCovered &&
+    candidate.supervisorCovered >= balanced.supervisorCovered
   );
 }
 
-/** A candidate measured for the choice: its share of pairs that differ from Balanced (0 to 1). */
+/** A candidate measured for the choice: how many (shift, nurse) pairs it has that Balanced does not. */
 export interface ChoosableCandidate extends CandidateMeasure {
-  differsFromBalanced: number;
+  changedPairs: number;
 }
 
 /**
- * Better than Balanced on the variant's own goal (by at least SCORE_EPSILON)
- * and different from it in at least MIN_DIFFERENT_SHARE of pairs: the two
- * tests that make the scenarios API say a variant is NOT `sameAsBalanced`. One
- * function serves both, so "chosen as a real alternative" and "stored and
- * offered" cannot disagree. A missing score cannot show an improvement.
+ * Offered to the manager: better than Balanced on the variant's own goal by at
+ * least SCORE_EPSILON, and not the same pairs as Balanced. One function serves
+ * the runner's choice and the read-time `sameAsBalanced`, so "chosen" and
+ * "offered" cannot disagree. A missing score cannot show an improvement.
  */
-export function isRealAlternative(
+export function isOffered(
   goalScore: number | null,
   balancedGoalScore: number | null,
-  differsFromBalanced: number,
+  changedPairs: number,
 ): boolean {
   if (goalScore === null || balancedGoalScore === null) return false;
-  return (
-    differsFromBalanced >= MIN_DIFFERENT_SHARE &&
-    isBetterScore(goalScore, balancedGoalScore)
-  );
+  return changedPairs > 0 && isBetterScore(goalScore, balancedGoalScore);
 }
 
 /**
- * The candidate to store, in this order:
- *  1. Only acceptable candidates are considered; if neither is, the derived one.
- *  2. A candidate is a real alternative (isRealAlternative) when it is better
- *     than Balanced on the variant's own goal and differs from it in enough
- *     pairs. If exactly one considered candidate is, it is stored.
- *  3. If both are, the lower own-goal penalty; a difference under SCORE_EPSILON
- *     keeps the own run (the independently generated one). If neither is, the
- *     lower own-goal penalty, the derived one on a tie or a difference under
- *     SCORE_EPSILON.
- * A schedule that differs from Balanced in a handful of places is not a choice,
- * so a real alternative is kept even when the other scores marginally better.
+ * The candidate to store and offer, or null when the variant is not offered:
+ *  1. Only acceptable candidates are considered (isAcceptable); none: null.
+ *  2. The lower own-goal penalty wins; when the two are within SCORE_EPSILON
+ *     the one that differs from Balanced in more (shift, nurse) pairs wins,
+ *     and the own run (the independently generated one) on a tie.
+ *  3. The winner must be offered (isOffered: better than Balanced by at least
+ *     SCORE_EPSILON, and not Balanced's pairs); otherwise null.
+ * A null result means the runner stores Balanced's schedule and scores under
+ * the variant's name.
  */
 export function chooseCandidate<T extends ChoosableCandidate>(
   derived: T,
   own: T,
   balanced: CandidateMeasure,
-): T {
-  const derivedOk = isAcceptable(derived, balanced);
-  const ownOk = isAcceptable(own, balanced);
-  if (!ownOk) return derived;
-  if (!derivedOk) return own;
-  const real = (c: T) =>
-    isRealAlternative(c.goalScore, balanced.goalScore, c.differsFromBalanced);
-  const derivedReal = real(derived);
-  const ownReal = real(own);
-  if (derivedReal !== ownReal) return ownReal ? own : derived;
-  if (derivedReal && ownReal)
-    return isBetterScore(derived.goalScore, own.goalScore) ? derived : own;
-  return isBetterScore(own.goalScore, derived.goalScore) ? own : derived;
+): T | null {
+  const considered = [derived, own].filter((c) => isAcceptable(c, balanced));
+  if (considered.length === 0) return null;
+  let winner = considered[0];
+  if (considered.length === 2) {
+    if (isBetterScore(derived.goalScore, own.goalScore)) winner = derived;
+    else if (isBetterScore(own.goalScore, derived.goalScore)) winner = own;
+    else winner = derived.changedPairs > own.changedPairs ? derived : own;
+  }
+  return isOffered(winner.goalScore, balanced.goalScore, winner.changedPairs)
+    ? winner
+    : null;
 }
 
 // ─── Reading what was stored (API, page) ────────────────────────────────────
@@ -120,25 +125,22 @@ export interface SnapshotPair {
 }
 
 /**
- * The share of Balanced's (shift, nurse) pairs the variant does not have. When
- * the two lists differ in size the larger of the two one-sided differences is
- * used, so a variant is never called the same for having dropped or added
- * people. Zero pairs in Balanced: 0 when the variant has none either, else 1.
+ * How a variant's (shift, nurse) pairs compare with Balanced's: `changed` is
+ * the number of pairs the variant has that Balanced does not, `total` the
+ * number of pairs Balanced has, `identical` true when the two sets are equal.
  */
-export function differingShare(
+export function comparePairs(
   balanced: SnapshotPair[],
   variant: SnapshotPair[],
-): number {
+): { changed: number; total: number; identical: boolean } {
   const key = (p: SnapshotPair) => `${p.shiftId}|${p.staffId}`;
   const b = new Set(balanced.map(key));
   const v = new Set(variant.map(key));
+  let changed = 0;
+  for (const k of v) if (!b.has(k)) changed++;
   let missing = 0;
   for (const k of b) if (!v.has(k)) missing++;
-  let extra = 0;
-  for (const k of v) if (!b.has(k)) extra++;
-  const differing = Math.max(missing, extra);
-  if (b.size === 0) return differing === 0 ? 0 : 1;
-  return differing / b.size;
+  return { changed, total: b.size, identical: changed === 0 && missing === 0 };
 }
 
 /** The row fields `withSameAsBalanced` reads. */
@@ -152,15 +154,23 @@ export interface ScenarioLike {
 }
 
 /**
- * Adds `sameAsBalanced` to each scenario row: true when the variant differs
- * from its schedule's Balanced scenario in fewer than 5% of Balanced's pairs,
- * or its own-goal score (fairness for Fairness Optimized, cost for Cost
- * Optimized) is not better than Balanced's. Balanced itself, a schedule with
- * no Balanced scenario, and any other scenario name are always false.
+ * Adds `sameAsBalanced` to each scenario row: true when the variant's own-goal
+ * score (fairness for Fairness Optimized, cost for Cost Optimized) is not
+ * better than Balanced's by at least SCORE_EPSILON, or its pairs are identical
+ * to Balanced's. Also adds `changedAssignments` (pairs the variant has that
+ * Balanced does not) and `balancedAssignments` (Balanced's pairs), for the
+ * card's "Changes N of M assignments" line; both are null for Balanced, a
+ * schedule with no Balanced scenario, and any other scenario name. Those, and
+ * Balanced itself, are never `sameAsBalanced`. Rows stored before a change in
+ * how variants are chosen go through the same test.
  */
 export function withSameAsBalanced<T extends ScenarioLike>(
   rows: T[],
-): (T & { sameAsBalanced: boolean })[] {
+): (T & {
+  sameAsBalanced: boolean;
+  changedAssignments: number | null;
+  balancedAssignments: number | null;
+})[] {
   const balancedBySchedule = new Map<string, T>();
   for (const r of rows)
     if (r.name === SCENARIO_NAMES.balanced)
@@ -174,16 +184,25 @@ export function withSameAsBalanced<T extends ScenarioLike>(
         : r.name === SCENARIO_NAMES.cost
           ? ([r.costScore, base?.costScore ?? null] as const)
           : null;
-    if (!base || !goal) return { ...r, sameAsBalanced: false };
+    if (!base || !goal)
+      return {
+        ...r,
+        sameAsBalanced: false,
+        changedAssignments: null,
+        balancedAssignments: null,
+      };
 
     const [own, reference] = goal;
-    const share = differingShare(
+    const pairs = comparePairs(
       base.assignmentSnapshot ?? [],
       r.assignmentSnapshot ?? [],
     );
     return {
       ...r,
-      sameAsBalanced: !isRealAlternative(own, reference, share),
+      sameAsBalanced:
+        pairs.identical || !isOffered(own, reference, pairs.changed),
+      changedAssignments: pairs.changed,
+      balancedAssignments: pairs.total,
     };
   });
 }
@@ -192,17 +211,27 @@ const COVERAGE_SENTENCE =
   /\s*(Full coverage achieved\.|\d+ shift\(s\) short of a required role\.)\s*$/;
 
 /**
- * The description a card shows. For a variant that is the same schedule as
- * Balanced the final coverage sentence is replaced by SAME_AS_BALANCED_SENTENCE;
- * otherwise the stored description is shown as it is.
+ * The description a card shows. For a variant that is not offered the final
+ * coverage sentence is replaced by SAME_AS_BALANCED_SENTENCE (rows stored
+ * before the runner wrote it); otherwise the stored description is shown as it
+ * is.
  */
 export function variantDescription(
   description: string | null,
   sameAsBalanced: boolean,
 ): string | null {
   if (!sameAsBalanced) return description;
+  // A description the runner stored for a variant that was not offered
+  // already ends with the sentence.
+  if ((description ?? "").trimEnd().endsWith(SAME_AS_BALANCED_SENTENCE))
+    return description;
   const lead = (description ?? "").replace(COVERAGE_SENTENCE, "").trim();
   return lead
     ? `${lead} ${SAME_AS_BALANCED_SENTENCE}`
     : SAME_AS_BALANCED_SENTENCE;
+}
+
+/** The line an offered variant's card shows under its description. */
+export function changesSentence(changed: number, total: number): string {
+  return `Changes ${changed} of ${total} assignments compared with Balanced.`;
 }
