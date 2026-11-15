@@ -38,7 +38,10 @@ export interface SuspiciousUnderstaffing extends UnderstaffedShift {
  */
 export function checkForUnexplainedUnderstaffing(
   understaffed: UnderstaffedShift[],
-  context: Pick<SchedulerContext, "staffList" | "staffLeaves" | "prnAvailability">
+  context: Pick<
+    SchedulerContext,
+    "staffList" | "staffLeaves" | "prnAvailability"
+  >,
 ): SuspiciousUnderstaffing[] {
   const suspicious: SuspiciousUnderstaffing[] = [];
 
@@ -55,7 +58,7 @@ export function checkForUnexplainedUnderstaffing(
           l.staffId === s.id &&
           l.status === "approved" &&
           l.startDate <= u.date &&
-          l.endDate >= u.date
+          l.endDate >= u.date,
       );
       if (onLeave) return false;
 

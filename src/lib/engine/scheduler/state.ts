@@ -22,7 +22,7 @@ export function toDateTime(date: string, time: string): Date {
 export function shiftEndDateTime(
   date: string,
   startTime: string,
-  durationHours: number
+  durationHours: number,
 ): Date {
   const start = toDateTime(date, startTime);
   return new Date(start.getTime() + durationHours * 60 * 60 * 1000);
@@ -44,7 +44,17 @@ export class SchedulerState {
     // Staff list — maintain sorted order by date then startTime for predictable retrieval
     const staffList = this.assignmentsByStaff.get(draft.staffId) ?? [];
     staffList.push(draft);
-    staffList.sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : x.startTime < y.startTime ? -1 : x.startTime > y.startTime ? 1 : 0);
+    staffList.sort((x, y) =>
+      x.date < y.date
+        ? -1
+        : x.date > y.date
+          ? 1
+          : x.startTime < y.startTime
+            ? -1
+            : x.startTime > y.startTime
+              ? 1
+              : 0,
+    );
     this.assignmentsByStaff.set(draft.staffId, staffList);
 
     // Shift list
@@ -53,7 +63,8 @@ export class SchedulerState {
     this.assignmentsByShift.set(draft.shiftId, shiftList);
 
     // Worked dates set
-    const dates = this.workedDatesByStaff.get(draft.staffId) ?? new Set<string>();
+    const dates =
+      this.workedDatesByStaff.get(draft.staffId) ?? new Set<string>();
     dates.add(draft.date);
     this.workedDatesByStaff.set(draft.staffId, dates);
 
@@ -65,7 +76,10 @@ export class SchedulerState {
     const staffList = this.assignmentsByStaff.get(draft.staffId);
     if (staffList) {
       const idx = staffList.findIndex(
-        (a) => a.shiftId === draft.shiftId && a.date === draft.date && a.startTime === draft.startTime
+        (a) =>
+          a.shiftId === draft.shiftId &&
+          a.date === draft.date &&
+          a.startTime === draft.startTime,
       );
       if (idx !== -1) {
         staffList.splice(idx, 1);
@@ -116,7 +130,11 @@ export class SchedulerState {
    * Returns true if adding an assignment on `targetDate` would result in
    * a consecutive run longer than `maxConsecutive` days.
    */
-  wouldExceedConsecutiveDays(staffId: string, targetDate: string, maxConsecutive: number): boolean {
+  wouldExceedConsecutiveDays(
+    staffId: string,
+    targetDate: string,
+    maxConsecutive: number,
+  ): boolean {
     const dates = this.workedDatesByStaff.get(staffId) ?? new Set<string>();
     let count = 1; // the target day itself
 
@@ -155,11 +173,20 @@ export class SchedulerState {
    * In the greedy phase the candidate is not yet in state, so excluding a
    * shiftId that doesn't exist has no effect — behaviour is unchanged.
    */
-  getWeeklyHoursExcluding(staffId: string, date: string, excludeShiftId: string): number {
+  getWeeklyHoursExcluding(
+    staffId: string,
+    date: string,
+    excludeShiftId: string,
+  ): number {
     const weekStart = getWeekStart(date);
     const weekEnd = getWeekEnd(weekStart);
     return (this.assignmentsByStaff.get(staffId) ?? [])
-      .filter((a) => a.date >= weekStart && a.date <= weekEnd && a.shiftId !== excludeShiftId)
+      .filter(
+        (a) =>
+          a.date >= weekStart &&
+          a.date <= weekEnd &&
+          a.shiftId !== excludeShiftId,
+      )
       .reduce((sum, a) => sum + a.durationHours, 0);
   }
 
@@ -185,7 +212,7 @@ export class SchedulerState {
     staffId: string,
     date: string,
     durationHours: number,
-    limit: number
+    limit: number,
   ): boolean {
     const assignments = this.assignmentsByStaff.get(staffId) ?? [];
 
@@ -219,7 +246,7 @@ export class SchedulerState {
     newDuration: number,
     futureDate: string,
     futureDuration: number,
-    limit: number
+    limit: number,
   ): boolean {
     const assignments = this.assignmentsByStaff.get(staffId) ?? [];
 
@@ -232,7 +259,8 @@ export class SchedulerState {
         .reduce((sum, a) => sum + a.durationHours, 0);
 
       // Count the current (proposed) assignment if it falls inside this window
-      const currentExtra = newDate >= startStr && newDate <= endStr ? newDuration : 0;
+      const currentExtra =
+        newDate >= startStr && newDate <= endStr ? newDuration : 0;
 
       if (existing + currentExtra + futureDuration > limit) return true;
     }
@@ -292,7 +320,8 @@ export class SchedulerState {
     const weekStart = getWeekStart(date);
     const weekEnd = getWeekEnd(weekStart);
     return (this.assignmentsByStaff.get(staffId) ?? []).filter(
-      (a) => a.date >= weekStart && a.date <= weekEnd && a.shiftType === "on_call"
+      (a) =>
+        a.date >= weekStart && a.date <= weekEnd && a.shiftType === "on_call",
     ).length;
   }
 

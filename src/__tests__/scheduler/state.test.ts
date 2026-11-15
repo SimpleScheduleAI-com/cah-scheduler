@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { SchedulerState, toDateTime, shiftEndDateTime, getWeekStart } from "@/lib/engine/scheduler/state";
+import {
+  SchedulerState,
+  toDateTime,
+  shiftEndDateTime,
+  getWeekStart,
+} from "@/lib/engine/scheduler/state";
 import type { AssignmentDraft } from "@/lib/engine/scheduler/types";
 
 function makeDraft(overrides: Partial<AssignmentDraft> = {}): AssignmentDraft {
@@ -76,8 +81,12 @@ describe("SchedulerState", () => {
     });
 
     it("keeps list sorted by date then start time", () => {
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-11", shiftId: "sh2" }));
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-09", shiftId: "sh1" }));
+      state.addAssignment(
+        makeDraft({ staffId: "s1", date: "2026-02-11", shiftId: "sh2" }),
+      );
+      state.addAssignment(
+        makeDraft({ staffId: "s1", date: "2026-02-09", shiftId: "sh1" }),
+      );
       const list = state.getStaffAssignments("s1");
       expect(list[0].date).toBe("2026-02-09");
       expect(list[1].date).toBe("2026-02-11");
@@ -104,7 +113,15 @@ describe("SchedulerState", () => {
 
     it("returns the end of the most recent preceding shift", () => {
       // day shift Mon: ends 19:00
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-09", startTime: "07:00", durationHours: 12, shiftId: "sh1" }));
+      state.addAssignment(
+        makeDraft({
+          staffId: "s1",
+          date: "2026-02-09",
+          startTime: "07:00",
+          durationHours: 12,
+          shiftId: "sh1",
+        }),
+      );
       // new shift Tue starts 07:00
       const newStart = toDateTime("2026-02-10", "07:00");
       const lastEnd = state.getLastShiftEndBefore("s1", newStart);
@@ -115,7 +132,15 @@ describe("SchedulerState", () => {
 
     it("ignores shifts that start after the new shift", () => {
       // future shift Tue ends Wed 07:00
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-10", startTime: "19:00", durationHours: 12, shiftId: "sh1" }));
+      state.addAssignment(
+        makeDraft({
+          staffId: "s1",
+          date: "2026-02-10",
+          startTime: "19:00",
+          durationHours: 12,
+          shiftId: "sh1",
+        }),
+      );
       const newStart = toDateTime("2026-02-09", "07:00"); // Mon — before the future shift
       expect(state.getLastShiftEndBefore("s1", newStart)).toBeNull();
     });
@@ -129,10 +154,17 @@ describe("SchedulerState", () => {
 
     it("returns the start of the next shift after newEnd", () => {
       // Night shift Feb 9: 19:00 → 07:00 Feb 10
-      state.addAssignment(makeDraft({
-        staffId: "s1", date: "2026-02-09", startTime: "19:00",
-        shiftType: "night", endTime: "07:00", durationHours: 12, shiftId: "sh1",
-      }));
+      state.addAssignment(
+        makeDraft({
+          staffId: "s1",
+          date: "2026-02-09",
+          startTime: "19:00",
+          shiftType: "night",
+          endTime: "07:00",
+          durationHours: 12,
+          shiftId: "sh1",
+        }),
+      );
       // newEnd = 19:00 Feb 9 (end of a hypothetical day shift on Feb 9)
       const newEnd = shiftEndDateTime("2026-02-09", "07:00", 12);
       const next = state.getNextShiftStartAfter("s1", newEnd);
@@ -143,8 +175,22 @@ describe("SchedulerState", () => {
 
     it("returns the earliest future shift when there are multiple", () => {
       // Two future shifts: Feb 10 at 07:00 and Feb 11 at 07:00
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-11", startTime: "07:00", shiftId: "sh2" }));
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-10", startTime: "07:00", shiftId: "sh1" }));
+      state.addAssignment(
+        makeDraft({
+          staffId: "s1",
+          date: "2026-02-11",
+          startTime: "07:00",
+          shiftId: "sh2",
+        }),
+      );
+      state.addAssignment(
+        makeDraft({
+          staffId: "s1",
+          date: "2026-02-10",
+          startTime: "07:00",
+          shiftId: "sh1",
+        }),
+      );
       const newEnd = shiftEndDateTime("2026-02-09", "07:00", 12); // 19:00 Feb 9
       const next = state.getNextShiftStartAfter("s1", newEnd);
       expect(next!.getDate()).toBe(10); // earliest is Feb 10
@@ -152,7 +198,14 @@ describe("SchedulerState", () => {
 
     it("ignores shifts at exactly newEnd (uses >=, so same-time start is included)", () => {
       // Shift starting exactly at newEnd
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-09", startTime: "19:00", shiftId: "sh1" }));
+      state.addAssignment(
+        makeDraft({
+          staffId: "s1",
+          date: "2026-02-09",
+          startTime: "19:00",
+          shiftId: "sh1",
+        }),
+      );
       const newEnd = shiftEndDateTime("2026-02-09", "07:00", 12); // 19:00 Feb 9
       const next = state.getNextShiftStartAfter("s1", newEnd);
       // 19:00 >= 19:00 → included (0h gap, which triggers rest violation in eligibility)
@@ -162,33 +215,55 @@ describe("SchedulerState", () => {
 
   describe("wouldExceedConsecutiveDays", () => {
     it("returns false for first assignment", () => {
-      expect(state.wouldExceedConsecutiveDays("s1", "2026-02-09", 5)).toBe(false);
+      expect(state.wouldExceedConsecutiveDays("s1", "2026-02-09", 5)).toBe(
+        false,
+      );
     });
 
     it("returns false when consecutive count equals max", () => {
       // 4 consecutive days Mon–Thu
       ["2026-02-09", "2026-02-10", "2026-02-11", "2026-02-12"].forEach((d, i) =>
-        state.addAssignment(makeDraft({ staffId: "s1", date: d, shiftId: `sh${i}` }))
+        state.addAssignment(
+          makeDraft({ staffId: "s1", date: d, shiftId: `sh${i}` }),
+        ),
       );
       // Adding Fri = 5 consecutive (Mon–Fri) → equals max 5, should NOT exceed
-      expect(state.wouldExceedConsecutiveDays("s1", "2026-02-13", 5)).toBe(false);
+      expect(state.wouldExceedConsecutiveDays("s1", "2026-02-13", 5)).toBe(
+        false,
+      );
     });
 
     it("returns true when consecutive count would exceed max", () => {
       // 5 consecutive days Mon–Fri
-      ["2026-02-09", "2026-02-10", "2026-02-11", "2026-02-12", "2026-02-13"].forEach((d, i) =>
-        state.addAssignment(makeDraft({ staffId: "s1", date: d, shiftId: `sh${i}` }))
+      [
+        "2026-02-09",
+        "2026-02-10",
+        "2026-02-11",
+        "2026-02-12",
+        "2026-02-13",
+      ].forEach((d, i) =>
+        state.addAssignment(
+          makeDraft({ staffId: "s1", date: d, shiftId: `sh${i}` }),
+        ),
       );
       // Adding Sat = 6 consecutive → exceeds max 5
-      expect(state.wouldExceedConsecutiveDays("s1", "2026-02-14", 5)).toBe(true);
+      expect(state.wouldExceedConsecutiveDays("s1", "2026-02-14", 5)).toBe(
+        true,
+      );
     });
 
     it("does not count non-consecutive days", () => {
       // Mon and Wed — gap on Tue
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-09", shiftId: "sh1" }));
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-11", shiftId: "sh2" }));
+      state.addAssignment(
+        makeDraft({ staffId: "s1", date: "2026-02-09", shiftId: "sh1" }),
+      );
+      state.addAssignment(
+        makeDraft({ staffId: "s1", date: "2026-02-11", shiftId: "sh2" }),
+      );
       // Adding Tue (which joins the two) should only be 3 consecutive total
-      expect(state.wouldExceedConsecutiveDays("s1", "2026-02-10", 5)).toBe(false);
+      expect(state.wouldExceedConsecutiveDays("s1", "2026-02-10", 5)).toBe(
+        false,
+      );
     });
   });
 
@@ -198,16 +273,44 @@ describe("SchedulerState", () => {
     });
 
     it("sums hours within the same Mon–Sun week", () => {
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-09", durationHours: 12, shiftId: "sh1" }));
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-11", durationHours: 12, shiftId: "sh2" }));
+      state.addAssignment(
+        makeDraft({
+          staffId: "s1",
+          date: "2026-02-09",
+          durationHours: 12,
+          shiftId: "sh1",
+        }),
+      );
+      state.addAssignment(
+        makeDraft({
+          staffId: "s1",
+          date: "2026-02-11",
+          durationHours: 12,
+          shiftId: "sh2",
+        }),
+      );
       expect(state.getWeeklyHours("s1", "2026-02-11")).toBe(24);
     });
 
     it("does not include hours from a different week", () => {
       // Previous week (Mon Feb 2)
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-02", durationHours: 12, shiftId: "sh1" }));
+      state.addAssignment(
+        makeDraft({
+          staffId: "s1",
+          date: "2026-02-02",
+          durationHours: 12,
+          shiftId: "sh1",
+        }),
+      );
       // This week (Mon Feb 9)
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-09", durationHours: 12, shiftId: "sh2" }));
+      state.addAssignment(
+        makeDraft({
+          staffId: "s1",
+          date: "2026-02-09",
+          durationHours: 12,
+          shiftId: "sh2",
+        }),
+      );
       expect(state.getWeeklyHours("s1", "2026-02-09")).toBe(12);
     });
   });
@@ -215,15 +318,43 @@ describe("SchedulerState", () => {
   describe("getRolling7DayHours", () => {
     it("sums hours in the 7-day window ending on the given date", () => {
       // 6 days ago from Feb 15 = Feb 9
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-09", durationHours: 12, shiftId: "sh1" }));
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-14", durationHours: 12, shiftId: "sh2" }));
+      state.addAssignment(
+        makeDraft({
+          staffId: "s1",
+          date: "2026-02-09",
+          durationHours: 12,
+          shiftId: "sh1",
+        }),
+      );
+      state.addAssignment(
+        makeDraft({
+          staffId: "s1",
+          date: "2026-02-14",
+          durationHours: 12,
+          shiftId: "sh2",
+        }),
+      );
       expect(state.getRolling7DayHours("s1", "2026-02-15")).toBe(24);
     });
 
     it("excludes dates outside the 7-day window", () => {
       // 8 days ago = Feb 7, should be excluded when checking Feb 15
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-07", durationHours: 12, shiftId: "sh1" }));
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-15", durationHours: 12, shiftId: "sh2" }));
+      state.addAssignment(
+        makeDraft({
+          staffId: "s1",
+          date: "2026-02-07",
+          durationHours: 12,
+          shiftId: "sh1",
+        }),
+      );
+      state.addAssignment(
+        makeDraft({
+          staffId: "s1",
+          date: "2026-02-15",
+          durationHours: 12,
+          shiftId: "sh2",
+        }),
+      );
       expect(state.getRolling7DayHours("s1", "2026-02-15")).toBe(12);
     });
   });
@@ -232,35 +363,73 @@ describe("SchedulerState", () => {
     it("counts Saturday+Sunday of the same week as ONE weekend unit", () => {
       // Industry standard: working both days of the same weekend = 1 worked weekend, not 2
       // 2026-02-14 is Saturday, 2026-02-15 is Sunday (same weekend unit)
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-14", shiftId: "sh1" }));
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-15", shiftId: "sh2" }));
+      state.addAssignment(
+        makeDraft({ staffId: "s1", date: "2026-02-14", shiftId: "sh1" }),
+      );
+      state.addAssignment(
+        makeDraft({ staffId: "s1", date: "2026-02-15", shiftId: "sh2" }),
+      );
       expect(state.getWeekendCount("s1")).toBe(1);
     });
 
     it("counts two different weekends as 2 weekend units", () => {
       // 2026-02-14 = Saturday of week 1, 2026-02-21 = Saturday of week 2
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-14", shiftId: "sh1" }));
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-21", shiftId: "sh2" }));
+      state.addAssignment(
+        makeDraft({ staffId: "s1", date: "2026-02-14", shiftId: "sh1" }),
+      );
+      state.addAssignment(
+        makeDraft({ staffId: "s1", date: "2026-02-21", shiftId: "sh2" }),
+      );
       expect(state.getWeekendCount("s1")).toBe(2);
     });
 
     it("does not count weekday assignments", () => {
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-09", shiftId: "sh1" })); // Monday
+      state.addAssignment(
+        makeDraft({ staffId: "s1", date: "2026-02-09", shiftId: "sh1" }),
+      ); // Monday
       expect(state.getWeekendCount("s1")).toBe(0);
     });
   });
 
   describe("getOnCallCountThisWeek", () => {
     it("counts on_call shifts in the current week only", () => {
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-09", shiftType: "on_call", shiftId: "sh1" }));
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-10", shiftType: "on_call", shiftId: "sh2" }));
+      state.addAssignment(
+        makeDraft({
+          staffId: "s1",
+          date: "2026-02-09",
+          shiftType: "on_call",
+          shiftId: "sh1",
+        }),
+      );
+      state.addAssignment(
+        makeDraft({
+          staffId: "s1",
+          date: "2026-02-10",
+          shiftType: "on_call",
+          shiftId: "sh2",
+        }),
+      );
       // Previous week
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-02", shiftType: "on_call", shiftId: "sh3" }));
+      state.addAssignment(
+        makeDraft({
+          staffId: "s1",
+          date: "2026-02-02",
+          shiftType: "on_call",
+          shiftId: "sh3",
+        }),
+      );
       expect(state.getOnCallCountThisWeek("s1", "2026-02-09")).toBe(2);
     });
 
     it("does not count non-on_call shifts", () => {
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-09", shiftType: "day", shiftId: "sh1" }));
+      state.addAssignment(
+        makeDraft({
+          staffId: "s1",
+          date: "2026-02-09",
+          shiftType: "day",
+          shiftId: "sh1",
+        }),
+      );
       expect(state.getOnCallCountThisWeek("s1", "2026-02-09")).toBe(0);
     });
   });
@@ -273,14 +442,30 @@ describe("SchedulerState", () => {
     });
 
     it("detects overlap for same time window", () => {
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-09", startTime: "07:00", durationHours: 12, shiftId: "sh1" }));
+      state.addAssignment(
+        makeDraft({
+          staffId: "s1",
+          date: "2026-02-09",
+          startTime: "07:00",
+          durationHours: 12,
+          shiftId: "sh1",
+        }),
+      );
       const s = toDateTime("2026-02-09", "07:00");
       const e = shiftEndDateTime("2026-02-09", "07:00", 12);
       expect(state.hasOverlapWith("s1", s, e)).toBe(true);
     });
 
     it("detects partial overlap", () => {
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-09", startTime: "07:00", durationHours: 12, shiftId: "sh1" }));
+      state.addAssignment(
+        makeDraft({
+          staffId: "s1",
+          date: "2026-02-09",
+          startTime: "07:00",
+          durationHours: 12,
+          shiftId: "sh1",
+        }),
+      );
       // New shift starts at 15:00, still within 07:00–19:00
       const s = toDateTime("2026-02-09", "15:00");
       const e = shiftEndDateTime("2026-02-09", "15:00", 12);
@@ -288,7 +473,15 @@ describe("SchedulerState", () => {
     });
 
     it("returns false for adjacent (non-overlapping) shifts", () => {
-      state.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-09", startTime: "07:00", durationHours: 12, shiftId: "sh1" }));
+      state.addAssignment(
+        makeDraft({
+          staffId: "s1",
+          date: "2026-02-09",
+          startTime: "07:00",
+          durationHours: 12,
+          shiftId: "sh1",
+        }),
+      );
       // Next shift starts exactly when previous ends (19:00)
       const s = toDateTime("2026-02-09", "19:00");
       const e = shiftEndDateTime("2026-02-09", "19:00", 12);
@@ -300,7 +493,9 @@ describe("SchedulerState", () => {
     it("creates an independent copy", () => {
       state.addAssignment(makeDraft({ staffId: "s1", shiftId: "sh1" }));
       const copy = state.clone();
-      copy.addAssignment(makeDraft({ staffId: "s1", date: "2026-02-10", shiftId: "sh2" }));
+      copy.addAssignment(
+        makeDraft({ staffId: "s1", date: "2026-02-10", shiftId: "sh2" }),
+      );
       // Original should still have only 1 assignment
       expect(state.getStaffAssignments("s1")).toHaveLength(1);
       expect(copy.getStaffAssignments("s1")).toHaveLength(2);

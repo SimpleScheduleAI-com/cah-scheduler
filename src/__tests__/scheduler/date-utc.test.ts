@@ -17,11 +17,18 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { getWeekStart, getWeekendId, SchedulerState } from "@/lib/engine/scheduler/state";
+import {
+  getWeekStart,
+  getWeekendId,
+  SchedulerState,
+} from "@/lib/engine/scheduler/state";
 import { buildShiftInserts } from "@/lib/schedules/build-shifts";
 import type { AssignmentDraft } from "@/lib/engine/scheduler/types";
 
-function draft(date: string, overrides: Partial<AssignmentDraft> = {}): AssignmentDraft {
+function draft(
+  date: string,
+  overrides: Partial<AssignmentDraft> = {},
+): AssignmentDraft {
   return {
     shiftId: `shift-${date}`,
     staffId: "staff-001",
@@ -84,10 +91,17 @@ describe("SchedulerState.getWeekendCount — UTC safety", () => {
 });
 
 describe("buildShiftInserts — DST spring-forward", () => {
-  const DEFS = [{ id: "def-1", requiredStaffCount: 3, requiresChargeNurse: true }];
+  const DEFS = [
+    { id: "def-1", requiredStaffCount: 3, requiresChargeNurse: true },
+  ];
 
   it("emits each calendar day exactly once across the 2026 DST transition", () => {
-    const inserts = buildShiftInserts("sched-1", "2026-03-06", "2026-03-10", DEFS);
+    const inserts = buildShiftInserts(
+      "sched-1",
+      "2026-03-06",
+      "2026-03-10",
+      DEFS,
+    );
     const dates = inserts.map((i) => i.date);
     expect(dates).toEqual([
       "2026-03-06",
@@ -100,7 +114,16 @@ describe("buildShiftInserts — DST spring-forward", () => {
 
   it("emits each calendar day exactly once across the fall-back transition", () => {
     // US DST ends 2026-11-01
-    const inserts = buildShiftInserts("sched-1", "2026-10-31", "2026-11-02", DEFS);
-    expect(inserts.map((i) => i.date)).toEqual(["2026-10-31", "2026-11-01", "2026-11-02"]);
+    const inserts = buildShiftInserts(
+      "sched-1",
+      "2026-10-31",
+      "2026-11-02",
+      DEFS,
+    );
+    expect(inserts.map((i) => i.date)).toEqual([
+      "2026-10-31",
+      "2026-11-01",
+      "2026-11-02",
+    ]);
   });
 });
