@@ -220,7 +220,9 @@ export default function AnalyticsPage() {
             </div>
             <p className="text-xs text-muted-foreground mt-1">
               {data.complianceMetrics.softViolations > 0
-                ? `+ ${data.complianceMetrics.softViolations} soft`
+                ? `+ ${data.complianceMetrics.softViolations} fairness flag${
+                    data.complianceMetrics.softViolations === 1 ? "" : "s"
+                  }`
                 : "No violations"}
             </p>
           </CardContent>

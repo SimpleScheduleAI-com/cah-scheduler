@@ -628,7 +628,9 @@ export default function ScheduleBuilderPage() {
               {evaluation?.hardViolations.length ?? "-"}
             </p>
             <p className="text-xs text-muted-foreground">
-              Must fix before publishing
+              {isPublished
+                ? "Needs cover or a fix"
+                : "Must fix before publishing"}
             </p>
           </CardContent>
         </Card>
@@ -807,8 +809,8 @@ export default function ScheduleBuilderPage() {
                         <>
                           {" "}
                           {prefViolations} preference mismatches: some are
-                          unavoidable when ICU supervision requirements limit
-                          which staff can work each shift. Regenerating with the
+                          unavoidable when charge, supervision and rest rules
+                          limit who can work each shift. Regenerating with the
                           Fairness-Optimized variant may reduce this.
                         </>
                       )}

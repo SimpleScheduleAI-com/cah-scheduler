@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
 import {
@@ -20,6 +20,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { shouldWarnDataReset } from "@/lib/import/reset-warning";
 
 interface ValidationError {
   sheet: string;
@@ -64,7 +65,24 @@ export default function SetupPage() {
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
+  // Rows GET /api/staff returns (null = not known yet); drives the data-reset warning.
+  const [staffRows, setStaffRows] = useState<number | null>(null);
+  const warnReset = shouldWarnDataReset(staffRows);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  async function loadStaffRows() {
+    try {
+      const res = await fetch("/api/staff");
+      const data = await res.json();
+      setStaffRows(res.ok && Array.isArray(data) ? data.length : null);
+    } catch {
+      setStaffRows(null);
+    }
+  }
+
+  useEffect(() => {
+    void loadStaffRows();
+  }, []);
 
   async function downloadTemplate() {
     window.location.href = "/api/import";
@@ -132,6 +150,11 @@ export default function SetupPage() {
   }
 
   function handleConfirmImport() {
+    // An empty database has nothing to delete: import on one click.
+    if (!warnReset) {
+      void executeImport();
+      return;
+    }
     setConfirmDialogOpen(true);
   }
 
@@ -158,6 +181,7 @@ export default function SetupPage() {
         // then refresh the counts so the beacon/checklist re-derive from scratch.
         window.dispatchEvent(new Event("onboarding-reset"));
         window.dispatchEvent(new Event("onboarding-refresh"));
+        void loadStaffRows();
       }
     } catch (error) {
       console.error("Import error:", error);
@@ -265,15 +289,17 @@ export default function SetupPage() {
             )}
           </div>
 
-          {/* Warning */}
-          <Alert className="mt-4" variant="destructive">
-            <AlertTitle>Warning: Data Reset</AlertTitle>
-            <AlertDescription>
-              Importing will delete ALL existing data (staff, schedules,
-              assignments, etc.) and replace it with the data from your Excel
-              file.
-            </AlertDescription>
-          </Alert>
+          {/* Warning: only when there is existing data to delete */}
+          {warnReset && (
+            <Alert className="mt-4" variant="destructive">
+              <AlertTitle>Warning: Data Reset</AlertTitle>
+              <AlertDescription>
+                Importing will delete ALL existing data (staff, schedules,
+                assignments, etc.) and replace it with the data from your Excel
+                file.
+              </AlertDescription>
+            </Alert>
+          )}
         </CardContent>
       </Card>
 

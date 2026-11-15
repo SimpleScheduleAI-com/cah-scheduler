@@ -53,6 +53,30 @@ Fixes after the founder's check of the demo.
   skipped. It now uses the shared `isWeekend`, `parseUTC` and `addDays` helpers
   from `src/lib/date/week.ts`, including for the month bounds and the
   neighbouring days. (`src/lib/coverage/find-candidates.ts`)
+- **Wording fits the unit and the schedule's state; the next-step banner ends
+  after publishing; the first import has no delete warning.** The fairness note
+  now reads "some are unavoidable when charge, supervision and rest rules limit
+  who can work each shift" (it said ICU supervision). The compliance card on the
+  schedule page says "Must fix before publishing" for a draft and "Needs cover or
+  a fix" once published. The Staff page legend is titled "Competency levels"
+  (not "ICU competency levels"). The sidebar footer said "ICU - CAH Texas" for
+  every hospital; it now says "Critical Access Hospital". The analytics
+  compliance subtitle says "+ N fairness flag(s)" instead of "+ N soft". The
+  "Next: review your staff list." banner stayed on every page after publishing
+  because `deriveGuide` stayed at the staff-review stage until the manager
+  pressed "Staff look good — continue", the only thing that sets that flag, and
+  nothing later moved it on. A schedule that exists, was generated or was
+  published (or the celebration latch) now counts as staff reviewed, so a
+  published schedule reaches the stages with no banner; a manager who really is
+  at the staff-review step sees the same banner as before. The opt-in practice
+  tutorial keeps its own banners. The import page asks `GET /api/staff` whether
+  the database holds any staff; with none, the red "Data Reset" warning and the
+  "Yes, Delete and Import" confirmation are not shown and import runs on one
+  click (unknown or failed lookup keeps them; helper `shouldWarnDataReset` in
+  `src/lib/import/reset-warning.ts`). (`src/lib/onboarding/guide.ts`,
+  `src/app/setup/page.tsx`, `src/app/schedule/[id]/page.tsx`,
+  `src/components/ui/info-tip.tsx`, `src/components/layout/sidebar.tsx`,
+  `src/app/analytics/page.tsx`)
 
 ### Changed
 

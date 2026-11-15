@@ -54,7 +54,7 @@ export const TERM_HELP = {
   // Matches the competency definitions published on simplescheduleai.com.
   competency: (
     <span className="block space-y-1">
-      <span className="block font-medium">ICU competency levels</span>
+      <span className="block font-medium">Competency levels</span>
       <span className="block">
         <b>L1 Novice / Orientee</b> — cannot take patients independently;
         requires an L5 preceptor on every shift. Counts as 0 FTE toward staffing

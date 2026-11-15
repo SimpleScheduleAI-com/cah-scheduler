@@ -114,8 +114,18 @@ export function deriveGuide(
     return { ...base, stage: "S0", beaconHref: "/setup" };
   }
 
-  // S1 — imported, but the manager hasn't reviewed the staff list yet.
-  if (!flags.staffReviewed) {
+  // S1 — imported, but the manager hasn't reviewed the staff list yet. The
+  // "Staff look good" button is the only thing that sets staffReviewed, so any
+  // later step (a schedule exists, was generated, or was published) counts as
+  // proof the staff step is behind them; otherwise a manager who skipped the
+  // button would be told to "review your staff list" after publishing.
+  const pastStaffReview =
+    flags.staffReviewed ||
+    flags.celebrated ||
+    o.scheduleCount > 0 ||
+    o.generatedCount > 0 ||
+    o.publishedCount > 0;
+  if (!pastStaffReview) {
     return { ...base, stage: "S1", beaconHref: "/staff" };
   }
 

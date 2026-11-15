@@ -212,6 +212,66 @@ describe("deriveGuide — edge cases", () => {
   });
 });
 
+describe("deriveGuide — a later step implies staff were reviewed", () => {
+  it("genuine staff-review step: imported, nothing created, not reviewed stays S1 with the staff nudge", () => {
+    const g = deriveGuide(counts(), noFlags);
+    expect(g.stage).toBe("S1");
+    expect(getNudge(g.stage, "/dashboard", g.activeScheduleId)?.message).toBe(
+      "Next: review your staff list.",
+    );
+  });
+
+  it("published schedule without pressing 'Staff look good' is not S1 and shows no nudge on any page", () => {
+    const g = deriveGuide(
+      counts({
+        scheduleCount: 1,
+        generatedCount: 1,
+        publishedCount: 1,
+        activeSchedule: publishedSched,
+      }),
+      noFlags,
+    );
+    expect(g.stage).not.toBe("S1");
+    expect(g.stage).toBe("S5");
+    for (const path of ["/dashboard", "/staff", "/schedule", "/leave"]) {
+      expect(getNudge(g.stage, path, g.activeScheduleId)).toBeNull();
+    }
+  });
+
+  it("celebrated and published without the staff flag is S6 with no nudge", () => {
+    const g = deriveGuide(
+      counts({
+        scheduleCount: 1,
+        publishedCount: 1,
+        activeSchedule: publishedSched,
+      }),
+      { ...noFlags, celebrated: true },
+    );
+    expect(g.stage).toBe("S6");
+    expect(getNudge(g.stage, "/dashboard", g.activeScheduleId)).toBeNull();
+  });
+
+  it("a created schedule moves past S1 even if the staff flag was never set", () => {
+    const g = deriveGuide(
+      counts({ scheduleCount: 1, activeSchedule: draftEmpty }),
+      noFlags,
+    );
+    expect(g.stage).toBe("S3");
+  });
+
+  it("a generated schedule moves past S1 even if the staff flag was never set", () => {
+    const g = deriveGuide(
+      counts({
+        scheduleCount: 1,
+        generatedCount: 1,
+        activeSchedule: draftFilled,
+      }),
+      noFlags,
+    );
+    expect(g.stage).toBe("S4");
+  });
+});
+
 describe("getNudge — copy per stage/page", () => {
   it("S0 on /setup returns the import prompt", () => {
     const n = getNudge("S0", "/setup", null);

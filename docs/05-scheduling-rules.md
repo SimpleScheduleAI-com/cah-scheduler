@@ -208,7 +208,7 @@ The patient count range and staffing requirements for each tier are configured u
 
 **Where it's enforced:** During schedule generation, swap approval, and when the system recommends replacement staff for an open shift. A nurse who has already used their on-call allowance this week (or this month for weekends) will not appear in coverage recommendations.
 
-**Coverage warning:** If a nurse is already covering a callout this week, their name appears in coverage recommendations with a note — "Already covering one callout this week — confirm this is acceptable" — so you can decide whether to use them as a last resort.
+**Coverage warning:** If a nurse is already covering a callout this week, their name appears in coverage recommendations with a caution (a cross, not a tick) on the candidate card — "Already covering one callout this week — confirm this is acceptable" — so you can decide whether to use them as a last resort.
 
 **Why it matters:** On-call is stressful. You're always "half working." Too much on-call leads to burnout.
 

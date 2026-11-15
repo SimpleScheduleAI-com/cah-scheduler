@@ -534,7 +534,9 @@ export function Sidebar() {
           )}
           <div className="mb-2 flex items-center justify-between">
             <div>
-              <p className="text-xs text-muted-foreground">ICU - CAH Texas</p>
+              <p className="text-xs text-muted-foreground">
+                Critical Access Hospital
+              </p>
               <p className="text-xs text-muted-foreground/50">v{appVersion}</p>
             </div>
             {/* Help menu — makes the checklist, ⌘K palette and shortcuts discoverable */}
