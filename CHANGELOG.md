@@ -120,6 +120,31 @@ Stage 1, part 1: one calculation of how many staff each shift needs.
   `src/app/rules/page.tsx`, `src/app/callouts/page.tsx`,
   `src/app/open-shifts/page.tsx`, `src/app/swaps/page.tsx`,
   `src/app/my/swaps/page.tsx`)
+- **Final-review fixes: role shortfalls are reported honestly, and the charge
+  flag is only stored for someone who can be charge.** (1) The Schedule
+  Variants cards said "Full coverage achieved." whenever the generator's
+  headcount list was empty, even when shifts were short an RN. Each card now
+  counts the shifts short of a required role from the same need and coverage
+  the score uses and says "N shift(s) short of a required role."; the Balanced
+  audit line says "N shifts short of a required role" and its `newState` gains
+  `shortShifts` and `shortPlaces` (the Fair and Cost entries gain
+  `shortShifts`; `understaffedCount` is unchanged). (2) The audit staffing note
+  now reads "(short 1 RN, 1 LVN)" whenever a role is short, instead of
+  "staffing matches requirement" or "excess staff". (3) Manual assignment,
+  callout fill and open-shift approve/fill store the charge flag only when the
+  person can be charge (RN, charge-qualified, Level 4+); manual assignment
+  demotes the shift's existing charge only when the new person will hold the
+  flag. (4) Repair no longer takes the only RN Level 4+ out of an ICU/ER shift
+  that still has staff, whether or not a Level 2 is on it. (5) Both coverage
+  scores (generator variants and saved schedule score) leave shifts that do not
+  count toward staffing out of the staff-fill part, like every other reader.
+  (6) The swap role-mismatch message no longer says "a LVN" or "an CNA", and the
+  unused `src/lib/engine/census-calculator.ts` is deleted.
+  (`src/lib/engine/scheduler/runner.ts`, `src/lib/audit/staffing-context.ts`,
+  `src/app/api/schedules/[id]/assignments/route.ts`,
+  `src/app/api/callouts/[id]/route.ts`, `src/app/api/open-shifts/[id]/route.ts`,
+  `src/lib/engine/scheduler/repair.ts`, `src/lib/scoring/scorer.ts`,
+  `src/app/api/swap-requests/[id]/route.ts`)
 
 ### Documentation
 
@@ -141,6 +166,14 @@ Stage 1, part 1: one calculation of how many staff each shift needs.
   lines and `src/lib/staffing/` in the structure tree, and the MOSAIC section of
   `docs/superpowers/plans/2026-06-13-PROJECT-OPTIMUS-cpsat-engine.md` a note that
   Stage 1 delivers it standalone.
+  The final-review corrections: the acuity extras apply only to a shift with no
+  band (§2.3), the role wording of the Minimum Staff message (§3.1), the stored
+  charge flag (§3.2), callout versus open-shift charge candidates (§7.1), no
+  screen yet for night numbers (`docs/05`), the Required RNs / LVNs / CNAs
+  defaults on import (`docs/09`), red borders and plain-count messages
+  (`docs/11`), the new "N shift(s) short of a required role" card text, and two
+  new known traps (`NEXT_PUBLIC_VOCATIONAL_NURSE_LABEL` at build and run time;
+  `npm run dev` needs `npm run db:push` once after pulling v1.12.0).
 
 ## [1.11.2] - 2026-10-16
 

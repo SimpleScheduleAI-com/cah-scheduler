@@ -110,7 +110,7 @@ Scenarios page honesty fix: when variant scores converge or invert, label it
 
 # MOSAIC — LPN/CNA role-aware scheduling (bundled into OPTIMUS)
 
-**Update (2026-11):** role-aware staffing is now being delivered standalone by Stage 1, on the current engine and ahead of any solver decision (design: `docs/superpowers/specs/2026-11-14-stage1-role-and-unit-foundations-design.md`). Plan 1 (the staffing check and the screens) has landed in v1.12.0; the generator part is Plan 2. The rest of this section is kept as originally written.
+**Update (2026-11):** role-aware staffing is now being delivered standalone by Stage 1, on the current engine and ahead of any solver decision (design: `docs/superpowers/specs/2026-11-14-stage1-role-and-unit-foundations-design.md`). Plan 1 (the staffing check and the screens) is complete on branch `stage1/truth-first` (v1.12.0, not yet merged or deployed); the generator part is Plan 2. The rest of this section is kept as originally written.
 
 **Why bundled:** the engine today fills N undifferentiated bodies per shift; mixed-team
 units (med-surg, swing-bed) need X RNs + Y LPNs + Z CNAs. In CP-SAT this is just per-role

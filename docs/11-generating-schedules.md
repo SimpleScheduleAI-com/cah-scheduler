@@ -48,6 +48,8 @@ Every generation run produces three independent schedules, each optimised for a 
 
 All three variants obey exactly the same hard rules — only their _preferences and trade-offs_ differ.
 
+Each variant's card says either "Full coverage achieved." or how many shifts are short of a required role, for example "5 shift(s) short of a required role." The generator fills to the same headcount the staffing check asks for but does not yet pick by role, so a shift can have enough people and still be short an RN. The Schedule page shows which role is short.
+
 **How the Fairness and Cost variants are built:** Both start from the same optimised base schedule as Balanced, then apply additional improvement passes:
 
 - **Fairness-Optimized** runs a _weekend redistribution sweep_ — it identifies nurses who are carrying significantly more weekend shifts than others (or who have long consecutive-weekend streaks) and swaps those shifts with nurses who have fewer weekends. The sweep continues until no further improvement is possible.
@@ -136,7 +138,7 @@ A hard violation is only left in the final schedule if there is genuinely no eli
 
 If no eligible staff member exists for a slot — because everyone is on leave, on another shift, or at their hour limit — the system leaves the slot empty rather than breaking a hard rule. This is called an **understaffed shift**.
 
-Understaffed shifts appear with an orange border in the grid and show what is missing, for example **"RN 1/2 · CNA 0/1"** with a red **"Short 1 RN, 1 CNA"** line (a shift with no staffing grid shows a plain count such as "0/3 staff"). The hard violations panel will list them under a "Minimum Staffing" entry, and the message names the missing role.
+A shift that is short appears with a red border in the grid and shows what is missing, for example **"RN 1/2 · CNA 0/1"** with a red **"Short 1 RN, 1 CNA"** line (a shift with no staffing grid shows a plain count such as "0/3 staff", and its message gives the number of people missing rather than a role). The hard violations panel will list them under a "Minimum Staffing" entry; for a shift with a staffing grid the message names the missing role.
 
 To fix an understaffed shift:
 

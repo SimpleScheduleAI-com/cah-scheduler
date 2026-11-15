@@ -93,7 +93,7 @@ Here's every page in the application and what you can do on each.
 - Unit (required) - must match a unit name in the Units sheet
 - Color (required): blue, green, yellow, or red
 - Min Patients, Max Patients (required) - patient count range for this tier
-- Required RNs, Required LVNs, Required CNAs (required) - staffing targets for this census level (a sheet headed "Required LPNs" is also accepted)
+- Required RNs, Required LVNs, Required CNAs - staffing targets for this census level. Fill in Required RNs; if you leave a number out, RNs count as 1 and LVNs and CNAs count as 0 (a sheet headed "Required LPNs" is also accepted)
 - Sort Order (optional): display order (1 = lowest census)
 
 **Sheet 5: Staff Leave** (optional)
@@ -248,7 +248,7 @@ When you click any shift in the grid, a dialog opens showing:
   - Preference mismatches in amber — "Prefers nights", "Prefers Monday off", "Avoids weekends"
 - **Unavailable** — staff blocked by a hard rule, with the reason shown (e.g., "insufficient rest", "on approved leave")
 
-If a shift requires a charge nurse, eligible charge nurses (Level 4+) show an **Assign as Charge** button instead of the plain Assign button.
+If a shift requires a charge nurse, eligible charge nurses (Level 4+) show an **Assign as Charge** button instead of the plain Assign button. The app only records someone as charge nurse if they can be one (an RN who is charge-qualified at Level 4 or above); anyone else is assigned as regular staff. The same goes when a replacement fills in for a charge nurse who called out.
 
 **On a published schedule** the dialog works the same way, with one extra step: after you click Assign or Remove, a small box asks for the reason (for example "Covering approved leave" or "Low census release"). The reason is saved in the audit trail and appears in the notification the nurse receives — only that nurse is told, not the whole unit. You do not need to unpublish and re-publish.
 
@@ -374,7 +374,7 @@ The Balanced variant is applied to the schedule automatically. You can review th
 
 - **Schedule dropdown** - Select which schedule to view scenarios for (auto-filled when you arrive from the Schedule page)
 - **Generate Schedule button** - Starts generation; shows a live progress bar and a three-step tracker (Balanced → Fairness → Cost) that highlights each variant as it is built
-- **Scenario cards** - One per variant, each showing score bars for Coverage, Fairness, Cost, Preference, and Skill Mix
+- **Scenario cards** - One per variant, each showing score bars for Coverage, Fairness, Cost, Preference, and Skill Mix, and a line that says either "Full coverage achieved." or how many shifts are short of a required role (for example "5 shift(s) short of a required role.")
 - **Overall score** - A single percentage summarising the variant's quality
 - **Status badge** - Draft (available), Active Schedule (currently applied), or Rejected
 - **Understaffing warnings** - If any shifts couldn't be fully staffed (shown after generation)
@@ -754,6 +754,10 @@ Every change is logged automatically — you do not need to do anything:
 | Rule override           | Which rule was overridden and why                                          |
 
 You can filter by **Entity** (Assignments, Shifts / Census, Leave, Callouts, etc.) or **Action** (Manual Assignment, Census Tier Changed, Leave Approved, etc.) to find specific events quickly.
+
+When a change leaves a shift with a role missing, the note at the end of the entry says so, for example "(short 1 RN, 1 LVN)". It only says "staffing matches requirement" or "excess staff" when nothing is short.
+
+When a change leaves a shift with a role missing, the note at the end of the entry says so, for example "(short 1 RN, 1 LVN)". It only says "staffing matches requirement" or "excess staff" when nothing is short.
 
 ### Why Use Audit Trail?
 

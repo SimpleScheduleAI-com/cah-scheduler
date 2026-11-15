@@ -63,6 +63,15 @@ rule is in CLAUDE.md and is not optional.
   output; additive columns (like the three night-number columns on
   `census_band` in 1.12.0) reach production through `push` alone.
 
+- **`roleLabel` reads `NEXT_PUBLIC_VOCATIONAL_NURSE_LABEL` at two different
+  times.** Client code gets the value fixed at build time; server code reads
+  it at run time. Set it at build AND run time, or screens and exports will
+  show different labels (LVN in one place, LPN in another).
+- **`npm run dev` does not apply schema changes.** After pulling v1.12.0 run
+  `npm run db:push` once on a development database, or every staffing-band
+  query fails on the three new night columns on `census_band`. Production's
+  `prestart` does this automatically.
+
 ## Data / domain
 
 - **Never mutate the founder's live dev DB** (`cah-scheduler.db`) during agent
