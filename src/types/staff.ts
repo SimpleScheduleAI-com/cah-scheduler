@@ -1,7 +1,15 @@
 export type StaffRole = "RN" | "LPN" | "CNA";
-export type EmploymentType = "full_time" | "part_time" | "per_diem" | "float" | "agency";
+export type EmploymentType =
+  "full_time" | "part_time" | "per_diem" | "float" | "agency";
 export type ShiftPreference = "day" | "night" | "evening" | "any";
-export type LeaveType = "vacation" | "sick" | "maternity" | "medical" | "personal" | "bereavement" | "other";
+export type LeaveType =
+  | "vacation"
+  | "sick"
+  | "maternity"
+  | "medical"
+  | "personal"
+  | "bereavement"
+  | "other";
 export type LeaveStatus = "pending" | "approved" | "denied";
 
 // ICU Competency Levels:
@@ -12,10 +20,14 @@ export type LeaveStatus = "pending" | "approved" | "denied";
 // 5 = Expert (Charge/Preceptor): Qualified to be Charge Nurse, can take sickest patients, manage unit
 export type CompetencyLevel = 1 | 2 | 3 | 4 | 5;
 
-export const COMPETENCY_DESCRIPTIONS: Record<CompetencyLevel, { name: string; description: string }> = {
+export const COMPETENCY_DESCRIPTIONS: Record<
+  CompetencyLevel,
+  { name: string; description: string }
+> = {
   1: {
     name: "Novice/Orientee",
-    description: "Cannot take patient alone, must be paired with preceptor (FTE contribution = 0)",
+    description:
+      "Cannot take patient alone, must be paired with preceptor (FTE contribution = 0)",
   },
   2: {
     name: "Advanced Beginner",
@@ -23,7 +35,8 @@ export const COMPETENCY_DESCRIPTIONS: Record<CompetencyLevel, { name: string; de
   },
   3: {
     name: "Competent (Standard)",
-    description: "Fully functional, can take standard ICU/ER load, ACLS/PALS certified",
+    description:
+      "Fully functional, can take standard ICU/ER load, ACLS/PALS certified",
   },
   4: {
     name: "Proficient (Trauma Ready)",
@@ -31,7 +44,8 @@ export const COMPETENCY_DESCRIPTIONS: Record<CompetencyLevel, { name: string; de
   },
   5: {
     name: "Expert (Charge/Preceptor)",
-    description: "Qualified to be Charge Nurse, can take sickest patients, manage unit",
+    description:
+      "Qualified to be Charge Nurse, can take sickest patients, manage unit",
   },
 };
 
