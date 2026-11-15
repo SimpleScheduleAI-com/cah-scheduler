@@ -31,7 +31,9 @@ import { computeCoverage } from "@/lib/staffing/coverage";
 import {
   SCENARIO_NAMES,
   chooseCandidate,
+  differingShare,
   type CandidateMeasure,
+  type ChoosableCandidate,
   type CandidateSource,
 } from "@/lib/scenarios/variants";
 import type {
@@ -224,7 +226,7 @@ function countShortShifts(
 }
 
 /** A candidate schedule for Fairness or Cost, measured for the choice. */
-interface VariantCandidate extends CandidateMeasure {
+interface VariantCandidate extends ChoosableCandidate {
   source: CandidateSource;
   assignments: AssignmentDraft[];
   understaffed: UnderstaffedShift[];
@@ -238,6 +240,7 @@ function measureCandidate(
   understaffed: UnderstaffedShift[],
   goal: "fairness" | "cost",
   context: SchedulerContext,
+  balancedAssignments: AssignmentDraft[],
 ): VariantCandidate {
   const score = scoreFromDrafts(assignments, context);
   const short = countShortShifts(assignments, context);
@@ -253,6 +256,8 @@ function measureCandidate(
       (d) => context.staffMap.get(d.staffId)?.employmentType === "agency",
     ).length,
     goalScore: score[goal],
+    // The same share the scenarios API reads from the stored snapshots.
+    differsFromBalanced: differingShare(balancedAssignments, assignments),
   };
 }
 
@@ -260,6 +265,7 @@ function measureCandidate(
 function candidateSummary(c: VariantCandidate) {
   return {
     goalScore: c.goalScore,
+    differsFromBalanced: c.differsFromBalanced,
     placesFilled: c.placesFilled,
     overtime: c.overtime,
     agency: c.agency,
@@ -319,7 +325,7 @@ function writeAssignments(drafts: AssignmentDraft[], scheduleId: string): void {
  *  0–10%   Setup
  *  10–40%  Balanced variant (greedy + local search)
  *  40–45%  Write Balanced to DB
- *  45–65%  Fair variant (its own run, and Balanced adjusted; the better
+ *  45–65%  Fair variant (its own run, and Balanced adjusted; the chosen
  *          acceptable one is stored)
  *  65–85%  Cost-Optimized variant (same two candidates)
  *  85–100% Score, save scenarios, audit log
@@ -403,7 +409,7 @@ export async function runGenerationJob(
     const balancedScore = scoreFromDrafts(balancedResult.assignments, context);
     const balancedShort = countShortShifts(balancedResult.assignments, context);
 
-    // ── 3. Generate FAIR variant: two candidates, the better acceptable one stored ──
+    // ── 3. Generate FAIR variant: two candidates, the chosen acceptable one stored ──
     // Own run: the full pipeline (construction, repair, local search, sweeps,
     // levelling) under FAIR weights and its own seed.
     // Derived: Balanced's assignments plus weekendRedistributionSweep under
@@ -427,8 +433,10 @@ export async function runGenerationJob(
     //
     // A candidate is stored only if it fills no fewer places than Balanced and
     // has no more overtime or agency assignments; among acceptable candidates
-    // the better fairness score wins; if neither is acceptable the derived one
-    // is stored. See chooseCandidate in @/lib/scenarios/variants.
+    // the one that is a real alternative to Balanced (better on fairness and
+    // different in enough places) wins, else the better fairness score; if
+    // neither is acceptable the derived one is stored. See chooseCandidate in
+    // @/lib/scenarios/variants.
     const balancedMeasure: CandidateMeasure = {
       placesFilled: balancedShort.placesFilled,
       overtime: balancedResult.assignments.filter((d) => d.isOvertime).length,
@@ -452,6 +460,7 @@ export async function runGenerationJob(
       fairOwnRun.understaffed,
       "fairness",
       context,
+      balancedResult.assignments,
     );
 
     setProgress(
@@ -470,6 +479,7 @@ export async function runGenerationJob(
       describeUnderstaffed(fairLevelled, context),
       "fairness",
       context,
+      balancedResult.assignments,
     );
 
     setProgress(jobId, 62, "Scoring Fairness-Optimized schedule");
@@ -478,7 +488,7 @@ export async function runGenerationJob(
     const fairScore = fairChosen.score;
     const fairShort = fairChosen.short;
 
-    // ── 4. Generate COST variant: two candidates, the better acceptable one stored ──
+    // ── 4. Generate COST variant: two candidates, the chosen acceptable one stored ──
     // Own run: the full pipeline under COST_OPTIMIZED weights and its own seed,
     // constructed with BALANCED weights (the greedy's job is a well-distributed
     // feasible schedule; a high OT weight at that stage depletes low-hour staff
@@ -510,6 +520,7 @@ export async function runGenerationJob(
       costOwnRun.understaffed,
       "cost",
       context,
+      balancedResult.assignments,
     );
 
     setProgress(
@@ -538,6 +549,7 @@ export async function runGenerationJob(
       describeUnderstaffed(costLevelled, context),
       "cost",
       context,
+      balancedResult.assignments,
     );
 
     setProgress(jobId, 82, "Scoring Cost-Optimized schedule");

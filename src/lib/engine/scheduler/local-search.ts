@@ -8,7 +8,7 @@ import type {
 import { SchedulerState, getWeekStart } from "./state";
 import { passesHardRules, isICUUnit } from "./eligibility";
 import { softPenalty } from "./scoring";
-import { isWeekend } from "@/lib/date/week";
+import { addDays, getWeekendId, isWeekend } from "@/lib/date/week";
 import { choiceInputs, narrowForPlace, shiftPreferenceFits } from "./choice";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import { shiftNeed } from "@/lib/staffing/need";
@@ -1153,8 +1153,7 @@ export function weekendRedistributionSweep(
       weekendCounts.set(id, 0);
     }
     for (const a of assignments) {
-      const day = new Date(a.date + "T00:00:00Z").getUTCDay();
-      if (day === 0 || day === 6) {
+      if (isWeekend(a.date)) {
         weekendCounts.set(a.staffId, (weekendCounts.get(a.staffId) ?? 0) + 1);
       }
     }
@@ -1174,10 +1173,7 @@ export function weekendRedistributionSweep(
     const excessIndices = assignments
       .map((a, i) => ({ a, i }))
       .filter(({ a }) => {
-        const day = new Date(a.date + "T00:00:00Z").getUTCDay();
-        return (
-          (day === 0 || day === 6) && (weekendCounts.get(a.staffId) ?? 0) > mean
-        );
+        return isWeekend(a.date) && (weekendCounts.get(a.staffId) ?? 0) > mean;
       })
       .map(({ i }) => i);
 
@@ -1287,20 +1283,15 @@ export function weekendRedistributionSweep(
 
         // Compute backward streak for this nurse's weekend assignment
         const exDate = assignments[exIdx].date;
-        const exSatObj = new Date(exDate);
-        if (exSatObj.getDay() === 0) exSatObj.setDate(exSatObj.getDate() - 1);
+        // (date arithmetic through the UTC-safe helpers of lib/date/week)
+        const exSat = getWeekendId(exDate);
         let streakBack = 0;
         for (let i = 1; i <= lookBound; i++) {
-          const prevSat = new Date(exSatObj);
-          prevSat.setDate(prevSat.getDate() - 7 * i);
-          const prevSun = new Date(prevSat);
-          prevSun.setDate(prevSun.getDate() + 1);
+          const prevSat = addDays(exSat, -7 * i);
+          const prevSun = addDays(prevSat, 1);
           if (
-            state.hasWorkedDate(
-              exStaffId,
-              prevSat.toISOString().slice(0, 10),
-            ) ||
-            state.hasWorkedDate(exStaffId, prevSun.toISOString().slice(0, 10))
+            state.hasWorkedDate(exStaffId, prevSat) ||
+            state.hasWorkedDate(exStaffId, prevSun)
           ) {
             streakBack++;
           } else {

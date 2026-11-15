@@ -6,6 +6,7 @@ import {
   differingShare,
   isAcceptable,
   isBetterScore,
+  isRealAlternative,
   variantDescription,
   withSameAsBalanced,
   type CandidateMeasure,
@@ -17,8 +18,13 @@ const balanced: CandidateMeasure = {
   agency: 0,
   goalScore: 0.5,
 };
-const cand = (over: Partial<CandidateMeasure>, tag = "c") => ({
+// A candidate differs from Balanced in half the pairs unless a test says otherwise.
+const cand = (
+  over: Partial<CandidateMeasure & { differsFromBalanced: number }>,
+  tag = "c",
+) => ({
   ...balanced,
+  differsFromBalanced: 0.5,
   ...over,
   tag,
 });
@@ -55,14 +61,125 @@ describe("choosing the stored candidate", () => {
     ).toBe("derived");
   });
 
-  it("keeps the derived candidate on a tie or a difference under 0.005", () => {
+  it("when neither candidate is a real alternative, the derived one is kept on a tie or a difference under 0.005", () => {
+    // Neither is better than Balanced (0.5) by 0.005: not real alternatives.
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.52 }, "d"),
+        cand({ goalScore: 0.517 }, "o"),
+        balanced,
+      ).tag,
+    ).toBe("d");
+    // Both better than Balanced but both differ in under 5% of pairs: not real alternatives either.
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.4, differsFromBalanced: 0.02 }, "d"),
+        cand({ goalScore: 0.397, differsFromBalanced: 0.03 }, "o"),
+        balanced,
+      ).tag,
+    ).toBe("d");
+    // ... and the lower penalty wins when it is lower by 0.005 or more.
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.4, differsFromBalanced: 0.02 }, "d"),
+        cand({ goalScore: 0.39, differsFromBalanced: 0.03 }, "o"),
+        balanced,
+      ).tag,
+    ).toBe("o");
+  });
+
+  it("when both are real alternatives, the lower penalty wins and a difference under 0.005 keeps the own run", () => {
     expect(
       chooseCandidate(
         cand({ goalScore: 0.4 }, "d"),
         cand({ goalScore: 0.397 }, "o"),
         balanced,
       ).tag,
+    ).toBe("o");
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.397 }, "d"),
+        cand({ goalScore: 0.4 }, "o"),
+        balanced,
+      ).tag,
+    ).toBe("o");
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.39 }, "d"),
+        cand({ goalScore: 0.4 }, "o"),
+        balanced,
+      ).tag,
     ).toBe("d");
+  });
+
+  it("when exactly one is a real alternative, it is stored even if the other scores marginally better", () => {
+    // Own: better than Balanced and 48% different. Derived: a little better
+    // still, but only 2% different, so it is not a choice.
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.2, differsFromBalanced: 0.02 }, "d"),
+        cand({ goalScore: 0.22, differsFromBalanced: 0.48 }, "o"),
+        balanced,
+      ).tag,
+    ).toBe("o");
+    // The other way round: the derived one is the real alternative.
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.3, differsFromBalanced: 0.3 }, "d"),
+        cand({ goalScore: 0.1, differsFromBalanced: 0.01 }, "o"),
+        balanced,
+      ).tag,
+    ).toBe("d");
+    // An own run that is different but not better than Balanced is not a real alternative.
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.45, differsFromBalanced: 0.02 }, "d"),
+        cand({ goalScore: 0.55, differsFromBalanced: 0.48 }, "o"),
+        balanced,
+      ).tag,
+    ).toBe("d");
+  });
+
+  it("an own run worse than Balanced is not stored when the derived one is acceptable and better", () => {
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.45 }, "d"),
+        cand({ goalScore: 0.7 }, "o"),
+        balanced,
+      ).tag,
+    ).toBe("d");
+  });
+
+  it("a real alternative is never stored if it is not acceptable", () => {
+    const derived = cand({ goalScore: 0.45, differsFromBalanced: 0.02 }, "d");
+    for (const bad of [
+      { placesFilled: 90 },
+      { overtime: 5 },
+      { agency: 2 },
+    ] as const)
+      expect(
+        chooseCandidate(
+          derived,
+          cand({ goalScore: 0.1, differsFromBalanced: 0.5, ...bad }, "o"),
+          balanced,
+        ).tag,
+      ).toBe("d");
+    // and the other way round: an unacceptable derived candidate never beats an acceptable own run
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.1, differsFromBalanced: 0.5, overtime: 5 }, "d"),
+        cand({ goalScore: 0.6, differsFromBalanced: 0.01 }, "o"),
+        balanced,
+      ).tag,
+    ).toBe("o");
+  });
+
+  it("a real alternative is the same test the scenarios API applies (not sameAsBalanced)", () => {
+    expect(isRealAlternative(0.4, 0.5, 0.05)).toBe(true);
+    expect(isRealAlternative(0.4, 0.5, 0.049)).toBe(false);
+    expect(isRealAlternative(0.497, 0.5, 0.5)).toBe(false);
+    expect(isRealAlternative(null, 0.5, 0.5)).toBe(false);
+    expect(isRealAlternative(0.4, null, 0.5)).toBe(false);
   });
 
   it("skips an unacceptable candidate even when it scores better", () => {

@@ -155,15 +155,20 @@ Fair hours: who gets the shifts.
   variant's sweeps, then levelling, kept because independent runs have lost to
   it before). A candidate is stored only if it fills no fewer places than
   Balanced and has no more overtime or agency assignments; of the acceptable
-  ones the better on the variant's own score wins (a difference under 0.005 is
-  not better), and if neither is acceptable the derived one is stored. The
+  ones the one that is a real alternative to Balanced (better on the variant's
+  own score by at least 0.005 and at least 5% of pairs different, the same two
+  tests as below) wins, even when the other scores marginally better; if both
+  are, the lower penalty (a difference under 0.005 keeps the own run); if
+  neither is, the lower penalty, the derived one on a tie; if neither is
+  acceptable the derived one is stored. The
   scenarios API adds `sameAsBalanced`, worked out from the stored schedules
   (nothing new is stored): true when the variant differs from Balanced in
   fewer than 5% of its (shift, nurse) pairs or is not better on its own goal.
   The page then shows "Same schedule as Balanced: nothing better was found for
   this goal." in place of the coverage sentence and no Apply button (Reject
   stays). The audit entry of each variant records its own seed and which
-  candidate was stored. (`src/lib/engine/scheduler/runner.ts`, `src/lib/scenarios/variants.ts`,
+  candidate was stored, with each candidate's `differsFromBalanced` share.
+  (`src/lib/engine/scheduler/runner.ts`, `src/lib/scenarios/variants.ts`,
   `src/app/api/scenarios/route.ts`, `src/app/scenarios/page.tsx`)
 
 - **The weekend sweep ends; the fairness score leaves out weekend-exempt
@@ -186,9 +191,13 @@ Fair hours: who gets the shifts.
   floor of about 0.34 under it, and decides a weekend with `isWeekend`
   instead of the server's local day. Levelling breaks ties between equally
   distant nurses by last name, first name, then id, so a re-imported hospital
-  gives the same schedule for the same seed. On the Monday start neither
-  variant is offered on the sample. (`src/lib/engine/scheduler/local-search.ts`,
-  `runner.ts`, `levelling.ts`)
+  gives the same schedule for the same seed. The streak-repair phase of the
+  sweep reads weekdays through the UTC-safe helpers of `lib/date/week.ts`
+  (local-time `getDay()` read a Saturday as Friday west of UTC). On the sample,
+  Fairness is offered on the Monday start for seeds 1 and 2 (0.22 against 0.29
+  and 0.24) and on both other start dates tested; Cost is never offered because
+  it has nothing to save. (`src/lib/engine/scheduler/local-search.ts`,
+  `runner.ts`, `levelling.ts`, `src/lib/scenarios/variants.ts`)
 
 ### Demo
 

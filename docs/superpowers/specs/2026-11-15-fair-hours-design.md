@@ -162,7 +162,9 @@ Each variant gets its own full run (construction, repair, local search, sweeps, 
 its own weights and its own seed. The old derived version (Balanced plus sweeps) is still computed,
 because the code records two past failures of independent runs (worse weekend spread for Fairness,
 more overtime for Cost). For each goal the better of the two candidates on that goal's own score
-is kept, and only if it fills at least as many places as Balanced, has no more overtime and no more
+is kept (2026-11-15 note: superseded; between two acceptable candidates the one that is a real
+alternative to Balanced is kept, even when the other is marginally better on the score, because a
+schedule that differs in a handful of places is not a choice; see `docs/DECISIONS.md`), and only if it fills at least as many places as Balanced, has no more overtime and no more
 agency shifts, and meets the bounds of section 8.
 
 A kept variant is offered as a choice when it differs from Balanced in at least 5% of places and

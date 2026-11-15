@@ -249,8 +249,8 @@ coverage, overtime and agency use cannot get worse.
 Fairness and Cost used to be a copy of Balanced with one or two sweeps, so
 they came out nearly the same (9 and 8 of 336 places different). Each now has
 an own full run and the old derived candidate (kept because independent runs
-lost to it before); the better acceptable one on the variant's own score is
-stored, and the scenarios API says `sameAsBalanced` when it differs in under
+lost to it before); one acceptable candidate is stored (the one that is a real
+alternative to Balanced, see the last entry of this log), and the scenarios API says `sameAsBalanced` when it differs in under
 5% of pairs or is not better, so the card has no Apply button. Cost: a job
 builds three full schedules and two adjusted copies (about 2 s on the sample
 once the weekend sweep ends, see the entry below). An offered variant is
@@ -313,7 +313,33 @@ design, which put a floor of about 0.34 under it), decides weekends with
 `isWeekend`, and still counts weekend shifts, not distinct weekends, unscaled by
 FTE (noted for the founder, not changed). Levelling breaks ties by last name,
 first name, then id, because ids are random per import and moved the fairness
-score by about 0.03 for the same seed. On the Monday start neither variant is
-offered on the sample: the Fairness own run is about as even as the derived
-candidate but not better (a tie keeps the derived one), and the derived one
-differs from Balanced in under 5% of pairs.
+score by about 0.03 for the same seed. After the fix the Fairness
+own run is no longer far behind (0.22, 0.22, 0.30 against Balanced 0.29, 0.24,
+0.22 on the new measure) but, under the old rule (the better score, a tie keeps
+the derived one), the derived candidate, which differs from Balanced in under 5%
+of pairs, was stored and no variant was offered on the Monday start; see the
+next entry.
+
+## 2026-11-15 — Between two acceptable candidates the one that is a real alternative is kept
+
+Between two acceptable candidates the one that is a real alternative to
+Balanced is kept, even when the other is marginally better on the score,
+because a schedule that differs in a handful of places is not a choice. A real
+alternative is better than Balanced on the variant's own goal by at least 0.005
+and differs from it in at least 5% of (shift, nurse) pairs: the two tests the
+scenarios API applies for `sameAsBalanced`, through one shared function
+(`isRealAlternative`), so "chosen" and "offered" cannot disagree. If both are
+real alternatives the lower penalty wins and a difference under 0.005 keeps the
+own run; if neither is, the lower penalty, the derived one on a tie; an
+unacceptable candidate is never stored. Each candidate's audit numbers carry
+`differsFromBalanced`. This supersedes the earlier "better score, a tie keeps
+the derived one" in the variants entry above (design section 7.5 carries a dated
+note). Measured on the sample after the change (Fairness, own run stored, 47% to
+53% of pairs different): Monday start seed 1: 0.22 against Balanced 0.29, offered;
+seed 2: 0.22 against 0.24 (the derived candidate was 0.19 but 1.6% different),
+offered; seed 3: own 0.30 is worse than Balanced 0.22, so the derived 0.17 is
+stored (1.6% different), not offered; Wednesday start 0.22 against 0.29, offered;
+mid-December start 0.19 against 0.30, offered. Cost has nothing to save on the
+sample and is never offered. The phase 2 weekday tests in the weekend sweep now
+use the UTC-safe helpers of `lib/date/week.ts` (local-time `getDay()` read a
+Saturday as Friday west of UTC).

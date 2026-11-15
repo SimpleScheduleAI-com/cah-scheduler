@@ -71,11 +71,16 @@ Balanced plus sweeps (FAIR: `weekendRedistributionSweep()`; COST:
 weights) and then levelling. The derived candidate stays because independent
 FAIR runs have lost to it before (a prior version's local-search pass under
 FAIR weights interacted badly with `staffConsecWeekendDelta` and was removed in
-v1.7.10). `chooseCandidate` (`src/lib/scenarios/variants.ts`) stores the better
-acceptable candidate (at least as many places filled as Balanced, no more
-overtime or agency; better on the variant's own goal by at least 0.005; a tie
-keeps the derived one); `GET /api/scenarios` adds `sameAsBalanced` (under 5% of
-pairs differ, or not better) and the page then shows no Apply button. Whatever
+v1.7.10). `chooseCandidate` (`src/lib/scenarios/variants.ts`) considers only
+acceptable candidates (at least as many places filled as Balanced, no more
+overtime or agency) and stores the one that is a real alternative to Balanced
+(`isRealAlternative`: better on the variant's own goal by at least 0.005 and at
+least 5% of pairs different; `runner.ts` gives each candidate its
+`differsFromBalanced` share); if both are, the lower penalty (a difference under
+0.005 keeps the own run); if neither, the lower penalty, the derived one on a
+tie. `GET /api/scenarios` adds `sameAsBalanced` through the same
+`isRealAlternative` (so chosen and offered cannot disagree) and the page then
+shows no Apply button. Whatever
 "reverted guard" question comes up about FAIR/COST regressions, start by
 reading the comments at `runner.ts` around the BALANCED → FAIR → COST
 generation, not the weight tables themselves.

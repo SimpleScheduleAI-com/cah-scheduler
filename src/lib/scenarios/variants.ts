@@ -56,12 +56,44 @@ export function isAcceptable(
   );
 }
 
+/** A candidate measured for the choice: its share of pairs that differ from Balanced (0 to 1). */
+export interface ChoosableCandidate extends CandidateMeasure {
+  differsFromBalanced: number;
+}
+
 /**
- * The candidate to store: among the acceptable ones, the better on the
- * variant's own goal (the derived one on a tie, as before this was a choice);
- * if neither is acceptable, the derived one.
+ * Better than Balanced on the variant's own goal (by at least SCORE_EPSILON)
+ * and different from it in at least MIN_DIFFERENT_SHARE of pairs: the two
+ * tests that make the scenarios API say a variant is NOT `sameAsBalanced`. One
+ * function serves both, so "chosen as a real alternative" and "stored and
+ * offered" cannot disagree. A missing score cannot show an improvement.
  */
-export function chooseCandidate<T extends CandidateMeasure>(
+export function isRealAlternative(
+  goalScore: number | null,
+  balancedGoalScore: number | null,
+  differsFromBalanced: number,
+): boolean {
+  if (goalScore === null || balancedGoalScore === null) return false;
+  return (
+    differsFromBalanced >= MIN_DIFFERENT_SHARE &&
+    isBetterScore(goalScore, balancedGoalScore)
+  );
+}
+
+/**
+ * The candidate to store, in this order:
+ *  1. Only acceptable candidates are considered; if neither is, the derived one.
+ *  2. A candidate is a real alternative (isRealAlternative) when it is better
+ *     than Balanced on the variant's own goal and differs from it in enough
+ *     pairs. If exactly one considered candidate is, it is stored.
+ *  3. If both are, the lower own-goal penalty; a difference under SCORE_EPSILON
+ *     keeps the own run (the independently generated one). If neither is, the
+ *     lower own-goal penalty, the derived one on a tie or a difference under
+ *     SCORE_EPSILON.
+ * A schedule that differs from Balanced in a handful of places is not a choice,
+ * so a real alternative is kept even when the other scores marginally better.
+ */
+export function chooseCandidate<T extends ChoosableCandidate>(
   derived: T,
   own: T,
   balanced: CandidateMeasure,
@@ -70,6 +102,13 @@ export function chooseCandidate<T extends CandidateMeasure>(
   const ownOk = isAcceptable(own, balanced);
   if (!ownOk) return derived;
   if (!derivedOk) return own;
+  const real = (c: T) =>
+    isRealAlternative(c.goalScore, balanced.goalScore, c.differsFromBalanced);
+  const derivedReal = real(derived);
+  const ownReal = real(own);
+  if (derivedReal !== ownReal) return ownReal ? own : derived;
+  if (derivedReal && ownReal)
+    return isBetterScore(derived.goalScore, own.goalScore) ? derived : own;
   return isBetterScore(own.goalScore, derived.goalScore) ? own : derived;
 }
 
@@ -137,16 +176,15 @@ export function withSameAsBalanced<T extends ScenarioLike>(
           : null;
     if (!base || !goal) return { ...r, sameAsBalanced: false };
 
-    const fewPairsDiffer =
-      differingShare(
-        base.assignmentSnapshot ?? [],
-        r.assignmentSnapshot ?? [],
-      ) < MIN_DIFFERENT_SHARE;
     const [own, reference] = goal;
-    // A missing score cannot show an improvement.
-    const notBetter =
-      own === null || reference === null || !isBetterScore(own, reference);
-    return { ...r, sameAsBalanced: fewPairsDiffer || notBetter };
+    const share = differingShare(
+      base.assignmentSnapshot ?? [],
+      r.assignmentSnapshot ?? [],
+    );
+    return {
+      ...r,
+      sameAsBalanced: !isRealAlternative(own, reference, share),
+    };
   });
 }
 
