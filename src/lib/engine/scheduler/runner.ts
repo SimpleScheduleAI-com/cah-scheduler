@@ -7,6 +7,7 @@ import {
   schedule,
 } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { isWeekend } from "@/lib/date/week";
 import { syncScheduleHolidayRows } from "@/lib/holidays/holiday-tracking";
 import {
   generateSchedule,
@@ -50,7 +51,7 @@ interface ScoreBreakdown {
   skillMix: number;
 }
 
-function scoreFromDrafts(
+export function scoreFromDrafts(
   drafts: AssignmentDraft[],
   context: SchedulerContext,
 ): ScoreBreakdown {
@@ -82,12 +83,19 @@ function scoreFromDrafts(
   const chargeFill = chargeSlots > 0 ? chargesFilled / chargeSlots : 1;
   const coverage = 1 - (staffFill * 0.7 + chargeFill * 0.3);
 
-  // Fairness: std dev of weekend shifts per staff
+  // Fairness: std dev of weekend shifts per staff. Weekend-exempt staff are
+  // left out (they hold no weekend shifts by design, which would set a floor
+  // under the score); a draft whose staff is unknown is counted. It counts
+  // shifts, not distinct weekends, and is not scaled by FTE.
   const weekendCounts = new Map<string, number>();
-  const activeIds = new Set(drafts.map((d) => d.staffId));
+  const isExempt = (staffId: string) =>
+    context.staffMap.get(staffId)?.weekendExempt === true;
+  const activeIds = new Set(
+    drafts.filter((d) => !isExempt(d.staffId)).map((d) => d.staffId),
+  );
   for (const d of drafts) {
-    const day = new Date(d.date).getDay();
-    if (day === 0 || day === 6)
+    if (isExempt(d.staffId)) continue;
+    if (isWeekend(d.date))
       weekendCounts.set(d.staffId, (weekendCounts.get(d.staffId) ?? 0) + 1);
   }
   for (const id of activeIds) {

@@ -278,8 +278,13 @@ function totalStreakPenalty(
  *
  * Must be called BEFORE any state mutation so that getStaffAssignments() reflects
  * the current (pre-swap) state.
+ *
+ * The weekend of `removedDate` leaves her set only when it is the one shift she
+ * holds in it. (It used to leave always, so handing over the Saturday of a
+ * weekend she also works the Sunday of read as a broken streak: a phantom gain
+ * of a whole streak penalty, in both directions of the same swap.)
  */
-function staffConsecWeekendDelta(
+export function staffConsecWeekendDelta(
   staffId: string,
   removedDate: string | null,
   gainedDate: string | null,
@@ -287,16 +292,19 @@ function staffConsecWeekendDelta(
   maxConsecutive: number,
   weights: WeightProfile,
 ): number {
-  const oldIds = new Set<string>();
+  // Shifts held per weekend: a nurse who works Saturday and Sunday and gives up
+  // one of them still works that weekend.
+  const shiftsInWeekend = new Map<string, number>();
   for (const a of state.getStaffAssignments(staffId)) {
     const wid = weekendIdForDate(a.date);
-    if (wid) oldIds.add(wid);
+    if (wid) shiftsInWeekend.set(wid, (shiftsInWeekend.get(wid) ?? 0) + 1);
   }
+  const oldIds = new Set(shiftsInWeekend.keys());
 
   const newIds = new Set(oldIds);
   if (removedDate !== null) {
     const wid = weekendIdForDate(removedDate);
-    if (wid) newIds.delete(wid);
+    if (wid && (shiftsInWeekend.get(wid) ?? 0) <= 1) newIds.delete(wid);
   }
   if (gainedDate !== null) {
     const wid = weekendIdForDate(gainedDate);
@@ -1073,6 +1081,9 @@ export function overtimeReductionSweep(
   return assignments;
 }
 
+/** A swap must lower the penalty by more than this to count as an improvement. */
+const SWEEP_EPS = 1e-9;
+
 /**
  * Targeted weekend-redistribution pass: tries to swap weekend assignments from
  * staff with above-average weekend counts to staff with below-average counts.
@@ -1084,6 +1095,17 @@ export function overtimeReductionSweep(
  *
  * Deterministically exhausts the excess-weekend × deficit-staff pairing space
  * rather than sampling randomly. Converges when no improving swap exists.
+ *
+ * It always ends, well before the iteration cap. The penalty change it reads
+ * is an estimate (it rescores the assignments near the swap, not the whole
+ * schedule), so "the estimate went down" alone can be true of a swap and of
+ * its reverse. Each phase therefore only takes swaps that also lower a count
+ * which cannot go down for ever:
+ *  - Phase 1 moves one weekend shift to a nurse who holds at least two fewer,
+ *    in exchange for one of her weekday shifts. The sum of squared weekend
+ *    counts drops with every such swap.
+ *  - Phase 2 (streak repair) never raises that sum and must lower the
+ *    consecutive-weekend penalty itself.
  */
 export function weekendRedistributionSweep(
   initialAssignments: AssignmentDraft[],
@@ -1166,6 +1188,17 @@ export function weekendRedistributionSweep(
         if (j === exIdx) continue;
         if (assignments[exIdx].shiftId === assignments[j].shiftId) continue;
         if (!deficitStaffIds.has(assignments[j].staffId)) continue;
+        // The partner's shift is a weekday one and she holds at least two
+        // fewer weekend shifts: only then does the swap narrow the gap. (A
+        // weekend-for-weekend swap moves nothing; a gap of one only trades
+        // places. Both used to be taken and taken back until the cap.)
+        if (isWeekend(assignments[j].date)) continue;
+        if (
+          (weekendCounts.get(assignments[exIdx].staffId) ?? 0) -
+            (weekendCounts.get(assignments[j].staffId) ?? 0) <
+          2
+        )
+          continue;
         if (!isSwapValid(state, assignments, exIdx, j, context)) continue;
 
         const a = assignments[exIdx];
@@ -1223,7 +1256,7 @@ export function weekendRedistributionSweep(
           weights,
           wrHolidayAvg,
         );
-        if (delta < 0) {
+        if (delta < -SWEEP_EPS) {
           state.removeAssignment(a);
           state.removeAssignment(b);
           state.addAssignment(newA);
@@ -1297,6 +1330,27 @@ export function weekendRedistributionSweep(
 
           const a = assignments[exIdx];
           const b = assignments[j];
+
+          // Streak repair takes a swap only when the consecutive-weekend
+          // penalty of the two nurses goes down (state is unchanged here).
+          const streakDelta =
+            staffConsecWeekendDelta(
+              a.staffId,
+              a.date,
+              b.date,
+              state,
+              maxConsecutiveWknd,
+              weights,
+            ) +
+            staffConsecWeekendDelta(
+              b.staffId,
+              b.date,
+              a.date,
+              state,
+              maxConsecutiveWknd,
+              weights,
+            );
+          if (streakDelta >= -SWEEP_EPS) continue;
           const shiftA = context.shiftMap.get(a.shiftId)!;
           const shiftB = context.shiftMap.get(b.shiftId)!;
           const staffA = context.staffMap.get(a.staffId)!;
@@ -1345,7 +1399,7 @@ export function weekendRedistributionSweep(
             weights,
             wrHolidayAvg,
           );
-          if (delta < 0) {
+          if (delta < -SWEEP_EPS) {
             state.removeAssignment(a);
             state.removeAssignment(b);
             state.addAssignment(newA);

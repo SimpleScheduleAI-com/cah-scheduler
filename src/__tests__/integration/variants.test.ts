@@ -46,11 +46,20 @@ async function getScenarios(scheduleId: string): Promise<ScenarioRow[]> {
 
 describe("variants: own run, kept only when acceptable and better", () => {
   it("stored Fairness and Cost are no worse than Balanced on places, overtime, agency and own goal, and the API marks sameAsBalanced (seed 1)", async () => {
+    const warn = vi.spyOn(console, "warn");
     const g = await importAndGenerate(
       buildSampleWorkbook(TODAY),
       "Med-Surg",
       1,
     );
+    // No weekend sweep of the job runs into its iteration cap (each used to,
+    // taking a swap and its reverse in turn).
+    expect(
+      warn.mock.calls
+        .map((c) => String(c[0]))
+        .filter((m) => m.includes("iteration cap")),
+    ).toEqual([]);
+    warn.mockRestore();
     const { shiftNeed } = await import("@/lib/staffing/need");
     const { computeCoverage } = await import("@/lib/staffing/coverage");
     const rows = await getScenarios(g.scheduleId);
@@ -119,6 +128,7 @@ describe("variants: own run, kept only when acceptable and better", () => {
       )?.newState as {
         variantSeed?: number;
         storedCandidate?: string;
+        candidates?: { ownRun?: { goalScore?: number } };
       } | null;
       expect(state?.variantSeed, `${variantKey} variantSeed`).toEqual(
         expect.any(Number),
@@ -126,6 +136,21 @@ describe("variants: own run, kept only when acceptable and better", () => {
       expect(["own run", "derived from Balanced"]).toContain(
         state?.storedCandidate,
       );
+      // The own run is always built and recorded, so it cannot silently stop
+      // being one of the two candidates.
+      expect(
+        state?.candidates?.ownRun?.goalScore,
+        `${variantKey} candidates.ownRun`,
+      ).toEqual(expect.any(Number));
+      // The Fairness variant's own run is not left behind Balanced on
+      // fairness: within 0.05 (about four weekend shifts of the sample's 108;
+      // it was 0.28 or more behind while the weekend sweep did not end).
+      if (variantKey === "fair") {
+        expect(
+          state?.candidates?.ownRun?.goalScore,
+          "fairness of the Fairness variant's own run",
+        ).toBeLessThanOrEqual(balanced.fairnessScore! + 0.05);
+      }
     }
 
     // ── The API's sameAsBalanced, on the rows of this run ──

@@ -42,6 +42,10 @@ const SHORT_ROSTER_BEFORE = {
   3: { placesFilled: 105, shiftsWithValidCharge: 16, overtime: 19 },
 } as const;
 
+/** Runs of the sample that finished, and those with a variant offered. */
+const sampleRuns = { checked: 0, withOfferedVariant: 0 };
+const SAMPLE_RUN_COUNT = ALIGNMENTS.reduce((n, a) => n + a.seeds.length, 0);
+
 describe("fair hours: the bounds of the design, on the demo sample", () => {
   describe.each(
     ALIGNMENTS.flatMap((a) => a.seeds.map((seed) => ({ ...a, seed }))),
@@ -399,7 +403,18 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
       console.log(
         `[fair-hours] ${label}, seed ${seed}: ${variantLines.join("; ")}`,
       );
+      sampleRuns.checked++;
+      if (stored.some((x) => x.name !== "Balanced" && !x.sameAsBalanced))
+        sampleRuns.withOfferedVariant++;
     });
+  });
+
+  // Without this, "bounds 1 to 6 hold for each offered variant" would pass
+  // with nothing checked if no run ever offered a variant. (Only when every
+  // sample run was part of this invocation, so a -t filter does not fail it.)
+  it("a variant is offered on at least one of the sample runs", () => {
+    if (sampleRuns.checked < SAMPLE_RUN_COUNT) return;
+    expect(sampleRuns.withOfferedVariant).toBeGreaterThanOrEqual(1);
   });
 
   describe.each([1, 2, 3] as const)("short roster, seed %i", (seed) => {

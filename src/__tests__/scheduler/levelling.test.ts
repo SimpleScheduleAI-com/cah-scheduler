@@ -623,3 +623,29 @@ describe("generateSchedule", () => {
     expect(entry?.assigned).toBe(0);
   });
 });
+
+describe("levelHours ties break by name, not by id", () => {
+  // Staff ids are random per import. Two rosters with the same names and the
+  // same everything else, but opposite id order, must give the same schedule
+  // by name.
+  function run(idOf: { adams: string; baker: string }) {
+    const staff = [
+      nurse("giver", { firstName: "Gail", lastName: "Zimmer" }),
+      nurse(idOf.adams, { firstName: "Ann", lastName: "Adams" }),
+      nurse(idOf.baker, { firstName: "Bea", lastName: "Baker" }),
+    ];
+    const ctx = buildCtx(staff);
+    const list = holds("giver", 0, 1, 2, 3, 7, 8, 9, 10);
+    const out = levelHours(list, ctx);
+    const nameOf = new Map(staff.map((s) => [s.id, s.lastName]));
+    return out.map((a) => `${a.shiftId}:${nameOf.get(a.staffId)}`).sort();
+  }
+
+  it("two rosters that differ only in staff ids give the same assignments by name", () => {
+    const one = run({ adams: "id-1", baker: "id-2" });
+    const two = run({ adams: "id-2", baker: "id-1" });
+    expect(two).toEqual(one);
+    // and the pass did move something, so the comparison is not empty
+    expect(one.some((x) => !x.endsWith(":Zimmer"))).toBe(true);
+  });
+});

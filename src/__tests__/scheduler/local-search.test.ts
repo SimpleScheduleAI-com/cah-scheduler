@@ -5,6 +5,7 @@ import {
   mulberry32,
   overtimeReductionSweep,
   recomputeOvertimeFlags,
+  staffConsecWeekendDelta,
   weekendRedistributionSweep,
 } from "@/lib/engine/scheduler/local-search";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
@@ -478,6 +479,169 @@ describe("weekendRedistributionSweep", () => {
     const { assignments, ctx } = makeScenario();
     const result = weekendRedistributionSweep(assignments, ctx, FAIR);
     expect(maxConsecWeekendStreak(result, "staff-a")).toBeLessThanOrEqual(2);
+  });
+
+  // ── The sweep ends, and only takes swaps that narrow the gap ──────────────
+  // Before this fix the sweep took a swap and then its reverse until the
+  // 500-iteration cap, on every run: the penalty change it reads is an
+  // estimate, and a weekend given up counted as a weekend off even when the
+  // nurse still worked the other day of it.
+
+  const isWeekendDate = (date: string) =>
+    [0, 6].includes(new Date(date + "T00:00:00Z").getUTCDay());
+  const weekendShiftsOf = (list: AssignmentDraft[], staffId: string) =>
+    list.filter((a) => a.staffId === staffId && isWeekendDate(a.date)).length;
+  const sumOfSquares = (list: AssignmentDraft[], staffIds: string[]) =>
+    staffIds.reduce((sum, id) => sum + weekendShiftsOf(list, id) ** 2, 0);
+
+  /** Six weeks of day shifts, three places each, built by the generator's own construction. */
+  function makeBuiltRoster(weights: typeof FAIR) {
+    const staff = Array.from({ length: 10 }, (_, i) =>
+      makeStaff(`n${i}`, {
+        fte: 0.9,
+        preferences:
+          i % 3 === 0
+            ? {
+                preferredShift: "any",
+                maxHoursPerWeek: 40,
+                maxConsecutiveDays: 5,
+                preferredDaysOff: [i % 2 === 0 ? "Saturday" : "Sunday"],
+                avoidWeekends: false,
+              }
+            : null,
+      }),
+    );
+    const shifts: ShiftInfo[] = [];
+    const start = new Date("2026-01-05T00:00:00Z"); // a Monday
+    for (let d = 0; d < 42; d++) {
+      const date = new Date(start);
+      date.setUTCDate(start.getUTCDate() + d);
+      const iso = date.toISOString().slice(0, 10);
+      shifts.push(
+        makeShift(`d-${iso}`, iso, {
+          requiredStaffCount: 3,
+          need: makeNeed(3, 0, 0),
+        }),
+      );
+    }
+    const ctx = makeContext(shifts, staff);
+    const built = greedyConstruct(ctx, weights).assignments;
+    return { ctx, built, staffIds: staff.map((s) => s.id) };
+  }
+
+  it.each([
+    ["BALANCED", BALANCED],
+    ["FAIR", FAIR],
+  ] as const)(
+    "ends before the iteration cap and never widens the weekend gap (%s)",
+    (_name, weights) => {
+      const { ctx, built, staffIds } = makeBuiltRoster(weights);
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const result = weekendRedistributionSweep(built, ctx, weights);
+        expect(
+          warn.mock.calls.filter((c) => String(c[0]).includes("iteration cap")),
+        ).toEqual([]);
+        // Same places, same number of shifts per nurse.
+        expect(result.map((a) => a.shiftId).sort()).toEqual(
+          built.map((a) => a.shiftId).sort(),
+        );
+        for (const id of staffIds)
+          expect(result.filter((a) => a.staffId === id).length).toBe(
+            built.filter((a) => a.staffId === id).length,
+          );
+        expect(sumOfSquares(result, staffIds)).toBeLessThanOrEqual(
+          sumOfSquares(built, staffIds),
+        );
+      } finally {
+        warn.mockRestore();
+      }
+    },
+  );
+
+  it("leaves a gap of one weekend shift alone, and never trades a weekend shift for a weekend shift", () => {
+    // staff-a: Saturdays Jan 3 and Jan 17. staff-b: Saturday Jan 10 and a Monday.
+    // Mean 1.5, so a is above and b below, by one: any swap only trades places.
+    const shifts = [
+      makeShift("sat-0", "2026-01-03"),
+      makeShift("sat-1", "2026-01-10"),
+      makeShift("sat-2", "2026-01-17"),
+      makeShift("mon", "2026-01-05"),
+    ];
+    const assignments = [
+      makeSweepDraft("sat-0", "staff-a", "2026-01-03"),
+      makeSweepDraft("sat-2", "staff-a", "2026-01-17"),
+      makeSweepDraft("sat-1", "staff-b", "2026-01-10"),
+      makeSweepDraft("mon", "staff-b", "2026-01-05"),
+    ];
+    const ctx = makeContext(shifts, [
+      makeStaff("staff-a"),
+      makeStaff("staff-b"),
+    ]);
+    for (const weights of [BALANCED, FAIR]) {
+      const result = weekendRedistributionSweep(assignments, ctx, weights);
+      expect(result.map((a) => `${a.shiftId}:${a.staffId}`)).toEqual(
+        assignments.map((a) => `${a.shiftId}:${a.staffId}`),
+      );
+    }
+  });
+});
+
+// ─── staffConsecWeekendDelta ──────────────────────────────────────────────────
+describe("staffConsecWeekendDelta", () => {
+  const draft = (shiftId: string, date: string): AssignmentDraft => ({
+    shiftId,
+    staffId: "staff-a",
+    date,
+    shiftType: "day",
+    startTime: "07:00",
+    endTime: "19:00",
+    durationHours: 12,
+    unit: "Med-Surg",
+    isChargeNurse: false,
+    isOvertime: false,
+    isFloat: false,
+    floatFromUnit: null,
+  });
+  // Three weekends in a row (Jan 3-4, 10-11, 17-18 2026), limit 2.
+  const stateWith = (dates: string[]) => {
+    const state = new SchedulerState();
+    dates.forEach((d, i) => state.addAssignment(draft(`s${i}`, d)));
+    return state;
+  };
+
+  it("giving up the Saturday of a weekend she also works the Sunday of does not break the streak", () => {
+    const state = stateWith([
+      "2026-01-03",
+      "2026-01-10",
+      "2026-01-11",
+      "2026-01-17",
+    ]);
+    // Trades Saturday Jan 10 for a Wednesday: she still works Sunday Jan 11.
+    expect(
+      staffConsecWeekendDelta(
+        "staff-a",
+        "2026-01-10",
+        "2026-01-07",
+        state,
+        2,
+        FAIR,
+      ),
+    ).toBe(0);
+  });
+
+  it("giving up the only shift of the middle weekend breaks the streak", () => {
+    const state = stateWith(["2026-01-03", "2026-01-10", "2026-01-17"]);
+    expect(
+      staffConsecWeekendDelta(
+        "staff-a",
+        "2026-01-10",
+        "2026-01-07",
+        state,
+        2,
+        FAIR,
+      ),
+    ).toBeLessThan(0);
   });
 });
 
