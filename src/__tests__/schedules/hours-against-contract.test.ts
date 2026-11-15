@@ -1,0 +1,270 @@
+/**
+ * Hours against contract: the schedule payload lists regular home staff with
+ * their period target (buildTargets) and the hours of their working
+ * assignments; per-diem, agency and other-unit nurses are not listed.
+ *
+ * Six weeks (2026-03-02 .. 2026-04-12), 12-hour day shifts, one unit
+ * (Med-Surg). Same scratch-DB pattern as
+ * src/__tests__/staffing/build-context-need.test.ts.
+ */
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  beforeEach,
+  afterEach,
+  afterAll,
+  vi,
+} from "vitest";
+import { spawnSync } from "child_process";
+import fs from "fs";
+import path from "path";
+import os from "os";
+
+vi.setConfig({ testTimeout: 30_000 });
+
+const ORIGINAL_ENV = { ...process.env };
+
+let baseDir: string;
+let templateDbPath: string;
+let scratchDbPath: string;
+let testSeq = 0;
+let openHandles: import("better-sqlite3").Database[] = [];
+
+beforeAll(() => {
+  baseDir = fs.mkdtempSync(path.join(os.tmpdir(), "hours-contract-test-"));
+  templateDbPath = path.join(baseDir, "template.db");
+  const push = spawnSync("npx", ["drizzle-kit", "push", "--force"], {
+    cwd: process.cwd(),
+    shell: true,
+    encoding: "utf8",
+    env: { ...process.env, DATABASE_PATH: templateDbPath },
+  });
+  if (push.status !== 0) {
+    throw new Error(
+      `drizzle-kit push failed for template DB: ${push.stdout}\n${push.stderr}`,
+    );
+  }
+}, 60_000);
+
+beforeEach(() => {
+  scratchDbPath = path.join(baseDir, `scratch-${testSeq++}.db`);
+  fs.copyFileSync(templateDbPath, scratchDbPath);
+  process.env.DATABASE_PATH = scratchDbPath;
+});
+
+afterEach(() => {
+  for (const handle of openHandles) {
+    try {
+      handle.close();
+    } catch {
+      // already closed
+    }
+  }
+  openHandles = [];
+  process.env = { ...ORIGINAL_ENV };
+});
+
+afterAll(() => {
+  fs.rmSync(baseDir, { recursive: true, force: true });
+});
+
+// Shifts across the period, including its first and last day.
+const SHIFT_DATES = [
+  "2026-03-02",
+  "2026-03-03",
+  "2026-03-04",
+  "2026-03-05",
+  "2026-03-09",
+  "2026-04-12",
+  "2026-03-10",
+];
+
+async function seed() {
+  vi.resetModules();
+  const dbMod = await import("@/db");
+  const schema = await import("@/db/schema");
+  openHandles.push(dbMod.sqlite);
+  const { db } = dbMod;
+
+  db.insert(schema.unit)
+    .values({ name: "Med-Surg", minStaffDay: 3, minStaffNight: 3 })
+    .run();
+  db.insert(schema.shiftDefinition)
+    .values({
+      id: "ms-day",
+      name: "Day",
+      shiftType: "day",
+      startTime: "07:00",
+      endTime: "19:00",
+      durationHours: 12,
+      unit: "Med-Surg",
+      requiredStaffCount: 4,
+    })
+    .run();
+  db.insert(schema.schedule)
+    .values({
+      id: "sch1",
+      name: "Test",
+      startDate: "2026-03-02",
+      endDate: "2026-04-12",
+      unit: "Med-Surg",
+      status: "draft",
+    })
+    .run();
+  db.insert(schema.shift)
+    .values(
+      SHIFT_DATES.map((date, i) => ({
+        id: `s${i}`,
+        scheduleId: "sch1",
+        shiftDefinitionId: "ms-day",
+        date,
+      })),
+    )
+    .run();
+
+  const person = (
+    id: string,
+    over: Partial<typeof schema.staff.$inferInsert> = {},
+  ) =>
+    db
+      .insert(schema.staff)
+      .values({
+        id,
+        firstName: id,
+        lastName: "Test",
+        role: "RN",
+        employmentType: "full_time",
+        hireDate: "2024-01-01",
+        homeUnit: "Med-Surg",
+        ...over,
+      })
+      .run();
+  person("ann", { fte: 0.9 }); // 36 h a week x 6 weeks = 216
+  person("lena", { role: "LPN", employmentType: "part_time", fte: 0.6 }); // 144
+  person("prn", { employmentType: "per_diem" });
+  person("agy", { employmentType: "agency" });
+  person("icu", { homeUnit: "ICU" });
+  person("zero", { fte: 0 });
+
+  const give = (
+    staffId: string,
+    shiftIdx: number,
+    status: "assigned" | "cancelled" | "called_out" | "swapped" = "assigned",
+  ) =>
+    db
+      .insert(schema.assignment)
+      .values({
+        scheduleId: "sch1",
+        shiftId: `s${shiftIdx}`,
+        staffId,
+        status,
+      })
+      .run();
+  // Ann: four working shifts (48 h); a cancelled, a called-out and a swapped one do not count.
+  [0, 1, 2, 3].forEach((i) => give("ann", i));
+  give("ann", 4, "cancelled");
+  give("ann", 5, "called_out");
+  give("ann", 6, "swapped");
+  // Not listed however many hours they hold.
+  give("prn", 0);
+  give("agy", 1);
+  give("icu", 2);
+
+  return { db, schema };
+}
+
+describe("hours against contract", () => {
+  it("the schedule payload lists a 0.9 FTE nurse against 216 contract hours", async () => {
+    await seed();
+    const route = await import("@/app/api/schedules/[id]/route");
+    const res = await route.GET(
+      new Request("http://localhost/api/schedules/sch1"),
+      {
+        params: Promise.resolve({ id: "sch1" }),
+      },
+    );
+    const body = await res.json();
+
+    const ann = body.hoursAgainstContract.find(
+      (r: { staffId: string }) => r.staffId === "ann",
+    );
+    expect(ann).toEqual({
+      staffId: "ann",
+      name: "ann Test",
+      role: "RN",
+      employmentType: "full_time",
+      contractHours: 216,
+      scheduledHours: 48,
+      difference: -168,
+    });
+  });
+
+  it("lists regular home staff only, largest absolute difference first", async () => {
+    await seed();
+    const route = await import("@/app/api/schedules/[id]/route");
+    const res = await route.GET(
+      new Request("http://localhost/api/schedules/sch1"),
+      {
+        params: Promise.resolve({ id: "sch1" }),
+      },
+    );
+    const body = await res.json();
+
+    // prn (per diem), agy (agency), icu (other unit) and zero (no target, no hours) are absent.
+    expect(
+      body.hoursAgainstContract.map(
+        (r: { staffId: string; contractHours: number; difference: number }) => [
+          r.staffId,
+          r.contractHours,
+          r.difference,
+        ],
+      ),
+    ).toEqual([
+      ["ann", 216, -168],
+      ["lena", 144, -144],
+    ]);
+  });
+
+  it("counts a regular nurse who holds hours without a target, and takes approved leave off the target", async () => {
+    const { db, schema } = await seed();
+    // Zero-FTE nurse works one shift: listed with target 0 and +12.
+    db.insert(schema.assignment)
+      .values({
+        scheduleId: "sch1",
+        shiftId: "s0",
+        staffId: "zero",
+        status: "assigned",
+      })
+      .run();
+    // Lena is on approved leave for 21 of the 42 days: half the target, 72.
+    db.insert(schema.staffLeave)
+      .values({
+        staffId: "lena",
+        leaveType: "vacation",
+        startDate: "2026-03-02",
+        endDate: "2026-03-22",
+        status: "approved",
+      })
+      .run();
+
+    const { buildSchedulerContext } = await import("@/lib/engine/scheduler");
+    const { hoursAgainstContract } =
+      await import("@/lib/staffing/hours-against-contract");
+    const rows = hoursAgainstContract(
+      buildSchedulerContext("sch1"),
+      db.select().from(schema.assignment).all(),
+    );
+    const byId = Object.fromEntries(rows.map((r) => [r.staffId, r]));
+    expect(byId.zero).toMatchObject({
+      contractHours: 0,
+      scheduledHours: 12,
+      difference: 12,
+    });
+    expect(byId.lena.contractHours).toBe(72);
+    expect(byId.prn).toBeUndefined();
+    expect(byId.agy).toBeUndefined();
+    expect(byId.icu).toBeUndefined();
+  });
+});

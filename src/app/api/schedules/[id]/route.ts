@@ -20,6 +20,8 @@ import {
   isWorkingStatus,
 } from "@/lib/staffing/load";
 import { computeCoverage, formatCoverageLine } from "@/lib/staffing/coverage";
+import { buildSchedulerContext } from "@/lib/engine/scheduler";
+import { hoursAgainstContract } from "@/lib/staffing/hours-against-contract";
 
 export async function GET(
   _request: Request,
@@ -167,9 +169,17 @@ export async function GET(
     )
     .all().length;
 
+  // Period hours against each regular nurse's contract, from the generator's
+  // own context and targets (working assignments only).
+  const hoursList = hoursAgainstContract(
+    buildSchedulerContext(id),
+    assignments,
+  );
+
   return NextResponse.json({
     ...sched,
     amendmentCount,
+    hoursAgainstContract: hoursList,
     shifts: shiftsWithAssignments,
   });
 }

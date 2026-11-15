@@ -17,6 +17,7 @@ import { format, parseISO } from "date-fns";
 import { fetchJson, FetchJsonError } from "@/lib/fetch-json";
 import type { Coverage } from "@/lib/staffing/coverage";
 import type { ShiftNeed } from "@/lib/staffing/need";
+import { roleLabel } from "@/lib/staffing/labels";
 
 interface ShiftAssignment {
   id: string;
@@ -35,6 +36,7 @@ interface ShiftData {
   date: string;
   shiftType: string;
   name: string;
+  durationHours?: number;
   requiredStaffCount: number;
   need?: ShiftNeed;
   coverage?: Coverage;
@@ -46,6 +48,16 @@ interface ShiftData {
   assignments: ShiftAssignment[];
 }
 
+interface HoursAgainstContractRow {
+  staffId: string;
+  name: string;
+  role: string;
+  employmentType: string;
+  contractHours: number;
+  scheduledHours: number;
+  difference: number;
+}
+
 interface ScheduleData {
   id: string;
   name: string;
@@ -54,6 +66,8 @@ interface ScheduleData {
   unit: string;
   status: string;
   amendmentCount?: number;
+  /** Largest absolute difference first; absent from older responses. */
+  hoursAgainstContract?: HoursAgainstContractRow[];
   shifts: ShiftData[];
 }
 
@@ -78,6 +92,25 @@ interface EvalResult {
   hardViolations: RuleViolation[];
   softViolations: RuleViolation[];
   totalPenalty: number;
+}
+
+/** The period's usual shift length: the most common duration, a tie to the longer. */
+function usualShiftHours(shifts: ShiftData[]): number {
+  const counts = new Map<number, number>();
+  for (const sh of shifts) {
+    if (sh.durationHours) {
+      counts.set(sh.durationHours, (counts.get(sh.durationHours) ?? 0) + 1);
+    }
+  }
+  let best = 12;
+  let bestCount = -1;
+  for (const [hours, n] of counts) {
+    if (n > bestCount || (n === bestCount && hours > best)) {
+      best = hours;
+      bestCount = n;
+    }
+  }
+  return best;
 }
 
 export default function ScheduleBuilderPage() {
@@ -819,6 +852,64 @@ export default function ScheduleBuilderPage() {
                 </Card>
               )}
             </div>
+          );
+        })()}
+
+      {/* Hours against contract — collapsed; muted when within one shift */}
+      {schedule.hoursAgainstContract &&
+        schedule.hoursAgainstContract.length > 0 &&
+        (() => {
+          const oneShift = usualShiftHours(schedule.shifts);
+          return (
+            <details className="mb-6 rounded-lg border bg-card px-4 py-3">
+              <summary className="cursor-pointer text-sm font-medium">
+                Hours against contract
+              </summary>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Contract is each nurse&apos;s FTE over this schedule&apos;s
+                dates, less approved leave.
+              </p>
+              <table className="mt-2 w-full text-sm">
+                <thead>
+                  <tr className="border-b text-left text-xs text-muted-foreground">
+                    <th className="py-1 pr-2 font-medium">Name</th>
+                    <th className="py-1 pr-2 font-medium">Role</th>
+                    <th className="py-1 pr-2 text-right font-medium">
+                      Contract
+                    </th>
+                    <th className="py-1 pr-2 text-right font-medium">
+                      Scheduled
+                    </th>
+                    <th className="py-1 text-right font-medium">Difference</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {schedule.hoursAgainstContract.map((row) => (
+                    <tr
+                      key={row.staffId}
+                      className={`border-b last:border-0 ${
+                        Math.abs(row.difference) <= oneShift
+                          ? "text-muted-foreground"
+                          : ""
+                      }`}
+                    >
+                      <td className="py-1 pr-2">{row.name}</td>
+                      <td className="py-1 pr-2">{roleLabel(row.role)}</td>
+                      <td className="py-1 pr-2 text-right">
+                        {row.contractHours} h
+                      </td>
+                      <td className="py-1 pr-2 text-right">
+                        {row.scheduledHours} h
+                      </td>
+                      <td className="py-1 text-right">
+                        {row.difference > 0 ? "+" : ""}
+                        {row.difference} h
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </details>
           );
         })()}
 
