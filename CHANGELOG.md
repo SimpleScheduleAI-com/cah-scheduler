@@ -45,6 +45,20 @@ Every unit set up.
   Renaming a unit is not supported yet, so the name is read-only when the unit
   has shifts, bands or staff. (`src/app/settings/units/`,
   `src/components/census/`, `src/lib/units/`, shift-definitions route)
+- **The demo sample is a two-unit hospital.** Besides Med-Surg/Swing (31
+  staff, unchanged) it now has an ICU: 4 beds, unit minimum 2 by day and by
+  night, a three-band grid (Normal Census 2 to 3 patients needs 2 RNs, the same
+  by day and night) and 12 RNs of its own (9 full-time, 2 part-time, 1
+  per-diem; 2 at Level 5 and 4 at Level 4, all charge-qualified, 3 at Level 3,
+  2 at Level 2), 372 contract hours a week against a need of 336 (111%), one
+  approved leave row. 43 staff in all; nobody is cross-trained and each nurse's
+  home unit is her own unit. The integration tests generate a Med-Surg schedule
+  and an ICU schedule for the same dates, one after the other: every ICU shift
+  holds exactly 2 RNs with a charge nurse and a Level 4+ beside any Level 2,
+  no hard violations, no agency, no nurse in the other unit's schedule, and the
+  fair-hours bounds 1 to 6 hold for the ICU as they do for Med-Surg.
+  (`src/lib/demo/sample-hospital.ts`, `public/sample-hospital-data.xlsx`,
+  `docs/DEMO-SETUP.md`)
 
 ---
 

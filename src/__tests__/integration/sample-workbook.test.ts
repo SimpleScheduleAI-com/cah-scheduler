@@ -1,7 +1,8 @@
 /**
- * The demo workbook: parses clean, imports through the real import route into
- * a scratch database, and the schedule generator fully staffs it with no
- * agency staff, for fixed seeds. Also: callout candidates exist on the
+ * The demo workbook (two units, Med-Surg/Swing and ICU, each with its own
+ * staff): parses clean, imports through the real import route into a scratch
+ * database, and the schedule generator fully staffs both units with no agency
+ * staff and no nurse in the other unit's schedule, for fixed seeds. Also: callout candidates exist on the
  * generated schedule, the committed snapshot matches the code, leave dates
  * follow `today`, and the old ICU sample (kept as a fixture) still tells the
  * truth about what the generator could not fill.
@@ -16,12 +17,13 @@ import * as XLSX from "xlsx";
 import { buildSampleWorkbook } from "@/lib/demo/sample-hospital";
 import { parseExcelFile } from "@/lib/import/parse-excel";
 import { getStandardHolidays } from "@/lib/holidays/standard-holidays";
-import { canBeCharge } from "@/lib/staffing/qualifications";
+import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import {
   ALIGNMENTS,
   TODAY,
   addIsoDays,
   importAndGenerate,
+  importAndGenerateUnits,
   trackHandle,
   useScratchDatabase,
 } from "./sample-harness";
@@ -65,16 +67,21 @@ describe("the demo workbook", () => {
     expect(parsed.errors).toEqual([]);
     expect(parsed.warnings).toEqual([]);
 
-    expect(parsed.staff).toHaveLength(31);
+    // two units, each with its own people: 31 in Med-Surg, 12 in the ICU
+    expect(parsed.staff).toHaveLength(43);
+    const medSurg = parsed.staff.filter((s) => s.homeUnit === "Med-Surg");
+    const icu = parsed.staff.filter((s) => s.homeUnit === "ICU");
+    expect(medSurg).toHaveLength(31);
+    expect(icu).toHaveLength(12);
     const count = (pred: (s: (typeof parsed.staff)[number]) => boolean) =>
-      parsed.staff.filter(pred).length;
+      medSurg.filter(pred).length;
     expect(count((s) => s.role === "RN")).toBe(14);
     expect(count((s) => s.role === "LPN")).toBe(7);
     expect(count((s) => s.role === "CNA")).toBe(10);
 
     // role x employment type
     const table: Record<string, number> = {};
-    for (const s of parsed.staff) {
+    for (const s of medSurg) {
       const key = `${s.role}/${s.employmentType}`;
       table[key] = (table[key] ?? 0) + 1;
     }
@@ -94,8 +101,12 @@ describe("the demo workbook", () => {
       "CNA/float": 1,
     });
 
-    // everyone is on the one unit, nobody is Level 1, names and emails are unique
-    expect(parsed.staff.every((s) => s.homeUnit === "Med-Surg")).toBe(true);
+    // everyone is on one of the two units and nobody is cross-trained (units
+    // are not yet aware of each other), nobody is Level 1, names and emails
+    // are unique
+    expect(
+      parsed.staff.every((s) => ["Med-Surg", "ICU"].includes(s.homeUnit ?? "")),
+    ).toBe(true);
     expect(parsed.staff.every((s) => s.crossTrainedUnits.length === 0)).toBe(
       true,
     );
@@ -104,8 +115,8 @@ describe("the demo workbook", () => {
     expect(parsed.staff.every((s) => s.maxConsecutiveDays === 3)).toBe(true);
     expect(
       new Set(parsed.staff.map((s) => `${s.firstName} ${s.lastName}`)).size,
-    ).toBe(31);
-    expect(new Set(parsed.staff.map((s) => s.email)).size).toBe(31);
+    ).toBe(43);
+    expect(new Set(parsed.staff.map((s) => s.email)).size).toBe(43);
     expect(
       parsed.staff.every(
         (s) =>
@@ -137,7 +148,7 @@ describe("the demo workbook", () => {
     });
 
     // charge-qualified RNs by level
-    const fullTimeRNs = parsed.staff.filter(
+    const fullTimeRNs = medSurg.filter(
       (s) => s.role === "RN" && s.employmentType === "full_time",
     );
     expect(
@@ -157,22 +168,63 @@ describe("the demo workbook", () => {
     expect(parsed.staff.filter((s) => s.weekendExempt)).toHaveLength(1);
 
     // preferred days off: never the same day for more than three of one role
-    for (const role of ["RN", "LPN", "CNA"]) {
-      const perDay = new Map<string, number>();
-      for (const s of parsed.staff.filter((x) => x.role === role))
-        for (const d of s.preferredDaysOff)
-          perDay.set(d, (perDay.get(d) ?? 0) + 1);
-      for (const [day, n] of perDay)
-        expect(n, `${role} days off on ${day}`).toBeLessThanOrEqual(3);
-    }
+    // in one unit
+    for (const unitStaff of [medSurg, icu])
+      for (const role of ["RN", "LPN", "CNA"]) {
+        const perDay = new Map<string, number>();
+        for (const s of unitStaff.filter((x) => x.role === role))
+          for (const d of s.preferredDaysOff)
+            perDay.set(d, (perDay.get(d) ?? 0) + 1);
+        for (const [day, n] of perDay)
+          expect(
+            n,
+            `${unitStaff[0].homeUnit} ${role} days off on ${day}`,
+          ).toBeLessThanOrEqual(3);
+      }
 
-    // per-diem availability: three weekdays each, all seven covered between them
-    const perDiem = parsed.staff.filter((s) => s.employmentType === "per_diem");
+    // per-diem availability: three weekdays each, all seven covered between
+    // the four Med-Surg per-diem staff; the ICU's one has three
+    const perDiem = medSurg.filter((s) => s.employmentType === "per_diem");
     expect(perDiem).toHaveLength(4);
     for (const s of perDiem) expect(s.prnAvailableDays).toHaveLength(3);
     expect(new Set(perDiem.flatMap((s) => s.prnAvailableDays)).size).toBe(7);
 
-    // unit and census bands
+    // the ICU's people: 12 RNs (no LVN, no CNA), each on her own unit's roster
+    expect(icu.every((s) => s.role === "RN")).toBe(true);
+    const icuTable: Record<string, number> = {};
+    for (const s of icu)
+      icuTable[s.employmentType] = (icuTable[s.employmentType] ?? 0) + 1;
+    expect(icuTable).toEqual({ full_time: 9, part_time: 2, per_diem: 1 });
+    expect(
+      icu.find((s) => s.employmentType === "per_diem")?.prnAvailableDays,
+    ).toHaveLength(3);
+    // 9 x 36 h + 2 x 24 h = 372 h, 111% of the 336 h weekly need
+    const icuRegular = icu.filter((s) => s.employmentType !== "per_diem");
+    const contractHours = (s: (typeof icu)[number]) => s.fte * 40;
+    const icuContract = icuRegular.reduce((n, s) => n + contractHours(s), 0);
+    expect(icuContract).toBe(372);
+    expect(icuContract / 336).toBeGreaterThanOrEqual(1.05);
+    expect(icuContract / 336).toBeLessThanOrEqual(1.15);
+    // levels: 2 at Level 5 and 4 at Level 4 (all charge-qualified), 3 at
+    // Level 3, 2 at Level 2 (regular staff), none at Level 1
+    const level = (n: number) =>
+      icuRegular.filter((s) => s.icuCompetencyLevel === n);
+    expect(level(5).filter((s) => s.isChargeNurseQualified)).toHaveLength(2);
+    expect(level(4).filter((s) => s.isChargeNurseQualified)).toHaveLength(4);
+    expect(level(3)).toHaveLength(3);
+    expect(level(2)).toHaveLength(2);
+    expect(icu.filter((s) => s.icuCompetencyLevel < 2)).toHaveLength(0);
+    expect(icu.filter((s) => s.isChargeNurseQualified)).toHaveLength(6);
+    // shift preferences are satisfiable: those who prefer a shift type or have
+    // none hold at least the 168 contract hours of its places (7 x 2 RN x 12 h)
+    const holds = (types: string[]) =>
+      icuRegular
+        .filter((s) => types.includes(s.preferredShift))
+        .reduce((n, s) => n + contractHours(s), 0);
+    expect(holds(["night", "any"])).toBeGreaterThanOrEqual(168);
+    expect(holds(["day", "any"])).toBeGreaterThanOrEqual(168);
+
+    // units and census bands
     expect(parsed.units).toEqual([
       {
         name: "Med-Surg",
@@ -183,26 +235,57 @@ describe("the demo workbook", () => {
         weekendShiftsRequired: 3,
         holidayShiftsRequired: 1,
       },
+      {
+        name: "ICU",
+        description: "Intensive Care, 4 beds, usual census 2 to 3",
+        minStaffDay: 2,
+        minStaffNight: 2,
+        weekendShiftsRequired: 3,
+        holidayShiftsRequired: 1,
+      },
     ]);
     expect(
-      parsed.censusBands.map((b) => [
-        b.name,
-        b.color,
-        b.minPatients,
-        b.maxPatients,
-        b.requiredRNs,
-        b.requiredLPNs,
-        b.requiredCNAs,
-        b.requiredRNsNight,
-        b.requiredLPNsNight,
-        b.requiredCNAsNight,
-        b.patientToNurseRatio,
-      ]),
+      parsed.censusBands
+        .filter((b) => b.unit === "Med-Surg")
+        .map((b) => [
+          b.name,
+          b.color,
+          b.minPatients,
+          b.maxPatients,
+          b.requiredRNs,
+          b.requiredLPNs,
+          b.requiredCNAs,
+          b.requiredRNsNight,
+          b.requiredLPNsNight,
+          b.requiredCNAsNight,
+          b.patientToNurseRatio,
+        ]),
     ).toEqual([
       ["Low Census", "blue", 1, 5, 1, 1, 1, 1, 1, 0, "6:1"],
       ["Normal Census", "green", 6, 12, 2, 1, 2, 2, 1, 1, "6:1"],
       ["High Census", "yellow", 13, 18, 3, 1, 2, 3, 1, 1, "6:1"],
       ["Critical Census", "red", 19, 21, 3, 2, 3, 3, 2, 2, "6:1"],
+    ]);
+    // the ICU grid is the same by day and by night (night columns blank)
+    expect(
+      parsed.censusBands
+        .filter((b) => b.unit === "ICU")
+        .map((b) => [
+          b.name,
+          b.color,
+          b.minPatients,
+          b.maxPatients,
+          b.requiredRNs,
+          b.requiredLPNs,
+          b.requiredCNAs,
+          b.requiredRNsNight,
+          b.requiredLPNsNight,
+          b.requiredCNAsNight,
+        ]),
+    ).toEqual([
+      ["Low Census", "blue", 1, 1, 1, 0, 0, null, null, null],
+      ["Normal Census", "green", 2, 3, 2, 0, 0, null, null, null],
+      ["High Census", "yellow", 4, 4, 3, 0, 0, null, null, null],
     ]);
 
     // holidays: this year's and next year's standard list
@@ -229,14 +312,14 @@ describe("the demo workbook", () => {
     expect(later.holidays.some((h) => h.date === "2028-12-25")).toBe(true);
   });
 
-  it("places leave relative to today: pending LVN vacation runs 20 to 27 days out", () => {
+  it("places leave relative to today: pending LVN vacation runs 20 to 27 days out, ICU RN leave 9 to 13", () => {
     const parsed = parseExcelFile(toArrayBuffer(buildSampleWorkbook(TODAY)));
     const staffOf = (l: { firstName: string; lastName: string }) =>
       parsed.staff.find(
         (s) => s.firstName === l.firstName && s.lastName === l.lastName,
       )!;
 
-    expect(parsed.leaves).toHaveLength(4);
+    expect(parsed.leaves).toHaveLength(5);
 
     const pendingLvn = parsed.leaves.find(
       (l) => l.status === "pending" && staffOf(l).role === "LPN",
@@ -247,7 +330,10 @@ describe("the demo workbook", () => {
     expect(pendingLvn.endDate).toBe("2026-12-13"); // + 27: a week-long request
 
     const approvedVacation = parsed.leaves.find(
-      (l) => l.status === "approved" && l.leaveType === "vacation",
+      (l) =>
+        l.status === "approved" &&
+        l.leaveType === "vacation" &&
+        staffOf(l).homeUnit === "Med-Surg",
     )!;
     expect(staffOf(approvedVacation)).toMatchObject({
       role: "RN",
@@ -255,6 +341,15 @@ describe("the demo workbook", () => {
       icuCompetencyLevel: 3,
     });
     expect([approvedVacation.startDate, approvedVacation.endDate]).toEqual([
+      "2026-11-25",
+      "2026-11-29",
+    ]);
+
+    // the ICU's approved leave: an ICU RN, five days, 9 to 13 days out
+    const icuLeave = parsed.leaves.find((l) => staffOf(l).homeUnit === "ICU")!;
+    expect(staffOf(icuLeave).role).toBe("RN");
+    expect(icuLeave.status).toBe("approved");
+    expect([icuLeave.startDate, icuLeave.endDate]).toEqual([
       "2026-11-25",
       "2026-11-29",
     ]);
@@ -310,13 +405,14 @@ describe("the demo hospital, imported and generated", () => {
   describe.each(
     ALIGNMENTS.flatMap((a) => a.seeds.map((seed) => ({ ...a, seed }))),
   )("$label, seed $seed", ({ today, start, end, seed }) => {
-    it("fills every shift with no agency staff, and callouts have candidates", async () => {
+    it("fills every shift of both units with no agency staff, each unit with its own people, and callouts have candidates", async () => {
       vi.setSystemTime(today);
       const todayIso = today.toISOString().slice(0, 10);
       const secondWeek = addIsoDays(start, 7);
-      const g = await importAndGenerate(
+      // Med-Surg first, then the ICU, for the same dates in the same database.
+      const [g, icu] = await importAndGenerateUnits(
         buildSampleWorkbook(today),
-        "Med-Surg",
+        ["Med-Surg", "ICU"],
         seed,
         { start, end },
       );
@@ -328,6 +424,7 @@ describe("the demo hospital, imported and generated", () => {
         .select()
         .from((await import("@/db/schema")).censusBand)
         .all()
+        .filter((b) => b.unit === "Med-Surg")
         .sort((x, y) => x.minPatients - y.minPatients);
       expect(
         storedBands.map((b) => [
@@ -396,6 +493,122 @@ describe("the demo hospital, imported and generated", () => {
       expect(nights, "night shifts").toBe(42);
       expect(offMix, `seed ${seed}: shifts off the Normal Census mix`).toEqual(
         [],
+      );
+
+      // ── Both units: shifts imported, no hard violation, no agency, and
+      // each unit staffed by its own people ──
+      const dbMod = await import("@/db");
+      const dbSchema = await import("@/db/schema");
+      for (const unitName of ["Med-Surg", "ICU"]) {
+        const defs = dbMod.db
+          .select()
+          .from(dbSchema.shiftDefinition)
+          .all()
+          .filter((d) => d.unit === unitName && d.isActive);
+        expect(
+          defs.map((d) => [d.name, d.startTime, d.endTime, d.durationHours]),
+          `${unitName}: imported shifts`,
+        ).toEqual(
+          expect.arrayContaining([
+            ["Day Shift", "07:00", "19:00", 12],
+            ["Night Shift", "19:00", "07:00", 12],
+          ]),
+        );
+      }
+      for (const run of [g, icu]) {
+        expect(
+          run.result.hardViolations.map(
+            (v) => `${v.ruleId} ${v.description} ${v.shiftId ?? ""}`,
+          ),
+          `seed ${seed}: ${run.unit} hard violations from evaluateSchedule`,
+        ).toEqual([]);
+        expect(
+          run.working
+            .filter(
+              (a) => run.staffById.get(a.staffId)?.employmentType === "agency",
+            )
+            .map((a) => a.id),
+          `seed ${seed}: ${run.unit} agency assignments`,
+        ).toEqual([]);
+        const crossUnit = run.working
+          .filter((a) => run.staffById.get(a.staffId)?.homeUnit !== run.unit)
+          .map((a) => {
+            const sh = run.ctx.shiftMap.get(a.shiftId);
+            const s = run.staffById.get(a.staffId);
+            return `${s?.firstName} ${s?.lastName} (${s?.homeUnit}) ${sh?.date} ${sh?.shiftType} in the ${run.unit} schedule`;
+          });
+        expect(
+          crossUnit,
+          `seed ${seed}: nurses working in the other unit's schedule`,
+        ).toEqual([]);
+      }
+
+      // ── The ICU: Normal Census is 2 RN, no LVN, no CNA, day and night ──
+      expect(icu.importBody.warnings).toEqual([]);
+      expect(icu.shiftIds).toHaveLength(84);
+      const icuBands = dbMod.db
+        .select()
+        .from(dbSchema.censusBand)
+        .all()
+        .filter((b) => b.unit === "ICU")
+        .sort((x, y) => x.minPatients - y.minPatients);
+      expect(
+        icuBands.map((b) => [
+          b.color,
+          b.requiredRNs,
+          b.requiredLPNs,
+          b.requiredCNAs,
+          b.requiredRNsNight,
+          b.requiredLPNsNight,
+          b.requiredCNAsNight,
+        ]),
+        "ICU grid as stored (night columns blank: same as day)",
+      ).toEqual([
+        ["blue", 1, 0, 0, null, null, null],
+        ["green", 2, 0, 0, null, null, null],
+        ["yellow", 3, 0, 0, null, null, null],
+      ]);
+      expect(
+        icu.staffingViolations.map((v) => icu.describeShift(v.shiftId ?? "")),
+        `seed ${seed}: ICU staffing violations`,
+      ).toEqual([]);
+      expect(
+        icu.warnings.map((w) => icu.describeShift(w.shiftId)),
+        `seed ${seed}: ICU job warnings`,
+      ).toEqual([]);
+      const icuOff: string[] = [];
+      let icuDays = 0;
+      let icuNights = 0;
+      for (const shiftId of icu.shiftIds) {
+        if (icu.ctx.shiftMap.get(shiftId)?.shiftType === "night") icuNights++;
+        else icuDays++;
+        const people = icu.working
+          .filter((a) => a.shiftId === shiftId)
+          .map((a) => ({
+            a,
+            s: icu.staffById.get(a.staffId)!,
+          }));
+        const problems: string[] = [];
+        const roles = people.map((x) => x.s.role);
+        if (roles.length !== 2 || roles.some((r) => r !== "RN"))
+          problems.push(`mix is ${roles.join("+") || "empty"}, not RN+RN`);
+        if (!people.some((x) => x.a.isChargeNurse && canBeCharge(x.s)))
+          problems.push("no charge nurse who can be charge");
+        if (
+          people.some((x) => x.s.icuCompetencyLevel === 2) &&
+          !people.some((x) => canSupervise(x.s))
+        )
+          problems.push("a Level 2 without a Level 4+ on the shift");
+        if (problems.length > 0)
+          icuOff.push(
+            `${icu.describeShift(shiftId)} => ${problems.join("; ")}`,
+          );
+      }
+      expect(icuDays, "ICU day shifts").toBe(42);
+      expect(icuNights, "ICU night shifts").toBe(42);
+      expect(icuOff, `seed ${seed}: ICU shifts off the rules`).toEqual([]);
+      console.log(
+        `[sample-workbook] seed ${seed}: ICU ${icu.staffingViolations.length} staffing violations, ${icu.result.hardViolations.length} hard violations, ${icu.warnings.length} warnings, ${icu.shiftIds.length - icuOff.length}/${icu.shiftIds.length} shifts hold exactly 2 RN with a charge nurse and supervision; Med-Surg ${g.result.hardViolations.length} hard violations; nurses in the other unit's schedule 0`,
       );
 
       // Assertion 3 (seed 1 only): callout candidates in the second week.

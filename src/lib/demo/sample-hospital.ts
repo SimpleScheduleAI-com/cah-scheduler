@@ -1,6 +1,7 @@
 /**
- * The demo hospital: a Texas-style 21-bed Medical-Surgical and Swing Bed unit,
- * written as an .xlsx workbook in the import template's layout.
+ * The demo hospital: a Texas-style critical access hospital with two units, a
+ * 21-bed Medical-Surgical and Swing Bed unit and a 4-bed ICU, each with its own
+ * staff, written as an .xlsx workbook in the import template's layout.
  *
  * Pure: no database access and no clock reads. Everything that depends on the
  * current date (leave and holidays) is computed from the `today` argument, so
@@ -8,9 +9,10 @@
  * the two demo logins (James Wilson, Olivia Bennett) that
  * src/lib/auth/provision-users.ts binds to staff rows by name.
  *
- * The roster is sized so the schedule generator can staff every shift of a
- * 6-week schedule at the Normal Census band (by day 2 RN, 1 LVN, 2 CNA; by
- * night 2 RN, 1 LVN, 1 CNA) with no agency staff. A test
+ * The rosters are sized so the schedule generator can staff every shift of a
+ * 6-week schedule of either unit at the Normal Census band (Med-Surg: by day 2
+ * RN, 1 LVN, 2 CNA, by night 2 RN, 1 LVN, 1 CNA; ICU: 2 RN, day and night) with
+ * no agency staff, each unit with its own people. A test
  * (src/__tests__/integration/sample-workbook.test.ts) holds it to that.
  */
 import * as XLSX from "xlsx";
@@ -37,9 +39,12 @@ interface SamplePerson {
   weekendExempt?: boolean;
   vto?: boolean;
   notes?: string;
+  /** Home unit; Med-Surg when not given. */
+  unit?: string;
 }
 
 const SAMPLE_UNIT = "Med-Surg";
+const ICU_UNIT = "ICU";
 
 const PERSON_DEFAULTS = { charge: false, daysOff: [] as string[] };
 
@@ -71,7 +76,8 @@ function p(
 }
 
 /**
- * The 31 people, in the order they appear on the Staff sheet.
+ * The 31 Med-Surg people, in the order they appear on the Staff sheet (the
+ * ICU's 12 follow them, below).
  *
  * Sized to the grid (day 2 RN + 1 LVN + 2 CNA, night 2 RN + 1 LVN + 1 CNA;
  * 7 shifts of 12 hours a week, so the weekly need is RN 336 h, LVN 168 h, CNA
@@ -230,6 +236,117 @@ const ROSTER: SamplePerson[] = [
   }),
 ];
 
+/** An ICU RN: `p` with the ICU as home unit. */
+function icuRn(
+  first: string,
+  last: string,
+  employment: Employment,
+  fte: number,
+  level: number,
+  reliability: number,
+  hired: string,
+  shift: PreferredShift,
+  extra: Partial<SamplePerson> = {},
+): SamplePerson {
+  return p(
+    first,
+    last,
+    "RN",
+    employment,
+    fte,
+    level,
+    reliability,
+    hired,
+    shift,
+    {
+      ...extra,
+      unit: ICU_UNIT,
+    },
+  );
+}
+
+/**
+ * The 12 ICU people, after the Med-Surg ones on the Staff sheet. The ICU is
+ * 4 beds with a usual census of 2 to 3; its Normal Census band needs 2 RN on
+ * every shift, day and night, and no LVN or CNA (7 shifts of 12 hours a week,
+ * so the weekly need is RN 336 h). Only RNs work here, and each has the ICU as
+ * home unit; nobody is cross-trained (units are not yet aware of each other).
+ *
+ *   RN   9 full-time at 36 h, 2 part-time at 24 h = 372 h (111%)
+ *        plus 1 per-diem RN as the reserve
+ *
+ * Levels: 2 at Level 5 and 4 at Level 4, all six charge-qualified; 3 at Level
+ * 3; 2 at Level 2 (they work the ICU only with a Level 4+ on the shift, which
+ * the charge nurse provides); the per-diem RN is Level 3; no Level 1.
+ *
+ * Shift preferences are satisfiable: the contract hours of nurses who prefer
+ * nights or have no preference (hours a week) hold 204 h against the 168 h of
+ * night places, and those who prefer days or have no preference 204 h against
+ * the 168 h of day places:
+ *
+ *   nights or any  Samuel, Andre, Dominic, Owen and Megan at 36 h = 180 h,
+ *                  plus Carlos at 24 h = 204 h
+ *   days or any    Priya, Teresa, Vincent, Leah and Megan at 36 h = 180 h,
+ *                  plus Shannon at 24 h = 204 h
+ *
+ * Charge duty is one place on every shift (84 h on nights, 84 h on days):
+ * Samuel, Andre and Megan hold 108 h of night-or-any charge hours, and Priya,
+ * Teresa, Vincent and Megan 144 h of day-or-any.
+ */
+const ICU_ROSTER: SamplePerson[] = [
+  // Full-time RNs (9): 2 at Level 5, 4 at Level 4 (all charge-qualified), 3 at Level 3
+  icuRn("Priya", "Nair", "full_time", 0.9, 5, 5, "2014-05-12", "day", {
+    charge: true,
+    daysOff: ["Friday"],
+    notes: "ICU charge nurse",
+  }),
+  icuRn("Samuel", "Okafor", "full_time", 0.9, 5, 5, "2016-01-25", "night", {
+    charge: true,
+    daysOff: ["Monday"],
+    notes: "ICU charge nurse, prefers nights",
+  }),
+  icuRn("Teresa", "Holloway", "full_time", 0.9, 4, 4, "2017-09-11", "day", {
+    charge: true,
+    daysOff: ["Tuesday"],
+  }),
+  icuRn("Andre", "Castillo", "full_time", 0.9, 4, 4, "2018-03-05", "night", {
+    charge: true,
+    daysOff: ["Wednesday"],
+  }),
+  icuRn("Megan", "Foley", "full_time", 0.9, 4, 5, "2019-08-26", "any", {
+    charge: true,
+    daysOff: ["Thursday"],
+  }),
+  icuRn("Vincent", "Alvarez", "full_time", 0.9, 4, 4, "2020-02-17", "day", {
+    charge: true,
+    daysOff: ["Saturday"],
+  }),
+  icuRn("Dominic", "Rhodes", "full_time", 0.9, 3, 4, "2021-04-19", "night", {
+    daysOff: ["Sunday"],
+  }),
+  icuRn("Leah", "Hartman", "full_time", 0.9, 3, 3, "2021-09-27", "day", {
+    daysOff: ["Wednesday"],
+  }),
+  icuRn("Owen", "Gallagher", "full_time", 0.9, 3, 4, "2022-05-09", "night", {
+    daysOff: ["Friday"],
+  }),
+  // Part-time RNs (2), both Level 2
+  icuRn("Shannon", "Pruitt", "part_time", 0.6, 2, 4, "2023-06-12", "day", {
+    daysOff: ["Saturday"],
+  }),
+  icuRn("Carlos", "Mendez", "part_time", 0.6, 2, 3, "2024-01-29", "night", {
+    daysOff: ["Sunday"],
+  }),
+  // Per-diem RN (1)
+  icuRn("Naomi", "Whitaker", "per_diem", 0, 3, 4, "2022-11-07", "any", {
+    prnDays: ["Mon", "Wed", "Sat"],
+    notes: "Per diem",
+  }),
+];
+
+/** Everyone on the Staff sheet, Med-Surg first. */
+const ALL_STAFF: SamplePerson[] = [...ROSTER, ...ICU_ROSTER];
+
 const STAFF_HEADERS = [
   "First Name",
   "Last Name",
@@ -268,7 +385,7 @@ function staffRow(person: SamplePerson, index: number): (string | number)[] {
     person.role,
     person.employment,
     person.fte,
-    SAMPLE_UNIT,
+    person.unit ?? SAMPLE_UNIT,
     "",
     person.level,
     yesNo(person.charge),
@@ -309,7 +426,7 @@ export function buildSampleWorkbook(today: Date): Buffer<ArrayBuffer> {
 
   const staffSheet = XLSX.utils.aoa_to_sheet([
     STAFF_HEADERS,
-    ...ROSTER.map(staffRow),
+    ...ALL_STAFF.map(staffRow),
   ]);
   XLSX.utils.book_append_sheet(workbook, staffSheet, "Staff");
 
@@ -330,6 +447,7 @@ export function buildSampleWorkbook(today: Date): Buffer<ArrayBuffer> {
       3,
       1,
     ],
+    [ICU_UNIT, "Intensive Care, 4 beds, usual census 2 to 3", 2, 2, 3, 1],
   ]);
   XLSX.utils.book_append_sheet(workbook, unitsSheet, "Units");
 
@@ -364,6 +482,10 @@ export function buildSampleWorkbook(today: Date): Buffer<ArrayBuffer> {
     ["Normal Census", SAMPLE_UNIT, "green", 6, 12, 2, 1, 2, 2, 1, 1, 1, "6:1"],
     ["High Census", SAMPLE_UNIT, "yellow", 13, 18, 3, 1, 2, 3, 1, 1, 1, "6:1"],
     ["Critical Census", SAMPLE_UNIT, "red", 19, 21, 3, 2, 3, 3, 2, 2, 1, "6:1"],
+    // The ICU's grid is the same by day and by night: night columns blank.
+    ["Low Census", ICU_UNIT, "blue", 1, 1, 1, 0, 0, "", "", "", 1, "2:1"],
+    ["Normal Census", ICU_UNIT, "green", 2, 3, 2, 0, 0, "", "", "", 1, "2:1"],
+    ["High Census", ICU_UNIT, "yellow", 4, 4, 3, 0, 0, "", "", "", 1, "2:1"],
   ]);
   XLSX.utils.book_append_sheet(workbook, bandsSheet, "Census Bands");
 
@@ -412,6 +534,15 @@ export function buildSampleWorkbook(today: Date): Buffer<ArrayBuffer> {
       dateOffset(today, 16),
       "pending",
       "Family event",
+    ],
+    [
+      "Dominic",
+      "Rhodes",
+      "vacation",
+      dateOffset(today, 9),
+      dateOffset(today, 13),
+      "approved",
+      "Family visit",
     ],
   ]);
   XLSX.utils.book_append_sheet(workbook, leaveSheet, "Staff Leave");

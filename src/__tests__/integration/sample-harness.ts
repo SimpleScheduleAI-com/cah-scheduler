@@ -2,7 +2,9 @@
  * Shared harness for the integration tests that import the demo workbook into a
  * scratch database and run the real generation job on it: the scratch-database
  * hooks, the (today, schedule start) alignments and seeds, and
- * `importAndGenerate`. Used by sample-workbook.test.ts and fair-hours.test.ts.
+ * `importAndGenerate` (one unit) and `importAndGenerateUnits` (several units
+ * of one import, generated one after the other). Used by sample-workbook.test.ts,
+ * fair-hours.test.ts and variants.test.ts.
  *
  * Same scratch-DB pattern as mixed-roster-generation.test.ts. The route's own
  * `new Date()` (it expands per-diem availability from "now") is pinned to the
@@ -123,43 +125,31 @@ export function useScratchDatabase(): void {
   });
 }
 
+type ImportBody = { success: boolean; warnings: unknown[] };
+
 /**
- * Imports `workbook` through the real import route into the scratch database,
- * creates a 6-week schedule for `unit` through the real schedules route, runs
- * one generation job, and reads back what the assertions need.
+ * Creates a 6-week schedule for `unit` through the real schedules route, runs
+ * one generation job on it, and reads back what the assertions need. Runs in
+ * the database `importAndGenerateUnits` set up (the module registry is not
+ * reset here, so a second call shares the first call's database).
  */
-export async function importAndGenerate(
-  workbook: Buffer,
+async function generateForUnit(
   unit: string,
   seed: number,
-  period: { start: string; end: string } = {
-    start: SCHEDULE_START,
-    end: SCHEDULE_END,
-  },
+  period: { start: string; end: string },
+  importBody: ImportBody,
 ) {
-  vi.resetModules();
   const dbMod = await import("@/db");
   const schema = await import("@/db/schema");
-  trackHandle(dbMod.sqlite);
   const { db } = dbMod;
   const { eq } = await import("drizzle-orm");
-
-  const importRoute = await import("@/app/api/import/route");
-  const form = new FormData();
-  form.append("file", new File([new Uint8Array(workbook)], "sample.xlsx"));
-  const importRes = await importRoute.POST(
-    new Request("http://localhost/api/import", { method: "POST", body: form }),
-  );
-  const importBody = await importRes.json();
-  expect(importRes.status, JSON.stringify(importBody)).toBe(200);
-  expect(importBody.success).toBe(true);
 
   const schedulesRoute = await import("@/app/api/schedules/route");
   const createRes = await schedulesRoute.POST(
     new Request("http://localhost/api/schedules", {
       method: "POST",
       body: JSON.stringify({
-        name: "Six-week test",
+        name: `Six-week test, ${unit}`,
         startDate: period.start,
         endDate: period.end,
         unit,
@@ -242,6 +232,7 @@ export async function importAndGenerate(
 
   return {
     seed,
+    unit,
     scheduleId,
     importBody,
     warnings,
@@ -254,4 +245,62 @@ export async function importAndGenerate(
     describeShift,
     shiftIds: [...ctx.shiftMap.keys()],
   };
+}
+
+/** What one generated schedule gives the assertions. */
+export type Generated = Awaited<ReturnType<typeof generateForUnit>>;
+
+/**
+ * Imports `workbook` through the real import route into the scratch database
+ * once, then, for each of `units` in order, creates a 6-week schedule for the
+ * same dates through the real schedules route and runs one generation job on
+ * it (the next unit is generated after the previous one finished, in the same
+ * database). Returns one `Generated` per unit, in the order given.
+ */
+export async function importAndGenerateUnits(
+  workbook: Buffer,
+  units: string[],
+  seed: number,
+  period: { start: string; end: string } = {
+    start: SCHEDULE_START,
+    end: SCHEDULE_END,
+  },
+): Promise<Generated[]> {
+  vi.resetModules();
+  const dbMod = await import("@/db");
+  trackHandle(dbMod.sqlite);
+
+  const importRoute = await import("@/app/api/import/route");
+  const form = new FormData();
+  form.append("file", new File([new Uint8Array(workbook)], "sample.xlsx"));
+  const importRes = await importRoute.POST(
+    new Request("http://localhost/api/import", { method: "POST", body: form }),
+  );
+  const importBody = await importRes.json();
+  expect(importRes.status, JSON.stringify(importBody)).toBe(200);
+  expect(importBody.success).toBe(true);
+
+  const runs: Generated[] = [];
+  for (const unit of units) {
+    runs.push(await generateForUnit(unit, seed, period, importBody));
+  }
+  return runs;
+}
+
+/**
+ * Imports `workbook`, creates a 6-week schedule for `unit`, runs one
+ * generation job, and reads back what the assertions need (one unit: see
+ * `importAndGenerateUnits` for several).
+ */
+export async function importAndGenerate(
+  workbook: Buffer,
+  unit: string,
+  seed: number,
+  period: { start: string; end: string } = {
+    start: SCHEDULE_START,
+    end: SCHEDULE_END,
+  },
+): Promise<Generated> {
+  const [run] = await importAndGenerateUnits(workbook, [unit], seed, period);
+  return run;
 }

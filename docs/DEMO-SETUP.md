@@ -58,8 +58,14 @@ real first-time user would.
 
 ### What the sample hospital contains
 
-A Texas-style 21-bed Medical-Surgical and Swing Bed hospital with one unit,
-**Med-Surg**, built so the schedule generator can staff every shift:
+A Texas-style critical access hospital with two units, **Med-Surg** (21-bed
+Medical-Surgical and Swing Bed) and **ICU** (4 beds), 43 staff in all, each
+unit with its own people, built so the schedule generator can staff every
+shift of either unit. Nobody is cross-trained: a nurse's home unit is the only
+unit she works in the sample. Both units get their Day and Night shifts when
+the workbook is imported.
+
+**Med-Surg**
 
 - **31 staff** (all fictional except the two demo logins, James Wilson and
   Olivia Bennett): 14 RNs, 7 LVNs and 10 CNAs. By employment type: 8 full-time
@@ -93,9 +99,32 @@ A Texas-style 21-bed Medical-Surgical and Swing Bed hospital with one unit,
   approving it during a demo always creates coverage requests, each with a
   list of replacement candidates. The Holidays sheet lists the standard holidays for this year and next.
 
-A schedule generated from this sample is fully staffed with no agency shifts
-and no overtime, and gives each regular nurse hours close to her contract (tests
-check that, `src/__tests__/integration/sample-workbook.test.ts` and
+**ICU**
+
+- **12 staff**, all RNs (no LVNs or CNAs work in the ICU): 9 full-time RNs
+  (36 hours a week), 2 part-time RNs (24 hours) and 1 per-diem RN. Two are
+  Level 5 and four are Level 4, all six charge-qualified (one Level 5 prefers
+  days and one nights); three are Level 3 and two (the part-time RNs) are
+  Level 2, who work the ICU only with a Level 4 or 5 RN on the shift, which
+  the charge nurse provides. Nobody is Level 1.
+- **Sized to the shifts it has to fill.** Four beds, usual census 2 to 3. At
+  Normal Census every shift needs 2 RNs, day and night, so the weekly need is
+  336 hours; the 11 regular RNs hold 372 hours of contract (111%), with the
+  per-diem RN as the reserve. Nurses who prefer nights (or have no preference)
+  hold 204 contract hours against the 168 hours of night places, and the same
+  for days.
+- **A three-band staffing grid** (Low Census 1 patient: 1 RN; Normal Census
+  2 to 3 patients: 2 RNs; High Census 4 patients: 3 RNs), the same by day and
+  by night. The unit minimum is 2 on every shift, so at Low Census the minimum
+  adds a second person of any role. The Units page shows this grid and the
+  unit's two shifts.
+- **Leave:** one approved vacation for an ICU RN (5 days, 9 to 13 days out),
+  so the ICU schedule has leave to plan around.
+
+A schedule generated from this sample, for either unit, is fully staffed with
+no agency shifts and no overtime, gives each regular nurse hours close to her
+contract, and holds only that unit's own people (tests check that,
+`src/__tests__/integration/sample-workbook.test.ts` and
 `src/__tests__/integration/fair-hours.test.ts`).
 
 `public/sample-hospital-data.xlsx` is a reviewable snapshot of the same
@@ -128,7 +157,7 @@ yourself) through it in this order:
 1. Send the URL — the prospect lands on the manager app (no login).
 2. Follow the Getting Started guide's first step: go to `/setup` and click
    **Download Template** — since the database has no staff yet, this serves
-   the sample Med-Surg hospital workbook instead of an empty template.
+   the sample two-unit hospital workbook (Med-Surg and ICU) instead of an empty template.
 3. Upload that same file back through the `/setup` import UI.
 4. Continue with the Getting Started guide from there (rules, census bands,
    generating a schedule, etc). To show leave approval, open **Leave** and
