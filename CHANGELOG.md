@@ -108,10 +108,10 @@ Generate all units.
   failed and why while the others still finish, and notes that a unit's other
   variants were made before the later units were generated (applying one
   re-checks it against them). A unit that already has a generation running is
-  skipped, a unit with no staff or no shifts refuses the whole group, and a
+  skipped, a unit with no staff or no shifts is skipped too (the others run), and a
   published schedule is never regenerated (its shifts count for the drafts).
-  Only drafts with exactly the same dates are touched. With one unit nothing
-  changes. (`src/lib/engine/scheduler/group.ts`,
+  Only drafts with exactly the same dates are touched, one per unit. With one
+  unit there is no extra button. (`src/lib/engine/scheduler/group.ts`,
   `src/app/api/scenarios/generate/route.ts`,
   `src/app/api/scenarios/generate/group/route.ts`, `src/app/scenarios/page.tsx`,
   `src/app/schedule/[id]/page.tsx`)
@@ -177,6 +177,51 @@ Generate all units.
   covering today over a later draft. (`src/lib/schedules/current.ts`,
   `src/lib/schedules/current-db.ts`, `src/app/api/dashboard/route.ts`,
   `src/app/api/analytics/route.ts`, `src/app/dashboard/page.tsx`)
+- **A restart during a generation no longer disables Generate.** At start-up every
+  generation job left pending or running is marked failed with "Not finished: the
+  server restarted during generation. Generate again." (counted in the start-up
+  log line as "N unfinished generation jobs closed"), and the group status and
+  the job status report a pending or running job nobody is working on (older than
+  ten minutes) as failed, so the Variants page never waits on it for ever.
+  (`src/lib/schedules/generation-status.ts`, `src/lib/units/setup.ts`,
+  `src/app/api/scenarios/generate/status/route.ts`,
+  `src/app/api/scenarios/generate/group/route.ts`)
+- **"Generate all units" asks before it replaces work.** When any unit it would
+  generate already has assignments, a box titled "Generate all units for these
+  dates?" lists each schedule with its number of assignments and says "This
+  replaces the current schedule of every unit listed, including any changes made
+  by hand and any variant you applied." with Generate all units and Cancel;
+  with nothing scheduled yet it starts at once. On the schedule page and the
+  Variants page. (`src/components/schedule/generate-all-dialog.tsx`,
+  `src/lib/scenarios/generate-all-confirm.ts`)
+- **One member per unit.** A unit with two drafts of the same dates is no longer
+  taken for two units: the schedule the manager started from is its unit's
+  member, the newest draft is every other unit's, and the other drafts are left
+  as they are ("Another draft for these dates was left as it is: ..."). The
+  button shows only when two or more units have drafts for the dates.
+  (`src/lib/engine/scheduler/group.ts`)
+- **A unit with no staff or no shifts no longer stops the others.** It gets no
+  job and the list says why ("ICU has no staff who can work there."); the other
+  units run. The answer is HTTP 422 only when no unit can be generated.
+- **A schedule that is not a draft is refused up front.** Generating a published
+  or archived schedule, one unit or all units, answers HTTP 409 "Only a draft
+  schedule can be generated." before any job exists.
+- **The "made earlier" note follows what happened.** It is on each unit whose
+  latest job completed, except the one that completed last; none on a unit never
+  generated or whose latest job failed.
+- **Dashboard.** When a unit's published schedule has ended and the unit has a
+  draft covering today, the notice says "<Unit>: "<published>" has ended. Publish
+  "<draft>" to put the current period in front of your nurses." (one unit: no
+  prefix) instead of asking for a new period; quick clicks on the unit switcher
+  can no longer show an older unit's numbers. (`src/app/api/dashboard/route.ts`,
+  `src/app/dashboard/page.tsx`, `src/lib/schedules/ended-notice.ts`)
+- **Schedule page header at narrow widths.** The title takes its own line and the
+  buttons wrap below it, so Publish is no longer cut off at 800 px.
+  (`src/app/schedule/[id]/page.tsx`)
+- **Applying a variant survives a checker error.** The variant is applied before
+  the schedule is re-checked; if the check itself throws, the apply still
+  succeeds and the page says "Applied. The schedule could not be re-checked:
+  open it and press Re-evaluate." (`src/app/api/scenarios/[id]/route.ts`)
 - **A fresh generation job is no longer reclaimed as stuck east of UTC.** A
   generation that has been pending or running for over ten minutes is recognised
   as stuck by its real age; the age of a job that had not started was read in

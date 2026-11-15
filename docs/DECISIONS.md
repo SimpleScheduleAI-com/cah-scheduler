@@ -597,7 +597,11 @@ slack unit then fills what is left. A joint optimisation would be a different
 engine (Stage 2's solver spike); a sequence reuses everything that is tested.
 Published schedules are never regenerated: they are the version of record, and
 their shifts count as fixed commitments for the drafts. Only drafts with exactly
-the same start and end date form a group. If wrong: a float nurse trained for two
+the same start and end date form a group, with one member per unit (the schedule
+it was started from for its own unit, the newest draft for the others; a unit's
+other drafts are left alone), and the button asks before replacing a schedule
+that already has assignments. A unit with no staff or no shifts is skipped and
+the others run. A job left running by a restart is closed at start-up. If wrong: a float nurse trained for two
 units gets most of her hours from whichever unit runs first (on a test fixture
 Med-Surg first gave her 180 h Med-Surg and 12 h ICU, ICU first 132 h ICU and 60 h
 Med-Surg); a founder who wants the other order, or an order the manager picks,
@@ -622,9 +626,10 @@ made meanwhile would be lost and a publish would be undone. While a job for a
 schedule is pending or running, adding or removing an assignment, filling a
 callout or an open shift with a person, applying a variant, and publishing,
 unpublishing or archiving answer HTTP 409 and the page says changes are paused.
-Renaming is allowed (it touches nothing the job writes). Logging a new callout
-and approving a shift swap are not paused. If wrong: a manager who needs to act at once waits a few seconds
-(one job takes about 2 seconds on the sample).
+Renaming is allowed (it touches nothing the job writes). Logging a new callout,
+approving a shift swap and approving leave that would cancel one of its
+assignments are paused too (a leave denial is not). If wrong: a manager who needs
+to act at once waits a few seconds (one job takes about 2 seconds on the sample).
 
 ## 2026-11-16 — "Current schedule" is one rule in one function, per unit
 

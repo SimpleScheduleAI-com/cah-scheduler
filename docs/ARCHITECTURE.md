@@ -217,19 +217,31 @@ ordinary per-schedule job and reads the earlier ones as outside assignments.
   `generationBlock(scheduleId)` answers HTTP 409 with
   `GENERATION_IN_PROGRESS_MESSAGE` while a job for the schedule is pending or
   running; called by the assignments route, the callout and open-shift fill routes,
-  `PUT /api/scenarios/[id]` (apply) and `PUT /api/schedules/[id]` (publish,
-  unpublish, archive). Renaming, logging a callout and approving a swap do not
-  call it. `markJobQueued` / `unmarkJobQueued` keep a queued job from being taken
-  for a stuck one; `isStuckJob` reclaims a job pending or running for over
-  `STALE_JOB_MS` (10 minutes) that this process is not working on, reading the
-  stored time through `jobTime` (UTC).
+  `PUT /api/scenarios/[id]` (apply), `PUT /api/schedules/[id]` (publish,
+  unpublish, archive), logging a callout (`POST /api/callouts`), leave approval
+  (`generationBlockForLeave`) and swap approval (`generationBlockForSwap`).
+  Renaming is not paused. `markJobQueued` / `unmarkJobQueued` keep a queued job
+  from being taken for a stuck one; `isStuckJob` reclaims a job pending or
+  running for over `STALE_JOB_MS` (10 minutes) that this process is not working
+  on, reading the stored time through `jobTime` (UTC). The status routes report a
+  stuck job as failed (`reportedJob`), and start-up closes every job left pending
+  or running (`closeUnfinishedJobs`, called by `runStartupUnitChecks`): the queue
+  and the lock are per process, so none can be alive at boot.
 - **Routes** — `POST /api/scenarios/generate` with `allUnits: true` and a
-  `scheduleId` starts the group (HTTP 422 with the unit's name when a member has no
-  staff or no shifts; a member with a job pending or running is `alreadyRunning`).
-  `GET /api/scenarios/generate/group?scheduleId=` returns the members with
-  tightness, each one's latest job and the note about variants made before the
-  later units. Screens: `src/app/scenarios/page.tsx` and
-  `src/app/schedule/[id]/page.tsx`.
+  `scheduleId` starts the group: one member per unit (`groupDetailForSchedule`:
+  the schedule it was started from for its own unit, the newest draft of those
+  dates for every other unit; a unit's other drafts come back as `leftAlone` and
+  are not generated). A member with no staff or no shifts gets no job and comes
+  back with `skipped` and the reason, the others run (HTTP 422 only when no member
+  can be generated); a member with a job pending or running is `alreadyRunning`.
+  A schedule that is not a draft is refused up front (HTTP 409 "Only a draft
+  schedule can be generated.", also for a single schedule).
+  `GET /api/scenarios/generate/group?scheduleId=` returns the members with name,
+  tightness, assignment count, `skipped`, each one's latest job (a stuck job as
+  failed), the note about variants made before the later units (on a unit whose
+  latest job completed, except the one that completed last) and `leftAlone`.
+  Screens: `src/app/scenarios/page.tsx` and `src/app/schedule/[id]/page.tsx`; the
+  button asks first (`GenerateAllDialog`) when a unit already has assignments.
 - **Creating all units' schedules** — `POST /api/schedules` with `allUnits: true`
   (`createScheduleForUnit`, `src/lib/schedules/create-for-unit.ts`): one
   transaction, a unit without an active shift stops everything (400), a unit with a

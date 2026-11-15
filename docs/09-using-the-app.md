@@ -161,7 +161,7 @@ When import completes, the page shows a success screen with:
   - Pending leave requests
   - Open shifts needing coverage
   - PRN staff who haven't submitted availability
-  - A unit's current schedule ending within 7 days (when no next period exists yet), or no schedule covering today. With several units each notice names the unit, so another unit's later schedule no longer hides it
+  - A unit's current schedule ending within 7 days (when no next period exists yet), or no schedule covering today. With several units each notice names the unit, so another unit's later schedule no longer hides it. When the published schedule has ended and the unit already has a draft for the current dates, the notice says so instead of asking for a new period: for example **Med-Surg: "Med-Surg Feb/Mar" has ended. Publish "Med-Surg Apr/May" to put the current period in front of your nurses.** (one unit: without the unit name)
 - Pending leave requests, shift swaps, open shifts and recent activity are the same in every view: they cover the whole hospital, whichever unit you chose.
 - **Metric cards** — Staff count, fill rate, understaffed shifts, **excess-staff shifts**, and open callouts. Fill rate counts places by role, for example **372/420 places filled**: an RN place held by a CNA is not filled, and an extra CNA does not make up for a missing RN. A shift counts as understaffed when any role is short. On-call shifts are left out of both. A shift counts as having excess staff only when every place is filled and someone is left over.
 
@@ -235,13 +235,13 @@ Required information:
 | See who's working a shift             | Click on the shift                                                                                                                                                                                                     |
 | Add an assignment                     | Click any shift to open the assignment dialog                                                                                                                                                                          |
 | Remove an assignment                  | Open the shift dialog, click "Remove" next to the staff member                                                                                                                                                         |
-| **Generate schedule automatically**   | Click **"Generate Schedule"** button in the top-right. With several units that have drafts for the same dates, **"Generate all units for these dates"** appears beside it                                              |
+| **Generate schedule automatically**   | Click **"Generate Schedule"** button in the top of the page. With several units that have drafts for the same dates, **"Generate all units for these dates"** appears beside it                                        |
 | Publish schedule                      | Click **"Publish"** button. It stays locked while compliance issues remain. If a shift is short of a role, assign a nurse of that role, a per-diem or agency nurse, or a higher license to cover, then Publish unlocks |
 | Change a shift after publishing       | Open the shift dialog and add or remove as usual — the app asks for a short reason, records it in the audit trail, and tells the affected nurse                                                                        |
 | Unpublish (rework the whole schedule) | Click **"Unpublish"** and give a reason — only for wholesale changes such as regenerating; for a one-person change, edit the shift instead                                                                             |
 | **Export schedule to Excel**          | Click **"Export"** button — downloads a ready-to-distribute `.xlsx` file                                                                                                                                               |
 
-While a schedule is being generated, the schedule page says **"This schedule is being generated. Changes are paused until it finishes."** Adding or removing someone, logging a callout, filling a callout or an open shift, approving a shift swap, approving leave that would cancel one of its shifts, applying a variant, and publishing, unpublishing or archiving are refused with "A schedule is being generated for this unit. Try again when it finishes." Renaming is still allowed, and so is denying a leave request. Wait for the generation to finish, then make the change.
+While a schedule is being generated, the schedule page says **"This schedule is being generated. Changes are paused until it finishes."** Adding or removing someone, logging a callout, filling a callout or an open shift, approving a shift swap, approving leave that would cancel one of its shifts, applying a variant, and publishing, unpublishing or archiving are refused with "A schedule is being generated for this unit. Try again when it finishes." Renaming is still allowed, and so is denying a leave request. Wait for the generation to finish, then make the change. This is so for a single unit too: while its schedule is generated, changes to it are paused.
 
 A unit can have only one published schedule for any date. If another published schedule of the same unit covers some of the same dates, Publish is refused and the message names that schedule: unpublish it first.
 
@@ -406,7 +406,7 @@ The Balanced variant is applied to the schedule automatically. You can review th
 ### What You'll See
 
 - **Schedule dropdown** - Select which schedule to view scenarios for (auto-filled when you arrive from the Schedule page)
-- **Generate all units for these dates button** - Appears beside Generate Schedule when the hospital has more than one draft schedule with exactly the same start and end dates (see "Generating every unit at once" below)
+- **Generate all units for these dates button** - Appears beside Generate Schedule when drafts of two or more units have exactly the same start and end dates (see "Generating every unit at once" below)
 - **Generate Schedule button** - Starts generation; shows a live progress bar and a three-step tracker (Balanced → Fairness → Cost) that highlights each variant as it is built
 - **Scenario cards** - One per variant, each showing score bars for Coverage, Fairness, Cost, Preference, and Skill Mix, and a line that says either "Full coverage achieved." or how many shifts are short of a required role (for example "5 shift(s) short of a required role.")
 - **Overall score** - A single percentage summarising the variant's quality
@@ -426,14 +426,18 @@ The Balanced variant is applied to the schedule automatically. You can review th
 
 ### Generating every unit at once
 
-When the hospital has more than one **draft** schedule with exactly the same start and end dates (for example one per unit, created with **All units**), the Schedule Variants page and the schedule page show **"Generate all units for these dates"** beside Generate. One click generates every unit's schedule:
+When drafts of two or more units have exactly the same start and end dates (for example one per unit, created with **All units**), the Schedule Variants page and the schedule page show **"Generate all units for these dates"** beside Generate. One click generates every unit's schedule:
+
+- **One schedule per unit.** If a unit has two drafts for these dates, the one you started from is used for its unit, and for every other unit the newest draft. A unit's other draft is left as it is, and the list says so: "Another draft for these dates was left as it is: ...".
+- **It asks first when it would replace work.** If any unit already has assignments, a box titled **"Generate all units for these dates?"** lists each schedule with its number of assignments and says: "This replaces the current schedule of every unit listed, including any changes made by hand and any variant you applied." Choose **Generate all units** or **Cancel**. When nothing has been scheduled yet it starts at once.
+- **A unit with no staff or no shifts is skipped.** The list says why (for example "ICU has no staff who can work there.") and the other units still run. Nothing runs only when no unit can be generated.
 
 - **One after the other, the tightest unit first.** A unit is tight when its shifts need a lot of hours compared with the contract hours of the regular staff trained for it. Each later unit works around the nurses the earlier ones already hold. A nurse who works in two units gets most of her hours from the unit generated first.
-- **The page lists each unit** with its progress and result, and a **View ... variants** link for each one that finished. If a unit fails, the list says which and why; the others still finish.
-- **Variants made earlier.** For each unit except the last, the list adds: "Its other variants were made before the later units were generated; applying one re-checks it against them."
+- **The page lists each unit** with its progress and result, and a **View ... variants** link for each one that finished. If a unit fails, the list says which and why; the others still finish. If the server was restarted during a run, the unit shows "Not finished: the server restarted during generation. Generate again." and Generate works again.
+- **Variants made earlier.** A unit that finished before the last unit did gets the line: "Its other variants were made before the later units were generated; applying one re-checks it against them."
 - **Published schedules are never regenerated.** Their shifts count as fixed for the drafts. A draft with other dates is not touched.
 - **One generation at a time.** If another generation is already running, yours reads "Waiting for another generation to finish" and starts when it is done. A unit that already has a generation queued or running is not started a second time.
-- With one unit, nothing changes.
+- With one unit there is no extra button or list; its schedule is still paused while it is generated, as above.
 
 ### Understaffing Warnings
 

@@ -14,7 +14,9 @@ Things that need a decision or an action outside the code. Newest first.
   nurse. In a test, Kevin Turner (Med-Surg, also trained for ICU) got 180 hours
   in Med-Surg and 12 in ICU when Med-Surg ran first, and 132 hours in ICU and 60
   in Med-Surg when ICU ran first. If you would rather the manager picks the order,
-  or the biggest unit goes first, say so and it is a small change.
+  or the biggest unit goes first, say so and it is a small change. The measure
+  ignores the role mix and counts a nurse trained for two units fully in each,
+  so a unit short of RNs but long on CNAs can look slack.
 - Not merged and not deployed: Stage 1's five plans are all on the branch
   `stage1/truth-first`; nothing of Stage 1 is released yet.
 

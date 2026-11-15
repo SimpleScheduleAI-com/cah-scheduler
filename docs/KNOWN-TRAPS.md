@@ -396,7 +396,10 @@ subagent completes work in the same tree, before building on top of them.
   database file. The queued-job set
   that keeps a known job from being taken for a stuck one is per process too
   (`Symbol.for("cah-scheduler.queued-generation-jobs")`), so a restart leaves
-  pending or running rows that are reclaimed after 10 minutes. A job is marked
+  pending or running rows: start-up closes them all as failed ("Not finished:
+  the server restarted during generation. Generate again."; `closeUnfinishedJobs`,
+  called from `runStartupUnitChecks`), and until then the status routes report
+  one older than 10 minutes as failed. A job is marked
   from the moment its row is created until its own run ends; a code path that
   creates a row and then fails before the run starts must clear the mark and fail
   the row (`createGroupJobs` creates a group's rows in one transaction, and
@@ -415,12 +418,33 @@ subagent completes work in the same tree, before building on top of them.
   `generationInProgress`) or the route reads a table the mock does not have.
   Routes guarded: assignment add/remove, logging and filling a callout, both
   open-shift fills, leave approval (not denial), swap approval, applying a
-  variant, and publish/unpublish/archive.
+  variant, and publish/unpublish/archive. The mocked tests that stub it are in
+  `src/__tests__/schedules/`, `leave/`, `swap/` and
+  `coverage/fill-time-recheck.test.ts`.
 - **SQLite `datetime('now')` is UTC without a zone mark.** `new Date("2026-11-16
 10:00:00")` reads it as local time, so east of UTC a fresh job looked hours old
   and was reclaimed as stuck. Parse a stored `createdAt` through `jobTime`
   (`generation-status.ts`); `startedAt` is an ISO string and is safe.
-- **A group is found by exact dates.** Drafts with the same start and end date
-  only. A unit whose draft is a day longer or shorter is not generated with the
-  others; "Generate all units for these dates" shows only when
-  the group has more than one member.
+- **A group is found by exact dates, one draft per unit.** Drafts with the same
+  start and end date only. A unit whose draft is a day longer or shorter is not
+  generated with the others. A unit with two drafts of those dates has one member
+  (the schedule the manager started from for its own unit, the newest draft for
+  the others); its other drafts are left as they are. "Generate all units for
+  these dates" shows only when the group has two or more members, and asks first
+  when a member already has assignments.
+- **A job rebuilds its context for the Fairness and Cost runs after yielding.**
+  The context is built again for each of the three variants, and the job yields
+  to the event loop between phases. An input changed in between by a route that
+  is not guarded (a staff edit, a census change) gives the Fairness and Cost
+  variants different facts from Balanced. Applying a variant re-checks it
+  (`complianceIssues`, or "could not be re-checked" when the checker itself
+  throws).
+- **The onboarding guide picks the newest schedule by creation.** With one unit
+  (or several) the guide's S3/S4 stages follow the newest created schedule, which
+  can be a draft while the dashboard shows the published schedule covering today
+  as the unit's current schedule. The two can point at different schedules.
+- **Tightness is role-blind and counts a cross-trained nurse fully in each
+  unit.** The order of a group is the weekly hours a grid needs over the weekly
+  contract hours of the qualified regular staff, whatever the role mix, and a
+  nurse trained for two units adds her whole contract hours to both units'
+  capacity. A unit short of RNs but long on CNAs can look slack.
