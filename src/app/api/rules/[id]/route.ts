@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 
 export async function GET(
   _request: Request,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
   const r = db.select().from(rule).where(eq(rule.id, id)).get();
@@ -19,7 +19,7 @@ export async function GET(
 
 export async function PUT(
   request: Request,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
   const body = await request.json();
@@ -46,22 +46,34 @@ export async function PUT(
     return NextResponse.json({ error: "Rule not found" }, { status: 404 });
   }
 
-  db.insert(exceptionLog).values({
-    entityType: "rule",
-    entityId: id,
-    action: "updated",
-    description: `Rule configuration updated: ${updated.name}`,
-    previousState: existing ? { weight: existing.weight, isActive: existing.isActive, parameters: existing.parameters } : undefined,
-    newState: { weight: updated.weight, isActive: updated.isActive, parameters: updated.parameters },
-    performedBy: "nurse_manager",
-  }).run();
+  db.insert(exceptionLog)
+    .values({
+      entityType: "rule",
+      entityId: id,
+      action: "updated",
+      description: `Rule configuration updated: ${updated.name}`,
+      previousState: existing
+        ? {
+            weight: existing.weight,
+            isActive: existing.isActive,
+            parameters: existing.parameters,
+          }
+        : undefined,
+      newState: {
+        weight: updated.weight,
+        isActive: updated.isActive,
+        parameters: updated.parameters,
+      },
+      performedBy: "nurse_manager",
+    })
+    .run();
 
   return NextResponse.json(updated);
 }
 
 export async function DELETE(
   _request: Request,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
   db.delete(rule).where(eq(rule.id, id)).run();

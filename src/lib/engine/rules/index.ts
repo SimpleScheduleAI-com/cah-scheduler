@@ -12,7 +12,10 @@ import { skillMixRule } from "./skill-mix";
 // registered — activating them alongside their replacements would
 // double-penalize the same hours/weekends with conflicting math.
 // New rules
-import { level1PreceptorRule, level2SupervisionRule } from "./competency-pairing";
+import {
+  level1PreceptorRule,
+  level2SupervisionRule,
+} from "./competency-pairing";
 import { noOverlappingShiftsRule } from "./no-overlapping-shifts";
 import { prnAvailabilityRule, staffOnLeaveRule } from "./prn-availability";
 import { onCallLimitsRule, maxHoursRule } from "./on-call-limits";
@@ -69,4 +72,9 @@ export function getAllEvaluators(): RuleEvaluator[] {
 }
 
 // Re-export types
-export type { RuleEvaluator, RuleContext, RuleViolation, EvaluationResult } from "./types";
+export type {
+  RuleEvaluator,
+  RuleContext,
+  RuleViolation,
+  EvaluationResult,
+} from "./types";
