@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { staff, staffPreferences, exceptionLog } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { roleLabel } from "@/lib/staffing/labels";
 
 export async function GET(
   _request: Request,
@@ -93,7 +94,7 @@ export async function DELETE(
         entityType: "staff",
         entityId: id,
         action: "deleted",
-        description: `Staff member removed: ${existing.firstName} ${existing.lastName} (${existing.role})`,
+        description: `Staff member removed: ${existing.firstName} ${existing.lastName} (${roleLabel(existing.role)})`,
         previousState: {
           role: existing.role,
           employmentType: existing.employmentType,

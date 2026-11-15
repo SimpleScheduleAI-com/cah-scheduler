@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { staff, staffPreferences, exceptionLog } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { roleLabel } from "@/lib/staffing/labels";
 
 export async function GET() {
   const allStaff = db
@@ -53,7 +54,7 @@ export async function POST(request: Request) {
       entityType: "staff",
       entityId: newStaff.id,
       action: "created",
-      description: `Staff member created: ${newStaff.firstName} ${newStaff.lastName} (${newStaff.role}, ${newStaff.employmentType})`,
+      description: `Staff member created: ${newStaff.firstName} ${newStaff.lastName} (${roleLabel(newStaff.role)}, ${newStaff.employmentType})`,
       newState: {
         role: newStaff.role,
         employmentType: newStaff.employmentType,
