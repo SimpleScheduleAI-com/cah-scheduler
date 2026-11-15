@@ -170,7 +170,7 @@ function tryDirect(
  *   1. Donor shift must be LESS critical (higher criticality number) than `shift`
  *   2. Donor shift must retain at least 1 staff member
  *   3. Donor shift must not lose its own charge nurse (if it requires one)
- *   4. Donor ICU shift must not be left with a Level 2 nurse and no Level 4+
+ *   4. Donor ICU/ER shift must not be left with staff but no RN Level 4+
  *
  * After a successful swap, attempts to back-fill the vacated donor slot with
  * any eligible staff so the donor shift does not stay short-staffed.
@@ -239,17 +239,14 @@ function trySwap(
         continue;
     }
 
-    // Don't leave an ICU donor shift without Level 4+ if it has Level 2 staff
-    // (Level 2 nurses require Level 4+ supervision — removing the only Level 4+
-    // creates a new hard violation)
+    // Don't leave an ICU/ER donor shift (which still has staff) without an RN
+    // Level 4+ supervisor, whether or not a Level 2 is on it: removing the only
+    // supervisor creates a new hard violation as soon as a Level 2 is added.
     if (isICUUnit(donorShift.unit)) {
-      const donorHasLevel2 = donorRemaining.some(
-        (a) => (context.staffMap.get(a.staffId)?.icuCompetencyLevel ?? 0) === 2,
-      );
-      const donorHasOtherLevel4 = donorRemaining.some((a) =>
+      const donorHasOtherSupervisor = donorRemaining.some((a) =>
         canSupervise(context.staffMap.get(a.staffId)),
       );
-      if (donorHasLevel2 && !donorHasOtherLevel4) continue;
+      if (!donorHasOtherSupervisor) continue;
     }
 
     // ── Commit the swap ─────────────────────────────────────────────────────

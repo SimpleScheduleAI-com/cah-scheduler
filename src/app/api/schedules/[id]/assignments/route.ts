@@ -12,6 +12,7 @@ import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import { logAuditEvent } from "@/lib/audit/logger";
 import { describeStaffing } from "@/lib/audit/staffing-context";
 import { weekBounds } from "@/lib/date/week";
+import { canBeCharge } from "@/lib/staffing/qualifications";
 import { notification } from "@/db/schema";
 import {
   insertNotification,
@@ -116,10 +117,26 @@ export async function POST(
     isOvertime = weeklyHours + shiftDuration > 40;
   }
 
+  // The person being assigned. The charge flag is only stored for someone who
+  // can be charge (RN, charge-qualified, Level 4+); anyone else is assigned as
+  // ordinary staff and the shift's existing charge is left alone.
+  const staffRecord = db
+    .select({
+      firstName: staff.firstName,
+      lastName: staff.lastName,
+      role: staff.role,
+      icuCompetencyLevel: staff.icuCompetencyLevel,
+      isChargeNurseQualified: staff.isChargeNurseQualified,
+    })
+    .from(staff)
+    .where(eq(staff.id, body.staffId))
+    .get();
+  const storeCharge = !!body.isChargeNurse && canBeCharge(staffRecord);
+
   // When assigning a new charge nurse, demote any existing charge assignments on
   // the same shift. A shift should have at most one charge nurse; the new
   // assignment supersedes any previous (possibly invalid) charge designation.
-  if (body.isChargeNurse) {
+  if (storeCharge) {
     db.update(assignment)
       .set({ isChargeNurse: false })
       .where(
@@ -137,7 +154,7 @@ export async function POST(
       shiftId: body.shiftId,
       staffId: body.staffId,
       scheduleId,
-      isChargeNurse: body.isChargeNurse ?? false,
+      isChargeNurse: storeCharge,
       isOvertime,
       assignmentSource: body.assignmentSource ?? "manual",
       safeHarborInvoked: body.safeHarborInvoked ?? false,
@@ -150,15 +167,6 @@ export async function POST(
     .returning()
     .get();
 
-  const staffRecord = db
-    .select({
-      firstName: staff.firstName,
-      lastName: staff.lastName,
-      role: staff.role,
-    })
-    .from(staff)
-    .where(eq(staff.id, body.staffId))
-    .get();
   const staffName = staffRecord
     ? `${staffRecord.firstName} ${staffRecord.lastName}`
     : body.staffId;
@@ -170,7 +178,7 @@ export async function POST(
     entityType: "assignment",
     entityId: newAssignment.id,
     action: "manual_assignment",
-    description: `Assigned ${staffName} to ${shiftLabel}${body.isChargeNurse ? " (charge nurse)" : ""}`,
+    description: `Assigned ${staffName} to ${shiftLabel}${storeCharge ? " (charge nurse)" : ""}`,
     newState: newAssignment as unknown as Record<string, unknown>,
   });
 
@@ -179,7 +187,7 @@ export async function POST(
       entityType: "schedule",
       entityId: scheduleId,
       action: "post_publish_amendment",
-      description: `Amended published schedule "${scheduleRecord.name}": added ${staffName} to ${shiftLabel}${body.isChargeNurse ? " (charge nurse)" : ""} — ${reason}`,
+      description: `Amended published schedule "${scheduleRecord.name}": added ${staffName} to ${shiftLabel}${storeCharge ? " (charge nurse)" : ""} — ${reason}`,
       justification: reason,
       newState: {
         change: "added",

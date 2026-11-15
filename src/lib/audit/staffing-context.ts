@@ -87,7 +87,12 @@ export function getStaffingSnapshot(shiftId: string): StaffingSnapshot | null {
 export function describeStaffing(shiftId: string): string {
   const snap = getStaffingSnapshot(shiftId);
   if (!snap) return "";
-  const { assigned, required, delta } = snap;
+  const { assigned, required, delta, shortByRole } = snap;
+  // A shift short of a role is never "matching" or "excess", whatever the
+  // headcount says.
+  if (shortByRole !== null) {
+    return ` — now ${assigned} assigned / ${required} required (short ${shortByRole})`;
+  }
   const position =
     delta > 0
       ? `${delta} over requirement — excess staff, candidate for flex-home/VTO`

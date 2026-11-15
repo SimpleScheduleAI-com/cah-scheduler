@@ -53,13 +53,17 @@ function scoreFromDrafts(
   let chargeSlots = 0;
   let chargesFilled = 0;
   for (const shift of context.shifts) {
-    const need = shiftNeed(shift, { unitConfig: context.unitConfig });
-    const roles = drafts
-      .filter((d) => d.shiftId === shift.id)
-      .map((d) => context.staffMap.get(d.staffId)?.role ?? "");
-    const coverage = computeCoverage(roles, need);
-    totalSlots += need.total;
-    filledSlots += need.total - coverage.shortTotal;
+    // Shifts that do not count toward staffing (on-call) are left out of the
+    // staff-fill part, as in every other reader; charge fill is unchanged.
+    if (shift.countsTowardStaffing !== false) {
+      const need = shiftNeed(shift, { unitConfig: context.unitConfig });
+      const roles = drafts
+        .filter((d) => d.shiftId === shift.id)
+        .map((d) => context.staffMap.get(d.staffId)?.role ?? "");
+      const coverage = computeCoverage(roles, need);
+      totalSlots += need.total;
+      filledSlots += need.total - coverage.shortTotal;
+    }
     if (shift.requiresChargeNurse) {
       chargeSlots++;
       if (drafts.some((d) => d.shiftId === shift.id && d.isChargeNurse))
@@ -172,6 +176,38 @@ function scoreFromDrafts(
     preference: r(preference),
     skillMix: r(skillMix),
   };
+}
+
+/**
+ * How many shifts are short of a required role, and how many places are short
+ * in total, from the same need and coverage the score uses. The generator's
+ * own `understaffed` list is headcount-only and cannot see a missing RN.
+ */
+function countShortShifts(
+  drafts: AssignmentDraft[],
+  context: SchedulerContext,
+): { shortShifts: number; shortPlaces: number } {
+  let shortShifts = 0;
+  let shortPlaces = 0;
+  for (const shift of context.shifts) {
+    if (shift.countsTowardStaffing === false) continue;
+    const need = shiftNeed(shift, { unitConfig: context.unitConfig });
+    const roles = drafts
+      .filter((d) => d.shiftId === shift.id)
+      .map((d) => context.staffMap.get(d.staffId)?.role ?? "");
+    const { shortTotal } = computeCoverage(roles, need);
+    if (shortTotal > 0) {
+      shortShifts++;
+      shortPlaces += shortTotal;
+    }
+  }
+  return { shortShifts, shortPlaces };
+}
+
+function coverageSentence(shortShifts: number): string {
+  return shortShifts > 0
+    ? `${shortShifts} shift(s) short of a required role.`
+    : "Full coverage achieved.";
 }
 
 // ─── Progress helpers ─────────────────────────────────────────────────────────
@@ -296,6 +332,7 @@ export async function runGenerationJob(
 
     setProgress(jobId, 42, "Scoring Balanced schedule");
     const balancedScore = scoreFromDrafts(balancedResult.assignments, context);
+    const balancedShort = countShortShifts(balancedResult.assignments, context);
 
     // ── 3. Generate FAIR variant (derived from Balanced base) ─────────────
     // Building from Balanced's assignment set then running weekendRedistributionSweep
@@ -326,6 +363,7 @@ export async function runGenerationJob(
     };
     setProgress(jobId, 62, "Scoring Fairness-Optimized schedule");
     const fairScore = scoreFromDrafts(fairFinalResult.assignments, context);
+    const fairShort = countShortShifts(fairFinalResult.assignments, context);
 
     // ── 4. Generate COST variant (derived from Balanced base) ────────────
     // Starting from Balanced's assignments guarantees Cost ≤ Balanced on OT
@@ -355,6 +393,7 @@ export async function runGenerationJob(
     };
     setProgress(jobId, 82, "Scoring Cost-Optimized schedule");
     const costScore = scoreFromDrafts(costResult.assignments, context);
+    const costShort = countShortShifts(costResult.assignments, context);
 
     // ── 5. Save all 3 scenarios (Balanced as selected, Fair/Cost as draft alternatives) ──
     setProgress(jobId, 85, "Saving scenarios");
@@ -367,7 +406,7 @@ export async function runGenerationJob(
         name: "Balanced",
         description:
           "Optimised across all dimensions (coverage, fairness, cost, preferences). " +
-          `${balancedResult.understaffed.length > 0 ? balancedResult.understaffed.length + " shift(s) understaffed." : "Full coverage achieved."}`,
+          coverageSentence(balancedShort.shortShifts),
         overallScore: balancedScore.overall,
         coverageScore: balancedScore.coverage,
         fairnessScore: balancedScore.fairness,
@@ -392,7 +431,7 @@ export async function runGenerationJob(
         name: "Fairness Optimized",
         description:
           "Maximises weekend equity by redistributing shifts for balanced staff coverage. " +
-          `${fairFinalResult.understaffed.length > 0 ? fairFinalResult.understaffed.length + " shift(s) understaffed." : "Full coverage achieved."}`,
+          coverageSentence(fairShort.shortShifts),
         overallScore: fairScore.overall,
         coverageScore: fairScore.coverage,
         fairnessScore: fairScore.fairness,
@@ -417,7 +456,7 @@ export async function runGenerationJob(
         name: "Cost Optimized",
         description:
           "Minimises overtime and float/agency use. " +
-          `${costResult.understaffed.length > 0 ? costResult.understaffed.length + " shift(s) understaffed." : "Full coverage achieved."}`,
+          coverageSentence(costShort.shortShifts),
         overallScore: costScore.overall,
         coverageScore: costScore.coverage,
         fairnessScore: costScore.fairness,
@@ -456,7 +495,7 @@ export async function runGenerationJob(
         action: "schedule_auto_generated",
         description:
           `Balanced schedule auto-generated: ${balancedResult.assignments.length} assignments, ` +
-          `${balancedResult.understaffed.length} understaffed shifts` +
+          `${balancedShort.shortShifts} shifts short of a required role` +
           (suspicious.length > 0
             ? `, ${suspicious.length} SUSPICIOUS understaffed (possible scheduler bug — check suspiciousUnderstaffing in newState)`
             : ""),
@@ -464,6 +503,8 @@ export async function runGenerationJob(
           variant: "balanced",
           assignmentCount: balancedResult.assignments.length,
           understaffedCount: balancedResult.understaffed.length,
+          shortShifts: balancedShort.shortShifts,
+          shortPlaces: balancedShort.shortPlaces,
           scores: balancedScore,
           baseSeed,
           seed: balancedSeed,
@@ -488,6 +529,7 @@ export async function runGenerationJob(
           variant: "fair",
           assignmentCount: fairFinalResult.assignments.length,
           understaffedCount: fairFinalResult.understaffed.length,
+          shortShifts: fairShort.shortShifts,
           scores: fairScore,
           baseSeed,
           seed: balancedSeed,
@@ -507,6 +549,7 @@ export async function runGenerationJob(
           variant: "cost",
           assignmentCount: costResult.assignments.length,
           understaffedCount: costResult.understaffed.length,
+          shortShifts: costShort.shortShifts,
           scores: costScore,
           baseSeed,
           seed: balancedSeed,

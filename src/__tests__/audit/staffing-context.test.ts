@@ -180,6 +180,89 @@ async function seedShift(opts: {
   return mod;
 }
 
+/**
+ * One shift under a green band of 2 RN + 1 LVN + 1 CNA, staffed with the given
+ * roles (LVN is stored as "LPN").
+ */
+async function seedRoleShift(roles: ("RN" | "LPN" | "CNA")[]) {
+  vi.resetModules();
+  const dbMod = await import("@/db");
+  const schema = await import("@/db/schema");
+  openHandles.push(dbMod.sqlite);
+  const { db } = dbMod;
+
+  db.insert(schema.unit)
+    .values({ id: "u1", name: "Med-Surg", minStaffDay: 3, minStaffNight: 3 })
+    .run();
+  db.insert(schema.censusBand)
+    .values({
+      id: "green-ms",
+      name: "Green",
+      unit: "Med-Surg",
+      minPatients: 0,
+      maxPatients: 10,
+      requiredRNs: 2,
+      requiredLPNs: 1,
+      requiredCNAs: 1,
+      color: "green",
+    })
+    .run();
+  db.insert(schema.shiftDefinition)
+    .values({
+      id: "sd1",
+      name: "Day",
+      unit: "Med-Surg",
+      shiftType: "day",
+      startTime: "07:00",
+      endTime: "19:00",
+      durationHours: 12,
+      requiredStaffCount: 9,
+    })
+    .run();
+  db.insert(schema.schedule)
+    .values({
+      id: "sch1",
+      name: "Test period",
+      unit: "Med-Surg",
+      startDate: "2026-08-01",
+      endDate: "2026-09-11",
+      status: "draft",
+    })
+    .run();
+  db.insert(schema.shift)
+    .values({
+      id: "sh1",
+      scheduleId: "sch1",
+      shiftDefinitionId: "sd1",
+      date: "2026-08-05",
+      censusBandId: "green-ms",
+    })
+    .run();
+  roles.forEach((role, i) => {
+    db.insert(schema.staff)
+      .values({
+        id: `st${i}`,
+        firstName: "Nurse",
+        lastName: `N${i}`,
+        role,
+        employmentType: "full_time",
+        hireDate: "2024-01-01",
+      })
+      .run();
+    db.insert(schema.assignment)
+      .values({
+        id: `a${i}`,
+        scheduleId: "sch1",
+        shiftId: "sh1",
+        staffId: `st${i}`,
+        status: "assigned",
+      })
+      .run();
+  });
+
+  return await import("@/lib/audit/staffing-context");
+}
+
 describe("describeStaffing", () => {
   it("names excess staff explicitly when a shift is over requirement", async () => {
     const { describeStaffing, getStaffingSnapshot } = await seedShift({
@@ -209,8 +292,29 @@ describe("describeStaffing", () => {
     });
     const note = describeStaffing("sh1");
     expect(note).toContain("2 assigned / 4 required");
-    expect(note).toContain("2 short of requirement");
+    // shortByRole is set whenever a place is unfilled, so the note names it
+    expect(note).toContain("(short 2 any role)");
     expect(note).not.toContain("excess staff");
+  });
+
+  it("says short, never matching or excess, when a role is short", async () => {
+    const { describeStaffing } = await seedRoleShift(["RN", "CNA", "CNA"]);
+    const note = describeStaffing("sh1");
+    expect(note).toContain("3 assigned / 4 required (short 1 RN, 1 LVN)");
+    expect(note).not.toContain("matches requirement");
+    expect(note).not.toContain("excess");
+  });
+
+  it("says short, not matching, when headcount equals required but a role is short", async () => {
+    const { describeStaffing } = await seedRoleShift([
+      "RN",
+      "CNA",
+      "CNA",
+      "CNA",
+    ]);
+    const note = describeStaffing("sh1");
+    expect(note).toContain("4 assigned / 4 required (short 1 RN, 1 LVN)");
+    expect(note).not.toContain("matches requirement");
   });
 
   it("reports a match when assigned equals required", async () => {

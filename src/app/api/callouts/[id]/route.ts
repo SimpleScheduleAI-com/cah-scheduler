@@ -13,6 +13,7 @@ import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import { logAuditEvent } from "@/lib/audit/logger";
 import { getEscalationOptions } from "@/lib/callout/escalation";
 import { checkStaffAvailability } from "@/lib/coverage/find-candidates";
+import { canBeCharge } from "@/lib/staffing/qualifications";
 
 export async function GET(
   _request: Request,
@@ -166,7 +167,12 @@ export async function PUT(
           .get();
 
         const replacementStaff = db
-          .select({ homeUnit: staff.homeUnit })
+          .select({
+            homeUnit: staff.homeUnit,
+            role: staff.role,
+            icuCompetencyLevel: staff.icuCompetencyLevel,
+            isChargeNurseQualified: staff.isChargeNurseQualified,
+          })
           .from(staff)
           .where(eq(staff.id, body.replacementStaffId))
           .get();
@@ -190,7 +196,8 @@ export async function PUT(
               assignmentSource: "callout_replacement",
               isFloat,
               floatFromUnit: isFloat ? staffHomeUnit : null,
-              isChargeNurse: originalWasCharge,
+              // inherited only when the replacement can be charge
+              isChargeNurse: originalWasCharge && canBeCharge(replacementStaff),
               isOvertime: body.replacementSource === "overtime",
             })
             .run();

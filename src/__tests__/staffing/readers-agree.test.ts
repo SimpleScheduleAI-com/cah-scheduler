@@ -315,6 +315,15 @@ describe("every reader agrees on need and coverage", () => {
     });
   });
 
+  it("the coverage score leaves out shifts that do not count toward staffing", async () => {
+    await seed({ withNonCounting: true });
+    const { scoreSchedule } = await import("@/lib/scoring/scorer");
+    // the empty non-counting shift (5 places) adds nothing to staff fill, but
+    // it still wants a charge nurse and has none: charge fill 1/2.
+    // staff fill 2/4 * 0.7 + charge fill 1/2 * 0.3 = 0.5; coverage = 1 - 0.5
+    expect(scoreSchedule("sch1").coverage).toBeCloseTo(0.5, 5);
+  });
+
   it("the coverage score counts 2 of 4 places as filled", async () => {
     await seed();
     const { scoreSchedule } = await import("@/lib/scoring/scorer");

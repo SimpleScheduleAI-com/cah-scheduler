@@ -698,7 +698,7 @@ export async function PUT(
                     staffName: reqName,
                     ruleId: "role-compatibility",
                     severity: "hard",
-                    description: `${reqName} (${roleLabel(reqStaffRow.role)}) and ${tgtName} (${roleLabel(tgtStaffRow.role)}) have different roles — a ${roleLabel(tgtStaffRow.role)} cannot cover an ${roleLabel(reqStaffRow.role)} shift.`,
+                    description: `${reqName} (${roleLabel(reqStaffRow.role)}) and ${tgtName} (${roleLabel(tgtStaffRow.role)}) have different roles — ${roleLabel(tgtStaffRow.role)} staff cannot cover ${roleLabel(reqStaffRow.role)} shifts.`,
                   } satisfies SwapViolation,
                 ],
               },

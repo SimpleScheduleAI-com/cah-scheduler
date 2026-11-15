@@ -5,12 +5,28 @@ import {
   shift,
   shiftDefinition,
   exceptionLog,
+  staff,
 } from "@/db/schema";
 import { eq, and, gte, lte, ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import { checkStaffAvailability } from "@/lib/coverage/find-candidates";
 import { weekBounds } from "@/lib/date/week";
+import { canBeCharge } from "@/lib/staffing/qualifications";
+
+/** Whether this person may hold the charge flag (RN, charge-qualified, Level 4+). */
+function staffCanBeCharge(staffId: string): boolean {
+  const row = db
+    .select({
+      role: staff.role,
+      icuCompetencyLevel: staff.icuCompetencyLevel,
+      isChargeNurseQualified: staff.isChargeNurseQualified,
+    })
+    .from(staff)
+    .where(eq(staff.id, staffId))
+    .get();
+  return canBeCharge(row);
+}
 
 /**
  * Re-run the availability hard checks (leave, overlap, same-day rest, 60h cap,
@@ -217,7 +233,10 @@ export async function PUT(
           )
           .get()
       : null;
-    const inheritChargeRole = originalAssignment?.isChargeNurse === true;
+    // inherited only when the person filling it can be charge
+    const inheritChargeRole =
+      originalAssignment?.isChargeNurse === true &&
+      staffCanBeCharge(body.selectedStaffId);
 
     // Fill mutations commit atomically — a crash mid-sequence previously left
     // a replacement assigned with the coverage request still pending (or vice
@@ -336,7 +355,8 @@ export async function PUT(
           .get()
       : null;
     const inheritChargeRoleFill =
-      originalAssignmentFill?.isChargeNurse === true;
+      originalAssignmentFill?.isChargeNurse === true &&
+      staffCanBeCharge(body.filledByStaffId);
 
     // Compute isOvertime dynamically for the fill action too
     const fillShiftDetails = db

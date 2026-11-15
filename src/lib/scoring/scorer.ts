@@ -61,13 +61,17 @@ function scoreCoverage(ctx: RuleContext): number {
 
   for (const [shiftId, shift] of ctx.shiftMap) {
     // Places filled by the right kind of person, against the one shared need.
-    const need = shiftNeed(shift, ctx);
-    const roles = ctx.assignments
-      .filter((a) => a.shiftId === shiftId)
-      .map((a) => ctx.staffMap.get(a.staffId)?.role ?? "");
-    const coverage = computeCoverage(roles, need);
-    totalSlots += need.total;
-    filledSlots += need.total - coverage.shortTotal;
+    // Shifts that do not count toward staffing are left out of staff fill, as
+    // in every other reader; charge fill below is unchanged.
+    if (shift.countsTowardStaffing !== false) {
+      const need = shiftNeed(shift, ctx);
+      const roles = ctx.assignments
+        .filter((a) => a.shiftId === shiftId)
+        .map((a) => ctx.staffMap.get(a.staffId)?.role ?? "");
+      const coverage = computeCoverage(roles, need);
+      totalSlots += need.total;
+      filledSlots += need.total - coverage.shortTotal;
+    }
 
     if (shift.requiresChargeNurse) {
       chargeSlots++;
