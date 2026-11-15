@@ -21,7 +21,7 @@ export async function GET() {
   }
 
   return NextResponse.json(
-    allUnits.map((u) => ({ ...u, staffCount: staffCountByUnit[u.name] ?? 0 }))
+    allUnits.map((u) => ({ ...u, staffCount: staffCountByUnit[u.name] ?? 0 })),
   );
 }
 

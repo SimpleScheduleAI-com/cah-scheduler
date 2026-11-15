@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 
 export async function GET(
   _request: Request,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
   const definition = db
@@ -17,7 +17,7 @@ export async function GET(
   if (!definition) {
     return NextResponse.json(
       { error: "Shift definition not found" },
-      { status: 404 }
+      { status: 404 },
     );
   }
 
@@ -26,7 +26,7 @@ export async function GET(
 
 export async function PUT(
   request: Request,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
   const body = await request.json();
@@ -52,7 +52,7 @@ export async function PUT(
   if (!updated) {
     return NextResponse.json(
       { error: "Shift definition not found" },
-      { status: 404 }
+      { status: 404 },
     );
   }
 
@@ -61,7 +61,7 @@ export async function PUT(
 
 export async function DELETE(
   _request: Request,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
   db.delete(shiftDefinition).where(eq(shiftDefinition.id, id)).run();

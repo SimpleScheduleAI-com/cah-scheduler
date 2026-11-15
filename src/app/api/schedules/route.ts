@@ -1,5 +1,11 @@
 import { db } from "@/db";
-import { schedule, shiftDefinition, shift, censusBand, exceptionLog } from "@/db/schema";
+import {
+  schedule,
+  shiftDefinition,
+  shift,
+  censusBand,
+  exceptionLog,
+} from "@/db/schema";
 import { eq, and, ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { buildShiftInserts } from "@/lib/schedules/build-shifts";
@@ -36,7 +42,9 @@ export async function POST(request: Request) {
   const definitions = db
     .select()
     .from(shiftDefinition)
-    .where(and(eq(shiftDefinition.unit, unit), eq(shiftDefinition.isActive, true)))
+    .where(
+      and(eq(shiftDefinition.unit, unit), eq(shiftDefinition.isActive, true)),
+    )
     .all();
 
   // Seed each new shift with Green tier so the census system works immediately.
@@ -44,7 +52,13 @@ export async function POST(request: Request) {
   const greenBand = db
     .select()
     .from(censusBand)
-    .where(and(eq(censusBand.unit, unit), eq(censusBand.color, "green"), eq(censusBand.isActive, true)))
+    .where(
+      and(
+        eq(censusBand.unit, unit),
+        eq(censusBand.color, "green"),
+        eq(censusBand.isActive, true),
+      ),
+    )
     .get();
 
   const inserts = buildShiftInserts(
@@ -59,17 +73,24 @@ export async function POST(request: Request) {
     db.insert(shift).values(values).run();
   }
 
-  db.insert(exceptionLog).values({
-    entityType: "schedule",
-    entityId: newSchedule.id,
-    action: "created",
-    description: `Schedule created: ${newSchedule.name} (${newSchedule.startDate} to ${newSchedule.endDate})`,
-    newState: { name: newSchedule.name, startDate: newSchedule.startDate, endDate: newSchedule.endDate, unit: newSchedule.unit },
-    performedBy: "nurse_manager",
-  }).run();
+  db.insert(exceptionLog)
+    .values({
+      entityType: "schedule",
+      entityId: newSchedule.id,
+      action: "created",
+      description: `Schedule created: ${newSchedule.name} (${newSchedule.startDate} to ${newSchedule.endDate})`,
+      newState: {
+        name: newSchedule.name,
+        startDate: newSchedule.startDate,
+        endDate: newSchedule.endDate,
+        unit: newSchedule.unit,
+      },
+      performedBy: "nurse_manager",
+    })
+    .run();
 
   return NextResponse.json(
     { ...newSchedule, shiftsCreated: definitions.length > 0 },
-    { status: 201 }
+    { status: 201 },
   );
 }
