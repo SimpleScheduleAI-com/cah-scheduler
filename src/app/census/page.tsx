@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/table";
 import { GuideNudge } from "@/components/ui/guide-nudge";
 import { fetchJson } from "@/lib/fetch-json";
+import { tiersForUnit } from "@/lib/units/band-tiers";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -408,7 +409,13 @@ export default function CensusPage() {
                                   <SelectValue placeholder="Select tier…" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  {TIERS.map((t) => (
+                                  {TIERS.filter((t) =>
+                                    tiersForUnit(
+                                      bands,
+                                      s.unit,
+                                      displayColor,
+                                    ).includes(t.value),
+                                  ).map((t) => (
                                     <SelectItem key={t.value} value={t.value}>
                                       <span className="flex items-center gap-2">
                                         <span

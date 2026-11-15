@@ -3,6 +3,7 @@ import { unit, staff } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { ensureUnitDefaults } from "@/lib/units/setup";
+import { matchUnitName } from "@/lib/units/names";
 
 export async function GET() {
   const allUnits = db.select().from(unit).orderBy(unit.name).all();
@@ -29,13 +30,30 @@ export async function GET() {
 export async function POST(request: Request) {
   const body = await request.json();
 
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  if (name === "") {
+    return NextResponse.json({ error: "Enter a unit name." }, { status: 400 });
+  }
+  const existing = db.select({ name: unit.name }).from(unit).all();
+  if (
+    matchUnitName(
+      name,
+      existing.map((u) => u.name),
+    ) !== null
+  ) {
+    return NextResponse.json(
+      { error: `A unit named "${name}" already exists.` },
+      { status: 409 },
+    );
+  }
+
   // The unit and its default shifts and grid are created together, so a unit
   // added by hand can be scheduled straight away.
   const newUnit = db.transaction(() => {
     const created = db
       .insert(unit)
       .values({
-        name: body.name,
+        name,
         description: body.description || null,
         weekendRuleType: body.weekendRuleType ?? "count_per_period",
         weekendShiftsRequired: body.weekendShiftsRequired ?? 3,

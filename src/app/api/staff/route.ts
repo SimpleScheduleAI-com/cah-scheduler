@@ -1,8 +1,14 @@
 import { db } from "@/db";
-import { staff, staffPreferences, exceptionLog } from "@/db/schema";
+import {
+  staff,
+  staffPreferences,
+  exceptionLog,
+  unit as unitTable,
+} from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { roleLabel } from "@/lib/staffing/labels";
+import { resolveStaffUnits } from "@/lib/units/names";
 
 export async function GET() {
   const allStaff = db
@@ -16,6 +22,23 @@ export async function GET() {
 
 export async function POST(request: Request) {
   const body = await request.json();
+
+  // Units are matched by name; the stored value is the unit's own name.
+  const unitNames = db
+    .select({ name: unitTable.name })
+    .from(unitTable)
+    .all()
+    .map((u) => u.name);
+  const units = resolveStaffUnits(
+    {
+      homeUnit: body.homeUnit ?? null,
+      crossTrainedUnits: body.crossTrainedUnits ?? [],
+    },
+    unitNames,
+  );
+  if ("error" in units) {
+    return NextResponse.json({ error: units.error }, { status: 400 });
+  }
 
   const newStaff = db
     .insert(staff)
@@ -32,8 +55,8 @@ export async function POST(request: Request) {
       isChargeNurseQualified: body.isChargeNurseQualified ?? false,
       certifications: body.certifications ?? [],
       reliabilityRating: body.reliabilityRating ?? 3,
-      homeUnit: body.homeUnit || null,
-      crossTrainedUnits: body.crossTrainedUnits ?? [],
+      homeUnit: units.homeUnit ?? null,
+      crossTrainedUnits: units.crossTrainedUnits ?? [],
       weekendExempt: body.weekendExempt ?? false,
       flexHoursYearToDate: body.flexHoursYearToDate ?? 0,
       voluntaryFlexAvailable: body.voluntaryFlexAvailable ?? false,

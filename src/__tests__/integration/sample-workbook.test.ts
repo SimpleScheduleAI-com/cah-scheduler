@@ -52,14 +52,17 @@ function toArrayBuffer(buf: Buffer): ArrayBuffer {
   ) as ArrayBuffer;
 }
 
-/** The Staff sheet as an array of rows (header row first). */
-function staffSheetRows(buf: Buffer): unknown[][] {
+/** A sheet as an array of rows (header row first). */
+function sheetRows(buf: Buffer, sheetName: string): unknown[][] {
   const wb = XLSX.read(buf, { type: "buffer" });
-  return XLSX.utils.sheet_to_json(wb.Sheets["Staff"], {
+  return XLSX.utils.sheet_to_json(wb.Sheets[sheetName], {
     header: 1,
     defval: "",
   }) as unknown[][];
 }
+
+/** The Staff sheet as an array of rows (header row first). */
+const staffSheetRows = (buf: Buffer) => sheetRows(buf, "Staff");
 
 describe("the demo workbook", () => {
   it("parses with no errors and no warnings, and holds the hospital in the brief", () => {
@@ -383,6 +386,31 @@ describe("the demo workbook", () => {
     const committed = fs.readFileSync(SNAPSHOT_PATH);
     expect(staffSheetRows(committed)).toEqual(
       staffSheetRows(buildSampleWorkbook(TODAY)),
+    );
+  });
+
+  it("the committed snapshot's Units, Census Bands and Staff Leave sheets equal the code's", () => {
+    const committed = fs.readFileSync(SNAPSHOT_PATH);
+    const built = buildSampleWorkbook(TODAY);
+    expect(sheetRows(committed, "Units")).toEqual(sheetRows(built, "Units"));
+    expect(sheetRows(committed, "Census Bands")).toEqual(
+      sheetRows(built, "Census Bands"),
+    );
+    // Leave dates are relative to the day the workbook was built, so the
+    // Start Date and End Date columns are left out of the comparison.
+    const withoutDates = (rows: unknown[][]) =>
+      rows.map((row, i) => {
+        if (i === 0) return row;
+        const copy = [...row];
+        copy[3] = "(date)";
+        copy[4] = "(date)";
+        return copy;
+      });
+    const leaveHeader = sheetRows(built, "Staff Leave")[0];
+    expect(leaveHeader[3]).toBe("Start Date");
+    expect(leaveHeader[4]).toBe("End Date");
+    expect(withoutDates(sheetRows(committed, "Staff Leave"))).toEqual(
+      withoutDates(sheetRows(built, "Staff Leave")),
     );
   });
 

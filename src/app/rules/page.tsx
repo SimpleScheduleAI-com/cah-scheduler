@@ -579,7 +579,7 @@ export default function RulesPage() {
                   {bandsByUnit(bands).map(([unitName, unitBands]) => (
                     <React.Fragment key={unitName}>
                       <TableRow className="bg-muted/40 hover:bg-muted/40">
-                        <TableCell colSpan={11}>
+                        <TableCell colSpan={12}>
                           <span className="flex items-center justify-between gap-4">
                             <span className="font-semibold">{unitName}</span>
                             <Link

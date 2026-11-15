@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { matchUnitName } from "@/lib/units/names";
+import {
+  defaultHomeUnit,
+  matchUnitName,
+  resolveStaffUnits,
+} from "@/lib/units/names";
 
 describe("matchUnitName", () => {
   const units = ["Med-Surg", "ICU"];
@@ -18,5 +22,48 @@ describe("matchUnitName", () => {
     expect(matchUnitName("", units)).toBeNull();
     expect(matchUnitName("   ", units)).toBeNull();
     expect(matchUnitName("", ["", "ICU"])).toBeNull();
+  });
+});
+
+describe("defaultHomeUnit", () => {
+  it("is the only unit when the hospital has exactly one", () => {
+    expect(defaultHomeUnit(["Med-Surg"])).toBe("Med-Surg");
+  });
+
+  it("is none when there are several units (the manager must choose) or none", () => {
+    expect(defaultHomeUnit(["Med-Surg", "ICU"])).toBeNull();
+    expect(defaultHomeUnit([])).toBeNull();
+  });
+});
+
+describe("resolveStaffUnits", () => {
+  const units = ["Med-Surg", "ICU"];
+
+  it("stores a matching name as the unit's own, for the home unit and each cross-trained one", () => {
+    expect(
+      resolveStaffUnits(
+        { homeUnit: " icu ", crossTrainedUnits: ["med-surg", " MED-SURG "] },
+        units,
+      ),
+    ).toEqual({ homeUnit: "ICU", crossTrainedUnits: ["Med-Surg"] });
+  });
+
+  it("refuses a name that matches no unit, naming it", () => {
+    expect(resolveStaffUnits({ homeUnit: "Surgery" }, units)).toEqual({
+      error: 'No unit named "Surgery". Add it under Units first.',
+    });
+    expect(
+      resolveStaffUnits({ crossTrainedUnits: ["ICU", " PACU "] }, units),
+    ).toEqual({ error: 'No unit named "PACU". Add it under Units first.' });
+  });
+
+  it("allows a blank or null home unit (float pool) and leaves out a field not sent", () => {
+    expect(resolveStaffUnits({ homeUnit: "" }, units)).toEqual({
+      homeUnit: null,
+    });
+    expect(resolveStaffUnits({ homeUnit: null }, units)).toEqual({
+      homeUnit: null,
+    });
+    expect(resolveStaffUnits({}, units)).toEqual({});
   });
 });

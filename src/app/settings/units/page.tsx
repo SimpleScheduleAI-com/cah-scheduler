@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { CensusBand } from "@/components/census/band-editor";
+import { errorTextFrom } from "@/lib/api-error";
 import { UnitShifts, type ShiftDef } from "./unit-shifts";
 import { UnitGrid } from "./unit-grid";
 
@@ -87,6 +88,9 @@ export default function UnitsPage() {
   const [form, setForm] = useState<FormState>(defaultForm);
   const [shifts, setShifts] = useState<ShiftDef[]>([]);
   const [bands, setBands] = useState<CensusBand[]>([]);
+  // pageError: a refused Delete; formError: a refused Create/Save in the dialog.
+  const [pageError, setPageError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
     const [unitsRes, shiftsRes, bandsRes] = await Promise.all([
@@ -107,6 +111,7 @@ export default function UnitsPage() {
   function openNewDialog() {
     setEditingUnit(null);
     setForm(defaultForm);
+    setFormError(null);
     setDialogOpen(true);
   }
 
@@ -127,23 +132,38 @@ export default function UnitsPage() {
       minStaffDay: unit.minStaffDay,
       minStaffNight: unit.minStaffNight,
     });
+    setFormError(null);
     setDialogOpen(true);
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (editingUnit) {
-      await fetch(`/api/units/${editingUnit.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
-      });
-    } else {
-      await fetch("/api/units", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
-      });
+    setFormError(null);
+    try {
+      const res = editingUnit
+        ? await fetch(`/api/units/${editingUnit.id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(form),
+          })
+        : await fetch("/api/units", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(form),
+          });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setFormError(
+          errorTextFrom(
+            body,
+            "The unit could not be saved. Check the details and try again.",
+          ),
+        );
+        return;
+      }
+    } catch {
+      setFormError("The unit could not be saved. Check your connection.");
+      return;
     }
     setDialogOpen(false);
     fetchData();
@@ -151,7 +171,18 @@ export default function UnitsPage() {
 
   async function handleDelete(id: string) {
     if (!confirm("Are you sure you want to delete this unit?")) return;
-    await fetch(`/api/units/${id}`, { method: "DELETE" });
+    setPageError(null);
+    try {
+      const res = await fetch(`/api/units/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setPageError(errorTextFrom(body, "The unit could not be deleted."));
+        return;
+      }
+    } catch {
+      setPageError("The unit could not be deleted. Check your connection.");
+      return;
+    }
     fetchData();
   }
 
@@ -174,6 +205,12 @@ export default function UnitsPage() {
         </div>
         <Button onClick={openNewDialog}>Add Unit</Button>
       </div>
+
+      {pageError && (
+        <p role="alert" className="mb-4 text-sm text-destructive">
+          {pageError}
+        </p>
+      )}
 
       {loading ? (
         <p className="text-muted-foreground">Loading...</p>
@@ -477,6 +514,12 @@ export default function UnitsPage() {
                 </div>
               </div>
             </div>
+
+            {formError && (
+              <p role="alert" className="text-sm text-destructive">
+                {formError}
+              </p>
+            )}
 
             <div className="flex justify-end gap-2 pt-4">
               <Button

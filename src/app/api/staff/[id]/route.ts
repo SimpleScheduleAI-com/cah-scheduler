@@ -1,8 +1,14 @@
 import { db } from "@/db";
-import { staff, staffPreferences, exceptionLog } from "@/db/schema";
+import {
+  staff,
+  staffPreferences,
+  exceptionLog,
+  unit as unitTable,
+} from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { roleLabel } from "@/lib/staffing/labels";
+import { resolveStaffUnits } from "@/lib/units/names";
 
 export async function GET(
   _request: Request,
@@ -31,6 +37,21 @@ export async function PUT(
   const { id } = await params;
   const body = await request.json();
 
+  // Units are matched by name; the stored value is the unit's own name. A
+  // field the request leaves out is left alone.
+  const unitNames = db
+    .select({ name: unitTable.name })
+    .from(unitTable)
+    .all()
+    .map((u) => u.name);
+  const units = resolveStaffUnits(
+    { homeUnit: body.homeUnit, crossTrainedUnits: body.crossTrainedUnits },
+    unitNames,
+  );
+  if ("error" in units) {
+    return NextResponse.json({ error: units.error }, { status: 400 });
+  }
+
   const updated = db
     .update(staff)
     .set({
@@ -46,8 +67,8 @@ export async function PUT(
       isChargeNurseQualified: body.isChargeNurseQualified,
       certifications: body.certifications,
       reliabilityRating: body.reliabilityRating,
-      homeUnit: body.homeUnit,
-      crossTrainedUnits: body.crossTrainedUnits,
+      homeUnit: units.homeUnit,
+      crossTrainedUnits: units.crossTrainedUnits,
       weekendExempt: body.weekendExempt,
       flexHoursYearToDate: body.flexHoursYearToDate,
       voluntaryFlexAvailable: body.voluntaryFlexAvailable,

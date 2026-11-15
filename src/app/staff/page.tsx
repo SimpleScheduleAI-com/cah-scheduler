@@ -8,6 +8,7 @@ import { StaffTable } from "@/components/staff/staff-table";
 import { StaffFormDialog } from "@/components/staff/staff-form";
 import { StaffDetailDialog } from "@/components/staff/staff-detail-dialog";
 import { fetchJson } from "@/lib/fetch-json";
+import { errorTextFrom } from "@/lib/api-error";
 
 interface StaffMember {
   id: string;
@@ -39,6 +40,8 @@ export default function StaffPage() {
   const [editingStaff, setEditingStaff] = useState<StaffMember | null>(null);
   const [detailDialogOpen, setDetailDialogOpen] = useState(false);
   const [selectedStaff, setSelectedStaff] = useState<StaffMember | null>(null);
+  // The hospital's units as stored; the form's unit lists come from these.
+  const [unitNames, setUnitNames] = useState<string[]>([]);
 
   const fetchStaff = useCallback(async () => {
     setLoading(true);
@@ -58,24 +61,38 @@ export default function StaffPage() {
     fetchStaff();
   }, [fetchStaff]);
 
+  useEffect(() => {
+    fetchJson<{ name: string }[]>("/api/units")
+      .then((units) => setUnitNames(units.map((u) => u.name)))
+      .catch(() => setUnitNames([]));
+  }, []);
+
+  // Returns the error to show in the form, or null when the nurse was saved.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  async function handleSave(data: any) {
-    if (editingStaff) {
-      await fetch(`/api/staff/${editingStaff.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-    } else {
-      await fetch("/api/staff", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
+  async function handleSave(data: any): Promise<string | null> {
+    try {
+      const res = await fetch(
+        editingStaff ? `/api/staff/${editingStaff.id}` : "/api/staff",
+        {
+          method: editingStaff ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        },
+      );
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        return errorTextFrom(
+          body,
+          "The staff member could not be saved. Check the details and try again.",
+        );
+      }
+    } catch {
+      return "The staff member could not be saved. Check your connection.";
     }
     setDialogOpen(false);
     setEditingStaff(null);
     fetchStaff();
+    return null;
   }
 
   function handleEdit(id: string) {
@@ -143,7 +160,11 @@ export default function StaffPage() {
       </Card>
 
       <StaffFormDialog
+        // A fresh form each time the dialog opens, for the nurse being edited
+        // (or a new one), with the current unit list.
+        key={`${editingStaff?.id ?? "new"}-${dialogOpen}-${unitNames.join("|")}`}
         open={dialogOpen}
+        unitNames={unitNames}
         onOpenChange={(open) => {
           setDialogOpen(open);
           if (!open) setEditingStaff(null);
@@ -163,7 +184,7 @@ export default function StaffPage() {
                 icuCompetencyLevel: editingStaff.icuCompetencyLevel,
                 isChargeNurseQualified: editingStaff.isChargeNurseQualified,
                 reliabilityRating: editingStaff.reliabilityRating,
-                homeUnit: editingStaff.homeUnit ?? "ICU",
+                homeUnit: editingStaff.homeUnit ?? "",
                 crossTrainedUnits: editingStaff.crossTrainedUnits ?? [],
                 weekendExempt: editingStaff.weekendExempt ?? false,
                 voluntaryFlexAvailable:

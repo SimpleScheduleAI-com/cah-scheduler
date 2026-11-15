@@ -2,9 +2,9 @@
  * Every unit gets its two default shifts and a default grid (import, "Add
  * Unit", start-up), and a schedule is never created for a unit with no active
  * shifts. Scratch database through DATABASE_PATH, same pattern as
- * src/__tests__/import/census-bands-api.test.ts. The start-up hook
- * (src/instrumentation.ts) only calls ensureAllUnitDefaults; it is not
- * unit-tested itself.
+ * src/__tests__/import/census-bands-api.test.ts.
+ * Also here: staff and unit routes that resolve and protect unit names, the
+ * start-up tidy-up of staff unit names, and `register()` itself.
  */
 import {
   describe,
@@ -21,6 +21,7 @@ import fs from "fs";
 import path from "path";
 import os from "os";
 import * as XLSX from "xlsx";
+import { eq } from "drizzle-orm";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -160,6 +161,18 @@ describe("ensureUnitDefaults", () => {
     expect(shiftsOf(m, "ICU").map((s) => s.name)).toEqual(["Early"]);
     expect(shiftsOf(m, "Med-Surg").map((s) => s.id)).toEqual(medSurgShifts);
     expect(bandsOf(m, "Med-Surg").map((b) => b.id)).toEqual(medSurgBands);
+  });
+
+  it("gives a unit with only INACTIVE shift definitions no shifts (they are the manager's choice)", async () => {
+    const m = await load();
+    m.ensureUnitDefaults("ICU");
+    m.db.update(m.schema.shiftDefinition).set({ isActive: false }).run();
+    m.db.delete(m.schema.censusBand).run();
+
+    const made = m.ensureUnitDefaults("ICU");
+    expect(made.shiftsCreated).toBe(0);
+    expect(shiftsOf(m, "ICU")).toHaveLength(2);
+    expect(shiftsOf(m, "ICU", true)).toHaveLength(0);
   });
 
   it("works inside the caller's transaction and rolls back with it", async () => {
@@ -325,6 +338,19 @@ describe("units and schedules routes", () => {
     expect(m.db.select().from(m.schema.shift).all()).toHaveLength(0);
   });
 
+  it("a schedule for a unit that matches no unit is a 400 naming it, and creates nothing", async () => {
+    const m = await load();
+    m.db.insert(m.schema.unit).values({ name: "ICU" }).run();
+    m.ensureUnitDefaults("ICU");
+    const s = await schedulesRoute();
+    const res = await s.POST(
+      post("/api/schedules", { ...PERIOD, unit: "Surgery" }),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'No unit named "Surgery".' });
+    expect(m.db.select().from(m.schema.schedule).all()).toHaveLength(0);
+  });
+
   it("a request with no unit uses the only unit, or is refused when there are several", async () => {
     const m = await load();
     m.db.insert(m.schema.unit).values({ name: "Med-Surg" }).run();
@@ -342,5 +368,395 @@ describe("units and schedules routes", () => {
       error: "Choose a unit for this schedule.",
     });
     expect(m.db.select().from(m.schema.schedule).all()).toHaveLength(1);
+  });
+});
+
+const STAFF = {
+  firstName: "Ana",
+  lastName: "Reyes",
+  role: "RN",
+  employmentType: "full_time",
+  hireDate: "2024-01-15",
+};
+const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
+
+async function twoUnits() {
+  const m = await load();
+  m.db.insert(m.schema.unit).values({ name: "Med-Surg" }).run();
+  m.db.insert(m.schema.unit).values({ name: "ICU" }).run();
+  return m;
+}
+
+describe("staff routes resolve unit names", () => {
+  it("POST stores a matching name as the unit's own, for home and cross-trained units", async () => {
+    const m = await twoUnits();
+    const staff = await import("@/app/api/staff/route");
+    const res = await staff.POST(
+      post("/api/staff", {
+        ...STAFF,
+        homeUnit: " icu ",
+        crossTrainedUnits: ["med-surg"],
+      }),
+    );
+    expect(res.status).toBe(201);
+    const row = await res.json();
+    expect(row.homeUnit).toBe("ICU");
+    expect(row.crossTrainedUnits).toEqual(["Med-Surg"]);
+    expect(m.db.select().from(m.schema.staff).all()[0].homeUnit).toBe("ICU");
+  });
+
+  it("POST refuses an unknown unit with the exact text and stores nothing", async () => {
+    const m = await twoUnits();
+    const staff = await import("@/app/api/staff/route");
+    const home = await staff.POST(
+      post("/api/staff", { ...STAFF, homeUnit: "Surgery" }),
+    );
+    expect(home.status).toBe(400);
+    expect(await home.json()).toEqual({
+      error: 'No unit named "Surgery". Add it under Units first.',
+    });
+    const cross = await staff.POST(
+      post("/api/staff", {
+        ...STAFF,
+        homeUnit: "ICU",
+        crossTrainedUnits: ["PACU"],
+      }),
+    );
+    expect(cross.status).toBe(400);
+    expect((await cross.json()).error).toBe(
+      'No unit named "PACU". Add it under Units first.',
+    );
+    expect(m.db.select().from(m.schema.staff).all()).toHaveLength(0);
+  });
+
+  it("POST allows no home unit (float pool) and stores null", async () => {
+    const m = await twoUnits();
+    const staff = await import("@/app/api/staff/route");
+    for (const homeUnit of [undefined, null, ""]) {
+      const res = await staff.POST(post("/api/staff", { ...STAFF, homeUnit }));
+      expect(res.status).toBe(201);
+      expect((await res.json()).homeUnit).toBeNull();
+    }
+    expect(m.db.select().from(m.schema.staff).all()).toHaveLength(3);
+  });
+
+  it("PUT resolves the same way, refuses an unknown unit, leaves unsent fields alone, and clears with an empty home unit", async () => {
+    const m = await twoUnits();
+    const staff = await import("@/app/api/staff/route");
+    const one = await import("@/app/api/staff/[id]/route");
+    const created = await (
+      await staff.POST(
+        post("/api/staff", {
+          ...STAFF,
+          homeUnit: "ICU",
+          crossTrainedUnits: ["Med-Surg"],
+        }),
+      )
+    ).json();
+    const put = (body: unknown) =>
+      one.PUT(
+        new Request("http://localhost/api/staff/x", {
+          method: "PUT",
+          body: JSON.stringify(body),
+        }),
+        ctx(created.id),
+      );
+
+    const moved = await put({
+      homeUnit: "MED-SURG",
+      crossTrainedUnits: [" icu"],
+    });
+    expect(moved.status).toBe(200);
+    expect(await moved.json()).toMatchObject({
+      homeUnit: "Med-Surg",
+      crossTrainedUnits: ["ICU"],
+    });
+
+    const bad = await put({ homeUnit: "Surgery" });
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).error).toBe(
+      'No unit named "Surgery". Add it under Units first.',
+    );
+
+    const renamed = await put({ firstName: "Anna" });
+    expect(await renamed.json()).toMatchObject({
+      firstName: "Anna",
+      homeUnit: "Med-Surg",
+      crossTrainedUnits: ["ICU"],
+    });
+
+    const cleared = await put({ homeUnit: "" });
+    expect((await cleared.json()).homeUnit).toBeNull();
+    expect(m.db.select().from(m.schema.staff).all()[0].homeUnit).toBeNull();
+  });
+});
+
+describe("normaliseStaffUnits", () => {
+  const person = (first: string, homeUnit: string | null, cross: string[]) => ({
+    firstName: first,
+    lastName: "Test",
+    role: "RN" as const,
+    employmentType: "full_time" as const,
+    hireDate: "2024-01-15",
+    homeUnit,
+    crossTrainedUnits: cross,
+  });
+
+  it("rewrites names that match a unit ignoring case and spaces, leaves the rest, and a second run changes nothing", async () => {
+    const m = await twoUnits();
+    m.db
+      .insert(m.schema.staff)
+      .values([
+        person("A", " icu ", ["med-surg", "Surgery"]),
+        person("B", "med-surg", []),
+        person("C", "Surgery", ["ICU"]),
+        person("D", null, []),
+        person("E", "ICU", ["Med-Surg", "med-surg "]),
+      ])
+      .run();
+
+    expect(m.normaliseStaffUnits()).toBe(3);
+    const byName = Object.fromEntries(
+      m.db
+        .select()
+        .from(m.schema.staff)
+        .all()
+        .map((s) => [s.firstName, s]),
+    );
+    expect(byName.A.homeUnit).toBe("ICU");
+    expect(byName.A.crossTrainedUnits).toEqual(["Med-Surg", "Surgery"]);
+    expect(byName.B.homeUnit).toBe("Med-Surg");
+    expect(byName.C.homeUnit).toBe("Surgery");
+    expect(byName.C.crossTrainedUnits).toEqual(["ICU"]);
+    expect(byName.D.homeUnit).toBeNull();
+    expect(byName.E.crossTrainedUnits).toEqual(["Med-Surg"]);
+
+    expect(m.normaliseStaffUnits()).toBe(0);
+  });
+});
+
+describe("start-up (register)", () => {
+  async function loadWithBareUnit() {
+    const m = await load();
+    m.db.insert(m.schema.unit).values({ name: "ICU" }).run();
+    m.db
+      .insert(m.schema.staff)
+      .values({
+        firstName: "A",
+        lastName: "Test",
+        role: "RN",
+        employmentType: "full_time",
+        hireDate: "2024-01-15",
+        homeUnit: " icu ",
+      })
+      .run();
+    const { register } = await import("@/instrumentation");
+    return { m, register };
+  }
+
+  it("with NEXT_RUNTIME=nodejs gives a unit with no shifts its two shifts and its grid, tidies staff, and logs one line", async () => {
+    const { m, register } = await loadWithBareUnit();
+    process.env.NEXT_RUNTIME = "nodejs";
+    delete process.env.NEXT_PHASE;
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await register();
+      expect(shiftsOf(m, "ICU")).toHaveLength(2);
+      expect(bandsOf(m, "ICU")).toHaveLength(4);
+      expect(m.db.select().from(m.schema.staff).all()[0].homeUnit).toBe("ICU");
+      expect(log).toHaveBeenCalledWith(
+        "[startup] units checked: 1 units, 2 shifts and 4 census bands created, 1 staff unit names tidied",
+      );
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("logs a line on every start, also when nothing needed doing", async () => {
+    const { register } = await loadWithBareUnit();
+    process.env.NEXT_RUNTIME = "nodejs";
+    delete process.env.NEXT_PHASE;
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await register();
+      log.mockClear();
+      await register();
+      expect(log).toHaveBeenCalledWith(
+        "[startup] units checked: 1 units, 0 shifts and 0 census bands created, 0 staff unit names tidied",
+      );
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("with NEXT_RUNTIME=edge, or during the build, does nothing", async () => {
+    const { m, register } = await loadWithBareUnit();
+    process.env.NEXT_RUNTIME = "edge";
+    await register();
+    expect(shiftsOf(m, "ICU")).toHaveLength(0);
+
+    process.env.NEXT_RUNTIME = "nodejs";
+    process.env.NEXT_PHASE = "phase-production-build";
+    await register();
+    expect(shiftsOf(m, "ICU")).toHaveLength(0);
+    expect(m.db.select().from(m.schema.staff).all()[0].homeUnit).toBe(" icu ");
+  });
+});
+
+describe("units routes", () => {
+  async function unitsRoutes() {
+    const list = await import("@/app/api/units/route");
+    const one = await import("@/app/api/units/[id]/route");
+    return { list, one };
+  }
+  const put = (body: unknown) =>
+    new Request("http://localhost/api/units/x", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    });
+  const del = () =>
+    new Request("http://localhost/api/units/x", { method: "DELETE" });
+
+  it("POST trims the name and refuses one that matches an existing unit ignoring case and spaces", async () => {
+    const m = await load();
+    const { list } = await unitsRoutes();
+    const first = await list.POST(post("/api/units", { name: "  ICU " }));
+    expect(first.status).toBe(201);
+    expect((await first.json()).name).toBe("ICU");
+
+    for (const typed of ["icu", " Icu  ", "ICU"]) {
+      const dup = await list.POST(post("/api/units", { name: typed }));
+      expect(dup.status).toBe(409);
+      expect(await dup.json()).toEqual({
+        error: `A unit named "${typed.trim()}" already exists.`,
+      });
+    }
+    expect(m.db.select().from(m.schema.unit).all()).toHaveLength(1);
+    expect(shiftsOf(m, "ICU")).toHaveLength(2);
+  });
+
+  it("POST with a blank name is a 400", async () => {
+    await load();
+    const { list } = await unitsRoutes();
+    const res = await list.POST(post("/api/units", { name: "   " }));
+    expect(res.status).toBe(400);
+  });
+
+  it("PUT refuses a new name that matches another unit, but allows keeping or recasing its own", async () => {
+    const m = await load();
+    const { list, one } = await unitsRoutes();
+    await list.POST(post("/api/units", { name: "ICU" }));
+    const medSurg = await (
+      await list.POST(post("/api/units", { name: "Med-Surg" }))
+    ).json();
+
+    const clash = await one.PUT(put({ name: " icu" }), ctx(medSurg.id));
+    expect(clash.status).toBe(409);
+    expect((await clash.json()).error).toBe(
+      'A unit named "icu" already exists.',
+    );
+
+    const same = await one.PUT(
+      put({ name: "Med-Surg", description: "Beds" }),
+      ctx(medSurg.id),
+    );
+    expect(same.status).toBe(200);
+    expect(
+      m.db
+        .select()
+        .from(m.schema.unit)
+        .all()
+        .find((u) => u.id === medSurg.id)?.description,
+    ).toBe("Beds");
+  });
+
+  it("DELETE is refused while staff have the unit as home unit, or a schedule that is not archived uses it", async () => {
+    const m = await load();
+    const { list, one } = await unitsRoutes();
+    const icu = await (
+      await list.POST(post("/api/units", { name: "ICU" }))
+    ).json();
+    m.db
+      .insert(m.schema.staff)
+      .values([
+        {
+          firstName: "A",
+          lastName: "T",
+          role: "RN",
+          employmentType: "full_time",
+          hireDate: "2024-01-15",
+          homeUnit: "ICU",
+        },
+        {
+          firstName: "B",
+          lastName: "T",
+          role: "RN",
+          employmentType: "full_time",
+          hireDate: "2024-01-15",
+          homeUnit: "ICU",
+          isActive: false,
+        },
+      ])
+      .run();
+    const s = await schedulesRoute();
+    await s.POST(post("/api/schedules", { ...PERIOD, unit: "ICU" }));
+
+    const res = await one.DELETE(del(), ctx(icu.id));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error:
+        "This unit still has 2 staff and 1 schedule(s). Move or remove them first.",
+    });
+    expect(m.db.select().from(m.schema.unit).all()).toHaveLength(1);
+    expect(shiftsOf(m, "ICU")).toHaveLength(2);
+    expect(bandsOf(m, "ICU")).toHaveLength(4);
+  });
+
+  it("DELETE of a unit nobody uses removes its shifts and census bands with it, and nobody else's", async () => {
+    const m = await load();
+    const { list, one } = await unitsRoutes();
+    const icu = await (
+      await list.POST(post("/api/units", { name: "ICU" }))
+    ).json();
+    await list.POST(post("/api/units", { name: "Med-Surg" }));
+
+    const res = await one.DELETE(del(), ctx(icu.id));
+    expect(res.status).toBe(200);
+    expect(
+      m.db
+        .select()
+        .from(m.schema.unit)
+        .all()
+        .map((u) => u.name),
+    ).toEqual(["Med-Surg"]);
+    expect(shiftsOf(m, "ICU")).toHaveLength(0);
+    expect(bandsOf(m, "ICU")).toHaveLength(0);
+    expect(shiftsOf(m, "Med-Surg")).toHaveLength(2);
+    expect(bandsOf(m, "Med-Surg")).toHaveLength(4);
+  });
+
+  it("DELETE of a unit with an archived schedule is refused, since that schedule's shift rows still use the unit's shifts", async () => {
+    const m = await load();
+    const { list, one } = await unitsRoutes();
+    const icu = await (
+      await list.POST(post("/api/units", { name: "ICU" }))
+    ).json();
+    const s = await schedulesRoute();
+    const sched = await (
+      await s.POST(post("/api/schedules", { ...PERIOD, unit: "ICU" }))
+    ).json();
+    m.db
+      .update(m.schema.schedule)
+      .set({ status: "archived" })
+      .where(eq(m.schema.schedule.id, sched.id))
+      .run();
+
+    const res = await one.DELETE(del(), ctx(icu.id));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe(
+      "This unit has 1 archived schedule(s) that still use its shifts, so it cannot be deleted.",
+    );
+    expect(m.db.select().from(m.schema.unit).all()).toHaveLength(1);
+    expect(shiftsOf(m, "ICU")).toHaveLength(2);
   });
 });

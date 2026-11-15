@@ -3,6 +3,11 @@ import { shiftDefinition } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { shiftHours, validateShiftTimes } from "@/lib/units/shift-hours";
+import {
+  ONE_SHIFT_PER_TYPE_NOTE,
+  addableShiftTypes,
+} from "@/lib/units/shift-rules";
+import { schedulesUsingShift } from "@/lib/units/shift-usage";
 
 export async function GET(
   _request: Request,
@@ -32,29 +37,92 @@ export async function PUT(
   const { id } = await params;
   const body = await request.json();
 
-  // When either time changes, hours are recomputed from the two times (the
-  // stored one fills in a time the request leaves out); a typed value is
-  // ignored. A request that sends no time leaves the hours alone.
+  const stored = db
+    .select()
+    .from(shiftDefinition)
+    .where(eq(shiftDefinition.id, id))
+    .get();
+  if (!stored) {
+    return NextResponse.json(
+      { error: "Shift definition not found" },
+      { status: 404 },
+    );
+  }
+
+  // When either time is sent, both are checked and the hours are recomputed
+  // from the two times (the stored one fills in a time the request leaves out;
+  // a null or malformed one is a 400); a typed value is ignored. A request
+  // that sends no time leaves the hours alone.
   let durationHours: number | undefined;
   if (body.startTime !== undefined || body.endTime !== undefined) {
-    const stored = db
-      .select()
-      .from(shiftDefinition)
-      .where(eq(shiftDefinition.id, id))
-      .get();
-    if (!stored) {
-      return NextResponse.json(
-        { error: "Shift definition not found" },
-        { status: 404 },
-      );
-    }
-    const startTime = body.startTime ?? stored.startTime;
-    const endTime = body.endTime ?? stored.endTime;
+    const startTime =
+      body.startTime !== undefined ? body.startTime : stored.startTime;
+    const endTime = body.endTime !== undefined ? body.endTime : stored.endTime;
     const timeError = validateShiftTimes(startTime, endTime);
     if (timeError) {
       return NextResponse.json({ error: timeError }, { status: 400 });
     }
     durationHours = shiftHours(startTime, endTime);
+  }
+
+  // A shift that schedules use cannot have its times or type changed under
+  // them. Sending the stored value is not a change.
+  const changesTimesOrType =
+    (body.startTime !== undefined && body.startTime !== stored.startTime) ||
+    (body.endTime !== undefined && body.endTime !== stored.endTime) ||
+    (body.shiftType !== undefined && body.shiftType !== stored.shiftType);
+  if (changesTimesOrType) {
+    const used = schedulesUsingShift(id);
+    if (used > 0) {
+      return NextResponse.json(
+        {
+          error: `This shift is used by ${used} schedule(s), so its times and type cannot be changed. Turn it off and add a new shift with the new times.`,
+        },
+        { status: 409 },
+      );
+    }
+  }
+
+  // Evening and on-call types are not set through this route unless the caller
+  // says it knows (seed scripts, tests).
+  if (
+    body.shiftType !== undefined &&
+    body.shiftType !== stored.shiftType &&
+    body.shiftType !== "day" &&
+    body.shiftType !== "night" &&
+    !body.allowOtherTypes
+  ) {
+    return NextResponse.json(
+      { error: "Choose Day or Night for this shift." },
+      { status: 400 },
+    );
+  }
+
+  // The schedule grid shows one day and one night shift per date: refuse to
+  // turn on, or change to, a type the unit already has an active shift of.
+  const finalType = body.shiftType ?? stored.shiftType;
+  const finalUnit = body.unit ?? stored.unit;
+  const finalActive = body.isActive ?? stored.isActive;
+  const changesSlot =
+    finalType !== stored.shiftType ||
+    finalUnit !== stored.unit ||
+    (finalActive && !stored.isActive);
+  if (
+    changesSlot &&
+    finalActive &&
+    (finalType === "day" || finalType === "night")
+  ) {
+    const unitShifts = db
+      .select()
+      .from(shiftDefinition)
+      .where(eq(shiftDefinition.unit, finalUnit))
+      .all();
+    if (!addableShiftTypes(unitShifts, id).includes(finalType)) {
+      return NextResponse.json(
+        { error: ONE_SHIFT_PER_TYPE_NOTE },
+        { status: 409 },
+      );
+    }
   }
 
   const updated = db
@@ -90,6 +158,15 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
+  const used = schedulesUsingShift(id);
+  if (used > 0) {
+    return NextResponse.json(
+      {
+        error: `This shift is used by ${used} schedule(s) and cannot be deleted. Turn it off instead.`,
+      },
+      { status: 409 },
+    );
+  }
   db.delete(shiftDefinition).where(eq(shiftDefinition.id, id)).run();
   return NextResponse.json({ success: true });
 }

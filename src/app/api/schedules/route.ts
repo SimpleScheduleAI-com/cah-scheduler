@@ -28,11 +28,17 @@ export async function POST(request: Request) {
   const typedUnit = typeof body.unit === "string" ? body.unit.trim() : "";
   let unit: string;
   if (typedUnit !== "") {
-    unit =
-      matchUnitName(
-        typedUnit,
-        storedUnits.map((u) => u.name),
-      ) ?? typedUnit;
+    const matched = matchUnitName(
+      typedUnit,
+      storedUnits.map((u) => u.name),
+    );
+    if (matched === null) {
+      return NextResponse.json(
+        { error: `No unit named "${typedUnit}".` },
+        { status: 400 },
+      );
+    }
+    unit = matched;
   } else if (storedUnits.length === 1) {
     unit = storedUnits[0].name;
   } else {

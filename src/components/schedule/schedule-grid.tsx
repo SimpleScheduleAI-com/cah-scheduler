@@ -6,6 +6,7 @@ import { format, parseISO } from "date-fns";
 import { formatCounts } from "@/lib/staffing/coverage";
 import type { Coverage } from "@/lib/staffing/coverage";
 import type { ShiftNeed } from "@/lib/staffing/need";
+import { gridHeaders } from "@/lib/schedules/grid-headers";
 
 interface ShiftAssignment {
   id: string;
@@ -24,6 +25,8 @@ interface ShiftData {
   date: string;
   shiftType: string;
   name: string;
+  startTime?: string;
+  endTime?: string;
   requiredStaffCount: number;
   need?: ShiftNeed;
   coverage?: Coverage;
@@ -70,6 +73,7 @@ export function ScheduleGrid({
   }
 
   const sortedDates = [...dateGroups.keys()].sort();
+  const headers = gridHeaders(shifts);
 
   return (
     <div className="overflow-x-auto rounded-lg border">
@@ -80,10 +84,10 @@ export function ScheduleGrid({
               Date
             </th>
             <th className="min-w-62.5 px-4 py-3 text-left font-semibold">
-              Day Shift (07:00-19:00)
+              {headers.day}
             </th>
             <th className="min-w-62.5 px-4 py-3 text-left font-semibold">
-              Night Shift (19:00-07:00)
+              {headers.night}
             </th>
           </tr>
         </thead>

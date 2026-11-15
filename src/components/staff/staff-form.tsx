@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { roleLabel } from "@/lib/staffing/labels";
+import { defaultHomeUnit, matchUnitName } from "@/lib/units/names";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -48,7 +49,8 @@ const COMPETENCY_DESCRIPTIONS: Record<number, string> = {
   5: "Expert - Charge/Preceptor qualified",
 };
 
-const UNITS = ["ICU", "ER", "Med-Surg", "PACU", "L&D"];
+/** The Home Unit choice that stores no home unit (a float-pool nurse). */
+const NO_HOME_UNIT = "__none__";
 
 const defaultData: StaffFormData = {
   firstName: "",
@@ -62,7 +64,7 @@ const defaultData: StaffFormData = {
   icuCompetencyLevel: 1,
   isChargeNurseQualified: false,
   reliabilityRating: 3,
-  homeUnit: "ICU",
+  homeUnit: "",
   crossTrainedUnits: [],
   weekendExempt: false,
   voluntaryFlexAvailable: false,
@@ -74,19 +76,66 @@ export function StaffFormDialog({
   open,
   onOpenChange,
   initialData,
+  unitNames,
   onSave,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialData?: StaffFormData;
-  onSave: (data: StaffFormData) => void;
+  /** The hospital's units, as stored (from GET /api/units). */
+  unitNames: string[];
+  /** Resolves to an error message to show, or null when saved. */
+  onSave: (data: StaffFormData) => Promise<string | null>;
 }) {
-  const [form, setForm] = useState<StaffFormData>(initialData ?? defaultData);
+  // homeUnit: a unit's name, NO_HOME_UNIT (float pool), or "" (not chosen yet).
+  // A new nurse starts on the hospital's only unit, or on no choice at all.
+  const [form, setForm] = useState<StaffFormData>(
+    initialData
+      ? {
+          ...initialData,
+          homeUnit:
+            initialData.homeUnit === "" ? NO_HOME_UNIT : initialData.homeUnit,
+        }
+      : { ...defaultData, homeUnit: defaultHomeUnit(unitNames) ?? "" },
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const isEditing = !!initialData?.id;
 
-  function handleSubmit(e: React.FormEvent) {
+  // A stored unit name that is not a current unit still shows, marked, so
+  // editing the nurse does not silently change it.
+  const isCurrentUnit = (name: string) =>
+    matchUnitName(name, unitNames) !== null;
+  const homeIsStale =
+    form.homeUnit !== "" &&
+    form.homeUnit !== NO_HOME_UNIT &&
+    !isCurrentUnit(form.homeUnit);
+  const crossOptions = [
+    ...unitNames,
+    ...form.crossTrainedUnits.filter((u) => !isCurrentUnit(u)),
+  ].filter((u) => u !== form.homeUnit);
+
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    onSave(form);
+    if (form.homeUnit === "" && unitNames.length > 0) {
+      setError(
+        "Choose a home unit, or No home unit (float pool) for a nurse who belongs to none.",
+      );
+      return;
+    }
+    setError(null);
+    setSaving(true);
+    try {
+      const home = form.homeUnit === NO_HOME_UNIT ? "" : form.homeUnit;
+      const message = await onSave({
+        ...form,
+        homeUnit: home,
+        crossTrainedUnits: form.crossTrainedUnits.filter((u) => u !== home),
+      });
+      if (message) setError(message);
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -204,18 +253,26 @@ export function StaffFormDialog({
             <div>
               <Label>Home Unit</Label>
               <Select
-                value={form.homeUnit || "ICU"}
+                value={form.homeUnit}
                 onValueChange={(v) => setForm({ ...form, homeUnit: v })}
               >
                 <SelectTrigger>
-                  <SelectValue />
+                  <SelectValue placeholder="Choose a unit" />
                 </SelectTrigger>
                 <SelectContent>
-                  {UNITS.map((unit) => (
+                  {unitNames.map((unit) => (
                     <SelectItem key={unit} value={unit}>
                       {unit}
                     </SelectItem>
                   ))}
+                  {homeIsStale && (
+                    <SelectItem value={form.homeUnit}>
+                      {form.homeUnit} (not a current unit)
+                    </SelectItem>
+                  )}
+                  <SelectItem value={NO_HOME_UNIT}>
+                    No home unit (float pool)
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -245,7 +302,12 @@ export function StaffFormDialog({
           <div>
             <Label>Cross-Trained Units</Label>
             <div className="mt-1 flex flex-wrap gap-2">
-              {UNITS.filter((u) => u !== form.homeUnit).map((unit) => (
+              {crossOptions.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  No other units. Add units under Units first.
+                </p>
+              )}
+              {crossOptions.map((unit) => (
                 <label key={unit} className="flex items-center gap-1.5 text-sm">
                   <input
                     type="checkbox"
@@ -268,6 +330,7 @@ export function StaffFormDialog({
                     className="h-4 w-4"
                   />
                   {unit}
+                  {isCurrentUnit(unit) ? "" : " (not a current unit)"}
                 </label>
               ))}
             </div>
@@ -358,6 +421,12 @@ export function StaffFormDialog({
             />
           </div>
 
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+
           <div className="flex justify-end gap-2">
             <Button
               type="button"
@@ -366,7 +435,7 @@ export function StaffFormDialog({
             >
               Cancel
             </Button>
-            <Button type="submit">
+            <Button type="submit" disabled={saving}>
               {isEditing ? "Save Changes" : "Add Staff"}
             </Button>
           </div>

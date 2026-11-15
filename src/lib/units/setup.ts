@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { matchUnitName } from "@/lib/units/names";
 import {
   DEFAULT_DAY_STAFF_COUNT,
   DEFAULT_NIGHT_STAFF_COUNT,
@@ -54,17 +55,87 @@ export function ensureAllUnitDefaults(): {
   shiftsCreated: number;
   bandsCreated: number;
 } {
-  return db.transaction(() => {
-    const units = db.select().from(schema.unit).all();
-    let shiftsCreated = 0;
-    let bandsCreated = 0;
-    for (const u of units) {
-      const made = ensureUnitDefaults(u.name);
-      shiftsCreated += made.shiftsCreated;
-      bandsCreated += made.bandsCreated;
-    }
-    return { units: units.length, shiftsCreated, bandsCreated };
-  });
+  return db.transaction(
+    () => {
+      const units = db.select().from(schema.unit).all();
+      let shiftsCreated = 0;
+      let bandsCreated = 0;
+      for (const u of units) {
+        const made = ensureUnitDefaults(u.name);
+        shiftsCreated += made.shiftsCreated;
+        bandsCreated += made.bandsCreated;
+      }
+      return { units: units.length, shiftsCreated, bandsCreated };
+    },
+    { behavior: "immediate" },
+  );
+}
+
+/**
+ * One-time tidy-up: a staff row whose home unit or cross-trained entry matches
+ * a stored unit ignoring case and surrounding spaces, but is not stored exactly
+ * as the unit's name, is rewritten to the stored name. Values that match no
+ * unit are left alone. Returns how many staff rows it changed.
+ */
+export function normaliseStaffUnits(): number {
+  const changed = db.transaction(
+    () => {
+      const unitNames = db
+        .select({ name: schema.unit.name })
+        .from(schema.unit)
+        .all()
+        .map((u) => u.name);
+      let rows = 0;
+      for (const member of db.select().from(schema.staff).all()) {
+        const home = member.homeUnit
+          ? (matchUnitName(member.homeUnit, unitNames) ?? member.homeUnit)
+          : member.homeUnit;
+        const cross: string[] = [];
+        for (const entry of member.crossTrainedUnits ?? []) {
+          const fixed = matchUnitName(entry, unitNames) ?? entry;
+          if (!cross.includes(fixed)) cross.push(fixed);
+        }
+        const homeChanged = home !== member.homeUnit;
+        const crossChanged =
+          JSON.stringify(cross) !==
+          JSON.stringify(member.crossTrainedUnits ?? []);
+        if (!homeChanged && !crossChanged) continue;
+        db.update(schema.staff)
+          .set({
+            ...(homeChanged ? { homeUnit: home } : {}),
+            ...(crossChanged ? { crossTrainedUnits: cross } : {}),
+          })
+          .where(eq(schema.staff.id, member.id))
+          .run();
+        rows++;
+      }
+      return rows;
+    },
+    { behavior: "immediate" },
+  );
+  if (changed > 0) {
+    console.log(`[startup] staff unit names tidied: ${changed} rows`);
+  }
+  return changed;
+}
+
+/**
+ * What `register()` runs at start-up: every unit gets its defaults, staff unit
+ * names are tidied, and one line says what happened. Throws on failure; the
+ * caller decides what to do about that.
+ */
+export function runStartupUnitChecks(): {
+  units: number;
+  shiftsCreated: number;
+  bandsCreated: number;
+  staffTidied: number;
+} {
+  const made = ensureAllUnitDefaults();
+  const staffTidied = normaliseStaffUnits();
+  console.log(
+    `[startup] units checked: ${made.units} units, ${made.shiftsCreated} shifts and ${made.bandsCreated} census bands created, ${staffTidied} staff unit names tidied`,
+  );
+  return { ...made, staffTidied };
 }
 
 function defaultShiftDefinitions(unit: string) {

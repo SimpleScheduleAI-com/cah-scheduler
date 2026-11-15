@@ -178,8 +178,9 @@ export async function PUT(
           .get();
 
         const shiftUnit = schedRecord?.unit ?? "ICU";
-        const staffHomeUnit = replacementStaff?.homeUnit ?? "ICU";
-        const isFloat = staffHomeUnit !== shiftUnit;
+        // A nurse with no home unit (float pool) is not "floated" by this fill.
+        const staffHomeUnit = replacementStaff?.homeUnit ?? null;
+        const isFloat = staffHomeUnit !== null && staffHomeUnit !== shiftUnit;
 
         // Wrap in try-catch to guard against the UNIQUE(shiftId, staffId) constraint
         // on the assignment table. If the replacement is already assigned to this shift

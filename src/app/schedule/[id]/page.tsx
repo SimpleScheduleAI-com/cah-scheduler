@@ -36,6 +36,8 @@ interface ShiftData {
   date: string;
   shiftType: string;
   name: string;
+  startTime?: string;
+  endTime?: string;
   durationHours?: number;
   requiredStaffCount: number;
   need?: ShiftNeed;

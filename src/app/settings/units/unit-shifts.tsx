@@ -15,6 +15,8 @@ import {
 import { errorTextFrom } from "@/lib/api-error";
 import { shiftHours, validateShiftTimes } from "@/lib/units/shift-hours";
 import {
+  ONE_SHIFT_PER_TYPE_NOTE,
+  addableShiftTypes,
   defaultCountsTowardStaffing,
   defaultRequiredStaffCount,
   isLastActiveShift,
@@ -54,15 +56,24 @@ interface ShiftForm {
   isActive: boolean;
 }
 
-const NEW_SHIFT: ShiftForm = {
-  name: "",
-  shiftType: "day",
-  startTime: "07:00",
-  endTime: "19:00",
-  requiresChargeNurse: true,
-  countsTowardStaffing: true,
-  isActive: true,
+const STANDARD_TIMES: Record<"day" | "night", [string, string]> = {
+  day: ["07:00", "19:00"],
+  night: ["19:00", "07:00"],
 };
+
+/** A blank Add Shift form for `shiftType`, with that type's usual times. */
+function newShift(shiftType: "day" | "night"): ShiftForm {
+  const [startTime, endTime] = STANDARD_TIMES[shiftType];
+  return {
+    name: "",
+    shiftType,
+    startTime,
+    endTime,
+    requiresChargeNurse: true,
+    countsTowardStaffing: true,
+    isActive: true,
+  };
+}
 
 function hoursText(hours: number): string {
   return `${hours} ${hours === 1 ? "hour" : "hours"}`;
@@ -80,7 +91,7 @@ export function UnitShifts({
 }) {
   // editingId: a shift id, "new", or null (form closed)
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState<ShiftForm>(NEW_SHIFT);
+  const [form, setForm] = useState<ShiftForm>(newShift("day"));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -91,10 +102,28 @@ export function UnitShifts({
     editingId !== null &&
     editingId !== "new" &&
     isLastActiveShift(editingId, shifts);
+  const editingShift =
+    editingId !== null && editingId !== "new"
+      ? (shifts.find((s) => s.id === editingId) ?? null)
+      : null;
+  // One active day shift and one active night shift per unit: the schedule
+  // grid shows no more.
+  const addable = addableShiftTypes(shifts);
+  // Types the form's Type list offers: for a new shift the ones still free;
+  // for an existing one its own type plus the ones free for it.
+  const typeChoices: ShiftType[] = editingShift
+    ? [
+        editingShift.shiftType,
+        ...addableShiftTypes(shifts, editingShift.id).filter(
+          (t) => t !== editingShift.shiftType,
+        ),
+      ]
+    : addable;
 
   function startAdd() {
+    if (addable.length === 0) return;
     setEditingId("new");
-    setForm(NEW_SHIFT);
+    setForm(newShift(addable[0]));
     setError(null);
   }
 
@@ -128,10 +157,28 @@ export function UnitShifts({
       setError(timeError);
       return;
     }
+    const isNew = editingId === "new";
+    // Adding a shift, changing a shift's type, or turning one back on needs
+    // the unit to have no other active shift of that type.
+    const takesASlot =
+      form.isActive &&
+      (form.shiftType === "day" || form.shiftType === "night") &&
+      (isNew ||
+        editingShift === null ||
+        form.shiftType !== editingShift.shiftType ||
+        !editingShift.isActive);
+    if (
+      takesASlot &&
+      !addableShiftTypes(shifts, isNew ? undefined : editingId).includes(
+        form.shiftType as "day" | "night",
+      )
+    ) {
+      setError(ONE_SHIFT_PER_TYPE_NOTE);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
-      const isNew = editingId === "new";
       const res = await fetch(
         isNew
           ? "/api/shift-definitions"
@@ -141,20 +188,32 @@ export function UnitShifts({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             name: form.name.trim(),
-            shiftType: form.shiftType,
-            startTime: form.startTime,
-            endTime: form.endTime,
             unit: unitName,
             requiresChargeNurse: form.requiresChargeNurse,
             countsTowardStaffing: form.countsTowardStaffing,
             isActive: form.isActive,
-            // The staffing grid decides staffing; new rows get the same
-            // value the default shifts use.
-            ...(isNew
+            // A shift that schedules use cannot have its times or type
+            // changed, so an edit sends them only when they changed.
+            ...(isNew || editingShift === null
               ? {
+                  shiftType: form.shiftType,
+                  startTime: form.startTime,
+                  endTime: form.endTime,
+                  // The staffing grid decides staffing; new rows get the same
+                  // value the default shifts use.
                   requiredStaffCount: defaultRequiredStaffCount(form.shiftType),
                 }
-              : {}),
+              : {
+                  ...(form.shiftType !== editingShift.shiftType
+                    ? { shiftType: form.shiftType }
+                    : {}),
+                  ...(form.startTime !== editingShift.startTime
+                    ? { startTime: form.startTime }
+                    : {}),
+                  ...(form.endTime !== editingShift.endTime
+                    ? { endTime: form.endTime }
+                    : {}),
+                }),
           }),
         },
       );
@@ -206,11 +265,17 @@ export function UnitShifts({
           size="sm"
           variant="outline"
           onClick={startAdd}
-          disabled={editingId !== null}
+          disabled={editingId !== null || addable.length === 0}
+          title={addable.length === 0 ? ONE_SHIFT_PER_TYPE_NOTE : undefined}
         >
           Add Shift
         </Button>
       </div>
+      {addable.length === 0 && (
+        <p className="mb-2 text-xs text-muted-foreground">
+          {ONE_SHIFT_PER_TYPE_NOTE}
+        </p>
+      )}
 
       {sorted.length === 0 ? (
         <p className="text-sm text-destructive">
@@ -314,29 +379,43 @@ export function UnitShifts({
               <Label>Type</Label>
               <Select
                 value={form.shiftType}
-                onValueChange={(v) =>
+                onValueChange={(v) => {
+                  const next = v as ShiftType;
+                  const swapTimes =
+                    editingId === "new" &&
+                    (next === "day" || next === "night") &&
+                    (form.shiftType === "day" || form.shiftType === "night") &&
+                    form.startTime === STANDARD_TIMES[form.shiftType][0] &&
+                    form.endTime === STANDARD_TIMES[form.shiftType][1];
                   setForm({
                     ...form,
-                    shiftType: v as ShiftType,
-                    // A new on-call shift starts as not counted toward staffing.
-                    ...(editingId === "new"
+                    shiftType: next,
+                    // A new shift of the other type starts with that type's
+                    // usual times, unless the times were already changed.
+                    ...(swapTimes
                       ? {
-                          countsTowardStaffing: defaultCountsTowardStaffing(
-                            v as ShiftType,
-                          ),
+                          startTime: STANDARD_TIMES[next as "day" | "night"][0],
+                          endTime: STANDARD_TIMES[next as "day" | "night"][1],
                         }
                       : {}),
-                  })
-                }
+                    ...(editingId === "new"
+                      ? {
+                          countsTowardStaffing:
+                            defaultCountsTowardStaffing(next),
+                        }
+                      : {}),
+                  });
+                }}
               >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="day">Day</SelectItem>
-                  <SelectItem value="night">Night</SelectItem>
-                  <SelectItem value="evening">Evening</SelectItem>
-                  <SelectItem value="on_call">On-call</SelectItem>
+                  {typeChoices.map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {TYPE_LABEL[t]}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
