@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { fetchJson } from "@/lib/fetch-json";
+import { variantDescription } from "@/lib/scenarios/variants";
 
 interface Schedule {
   id: string;
@@ -34,6 +35,8 @@ interface Scenario {
   preferenceScore: number | null;
   skillMixScore: number | null;
   status: string;
+  /** True when this variant is Balanced again (nothing better was found). */
+  sameAsBalanced: boolean;
   hardViolations: unknown[];
   softViolations: unknown[];
 }
@@ -490,9 +493,9 @@ function ScenariosPageContent() {
                       {focus[s.name]}
                     </p>
                   )}
-                  {s.description && (
+                  {variantDescription(s.description, s.sameAsBalanced) && (
                     <p className="text-xs text-muted-foreground">
-                      {s.description}
+                      {variantDescription(s.description, s.sameAsBalanced)}
                     </p>
                   )}
                 </CardHeader>
@@ -520,13 +523,15 @@ function ScenariosPageContent() {
                       </span>
                     ) : (
                       <div className="flex gap-1">
-                        <Button
-                          size="sm"
-                          onClick={() => handleApply(s.id)}
-                          disabled={applyingId === s.id}
-                        >
-                          {applyingId === s.id ? "Applying…" : "Apply"}
-                        </Button>
+                        {!s.sameAsBalanced && (
+                          <Button
+                            size="sm"
+                            onClick={() => handleApply(s.id)}
+                            disabled={applyingId === s.id}
+                          >
+                            {applyingId === s.id ? "Applying…" : "Apply"}
+                          </Button>
+                        )}
                         {s.status === "draft" && (
                           <Button
                             size="sm"

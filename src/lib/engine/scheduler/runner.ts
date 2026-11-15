@@ -22,10 +22,17 @@ import {
   weekendRedistributionSweep,
   recomputeOvertimeFlags,
 } from "./local-search";
+import { levelHours } from "./levelling";
 import { checkForUnexplainedUnderstaffing } from "./validate-output";
 import { describeUnderstaffed } from "./understaffed";
 import { shiftNeed } from "@/lib/staffing/need";
 import { computeCoverage } from "@/lib/staffing/coverage";
+import {
+  SCENARIO_NAMES,
+  chooseCandidate,
+  type CandidateMeasure,
+  type CandidateSource,
+} from "@/lib/scenarios/variants";
 import type {
   AssignmentDraft,
   UnderstaffedShift,
@@ -180,16 +187,18 @@ function scoreFromDrafts(
 }
 
 /**
- * How many shifts are short of a required role, and how many places are short
- * in total, from the same need and coverage the score uses. The generator's
- * own `understaffed` list is headcount-only and cannot see a missing RN.
+ * How many shifts are short of a required role, how many places are short in
+ * total, and how many places are filled, from the same need and coverage the
+ * score uses. The generator's own `understaffed` list is headcount-only and
+ * cannot see a missing RN.
  */
 function countShortShifts(
   drafts: AssignmentDraft[],
   context: SchedulerContext,
-): { shortShifts: number; shortPlaces: number } {
+): { shortShifts: number; shortPlaces: number; placesFilled: number } {
   let shortShifts = 0;
   let shortPlaces = 0;
+  let placesFilled = 0;
   for (const shift of context.shifts) {
     if (shift.countsTowardStaffing === false) continue;
     const need = shiftNeed(shift, { unitConfig: context.unitConfig });
@@ -197,12 +206,56 @@ function countShortShifts(
       .filter((d) => d.shiftId === shift.id)
       .map((d) => context.staffMap.get(d.staffId)?.role ?? "");
     const { shortTotal } = computeCoverage(roles, need);
+    placesFilled += need.total - shortTotal;
     if (shortTotal > 0) {
       shortShifts++;
       shortPlaces += shortTotal;
     }
   }
-  return { shortShifts, shortPlaces };
+  return { shortShifts, shortPlaces, placesFilled };
+}
+
+/** A candidate schedule for Fairness or Cost, measured for the choice. */
+interface VariantCandidate extends CandidateMeasure {
+  source: CandidateSource;
+  assignments: AssignmentDraft[];
+  understaffed: UnderstaffedShift[];
+  score: ScoreBreakdown;
+  short: { shortShifts: number; shortPlaces: number; placesFilled: number };
+}
+
+function measureCandidate(
+  source: CandidateSource,
+  assignments: AssignmentDraft[],
+  understaffed: UnderstaffedShift[],
+  goal: "fairness" | "cost",
+  context: SchedulerContext,
+): VariantCandidate {
+  const score = scoreFromDrafts(assignments, context);
+  const short = countShortShifts(assignments, context);
+  return {
+    source,
+    assignments,
+    understaffed,
+    score,
+    short,
+    placesFilled: short.placesFilled,
+    overtime: assignments.filter((d) => d.isOvertime).length,
+    agency: assignments.filter(
+      (d) => context.staffMap.get(d.staffId)?.employmentType === "agency",
+    ).length,
+    goalScore: score[goal],
+  };
+}
+
+/** The numbers of a candidate that go in the audit entry. */
+function candidateSummary(c: VariantCandidate) {
+  return {
+    goalScore: c.goalScore,
+    placesFilled: c.placesFilled,
+    overtime: c.overtime,
+    agency: c.agency,
+  };
 }
 
 function coverageSentence(shortShifts: number): string {
@@ -258,8 +311,9 @@ function writeAssignments(drafts: AssignmentDraft[], scheduleId: string): void {
  *  0–10%   Setup
  *  10–40%  Balanced variant (greedy + local search)
  *  40–45%  Write Balanced to DB
- *  45–65%  Fair variant
- *  65–85%  Cost-Optimized variant
+ *  45–65%  Fair variant (its own run, and Balanced adjusted; the better
+ *          acceptable one is stored)
+ *  65–85%  Cost-Optimized variant (same two candidates)
  *  85–100% Score, save scenarios, audit log
  */
 export async function runGenerationJob(
@@ -276,12 +330,16 @@ export async function runGenerationJob(
     setProgress(jobId, 5, "Preparing schedule context");
 
     // ── 0. Seed generation ────────────────────────────────────────────────
-    // One base seed per job; three variant seeds derived from it.
-    // Record baseSeed in the audit log — sufficient to reproduce all 3 variants.
-    // opts.seed (tests) replaces the clock-derived base seed so runs repeat.
+    // One base seed per job; three variant seeds derived from it, in this
+    // order (Balanced first, so its schedule for a given seed never depends on
+    // the variants). Record baseSeed in the audit log — sufficient to reproduce
+    // all 3 variants. opts.seed (tests) replaces the clock-derived base seed so
+    // runs repeat.
     const baseSeed = opts?.seed ?? Date.now() & 0x7fffffff;
     const seedGen = mulberry32(baseSeed);
     const balancedSeed = Math.floor(seedGen() * 0x7fffffff);
+    const fairSeed = Math.floor(seedGen() * 0x7fffffff);
+    const costSeed = Math.floor(seedGen() * 0x7fffffff);
 
     // ── 1. Build context once (shared across all 3 variants) ──────────────
     const context = buildSchedulerContext(scheduleId);
@@ -337,46 +395,120 @@ export async function runGenerationJob(
     const balancedScore = scoreFromDrafts(balancedResult.assignments, context);
     const balancedShort = countShortShifts(balancedResult.assignments, context);
 
-    // ── 3. Generate FAIR variant (derived from Balanced base) ─────────────
-    // Building from Balanced's assignment set then running weekendRedistributionSweep
-    // under FAIR weights (weekendCount=3.0) guarantees fairness(FAIR) ≤ fairness(Balanced).
-    // An independent FAIR greedy+local-search run can produce worse weekend distribution
-    // because its high preference weight (2.0) honours avoidWeekends flags, concentrating
-    // weekends on fewer staff. Starting from Balanced avoids that failure mode.
+    // ── 3. Generate FAIR variant: two candidates, the better acceptable one stored ──
+    // Own run: the full pipeline (construction, repair, local search, sweeps,
+    // levelling) under FAIR weights and its own seed.
+    // Derived: Balanced's assignments plus weekendRedistributionSweep under
+    // FAIR weights (weekendCount=3.0), then levelling. Kept as the second
+    // candidate because independent FAIR runs have lost to it before: an
+    // independent FAIR run can produce a worse weekend distribution, because
+    // its high preference weight (2.0) honours avoidWeekends flags and
+    // concentrates weekends on fewer staff. Starting from Balanced avoids that
+    // failure mode.
     //
-    // No local-search pass is run for FAIR (v1.7.10). The 300-iteration pass with FAIR weights
-    // (added v1.7.5) was harmful after v1.7.9: staffConsecWeekendDelta made the local-search
-    // accept far more swaps under FAIR's high consecutiveWeekends weight, but FAIR's preference
-    // weight (2.0) simultaneously moved avoidWeekends nurses below their weekend minimum — a
-    // shortfall the scoring function has no penalty for and the sweep had no signal to repair.
-    // Since v1.7.9 the sweep's computeSwapDeltaPenalty already includes staffConsecWeekendDelta,
-    // so consecutive-weekend streak repair under FAIR's consecutiveWeekends: 15.0 weight is
-    // handled by the sweep directly. The local-search pass is redundant and removed.
-    setProgress(jobId, 45, "Building Fairness-Optimized schedule");
-    const fairBase = balancedResult.assignments.map((a) => ({ ...a }));
-    const fairFinalAssignments = weekendRedistributionSweep(
-      fairBase,
-      context,
-      FAIR,
-    );
-    recomputeOvertimeFlags(fairFinalAssignments);
-    const fairFinalResult = {
-      assignments: fairFinalAssignments,
-      understaffed: describeUnderstaffed(fairFinalAssignments, context),
+    // No local-search pass is run for the derived FAIR candidate (v1.7.10). The
+    // 300-iteration pass with FAIR weights (added v1.7.5) was harmful after
+    // v1.7.9: staffConsecWeekendDelta made the local-search accept far more
+    // swaps under FAIR's high consecutiveWeekends weight, but FAIR's preference
+    // weight (2.0) simultaneously moved avoidWeekends nurses below their weekend
+    // minimum — a shortfall the scoring function has no penalty for and the
+    // sweep had no signal to repair. Since v1.7.9 the sweep's
+    // computeSwapDeltaPenalty already includes staffConsecWeekendDelta, so
+    // consecutive-weekend streak repair under FAIR's consecutiveWeekends: 15.0
+    // weight is handled by the sweep directly.
+    //
+    // A candidate is stored only if it fills no fewer places than Balanced and
+    // has no more overtime or agency assignments; among acceptable candidates
+    // the better fairness score wins; if neither is acceptable the derived one
+    // is stored. See chooseCandidate in @/lib/scenarios/variants.
+    const balancedMeasure: CandidateMeasure = {
+      placesFilled: balancedShort.placesFilled,
+      overtime: balancedResult.assignments.filter((d) => d.isOvertime).length,
+      agency: balancedResult.assignments.filter(
+        (d) => context.staffMap.get(d.staffId)?.employmentType === "agency",
+      ).length,
+      goalScore: balancedScore.fairness,
     };
-    setProgress(jobId, 62, "Scoring Fairness-Optimized schedule");
-    const fairScore = scoreFromDrafts(fairFinalResult.assignments, context);
-    const fairShort = countShortShifts(fairFinalResult.assignments, context);
 
-    // ── 4. Generate COST variant (derived from Balanced base) ────────────
-    // Starting from Balanced's assignments guarantees Cost ≤ Balanced on OT
-    // count. The sweeps under COST_OPTIMIZED weights (OT=3.0, agency=5.0,
-    // float=2.0) can only reduce OT/agency/float further — they never
-    // introduce new OT because high OT penalty outweighs any weekend or
-    // preference benefit. Bypassing the greedy+local-search phase also
-    // avoids the structural OT problem caused by COST_OPTIMIZED weights
-    // depleting low-hour staff early.
-    setProgress(jobId, 65, "Building Cost-Optimized schedule");
+    setProgress(jobId, 45, "Building Fairness-Optimized schedule (own run)");
+    const fairOwnRun = generateSchedule(
+      scheduleId,
+      FAIR,
+      1500,
+      undefined,
+      fairSeed,
+    );
+    const fairOwn = measureCandidate(
+      "own run",
+      fairOwnRun.assignments,
+      fairOwnRun.understaffed,
+      "fairness",
+      context,
+    );
+
+    setProgress(
+      jobId,
+      53,
+      "Building Fairness-Optimized schedule (adjusting Balanced)",
+    );
+    const fairBase = balancedResult.assignments.map((a) => ({ ...a }));
+    const fairSwept = weekendRedistributionSweep(fairBase, context, FAIR);
+    recomputeOvertimeFlags(fairSwept);
+    const fairLevelled = levelHours(fairSwept, context);
+    recomputeOvertimeFlags(fairLevelled);
+    const fairDerived = measureCandidate(
+      "derived from Balanced",
+      fairLevelled,
+      describeUnderstaffed(fairLevelled, context),
+      "fairness",
+      context,
+    );
+
+    setProgress(jobId, 62, "Scoring Fairness-Optimized schedule");
+    const fairChosen = chooseCandidate(fairDerived, fairOwn, balancedMeasure);
+    const fairFinalResult = fairChosen;
+    const fairScore = fairChosen.score;
+    const fairShort = fairChosen.short;
+
+    // ── 4. Generate COST variant: two candidates, the better acceptable one stored ──
+    // Own run: the full pipeline under COST_OPTIMIZED weights and its own seed,
+    // constructed with BALANCED weights (the greedy's job is a well-distributed
+    // feasible schedule; a high OT weight at that stage depletes low-hour staff
+    // early and paradoxically creates more structural OT — the cost personality
+    // is applied in the local search and sweeps).
+    // Derived: Balanced's assignments, then overtimeReductionSweep and
+    // weekendRedistributionSweep under COST_OPTIMIZED weights (OT=3.0,
+    // agency=5.0, float=2.0), then levelling. Starting from Balanced's
+    // assignments guarantees Cost ≤ Balanced on OT count: the sweeps can only
+    // reduce OT/agency/float further — the high OT penalty outweighs any
+    // weekend or preference benefit.
+    // The choice is the same as for FAIR, on the cost score.
+    const costMeasureBase: CandidateMeasure = {
+      ...balancedMeasure,
+      goalScore: balancedScore.cost,
+    };
+
+    setProgress(jobId, 65, "Building Cost-Optimized schedule (own run)");
+    const costOwnRun = generateSchedule(
+      scheduleId,
+      COST_OPTIMIZED,
+      1500,
+      BALANCED,
+      costSeed,
+    );
+    const costOwn = measureCandidate(
+      "own run",
+      costOwnRun.assignments,
+      costOwnRun.understaffed,
+      "cost",
+      context,
+    );
+
+    setProgress(
+      jobId,
+      73,
+      "Building Cost-Optimized schedule (adjusting Balanced)",
+    );
     const costBase = balancedResult.assignments.map((a) => ({ ...a }));
     const afterCostOTSweep = overtimeReductionSweep(
       costBase,
@@ -384,19 +516,27 @@ export async function runGenerationJob(
       COST_OPTIMIZED,
     );
     recomputeOvertimeFlags(afterCostOTSweep);
-    const costFinalAssignments = weekendRedistributionSweep(
+    const costSwept = weekendRedistributionSweep(
       afterCostOTSweep,
       context,
       COST_OPTIMIZED,
     );
-    recomputeOvertimeFlags(costFinalAssignments);
-    const costResult = {
-      assignments: costFinalAssignments,
-      understaffed: describeUnderstaffed(costFinalAssignments, context),
-    };
+    recomputeOvertimeFlags(costSwept);
+    const costLevelled = levelHours(costSwept, context);
+    recomputeOvertimeFlags(costLevelled);
+    const costDerived = measureCandidate(
+      "derived from Balanced",
+      costLevelled,
+      describeUnderstaffed(costLevelled, context),
+      "cost",
+      context,
+    );
+
     setProgress(jobId, 82, "Scoring Cost-Optimized schedule");
-    const costScore = scoreFromDrafts(costResult.assignments, context);
-    const costShort = countShortShifts(costResult.assignments, context);
+    const costChosen = chooseCandidate(costDerived, costOwn, costMeasureBase);
+    const costResult = costChosen;
+    const costScore = costChosen.score;
+    const costShort = costChosen.short;
 
     // ── 5. Save all 3 scenarios (Balanced as selected, Fair/Cost as draft alternatives) ──
     setProgress(jobId, 85, "Saving scenarios");
@@ -406,7 +546,7 @@ export async function runGenerationJob(
     db.insert(scenario)
       .values({
         scheduleId,
-        name: "Balanced",
+        name: SCENARIO_NAMES.balanced,
         description:
           "Optimised across all dimensions (coverage, fairness, cost, preferences). " +
           coverageSentence(balancedShort.shortShifts),
@@ -431,7 +571,7 @@ export async function runGenerationJob(
     db.insert(scenario)
       .values({
         scheduleId,
-        name: "Fairness Optimized",
+        name: SCENARIO_NAMES.fair,
         description:
           "Maximises weekend equity by redistributing shifts for balanced staff coverage. " +
           coverageSentence(fairShort.shortShifts),
@@ -456,7 +596,7 @@ export async function runGenerationJob(
     db.insert(scenario)
       .values({
         scheduleId,
-        name: "Cost Optimized",
+        name: SCENARIO_NAMES.cost,
         description:
           "Minimises overtime and float/agency use. " +
           coverageSentence(costShort.shortShifts),
@@ -535,7 +675,15 @@ export async function runGenerationJob(
           shortShifts: fairShort.shortShifts,
           scores: fairScore,
           baseSeed,
+          // `seed` is the Balanced seed the derived candidate starts from;
+          // `variantSeed` is the seed of the variant's own run.
           seed: balancedSeed,
+          variantSeed: fairSeed,
+          storedCandidate: fairChosen.source,
+          candidates: {
+            ownRun: candidateSummary(fairOwn),
+            derivedFromBalanced: candidateSummary(fairDerived),
+          },
         },
         performedBy: "system",
         createdAt: now,
@@ -555,7 +703,15 @@ export async function runGenerationJob(
           shortShifts: costShort.shortShifts,
           scores: costScore,
           baseSeed,
+          // `seed` is the Balanced seed the derived candidate starts from;
+          // `variantSeed` is the seed of the variant's own run.
           seed: balancedSeed,
+          variantSeed: costSeed,
+          storedCandidate: costChosen.source,
+          candidates: {
+            ownRun: candidateSummary(costOwn),
+            derivedFromBalanced: candidateSummary(costDerived),
+          },
         },
         performedBy: "system",
         createdAt: now,

@@ -90,6 +90,28 @@ Fair hours: who gets the shifts.
   assignments from a construction with none. Like the other two guards it is
   switched off for the overtime sweep's swap phase. (`src/lib/engine/scheduler/local-search.ts`)
 
+- **Each variant has its own run, and a variant is offered only when it is
+  different and better.** Fairness and Cost used to be a copy of Balanced with
+  one or two sweeps over it, so they came out nearly the same (9 and 8 of 336
+  places different on the founder's schedule). Now each gets two candidates:
+  its own full run (construction, repair, local search, sweeps and levelling,
+  under its own weights and its own seed, drawn after Balanced's so Balanced
+  for a given seed does not change) and the old derived one (Balanced plus the
+  variant's sweeps, then levelling, kept because independent runs have lost to
+  it before). A candidate is stored only if it fills no fewer places than
+  Balanced and has no more overtime or agency assignments; of the acceptable
+  ones the better on the variant's own score wins (a difference under 0.005 is
+  not better), and if neither is acceptable the derived one is stored. The
+  scenarios API adds `sameAsBalanced`, worked out from the stored schedules
+  (nothing new is stored): true when the variant differs from Balanced in
+  fewer than 5% of its (shift, nurse) pairs or is not better on its own goal.
+  The page then shows "Same schedule as Balanced: nothing better was found for
+  this goal." in place of the coverage sentence and no Apply button (Reject
+  stays). The audit entry of each variant records its own seed and which
+  candidate was stored. A job on the sample takes about twice as long as
+  before. (`src/lib/engine/scheduler/runner.ts`, `src/lib/scenarios/variants.ts`,
+  `src/app/api/scenarios/route.ts`, `src/app/scenarios/page.tsx`)
+
 ### Demo
 
 - **The demo sample is sized to its shifts.** 31 staff instead of 39: regular

@@ -46,7 +46,7 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
   describe.each(
     ALIGNMENTS.flatMap((a) => a.seeds.map((seed) => ({ ...a, seed }))),
   )("$label, seed $seed", ({ today, start, end, seed, label }) => {
-    it("meets bounds 1 to 6 and 8", async () => {
+    it("meets bounds 1 to 6 and 8, and bounds 1 to 6 hold for each offered variant", async () => {
       vi.setSystemTime(today);
       const g = await importAndGenerate(
         buildSampleWorkbook(today),
@@ -78,23 +78,8 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
       } = await import("@/lib/engine/scheduler/local-search");
 
       const ctx = sched.buildSchedulerContext(g.scheduleId);
-      // The Balanced schedule as drafts (overtime flags as stored).
-      const scratch = new SchedulerState();
-      const drafts = g.working.map((a) => ({
-        ...makeDraft(
-          a.staffId,
-          ctx.shiftMap.get(a.shiftId)!,
-          a.isChargeNurse,
-          scratch,
-          ctx,
-        ),
-        isOvertime: a.isOvertime,
-      }));
-      const state = buildStateFrom(drafts, ctx.priorAssignments);
       const inputs = choiceInputs(ctx);
       const { targets, period } = inputs;
-      const shares = buildShares(drafts, ctx, targets, state);
-      const hoursOf = (staffId: string) => periodHours(staffId, state, period);
       const nameOf = (staffId: string) => {
         const s = ctx.staffMap.get(staffId);
         return `${s?.firstName} ${s?.lastName}`;
@@ -108,154 +93,219 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
           (targets.get(s.id) ?? 0) > 0,
       );
 
-      // ── Bound 1: the grid's mix, no violation, no agency, no overtime ──
-      const mixOf = (shiftId: string) => {
-        const roles = g.rolesOn(shiftId);
-        const n = (r: string) => roles.filter((x) => x === r).length;
-        return `${n("RN")} RN + ${n("LPN")} LVN + ${n("CNA")} CNA`;
+      type Placed = {
+        shiftId: string;
+        staffId: string;
+        isChargeNurse: boolean;
+        isOvertime: boolean;
       };
-      const offMix = g.shiftIds.filter(
-        (id) =>
-          mixOf(id) !==
-          (g.ctx.shiftMap.get(id)?.shiftType === "night"
-            ? "2 RN + 1 LVN + 1 CNA"
-            : "2 RN + 1 LVN + 2 CNA"),
-      );
+
+      /**
+       * Bounds 1 (the grid's mix, agency, overtime), 2, 3, 4, 5 and 6 on one
+       * list of assignments, so Balanced and every offered variant meet the
+       * same checks. `who` labels the messages. (The hard violations of bound
+       * 1 need a schedule in the database: checked for Balanced as generated,
+       * and for each variant after it is applied, below.)
+       */
+      const checkBounds = (who: string, list: Placed[]) => {
+        // The list as drafts (overtime flags as stored).
+        const scratch = new SchedulerState();
+        const drafts = list.map((a) => ({
+          ...makeDraft(
+            a.staffId,
+            ctx.shiftMap.get(a.shiftId)!,
+            a.isChargeNurse,
+            scratch,
+            ctx,
+          ),
+          isOvertime: a.isOvertime,
+        }));
+        const state = buildStateFrom(drafts, ctx.priorAssignments);
+        const shares = buildShares(drafts, ctx, targets, state);
+        const hoursOf = (staffId: string) =>
+          periodHours(staffId, state, period);
+
+        // ── Bound 1: the grid's mix, no agency, no overtime ──
+        const mixOf = (shiftId: string) => {
+          const roles = list
+            .filter((a) => a.shiftId === shiftId)
+            .map((a) => ctx.staffMap.get(a.staffId)?.role ?? "");
+          const n = (r: string) => roles.filter((x) => x === r).length;
+          return `${n("RN")} RN + ${n("LPN")} LVN + ${n("CNA")} CNA`;
+        };
+        const offMix = g.shiftIds.filter(
+          (id) =>
+            mixOf(id) !==
+            (g.ctx.shiftMap.get(id)?.shiftType === "night"
+              ? "2 RN + 1 LVN + 1 CNA"
+              : "2 RN + 1 LVN + 2 CNA"),
+        );
+        expect
+          .soft(
+            offMix.map(
+              (id) =>
+                `${who === "Balanced" ? g.describeShift(id) : id} => ${mixOf(id)}`,
+            ),
+            `${who}, bound 1: shifts off the grid's mix`,
+          )
+          .toEqual([]);
+        const agency = list.filter(
+          (a) => ctx.staffMap.get(a.staffId)?.employmentType === "agency",
+        );
+        expect
+          .soft(agency.length, `${who}, bound 1: agency assignments`)
+          .toBe(0);
+        const overtime = list.filter((a) => a.isOvertime);
+        expect
+          .soft(
+            overtime.map(
+              (a) =>
+                `${nameOf(a.staffId)} ${ctx.shiftMap.get(a.shiftId)?.date}`,
+            ),
+            `${who}, bound 1: overtime assignments`,
+          )
+          .toEqual([]);
+
+        // ── Bound 2: nobody above her period target ──
+        expect
+          .soft(
+            regular
+              .filter((s) => hoursOf(s.id) > (targets.get(s.id) ?? 0))
+              .map(
+                (s) =>
+                  `${nameOf(s.id)} ${hoursOf(s.id)} h > target ${targets.get(s.id)} h`,
+              ),
+            `${who}, bound 2: regular nurses above target`,
+          )
+          .toEqual([]);
+
+        // ── Bound 3: within a role, hours minus share differ by at most 24 h ──
+        const spreadLines: string[] = [];
+        const ratioLine: string[] = [];
+        const hoursLine: string[] = [];
+        for (const role of ROLES) {
+          const people = regular.filter((s) => s.role === role);
+          if (people.length === 0) continue;
+          const dist = people.map(
+            (s) => hoursOf(s.id) - (shares.get(s.id) ?? 0),
+          );
+          const spread = Math.max(...dist) - Math.min(...dist);
+          spreadLines.push(`${role} ${spread.toFixed(1)}`);
+          expect
+            .soft(
+              spread,
+              `${who}, bound 3: ${role} hours minus share, ${people
+                .map(
+                  (s) =>
+                    `${nameOf(s.id)} ${hoursOf(s.id)}/${(shares.get(s.id) ?? 0).toFixed(1)}`,
+                )
+                .join(", ")}`,
+            )
+            .toBeLessThanOrEqual(MAX_SPREAD_HOURS);
+          const hrs = people.map((s) => hoursOf(s.id));
+          const ratios = people.map(
+            (s) => hoursOf(s.id) / (targets.get(s.id) ?? 1),
+          );
+          hoursLine.push(`${role} ${Math.min(...hrs)}-${Math.max(...hrs)} h`);
+          ratioLine.push(
+            `${role} ${Math.min(...ratios).toFixed(2)}-${Math.max(...ratios).toFixed(2)}`,
+          );
+        }
+
+        // ── Bound 4: no per-diem shift a short regular nurse could take ──
+        const perDiemShifts = drafts.filter(
+          (d) => ctx.staffMap.get(d.staffId)?.employmentType === "per_diem",
+        );
+        const takeable: string[] = [];
+        for (const a of perDiemShifts) {
+          const giver = ctx.staffMap.get(a.staffId)!;
+          for (const r of regular) {
+            if (r.role !== giver.role) continue;
+            const below = (shares.get(r.id) ?? 0) - hoursOf(r.id);
+            if (below <= period.shiftHours) continue;
+            if (canMoveShift(a, r, state, ctx, inputs))
+              takeable.push(
+                `${nameOf(a.staffId)} ${a.date} ${a.shiftType} could go to ${nameOf(r.id)} (${below.toFixed(1)} h under share)`,
+              );
+          }
+        }
+        expect
+          .soft(
+            takeable,
+            `${who}, bound 4: per-diem shifts a regular nurse could take`,
+          )
+          .toEqual([]);
+
+        // ── Bound 5: shift-type preference ──
+        let against = 0;
+        const perNurse = new Map<string, { total: number; other: number }>();
+        for (const d of drafts) {
+          const preferred = ctx.staffMap.get(d.staffId)?.preferences
+            ?.preferredShift;
+          if (preferred !== "day" && preferred !== "night") continue;
+          const row = perNurse.get(d.staffId) ?? { total: 0, other: 0 };
+          row.total++;
+          if (preferred !== d.shiftType) {
+            row.other++;
+            against++;
+          }
+          perNurse.set(d.staffId, row);
+        }
+        const mismatchPct = (100 * against) / Math.max(1, drafts.length);
+        expect
+          .soft(
+            [...perNurse]
+              .filter(([, r]) => r.other / r.total > 0.25)
+              .map(
+                ([id, r]) =>
+                  `${nameOf(id)}: ${r.other} of ${r.total} on the other shift type`,
+              ),
+            `${who}, bound 5: nurses with more than 25% of shifts against preference`,
+          )
+          .toEqual([]);
+        expect
+          .soft(
+            mismatchPct,
+            `${who}, bound 5: assignments against preference (%)`,
+          )
+          .toBeLessThan(10);
+
+        // ── Bound 6: no weekend-exempt nurse on a weekend ──
+        expect
+          .soft(
+            drafts
+              .filter(
+                (d) =>
+                  ctx.staffMap.get(d.staffId)?.weekendExempt &&
+                  isWeekend(d.date),
+              )
+              .map((d) => `${nameOf(d.staffId)} ${d.date}`),
+            `${who}, bound 6: weekend-exempt nurses on a weekend shift`,
+          )
+          .toEqual([]);
+
+        return {
+          drafts,
+          overtime,
+          agency,
+          hoursLine,
+          ratioLine,
+          spreadLines,
+          mismatchPct,
+        };
+      };
+
       expect.soft(g.shiftIds.length, "number of shifts").toBeGreaterThan(0);
-      expect
-        .soft(
-          offMix.map((id) => `${g.describeShift(id)} => ${mixOf(id)}`),
-          "bound 1: shifts off the grid's mix",
-        )
-        .toEqual([]);
+      const balanced = checkBounds("Balanced", g.working);
+      const { drafts, overtime, agency, hoursLine, ratioLine, spreadLines } =
+        balanced;
+      const mismatchPct = balanced.mismatchPct;
       expect
         .soft(
           g.result.hardViolations.map(
             (v) => `${v.ruleId} ${v.description} ${v.shiftId ?? ""}`,
           ),
           "bound 1: hard violations from evaluateSchedule",
-        )
-        .toEqual([]);
-      const agency = g.working.filter(
-        (a) => ctx.staffMap.get(a.staffId)?.employmentType === "agency",
-      );
-      expect.soft(agency.length, "bound 1: agency assignments").toBe(0);
-      const overtime = g.working.filter((a) => a.isOvertime);
-      expect
-        .soft(
-          overtime.map(
-            (a) => `${nameOf(a.staffId)} ${ctx.shiftMap.get(a.shiftId)?.date}`,
-          ),
-          "bound 1: overtime assignments",
-        )
-        .toEqual([]);
-
-      // ── Bound 2: nobody above her period target ──
-      expect
-        .soft(
-          regular
-            .filter((s) => hoursOf(s.id) > (targets.get(s.id) ?? 0))
-            .map(
-              (s) =>
-                `${nameOf(s.id)} ${hoursOf(s.id)} h > target ${targets.get(s.id)} h`,
-            ),
-          "bound 2: regular nurses above target",
-        )
-        .toEqual([]);
-
-      // ── Bound 3: within a role, hours minus share differ by at most 24 h ──
-      const spreadLines: string[] = [];
-      const ratioLine: string[] = [];
-      const hoursLine: string[] = [];
-      for (const role of ROLES) {
-        const people = regular.filter((s) => s.role === role);
-        if (people.length === 0) continue;
-        const dist = people.map((s) => hoursOf(s.id) - (shares.get(s.id) ?? 0));
-        const spread = Math.max(...dist) - Math.min(...dist);
-        spreadLines.push(`${role} ${spread.toFixed(1)}`);
-        expect
-          .soft(
-            spread,
-            `bound 3: ${role} hours minus share, ${people
-              .map(
-                (s) =>
-                  `${nameOf(s.id)} ${hoursOf(s.id)}/${(shares.get(s.id) ?? 0).toFixed(1)}`,
-              )
-              .join(", ")}`,
-          )
-          .toBeLessThanOrEqual(MAX_SPREAD_HOURS);
-        const hrs = people.map((s) => hoursOf(s.id));
-        const ratios = people.map(
-          (s) => hoursOf(s.id) / (targets.get(s.id) ?? 1),
-        );
-        hoursLine.push(`${role} ${Math.min(...hrs)}-${Math.max(...hrs)} h`);
-        ratioLine.push(
-          `${role} ${Math.min(...ratios).toFixed(2)}-${Math.max(...ratios).toFixed(2)}`,
-        );
-      }
-
-      // ── Bound 4: no per-diem shift a short regular nurse could take ──
-      const perDiemShifts = drafts.filter(
-        (d) => ctx.staffMap.get(d.staffId)?.employmentType === "per_diem",
-      );
-      const takeable: string[] = [];
-      for (const a of perDiemShifts) {
-        const giver = ctx.staffMap.get(a.staffId)!;
-        for (const r of regular) {
-          if (r.role !== giver.role) continue;
-          const below = (shares.get(r.id) ?? 0) - hoursOf(r.id);
-          if (below <= period.shiftHours) continue;
-          if (canMoveShift(a, r, state, ctx, inputs))
-            takeable.push(
-              `${nameOf(a.staffId)} ${a.date} ${a.shiftType} could go to ${nameOf(r.id)} (${below.toFixed(1)} h under share)`,
-            );
-        }
-      }
-      expect
-        .soft(takeable, "bound 4: per-diem shifts a regular nurse could take")
-        .toEqual([]);
-
-      // ── Bound 5: shift-type preference ──
-      let against = 0;
-      const perNurse = new Map<string, { total: number; other: number }>();
-      for (const d of drafts) {
-        const preferred = ctx.staffMap.get(d.staffId)?.preferences
-          ?.preferredShift;
-        if (preferred !== "day" && preferred !== "night") continue;
-        const row = perNurse.get(d.staffId) ?? { total: 0, other: 0 };
-        row.total++;
-        if (preferred !== d.shiftType) {
-          row.other++;
-          against++;
-        }
-        perNurse.set(d.staffId, row);
-      }
-      const mismatchPct = (100 * against) / Math.max(1, drafts.length);
-      expect
-        .soft(
-          [...perNurse]
-            .filter(([, r]) => r.other / r.total > 0.25)
-            .map(
-              ([id, r]) =>
-                `${nameOf(id)}: ${r.other} of ${r.total} on the other shift type`,
-            ),
-          "bound 5: nurses with more than 25% of shifts against preference",
-        )
-        .toEqual([]);
-      expect
-        .soft(mismatchPct, "bound 5: assignments against preference (%)")
-        .toBeLessThan(10);
-
-      // ── Bound 6: no weekend-exempt nurse on a weekend ──
-      expect
-        .soft(
-          drafts
-            .filter(
-              (d) =>
-                ctx.staffMap.get(d.staffId)?.weekendExempt && isWeekend(d.date),
-            )
-            .map((d) => `${nameOf(d.staffId)} ${d.date}`),
-          "bound 6: weekend-exempt nurses on a weekend shift",
         )
         .toEqual([]);
 
@@ -300,6 +350,54 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
       ).length;
       console.log(
         `[fair-hours] ${label}, seed ${seed}: hours ${hoursLine.join("; ")} | hours/target ${ratioLine.join("; ")} | spread vs share ${spreadLines.join("; ")} | per-diem shifts ${perDiemCount} | against preference ${mismatchPct.toFixed(1)}% | overtime ${overtime.length} agency ${agency.length} | bound 8 ${phases.toFixed(0)} ms (greedy ${(t1 - t0).toFixed(0)}, repair ${(t2 - t1).toFixed(0)}, search ${(t3 - t2).toFixed(0)}, levelling ${(t5 - t4).toFixed(0)})`,
+      );
+
+      // ── Bounds 1 to 6 also hold for a stored variant that is offered ──
+      // A variant the API marks sameAsBalanced is not offered (it is Balanced
+      // again, already checked). Each offered one is checked from its stored
+      // snapshot with the same checks, and then applied through the real
+      // route so that evaluateSchedule can check its hard violations too.
+      const scenariosRoute = await import("@/app/api/scenarios/route");
+      const scenarioRoute = await import("@/app/api/scenarios/[id]/route");
+      const { evaluateSchedule } = await import("@/lib/engine/rule-engine");
+      const stored = (await (
+        await scenariosRoute.GET(
+          new Request(
+            `http://localhost/api/scenarios?scheduleId=${g.scheduleId}`,
+          ),
+        )
+      ).json()) as {
+        id: string;
+        name: string;
+        sameAsBalanced: boolean;
+        assignmentSnapshot: Placed[] | null;
+      }[];
+      const variantLines: string[] = [];
+      for (const v of stored.filter((x) => x.name !== "Balanced")) {
+        variantLines.push(
+          `${v.name} ${v.sameAsBalanced ? "same as Balanced (not offered)" : "offered"}`,
+        );
+        if (v.sameAsBalanced) continue;
+        checkBounds(v.name, v.assignmentSnapshot ?? []);
+        const res = await scenarioRoute.PUT(
+          new Request(`http://localhost/api/scenarios/${v.id}`, {
+            method: "PUT",
+            body: JSON.stringify({ action: "apply" }),
+          }),
+          { params: Promise.resolve({ id: v.id }) },
+        );
+        expect(res.status).toBe(200);
+        expect
+          .soft(
+            evaluateSchedule(g.scheduleId).hardViolations.map(
+              (x) => `${x.ruleId} ${x.description} ${x.shiftId ?? ""}`,
+            ),
+            `${v.name}, bound 1: hard violations from evaluateSchedule`,
+          )
+          .toEqual([]);
+      }
+      console.log(
+        `[fair-hours] ${label}, seed ${seed}: ${variantLines.join("; ")}`,
       );
     });
   });
