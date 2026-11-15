@@ -13,7 +13,11 @@ export async function POST(request: Request) {
   }
 
   // Verify the schedule exists
-  const scheduleRecord = db.select().from(schedule).where(eq(schedule.id, scheduleId)).get();
+  const scheduleRecord = db
+    .select()
+    .from(schedule)
+    .where(eq(schedule.id, scheduleId))
+    .get();
   if (!scheduleRecord) {
     return NextResponse.json({ error: "Schedule not found" }, { status: 404 });
   }
@@ -23,8 +27,11 @@ export async function POST(request: Request) {
   // schedule, so require an explicit unpublish first.
   if (scheduleRecord.status === "published") {
     return NextResponse.json(
-      { error: "Cannot regenerate a published schedule. Unpublish it first to make changes." },
-      { status: 409 }
+      {
+        error:
+          "Cannot regenerate a published schedule. Unpublish it first to make changes.",
+      },
+      { status: 409 },
     );
   }
 
@@ -34,14 +41,16 @@ export async function POST(request: Request) {
   const activeUnitStaff = db
     .select({ id: staff.id })
     .from(staff)
-    .where(and(eq(staff.isActive, true), eq(staff.homeUnit, scheduleRecord.unit)))
+    .where(
+      and(eq(staff.isActive, true), eq(staff.homeUnit, scheduleRecord.unit)),
+    )
     .all();
   if (activeUnitStaff.length === 0) {
     return NextResponse.json(
       {
         error: `No active staff are assigned to ${scheduleRecord.unit}. Import your roster or add staff before generating.`,
       },
-      { status: 422 }
+      { status: 422 },
     );
   }
 
@@ -56,7 +65,7 @@ export async function POST(request: Request) {
         error:
           "This schedule period has no shifts yet. Check the schedule's date range and shift definitions.",
       },
-      { status: 422 }
+      { status: 422 },
     );
   }
 
@@ -93,7 +102,7 @@ export async function POST(request: Request) {
   if (existingJob) {
     return NextResponse.json(
       { error: "Generation already in progress", jobId: existingJob.id },
-      { status: 409 }
+      { status: 409 },
     );
   }
 
