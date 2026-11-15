@@ -24,6 +24,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { CensusBand } from "@/components/census/band-editor";
+import { UnitShifts, type ShiftDef } from "./unit-shifts";
+import { UnitGrid } from "./unit-grid";
 
 interface UnitConfig {
   id: string;
@@ -41,6 +44,7 @@ interface UnitConfig {
   minStaffDay: number;
   minStaffNight: number;
   isActive: boolean;
+  staffCount: number;
 }
 
 interface FormState {
@@ -81,11 +85,18 @@ export default function UnitsPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingUnit, setEditingUnit] = useState<UnitConfig | null>(null);
   const [form, setForm] = useState<FormState>(defaultForm);
+  const [shifts, setShifts] = useState<ShiftDef[]>([]);
+  const [bands, setBands] = useState<CensusBand[]>([]);
 
   const fetchData = useCallback(async () => {
-    const res = await fetch("/api/units");
-    const data = await res.json();
-    setUnits(data);
+    const [unitsRes, shiftsRes, bandsRes] = await Promise.all([
+      fetch("/api/units"),
+      fetch("/api/shift-definitions"),
+      fetch("/api/census-bands"),
+    ]);
+    setUnits(await unitsRes.json());
+    setShifts(await shiftsRes.json());
+    setBands(await bandsRes.json());
     setLoading(false);
   }, []);
 
@@ -143,6 +154,14 @@ export default function UnitsPage() {
     await fetch(`/api/units/${id}`, { method: "DELETE" });
     fetchData();
   }
+
+  // Shifts, bands and staff belong to a unit through its name, and renaming a
+  // unit does not carry them along, so the name is fixed once any exist.
+  const nameLocked =
+    editingUnit !== null &&
+    (editingUnit.staffCount > 0 ||
+      shifts.some((sh) => sh.unit === editingUnit.name) ||
+      bands.some((b) => b.unit === editingUnit.name));
 
   return (
     <div>
@@ -239,6 +258,15 @@ export default function UnitsPage() {
                     <p className="font-medium">{unit.minStaffNight}</p>
                   </div>
                 </div>
+                <UnitShifts
+                  unitName={unit.name}
+                  shifts={shifts.filter((sh) => sh.unit === unit.name)}
+                  onChanged={fetchData}
+                />
+                <UnitGrid
+                  bands={bands.filter((b) => b.unit === unit.name)}
+                  onChanged={fetchData}
+                />
               </CardContent>
             </Card>
           ))}
@@ -259,7 +287,13 @@ export default function UnitsPage() {
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   placeholder="e.g., ICU"
                   required
+                  readOnly={nameLocked}
                 />
+                {nameLocked && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Renaming a unit is not supported yet.
+                  </p>
+                )}
               </div>
               <div>
                 <Label>Description</Label>

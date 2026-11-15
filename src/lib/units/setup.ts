@@ -1,6 +1,10 @@
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { eq } from "drizzle-orm";
+import {
+  DEFAULT_DAY_STAFF_COUNT,
+  DEFAULT_NIGHT_STAFF_COUNT,
+} from "@/lib/units/shift-rules";
 
 /**
  * Creates what the unit lacks: the two default shifts when it has no shift
@@ -72,7 +76,7 @@ function defaultShiftDefinitions(unit: string) {
       endTime: "19:00",
       durationHours: 12,
       unit,
-      requiredStaffCount: 4,
+      requiredStaffCount: DEFAULT_DAY_STAFF_COUNT,
       requiresChargeNurse: true,
       countsTowardStaffing: true,
     },
@@ -83,7 +87,7 @@ function defaultShiftDefinitions(unit: string) {
       endTime: "07:00",
       durationHours: 12,
       unit,
-      requiredStaffCount: 3,
+      requiredStaffCount: DEFAULT_NIGHT_STAFF_COUNT,
       requiresChargeNurse: true,
       countsTowardStaffing: true,
     },

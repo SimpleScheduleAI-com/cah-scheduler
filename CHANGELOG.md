@@ -29,6 +29,22 @@ Every unit set up.
   them, instead of producing an empty schedule; a request that names no unit
   uses the hospital's only unit or is refused. No unit named "ICU" is invented
   any more. (`src/lib/units/`, import, units and schedules routes)
+- **The Units page shows and edits each unit's shifts and staffing grid.** Each
+  unit card now has a Shifts section (name, start, end, hours, charge nurse,
+  active; Edit, Delete and Add Shift, with type and "counts toward staffing")
+  and a Staffing grid section (the unit's census bands, with the day and night
+  RN / LVN / CNA numbers; blank night = same as day). Hours are worked out from
+  the two start and end times (an end earlier than the start means the next
+  day) and are never typed; the shift-definition API does the same and refuses
+  equal start and end. A unit's last active shift cannot be deactivated or
+  deleted from this page ("A unit needs at least one active shift."). A
+  rejected save keeps the form open and shows the reason. Rules -> Census Bands
+  now groups the bands by unit, with a link to the Units page; both pages use
+  one shared band edit form. The New Schedule dialog now shows the server's
+  reason (for example a unit with no shifts) instead of a generic message.
+  Renaming a unit is not supported yet, so the name is read-only when the unit
+  has shifts, bands or staff. (`src/app/settings/units/`,
+  `src/components/census/`, `src/lib/units/`, shift-definitions route)
 
 ---
 

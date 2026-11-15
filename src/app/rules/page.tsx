@@ -16,6 +16,14 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { fetchJson } from "@/lib/fetch-json";
+import Link from "next/link";
+import {
+  BandEditCells,
+  BandTierLabel,
+  BandViewCells,
+  useBandEditor,
+  type CensusBand,
+} from "@/components/census/band-editor";
 
 interface Rule {
   id: string;
@@ -145,48 +153,22 @@ function paramSummary(
     .join(" · ");
 }
 
-interface CensusBand {
-  id: string;
-  name: string;
-  unit: string;
-  color: "blue" | "green" | "yellow" | "red";
-  minPatients: number;
-  maxPatients: number;
-  requiredRNs: number;
-  requiredLPNs: number;
-  requiredCNAs: number;
-  // Night numbers; null = same as the day number
-  requiredRNsNight: number | null;
-  requiredLPNsNight: number | null;
-  requiredCNAsNight: number | null;
-  requiredChargeNurses: number;
-  patientToNurseRatio: string;
-  isActive: boolean;
+/** Bands grouped by unit name (units in name order, bands in the order given). */
+function bandsByUnit(bands: CensusBand[]): [string, CensusBand[]][] {
+  const groups = new Map<string, CensusBand[]>();
+  for (const b of bands) {
+    const list = groups.get(b.unit) ?? [];
+    list.push(b);
+    groups.set(b.unit, list);
+  }
+  return [...groups.entries()].sort((x, y) => x[0].localeCompare(y[0]));
 }
-
-const CENSUS_TIER_DOT: Record<string, string> = {
-  blue: "bg-blue-500",
-  green: "bg-green-500",
-  yellow: "bg-yellow-500",
-  red: "bg-red-500",
-};
-
-const CENSUS_TIER_LABEL: Record<string, string> = {
-  blue: "Blue — Low Census",
-  green: "Green — Normal",
-  yellow: "Yellow — Elevated",
-  red: "Red — Critical",
-};
 
 export default function RulesPage() {
   const [rules, setRules] = useState<Rule[]>([]);
   const [bands, setBands] = useState<CensusBand[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [editingBandId, setEditingBandId] = useState<string | null>(null);
-  const [bandDraft, setBandDraft] = useState<Partial<CensusBand> | null>(null);
-  const [bandSaving, setBandSaving] = useState(false);
-  const [bandError, setBandError] = useState<string | null>(null);
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [ruleDraft, setRuleDraft] = useState<Record<string, unknown> | null>(
     null,
@@ -216,6 +198,8 @@ export default function RulesPage() {
     fetchData();
   }, [fetchData]);
 
+  const bandEditor = useBandEditor(fetchData);
+
   async function toggleRule(id: string, isActive: boolean) {
     const rule = rules.find((r) => r.id === id);
     if (!rule) return;
@@ -238,46 +222,6 @@ export default function RulesPage() {
       body: JSON.stringify({ ...rule, weight }),
     });
     fetchData();
-  }
-
-  function startEditBand(band: CensusBand) {
-    setEditingBandId(band.id);
-    setBandDraft({ ...band });
-    setBandError(null);
-  }
-
-  function cancelEditBand() {
-    setEditingBandId(null);
-    setBandDraft(null);
-    setBandError(null);
-  }
-
-  async function saveBand() {
-    if (!bandDraft || !editingBandId) return;
-    setBandSaving(true);
-    setBandError(null);
-    try {
-      const res = await fetch("/api/census-bands", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: editingBandId, ...bandDraft }),
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => null);
-        setBandError(
-          (body && typeof body.error === "string" && body.error) ||
-            "The band could not be saved. Check the numbers and try again.",
-        );
-        return;
-      }
-      setEditingBandId(null);
-      setBandDraft(null);
-      fetchData();
-    } catch {
-      setBandError("The band could not be saved. Check your connection.");
-    } finally {
-      setBandSaving(false);
-    }
   }
 
   function startEditRule(rule: Rule) {
@@ -593,9 +537,9 @@ export default function RulesPage() {
               <CardTitle>Census Bands</CardTitle>
             </CardHeader>
             <CardContent>
-              {bandError && (
+              {bandEditor.error && (
                 <p role="alert" className="mb-2 text-sm text-destructive">
-                  {bandError}
+                  {bandEditor.error}
                 </p>
               )}
               <Table>
@@ -632,283 +576,100 @@ export default function RulesPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {bands.map((b) => {
-                    const isEditing = editingBandId === b.id;
-                    return (
-                      <TableRow key={b.id}>
-                        <TableCell className="font-medium">
-                          <span className="flex items-center gap-2">
-                            <span
-                              className={`inline-block h-2.5 w-2.5 rounded-full ${
-                                CENSUS_TIER_DOT[b.color] ?? "bg-gray-400"
-                              }`}
-                            />
-                            {CENSUS_TIER_LABEL[b.color] ?? b.name}
+                  {bandsByUnit(bands).map(([unitName, unitBands]) => (
+                    <React.Fragment key={unitName}>
+                      <TableRow className="bg-muted/40 hover:bg-muted/40">
+                        <TableCell colSpan={11}>
+                          <span className="flex items-center justify-between gap-4">
+                            <span className="font-semibold">{unitName}</span>
+                            <Link
+                              href="/settings/units"
+                              className="text-sm underline"
+                            >
+                              Edit on the Units page
+                            </Link>
                           </span>
                         </TableCell>
-
-                        {isEditing ? (
-                          <>
-                            <TableCell>
-                              <div className="flex items-center gap-1">
-                                <Input
-                                  type="number"
-                                  min={0}
-                                  className="w-16 h-7 text-sm"
-                                  value={
-                                    bandDraft?.minPatients ?? b.minPatients
-                                  }
-                                  onChange={(e) =>
-                                    setBandDraft((d) => ({
-                                      ...d,
-                                      minPatients: Number(e.target.value),
-                                    }))
-                                  }
-                                />
-                                <span className="text-muted-foreground">–</span>
-                                <Input
-                                  type="number"
-                                  min={0}
-                                  className="w-16 h-7 text-sm"
-                                  value={
-                                    bandDraft?.maxPatients ?? b.maxPatients
-                                  }
-                                  onChange={(e) =>
-                                    setBandDraft((d) => ({
-                                      ...d,
-                                      maxPatients: Number(e.target.value),
-                                    }))
-                                  }
-                                />
-                              </div>
-                            </TableCell>
-                            <TableCell>
-                              <Input
-                                type="number"
-                                step={1}
-                                min={0}
-                                className="w-16 h-7 text-sm"
-                                value={bandDraft?.requiredRNs ?? b.requiredRNs}
-                                onChange={(e) =>
-                                  setBandDraft((d) => ({
-                                    ...d,
-                                    requiredRNs: Number(e.target.value),
-                                  }))
-                                }
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <Input
-                                type="number"
-                                step={1}
-                                min={0}
-                                className="w-16 h-7 text-sm"
-                                value={
-                                  bandDraft?.requiredLPNs ?? b.requiredLPNs
-                                }
-                                onChange={(e) =>
-                                  setBandDraft((d) => ({
-                                    ...d,
-                                    requiredLPNs: Number(e.target.value),
-                                  }))
-                                }
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <Input
-                                type="number"
-                                step={1}
-                                min={0}
-                                className="w-16 h-7 text-sm"
-                                value={
-                                  bandDraft?.requiredCNAs ?? b.requiredCNAs
-                                }
-                                onChange={(e) =>
-                                  setBandDraft((d) => ({
-                                    ...d,
-                                    requiredCNAs: Number(e.target.value),
-                                  }))
-                                }
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <Input
-                                type="number"
-                                step={1}
-                                min={0}
-                                className="w-16 h-7 text-sm"
-                                placeholder={String(
-                                  bandDraft?.requiredRNs ?? b.requiredRNs,
-                                )}
-                                value={bandDraft?.requiredRNsNight ?? ""}
-                                onChange={(e) =>
-                                  setBandDraft((d) => ({
-                                    ...d,
-                                    requiredRNsNight:
-                                      e.target.value === ""
-                                        ? null
-                                        : Number(e.target.value),
-                                  }))
-                                }
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <Input
-                                type="number"
-                                step={1}
-                                min={0}
-                                className="w-16 h-7 text-sm"
-                                placeholder={String(
-                                  bandDraft?.requiredLPNs ?? b.requiredLPNs,
-                                )}
-                                value={bandDraft?.requiredLPNsNight ?? ""}
-                                onChange={(e) =>
-                                  setBandDraft((d) => ({
-                                    ...d,
-                                    requiredLPNsNight:
-                                      e.target.value === ""
-                                        ? null
-                                        : Number(e.target.value),
-                                  }))
-                                }
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <Input
-                                type="number"
-                                step={1}
-                                min={0}
-                                className="w-16 h-7 text-sm"
-                                placeholder={String(
-                                  bandDraft?.requiredCNAs ?? b.requiredCNAs,
-                                )}
-                                value={bandDraft?.requiredCNAsNight ?? ""}
-                                onChange={(e) =>
-                                  setBandDraft((d) => ({
-                                    ...d,
-                                    requiredCNAsNight:
-                                      e.target.value === ""
-                                        ? null
-                                        : Number(e.target.value),
-                                  }))
-                                }
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <Input
-                                type="number"
-                                min={0}
-                                className="w-16 h-7 text-sm"
-                                value={
-                                  bandDraft?.requiredChargeNurses ??
-                                  b.requiredChargeNurses
-                                }
-                                onChange={(e) =>
-                                  setBandDraft((d) => ({
-                                    ...d,
-                                    requiredChargeNurses: Number(
-                                      e.target.value,
-                                    ),
-                                  }))
-                                }
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <Input
-                                type="text"
-                                className="w-16 h-7 text-sm"
-                                value={
-                                  bandDraft?.patientToNurseRatio ??
-                                  b.patientToNurseRatio
-                                }
-                                onChange={(e) =>
-                                  setBandDraft((d) => ({
-                                    ...d,
-                                    patientToNurseRatio: e.target.value,
-                                  }))
-                                }
-                              />
-                            </TableCell>
-                            <TableCell>
-                              <Badge
-                                variant={b.isActive ? "default" : "secondary"}
-                              >
-                                {b.isActive ? "Active" : "Disabled"}
-                              </Badge>
-                            </TableCell>
-                            <TableCell>
-                              <div className="flex items-center gap-1">
-                                <Button
-                                  size="sm"
-                                  onClick={saveBand}
-                                  disabled={bandSaving}
-                                >
-                                  {bandSaving ? "Saving…" : "Save"}
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={cancelEditBand}
-                                >
-                                  Cancel
-                                </Button>
-                              </div>
-                            </TableCell>
-                          </>
-                        ) : (
-                          <>
-                            <TableCell>
-                              {b.minPatients} – {b.maxPatients} patients
-                            </TableCell>
-                            <TableCell>{b.requiredRNs}</TableCell>
-                            <TableCell>{b.requiredLPNs}</TableCell>
-                            <TableCell>{b.requiredCNAs}</TableCell>
-                            {(
-                              [
-                                [b.requiredRNsNight, b.requiredRNs],
-                                [b.requiredLPNsNight, b.requiredLPNs],
-                                [b.requiredCNAsNight, b.requiredCNAs],
-                              ] as const
-                            ).map(([night, day], i) => (
-                              <TableCell
-                                key={i}
-                                className={
-                                  night === null
-                                    ? "text-muted-foreground"
-                                    : undefined
-                                }
-                              >
-                                {night ?? day}
-                              </TableCell>
-                            ))}
-                            <TableCell>{b.requiredChargeNurses}</TableCell>
-                            <TableCell>
-                              <Badge variant="secondary">
-                                {b.patientToNurseRatio}
-                              </Badge>
-                            </TableCell>
-                            <TableCell>
-                              <Badge
-                                variant={b.isActive ? "default" : "secondary"}
-                              >
-                                {b.isActive ? "Active" : "Disabled"}
-                              </Badge>
-                            </TableCell>
-                            <TableCell>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => startEditBand(b)}
-                                disabled={editingBandId !== null}
-                              >
-                                Edit
-                              </Button>
-                            </TableCell>
-                          </>
-                        )}
                       </TableRow>
-                    );
-                  })}
+                      {unitBands.map((b) => {
+                        const isEditing = bandEditor.editingId === b.id;
+                        return (
+                          <TableRow key={b.id}>
+                            <TableCell className="font-medium">
+                              <BandTierLabel band={b} />
+                            </TableCell>
+
+                            {isEditing ? (
+                              <>
+                                <BandEditCells
+                                  band={b}
+                                  draft={bandEditor.draft}
+                                  setDraft={bandEditor.setDraft}
+                                  showExtras
+                                />
+                                <TableCell>
+                                  <Badge
+                                    variant={
+                                      b.isActive ? "default" : "secondary"
+                                    }
+                                  >
+                                    {b.isActive ? "Active" : "Disabled"}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell>
+                                  <div className="flex items-center gap-1">
+                                    <Button
+                                      size="sm"
+                                      onClick={bandEditor.save}
+                                      disabled={bandEditor.saving}
+                                    >
+                                      {bandEditor.saving ? "Saving…" : "Save"}
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      onClick={bandEditor.cancel}
+                                    >
+                                      Cancel
+                                    </Button>
+                                  </div>
+                                </TableCell>
+                              </>
+                            ) : (
+                              <>
+                                <BandViewCells band={b} />
+                                <TableCell>{b.requiredChargeNurses}</TableCell>
+                                <TableCell>
+                                  <Badge variant="secondary">
+                                    {b.patientToNurseRatio}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell>
+                                  <Badge
+                                    variant={
+                                      b.isActive ? "default" : "secondary"
+                                    }
+                                  >
+                                    {b.isActive ? "Active" : "Disabled"}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => bandEditor.start(b)}
+                                    disabled={bandEditor.editingId !== null}
+                                  >
+                                    Edit
+                                  </Button>
+                                </TableCell>
+                              </>
+                            )}
+                          </TableRow>
+                        );
+                      })}
+                    </React.Fragment>
+                  ))}
                 </TableBody>
               </Table>
             </CardContent>

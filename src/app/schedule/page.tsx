@@ -26,6 +26,7 @@ import {
 import { format, parseISO } from "date-fns";
 import { SkeletonCard } from "@/components/ui/skeleton";
 import { fetchJson } from "@/lib/fetch-json";
+import { errorTextFrom } from "@/lib/api-error";
 
 interface Schedule {
   id: string;
@@ -125,7 +126,10 @@ export default function SchedulePage() {
     });
 
     if (!res.ok) {
-      setError("Failed to create schedule. Please try again.");
+      const body = await res.json().catch(() => null);
+      setError(
+        errorTextFrom(body, "Failed to create schedule. Please try again."),
+      );
       setCreating(false);
       return;
     }
