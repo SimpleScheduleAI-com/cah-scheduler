@@ -5,10 +5,12 @@ import {
   shift,
   censusBand,
   exceptionLog,
+  unit as unitTable,
 } from "@/db/schema";
 import { eq, and, ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { buildShiftInserts } from "@/lib/schedules/build-shifts";
+import { matchUnitName } from "@/lib/units/names";
 
 export async function GET() {
   const schedules = db
@@ -22,7 +24,42 @@ export async function GET() {
 
 export async function POST(request: Request) {
   const body = await request.json();
-  const unit = body.unit ?? "ICU";
+  const storedUnits = db.select().from(unitTable).all();
+  const typedUnit = typeof body.unit === "string" ? body.unit.trim() : "";
+  let unit: string;
+  if (typedUnit !== "") {
+    unit =
+      matchUnitName(
+        typedUnit,
+        storedUnits.map((u) => u.name),
+      ) ?? typedUnit;
+  } else if (storedUnits.length === 1) {
+    unit = storedUnits[0].name;
+  } else {
+    return NextResponse.json(
+      { error: "Choose a unit for this schedule." },
+      { status: 400 },
+    );
+  }
+
+  // A schedule built from no shifts would come out empty with no message, so
+  // refuse before anything is created.
+  const definitions = db
+    .select()
+    .from(shiftDefinition)
+    .where(
+      and(eq(shiftDefinition.unit, unit), eq(shiftDefinition.isActive, true)),
+    )
+    .all();
+  if (definitions.length === 0) {
+    return NextResponse.json(
+      {
+        error:
+          "This unit has no shifts set up yet. Add its shifts under Units, then create the schedule.",
+      },
+      { status: 400 },
+    );
+  }
 
   const newSchedule = db
     .insert(schedule)
@@ -38,14 +75,7 @@ export async function POST(request: Request) {
     .get();
 
   // Auto-generate shift instances for every day in the date range
-  // using all active shift definitions that belong to this unit.
-  const definitions = db
-    .select()
-    .from(shiftDefinition)
-    .where(
-      and(eq(shiftDefinition.unit, unit), eq(shiftDefinition.isActive, true)),
-    )
-    .all();
+  // using the active shift definitions found above for this unit.
 
   // Seed each new shift with Green tier so the census system works immediately.
   // The manager can change tiers per-shift on the Daily Census page.

@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.15.0] - 2026-11-16
+
+Every unit set up.
+
+### Changed
+
+- **Every unit gets its shifts and a grid; unit names are matched ignoring
+  case; no schedule for a unit without shifts.** The import used to give shift
+  definitions and the default staffing grid to the first unit only, so a second
+  unit could not be scheduled. Now every unit gets "Day Shift" 07:00-19:00 and
+  "Night Shift" 19:00-07:00 (12 hours, charge nurse required) when it has no
+  shift definition, and the default grid when it has no census band, whether it
+  comes from an import, from "Add Unit", or from a database that already holds
+  such a unit (checked once at server start, in `src/instrumentation.ts`;
+  existing rows are never changed). Home Unit, Cross-Trained Units and the
+  census bands' Unit column are matched to the Units sheet ignoring case and
+  surrounding spaces and stored under the unit's own name; a staff unit that is
+  not on the sheet is kept as typed with a warning naming the row, and a census
+  band row for such a unit is skipped with a warning. Creating a schedule for a
+  unit with no active shifts is refused with a message that says where to add
+  them, instead of producing an empty schedule; a request that names no unit
+  uses the hospital's only unit or is refused. No unit named "ICU" is invented
+  any more. (`src/lib/units/`, import, units and schedules routes)
+
+---
+
 ## [1.14.0] - 2026-11-15
 
 Fair hours: who gets the shifts.

@@ -12,6 +12,7 @@ import { PRN_TEMPLATE_SCHEDULE_ID } from "@/lib/prn-availability";
 import { roleLabel } from "@/lib/staffing/labels";
 import * as XLSX from "xlsx";
 import { buildSampleWorkbook } from "@/lib/demo/sample-hospital";
+import { ensureUnitDefaults } from "@/lib/units/setup";
 
 const DAY_NAME_TO_INDEX: Record<string, number> = {
   Sunday: 0,
@@ -75,39 +76,6 @@ function deleteAllData() {
   db.delete(schema.rule).run();
   db.delete(schema.publicHoliday).run();
   db.delete(schema.unit).run();
-}
-
-// Create default shift definitions
-function createDefaultShiftDefinitions(units: string[]) {
-  const unit = units[0] || "ICU";
-
-  db.insert(schema.shiftDefinition)
-    .values({
-      name: "Day Shift",
-      shiftType: "day",
-      startTime: "07:00",
-      endTime: "19:00",
-      durationHours: 12,
-      unit,
-      requiredStaffCount: 4,
-      requiresChargeNurse: true,
-      countsTowardStaffing: true,
-    })
-    .run();
-
-  db.insert(schema.shiftDefinition)
-    .values({
-      name: "Night Shift",
-      shiftType: "night",
-      startTime: "19:00",
-      endTime: "07:00",
-      durationHours: 12,
-      unit,
-      requiredStaffCount: 3,
-      requiresChargeNurse: true,
-      countsTowardStaffing: true,
-    })
-    .run();
 }
 
 // Create default rules
@@ -303,64 +271,6 @@ function createDefaultRules() {
   }
 }
 
-// Create default census bands for a unit
-function createDefaultCensusBands(unitName: string) {
-  const censusBands = [
-    {
-      name: "Low Census",
-      color: "blue" as const,
-      unit: unitName,
-      minPatients: 1,
-      maxPatients: 4,
-      requiredRNs: 2,
-      requiredLPNs: 0,
-      requiredCNAs: 0,
-      requiredChargeNurses: 1,
-      patientToNurseRatio: "2:1",
-    },
-    {
-      name: "Normal Census",
-      color: "green" as const,
-      unit: unitName,
-      minPatients: 5,
-      maxPatients: 8,
-      requiredRNs: 4,
-      requiredLPNs: 0,
-      requiredCNAs: 0,
-      requiredChargeNurses: 1,
-      patientToNurseRatio: "2:1",
-    },
-    {
-      name: "High Census",
-      color: "yellow" as const,
-      unit: unitName,
-      minPatients: 9,
-      maxPatients: 10,
-      requiredRNs: 5,
-      requiredLPNs: 0,
-      requiredCNAs: 0,
-      requiredChargeNurses: 1,
-      patientToNurseRatio: "2:1",
-    },
-    {
-      name: "Critical Census",
-      color: "red" as const,
-      unit: unitName,
-      minPatients: 11,
-      maxPatients: 12,
-      requiredRNs: 6,
-      requiredLPNs: 0,
-      requiredCNAs: 0,
-      requiredChargeNurses: 1,
-      patientToNurseRatio: "2:1",
-    },
-  ];
-
-  for (const cb of censusBands) {
-    db.insert(schema.censusBand).values(cb).run();
-  }
-}
-
 // Import data from parsed Excel
 function importData(data: ImportResult) {
   // 1. Import units
@@ -488,14 +398,10 @@ function importData(data: ImportResult) {
     }
   }
 
-  // 4. Create default shift definitions
-  const unitNames = data.units.map((u) => u.name);
-  createDefaultShiftDefinitions(unitNames);
-
-  // 5. Create default rules
+  // 4. Create default rules
   createDefaultRules();
 
-  // 6. Import census bands or create defaults
+  // 5. Import census bands from the workbook
   if (data.censusBands && data.censusBands.length > 0) {
     // If any band is missing a color, derive colors within each unit by
     // sorting bands by minPatients and assigning blue→green→yellow→red in order.
@@ -533,9 +439,13 @@ function importData(data: ImportResult) {
         })
         .run();
     }
-  } else if (unitNames.length > 0) {
-    // Create defaults for first unit
-    createDefaultCensusBands(unitNames[0]);
+  }
+
+  // 6. Every unit gets what it lacks: the two default shifts, and the default
+  //    grid when the workbook gave it no census band rows. Runs after the
+  //    workbook's own band rows are written, so those are never touched.
+  for (const u of data.units) {
+    ensureUnitDefaults(u.name);
   }
 }
 

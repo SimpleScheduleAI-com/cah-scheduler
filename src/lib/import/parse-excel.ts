@@ -1,4 +1,5 @@
 import * as XLSX from "xlsx";
+import { matchUnitName } from "@/lib/units/names";
 
 // Types for imported data
 export interface StaffImport {
@@ -268,6 +269,9 @@ function parseStaffSheet(
   sheet: XLSX.WorkSheet,
   errors: ValidationError[],
   warnings: ValidationWarning[],
+  // Names on the workbook's Units sheet; null when the workbook has no Units
+  // sheet, in which case unit names are stored as typed.
+  unitNames: readonly string[] | null,
 ): StaffImport[] {
   const data = XLSX.utils.sheet_to_json(sheet, { defval: "" }) as Record<
     string,
@@ -333,15 +337,30 @@ function parseStaffSheet(
 
     // Parse optional fields
     const fte = parseNumber(row["FTE"] ?? row["fte"], 1.0, 0, 1);
-    const homeUnit =
+    // A typed unit is matched against the Units sheet ignoring case and
+    // surrounding spaces and stored under the unit's own name; one that is not
+    // on the sheet is stored as typed, with a warning.
+    const resolveUnit = (typed: string): string => {
+      if (unitNames === null) return typed;
+      const matched = matchUnitName(typed, unitNames);
+      if (matched !== null) return matched;
+      warnings.push({
+        sheet: "Staff",
+        row: rowNum,
+        message: `Staff row ${rowNum} (${firstName} ${lastName}): unit "${typed}" is not on the Units sheet`,
+      });
+      return typed;
+    };
+    const homeUnitTyped =
       String(
         row["Home Unit"] ?? row["HomeUnit"] ?? row["home_unit"] ?? "",
       ).trim() || null;
+    const homeUnit = homeUnitTyped === null ? null : resolveUnit(homeUnitTyped);
     const crossTrainedUnits = parseCommaSeparated(
       row["Cross-Trained Units"] ??
         row["CrossTrainedUnits"] ??
         row["cross_trained_units"],
-    );
+    ).map(resolveUnit);
     const competencyLevel = parseNumber(
       row["Competency Level"] ??
         row["CompetencyLevel"] ??
@@ -647,6 +666,9 @@ function parseCensusBandsSheet(
   sheet: XLSX.WorkSheet,
   errors: ValidationError[],
   warnings: ValidationWarning[],
+  // Names on the workbook's Units sheet; null when the workbook has no Units
+  // sheet, in which case a typed unit is kept as typed.
+  unitNames: readonly string[] | null,
 ): CensusBandImport[] {
   const data = XLSX.utils.sheet_to_json(sheet, { defval: "" }) as Record<
     string,
@@ -660,7 +682,7 @@ function parseCensusBandsSheet(
     const name = String(
       row["Name"] ?? row["name"] ?? row["Band Name"] ?? "",
     ).trim();
-    const unit = String(row["Unit"] ?? row["unit"] ?? "ICU").trim();
+    const unitTyped = String(row["Unit"] ?? row["unit"] ?? "").trim();
     const colorRaw = String(
       row["Color"] ?? row["Tier"] ?? row["color"] ?? row["tier"] ?? "",
     )
@@ -759,6 +781,26 @@ function parseCensusBandsSheet(
         sheet: "Census Bands",
         row: rowNum,
         message: `${badNight[0]} must be a whole number, 0 or more (or blank for the same as day)`,
+      });
+      return;
+    }
+
+    // Match the Unit column against the Units sheet (ignoring case and
+    // surrounding spaces). A blank Unit belongs to the workbook's only unit;
+    // with several units, or one that is not on the sheet, the row is skipped.
+    let unit: string | null;
+    if (unitNames === null) {
+      unit = unitTyped === "" ? null : unitTyped;
+    } else if (unitTyped === "" && unitNames.length === 1) {
+      unit = unitNames[0];
+    } else {
+      unit = matchUnitName(unitTyped, unitNames);
+    }
+    if (unit === null) {
+      warnings.push({
+        sheet: "Census Bands",
+        row: rowNum,
+        message: `Census Bands row ${rowNum}: unit "${unitTyped}" is not on the Units sheet`,
       });
       return;
     }
@@ -920,8 +962,27 @@ export function parseExcelFile(buffer: ArrayBuffer): ImportResult {
   let censusBands: CensusBandImport[] = [];
   let leaves: LeaveImport[] = [];
 
+  // The Units sheet is read first (into its own lists, appended after the
+  // staff messages below so the message order is unchanged) because staff and
+  // census band rows are matched against its unit names.
+  const unitErrors: ValidationError[] = [];
+  const unitWarnings: ValidationWarning[] = [];
+  if (unitsSheetName) {
+    units = parseUnitsSheet(
+      workbook.Sheets[unitsSheetName],
+      unitErrors,
+      unitWarnings,
+    );
+  }
+  const unitNames = unitsSheetName ? units.map((u) => u.name) : null;
+
   if (staffSheetName) {
-    staff = parseStaffSheet(workbook.Sheets[staffSheetName], errors, warnings);
+    staff = parseStaffSheet(
+      workbook.Sheets[staffSheetName],
+      errors,
+      warnings,
+      unitNames,
+    );
   } else {
     warnings.push({
       sheet: "Staff",
@@ -930,9 +991,9 @@ export function parseExcelFile(buffer: ArrayBuffer): ImportResult {
     });
   }
 
-  if (unitsSheetName) {
-    units = parseUnitsSheet(workbook.Sheets[unitsSheetName], errors, warnings);
-  } else {
+  errors.push(...unitErrors);
+  warnings.push(...unitWarnings);
+  if (!unitsSheetName) {
     warnings.push({
       sheet: "Units",
       row: 0,
@@ -959,6 +1020,7 @@ export function parseExcelFile(buffer: ArrayBuffer): ImportResult {
       workbook.Sheets[censusBandsSheetName],
       errors,
       warnings,
+      unitNames,
     );
   }
   // Census bands are optional - if not provided, defaults will be created
