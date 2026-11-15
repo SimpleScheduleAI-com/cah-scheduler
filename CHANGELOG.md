@@ -105,6 +105,19 @@ Fair hours: who gets the shifts.
   with 0 hours and her shifts here move to home staff.
   (`src/lib/engine/scheduler/levelling.ts`, `contract.ts`, `index.ts`)
 
+- **"Hours against contract" on the schedule page.** The schedule payload
+  (`GET /api/schedules/[id]`) gains `hoursAgainstContract`: regular home staff
+  with a target above 0 or any hours in the period, each with her period target
+  (`buildTargets`, FTE over the schedule's dates less approved leave), the hours
+  of her working assignments (not cancelled, called out or swapped) and the
+  difference. It is built through the generator's own context and one
+  `SchedulerState`, so it agrees with what the generator measured; per-diem,
+  agency and other-unit nurses are not listed. The page shows it as a collapsed
+  section under the fairness panel (name, role, contract, scheduled, difference
+  with a plus sign above contract), largest absolute difference first, a
+  difference of one shift or less in grey. (`src/lib/staffing/hours-against-contract.ts`,
+  `src/app/api/schedules/[id]/route.ts`, `src/app/schedule/[id]/page.tsx`)
+
 ### Changed
 
 - **The capacity-spreading bonus is measured against the nurse's own
@@ -169,6 +182,22 @@ Fair hours: who gets the shifts.
   the short roster fills what it did and no more overtime; and the generator's
   main phases under a second. (`src/lib/demo/sample-hospital.ts`,
   `public/sample-hospital-data.xlsx`)
+
+### Documentation
+
+- **Fair hours: rules specification, guides, decisions, traps and roadmap.**
+  `RULES_SPECIFICATION.md` (version 1.9.0; §12 gains the contract definitions,
+  the order of choice, the levelling phase, the swap guards and the variants
+  rule; the rule count stays 22), `docs/11-generating-schedules.md` and
+  `docs/05-scheduling-rules.md` (who gets a place first, what "Same schedule as
+  Balanced" means, how to read Hours against contract, generation taking about
+  twice as long), `docs/ARCHITECTURE.md`, `docs/DECISIONS.md` (contract and
+  preference as tiers; preference above Level 5 for charge; levelling last;
+  variants generated separately; bound 7 counts charge duty as coverage; hours
+  count only for a nurse's home unit; dollars will be shown, superseding "hours
+  only"), `docs/KNOWN-TRAPS.md` and the roadmap. The fair-hours design's bound 7
+  is reworded to the measured, ruled bound. The header comment of
+  `src/lib/coverage/scoring.ts` now says hourly rates are not modelled yet.
 
 ## [1.13.1] - 2026-11-15
 

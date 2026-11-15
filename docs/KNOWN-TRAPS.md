@@ -229,3 +229,31 @@ the pop is clean. Verify with marker greps, never by assumption.
 rule: never stash/checkout/restore changes you did not author; report foreign
 dirt, don't clean it. Orchestrator side: marker-grep your own edits after any
 subagent completes work in the same tree, before building on top of them.
+
+## Fair hours: limits to know before changing the generator (2026-11-15)
+
+- **`isHomeStaff` compares the home unit's stored text exactly.** A home unit
+  that differs from the unit's name only in case or spacing zeroes the nurse's
+  target (and so her "within contract" and levelling share). The import now
+  stores the unit's own name; do not write a home unit by hand in another
+  spelling.
+- **Do not remove the 40-hour swap guard as "redundant".** Local search's
+  penalty delta does not see overtime created in a week that neither moved
+  shift belonged to before the guard existed. `isSwapValid` refuses a swap
+  between two weeks that puts either nurse over 40 hours in the week she
+  receives; on the sized sample it took overtime from 13-19 assignments per run to 0. The overtime sweep's swap phase is exempt on purpose (removing overtime
+  outranks preference).
+- **The preceptor gap is unchanged** in `trySwap`, `isSwapValid` and the
+  overtime replacement pass: they can still take the only Level 5 preceptor off
+  a shift with a Level 1 orientee. Levelling does respect it.
+- **Bound 4 is vacuous on the sample** (no per-diem shift is used there), so
+  "no per-diem shift a short regular nurse could take" is exercised by its
+  predicate in `levelling.test.ts`, not by the sample.
+- **An offered variant is held to the fair-hours bounds by tests on the
+  sample, not by a run-time check.** On another roster an offered variant could
+  be fairer on weekends and less even on hours than Balanced; the manager sees
+  both score bars before applying.
+- **The Hours against contract list is period totals for regular home staff
+  only.** It is not a weekly view, and per-diem, agency and other-unit nurses
+  are not in it. It is built from the generator's own context, `buildTargets`
+  and one `SchedulerState`; do not sum hours by hand in the route.

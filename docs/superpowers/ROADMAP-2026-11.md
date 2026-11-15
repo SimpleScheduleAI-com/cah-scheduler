@@ -9,15 +9,17 @@ Stage 3 does not depend on Stage 2 and may be started before it.
 
 Design: `docs/superpowers/specs/2026-11-14-stage1-role-and-unit-foundations-design.md`
 
-| Plan | What                                                                                                           | Status                                                                              |
-| ---- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| 1    | Truth first: one calculation of staffing need and coverage by role; charge and supervisor are RNs; LVN wording | Done on branch `stage1/truth-first` (v1.12.0), not merged                           |
-| 2    | Generator fills by role; demo workbook that fills                                                              | Plan written: `docs/superpowers/plans/2026-11-15-stage1-plan2-generator-by-role.md` |
-| 3    | Every unit set up: shifts and staffing grid per unit (night numbers are editable and importable since 1.13.1)  | Not written                                                                         |
-| 4    | Units aware of each other: Unit Qualification rule (rule count becomes 23), shared nurses never double-booked  | Not written                                                                         |
-| 5    | Generate all units for a period; say so when variants are the same                                             | Not written                                                                         |
+| Plan | What                                                                                                           | Status                                                    |
+| ---- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| 1    | Truth first: one calculation of staffing need and coverage by role; charge and supervisor are RNs; LVN wording | Done on branch `stage1/truth-first` (v1.12.0), not merged |
+| 2    | Generator fills by role; demo workbook that fills                                                              | Done on branch `stage1/truth-first` (v1.13.0), not merged |
+| 2b   | Demo readiness: fixes after the founder's check of the demo (candidate cards, weekend counts, night numbers)   | Done on branch `stage1/truth-first` (v1.13.1), not merged |
+| 2c   | Fair hours: each nurse's hours follow her contract; variants really differ and are offered only when better    | Done on branch `stage1/truth-first` (v1.14.0), not merged |
+| 3    | Every unit set up: shifts and staffing grid per unit (night numbers are editable and importable since 1.13.1)  | Not written                                               |
+| 4    | Units aware of each other: Unit Qualification rule (rule count becomes 23), shared nurses never double-booked  | Not written                                               |
+| 5    | Generate all units for a period; say so when variants are the same                                             | Not written                                               |
 
-Plans 1 and 2 merge and deploy together. Until Plans 3 and 4 land, demos stay
+Plans 1, 2, 2b and 2c merge and deploy together. Until Plans 3 and 4 land, demos stay
 on one unit.
 
 ## Stage 2 — A schedule a nurse manager would post
@@ -25,11 +27,20 @@ on one unit.
 Not designed yet. Opens with a throwaway spike to decide between a constraint
 solver and a rebuilt optimizer scored by the checker.
 
-- Hours near each nurse's contract (part-timers not over, full-timers not
-  under, agency last).
-- Shifts in blocks, and one shift type per nurse where preferred.
-- Three variants that are really different, with a view of what differs.
-- The Level 1 orientee scheduled with a preceptor.
+Taken out of this stage and done on the branch (fair hours, v1.14.0): hours
+near each nurse's contract (part-timers not over, full-timers not under,
+per-diem and agency after regular staff), and variants rebuilt so each has its
+own run and is offered only when different and better (design:
+`docs/superpowers/specs/2026-11-15-fair-hours-design.md`).
+
+Still here:
+
+- Shifts in blocks, and one shift type per nurse where preferred (preference
+  for a shift type is respected since 1.14.0; blocks are not built).
+- The Level 1 orientee scheduled with a preceptor (levelling respects it; the
+  generator's own swaps do not yet).
+- The solver spike, judged against the fair-hours bounds, which are tests that
+  stay.
 
 ## Stage 3 — What the manager and the buyer see
 

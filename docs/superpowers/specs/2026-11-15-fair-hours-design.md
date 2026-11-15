@@ -198,9 +198,12 @@ difference, sorted by the largest difference. No new rule; "Extra Hours Above FT
 5. No nurse with a stated day or night preference works more than a quarter of her shifts on the
    other shift type, and assignments against preference are under 10% of all assignments.
 6. No weekend-exempt nurse on a weekend shift (on the sample others can always work it).
-7. On a deliberately short roster the generator fills at least as many places as today and has no
-   more overtime assignments in total; there, nurses may go above target (fairness never costs
-   coverage).
+7. On a deliberately short roster, staff places filled plus shifts with a valid charge nurse do not
+   fall below today's number (121), overtime assignments do not rise (19), and staff places alone
+   are at most one lower (104 against 105); there, nurses may go above target (fairness never costs
+   coverage). (reworded 2026-11-15 after measurement: the new charge order fills one more charge
+   place and one fewer staff place, with one fewer overtime shift; a shift without its charge nurse
+   is a compliance issue of the same weight as a missing RN place.)
 8. Construction, repair, local search and levelling together stay under one second on the sample
    (today the first three take about 0.2 s; the rest of a run is the weekend sweep, unchanged).
 

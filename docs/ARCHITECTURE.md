@@ -7,7 +7,7 @@ Nurse portal · PRN availability · Notifications · Env flags · Deploy (Railwa
 
 ## Scheduling engine
 
-Generation is a pipeline, not one algorithm, and it works by role (1.13.0):
+Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims hours at each nurse's contract (1.14.0):
 
 1. **Construction** — `greedyConstruct()` (`greedy.ts`). Per shift: charge
    nurse first, then the ICU/ER supervisor (both RN-only), then the remaining
@@ -16,8 +16,14 @@ Generation is a pipeline, not one algorithm, and it works by role (1.13.0):
    rules and `canFillPlace`; the first non-empty tier wins: no overtime and
    exact role, no overtime and higher license (smallest step first), overtime
    and exact role, overtime and higher license. Role preference is a tier, not
-   a scoring weight; inside the tier the existing soft scoring picks. Any-role
-   places carry no role preference. A place nobody can fill is skipped and the
+   a scoring weight; inside the tier `narrowForPlace` (`choice.ts`, 1.14.0)
+   narrows step by step, only while someone is left: not weekend-exempt on a
+   weekend, within contract, shift preference fits, not charge-qualified when
+   a charge-qualified nurse is already on the shift; then the existing soft
+   scoring picks. The charge place uses `narrowForCharge` (no overtime, within
+   contract, preference, Level 5 before Level 4). The same order is used by
+   repair's direct fill and release back-fill and by the overtime sweep's
+   replacement pass. Any-role places carry no role preference. A place nobody can fill is skipped and the
    shift is reported short with the role named (`shortByRole`).
 2. **Repair** — `repair.ts`, most critical shifts first: missing charge,
    missing supervisor, then short places by role. A short place is tried with
@@ -32,10 +38,17 @@ Generation is a pipeline, not one algorithm, and it works by role (1.13.0):
    shift it changes, when the replacement has a different role, and it
    considers active staff only. Same-role swaps skip the role check on
    purpose.
-4. **Description** — `understaffed.ts`. `describeUnderstaffed()` is the one
+4. **Levelling** — `levelHours()` (`levelling.ts`, 1.14.0), last in
+   `generateSchedule`: moves shifts from the nurse furthest above her share of
+   the role's work to the same-role regular home nurse furthest below hers;
+   `canMoveShift` is the one test for a move. Targets, "within contract" and
+   shares come from `contract.ts` (`buildTargets`, `withinContract`,
+   `isHomeStaff`), and hours are read from `SchedulerState`, never summed
+   from a list. Overtime flags are recomputed after it.
+5. **Description** — `understaffed.ts`. `describeUnderstaffed()` is the one
    place the "unfilled" list is made: it runs on the final assignments in
-   `generateSchedule` (after local search and both sweeps), is what repair
-   returns, and is recomputed in `runner.ts` for the Fair and Cost variants.
+   `generateSchedule` (after local search, both sweeps and levelling), is what
+   repair returns, and is recomputed in `runner.ts` for the Fair and Cost variants.
    `placeShortReasons()` gives the role-prefixed reasons for one short place
    (greedy uses it too, so the three texts exist once). `buildStateFrom()`
    (state plus prior-period seed) lives there as well.
@@ -49,19 +62,23 @@ scoring — `BALANCED`, `FAIR`, `COST_OPTIMIZED` — defined in
 preference, weekendCount, consecutiveWeekends, holidayFairness, skillMix,
 float, chargeClustering, agency).
 
-`runner.ts` does NOT run three independent greedy+local-search passes. It
-generates BALANCED first (greedy + local search), then derives FAIR and COST
-from that same assignment set: FAIR runs only `weekendRedistributionSweep()`
-under FAIR weights (no local-search pass — a prior version's 300-iteration
-FAIR local-search interacted badly with the sweep's `staffConsecWeekendDelta`
-scoring and was removed in v1.7.10); COST runs
-`overtimeReductionSweep()` then `weekendRedistributionSweep()` under COST
-weights. Starting both from the Balanced base is deliberate: it guarantees
-FAIR's fairness score and COST's OT count can only improve relative to
-Balanced, which an independent run could not guarantee. Whatever "reverted
-guard" question comes up about FAIR/COST regressions, start by reading the
-comments at `runner.ts` around the BALANCED → FAIR → COST derivation, not the
-weight tables themselves.
+`runner.ts` (1.14.0) generates BALANCED first (greedy, repair, local search,
+sweeps, levelling), then gives FAIR and COST two candidates each: an own full
+`generateSchedule` run under their weights and their own seed (drawn after
+Balanced's, so Balanced for a seed is unchanged), and a derived one, a copy of
+Balanced plus sweeps (FAIR: `weekendRedistributionSweep()`; COST:
+`overtimeReductionSweep()` then `weekendRedistributionSweep()`, under their
+weights) and then levelling. The derived candidate stays because independent
+FAIR runs have lost to it before (a prior version's local-search pass under
+FAIR weights interacted badly with `staffConsecWeekendDelta` and was removed in
+v1.7.10). `chooseCandidate` (`src/lib/scenarios/variants.ts`) stores the better
+acceptable candidate (at least as many places filled as Balanced, no more
+overtime or agency; better on the variant's own goal by at least 0.005; a tie
+keeps the derived one); `GET /api/scenarios` adds `sameAsBalanced` (under 5% of
+pairs differ, or not better) and the page then shows no Apply button. Whatever
+"reverted guard" question comes up about FAIR/COST regressions, start by
+reading the comments at `runner.ts` around the BALANCED → FAIR → COST
+generation, not the weight tables themselves.
 
 All three variants are scored (`scoreFromDrafts`) and written: BALANCED to
 the live `assignment` table, FAIR/COST as `scenario` rows. Each generation
@@ -73,6 +90,8 @@ repeat; production does not pass it and the seed comes from the clock.
 Key files: `src/lib/engine/scheduler/greedy.ts`,
 `src/lib/engine/scheduler/repair.ts`,
 `src/lib/engine/scheduler/local-search.ts`,
+`src/lib/engine/scheduler/choice.ts`, `src/lib/engine/scheduler/contract.ts`,
+`src/lib/engine/scheduler/levelling.ts`, `src/lib/scenarios/variants.ts`,
 `src/lib/engine/scheduler/understaffed.ts`, `src/lib/staffing/places.ts`,
 `src/lib/engine/scheduler/weight-profiles.ts`,
 `src/lib/engine/scheduler/runner.ts`.
@@ -135,9 +154,11 @@ callout and open-shift candidate lists.
 
 The generator is role-aware since 1.13.0 (see Scheduling engine): it fills
 each shift's places by role and the checker names the same short shifts. Not
-done: the three variants are still made the same way; nothing aims hours at a
-nurse's contract or builds shift blocks (Stage 2); one unit per schedule
-(Plans 3-5). Design: `docs/superpowers/specs/2026-11-14-stage1-role-and-unit-foundations-design.md`.
+done: shift blocks (Stage 2); one unit per schedule (Plans 3-5). Hours are
+aimed at contract since 1.14.0: the schedule route's `hoursAgainstContract`
+(`src/lib/staffing/hours-against-contract.ts`, built on the generator's own
+context, `buildTargets` and one `SchedulerState`) feeds the "Hours against
+contract" list on the schedule page. Design: `docs/superpowers/specs/2026-11-14-stage1-role-and-unit-foundations-design.md`.
 
 Key files: `src/lib/staffing/need.ts`, `src/lib/staffing/coverage.ts`,
 `src/lib/staffing/qualifications.ts`, `src/lib/engine/rule-engine.ts`.

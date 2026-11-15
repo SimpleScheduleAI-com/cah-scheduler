@@ -22,10 +22,13 @@ import { roleLabel } from "@/lib/staffing/labels";
  * rather than safety overrides: fatigue and fairness reorder comparable
  * nurses; they never promote an under-qualified one.
  *
- * Cost note: hourly rates are deliberately not modeled (founder policy — all
- * cost claims stay in hours). "Cheaper" therefore means fewer projected
- * overtime hours; the escalation order (float → PRN → OT → agency) and the
- * straight-time-first sort remain the primary cost structure.
+ * Cost note: hourly rates are not modeled YET. The founder decided in 2026-11
+ * that labour cost will be shown in dollars, with sample rates (Stage 3 of
+ * docs/superpowers/ROADMAP-2026-11.md; docs/DECISIONS.md), which replaces the
+ * older "hours only" policy; until then all cost claims stay in hours.
+ * "Cheaper" therefore means fewer projected overtime hours; the escalation
+ * order (float → PRN → OT → agency) and the straight-time-first sort remain
+ * the primary cost structure.
  */
 
 export const SOURCE_BONUS: Record<string, number> = {

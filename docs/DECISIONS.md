@@ -209,3 +209,85 @@ scoring. It does not use "lowest license first" there, which would have
 staffed grid-less units with CNAs (`overRank` is 0 for an any-role place).
 The unit's own grid is the place to say how many RNs, LVNs and CNAs are
 wanted; a floor only says how many people.
+
+## 2026-11-15 — Contract and shift preference are tiers in the order of choice, not a weight
+
+Inside Plan 2's role tiers, `narrowForPlace` (`choice.ts`) keeps, step by step
+and only while someone is left: not weekend-exempt on a weekend, within
+contract, shift preference fits, not charge-qualified when one already is on
+the shift. A new scoring weight could be outvoted by the other nine (the same
+reason Plan 2 used tiers for roles), tuning it would disturb them, and the
+faults were fixed rules of choice, not scores. No `WeightProfile` field was
+added and no weight value changed. Coverage wins: a step that would leave no
+one is skipped, so a preference never leaves a place empty or adds overtime.
+The one score change is the small capacity bonus, measured against the
+nurse's own contract instead of 40 hours.
+
+## 2026-11-15 — Shift preference outranks Level 5 for the charge place
+
+The charge place chooses: no overtime, within contract, shift preference fits,
+then Level 5 before Level 4. A Level 4 charge-qualified nurse who wants nights
+is chosen for a night before a Level 5 who wants days. Trade-off: Level 4
+nurses run more charge shifts; Level 5 nurses keep the shift they asked for.
+Approved by the founder (design section 9). Preference is still a preference,
+not a rule: a unit with no charge-qualified nurse who prefers that shift still
+gets its charge place filled.
+
+## 2026-11-15 — Levelling runs last, on every schedule
+
+`levelHours` (`levelling.ts`) runs after local search and both sweeps, on
+every full run and on both derived candidates, so what the manager gets is the
+levelled schedule. Swaps in local search keep each nurse's number of shifts,
+so they cannot undo it; the swap guards (weekend-exempt, shift-type mismatch,
+40 hours in the receiving week) keep them from undoing preference. One
+function, `canMoveShift`, decides whether a shift may move, and the tests use
+the same function. A move swaps one person for another of the same role, so
+coverage, overtime and agency use cannot get worse.
+
+## 2026-11-15 — Variants are generated separately and offered only when different and better
+
+Fairness and Cost used to be a copy of Balanced with one or two sweeps, so
+they came out nearly the same (9 and 8 of 336 places different). Each now has
+an own full run and the old derived candidate (kept because independent runs
+lost to it before); the better acceptable one on the variant's own score is
+stored, and the scenarios API says `sameAsBalanced` when it differs in under
+5% of pairs or is not better, so the card has no Apply button. Cost: a job
+takes about twice as long (about 20 s on the sample). An offered variant is
+held to the section 8 bounds by tests on the sample, not by a run-time check,
+because a run-time check would hide variants on rosters that cannot meet a
+bound for reasons unrelated to the variant. Scores are penalties (lower is
+better).
+
+## 2026-11-15 — Bound 7 counts charge duty as coverage
+
+Design section 8 item 7 said a short roster must fill at least as many places
+and have no more overtime. Measured on the short roster (seeds 1-3): before
+fair hours 105 staff places and 16 shifts with a valid charge nurse (121 in
+all) with 19 overtime assignments; now 104 and 17 (121) with 18. The new charge
+order fills one more charge place and one fewer staff place with one fewer
+overtime shift. A shift without its charge nurse is a compliance issue of the
+same weight as a missing RN place, so the bound is: staff places plus shifts
+with a valid charge nurse do not fall below 121, overtime does not rise above
+19, and staff places alone are at most one lower. Test:
+`src/__tests__/integration/fair-hours.test.ts`.
+
+## 2026-11-15 — A nurse counts toward a unit's hours only when it is her home unit
+
+`isHomeStaff` (`contract.ts`): active, and home unit empty or equal to the
+schedule's unit. Targets, "within contract", levelling shares and the Hours
+against contract list use home staff only. A nurse of another unit, cross-trained
+or not, would read as having no hours in this unit's schedule (her own unit's
+hours are not in this state) and would always look "under contract", so she
+would be preferred first. She has target 0 and is used here only as a last
+resort, and her shifts here are given to home staff. This lasts until units
+are aware of each other (Stage 1 Plan 4), which relaxes this one function.
+
+## 2026-11 — Labour cost will be shown in dollars, with sample rates (supersedes "hours only")
+
+The older policy, written in the header of `src/lib/coverage/scoring.ts`, was
+that hourly rates are deliberately not modelled and all cost claims stay in
+hours. The founder decided in 2026-11 that labour cost will be shown in
+dollars, with sample rates (Stage 3 of the roadmap: an hourly rate per staff
+member, cost on the dashboard, the variant cards and analytics). That
+supersedes the older policy; rates are not modelled yet, so until Stage 3
+every cost claim stays in hours, and the header comment now says "not yet".

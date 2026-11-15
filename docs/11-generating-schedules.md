@@ -21,7 +21,38 @@ The scheduler counts staffing **by role**, and since version 1.13 the generator 
 - **"Short 1 RN" means nobody could fill that place.** The warning after generating names the shift and the role, for example "2026-11-16 night (ICU): short 2 RN". It means no one on your roster who is allowed to work that shift could take the RN place without breaking a hard rule (leave, rest hours, hour limits and so on). The Schedule page shows the same shift as short.
 - **What to do about a named shortfall:** assign a nurse of that role by hand, bring in a per-diem or agency nurse, or cover the place with a higher license. **Publish stays locked** until every short shift is fixed.
 - **An LVN or CNA can never be the charge nurse**, and the supervisor for a Level 2 nurse in ICU or ER must be an RN. The generator follows both rules.
-- **Not changed in 1.13:** the three variants are still built the same way and are often identical. The generator does not aim a nurse's hours at her contract, and it does not build shift blocks.
+- **Not changed in 1.13 (changed in 1.14, see below):** the three variants were built the same way and were often identical, and the generator did not aim a nurse's hours at her contract. It still does not build shift blocks.
+
+---
+
+## What changed in version 1.14: who gets the shifts
+
+Since version 1.14 the generator aims each nurse's hours at her contract. Your nurses' contracts are the only thing it needs: the hours a nurse is hired for (her FTE) and any maximum hours per week you set for her.
+
+**Who gets a place first, and why.** For every place on a shift the generator looks at the people who are allowed to work it and chooses in this order. The first steps are the same as before: it does not use overtime if someone can do it without, and it prefers the exact role for the place. Then, among the people left:
+
+1. On a Saturday or Sunday, nurses who are not exempt from weekends come first.
+2. Nurses who are still **within their contract** come before nurses who are already at it. "Within contract" means the shift keeps her week at or under her contract hours (rounded up to a whole shift, never above 40 hours) and keeps her total for the schedule at or under her target.
+3. Nurses who **prefer this kind of shift** (or have no preference) come before nurses who would rather not.
+4. When a charge-qualified nurse is already on the shift, other nurses come before a second charge-qualified one, so charge nurses are spread over more shifts.
+
+Each step only applies when it leaves someone to choose. **A preference never leaves a place empty**, never adds overtime and never brings in an agency nurse. Coverage always comes first. The charge place works the same way with one difference: no overtime, then within contract, then shift preference, then a Level 5 before a Level 4. So a Level 4 nurse who wants nights can be chosen for a night shift before a Level 5 nurse who wants days.
+
+**A final pass shares the hours.** When the schedule is otherwise finished, the generator moves shifts from the nurse who has the most above her fair share to the nurse of the same role who has the most below it, as long as they differ by more than one shift and every rule still holds (rest hours, hour limits, charge and supervision, weekend exemption, no overtime, and nobody over her contract). A nurse's fair share is her contract hours for the schedule; if there is less work than contract hours, everyone falls short by the same fraction. Per-diem nurses and nurses of other units who hold shifts here give them up first.
+
+**What this looks like.** On the demo hospital, regular nurses end up at about 83% to 94% of their contract hours, no one is on overtime, no per-diem or agency nurse is used, and shift-type preferences are met (the demo hospital is built so that every preference can be met). A nurse who is exempt from weekends has no weekend shift. Hours are only close to contract when the roster has enough people: if your regular staff cannot cover the shifts, some will be over and the generator will not leave places empty to keep them under.
+
+**Generation takes about twice as long as before** (about 20 seconds on the demo hospital, where it used to take about 10), because each of the two alternative schedules now gets its own full run as well as the old adjusted copy.
+
+### How to read "Hours against contract"
+
+On the schedule page, below the fairness flags, a collapsed section called **Hours against contract** lists each regular nurse of the unit with:
+
+- **Contract**: her FTE over this schedule's dates, less approved leave, rounded to a whole shift.
+- **Scheduled**: the hours she holds on this schedule (shifts cancelled, called out or swapped are not counted).
+- **Difference**: scheduled minus contract, with a plus sign when she is above. A minus is a nurse working fewer hours than she is hired for.
+
+The list is sorted with the biggest difference first. A difference of one shift or less is shown in grey: that is as close as whole shifts allow. Per-diem, agency and other-unit nurses are not listed. A large minus for everyone means the schedule needs fewer hours than your regular staff are hired for; a large plus for some nurses means your roster is short for these shifts.
 
 ---
 
@@ -30,8 +61,8 @@ The scheduler counts staffing **by role**, and since version 1.13 the generator 
 1. Open any schedule (or create one via the Excel import flow).
 2. Click the **Generate Schedule** button in the top-right corner of the schedule page.
 3. You will be taken to the **Scenarios** page, which shows a progress bar and a three-step tracker — **Balanced → Fairness → Cost** — highlighting each variant as it is built. During the initial "Starting…" phase, the bar shows a continuous sweeping animation so you can see that generation has begun even before the first percentage appears.
-4. Generation typically takes 5–15 seconds for a 6-week schedule.
-5. When complete, the schedule is immediately updated with the Balanced variant, and two alternative scenarios appear on the Scenarios page.
+4. Generation typically takes about 20 seconds for a 6-week schedule (about twice as long as before version 1.14).
+5. When complete, the schedule is immediately updated with the Balanced variant. The Scenarios page shows the two alternatives, each either as a real alternative or marked "Same schedule as Balanced" (see below).
 
 > **Note:** Generating a new schedule replaces all existing assignments. If you have manual changes you want to keep, do not regenerate — use the assignment dialog to make individual edits instead.
 
@@ -44,17 +75,21 @@ Every generation run produces three independent schedules, each optimised for a 
 | Variant                | What it optimises for                                                                                                                                                 |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Balanced**           | A reasonable mix of fairness, cost, and staff preferences. Overtime avoidance takes priority over preference matching. This is applied to the schedule automatically. |
-| **Fairness-Optimized** | Redistributes weekend shifts as evenly as possible across all staff. Guaranteed to have equal or better weekend equity than the Balanced variant.                     |
-| **Cost-Optimized**     | Minimises overtime and float assignments. Guaranteed to have equal or fewer overtime assignments than the Balanced variant.                                           |
+| **Fairness-Optimized** | Shares weekend shifts and hours as evenly as possible across all staff. Only offered when it is different from Balanced and better on fairness.                       |
+| **Cost-Optimized**     | Minimises overtime, float and agency assignments. Only offered when it is different from Balanced and better on cost.                                                 |
 
 All three variants obey exactly the same hard rules — only their _preferences and trade-offs_ differ.
 
 Each variant's card says either "Full coverage achieved." or how many shifts are short of a required role, for example "5 shift(s) short of a required role." The generator fills each shift by role, so a shift is only short when nobody on the roster could fill a place. The warning and the Schedule page name the role that is short.
 
-**How the Fairness and Cost variants are built:** Both start from the same optimised base schedule as Balanced, then apply additional improvement passes:
+**How the Fairness and Cost variants are built:** Each one is tried two ways and the better result is kept.
 
-- **Fairness-Optimized** runs a _weekend redistribution sweep_ — it identifies nurses who are carrying significantly more weekend shifts than others (or who have long consecutive-weekend streaks) and swaps those shifts with nurses who have fewer weekends. The sweep continues until no further improvement is possible.
-- **Cost-Optimized** runs an _overtime reduction sweep_ followed by a weekend redistribution sweep — it first swaps out assignments that would trigger overtime pay, then balances weekends. Both sweeps are deterministic, so the Cost variant is fully reproducible from the same Balanced output.
+- **Its own run:** a complete new schedule built with that variant's priorities (its own weights and its own random start).
+- **An adjusted copy of Balanced:** Fairness runs a _weekend redistribution sweep_ on a copy of Balanced (moving weekend shifts from nurses with many to nurses with few); Cost runs an _overtime reduction sweep_ and then the weekend sweep. Both are followed by the same final pass that shares hours by contract.
+
+A try only counts when it fills at least as many places as Balanced with no more overtime and no more agency shifts. Of the tries that count, the one that scores better on the variant's own goal is stored (a difference of less than half a point out of a hundred does not count as better).
+
+**"Same schedule as Balanced."** When the variant is almost the same as Balanced (fewer than 1 shift in 20 differs) or nothing better was found for its goal, its card says "Same schedule as Balanced: nothing better was found for this goal." and has no Apply button. That is normal: it means Balanced is already about as good as it gets for that goal on your roster. On the demo hospital with a Monday start, neither variant is offered for this reason; Fairness is offered on some other start dates. You can still Reject the card.
 
 All variants also apply a **capacity-spreading preference**: when two staff members are otherwise equally suitable for a shift, the one who has worked fewer hours that week is preferred. This mirrors what a charge nurse naturally does when filling a gap ("who has the most availability this week?") and reduces the chance of one nurse accumulating overtime while another is underused.
 
@@ -218,14 +253,14 @@ Yes. Each run replaces the previous assignments and creates fresh scenarios. Pre
 No. Generation reads those records and respects them as constraints, but it does not modify them.
 
 **Why are there so many preference soft violations?**
-On ICU and ER shifts, competency requirements mean only a subset of staff are eligible. When the eligible pool is small, some nurses will inevitably be assigned to shifts that don't match their preferences. The Fairness-Optimized variant may distribute these mismatches more evenly.
+On ICU and ER shifts, competency requirements mean only a subset of staff are eligible. When the eligible pool is small, some nurses will inevitably be assigned to shifts that don't match their preferences. From version 1.14 the generator already puts nurses on the shift type they prefer whenever it can without leaving a place empty or adding overtime, so what is left is mostly what the rules force.
 
 **Can I mix auto-generated and manual assignments?**
 Yes. After generation, you can open any shift and add, remove, or change assignments individually. Those changes are preserved unless you regenerate.
 
 **Will I get the same schedule if I generate again?**
-No. The Balanced variant uses a different random seed on each run, so the result will vary slightly even with the same staff and shift data. This is intentional — it lets you generate a few alternatives and pick the best one. The Fairness-Optimized and Cost-Optimized variants are derived from the Balanced result using deterministic sweeps, so they are fully reproducible given the same Balanced output. Every run is recorded in the audit log with its seed value, so any specific result can be reproduced exactly by the development team if needed.
+No. The Balanced variant uses a different random seed on each run, so the result will vary slightly even with the same staff and shift data. This is intentional — it lets you generate a few alternatives and pick the best one. The Fairness-Optimized and Cost-Optimized variants each have their own random start (drawn after Balanced's, so Balanced for a given start does not change). Every run is recorded in the audit log with its seed value, so any specific result can be reproduced exactly by the development team if needed.
 
 ---
 
-_Last Updated: November 2026 — v1.13.0_
+_Last Updated: November 2026 — v1.14.0_

@@ -365,6 +365,27 @@ Christmas Eve and Christmas Day count as ONE "Christmas" holiday:
 
 ---
 
+## Who Gets a Place First (Fair Hours)
+
+Since version 1.14 the scheduler also tries to give each nurse the hours she is hired for. These are not new rules, only the order in which the scheduler looks at the people who are allowed to work a shift. The same order is used whenever the scheduler picks someone for a place (including when it repairs a gap):
+
+1. **No overtime first, and the right role first.** Someone who can do the place without going over 40 hours, in the exact role, comes before a higher license, and before anyone who would be on overtime.
+2. **On a weekend, nurses who are not exempt from weekends** come before those who are.
+3. **Nurses within their contract** come before nurses who are already at it. A nurse's contract for a schedule is her FTE over the schedule's dates, less her approved leave. A 0.9 FTE nurse on a six-week schedule has 216 hours (three 12-hour shifts a week for six weeks).
+4. **Nurses who prefer this shift type** (or have no preference) come before nurses who would rather not.
+5. **A second charge-qualified nurse** is held back when one is already on the shift, so charge nurses are spread over more shifts.
+6. The scheduler's normal scoring then picks among those left.
+
+Each step is skipped when it would leave nobody, so a preference or a contract limit never leaves a place empty, adds overtime or brings in an agency nurse.
+
+**Charge nurse.** The charge place follows its own order: no overtime, within contract, shift preference, then a Level 5 before a Level 4. So a Level 4 nurse who prefers nights can be chosen for a night shift before a Level 5 who prefers days.
+
+**Sharing the hours.** When the schedule is finished, one last pass moves shifts from the nurse with the most hours above her fair share to the nurse of the same role with the most below hers, as long as all the hard rules still hold, nobody goes into overtime and nobody goes over her contract. This changes who works a shift, never how many people are on it.
+
+**Reading the result.** The schedule page has a collapsed section, **Hours against contract**, showing each regular nurse's contract hours, her scheduled hours and the difference (a plus sign means above contract). A difference of one shift or less is shown in grey. Per-diem, agency and other-unit nurses are not listed. If everyone is well under contract, the schedule needs fewer hours than your regular staff are hired for; if some are over, the roster is short for these shifts.
+
+---
+
 ## How Rules Work Together
 
 Here's an example of the scheduler's decision process:
@@ -400,7 +421,7 @@ Option C: Maria, John, Lisa, Agency Nurse
   - Total: 15 points
 ```
 
-**Result:** Option B wins (lowest penalty score).
+**Result:** Option B wins (lowest penalty score). Before the scores are compared, the order in "Who Gets a Place First" above has already narrowed the people considered for each place.
 
 ---
 
