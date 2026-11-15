@@ -583,3 +583,59 @@ apply route recomputes the flags from the current outside assignments and
 returns the checker's issue count, and the page shows it; it does not refuse,
 because the manager may want the variant and fix the few issues by hand, and
 the compliance gate still blocks publishing.
+
+## 2026-11-16 — Units are generated in sequence, tightest first, not jointly; published schedules are fixed
+
+"Generate all units for these dates" runs the ordinary per-schedule generation
+once per unit, one after the other, and each later unit sees the earlier ones as
+outside assignments (Plan 4). It does not optimise the units together. The order
+is the tightest unit first: the weekly hours its grid needs at normal census
+divided by the weekly contract hours of the regular staff trained for it (ties by
+unit name); on the sample Med-Surg 0.90, then ICU 0.78. The tight unit has the
+least room, so it gets the first pick of a nurse who works in two units; the
+slack unit then fills what is left. A joint optimisation would be a different
+engine (Stage 2's solver spike); a sequence reuses everything that is tested.
+Published schedules are never regenerated: they are the version of record, and
+their shifts count as fixed commitments for the drafts. Only drafts with exactly
+the same start and end date form a group. If wrong: a float nurse trained for two
+units gets most of her hours from whichever unit runs first (on a test fixture
+Med-Surg first gave her 180 h Med-Surg and 12 h ICU, ICU first 132 h ICU and 60 h
+Med-Surg); a founder who wants the other order, or an order the manager picks,
+changes `orderTightestFirst`. Logged in the founder notes as a call to overrule.
+
+## 2026-11-16 — One generation at a time per server process
+
+Generation now yields to the event loop between phases so progress polls are
+answered, and a job reads the other units' schedules when it builds its context
+and then clears and rewrites its own. Two jobs interleaving would each be blind to
+the other. So every generation, single or group, goes through one lock
+(`withGenerationLock`); a job that has to wait reads "Waiting for another
+generation to finish", and re-checks its schedule when its turn comes (published,
+archived or deleted meanwhile: it does not run). The lock is a promise chain on
+`globalThis`, per process; two server processes on one database are not
+serialised (see Known traps). A waiting job is never treated as stuck.
+
+## 2026-11-16 — A schedule that is being generated cannot be changed
+
+A generation clears the schedule's assignments and rewrites them, so a hand edit
+made meanwhile would be lost and a publish would be undone. While a job for a
+schedule is pending or running, adding or removing an assignment, filling a
+callout or an open shift with a person, applying a variant, and publishing,
+unpublishing or archiving answer HTTP 409 and the page says changes are paused.
+Renaming is allowed (it touches nothing the job writes). Logging a new callout
+and approving a shift swap are not paused. If wrong: a manager who needs to act at once waits a few seconds
+(one job takes about 2 seconds on the sample).
+
+## 2026-11-16 — "Current schedule" is one rule in one function, per unit
+
+The dashboard and analytics each picked "the newest non-archived schedule", so
+with two units only the later one showed. `currentScheduleForUnit`
+(`src/lib/schedules/current.ts`) is now the one rule: a unit's published schedule
+covering today, else its most recent published one, else its most recent draft;
+archived schedules and the import's "PRN Import Template" schedule are never
+current. The dashboard has a unit switcher and an "All units" view with one card
+per unit; its fill rate is places filled over places needed across all units, not
+an average of percentages. Pending leave, swaps, open shifts and recent activity
+stay hospital-wide. If wrong: a hospital that wants the draft it is working on
+shown ahead of a published schedule covering today must say so; today the
+published one wins.

@@ -1,8 +1,8 @@
 # Architecture
 
 Session-boot system map. Pointers, not duplicated logic — code is the truth.
-Sections: Scheduling engine · Rule engine · Staffing need and coverage ·
-Units · Onboarding guide · Auth ·
+Sections: Scheduling engine · Units aware of each other · Generating all units ·
+Rule engine · Staffing need and coverage · Units · Onboarding guide · Auth ·
 Nurse portal · PRN availability · Notifications · Env flags · Deploy (Railway).
 
 ## Scheduling engine
@@ -189,6 +189,63 @@ when missing; the start-up log line ends with "R rule rows added".
 Shifts or to rewrite their `evaluator` key, and `DELETE` of either is refused
 (`ALWAYS_ACTIVE_RULES`, `always-active.ts`).
 
+## Generating all units (1.17.0)
+
+Pointers, not logic. Units are generated in sequence, not jointly; each run is the
+ordinary per-schedule job and reads the earlier ones as outside assignments.
+
+- **The group and the order** — `src/lib/engine/scheduler/group.ts`.
+  `groupForSchedule(scheduleId)`: the DRAFT schedules with exactly the same start
+  and end date (empty when the schedule is not a draft); published and archived
+  schedules are never members. `computeTightness` / `loadUnitTightness`: weekly
+  hours the unit's grid needs at normal census divided by the weekly contract hours
+  (`weeklyContractHours`, so per-diem and agency count 0) of the active staff
+  qualified for the unit (`isQualifiedForUnit`); `orderTightestFirst` sorts
+  descending, ties by unit name then schedule id. `runGenerationGroup` runs
+  `runGenerationJob` for each member in that order; a member that fails does not
+  stop the rest.
+- **The lock** — `withGenerationLock` (same file): one generation at a time per
+  process; every `runGenerationJob` runs inside it. The state is on `globalThis`
+  under `Symbol.for("cah-scheduler.generation-lock")`, so it is one per process
+  even when the bundler gives routes their own copy of the module. A job that has
+  to wait reports the phase `WAITING_PHASE` ("Waiting for another generation to
+  finish"). The runner yields between phases (so progress polls are answered during
+  a run) and, when a waiting job's turn comes, re-checks its schedule and job: a
+  schedule that was published, archived or deleted, or a job that was replaced,
+  makes it fail with the reason instead of running.
+- **Pause while generating** — `src/lib/schedules/generation-status.ts`.
+  `generationBlock(scheduleId)` answers HTTP 409 with
+  `GENERATION_IN_PROGRESS_MESSAGE` while a job for the schedule is pending or
+  running; called by the assignments route, the callout and open-shift fill routes,
+  `PUT /api/scenarios/[id]` (apply) and `PUT /api/schedules/[id]` (publish,
+  unpublish, archive). Renaming, logging a callout and approving a swap do not
+  call it. `markJobQueued` / `unmarkJobQueued` keep a queued job from being taken
+  for a stuck one; `isStuckJob` reclaims a job pending or running for over
+  `STALE_JOB_MS` (10 minutes) that this process is not working on, reading the
+  stored time through `jobTime` (UTC).
+- **Routes** — `POST /api/scenarios/generate` with `allUnits: true` and a
+  `scheduleId` starts the group (HTTP 422 with the unit's name when a member has no
+  staff or no shifts; a member with a job pending or running is `alreadyRunning`).
+  `GET /api/scenarios/generate/group?scheduleId=` returns the members with
+  tightness, each one's latest job and the note about variants made before the
+  later units. Screens: `src/app/scenarios/page.tsx` and
+  `src/app/schedule/[id]/page.tsx`.
+- **Creating all units' schedules** — `POST /api/schedules` with `allUnits: true`
+  (`createScheduleForUnit`, `src/lib/schedules/create-for-unit.ts`): one
+  transaction, a unit without an active shift stops everything (400), a unit with a
+  non-archived schedule of exactly the same dates is skipped and returned in
+  `skipped` (409 when all are).
+- **Current schedule per unit** — `currentScheduleForUnit`
+  (`src/lib/schedules/current.ts`, pure): published covering today, else most
+  recent published, else most recent draft; archived and the PRN template are
+  never candidates. The dashboard route calls it and the analytics default reads
+  it through `loadCurrentSchedule` (`current-db.ts`); the onboarding guide's counts
+  just leave the PRN template out. The dashboard shows a unit switcher (a unit's view
+  or "All units" with one card per unit and hospital totals), kept in the browser.
+
+Key files: `src/lib/engine/scheduler/group.ts`, `src/lib/schedules/generation-status.ts`,
+`src/lib/schedules/current.ts`, `src/lib/schedules/create-for-unit.ts`.
+
 ## Rule engine
 
 Two tiers: hard rules block an assignment outright (eligibility filter
@@ -248,7 +305,7 @@ callout and open-shift candidate lists.
 
 The generator is role-aware since 1.13.0 (see Scheduling engine): it fills
 each shift's places by role and the checker names the same short shifts. Not
-done: shift blocks (Stage 2); one schedule per unit, each generated on its own (a button that generates every unit is Plan 5; units have been aware of each other since 1.16.0, see "Units aware of each other"). Hours are
+done: shift blocks (Stage 2); one schedule per unit, generated in sequence from one button since 1.17.0 (see "Generating all units"; units have been aware of each other since 1.16.0, see "Units aware of each other"). Hours are
 aimed at contract since 1.14.0: the schedule route's `hoursAgainstContract`
 (`src/lib/staffing/hours-against-contract.ts`, built on the generator's own
 context, `buildTargets` and one `SchedulerState`) feeds the "Hours against

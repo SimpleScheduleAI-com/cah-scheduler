@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 Generate all units.
 
-### Added
+### Changed
 
 - **Create the period's schedules for all units in one step.** The New Schedule
   dialog offers "All units" as its first choice when the hospital has more than
@@ -18,68 +18,85 @@ Generate all units.
   name already contains the unit's name as a whole word ("ER" is not found in
   "Summer"), with the same dates and each unit's own shifts, all in one step: if
   a unit that would get a schedule has no shifts set up, nothing is created and
-  the message names the units. A unit that already has a schedule (not archived)
-  with exactly these dates is skipped (and not checked for shifts), and the
-  confirmation says which one and names its existing schedule; when every unit
-  is skipped nothing is created. A hospital with no units is told to add one,
-  and a schedule without a name is refused. Creating a schedule for a single
-  unit works as before.
+  the message names the units ("These units have no shifts set up yet: X, Y. Add
+  their shifts under Units, then try again."). A unit that already has a
+  schedule (not archived) with exactly these dates is skipped (and not checked
+  for shifts), and the confirmation says which one and names its existing
+  schedule; when every unit is skipped nothing is created. A hospital with no
+  units is told to add one, and a schedule without a name is refused. Creating a
+  schedule for a single unit works as before, including the overlap warning.
+  (`src/lib/schedules/create-for-unit.ts`, `src/app/api/schedules/route.ts`,
+  `src/app/schedule/page.tsx`)
 - **Generate all units for these dates.** When the hospital has more than one
   draft schedule with exactly the same start and end dates, the Schedule
   Variants page and the schedule page offer "Generate all units for these
   dates" next to Generate. It generates each unit's schedule one after the
-  other, the tightest unit first (the unit whose grid needs the most weekly
-  hours compared with the weekly contract hours of the regular staff trained
-  for it), so each later unit works around the nurses the earlier ones already
-  hold. The page lists each unit with its progress and outcome, links to each
-  unit's variants, says which unit failed and why while the others still finish,
-  and notes that a unit's other variants were made before the later units were
-  generated (applying one re-checks it against them). A unit that already has a
-  generation running is skipped, and a published schedule is never regenerated
-  (its shifts count for the drafts). Only drafts with exactly the same dates
-  are touched. With one unit nothing changes.
+  other, not jointly, the tightest unit first (the unit whose grid needs the
+  most weekly hours compared with the weekly contract hours of the regular staff
+  trained for it; ties by unit name), so each later unit works around the nurses
+  the earlier ones already hold. A nurse who works in two units therefore gets
+  most of her hours from the unit generated first. The page lists each unit with
+  its progress and outcome, links to each unit's variants, says which unit
+  failed and why while the others still finish, and notes that a unit's other
+  variants were made before the later units were generated (applying one
+  re-checks it against them). A unit that already has a generation running is
+  skipped, a unit with no staff or no shifts refuses the whole group, and a
+  published schedule is never regenerated (its shifts count for the drafts).
+  Only drafts with exactly the same dates are touched. With one unit nothing
+  changes. (`src/lib/engine/scheduler/group.ts`,
+  `src/app/api/scenarios/generate/route.ts`,
+  `src/app/api/scenarios/generate/group/route.ts`, `src/app/scenarios/page.tsx`,
+  `src/app/schedule/[id]/page.tsx`)
+- **One generation at a time.** Every generation (one schedule or all units)
+  now waits for any other generation to finish, and its status reads "Waiting
+  for another generation to finish" meanwhile, so two schedules can no longer be
+  generated blind to each other. The lock is per server process. A generation
+  yields between phases, so status checks are answered while it runs. What a
+  generation produces is unchanged. (`src/lib/engine/scheduler/group.ts`,
+  `src/lib/engine/scheduler/runner.ts`)
 - **A schedule being generated is protected.** A generation that has waited for
   its turn checks again before it starts: if its schedule was published,
   archived or deleted meanwhile, or the job was replaced, it does not run and
   says why ("Not generated: the schedule was published while this job was
   waiting."). While a generation is queued or running for a schedule, hand
   changes to it (adding or removing someone, filling a call-out or an open
-  shift, applying a variant, publishing or unpublishing) are refused with "A
-  schedule is being generated for this unit. Try again when it finishes.", and
-  the schedule page shows "This schedule is being generated. Changes are paused
-  until it finishes." until it is done. Waiting jobs read "Waiting for another
-  generation to finish" from the moment they are queued, and a waiting job is no
-  longer mistaken for a stuck one.
-
-### Changed
-
-- **One generation at a time.** Every generation (one schedule or all units)
-  now waits for any other generation to finish, and its status reads "Waiting
-  for another generation to finish" meanwhile, so two schedules can no longer be
-  generated blind to each other. Status checks are answered while a generation
-  runs. What a generation produces is unchanged.
+  shift, applying a variant, publishing, unpublishing or archiving) are refused
+  with "A schedule is being generated for this unit. Try again when it
+  finishes.", and the schedule page shows "This schedule is being generated.
+  Changes are paused until it finishes." until it is done. Renaming, logging a
+  new call-out and approving a shift swap are not paused. A job that is only
+  waiting is never mistaken for a stuck one. (`src/lib/schedules/generation-status.ts`,
+  `src/app/api/schedules/[id]/route.ts`,
+  `src/app/api/schedules/[id]/assignments/route.ts`,
+  `src/app/api/callouts/[id]/route.ts`, `src/app/api/open-shifts/[id]/route.ts`,
+  `src/app/api/scenarios/[id]/route.ts`)
 - **Every unit on the dashboard; "current schedule" is per unit.** With more
   than one unit the dashboard has a unit switcher at the top (each unit, plus
   "All units"; the choice is remembered in the browser). "All units" shows one
   card per unit (its current schedule, staff whose home unit it is, fill rate,
   understaffed shifts, open callouts) and hospital totals summed over each
   unit's current schedule; the fill rate is places filled of places needed over
-  all units, not an average of percentages. A unit's current schedule is its
-  published schedule covering today, else its most recent published one, else
-  its most recent draft; archived schedules and the import's "PRN Import
-  Template" schedule are never current. The "schedule ending soon" and "no
-  schedule covers today" notices are per unit and name the unit (a later
-  schedule of another unit no longer hides them). The onboarding guide no longer
-  counts the PRN template as a schedule created, and with several units it
-  follows the unit furthest from done; the Analytics default schedule is a
-  unit's current schedule (and takes `?unit=`). A hospital with one unit sees no
-  switcher and the same dashboard as before.
-
-### Fixed
-
-- A generation that has been waiting or running for over ten minutes is now
-  recognised as stuck by its real age (the age of a job that had not started was
-  read in the server's time zone instead of UTC).
+  all units, not an average of percentages. A unit's view shows that unit's
+  current schedule. A unit's current schedule is its published schedule
+  covering today, else its most recent published one, else its most recent
+  draft; archived schedules and the import's "PRN Import Template" schedule are
+  never current. Pending leave, swaps, open shifts and recent activity stay
+  hospital-wide in every view, and a unit's open-callout count covers callouts
+  on any of that unit's schedules. The "schedule ending soon" and "no schedule
+  covers today" notices are per unit and name the unit (a later schedule of
+  another unit no longer hides them). The onboarding guide no longer counts the
+  PRN template as a schedule created, and with several units it follows the
+  unit furthest from done; the Analytics default schedule is a unit's current
+  schedule (and takes `?unit=`). A hospital with one unit sees no switcher; its
+  dashboard is as before, except that "current" now prefers a published schedule
+  covering today over a later draft. (`src/lib/schedules/current.ts`,
+  `src/lib/schedules/current-db.ts`, `src/app/api/dashboard/route.ts`,
+  `src/app/api/analytics/route.ts`, `src/app/dashboard/page.tsx`)
+- **A fresh generation job is no longer reclaimed as stuck east of UTC.** A
+  generation that has been pending or running for over ten minutes is recognised
+  as stuck by its real age; the age of a job that had not started was read in
+  the server's time zone instead of UTC, so east of UTC a fresh job could be
+  reclaimed at once. (`src/lib/schedules/generation-status.ts`, `jobTime`)
 
 ---
 

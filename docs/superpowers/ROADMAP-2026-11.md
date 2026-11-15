@@ -5,7 +5,7 @@ the user-perspective review of v1.11.2 (rated 6/10). Each stage gets its own
 design document before any plan is written. Order within a stage is fixed;
 Stage 3 does not depend on Stage 2 and may be started before it.
 
-## Stage 1 — Foundations: who is needed, who can work (in progress)
+## Stage 1 — Foundations: who is needed, who can work (all five plans done on the branch, not merged)
 
 Design: `docs/superpowers/specs/2026-11-14-stage1-role-and-unit-foundations-design.md`
 
@@ -17,14 +17,18 @@ Design: `docs/superpowers/specs/2026-11-14-stage1-role-and-unit-foundations-desi
 | 2c   | Fair hours: each nurse's hours follow her contract; variants really differ and are offered only when better    | Done on branch `stage1/truth-first` (v1.14.0), not merged                                                                                 |
 | 3    | Every unit set up: shifts and staffing grid per unit (night numbers are editable and importable since 1.13.1)  | Done on branch `stage1/truth-first` (v1.15.0), not merged                                                                                 |
 | 4    | Units aware of each other: Unit Qualification rule (rule count becomes 23), shared nurses never double-booked  | Done on branch `stage1/truth-first` (v1.16.0), not merged (`docs/superpowers/plans/2026-11-16-stage1-plan4-units-aware-of-each-other.md`) |
-| 5    | Generate all units for a period; say so when variants are the same                                             | Plan written, not built (`docs/superpowers/plans/2026-11-16-stage1-plan5-generate-all-units.md`)                                          |
+| 5    | Generate all units for a period; every unit on the dashboard (the "same variants" notice came with 2c)         | Done on branch `stage1/truth-first` (v1.17.0), not merged (`docs/superpowers/plans/2026-11-16-stage1-plan5-generate-all-units.md`)        |
 
-Plans 1, 2, 2b, 2c, 3 and 4 merge and deploy together. The demo sample is two
+Plans 1, 2, 2b, 2c, 3, 4 and 5 merge and deploy together. The demo sample is two
 units (Med-Surg/Swing and ICU), each with its own staff; since Plan 4 three
 nurses are cross-trained for the other unit (Tiffany Ross and Kevin Turner for
 ICU, Naomi Whitaker for Med-Surg), the 23rd rule (Unit Qualification) keeps
 every nurse to the units she is trained for, and each unit's schedule works
-around the other's.
+around the other's. Since Plan 5 (v1.17.0) New Schedule has an "All units" choice,
+"Generate all units for these dates" generates the units in sequence, tightest
+unit first (published schedules stay fixed), one generation runs at a time and a
+schedule being generated cannot be changed, and the dashboard has a unit switcher
+with one "current schedule" per unit.
 
 ## Stage 2 — A schedule a nurse manager would post
 

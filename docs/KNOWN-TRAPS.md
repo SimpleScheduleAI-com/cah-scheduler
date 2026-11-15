@@ -187,12 +187,6 @@ rule is in CLAUDE.md and is not optional.
   shift per unit. An evening or on-call definition left from older data is not
   shown in the grid. Its two column headings take their times from the
   schedule's own shifts (2026-11-16).
-- **The dashboard and analytics show one "latest" schedule even with two units.**
-  Both read the newest non-archived schedule by start date
-  (`src/app/api/dashboard/route.ts`, `src/app/api/analytics/route.ts`), so with a
-  schedule for each unit only the one that starts later is shown (analytics can
-  be pointed at another by id; the dashboard cannot). To be addressed with
-  "generate all units" (2026-11-16).
 
 ## Process
 
@@ -247,6 +241,10 @@ rule is in CLAUDE.md and is not optional.
   existing schedules); added traps for the schedule grid's one day and one night
   shift, the dashboard and analytics "latest" schedule, units that cannot be
   deleted, and old case-variant duplicate units.
+- 2026-11-16 — Plan 5 (generate all units, v1.17.0): closed the trap that the
+  dashboard and analytics show one "latest" schedule even with two units (a
+  unit's current schedule is one rule, `currentScheduleForUnit`); added five
+  traps, in "Generating all units: limits to know" below.
 
 ## Derived ledgers go stale when assignments are replaced wholesale (2026-10-16)
 
@@ -385,3 +383,32 @@ subagent completes work in the same tree, before building on top of them.
   dashboard and can be scheduled nowhere. Saving her is refused until she has a
   unit, except when the edit leaves her inactive. A home unit that names no
   current unit counts as none for this test.
+
+## Generating all units: limits to know (2026-11-16)
+
+- **The generation lock is per process.** It lives on `globalThis` under
+  `Symbol.for("cah-scheduler.generation-lock")` (`src/lib/engine/scheduler/group.ts`),
+  so it serialises every generation in one server process, whichever route
+  bundle started it. It does not serialise two server processes that share one
+  database file. The queued-job set
+  that keeps a waiting job from being taken for a stuck one is per process too
+  (`Symbol.for("cah-scheduler.queued-generation-jobs")`), so a restart leaves
+  pending rows that are reclaimed after 10 minutes.
+- **Variants of a unit generated early in a group predate the later units.** The
+  Fairness and Cost variants of every member except the last were built before
+  the later units existed. Applying one re-checks it against the current outside
+  assignments and reports compliance issues (`complianceIssues`); it is not
+  regenerated. The Variants page says so under each such unit.
+- **Tests on a mocked database must stub
+  `src/lib/schedules/generation-status.ts`.** The routes that change a schedule
+  call `generationBlock`, which reads `generation_job` through `@/db`; a test
+  that mocks the database must stub that module (`generationBlock` and
+  `generationInProgress`) or the route reads a table the mock does not have.
+- **SQLite `datetime('now')` is UTC without a zone mark.** `new Date("2026-11-16
+10:00:00")` reads it as local time, so east of UTC a fresh job looked hours old
+  and was reclaimed as stuck. Parse a stored `createdAt` through `jobTime`
+  (`generation-status.ts`); `startedAt` is an ISO string and is safe.
+- **A group is found by exact dates.** Drafts with the same start and end date
+  only. A unit whose draft is a day longer or shorter is not generated with the
+  others; "Generate all units for these dates" shows only when
+  the group has more than one member.

@@ -179,15 +179,29 @@ The demo starts empty on purpose — it's testing the real from-scratch
 onboarding journey, not a pre-furnished showroom. Walk a prospect (or
 yourself) through it in this order:
 
-1. Send the URL — the prospect lands on the manager app (no login).
+1. Send the URL — the prospect lands on the manager app (no login). Click **Reset demo** in the banner first if a previous visitor left data behind.
 2. Follow the Getting Started guide's first step: go to `/setup` and click
    **Download Template** — since the database has no staff yet, this serves
    the sample two-unit hospital workbook (Med-Surg and ICU) instead of an empty template.
 3. Upload that same file back through the `/setup` import UI.
-4. Continue with the Getting Started guide from there (rules, census bands,
-   generating a schedule, etc). To show leave approval, open **Leave** and
-   approve the pending LVN vacation request.
-5. Nurse portal logins (James, Olivia — see `DEMO-LOGINS.md`) only work
+4. Open **Schedule** and click **New Schedule**. Choose **All units** as the
+   unit, give it a name and dates, and click **Create Schedule**. The dialog
+   says "2 schedules were created" (click **Done**): one for Med-Surg and one for ICU, with the
+   same dates.
+5. Open either schedule and click **Generate all units for these dates**. You
+   land on the Schedule Variants page, which lists both units, Med-Surg first
+   (it is the tighter one), each with its progress. Both finish in a few
+   seconds. Click **View ICU variants** (or Med-Surg) to compare that unit's
+   variants, and **Apply** one if you like. Note the line under Med-Surg: its
+   other variants were made before ICU was generated.
+6. Open the **Dashboard**. With two units it has a unit switcher at the top:
+   **All units** shows a card for Med-Surg and one for ICU plus hospital
+   totals; click a unit to see only its schedule. Publish both schedules to
+   show the published state.
+7. Continue with the Getting Started guide from there (rules, census bands,
+   etc). To show leave approval, open **Leave** and approve the pending LVN
+   vacation request.
+8. Nurse portal logins (James, Olivia — see `DEMO-LOGINS.md`) only work
    **after** import, since they're provisioned against staff rows that don't
    exist until the sample workbook is imported. Open `/login` on a phone (or
    narrow window) to try them post-import.

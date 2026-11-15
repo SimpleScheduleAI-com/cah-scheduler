@@ -58,7 +58,7 @@ The list is sorted with the biggest difference first. A difference of one shift 
 
 ## How to Generate a Schedule
 
-1. Open any schedule (or create one via the Excel import flow).
+1. Open any schedule (or create one via the Excel import flow). With several units, **New Schedule → All units** creates one for each; to generate them together see "Generating every unit for the same dates" below.
 2. Click the **Generate Schedule** button in the top-right corner of the schedule page.
 3. You will be taken to the **Scenarios** page, which shows a progress bar and a three-step tracker — **Balanced → Fairness → Cost** — highlighting each variant as it is built. During the initial "Starting…" phase, the bar shows a continuous sweeping animation so you can see that generation has begun even before the first percentage appears.
 4. Generation typically takes a few seconds for a 6-week schedule (about 2 seconds on the demo hospital).
@@ -182,9 +182,23 @@ A hard violation is only left in the final schedule if the generator found nobod
 
 ---
 
+## Generating every unit for the same dates
+
+The quickest way to schedule a hospital with more than one unit: on the **New Schedule** screen choose **All units** (one schedule per unit, same dates), then open one of the schedules and press **Generate all units for these dates**. The same button is on the Schedule Variants page, next to Generate Schedule. It appears only when more than one **draft** schedule has exactly the same start and end dates.
+
+- **The units are generated one after the other, the tightest first.** A unit is tight when the hours its shifts need are close to the contract hours of the regular staff trained for it. On the demo hospital Med-Surg (about 90%) goes before ICU (about 78%). Each unit is built around the nurses the earlier units already hold, so the first unit gets the first pick of a nurse who works in two units. For example, a float nurse trained for both gets most of her hours from whichever unit is generated first. The order is the app's call, not a setting.
+- **Published schedules are never regenerated.** Their shifts count as fixed for the drafts. A draft with different dates is left alone.
+- **If one unit fails, the others still finish.** The list on the Schedule Variants page shows each unit with its progress and result, says which failed and why, and has a **View ... variants** link for each one that finished. If a unit in the group has no staff or no shifts, nothing is generated and the message starts with that unit's name.
+- **A unit's other variants are older than the later units.** For each unit except the last, the page says: "Its other variants were made before the later units were generated; applying one re-checks it against them." Applying one tells you if it clashes with a later unit's shifts.
+- **One generation at a time.** If another generation is running, yours reads "Waiting for another generation to finish" and starts when it is done. It checks again before it starts: if its schedule was published or archived while it waited, it does not run and says why ("Not generated: the schedule was published while this job was waiting."). A unit that already has a generation queued or running is not started a second time.
+- **A schedule being generated is locked against changes.** Until it finishes, adding or removing a person, filling a callout or an open shift, applying a variant, and publishing, unpublishing or archiving are refused with "A schedule is being generated for this unit. Try again when it finishes." The schedule page says "This schedule is being generated. Changes are paused until it finishes." You can still rename it, log a new callout and approve a shift swap.
+- On the demo hospital one unit takes about 2 seconds and both together about 3.5.
+
+You can also generate one unit alone with **Generate Schedule**, as before.
+
 ## Generating a second unit
 
-You can generate Med-Surg and ICU for the same dates, in either order. Each schedule works around the other:
+You can generate Med-Surg and ICU for the same dates, together (see above) or one at a time in either order. Each schedule works around the other:
 
 - A nurse who works in both units is never on two shifts that overlap, always has 10 hours' rest between a shift in one unit and the next in the other, and never goes over 60 hours in 7 days across both. This also holds across the edge of the schedule: a schedule that ends on a Sunday and another that starts on the Monday are checked against each other.
 - Generating one unit again does not move, swap or remove the other unit's assignments. It works around them.
@@ -286,4 +300,4 @@ No. The Balanced variant uses a different random seed on each run, so the result
 
 ---
 
-_Last Updated: November 2026 — v1.14.0_
+_Last Updated: November 2026 — v1.17.0_
