@@ -268,11 +268,7 @@ async function generate(roster: StaffSeed[], seed: number) {
     .get();
   expect(finished?.error).toBeNull();
   expect(finished?.status).toBe("completed");
-  const warnings = (finished?.warnings ?? []) as {
-    shiftId: string;
-    shortByRole?: string;
-    reasons: string[];
-  }[];
+  const warnings = finished?.warnings ?? [];
 
   const { evaluateSchedule, buildContext } =
     await import("@/lib/engine/rule-engine");
@@ -403,7 +399,32 @@ function expectFullyStaffed(g: Generated) {
   ).toEqual([]);
 }
 
+/** Every working assignment as (date, shift type, person, charge flag). */
+function scheduleTuples(g: Generated): string[] {
+  return g.working
+    .map((a) => {
+      const sh = g.ctx.shiftMap.get(a.shiftId);
+      const p = g.staffById.get(a.staffId);
+      return `${sh?.date}|${sh?.shiftType}|${p?.firstName} ${p?.lastName}|${a.isChargeNurse ? "charge" : "-"}`;
+    })
+    .sort();
+}
+
 describe("generate then check, fixed seeds", () => {
+  it("the same seed gives the same Balanced schedule", async () => {
+    const roster = ROSTERS["enough of every role"];
+    const first = await generate(roster, 1);
+    // a second, fresh scratch database for the second run
+    scratchDbPath = path.join(baseDir, `scratch-${testSeq++}.db`);
+    fs.copyFileSync(templateDbPath, scratchDbPath);
+    process.env.DATABASE_PATH = scratchDbPath;
+    const second = await generate(roster, 1);
+
+    const a = scheduleTuples(first);
+    expect(a.length).toBeGreaterThan(0);
+    expect(scheduleTuples(second)).toEqual(a);
+  });
+
   describe.each(SEEDS)("seed %i", (seed) => {
     it("enough of every role: full coverage, and the usual 2 RN + 1 LVN + 1 CNA", async () => {
       const g = await generate(ROSTERS["enough of every role"], seed);

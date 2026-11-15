@@ -93,11 +93,11 @@ export function describeStaffing(shiftId: string): string {
   if (shortByRole !== null) {
     return ` — now ${assigned} assigned / ${required} required (short ${shortByRole})`;
   }
+  // With no role short, assigned >= required (everyone working fills at most
+  // one place), so delta is never negative here.
   const position =
     delta > 0
       ? `${delta} over requirement — excess staff, candidate for flex-home/VTO`
-      : delta < 0
-        ? `${Math.abs(delta)} short of requirement`
-        : "staffing matches requirement";
+      : "staffing matches requirement";
   return ` — now ${assigned} assigned / ${required} required (${position})`;
 }

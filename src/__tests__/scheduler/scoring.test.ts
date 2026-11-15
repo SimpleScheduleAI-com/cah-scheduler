@@ -728,3 +728,49 @@ describe("softPenalty — weekend-exempt deterrent", () => {
     expect(pExempt).toBe(pRegular);
   });
 });
+
+describe("softPenalty — Level 2 supervision incentive counts RNs only", () => {
+  const icuShift = makeShift({ unit: "ICU" });
+  const level2Rn = makeStaff({ id: "rn-l2", icuCompetencyLevel: 2 });
+  const onShift = [makeDraft({ staffId: "rn-l2", unit: "ICU" })];
+
+  function penaltyFor(candidate: StaffInfo, withLevel2: boolean): number {
+    const staffMap = new Map<string, StaffInfo>([
+      ["rn-l2", level2Rn],
+      [candidate.id, candidate],
+    ]);
+    return softPenalty(
+      candidate,
+      icuShift,
+      new SchedulerState(),
+      BALANCED,
+      withLevel2 ? onShift : [],
+      staffMap,
+      false,
+      defaultUnitConfig,
+    );
+  }
+
+  it("an LVN at Level 4 gets no supervisor incentive next to an RN Level 2", () => {
+    const lvn4 = makeStaff({
+      id: "lvn-4",
+      role: "LPN",
+      icuCompetencyLevel: 4,
+      homeUnit: "ICU",
+    });
+    expect(penaltyFor(lvn4, true)).toBeCloseTo(penaltyFor(lvn4, false), 5);
+  });
+
+  it("an RN at Level 4 still gets it (skillMix x 0.6 lower)", () => {
+    const rn4 = makeStaff({
+      id: "rn-4",
+      role: "RN",
+      icuCompetencyLevel: 4,
+      homeUnit: "ICU",
+    });
+    expect(penaltyFor(rn4, false) - penaltyFor(rn4, true)).toBeCloseTo(
+      BALANCED.skillMix * 0.6,
+      5,
+    );
+  });
+});

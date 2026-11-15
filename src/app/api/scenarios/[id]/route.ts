@@ -1,9 +1,10 @@
 import { db } from "@/db";
-import { scenario, assignment, exceptionLog } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { scenario, assignment, exceptionLog, staff } from "@/db/schema";
+import { eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { logAuditEvent } from "@/lib/audit/logger";
 import { syncScheduleHolidayRows } from "@/lib/holidays/holiday-tracking";
+import { canBeCharge } from "@/lib/staffing/qualifications";
 
 export async function GET(
   _request: Request,
@@ -58,6 +59,25 @@ export async function PUT(
       .where(eq(scenario.scheduleId, scheduleId))
       .all();
 
+    // The charge flag is only kept for someone who can be charge now: a
+    // qualification may have changed since the scenario was saved.
+    const snapshotStaffIds = [
+      ...new Set(s.assignmentSnapshot.map((snap) => snap.staffId)),
+    ];
+    const staffById = new Map(
+      db
+        .select({
+          id: staff.id,
+          role: staff.role,
+          icuCompetencyLevel: staff.icuCompetencyLevel,
+          isChargeNurseQualified: staff.isChargeNurseQualified,
+        })
+        .from(staff)
+        .where(inArray(staff.id, snapshotStaffIds))
+        .all()
+        .map((row) => [row.id, row]),
+    );
+
     try {
       db.transaction((tx) => {
         // Delete current assignments
@@ -73,7 +93,8 @@ export async function PUT(
               staffId: snap.staffId,
               scheduleId,
               status: "assigned",
-              isChargeNurse: snap.isChargeNurse,
+              isChargeNurse:
+                snap.isChargeNurse && canBeCharge(staffById.get(snap.staffId)),
               isOvertime: snap.isOvertime,
               assignmentSource: "scenario_applied",
             })

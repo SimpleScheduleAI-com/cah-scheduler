@@ -81,6 +81,26 @@ Stage 1, part 2: the schedule generator fills shifts by role.
   job's `warnings` entries carry `shortByRole` when present.
   (`src/lib/engine/scheduler/runner.ts`,
   `src/__tests__/integration/mixed-roster-generation.test.ts`)
+- **Small fixes from the Plan 1 review.**
+  - The scoring incentive for "a Level 4+ when a Level 2 is already on an
+    ICU/ER shift" now applies only to someone who can supervise (an RN at
+    Level 4+, `canSupervise`), not to an LVN or CNA at Level 4+. Same
+    coefficient (0.6) and same weight (`skillMix`); it is a penalty-point
+    reduction in `softPenalty`, which runs exactly as often as before; no
+    guard other than the role condition changed, and no weight was added.
+    (`src/lib/engine/scheduler/scoring.ts`)
+  - Applying a saved scenario stores the charge flag only for someone who can
+    be charge now (`canBeCharge`), so a qualification removed after the
+    scenario was saved is not brought back by applying it.
+    (`src/app/api/scenarios/[id]/route.ts`)
+  - The audit staffing sentence loses a "N short of requirement" branch that
+    could not run: when no role is short, people working is never below the
+    places needed. (`src/lib/audit/staffing-context.ts`)
+  - Tests: the `makeNeed` test helper marks a need as typed when any RN, LVN
+    or CNA place exists (it used to key on there being no any-role places);
+    the job `warnings` column type names `shortByRole` and `variant`, so the
+    mixed-roster test no longer casts it; and the same seed is shown to give
+    the same Balanced schedule.
 
 ## [1.12.0] - 2026-11-14
 

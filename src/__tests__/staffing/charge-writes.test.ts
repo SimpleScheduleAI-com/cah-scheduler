@@ -231,3 +231,50 @@ describe("the charge flag is stored only for someone who can be charge", () => {
     expect(await chargeFlag(db, schema, "rn4")).toBe(true);
   });
 });
+
+describe("applying a saved scenario re-checks the charge flag", () => {
+  async function applyScenarioFlaggingRn4(stillQualified: boolean) {
+    const { db, schema } = await seed();
+    const { eq } = await import("drizzle-orm");
+    db.insert(schema.scenario)
+      .values({
+        id: "sc1",
+        scheduleId: "sch1",
+        name: "Saved draft",
+        assignmentSnapshot: [
+          {
+            shiftId: "s-day",
+            staffId: "rn4",
+            isChargeNurse: true,
+            isOvertime: false,
+          },
+        ],
+      })
+      .run();
+    // the qualification changes after the scenario was saved
+    db.update(schema.staff)
+      .set({ isChargeNurseQualified: stillQualified })
+      .where(eq(schema.staff.id, "rn4"))
+      .run();
+    const route = await import("@/app/api/scenarios/[id]/route");
+    const res = await route.PUT(
+      new Request("http://x/api/scenarios/sc1", {
+        method: "PUT",
+        body: JSON.stringify({ action: "apply" }),
+      }),
+      { params: Promise.resolve({ id: "sc1" }) },
+    );
+    expect(res.status).toBe(200);
+    return { db, schema };
+  }
+
+  it("a person who is no longer charge-qualified is stored with the flag false", async () => {
+    const { db, schema } = await applyScenarioFlaggingRn4(false);
+    expect(await chargeFlag(db, schema, "rn4")).toBe(false);
+  });
+
+  it("a person who is still qualified keeps the flag", async () => {
+    const { db, schema } = await applyScenarioFlaggingRn4(true);
+    expect(await chargeFlag(db, schema, "rn4")).toBe(true);
+  });
+});

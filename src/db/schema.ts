@@ -882,6 +882,8 @@ export const generationJob = sqliteTable(
           required: number;
           assigned: number;
           reasons: string[];
+          shortByRole?: string;
+          variant?: string;
         }[]
       >()
       .default([]),

@@ -231,6 +231,9 @@ describe("every reader agrees on need and coverage", () => {
     expect(dayShift.requiredStaffCount).toBe(4);
     expect(dayShift.coverage.shortTotal).toBe(2);
     expect(dayShift.coverageLine).toBe("RN 1/2 · LVN 0/1 · CNA 1/1");
+    // 1 RN + 2 CNAs working: the second CNA has no place; the cancelled third
+    // CNA is not counted
+    expect(dayShift.coverage.surplus).toBe(1);
     // the grid still gets every assignment, the cancelled one included
     expect(dayShift.assignments).toHaveLength(4);
   });

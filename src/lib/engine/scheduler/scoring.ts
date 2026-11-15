@@ -6,6 +6,7 @@ import type {
 import type { AssignmentDraft, WeightProfile } from "./types";
 import { SchedulerState, addDays, getWeekendId, utcDayOfWeek } from "./state";
 import { isICUUnit } from "./eligibility";
+import { canSupervise } from "@/lib/staffing/qualifications";
 
 const DAY_NAMES = [
   "Sunday",
@@ -249,13 +250,14 @@ export function softPenalty(
     penalty -= weights.skillMix * 0.8; // strongly incentivise preceptor
   }
 
-  // Incentivise Level 4+ when a Level 2 is already on an ICU/ER shift
+  // Incentivise an RN at Level 4+ (canSupervise) when a Level 2 is already on
+  // an ICU/ER shift; an LVN or CNA at Level 4+ cannot supervise, so gets none
   const hasLevel2OnICU =
     isICUUnit(shiftInfo.unit) &&
     currentShiftAssignments.some(
       (a) => staffMap.get(a.staffId)?.icuCompetencyLevel === 2,
     );
-  if (hasLevel2OnICU && staffInfo.icuCompetencyLevel >= 4) {
+  if (hasLevel2OnICU && canSupervise(staffInfo)) {
     penalty -= weights.skillMix * 0.6;
   }
 

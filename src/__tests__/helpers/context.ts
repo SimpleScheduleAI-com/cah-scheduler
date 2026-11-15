@@ -123,6 +123,7 @@ export function makeNeed(
   lvn: number,
   cna: number,
   anyRole = 0,
+  typed: boolean = rn + lvn + cna > 0,
 ): ShiftNeed {
   return {
     rn,
@@ -131,6 +132,6 @@ export function makeNeed(
     anyRole,
     total: rn + lvn + cna + anyRole,
     chargeRequired: false,
-    typed: anyRole === 0,
+    typed,
   };
 }
