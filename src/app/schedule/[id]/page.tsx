@@ -137,6 +137,10 @@ export default function ScheduleBuilderPage() {
     [],
   );
   const [publishing, setPublishing] = useState(false);
+  // Draft schedules with exactly these dates (this one included), from the
+  // generate route; "Generate all units" is offered only when there are several.
+  const [groupSize, setGroupSize] = useState(0);
+  const [startingGroup, setStartingGroup] = useState(false);
   const [pendingChange, setPendingChange] = useState<PendingChange | null>(
     null,
   );
@@ -191,6 +195,45 @@ export default function ScheduleBuilderPage() {
     return () =>
       document.removeEventListener("visibilitychange", handleVisibility);
   }, [fetchSchedule]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/scenarios/generate/group?scheduleId=${scheduleId}`)
+      .then((r) => (r.ok ? r.json() : { members: [] }))
+      .then((body) => {
+        if (!cancelled) setGroupSize(body.members?.length ?? 0);
+      })
+      .catch(() => {
+        if (!cancelled) setGroupSize(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [scheduleId]);
+
+  async function handleGenerateAllUnits() {
+    setStartingGroup(true);
+    try {
+      const res = await fetch("/api/scenarios/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scheduleId, allUnits: true }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        addToast({
+          title: "Could not generate all units",
+          description: data.error ?? "Unknown error",
+          variant: "error",
+        });
+        return;
+      }
+      // The variants page shows each unit's progress and outcome.
+      router.push(`/scenarios?scheduleId=${scheduleId}`);
+    } finally {
+      setStartingGroup(false);
+    }
+  }
 
   const isPublished = schedule?.status === "published";
 
@@ -531,6 +574,19 @@ export default function ScheduleBuilderPage() {
             />
             Generate Schedule
           </Button>
+          {groupSize > 1 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleGenerateAllUnits}
+              disabled={startingGroup}
+              className="bg-white/90 text-primary hover:bg-white font-medium shadow-sm"
+            >
+              {startingGroup
+                ? "Starting…"
+                : "Generate all units for these dates"}
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="sm"

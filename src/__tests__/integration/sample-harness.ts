@@ -184,10 +184,31 @@ export async function generateForUnit(
   const { runGenerationJob } = await import("@/lib/engine/scheduler/runner");
   await runGenerationJob(job.id, scheduleId, { seed });
 
+  return readGenerated(unit, seed, scheduleId, importBody, job.id);
+}
+
+/**
+ * Reads back what the assertions need from a schedule whose generation job
+ * (`jobId`) has finished: the job must have completed without error. Split
+ * from `generateForUnit` so a test that ran the jobs another way (a group run)
+ * can read each schedule back the same way.
+ */
+export async function readGenerated(
+  unit: string,
+  seed: number,
+  scheduleId: string,
+  importBody: ImportBody,
+  jobId: string,
+) {
+  const dbMod = await import("@/db");
+  const schema = await import("@/db/schema");
+  const { db } = dbMod;
+  const { eq } = await import("drizzle-orm");
+
   const finished = db
     .select()
     .from(schema.generationJob)
-    .where(eq(schema.generationJob.id, job.id))
+    .where(eq(schema.generationJob.id, jobId))
     .get();
   expect(finished?.error).toBeNull();
   expect(finished?.status).toBe("completed");

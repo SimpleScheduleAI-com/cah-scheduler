@@ -24,6 +24,13 @@ import {
   recomputeOvertimeFlags,
 } from "./local-search";
 import { levelHours } from "./levelling";
+import {
+  WAITING_PHASE,
+  jobEnded,
+  jobStarted,
+  withGenerationLock,
+  yieldToEventLoop,
+} from "./group";
 import { periodInfo } from "./contract";
 import { checkForUnexplainedUnderstaffing } from "./validate-output";
 import { countCoverFlags, describeUnderstaffed } from "./understaffed";
@@ -370,13 +377,32 @@ export async function runGenerationJob(
   scheduleId: string,
   opts?: { seed?: number },
 ): Promise<void> {
+  // One generation at a time in the whole process (see group.ts): a job builds
+  // its context from the other units' schedules and then rewrites its own, so
+  // two jobs may not interleave. A job that has to wait says so on its status.
+  await withGenerationLock(
+    () => runLockedJob(jobId, scheduleId, opts),
+    () => setProgress(jobId, 0, WAITING_PHASE),
+  );
+}
+
+async function runLockedJob(
+  jobId: string,
+  scheduleId: string,
+  opts?: { seed?: number },
+): Promise<void> {
   try {
+    jobStarted(jobId, scheduleId);
+
     db.update(generationJob)
       .set({ status: "running", startedAt: new Date().toISOString() })
       .where(eq(generationJob.id, jobId))
       .run();
 
     setProgress(jobId, 5, "Preparing schedule context");
+    // Phase boundaries yield to the event loop so status polls are answered;
+    // safe because the generation lock keeps any other job out meanwhile.
+    await yieldToEventLoop();
 
     // ── 0. Seed generation ────────────────────────────────────────────────
     // One base seed per job; three variant seeds derived from it, in this
@@ -443,6 +469,8 @@ export async function runGenerationJob(
     setProgress(jobId, 42, "Scoring Balanced schedule");
     const balancedScore = scoreFromDrafts(balancedResult.assignments, context);
     const balancedShort = countShortShifts(balancedResult.assignments, context);
+
+    await yieldToEventLoop();
 
     // ── 3. Generate FAIR variant: two candidates, the chosen acceptable one stored ──
     // Own run: the full pipeline (construction, repair, local search, sweeps,
@@ -541,6 +569,8 @@ export async function runGenerationJob(
     const fairScore = fairChosen.score;
     const fairShort = fairChosen.short;
 
+    await yieldToEventLoop();
+
     // ── 4. Generate COST variant: two candidates, the chosen acceptable one stored ──
     // Own run: the full pipeline under COST_OPTIMIZED weights and its own seed,
     // constructed with BALANCED weights (the greedy's job is a well-distributed
@@ -612,6 +642,8 @@ export async function runGenerationJob(
     const costResult = costChosen;
     const costScore = costChosen.score;
     const costShort = costChosen.short;
+
+    await yieldToEventLoop();
 
     // ── 5. Save all 3 scenarios (Balanced as selected, Fair/Cost as draft alternatives) ──
     setProgress(jobId, 85, "Saving scenarios");
@@ -822,5 +854,7 @@ export async function runGenerationJob(
       })
       .where(eq(generationJob.id, jobId))
       .run();
+  } finally {
+    jobEnded(jobId, scheduleId);
   }
 }

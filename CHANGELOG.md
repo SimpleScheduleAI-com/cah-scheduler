@@ -21,6 +21,34 @@ Generate all units.
   archived) with exactly these dates is skipped, and the confirmation says which
   one and names its existing schedule; when every unit is skipped nothing is
   created. Creating a schedule for a single unit works as before.
+- **Generate all units for these dates.** When the hospital has more than one
+  draft schedule with exactly the same start and end dates, the Schedule
+  Variants page and the schedule page offer "Generate all units for these
+  dates" next to Generate. It generates each unit's schedule one after the
+  other, the tightest unit first (the unit whose grid needs the most weekly
+  hours compared with the weekly contract hours of the regular staff trained
+  for it), so each later unit works around the nurses the earlier ones already
+  hold. The page lists each unit with its progress and outcome, links to each
+  unit's variants, says which unit failed and why while the others still finish,
+  and notes that a unit's other variants were made before the later units were
+  generated (applying one re-checks it against them). A unit that already has a
+  generation running is skipped, and a published schedule is never regenerated
+  (its shifts count for the drafts). Only drafts with exactly the same dates
+  are touched. With one unit nothing changes.
+
+### Changed
+
+- **One generation at a time.** Every generation (one schedule or all units)
+  now waits for any other generation to finish, and its status reads "Waiting
+  for another generation to finish" meanwhile, so two schedules can no longer be
+  generated blind to each other. Status checks are answered while a generation
+  runs. What a generation produces is unchanged.
+
+### Fixed
+
+- A generation that has been waiting or running for over ten minutes is now
+  recognised as stuck by its real age (the age of a job that had not started was
+  read in the server's time zone instead of UTC).
 
 ---
 

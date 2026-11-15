@@ -66,6 +66,25 @@ interface JobStatus {
   }[];
 }
 
+/** One draft of the group "Generate all units for these dates" runs, with its latest job. */
+interface GroupMember {
+  scheduleId: string;
+  unit: string;
+  tightness: number | null;
+  job: {
+    jobId: string;
+    status: "pending" | "running" | "completed" | "failed";
+    progress: number;
+    currentPhase: string | null;
+    error: string | null;
+  } | null;
+  /** Said of every unit but the last one generated, once its job is done. */
+  note: string | null;
+}
+
+const isActiveJob = (m: GroupMember) =>
+  m.job?.status === "pending" || m.job?.status === "running";
+
 function ScoreBar({ label, score }: { label: string; score: number | null }) {
   if (score === null) return null;
   const pct = Math.round((1 - score) * 100);
@@ -111,6 +130,15 @@ function ScenariosPageContent() {
   // What applying ran into (compliance issues from other units' shifts).
   const [applyNote, setApplyNote] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Draft schedules with exactly these dates, tightest unit first; "Generate
+  // all units" is offered only when there are several.
+  const [groupMembers, setGroupMembers] = useState<GroupMember[]>([]);
+  // Whether the group's progress and outcome are on screen (a run was started
+  // here, or one is running), and the schedules that run covers.
+  const [showGroup, setShowGroup] = useState(false);
+  const [groupError, setGroupError] = useState<string | null>(null);
+  const groupPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const groupIdsRef = useRef<string[]>([]);
 
   useEffect(() => {
     fetch("/api/schedules")
@@ -144,8 +172,66 @@ function ScenariosPageContent() {
   useEffect(() => {
     return () => {
       if (pollRef.current) clearInterval(pollRef.current);
+      if (groupPollRef.current) clearInterval(groupPollRef.current);
     };
   }, []);
+
+  const fetchGroup = useCallback(async (scheduleId: string) => {
+    try {
+      const res = await fetch(
+        `/api/scenarios/generate/group?scheduleId=${scheduleId}`,
+      );
+      if (!res.ok) return [];
+      const body: { members: GroupMember[] } = await res.json();
+      setGroupMembers(body.members);
+      return body.members;
+    } catch {
+      return [];
+    }
+  }, []);
+
+  function stopGroupPolling() {
+    if (groupPollRef.current) clearInterval(groupPollRef.current);
+    groupPollRef.current = null;
+  }
+
+  // Polls the group's jobs until none is pending or running, then reloads the
+  // variants of the schedule on screen.
+  const startGroupPolling = useCallback(
+    (scheduleId: string) => {
+      stopGroupPolling();
+      groupPollRef.current = setInterval(async () => {
+        const members = await fetchGroup(scheduleId);
+        if (members.some(isActiveJob)) return;
+        stopGroupPolling();
+        await fetchScenarios(scheduleId);
+        window.dispatchEvent(new Event("onboarding-refresh"));
+      }, 2000);
+    },
+    [fetchGroup, fetchScenarios],
+  );
+
+  // On choosing a schedule: which schedules share its dates, and whether a group
+  // run is under way. The result of a finished run stays on screen while the
+  // schedule chosen belongs to it (the links below switch between its units).
+  useEffect(() => {
+    if (!selectedScheduleId) return;
+    let cancelled = false;
+    fetchGroup(selectedScheduleId).then((members) => {
+      if (cancelled) return;
+      const inShownRun = groupIdsRef.current.includes(selectedScheduleId);
+      if (members.some(isActiveJob)) {
+        groupIdsRef.current = members.map((m) => m.scheduleId);
+        setShowGroup(true);
+        startGroupPolling(selectedScheduleId);
+      } else if (!inShownRun) {
+        setShowGroup(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedScheduleId, fetchGroup, startGroupPolling]);
 
   function startPolling(jobId: string) {
     if (pollRef.current) clearInterval(pollRef.current);
@@ -198,6 +284,25 @@ function ScenariosPageContent() {
     startPolling(jobId);
   }
 
+  async function handleGenerateAllUnits() {
+    if (!selectedScheduleId) return;
+    setGroupError(null);
+    const res = await fetch("/api/scenarios/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scheduleId: selectedScheduleId, allUnits: true }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      setGroupError(err.error ?? "Could not start generation");
+      return;
+    }
+    const members = await fetchGroup(selectedScheduleId);
+    groupIdsRef.current = members.map((m) => m.scheduleId);
+    setShowGroup(true);
+    startGroupPolling(selectedScheduleId);
+  }
+
   async function handleApply(scenarioId: string) {
     setApplyingId(scenarioId);
     setApplyError(null);
@@ -237,6 +342,7 @@ function ScenariosPageContent() {
     fetchScenarios(selectedScheduleId);
   }
 
+  const groupActive = groupMembers.some(isActiveJob);
   const isGenerating =
     jobStatus?.status === "pending" || jobStatus?.status === "running";
 
@@ -274,11 +380,80 @@ function ScenariosPageContent() {
 
         <Button
           onClick={handleGenerate}
-          disabled={!selectedScheduleId || isGenerating}
+          disabled={!selectedScheduleId || isGenerating || groupActive}
         >
           {isGenerating ? "Generating…" : "Generate Schedule"}
         </Button>
+
+        {groupMembers.length > 1 && (
+          <Button
+            variant="outline"
+            onClick={handleGenerateAllUnits}
+            disabled={!selectedScheduleId || isGenerating || groupActive}
+          >
+            {groupActive
+              ? "Generating all units…"
+              : "Generate all units for these dates"}
+          </Button>
+        )}
       </div>
+
+      {/* Group run: each unit with its job's progress and outcome */}
+      {groupError && (
+        <div className="mb-6 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-700">
+          {groupError}
+        </div>
+      )}
+      {showGroup && groupMembers.length > 1 && (
+        <div className="mb-6 rounded-lg border bg-muted/30 p-4">
+          <p className="mb-3 text-sm font-medium">
+            All units for these dates, tightest unit first
+          </p>
+          <ul className="space-y-3">
+            {groupMembers.map((m) => (
+              <li key={m.scheduleId} className="text-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="font-medium">{m.unit}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {m.job === null
+                      ? "Not generated"
+                      : m.job.status === "completed"
+                        ? "Done"
+                        : m.job.status === "failed"
+                          ? "Failed"
+                          : `${m.job.currentPhase ?? "Queued"} (${m.job.progress}%)`}
+                  </span>
+                </div>
+                {m.job && isActiveJob(m) && (
+                  <div className="mt-1 h-2 w-full rounded-full bg-muted overflow-hidden">
+                    <div
+                      className="h-2 rounded-full gradient-primary transition-all duration-500"
+                      style={{ width: `${m.job.progress}%` }}
+                    />
+                  </div>
+                )}
+                {m.job?.status === "failed" && (
+                  <p className="mt-1 text-xs text-red-700">
+                    {m.unit} failed: {m.job.error}
+                  </p>
+                )}
+                {m.job?.status === "completed" && (
+                  <div className="mt-1 text-xs text-muted-foreground">
+                    <button
+                      type="button"
+                      className="font-medium text-primary underline"
+                      onClick={() => setSelectedScheduleId(m.scheduleId)}
+                    >
+                      View {m.unit} variants
+                    </button>
+                    {m.note && <p className="mt-0.5">{m.note}</p>}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* Progress bar while generating */}
       {isGenerating && jobStatus && (
