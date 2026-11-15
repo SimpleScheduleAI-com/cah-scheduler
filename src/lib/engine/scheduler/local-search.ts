@@ -10,6 +10,7 @@ import { passesHardRules, isICUUnit } from "./eligibility";
 import { softPenalty } from "./scoring";
 import { addDays, getWeekendId, isWeekend } from "@/lib/date/week";
 import { choiceInputs, narrowForPlace, shiftPreferenceFits } from "./choice";
+import { periodInfo } from "./contract";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import { shiftNeed } from "@/lib/staffing/need";
 import { worsensShortfall } from "@/lib/staffing/places";
@@ -335,7 +336,9 @@ function computeHolidayAvg(
   let count = 0;
   for (const [sid] of staffMap) {
     for (const a of state.getStaffAssignments(sid)) {
-      if (publicHolidayDates.includes(a.date)) total++;
+      // Own places only (same as softPenalty's fallback): outside rows count
+      // in a nurse's own holiday count, not in the average.
+      if (!a.outside && publicHolidayDates.includes(a.date)) total++;
     }
     count++;
   }
@@ -1181,6 +1184,18 @@ export function weekendRedistributionSweep(
   let sweepIter = 0;
   const MAX_SWEEP_ITERS = 500;
   const wrPublicHolidayDates = context.publicHolidays.map((h) => h.date);
+  // Outside weekend shifts inside the period, per nurse (they never change).
+  const wrPeriod = periodInfo(context);
+  const outsideWeekends = new Map<string, number>();
+  for (const p of context.priorAssignments ?? []) {
+    if (
+      p.outside &&
+      p.date >= wrPeriod.start &&
+      p.date <= wrPeriod.end &&
+      isWeekend(p.date)
+    )
+      outsideWeekends.set(p.staffId, (outsideWeekends.get(p.staffId) ?? 0) + 1);
+  }
 
   while (madeProgress) {
     if (++sweepIter > MAX_SWEEP_ITERS) {
@@ -1207,6 +1222,12 @@ export function weekendRedistributionSweep(
       if (isWeekend(a.date)) {
         weekendCounts.set(a.staffId, (weekendCounts.get(a.staffId) ?? 0) + 1);
       }
+    }
+    // Weekend equity counts what a nurse works in other units too (outside
+    // rows inside the period). Only nurses with places here are in the map.
+    for (const [id, n] of outsideWeekends) {
+      if (weekendCounts.has(id))
+        weekendCounts.set(id, weekendCounts.get(id)! + n);
     }
 
     const counts = [...weekendCounts.values()];

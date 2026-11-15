@@ -121,9 +121,13 @@ export interface PublicHolidayInfo {
   name: string;
 }
 
-/** A worked assignment from the 7 days BEFORE the schedule period starts.
- *  Lets boundary-sensitive hard rules (max-consecutive, rest-hours) see
- *  across the schedule boundary instead of starting from a blank slate. */
+/** An outside assignment: a worked assignment of another schedule that the
+ *  schedule being checked has to respect (design 7.5). It is one of: any
+ *  schedule's assignment in the 7 days before the schedule starts or the 7
+ *  days after it ends, or an assignment of a draft/published schedule of a
+ *  different unit inside the schedule's dates. Lets the per-nurse rules see
+ *  across the schedule boundary and across units. Context only: never itself
+ *  reported as a violation. */
 export interface PriorAssignmentInfo {
   staffId: string;
   date: string;
@@ -131,7 +135,16 @@ export interface PriorAssignmentInfo {
   endTime: string;
   durationHours: number;
   shiftType: string;
+  /** the unit of the shift's definition (its real unit, for messages) */
   unit: string;
+  /** always true for rows built by buildContext */
+  outside?: boolean;
+  /** the shift definition's name, for messages ("Day Shift") */
+  shiftName?: string;
+  /** before the schedule starts, inside its dates, or after it ends */
+  window?: "before" | "inside" | "after";
+  /** whether the shift counts toward staffing (overtime and 60-hour rules only count those) */
+  countsTowardStaffing?: boolean;
 }
 
 export interface RuleContext {
@@ -151,9 +164,9 @@ export interface RuleContext {
    *  the scheduler's scoring so nurses who already worked many weekends recently
    *  are deprioritised for weekend slots in the new period. */
   historicalWeekendCounts?: Map<string, number>;
-  /** Assignments worked in the 7 days before scheduleStartDate (any schedule).
-   *  Consumed by max-consecutive and rest-hours so cross-boundary violations
-   *  are detected. Optional — absent in legacy callers/tests. */
+  /** Outside assignments (see PriorAssignmentInfo): other schedules' working
+   *  assignments the person already holds. The name is kept from when it held
+   *  only the 7 days before the schedule. Optional — absent in legacy callers/tests. */
   priorAssignments?: PriorAssignmentInfo[];
 }
 

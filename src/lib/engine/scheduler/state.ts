@@ -28,6 +28,11 @@ export function shiftEndDateTime(
   return new Date(start.getTime() + durationHours * 60 * 60 * 1000);
 }
 
+/** Outside rows other than the 7 days before the period. */
+function countsApartFromTotal(draft: AssignmentDraft): boolean {
+  return !!draft.outside && draft.outsideWindow !== "before";
+}
+
 // ─── SchedulerState ──────────────────────────────────────────────────────────
 
 /**
@@ -39,6 +44,8 @@ export class SchedulerState {
   private assignmentsByShift = new Map<string, AssignmentDraft[]>();
   private workedDatesByStaff = new Map<string, Set<string>>();
   private _totalCount = 0;
+  /** Outside rows that are not in the 7 days before the period (see totalAssignmentCount). */
+  private _outsideCount = 0;
 
   addAssignment(draft: AssignmentDraft): void {
     // Staff list — maintain sorted order by date then startTime for predictable retrieval
@@ -69,6 +76,7 @@ export class SchedulerState {
     this.workedDatesByStaff.set(draft.staffId, dates);
 
     this._totalCount++;
+    if (countsApartFromTotal(draft)) this._outsideCount++;
   }
 
   removeAssignment(draft: AssignmentDraft): void {
@@ -82,8 +90,9 @@ export class SchedulerState {
           a.startTime === draft.startTime,
       );
       if (idx !== -1) {
-        staffList.splice(idx, 1);
+        const [removed] = staffList.splice(idx, 1);
         this._totalCount--;
+        if (countsApartFromTotal(removed)) this._outsideCount--;
       }
     }
 
@@ -368,15 +377,22 @@ export class SchedulerState {
     return (this.assignmentsByStaff.get(staffId) ?? []).length;
   }
 
-  /** Total number of assignments across all staff. O(1) — maintained by counter. */
+  /**
+   * Total number of assignments across all staff. O(1) — maintained by counter.
+   * Outside rows inside or after the period (other units' schedules) are left
+   * out, so an average built on this total does not depend on how much the
+   * other units hold; a nurse's own count (getAssignmentCount) still includes
+   * hers. The 7 days before the period are counted, as they always were.
+   */
   totalAssignmentCount(): number {
-    return this._totalCount;
+    return this._totalCount - this._outsideCount;
   }
 
   /** Shallow clone for local-search swap evaluation. */
   clone(): SchedulerState {
     const copy = new SchedulerState();
     copy._totalCount = this._totalCount;
+    copy._outsideCount = this._outsideCount;
     for (const [id, list] of this.assignmentsByStaff) {
       copy.assignmentsByStaff.set(id, [...list]);
     }

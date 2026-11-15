@@ -1,0 +1,211 @@
+/**
+ * The per-nurse rules count outside assignments (other schedules' working
+ * assignments, design 7.5) and report only against the schedule being checked.
+ * Pure rule tests: hand-built contexts. The database-backed cases (overlap
+ * message, rest and 60 hours across units and across the boundary) are in
+ * src/__tests__/engine/outside-assignments.test.ts.
+ */
+import { describe, it, expect } from "vitest";
+import { maxConsecutiveRule } from "@/lib/engine/rules/max-consecutive";
+import { restHoursRule } from "@/lib/engine/rules/rest-hours";
+import { noOverlappingShiftsRule } from "@/lib/engine/rules/no-overlapping-shifts";
+import { overtimeRulesV2 } from "@/lib/engine/rules/overtime-v2";
+import {
+  consecutiveWeekendRule,
+  weekendCountRule,
+} from "@/lib/engine/rules/weekend-holiday-fairness";
+import type { PriorAssignmentInfo } from "@/lib/engine/rules/types";
+import {
+  makeAssignment,
+  makeContext,
+  makeShift,
+  makeStaff,
+} from "../helpers/context";
+
+const staff = makeStaff({ id: "s1", fte: 1.0 });
+const staffMap = new Map([["s1", staff]]);
+// Two weeks: Monday 2026-03-02 to Sunday 2026-03-15.
+const START = "2026-03-02";
+const END = "2026-03-15";
+
+function outside(
+  date: string,
+  opts: Partial<PriorAssignmentInfo> = {},
+): PriorAssignmentInfo {
+  return {
+    staffId: "s1",
+    date,
+    startTime: "07:00",
+    endTime: "19:00",
+    durationHours: 12,
+    shiftType: "day",
+    unit: "ICU",
+    outside: true,
+    shiftName: "Day Shift",
+    window: date < START ? "before" : date > END ? "after" : "inside",
+    countsTowardStaffing: true,
+    ...opts,
+  };
+}
+
+function own(dates: string[]) {
+  const shifts = dates.map((d) => makeShift({ id: `sh-${d}`, date: d }));
+  const assignments = dates.map((d) =>
+    makeAssignment({
+      id: `a-${d}`,
+      shiftId: `sh-${d}`,
+      staffId: "s1",
+      date: d,
+    }),
+  );
+  return { shifts, assignments };
+}
+
+function ctxFor(
+  dates: string[],
+  outsideRows: PriorAssignmentInfo[],
+  overrides: Parameters<typeof makeContext>[0] = {},
+) {
+  const { shifts, assignments } = own(dates);
+  return makeContext({
+    assignments,
+    shiftMap: new Map(shifts.map((s) => [s.id, s])),
+    staffMap,
+    scheduleStartDate: START,
+    scheduleEndDate: END,
+    priorAssignments: outsideRows,
+    ...overrides,
+  });
+}
+
+describe("max-consecutive with outside days", () => {
+  it("flags this schedule's sixth day in a row when the run began in another unit", () => {
+    const ctx = ctxFor(
+      ["2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05"],
+      [outside("2026-02-28"), outside("2026-03-01")],
+    );
+    const v = maxConsecutiveRule.evaluate(ctx);
+    expect(v).toHaveLength(1);
+    expect(v[0].shiftId).toBe("sh-2026-03-05");
+  });
+
+  it("does not flag the schedule when the day that exceeds the limit is another schedule's", () => {
+    // Own Mon-Fri, then another unit's Saturday after... inside the dates.
+    const ctx = ctxFor(
+      ["2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05", "2026-03-06"],
+      [outside("2026-03-07")],
+    );
+    expect(maxConsecutiveRule.evaluate(ctx)).toEqual([]);
+  });
+
+  it("flags a run that continues into the 7 days after the schedule only on the schedule's own days", () => {
+    const ctx = ctxFor(
+      ["2026-03-11", "2026-03-12", "2026-03-13", "2026-03-14", "2026-03-15"],
+      [outside("2026-03-16"), outside("2026-03-17")],
+    );
+    expect(maxConsecutiveRule.evaluate(ctx)).toEqual([]);
+  });
+});
+
+describe("rest-hours with outside shifts after the schedule", () => {
+  it("flags the schedule's last night shift when another unit starts her next morning, on the schedule's own shift", () => {
+    const ctx = ctxFor(["2026-03-15"], [outside("2026-03-16")], {});
+    // Make the own shift a night shift 19:00-07:00.
+    ctx.assignments[0] = {
+      ...ctx.assignments[0],
+      shiftType: "night",
+      startTime: "19:00",
+      endTime: "07:00",
+    };
+    const v = restHoursRule.evaluate(ctx);
+    expect(v).toHaveLength(1);
+    expect(v[0].shiftId).toBe("sh-2026-03-15");
+  });
+
+  it("never flags a pair of two outside shifts", () => {
+    const ctx = ctxFor(
+      ["2026-03-10"],
+      [
+        outside("2026-03-16", { startTime: "19:00", endTime: "07:00" }),
+        outside("2026-03-17"),
+      ],
+    );
+    expect(restHoursRule.evaluate(ctx)).toEqual([]);
+  });
+});
+
+describe("no-overlapping-shifts with outside shifts", () => {
+  it("names the other unit and shift, reports on the own shift, and ignores two outside shifts", () => {
+    const ctx = ctxFor(
+      ["2026-03-04"],
+      [
+        outside("2026-03-04", { unit: "ICU", shiftName: "Day Shift" }),
+        outside("2026-03-09"),
+        outside("2026-03-09", { unit: "ER", shiftName: "Early" }),
+      ],
+    );
+    const v = noOverlappingShiftsRule.evaluate(ctx);
+    expect(v).toHaveLength(1);
+    expect(v[0].shiftId).toBe("sh-2026-03-04");
+    expect(v[0].description).toContain(
+      "also working ICU Day Shift on 2026-03-04",
+    );
+  });
+});
+
+describe("overtime-v2 with outside hours", () => {
+  it("adds the week's outside hours and flags only this schedule's shift", () => {
+    // Outside Mon-Wed (36 h), own Friday: 48 h, the own shift crosses 40.
+    const ctx = ctxFor(
+      ["2026-03-06"],
+      ["2026-03-02", "2026-03-03", "2026-03-04"].map((d) => outside(d)),
+    );
+    const v = overtimeRulesV2.evaluate(ctx);
+    expect(v).toHaveLength(1);
+    expect(v[0].ruleId).toBe("overtime-v2");
+    expect(v[0].shiftId).toBe("sh-2026-03-06");
+  });
+
+  it("does not count an outside shift that is in another week", () => {
+    const ctx = ctxFor(
+      ["2026-03-06"],
+      ["2026-03-09", "2026-03-10", "2026-03-11"].map((d) => outside(d)),
+    );
+    expect(overtimeRulesV2.evaluate(ctx)).toEqual([]);
+  });
+});
+
+describe("weekend rules with outside weekends", () => {
+  it("weekend-count counts weekend shifts in other units too and flags only the schedule's own", () => {
+    // Required 3 (default config). Outside inside the dates: 03-07, 03-08 and
+    // 03-14; own: Sunday 03-15, the fourth weekend shift in total (the one
+    // past the quota, in date order, is the one reported).
+    const ctx = ctxFor(
+      ["2026-03-15"],
+      [outside("2026-03-07"), outside("2026-03-08"), outside("2026-03-14")],
+    );
+    const v = weekendCountRule.evaluate(ctx);
+    expect(v).toHaveLength(1);
+    expect(v[0].shiftId).toBe("sh-2026-03-15");
+    expect(v[0].description).toContain("4 of 4");
+  });
+
+  it("weekend-count does not count outside weekends beyond the schedule's dates", () => {
+    const ctx = ctxFor(
+      ["2026-03-14"],
+      [outside("2026-02-28"), outside("2026-03-21"), outside("2026-03-22")],
+    );
+    expect(weekendCountRule.evaluate(ctx)).toEqual([]);
+  });
+
+  it("consecutive-weekends: weekends worked elsewhere extend the streak", () => {
+    // Outside weekends 03-07 and 03-21, own 03-14: three in a row (max 2).
+    const ctx = ctxFor(
+      ["2026-03-14"],
+      [outside("2026-03-07"), outside("2026-03-21")],
+    );
+    const v = consecutiveWeekendRule.evaluate(ctx);
+    expect(v).toHaveLength(1);
+    expect(v[0].staffId).toBe("s1");
+  });
+});

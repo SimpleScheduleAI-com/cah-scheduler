@@ -5,6 +5,7 @@ import {
   levelHours,
 } from "@/lib/engine/scheduler/levelling";
 import { choiceInputs } from "@/lib/engine/scheduler/choice";
+import { buildTargets } from "@/lib/engine/scheduler/contract";
 import { buildStateFrom } from "@/lib/engine/scheduler/understaffed";
 import { canBeCharge } from "@/lib/staffing/qualifications";
 import * as eligibility from "@/lib/engine/scheduler/eligibility";
@@ -565,6 +566,58 @@ describe("levelHours and the prior-period seed", () => {
     expect(out.some((x) => x.shiftId.startsWith("prior:"))).toBe(false);
     expect(out).toHaveLength(list.length);
     expect(countFor(out, "b")).toBe(3);
+  });
+});
+
+describe("levelHours and outside assignments", () => {
+  /** A row seeded from another unit's schedule, inside the period. */
+  const outside = (staffId: string, offset: number): AssignmentDraft =>
+    draft(staffId, addDays(MONDAY, offset), {
+      shiftId: `outside:${staffId}:${offset}`,
+      unit: "ICU",
+      outside: true,
+      outsideWindow: "inside",
+    });
+
+  it("never moves or returns an outside row, and the list keeps its length", () => {
+    const base = buildCtx([nurse("a"), nurse("b")]);
+    const ctx = { ...base, priorAssignments: [outside("a", 4)] };
+    const list = holds("a", 0, 1, 2, 7, 8, 9);
+    const out = levelHours(list, ctx);
+    expect(out.some((x) => x.outside)).toBe(false);
+    expect(out.some((x) => x.shiftId.startsWith("outside:"))).toBe(false);
+    expect(out).toHaveLength(list.length);
+  });
+
+  it("never gives a shift to a nurse whose reduced target is met by her hours in other units", () => {
+    // b's 0.9 FTE target over two weeks is 72 h; 6 outside shifts take all of it.
+    const rows = [0, 2, 4, 6, 8, 10].map((o) => outside("b", o));
+    const ctx = {
+      ...buildCtx([nurse("a"), nurse("b")]),
+      priorAssignments: rows,
+    };
+    expect(buildTargets(ctx).get("b")).toBe(0);
+    const list = holds("a", 0, 1, 2, 7, 8, 9);
+    const out = levelHours(list, ctx);
+    expect(countFor(out, "b")).toBe(0);
+    expect(countFor(out, "a")).toBe(6);
+  });
+
+  it("levels against reduced targets: the nurse with hours elsewhere is given less here", () => {
+    // Both nurses 72 h; b holds 3 outside shifts (36 h), so her target here is 36.
+    const rows = [1, 3, 5].map((o) => outside("b", o));
+    const ctx = {
+      ...buildCtx([nurse("a"), nurse("b"), nurse("c")]),
+      priorAssignments: rows,
+    };
+    const targets = buildTargets(ctx);
+    expect(targets.get("a")).toBe(72);
+    expect(targets.get("b")).toBe(36);
+    const list = holds("a", 0, 1, 2, 7, 8, 9);
+    const out = levelHours(list, ctx);
+    expect(countFor(out, "b")).toBeLessThanOrEqual(3);
+    // b's own hours stay within her reduced target.
+    expect(countFor(out, "b") * 12).toBeLessThanOrEqual(36);
   });
 });
 

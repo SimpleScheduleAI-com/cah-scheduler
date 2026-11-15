@@ -3,6 +3,7 @@ import {
   buildTargets,
   isHomeStaff,
   isRegularStaff,
+  outsidePeriodHours,
   periodHours,
   periodInfo,
   weeklyContractHours,
@@ -443,5 +444,128 @@ describe("home staff: the unit's own active nurses", () => {
     const ctx = buildCtx([float]);
     expect(isHomeStaff(float, ctx)).toBe(true);
     expect(targetOf(float, ctx)).toBe(216);
+  });
+});
+
+describe("outside assignments: hours the nurse holds in other units", () => {
+  /** A row seeded from another schedule (an outside assignment). */
+  function outsideRow(
+    staffId: string,
+    date: string,
+    opts: Partial<AssignmentDraft> = {},
+  ): AssignmentDraft {
+    return {
+      ...draft(staffId, date),
+      shiftId: `outside:${staffId}:${date}`,
+      unit: "Med-Surg",
+      outside: true,
+      outsideWindow: "inside",
+      ...opts,
+    };
+  }
+  const ctxWith = (staff: StaffInfo[], rows: AssignmentDraft[]) => ({
+    ...buildCtx(staff),
+    priorAssignments: rows,
+  });
+  const ann = () => makeStaff({ id: "ann", fte: 0.9 }); // 216 hours
+
+  it("outsidePeriodHours sums only the nurse's outside rows inside the period", () => {
+    const ctx = ctxWith(
+      [ann()],
+      [
+        outsideRow("ann", addDays(MONDAY, 1)),
+        outsideRow("ann", addDays(MONDAY, 2)),
+        outsideRow("ann", addDays(MONDAY, 3), { durationHours: 8 }),
+        // before and after the period: not period hours
+        outsideRow("ann", addDays(MONDAY, -2), { outsideWindow: "before" }),
+        outsideRow("ann", addDays(MONDAY, 43), { outsideWindow: "after" }),
+        // someone else's
+        outsideRow("bob", addDays(MONDAY, 1)),
+      ],
+    );
+    expect(outsidePeriodHours("ann", ctx, periodInfo(ctx))).toBe(32);
+    expect(outsidePeriodHours("nobody", ctx, periodInfo(ctx))).toBe(0);
+  });
+
+  it("this schedule's target is the period target less the outside hours (216 - 36 = 180), never below 0", () => {
+    const rows = [1, 2, 3].map((i) => outsideRow("ann", addDays(MONDAY, i)));
+    const ctx = ctxWith([ann()], rows);
+    expect(targetOf(ann(), ctx)).toBe(180);
+
+    const heavy = Array.from({ length: 20 }, (_, i) =>
+      outsideRow("ann", addDays(MONDAY, i)),
+    );
+    expect(targetOf(ann(), ctxWith([ann()], heavy))).toBe(0);
+  });
+
+  it("a nurse with no outside rows keeps the target she had", () => {
+    const ctx = ctxWith([ann()], [outsideRow("bob", addDays(MONDAY, 1))]);
+    expect(targetOf(ann(), ctx)).toBe(216);
+  });
+
+  it("a float nurse with no home unit gets the reduced target in every unit's schedule", () => {
+    const pool = makeStaff({
+      id: "pool",
+      employmentType: "float",
+      homeUnit: null,
+      fte: 0.9,
+    });
+    const ctx = ctxWith([pool], [outsideRow("pool", addDays(MONDAY, 1))]);
+    expect(targetOf(pool, ctx)).toBe(204);
+  });
+
+  it("periodHours counts this schedule's own rows only", () => {
+    const outside = outsideRow("ann", addDays(MONDAY, 1));
+    const own = draft("ann", addDays(MONDAY, 2));
+    const state = stateWith(outside, own);
+    const ctx = ctxWith([ann()], [outside]);
+    expect(periodHours("ann", state, periodInfo(ctx))).toBe(12);
+  });
+
+  it("within contract still counts every hour of the week: a third shift in a week holding two outside shifts of a 0.6 FTE nurse is refused", () => {
+    const part = makeStaff({
+      id: "p",
+      employmentType: "part_time",
+      fte: 0.6, // 24 h a week: two 12-hour shifts
+    });
+    const outside = [1, 2].map((i) => outsideRow("p", addDays(MONDAY, i)));
+    const ctx = ctxWith([part], outside);
+    const state = stateWith(...outside);
+    const shift = makeShift({ id: "new", date: addDays(MONDAY, 3) });
+    expect(
+      withinContract(part, shift, state, buildTargets(ctx), periodInfo(ctx)),
+    ).toBe(false);
+    // The same week with one outside shift still has room.
+    const ctx1 = ctxWith([part], outside.slice(0, 1));
+    expect(
+      withinContract(
+        part,
+        shift,
+        stateWith(outside[0]),
+        buildTargets(ctx1),
+        periodInfo(ctx1),
+      ),
+    ).toBe(true);
+  });
+
+  it("the reduced period target leaves room for one own shift and then refuses", () => {
+    // Two weeks (target 72): 5 outside shifts (60 h) leave 12 h for this schedule.
+    const rows = [0, 1, 2, 7, 8].map((o) =>
+      outsideRow("ann", addDays(MONDAY, o)),
+    );
+    const base = buildCtx([ann()], { days: 14 });
+    const ctx = { ...base, priorAssignments: rows };
+    const targets = buildTargets(ctx);
+    expect(targets.get("ann")).toBe(12);
+    const first = makeShift({ id: "n", date: addDays(MONDAY, 9) });
+    const state = stateWith(...rows);
+    expect(withinContract(ann(), first, state, targets, periodInfo(ctx))).toBe(
+      true,
+    );
+    state.addAssignment(draft("ann", addDays(MONDAY, 9)));
+    const next = makeShift({ id: "n2", date: addDays(MONDAY, 11) });
+    expect(withinContract(ann(), next, state, targets, periodInfo(ctx))).toBe(
+      false,
+    );
   });
 });

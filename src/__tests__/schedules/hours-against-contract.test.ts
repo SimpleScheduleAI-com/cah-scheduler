@@ -204,6 +204,74 @@ describe("hours against contract", () => {
     });
   });
 
+  it("a nurse with hours in another unit's schedule has a reduced contract and a note of those hours", async () => {
+    const { db, schema } = await seed();
+    db.insert(schema.shiftDefinition)
+      .values({
+        id: "icu-day",
+        name: "Day Shift",
+        shiftType: "day",
+        startTime: "07:00",
+        endTime: "19:00",
+        durationHours: 12,
+        unit: "ICU",
+        requiredStaffCount: 2,
+      })
+      .run();
+    db.insert(schema.schedule)
+      .values({
+        id: "sch-icu",
+        name: "ICU",
+        startDate: "2026-03-02",
+        endDate: "2026-04-12",
+        unit: "ICU",
+        status: "draft",
+      })
+      .run();
+    // Ann works three ICU shifts in the same dates: 36 h in another unit.
+    ["2026-03-16", "2026-03-17", "2026-03-18"].forEach((date, i) => {
+      db.insert(schema.shift)
+        .values({
+          id: `icu-s${i}`,
+          scheduleId: "sch-icu",
+          shiftDefinitionId: "icu-day",
+          date,
+        })
+        .run();
+      db.insert(schema.assignment)
+        .values({
+          scheduleId: "sch-icu",
+          shiftId: `icu-s${i}`,
+          staffId: "ann",
+          status: "assigned",
+        })
+        .run();
+    });
+
+    const route = await import("@/app/api/schedules/[id]/route");
+    const res = await route.GET(
+      new Request("http://localhost/api/schedules/sch1"),
+      { params: Promise.resolve({ id: "sch1" }) },
+    );
+    const body = await res.json();
+    const ann = body.hoursAgainstContract.find(
+      (r: { staffId: string }) => r.staffId === "ann",
+    );
+    // 216 less 36; her 48 scheduled hours here are the schedule's own only.
+    expect(ann).toMatchObject({
+      contractHours: 180,
+      scheduledHours: 48,
+      difference: -132,
+      hoursInOtherUnits: 36,
+    });
+    // Lena has nothing elsewhere: no note, contract unchanged.
+    const lena = body.hoursAgainstContract.find(
+      (r: { staffId: string }) => r.staffId === "lena",
+    );
+    expect(lena.contractHours).toBe(144);
+    expect(lena.hoursInOtherUnits).toBeUndefined();
+  });
+
   it("lists regular home staff only, largest absolute difference first", async () => {
     await seed();
     const route = await import("@/app/api/schedules/[id]/route");

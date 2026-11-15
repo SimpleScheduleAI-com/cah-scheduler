@@ -58,6 +58,7 @@ interface HoursAgainstContractRow {
   contractHours: number;
   scheduledHours: number;
   difference: number;
+  hoursInOtherUnits?: number;
 }
 
 interface ScheduleData {
@@ -869,7 +870,8 @@ export default function ScheduleBuilderPage() {
               </summary>
               <p className="mt-2 text-xs text-muted-foreground">
                 Contract is each nurse&apos;s FTE over this schedule&apos;s
-                dates, less approved leave.
+                dates, less approved leave and less the hours she already holds
+                in other units.
               </p>
               <table className="mt-2 w-full text-sm">
                 <thead>
@@ -895,7 +897,14 @@ export default function ScheduleBuilderPage() {
                           : ""
                       }`}
                     >
-                      <td className="py-1 pr-2">{row.name}</td>
+                      <td className="py-1 pr-2">
+                        {row.name}
+                        {row.hoursInOtherUnits ? (
+                          <span className="ml-2 text-xs text-muted-foreground">
+                            {row.hoursInOtherUnits} h in other units
+                          </span>
+                        ) : null}
+                      </td>
                       <td className="py-1 pr-2">{roleLabel(row.role)}</td>
                       <td className="py-1 pr-2 text-right">
                         {row.contractHours} h

@@ -30,7 +30,9 @@ const EPS = 1e-9;
 /**
  * Share of the role's work each regular nurse should hold: target * min(1, H / T),
  * where H is the period hours now held by non-agency staff of her role and T the
- * sum of regular targets (above 0) of that role. Per-diem and agency staff have
+ * sum of regular targets (above 0) of that role. H counts each nurse's own
+ * assignments only (outside rows are not counted); the targets are already
+ * reduced by what each holds in other units. Per-diem and agency staff have
  * share 0. Every staff member of the context has an entry. Targets are 0 for
  * staff who are not the unit's own active staff (see isHomeStaff), so they add
  * nothing to T. `heldState` (optional) is a state that already holds
@@ -211,10 +213,18 @@ export function levelHours(
   const staffInPlay = context.staffList.filter(
     (s) => s.employmentType !== "agency",
   );
+  // Weekend-day shifts held in the period, her outside ones (other units')
+  // included: weekend equity counts what she works elsewhere. Only an order
+  // heuristic here; the shifts moved are always this schedule's own (inList).
   const weekendCount = (staffId: string) =>
     state
       .getStaffAssignments(staffId)
-      .filter((a) => inList.has(a) && isWeekend(a.date)).length;
+      .filter(
+        (a) =>
+          (inList.has(a) ||
+            (a.outside && a.date >= period.start && a.date <= period.end)) &&
+          isWeekend(a.date),
+      ).length;
   const hours = new Map<string, number>();
   for (const s of staffInPlay)
     hours.set(s.id, periodHours(s.id, state, period));

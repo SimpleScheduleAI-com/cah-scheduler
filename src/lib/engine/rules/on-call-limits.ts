@@ -163,16 +163,30 @@ export const maxHoursRule: RuleEvaluator = {
         ? `${staffInfo.firstName} ${staffInfo.lastName}`
         : "Unknown";
 
-      // Create a map of date -> hours worked
+      // Create a map of date -> hours worked, this schedule's own and (apart)
+      // the outside assignments' (other schedules' rows the person holds).
       const dateHours = new Map<string, number>();
+      const outsideHours = new Map<string, number>();
       for (const a of assignments) {
         const current = dateHours.get(a.date) ?? 0;
         dateHours.set(a.date, current + a.durationHours);
       }
+      const ownDates = new Set(dateHours.keys());
+      for (const p of context.priorAssignments ?? []) {
+        if (p.staffId !== staffId || p.countsTowardStaffing === false) continue;
+        dateHours.set(p.date, (dateHours.get(p.date) ?? 0) + p.durationHours);
+        outsideHours.set(
+          p.date,
+          (outsideHours.get(p.date) ?? 0) + p.durationHours,
+        );
+      }
 
       // Check each possible 7-day window (UTC string arithmetic — immune to
-      // server timezone and DST transitions)
-      const firstDate = sortedDates[0];
+      // server timezone and DST transitions). Windows start up to six days
+      // before the first date so a window that reaches back over outside
+      // assignments is checked; only a window holding at least one of this
+      // schedule's own shifts can be reported against it.
+      const firstDate = addDays(sortedDates[0], -6);
       const lastDate = sortedDates[sortedDates.length - 1];
 
       for (
@@ -181,22 +195,26 @@ export const maxHoursRule: RuleEvaluator = {
         windowStart = addDays(windowStart, 1)
       ) {
         let totalHours = 0;
+        let fromOutside = 0;
+        let hasOwn = false;
         const windowDates: string[] = [];
 
         for (let i = 0; i < 7; i++) {
           const dateStr = addDays(windowStart, i);
           windowDates.push(dateStr);
           totalHours += dateHours.get(dateStr) ?? 0;
+          fromOutside += outsideHours.get(dateStr) ?? 0;
+          if (ownDates.has(dateStr)) hasOwn = true;
         }
 
-        if (totalHours > maxHours) {
+        if (hasOwn && totalHours > maxHours) {
           violations.push({
             ruleId: "max-hours-60",
             ruleName: "Maximum 60 Hours in 7 Days",
             ruleType: "hard",
             shiftId: assignments[0]?.shiftId ?? "",
             staffId,
-            description: `${staffName} has ${totalHours} hours scheduled in 7-day period starting ${windowDates[0]}, exceeding limit of ${maxHours} hours`,
+            description: `${staffName} has ${totalHours} hours scheduled in 7-day period starting ${windowDates[0]}, exceeding limit of ${maxHours} hours${fromOutside > 0 ? ` (${fromOutside} of them in other schedules)` : ""}`,
           });
           // Only report once per staff (the first violation found)
           break;

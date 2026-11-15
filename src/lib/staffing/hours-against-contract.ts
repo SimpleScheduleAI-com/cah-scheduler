@@ -6,6 +6,7 @@ import {
   buildTargets,
   isHomeStaff,
   isRegularStaff,
+  outsidePeriodHours,
   periodHours,
   periodInfo,
 } from "@/lib/engine/scheduler/contract";
@@ -19,17 +20,22 @@ export interface HoursAgainstContractRow {
   /** stored role ("RN" | "LPN" | "CNA"); the page shows it through roleLabel */
   role: string;
   employmentType: string;
-  /** the period target from buildTargets (FTE over the dates, less approved leave) */
+  /** the period target from buildTargets (FTE over the dates, less approved
+   *  leave, less the hours she holds in other units' schedules in the period) */
   contractHours: number;
   /** hours of her working assignments inside the period */
   scheduledHours: number;
   /** scheduledHours - contractHours; positive means over contract */
   difference: number;
+  /** hours she holds in other units' schedules inside the period; present
+   *  only when above 0 (the page shows "N h in other units") */
+  hoursInOtherUnits?: number;
 }
 
 /**
- * Regular home staff with a target above 0 or any hours in the period, each
- * with the contract hours the generator aims at and the hours she holds,
+ * Regular home staff with a target above 0, hours in the period or hours in
+ * other units, each with the contract hours the generator aims at (reduced by
+ * what she holds in other units) and the hours she holds here,
  * largest absolute difference first. Per-diem, agency and other-unit nurses are
  * not listed.
  *
@@ -63,7 +69,8 @@ export function hoursAgainstContract(
     });
   }
 
-  // No prior-period seed: periodHours counts only dates inside the period.
+  // No outside rows in this state: periodHours counts only this schedule's own
+  // rows, and the hours in other units come from the context.
   const state = buildStateFrom(drafts);
   const targets = buildTargets(context);
   const period = periodInfo(context);
@@ -73,7 +80,8 @@ export function hoursAgainstContract(
     if (!isRegularStaff(s) || !isHomeStaff(s, context)) continue;
     const contractHours = targets.get(s.id) ?? 0;
     const scheduledHours = periodHours(s.id, state, period);
-    if (contractHours <= 0 && scheduledHours <= 0) continue;
+    const otherUnits = outsidePeriodHours(s.id, context, period);
+    if (contractHours <= 0 && scheduledHours <= 0 && otherUnits <= 0) continue;
     rows.push({
       staffId: s.id,
       name: `${s.firstName} ${s.lastName}`,
@@ -82,6 +90,7 @@ export function hoursAgainstContract(
       contractHours,
       scheduledHours,
       difference: scheduledHours - contractHours,
+      ...(otherUnits > 0 ? { hoursInOtherUnits: otherUnits } : {}),
     });
   }
   rows.sort(

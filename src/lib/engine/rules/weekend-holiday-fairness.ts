@@ -58,6 +58,39 @@ export const weekendCountRule: RuleEvaluator = {
       staffWeekendAssignments.set(a.staffId, list);
     }
 
+    // Weekend shifts the person holds in other units' schedules inside this
+    // schedule's dates count toward her total (outside assignments). They are
+    // never flagged here.
+    const outsideWeekendShifts = new Set<AssignmentInfo>();
+    for (const p of context.priorAssignments ?? []) {
+      if (!isWeekend(p.date)) continue;
+      if (
+        !context.scheduleStartDate ||
+        p.date < context.scheduleStartDate ||
+        p.date > context.scheduleEndDate
+      )
+        continue;
+      const list = staffWeekendAssignments.get(p.staffId);
+      if (!list) continue; // no weekend shift here — nothing to flag
+      const entry: AssignmentInfo = {
+        id: `outside-${p.staffId}-${p.date}-${p.startTime}`,
+        shiftId: "",
+        staffId: p.staffId,
+        isChargeNurse: false,
+        isOvertime: false,
+        isFloat: false,
+        floatFromUnit: null,
+        date: p.date,
+        shiftType: p.shiftType,
+        startTime: p.startTime,
+        endTime: p.endTime,
+        durationHours: p.durationHours,
+        unit: p.unit,
+      };
+      outsideWeekendShifts.add(entry);
+      list.push(entry);
+    }
+
     // Flag each assignment beyond the required count
     for (const [staffId, assignments] of staffWeekendAssignments) {
       const staffInfo = context.staffMap.get(staffId);
@@ -74,6 +107,7 @@ export const weekendCountRule: RuleEvaluator = {
       const excessAssignments = sorted.slice(requiredCount);
 
       for (const a of excessAssignments) {
+        if (outsideWeekendShifts.has(a)) continue;
         violations.push({
           ruleId: "weekend-count",
           ruleName: "Weekend Shifts Required",
@@ -138,6 +172,15 @@ export const consecutiveWeekendRule: RuleEvaluator = {
       const existing = staffWeekends.get(a.staffId) ?? new Set();
       existing.add(weekendId);
       staffWeekends.set(a.staffId, existing);
+    }
+
+    // Weekends worked in other schedules (before, after and inside this one,
+    // any unit) extend a person's streaks; only people with weekend shifts in
+    // this schedule are reported.
+    for (const p of context.priorAssignments ?? []) {
+      if (!isWeekend(p.date)) continue;
+      const ids = staffWeekends.get(p.staffId);
+      if (ids) ids.add(getWeekendId(p.date));
     }
 
     // Check consecutive weekends for each staff

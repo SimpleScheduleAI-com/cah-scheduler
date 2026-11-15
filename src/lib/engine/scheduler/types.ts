@@ -33,6 +33,13 @@ export interface AssignmentDraft {
   isOvertime: boolean;
   isFloat: boolean;
   floatFromUnit: string | null;
+  /** Set on rows seeded from other schedules (outside assignments): context
+   *  for the state, never returned, moved or counted as this schedule's own. */
+  outside?: true;
+  /** Outside rows only: where the row falls relative to this schedule's dates. */
+  outsideWindow?: "before" | "inside" | "after";
+  /** Outside rows only: the shift definition's name, for messages. */
+  shiftName?: string;
 }
 
 export interface UnderstaffedShift {
@@ -70,10 +77,12 @@ export interface SchedulerContext {
   /** Weekend shifts worked per staff in the prior schedule period.
    *  Seeded into scoring so nurses with recent high weekend load are deprioritised. */
   historicalWeekendCounts?: Map<string, number>;
-  /** Worked assignments from the 7 days before the schedule period, mapped to
-   *  draft shape with synthetic shiftIds. Seeded into SchedulerState (but never
-   *  returned in results) so rest-hours, consecutive-days, and 60h-window hard
-   *  checks see across the schedule boundary. */
+  /** Outside assignments (other schedules' working assignments: the 7 days
+   *  before and after the period from any schedule, and other units' draft or
+   *  published rows inside it), mapped to draft shape with synthetic shiftIds
+   *  and `outside: true`. Seeded into SchedulerState (but never returned in
+   *  results) so overlap, rest, consecutive-days, weekly and 60h-window checks
+   *  see across the schedule boundary and across units. */
   priorAssignments?: AssignmentDraft[];
 }
 

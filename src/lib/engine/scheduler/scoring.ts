@@ -326,7 +326,9 @@ export function softPenalty(
       for (const [sid] of staffMap) {
         let count = 0;
         for (const a of state.getStaffAssignments(sid)) {
-          if (publicHolidays.includes(a.date)) count++;
+          // The average is of this schedule's own places; a nurse's own count
+          // above includes her outside rows.
+          if (!a.outside && publicHolidays.includes(a.date)) count++;
         }
         totalHolidayAssignments += count;
         staffWithAny++;

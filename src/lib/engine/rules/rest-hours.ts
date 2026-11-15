@@ -16,12 +16,12 @@ export const restHoursRule: RuleEvaluator = {
     const violations: RuleViolation[] = [];
     const minRestHours = (context.ruleParameters.minRestHours as number) ?? 10;
 
-    // Group assignments by staff. Prior-period assignments (the 7 days before
-    // the schedule starts) are merged in as pseudo-entries so the gap between
-    // the prior period's last shift and this period's first shift is checked.
-    // They are flagged `isPrior` so violations are only attached to current
-    // assignments (a `next` that is prior means both shifts predate this
-    // schedule — the previous schedule's concern, not ours).
+    // Group assignments by staff. Outside assignments (the 7 days before and
+    // after the schedule from any schedule, and other units' rows inside it)
+    // are merged in as pseudo-entries so the gap between an outside shift and
+    // this schedule's shift is checked in both directions. They are flagged
+    // `isPrior` so a violation is only ever attached to an assignment of this
+    // schedule (a pair of two outside shifts is another schedule's concern).
     type Entry = (typeof context.assignments)[number] & { isPrior?: boolean };
     const staffAssignments = new Map<string, Entry[]>();
     for (const a of context.assignments) {
@@ -76,12 +76,18 @@ export const restHoursRule: RuleEvaluator = {
         const nextStart = parseTime(next.date, next.startTime);
         const restHours = (nextStart - endTime) / (1000 * 60 * 60);
 
-        if (restHours < minRestHours && restHours >= 0 && !next.isPrior) {
+        if (
+          restHours < minRestHours &&
+          restHours >= 0 &&
+          !(current.isPrior && next.isPrior)
+        ) {
+          // Attach to the shift that belongs to this schedule.
+          const own = next.isPrior ? current : next;
           violations.push({
             ruleId: "rest-hours",
             ruleName: "Minimum Rest Between Shifts",
             ruleType: "hard",
-            shiftId: next.shiftId,
+            shiftId: own.shiftId,
             staffId,
             description: `${staff?.firstName} ${staff?.lastName} has only ${restHours.toFixed(1)}h rest between ${current.date} ${current.shiftType} and ${next.date} ${next.shiftType} (min: ${minRestHours}h)`,
           });

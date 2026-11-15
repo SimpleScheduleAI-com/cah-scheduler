@@ -59,6 +59,35 @@ export const overtimeRulesV2: RuleEvaluator = {
       staffWeekAssignments.set(a.staffId, staffWeeks);
     }
 
+    // Outside assignments (other schedules' rows) add to the week's hours of a
+    // person who has shifts in this schedule that week, so overtime across
+    // units is seen. They are flagged and never reported themselves.
+    const outsideEntries = new Set<AssignmentInfo>();
+    for (const p of context.priorAssignments ?? []) {
+      if (p.countsTowardStaffing === false) continue;
+      const weekList = staffWeekAssignments
+        .get(p.staffId)
+        ?.get(getWeekStart(p.date));
+      if (!weekList) continue;
+      const entry: AssignmentInfo = {
+        id: `outside-${p.staffId}-${p.date}-${p.startTime}`,
+        shiftId: "",
+        staffId: p.staffId,
+        isChargeNurse: false,
+        isOvertime: false,
+        isFloat: false,
+        floatFromUnit: null,
+        date: p.date,
+        shiftType: p.shiftType,
+        startTime: p.startTime,
+        endTime: p.endTime,
+        durationHours: p.durationHours,
+        unit: p.unit,
+      };
+      outsideEntries.add(entry);
+      weekList.push(entry);
+    }
+
     // Walk through each staff member's week in chronological order.
     // For actual OT (>40h): flag only the shift that first crosses 40h (once per week).
     // For extra hours (above FTE, ≤40h): flag EVERY such shift using the marginal
@@ -88,6 +117,10 @@ export const overtimeRulesV2: RuleEvaluator = {
         for (const a of sorted) {
           const prevCumulative = cumulativeHours;
           cumulativeHours += a.durationHours;
+
+          // An outside shift only adds hours and is never reported here; the
+          // first shift of THIS schedule past 40h carries the overtime flag.
+          if (outsideEntries.has(a)) continue;
 
           // Case 1: This shift pushes past 40h → actual overtime (flagged once per week)
           if (!actualOtFlagged && cumulativeHours > 40) {

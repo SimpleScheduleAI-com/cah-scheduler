@@ -1,4 +1,9 @@
-import type { RuleEvaluator, RuleContext, RuleViolation } from "./types";
+import type {
+  RuleEvaluator,
+  RuleContext,
+  RuleViolation,
+  PriorAssignmentInfo,
+} from "./types";
 
 /**
  * No Overlapping Shifts Rule (Hard)
@@ -13,12 +18,38 @@ export const noOverlappingShiftsRule: RuleEvaluator = {
   evaluate: (context: RuleContext): RuleViolation[] => {
     const violations: RuleViolation[] = [];
 
-    // Group assignments by staff
-    const staffAssignments = new Map<string, typeof context.assignments>();
+    // Group assignments by staff. Outside assignments (other schedules' rows
+    // the person already holds) are merged in as pseudo-entries so a shift
+    // that overlaps one is found; they are flagged `outside` so a violation is
+    // only ever reported on an assignment of the schedule being checked.
+    type Entry = (typeof context.assignments)[number] & {
+      outside?: PriorAssignmentInfo;
+    };
+    const staffAssignments = new Map<string, Entry[]>();
     for (const a of context.assignments) {
       const existing = staffAssignments.get(a.staffId) ?? [];
       existing.push(a);
       staffAssignments.set(a.staffId, existing);
+    }
+    for (const p of context.priorAssignments ?? []) {
+      const list = staffAssignments.get(p.staffId);
+      if (!list) continue; // no current assignments — nothing to protect
+      list.push({
+        id: `outside-${p.staffId}-${p.date}-${p.startTime}`,
+        shiftId: "",
+        staffId: p.staffId,
+        isChargeNurse: false,
+        isOvertime: false,
+        isFloat: false,
+        floatFromUnit: null,
+        date: p.date,
+        startTime: p.startTime,
+        endTime: p.endTime,
+        durationHours: p.durationHours,
+        shiftType: p.shiftType,
+        unit: p.unit,
+        outside: p,
+      });
     }
 
     // Helper to convert time string to minutes from midnight
@@ -110,6 +141,9 @@ export const noOverlappingShiftsRule: RuleEvaluator = {
           const a1 = sorted[i];
           const a2 = sorted[j];
 
+          // Two outside rows: the other schedules' concern, not ours.
+          if (a1.outside && a2.outside) continue;
+
           if (
             shiftsOverlap(
               a1.startTime,
@@ -122,6 +156,24 @@ export const noOverlappingShiftsRule: RuleEvaluator = {
           ) {
             const shift1 = context.shiftMap.get(a1.shiftId);
             const shift2 = context.shiftMap.get(a2.shiftId);
+
+            // One of the two is an outside assignment: report on the one that
+            // belongs to this schedule, naming the other unit and shift.
+            const own = a1.outside ? a2 : a1;
+            const other = a1.outside ? a1 : a2;
+            if (a1.outside || a2.outside) {
+              const ownShift = context.shiftMap.get(own.shiftId);
+              const p = other.outside!;
+              violations.push({
+                ruleId: "no-overlapping-shifts",
+                ruleName: "No Overlapping Shifts",
+                ruleType: "hard",
+                shiftId: own.shiftId,
+                staffId,
+                description: `${staffName} is assigned to ${ownShift?.shiftType ?? "shift"} on ${own.date} (${own.startTime}-${own.endTime}) and is also working ${p.unit} ${p.shiftName ?? p.shiftType} on ${p.date} (${p.startTime}-${p.endTime})`,
+              });
+              continue;
+            }
 
             violations.push({
               ruleId: "no-overlapping-shifts",

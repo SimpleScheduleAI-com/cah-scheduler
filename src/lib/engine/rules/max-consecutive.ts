@@ -9,23 +9,27 @@ export const maxConsecutiveRule: RuleEvaluator = {
     const violations: RuleViolation[] = [];
     const maxDays = (context.ruleParameters.maxConsecutiveDays as number) ?? 5;
 
-    // Group assignments by staff — include the prior period's worked dates so
-    // runs spanning the schedule boundary are counted. Violations are only
-    // emitted for dates inside the current schedule (see gate below).
+    // Group assignments by staff — include the outside assignments' worked
+    // dates (before and after the schedule, and other units' days inside it)
+    // so runs spanning the schedule boundary or two units are counted.
+    // Violations are only emitted for days she works in the current schedule
+    // (see gate below).
+    const ownDates = new Map<string, Set<string>>();
     const staffAssignments = new Map<string, Set<string>>();
     for (const a of context.assignments) {
+      const own = ownDates.get(a.staffId) ?? new Set<string>();
+      own.add(a.date);
+      ownDates.set(a.staffId, own);
       const dates = staffAssignments.get(a.staffId) ?? new Set();
       dates.add(a.date);
       staffAssignments.set(a.staffId, dates);
     }
     for (const p of context.priorAssignments ?? []) {
-      // Prior dates only extend runs for staff with current assignments —
-      // purely-prior patterns were the previous schedule's concern.
+      // Outside dates only extend runs for staff with current assignments —
+      // purely-outside patterns were another schedule's concern.
       const dates = staffAssignments.get(p.staffId);
       if (dates) dates.add(p.date);
     }
-
-    const scheduleStart = context.scheduleStartDate;
 
     for (const [staffId, dateSet] of staffAssignments) {
       const staff = context.staffMap.get(staffId);
@@ -42,11 +46,9 @@ export const maxConsecutiveRule: RuleEvaluator = {
 
         if (diffDays === 1) {
           consecutive++;
-          // Gate: only flag days inside the current schedule period.
-          if (
-            consecutive > maxDays &&
-            (!scheduleStart || dates[i] >= scheduleStart)
-          ) {
+          // Gate: only flag a day she works in the current schedule (an
+          // outside day that extends the run is the other schedule's to flag).
+          if (consecutive > maxDays && ownDates.get(staffId)?.has(dates[i])) {
             violations.push({
               ruleId: "max-consecutive",
               ruleName: "Maximum Consecutive Days",

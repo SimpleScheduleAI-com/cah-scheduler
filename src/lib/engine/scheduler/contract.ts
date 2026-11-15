@@ -26,10 +26,11 @@ export function isRegularStaff(staff: StaffInfo): boolean {
  * home unit is the schedule's unit, or she has none (a float-pool nurse).
  *
  * Only home staff have targets and can be "within contract" here. A nurse of
- * another unit, cross-trained or not, is not home staff: her hours in her own
- * unit's schedule are not visible in this state, so she would read as having
- * no hours and as always under her contract. A later plan, once units are
- * aware of each other, will relax this.
+ * another unit, cross-trained or not, is not home staff: her contract belongs
+ * to her own unit's schedule, so here she has no target and is never preferred
+ * as "within contract" (she may still be picked when qualified). A float-pool
+ * nurse (no home unit) is home staff everywhere; what she holds in other
+ * units' schedules reduces her target (buildTargets).
  */
 export function isHomeStaff(
   staff: StaffInfo,
@@ -109,8 +110,31 @@ function leaveDaysInPeriod(
 }
 
 /**
- * Target hours for the period, per staff id. 0 for per_diem and agency, and for
- * staff who are not home staff (inactive, or of another unit).
+ * Hours this nurse holds in OTHER schedules on dates inside the period
+ * (outside assignments: other units' draft or published rows, and any other
+ * schedule's rows that fall inside the dates). Read from the context, so it is
+ * the same number for the whole run.
+ */
+export function outsidePeriodHours(
+  staffId: string,
+  context: SchedulerContext,
+  period: PeriodInfo,
+): number {
+  let hours = 0;
+  for (const a of context.priorAssignments ?? []) {
+    if (a.staffId !== staffId || !a.outside) continue;
+    if (a.date >= period.start && a.date <= period.end)
+      hours += a.durationHours;
+  }
+  return hours;
+}
+
+/**
+ * Target hours for THIS schedule's period, per staff id: the period target
+ * (FTE over the dates, less approved leave) less what she already holds in
+ * other schedules inside the period (outsidePeriodHours), never below 0. 0 for
+ * per_diem and agency, and for staff who are not home staff (inactive, or of
+ * another unit). Built once per run (per phase), never per candidate.
  */
 export function buildTargets(context: SchedulerContext): Map<string, number> {
   const period = periodInfo(context);
@@ -132,17 +156,19 @@ export function buildTargets(context: SchedulerContext): Map<string, number> {
     const leaveDays = leaveDaysInPeriod(staff.id, context, period);
     const raw = weekly * (days / 7) * (1 - leaveDays / days);
     // Nearest whole shift, half rounds up.
+    const periodTarget = Math.floor(raw / shiftHours + 0.5 + EPS) * shiftHours;
     targets.set(
       staff.id,
-      Math.floor(raw / shiftHours + 0.5 + EPS) * shiftHours,
+      Math.max(0, periodTarget - outsidePeriodHours(staff.id, context, period)),
     );
   }
   return targets;
 }
 
 /**
- * Hours the nurse holds in `state` on dates inside the period (prior-period
- * seed rows excluded).
+ * Hours of this schedule's own assignments the nurse holds in `state` on dates
+ * inside the period. Outside rows (other schedules', seeded into the state)
+ * are excluded: they reduce her target instead (outsidePeriodHours).
  */
 export function periodHours(
   staffId: string,
@@ -151,15 +177,17 @@ export function periodHours(
 ): number {
   return state
     .getStaffAssignments(staffId)
-    .filter((a) => a.date >= period.start && a.date <= period.end)
+    .filter((a) => !a.outside && a.date >= period.start && a.date <= period.end)
     .reduce((sum, a) => sum + a.durationHours, 0);
 }
 
 /**
  * True when the nurse is regular staff and, with this shift added, both hold:
  * her hours in the shift's Monday-to-Sunday week are at most her weekly
- * contract rounded up to a whole shift (and never more than 40), and her
- * period hours are at most her target. Staff who are not home staff have
+ * contract rounded up to a whole shift (and never more than 40) counting every
+ * hour in the state, outside rows included, so overtime across units is seen,
+ * and her own period hours are at most her target (already reduced by her
+ * hours in other units). Staff who are not home staff have
  * target 0 (buildTargets), so for them this is always false.
  */
 export function withinContract(

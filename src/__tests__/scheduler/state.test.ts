@@ -502,3 +502,43 @@ describe("SchedulerState", () => {
     });
   });
 });
+
+describe("outside rows in the state", () => {
+  const outside = (
+    window: "before" | "inside" | "after",
+    overrides: Partial<AssignmentDraft> = {},
+  ) =>
+    makeDraft({
+      shiftId: `outside:${window}`,
+      outside: true,
+      outsideWindow: window,
+      unit: "ICU",
+      ...overrides,
+    });
+
+  it("count in a nurse's own hours, weekend count and assignment count", () => {
+    const state = new SchedulerState();
+    state.addAssignment(makeDraft());
+    state.addAssignment(
+      outside("inside", { date: "2026-02-14" }), // a Saturday
+    );
+    expect(state.getWeeklyHours("staff-1", "2026-02-09")).toBe(24);
+    expect(state.getWeekendCount("staff-1")).toBe(1);
+    expect(state.getAssignmentCount("staff-1")).toBe(2);
+  });
+
+  it("totalAssignmentCount leaves out outside rows inside and after the period, keeps the 7 days before, and follows remove and clone", () => {
+    const state = new SchedulerState();
+    state.addAssignment(makeDraft());
+    state.addAssignment(outside("before", { date: "2026-02-06" }));
+    state.addAssignment(outside("inside", { date: "2026-02-10" }));
+    state.addAssignment(outside("after", { date: "2026-02-20" }));
+    expect(state.totalAssignmentCount()).toBe(2);
+    const copy = state.clone();
+    state.removeAssignment(outside("inside", { date: "2026-02-10" }));
+    expect(state.totalAssignmentCount()).toBe(2);
+    expect(copy.totalAssignmentCount()).toBe(2);
+    copy.removeAssignment(makeDraft());
+    expect(copy.totalAssignmentCount()).toBe(1);
+  });
+});

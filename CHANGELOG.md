@@ -38,6 +38,32 @@ Units aware of each other.
   `src/app/api/rules/[id]/route.ts`, `src/app/api/staff/[id]/route.ts`,
   `src/app/api/import/route.ts`, `src/lib/import/parse-excel.ts`,
   `src/app/rules/page.tsx`, `src/db/seed-core.ts`, `src/instrumentation.ts`)
+- **What a nurse already works in other units now counts: overlap, rest, 60
+  hours, consecutive days, overtime, weekend counts and hours against
+  contract.** Each unit's schedule used to know only its own assignments plus
+  the week before it, so a nurse who can work two units could be put on two
+  shifts at once, with no rest between them or over 60 hours across both.
+  "Outside assignments" are now loaded in one query: every working assignment
+  of any nurse in a draft or published schedule of a different unit dated
+  inside this schedule's dates, and in any schedule at all (archived
+  included) dated in the 7 days before it starts or the 7 days after it ends;
+  another schedule of the same unit overlapping it is an alternative draft and
+  is ignored. The generator seeds them into its state (never returned, moved,
+  swapped or levelled), so it never double-books her, keeps 10 hours' rest,
+  5 days in a row and 60 hours in 7 days across both units; regenerating one
+  unit leaves the others' assignments untouched. The checker counts them in
+  the overlap, rest, consecutive-day, 60-hour, overtime and weekend rules and
+  reports only against this schedule's own assignments (overlap says "also
+  working ICU Day Shift on 2026-03-03"). A nurse's contract for this schedule
+  is her period target less the hours she holds in other units in the period
+  (never below 0), her own period hours count this schedule's shifts only, and
+  the weekly test still counts every hour, so overtime across units is seen;
+  "Hours against contract" on the schedule page shows the reduced contract and
+  "N h in other units". The demo sample is unchanged (nobody works outside her
+  home unit). (`src/lib/engine/rule-engine.ts`,
+  `src/lib/engine/rules/{types,no-overlapping-shifts,rest-hours,max-consecutive,on-call-limits,overtime-v2,weekend-holiday-fairness}.ts`,
+  `src/lib/engine/scheduler/{types,index,state,contract,levelling,scoring,local-search}.ts`,
+  `src/lib/staffing/hours-against-contract.ts`, `src/app/schedule/[id]/page.tsx`)
 
 ---
 

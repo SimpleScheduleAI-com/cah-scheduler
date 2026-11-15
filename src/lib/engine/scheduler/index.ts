@@ -57,13 +57,17 @@ export function buildSchedulerContext(scheduleId: string): SchedulerContext {
     }
   }
 
-  // Map prior-period assignments (last 7 days before the schedule) to draft
+  // Map outside assignments (other schedules' working assignments: the 7 days
+  // before and after the period, and other units' rows inside it) to draft
   // shape with synthetic shiftIds. Seeded into SchedulerState by the greedy /
-  // repair / local-search phases so rest-hours, consecutive-days, and
-  // 60h-window hard checks see across the schedule boundary; never included
-  // in generation results.
-  const priorAssignments = (ruleContext.priorAssignments ?? []).map((p, i) => ({
-    shiftId: `prior:${p.staffId}:${p.date}:${i}`,
+  // repair / local-search phases so overlap, rest-hours, consecutive-days,
+  // weekly-hours and 60h-window checks see across the schedule boundary and
+  // across units; never included in generation results. The 7 days before keep
+  // the `prior:` id prefix, the others use `outside:`.
+  const priorAssignments: AssignmentDraft[] = (
+    ruleContext.priorAssignments ?? []
+  ).map((p, i) => ({
+    shiftId: `${p.window === "before" || !p.window ? "prior" : "outside"}:${p.staffId}:${p.date}:${i}`,
     staffId: p.staffId,
     date: p.date,
     shiftType: p.shiftType,
@@ -75,6 +79,9 @@ export function buildSchedulerContext(scheduleId: string): SchedulerContext {
     isOvertime: false,
     isFloat: false,
     floatFromUnit: null,
+    outside: true as const,
+    outsideWindow: p.window ?? "before",
+    shiftName: p.shiftName,
   }));
 
   return {
