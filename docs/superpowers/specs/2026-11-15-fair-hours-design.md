@@ -1,6 +1,6 @@
 # Fair hours: who gets the shifts (design)
 
-**Date:** 2026-11-15 · **Status:** waiting for the founder's approval · **Branch:** `stage1/truth-first`
+**Date:** 2026-11-15 · **Status:** approved by the founder on 2026-11-15, with the notes in section 9 · **Branch:** `stage1/truth-first`
 
 ## 1. Why
 
@@ -153,11 +153,24 @@ everyone is the same fraction short.
 
 ### 7.5 Variants
 
-After generation, a variant whose set of (shift, nurse) pairs differs from Balanced in fewer than
-5% of places is not offered as a choice; its card says "No different schedule found for this goal"
-and has no Apply button. It is still saved, so nothing else changes. Balanced is always shown.
-Because Fair and Cost are made from Balanced by two sweeps, this will usually leave Balanced as the
-only choice on the sample until variants are rebuilt (with the solver spike and with dollars).
+Measured on the founder's schedule of 2026-11-15: Fairness differed from Balanced in 9 of 336
+places and Cost in 8. That is how they are built today, not chance: both are a copy of Balanced
+with one or two sweeps run over it (`runner.ts`), so they cannot move far. The founder's
+expectation is right: schedules generated for different goals over four or six weeks should differ.
+
+Each variant gets its own full run (construction, repair, local search, sweeps, levelling) under
+its own weights and its own seed. The old derived version (Balanced plus sweeps) is still computed,
+because the code records two past failures of independent runs (worse weekend spread for Fairness,
+more overtime for Cost). For each goal the better of the two candidates on that goal's own score
+is kept, and only if it fills at least as many places as Balanced, has no more overtime and no more
+agency shifts, and meets the bounds of section 8.
+
+A kept variant is offered as a choice when it differs from Balanced in at least 5% of places and
+is better than Balanced on its own goal. Otherwise its card has no Apply button and says: "Same
+schedule as Balanced: nothing better was found for this goal." Whether a variant is the same is
+worked out from the stored schedules when the page loads; nothing new is stored. Balanced is always
+offered. On a roster with no overtime, agency or extra shifts to save, Cost will honestly say it is
+the same until dollars exist (Stage 3).
 
 ### 7.6 The demo sample
 
@@ -196,13 +209,19 @@ rather than loosening the bound quietly.
 
 ## 9. Decisions for the founder
 
-1. Approach A now, solver spike later (section 6).
+All five were answered on 2026-11-15.
+
+1. Approach A now, solver spike later (section 6). **Approved**, with one condition: what is built
+   now and what comes next must work together; a later change must not break this one (section 11).
 2. Shift preference outranks Level 5 for charge duty (7.2). Trade-off: a Level 4 charge nurse runs
-   more shifts; Level 5 nurses keep the shift they asked for.
+   more shifts; Level 5 nurses keep the shift they asked for. **Approved.**
 3. Float-pool nurses count as regular staff for hours (they are on the payroll at an FTE).
-4. A variant that is the same schedule is not offered as a choice (7.5). On the sample this will
-   usually leave one schedule, not three, until variants are rebuilt.
+   **Approved.** Their pay may differ (a float differential); that belongs to the dollars work.
+4. A variant that is the same schedule is not offered as a choice, and its card says it is the
+   same (7.5). **Approved**, and the founder asked why they come out the same: 7.5 now answers that
+   and rebuilds the variants so they are generated separately.
 5. The sample roster shrinks to fit the grid (7.6); the downloadable Excel changes again.
+   **Approved**: the sample may change whenever that serves its purpose.
 
 ## 10. Calls made by the designer (say if any is wrong)
 
@@ -216,3 +235,23 @@ rather than loosening the bound quietly.
 - Per-diem before a part-timer's extra shift: left to the existing score (no rule either way).
 - The two-shift and 10% bounds in section 8 are first values, chosen to be clearly better than
   today (6 h against 36 h) and reachable by approach A; they are not industry figures.
+
+## 11. Working with what comes next
+
+The founder's condition: nothing built later may quietly undo this.
+
+- **The bounds of section 8 are tests that stay.** They run in the commit gate with every later
+  change, next to Plan 2's tests (every shift holds the grid's mix; generator and checker agree).
+  A later plan that cannot keep them green has to say so and change the bound in the open.
+- **One place decides who is preferred** (7.1) and one place decides whether a shift may move
+  (7.4). Later work changes those functions, not copies of them.
+- **Hours are read from the scheduler's state**, not from this schedule's own list. When units
+  become aware of each other (Stage 1 Plan 4), a nurse's hours in another unit's schedule enter
+  the same state, and "within contract" then counts them without a change here.
+- **Every unit set up (Plan 3)** adds an ICU to the sample. The order of choice is the same for
+  every unit; the ICU rules (Level 2 needs a Level 4+, Level 1 needs a Level 5 preceptor) stay
+  hard rules and are checked before any preference in this design.
+- **Dollars (Stage 3)** give the Cost variant a real goal and let a float differential and
+  per-diem rates count; the order of resort in 7.1 already matches the usual order of cost.
+- **The solver spike (Stage 2)** will be judged against these same bounds, so a new engine has to
+  be at least this fair before it replaces this one.
