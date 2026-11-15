@@ -24,7 +24,7 @@ we adopt it, and when. Facts and citations live in the website repo's
    As of 2026-07-06 YouShift has: no G2/Capterra/Trustpilot listings, no
    published pricing, no named customers, no nurse/CAH language, "agentic AI"
    marketing with zero technical disclosure. Our contrast: published flat
-   pricing, a self-serve demo link, 22 readable rules, CAH-specific
+   pricing, a self-serve demo link, 23 readable rules, CAH-specific
    everything. Against AI buzzwords, "click the demo and read the rules" is
    the stronger pitch to a rural administrator. (Neutral framing rule
    applies in public content — see dossier.)
@@ -58,14 +58,14 @@ we adopt it, and when. Facts and citations live in the website repo's
    multi-hospital systems. Our counter is NOT a fake case study (hard rule:
    we have no pilot customers and never invent results) — it's out-evidencing
    with what's true today: the live demo link, published flat pricing, the
-   readable 22-rule list, worked-math posts. Speed matters: their content
+   readable 23-rule list, worked-math posts. Speed matters: their content
    arc is accelerating post-Series-A.
 
 2. **Mechanism specificity beats "AI balances" — DOUBLE DOWN.**
    M7 never says how anything works ("AI forecasts," "AI balances"); their
    own job ad frames AI/ML as something to build; their turnover feature is
    baseline-deviation rules in AI wrapping. We can honestly publish exactly
-   how our engine works (greedy + local-search over 22 named rules, three
+   how our engine works (greedy + local-search over 23 named rules, three
    variants the DON chooses). Transparency is our cheapest durable
    differentiator against both M7 and YouShift.
 
@@ -103,7 +103,7 @@ Recorded 2026-07-06 so the reasoning survives the session. Mechanisms below
 for competitors are informed inference — neither company discloses its stack.
 
 **Us (fact, not inference):** the scheduling engine is classical algorithmic
-optimization — greedy construction + local-search improvement over 22
+optimization — greedy construction + local-search improvement over 23
 explicit rules, three weighted variants (Balanced/Fair/Cost) the DON chooses
 from. Deterministic, auditable, seconds-fast, zero LLM in the product
 runtime. No ML trained on data, no demand forecasting from history (never

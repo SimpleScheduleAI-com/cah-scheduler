@@ -123,20 +123,64 @@ Key files: `src/lib/engine/scheduler/greedy.ts`,
 `src/lib/engine/scheduler/weight-profiles.ts`,
 `src/lib/engine/scheduler/runner.ts`.
 
+## Units aware of each other (1.16.0)
+
+Three small pieces carry this; each is the only place its job is done.
+
+- **`isQualifiedForUnit` / `canWorkInUnit`** (`src/lib/staffing/unit-qualification.ts`,
+  pure, no database). The one definition of who may work a unit: home unit
+  equals the unit, or the unit is in her cross-trained list; no home unit means
+  the list only; `canWorkInUnit` adds the agency exemption. Called by the
+  `unit-qualification` rule (`src/lib/engine/rules/unit-qualification.ts`), by
+  `passesHardRules` and `getRejectionReasons` (`eligibility.ts`, first check, the
+  reason is `notTrainedReason`; the generator and the assignment dialog both call
+  them), by manual assignment (`/api/schedules/[id]/assignments`), by
+  `find-candidates.ts` and `escalation.ts` (callout and open-shift candidates)
+  and by swap validation (`src/lib/swap/validate-swap.ts`, input built by
+  `swap-qualification.ts`). The names it gets must already be resolved against
+  the stored unit names (`resolveQualificationUnits` does that for callers that
+  read rows directly; `buildContext` does it for the rule context).
+  `isUnschedulable` (same file) drives the staff form, the staff API, the staff
+  list "No unit" badge and the dashboard count.
+- **`loadOutsideAssignments`** (`src/lib/staffing/outside-assignments.ts`).
+  The one query for a schedule's outside assignments (spec §5.2): working rows
+  of other units' draft or published schedules inside the dates, and of any
+  schedule in the 7 days before and after. Each row carries its unit, shift name
+  and a window (`before`, `inside`, `after`). Callers: `buildContext`
+  (`rule-engine.ts`, appended to `priorAssignments`) and the assignment dialog
+  (`/api/shifts/[id]/eligible-staff`); the same file also builds the
+  `working <Unit> <Shift name>` and rest reasons.
+- **Where outside rows enter the generator.** `src/lib/engine/scheduler/index.ts`
+  maps `ruleContext.priorAssignments` to `AssignmentDraft` rows with
+  `outside: true`, an `outsideWindow` and a synthetic shift id (`prior:` for the
+  7 days before, `outside:` for the rest), and the greedy, repair and local-search
+  phases seed `SchedulerState` with them, so overlap, rest, consecutive-days,
+  weekly-hours and 60-hour checks see them. They never reach a generation
+  result and are never moved or swapped. Hours against contract: `buildTargets` (`contract.ts`)
+  subtracts `outsidePeriodHours` from a nurse's target; levelling ignores outside
+  rows when it moves hours.
+
+The Unit Qualification rule row is written at import (`UNIT_QUALIFICATION_RULE`,
+`src/app/api/import/route.ts`) and inserted at start-up by `ensureUnitQualificationRule` (`src/lib/units/setup.ts`)
+when missing; the start-up log line ends with "R rule rows added".
+`PUT /api/rules/[id]` refuses to switch off Unit Qualification or No Overlapping
+Shifts.
+
 ## Rule engine
 
 Two tiers: hard rules block an assignment outright (eligibility filter
 during generation, hard failure on swap/manual edit); soft rules are scored
 penalties that shape which eligible candidate wins, and drive the
 FAIR/COST weight profiles above. `src/lib/engine/rules/index.ts` registers
-13 hard evaluators (min-staff, charge-nurse, patient-ratio, rest-hours,
+14 hard evaluators (min-staff, charge-nurse, patient-ratio, rest-hours,
 max-consecutive, icu-competency, level1-preceptor, level2-supervision,
 no-overlapping-shifts, prn-availability, staff-on-leave, on-call-limits,
-max-hours-60 — spec §3.1–3.13) and the spec's 8 numbered soft rules
+max-hours-60, unit-qualification — spec §3.1–3.14) and the spec's 8 numbered soft rules
 (§4.1–4.8: overtime-v2, weekend-count, consecutive-weekends,
 holiday-fairness, preference-match, float-penalty, charge-clustering,
 skill-mix) plus one later soft addition, weekend-exempt (v1.6.17, documented
-in the spec changelog) — so the registry holds 9 soft evaluators total.
+in the spec changelog) — so the registry holds 9 soft evaluators total: 23
+rules, 14 compliance and 9 fairness (since 1.16.0).
 `overtime-v2` supersedes the legacy `overtime-cost`/`weekend-fairness`
 evaluators, which exist as files but are intentionally NOT registered, to
 avoid double-penalizing the same hours or weekends under two rules at once.
@@ -181,7 +225,7 @@ callout and open-shift candidate lists.
 
 The generator is role-aware since 1.13.0 (see Scheduling engine): it fills
 each shift's places by role and the checker names the same short shifts. Not
-done: shift blocks (Stage 2); one unit per schedule, with units unaware of each other (Plans 4-5). Hours are
+done: shift blocks (Stage 2); one schedule per unit, each generated on its own (a button that generates every unit is Plan 5; units have been aware of each other since 1.16.0, see "Units aware of each other"). Hours are
 aimed at contract since 1.14.0: the schedule route's `hoursAgainstContract`
 (`src/lib/staffing/hours-against-contract.ts`, built on the generator's own
 context, `buildTargets` and one `SchedulerState`) feeds the "Hours against

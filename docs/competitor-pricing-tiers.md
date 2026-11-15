@@ -437,7 +437,7 @@ with unpublished prices.
   that show it are generic tools with no rules engine. Nobody in the
   healthcare-native set will match a flat number on a web page.
 - **Sell the rules, not "AI."** The only vendors with real models forecast
-  census; none exposes how the scheduler chooses. Our 22 named rules and
+  census; none exposes how the scheduler chooses. Our 23 named rules and
   three visible variants remain unique. Add "every warning is one click to
   override in Deputy" and "ScheduleAnywhere counts, it does not constrain" to
   the comparison page.

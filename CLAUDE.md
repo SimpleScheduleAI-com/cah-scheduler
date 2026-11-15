@@ -8,7 +8,7 @@ This file provides context and conventions for Claude Code when working in this 
 
 **CAH Scheduler** is a nurse scheduling application for Critical Access Hospitals (small rural hospitals, ≤25 beds). It automates complex staff scheduling while enforcing hard rules (safety/legal) and soft rules (fairness/preferences).
 
-- **Current version:** 1.15.0
+- **Current version:** 1.16.0
 - **GitHub:** https://github.com/SimpleScheduleAI-com/cah-scheduler
 - **Local path:** D:\Pradeep\Personal\Projects\Nurse-scheduling new
 
@@ -66,7 +66,7 @@ src/
     ├── engine/
     │   ├── rule-engine.ts  # Main rule evaluation orchestrator
     │   ├── rule-calculator.ts
-    │   ├── rules/          # 22 individual rule evaluators (13 hard + 9 soft)
+    │   ├── rules/          # 23 individual rule evaluators (14 hard + 9 soft)
     │   └── scheduler/      # Auto-generation engine
     │       ├── types.ts         # WeightProfile, AssignmentDraft, SchedulerContext
     │       ├── state.ts         # SchedulerState (O(1) mutable tracking)
@@ -208,7 +208,7 @@ Full specification: `RULES_SPECIFICATION.md`
 | `schedule`                 | Scheduling periods (6-week blocks)                                    |
 | `shift`                    | Shift instances within a schedule                                     |
 | `assignment`               | Staff-to-shift assignments                                            |
-| `rule`                     | 22 configurable rules (13 hard + 9 soft)                              |
+| `rule`                     | 23 configurable rules (14 hard + 9 soft)                              |
 | `census_band`              | Patient count → staffing requirements                                 |
 | `staff_leave`              | Leave requests + approval workflow                                    |
 | `prn_availability`         | PRN date availability submissions                                     |

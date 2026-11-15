@@ -461,3 +461,72 @@ A nurse's weekly contract is her max hours per week times her FTE
 nurse gets a contract of 14.4 hours, probably not what was meant (she meant 24).
 `min(40 x FTE, max hours)` may read more naturally. Not changed here: it moves
 every target, so it needs a decision first.
+
+## 2026-11-16 — A cross-trained nurse is never "within contract" outside her home unit
+
+Plan 4 lets a nurse work in a unit that is not her home unit when she is
+qualified (Unit Qualification). `isHomeStaff` still means home staff only
+(active, home unit empty or equal to the schedule's unit), so a cross-trained
+nurse has no target in another unit's schedule, is never preferred there as
+"within contract" and never receives that unit's shifts from levelling. She is
+picked there only when the unit's own staff cannot fill a place. Preferring her
+as "under contract" would pull a unit's nurses into another unit just because
+her hours there read as zero. This relaxes the 2026-11-15 entry on home staff
+only as far as who may be picked; her contract still belongs to her home unit.
+
+## 2026-11-16 — Drafts in other units count as commitments
+
+For a schedule S, a nurse's working shifts in a draft or published schedule of a
+different unit inside S's dates are outside assignments (spec §5.2): overlap,
+10 hours' rest, consecutive days and the 60-hour window see them, in the
+generator and in the checker. Any schedule at all counts in the 7 days before and
+after S, so the edge of a schedule is checked in both directions. Archived
+schedules inside S's dates do not count. Why drafts: the manager generates one
+unit and then the other, and a nurse cannot be promised to two units because the
+first is still a draft; the cost is that a draft that is never used still blocks
+her until it is archived. Another schedule of the same unit is an alternative
+draft (the Scenarios page, a second try) and is ignored inside S's dates;
+otherwise a manager could not compare two drafts of one unit. The generator
+never moves, swaps or returns outside rows, so generating one unit leaves the
+others untouched.
+
+## 2026-11-16 — Agency staff are exempt from Unit Qualification
+
+Agency nurses are brought in for a unit and usually carry no home unit and no
+cross-trained list, so the rule would flag every one of them. They are exempt
+(`canWorkInUnit`, the checker, the generator gate, the dialog, candidates and
+swaps). Everything else about agency staff is unchanged.
+
+## 2026-11-16 — A float-pool nurse qualifies only through her cross-trained list
+
+A nurse with no home unit qualifies only for the units in her cross-trained list;
+"float pool" no longer means any unit. Letting her work anywhere would make the
+rule vacuous for the people it matters most for, and the generator could place a
+float nurse in an ICU she was never trained for. A non-agency nurse with no home
+unit and no cross-trained unit could be scheduled nowhere, so the Staff form and
+the staff API refuse to save her (HTTP 400, "A float-pool nurse needs at least
+one unit she is trained for. Tick her units under Cross-Trained Units."), the
+import warns about her row (it cannot refuse; the rest of the file is still
+loaded), the Staff list shows a "No unit" badge and the dashboard counts her. A
+nurse already stored that way is not changed; she only gets the badge and the
+count.
+
+## 2026-11-16 — A unit reports only the weekend streaks it takes part in
+
+The consecutive-weekends rule counts weekends a nurse works in other schedules,
+so a streak can run across units. A streak is reported on a schedule only when it
+contains at least one weekend of that schedule; otherwise ICU's check would
+report a Med-Surg streak the ICU manager cannot change. The message says how many
+of the weekends are in other schedules. The annual holiday count does not read
+outside rows.
+
+## 2026-11-16 — A nurse's target is reduced by her hours in other schedules
+
+A nurse's period target for a schedule is her period target less the hours she
+holds in other schedules inside the period (never below 0), so a float nurse
+who already works 24 hours in the ICU is not also aimed at her whole contract in
+Med-Surg. The Hours against contract list shows the reduced figure with "N h in
+other units". A nurse with no home unit is home staff of every unit, so this is
+what stops her contract being counted once in each. The sample's second unit
+now has three cross-trained nurses (the 2026-11-16 entry on the ICU said nobody
+was cross-trained; that was true until Plan 4).

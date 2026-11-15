@@ -127,6 +127,20 @@ Units aware of each other.
   three nurses and what to show with them. (`src/lib/demo/sample-hospital.ts`,
   `public/sample-hospital-data.xlsx`, `src/__tests__/integration/`,
   `docs/DEMO-SETUP.md`, `docs/09-using-the-app.md`)
+- **Documentation and version for "units aware of each other".** The rules
+  specification (version 1.11.0) has Unit Qualification as its own rule (3.14)
+  and a section on outside assignments (5.2), every rule count says 23 (14
+  compliance and 9 fairness), and the sentence in 5.1 that said a nurse counts
+  toward a unit only when her home unit is stored exactly as the unit's name
+  now agrees with the home-unit resolution described in 12.9. The user guides
+  explain cross-trained units, the "No unit" badge, the assignment dialog
+  reasons, swaps, generating a second unit and "N h in other units"; the
+  architecture note, the decision log and the known-traps list cover the helper,
+  the loader, where outside rows enter the generator and the limits found in
+  review; the roadmap marks Plan 4 done. The package version is 1.16.0.
+  (`RULES_SPECIFICATION.md`, `docs/`, `docs/superpowers/ROADMAP-2026-11.md`,
+  `docs/superpowers/FOUNDER-NOTES.md`, `CLAUDE.md`, `package.json`,
+  `package-lock.json`)
 
 ---
 

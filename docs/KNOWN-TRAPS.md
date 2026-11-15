@@ -158,12 +158,14 @@ rule is in CLAUDE.md and is not optional.
   expects a freshly added unit to have no shifts will see two after the next
   start. A script that writes a staff row with " icu " for a unit "ICU" has it
   rewritten to "ICU" at the next start (2026-11-16).
-- **A unit's nurses count toward its hours only when their home unit is stored
-  exactly as the unit's name** (`isHomeStaff`, `contract.ts`). The import, the
-  staff routes (`resolveStaffUnits`) and the start-up tidy-up store the unit's
-  own name; a row written by any other path (a script, a direct database edit)
-  is not normalised until the next start, and one that matches no unit is left
-  as typed (2026-11-16).
+- **A unit's nurses count toward its hours when their home unit, once resolved
+  against the stored unit names, is empty or the unit's name** (`isHomeStaff`,
+  `contract.ts`; `buildContext` does the resolving, see the fair-hours section
+  below). The import, the staff routes (`resolveStaffUnits`) and the start-up
+  tidy-up store the unit's own name; a row written by any other path (a script,
+  a direct database edit) keeps its raw text in the table until the next start,
+  and one that matches no unit is left as typed there. The context still reads
+  it as float pool (2026-11-16).
 - **Some "ICU" defaults remain.** The schema's unit columns default to "ICU",
   `POST /api/census-bands` defaults a missing `unit` to "ICU", and the callout
   fill and the rule engine fall back to "ICU" when a schedule record is missing
@@ -338,3 +340,43 @@ subagent completes work in the same tree, before building on top of them.
   be well under 500 (about 30 to 50 on the sample), and the sweep warns "hit
   500-iteration cap" otherwise. A new sweep needs a count that every accepted
   swap lowers, not only an estimate that went down.
+
+## Units aware of each other: limits to know (2026-11-16)
+
+- **Two alternative drafts of the OTHER unit for the same dates both count.**
+  Outside assignments are every working row of a draft or published schedule of
+  a different unit inside the dates, so a nurse's shifts in both drafts are
+  commitments here, and her hours in both are taken off her target. Archive the
+  draft you do not want counted. (Two drafts of the SAME unit are the opposite:
+  they are alternatives and are ignored inside the dates.)
+- **Candidate queries are stricter than the assignment dialog.** Callout and
+  open-shift candidates (`find-candidates.ts`, `escalation.ts`) read a nurse's
+  availability, rest and hours from every schedule, archived ones and same-unit
+  alternative drafts included. The dialog and the generator use the outside
+  assignments of the schedule (archived rows inside the dates and same-unit
+  alternatives are left out). A nurse can be available in the dialog and not be
+  offered as a candidate. Known inconsistency; the stricter side errs toward
+  not offering someone who may be double-booked.
+- **Callout fill and open-shift fill trust the staff id the page sends.** The
+  page only offers qualified candidates, but the routes do not check training
+  again, so a direct API call can place an unqualified nurse. The Unit
+  Qualification rule then flags it and blocks publishing. Manual assignment
+  (`/api/schedules/[id]/assignments`) and swap approval do refuse an unqualified
+  nurse.
+- **`GET /api/audit` reads every matching row before it sorts and limits**
+  (`src/app/api/audit/route.ts`): the column holds two time formats, so the
+  newest-first order is computed in code after the query. Fine on a demo
+  database; a hospital's audit trail after a year will want a bounded query.
+- **The consecutive-weekends rule tells a weekend with local-time `getDay()`**
+  (`src/lib/engine/rules/weekend-holiday-fairness.ts`, `isWeekend` and
+  `getWeekendId`). `new Date("2026-11-14")` is midnight UTC, so on a server west
+  of UTC the local day is the day before: a Saturday reads as a Friday and a
+  Sunday as a Saturday, and the weekend id shifts with it. On a UTC server it is
+  right. Fixing it means parsing the date as a plain calendar date
+  (`src/lib/date/week.ts` has the helpers). The variant fairness score does not
+  have this problem: it uses the calendar `isWeekend`.
+- **A float-pool nurse with no cross-trained unit stays in the table.** The
+  Staff form and API refuse to save a new one and the import only warns, so a
+  nurse stored that way (by import, a script or an older version) can exist; she
+  is shown with a "No unit" badge, counted on the dashboard and can be scheduled
+  nowhere.

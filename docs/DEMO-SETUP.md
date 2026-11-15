@@ -138,8 +138,7 @@ also checked together, for nurses who work in both
   Staff page shows them with the other unit under Cross-Trained Units.
 - **How the generator uses them.** A cross-trained nurse counts as home staff
   only in her home unit (her contract hours are planned there). In the other
-  unit she is used only when that unit's own people cannot fill a place
-  without going over contract or into overtime, and what she already works in
+  unit she is used only when that unit's own people cannot fill a place, and what she already works in
   one unit's schedule is counted in the other: she is never booked on two
   shifts at once, always gets her 10 hours' rest, never goes over 60 hours in
   7 days, and her contract hours in the second unit are reduced by what she

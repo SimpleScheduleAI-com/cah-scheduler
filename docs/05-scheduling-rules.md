@@ -223,6 +223,22 @@ The patient count range and staffing requirements for each tier are configured u
 
 **Why it matters:** Extreme fatigue is dangerous for nurses AND patients.
 
+**Across units:** the 60 hours count every unit. A nurse who works 40 hours in the ICU and 21 in Med-Surg in the same week has gone over, so the scheduler will not put her there, and the rule checker flags it if someone does it by hand.
+
+### 14. Unit Qualification
+
+**What it means:** A nurse works only in her home unit or in a unit she is cross-trained for. You set the cross-trained units on the Staff page (see [Configuration](./08-configuration.md)).
+
+**What you will see:** If a nurse is placed in a unit she is not trained for, the schedule shows "Ana Reyes is not trained for Med-Surg (home unit: ICU)". When the scheduler cannot fill a place for this reason, the reason line says "not trained for Med-Surg".
+
+**Float-pool nurses:** A nurse with no home unit can work only in the units listed under her Cross-Trained Units. "Float pool" no longer means "any unit". A nurse with no home unit and no cross-trained unit cannot be scheduled anywhere, so the Staff page will not save her and shows a "No unit" badge on a nurse who is already stored that way.
+
+**Agency nurses** are exempt. They are brought in for a unit.
+
+**Always on:** This is the one rule (with No Overlapping Shifts) that you cannot turn off. The Rules page shows "Always active" instead of a switch.
+
+**Why it matters:** A nurse who has never worked in the ICU should not be counted as ICU cover.
+
 ---
 
 ## Soft Rules Explained
@@ -291,6 +307,8 @@ Staff at or below the target have no violation. Shortfall is handled by the sche
 
 **Escalating penalty:** The penalty gets heavier the longer the streak runs. A 3rd consecutive weekend costs more than double the penalty of the 2nd, and each additional weekend costs progressively more. This means the scheduler strongly prefers breaking a streak early rather than letting it grow — a run of 5 is treated as far worse than two separate runs of 2 or 3.
 
+**Across units:** weekends a nurse works in another unit's schedule count toward her streak. A unit only reports a streak that includes one of its own weekends, and the message says how many of the weekends are in other schedules.
+
 **Why it's soft:** Sometimes unavoidable with small staff, but we try.
 
 ### 4. Holiday Fairness
@@ -340,7 +358,7 @@ Christmas Eve and Christmas Day count as ONE "Christmas" holiday:
 **Penalty levels:**
 
 - Float to cross-trained unit: Small penalty
-- Float to unfamiliar unit: Large penalty
+- Float to a unit she is not trained for: not allowed at all (see hard rule 14)
 
 ### 7. Distribute Charge Nurses
 
@@ -382,7 +400,9 @@ Each step is skipped when it would leave nobody, so a preference or a contract l
 
 **Sharing the hours.** When the schedule is finished, one last pass moves shifts from the nurse with the most hours above her fair share to the nurse of the same role with the most below hers, as long as all the hard rules still hold, nobody goes into overtime and nobody goes over her contract. This changes who works a shift, never how many people are on it.
 
-**Reading the result.** The schedule page has a collapsed section, **Hours against contract**, showing each regular nurse's contract hours, her scheduled hours and the difference (a plus sign means above contract). A difference of one shift or less is shown in grey. Per-diem, agency and other-unit nurses are not listed. If everyone is well under contract, the schedule needs fewer hours than your regular staff are hired for; if some are over, the roster is short for these shifts.
+**Nurses who work in more than one unit.** A cross-trained nurse's contract belongs to her home unit. In another unit she is used only when that unit's own staff cannot fill a place, and the sharing pass never gives her that unit's shifts. When two units are scheduled for the same dates, each schedule works around the other: the hours a nurse already holds in another unit's schedule are taken off her contract here, and the rest, overlap and 60-hour rules look across both.
+
+**Reading the result.** The schedule page has a collapsed section, **Hours against contract**, showing each regular nurse's contract hours, her scheduled hours and the difference (a plus sign means above contract). When a nurse also works in another unit, her contract figure is already reduced and the row says, for example, "12 h in other units". A difference of one shift or less is shown in grey. Per-diem, agency and other-unit nurses are not listed. If everyone is well under contract, the schedule needs fewer hours than your regular staff are hired for; if some are over, the roster is short for these shifts.
 
 ---
 
@@ -400,6 +420,8 @@ Here's an example of the scheduler's decision process:
 ✅ Rest requirements? Ensure no one worked late Monday night.
 ✅ PRN available? Only schedule PRN staff who said they're available.
 ✅ Anyone on leave? Exclude them.
+✅ Trained for this unit? Exclude anyone who is not.
+✅ Already working another unit's shift at the same time? Exclude them.
 ```
 
 **Step 2: Optimize Soft Rules**
@@ -457,6 +479,7 @@ Rules are the backbone of fair, safe scheduling:
 - Staffing minimums
 - Rest requirements
 - Supervision requirements
+- Only trained nurses work in a unit
 - Time/availability constraints
 
 **Soft Rules (Try to Honor):**

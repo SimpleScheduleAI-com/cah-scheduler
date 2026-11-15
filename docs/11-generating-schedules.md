@@ -182,6 +182,18 @@ A hard violation is only left in the final schedule if the generator found nobod
 
 ---
 
+## Generating a second unit
+
+You can generate Med-Surg and ICU for the same dates, in either order. Each schedule works around the other:
+
+- A nurse who works in both units is never on two shifts that overlap, always has 10 hours' rest between a shift in one unit and the next in the other, and never goes over 60 hours in 7 days across both. This also holds across the edge of the schedule: a schedule that ends on a Sunday and another that starts on the Monday are checked against each other.
+- Generating one unit again does not move, swap or remove the other unit's assignments. It works around them.
+- A nurse is placed only in her home unit or a unit she is cross-trained for. A cross-trained nurse is used outside her home unit only when that unit's own staff cannot fill a place.
+- The **Hours against contract** list takes the hours a nurse already works in other units off her contract figure, and says so next to her name, for example "12 h in other units".
+- Only draft and published schedules of the other unit count. Archive an old draft you no longer want counted. If the other unit has two drafts for the same dates, both count.
+
+---
+
 ## What Happens If a Shift Can't Be Filled?
 
 If no eligible staff member exists for a slot — because everyone is on leave, on another shift, or at their hour limit — the system leaves the slot empty rather than breaking a hard rule. This is called an **understaffed shift**.
@@ -197,6 +209,7 @@ After generation, each unfilled shift is listed with what is short and why. For 
 - **"short 2 RN"** is the role that is still open on the schedule you were given. It is worked out from the finished schedule, so it matches the Schedule page.
 - Each reason after the dash starts with the role it is about: "RN:", "LVN:", "CNA:" or "Any role:". It is what stopped the people who could have filled that place. Reasons such as "on approved leave", "insufficient rest" or "would exceed 60h in 7 days" are the same hard rules described elsewhere in this guide.
 - **"RN: no staff of this role"** means nobody active on your roster is an RN. **"RN: no more staff of this role available"** means every RN you have is already on this shift.
+- **"RN: not trained for ICU"** means the nurses who could have filled the place are not trained for that unit: the unit is neither their home unit nor in their Cross-Trained Units. Tick the unit on the Staff page for a nurse who is trained, or bring in an agency nurse.
 - **"no eligible charge nurse"** or **"no RN Level 4+ supervisor"** is listed when the shift also lacks one of those.
 
 Use the role and the reasons to decide the fix: wait for someone to return from leave, bring in a per-diem or agency nurse of that role, or cover the place with a higher license.

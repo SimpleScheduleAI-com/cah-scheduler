@@ -118,7 +118,7 @@ Not all staff work the same way. Understanding employment types is crucial for s
 **What it means:**
 
 - Not assigned to a specific unit
-- "Floats" to wherever they're needed
+- "Floats" to the units they are trained for (listed under Cross-Trained Units on the Staff page)
 - Cross-trained in multiple areas
 
 **Scheduling implications:**
@@ -331,8 +331,8 @@ Some staff are trained to work in multiple units.
 **Why this matters for scheduling:**
 
 - If the ER is short and ICU is overstaffed, Maria can "float" to the ER
-- Floating to a cross-trained unit is preferred over floating to an untrained unit
-- The scheduler tracks this for optimal coverage
+- A nurse works only in her home unit or a unit she is cross-trained for; the scheduler never places her anywhere else
+- In a unit that is not her home unit she is used only when that unit's own staff cannot fill a place
 
 ---
 

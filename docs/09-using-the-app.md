@@ -201,7 +201,7 @@ Required information:
 1. First name, Last name
 2. Role (RN, LVN, CNA)
 3. Employment type (Full-time, Part-time, PRN, etc.)
-4. Home unit (the list is your hospital's own units; with one unit it is already chosen, with several you choose, or pick "No home unit (float pool)")
+4. Home unit (the list is your hospital's own units; with one unit it is already chosen, with several you choose, or pick "No home unit (float pool)"). Under **Cross-Trained Units** tick every other unit she is trained for. A nurse with no home unit must have at least one ticked, or the form will not save her.
 5. Competency level
 6. FTE (for non-PRN)
 
@@ -257,7 +257,7 @@ When you click any shift in the grid, a dialog opens showing:
   - FTE target for part-time staff (shown in amber if they're already above it)
   - **Would OT** badge (red) — assigning this person would cross 40 h/week
   - Preference mismatches in amber — "Prefers nights", "Prefers Monday off", "Avoids weekends"
-- **Unavailable** — staff blocked by a hard rule, with the reason shown (e.g., "insufficient rest", "on approved leave")
+- **Unavailable** — staff blocked by a hard rule, with the reason shown (e.g., "insufficient rest", "on approved leave"). Two reasons come from the units: **"not trained for ICU"** means the nurse's home unit and cross-trained units do not include the shift's unit; **"working ICU Day Shift"** means she is already on a shift in another unit's schedule at the same time (a rest reason names the other unit's shift too). An unqualified nurse cannot be assigned by hand; the app refuses.
 
 If a shift requires a charge nurse, eligible charge nurses (Level 4+) show an **Assign as Charge** button instead of the plain Assign button. The app only records someone as charge nurse if they can be one (an RN who is charge-qualified at Level 4 or above); anyone else is assigned as regular staff. The same goes when a replacement fills in for a charge nurse who called out.
 
@@ -272,6 +272,8 @@ When you click **New Schedule**, a dialog opens where you:
 3. Select a unit from the dropdown
 
 The unit dropdown shows the **staff count** for each unit. If a unit has no active staff, a red error appears and the **Create Schedule** button is disabled — add the unit's nurses on the Staff page first (for first-time setup you can import a roster; see Importing Replaces Everything). If a unit has fewer than 5 staff, a yellow caution note is shown.
+
+If another schedule of the same unit already covers some of the same dates, the schedule is still created and the dialog shows a warning instead of closing, naming the other schedule ("Another schedule for ICU covers some of these dates: ... They are treated as alternative drafts."). Click **Open schedule** to go on. This is normal when you build a second draft to compare.
 
 The dialog defaults to the unit used in your most recent non-archived schedule, so returning users don't have to re-select it every time.
 
@@ -480,6 +482,8 @@ Each candidate card lists what is in their favour with a green tick and what is 
 
 When the nurse being replaced is an LVN or a CNA, a candidate with the same license is listed ahead of an equal candidate with a higher one, and the card says "Same license as the nurse being replaced". An RN can still cover the place; the card then says "RN covering an LVN place". When the nurse being replaced is an RN, every candidate is an RN, so these lines are not shown. This only decides between candidates who are otherwise close: a float nurse still comes before a per diem nurse.
 
+**Units.** Replacement candidates for a callout or an open shift are only nurses trained for the shift's unit. Their rest, availability and hours are checked against every schedule, including other units' schedules. This is stricter than the assignment dialog, which looks only at the schedules that count for this one, so a nurse can be listed as available in the dialog and still not be offered as a candidate.
+
 ### Candidate Sources
 
 Candidates are found in this order (escalation ladder):
@@ -606,8 +610,9 @@ Click **View** on any request to see: submission timestamp, leave type and date 
 
 ### Approving a Directed Swap
 
-When you click **Approve**, the system automatically checks five hard rules before making any changes:
+When you click **Approve**, the system automatically checks six hard rules before making any changes:
 
+- **Unit training** — each nurse must be trained for the unit of the shift she would move into (agency nurses are exempt)
 - **ICU competency** — both incoming staff must be Level 2 or above
 - **Charge nurse** — if the assignment carries the charge role, the incoming staff must be Level 4+
 - **Level 2 supervision** — a Level 2 nurse requires a Level 4+ coworker to remain on the shift

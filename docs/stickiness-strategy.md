@@ -84,7 +84,7 @@ worked-math DNA.)
    switching tools literally breaks fairness continuity, and nurses will
    notice. Surface it (per-nurse "worked Thanksgiving 2026, exempt 2027")
    so its value is visible long before anyone thinks about leaving.
-2. **Tuned rule configuration.** 22 rules bent to one unit's reality over
+2. **Tuned rule configuration.** 23 rules bent to one unit's reality over
    several cycles = a bespoke fit no fresh install has on day one.
 3. **The audit trail as evidence archive.** Every approval, override, and
    swap decision with timestamps — dispute insurance and survey-readiness

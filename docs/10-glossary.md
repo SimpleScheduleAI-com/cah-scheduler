@@ -125,7 +125,7 @@ When staff works in a unit other than their home unit. "Maria floated from ICU t
 
 ### Float Pool
 
-Staff members who don't have a home unit - they work wherever needed.
+Staff members who don't have a home unit. They work only in the units listed under their Cross-Trained Units.
 
 ### FTE (Full-Time Equivalent)
 
