@@ -8,7 +8,11 @@ import { cn } from "@/lib/utils";
  * For ICP-facing jargon (FTE, PRN, competency levels, census bands) — a nurse
  * manager should never have to guess what a term means.
  */
-export function InfoTip({ label, children, className }: {
+export function InfoTip({
+  label,
+  children,
+  className,
+}: {
   /** Accessible name, e.g. "What does FTE mean?" */
   label: string;
   children: React.ReactNode;
@@ -34,7 +38,7 @@ export function InfoTip({ label, children, className }: {
           // the tooltip must not inherit, or long lines overflow the box.
           "pointer-events-none absolute left-1/2 top-full z-50 mt-1.5 w-72 -translate-x-1/2 rounded-md border bg-popover p-2.5 text-left text-xs font-normal normal-case tracking-normal whitespace-normal break-words leading-relaxed text-popover-foreground shadow-md transition-opacity",
           "opacity-0 peer-hover:opacity-100 peer-focus-visible:opacity-100",
-          open && "opacity-100"
+          open && "opacity-100",
         )}
       >
         {children}
@@ -51,12 +55,30 @@ export const TERM_HELP = {
   competency: (
     <span className="block space-y-1">
       <span className="block font-medium">ICU competency levels</span>
-      <span className="block"><b>L1 Novice / Orientee</b> — cannot take patients independently; requires an L5 preceptor on every shift. Counts as 0 FTE toward staffing ratios.</span>
-      <span className="block"><b>L2 Advanced Beginner</b> — works Med-Surg and Swing Bed independently; ICU/ER shifts require a Level 4+ nurse on the same shift.</span>
-      <span className="block"><b>L3 Competent</b> — fully independent; ACLS/PALS certified; takes standard ICU/ER patient loads.</span>
-      <span className="block"><b>L4 Proficient (Trauma Ready)</b> — TNCC certified; handles codes and trauma alone until backup arrives; can supervise Level 2 in ICU/ER.</span>
-      <span className="block"><b>L5 Expert / Charge / Preceptor</b> — qualified for charge nurse; required as preceptor for Level 1 orientees; takes the most complex patients.</span>
+      <span className="block">
+        <b>L1 Novice / Orientee</b> — cannot take patients independently;
+        requires an L5 preceptor on every shift. Counts as 0 FTE toward staffing
+        ratios.
+      </span>
+      <span className="block">
+        <b>L2 Advanced Beginner</b> — works Med-Surg and Swing Bed
+        independently; ICU/ER shifts require a Level 4+ nurse on the same shift.
+      </span>
+      <span className="block">
+        <b>L3 Competent</b> — fully independent; ACLS/PALS certified; takes
+        standard ICU/ER patient loads.
+      </span>
+      <span className="block">
+        <b>L4 Proficient (Trauma Ready)</b> — TNCC certified; handles codes and
+        trauma alone until backup arrives; can supervise Level 2 in ICU/ER.
+      </span>
+      <span className="block">
+        <b>L5 Expert / Charge / Preceptor</b> — qualified for charge nurse;
+        required as preceptor for Level 1 orientees; takes the most complex
+        patients.
+      </span>
     </span>
   ),
-  censusBands: "Census bands are patient-count tiers (Blue = low, Green = normal, Yellow = elevated, Red = critical) that set how many staff each shift needs.",
+  censusBands:
+    "Census bands are patient-count tiers (Blue = low, Green = normal, Yellow = elevated, Red = critical) that set how many staff each shift needs.",
 } as const;

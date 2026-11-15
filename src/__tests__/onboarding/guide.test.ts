@@ -41,7 +41,11 @@ function counts(overrides: Partial<OnboardingCounts> = {}): OnboardingCounts {
 
 const draftEmpty = { id: "sch-1", status: "draft", hasAssignments: false };
 const draftFilled = { id: "sch-1", status: "draft", hasAssignments: true };
-const publishedSched = { id: "sch-1", status: "published", hasAssignments: true };
+const publishedSched = {
+  id: "sch-1",
+  status: "published",
+  hasAssignments: true,
+};
 
 describe("deriveGuide — happy path per stage", () => {
   it("S0 when no staff", () => {
@@ -63,7 +67,10 @@ describe("deriveGuide — happy path per stage", () => {
   });
 
   it("S2 when staff reviewed but no schedule", () => {
-    const g = deriveGuide(counts({ scheduleCount: 0 }), { ...noFlags, staffReviewed: true });
+    const g = deriveGuide(counts({ scheduleCount: 0 }), {
+      ...noFlags,
+      staffReviewed: true,
+    });
     expect(g.stage).toBe("S2");
     expect(g.beaconHref).toBe("/schedule");
   });
@@ -71,7 +78,7 @@ describe("deriveGuide — happy path per stage", () => {
   it("S3 when active schedule exists but is empty (generate)", () => {
     const g = deriveGuide(
       counts({ scheduleCount: 1, activeSchedule: draftEmpty }),
-      { ...noFlags, staffReviewed: true }
+      { ...noFlags, staffReviewed: true },
     );
     expect(g.stage).toBe("S3");
     expect(g.beaconHref).toBe("/schedule");
@@ -81,8 +88,12 @@ describe("deriveGuide — happy path per stage", () => {
 
   it("S4 when active schedule is generated but not published (publish)", () => {
     const g = deriveGuide(
-      counts({ scheduleCount: 1, generatedCount: 1, activeSchedule: draftFilled }),
-      { ...noFlags, staffReviewed: true }
+      counts({
+        scheduleCount: 1,
+        generatedCount: 1,
+        activeSchedule: draftFilled,
+      }),
+      { ...noFlags, staffReviewed: true },
     );
     expect(g.stage).toBe("S4");
     expect(g.beaconHref).toBe("/schedule");
@@ -91,8 +102,12 @@ describe("deriveGuide — happy path per stage", () => {
 
   it("S5 when first schedule published, not yet celebrated (celebration)", () => {
     const g = deriveGuide(
-      counts({ scheduleCount: 1, publishedCount: 1, activeSchedule: publishedSched }),
-      { ...noFlags, staffReviewed: true }
+      counts({
+        scheduleCount: 1,
+        publishedCount: 1,
+        activeSchedule: publishedSched,
+      }),
+      { ...noFlags, staffReviewed: true },
     );
     expect(g.stage).toBe("S5");
     expect(g.showCelebration).toBe(true);
@@ -101,8 +116,12 @@ describe("deriveGuide — happy path per stage", () => {
 
   it("S6 once celebrated (Learn card)", () => {
     const g = deriveGuide(
-      counts({ scheduleCount: 1, publishedCount: 1, activeSchedule: publishedSched }),
-      { ...noFlags, staffReviewed: true, celebrated: true }
+      counts({
+        scheduleCount: 1,
+        publishedCount: 1,
+        activeSchedule: publishedSched,
+      }),
+      { ...noFlags, staffReviewed: true, celebrated: true },
     );
     expect(g.stage).toBe("S6");
     expect(g.showLearn).toBe(true);
@@ -110,10 +129,10 @@ describe("deriveGuide — happy path per stage", () => {
   });
 
   it("S7 fallback: schedule exists but activeSchedule is null", () => {
-    const g = deriveGuide(
-      counts({ scheduleCount: 3, activeSchedule: null }),
-      { ...noFlags, staffReviewed: true }
-    );
+    const g = deriveGuide(counts({ scheduleCount: 3, activeSchedule: null }), {
+      ...noFlags,
+      staffReviewed: true,
+    });
     expect(g.stage).toBe("S7");
     expect(g.beaconHref).toBeNull();
     expect(g.dot).toBeNull();
@@ -125,8 +144,12 @@ describe("deriveGuide — edge cases", () => {
     // Global generatedCount is high (old schedule generated), but the *active*
     // (newest) schedule is empty → must land on generate this one.
     const g = deriveGuide(
-      counts({ scheduleCount: 2, generatedCount: 1, activeSchedule: draftEmpty }),
-      { ...noFlags, staffReviewed: true }
+      counts({
+        scheduleCount: 2,
+        generatedCount: 1,
+        activeSchedule: draftEmpty,
+      }),
+      { ...noFlags, staffReviewed: true },
     );
     expect(g.stage).toBe("S3");
     expect(g.dot).toBe("generate");
@@ -136,8 +159,12 @@ describe("deriveGuide — edge cases", () => {
     // generatedCount stays 0 (generator never ran), but the active schedule has
     // manually-added assignments → publish stage.
     const g = deriveGuide(
-      counts({ scheduleCount: 1, generatedCount: 0, activeSchedule: draftFilled }),
-      { ...noFlags, staffReviewed: true }
+      counts({
+        scheduleCount: 1,
+        generatedCount: 0,
+        activeSchedule: draftFilled,
+      }),
+      { ...noFlags, staffReviewed: true },
     );
     expect(g.stage).toBe("S4");
     expect(g.dot).toBe("publish");
@@ -147,8 +174,12 @@ describe("deriveGuide — edge cases", () => {
     // Schedule was unpublished (status draft, publishedCount 0) but celebrated
     // latched → never resurrect S3/S4/S5.
     const g = deriveGuide(
-      counts({ scheduleCount: 1, publishedCount: 0, activeSchedule: draftFilled }),
-      { ...noFlags, staffReviewed: true, celebrated: true }
+      counts({
+        scheduleCount: 1,
+        publishedCount: 0,
+        activeSchedule: draftFilled,
+      }),
+      { ...noFlags, staffReviewed: true, celebrated: true },
     );
     expect(g.stage).toBe("S6");
     expect(g.beaconHref).toBeNull();
@@ -168,8 +199,12 @@ describe("deriveGuide — edge cases", () => {
     // S5 must still latch even while dismissed so the celebration surface can
     // decide; dismissed only suppresses beacon/dot/nudge surfaces.
     const g = deriveGuide(
-      counts({ scheduleCount: 1, publishedCount: 1, activeSchedule: publishedSched }),
-      { ...noFlags, staffReviewed: true, dismissed: true }
+      counts({
+        scheduleCount: 1,
+        publishedCount: 1,
+        activeSchedule: publishedSched,
+      }),
+      { ...noFlags, staffReviewed: true, dismissed: true },
     );
     expect(g.dismissed).toBe(true);
     expect(g.stage).toBe("S5");
@@ -226,12 +261,28 @@ describe("getNudge — copy per stage/page", () => {
 });
 
 describe("consistency — nudge targets never contradict the beacon (S0–S4)", () => {
-  const cases: { stage: "S0" | "S1" | "S2" | "S3" | "S4"; o: OnboardingCounts; f: GuideFlags }[] = [
+  const cases: {
+    stage: "S0" | "S1" | "S2" | "S3" | "S4";
+    o: OnboardingCounts;
+    f: GuideFlags;
+  }[] = [
     { stage: "S0", o: counts({ staffCount: 0 }), f: noFlags },
     { stage: "S1", o: counts(), f: noFlags },
-    { stage: "S2", o: counts({ scheduleCount: 0 }), f: { ...noFlags, staffReviewed: true } },
-    { stage: "S3", o: counts({ scheduleCount: 1, activeSchedule: draftEmpty }), f: { ...noFlags, staffReviewed: true } },
-    { stage: "S4", o: counts({ scheduleCount: 1, activeSchedule: draftFilled }), f: { ...noFlags, staffReviewed: true } },
+    {
+      stage: "S2",
+      o: counts({ scheduleCount: 0 }),
+      f: { ...noFlags, staffReviewed: true },
+    },
+    {
+      stage: "S3",
+      o: counts({ scheduleCount: 1, activeSchedule: draftEmpty }),
+      f: { ...noFlags, staffReviewed: true },
+    },
+    {
+      stage: "S4",
+      o: counts({ scheduleCount: 1, activeSchedule: draftFilled }),
+      f: { ...noFlags, staffReviewed: true },
+    },
   ];
 
   it("every S0–S4 nudge href resolves to a real target and matches its stage", () => {
@@ -269,7 +320,7 @@ const noVisits: LearnVisitFlags = {
 
 function practiceStatus(
   overrides: Partial<PracticeStatus["items"]> = {},
-  active = true
+  active = true,
 ): PracticeStatus {
   return {
     active,
@@ -284,7 +335,11 @@ function practiceStatus(
   };
 }
 
-const celebrated: GuideFlags = { staffReviewed: true, celebrated: true, dismissed: false };
+const celebrated: GuideFlags = {
+  staffReviewed: true,
+  celebrated: true,
+  dismissed: false,
+};
 const s6Counts = counts({
   scheduleCount: 1,
   publishedCount: 1,
@@ -302,7 +357,7 @@ describe("learnProgress — step completion mapping", () => {
   it("leave step needs BOTH practice leaves approved", () => {
     const oneApproved = learnProgress(
       practiceStatus({ leaveA: { id: "la", status: "approved" } }),
-      noVisits
+      noVisits,
     );
     expect(oneApproved.done.leave).toBe(false);
 
@@ -311,7 +366,7 @@ describe("learnProgress — step completion mapping", () => {
         leaveA: { id: "la", status: "approved" },
         leaveB: { id: "lb", status: "approved" },
       }),
-      noVisits
+      noVisits,
     );
     expect(bothApproved.done.leave).toBe(true);
     expect(bothApproved.next).toBe("callouts");
@@ -321,47 +376,68 @@ describe("learnProgress — step completion mapping", () => {
     // Exists but not visited and still open → not done.
     const notYet = learnProgress(
       practiceStatus({ generatedCallout: { id: "c", status: "open" } }),
-      noVisits
+      noVisits,
     );
     expect(notYet.done.callouts).toBe(false);
 
     // Visited → done.
     const visited = learnProgress(
       practiceStatus({ generatedCallout: { id: "c", status: "open" } }),
-      { ...noVisits, callouts: true }
+      { ...noVisits, callouts: true },
     );
     expect(visited.done.callouts).toBe(true);
 
     // Acted on (status moved off "open") → done even without a visit flag.
     const acted = learnProgress(
       practiceStatus({ generatedCallout: { id: "c", status: "filled" } }),
-      noVisits
+      noVisits,
     );
     expect(acted.done.callouts).toBe(true);
   });
 
   it("open-shifts step: generated open shift must exist AND be visited/acted", () => {
     const notYet = learnProgress(
-      practiceStatus({ generatedOpenShift: { id: "o", status: "pending_approval" } }),
-      noVisits
+      practiceStatus({
+        generatedOpenShift: { id: "o", status: "pending_approval" },
+      }),
+      noVisits,
     );
     expect(notYet.done["open-shifts"]).toBe(false);
 
     const acted = learnProgress(
       practiceStatus({ generatedOpenShift: { id: "o", status: "filled" } }),
-      noVisits
+      noVisits,
     );
     expect(acted.done["open-shifts"]).toBe(true);
   });
 
   it("swap step done once the swap is no longer pending", () => {
-    expect(learnProgress(practiceStatus({ swap: { id: "sw", status: "approved" } }), noVisits).done.swaps).toBe(true);
-    expect(learnProgress(practiceStatus({ swap: { id: "sw", status: "denied" } }), noVisits).done.swaps).toBe(true);
-    expect(learnProgress(practiceStatus({ swap: { id: "sw", status: "pending" } }), noVisits).done.swaps).toBe(false);
+    expect(
+      learnProgress(
+        practiceStatus({ swap: { id: "sw", status: "approved" } }),
+        noVisits,
+      ).done.swaps,
+    ).toBe(true);
+    expect(
+      learnProgress(
+        practiceStatus({ swap: { id: "sw", status: "denied" } }),
+        noVisits,
+      ).done.swaps,
+    ).toBe(true);
+    expect(
+      learnProgress(
+        practiceStatus({ swap: { id: "sw", status: "pending" } }),
+        noVisits,
+      ).done.swaps,
+    ).toBe(false);
   });
 
   it("census + audit steps are visit-driven", () => {
-    const p = learnProgress(practiceStatus(), { ...noVisits, census: true, audit: true });
+    const p = learnProgress(practiceStatus(), {
+      ...noVisits,
+      census: true,
+      audit: true,
+    });
     expect(p.done.census).toBe(true);
     expect(p.done.audit).toBe(true);
   });
@@ -375,7 +451,7 @@ describe("learnProgress — step completion mapping", () => {
         generatedOpenShift: { id: "o", status: "filled" },
         swap: { id: "sw", status: "approved" },
       }),
-      { callouts: true, openShifts: true, census: true, audit: true }
+      { callouts: true, openShifts: true, census: true, audit: true },
     );
     expect(p.completedCount).toBe(6);
     expect(p.allComplete).toBe(true);
@@ -390,15 +466,20 @@ describe("learnProgress — step completion mapping", () => {
           leaveA: { id: "la", status: "approved" },
           leaveB: { id: "lb", status: "approved" },
         }),
-        noVisits
-      )
+        noVisits,
+      ),
     ).toBe("callouts");
   });
 });
 
 describe("deriveGuide S6 — beacon points at the next incomplete step", () => {
   it("practice not started → beacon points at the dashboard Learn card", () => {
-    const g = deriveGuide(s6Counts, celebrated, practiceStatus({}, false), noVisits);
+    const g = deriveGuide(
+      s6Counts,
+      celebrated,
+      practiceStatus({}, false),
+      noVisits,
+    );
     expect(g.stage).toBe("S6");
     expect(g.beaconHref).toBe("/dashboard");
   });
@@ -417,7 +498,7 @@ describe("deriveGuide S6 — beacon points at the next incomplete step", () => {
         leaveB: { id: "lb", status: "approved" },
         generatedCallout: { id: "c", status: "open" },
       }),
-      noVisits
+      noVisits,
     );
     expect(g.beaconHref).toBe("/callouts");
   });
@@ -433,7 +514,7 @@ describe("deriveGuide S6 — beacon points at the next incomplete step", () => {
         generatedOpenShift: { id: "o", status: "filled" },
         swap: { id: "sw", status: "approved" },
       }),
-      { callouts: true, openShifts: true, census: true, audit: true }
+      { callouts: true, openShifts: true, census: true, audit: true },
     );
     expect(g.beaconHref).toBeNull();
   });
@@ -455,7 +536,9 @@ describe("deriveGuide S6 — beacon points at the next incomplete step", () => {
 
 describe("getNudge S6 — practice-aware copy per page", () => {
   it("suppressed entirely when practice is not active", () => {
-    expect(getNudge("S6", "/leave", null, practiceStatus({}, false), noVisits)).toBeNull();
+    expect(
+      getNudge("S6", "/leave", null, practiceStatus({}, false), noVisits),
+    ).toBeNull();
     expect(getNudge("S6", "/leave", null, null, noVisits)).toBeNull();
   });
 
@@ -472,7 +555,7 @@ describe("getNudge S6 — practice-aware copy per page", () => {
       "/leave",
       null,
       practiceStatus({ leaveA: { id: "la", status: "approved" } }),
-      noVisits
+      noVisits,
     );
     expect(n?.message).toContain("callout");
     expect(n?.message).toContain("open shift");
@@ -487,7 +570,7 @@ describe("getNudge S6 — practice-aware copy per page", () => {
         leaveA: { id: "la", status: "approved" },
         leaveB: { id: "lb", status: "approved" },
       }),
-      noVisits
+      noVisits,
     );
     expect(n?.href).toBe("/callouts");
     expect(n?.linkLabel).toBe("Go to Callouts");
@@ -502,7 +585,10 @@ describe("getNudge S6 — practice-aware copy per page", () => {
   it("/census nudge teaches the tier lever, then advances to audit once visited", () => {
     const before = getNudge("S6", "/census", null, practiceStatus(), noVisits);
     expect(before?.message).toContain("census tier");
-    const after = getNudge("S6", "/census", null, practiceStatus(), { ...noVisits, census: true });
+    const after = getNudge("S6", "/census", null, practiceStatus(), {
+      ...noVisits,
+      census: true,
+    });
     expect(after?.href).toBe("/audit");
   });
 
@@ -526,7 +612,10 @@ describe("getNudge S6 — practice-aware copy per page", () => {
   });
 
   it("/audit after completion points back to the dashboard, no action button", () => {
-    const n = getNudge("S6", "/audit", null, practiceStatus(), { ...noVisits, audit: true });
+    const n = getNudge("S6", "/audit", null, practiceStatus(), {
+      ...noVisits,
+      audit: true,
+    });
     expect(n?.action).toBeUndefined();
     expect(n?.href).toBe("/dashboard");
     expect(n?.linkLabel).toBe("Back to Dashboard");
@@ -540,15 +629,29 @@ describe("getNudge S6 — named practice copy (staffName present) with generic f
       "/leave",
       null,
       practiceStatus({
-        leaveA: { id: "la", status: "pending", staffName: "Maria Gomez", date: "2026-07-10" },
-        leaveB: { id: "lb", status: "pending", staffName: "James Park", date: "2026-07-20" },
+        leaveA: {
+          id: "la",
+          status: "pending",
+          staffName: "Maria Gomez",
+          date: "2026-07-10",
+        },
+        leaveB: {
+          id: "lb",
+          status: "pending",
+          staffName: "James Park",
+          date: "2026-07-20",
+        },
       }),
-      noVisits
+      noVisits,
     );
     // Names the actual person and the shift date, marks it a PRACTICE request,
     // keeps the 7-day threshold framing, and points at the second nurse next.
-    expect(n?.message).toContain("Approve Maria Gomez's PRACTICE request first");
-    expect(n?.message).toContain("the shift on Jul 10 is inside your 7-day callout threshold");
+    expect(n?.message).toContain(
+      "Approve Maria Gomez's PRACTICE request first",
+    );
+    expect(n?.message).toContain(
+      "the shift on Jul 10 is inside your 7-day callout threshold",
+    );
     expect(n?.message).toContain("Then approve James Park's.");
     expect(n?.message).toContain("Step 1 of 6");
   });
@@ -566,12 +669,24 @@ describe("getNudge S6 — named practice copy (staffName present) with generic f
       "/leave",
       null,
       practiceStatus({
-        leaveA: { id: "la", status: "approved", staffName: "Maria Gomez", date: "2026-07-10" },
-        leaveB: { id: "lb", status: "pending", staffName: "James Park", date: "2026-07-20" },
+        leaveA: {
+          id: "la",
+          status: "approved",
+          staffName: "Maria Gomez",
+          date: "2026-07-10",
+        },
+        leaveB: {
+          id: "lb",
+          status: "pending",
+          staffName: "James Park",
+          date: "2026-07-20",
+        },
       }),
-      noVisits
+      noVisits,
     );
-    expect(n?.message).toContain("Now approve James Park's planned PRACTICE leave too");
+    expect(n?.message).toContain(
+      "Now approve James Park's planned PRACTICE leave too",
+    );
     expect(n?.message).toContain("open shift");
   });
 
@@ -581,7 +696,7 @@ describe("getNudge S6 — named practice copy (staffName present) with generic f
       "/leave",
       null,
       practiceStatus({ leaveA: { id: "la", status: "approved" } }),
-      noVisits
+      noVisits,
     );
     expect(n?.message).toContain("Now approve the planned leave too");
     expect(n?.message).toContain("open shift");
@@ -593,9 +708,14 @@ describe("getNudge S6 — named practice copy (staffName present) with generic f
       "/swaps",
       null,
       practiceStatus({
-        swap: { id: "sw", status: "pending", requestingName: "Ada Lin", targetName: "Ben Ortiz" },
+        swap: {
+          id: "sw",
+          status: "pending",
+          requestingName: "Ada Lin",
+          targetName: "Ben Ortiz",
+        },
       }),
-      noVisits
+      noVisits,
     );
     expect(n?.message).toContain("Ada Lin wants to trade with Ben Ortiz");
     expect(n?.message).toContain("PRACTICE swap");
