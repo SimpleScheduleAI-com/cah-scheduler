@@ -121,6 +121,27 @@ Stage 1, part 1: one calculation of how many staff each shift needs.
   `src/app/open-shifts/page.tsx`, `src/app/swaps/page.tsx`,
   `src/app/my/swaps/page.tsx`)
 
+### Documentation
+
+- **Rules specification, user guides, decision log and known-traps updated to
+  match.** `RULES_SPECIFICATION.md` is now version 1.7.0 (§1.1 roles and the LVN
+  label, §3.1 need by role and covering order, §3.2 charge must be an RN, §3.3
+  band by unit, §3.8 supervisor must be an RN, §6 LVNs counted and optional night
+  numbers, §7 charge replacement candidates, §12 the generator still fills by
+  headcount, not by role). The nurse-manager guides `docs/05-scheduling-rules.md`,
+  `docs/08-configuration.md`, `docs/09-using-the-app.md` and
+  `docs/11-generating-schedules.md` explain "Short 1 RN", that a higher license
+  can cover a lower place, that the unit minimum is a floor, and, plainly, that
+  generated schedules can show role shortfalls and Publish stays locked until
+  they are fixed by hand (the generator fills by role in the next update).
+  `docs/DECISIONS.md` gains four 2026-11 entries (foundations before solver,
+  coverage derived rather than stored, charge and supervisor are RNs, LVN is a
+  label), `docs/KNOWN-TRAPS.md` six traps, `docs/ARCHITECTURE.md` a "Staffing
+  need and coverage" section, `CLAUDE.md` the version, the three business-rule
+  lines and `src/lib/staffing/` in the structure tree, and the MOSAIC section of
+  `docs/superpowers/plans/2026-06-13-PROJECT-OPTIMUS-cpsat-engine.md` a note that
+  Stage 1 delivers it standalone.
+
 ## [1.11.2] - 2026-10-16
 
 Closes the gap left open by 1.11.1: the yearly holiday counts now also follow

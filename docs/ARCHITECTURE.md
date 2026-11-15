@@ -1,7 +1,8 @@
 # Architecture
 
 Session-boot system map. Pointers, not duplicated logic — code is the truth.
-Sections: Scheduling engine · Rule engine · Onboarding guide · Auth ·
+Sections: Scheduling engine · Rule engine · Staffing need and coverage ·
+Onboarding guide · Auth ·
 Nurse portal · PRN availability · Notifications · Env flags · Deploy (Railway).
 
 ## Scheduling engine
@@ -64,6 +65,40 @@ narrative: `RULES_SPECIFICATION.md`.
 
 Key files: `src/lib/engine/rules/index.ts`, `src/lib/engine/rules/*.ts`,
 `RULES_SPECIFICATION.md`.
+
+## Staffing need and coverage
+
+How many RNs, LVNs and CNAs a shift needs, who fills which place, and who may
+be charge or ICU/ER supervisor live in `src/lib/staffing/` and nowhere else
+(added in 1.12.0; see KNOWN-TRAPS). Pointers, not logic:
+
+- `need.ts` — `computeShiftNeed` / `shiftNeed`: the shift's need by role from
+  the unit's census band (night numbers, unit floor, on-call and no-band
+  fallbacks).
+- `coverage.ts` — `computeCoverage`: filled and short places from the roles on
+  a shift, with the covering order (a higher license may fill a lower place).
+- `qualifications.ts` — `canBeCharge`, `canSupervise`: both RN-only.
+- `load.ts` — loads bands and unit floors from the db for server-side readers
+  that work from raw shift rows. `labels.ts` — `roleLabel`: stored `LPN`
+  displays as LVN.
+
+Callers: the rule context (`buildContext` in `rule-engine.ts` attaches `need`
+to every shift) and the `min-staff`, `charge-nurse` and `competency-pairing`
+rules; the schedule page route (`src/app/api/schedules/[id]/route.ts`) and its
+export route; the dashboard and analytics routes; the audit staffing snapshot
+(`src/lib/audit/staffing-context.ts`); both scorers (`runner.ts`
+`scoreFromDrafts` and `src/lib/scoring/scorer.ts`); the generator's fill target
+(it reads `buildContext`'s `requiredStaffCount`, which is `need.total`) and
+charge/supervisor guards; swap validation, manual assignment, and the
+callout and open-shift candidate lists.
+
+The generator is **not yet role-aware**: it fills to the checker's total
+headcount and picks only RNs for charge and supervisor, but does not choose by
+role, so a generated schedule can show role shortfalls. Role-aware filling is
+Plan 2 of Stage 1 (design `docs/superpowers/specs/2026-11-14-stage1-role-and-unit-foundations-design.md`).
+
+Key files: `src/lib/staffing/need.ts`, `src/lib/staffing/coverage.ts`,
+`src/lib/staffing/qualifications.ts`, `src/lib/engine/rule-engine.ts`.
 
 ## Onboarding guide
 

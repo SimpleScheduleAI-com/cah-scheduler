@@ -116,3 +116,48 @@ script, run by hand, removes them.
 settings UI but kept in the schema and the Excel import/export, to avoid a
 migration and an Excel template change. Building a real holiday quota is a
 separate founder decision.
+
+## 2026-11 — Foundations before solver
+
+Stage 1 makes the app correct about who is needed and who can work (staffing
+by role, one calculation of need, then more than one unit) on the current
+greedy-plus-local-search engine, before any constraint-solver work. The
+checker, manual edits, callouts, swaps and every screen need the same role
+rules regardless of which engine generates, and correctness for Texas
+hospitals should not wait on an unproven solver dependency. Whether a solver
+(OPTIMUS) is worth it is decided by a throwaway spike at the start of Stage 2,
+not assumed. MOSAIC (role-aware staffing) is taken out of the parked OPTIMUS
+plan and delivered standalone. Design:
+`docs/superpowers/specs/2026-11-14-stage1-role-and-unit-foundations-design.md`.
+
+## 2026-11 — Staffing coverage is derived, not stored per assignment
+
+Which place a person fills on a shift (RN, LVN, CNA, any role) is worked out
+from who is on the shift and what role each person has
+(`src/lib/staffing/coverage.ts`), every time it is asked. No slot type is
+stored on `assignment`. Chosen over typed slots stored on each assignment
+("this person holds the LVN slot"), which would need a schema change and make
+the manager pick a slot on every manual edit; derived coverage needs no new
+input for manual edits, swaps or callouts, and the covering order (a higher
+license may fill a lower place, never the reverse) can change without a data
+migration.
+
+## 2026-11 — Charge and ICU/ER supervisor are RNs, one definition
+
+A charge nurse must be an RN, charge-qualified, Level 4 or above; the ICU/ER
+supervisor for a Level 2 nurse must be an RN at or above the supervisor level
+(default 4). An LVN or CNA never qualifies whatever their level or flag.
+Both are defined once, as `canBeCharge` and `canSupervise` in
+`src/lib/staffing/qualifications.ts`, and every place that accepts a person as
+charge or supervisor calls them (checker, generator, local search, swaps,
+manual assignment, callout and open-shift candidates). Existing schedules
+with a non-RN charge now show a violation; that is intended.
+
+## 2026-11 — LVN is a display label; the stored value stays LPN
+
+Texas calls the license LVN; other states call it LPN. Screens, exports,
+audit descriptions and messages say LVN (`roleLabel` in
+`src/lib/staffing/labels.ts`), and the import accepts either word. The stored
+role value, the `requiredLPNs` API fields and the rules keep `LPN`, so no
+migration or re-import is needed. `NEXT_PUBLIC_VOCATIONAL_NURSE_LABEL=LPN`
+switches the label back for a deployment that wants it.

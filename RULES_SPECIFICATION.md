@@ -1,7 +1,7 @@
 # CAH Scheduler - Complete Rules Specification
 
-**Document Version:** 1.6.20
-**Last Updated:** October 16, 2026 (v1.6.20)
+**Document Version:** 1.7.0
+**Last Updated:** November 14, 2026 (v1.7.0)
 **Purpose:** This document describes all scheduling rules and logic implemented in the CAH Scheduler application. Please review and mark any rules that need modification.
 
 ---
@@ -30,8 +30,10 @@
 | Role    | Description                 |
 | ------- | --------------------------- |
 | **RN**  | Registered Nurse            |
-| **LPN** | Licensed Practical Nurse    |
+| **LVN** | Licensed Vocational Nurse   |
 | **CNA** | Certified Nursing Assistant |
+
+**LVN is a display label.** Texas says LVN for the license other states call LPN; they are the same license. Screens, exports, audit descriptions and messages show **LVN**. The **stored value stays `LPN`** (database, the `requiredLPNs` API field, the rules), so wherever this document says `LPN` or `requiredLPNs` it means the same role. The Excel import accepts `LVN` or `LPN` in the Role column in any case (stored as `LPN`), and "Required LVNs" or "Required LPNs" as the census band header; the template and the data export say LVN. Setting `NEXT_PUBLIC_VOCATIONAL_NURSE_LABEL=LPN` shows LPN on screen instead.
 
 ### 1.2 Employment Types
 
@@ -100,25 +102,34 @@ Hard rules are constraints that **cannot be broken**. The scheduler will not cre
 
 ### 3.1 Minimum Staff Per Shift
 
-- **Rule:** Each shift must meet the effective minimum staff count, which is the **maximum** of:
-  1. The census-band-based requirement (blue/green/yellow/red tier, or legacy actualCensus lookup), OR the shift definition's base required count if no census band is set
-  2. The unit's **absolute staffing floor** — `minStaffDay` for day shifts, `minStaffNight` for night and evening shifts
-- **Formula:** `effectiveRequired = max(censusRequired, unitMinimum)`
+- **Rule:** Every shift that counts toward staffing must be covered **by role**: the people on it must fill every RN, LVN and CNA place its **need** calls for. Need is computed in one place (`src/lib/staffing/need.ts`) and read by this rule, the schedule grid and assignment dialog, the dashboard, analytics, the audit staffing snapshot, both coverage scorers, the Excel export and the schedule generator's fill target. No other code works out a shift's headcount.
+- **Need** is `{ rn, lvn, cna, anyRole, total, chargeRequired }`, worked out in this order:
+  1. **Staffing grid (census band) of the shift's own unit.** A band is matched only to shifts of its own unit. Order of matching: the shift's selected tier (`censusBandId`); else tier colour + unit; else the band whose patient range holds the shift's `actualCensus`. The need is the band's **Required RNs, Required LVNs, Required CNAs**. (Before v1.12.0 the LVN number was ignored everywhere.)
+  2. **Night numbers.** Night shifts use the band's night numbers (`required_rns_night`, `required_lpns_night`, `required_cnas_night`) where they are filled in; an empty night number means "same as day". Day and evening shifts use the day numbers. No screen edits the night numbers yet; they are stored on `census_band`.
+  3. **No band:** the need falls back to the shift's plain required headcount, filled by **any role**, plus any acuity extra staff (Yellow +1, Red +2 by default), which must be filled by **RNs**. Acuity extra staff are not added on top of a band: the tier already represents the acuity.
+  4. **Unit floor.** The unit's minimum (`minStaffDay` for day shifts, `minStaffNight` for night, evening and every other non-day shift) is a **floor on total headcount**. If the band (or fallback) total is below the floor, the difference is added as **any-role places**; it never changes the RN, LVN or CNA numbers. `total = max(role places + any-role places, unit floor)`.
+- **Covering order** (`src/lib/staffing/coverage.ts`): RNs fill RN places. LVN places take LVNs first, then spare RNs. CNA places take CNAs first, then spare LVNs, then spare RNs. Any-role places take whoever is left. **A lower license never fills a higher place** (a CNA cannot fill an RN place, and five CNAs with no RN is short, never full). A place filled by a higher license ("covered by a higher license") is allowed and shown as a quiet note, never a violation.
+- **Who counts:** only working assignments (status not called out, cancelled or swapped).
+- **Violation:** one per short shift. When the shift has role places, the message is `Shift on <date> (<type>) is short 1 RN — needs 2 RN, 1 LVN, 1 CNA; has 1 RN, 1 LVN, 2 CNA`. For a plain headcount shift (no band) the wording is `Shift on <date> (<type>) has N staff, requires M`. A compliance rule: it blocks publishing.
 - **Unit defaults (editable in Settings → Units):**
   - ICU: minStaffDay = 3, minStaffNight = 2
   - ER: minStaffDay = 2, minStaffNight = 2
   - Med-Surg: minStaffDay = 3, minStaffNight = 2
-- **Rationale:** At very low census a unit could technically be staffed with fewer nurses than is safe for break coverage, code response, and emergency surge. CMS conditions of participation require "adequate and competent" nursing at all times — the floor ensures compliance regardless of occupancy.
-- **On-call shifts:** Excluded from this floor (on-call shifts do not count toward staffing).
-- **Applies to:** All shifts where `countsTowardStaffing = true`
+- **Rationale:** At very low census a unit could technically be staffed with fewer nurses than is safe for break coverage, code response, and emergency surge. CMS conditions of participation require "adequate and competent" nursing at all times — the floor ensures compliance regardless of occupancy. Counting by role keeps a shift with the right number of people but no second RN from passing.
+- **On-call shifts:** never take the band and never take the unit floor. An on-call shift needs only its own shift-definition count, as any-role places. (Before v1.12.0 a banded on-call shift demanded the band's RN + CNA total.)
+- **Applies to:** All shifts where `countsTowardStaffing = true`. Shifts whose definition does not count toward staffing are skipped by this rule and left out of fill rate and the understaffed / overstaffed counts.
+- **Fill rate** (dashboard, schedule page, analytics, scorers) is places filled by the right kind of person over places needed, for example `372/420 places filled`. A shift is **overstaffed** only when no place is short and someone is left over.
 
 ### 3.2 Charge Nurse Required
 
-- **Rule:** If a shift requires a charge nurse, at least one assigned staff member must be marked as charge nurse for that shift, must have `isChargeNurseQualified = true`, and must have `icuCompetencyLevel ≥ 4`
+- **Rule:** If a shift requires a charge nurse, at least one assigned staff member must be marked as charge nurse for that shift, and that person must be an **RN**, must have `isChargeNurseQualified = true`, and must have `icuCompetencyLevel ≥ 4`
+- **Role requirement (v1.12.0):** An **LVN or CNA can never be charge**, whatever their competency level or charge-qualified flag says. Existing schedules that have an LVN or CNA marked as charge now show a charge-nurse violation; this is intended.
 - **Competency requirement:**
   - **Level 5** is the preferred (primary) charge nurse
   - **Level 4** may serve as stand-in charge nurse only when no Level 5 is available on the same shift
   - **Levels 1–3** can never be assigned as charge, even if `isChargeNurseQualified` is set in the database (the flag alone is not sufficient)
+- **One definition:** `canBeCharge` in `src/lib/staffing/qualifications.ts` (RN, charge-qualified, Level 4 or above). The checker, the schedule generator (charge pass, repair, local search and both sweeps), manual assignment ("Assign as Charge"), swap validation, and the callout and open-shift candidate lists for a charge vacancy all call it.
+- **Counting:** The charge nurse is one of the shift's RNs; it does not add a place to the need.
 - **Applies to:** Shifts marked as `requiresChargeNurse = true`
 
 ### 3.3 Patient-to-RN Ratio _(renamed from "Patient-to-Nurse Ratio")_
@@ -129,6 +140,7 @@ Hard rules are constraints that **cannot be broken**. The scheduler will not cre
 - **LPNs:** Do NOT count toward this ratio. LPNs cannot substitute for RNs in ICU settings (scope-of-practice restrictions: no IV push medications, no admissions, no blood administration). LPNs are support staff only.
 - **CNAs:** Do NOT count toward this ratio. CNA staffing levels are governed by the census band's `requiredCNAs` field (enforced by the min-staff rule) but are separate from the nurse:patient ratio.
 - **Note:** This rule only fires for shifts where `actualCensus` is set directly. Shifts using the census tier system (`censusBandId` set) satisfy the ratio by band construction — each tier's `requiredRNs` is sized to satisfy 2:1 at the peak patient count for that tier.
+- **Band by unit (v1.12.0):** The band this rule reads is chosen from the shift's **own unit** only. Before v1.12.0 a band list without units could hand a shift another unit's band by colour or census range.
 
 ### 3.4 Minimum Rest Between Shifts
 
@@ -156,7 +168,8 @@ Hard rules are constraints that **cannot be broken**. The scheduler will not cre
 
 ### 3.8 Level 2 ICU/ER Supervision Required _(NEW)_
 
-- **Rule:** Level 2 (Advanced Beginner) staff working in **ICU or ER** must have at least one Level 4 or Level 5 staff member on the same shift
+- **Rule:** Level 2 (Advanced Beginner) staff working in **ICU or ER** must have at least one **RN** at Level 4 or Level 5 (at or above the supervisor level, default Level 4) on the same shift. The supervisor must be an RN: an LVN or CNA with a high competency level does not count (v1.12.0). The definition is `canSupervise` in `src/lib/staffing/qualifications.ts`.
+- **Also checked:** every staffed ICU/ER shift must have an RN supervisor at that level, even when no Level 2 is on it.
 - **Purpose:** Advanced beginners need supervision in critical care areas
 - **Applies to units:** ICU, ER, ED, Emergency (exact word match on unit name)
 - **Note:** Unit matching uses word-boundary comparison, not substring matching. A unit named "Med-Surg" does **not** trigger this rule — "MED-SURG" must contain one of the supervised unit names as a complete word (e.g., "ICU", "ER", "ED", "EMERGENCY"). This prevents false positives on units whose names happen to contain supervised unit abbreviations as substrings.
@@ -333,20 +346,20 @@ Each unit (ICU, ER, Med-Surg, etc.) can have its own configuration:
 
 ## 6. Census Bands & Staffing
 
-Census bands define staffing requirements based on patient count:
+Census bands define staffing requirements based on patient count. Each band gives the number of **RNs, LVNs and CNAs** a shift needs at that tier; all three numbers are counted (§3.1). Day numbers apply to day and evening shifts. Night shifts use the band's optional **night numbers** (`required_rns_night`, `required_lpns_night`, `required_cnas_night`) where filled in; an empty night number means "same as day". No screen edits the night numbers yet. The unit's Min Staff Day / Night (§5) is a floor under the band total, not an addition to it.
 
 ### ICU Census Tiers (current seed values)
 
 The census system uses four color tiers. Each tier's `requiredRNs` is sized to satisfy the 2:1 RN:patient ratio at the **peak** patient count for that tier. The manager selects a tier on the **Daily Census page** (`/census`); the system applies the band's staffing requirements directly.
 
-| Tier   | Color         | Patients | Required RNs | Required LPNs | Required CNAs | Charge Nurses (in RN count) | Ratio |
+| Tier   | Color         | Patients | Required RNs | Required LVNs | Required CNAs | Charge Nurses (in RN count) | Ratio |
 | ------ | ------------- | -------- | ------------ | ------------- | ------------- | --------------------------- | ----- |
 | Blue   | 🔵 Low Census | 1-4      | 2            | 0             | 0             | 1                           | 2:1   |
 | Green  | 🟢 Normal     | 5-8      | 4            | 0             | 1             | 1                           | 2:1   |
 | Yellow | 🟡 Elevated   | 9-10     | 5            | 0             | 1             | 1                           | 2:1   |
 | Red    | 🔴 Critical   | 11-12    | 6            | 0             | 2             | 1                           | 2:1   |
 
-**Note:** Patient-to-nurse ratio is RN-only for ICU per AACN standard. LPNs do NOT count toward this ratio (scope-of-practice restriction: no IV push, no admissions, no blood administration in ICU). Census bands are viewable and editable under **Rules → Census Bands** tab.
+**Note:** Patient-to-nurse ratio is RN-only for ICU per AACN standard. LVNs (stored as LPN) are counted toward the shift's total need (§3.1) but do NOT count toward this ratio (scope-of-practice restriction: no IV push, no admissions, no blood administration in ICU). Census bands are viewable and editable under **Rules → Census Bands** tab.
 
 ---
 
@@ -366,6 +379,8 @@ When a staff member calls out or leave is approved within the callout threshold 
 2. **Per Diem (PRN)** - Contact available per diem staff
 3. **Overtime** - Offer overtime to regular staff
 4. **Agency** - Call agency as last resort
+
+**Charge vacancy:** when the called-out nurse held the charge role, only replacement candidates who qualify as charge (§3.2: an RN, charge-qualified, Level 4 or above) are offered.
 
 **Callout Reasons Tracked:**
 
@@ -390,7 +405,7 @@ When leave is approved more than 7 days before the shift, the system **automatic
 1. System searches for available staff following the escalation ladder
 2. For each potential candidate, the system checks:
    - Availability (not on leave, not already assigned)
-   - Qualifications (unit, competency level)
+   - Qualifications (unit, competency level; for a vacancy in the charge role, the charge definition in §3.2)
    - Hours worked this week (overtime check)
    - Rest requirements (10-hour minimum)
    - 60-hour weekly limit
@@ -596,6 +611,7 @@ Please review each section and note any changes needed:
 
 | Version | Date         | Changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1.7.0   | Nov 14, 2026 | **Staffing by role (§1.1, §3.1, §3.2, §3.3, §3.8, §6, §7, §12) — app v1.12.0:** (1) **One need calculation:** how many RNs, LVNs and CNAs a shift needs now comes from one module (`src/lib/staffing/need.ts`): the census band of the shift's own unit, optional night numbers (empty = same as day), the unit minimum as a floor that adds any-role places, on-call shifts take their own count only. LVNs are counted (they were ignored before). (2) **Minimum Staff Per Shift checks coverage by role:** an RN may cover an LVN or CNA place, never the reverse; the message names the missing role. (3) **Charge nurse and the ICU/ER Level 4+ supervisor must be RNs:** an LVN or CNA with a high level or the charge flag no longer qualifies (`canBeCharge`, `canSupervise`); existing schedules with a non-RN charge now show a violation. (4) **LVN** is the display label; the stored value stays LPN. (5) **Generator:** fills to the same headcount the checker demands and picks only RNs as charge or supervisor, but still fills by headcount, not by role; role-aware filling is Plan 2. Patient-ratio now reads only its own unit's bands. No penalty weights or thresholds changed.                                                                                                                                                                                                                                                                                          |
 | 1.6.20  | Oct 16, 2026 | **Holiday ledger follows daily operations (§4.4):** callouts, coverage fills, swaps, leave approval, manual edits and practice teardown now re-sync `staff_holiday_assignment` for the affected shift, so holiday credit moves with the shift. Previously only regeneration and draft switching did; a swapped-off nurse kept the credit. Removing Christmas Eve no longer wipes a Christmas credit still earned on Christmas Day. No rule thresholds or weights changed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | 1.6.19  | Oct 16, 2026 | **Holiday fixes (§4.4, §11):** (1) "Add Standard Holidays" now computes floating holidays per year by rule (MLK and Presidents' Day = 3rd Monday, Memorial Day = last Monday of May, Labor Day = 1st Monday of September, Thanksgiving = 4th Thursday of November) instead of fixed approximate days that were wrong for all five in 2026, and builds timezone-safe YYYY-MM-DD dates (previously one day early in browsers east of UTC); the holidays API derives `year` from the date string. (2) The `staff_holiday_assignment` ledger now always matches the chosen schedule: regeneration deletes and rewrites the schedule's rows (previously old rows survived and the unique index kept the stale owner), and applying a draft rewrites them (previously untouched). Effect on Holiday Fairness (Annual): it no longer credits nurses with holidays the posted schedule gave to someone else. One-off repair: `scripts/repair-holiday-assignments.ts`. (3) "Holiday Shifts Required" removed from the Units settings UI because no rule reads it (DB column kept).                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | 1.6.18  | Sep 13, 2026 | **Callout notifications (§7.1):** an urgent callout whose shift is ≥ 1 day away now notifies every rule-eligible nurse ("Urgent: shift needs coverage"); same-day callouts stay silent. Previously only the open-shift path (> threshold) notified anyone. **Published-schedule amendments (§12.8):** adding/removing an assignment on a published schedule no longer returns HTTP 409 — it is allowed with a mandatory reason, logged against the schedule as `post_publish_amendment`, and notifies only the affected nurse. Unpublish now requires a reason and is logged as `unpublished`. Regeneration still requires unpublish. No rule evaluator behavior changed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -685,7 +701,8 @@ Within each group, earlier dates come first, then earlier start times.
 For each shift:
 
 1. If a **charge nurse slot** is required and not yet filled, a charge-qualified candidate is selected first. Within the charge candidate pool, **non-OT candidates** (weekly hours + this shift ≤ 40h) are used first; OT candidates are only considered when every charge-qualified eligible nurse would go into overtime. Within whichever pool is used, **Level 5** nurses are preferred over Level 4 stand-ins. This means a Level 4 nurse with remaining non-OT hours will be selected as charge before a Level 5 nurse who would go into overtime.
-2. Remaining **staff slots** are filled one at a time.
+   Only an **RN** can be picked for the charge slot (`canBeCharge`, §3.2).
+2. Remaining **staff slots** are filled one at a time. The number of slots is the shift's **total need** from §3.1 (band RN + LVN + CNA, or the unit floor if higher, plus any acuity extra on a shift with no band) — the same total the checker counts. **The generator fills by headcount, not by role** (v1.12.0): it does not yet choose an RN for an RN place or an LVN for an LVN place, so a freshly generated schedule can show role shortfalls ("short 1 RN") and Publish stays locked until they are fixed by hand. Role-aware filling is the next plan (Plan 2, "generator by role", of the five in `docs/superpowers/plans/2026-11-14-stage1-plan1-truth-first.md`; design `docs/superpowers/specs/2026-11-14-stage1-role-and-unit-foundations-design.md`). Until it ships, do not read this section as promising role coverage.
 3. For each slot: filter all active staff through the **hard rule eligibility checks** (see §12.3) and the **charge protection guard** (see below). The eligible pool is then split into **non-OT candidates** (weekly hours + this shift ≤ 40h) and **OT candidates** (would cross 40h). Non-OT candidates are used exclusively when any exist; OT candidates are only considered when every eligible nurse would cause overtime. Within whichever pool is used, candidates are ranked by the **soft penalty function** (see §12.4) and the lowest-penalty candidate is assigned.
 4. If no eligible candidate exists for a slot, the slot is left empty. The shift is recorded as **understaffed** with the most common hard rule rejection reasons.
 
@@ -696,8 +713,8 @@ For each shift:
 After greedy construction, the schedule is scanned for remaining hard violations:
 
 - **Missing charge nurse** — shift requires a charge nurse but none was assigned
-- **Missing Level 4+ ICU supervisor** — ICU/ER shift has staff but no Level 4+ nurse
-- **Understaffed slots** — fewer staff assigned than the minimum required
+- **Missing Level 4+ ICU supervisor** — ICU/ER shift has staff but no Level 4+ RN (`canSupervise`, §3.8)
+- **Understaffed slots** — fewer staff assigned than the shift's total need (headcount; the repair step does not yet repair a role shortfall)
 
 Shifts are repaired in criticality order (ICU charge first, then non-ICU charge, then ICU general, then others). For each violation, two strategies are tried:
 
@@ -727,14 +744,14 @@ This uses the **Late Acceptance** metaheuristic (Burke & Bykov, 2012): a swap is
 
 **Collective checks applied before individual eligibility** (added in v1.4.10):
 
-| Check                            | Rule                                                                                                                                                                                                                                                                               |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Charge-slot integrity**        | If an assignment has `isChargeNurse = true`, the incoming staff must be charge-qualified (Level 4+ and `isChargeNurseQualified = true`). The `isChargeNurse` flag is a slot property spread via object spread — without this check, a Level 3 nurse can silently inherit the flag. |
-| **Level 2 supervision residual** | After removing the outgoing staff from an ICU/ER shift, if Level 2 nurses remain on that shift, the shift must still have at least one Level 4+ supervisor (either from remaining staff or from the incoming staff member).                                                        |
+| Check                            | Rule                                                                                                                                                                                                                                                                                         |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Charge-slot integrity**        | If an assignment has `isChargeNurse = true`, the incoming staff must satisfy `canBeCharge` (an RN, charge-qualified, Level 4+). The `isChargeNurse` flag is a slot property spread via object spread — without this check, a Level 3 nurse, or an LVN or CNA, can silently inherit the flag. |
+| **Level 2 supervision residual** | After removing the outgoing staff from an ICU/ER shift, the shift must still have at least one Level 4+ **RN** supervisor (either from remaining staff or from the incoming staff member), whether or not a Level 2 is on it.                                                                |
 
 #### Phase 3: Deterministic Post-Processing Sweeps
 
-After local search completes, two deterministic sweeps are applied to the **Fairness-Optimized** and **Cost-Optimized** variants. Because these variants start from the Balanced result, they are guaranteed to never score _worse_ than Balanced on their primary metric.
+After local search completes, two deterministic sweeps are applied to the **Fairness-Optimized** and **Cost-Optimized** variants. Because these variants start from the Balanced result, they are guaranteed to never score _worse_ than Balanced on their primary metric. Like local search, the sweeps (including the overtime replacement pass) never give a charge assignment to someone who cannot be charge (`canBeCharge`) and never leave a staffed ICU/ER shift without an RN supervisor (`canSupervise`).
 
 **Overtime Reduction Sweep** _(Cost-Optimized only)_
 Exhaustively iterates all overtime assignments (those that push a nurse above 40h/week) and attempts two kinds of improvement:

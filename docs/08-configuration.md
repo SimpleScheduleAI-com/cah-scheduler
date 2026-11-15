@@ -47,8 +47,8 @@ Each unit may have different rules:
 | **Weekend Shifts Required**         | Minimum weekend shifts per person                                           | 3 (per 6-week period)                      |
 | **Schedule Period Weeks**           | Length of scheduling cycle                                                  | 6 weeks                                    |
 | **Escalation Sequence**             | Callout coverage order                                                      | Float → PRN → OT → Agency                  |
-| **Min Staff — Day Shift**           | Absolute minimum staff for any day shift, regardless of census              | 3                                          |
-| **Min Staff — Night/Evening Shift** | Absolute minimum staff for any night or evening shift, regardless of census | 2                                          |
+| **Min Staff — Day Shift**           | Minimum staff for any day shift. A floor under the census band              | 3                                          |
+| **Min Staff — Night/Evening Shift** | Minimum staff for any night or evening shift. A floor under the census band | 2                                          |
 | **Low Census Order**                | Who goes home first in low census                                           | Voluntary → OT → PRN → Full-Time           |
 | **Callout Threshold Days**          | Days before shift to classify as callout vs open shift                      | 7 days                                     |
 | **OT Approval Threshold**           | Hours requiring CNO approval                                                | 4 hours                                    |
@@ -216,6 +216,14 @@ Weight 0.5 = Half as important
 
 Census bands define how many staff you need for each **census tier**. There are four tiers — Blue, Green, Yellow, and Red — each mapped to a patient count range and a full staffing specification.
 
+Each band says how many **RNs, LVNs and CNAs** a shift needs. All three numbers count: the scheduler checks each shift by role, so a shift with the right number of people but no second RN is still short. (In versions before 1.12 the LVN number was ignored.)
+
+**The unit minimum is a floor.** The Min Staff numbers in unit settings do not add to the band. If a band's RNs, LVNs and CNAs add up to fewer people than the unit minimum, the shift needs the minimum number of people, and anyone can fill the extra places. If the band already adds up to more, the band wins.
+
+**Night numbers.** A band can have its own night numbers. Where a night number is left empty, the night shift uses the day number. There is no screen to enter night numbers yet; that comes in a later update.
+
+**On-call shifts** do not use the band at all. They only need the number of people set on the shift itself.
+
 ### Census Tiers
 
 | Tier       | Color | Meaning                                                      |
@@ -227,7 +235,7 @@ Census bands define how many staff you need for each **census tier**. There are 
 
 ### Example Census Bands for ICU
 
-| Tier                 | Patients | RNs | LPNs | CNAs | Charge | Ratio |
+| Tier                 | Patients | RNs | LVNs | CNAs | Charge | Ratio |
 | -------------------- | -------- | --- | ---- | ---- | ------ | ----- |
 | 🔵 Blue (Low Census) | 1–4      | 2   | 0    | 1    | 1      | 2:1   |
 | 🟢 Green (Normal)    | 5–8      | 3   | 1    | 1    | 1      | 2:1   |
@@ -245,7 +253,7 @@ Census bands define how many staff you need for each **census tier**. There are 
 Go to **Rules → Census Bands** to edit each tier's staffing specification:
 
 - Patient range (min – max)
-- Required RNs, LPNs, CNAs
+- Required RNs, LVNs, CNAs
 - Required Charge Nurses
 - Patient-to-nurse ratio
 
@@ -274,7 +282,7 @@ Templates for the types of shifts your hospital uses.
 | **Type**                   | Day, Night, Evening, On-Call                         |
 | **Start/End Time**         | When it begins and ends                              |
 | **Duration**               | Total hours                                          |
-| **Required Staff**         | Base number of staff needed                          |
+| **Required Staff**         | Base number of staff needed (any role)               |
 | **Requires Charge**        | Does this shift need a charge nurse?                 |
 | **Counts Toward Staffing** | Does this count for patient coverage? (On-call = No) |
 

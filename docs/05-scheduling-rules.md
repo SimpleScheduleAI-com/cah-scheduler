@@ -23,7 +23,7 @@ The scheduler works with two fundamentally different types of rules:
 
 ### Hard Rules (Must NEVER Be Broken)
 
-These are **absolute constraints**. The scheduler will not create a schedule that violates these.
+These are **absolute constraints**. The scheduler will not create a schedule that violates these. (One current exception: it does not yet choose staff by role, so a generated shift can come out short of an RN or other role. The schedule flags it and Publish stays locked until you fix it. See rule 1 below.)
 
 **Think of them as:** Laws. Non-negotiable. Safety-critical.
 
@@ -56,15 +56,23 @@ These are **preferences**. The scheduler tries to satisfy them but can break the
 
 ### 1. Minimum Staff Per Shift
 
-**What it means:** Every shift must have at least the required number of staff.
+**What it means:** Every shift must have the right number of RNs, LVNs and CNAs, not just the right number of people.
 
-**Why it matters:** Understaffing puts patients at risk.
+**Why it matters:** Understaffing puts patients at risk. Three people on a shift is not the same as two RNs, an LVN and a CNA.
 
 **How it works:**
 
-- Each shift defines how many staff are needed
+- Each unit has a staffing grid (the census tiers below) that says how many RNs, LVNs and CNAs a shift needs. Night shifts can have their own numbers. Where a night number is left empty, the day number is used
 - The nurse manager sets a **census tier** each day using the Census page — this directly determines the required staffing for that shift
-- The scheduler won't create a shift with gaps
+- The unit minimum (set in unit settings) is a **floor**: if the staffing grid adds up to fewer people than the minimum, the extra places can be filled by anyone
+- On-call shifts do not follow the staffing grid. They only need the number of people set for that on-call shift
+- The schedule shows what is missing in plain words, for example **"Short 1 RN"**. That means the shift needs one more RN than it has. It does not matter how many other people are on the shift: five CNAs and no RN is still short an RN
+
+**A higher license can cover a lower place.** An RN can fill a place meant for an LVN or a CNA, and an LVN can fill a place meant for a CNA. It never works the other way: a CNA cannot fill an LVN place, and an LVN cannot fill an RN place. When a higher license fills a lower place, the schedule shows a small grey note. It is not a problem, just good to know.
+
+**Publishing:** a shift that is short in any role blocks Publish until it is fixed.
+
+**Note on automatic generation:** the generator fills each shift to the right total number of people, but it does not yet choose people by role. After generating, some shifts may show "Short 1 RN" and need a manual fix. See [Generating Schedules](./11-generating-schedules.md).
 
 **Census tiers (set on the Daily Census page):**
 
@@ -86,7 +94,9 @@ The patient count range and staffing requirements for each tier are configured u
 **How it works:**
 
 - Shift says "requires charge nurse = yes"
-- At least one assigned staff must be charge-qualified
+- At least one assigned staff must be marked as charge, and that person must be an **RN**, charge-qualified, and at Competency Level 4 or above
+- **An LVN or CNA can never be charge**, whatever their level or charge-qualified setting. Schedules made before this change that have an LVN or CNA as charge will now show a charge nurse problem. That is intended
+- Level 5 is preferred; Level 4 can stand in when no Level 5 is on the shift
 
 ### 3. Patient-to-RN Ratio
 
@@ -96,7 +106,7 @@ The patient count range and staffing requirements for each tier are configured u
 
 > If the ratio is 2:1 and there are 8 patients, you need at least 4 RNs assigned.
 
-**Important:** Only **RNs** count toward this ratio. LPNs and CNAs are support staff — they count toward total headcount but cannot substitute for RNs in the patient ratio (AACN standard).
+**Important:** Only **RNs** count toward this ratio. LVNs and CNAs are support staff — they count toward the shift's staffing numbers but cannot substitute for RNs in the patient ratio (AACN standard).
 
 **Why it matters:** Too many patients per RN = unsafe care.
 
@@ -147,7 +157,7 @@ The patient count range and staffing requirements for each tier are configured u
 
 ### 8. Level 2 ICU/ER Supervision
 
-**What it means:** Level 2 staff working in ICU or ER need a Level 4+ supervisor on the same shift.
+**What it means:** Level 2 staff working in ICU or ER need a Level 4+ supervisor on the same shift. The supervisor must be an **RN**: an LVN or CNA at a high level does not count. Every staffed ICU or ER shift also needs a Level 4+ RN, even when no Level 2 is working it.
 
 **Which units does this apply to?** Only units whose name is (or contains the word) **ICU**, **ER**, **ED**, or **Emergency**. General units like Med-Surg do **not** trigger this rule — Level 2 nurses can work Med-Surg independently.
 
@@ -364,8 +374,8 @@ Here's an example of the scheduler's decision process:
 **Step 1: Check Hard Rules**
 
 ```
-✅ Need 4 nurses? Check if we have 4 available.
-✅ Need Charge Nurse? Check if one of the 4 is charge-qualified.
+✅ Need 4 staff (say 2 RNs, 1 LVN, 1 CNA)? Check if we have the right mix available.
+✅ Need Charge Nurse? Check if one of the RNs is charge-qualified.
 ✅ Rest requirements? Ensure no one worked late Monday night.
 ✅ PRN available? Only schedule PRN staff who said they're available.
 ✅ Anyone on leave? Exclude them.

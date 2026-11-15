@@ -8,7 +8,7 @@ This file provides context and conventions for Claude Code when working in this 
 
 **CAH Scheduler** is a nurse scheduling application for Critical Access Hospitals (small rural hospitals, ≤25 beds). It automates complex staff scheduling while enforcing hard rules (safety/legal) and soft rules (fairness/preferences).
 
-- **Current version:** 1.11.2
+- **Current version:** 1.12.0
 - **GitHub:** https://github.com/SimpleScheduleAI-com/cah-scheduler
 - **Local path:** D:\Pradeep\Personal\Projects\Nurse-scheduling new
 
@@ -80,6 +80,7 @@ src/
     │       └── runner.ts        # runGenerationJob (3 variants, writes DB)
     ├── auth/                # Session, password hashing, roles, user provisioning (flag-gated)
     ├── onboarding/          # First-run product tour + practice-marker state
+    ├── staffing/            # Staffing need by role, coverage, charge/supervisor rules (need, coverage, qualifications)
     ├── date/week.ts         # Shared UTC-safe week/weekend date helpers
     ├── callout/escalation.ts
     ├── coverage/find-candidates.ts
@@ -167,14 +168,14 @@ npm run db:seed      # Seed test data (src/db/seed.ts)
 
 ### Hard Rules (13 — cannot be violated)
 
-- Minimum staff per shift (census-band-based)
-- Charge nurse requirement (**Level 4+ only**; Level 5 preferred, Level 4 stand-in)
+- Minimum staff per shift, by role (RNs, LVNs and CNAs from the unit's census band; the unit minimum is a floor; an RN may cover an LVN or CNA place, never the reverse)
+- Charge nurse requirement (**RN, charge-qualified, Level 4+ only**; Level 5 preferred, Level 4 stand-in; an LVN or CNA can never be charge)
 - Patient-to-nurse ratio
 - ≥10 hours rest between shifts
 - ≤5 consecutive working days
 - ICU competency Level 2+
 - Level 1 orientee must have Level 5 preceptor
-- Level 2 in ICU/ER needs Level 4+ supervisor
+- Level 2 in ICU/ER needs a Level 4+ **RN** supervisor
 - No overlapping shifts for same staff
 - PRN staff can only work dates they submitted availability
 - Approved leave blocks scheduling

@@ -68,7 +68,7 @@ Here's every page in the application and what you can do on each.
 **Sheet 1: Staff**
 
 - First Name, Last Name (required)
-- Role: RN, LPN, or CNA (required)
+- Role: RN, LVN (LPN also accepted), or CNA (required)
 - Employment Type: full_time, part_time, per_diem, float, agency (required)
 - FTE, Home Unit, Competency Level, Charge Nurse Qualified, etc. (optional)
 - **Staff Preferences** (optional):
@@ -93,7 +93,7 @@ Here's every page in the application and what you can do on each.
 - Unit (required) - must match a unit name in the Units sheet
 - Color (required): blue, green, yellow, or red
 - Min Patients, Max Patients (required) - patient count range for this tier
-- Required RNs, Required CNAs (required) - staffing targets for this census level
+- Required RNs, Required LVNs, Required CNAs (required) - staffing targets for this census level (a sheet headed "Required LPNs" is also accepted)
 - Sort Order (optional): display order (1 = lowest census)
 
 **Sheet 5: Staff Leave** (optional)
@@ -139,7 +139,7 @@ When import completes, the page shows a success screen with:
 
 ### What You'll See
 
-- **Current Schedule card** — Full-width card at the top showing the active schedule name, status, date range, and fill rate. Includes a direct button to open the Schedule Builder.
+- **Current Schedule card** — Full-width card at the top showing the active schedule name, status, date range, and fill rate (places filled over places needed, for example 372/420 places filled). Includes a direct button to open the Schedule Builder.
 - **Getting Started checklist** — Appears on first use (amber card) until three setup steps are complete: import staff, configure units, create a schedule. Dismissible once you've read it.
 - **Needs Attention** — Live alert row that flags items requiring action:
   - **Shifts with excess staff** (blue dot) — one or more shifts have more active staff than the census tier requires; click the alert to open the schedule grid and use the assignment dialog's flex-home suggestions to decide who to release
@@ -147,7 +147,7 @@ When import completes, the page shows a success screen with:
   - Open shifts needing coverage
   - PRN staff who haven't submitted availability
   - Current schedule ending within 7 days (when no next period exists yet)
-- **Metric cards** — Staff count, fill rate, understaffed shifts, **excess-staff shifts**, and open callouts.
+- **Metric cards** — Staff count, fill rate, understaffed shifts, **excess-staff shifts**, and open callouts. Fill rate counts places by role, for example **372/420 places filled**: an RN place held by a CNA is not filled, and an extra CNA does not make up for a missing RN. A shift counts as understaffed when any role is short. On-call shifts are left out of both. A shift counts as having excess staff only when every place is filled and someone is left over.
 
 ### Common Tasks
 
@@ -188,7 +188,7 @@ When import completes, the page shows a success screen with:
 Required information:
 
 1. First name, Last name
-2. Role (RN, LPN, CNA)
+2. Role (RN, LVN, CNA)
 3. Employment type (Full-time, Part-time, PRN, etc.)
 4. Home unit
 5. Competency level
@@ -302,7 +302,7 @@ The export works on both draft and published schedules. Column widths are pre-se
 
 ### What It Is
 
-The nurse manager uses this page each day to set a **census tier** for every shift. The tier determines the required staffing levels for that shift — RNs, CNAs, and charge nurse. The schedule grid reflects the correct required count as soon as a tier is saved.
+The nurse manager uses this page each day to set a **census tier** for every shift. The tier determines the required staffing levels for that shift — RNs, LVNs, CNAs, and charge nurse. The schedule grid reflects the correct required counts as soon as a tier is saved.
 
 ### Census Tiers
 
@@ -316,7 +316,7 @@ The nurse manager uses this page each day to set a **census tier** for every shi
 ### What You'll See
 
 - **Tab 1 — Set Daily Tiers**: Pick a date, then set a tier for each shift using the dropdown. Unset shifts default to Green. Click **Save Changes** to apply.
-- **Tab 2 — Band Thresholds**: Read-only reference showing the staffing requirements (RNs, CNAs, charge nurses, patient ratio) for each tier on each unit.
+- **Tab 2 — Band Thresholds**: Read-only reference showing the staffing requirements (RNs, LVNs, CNAs, charge nurses, patient ratio) for each tier on each unit.
 
 ### Common Tasks
 
@@ -330,9 +330,9 @@ The nurse manager uses this page each day to set a **census tier** for every shi
 
 Once you save a census tier for a shift:
 
-- The **Schedule grid** immediately shows the updated required count (e.g., "3/5 staff" instead of "3/4")
+- The **Schedule grid** immediately shows the updated counts by role (e.g., "RN 3/4 · CNA 1/1"), and "Short 1 RN" in red if a place is open. A shift with no staffing grid still shows a plain count such as "2/3 staff".
 - The **rule engine** evaluates staffing against the tier — if short, a hard violation badge appears
-- The **auto-scheduler** (when you generate a new schedule) fills to the tier's required count, not just the shift definition's baseline
+- The **auto-scheduler** (when you generate a new schedule) fills each shift to the tier's total number of people, not just the shift definition's baseline. It does not yet choose people by role, so some shifts may still show "Short 1 RN" after generating (see [Generating Schedules](./11-generating-schedules.md))
 - If the tier is reduced (e.g., Green → Blue) and more staff are assigned than the tier requires, the shift cell shows a **blue border** and a **"+X excess" badge** (only when every place is filled and someone is left over) — click the shift to see ranked flex-home / VTO suggestions
 
 ### Typical Workflow
@@ -346,7 +346,7 @@ Once you save a census tier for a shift:
         ↓
 4. Click Save Changes
         ↓
-5. Open the Schedule grid — the required counts update automatically
+5. Open the Schedule grid — the required counts by role update automatically
         ↓
 6. If Yellow or Red: go to Coverage page to find extra staff or call someone in
    If Blue: use the Low Census protocol (from Unit Settings) to send staff home
@@ -395,7 +395,7 @@ The Balanced variant is applied to the schedule automatically. You can review th
 If any shift could not be fully staffed (because every available nurse failed a hard rule), a warning panel appears listing:
 
 - Which shift (date, type, unit)
-- How many slots were filled vs. required
+- How many people were placed vs. how many the shift needs in total (this count is by headcount, not by role; the Schedule page shows any role that is short)
 - Why candidates were rejected (e.g., "on approved leave", "insufficient rest time")
 
 Review these with your team and assign the remaining slots manually from the Schedule page.
@@ -404,7 +404,7 @@ Review these with your team and assign the remaining slots manually from the Sch
 
 Each score bar shows 0–100% where **higher is better**:
 
-- **Coverage** — How many required slots were filled
+- **Coverage** — How many required places were filled by the right kind of staff (an RN place needs an RN, an LVN place needs an LVN or an RN, and so on)
 - **Fairness** — How evenly weekends and holidays are distributed
 - **Cost** — How little overtime and float/agency use is required
 - **Preference** — How well staff shift preferences are honoured
@@ -532,7 +532,7 @@ Click **View** on any filled callout to see the complete record: shift date and 
 When you approve a leave request, the system automatically:
 
 1. **Cancels the staff member's assignments** on every affected date
-2. **Updates the Schedule grid**: the staff member's name appears with a strikethrough and an orange **"Leave"** badge on each affected shift — and the shift's count drops (e.g., 4/5) so you can immediately see the gap
+2. **Updates the Schedule grid**: the staff member's name appears with a strikethrough and an orange **"Leave"** badge on each affected shift — and the shift's coverage line shows the gap (e.g., "Short 1 RN") so you can immediately see it
 3. **Creates coverage requests** for each date — either a Callout (if the shift is within 7 days) or an Open Shift with replacement candidates (if more than 7 days away)
 
 ### Approving/Denying

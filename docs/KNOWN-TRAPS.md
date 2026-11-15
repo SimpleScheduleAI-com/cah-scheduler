@@ -24,6 +24,16 @@ rule is in CLAUDE.md and is not optional.
   prettier-clean, so touching one means the gate wants it reformatted: put
   that reformat in its own formatting-only commit before the logic change.
 
+- **A fresh macOS clone does not run the pre-commit gate.** `.githooks/pre-commit`
+  is not executable there, so git silently skips it: no tests, no tsc ratchet,
+  no prettier check. Run `npm run verify` by hand before committing (docs-only:
+  `node scripts/verify.mjs --skip-tests`), or `chmod +x .githooks/pre-commit`.
+- **Prettier is not a devDependency.** `npx prettier` downloads whatever is
+  latest (3.10.1 on 2026-11-14), so "prettier-clean" can differ between
+  machines and over time, and the gate's prettier check can disagree with a
+  colleague's. Check the version before reformatting; format only the files
+  you changed.
+
 ## Build / deploy (Railway)
 
 - **Volumes mount at RUNTIME only.** During `next build` the volume dir does
@@ -45,6 +55,13 @@ rule is in CLAUDE.md and is not optional.
   a bare `git config` in `prepare` fails with exit 128 and kills the image
   build. `scripts/setup-hooks.mjs` guards this — keep the `existsSync(".git")`
   check if you touch it.
+
+- **The `drizzle/` migrations folder is out of date** relative to
+  `src/db/schema.ts`. Production applies the schema with `drizzle-kit push`
+  (at `prestart`), not with migration files, so `npm run db:generate` emits
+  migrations for unrelated tables that already exist. Do not commit that
+  output; additive columns (like the three night-number columns on
+  `census_band` in 1.12.0) reach production through `push` alone.
 
 ## Data / domain
 
@@ -73,6 +90,25 @@ rule is in CLAUDE.md and is not optional.
   no middleware). Demo accounts + local run command: `DEMO-LOGINS.md`.
   Excel import cascade-deletes nurse logins; `provisionAuthUsers()` re-creates
   them post-import — keep that call if you touch the import route.
+
+- **Need is computed only in `src/lib/staffing/`.** How many RNs, LVNs and
+  CNAs a shift needs (`need.ts`), who fills which place (`coverage.ts`) and who
+  may be charge or supervisor (`qualifications.ts`) have one home. Any code
+  that adds, compares or floors band or unit-minimum numbers elsewhere reopens
+  the generator/checker disagreement (before 1.12.0 each place computed need
+  its own way, and the generator reported full coverage on shifts the checker
+  flagged). Add a reader by calling `computeShiftNeed` or
+  `loadStaffingInputs`, never by re-deriving the number.
+- **`buildContext` overwrites `requiredStaffCount` with `need.total` and zeroes
+  `acuityExtraStaff`** (`src/lib/engine/rule-engine.ts`), after attaching the
+  role-typed need to the shift. Inside rules, read need through `shiftNeed()`
+  (`src/lib/staffing/need.ts`), never the raw `requiredStaffCount`: it is the
+  total only, and adding `acuityExtraStaff` to it double-counts.
+- **Charge and supervisor eligibility: use `canBeCharge` / `canSupervise`**
+  (`src/lib/staffing/qualifications.ts`), never an inline level or flag check.
+  Both require an RN. An inline copy in the local-search swap guard let a
+  non-RN take a charge slot during 1.12.0 development, and the overtime
+  replacement pass had the same gap.
 
 ## Process
 
@@ -108,6 +144,12 @@ rule is in CLAUDE.md and is not optional.
     `git reset --soft`'d them away (twice). Agent contracts now ban history
     rewrites and subagent delegation; the orchestrator serializes all git
     operations.
+
+- 2026-11-15 — six traps from Stage 1 Plan 1 (staffing by role, v1.12.0): need
+  is computed only in `src/lib/staffing/`; `buildContext` overwrites
+  `requiredStaffCount`; charge/supervisor eligibility goes through
+  `canBeCharge` / `canSupervise`; the pre-commit hook is not executable on a
+  fresh macOS clone; prettier is not pinned; the `drizzle/` folder is stale.
 
 ## Derived ledgers go stale when assignments are replaced wholesale (2026-10-16)
 

@@ -12,6 +12,18 @@ Auto-generation does **not** guess or take shortcuts. Every assignment it makes 
 
 ---
 
+## What changed in version 1.12
+
+The scheduler now counts staffing **by role**. Your staffing grid says how many RNs, LVNs and CNAs each shift needs, and the schedule checks every shift against it. A few things to know:
+
+- **The generator does not choose by role yet.** It fills each shift with the right total number of people, but it does not pick an RN for an RN place or an LVN for an LVN place. So after you generate, some shifts may show **"Short 1 RN"** (or another role) even though the shift has enough people.
+- **Publish stays locked** until every shift that is short is fixed by hand. Open the shift, and add the missing role or swap someone in.
+- **A higher license can cover a lower place.** An RN can fill an LVN or CNA place, and an LVN can fill a CNA place. A shift covered that way shows a small grey note, not a problem. The reverse never works: a CNA cannot stand in for an RN.
+- **An LVN or CNA can never be the charge nurse**, and the supervisor for a Level 2 nurse in ICU or ER must be an RN. The generator follows both rules.
+- **The next update makes the generator fill by role**, so generated schedules should come out without these shortfalls. Until then, expect to do some manual fixing after generating.
+
+---
+
 ## How to Generate a Schedule
 
 1. Open any schedule (or create one via the Excel import flow).
@@ -114,6 +126,8 @@ For each violation it tries two approaches in order:
 
 This process runs up to three times in sequence, because fixing one violation (adding a Level 4+ supervisor) can make other staff eligible for the same shift, which the next pass then fills.
 
+The repair pass works from the total number of people on a shift, so it does not yet fix a shortfall in one role, such as a missing RN. Those are left for you to fix by hand (see "What changed in version 1.12" above).
+
 A hard violation is only left in the final schedule if there is genuinely no eligible staff member anywhere in the roster — for example, every charge-qualified nurse is on approved leave or at their hour limit. In that case the shift is flagged for manager review.
 
 ---
@@ -122,7 +136,7 @@ A hard violation is only left in the final schedule if there is genuinely no eli
 
 If no eligible staff member exists for a slot — because everyone is on leave, on another shift, or at their hour limit — the system leaves the slot empty rather than breaking a hard rule. This is called an **understaffed shift**.
 
-Understaffed shifts appear with an orange border in the grid and show a "0/N staff" indicator. The hard violations panel will list them under a "Minimum Staffing" entry.
+Understaffed shifts appear with an orange border in the grid and show what is missing, for example **"RN 1/2 · CNA 0/1"** with a red **"Short 1 RN, 1 CNA"** line (a shift with no staffing grid shows a plain count such as "0/3 staff"). The hard violations panel will list them under a "Minimum Staffing" entry, and the message names the missing role.
 
 To fix an understaffed shift:
 
@@ -169,8 +183,9 @@ A charge nurse is the senior nurse who takes clinical and administrative respons
 - **Level 5** nurses are the primary charge nurses. Whenever possible, a Level 5 is assigned to the charge role.
 - **Level 4** nurses can serve as a stand-in charge nurse when no Level 5 is available.
 - **Level 1, 2, or 3** nurses can **never** be assigned as charge, even if their staff record has the charge-qualified flag set. The system ignores that flag for anyone below Level 4.
+- **An LVN or CNA can never be charge**, whatever their level or charge-qualified setting. The charge nurse must be an RN.
 
-If a shift requires a charge nurse but no Level 4 or Level 5 nurse is eligible (all are on leave, at their hour limit, etc.), the charge slot will be empty and a hard violation will be raised.
+If a shift requires a charge nurse but no RN at Level 4 or Level 5 is eligible (all are on leave, at their hour limit, etc.), the charge slot will be empty and a hard violation will be raised. A schedule made before version 1.12 that has an LVN or CNA marked as charge will now show that violation.
 
 ---
 
@@ -193,4 +208,4 @@ No. The Balanced variant uses a different random seed on each run, so the result
 
 ---
 
-_Last Updated: March 2026 — v1.7.19_
+_Last Updated: November 2026 — v1.12.0_
