@@ -2,10 +2,11 @@
  * The demo workbook (two units, Med-Surg/Swing and ICU, each with its own
  * staff): parses clean, imports through the real import route into a scratch
  * database, and the schedule generator fully staffs both units with no agency
- * staff and no nurse in the other unit's schedule, for fixed seeds. Also: callout candidates exist on the
- * generated schedule, the committed snapshot matches the code, leave dates
- * follow `today`, and the old ICU sample (kept as a fixture) still tells the
- * truth about what the generator could not fill.
+ * staff and nobody in a unit's schedule who is not qualified for it, for fixed
+ * seeds. Also: callout candidates exist on the generated schedule, the
+ * committed snapshot matches the code, leave dates follow `today`, and the old
+ * ICU sample (kept as a fixture) still tells the truth about what the
+ * generator could not fill.
  *
  * The scratch-DB hooks and `importAndGenerate` live in ./sample-harness.ts
  * (shared with fair-hours.test.ts); the clock is pinned there.
@@ -18,6 +19,7 @@ import { buildSampleWorkbook } from "@/lib/demo/sample-hospital";
 import { parseExcelFile } from "@/lib/import/parse-excel";
 import { getStandardHolidays } from "@/lib/holidays/standard-holidays";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
+import { isQualifiedForUnit } from "@/lib/staffing/unit-qualification";
 import {
   ALIGNMENTS,
   TODAY,
@@ -104,15 +106,22 @@ describe("the demo workbook", () => {
       "CNA/float": 1,
     });
 
-    // everyone is on one of the two units and nobody is cross-trained (units
-    // are not yet aware of each other), nobody is Level 1, names and emails
-    // are unique
+    // everyone is on one of the two units and exactly three nurses are
+    // cross-trained for the other one, nobody is Level 1, names and emails are
+    // unique
     expect(
       parsed.staff.every((s) => ["Med-Surg", "ICU"].includes(s.homeUnit ?? "")),
     ).toBe(true);
-    expect(parsed.staff.every((s) => s.crossTrainedUnits.length === 0)).toBe(
-      true,
-    );
+    expect(
+      parsed.staff
+        .filter((s) => s.crossTrainedUnits.length > 0)
+        .map((s) => `${s.firstName} ${s.lastName}: ${s.crossTrainedUnits}`)
+        .sort(),
+    ).toEqual([
+      "Kevin Turner: ICU",
+      "Naomi Whitaker: Med-Surg",
+      "Tiffany Ross: ICU",
+    ]);
     expect(parsed.staff.every((s) => s.icuCompetencyLevel >= 2)).toBe(true);
     expect(parsed.staff.every((s) => s.maxHoursPerWeek === 40)).toBe(true);
     expect(parsed.staff.every((s) => s.maxConsecutiveDays === 3)).toBe(true);
@@ -433,7 +442,7 @@ describe("the demo hospital, imported and generated", () => {
   describe.each(
     ALIGNMENTS.flatMap((a) => a.seeds.map((seed) => ({ ...a, seed }))),
   )("$label, seed $seed", ({ today, start, end, seed }) => {
-    it("fills every shift of both units with no agency staff, each unit with its own people, and callouts have candidates", async () => {
+    it("fills every shift of both units with no agency staff, every nurse qualified for her unit, and callouts have candidates", async () => {
       vi.setSystemTime(today);
       const todayIso = today.toISOString().slice(0, 10);
       const secondWeek = addIsoDays(start, 7);
@@ -524,7 +533,7 @@ describe("the demo hospital, imported and generated", () => {
       );
 
       // ── Both units: shifts imported, no hard violation, no agency, and
-      // each unit staffed by its own people ──
+      // each unit staffed by nurses qualified for it ──
       const dbMod = await import("@/db");
       const dbSchema = await import("@/db/schema");
       for (const unitName of ["Med-Surg", "ICU"]) {
@@ -558,16 +567,28 @@ describe("the demo hospital, imported and generated", () => {
             .map((a) => a.id),
           `seed ${seed}: ${run.unit} agency assignments`,
         ).toEqual([]);
-        const crossUnit = run.working
-          .filter((a) => run.staffById.get(a.staffId)?.homeUnit !== run.unit)
+        const unqualified = run.working
+          .filter((a) => {
+            const p = run.staffById.get(a.staffId);
+            return (
+              !p ||
+              !isQualifiedForUnit(
+                {
+                  homeUnit: p.homeUnit,
+                  crossTrainedUnits: p.crossTrainedUnits ?? [],
+                },
+                run.unit,
+              )
+            );
+          })
           .map((a) => {
             const sh = run.ctx.shiftMap.get(a.shiftId);
             const s = run.staffById.get(a.staffId);
             return `${s?.firstName} ${s?.lastName} (${s?.homeUnit}) ${sh?.date} ${sh?.shiftType} in the ${run.unit} schedule`;
           });
         expect(
-          crossUnit,
-          `seed ${seed}: nurses working in the other unit's schedule`,
+          unqualified,
+          `seed ${seed}: nurses in a ${run.unit} schedule not qualified for it`,
         ).toEqual([]);
       }
 
@@ -636,7 +657,7 @@ describe("the demo hospital, imported and generated", () => {
       expect(icuNights, "ICU night shifts").toBe(42);
       expect(icuOff, `seed ${seed}: ICU shifts off the rules`).toEqual([]);
       console.log(
-        `[sample-workbook] seed ${seed}: ICU ${icu.staffingViolations.length} staffing violations, ${icu.result.hardViolations.length} hard violations, ${icu.warnings.length} warnings, ${icu.shiftIds.length - icuOff.length}/${icu.shiftIds.length} shifts hold exactly 2 RN with a charge nurse and supervision; Med-Surg ${g.result.hardViolations.length} hard violations; nurses in the other unit's schedule 0`,
+        `[sample-workbook] seed ${seed}: ICU ${icu.staffingViolations.length} staffing violations, ${icu.result.hardViolations.length} hard violations, ${icu.warnings.length} warnings, ${icu.shiftIds.length - icuOff.length}/${icu.shiftIds.length} shifts hold exactly 2 RN with a charge nurse and supervision; Med-Surg ${g.result.hardViolations.length} hard violations`,
       );
 
       // Assertion 3 (seed 1 only): callout candidates in the second week.

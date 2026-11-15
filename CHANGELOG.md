@@ -100,6 +100,33 @@ Units aware of each other.
   `src/lib/coverage/find-candidates.ts`, `src/lib/swap/`,
   `src/app/api/{shifts/[id]/eligible-staff,schedules,swap-requests/[id],staff,shift-definitions,dashboard}/`,
   `src/components/staff/`, `src/app/{schedule,dashboard}/page.tsx`)
+- **Three nurses of the demo sample are cross-trained, and the two units'
+  schedules are checked together.** Tiffany Ross and Kevin Turner (Med-Surg RNs,
+  Level 3, one preferring days and one nights, neither charge-qualified) are
+  also trained for the ICU, and Naomi Whitaker (ICU per-diem RN, Level 3) for
+  Med-Surg; nobody is added or removed and everyone else stays in her home unit.
+  A new test, `two-units.test.ts`, generates both units for the same dates (seeds
+  1 to 3 with Med-Surg first, seed 1 with the ICU first, and Med-Surg
+  regenerated after both exist) and checks them together: no nurse on two
+  overlapping shifts, never under 10 hours' rest, never over 60 hours in 7 days
+  or 40 in a week across both units; every assignment's nurse qualified for its
+  unit; no compliance issue and each unit's exact mix; the generator's unfilled
+  list empty exactly when the checker finds no staffing problem; fair-hours
+  bounds 1 to 6 for each unit with targets reduced by outside hours; and the
+  ICU's assignments untouched by regenerating Med-Surg. One focused case puts
+  two cross-trained Med-Surg RNs on ICU shifts by hand (the assignment route)
+  and checks that Med-Surg works around them: no overlap, 10 hours' rest, and
+  their Med-Surg targets reduced by the ICU hours. On the sample the generator
+  does not need to float anyone (each unit can fill its own shifts), which is
+  a legitimate outcome and not required by the tests. Two existing assertions
+  in `sample-workbook.test.ts` that pinned "nobody is cross-trained" and "no
+  nurse holds an assignment in the other unit's schedule" are replaced by
+  "exactly these three nurses are cross-trained" and "every assignment's nurse
+  is qualified for its unit". The fair-hours bound checks moved into
+  `fair-bounds.ts` so both test files share them. The demo docs name the
+  three nurses and what to show with them. (`src/lib/demo/sample-hospital.ts`,
+  `public/sample-hospital-data.xlsx`, `src/__tests__/integration/`,
+  `docs/DEMO-SETUP.md`, `docs/09-using-the-app.md`)
 
 ---
 

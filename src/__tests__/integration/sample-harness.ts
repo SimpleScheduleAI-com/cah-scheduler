@@ -125,25 +125,13 @@ export function useScratchDatabase(): void {
   });
 }
 
-type ImportBody = { success: boolean; warnings: unknown[] };
+export type ImportBody = { success: boolean; warnings: unknown[] };
 
-/**
- * Creates a 6-week schedule for `unit` through the real schedules route, runs
- * one generation job on it, and reads back what the assertions need. Runs in
- * the database `importAndGenerateUnits` set up (the module registry is not
- * reset here, so a second call shares the first call's database).
- */
-async function generateForUnit(
+/** Creates a 6-week schedule for `unit` through the real schedules route; returns its id. */
+export async function createScheduleForUnit(
   unit: string,
-  seed: number,
   period: { start: string; end: string },
-  importBody: ImportBody,
-) {
-  const dbMod = await import("@/db");
-  const schema = await import("@/db/schema");
-  const { db } = dbMod;
-  const { eq } = await import("drizzle-orm");
-
+): Promise<string> {
   const schedulesRoute = await import("@/app/api/schedules/route");
   const createRes = await schedulesRoute.POST(
     new Request("http://localhost/api/schedules", {
@@ -158,7 +146,30 @@ async function generateForUnit(
   );
   expect(createRes.status).toBe(201);
   const created = await createRes.json();
-  const scheduleId: string = created.id;
+  return created.id as string;
+}
+
+/**
+ * Runs one generation job on a schedule of `unit` (created here through the
+ * real schedules route for `period`, or the existing one `existingScheduleId`,
+ * which the job regenerates), and reads back what the assertions need. Runs in
+ * the database `importAndGenerateUnits` set up (the module registry is not
+ * reset here, so a second call shares the first call's database).
+ */
+export async function generateForUnit(
+  unit: string,
+  seed: number,
+  period: { start: string; end: string },
+  importBody: ImportBody,
+  existingScheduleId?: string,
+) {
+  const dbMod = await import("@/db");
+  const schema = await import("@/db/schema");
+  const { db } = dbMod;
+  const { eq } = await import("drizzle-orm");
+
+  const scheduleId =
+    existingScheduleId ?? (await createScheduleForUnit(unit, period));
 
   const job = db
     .insert(schema.generationJob)
@@ -266,6 +277,19 @@ export async function importAndGenerateUnits(
     end: SCHEDULE_END,
   },
 ): Promise<Generated[]> {
+  const importBody = await importWorkbook(workbook);
+  const runs: Generated[] = [];
+  for (const unit of units) {
+    runs.push(await generateForUnit(unit, seed, period, importBody));
+  }
+  return runs;
+}
+
+/**
+ * Resets the module registry and imports `workbook` through the real import
+ * route into the scratch database (later calls to the app's modules share it).
+ */
+export async function importWorkbook(workbook: Buffer): Promise<ImportBody> {
   vi.resetModules();
   const dbMod = await import("@/db");
   trackHandle(dbMod.sqlite);
@@ -279,12 +303,7 @@ export async function importAndGenerateUnits(
   const importBody = await importRes.json();
   expect(importRes.status, JSON.stringify(importBody)).toBe(200);
   expect(importBody.success).toBe(true);
-
-  const runs: Generated[] = [];
-  for (const unit of units) {
-    runs.push(await generateForUnit(unit, seed, period, importBody));
-  }
-  return runs;
+  return importBody;
 }
 
 /**

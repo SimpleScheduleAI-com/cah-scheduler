@@ -14,6 +14,13 @@
  * RN, 1 LVN, 2 CNA, by night 2 RN, 1 LVN, 1 CNA; ICU: 2 RN, day and night) with
  * no agency staff, each unit with its own people. A test
  * (src/__tests__/integration/sample-workbook.test.ts) holds it to that.
+ *
+ * Three nurses are cross-trained for the other unit (Tiffany Ross and Kevin
+ * Turner of Med-Surg for the ICU, Naomi Whitaker of the ICU for Med-Surg), so
+ * the rule that a nurse works only in a unit she is trained for, and the
+ * counting of her shifts in the other unit, show on the demo. Everyone else
+ * works in her home unit only. A test (src/__tests__/integration/two-units.test.ts)
+ * checks both units' schedules together.
  */
 import * as XLSX from "xlsx";
 import { getStandardHolidays } from "@/lib/holidays/standard-holidays";
@@ -41,6 +48,8 @@ interface SamplePerson {
   notes?: string;
   /** Home unit; Med-Surg when not given. */
   unit?: string;
+  /** Other units she is trained for (the Cross-Trained Units column). */
+  crossTrained?: string[];
 }
 
 const SAMPLE_UNIT = "Med-Surg";
@@ -134,6 +143,8 @@ const ROSTER: SamplePerson[] = [
   }),
   p("Kevin", "Turner", "RN", "full_time", 0.9, 3, 4, "2021-02-08", "night", {
     daysOff: ["Sunday"],
+    crossTrained: [ICU_UNIT],
+    notes: "Cross-trained for the ICU",
   }),
   p("Emily", "Cooper", "RN", "full_time", 0.9, 3, 3, "2022-06-27", "day", {
     daysOff: ["Monday", "Tuesday"],
@@ -143,6 +154,8 @@ const ROSTER: SamplePerson[] = [
   // Part-time RNs (2)
   p("Tiffany", "Ross", "RN", "part_time", 0.6, 3, 4, "2019-12-02", "day", {
     daysOff: ["Sunday"],
+    crossTrained: [ICU_UNIT],
+    notes: "Cross-trained for the ICU",
   }),
   p("Brian", "Sanders", "RN", "part_time", 0.6, 3, 3, "2022-09-19", "night", {
     daysOff: ["Saturday"],
@@ -270,7 +283,7 @@ function icuRn(
  * 4 beds with a usual census of 2 to 3; its Normal Census band needs 2 RN on
  * every shift, day and night, and no LVN or CNA (7 shifts of 12 hours a week,
  * so the weekly need is RN 336 h). Only RNs work here, and each has the ICU as
- * home unit; nobody is cross-trained (units are not yet aware of each other).
+ * home unit (and Naomi Whitaker is also cross-trained for Med-Surg).
  *
  *   RN   9 full-time at 36 h, 2 part-time at 24 h = 372 h (111%)
  *        plus 1 per-diem RN as the reserve
@@ -340,7 +353,8 @@ const ICU_ROSTER: SamplePerson[] = [
   // Per-diem RN (1)
   icuRn("Naomi", "Whitaker", "per_diem", 0, 3, 4, "2022-11-07", "any", {
     prnDays: ["Mon", "Wed", "Sat"],
-    notes: "Per diem",
+    crossTrained: [SAMPLE_UNIT],
+    notes: "Per diem, cross-trained for Med-Surg",
   }),
 ];
 
@@ -386,7 +400,7 @@ function staffRow(person: SamplePerson, index: number): (string | number)[] {
     person.employment,
     person.fte,
     person.unit ?? SAMPLE_UNIT,
-    "",
+    (person.crossTrained ?? []).join(", "),
     person.level,
     yesNo(person.charge),
     person.reliability,

@@ -61,9 +61,9 @@ real first-time user would.
 A Texas-style critical access hospital with two units, **Med-Surg** (21-bed
 Medical-Surgical and Swing Bed) and **ICU** (4 beds), 43 staff in all, each
 unit with its own people, built so the schedule generator can staff every
-shift of either unit. Nobody is cross-trained: a nurse's home unit is the only
-unit she works in the sample. Both units get their Day and Night shifts when
-the workbook is imported.
+shift of either unit. Three nurses are cross-trained for the other unit (see
+below); everyone else works only in her home unit. Both units get their Day
+and Night shifts when the workbook is imported.
 
 **Med-Surg**
 
@@ -123,9 +123,35 @@ the workbook is imported.
 
 A schedule generated from this sample, for either unit, is fully staffed with
 no agency shifts and no overtime, gives each regular nurse hours close to her
-contract, and holds only that unit's own people (tests check that,
+contract, and holds only nurses trained for that unit (tests check that,
 `src/__tests__/integration/sample-workbook.test.ts` and
-`src/__tests__/integration/fair-hours.test.ts`).
+`src/__tests__/integration/fair-hours.test.ts`). The two units' schedules are
+also checked together, for nurses who work in both
+(`src/__tests__/integration/two-units.test.ts`).
+
+**Cross-trained nurses**
+
+- **Three nurses work in two units:** Tiffany Ross (Med-Surg, part-time RN,
+  Level 3, prefers days) and Kevin Turner (Med-Surg, full-time RN, Level 3,
+  prefers nights) are also trained for the **ICU**; Naomi Whitaker (ICU,
+  per-diem RN, Level 3, no preference) is also trained for **Med-Surg**. The
+  Staff page shows them with the other unit under Cross-Trained Units.
+- **How the generator uses them.** A cross-trained nurse counts as home staff
+  only in her home unit (her contract hours are planned there). In the other
+  unit she is used only when that unit's own people cannot fill a place
+  without going over contract or into overtime, and what she already works in
+  one unit's schedule is counted in the other: she is never booked on two
+  shifts at once, always gets her 10 hours' rest, never goes over 60 hours in
+  7 days, and her contract hours in the second unit are reduced by what she
+  works in the first. The sample is sized so each unit can fill its own shifts,
+  so a generated schedule often has no shift for them in the other unit; that
+  is correct, not a fault.
+- **What you can show.** Open an ICU shift on the schedule page and click
+  Assign: a Med-Surg-only nurse such as Carol Ramirez is listed under
+  Unavailable with "not trained for ICU", while Tiffany and Kevin can be
+  assigned. Assign Kevin Turner to an ICU night shift, then open the Med-Surg
+  night shift of the same date: he shows under Unavailable as "working ICU
+  Night Shift".
 
 `public/sample-hospital-data.xlsx` is a reviewable snapshot of the same
 workbook, not what the app serves. After changing the roster in
