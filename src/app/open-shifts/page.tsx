@@ -45,6 +45,7 @@ interface CandidateRecommendation {
   icuCompetencyLevel?: number;
   source: "float" | "per_diem" | "overtime" | "agency";
   reasons: string[];
+  cautions?: string[]; // missing on recommendations stored before 1.13.1: treat as []
   score: number;
   isOvertime: boolean;
   hoursThisWeek: number;
@@ -673,14 +674,8 @@ export default function CoverageRequestsPage() {
                             cons.push({
                               text: `Overtime — ${candidate.hoursThisWeek}h this week (+${selectedRequest.durationHours}h = OT cost)`,
                             });
-                          if ((candidate.weekendsThisPeriod ?? 0) >= 3)
-                            cons.push({
-                              text: `${candidate.weekendsThisPeriod} weekends already worked this period`,
-                            });
-                          if ((candidate.consecutiveDaysBeforeShift ?? 0) >= 4)
-                            cons.push({
-                              text: `${candidate.consecutiveDaysBeforeShift} consecutive days — this would be day ${(candidate.consecutiveDaysBeforeShift ?? 0) + 1}`,
-                            });
+                          for (const caution of candidate.cautions ?? [])
+                            cons.push({ text: caution });
                           if (
                             selectedRequest.originalWasChargeNurse &&
                             !candidate.isChargeNurseQualified &&

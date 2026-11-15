@@ -6,6 +6,62 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.13.1] - 2026-11-15
+
+Fixes after the founder's check of the demo.
+
+### Fixed
+
+- **Candidate cards say each thing once, and the weekend number means
+  weekends.** On the callout and coverage-request candidate cards a penalty
+  note was printed with a green tick (it sat in `reasons`) and then again with
+  a cross (the page built its own list). Both rankers now return a second list,
+  `cautions`: the shared adjustment's notes go there and `reasons` holds only
+  points in the candidate's favour or neutral facts. The pages print `reasons`
+  with the tick and `cautions` with the amber cross, and the page-side copies
+  of the weekend and consecutive-day lines are gone. The overtime line and the
+  red "Not charge nurse qualified" line stay. A coverage request stored before
+  this change has no `cautions`; the pages read a missing list as empty. The
+  texts drop "(ranked down)" ("Short turnaround: 11h rest before this shift",
+  "4 consecutive days already; this would be day 5", "Already scheduled on 3
+  weekends this period; this would add another", "Covered 2 extra shifts in the
+  last 14 days; rotating the ask"). (`src/lib/coverage/scoring.ts`,
+  `src/lib/callout/escalation.ts`, `src/lib/coverage/find-candidates.ts`,
+  `src/app/callouts/page.tsx`, `src/app/open-shifts/page.tsx`)
+- **"Weekends already worked" counts weekends.** `countWeekendsInSchedulePeriod`
+  returned the number of weekend shifts, so one weekend worked on both days
+  read as two. It now returns the number of distinct weekends (a Saturday and
+  the Sunday after it are one weekend, keyed by the Saturday) on which the
+  nurse has a working assignment (not cancelled, called out or swapped), and
+  leaves out the weekend that holds the shift being covered. The weekend
+  penalty applies only when the shift being covered is itself on a weekend
+  (`shiftIsWeekend`); covering a weekday shift is never marked down for weekend
+  load. Threshold and size are unchanged (3rd weekend onward, 3 points each,
+  capped at 6). (`src/lib/coverage/staff-history.ts`,
+  `src/lib/coverage/scoring.ts`)
+
+### Changed
+
+- **Same license ranks first among equals.** When the place left open belongs
+  to a role (the called-out or on-leave nurse's stored role), a candidate with
+  that same role gets +6 (`SAME_LICENSE_BONUS`) and the reason "Same license as
+  the nurse being replaced"; a candidate with a higher license gets no bonus
+  and the neutral reason "RN covering an LVN place". Six points is below one
+  competency level (10) and below the float-over-per-diem gap (10): it
+  reorders comparable candidates and never lifts a per-diem above a float
+  nurse. A plain unfilled shift has no nurse to replace, so it gets no bonus
+  and no reason. Both rankers apply it. This changes coverage-candidate
+  ranking only; the schedule generator is untouched.
+  (`src/lib/coverage/scoring.ts`, `src/lib/callout/escalation.ts`,
+  `src/lib/coverage/find-candidates.ts`)
+- Tests: the weekend-count expectations in `escalation-candidates.test.ts` and
+  `find-candidates-fields.test.ts` now count weekends (a Saturday and Sunday are
+  1, not 2); `scoring.test.ts` passes `shiftIsWeekend`; new tests cover
+  cautions versus reasons, weekday shifts, the distinct-weekend count (also
+  against a scratch database) and same-license ranking.
+
+---
+
 ## [1.13.0] - 2026-11-15
 
 Stage 1, part 2: the schedule generator fills shifts by role.

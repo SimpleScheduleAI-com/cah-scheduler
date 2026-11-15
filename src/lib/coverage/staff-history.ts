@@ -1,7 +1,7 @@
 import { db } from "@/db";
 import { schedule, assignment, shift } from "@/db/schema";
 import { eq, and, ne, gte, lte } from "drizzle-orm";
-import { isWeekend, addDays } from "@/lib/date/week";
+import { isWeekend, getWeekendId, addDays } from "@/lib/date/week";
 
 /**
  * Shared read helpers describing a staff member's recent/period history.
@@ -18,12 +18,16 @@ import { isWeekend, addDays } from "@/lib/date/week";
 export const ROLE_RANK: Record<string, number> = { RN: 3, LPN: 2, CNA: 1 };
 
 /**
- * Count individual weekend days (Saturday/Sunday) a staff member is already
- * assigned to within the schedule period. Counts days, not weekend rotations.
+ * Count distinct weekends a staff member already works within the schedule
+ * period: a Saturday and the Sunday after it are one weekend (keyed by the
+ * Saturday's date). Only working assignments count. When `excludeShiftDate`
+ * is given, the weekend containing that date is left out (the weekend the
+ * shift being covered would add to, not one already worked).
  */
 export function countWeekendsInSchedulePeriod(
   staffId: string,
   scheduleId: string,
+  excludeShiftDate?: string,
 ): number {
   const sched = db
     .select({ startDate: schedule.startDate, endDate: schedule.endDate })
@@ -51,7 +55,16 @@ export function countWeekendsInSchedulePeriod(
     )
     .all();
 
-  return rows.filter((r) => isWeekend(r.date)).length;
+  const excludedWeekend = excludeShiftDate
+    ? getWeekendId(excludeShiftDate)
+    : undefined;
+  const weekends = new Set<string>();
+  for (const r of rows) {
+    if (!isWeekend(r.date)) continue;
+    const id = getWeekendId(r.date);
+    if (id !== excludedWeekend) weekends.add(id);
+  }
+  return weekends.size;
 }
 
 /**

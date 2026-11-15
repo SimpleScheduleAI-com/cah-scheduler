@@ -457,6 +457,12 @@ When you click a staff member's **name** (not the edit button), a calendar opens
 4. Manager clicks "Approve" on their choice
 5. Assignment is created automatically
 
+### Reading a Candidate Card
+
+Each candidate card lists what is in their favour with a green tick and what is against them with an amber cross. Each point appears once, in one place. The crosses tell you why someone ranks lower: a short rest before the shift, several days in a row already, already working several weekends this period (this one only appears when the shift you are covering is on a weekend), or having covered extra shifts recently. Weekends are counted as weekends: a Saturday and the Sunday after it count as one.
+
+When the nurse being replaced is an LVN, an LVN candidate is listed ahead of an equal RN and the card says "Same license as the nurse being replaced". An RN can still cover the place; the card then says "RN covering an LVN place". This only decides between candidates who are otherwise close: a float nurse still comes before a per diem nurse.
+
 ### Candidate Sources
 
 Candidates are found in this order (escalation ladder):

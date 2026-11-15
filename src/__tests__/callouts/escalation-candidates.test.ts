@@ -188,6 +188,7 @@ function setupQueues({
   weekendRows = [] as Array<{ date: string }>,
   consecutiveDays = 0, // number of days BEFORE the shift that have assignments
   hoursThisWeek = 0,
+  prnRows = [] as Array<Record<string, unknown>>,
 }: {
   shiftRow?: Record<string, unknown>;
   calledOut?: Record<string, unknown>;
@@ -197,6 +198,7 @@ function setupQueues({
   weekendRows?: Array<{ date: string }>;
   consecutiveDays?: number;
   hoursThisWeek?: number;
+  prnRows?: Array<Record<string, unknown>>;
 } = {}) {
   // Build weeklyRaw entries with the right staffId so the Map lookup works
   const weeklyRaw =
@@ -214,15 +216,11 @@ function setupQueues({
     .mockReturnValueOnce(calledOut) // 2. calledOut
     .mockReturnValueOnce(calledOutAssignment); // 3. calledOutAssignment
 
-  // Per-candidate: schedule bounds (countWeekendsInSchedulePeriod)
-  // Called once per candidate (after eligibility checks)
+  // Per candidate, in call order: schedule bounds (countWeekendsInSchedulePeriod),
+  // then the consecutive-day checks (countConsecutiveDaysBefore): .get() is
+  // truthy consecutiveDays times, then once undefined (= break).
   for (let i = 0; i < candidates.length; i++) {
-    mockGet.mockReturnValueOnce(sched); // 4 (per candidate). sched
-  }
-
-  // Per-candidate: consecutive day checks (countConsecutiveDaysBefore)
-  // Calls .get() consecutiveDays times (truthy), then once more (undefined = break)
-  for (let i = 0; i < candidates.length; i++) {
+    mockGet.mockReturnValueOnce(sched);
     for (let d = 0; d < consecutiveDays; d++) {
       mockGet.mockReturnValueOnce({ id: `assign-d${d}` }); // has shift on day-(d+1)
     }
@@ -286,7 +284,7 @@ describe("getEscalationOptions — weekendsThisPeriod", () => {
     expect(typeof result[0].weekendsThisPeriod).toBe("number");
   });
 
-  it("counts only Saturday and Sunday assignments as weekends", () => {
+  it("counts a Saturday and its Sunday as one weekend; weekdays are not weekends", () => {
     // 2026-03-07 is Saturday, 2026-03-08 is Sunday, 2026-03-09 is Monday
     setupQueues({
       weekendRows: [
@@ -297,7 +295,7 @@ describe("getEscalationOptions — weekendsThisPeriod", () => {
     });
 
     const result = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID);
-    expect(result[0].weekendsThisPeriod).toBe(2);
+    expect(result[0].weekendsThisPeriod).toBe(1);
   });
 
   it("returns 0 when no weekend assignments in the period", () => {
@@ -314,18 +312,18 @@ describe("getEscalationOptions — weekendsThisPeriod", () => {
     expect(result[0].weekendsThisPeriod).toBe(0);
   });
 
-  it("returns a high weekend count when many weekend assignments exist", () => {
+  it("counts distinct weekends when many weekend assignments exist", () => {
     setupQueues({
       weekendRows: [
-        { date: "2026-02-07" }, // Saturday
-        { date: "2026-02-08" }, // Sunday
-        { date: "2026-02-14" }, // Saturday
-        { date: "2026-02-21" }, // Saturday
+        { date: "2026-02-07" }, // Saturday (weekend 1)
+        { date: "2026-02-08" }, // Sunday (same weekend)
+        { date: "2026-02-14" }, // Saturday (weekend 2)
+        { date: "2026-02-21" }, // Saturday (weekend 3)
       ],
     });
 
     const result = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID);
-    expect(result[0].weekendsThisPeriod).toBe(4);
+    expect(result[0].weekendsThisPeriod).toBe(3);
   });
 });
 
@@ -683,5 +681,102 @@ describe("getEscalationOptions — empty / edge cases", () => {
 
     const result = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID);
     expect(result).toEqual([]);
+  });
+});
+
+describe("getEscalationOptions — cautions are not reasons", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("puts a weekend-load penalty in cautions, not reasons, for a weekend shift", () => {
+    // 2026-03-14 is a Saturday. Three earlier weekends already worked.
+    setupQueues({
+      shiftRow: makeShiftRow({ date: "2026-03-14" }),
+      weekendRows: [
+        { date: "2026-02-07" },
+        { date: "2026-02-14" },
+        { date: "2026-02-21" },
+      ],
+    });
+
+    const [c] = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID);
+    expect(c.cautions).toEqual([
+      "Already scheduled on 3 weekends this period; this would add another",
+    ]);
+    expect(c.reasons.join(" ")).not.toMatch(/weekends this period/);
+    expect(c.reasons.join(" ")).not.toContain("ranked down");
+    expect(c.cautions.join(" ")).not.toContain("ranked down");
+  });
+
+  it("does not mark down weekend load for a weekday shift", () => {
+    setupQueues({
+      // default shift is Tuesday 2026-03-10
+      weekendRows: [
+        { date: "2026-02-07" },
+        { date: "2026-02-14" },
+        { date: "2026-02-21" },
+      ],
+    });
+
+    const [c] = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID);
+    expect(c.weekendsThisPeriod).toBe(3);
+    expect(c.cautions).toEqual([]);
+  });
+
+  it("leaves out the weekend that holds the shift being covered", () => {
+    // Shift on Sunday 2026-03-15; the nurse already works Saturday 03-14 of the
+    // same weekend plus two earlier weekends -> 2 other weekends, no penalty.
+    setupQueues({
+      shiftRow: makeShiftRow({ date: "2026-03-15" }),
+      weekendRows: [
+        { date: "2026-02-07" },
+        { date: "2026-02-14" },
+        { date: "2026-03-14" },
+      ],
+    });
+
+    const [c] = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID);
+    expect(c.weekendsThisPeriod).toBe(2);
+    expect(c.cautions).toEqual([]);
+  });
+});
+
+describe("getEscalationOptions — same license first", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const lpn = (overrides: Record<string, unknown> = {}) =>
+    makeCandidate({ id: "lpn-1", role: "LPN", ...overrides });
+  const rn = (overrides: Record<string, unknown> = {}) =>
+    makeCandidate({ id: "rn-1", role: "RN", ...overrides });
+
+  it("ranks an LPN above an otherwise identical RN for an LPN's place", () => {
+    setupQueues({
+      calledOut: { role: "LPN", icuCompetencyLevel: 3 },
+      candidates: [rn(), lpn()],
+    });
+
+    const result = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID);
+    expect(result.map((c) => c.staffId)).toEqual(["lpn-1", "rn-1"]);
+    expect(result[0].reasons).toContain(
+      "Same license as the nurse being replaced",
+    );
+    expect(result[1].reasons).toContain("RN covering an LVN place");
+    expect(result[1].reasons).not.toContain(
+      "Same license as the nurse being replaced",
+    );
+    expect(result[0].score - result[1].score).toBe(6);
+  });
+
+  it("still ranks a float RN above a per-diem LPN", () => {
+    setupQueues({
+      calledOut: { role: "LPN", icuCompetencyLevel: 3 },
+      candidates: [
+        lpn({ employmentType: "per_diem" }),
+        rn({ employmentType: "float" }),
+      ],
+      prnRows: [{ staffId: "lpn-1", availableDates: ["2026-03-10"] }],
+    });
+
+    const result = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID);
+    expect(result.map((c) => c.staffId)).toEqual(["rn-1", "lpn-1"]);
   });
 });

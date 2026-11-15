@@ -20,12 +20,18 @@ vi.mock("drizzle-orm", () => ({
   isNotNull: vi.fn(),
 }));
 
-import { bestPickAdjustment } from "@/lib/coverage/scoring";
+import {
+  bestPickAdjustment,
+  sameLicenseAdjustment,
+  SAME_LICENSE_BONUS,
+  SOURCE_BONUS,
+} from "@/lib/coverage/scoring";
 
 const fresh = {
   restHoursBefore: undefined,
   consecutiveDaysBeforeShift: 0,
   weekendsThisPeriod: 0,
+  shiftIsWeekend: true,
   recentPickups: 0,
   hoursThisWeek: 24,
   durationHours: 12,
@@ -76,6 +82,47 @@ describe("bestPickAdjustment", () => {
     );
   });
 
+  it("weekend load note reads as a caution and has no 'ranked down' text", () => {
+    const adj = bestPickAdjustment({ ...fresh, weekendsThisPeriod: 3 });
+    expect(adj.delta).toBe(-3);
+    expect(adj.notes).toEqual([
+      "Already scheduled on 3 weekends this period; this would add another",
+    ]);
+    expect(
+      bestPickAdjustment({ ...fresh, weekendsThisPeriod: 2 }).notes,
+    ).toEqual([]);
+    expect(bestPickAdjustment({ ...fresh, weekendsThisPeriod: 5 }).delta).toBe(
+      -6,
+    );
+  });
+
+  it("covering a weekday shift is never marked down for weekend load", () => {
+    const adj = bestPickAdjustment({
+      ...fresh,
+      shiftIsWeekend: false,
+      weekendsThisPeriod: 6,
+    });
+    expect(adj.delta).toBe(0);
+    expect(adj.notes.join(" ")).not.toMatch(/weekend/i);
+  });
+
+  it("caution texts carry no 'ranked down' wording", () => {
+    const adj = bestPickAdjustment({
+      ...fresh,
+      restHoursBefore: 11,
+      consecutiveDaysBeforeShift: 4,
+      weekendsThisPeriod: 3,
+      recentPickups: 2,
+    });
+    expect(adj.notes).toEqual([
+      "Short turnaround: 11h rest before this shift",
+      "4 consecutive days already; this would be day 5",
+      "Already scheduled on 3 weekends this period; this would add another",
+      "Covered 2 extra shifts in the last 14 days; rotating the ask",
+    ]);
+    expect(adj.notes.join(" ")).not.toContain("ranked down");
+  });
+
   it("recent pickups rotate the ask (capped)", () => {
     const one = bestPickAdjustment({ ...fresh, recentPickups: 1 });
     expect(one.delta).toBe(-6);
@@ -101,6 +148,7 @@ describe("bestPickAdjustment", () => {
       restHoursBefore: 10.5,
       consecutiveDaysBeforeShift: 5,
       weekendsThisPeriod: 3,
+      shiftIsWeekend: true,
       recentPickups: 1,
       hoursThisWeek: 36,
       durationHours: 12,
@@ -108,5 +156,40 @@ describe("bestPickAdjustment", () => {
     // -8 rest, -10 consecutive, -3 weekend, -6 pickup, -8 OT hours
     expect(adj.delta).toBe(-35);
     expect(adj.notes).toHaveLength(4);
+  });
+});
+
+describe("sameLicenseAdjustment", () => {
+  it("same role gets the bonus and the same-license reason", () => {
+    expect(sameLicenseAdjustment("LPN", "LPN")).toEqual({
+      bonus: SAME_LICENSE_BONUS,
+      reason: "Same license as the nurse being replaced",
+    });
+  });
+
+  it("higher license gets no bonus and a neutral reason with the right article", () => {
+    expect(sameLicenseAdjustment("RN", "LPN")).toEqual({
+      bonus: 0,
+      reason: "RN covering an LVN place",
+    });
+    expect(sameLicenseAdjustment("RN", "CNA")).toEqual({
+      bonus: 0,
+      reason: "RN covering a CNA place",
+    });
+    expect(sameLicenseAdjustment("LPN", "CNA").reason).toBe(
+      "LVN covering a CNA place",
+    );
+  });
+
+  it("no place left open (plain unfilled shift): no bonus, no reason", () => {
+    expect(sameLicenseAdjustment("RN", undefined)).toEqual({ bonus: 0 });
+  });
+
+  it("six points stays below one competency level and the float-over-per-diem gap", () => {
+    expect(SAME_LICENSE_BONUS).toBe(6);
+    expect(SAME_LICENSE_BONUS).toBeLessThan(10);
+    expect(SOURCE_BONUS.float - SOURCE_BONUS.per_diem).toBeGreaterThan(
+      SAME_LICENSE_BONUS,
+    );
   });
 });

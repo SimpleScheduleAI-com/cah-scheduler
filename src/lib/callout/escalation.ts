@@ -8,7 +8,7 @@ import {
   prnAvailability,
 } from "@/db/schema";
 import { eq, and, ne, gte, lte } from "drizzle-orm";
-import { weekBounds } from "@/lib/date/week";
+import { weekBounds, isWeekend } from "@/lib/date/week";
 import { canBeCharge } from "@/lib/staffing/qualifications";
 import {
   ROLE_RANK,
@@ -19,6 +19,7 @@ import {
   SOURCE_BONUS,
   bestPickAdjustment,
   countRecentPickups,
+  sameLicenseAdjustment,
 } from "@/lib/coverage/scoring";
 
 // Re-export so callers that import weekBounds from this module keep working.
@@ -42,11 +43,12 @@ export interface ReplacementCandidate {
   wouldBeOvertime: boolean;
   isEligible: boolean;
   ineligibilityReasons: string[];
-  reasons: string[]; // why this person is a good recommendation
+  reasons: string[]; // why this person is a good recommendation (favourable or neutral facts only)
+  cautions: string[]; // points against this person (shown with a cross)
   score: number; // numeric rank (higher = better)
   hoursThisWeek: number; // hours already scheduled in the shift's calendar week
   restHoursBefore?: number; // hours of rest between candidate's last preceding shift and this one
-  weekendsThisPeriod: number; // weekend shifts already assigned in the current schedule period
+  weekendsThisPeriod: number; // distinct weekends already worked in the current schedule period
   consecutiveDaysBeforeShift: number; // consecutive working days ending the day before the shift
 }
 
@@ -233,6 +235,7 @@ export function getEscalationOptions(
 
     const ineligibilityReasons: string[] = [];
     const reasons: string[] = [];
+    const cautions: string[] = [];
 
     // ── Eligibility checks ─────────────────────────────────────────────────
 
@@ -367,6 +370,9 @@ export function getEscalationOptions(
       reasons.push("Charge nurse qualified — can cover charge role");
     }
 
+    const licenseAdj = sameLicenseAdjustment(s.role, calledOut?.role);
+    if (licenseAdj.reason) reasons.push(licenseAdj.reason);
+
     if (hoursThisWeek > 0) {
       reasons.push(`${hoursThisWeek}h scheduled this week`);
     } else {
@@ -405,6 +411,7 @@ export function getEscalationOptions(
     score += s.reliabilityRating * 3;
     if (chargeNurseRequired && s.isChargeNurseQualified) score += 15;
     if (source === "overtime" && !wouldBeOvertime) score += 10;
+    score += licenseAdj.bonus;
     score += Math.max(0, 40 - hoursThisWeek) * 0.2; // prefer less-loaded staff
 
     // Fatigue + fairness + OT-cost adjustment — shared with the open-shift
@@ -412,6 +419,7 @@ export function getEscalationOptions(
     const weekendsThisPeriod = countWeekendsInSchedulePeriod(
       s.id,
       shiftRow.scheduleId,
+      shiftRow.date,
     );
     const consecutiveDaysBeforeShift = countConsecutiveDaysBefore(
       s.id,
@@ -421,12 +429,13 @@ export function getEscalationOptions(
       restHoursBefore,
       consecutiveDaysBeforeShift,
       weekendsThisPeriod,
+      shiftIsWeekend: isWeekend(shiftRow.date),
       recentPickups: countRecentPickups(s.id),
       hoursThisWeek,
       durationHours: shiftRow.durationHours ?? 12,
     });
     score += adj.delta;
-    reasons.push(...adj.notes);
+    cautions.push(...adj.notes);
 
     candidates.push({
       staffId: s.id,
@@ -443,6 +452,7 @@ export function getEscalationOptions(
       isEligible,
       ineligibilityReasons,
       reasons,
+      cautions,
       score,
       hoursThisWeek,
       restHoursBefore,

@@ -9,12 +9,13 @@ import {
 } from "@/db/schema";
 import { eq, and, ne, gte, lte, or } from "drizzle-orm";
 import { addDays, parseISO, format } from "date-fns";
-import { weekBounds } from "@/lib/date/week";
+import { weekBounds, isWeekend } from "@/lib/date/week";
 import { canBeCharge } from "@/lib/staffing/qualifications";
 import {
   SOURCE_BONUS,
   bestPickAdjustment,
   countRecentPickups,
+  sameLicenseAdjustment,
 } from "@/lib/coverage/scoring";
 import {
   ROLE_RANK,
@@ -36,7 +37,12 @@ export interface CandidateRecommendation {
   icuCompetencyLevel: number;
   isChargeNurseQualified: boolean;
   source: "float" | "per_diem" | "overtime" | "agency";
-  reasons: string[];
+  reasons: string[]; // favourable or neutral facts only
+  /**
+   * Points against this candidate (shown with a cross). Recommendations stored
+   * before 1.13.1 have no `cautions`; readers must treat a missing list as [].
+   */
+  cautions: string[];
   score: number;
   isOvertime: boolean;
   hoursThisWeek: number;
@@ -61,6 +67,8 @@ export interface ShiftDetails {
 interface VacancyContext {
   /** Role rank of the original staff — candidates below this rank are skipped. */
   requiredRoleRank: number;
+  /** Stored role of the place left open; undefined for a plain unfilled shift. */
+  openRole?: string;
   /** ICU competency level of the original staff — used as the scoring ceiling. */
   calledOutLevel: number;
   /** True when the original assignment carried the charge nurse role. */
@@ -154,6 +162,7 @@ export async function findCandidatesForShift(
         "Requires phone call to agency",
         "Higher cost option",
       ],
+      cautions: [],
       score: 10,
       isOvertime: false,
       hoursThisWeek: 0,
@@ -216,6 +225,7 @@ function buildVacancyContext(
 
   return {
     requiredRoleRank: ROLE_RANK[originalStaff.role] ?? 0,
+    openRole: originalStaff.role,
     calledOutLevel: originalStaff.icuCompetencyLevel ?? 1,
     chargeRequired: originalAssignment?.isChargeNurse === true,
   };
@@ -251,6 +261,7 @@ function candidateScore(
   hoursThisWeek: number,
   durationHours: number,
   vacancyContext: VacancyContext,
+  licenseBonus: number,
 ): number {
   const effectiveLevel = Math.min(
     candidateLevel,
@@ -267,6 +278,7 @@ function candidateScore(
   if (vacancyContext.chargeRequired && isChargeQualified) score += 15;
   if (source === "overtime" && hoursThisWeek + durationHours <= 40) score += 10;
   if (isHomeUnit) score += 5;
+  score += licenseBonus;
   score += Math.max(0, 40 - hoursThisWeek) * 0.2; // prefer less-loaded staff
 
   return score;
@@ -324,15 +336,19 @@ async function findFloatCandidates(
     const weekendsThisPeriod = countWeekendsInSchedulePeriod(
       s.id,
       shiftDetails.scheduleId,
+      shiftDetails.date,
     );
     const consecutiveDaysBeforeShift = countConsecutiveDaysBefore(
       s.id,
       shiftDetails.date,
     );
+    const licenseAdj = sameLicenseAdjustment(s.role, vacancyContext.openRole);
+    if (licenseAdj.reason) reasons.push(licenseAdj.reason);
     const adj = bestPickAdjustment({
       restHoursBefore: availability.restHoursBefore,
       consecutiveDaysBeforeShift,
       weekendsThisPeriod,
+      shiftIsWeekend: isWeekend(shiftDetails.date),
       recentPickups: countRecentPickups(s.id),
       hoursThisWeek,
       durationHours: shiftDetails.durationHours,
@@ -344,7 +360,8 @@ async function findFloatCandidates(
       icuCompetencyLevel: s.icuCompetencyLevel,
       isChargeNurseQualified: s.isChargeNurseQualified,
       source: "float",
-      reasons: [...reasons, ...adj.notes],
+      reasons,
+      cautions: adj.notes,
       score:
         candidateScore(
           s.icuCompetencyLevel,
@@ -355,6 +372,7 @@ async function findFloatCandidates(
           hoursThisWeek,
           shiftDetails.durationHours,
           vacancyContext,
+          licenseAdj.bonus,
         ) + adj.delta,
       isOvertime: hoursThisWeek + shiftDetails.durationHours > 40,
       hoursThisWeek,
@@ -431,15 +449,19 @@ async function findPRNCandidates(
     const weekendsThisPeriod = countWeekendsInSchedulePeriod(
       s.id,
       shiftDetails.scheduleId,
+      shiftDetails.date,
     );
     const consecutiveDaysBeforeShift = countConsecutiveDaysBefore(
       s.id,
       shiftDetails.date,
     );
+    const licenseAdj = sameLicenseAdjustment(s.role, vacancyContext.openRole);
+    if (licenseAdj.reason) reasons.push(licenseAdj.reason);
     const adj = bestPickAdjustment({
       restHoursBefore: availability.restHoursBefore,
       consecutiveDaysBeforeShift,
       weekendsThisPeriod,
+      shiftIsWeekend: isWeekend(shiftDetails.date),
       recentPickups: countRecentPickups(s.id),
       hoursThisWeek,
       durationHours: shiftDetails.durationHours,
@@ -451,7 +473,8 @@ async function findPRNCandidates(
       icuCompetencyLevel: s.icuCompetencyLevel,
       isChargeNurseQualified: s.isChargeNurseQualified,
       source: "per_diem",
-      reasons: [...reasons, ...adj.notes],
+      reasons,
+      cautions: adj.notes,
       score:
         candidateScore(
           s.icuCompetencyLevel,
@@ -462,6 +485,7 @@ async function findPRNCandidates(
           hoursThisWeek,
           shiftDetails.durationHours,
           vacancyContext,
+          licenseAdj.bonus,
         ) + adj.delta,
       isOvertime: false,
       hoursThisWeek,
@@ -528,15 +552,19 @@ async function findOvertimeCandidates(
     const weekendsThisPeriod = countWeekendsInSchedulePeriod(
       s.id,
       shiftDetails.scheduleId,
+      shiftDetails.date,
     );
     const consecutiveDaysBeforeShift = countConsecutiveDaysBefore(
       s.id,
       shiftDetails.date,
     );
+    const licenseAdj = sameLicenseAdjustment(s.role, vacancyContext.openRole);
+    if (licenseAdj.reason) reasons.push(licenseAdj.reason);
     const adj = bestPickAdjustment({
       restHoursBefore: availability.restHoursBefore,
       consecutiveDaysBeforeShift,
       weekendsThisPeriod,
+      shiftIsWeekend: isWeekend(shiftDetails.date),
       recentPickups: countRecentPickups(s.id),
       hoursThisWeek,
       durationHours: shiftDetails.durationHours,
@@ -548,7 +576,8 @@ async function findOvertimeCandidates(
       icuCompetencyLevel: s.icuCompetencyLevel,
       isChargeNurseQualified: s.isChargeNurseQualified,
       source: "overtime",
-      reasons: [...reasons, ...adj.notes],
+      reasons,
+      cautions: adj.notes,
       score:
         candidateScore(
           s.icuCompetencyLevel,
@@ -559,6 +588,7 @@ async function findOvertimeCandidates(
           hoursThisWeek,
           shiftDetails.durationHours,
           vacancyContext,
+          licenseAdj.bonus,
         ) + adj.delta,
       isOvertime: wouldBeOvertime,
       hoursThisWeek,

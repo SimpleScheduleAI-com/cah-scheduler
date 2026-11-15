@@ -83,6 +83,7 @@ interface ReplacementCandidate {
   isEligible: boolean;
   ineligibilityReasons: string[];
   reasons: string[];
+  cautions?: string[]; // missing on older stored records: treat as []
   score: number;
   hoursThisWeek: number;
   restHoursBefore?: number;
@@ -863,14 +864,8 @@ export default function CalloutsPage() {
                             cons.push({
                               text: `Overtime — ${c.hoursThisWeek}h this week (OT pay applies)`,
                             });
-                          if ((c.weekendsThisPeriod ?? 0) >= 3)
-                            cons.push({
-                              text: `${c.weekendsThisPeriod} weekends already worked this period`,
-                            });
-                          if ((c.consecutiveDaysBeforeShift ?? 0) >= 4)
-                            cons.push({
-                              text: `${c.consecutiveDaysBeforeShift} consecutive days — this would be day ${(c.consecutiveDaysBeforeShift ?? 0) + 1}`,
-                            });
+                          for (const caution of c.cautions ?? [])
+                            cons.push({ text: caution });
                           if (chargeNurseRequired && !c.isChargeNurseQualified)
                             cons.push({
                               text: "Not charge nurse qualified — hard rule violation",

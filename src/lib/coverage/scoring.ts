@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { callout, openShift } from "@/db/schema";
 import { and, eq, gte, isNotNull } from "drizzle-orm";
+import { roleLabel } from "@/lib/staffing/labels";
 
 /**
  * Shared "best pick" scoring adjustments — one brain for both rankers.
@@ -34,6 +35,38 @@ export const SOURCE_BONUS: Record<string, number> = {
   agency: 0,
 };
 
+/**
+ * Tie-breaker for "same license first": when the place left open belongs to a
+ * role, a candidate of that same role gets this bonus. Six points is below one
+ * competency level (10) and below the float-over-per-diem gap (10), so it
+ * reorders comparable candidates and never lifts a per-diem above a float.
+ */
+export const SAME_LICENSE_BONUS = 6;
+
+/**
+ * Same-license bonus and reason for one candidate against the role of the
+ * place left open (the called-out / on-leave nurse's stored role). With no
+ * role to compare (a plain unfilled shift) there is no bonus and no reason.
+ * A higher license gets no bonus, only a neutral reason.
+ */
+export function sameLicenseAdjustment(
+  candidateRole: string,
+  openRole: string | undefined,
+): { bonus: number; reason?: string } {
+  if (!openRole) return { bonus: 0 };
+  if (candidateRole === openRole) {
+    return {
+      bonus: SAME_LICENSE_BONUS,
+      reason: "Same license as the nurse being replaced",
+    };
+  }
+  const article = openRole === "CNA" ? "a" : "an";
+  return {
+    bonus: 0,
+    reason: `${roleLabel(candidateRole)} covering ${article} ${roleLabel(openRole)} place`,
+  };
+}
+
 /** How far back a covered callout / filled open shift counts as "recent". */
 export const FAIRNESS_WINDOW_DAYS = 14;
 
@@ -42,8 +75,10 @@ export interface AdjustmentInput {
   restHoursBefore?: number;
   /** Consecutive working days ending the day before this shift. */
   consecutiveDaysBeforeShift: number;
-  /** Weekend shifts already assigned in the current schedule period. */
+  /** Distinct weekends already worked in the current schedule period. */
   weekendsThisPeriod: number;
+  /** True when the shift being covered falls on a Saturday or Sunday. */
+  shiftIsWeekend: boolean;
   /** Coverage pickups (callouts covered + open shifts filled) in the window. */
   recentPickups: number;
   /** Current scheduled hours this week. */
@@ -54,6 +89,7 @@ export interface AdjustmentInput {
 
 export interface Adjustment {
   delta: number;
+  /** Cautions: every ranker stores these in `cautions`, never in `reasons`. */
   notes: string[];
 }
 
@@ -64,7 +100,8 @@ export interface Adjustment {
  * - Consecutive days: from day 4 onward each day costs more; a nurse on a
  *   long run stops being the "best" pick even at equal competency.
  * - Weekend load: 3rd+ weekend this period ranks down (mirrors the
- *   generator's weekend-fairness rule).
+ *   generator's weekend-fairness rule), and only when the shift being covered
+ *   is itself on a weekend.
  * - Recent pickups: whoever covered for the unit most recently yields the
  *   top spot — spreads the asks instead of burning out the reliable one.
  * - OT hours: WITHIN the overtime tier (both rankers already sort
@@ -78,7 +115,7 @@ export function bestPickAdjustment(input: AdjustmentInput): Adjustment {
   if (input.restHoursBefore !== undefined && input.restHoursBefore < 12) {
     delta -= 8;
     notes.push(
-      `Short turnaround — ${Math.round(input.restHoursBefore)}h rest before this shift (ranked down)`,
+      `Short turnaround: ${Math.round(input.restHoursBefore)}h rest before this shift`,
     );
   }
 
@@ -87,16 +124,16 @@ export function bestPickAdjustment(input: AdjustmentInput): Adjustment {
     const penalty = Math.min(daysBeyond * 5, 15);
     delta -= penalty;
     notes.push(
-      `${input.consecutiveDaysBeforeShift} consecutive days already — this would be day ${input.consecutiveDaysBeforeShift + 1} (ranked down)`,
+      `${input.consecutiveDaysBeforeShift} consecutive days already; this would be day ${input.consecutiveDaysBeforeShift + 1}`,
     );
   }
 
   const weekendsBeyond = Math.max(0, input.weekendsThisPeriod - 2);
-  if (weekendsBeyond > 0) {
+  if (input.shiftIsWeekend && weekendsBeyond > 0) {
     const penalty = Math.min(weekendsBeyond * 3, 6);
     delta -= penalty;
     notes.push(
-      `${input.weekendsThisPeriod} weekends already worked this period (ranked down)`,
+      `Already scheduled on ${input.weekendsThisPeriod} weekends this period; this would add another`,
     );
   }
 
@@ -104,7 +141,7 @@ export function bestPickAdjustment(input: AdjustmentInput): Adjustment {
     const penalty = Math.min(input.recentPickups * 6, 12);
     delta -= penalty;
     notes.push(
-      `Covered ${input.recentPickups} extra shift${input.recentPickups > 1 ? "s" : ""} in the last ${FAIRNESS_WINDOW_DAYS} days — rotating the ask`,
+      `Covered ${input.recentPickups} extra shift${input.recentPickups > 1 ? "s" : ""} in the last ${FAIRNESS_WINDOW_DAYS} days; rotating the ask`,
     );
   }
 

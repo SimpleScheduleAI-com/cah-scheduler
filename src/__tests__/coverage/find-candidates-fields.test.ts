@@ -14,6 +14,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { parseISO } from "date-fns";
 
 // ─── Hoisted mocks ─────────────────────────────────────────────────────────
 
@@ -254,6 +255,14 @@ describe("findCandidatesForShift — agency pseudo-candidate fields", () => {
     expect(agency.weekendsThisPeriod).toBe(0);
   });
 
+  it("agency candidate has an empty cautions list", async () => {
+    setupNoStaff();
+
+    const { candidates } = await findCandidatesForShift(SHIFT_ID);
+    const agency = candidates.find((c) => c.staffId === "agency")!;
+    expect(agency.cautions).toEqual([]);
+  });
+
   it("agency candidate has consecutiveDaysBeforeShift: 0", async () => {
     setupNoStaff();
 
@@ -305,7 +314,7 @@ describe("findCandidatesForShift — float candidate fields", () => {
     expect(typeof float.weekendsThisPeriod).toBe("number");
   });
 
-  it("float candidate weekendsThisPeriod reflects weekend assignment count", async () => {
+  it("float candidate weekendsThisPeriod counts a Saturday and its Sunday as one weekend", async () => {
     setupFloatCandidate({
       weekendRows: [
         { date: "2026-03-07" }, // Saturday
@@ -315,7 +324,7 @@ describe("findCandidatesForShift — float candidate fields", () => {
 
     const { candidates } = await findCandidatesForShift(SHIFT_ID);
     const float = candidates.find((c) => c.source === "float")!;
-    expect(float.weekendsThisPeriod).toBe(2);
+    expect(float.weekendsThisPeriod).toBe(1);
   });
 
   it("float candidate has consecutiveDaysBeforeShift as a number", async () => {
@@ -685,5 +694,147 @@ describe("findCandidatesForShift — charge vacancy needs an RN", () => {
 
     const { candidates } = await findCandidatesForShift(SHIFT_ID, "called-out");
     expect(candidates.some((c) => c.source === "float")).toBe(true);
+  });
+});
+
+describe("findCandidatesForShift — cautions are not reasons", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  // Saturday shift (2026-03-14): checkStaffAvailability runs one extra
+  // on-call-weekend .all() when its (host-timezone dependent) getUTCDay() test
+  // sees a weekend, so mirror that test here to keep the queue aligned on any
+  // host timezone.
+  const onCallWeekendQueryRuns = [0, 6].includes(
+    parseISO("2026-03-14").getUTCDay(),
+  );
+
+  function queueFloatOnSaturday(weekendRows: Array<{ date: string }>) {
+    mockGet
+      .mockReturnValueOnce(makeShiftRow({ date: "2026-03-14" })) // shiftRow
+      .mockReturnValueOnce({ startDate: "2026-02-01", endDate: "2026-03-31" }) // sched
+      .mockReturnValueOnce(undefined); // consecutive break
+    mockAll
+      .mockReturnValueOnce([makeFloatStaff()]) // floatStaff
+      .mockReturnValueOnce([]) // leaveRecords
+      .mockReturnValueOnce([]) // existingAssignments
+      .mockReturnValueOnce([]) // weekAssignments
+      .mockReturnValueOnce([]); // onCallThisWeek
+    if (onCallWeekendQueryRuns) mockAll.mockReturnValueOnce([]); // onCallWeekendsThisMonth
+    mockAll
+      .mockReturnValueOnce([]) // adjacentAssignments
+      .mockReturnValueOnce([]) // calloutReplacements
+      .mockReturnValueOnce(weekendRows) // weekendRows
+      .mockReturnValueOnce([]) // prnStaff
+      .mockReturnValueOnce([]); // regularStaff
+  }
+
+  it("puts the weekend-load penalty in cautions for a weekend shift", async () => {
+    queueFloatOnSaturday([
+      { date: "2026-02-07" },
+      { date: "2026-02-14" },
+      { date: "2026-02-21" },
+    ]);
+
+    const { candidates } = await findCandidatesForShift(SHIFT_ID);
+    const float = candidates.find((c) => c.source === "float")!;
+    expect(float.cautions).toEqual([
+      "Already scheduled on 3 weekends this period; this would add another",
+    ]);
+    expect(float.reasons.join(" ")).not.toMatch(/weekends this period/);
+    for (const c of candidates) {
+      expect(c.reasons.join(" ")).not.toContain("ranked down");
+      expect(c.cautions.join(" ")).not.toContain("ranked down");
+    }
+  });
+
+  it("does not mark down weekend load for a weekday shift", async () => {
+    setupFloatCandidate({
+      weekendRows: [
+        { date: "2026-02-07" },
+        { date: "2026-02-14" },
+        { date: "2026-02-21" },
+      ],
+    });
+
+    const { candidates } = await findCandidatesForShift(SHIFT_ID);
+    const float = candidates.find((c) => c.source === "float")!;
+    expect(float.weekendsThisPeriod).toBe(3);
+    expect(float.cautions).toEqual([]);
+  });
+});
+
+describe("findCandidatesForShift — same license first", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const lpn = (overrides: Record<string, unknown> = {}) =>
+    makeFloatStaff({ id: "lpn-1", role: "LPN", ...overrides });
+  const rn = (overrides: Record<string, unknown> = {}) =>
+    makeFloatStaff({ id: "rn-1", role: "RN", ...overrides });
+
+  /** One availability pass (weekday shift) for one candidate, then weekends. */
+  const queueAvailability = () => {
+    mockAll
+      .mockReturnValueOnce([]) // leaveRecords
+      .mockReturnValueOnce([]) // existingAssignments
+      .mockReturnValueOnce([]) // weekAssignments
+      .mockReturnValueOnce([]) // onCallThisWeek
+      .mockReturnValueOnce([]) // adjacentAssignments
+      .mockReturnValueOnce([]) // calloutReplacements
+      .mockReturnValueOnce([]); // weekendRows
+  };
+  const sched = { startDate: "2026-02-01", endDate: "2026-03-31" };
+
+  it("ranks an LPN above an otherwise identical RN for an LPN's place", async () => {
+    mockGet
+      .mockReturnValueOnce(makeShiftRow()) // shiftRow
+      .mockReturnValueOnce({ role: "LPN", icuCompetencyLevel: 3 }) // originalStaff
+      .mockReturnValueOnce({ isChargeNurse: false }) // originalAssignment
+      .mockReturnValueOnce(sched) // sched (rn)
+      .mockReturnValueOnce(undefined)
+      .mockReturnValueOnce(sched) // sched (lpn)
+      .mockReturnValueOnce(undefined);
+    mockAll.mockReturnValueOnce([rn(), lpn()]); // floatStaff
+    queueAvailability();
+    queueAvailability();
+    mockAll.mockReturnValueOnce([]).mockReturnValueOnce([]); // prnStaff, regularStaff
+
+    const { candidates } = await findCandidatesForShift(SHIFT_ID, "called-out");
+    const real = candidates.filter((c) => c.staffId !== "agency");
+    expect(real.map((c) => c.staffId)).toEqual(["lpn-1", "rn-1"]);
+    expect(real[0].reasons).toContain(
+      "Same license as the nurse being replaced",
+    );
+    expect(real[1].reasons).toContain("RN covering an LVN place");
+    expect(real[0].score - real[1].score).toBe(6);
+  });
+
+  it("still ranks a float RN above a per-diem LPN", async () => {
+    mockGet
+      .mockReturnValueOnce(makeShiftRow()) // shiftRow
+      .mockReturnValueOnce({ role: "LPN", icuCompetencyLevel: 3 }) // originalStaff
+      .mockReturnValueOnce({ isChargeNurse: false }) // originalAssignment
+      .mockReturnValueOnce(sched) // sched (float rn)
+      .mockReturnValueOnce(undefined)
+      .mockReturnValueOnce(sched) // sched (prn lpn)
+      .mockReturnValueOnce(undefined);
+    mockAll.mockReturnValueOnce([rn()]); // floatStaff
+    queueAvailability();
+    mockAll
+      .mockReturnValueOnce([lpn({ employmentType: "per_diem" })]) // prnStaff
+      .mockReturnValueOnce([{ availableDates: ["2026-03-10"] }]); // prnAvailability
+    queueAvailability();
+    mockAll.mockReturnValueOnce([]); // regularStaff
+
+    const { candidates } = await findCandidatesForShift(SHIFT_ID, "called-out");
+    const real = candidates.filter((c) => c.staffId !== "agency");
+    expect(real.map((c) => c.staffId)).toEqual(["rn-1", "lpn-1"]);
+  });
+
+  it("a plain unfilled shift (no nurse left the place) gets no license reason", async () => {
+    setupFloatCandidate();
+
+    const { candidates } = await findCandidatesForShift(SHIFT_ID);
+    const float = candidates.find((c) => c.source === "float")!;
+    expect(float.reasons.join(" ")).not.toMatch(/license|place/);
   });
 });
