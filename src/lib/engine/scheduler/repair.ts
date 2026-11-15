@@ -3,17 +3,13 @@ import type {
   AssignmentDraft,
   GenerationResult,
   SchedulerContext,
-  UnderstaffedShift,
 } from "./types";
 import { SchedulerState, shiftEndDateTime } from "./state";
 import { passesHardRules, isICUUnit } from "./eligibility";
+import { buildStateFrom, describeUnderstaffed } from "./understaffed";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import { shiftNeed, type ShiftNeed } from "@/lib/staffing/need";
-import {
-  computeCoverage,
-  formatCounts,
-  type RoleCounts,
-} from "@/lib/staffing/coverage";
+import { computeCoverage, type RoleCounts } from "@/lib/staffing/coverage";
 import {
   canFillPlace,
   nextShortPlace,
@@ -23,17 +19,6 @@ import {
 } from "@/lib/staffing/places";
 
 // ── Internal helpers ──────────────────────────────────────────────────────────
-
-function buildStateFrom(
-  assignments: AssignmentDraft[],
-  priorAssignments?: AssignmentDraft[],
-): SchedulerState {
-  const s = new SchedulerState();
-  for (const a of assignments) s.addAssignment(a);
-  // Prior-period seed: keeps boundary rest/consecutive/60h checks valid
-  for (const p of priorAssignments ?? []) s.addAssignment(p);
-  return s;
-}
 
 function makeDraft(
   staffId: string,
@@ -529,8 +514,8 @@ function repairShortfall(
  * Level 4+ to an ICU shift makes Level 2 nurses newly eligible, reducing the
  * remaining shortfall in the next pass.
  *
- * Violations that cannot be resolved after all passes represent genuine staffing
- * shortages (not enough eligible staff exist) and are preserved in `understaffed`.
+ * Violations that cannot be resolved after all passes are preserved in
+ * `understaffed`, described by `describeUnderstaffed` with the real reasons.
  */
 export function repairHardViolations(
   result: GenerationResult,
@@ -597,50 +582,9 @@ export function repairHardViolations(
     if (!madeProgress) break;
   }
 
-  // Rebuild the final understaffed list from the actual post-repair state, by role
-  const finalState = buildStateFrom(assignments, context.priorAssignments);
-  const finalUnderstaffed = context.shifts.flatMap(
-    (shift): UnderstaffedShift[] => {
-      const sa = finalState.getShiftAssignments(shift.id);
-      const need = shiftNeed(shift, { unitConfig: context.unitConfig });
-      const coverage = computeCoverage(
-        sa.map((a) => roleOf(a, context)),
-        need,
-      );
-      const chargeMissing =
-        shift.requiresChargeNurse &&
-        !sa.some(
-          (a) =>
-            a.isChargeNurse && canBeCharge(context.staffMap.get(a.staffId)),
-        );
-      const supervisorMissing =
-        isICUUnit(shift.unit) &&
-        sa.length > 0 &&
-        !sa.some((a) => canSupervise(context.staffMap.get(a.staffId)));
-      const isShort = coverage.shortTotal > 0;
-      if (!isShort && !chargeMissing && !supervisorMissing) return [];
-
-      const reasons: string[] = [];
-      if (isShort)
-        reasons.push(
-          "genuine shortage — no eligible staff available after repair",
-        );
-      if (chargeMissing) reasons.push("no eligible charge nurse");
-      if (supervisorMissing) reasons.push("no RN Level 4+ supervisor");
-      return [
-        {
-          shiftId: shift.id,
-          date: shift.date,
-          shiftType: shift.shiftType,
-          unit: shift.unit,
-          required: need.total,
-          assigned: sa.length,
-          ...(isShort ? { shortByRole: formatCounts(coverage.short) } : {}),
-          reasons,
-        },
-      ];
-    },
-  );
-
-  return { assignments, understaffed: finalUnderstaffed };
+  // Describe what is still short, from the final assignments, with the real reasons
+  return {
+    assignments,
+    understaffed: describeUnderstaffed(assignments, context),
+  };
 }

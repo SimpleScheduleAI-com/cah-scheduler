@@ -842,4 +842,20 @@ describe("local search never worsens a shift's role shortfall", () => {
       "RN",
     ]);
   });
+
+  it("the overtime sweep never replaces an overtime shift with an inactive nurse", () => {
+    // rn1 works four 12h shifts in one week; the fourth is overtime. The only
+    // other nurse is deactivated, has no hours, and would pass every hard rule.
+    const days = ["2026-02-09", "2026-02-10", "2026-02-11", "2026-02-12"];
+    const shifts = days.map((d, i) => makeShift(`sh${i}`, d));
+    const staff = [
+      rn("rn1"),
+      makeStaff("gone", { role: "RN", isActive: false }),
+    ];
+    const ctx = makeContext(shifts, staff);
+    const assignments = days.map((d, i) => makeDraft(`sh${i}`, "rn1", d));
+    const result = overtimeReductionSweep(assignments, ctx, BALANCED);
+    expect(result.filter((a) => a.staffId === "gone")).toEqual([]);
+    expect(result).toHaveLength(4);
+  });
 });

@@ -37,6 +37,42 @@ const SCHEDULE_START = "2026-11-23";
 const SCHEDULE_END = "2027-01-03"; // 6 weeks, 84 shifts
 const SECOND_WEEK = "2026-11-30";
 const SEEDS = [1, 2, 3];
+
+/** `iso` (YYYY-MM-DD) plus `days`, as YYYY-MM-DD. */
+function addIsoDays(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+// (today, schedule start) alignments the generated demo schedule is checked
+// under. The first is the original one, run for three seeds; the other two run
+// one seed each to keep the run time down: a Wednesday today with the schedule
+// starting three days later (a Saturday), and a mid-December today so the six
+// weeks cross Christmas and New Year.
+const ALIGNMENTS = [
+  {
+    label: "Monday today, schedule a week later",
+    today: TODAY,
+    start: SCHEDULE_START,
+    end: SCHEDULE_END,
+    seeds: SEEDS,
+  },
+  {
+    label: "Wednesday today, schedule three days later",
+    today: new Date("2026-11-18T12:00:00Z"),
+    start: "2026-11-21",
+    end: "2027-01-01",
+    seeds: [1],
+  },
+  {
+    label: "mid-December today, schedule crosses Christmas and New Year",
+    today: new Date("2026-12-14T12:00:00Z"),
+    start: "2026-12-21",
+    end: "2027-01-31",
+    seeds: [1],
+  },
+];
 const STAFFING_RULES = ["min-staff", "charge-nurse", "level2-supervision"];
 const SNAPSHOT_PATH = path.join(
   process.cwd(),
@@ -121,7 +157,15 @@ function staffSheetRows(buf: Buffer): unknown[][] {
  * creates a 6-week schedule for `unit` through the real schedules route, runs
  * one generation job, and reads back what the assertions need.
  */
-async function importAndGenerate(workbook: Buffer, unit: string, seed: number) {
+async function importAndGenerate(
+  workbook: Buffer,
+  unit: string,
+  seed: number,
+  period: { start: string; end: string } = {
+    start: SCHEDULE_START,
+    end: SCHEDULE_END,
+  },
+) {
   vi.resetModules();
   const dbMod = await import("@/db");
   const schema = await import("@/db/schema");
@@ -145,8 +189,8 @@ async function importAndGenerate(workbook: Buffer, unit: string, seed: number) {
       method: "POST",
       body: JSON.stringify({
         name: "Six-week test",
-        startDate: SCHEDULE_START,
-        endDate: SCHEDULE_END,
+        startDate: period.start,
+        endDate: period.end,
         unit,
       }),
     }),
@@ -485,12 +529,18 @@ describe("the demo workbook", () => {
 });
 
 describe("the demo hospital, imported and generated", () => {
-  describe.each(SEEDS)("seed %i", (seed) => {
+  describe.each(
+    ALIGNMENTS.flatMap((a) => a.seeds.map((seed) => ({ ...a, seed }))),
+  )("$label, seed $seed", ({ today, start, end, seed }) => {
     it("fills every shift with no agency staff, and callouts have candidates", async () => {
+      vi.setSystemTime(today);
+      const todayIso = today.toISOString().slice(0, 10);
+      const secondWeek = addIsoDays(start, 7);
       const g = await importAndGenerate(
-        buildSampleWorkbook(TODAY),
+        buildSampleWorkbook(today),
         "Med-Surg",
         seed,
+        { start, end },
       );
       expect(g.importBody.warnings).toEqual([]);
       expect(g.shiftIds).toHaveLength(84);
@@ -551,7 +601,7 @@ describe("the demo hospital, imported and generated", () => {
 
         const chargeAssignment = ordered.find((a) => {
           const date = dayShiftDate(a.shiftId);
-          return a.isChargeNurse && date !== null && date >= SECOND_WEEK;
+          return a.isChargeNurse && date !== null && date >= secondWeek;
         });
         expect(chargeAssignment, "a charge day shift in week 2").toBeDefined();
         const chargeCandidates = getEscalationOptions(
@@ -580,7 +630,7 @@ describe("the demo hospital, imported and generated", () => {
           return (
             g.staffById.get(a.staffId)?.role === "LPN" &&
             sh !== undefined &&
-            sh.date >= SECOND_WEEK
+            sh.date >= secondWeek
           );
         });
         expect(lvnAssignment, "an LVN shift in week 2").toBeDefined();
@@ -623,8 +673,8 @@ describe("the demo hospital, imported and generated", () => {
         )!;
       expect(lvnLeave, "the pending LVN vacation row").toBeDefined();
       expect([lvnLeave.startDate, lvnLeave.endDate]).toEqual([
-        "2026-12-06",
-        "2026-12-13",
+        addIsoDays(todayIso, 20),
+        addIsoDays(todayIso, 27),
       ]);
       const inWindow = g.working.filter((a) => {
         const date = g.ctx.shiftMap.get(a.shiftId)?.date ?? "";

@@ -886,6 +886,7 @@ export function overtimeReductionSweep(
         );
 
         for (const staffInfo of context.staffList) {
+          if (!staffInfo.isActive) continue;
           if (staffOnShift.has(staffInfo.id)) continue;
 
           // If this is a charge slot, replacement must be able to be charge

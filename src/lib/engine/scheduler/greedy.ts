@@ -6,7 +6,8 @@ import type {
   WeightProfile,
 } from "./types";
 import { SchedulerState, shiftEndDateTime } from "./state";
-import { passesHardRules, getRejectionReasons, isICUUnit } from "./eligibility";
+import { passesHardRules, isICUUnit } from "./eligibility";
+import { placeShortReasons } from "./understaffed";
 import { softPenalty } from "./scoring";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import { shiftNeed } from "@/lib/staffing/need";
@@ -17,7 +18,6 @@ import {
   overRank,
   type PlaceKind,
 } from "@/lib/staffing/places";
-import { roleLabel } from "@/lib/staffing/labels";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -343,26 +343,8 @@ export function greedyConstruct(
 
       if (candidates.length === 0) {
         unfillable.add(place);
-        // Collect why the top staff who could fill this place were rejected
-        const label = placeLabel(place);
-        const qualifying = activeStaff.filter((s) =>
-          canFillPlace(s.role, place),
-        );
-        const unassigned = qualifying.filter((s) => !assignedIds.has(s.id));
-        if (qualifying.length === 0) {
-          slotReasons.push(`${label}no staff of this role`);
-        } else if (unassigned.length === 0) {
-          slotReasons.push(`${label}no more staff of this role available`);
-        } else {
-          for (const r of collectRejectionReasonsSummary(
-            unassigned,
-            shift,
-            state,
-            context,
-          )) {
-            slotReasons.push(`${label}${r}`);
-          }
-        }
+        // Why nobody could fill this place (the shared description)
+        slotReasons.push(...placeShortReasons(place, shift, state, context));
         continue; // try the next short place
       }
 
@@ -444,32 +426,4 @@ export function greedyConstruct(
   }
 
   return { assignments, understaffed };
-}
-
-/** Prefix for reasons recorded against a place, e.g. "RN: ". */
-function placeLabel(place: PlaceKind): string {
-  if (place === "rn") return "RN: ";
-  if (place === "lvn") return `${roleLabel("LPN")}: `;
-  if (place === "cna") return "CNA: ";
-  return "Any role: ";
-}
-
-/** Summarise rejection reasons from up to 5 unassigned staff (de-duped). */
-function collectRejectionReasonsSummary(
-  staff: StaffInfo[],
-  shift: ShiftInfo,
-  state: SchedulerState,
-  context: SchedulerContext,
-): string[] {
-  const reasonCounts = new Map<string, number>();
-  for (const s of staff.slice(0, 10)) {
-    for (const reason of getRejectionReasons(s, shift, state, context)) {
-      reasonCounts.set(reason, (reasonCounts.get(reason) ?? 0) + 1);
-    }
-  }
-  // Return the most common reasons
-  return [...reasonCounts.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 3)
-    .map(([r]) => r);
 }

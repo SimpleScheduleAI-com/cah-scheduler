@@ -7,6 +7,7 @@ import type {
 } from "./types";
 import { greedyConstruct } from "./greedy";
 import { repairHardViolations } from "./repair";
+import { describeUnderstaffed } from "./understaffed";
 import {
   localSearch,
   mulberry32,
@@ -189,7 +190,11 @@ export function generateSchedule(
       `, OTsweep: ${_t4 - _t3}ms, weekendSweep: ${_t5 - _t4}ms, total: ${_t5 - _t0}ms`,
   );
 
-  return { assignments: finalAssignments, understaffed: improved.understaffed };
+  // The list describes the schedule being returned, not the post-repair one.
+  return {
+    assignments: finalAssignments,
+    understaffed: describeUnderstaffed(finalAssignments, context),
+  };
 }
 
 // Re-export types and profiles for convenience

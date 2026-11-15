@@ -366,7 +366,7 @@ describe("repairHardViolations by role", () => {
       {
         assignments: [
           dayDraft("rn1", "A"),
-          nightDraft("charge", "Y", "2026-02-10"),
+          { ...nightDraft("charge", "Y", "2026-02-10"), isChargeNurse: true },
           nightDraft("cna1", "Y", "2026-02-10"),
           nightDraft("free", "W", "2026-02-09"),
         ],

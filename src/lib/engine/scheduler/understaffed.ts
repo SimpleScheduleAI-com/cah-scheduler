@@ -1,0 +1,136 @@
+import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
+import type {
+  AssignmentDraft,
+  SchedulerContext,
+  UnderstaffedShift,
+} from "./types";
+import { SchedulerState } from "./state";
+import { getRejectionReasons, isICUUnit } from "./eligibility";
+import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
+import { shiftNeed } from "@/lib/staffing/need";
+import { computeCoverage, formatCounts } from "@/lib/staffing/coverage";
+import { canFillPlace, type PlaceKind } from "@/lib/staffing/places";
+import { roleLabel } from "@/lib/staffing/labels";
+
+/** One state holding `assignments` plus the prior period's seeded final week, so
+ *  boundary rest/consecutive/60h checks stay valid. */
+export function buildStateFrom(
+  assignments: AssignmentDraft[],
+  priorAssignments?: AssignmentDraft[],
+): SchedulerState {
+  const s = new SchedulerState();
+  for (const a of assignments) s.addAssignment(a);
+  for (const p of priorAssignments ?? []) s.addAssignment(p);
+  return s;
+}
+
+/** Prefix for reasons recorded against a place, e.g. "RN: ". */
+export function placeLabel(place: PlaceKind): string {
+  if (place === "rn") return "RN: ";
+  if (place === "lvn") return `${roleLabel("LPN")}: `;
+  if (place === "cna") return "CNA: ";
+  return "Any role: ";
+}
+
+/** Summarise rejection reasons from up to 10 unassigned staff (de-duped, top 3). */
+export function collectRejectionReasonsSummary(
+  staff: StaffInfo[],
+  shift: ShiftInfo,
+  state: SchedulerState,
+  context: SchedulerContext,
+): string[] {
+  const reasonCounts = new Map<string, number>();
+  for (const s of staff.slice(0, 10)) {
+    for (const reason of getRejectionReasons(s, shift, state, context)) {
+      reasonCounts.set(reason, (reasonCounts.get(reason) ?? 0) + 1);
+    }
+  }
+  // Return the most common reasons
+  return [...reasonCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([r]) => r);
+}
+
+/** Reasons one short place on `shift` cannot be filled in `state`, each prefixed with the
+ *  place label ("RN: ", "LVN: ", "CNA: ", "Any role: "). Never empty. */
+export function placeShortReasons(
+  place: PlaceKind,
+  shift: ShiftInfo,
+  state: SchedulerState,
+  context: SchedulerContext,
+): string[] {
+  const label = placeLabel(place);
+  const onShift = new Set(
+    state.getShiftAssignments(shift.id).map((a) => a.staffId),
+  );
+  const qualifying = context.staffList.filter(
+    (s) => s.isActive && canFillPlace(s.role, place),
+  );
+  if (qualifying.length === 0) return [`${label}no staff of this role`];
+
+  const unassigned = qualifying.filter((s) => !onShift.has(s.id));
+  if (unassigned.length === 0) {
+    return [`${label}no more staff of this role available`];
+  }
+
+  const summary = collectRejectionReasonsSummary(
+    unassigned,
+    shift,
+    state,
+    context,
+  );
+  if (summary.length === 0) return [`${label}no eligible staff found`];
+  return summary.map((r) => `${label}${r}`);
+}
+
+const PLACE_ORDER: readonly PlaceKind[] = ["rn", "lvn", "cna", "anyRole"];
+
+/** Every shift that is short of a place, or misses a required charge nurse or an ICU/ER
+ *  RN Level 4+ supervisor, described from `assignments` as they stand. */
+export function describeUnderstaffed(
+  assignments: AssignmentDraft[],
+  context: SchedulerContext,
+): UnderstaffedShift[] {
+  const state = buildStateFrom(assignments, context.priorAssignments);
+  return context.shifts.flatMap((shift): UnderstaffedShift[] => {
+    const sa = state.getShiftAssignments(shift.id);
+    const need = shiftNeed(shift, { unitConfig: context.unitConfig });
+    const coverage = computeCoverage(
+      sa.map((a) => context.staffMap.get(a.staffId)?.role ?? ""),
+      need,
+    );
+    const chargeMissing =
+      shift.requiresChargeNurse &&
+      !sa.some(
+        (a) => a.isChargeNurse && canBeCharge(context.staffMap.get(a.staffId)),
+      );
+    const supervisorMissing =
+      isICUUnit(shift.unit) &&
+      sa.length > 0 &&
+      !sa.some((a) => canSupervise(context.staffMap.get(a.staffId)));
+    const isShort = coverage.shortTotal > 0;
+    if (!isShort && !chargeMissing && !supervisorMissing) return [];
+
+    const reasons: string[] = [];
+    for (const place of PLACE_ORDER) {
+      if (coverage.short[place] > 0) {
+        reasons.push(...placeShortReasons(place, shift, state, context));
+      }
+    }
+    if (chargeMissing) reasons.push("no eligible charge nurse");
+    if (supervisorMissing) reasons.push("no RN Level 4+ supervisor");
+    return [
+      {
+        shiftId: shift.id,
+        date: shift.date,
+        shiftType: shift.shiftType,
+        unit: shift.unit,
+        required: need.total,
+        assigned: sa.length,
+        ...(isShort ? { shortByRole: formatCounts(coverage.short) } : {}),
+        reasons: [...new Set(reasons)],
+      },
+    ];
+  });
+}

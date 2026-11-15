@@ -23,6 +23,7 @@ import {
   recomputeOvertimeFlags,
 } from "./local-search";
 import { checkForUnexplainedUnderstaffing } from "./validate-output";
+import { describeUnderstaffed } from "./understaffed";
 import { shiftNeed } from "@/lib/staffing/need";
 import { computeCoverage } from "@/lib/staffing/coverage";
 import type {
@@ -360,8 +361,8 @@ export async function runGenerationJob(
     );
     recomputeOvertimeFlags(fairFinalAssignments);
     const fairFinalResult = {
-      ...balancedResult,
       assignments: fairFinalAssignments,
+      understaffed: describeUnderstaffed(fairFinalAssignments, context),
     };
     setProgress(jobId, 62, "Scoring Fairness-Optimized schedule");
     const fairScore = scoreFromDrafts(fairFinalResult.assignments, context);
@@ -391,7 +392,7 @@ export async function runGenerationJob(
     recomputeOvertimeFlags(costFinalAssignments);
     const costResult = {
       assignments: costFinalAssignments,
-      understaffed: balancedResult.understaffed,
+      understaffed: describeUnderstaffed(costFinalAssignments, context),
     };
     setProgress(jobId, 82, "Scoring Cost-Optimized schedule");
     const costScore = scoreFromDrafts(costResult.assignments, context);
