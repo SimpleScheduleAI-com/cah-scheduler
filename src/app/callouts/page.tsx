@@ -38,6 +38,7 @@ import {
 } from "@/lib/onboarding/practice-marker";
 import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dialog";
 import { fetchJson } from "@/lib/fetch-json";
+import { parseDbTime } from "@/lib/date/db-time";
 
 interface EscalationStep {
   step: string;
@@ -414,7 +415,7 @@ export default function CalloutsPage() {
                           )}
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
-                        {new Date(c.calledOutAt).toLocaleString()}
+                        {parseDbTime(c.calledOutAt)?.toLocaleString() ?? "—"}
                       </TableCell>
                       <TableCell>
                         {c.replacementFirstName
@@ -524,7 +525,8 @@ export default function CalloutsPage() {
                   Called Out
                 </span>
                 <span>
-                  {new Date(detailCallout.calledOutAt).toLocaleString()}
+                  {parseDbTime(detailCallout.calledOutAt)?.toLocaleString() ??
+                    "—"}
                 </span>
 
                 <span className="font-medium text-muted-foreground">
@@ -552,7 +554,9 @@ export default function CalloutsPage() {
                       Resolved
                     </span>
                     <span>
-                      {new Date(detailCallout.resolvedAt).toLocaleString()}
+                      {parseDbTime(
+                        detailCallout.resolvedAt,
+                      )?.toLocaleString() ?? "—"}
                     </span>
                   </>
                 )}

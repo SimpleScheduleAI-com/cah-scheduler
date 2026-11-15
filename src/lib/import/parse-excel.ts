@@ -633,6 +633,15 @@ function parseNightCount(value: unknown): {
   return { value: num, invalid: false };
 }
 
+// The first of several alias cells that holds a value. sheet_to_json is read
+// with defval "", so a blank primary header cell comes back as "" (not
+// undefined) and `??` would let it shadow a filled alias column.
+function firstFilled(...values: unknown[]): unknown {
+  return values.find(
+    (v) => v !== undefined && v !== null && String(v).trim() !== "",
+  );
+}
+
 // Parse Census Bands sheet
 function parseCensusBandsSheet(
   sheet: XLSX.WorkSheet,
@@ -662,33 +671,43 @@ function parseCensusBandsSheet(
       ? (colorRaw as "blue" | "green" | "yellow" | "red")
       : undefined;
     const minPatients = parseNumber(
-      row["Min Patients"] ?? row["MinPatients"] ?? row["min_patients"],
+      firstFilled(row["Min Patients"], row["MinPatients"], row["min_patients"]),
       0,
     );
     const maxPatients = parseNumber(
-      row["Max Patients"] ?? row["MaxPatients"] ?? row["max_patients"],
+      firstFilled(row["Max Patients"], row["MaxPatients"], row["max_patients"]),
       0,
     );
     const requiredRNs = parseNumber(
-      row["Required RNs"] ?? row["RequiredRNs"] ?? row["required_rns"],
+      firstFilled(row["Required RNs"], row["RequiredRNs"], row["required_rns"]),
       1,
     );
     const requiredLPNs = parseNumber(
-      row["Required LPNs"] ??
-        row["Required LVNs"] ??
-        row["RequiredLPNs"] ??
+      firstFilled(
+        row["Required LPNs"],
+        row["Required LVNs"],
+        row["RequiredLPNs"],
         row["required_lpns"],
+      ),
       0,
     );
     const requiredCNAs = parseNumber(
-      row["Required CNAs"] ?? row["RequiredCNAs"] ?? row["required_cnas"],
+      firstFilled(
+        row["Required CNAs"],
+        row["RequiredCNAs"],
+        row["required_cnas"],
+      ),
       0,
     );
-    const nightRNs = parseNightCount(row["Night RNs"] ?? row["NightRNs"]);
-    const nightLPNs = parseNightCount(
-      row["Night LVNs"] ?? row["Night LPNs"] ?? row["NightLPNs"],
+    const nightRNs = parseNightCount(
+      firstFilled(row["Night RNs"], row["NightRNs"]),
     );
-    const nightCNAs = parseNightCount(row["Night CNAs"] ?? row["NightCNAs"]);
+    const nightLPNs = parseNightCount(
+      firstFilled(row["Night LVNs"], row["Night LPNs"], row["NightLPNs"]),
+    );
+    const nightCNAs = parseNightCount(
+      firstFilled(row["Night CNAs"], row["NightCNAs"]),
+    );
     const requiredChargeNurses = parseNumber(
       row["Required Charge"] ??
         row["RequiredCharge"] ??

@@ -22,6 +22,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { fetchJson } from "@/lib/fetch-json";
+import { parseDbTime } from "@/lib/date/db-time";
 
 interface PRNAvailability {
   id: string;
@@ -187,9 +188,8 @@ export default function AvailabilityPage() {
                       {avail.notes || "—"}
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
-                      {avail.submittedAt
-                        ? new Date(avail.submittedAt).toLocaleDateString()
-                        : "—"}
+                      {parseDbTime(avail.submittedAt)?.toLocaleDateString() ??
+                        "—"}
                     </TableCell>
                   </TableRow>
                 ))}

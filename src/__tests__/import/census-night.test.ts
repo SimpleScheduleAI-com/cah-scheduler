@@ -77,6 +77,39 @@ describe("import: Census Bands night columns", () => {
     expect(result.censusBands[0].requiredLPNsNight).toBe(2);
   });
 
+  it("a blank Night LVNs cell does not shadow a filled Night LPNs column", () => {
+    const result = parseExcelFile(
+      bandsBuffer(
+        [...BASE_HEADERS, "Night LVNs", "Night LPNs"],
+        [...DAY_ROW, "", 2],
+      ),
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.censusBands[0].requiredLPNsNight).toBe(2);
+  });
+
+  it("a filled Night LVNs cell still wins over Night LPNs", () => {
+    const result = parseExcelFile(
+      bandsBuffer(
+        [...BASE_HEADERS, "Night LVNs", "Night LPNs"],
+        [...DAY_ROW, 1, 2],
+      ),
+    );
+    expect(result.censusBands[0].requiredLPNsNight).toBe(1);
+  });
+
+  it("a blank Required LPNs cell does not shadow a filled Required LVNs column", () => {
+    const headers = BASE_HEADERS.filter((h) => h !== "Required LVNs");
+    const result = parseExcelFile(
+      bandsBuffer(
+        [...headers, "Required LPNs", "Required LVNs"],
+        ["Normal", "ICU", "green", 5, 8, 2, 2, "", 3],
+      ),
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.censusBands[0].requiredLPNs).toBe(3);
+  });
+
   it("a negative night number is an error on that row", () => {
     const result = parseExcelFile(
       bandsBuffer([...BASE_HEADERS, "Night RNs"], [...DAY_ROW, -1]),

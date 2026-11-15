@@ -26,6 +26,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SignedOutCard } from "@/components/nurse/signed-out-card";
+import { parseDbTime } from "@/lib/date/db-time";
 
 // Leave types — matches the staff_leave.leaveType schema enum.
 const LEAVE_TYPES: { value: string; label: string }[] = [
@@ -197,11 +198,10 @@ export default function LeavePage() {
     }
   }
 
-  const sorted = [...requests].sort((a, b) =>
-    (b.submittedAt ?? b.createdAt ?? "").localeCompare(
-      a.submittedAt ?? a.createdAt ?? "",
-    ),
-  );
+  // Stored timestamps mix zone-less UTC text and ISO strings, so compare instants.
+  const stamp = (r: { submittedAt: string | null; createdAt: string | null }) =>
+    parseDbTime(r.submittedAt ?? r.createdAt)?.getTime() ?? 0;
+  const sorted = [...requests].sort((a, b) => stamp(b) - stamp(a));
 
   if (sessionLoading) {
     return (

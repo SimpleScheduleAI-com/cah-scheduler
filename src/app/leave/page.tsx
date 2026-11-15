@@ -39,6 +39,7 @@ import {
 } from "@/lib/onboarding/practice-marker";
 import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dialog";
 import { fetchJson } from "@/lib/fetch-json";
+import { parseDbTime } from "@/lib/date/db-time";
 
 interface LeaveRequest {
   id: string;
@@ -90,6 +91,13 @@ function calcDays(startDate: string, endDate: string): number {
     (end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24),
   );
   return diff + 1;
+}
+
+// A stored timestamp (submittedAt / approvedAt) shown as a date; fmtDate is for
+// plain YYYY-MM-DD dates.
+function fmtStamp(stamp: string) {
+  const d = parseDbTime(stamp);
+  return d ? format(d, "MMM d, yyyy") : stamp;
 }
 
 function fmtDate(dateStr: string) {
@@ -405,7 +413,7 @@ export default function LeavePage() {
                         </Badge>
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
-                        {fmtDate(req.submittedAt)}
+                        {fmtStamp(req.submittedAt)}
                       </TableCell>
                       <TableCell>
                         <div className="flex gap-1">
@@ -508,7 +516,7 @@ export default function LeavePage() {
                 <span className="font-medium text-muted-foreground">
                   Submitted
                 </span>
-                <span>{fmtDate(detailRequest.submittedAt)}</span>
+                <span>{fmtStamp(detailRequest.submittedAt)}</span>
 
                 {detailRequest.status === "approved" &&
                   detailRequest.approvedAt && (
@@ -516,7 +524,7 @@ export default function LeavePage() {
                       <span className="font-medium text-muted-foreground">
                         Approved
                       </span>
-                      <span>{fmtDate(detailRequest.approvedAt)}</span>
+                      <span>{fmtStamp(detailRequest.approvedAt)}</span>
                       {detailRequest.approvedBy && (
                         <>
                           <span className="font-medium text-muted-foreground">

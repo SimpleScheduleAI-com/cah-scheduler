@@ -10,8 +10,13 @@ import { SkeletonCard } from "@/components/ui/skeleton";
 import { Sparkline } from "@/components/ui/sparkline";
 import { DoughnutChart } from "@/components/ui/doughnut-chart";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
-import { LEARN_STEPS, learnProgress } from "@/lib/onboarding/guide";
+import {
+  LEARN_STEPS,
+  learnProgress,
+  isPastStaffReview,
+} from "@/lib/onboarding/guide";
 import { fetchJson } from "@/lib/fetch-json";
+import { parseDbTime } from "@/lib/date/db-time";
 
 interface DashboardData {
   staffCount: number;
@@ -178,7 +183,11 @@ export default function DashboardPage() {
       done: (counts?.staffCount ?? 0) > 0,
       href: "/setup",
     },
-    { label: "Review your staff", done: flags.staffReviewed, href: "/staff" },
+    {
+      label: "Review your staff",
+      done: counts ? isPastStaffReview(flags, counts) : flags.staffReviewed,
+      href: "/staff",
+    },
     {
       label: "Review units & rules",
       done: (counts?.unitsCount ?? 0) > 0,
@@ -976,7 +985,7 @@ export default function DashboardPage() {
                     <span className="text-sm">{entry.description}</span>
                   </div>
                   <span className="text-xs text-muted-foreground">
-                    {new Date(entry.createdAt).toLocaleString()}
+                    {parseDbTime(entry.createdAt)?.toLocaleString() ?? "—"}
                   </span>
                 </div>
               ))}

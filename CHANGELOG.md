@@ -93,6 +93,27 @@ Fixes after the founder's check of the demo.
   `src/app/setup/page.tsx`, `src/app/schedule/[id]/page.tsx`,
   `src/components/ui/info-tip.tsx`, `src/components/layout/sidebar.tsx`,
   `src/app/analytics/page.tsx`)
+- **Checklist tick, rejected band edits, alias columns, stored times.** The
+  dashboard's "Review your staff" step ticked from the Staff page button only;
+  it now uses the same test as the guide (`isPastStaffReview`, exported from
+  `src/lib/onboarding/guide.ts`), so a schedule that exists, was generated or
+  was published counts. Rules -> Census Bands ignored a rejected save (for
+  example a fraction in a night field): the form closed and the edit was lost.
+  It now stays open and shows the API's error above the table, and the six
+  staffing fields take whole numbers (`step=1`, `min=0`). In the Excel import a
+  blank `Night LVNs` cell hid a filled `Night LPNs` column (the sheet is read
+  with blank cells as ""); the first filled alias now wins, for the night and
+  the day staffing columns. SQLite's `CURRENT_TIMESTAMP` default stores UTC text
+  with no zone, and `new Date()` read it as local time, so Callouts, the Audit
+  Trail, the dashboard's recent activity, entity history, Leave and the
+  availability list showed times hours off. `parseDbTime`
+  (`src/lib/date/db-time.ts`) reads a zone-less `YYYY-MM-DD HH:MM:SS` as UTC and
+  passes anything else to `new Date` unchanged; those pages use it. Stored values
+  are unchanged. (`src/app/dashboard/page.tsx`, `src/app/rules/page.tsx`,
+  `src/lib/import/parse-excel.ts`, `src/app/callouts/page.tsx`,
+  `src/app/audit/page.tsx`, `src/app/leave/page.tsx`,
+  `src/app/my/leave/page.tsx`, `src/app/availability/page.tsx`,
+  `src/components/ui/entity-history-dialog.tsx`)
 
 ### Changed
 

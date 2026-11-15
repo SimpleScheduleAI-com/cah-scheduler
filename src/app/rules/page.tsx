@@ -186,6 +186,7 @@ export default function RulesPage() {
   const [editingBandId, setEditingBandId] = useState<string | null>(null);
   const [bandDraft, setBandDraft] = useState<Partial<CensusBand> | null>(null);
   const [bandSaving, setBandSaving] = useState(false);
+  const [bandError, setBandError] = useState<string | null>(null);
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [ruleDraft, setRuleDraft] = useState<Record<string, unknown> | null>(
     null,
@@ -242,25 +243,41 @@ export default function RulesPage() {
   function startEditBand(band: CensusBand) {
     setEditingBandId(band.id);
     setBandDraft({ ...band });
+    setBandError(null);
   }
 
   function cancelEditBand() {
     setEditingBandId(null);
     setBandDraft(null);
+    setBandError(null);
   }
 
   async function saveBand() {
     if (!bandDraft || !editingBandId) return;
     setBandSaving(true);
-    await fetch("/api/census-bands", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: editingBandId, ...bandDraft }),
-    });
-    setBandSaving(false);
-    setEditingBandId(null);
-    setBandDraft(null);
-    fetchData();
+    setBandError(null);
+    try {
+      const res = await fetch("/api/census-bands", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: editingBandId, ...bandDraft }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setBandError(
+          (body && typeof body.error === "string" && body.error) ||
+            "The band could not be saved. Check the numbers and try again.",
+        );
+        return;
+      }
+      setEditingBandId(null);
+      setBandDraft(null);
+      fetchData();
+    } catch {
+      setBandError("The band could not be saved. Check your connection.");
+    } finally {
+      setBandSaving(false);
+    }
   }
 
   function startEditRule(rule: Rule) {
@@ -576,6 +593,11 @@ export default function RulesPage() {
               <CardTitle>Census Bands</CardTitle>
             </CardHeader>
             <CardContent>
+              {bandError && (
+                <p role="alert" className="mb-2 text-sm text-destructive">
+                  {bandError}
+                </p>
+              )}
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -663,6 +685,7 @@ export default function RulesPage() {
                             <TableCell>
                               <Input
                                 type="number"
+                                step={1}
                                 min={0}
                                 className="w-16 h-7 text-sm"
                                 value={bandDraft?.requiredRNs ?? b.requiredRNs}
@@ -677,6 +700,7 @@ export default function RulesPage() {
                             <TableCell>
                               <Input
                                 type="number"
+                                step={1}
                                 min={0}
                                 className="w-16 h-7 text-sm"
                                 value={
@@ -693,6 +717,7 @@ export default function RulesPage() {
                             <TableCell>
                               <Input
                                 type="number"
+                                step={1}
                                 min={0}
                                 className="w-16 h-7 text-sm"
                                 value={
@@ -709,6 +734,7 @@ export default function RulesPage() {
                             <TableCell>
                               <Input
                                 type="number"
+                                step={1}
                                 min={0}
                                 className="w-16 h-7 text-sm"
                                 placeholder={String(
@@ -729,6 +755,7 @@ export default function RulesPage() {
                             <TableCell>
                               <Input
                                 type="number"
+                                step={1}
                                 min={0}
                                 className="w-16 h-7 text-sm"
                                 placeholder={String(
@@ -749,6 +776,7 @@ export default function RulesPage() {
                             <TableCell>
                               <Input
                                 type="number"
+                                step={1}
                                 min={0}
                                 className="w-16 h-7 text-sm"
                                 placeholder={String(

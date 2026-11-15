@@ -86,6 +86,28 @@ export interface Guide {
 }
 
 /**
+ * True once the staff-review step is behind the manager: they pressed "Staff
+ * look good", or any later step proves it (a schedule exists, was generated, or
+ * was published, or the first publish was celebrated). The dashboard checklist
+ * and deriveGuide share this so the tick can never disagree with the stage.
+ */
+export function isPastStaffReview(
+  flags: GuideFlags,
+  o: Pick<
+    OnboardingCounts,
+    "scheduleCount" | "generatedCount" | "publishedCount"
+  >,
+): boolean {
+  return (
+    flags.staffReviewed ||
+    flags.celebrated ||
+    o.scheduleCount > 0 ||
+    o.generatedCount > 0 ||
+    o.publishedCount > 0
+  );
+}
+
+/**
  * Derive the current first-cycle stage. Ordered, first-match-wins.
  *
  * S3/S4 key on the *active* schedule's own assignments, not the global
@@ -119,13 +141,7 @@ export function deriveGuide(
   // later step (a schedule exists, was generated, or was published) counts as
   // proof the staff step is behind them; otherwise a manager who skipped the
   // button would be told to "review your staff list" after publishing.
-  const pastStaffReview =
-    flags.staffReviewed ||
-    flags.celebrated ||
-    o.scheduleCount > 0 ||
-    o.generatedCount > 0 ||
-    o.publishedCount > 0;
-  if (!pastStaffReview) {
+  if (!isPastStaffReview(flags, o)) {
     return { ...base, stage: "S1", beaconHref: "/staff" };
   }
 

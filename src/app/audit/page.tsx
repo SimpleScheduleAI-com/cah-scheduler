@@ -1,13 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import {
-  format,
-  parseISO,
-  formatDistanceToNow,
-  isAfter,
-  subHours,
-} from "date-fns";
+import { format, formatDistanceToNow, isAfter, subHours } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,6 +22,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { GuideNudge } from "@/components/ui/guide-nudge";
+import { parseDbTime } from "@/lib/date/db-time";
 
 interface AuditEntry {
   id: string;
@@ -108,7 +103,8 @@ function exportToCsv(logs: AuditEntry[]) {
   ];
   const rows = logs.map((e) =>
     [
-      new Date(e.createdAt).toISOString().slice(0, 19).replace("T", " "),
+      parseDbTime(e.createdAt)?.toISOString().slice(0, 19).replace("T", " ") ??
+        "",
       actionLabels[e.action] ?? e.action,
       e.entityType,
       e.description,
@@ -282,7 +278,8 @@ export default function AuditPage() {
                   <TableRow key={entry.id}>
                     <TableCell className="text-sm text-muted-foreground align-top whitespace-nowrap">
                       {(() => {
-                        const ts = parseISO(entry.createdAt);
+                        const ts = parseDbTime(entry.createdAt);
+                        if (!ts) return <div>—</div>;
                         const recent = isAfter(ts, subHours(new Date(), 24));
                         return (
                           <>

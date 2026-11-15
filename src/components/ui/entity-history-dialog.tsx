@@ -4,6 +4,7 @@ import { useState } from "react";
 import { History, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { parseDbTime } from "@/lib/date/db-time";
 import {
   Dialog,
   DialogContent,
@@ -79,7 +80,8 @@ const ACTION_COLORS: Record<string, BadgeVariant> = {
 };
 
 function formatTimestamp(iso: string): string {
-  const d = new Date(iso);
+  const d = parseDbTime(iso);
+  if (!d) return "—";
   return d.toLocaleString(undefined, {
     month: "short",
     day: "numeric",

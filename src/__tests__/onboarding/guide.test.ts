@@ -11,6 +11,7 @@
 import { describe, it, expect } from "vitest";
 import {
   deriveGuide,
+  isPastStaffReview,
   getNudge,
   learnProgress,
   nextIncompleteStep,
@@ -786,5 +787,41 @@ describe("getNudge S6 — named practice copy (staffName present) with generic f
     const n = getNudge("S6", "/swaps", null, practiceStatus(), noVisits);
     expect(n?.message).toContain("[PRACTICE] swap");
     expect(n?.message).not.toContain("wants to trade with");
+  });
+});
+
+describe("isPastStaffReview", () => {
+  const none = { scheduleCount: 0, generatedCount: 0, publishedCount: 0 };
+
+  it("is false with no flags and no later step", () => {
+    expect(isPastStaffReview(noFlags, none)).toBe(false);
+  });
+
+  it("is true once the manager pressed the Staff page button", () => {
+    expect(isPastStaffReview({ ...noFlags, staffReviewed: true }, none)).toBe(
+      true,
+    );
+  });
+
+  it("is true when a later step proves the review is behind them", () => {
+    expect(isPastStaffReview(noFlags, { ...none, scheduleCount: 1 })).toBe(
+      true,
+    );
+    expect(isPastStaffReview(noFlags, { ...none, generatedCount: 1 })).toBe(
+      true,
+    );
+    expect(isPastStaffReview(noFlags, { ...none, publishedCount: 1 })).toBe(
+      true,
+    );
+    expect(isPastStaffReview({ ...noFlags, celebrated: true }, none)).toBe(
+      true,
+    );
+  });
+
+  it("agrees with deriveGuide: S1 exactly when not past the review", () => {
+    expect(deriveGuide(counts(), noFlags).stage).toBe("S1");
+    expect(deriveGuide(counts({ scheduleCount: 1 }), noFlags).stage).not.toBe(
+      "S1",
+    );
   });
 });
