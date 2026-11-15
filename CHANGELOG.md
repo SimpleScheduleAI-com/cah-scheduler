@@ -68,6 +68,19 @@ Stage 1, part 2: the schedule generator fills shifts by role.
   moves skip the check. The weekend redistribution sweep inherits the rule
   through `isSwapValid`. No scoring weight was added or changed.
   (`src/lib/engine/scheduler/local-search.ts`)
+- **Generator and checker are proven to agree, end to end, with fixed seeds.**
+  `runGenerationJob(jobId, scheduleId, opts?)` takes an optional `seed` that
+  replaces the clock-derived base seed (everything derived from it is
+  unchanged; without `opts` nothing changes, and the generate route is not
+  touched). The mixed-roster integration test now generates real 14-day
+  schedules on three rosters (enough of every role; no LVNs with spare RNs;
+  short of RNs), each with seeds 1, 2 and 3, and asserts that the shifts in
+  the job's `warnings` are exactly the shifts with a Minimum Staff, Charge
+  Nurse or Level 2 Supervision violation, that full-coverage rosters show
+  neither, and that nobody without an RN license sits in an RN place. The
+  job's `warnings` entries carry `shortByRole` when present.
+  (`src/lib/engine/scheduler/runner.ts`,
+  `src/__tests__/integration/mixed-roster-generation.test.ts`)
 
 ## [1.12.0] - 2026-11-14
 

@@ -264,6 +264,7 @@ function writeAssignments(drafts: AssignmentDraft[], scheduleId: string): void {
 export async function runGenerationJob(
   jobId: string,
   scheduleId: string,
+  opts?: { seed?: number },
 ): Promise<void> {
   try {
     db.update(generationJob)
@@ -276,7 +277,8 @@ export async function runGenerationJob(
     // ── 0. Seed generation ────────────────────────────────────────────────
     // One base seed per job; three variant seeds derived from it.
     // Record baseSeed in the audit log — sufficient to reproduce all 3 variants.
-    const baseSeed = Date.now() & 0x7fffffff;
+    // opts.seed (tests) replaces the clock-derived base seed so runs repeat.
+    const baseSeed = opts?.seed ?? Date.now() & 0x7fffffff;
     const seedGen = mulberry32(baseSeed);
     const balancedSeed = Math.floor(seedGen() * 0x7fffffff);
 

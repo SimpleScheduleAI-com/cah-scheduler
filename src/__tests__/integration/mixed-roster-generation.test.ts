@@ -1,10 +1,11 @@
 /**
- * Generate-then-check on a mixed roster (RN + LVN + CNA).
+ * Generate-then-check on mixed rosters (RN + LVN + CNA), with fixed seeds.
  *
- * The generator is headcount-based in this release, so the schedule it writes
- * may be short of a role on some shifts. What must hold is that everything
- * downstream tells the truth about it: the rule checker, the coverage
- * calculation, the scenario card text, and who is stored as charge.
+ * The generator fills shifts by role. What must hold, end to end, is that the
+ * generator's own "could not fill" list (the job's warnings) and the rule
+ * checker's staffing violations agree, and that everything downstream (the
+ * coverage calculation, the scenario card text, who is stored as charge) tells
+ * the truth about the schedule that was written.
  *
  * Same scratch-DB pattern as src/__tests__/staffing/readers-agree.test.ts.
  */
@@ -71,15 +72,11 @@ afterAll(() => {
   fs.rmSync(baseDir, { recursive: true, force: true });
 });
 
-const DATES = [
-  "2026-03-02",
-  "2026-03-03",
-  "2026-03-04",
-  "2026-03-05",
-  "2026-03-06",
-  "2026-03-07",
-  "2026-03-08",
-];
+const DATES = Array.from({ length: 14 }, (_, i) =>
+  new Date(Date.UTC(2026, 2, 2 + i)).toISOString().slice(0, 10),
+);
+
+const SEEDS = [1, 2, 3];
 
 type StaffSeed = {
   id: string;
@@ -88,53 +85,56 @@ type StaffSeed = {
   chargeQualified: boolean;
 };
 
-function rosterSeed(): StaffSeed[] {
-  const roster: StaffSeed[] = [];
-  for (let i = 1; i <= 2; i++)
-    roster.push({
-      id: `rn5-${i}`,
-      role: "RN",
-      level: 5,
-      chargeQualified: true,
-    });
-  for (let i = 1; i <= 2; i++)
-    roster.push({
-      id: `rn4-${i}`,
-      role: "RN",
-      level: 4,
-      chargeQualified: true,
-    });
-  for (let i = 1; i <= 4; i++)
-    roster.push({
-      id: `rn3-${i}`,
-      role: "RN",
-      level: 3,
-      chargeQualified: false,
-    });
-  for (let i = 1; i <= 4; i++)
-    roster.push({
-      id: `lvn-${i}`,
-      role: "LPN",
-      level: 3,
-      chargeQualified: false,
-    });
-  for (let i = 1; i <= 4; i++)
-    roster.push({
-      id: `cna-${i}`,
-      role: "CNA",
-      level: 2,
-      chargeQualified: false,
-    });
-  return roster;
+function group(
+  prefix: string,
+  count: number,
+  role: StaffSeed["role"],
+  level: number,
+  chargeQualified: boolean,
+): StaffSeed[] {
+  return Array.from({ length: count }, (_, i) => ({
+    id: `${prefix}-${i + 1}`,
+    role,
+    level,
+    chargeQualified,
+  }));
 }
 
-/** Seeds the unit, rules, schedule and roster, then runs one generation job. */
-async function seedAndGenerate() {
+const ROSTERS: Record<string, StaffSeed[]> = {
+  "enough of every role": [
+    ...group("rn5", 2, "RN", 5, true),
+    ...group("rn4", 4, "RN", 4, true),
+    ...group("rn3", 6, "RN", 3, false),
+    ...group("lvn", 6, "LPN", 3, false),
+    ...group("cna", 6, "CNA", 2, false),
+  ],
+  "no LVNs, spare RNs": [
+    ...group("rn5", 2, "RN", 5, true),
+    ...group("rn4", 4, "RN", 4, true),
+    ...group("rn3", 11, "RN", 3, false),
+    ...group("cna", 6, "CNA", 2, false),
+  ],
+  "short of RNs": [
+    ...group("rn5", 2, "RN", 5, true),
+    ...group("rn3", 3, "RN", 3, false),
+    ...group("lvn", 6, "LPN", 3, false),
+    ...group("cna", 6, "CNA", 2, false),
+  ],
+};
+
+const STAFFING_RULES = ["min-staff", "charge-nurse", "level2-supervision"];
+
+/**
+ * Seeds the unit, rules, schedule and roster, runs one generation job with the
+ * given seed, and reads back everything the assertions need.
+ */
+async function generate(roster: StaffSeed[], seed: number) {
   vi.resetModules();
   const dbMod = await import("@/db");
   const schema = await import("@/db/schema");
   openHandles.push(dbMod.sqlite);
   const { db } = dbMod;
+  const { eq } = await import("drizzle-orm");
 
   db.insert(schema.unit)
     .values({ name: "Med-Surg", minStaffDay: 3, minStaffNight: 3 })
@@ -178,7 +178,7 @@ async function seedAndGenerate() {
       },
     ])
     .run();
-  // Same rule rows the import route creates for these two rules.
+  // Same rule rows the import route creates for these three rules.
   db.insert(schema.rule)
     .values([
       {
@@ -195,6 +195,14 @@ async function seedAndGenerate() {
         category: "staffing",
         description: "Shifts requiring a charge nurse must have one assigned",
         parameters: { evaluator: "charge-nurse" },
+        weight: 1.0,
+      },
+      {
+        name: "Level 2 Supervision",
+        ruleType: "hard",
+        category: "skill",
+        description: "Level 2 staff in ICU/ER must have Level 4+ supervision",
+        parameters: { evaluator: "level2-supervision" },
         weight: 1.0,
       },
     ])
@@ -222,7 +230,7 @@ async function seedAndGenerate() {
       ),
     )
     .run();
-  for (const p of rosterSeed()) {
+  for (const p of roster) {
     db.insert(schema.staff)
       .values({
         id: p.id,
@@ -251,87 +259,227 @@ async function seedAndGenerate() {
     .returning()
     .get();
   const { runGenerationJob } = await import("@/lib/engine/scheduler/runner");
-  await runGenerationJob(job.id, "sch1");
+  await runGenerationJob(job.id, "sch1", { seed });
 
-  return { db, schema, jobId: job.id };
+  const finished = db
+    .select()
+    .from(schema.generationJob)
+    .where(eq(schema.generationJob.id, job.id))
+    .get();
+  expect(finished?.error).toBeNull();
+  expect(finished?.status).toBe("completed");
+  const warnings = (finished?.warnings ?? []) as {
+    shiftId: string;
+    shortByRole?: string;
+    reasons: string[];
+  }[];
+
+  const { evaluateSchedule, buildContext } =
+    await import("@/lib/engine/rule-engine");
+  const { isWorkingStatus } = await import("@/lib/staffing/load");
+  const result = evaluateSchedule("sch1");
+  const ctx = buildContext("sch1");
+
+  const staffById = new Map(
+    db
+      .select()
+      .from(schema.staff)
+      .all()
+      .map((s) => [s.id, s]),
+  );
+  const assignments = db
+    .select()
+    .from(schema.assignment)
+    .where(eq(schema.assignment.scheduleId, "sch1"))
+    .all();
+  const working = assignments.filter((a) => isWorkingStatus(a.status));
+  const peopleOn = (shiftId: string) =>
+    working
+      .filter((a) => a.shiftId === shiftId)
+      .map((a) => ({
+        id: a.staffId,
+        role: staffById.get(a.staffId)?.role ?? "",
+        isCharge: a.isChargeNurse,
+      }));
+
+  const balanced = db
+    .select()
+    .from(schema.scenario)
+    .where(eq(schema.scenario.scheduleId, "sch1"))
+    .all()
+    .find((s) => s.name === "Balanced");
+
+  const staffingViolations = result.hardViolations.filter((v) =>
+    STAFFING_RULES.includes(v.ruleId),
+  );
+
+  /** Shift, people and violations, for a failure message. */
+  const describeShift = (shiftId: string) => {
+    const sh = ctx.shiftMap.get(shiftId);
+    const people = peopleOn(shiftId)
+      .map((p) => `${p.id}(${p.role}${p.isCharge ? ",charge" : ""})`)
+      .join(" ");
+    const viols = staffingViolations
+      .filter((v) => v.shiftId === shiftId)
+      .map((v) => `[${v.ruleId}] ${v.description}`)
+      .join(" | ");
+    const warn = warnings
+      .filter((w) => w.shiftId === shiftId)
+      .map((w) => `${w.shortByRole ?? "(charge)"}: ${w.reasons.join("; ")}`)
+      .join(" | ");
+    return `${shiftId} ${sh?.date} ${sh?.shiftType}: people=${people}; violations=${viols || "none"}; warnings=${warn || "none"}`;
+  };
+
+  return {
+    seed,
+    warnings,
+    balanced,
+    result,
+    ctx,
+    staffById,
+    assignments,
+    working,
+    peopleOn,
+    staffingViolations,
+    describeShift,
+    shiftIds: [...ctx.shiftMap.keys()],
+  };
 }
 
-describe("generate then check, mixed roster", () => {
-  it("the checker, coverage, scenario card and charge flag all tell the truth", async () => {
-    const { db, schema, jobId } = await seedAndGenerate();
-    const { eq } = await import("drizzle-orm");
+type Generated = Awaited<ReturnType<typeof generate>>;
 
-    const job = db
-      .select()
-      .from(schema.generationJob)
-      .where(eq(schema.generationJob.id, jobId))
-      .get();
-    expect(job?.error).toBeNull();
-    expect(job?.status).toBe("completed");
+/** Assertions that hold for every roster: the Plan 1 truth-telling checks. */
+async function expectTruthfulReaders(g: Generated) {
+  const { shiftNeed } = await import("@/lib/staffing/need");
+  const { computeCoverage } = await import("@/lib/staffing/coverage");
+  const { canBeCharge } = await import("@/lib/staffing/qualifications");
 
-    const { evaluateSchedule, buildContext } =
-      await import("@/lib/engine/rule-engine");
-    const { shiftNeed } = await import("@/lib/staffing/need");
-    const { computeCoverage } = await import("@/lib/staffing/coverage");
-    const { isWorkingStatus } = await import("@/lib/staffing/load");
-    const { canBeCharge } = await import("@/lib/staffing/qualifications");
+  const minStaff = g.result.hardViolations.filter(
+    (v) => v.ruleId === "min-staff",
+  );
 
-    const result = evaluateSchedule("sch1");
-    const minStaffViolations = result.hardViolations.filter(
-      (v) => v.ruleId === "min-staff",
+  // A Minimum Staff violation exists exactly when a role is short.
+  expect(g.assignments.length).toBeGreaterThan(0);
+  for (const [shiftId, shift] of g.ctx.shiftMap) {
+    const need = shiftNeed(shift, g.ctx);
+    const roles = g.peopleOn(shiftId).map((p) => p.role);
+    const short = computeCoverage(roles, need).shortTotal > 0;
+    const flagged = minStaff.some((v) => v.shiftId === shiftId);
+    expect(flagged, `shift ${shiftId}`).toBe(short);
+  }
+
+  // The Balanced card says "Full coverage achieved." only when the checker
+  // agrees; otherwise it counts the short shifts.
+  expect(g.balanced).toBeDefined();
+  const description = g.balanced!.description ?? "";
+  if (minStaff.length === 0) {
+    expect(description).toContain("Full coverage achieved.");
+    expect(description).not.toContain("short of a required role");
+  } else {
+    expect(description).not.toContain("Full coverage achieved.");
+    expect(description).toContain("short of a required role");
+    const n = description.match(/(\d+) shift\(s\) short of a required role/);
+    expect(n).not.toBeNull();
+    expect(Number(n![1])).toBe(minStaff.length);
+  }
+
+  // Nobody who fails canBeCharge is stored as charge.
+  for (const a of g.assignments.filter((x) => x.isChargeNurse)) {
+    expect(canBeCharge(g.staffById.get(a.staffId)), `charge ${a.staffId}`).toBe(
+      true,
     );
+  }
+}
 
-    // 1. No shift is left without a valid charge nurse.
-    expect(
-      result.hardViolations.filter((v) => v.ruleId === "charge-nurse"),
-    ).toEqual([]);
+/** No staffing violation and no warning at all. */
+function expectFullyStaffed(g: Generated) {
+  expect(
+    g.staffingViolations.map((v) => g.describeShift(v.shiftId ?? "")),
+    `seed ${g.seed}: staffing violations`,
+  ).toEqual([]);
+  expect(
+    g.warnings.map((w) => g.describeShift(w.shiftId)),
+    `seed ${g.seed}: job warnings`,
+  ).toEqual([]);
+}
 
-    // 2. A Minimum Staff violation exists exactly when a role is short.
-    const ctx = buildContext("sch1");
-    const staffRows = db.select().from(schema.staff).all();
-    const staffById = new Map(staffRows.map((s) => [s.id, s]));
-    const assignments = db
-      .select()
-      .from(schema.assignment)
-      .where(eq(schema.assignment.scheduleId, "sch1"))
-      .all();
-    expect(assignments.length).toBeGreaterThan(0);
-    for (const [shiftId, shift] of ctx.shiftMap) {
-      const need = shiftNeed(shift, ctx);
-      const roles = assignments
-        .filter((a) => a.shiftId === shiftId && isWorkingStatus(a.status))
-        .map((a) => staffById.get(a.staffId)?.role ?? "");
-      const short = computeCoverage(roles, need).shortTotal > 0;
-      const flagged = minStaffViolations.some((v) => v.shiftId === shiftId);
-      expect(flagged, `shift ${shiftId}`).toBe(short);
-    }
-
-    // 3. The Balanced card says "Full coverage achieved." only when the
-    //    checker agrees; otherwise it counts the short shifts.
-    const balanced = db
-      .select()
-      .from(schema.scenario)
-      .where(eq(schema.scenario.scheduleId, "sch1"))
-      .all()
-      .find((s) => s.name === "Balanced");
-    expect(balanced).toBeDefined();
-    const description = balanced!.description ?? "";
-    if (minStaffViolations.length === 0) {
-      expect(description).toContain("Full coverage achieved.");
-      expect(description).not.toContain("short of a required role");
-    } else {
-      expect(description).not.toContain("Full coverage achieved.");
-      expect(description).toContain("short of a required role");
-      const n = description.match(/(\d+) shift\(s\) short of a required role/);
-      expect(n).not.toBeNull();
-      expect(Number(n![1])).toBe(minStaffViolations.length);
-    }
-
-    // 4. Nobody who fails canBeCharge is stored as charge.
-    for (const a of assignments.filter((x) => x.isChargeNurse)) {
-      expect(canBeCharge(staffById.get(a.staffId)), `charge ${a.staffId}`).toBe(
-        true,
+describe("generate then check, fixed seeds", () => {
+  describe.each(SEEDS)("seed %i", (seed) => {
+    it("enough of every role: full coverage, and the usual 2 RN + 1 LVN + 1 CNA", async () => {
+      const g = await generate(ROSTERS["enough of every role"], seed);
+      await expectTruthfulReaders(g);
+      expectFullyStaffed(g);
+      expect(g.balanced?.description ?? "").toContain(
+        "Full coverage achieved.",
       );
-    }
+
+      let usual = 0;
+      for (const shiftId of g.shiftIds) {
+        const roles = g.peopleOn(shiftId).map((p) => p.role);
+        expect(roles.length, g.describeShift(shiftId)).toBe(4);
+        const rn = roles.filter((r) => r === "RN").length;
+        expect(rn, g.describeShift(shiftId)).toBeGreaterThanOrEqual(2);
+        if (
+          rn === 2 &&
+          roles.filter((r) => r === "LPN").length === 1 &&
+          roles.filter((r) => r === "CNA").length === 1
+        )
+          usual++;
+      }
+      const pct = (100 * usual) / g.shiftIds.length;
+      console.log(
+        `[mixed-roster] enough of every role, seed ${seed}: ${usual}/${g.shiftIds.length} shifts (${pct.toFixed(1)}%) hold exactly 2 RN, 1 LPN, 1 CNA`,
+      );
+      expect(pct).toBeGreaterThanOrEqual(90);
+    });
+
+    it("no LVNs, spare RNs: full coverage, and RNs cover the LVN place", async () => {
+      const g = await generate(ROSTERS["no LVNs, spare RNs"], seed);
+      await expectTruthfulReaders(g);
+      expectFullyStaffed(g);
+      const withThreeRNs = g.shiftIds.filter(
+        (id) => g.peopleOn(id).filter((p) => p.role === "RN").length === 3,
+      );
+      expect(
+        withThreeRNs.length,
+        `seed ${seed}: shifts holding 3 RNs`,
+      ).toBeGreaterThanOrEqual(1);
+    });
+
+    it("short of RNs: the generator's warnings and the checker's violations name the same shifts", async () => {
+      const g = await generate(ROSTERS["short of RNs"], seed);
+      await expectTruthfulReaders(g);
+
+      const minStaff = g.result.hardViolations.filter(
+        (v) => v.ruleId === "min-staff",
+      );
+      expect(minStaff.length, `seed ${seed}`).toBeGreaterThanOrEqual(1);
+      for (const v of minStaff) expect(v.description).toContain("RN");
+
+      const warned = new Set(g.warnings.map((w) => w.shiftId));
+      const flagged = new Set(g.staffingViolations.map((v) => v.shiftId ?? ""));
+      const onlyOne = [
+        ...[...warned].filter((id) => !flagged.has(id)),
+        ...[...flagged].filter((id) => !warned.has(id)),
+      ];
+      expect(
+        onlyOne.map((id) => g.describeShift(id)),
+        `seed ${seed}: shifts in only one of warnings / violations`,
+      ).toEqual([]);
+      expect([...warned].sort()).toEqual([...flagged].sort());
+
+      // The stored warnings carry the short places by role.
+      expect(
+        g.warnings.some((w) => (w.shortByRole ?? "").includes("RN")),
+        `seed ${seed}: a warning names a short RN place`,
+      ).toBe(true);
+
+      // Nobody without an RN license sits in an RN place: at most 2 people
+      // per shift are not RNs.
+      for (const shiftId of g.shiftIds) {
+        const notRN = g.peopleOn(shiftId).filter((p) => p.role !== "RN");
+        expect(notRN.length, g.describeShift(shiftId)).toBeLessThanOrEqual(2);
+      }
+    });
   });
 });
