@@ -3,6 +3,7 @@ import { generationJob, schedule, shift, staff } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { runGenerationJob } from "@/lib/engine/scheduler/runner";
+import { matchUnitName } from "@/lib/units/names";
 
 export async function POST(request: Request) {
   const body = await request.json();
@@ -38,13 +39,28 @@ export async function POST(request: Request) {
   // Preflight: generation needs staff and shifts to work with. Fail here with
   // a plain-language message instead of queueing a job that dies opaquely.
   // Staff-per-unit mirrors /api/units: active staff whose homeUnit matches.
-  const activeUnitStaff = db
+  let activeUnitStaff = db
     .select({ id: staff.id })
     .from(staff)
     .where(
       and(eq(staff.isActive, true), eq(staff.homeUnit, scheduleRecord.unit)),
     )
     .all();
+  if (activeUnitStaff.length === 0) {
+    // The staff API stores a home unit as typed ("med-surg"); the generator
+    // resolves it against the stored unit name (matchUnitName), so the
+    // preflight does too before it says there is nobody.
+    activeUnitStaff = db
+      .select({ id: staff.id, homeUnit: staff.homeUnit })
+      .from(staff)
+      .where(eq(staff.isActive, true))
+      .all()
+      .filter(
+        (s) =>
+          !!s.homeUnit &&
+          matchUnitName(s.homeUnit, [scheduleRecord.unit]) !== null,
+      );
+  }
   if (activeUnitStaff.length === 0) {
     return NextResponse.json(
       {

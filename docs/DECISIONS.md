@@ -381,7 +381,7 @@ against Balanced's 70% under "Same schedule as Balanced" with no Apply button,
 because the stored candidate changed only a few assignments. A better schedule
 is offered however few assignments it changes, and the card says how many
 ("Changes N of M assignments compared with Balanced."). A variant is offered
-only when an acceptable candidate beats Balanced on its own goal by 0.005, and
+only when an acceptable candidate beats Balanced on its own goal by 0.005 (a candidate that does not beat Balanced never competes with one that does; of two that do, the lower penalty wins, and within 0.005 the one that changes more pairs), and
 "acceptable" now also means no fewer shifts with a valid charge nurse and no
 fewer ICU/ER shifts with an RN supervisor than Balanced (charge cover is
 coverage, the same weight as a place). A variant that is not offered stores

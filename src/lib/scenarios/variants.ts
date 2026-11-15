@@ -90,31 +90,32 @@ export function isOffered(
 
 /**
  * The candidate to store and offer, or null when the variant is not offered:
- *  1. Only acceptable candidates are considered (isAcceptable); none: null.
- *  2. The lower own-goal penalty wins; when the two are within SCORE_EPSILON
- *     the one that differs from Balanced in more (shift, nurse) pairs wins,
- *     and the own run (the independently generated one) on a tie.
- *  3. The winner must be offered (isOffered: better than Balanced by at least
- *     SCORE_EPSILON, and not Balanced's pairs); otherwise null.
+ *  1. Only candidates that compete are kept: acceptable (isAcceptable) and
+ *     offered (isOffered: better than Balanced on the variant's own goal by at
+ *     least SCORE_EPSILON, and changing at least one pair). None left: null.
+ *  2. One left: it is the winner.
+ *  3. Two left: the lower own-goal penalty wins; when the two are within
+ *     SCORE_EPSILON the one that differs from Balanced in more (shift, nurse)
+ *     pairs wins, and the own run (the independently generated one) on a tie.
  * A null result means the runner stores Balanced's schedule and scores under
- * the variant's name.
+ * the variant's name. A candidate that does not beat Balanced never takes the
+ * place of one that does.
  */
 export function chooseCandidate<T extends ChoosableCandidate>(
   derived: T,
   own: T,
   balanced: CandidateMeasure,
 ): T | null {
-  const considered = [derived, own].filter((c) => isAcceptable(c, balanced));
-  if (considered.length === 0) return null;
-  let winner = considered[0];
-  if (considered.length === 2) {
-    if (isBetterScore(derived.goalScore, own.goalScore)) winner = derived;
-    else if (isBetterScore(own.goalScore, derived.goalScore)) winner = own;
-    else winner = derived.changedPairs > own.changedPairs ? derived : own;
-  }
-  return isOffered(winner.goalScore, balanced.goalScore, winner.changedPairs)
-    ? winner
-    : null;
+  const competing = [derived, own].filter(
+    (c) =>
+      isAcceptable(c, balanced) &&
+      isOffered(c.goalScore, balanced.goalScore, c.changedPairs),
+  );
+  if (competing.length === 0) return null;
+  if (competing.length === 1) return competing[0];
+  if (isBetterScore(derived.goalScore, own.goalScore)) return derived;
+  if (isBetterScore(own.goalScore, derived.goalScore)) return own;
+  return derived.changedPairs > own.changedPairs ? derived : own;
 }
 
 // ─── Reading what was stored (API, page) ────────────────────────────────────

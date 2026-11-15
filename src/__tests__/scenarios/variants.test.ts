@@ -111,6 +111,53 @@ describe("choosing the stored candidate", () => {
     ).toBe("d");
   });
 
+  it("only a candidate that beats Balanced competes: the less different one is stored when only it does", () => {
+    // Within 0.005 of each other; the own run changes far more pairs but is
+    // not better than Balanced by 0.005, the derived one is.
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.495, changedPairs: 6 }, "d"),
+        cand({ goalScore: 0.497, changedPairs: 200 }, "o"),
+        balanced,
+      )?.tag,
+    ).toBe("d");
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.497, changedPairs: 200 }, "d"),
+        cand({ goalScore: 0.495, changedPairs: 6 }, "o"),
+        balanced,
+      )?.tag,
+    ).toBe("o");
+    // An unacceptable candidate that beats Balanced does not compete either.
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.3, changedPairs: 6, chargeCovered: 19 }, "d"),
+        cand({ goalScore: 0.49, changedPairs: 1 }, "o"),
+        balanced,
+      )?.tag,
+    ).toBe("o");
+  });
+
+  it("when both beat Balanced within 0.005 of each other, the more different one is stored", () => {
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.4, changedPairs: 6 }, "d"),
+        cand({ goalScore: 0.402, changedPairs: 30 }, "o"),
+        balanced,
+      )?.tag,
+    ).toBe("o");
+  });
+
+  it("when neither beats Balanced the variant is not offered", () => {
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.497, changedPairs: 6 }, "d"),
+        cand({ goalScore: 0.5, changedPairs: 200 }, "o"),
+        balanced,
+      ),
+    ).toBeNull();
+  });
+
   it("a better candidate is offered however few pairs it changes", () => {
     expect(
       chooseCandidate(

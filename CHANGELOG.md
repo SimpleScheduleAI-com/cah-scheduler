@@ -256,7 +256,12 @@ Fair hours: who gets the shifts.
   and as many ICU/ER shifts with an RN supervisor as Balanced. A variant that is
   not offered stores Balanced's schedule and scores ("No better schedule was
   found for this goal."), so its card shows Balanced's numbers. Rows stored
-  before this change go through the same read-time test. (`src/lib/scenarios/variants.ts`,
+  before this change go through the same read-time test. Only candidates that
+  beat Balanced compete: one that does not never takes the place of one that
+  does, even when it changes more pairs. The generate preflight matches unit
+  names too, so a nurse stored with home unit "med-surg" counts for a
+  "Med-Surg" schedule (`src/app/api/scenarios/generate/route.ts`).
+  (`src/lib/scenarios/variants.ts`,
   `src/lib/engine/scheduler/runner.ts`, `understaffed.ts`, `src/app/scenarios/page.tsx`)
 - **The audit trail is sorted by time.** The audit API sorted `created_at` as
   text, so an ISO value with a "T" listed above a "YYYY-MM-DD HH:MM:SS" value of

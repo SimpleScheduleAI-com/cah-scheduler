@@ -77,10 +77,11 @@ v1.7.10). `chooseCandidate` (`src/lib/scenarios/variants.ts`) considers only
 acceptable candidates (at least as many places filled as Balanced, no more
 overtime or agency, no fewer shifts with a valid charge nurse or an RN
 supervisor; `runner.ts` counts the last two with `countCoverFlags` in
-`understaffed.ts`, the tests `describeUnderstaffed` uses), takes the lower
-penalty (within 0.005, the candidate that changes more pairs; `runner.ts` gives
-each candidate its `changedPairs`), and returns null unless the winner is
-better than Balanced by 0.005 (`isOffered`). When it is null the runner stores
+`understaffed.ts`, the tests `describeUnderstaffed` uses), keeps only those
+that beat Balanced by 0.005 and change a pair (`isOffered`; `runner.ts` gives
+each candidate its `changedPairs`), takes the lower penalty of the two (within
+0.005, the candidate that changes more pairs), and returns null when none is
+left. When it is null the runner stores
 Balanced's own assignments and scores under the variant's name (description
 ending "No better schedule was found for this goal.", audit
 `storedCandidate: "balanced"`). `GET /api/scenarios` adds `sameAsBalanced` (the
