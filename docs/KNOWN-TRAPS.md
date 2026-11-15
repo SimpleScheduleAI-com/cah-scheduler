@@ -159,13 +159,15 @@ rule is in CLAUDE.md and is not optional.
   start. A script that writes a staff row with " icu " for a unit "ICU" has it
   rewritten to "ICU" at the next start (2026-11-16).
 - **A unit's nurses count toward its hours when their home unit, once resolved
-  against the stored unit names, is empty or the unit's name** (`isHomeStaff`,
+  against the stored unit names, is the unit's name, or is empty and the unit is
+  in her cross-trained list** (`isHomeStaff`,
   `contract.ts`; `buildContext` does the resolving, see the fair-hours section
   below). The import, the staff routes (`resolveStaffUnits`) and the start-up
   tidy-up store the unit's own name; a row written by any other path (a script,
   a direct database edit) keeps its raw text in the table until the next start,
   and one that matches no unit is left as typed there. The context still reads
-  it as float pool (2026-11-16).
+  it as no home unit, so she is home staff only of the units she is cross-trained
+  for (2026-11-16).
 - **Some "ICU" defaults remain.** The schema's unit columns default to "ICU",
   `POST /api/census-bands` defaults a missing `unit` to "ICU", and the callout
   fill and the rule engine fall back to "ICU" when a schedule record is missing
@@ -294,7 +296,7 @@ subagent completes work in the same tree, before building on top of them.
   hand it clean text.** `buildContext` resolves each nurse's home and
   cross-trained units against the stored unit names (`matchUnitName`) before
   anything compares them: "med-surg" becomes "Med-Surg", a home unit that
-  names no stored unit becomes none (float pool). A new reader of
+  names no stored unit becomes none (a nurse with no home unit). A new reader of
   `staff.homeUnit` outside the context builder still sees the raw text.
 - **Do not remove the 40-hour swap guard as "redundant".** Local search's
   penalty delta does not see overtime created in a week that neither moved
@@ -357,12 +359,13 @@ subagent completes work in the same tree, before building on top of them.
   alternatives are left out). A nurse can be available in the dialog and not be
   offered as a candidate. Known inconsistency; the stricter side errs toward
   not offering someone who may be double-booked.
-- **Callout fill and open-shift fill trust the staff id the page sends.** The
-  page only offers qualified candidates, but the routes do not check training
-  again, so a direct API call can place an unqualified nurse. The Unit
-  Qualification rule then flags it and blocks publishing. Manual assignment
-  (`/api/schedules/[id]/assignments`) and swap approval do refuse an unqualified
-  nurse.
+- **Applying an older variant after another unit changed is reported at apply,
+  not prevented.** A stored variant is a snapshot. If another unit's schedule
+  gained shifts for a nurse since it was generated, applying it can clash with
+  them (overlap, rest, 60 hours). `PUT /api/scenarios/[id]` applies it anyway,
+  recomputes the overtime flags from the current outside assignments, runs the
+  checker and returns `complianceIssues`; the Schedule Variants page shows the
+  count and the compliance gate still blocks publishing.
 - **`GET /api/audit` reads every matching row before it sorts and limits**
   (`src/app/api/audit/route.ts`): the column holds two time formats, so the
   newest-first order is computed in code after the query. Fine on a demo
@@ -378,5 +381,7 @@ subagent completes work in the same tree, before building on top of them.
 - **A float-pool nurse with no cross-trained unit stays in the table.** The
   Staff form and API refuse to save a new one and the import only warns, so a
   nurse stored that way (by import, a script or an older version) can exist; she
-  is shown with a "No unit" badge, counted on the dashboard and can be scheduled
-  nowhere.
+  is shown with a "No unit" badge (active nurses only), counted on the
+  dashboard and can be scheduled nowhere. Saving her is refused until she has a
+  unit, except when the edit leaves her inactive. A home unit that names no
+  current unit counts as none for this test.

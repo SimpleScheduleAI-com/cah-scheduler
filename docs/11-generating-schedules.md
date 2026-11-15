@@ -190,6 +190,8 @@ You can generate Med-Surg and ICU for the same dates, in either order. Each sche
 - Generating one unit again does not move, swap or remove the other unit's assignments. It works around them.
 - A nurse is placed only in her home unit or a unit she is cross-trained for. A cross-trained nurse is used outside her home unit only when that unit's own staff cannot fill a place.
 - The **Hours against contract** list takes the hours a nurse already works in other units off her contract figure, and says so next to her name, for example "12 h in other units".
+- A nurse with **no home unit** (float pool) belongs only to the units you ticked under Cross-Trained Units. In a unit she is not trained for she has no contract hours, is not in that unit's Hours against contract list and does not change what the unit's own nurses are aimed at.
+- **Overtime counts the other unit's hours.** If a nurse already works 36 hours in the other unit this week, her first shift here that week is marked **OT**, and the generator can hand that shift to someone who is under 40 hours. The reason lines say where the hours are, for example "working ICU Day Shift" or "insufficient rest ... after working ICU Night Shift on 2026-03-03".
 - Only draft and published schedules of the other unit count. Archive an old draft you no longer want counted. If the other unit has two drafts for the same dates, both count.
 
 ---

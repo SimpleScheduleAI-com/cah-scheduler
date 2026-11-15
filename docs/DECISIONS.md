@@ -281,7 +281,10 @@ or not, would read as having no hours in this unit's schedule (her own unit's
 hours are not in this state) and would always look "under contract", so she
 would be preferred first. She has target 0 and is used here only as a last
 resort, and her shifts here are given to home staff. This lasts until units
-are aware of each other (Stage 1 Plan 4), which relaxes this one function.
+are aware of each other (Stage 1 Plan 4), which relaxes this one function. (A
+nurse with an empty home unit is no longer home staff of every unit: see
+2026-11-16, "A nurse with no home unit is home staff only of the units she is
+trained for".)
 
 ## 2026-11 — Labour cost will be shown in dollars, with sample rates (supersedes "hours only")
 
@@ -466,7 +469,8 @@ every target, so it needs a decision first.
 
 Plan 4 lets a nurse work in a unit that is not her home unit when she is
 qualified (Unit Qualification). `isHomeStaff` still means home staff only
-(active, home unit empty or equal to the schedule's unit), so a cross-trained
+(active, home unit equal to the schedule's unit; the rule for a nurse with no
+home unit is in the 2026-11-16 fix-wave entry below), so a cross-trained
 nurse has no target in another unit's schedule, is never preferred there as
 "within contract" and never receives that unit's shifts from levelling. She is
 picked there only when the unit's own staff cannot fill a place. Preferring her
@@ -526,7 +530,56 @@ A nurse's period target for a schedule is her period target less the hours she
 holds in other schedules inside the period (never below 0), so a float nurse
 who already works 24 hours in the ICU is not also aimed at her whole contract in
 Med-Surg. The Hours against contract list shows the reduced figure with "N h in
-other units". A nurse with no home unit is home staff of every unit, so this is
-what stops her contract being counted once in each. The sample's second unit
+other units". A nurse with no home unit was home staff of every unit when this was
+written (changed in the fix-wave entry below: now only of the units she is
+trained for), so this is what stops her contract being counted once in each
+unit she is trained for. The sample's second unit
 now has three cross-trained nurses (the 2026-11-16 entry on the ICU said nobody
 was cross-trained; that was true until Plan 4).
+
+## 2026-11-16 — A nurse with no home unit is home staff only of the units she is trained for
+
+The final review of Plan 4 found that `isHomeStaff` treated a nurse with no home
+unit as home staff of EVERY unit. A float nurse trained for ICU only got a
+Med-Surg contract target, appeared in Med-Surg's hours list 24 hours under, and
+lowered the real Med-Surg nurses' shares in levelling. The rule is now: active
+AND (home unit equals the schedule's unit, OR no home unit and her cross-trained
+list includes the schedule's unit), using `isQualifiedForUnit` so the
+definition of "trained for a unit" lives in one place. This replaces "home staff
+in every unit" for a nurse with no home unit (and amends the 2026-11-15 entry on
+home staff). The demo sample has no nurse without a home unit, so no sample
+number moved. If wrong: a float nurse trained for two units whose contract
+should be shared between them is counted in both, which her hours in the other
+unit already reduce (a nurse's target is reduced by what she holds elsewhere).
+
+## 2026-11-16 — One published schedule per unit and date
+
+Publishing a schedule is refused (HTTP 409) while another PUBLISHED schedule of
+the same unit covers some of the same dates, naming it ("Unpublish it first").
+Two published schedules for one unit would both be the version of record for the
+same nurses and days, and every reader of "the published schedule" (swaps,
+callouts, the nurse portal) would have to pick one. Drafts are not affected (the
+Scenarios page and second tries need two), nor are archived schedules or another
+unit's schedules. If wrong: a hospital that publishes overlapping weeks of one
+unit on purpose (for example a correction period) must unpublish first.
+
+## 2026-11-16 — Always-active rules cannot be removed or rewired
+
+Unit Qualification and No Overlapping Shifts were protected only against being
+switched off. The rules route now also refuses `DELETE` of either and a `PUT`
+that changes or drops the `evaluator` key of their `parameters`, because either
+would switch the rule off by another door (start-up would re-add Unit
+Qualification, but not before a schedule was published without it). Their other
+settings, such as the weight, still save.
+
+## 2026-11-16 — Overtime flags count hours in other units; applying a variant reports instead of preventing
+
+The stored `isOvertime` flag is now worked out with the nurse's outside hours in
+her week (`recomputeOvertimeFlags`, same week and 40-hour test as the Overtime
+rule), so the overtime sweep, the variant counts, the Cost score and the grid
+badge agree with the checker. A stored variant is a snapshot of one moment:
+applying it after another unit changed can clash with that unit's shifts. The
+apply route recomputes the flags from the current outside assignments and
+returns the checker's issue count, and the page shows it; it does not refuse,
+because the manager may want the variant and fix the few issues by hand, and
+the compliance gate still blocks publishing.

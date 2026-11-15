@@ -128,7 +128,7 @@ Units aware of each other.
   `public/sample-hospital-data.xlsx`, `src/__tests__/integration/`,
   `docs/DEMO-SETUP.md`, `docs/09-using-the-app.md`)
 - **Documentation and version for "units aware of each other".** The rules
-  specification (version 1.11.0) has Unit Qualification as its own rule (3.14)
+  specification (version 1.11.1) has Unit Qualification as its own rule (3.14)
   and a section on outside assignments (5.2), every rule count says 23 (14
   compliance and 9 fairness), and the sentence in 5.1 that said a nurse counts
   toward a unit only when her home unit is stored exactly as the unit's name
@@ -141,6 +141,53 @@ Units aware of each other.
   (`RULES_SPECIFICATION.md`, `docs/`, `docs/superpowers/ROADMAP-2026-11.md`,
   `docs/superpowers/FOUNDER-NOTES.md`, `CLAUDE.md`, `package.json`,
   `package-lock.json`)
+- **Final review fixes, engine: overtime across units is flagged, a float
+  nurse belongs only to the units she is trained for, and messages name the
+  other unit.** The stored overtime flag used to count only this schedule's
+  shifts, so a nurse with 36 hours in the other unit plus one shift here was
+  stored as not overtime while the checker reported 8 hours of it; the overtime
+  sweep, the variant overtime count and Cost score, the grid badge and the export
+  undercounted. The flag now seeds each nurse's Monday-to-Sunday week with her
+  hours in other schedules (the same week and 40-hour test as the Overtime rule),
+  and applying a stored variant recomputes the flags from the current outside
+  assignments. A nurse with no home unit used to count as home staff of every
+  unit: one trained for ICU only got a Med-Surg target, showed in Med-Surg's
+  hours list 24 hours under and lowered the Med-Surg nurses' shares. She is now
+  home staff only of the units she is cross-trained for (the demo sample has
+  no such nurse, so its numbers did not move). The rest, overtime and
+  consecutive-day messages say when the hours are in other schedules ("after
+  working ICU Night Shift on 2026-03-01", "(36 h of the week in other
+  schedules)", "(2 of them in other schedules)"), and the generator's unfilled-place
+  reasons and the assignment dialog both say "working ICU Day Shift" from one
+  function (the dialog's wrapper is gone); one mapper builds the outside rows
+  for the generator and the dialog. (`src/lib/engine/scheduler/{local-search,index,runner,contract,eligibility,types}.ts`,
+  `src/lib/engine/rules/{rest-hours,overtime-v2,max-consecutive}.ts`,
+  `src/lib/staffing/{outside-assignments,outside-conflicts}.ts`,
+  `src/app/api/scenarios/[id]/route.ts`, `src/app/api/shifts/[id]/eligible-staff/route.ts`)
+- **Final review fixes, routes and screens: fills check unit training, the
+  always-active rules stay, applying a variant reports issues, and a unit has
+  one published schedule per date.** The callout fill and both open-shift fills
+  now refuse a nurse who is not trained for the shift's unit (HTTP 400, "not
+  trained for ICU"; agency exempt). Unit Qualification and No Overlapping Shifts
+  can no longer be deleted or have their evaluator rewritten through the rules
+  route. A nurse who can be scheduled nowhere can be deactivated; a home unit
+  that names no current unit counts as no home unit; the "No unit" badge shows
+  for active nurses only. Applying a variant returns the number of compliance
+  issues, and the Schedule Variants page says "Applied. This schedule now has N
+  compliance issue(s): open it to review." when there are any. Publishing a
+  schedule is refused (HTTP 409) while another published schedule of the same
+  unit covers some of the same dates, naming it; the schedule page shows the
+  message. (`src/lib/coverage/find-candidates.ts`,
+  `src/app/api/{callouts,open-shifts,rules,scenarios,schedules,staff,dashboard}/`,
+  `src/lib/staffing/unit-qualification.ts`, `src/lib/scenarios/variants.ts`,
+  `src/app/{scenarios,schedule/[id],staff}/page.tsx`, `src/components/staff/`)
+- **Documentation for the final review fixes.** The rules specification
+  (version 1.11.1), the guides on using the app and generating schedules, the
+  architecture note, the decision log and the known-traps list describe the
+  float-nurse rule, overtime across units, the publishing rule and the rule
+  guards; two traps are closed (callout and open-shift fills trusting the page's
+  staff id) and one is added (applying an older variant after another unit
+  changed is reported, not prevented).
 
 ---
 

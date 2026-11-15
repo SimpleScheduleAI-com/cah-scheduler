@@ -236,6 +236,8 @@ Required information:
 | Unpublish (rework the whole schedule) | Click **"Unpublish"** and give a reason — only for wholesale changes such as regenerating; for a one-person change, edit the shift instead                                                                             |
 | **Export schedule to Excel**          | Click **"Export"** button — downloads a ready-to-distribute `.xlsx` file                                                                                                                                               |
 
+A unit can have only one published schedule for any date. If another published schedule of the same unit covers some of the same dates, Publish is refused and the message names that schedule: unpublish it first.
+
 ### The Assignment Dialog
 
 When you click any shift in the grid, a dialog opens showing:
@@ -387,7 +389,7 @@ Every time you click **"Generate Schedule"**, the system automatically creates *
 | **Fairness-Optimized** | Maximises fair weekend/holiday distribution and preference matching | No — shown as an alternative                  |
 | **Cost-Optimized**     | Minimises overtime and use of float/agency staff                    | No — shown as an alternative                  |
 
-The Balanced variant is applied to the schedule automatically. You can review the other two and **Apply** one if you prefer it.
+The Balanced variant is applied to the schedule automatically. You can review the other two and **Apply** one if you prefer it. A variant is a snapshot: if another unit's schedule has changed since it was generated, applying it can put a nurse on a shift that now clashes with her shifts there. The app still applies it, and then shows a yellow note, "Applied. This schedule now has N compliance issues: open it to review." Open the schedule and fix them before publishing.
 
 ### What You'll See
 
@@ -482,7 +484,7 @@ Each candidate card lists what is in their favour with a green tick and what is 
 
 When the nurse being replaced is an LVN or a CNA, a candidate with the same license is listed ahead of an equal candidate with a higher one, and the card says "Same license as the nurse being replaced". An RN can still cover the place; the card then says "RN covering an LVN place". When the nurse being replaced is an RN, every candidate is an RN, so these lines are not shown. This only decides between candidates who are otherwise close: a float nurse still comes before a per diem nurse.
 
-**Units.** Replacement candidates for a callout or an open shift are only nurses trained for the shift's unit. Their rest, availability and hours are checked against every schedule, including other units' schedules. This is stricter than the assignment dialog, which looks only at the schedules that count for this one, so a nurse can be listed as available in the dialog and still not be offered as a candidate.
+**Units.** Replacement candidates for a callout or an open shift are only nurses trained for the shift's unit. Their rest, availability and hours are checked against every schedule, including other units' schedules. This is stricter than the assignment dialog, which looks only at the schedules that count for this one, so a nurse can be listed as available in the dialog and still not be offered as a candidate. If a fill is sent for a nurse who is not trained for the unit anyway (for example from an old screen), the app refuses it with "not trained for ICU".
 
 ### Candidate Sources
 

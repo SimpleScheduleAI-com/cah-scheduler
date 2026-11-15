@@ -45,8 +45,10 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    the role's work to the same-role regular home nurse furthest below hers;
    `canMoveShift` is the one test for a move. Targets, "within contract" and
    shares come from `contract.ts` (`buildTargets`, `withinContract`,
-   `isHomeStaff`), and hours are read from `SchedulerState`, never summed
-   from a list. Overtime flags are recomputed after it.
+   `isHomeStaff`: active, and home unit equals the unit's, or no home unit and
+   the unit is in her cross-trained list, through `isQualifiedForUnit`), and
+   hours are read from `SchedulerState`, never summed from a list. Overtime
+   flags are recomputed after it.
 5. **Description** — `understaffed.ts`. `describeUnderstaffed()` is the one
    place the "unfilled" list is made: it runs on the final assignments in
    `generateSchedule` (after local search, both sweeps and levelling), is what
@@ -148,23 +150,44 @@ Three small pieces carry this; each is the only place its job is done.
   schedule in the 7 days before and after. Each row carries its unit, shift name
   and a window (`before`, `inside`, `after`). Callers: `buildContext`
   (`rule-engine.ts`, appended to `priorAssignments`) and the assignment dialog
-  (`/api/shifts/[id]/eligible-staff`); the same file also builds the
-  `working <Unit> <Shift name>` and rest reasons.
+  (`/api/shifts/[id]/eligible-staff`); the same file holds the one mapper from
+  outside rows to generator drafts (`outsideAssignmentDrafts`). The pure helpers
+  that name the other unit's shift (`conflictBetween`, `conflictKinds`,
+  `outsideConflictReasons`) are in `src/lib/staffing/outside-conflicts.ts`, which
+  `getRejectionReasons` (`eligibility.ts`) calls, so the assignment dialog and the
+  unfilled-place lines say `working <Unit> <Shift name>` from one place.
 - **Where outside rows enter the generator.** `src/lib/engine/scheduler/index.ts`
   maps `ruleContext.priorAssignments` to `AssignmentDraft` rows with
-  `outside: true`, an `outsideWindow` and a synthetic shift id (`prior:` for the
+  `outsideAssignmentDrafts`: `outside: true`, an `outsideWindow` and a synthetic shift id (`prior:` for the
   7 days before, `outside:` for the rest), and the greedy, repair and local-search
   phases seed `SchedulerState` with them, so overlap, rest, consecutive-days,
   weekly-hours and 60-hour checks see them. They never reach a generation
   result and are never moved or swapped. Hours against contract: `buildTargets` (`contract.ts`)
   subtracts `outsidePeriodHours` from a nurse's target; levelling ignores outside
   rows when it moves hours.
+- **`recomputeOvertimeFlags(assignments, outside)`** (`local-search.ts`). The one
+  place `isOvertime` is set on generated drafts. It seeds each nurse's
+  Monday-to-Sunday week with the outside rows (`context.priorAssignments`) and
+  uses the same `getWeekStart` and "more than 40 h" test as the `overtime-v2`
+  rule, so the stored flag and the checker agree; every caller passes
+  `context.priorAssignments`. The scenario apply route
+  (`/api/scenarios/[id]`) calls it with the CURRENT outside rows and returns
+  `complianceIssues` from `evaluateSchedule`.
+- **Fills check training.** `checkStaffAvailability` (`find-candidates.ts`) is the
+  one check the callout fill and both open-shift fills run on the staff id the
+  page sends; its first step refuses a nurse not trained for the unit
+  (`notTrained`, agency exempt) and the routes answer HTTP 400. The three
+  candidate finders already drop untrained nurses and pass `trainingChecked`.
+- **One published schedule per unit and date.** Publishing in
+  `PUT /api/schedules/[id]` answers HTTP 409 when another published schedule of
+  the same unit overlaps the dates.
 
 The Unit Qualification rule row is written at import (`UNIT_QUALIFICATION_RULE`,
 `src/app/api/import/route.ts`) and inserted at start-up by `ensureUnitQualificationRule` (`src/lib/units/setup.ts`)
 when missing; the start-up log line ends with "R rule rows added".
 `PUT /api/rules/[id]` refuses to switch off Unit Qualification or No Overlapping
-Shifts.
+Shifts or to rewrite their `evaluator` key, and `DELETE` of either is refused
+(`ALWAYS_ACTIVE_RULES`, `always-active.ts`).
 
 ## Rule engine
 
