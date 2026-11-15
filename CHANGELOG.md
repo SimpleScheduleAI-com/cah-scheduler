@@ -37,6 +37,23 @@ Stage 1, part 2: the schedule generator fills shifts by role.
   "1 RN, 1 LVN") and reasons prefixed with the place ("RN: on approved leave",
   "RN: no staff of this role"). No scoring weight was added or changed.
   (`src/lib/engine/scheduler/greedy.ts`, `src/lib/engine/scheduler/types.ts`)
+- **The repair pass fixes shortfall by role and can release over-qualified
+  cover.** Its last step counted heads, so a CNA could be added to a shift that
+  was short an RN. It now reads each shift's need by role and, for each short
+  place, highest first, tries Direct (an active person not on the shift who can
+  fill the place, preferring one with no license above it, then the least
+  loaded). If that fails for an RN or LVN place it tries Release: take a person
+  who can fill the place off another shift, only when they pass the hard rules
+  for the short shift without that assignment, someone eligible can back-fill
+  the other shift, and the other shift's shortfall does not get worse, keeps a
+  valid charge nurse if it needs one, and (ICU/ER, staffed) keeps an RN
+  Level 4+. The person moves and the back-fill is added together; a charge
+  nurse is never released. The charge and supervisor repair steps are
+  unchanged. The final understaffed list is rebuilt by role: an entry for every
+  shift with a short place (with `shortByRole`), a missing valid charge nurse,
+  or a staffed ICU/ER shift with no RN Level 4+ ("no RN Level 4+ supervisor").
+  `required` is the shift's total need. No scoring weight was added or changed.
+  (`src/lib/engine/scheduler/repair.ts`)
 
 ## [1.12.0] - 2026-11-14
 

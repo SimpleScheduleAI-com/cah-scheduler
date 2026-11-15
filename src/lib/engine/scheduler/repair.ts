@@ -3,10 +3,24 @@ import type {
   AssignmentDraft,
   GenerationResult,
   SchedulerContext,
+  UnderstaffedShift,
 } from "./types";
 import { SchedulerState, shiftEndDateTime } from "./state";
 import { passesHardRules, isICUUnit } from "./eligibility";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
+import { shiftNeed, type ShiftNeed } from "@/lib/staffing/need";
+import {
+  computeCoverage,
+  formatCounts,
+  type RoleCounts,
+} from "@/lib/staffing/coverage";
+import {
+  canFillPlace,
+  nextShortPlace,
+  overRank,
+  worsensShortfall,
+  type PlaceKind,
+} from "@/lib/staffing/places";
 
 // ── Internal helpers ──────────────────────────────────────────────────────────
 
@@ -82,7 +96,13 @@ interface ViolatedShift {
   shift: ShiftInfo;
   needsCharge: boolean; // requiresChargeNurse but no isChargeNurse assignment present
   needsLevel4: boolean; // ICU/ER with staff present but no Level 4+ supervisor
-  shortfall: number; // assigned < required
+  short: RoleCounts; // places still short by role (computeCoverage)
+  shortTotal: number;
+}
+
+/** Stored role of the person behind an assignment; "" when unknown. */
+function roleOf(a: AssignmentDraft, context: SchedulerContext): string {
+  return context.staffMap.get(a.staffId)?.role ?? "";
 }
 
 function findViolations(
@@ -94,7 +114,11 @@ function findViolations(
 
   for (const shift of context.shifts) {
     const sa = state.getShiftAssignments(shift.id);
-    const required = shift.requiredStaffCount + shift.acuityExtraStaff;
+    const need = shiftNeed(shift, { unitConfig: context.unitConfig });
+    const { short, shortTotal } = computeCoverage(
+      sa.map((a) => roleOf(a, context)),
+      need,
+    );
 
     // A valid charge is flagged as charge AND can be charge (the checker's rule)
     const hasCharge = sa.some(
@@ -110,10 +134,8 @@ function findViolations(
     // Level 2 nurses become newly eligible and the shortfall shrinks.)
     const needsLevel4 = isICUUnit(shift.unit) && sa.length > 0 && !hasLevel4;
 
-    const shortfall = Math.max(0, required - sa.length);
-
-    if (needsCharge || needsLevel4 || shortfall > 0) {
-      result.push({ shift, needsCharge, needsLevel4, shortfall });
+    if (needsCharge || needsLevel4 || shortTotal > 0) {
+      result.push({ shift, needsCharge, needsLevel4, short, shortTotal });
     }
   }
 
@@ -282,6 +304,171 @@ function trySwap(
   return null;
 }
 
+/**
+ * Assign an eligible person not on `shift` to the short `place`. Candidates are
+ * active staff who can fill the place and pass the hard rules; those with no
+ * license above the place are preferred, then the least loaded.
+ */
+function tryDirectPlace(
+  shift: ShiftInfo,
+  place: PlaceKind,
+  assignments: AssignmentDraft[],
+  context: SchedulerContext,
+): AssignmentDraft[] | null {
+  const state = buildStateFrom(assignments, context.priorAssignments);
+  const onShift = new Set(
+    state.getShiftAssignments(shift.id).map((a) => a.staffId),
+  );
+
+  const candidates = context.staffList.filter(
+    (s) =>
+      s.isActive &&
+      !onShift.has(s.id) &&
+      canFillPlace(s.role, place) &&
+      passesHardRules(s, shift, state, context),
+  );
+  if (candidates.length === 0) return null;
+
+  const exact = candidates.filter((s) => overRank(s.role, place) === 0);
+  const pool = exact.length > 0 ? exact : candidates;
+  const best = pickLeastLoaded(pool, shift.date, state);
+  return [...assignments, makeDraft(best.id, shift, false, state, context)];
+}
+
+/**
+ * Release: move a person who can fill the short `place` on `shift` off another
+ * shift Y, and back-fill Y in the same step. The move is made only when:
+ *  - the person passes the hard rules for `shift` with their Y assignment gone,
+ *  - someone eligible can back-fill Y,
+ *  - Y's shortfall does not get worse, Y keeps a valid charge if it requires
+ *    one, and Y (ICU/ER, staffed) keeps someone who can supervise.
+ * The charge flag is never moved: a person flagged charge on Y is not released.
+ */
+function tryRelease(
+  shift: ShiftInfo,
+  place: PlaceKind,
+  assignments: AssignmentDraft[],
+  context: SchedulerContext,
+): AssignmentDraft[] | null {
+  const state = buildStateFrom(assignments, context.priorAssignments);
+  const onShift = new Set(
+    state.getShiftAssignments(shift.id).map((a) => a.staffId),
+  );
+
+  const movers = assignments
+    .filter((a) => {
+      if (a.shiftId === shift.id || a.isChargeNurse) return false;
+      if (onShift.has(a.staffId)) return false;
+      const staff = context.staffMap.get(a.staffId);
+      return !!staff && staff.isActive && canFillPlace(staff.role, place);
+    })
+    .sort(
+      (a, b) =>
+        state.getRolling7DayHours(a.staffId, shift.date) -
+        state.getRolling7DayHours(b.staffId, shift.date),
+    );
+
+  for (const mover of movers) {
+    const donorShift = context.shiftMap.get(mover.shiftId);
+    if (!donorShift) continue;
+    const staff = context.staffMap.get(mover.staffId)!;
+
+    // (a) the mover must pass the hard rules for `shift` without their Y slot
+    const tempAssignments = assignments.filter((a) => a !== mover);
+    const tempState = buildStateFrom(tempAssignments, context.priorAssignments);
+    if (!passesHardRules(staff, shift, tempState, context)) continue;
+
+    const moved = [
+      ...tempAssignments,
+      makeDraft(staff.id, shift, false, tempState, context),
+    ];
+    const movedState = buildStateFrom(moved, context.priorAssignments);
+
+    // (b) + (c) find a back-fill for Y that keeps Y no worse and valid
+    const donorNeed = shiftNeed(donorShift, { unitConfig: context.unitConfig });
+    const rolesBefore = assignments
+      .filter((a) => a.shiftId === donorShift.id)
+      .map((a) => roleOf(a, context));
+    const donorOn = new Set(
+      movedState.getShiftAssignments(donorShift.id).map((a) => a.staffId),
+    );
+
+    let bestFill: StaffInfo | null = null;
+    let bestShort = Infinity;
+    let bestLoad = Infinity;
+    for (const b of context.staffList) {
+      if (!b.isActive || b.id === staff.id || donorOn.has(b.id)) continue;
+      if (!passesHardRules(b, donorShift, movedState, context)) continue;
+
+      const donorAfter = movedState.getShiftAssignments(donorShift.id);
+      const rolesAfter = [...donorAfter.map((a) => roleOf(a, context)), b.role];
+      if (worsensShortfall(rolesBefore, rolesAfter, donorNeed)) continue;
+      if (
+        donorShift.requiresChargeNurse &&
+        !donorAfter.some(
+          (a) =>
+            a.isChargeNurse && canBeCharge(context.staffMap.get(a.staffId)),
+        )
+      )
+        continue;
+      if (
+        isICUUnit(donorShift.unit) &&
+        !canSupervise(b) &&
+        !donorAfter.some((a) => canSupervise(context.staffMap.get(a.staffId)))
+      )
+        continue;
+
+      const short = computeCoverage(rolesAfter, donorNeed).shortTotal;
+      const load = movedState.getRolling7DayHours(b.id, donorShift.date);
+      if (short < bestShort || (short === bestShort && load < bestLoad)) {
+        bestFill = b;
+        bestShort = short;
+        bestLoad = load;
+      }
+    }
+    if (!bestFill) continue;
+
+    return [
+      ...moved,
+      makeDraft(bestFill.id, donorShift, false, movedState, context),
+    ];
+  }
+
+  return null;
+}
+
+/** Fill a shift's short places highest first; true when anything was added. */
+function repairShortfall(
+  shift: ShiftInfo,
+  assignments: AssignmentDraft[],
+  context: SchedulerContext,
+): { assignments: AssignmentDraft[]; progress: boolean } {
+  const need: ShiftNeed = shiftNeed(shift, { unitConfig: context.unitConfig });
+  const skip = new Set<PlaceKind>();
+  let progress = false;
+
+  // Each success adds one person to the shift, so need.total + a margin bounds the loop.
+  for (let i = 0; i < need.total + 4; i++) {
+    const roles = assignments
+      .filter((a) => a.shiftId === shift.id)
+      .map((a) => roleOf(a, context));
+    const place = nextShortPlace(computeCoverage(roles, need).short, skip);
+    if (!place) break;
+
+    let next = tryDirectPlace(shift, place, assignments, context);
+    if (!next && (place === "rn" || place === "lvn")) {
+      next = tryRelease(shift, place, assignments, context);
+    }
+    if (next) {
+      assignments = next;
+      progress = true;
+    } else {
+      skip.add(place);
+    }
+  }
+  return { assignments, progress };
+}
+
 // ── Public entry point ────────────────────────────────────────────────────────
 
 /**
@@ -292,7 +479,7 @@ function trySwap(
  *
  *  1. Missing charge nurse on charge-required shifts
  *  2. Missing Level 4+ ICU/ER supervisor
- *  3. Understaffed slots
+ *  3. Short places by role (RN, then LVN, then CNA, then any-role)
  *
  * For each violation two strategies are tried in order:
  *
@@ -328,7 +515,7 @@ export function repairHardViolations(
 
     let madeProgress = false;
 
-    for (const { shift, needsCharge, needsLevel4, shortfall } of violations) {
+    for (const { shift, needsCharge, needsLevel4, shortTotal } of violations) {
       // ── 1. Repair missing charge nurse ─────────────────────────────────
       if (needsCharge) {
         const direct = tryDirect(shift, true, false, assignments, context);
@@ -365,47 +552,65 @@ export function repairHardViolations(
         }
       }
 
-      // ── 3. Fill understaffed slots ──────────────────────────────────────
-      // Direct only: swapping for general staffing moves the shortage without
-      // gaining anything. Multi-slot shortfalls are resolved across passes
-      // (each pass fills one slot; next pass re-scans and fills the next).
-      if (shortfall > 0) {
-        const direct = tryDirect(shift, false, false, assignments, context);
-        if (direct) {
-          assignments = direct;
-          madeProgress = true;
-        }
+      // ── 3. Fill short places by role ────────────────────────────────────
+      // Highest short place first: Direct, then (RN/LVN places only) Release —
+      // moving a person who can fill the place off a shift that can be
+      // back-filled without getting worse. Plain swaps for general staffing
+      // would only move the shortage.
+      if (shortTotal > 0) {
+        const repaired = repairShortfall(shift, assignments, context);
+        assignments = repaired.assignments;
+        if (repaired.progress) madeProgress = true;
       }
     }
 
     if (!madeProgress) break;
   }
 
-  // Rebuild the final understaffed list from the actual post-repair state
+  // Rebuild the final understaffed list from the actual post-repair state, by role
   const finalState = buildStateFrom(assignments, context.priorAssignments);
-  const finalUnderstaffed = context.shifts.flatMap((shift) => {
-    const sa = finalState.getShiftAssignments(shift.id);
-    const required = shift.requiredStaffCount + shift.acuityExtraStaff;
-    const chargeMet =
-      !shift.requiresChargeNurse ||
-      sa.some(
-        (a) => a.isChargeNurse && canBeCharge(context.staffMap.get(a.staffId)),
+  const finalUnderstaffed = context.shifts.flatMap(
+    (shift): UnderstaffedShift[] => {
+      const sa = finalState.getShiftAssignments(shift.id);
+      const need = shiftNeed(shift, { unitConfig: context.unitConfig });
+      const coverage = computeCoverage(
+        sa.map((a) => roleOf(a, context)),
+        need,
       );
-    if (sa.length >= required && chargeMet) return [];
-    return [
-      {
-        shiftId: shift.id,
-        date: shift.date,
-        shiftType: shift.shiftType,
-        unit: shift.unit,
-        required,
-        assigned: sa.length,
-        reasons: [
+      const chargeMissing =
+        shift.requiresChargeNurse &&
+        !sa.some(
+          (a) =>
+            a.isChargeNurse && canBeCharge(context.staffMap.get(a.staffId)),
+        );
+      const supervisorMissing =
+        isICUUnit(shift.unit) &&
+        sa.length > 0 &&
+        !sa.some((a) => canSupervise(context.staffMap.get(a.staffId)));
+      const isShort = coverage.shortTotal > 0;
+      if (!isShort && !chargeMissing && !supervisorMissing) return [];
+
+      const reasons: string[] = [];
+      if (isShort)
+        reasons.push(
           "genuine shortage — no eligible staff available after repair",
-        ],
-      },
-    ];
-  });
+        );
+      if (chargeMissing) reasons.push("no eligible charge nurse");
+      if (supervisorMissing) reasons.push("no RN Level 4+ supervisor");
+      return [
+        {
+          shiftId: shift.id,
+          date: shift.date,
+          shiftType: shift.shiftType,
+          unit: shift.unit,
+          required: need.total,
+          assigned: sa.length,
+          ...(isShort ? { shortByRole: formatCounts(coverage.short) } : {}),
+          reasons,
+        },
+      ];
+    },
+  );
 
   return { assignments, understaffed: finalUnderstaffed };
 }
