@@ -153,8 +153,10 @@ rule is in CLAUDE.md and is not optional.
 - **Start-up creates missing unit defaults and tidies staff unit names.**
   `register()` in `src/instrumentation.ts` runs `runStartupUnitChecks()` on
   every server start (nodejs runtime only, not during `next build`, errors
-  logged and swallowed): `ensureAllUnitDefaults()` in an immediate transaction,
-  then `normaliseStaffUnits()`, then one log line (`[startup] units checked: ...`).
+  logged and swallowed): first `closeUnfinishedJobs()` (every generation job left
+  pending or running is marked failed; its own failure is logged and does not stop
+  the rest), then `ensureAllUnitDefaults()` in an immediate transaction, then
+  `normaliseStaffUnits()`, then one log line (`[startup] units checked: ...`).
   A unit with no shift definition at all gets "Day Shift" and "Night Shift", a
   unit with no census band gets the default grid; existing rows are never
   touched, and inactive shifts count as existing. So a test or script that

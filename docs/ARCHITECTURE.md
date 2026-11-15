@@ -184,7 +184,9 @@ Three small pieces carry this; each is the only place its job is done.
 
 The Unit Qualification rule row is written at import (`UNIT_QUALIFICATION_RULE`,
 `src/app/api/import/route.ts`) and inserted at start-up by `ensureUnitQualificationRule` (`src/lib/units/setup.ts`)
-when missing; the start-up log line ends with "R rule rows added".
+when missing; the start-up log line ends with "R rule rows added, J unfinished
+generation jobs closed" (J: the generation jobs the last run left pending or
+running, which start-up marks failed).
 `PUT /api/rules/[id]` refuses to switch off Unit Qualification or No Overlapping
 Shifts or to rewrite their `evaluator` key, and `DELETE` of either is refused
 (`ALWAYS_ACTIVE_RULES`, `always-active.ts`).
