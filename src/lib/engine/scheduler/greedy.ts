@@ -9,7 +9,12 @@ import { SchedulerState, shiftEndDateTime } from "./state";
 import { passesHardRules, isICUUnit } from "./eligibility";
 import { placeShortReasons } from "./understaffed";
 import { softPenalty } from "./scoring";
-import { choiceInputs, narrowForCharge, narrowForPlace } from "./choice";
+import {
+  choiceInputs,
+  narrowForCharge,
+  narrowForPlace,
+  preferNoOvertime,
+} from "./choice";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import { shiftNeed } from "@/lib/staffing/need";
 import { computeCoverage, formatCounts } from "@/lib/staffing/coverage";
@@ -223,9 +228,18 @@ export function greedyConstruct(
             passesHardRules(s, shift, state, context),
         );
         if (supervisorEligible.length > 0) {
+          // The supervisor follows the order of choice too: no overtime, then
+          // the four preferences of a place.
+          const supervisorPool = narrowForPlace(
+            preferNoOvertime(supervisorEligible, shift, state),
+            shift,
+            state,
+            context,
+            inputs,
+          );
           const currentSlotAssignments = state.getShiftAssignments(shift.id);
           const best = pickBest(
-            supervisorEligible,
+            supervisorPool,
             shift,
             state,
             weights,

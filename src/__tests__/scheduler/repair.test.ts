@@ -613,3 +613,81 @@ describe("repairHardViolations — order of choice", () => {
     expect(onThu[0].isOvertime).toBe(true);
   });
 });
+
+describe("repairHardViolations — charge and supervisor picks follow the order of choice", () => {
+  const prefersNight = {
+    preferredShift: "night",
+    maxHoursPerWeek: 40,
+    maxConsecutiveDays: 5,
+    preferredDaysOff: [],
+    avoidWeekends: false,
+  };
+
+  it("a missing charge nurse is filled by the Level 5 before the Level 4 who is listed first", () => {
+    // The shift has its RN place filled but no charge nurse. Both candidates
+    // are free; the old pick (least loaded, first listed on a tie) took the
+    // Level 4, the charge order of choice takes Level 5 before Level 4.
+    const day = makeShift({
+      id: "day",
+      date: "2026-02-10",
+      unit: MS.unit,
+      requiresChargeNurse: true,
+      need: makeNeed(1, 0, 0),
+      requiredStaffCount: 1,
+    });
+    const staff = [
+      makeStaff({ id: "other", homeUnit: MS.homeUnit }),
+      makeStaff({
+        id: "L4",
+        homeUnit: MS.homeUnit,
+        icuCompetencyLevel: 4,
+        isChargeNurseQualified: true,
+      }),
+      makeStaff({
+        id: "L5",
+        homeUnit: MS.homeUnit,
+        icuCompetencyLevel: 5,
+        isChargeNurseQualified: true,
+      }),
+    ];
+    const ctx = buildCtx([day], staff);
+    const out = repairHardViolations(
+      {
+        assignments: [{ ...draft("other", "day"), unit: MS.unit }],
+        understaffed: [],
+      },
+      ctx,
+    );
+    expect(
+      out.assignments.filter((a) => a.isChargeNurse).map((a) => a.staffId),
+    ).toEqual(["L5"]);
+  });
+
+  it("a missing ICU supervisor is the Level 4 whose shift preference fits, not the one listed first", () => {
+    const day = makeShift({
+      id: "day",
+      date: "2026-02-10",
+      unit: "ICU",
+      need: makeNeed(2, 0, 0),
+      requiredStaffCount: 2,
+    });
+    const staff = [
+      makeStaff({ id: "l2", icuCompetencyLevel: 2 }),
+      makeStaff({
+        id: "night4",
+        icuCompetencyLevel: 4,
+        preferences: prefersNight,
+      }),
+      makeStaff({ id: "any4", icuCompetencyLevel: 4 }),
+    ];
+    const ctx = { ...buildCtx([day], staff), scheduleUnit: "ICU" };
+    const out = repairHardViolations(
+      { assignments: [draft("l2", "day")], understaffed: [] },
+      ctx,
+    );
+    const added = out.assignments
+      .filter((a) => a.staffId !== "l2")
+      .map((a) => a.staffId);
+    expect(added).toEqual(["any4"]);
+  });
+});

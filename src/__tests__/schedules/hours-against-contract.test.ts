@@ -89,7 +89,10 @@ async function seed() {
   const { db } = dbMod;
 
   db.insert(schema.unit)
-    .values({ name: "Med-Surg", minStaffDay: 3, minStaffNight: 3 })
+    .values([
+      { name: "Med-Surg", minStaffDay: 3, minStaffNight: 3 },
+      { name: "ICU", minStaffDay: 2, minStaffNight: 2 },
+    ])
     .run();
   db.insert(schema.shiftDefinition)
     .values({
@@ -265,6 +268,77 @@ describe("hours against contract", () => {
     expect(byId.lena.contractHours).toBe(72);
     expect(byId.prn).toBeUndefined();
     expect(byId.agy).toBeUndefined();
+    expect(byId.icu).toBeUndefined();
+  });
+
+  it("a home unit typed in another case is the same unit; one that names no stored unit is no home unit", async () => {
+    const { db, schema } = await seed();
+    const person = (
+      id: string,
+      over: Partial<typeof schema.staff.$inferInsert>,
+    ) =>
+      db
+        .insert(schema.staff)
+        .values({
+          id,
+          firstName: id,
+          lastName: "Test",
+          role: "RN",
+          employmentType: "full_time",
+          fte: 1.0,
+          hireDate: "2024-01-01",
+          ...over,
+        })
+        .run();
+    // The staff API does not normalise the home unit.
+    person("typed", {
+      homeUnit: "med-surg",
+      crossTrainedUnits: [" icu ", "Nowhere"],
+    });
+    person("pool", { homeUnit: "Float Pool", employmentType: "float" });
+    db.insert(schema.assignment)
+      .values({
+        scheduleId: "sch1",
+        shiftId: "s0",
+        staffId: "typed",
+        status: "assigned",
+      })
+      .run();
+
+    const { buildSchedulerContext } = await import("@/lib/engine/scheduler");
+    const { isHomeStaff } = await import("@/lib/engine/scheduler/contract");
+    const { hoursAgainstContract } =
+      await import("@/lib/staffing/hours-against-contract");
+    const ctx = buildSchedulerContext("sch1");
+
+    // Stored name; the cross-trained entry matched, the unknown one is dropped.
+    expect(ctx.staffMap.get("typed")?.homeUnit).toBe("Med-Surg");
+    expect(ctx.staffMap.get("typed")?.crossTrainedUnits).toEqual(["ICU"]);
+    // No stored unit of that name: she has no home unit.
+    expect(ctx.staffMap.get("pool")?.homeUnit).toBeNull();
+    // A nurse of a real other unit keeps it and is not home staff.
+    expect(ctx.staffMap.get("icu")?.homeUnit).toBe("ICU");
+
+    const byStaff = Object.fromEntries(
+      ctx.staffList.map((st) => [st.id, isHomeStaff(st, ctx)]),
+    );
+    expect(byStaff.typed).toBe(true);
+    expect(byStaff.pool).toBe(true);
+    expect(byStaff.icu).toBe(false);
+
+    const rows = hoursAgainstContract(
+      ctx,
+      db.select().from(schema.assignment).all(),
+    );
+    const byId = Object.fromEntries(rows.map((r) => [r.staffId, r]));
+    // A full-time nurse's target (three 12-hour shifts a week for six weeks)
+    // and her 12 hours.
+    expect(byId.typed).toMatchObject({
+      contractHours: 216,
+      scheduledHours: 12,
+      difference: -204,
+    });
+    expect(byId.pool?.contractHours).toBe(216);
     expect(byId.icu).toBeUndefined();
   });
 });

@@ -15,6 +15,7 @@ import {
 } from "@/db/schema";
 import { eq, and, gte, lte, lt, ne } from "drizzle-orm";
 import { getEvaluator } from "./rules";
+import { matchUnitName } from "@/lib/units/names";
 import { computeShiftNeed } from "@/lib/staffing/need";
 import type {
   RuleContext,
@@ -158,6 +159,17 @@ export function buildContext(scheduleId: string): RuleContext {
   const allPrefs = db.select().from(staffPreferences).all();
   const prefsMap = new Map(allPrefs.map((p) => [p.staffId, p]));
 
+  // A nurse's home unit and cross-trained units are stored as typed (the staff
+  // API does not normalise them). Resolve each against the stored unit names
+  // once, here, so everything downstream compares clean values: a match becomes
+  // the unit's stored name; a home unit that names no stored unit becomes null
+  // (float-pool staff); an unmatched cross-trained entry is dropped.
+  const unitNames = db
+    .select({ name: unit.name })
+    .from(unit)
+    .all()
+    .map((u) => u.name);
+
   const staffMap = new Map<string, StaffInfo>();
   for (const s of allStaff) {
     const pref = prefsMap.get(s.id);
@@ -172,8 +184,13 @@ export function buildContext(scheduleId: string): RuleContext {
       certifications: (s.certifications as string[]) ?? [],
       fte: s.fte,
       reliabilityRating: s.reliabilityRating,
-      homeUnit: s.homeUnit,
-      crossTrainedUnits: (s.crossTrainedUnits as string[]) ?? [],
+      homeUnit: s.homeUnit ? matchUnitName(s.homeUnit, unitNames) : null,
+      crossTrainedUnits: ((s.crossTrainedUnits as string[]) ?? []).flatMap(
+        (name) => {
+          const stored = matchUnitName(name, unitNames);
+          return stored === null ? [] : [stored];
+        },
+      ),
       weekendExempt: s.weekendExempt,
       isActive: s.isActive,
       preferences: pref

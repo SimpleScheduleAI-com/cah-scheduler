@@ -7,6 +7,7 @@ import {
   recomputeOvertimeFlags,
   staffConsecWeekendDelta,
   weekendRedistributionSweep,
+  wouldAddOvertime,
 } from "@/lib/engine/scheduler/local-search";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import { greedyConstruct } from "@/lib/engine/scheduler/greedy";
@@ -1303,6 +1304,199 @@ describe("isSwapValid guard O: a swap between weeks never adds hours to a week p
     const { ctx, assignments, aNextIdx, bIdx } = setup(week1.slice(0, 2));
     expect(
       isSwapValid(stateOf(assignments), assignments, aNextIdx, bIdx, ctx),
+    ).toBe(true);
+  });
+});
+
+// ─── Overtime sweep convergence and the one 40-hour check ────────────────────
+
+function draftFor(shift: ShiftInfo, staffId: string): AssignmentDraft {
+  return {
+    shiftId: shift.id,
+    staffId,
+    date: shift.date,
+    shiftType: shift.shiftType,
+    startTime: shift.startTime,
+    endTime: shift.endTime,
+    durationHours: shift.durationHours,
+    unit: shift.unit,
+    isChargeNurse: false,
+    isOvertime: false,
+    isFloat: false,
+    floatFromUnit: null,
+  };
+}
+
+function stateFrom(assignments: AssignmentDraft[]): SchedulerState {
+  const state = new SchedulerState();
+  for (const a of assignments) state.addAssignment(a);
+  return state;
+}
+
+describe("isSwapValid: a nurse's own two assignments are not a swap", () => {
+  it("refuses a pair that belongs to the same nurse, with or without preferences", () => {
+    const s1 = makeShift("s1", "2026-02-09");
+    const s2 = makeShift("s2", "2026-02-11");
+    const ctx = makeContext([s1, s2], [makeStaff("a"), makeStaff("b")]);
+    const assignments = [draftFor(s1, "a"), draftFor(s2, "a")];
+    expect(isSwapValid(stateFrom(assignments), assignments, 0, 1, ctx)).toBe(
+      false,
+    );
+    expect(
+      isSwapValid(stateFrom(assignments), assignments, 0, 1, ctx, {
+        enforcePreferences: false,
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("overtimeReductionSweep reaches its replacement pass", () => {
+  // Week of Mon 2026-02-09: nurse a works Mon, Tue, Wed (36 h) and Sat 02-14
+  // (the overtime one); she also holds the two Saturdays before it, a streak
+  // of three weekends. Nurse b has no shifts at all.
+  const SAT_BEFORE = ["2026-01-31", "2026-02-07"];
+  function scenario() {
+    const shifts = [
+      makeShift("mon", "2026-02-09"),
+      makeShift("tue", "2026-02-10"),
+      makeShift("wed", "2026-02-11"),
+      makeShift("sat", "2026-02-14"),
+      ...SAT_BEFORE.map((d, i) => makeShift(`old-sat-${i}`, d)),
+    ];
+    const ctx = makeContext(shifts, [makeStaff("a"), makeStaff("b")]);
+    const assignments = shifts.map((sh) => draftFor(sh, "a"));
+    return { ctx, assignments };
+  }
+
+  it("hands the overtime Saturday to the nurse with no shifts, and ends well under the cap", () => {
+    const { ctx, assignments } = scenario();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      const result = overtimeReductionSweep(assignments, ctx, BALANCED);
+      expect(result.find((x) => x.shiftId === "sat")?.staffId).toBe("b");
+      expect(result.find((x) => x.shiftId === "mon")?.staffId).toBe("a");
+      expect(warn).not.toHaveBeenCalled();
+      const passes = log.mock.calls
+        .map((c) =>
+          /overtimeReductionSweep: (\d+) iterations/.exec(String(c[0])),
+        )
+        .find((m) => m)?.[1];
+      expect(Number(passes)).toBeLessThan(10);
+    } finally {
+      warn.mockRestore();
+      log.mockRestore();
+    }
+  });
+});
+
+describe("wouldAddOvertime: one 40-hour check for every swap, inside a week too", () => {
+  // Week of Mon 2026-02-09. `aOther` and `bOther` are the hours each nurse holds
+  // that week besides the shift she gives (split over Mon and Tue); the swap
+  // trades a's `aGives`-hour Wednesday for b's `bGives`-hour Thursday.
+  function sameWeek(
+    aOther: number,
+    aGives: number,
+    bOther: number,
+    bGives: number,
+  ) {
+    const split = (staffId: string, hours: number, prefix: string) =>
+      hours === 0
+        ? []
+        : [
+            makeShift(`${prefix}-mon`, "2026-02-09", {
+              durationHours: hours / 2,
+            }),
+            makeShift(`${prefix}-tue`, "2026-02-10", {
+              durationHours: hours / 2,
+            }),
+          ].map((sh) => ({ sh, staffId }));
+    const give = [
+      {
+        sh: makeShift("a-wed", "2026-02-11", { durationHours: aGives }),
+        staffId: "a",
+      },
+      {
+        sh: makeShift("b-thu", "2026-02-12", { durationHours: bGives }),
+        staffId: "b",
+      },
+    ];
+    const placed = [
+      ...split("a", aOther, "a-other"),
+      ...split("b", bOther, "b-other"),
+      ...give,
+    ];
+    const ctx = makeContext(
+      placed.map((p) => p.sh),
+      [makeStaff("a"), makeStaff("b")],
+    );
+    const assignments = placed.map((p) => draftFor(p.sh, p.staffId));
+    return {
+      ctx,
+      assignments,
+      state: stateFrom(assignments),
+      indexA: assignments.findIndex((x) => x.shiftId === "a-wed"),
+      indexB: assignments.findIndex((x) => x.shiftId === "b-thu"),
+    };
+  }
+
+  function verdict(f: ReturnType<typeof sameWeek>) {
+    return {
+      adds: wouldAddOvertime(
+        f.state,
+        f.assignments[f.indexA],
+        f.assignments[f.indexB],
+      ),
+      valid: isSwapValid(f.state, f.assignments, f.indexA, f.indexB, f.ctx),
+    };
+  }
+
+  it("allows an 8-hour for a 12-hour shift that takes a nurse from 36 to 40 hours", () => {
+    expect(verdict(sameWeek(28, 8, 12, 12))).toEqual({
+      adds: false,
+      valid: true,
+    });
+  });
+
+  it("refuses an 8-hour for a 16-hour shift that takes a nurse from 36 to 44 hours", () => {
+    expect(verdict(sameWeek(28, 8, 12, 16))).toEqual({
+      adds: true,
+      valid: false,
+    });
+  });
+
+  it("checks the other nurse's side as well", () => {
+    // a gives 16 (36 h in the week) and gets 8: fine for her. b holds 40 h
+    // with her 8-hour shift and would get 16: 48 hours.
+    expect(verdict(sameWeek(20, 16, 32, 8))).toEqual({
+      adds: true,
+      valid: false,
+    });
+  });
+
+  it("does not touch a same-week 12-hour for 12-hour swap, even for a nurse already over 40", () => {
+    expect(verdict(sameWeek(36, 12, 12, 12))).toEqual({
+      adds: false,
+      valid: true,
+    });
+  });
+
+  it("still refuses a swap between weeks that gives a nurse a fourth 12-hour shift", () => {
+    const week2 = makeShift("next", "2026-02-17");
+    const wed = makeShift("a-wed", "2026-02-11");
+    const mon = makeShift("a-mon", "2026-02-09");
+    const tue = makeShift("a-tue", "2026-02-10");
+    const bFri = makeShift("b-fri", "2026-02-13");
+    const assignments = [
+      draftFor(mon, "a"),
+      draftFor(tue, "a"),
+      draftFor(wed, "a"),
+      draftFor(week2, "a"),
+      draftFor(bFri, "b"),
+    ];
+    // a gives next week's shift and gets Friday: 48 hours in week one.
+    expect(
+      wouldAddOvertime(stateFrom(assignments), assignments[3], assignments[4]),
     ).toBe(true);
   });
 });

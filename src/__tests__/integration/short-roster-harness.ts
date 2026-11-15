@@ -2,7 +2,8 @@
  * The deliberately short roster of mixed-roster-generation.test.ts ("short of
  * RNs": 2 Level 5 charge RNs + 3 Level 3 RNs, 6 LVNs, 6 CNAs, all full time at
  * FTE 1.0, a two-week schedule of Normal-band day and night shifts that need
- * 2 RN + 1 LVN + 1 CNA each), run through the full generation job.
+ * 2 RN + 1 LVN + 1 CNA each), run through the full generation job (two weeks, or the number of weeks the
+ * caller asks for).
  *
  * Copied from that file's seeding code so fair-hours.test.ts (bound 7) and the
  * scratch run on the parent commit of Fair Hours (which has no other helper)
@@ -12,9 +13,12 @@
 import { vi } from "vitest";
 import { trackHandle } from "./sample-harness";
 
-const DATES = Array.from({ length: 14 }, (_, i) =>
-  new Date(Date.UTC(2026, 2, 2 + i)).toISOString().slice(0, 10),
-);
+/** `weeks` weeks of dates from Monday 2026-03-02 (two weeks by default). */
+function datesFor(weeks: number): string[] {
+  return Array.from({ length: weeks * 7 }, (_, i) =>
+    new Date(Date.UTC(2026, 2, 2 + i)).toISOString().slice(0, 10),
+  );
+}
 
 type StaffSeed = {
   id: string;
@@ -53,7 +57,8 @@ export const SHORT_ROSTER: StaffSeed[] = [
  * needed, the shifts that require a charge nurse and how many hold a flagged
  * nurse who `canBeCharge`, and the assignments flagged as overtime.
  */
-export async function runShortRoster(seed: number) {
+export async function runShortRoster(seed: number, weeks = 2) {
+  const DATES = datesFor(weeks);
   vi.resetModules();
   const dbMod = await import("@/db");
   const schema = await import("@/db/schema");
@@ -182,7 +187,24 @@ export async function runShortRoster(seed: number) {
     .returning()
     .get();
   const { runGenerationJob } = await import("@/lib/engine/scheduler/runner");
-  await runGenerationJob(job.id, "sch1", { seed });
+  // The sweeps report their pass counts through the [scheduler] log lines;
+  // collect them so a test can see whether one ran to its 500-pass cap.
+  const overtimeSweepPasses: number[] = [];
+  const sweepCapWarnings: string[] = [];
+  const logSpy = vi.spyOn(console, "log").mockImplementation((...args) => {
+    const m = /overtimeReductionSweep: (\d+) iterations/.exec(String(args[0]));
+    if (m) overtimeSweepPasses.push(Number(m[1]));
+  });
+  const warnSpy = vi.spyOn(console, "warn").mockImplementation((...args) => {
+    if (/hit \d+-iteration cap/.test(String(args[0])))
+      sweepCapWarnings.push(String(args[0]));
+  });
+  try {
+    await runGenerationJob(job.id, "sch1", { seed });
+  } finally {
+    logSpy.mockRestore();
+    warnSpy.mockRestore();
+  }
   const finished = db
     .select()
     .from(schema.generationJob)
@@ -244,5 +266,7 @@ export async function runShortRoster(seed: number) {
     shiftsWithValidCharge,
     overtime: working.filter((a) => a.isOvertime).length,
     assignments: working.length,
+    overtimeSweepPasses,
+    sweepCapWarnings,
   };
 }

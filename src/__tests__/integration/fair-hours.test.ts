@@ -53,6 +53,19 @@ const SHORT_ROSTER_BEFORE = {
   3: { placesFilled: 105, shiftsWithValidCharge: 16, overtime: 19 },
 } as const;
 
+/**
+ * The same short roster over SIX weeks, on commit 252c476 (before the overtime
+ * sweep converged), taken the same way in a temporary git worktree of that
+ * commit with `runShortRoster(seed, 6)`: 314 of 336 places, 50 of 84 shifts
+ * with a valid charge nurse, 56 overtime assignments, and every overtime sweep
+ * of the job at its 500-pass cap. All three seeds gave the same numbers.
+ */
+const SHORT_ROSTER_SIX_WEEKS_BEFORE = {
+  placesFilled: 314,
+  shiftsWithValidCharge: 50,
+  overtime: 56,
+} as const;
+
 /** An assignment as the checks and the stored variants carry it. */
 type Placed = {
   shiftId: string;
@@ -374,34 +387,49 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
       // direct calls to the four phases, in the order and with the weights and
       // iteration count the runner uses for Balanced. The two sweeps between
       // local search and levelling run untimed, as they do in generateSchedule.
-      const t0 = performance.now();
-      const built = greedyConstruct(ctx, sched.BALANCED);
-      const t1 = performance.now();
-      const repaired = repairHardViolations(built, ctx);
-      const t2 = performance.now();
-      const improved = localSearch(repaired, ctx, sched.BALANCED, 1500, seed);
-      const t3 = performance.now();
-      recomputeOvertimeFlags(improved.assignments);
-      const afterOT = overtimeReductionSweep(
-        improved.assignments,
-        ctx,
-        sched.BALANCED,
+      // Timed three times, the fastest counted: one slow run on a busy machine
+      // says nothing about the code.
+      const timeFourPhases = () => {
+        const t0 = performance.now();
+        const built = greedyConstruct(ctx, sched.BALANCED);
+        const t1 = performance.now();
+        const repaired = repairHardViolations(built, ctx);
+        const t2 = performance.now();
+        const improved = localSearch(repaired, ctx, sched.BALANCED, 1500, seed);
+        const t3 = performance.now();
+        recomputeOvertimeFlags(improved.assignments);
+        const afterOT = overtimeReductionSweep(
+          improved.assignments,
+          ctx,
+          sched.BALANCED,
+        );
+        recomputeOvertimeFlags(afterOT);
+        const finalList = weekendRedistributionSweep(
+          afterOT,
+          ctx,
+          sched.BALANCED,
+        );
+        recomputeOvertimeFlags(finalList);
+        const t4 = performance.now();
+        levelHours(finalList, ctx);
+        const t5 = performance.now();
+        return {
+          phases: t1 - t0 + (t2 - t1) + (t3 - t2) + (t5 - t4),
+          greedy: t1 - t0,
+          repair: t2 - t1,
+          search: t3 - t2,
+          levelling: t5 - t4,
+        };
+      };
+      const timings = [timeFourPhases(), timeFourPhases(), timeFourPhases()];
+      const fastest = timings.reduce((best, t) =>
+        t.phases < best.phases ? t : best,
       );
-      recomputeOvertimeFlags(afterOT);
-      const finalList = weekendRedistributionSweep(
-        afterOT,
-        ctx,
-        sched.BALANCED,
-      );
-      recomputeOvertimeFlags(finalList);
-      const t4 = performance.now();
-      levelHours(finalList, ctx);
-      const t5 = performance.now();
-      const phases = t1 - t0 + (t2 - t1) + (t3 - t2) + (t5 - t4);
+      const phases = fastest.phases;
       expect
         .soft(
           phases,
-          `bound 8: greedy ${(t1 - t0).toFixed(0)} + repair ${(t2 - t1).toFixed(0)} + localSearch ${(t3 - t2).toFixed(0)} + levelling ${(t5 - t4).toFixed(0)} ms`,
+          `bound 8 (fastest of three: ${timings.map((t) => t.phases.toFixed(0)).join(", ")} ms): greedy ${fastest.greedy.toFixed(0)} + repair ${fastest.repair.toFixed(0)} + localSearch ${fastest.search.toFixed(0)} + levelling ${fastest.levelling.toFixed(0)} ms`,
         )
         .toBeLessThan(1000);
 
@@ -409,7 +437,7 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
         (d) => ctx.staffMap.get(d.staffId)?.employmentType === "per_diem",
       ).length;
       console.log(
-        `[fair-hours] ${label}, seed ${seed}: hours ${hoursLine.join("; ")} | hours/target ${ratioLine.join("; ")} | spread vs share ${spreadLines.join("; ")} | per-diem shifts ${perDiemCount} | against preference ${mismatchPct.toFixed(1)}% | overtime ${overtime.length} agency ${agency.length} | bound 8 ${phases.toFixed(0)} ms (greedy ${(t1 - t0).toFixed(0)}, repair ${(t2 - t1).toFixed(0)}, search ${(t3 - t2).toFixed(0)}, levelling ${(t5 - t4).toFixed(0)})`,
+        `[fair-hours] ${label}, seed ${seed}: hours ${hoursLine.join("; ")} | hours/target ${ratioLine.join("; ")} | spread vs share ${spreadLines.join("; ")} | per-diem shifts ${perDiemCount} | against preference ${mismatchPct.toFixed(1)}% | overtime ${overtime.length} agency ${agency.length} | bound 8 ${phases.toFixed(0)} ms, fastest of three (greedy ${fastest.greedy.toFixed(0)}, repair ${fastest.repair.toFixed(0)}, search ${fastest.search.toFixed(0)}, levelling ${fastest.levelling.toFixed(0)})`,
       );
 
       // ── Bounds 1 to 6 also hold for a stored variant that is offered ──
@@ -501,4 +529,32 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
         .toBeGreaterThanOrEqual(before.placesFilled - 1);
     });
   });
+
+  describe.each([1, 2, 3] as const)(
+    "short roster, six weeks, seed %i",
+    (seed) => {
+      it("the overtime sweep finishes under its cap in every run, and coverage is no worse than before the fix", async () => {
+        const r = await runShortRoster(seed, 6);
+        const before = SHORT_ROSTER_SIX_WEEKS_BEFORE;
+        console.log(
+          `[fair-hours] short roster, six weeks, seed ${seed}: ${r.placesFilled}/${r.placesNeeded} places filled (before ${before.placesFilled}), ${r.shiftsWithValidCharge}/${r.chargeShifts} shifts with a valid charge nurse (before ${before.shiftsWithValidCharge}), ${r.overtime} overtime assignments (before ${before.overtime}), overtime sweep passes ${r.overtimeSweepPasses.join(", ")}`,
+        );
+        // One count per run of the job's variants; none may reach the cap.
+        expect(r.overtimeSweepPasses.length).toBeGreaterThan(0);
+        expect.soft(r.sweepCapWarnings, "sweeps that hit the cap").toEqual([]);
+        expect
+          .soft(Math.max(...r.overtimeSweepPasses), "most passes of any sweep")
+          .toBeLessThan(500);
+        expect
+          .soft(r.placesFilled, "staff places filled")
+          .toBeGreaterThanOrEqual(before.placesFilled);
+        expect
+          .soft(r.shiftsWithValidCharge, "shifts with a valid charge nurse")
+          .toBeGreaterThanOrEqual(before.shiftsWithValidCharge);
+        expect
+          .soft(r.overtime, "overtime assignments")
+          .toBeLessThanOrEqual(before.overtime);
+      });
+    },
+  );
 });

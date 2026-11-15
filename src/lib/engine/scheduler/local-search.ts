@@ -481,6 +481,52 @@ function computeReplacementDeltaPenalty(
 }
 
 /**
+ * What swapping `a` and `b` (each nurse takes the other's shift) does to hours
+ * over 40: one entry per nurse and per week the swap touches, the hours over 40
+ * she holds after it minus the hours over 40 she holds before it. Both
+ * assignments must be in `state`. A swap inside one week keeps the week's total
+ * only when the two shifts have the same length; an 8-hour shift swapped for a
+ * 12-hour one inside a week changes hours.
+ */
+function swapOvertimeChanges(
+  state: SchedulerState,
+  a: AssignmentDraft,
+  b: AssignmentDraft,
+): number[] {
+  const weeks = [...new Set([getWeekStart(a.date), getWeekStart(b.date)])];
+  const changes: number[] = [];
+  for (const [staffId, gives, gets] of [
+    [a.staffId, a, b],
+    [b.staffId, b, a],
+  ] as const) {
+    for (const week of weeks) {
+      const before = state.getWeeklyHours(staffId, week);
+      const after =
+        before -
+        (getWeekStart(gives.date) === week ? gives.durationHours : 0) +
+        (getWeekStart(gets.date) === week ? gets.durationHours : 0);
+      changes.push(Math.max(0, after - 40) - Math.max(0, before - 40));
+    }
+  }
+  return changes;
+}
+
+/**
+ * True when the swap leaves either nurse with more hours over 40 in some week
+ * than she holds now. The one 40-hour check of every swap that must not add
+ * overtime (isSwapValid and the weekend sweep). A same-week swap is judged on
+ * the week's hours before and after, so an 8-hour shift for a 12-hour one
+ * counts, and a 12-hour for a 12-hour one never does.
+ */
+export function wouldAddOvertime(
+  state: SchedulerState,
+  a: AssignmentDraft,
+  b: AssignmentDraft,
+): boolean {
+  return swapOvertimeChanges(state, a, b).some((c) => c > SWEEP_EPS);
+}
+
+/**
  * Quick hard-rule check for a proposed swap.
  * Temporarily removes the two assignments from `currentState` in-place,
  * checks hard rules, then restores — no clone required.
@@ -500,6 +546,10 @@ export function isSwapValid(
   const enforcePreferences = opts.enforcePreferences ?? true;
   const a = allAssignments[indexA];
   const b = allAssignments[indexB];
+
+  // A nurse's own two assignments "swap" into the same schedule: a no-op that
+  // reads as a gain to a sweep and is taken for ever.
+  if (a.staffId === b.staffId) return false;
 
   const staffA = context.staffMap.get(a.staffId);
   const staffB = context.staffMap.get(b.staffId);
@@ -527,6 +577,15 @@ export function isSwapValid(
       (shiftPreferenceFits(staffA, shiftB) ? 0 : 1) +
       (shiftPreferenceFits(staffB, shiftA) ? 0 : 1);
     if (mismatchesAfter > mismatchesBefore) return false;
+
+    // Guard O: a swap never leaves either nurse with more hours over 40 in a
+    // week than she holds now. The score the search follows cannot see
+    // everything a move changes (a nurse's weekend count, for one), so without
+    // this a swap that looks better can quietly turn a 36-hour week into an
+    // overtime one. Checked against the state before the swap, for swaps
+    // between weeks and inside one week alike. Switched off with the two guards
+    // above, for the overtime sweep.
+    if (wouldAddOvertime(currentState, a, b)) return false;
   }
 
   // Temporarily remove both assignments for hard-rule evaluation.
@@ -598,30 +657,6 @@ export function isSwapValid(
           [...remainingB, staffA.role],
           shiftNeed(shiftB, { unitConfig: context.unitConfig }),
         )
-      )
-        return false;
-    }
-
-    // Guard O: a swap between two different weeks never adds hours to a week
-    // that would pass 40 hours (a swap inside one week keeps every week's
-    // hours). The score the search follows cannot see everything a move changes
-    // (a nurse's weekend count, for one), so without this a swap that looks
-    // better can quietly turn a 36-hour week into an overtime one. Switched
-    // off with the two guards above, for the overtime sweep.
-    if (
-      enforcePreferences &&
-      getWeekStart(shiftA.date) !== getWeekStart(shiftB.date)
-    ) {
-      if (
-        currentState.getWeeklyHours(staffA.id, shiftB.date) +
-          shiftB.durationHours >
-        40
-      )
-        return false;
-      if (
-        currentState.getWeeklyHours(staffB.id, shiftA.date) +
-          shiftA.durationHours >
-        40
       )
         return false;
     }
@@ -826,6 +861,12 @@ export function recomputeOvertimeFlags(assignments: AssignmentDraft[]): void {
  * Exhausts the 2-assignment-swap neighbourhood for OT assignments — far more
  * targeted than the random swaps in localSearch(). Converges when no improving
  * swap remains. Runs after localSearch() for all three weight profiles.
+ *
+ * It always ends, well before the iteration cap. Every move lowers the
+ * schedule's total hours over 40: a swap only when the two nurses' combined
+ * hours over 40 fall (and the penalty goes down), a replacement because the
+ * overtime assignment leaves. The penalty estimate alone could go down for a
+ * swap and for its reverse, and for a nurse's own two assignments.
  */
 export function overtimeReductionSweep(
   initialAssignments: AssignmentDraft[],
@@ -890,6 +931,16 @@ export function overtimeReductionSweep(
 
         const a = assignments[otIdx];
         const b = assignments[j];
+        // A swap is taken only when the two nurses' combined hours over 40 (in
+        // the weeks it touches) are lower after it than before. That total can
+        // not fall for ever, so the sweep ends; a swap and its reverse, or a
+        // swap that only reads as a gain to the penalty estimate, can not both
+        // pass.
+        const otChange = swapOvertimeChanges(state, a, b).reduce(
+          (sum, c) => sum + c,
+          0,
+        );
+        if (otChange >= -SWEEP_EPS) continue;
         const shiftA = context.shiftMap.get(a.shiftId)!;
         const shiftB = context.shiftMap.get(b.shiftId)!;
         const staffA = context.staffMap.get(a.staffId)!;
@@ -1210,18 +1261,7 @@ export function weekendRedistributionSweep(
         // combined delta can still be negative even with a high OT weight. Without this
         // guard, weekendRedistributionSweep undoes OT gains from overtimeReductionSweep,
         // causing all three variants to converge to the same OT count.
-        const sameWeek =
-          getWeekStart(shiftA.date) === getWeekStart(shiftB.date);
-        const staffANewHoursInWeekB =
-          state.getWeeklyHours(staffA.id, shiftB.date) -
-          (sameWeek ? shiftA.durationHours : 0) +
-          shiftB.durationHours;
-        if (staffANewHoursInWeekB > 40) continue;
-        const staffBNewHoursInWeekA =
-          state.getWeeklyHours(staffB.id, shiftA.date) -
-          (sameWeek ? shiftB.durationHours : 0) +
-          shiftA.durationHours;
-        if (staffBNewHoursInWeekA > 40) continue;
+        if (wouldAddOvertime(state, a, b)) continue;
 
         const newA: AssignmentDraft = {
           ...a,
@@ -1348,18 +1388,7 @@ export function weekendRedistributionSweep(
           const staffB = context.staffMap.get(b.staffId)!;
 
           // OT guard (same as Phase 1)
-          const sameWeek =
-            getWeekStart(shiftA.date) === getWeekStart(shiftB.date);
-          const staffANewHoursInWeekB =
-            state.getWeeklyHours(staffA.id, shiftB.date) -
-            (sameWeek ? shiftA.durationHours : 0) +
-            shiftB.durationHours;
-          if (staffANewHoursInWeekB > 40) continue;
-          const staffBNewHoursInWeekA =
-            state.getWeeklyHours(staffB.id, shiftA.date) -
-            (sameWeek ? shiftB.durationHours : 0) +
-            shiftA.durationHours;
-          if (staffBNewHoursInWeekA > 40) continue;
+          if (wouldAddOvertime(state, a, b)) continue;
 
           const newA: AssignmentDraft = {
             ...a,

@@ -9,6 +9,7 @@ import { passesHardRules, isICUUnit } from "./eligibility";
 import { buildStateFrom, describeUnderstaffed } from "./understaffed";
 import {
   choiceInputs,
+  narrowForCharge,
   narrowForPlace,
   preferNoOvertime,
   type ChoiceInputs,
@@ -151,6 +152,7 @@ function tryDirect(
   asLevel4: boolean,
   assignments: AssignmentDraft[],
   context: SchedulerContext,
+  inputs: ChoiceInputs,
 ): AssignmentDraft[] | null {
   const state = buildStateFrom(assignments, context.priorAssignments);
   const onShift = new Set(
@@ -166,7 +168,13 @@ function tryDirect(
 
   if (candidates.length === 0) return null;
 
-  const best = pickLeastLoaded(candidates, shift.date, state);
+  // The one order of choice: no overtime, then the charge place's preferences
+  // (or a place's, for a supervisor), then the least loaded.
+  const noOvertime = preferNoOvertime(candidates, shift, state);
+  const narrowed = asCharge
+    ? narrowForCharge(noOvertime, shift, state, context, inputs)
+    : narrowForPlace(noOvertime, shift, state, context, inputs);
+  const best = pickLeastLoaded(narrowed, shift.date, state);
   return [...assignments, makeDraft(best.id, shift, asCharge, state, context)];
 }
 
@@ -569,7 +577,14 @@ export function repairHardViolations(
     for (const { shift, needsCharge, needsLevel4, shortTotal } of violations) {
       // ── 1. Repair missing charge nurse ─────────────────────────────────
       if (needsCharge) {
-        const direct = tryDirect(shift, true, false, assignments, context);
+        const direct = tryDirect(
+          shift,
+          true,
+          false,
+          assignments,
+          context,
+          inputs,
+        );
         if (direct) {
           assignments = direct;
           madeProgress = true;
@@ -587,7 +602,14 @@ export function repairHardViolations(
       // ── 2. Repair missing Level 4+ ICU supervisor (shift has staff but ──
       //       no Level 4+; not the same as a missing charge nurse)
       if (needsLevel4 && !needsCharge) {
-        const direct = tryDirect(shift, false, true, assignments, context);
+        const direct = tryDirect(
+          shift,
+          false,
+          true,
+          assignments,
+          context,
+          inputs,
+        );
         if (direct) {
           assignments = direct;
           madeProgress = true;
