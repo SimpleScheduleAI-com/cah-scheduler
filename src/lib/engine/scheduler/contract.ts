@@ -130,8 +130,8 @@ export function periodHours(
 /**
  * True when the nurse is regular staff and, with this shift added, both hold:
  * her hours in the shift's Monday-to-Sunday week are at most her weekly
- * contract rounded up to a whole shift, and her period hours are at most her
- * target.
+ * contract rounded up to a whole shift (and never more than 40), and her
+ * period hours are at most her target.
  */
 export function withinContract(
   staff: StaffInfo,
@@ -143,8 +143,12 @@ export function withinContract(
   if (!isRegularStaff(staff)) return false;
   const shiftHours = shift.durationHours;
   if (shiftHours <= 0) return false;
-  const weeklyAllowed =
-    Math.ceil(weeklyContractHours(staff) / shiftHours - EPS) * shiftHours;
+  // Never past 40 hours: a 40-hour contract on 12-hour shifts rounds up to 48,
+  // and a fourth shift would be overtime, not "within contract".
+  const weeklyAllowed = Math.min(
+    Math.ceil(weeklyContractHours(staff) / shiftHours - EPS) * shiftHours,
+    40,
+  );
   const weekHours = state.getWeeklyHours(staff.id, shift.date);
   if (weekHours + shiftHours > weeklyAllowed + EPS) return false;
   const target = targets.get(staff.id) ?? 0;

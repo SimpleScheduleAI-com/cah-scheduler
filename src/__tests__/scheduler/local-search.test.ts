@@ -871,6 +871,47 @@ describe("local search never worsens a shift's role shortfall", () => {
     expect(onOT.map((a) => a.staffId)).toEqual(["F"]);
   });
 
+  it("the overtime sweep still removes overtime with a nurse the preference ranked second", () => {
+    // Same week as above, but the within-contract full-timer W wants nights and
+    // asks for Wednesday and Thursday off: handing her the fourth shift scores
+    // worse than leaving rn1 in overtime, so she does not improve the penalty.
+    // The part-timer P (over her weekly contract, ranked second) does. The
+    // preference decides who is tried first, never whether overtime goes.
+    const days = ["2026-02-09", "2026-02-10", "2026-02-11", "2026-02-12"];
+    const shifts = [
+      ...days.map((d, i) => makeShift(`sh${i}`, d)),
+      makeShift("end", "2026-02-22"),
+    ];
+    const staff = [
+      rn("rn1"),
+      makeStaff("W", {
+        preferences: {
+          preferredShift: "night",
+          maxHoursPerWeek: 40,
+          maxConsecutiveDays: 5,
+          preferredDaysOff: ["Wednesday", "Thursday"],
+          avoidWeekends: false,
+        },
+      }),
+      makeStaff("P", { employmentType: "part_time", fte: 0.6 }),
+    ];
+    const ctx = makeContext(shifts, staff);
+    const assignments = [
+      ...days.map((d, i) => makeDraft(`sh${i}`, "rn1", d)),
+      makeDraft("sh0", "P", days[0]),
+      makeDraft("sh1", "P", days[1]),
+    ];
+    // A variant that weighs preferences heavily, so W's mismatches outweigh the
+    // overtime she would remove (weights are test input, not a profile change).
+    const result = overtimeReductionSweep(assignments, ctx, {
+      ...BALANCED,
+      preference: 10,
+    });
+    const onOT = result.filter((a) => a.shiftId === "sh3");
+    expect(onOT.map((a) => a.staffId)).toEqual(["P"]);
+    expect(onOT.some((a) => a.isOvertime)).toBe(false);
+  });
+
   it("the overtime sweep never replaces an overtime shift with an inactive nurse", () => {
     // rn1 works four 12h shifts in one week; the fourth is overtime. The only
     // other nurse is deactivated, has no hours, and would pass every hard rule.

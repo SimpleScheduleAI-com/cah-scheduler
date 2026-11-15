@@ -520,4 +520,96 @@ describe("repairHardViolations — order of choice", () => {
       .filter((id) => id.startsWith("cna"));
     expect(cnaOnY).toEqual(["cnaF"]);
   });
+
+  // R worked three 10 h days (Mon-Wed, 30 h): a 12 h Thursday shift takes her
+  // to 42 h, overtime. The per-diem D has 0 hours this week but 36 h in the
+  // rolling seven days (Fri-Sun before), so "least loaded" alone would pick R.
+  function overtimeSetup(withPerDiem: boolean) {
+    const longShift = (id: string, date: string) =>
+      makeShift({
+        id,
+        date,
+        unit: MS.unit,
+        durationHours: 10,
+        need: none,
+        requiredStaffCount: 0,
+      });
+    const worked = (staffId: string, shiftId: string, date: string) => ({
+      ...draftOn(staffId, shiftId, date),
+      durationHours: 10,
+    });
+    const shifts = [
+      longShift("r1", "2026-02-09"),
+      longShift("r2", "2026-02-10"),
+      longShift("r3", "2026-02-11"),
+      longShift("d1", "2026-02-06"),
+      longShift("d2", "2026-02-07"),
+      longShift("d3", "2026-02-08"),
+      shiftOn("thu", "2026-02-12", makeNeed(1, 0, 0)),
+      shiftOn("end", "2026-02-22", none),
+      shiftOn("start", "2026-02-02", none),
+    ];
+    const staff = [
+      makeStaff({ id: "R", homeUnit: MS.homeUnit }),
+      ...(withPerDiem
+        ? [
+            makeStaff({
+              id: "D",
+              homeUnit: MS.homeUnit,
+              employmentType: "per_diem",
+            }),
+          ]
+        : []),
+    ];
+    const ctx = buildCtx(
+      shifts,
+      staff,
+      withPerDiem
+        ? [
+            {
+              staffId: "D",
+              availableDates: [
+                "2026-02-06",
+                "2026-02-07",
+                "2026-02-08",
+                "2026-02-12",
+              ],
+            },
+          ]
+        : [],
+    );
+    const assignments = [
+      worked("R", "r1", "2026-02-09"),
+      worked("R", "r2", "2026-02-10"),
+      worked("R", "r3", "2026-02-11"),
+      ...(withPerDiem
+        ? [
+            worked("D", "d1", "2026-02-06"),
+            worked("D", "d2", "2026-02-07"),
+            worked("D", "d3", "2026-02-08"),
+          ]
+        : []),
+    ];
+    return { ctx, assignments };
+  }
+
+  it("a direct fill takes a nurse who stays within 40 hours over one who would be in overtime", () => {
+    const { ctx, assignments } = overtimeSetup(true);
+    const out = repairHardViolations({ assignments, understaffed: [] }, ctx);
+    const onThu = out.assignments
+      .filter((a) => a.shiftId === "thu")
+      .map((a) => a.staffId);
+    expect(onThu).toEqual(["D"]);
+    expect(
+      out.assignments.some((a) => a.shiftId === "thu" && a.isOvertime),
+    ).toBe(false);
+  });
+
+  it("a direct fill still uses the nurse in overtime when nobody else can work (coverage wins)", () => {
+    const { ctx, assignments } = overtimeSetup(false);
+    const out = repairHardViolations({ assignments, understaffed: [] }, ctx);
+    const onThu = out.assignments.filter((a) => a.shiftId === "thu");
+    expect(onThu.map((a) => a.staffId)).toEqual(["R"]);
+    expect(onThu[0].isOvertime).toBe(true);
+  });
 });

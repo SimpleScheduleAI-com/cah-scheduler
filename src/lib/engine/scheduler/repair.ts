@@ -7,7 +7,12 @@ import type {
 import { SchedulerState, shiftEndDateTime } from "./state";
 import { passesHardRules, isICUUnit } from "./eligibility";
 import { buildStateFrom, describeUnderstaffed } from "./understaffed";
-import { choiceInputs, narrowForPlace, type ChoiceInputs } from "./choice";
+import {
+  choiceInputs,
+  narrowForPlace,
+  preferNoOvertime,
+  type ChoiceInputs,
+} from "./choice";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import { shiftNeed, type ShiftNeed } from "@/lib/staffing/need";
 import { computeCoverage, type RoleCounts } from "@/lib/staffing/coverage";
@@ -293,14 +298,16 @@ function trySwap(
 /**
  * Assign an eligible person not on `shift` to the short `place`. Candidates are
  * active staff who can fill the place and pass the hard rules; those with no
- * license above the place are preferred, then the one order of choice
- * (narrowForPlace), then the least loaded.
+ * license above the place are preferred, then those who stay at or under 40
+ * hours this week, then the one order of choice (narrowForPlace), then the
+ * least loaded.
  */
 function tryDirectPlace(
   shift: ShiftInfo,
   place: PlaceKind,
   assignments: AssignmentDraft[],
   context: SchedulerContext,
+  inputs: ChoiceInputs,
 ): AssignmentDraft[] | null {
   const state = buildStateFrom(assignments, context.priorAssignments);
   const onShift = new Set(
@@ -318,13 +325,14 @@ function tryDirectPlace(
 
   const exact = candidates.filter((s) => overRank(s.role, place) === 0);
   const pool = exact.length > 0 ? exact : candidates;
-  // Inside the license tier: the one order of choice, then the least loaded.
+  // Inside the license tier: no overtime, the one order of choice, then the
+  // least loaded.
   const narrowed = narrowForPlace(
-    pool,
+    preferNoOvertime(pool, shift, state),
     shift,
     state,
     context,
-    choiceInputs(context),
+    inputs,
   );
   const best = pickLeastLoaded(narrowed, shift.date, state);
   return [...assignments, makeDraft(best.id, shift, false, state, context)];
@@ -361,12 +369,12 @@ function tryRelease(
   place: PlaceKind,
   assignments: AssignmentDraft[],
   context: SchedulerContext,
+  inputs: ChoiceInputs,
 ): AssignmentDraft[] | null {
   const state = buildStateFrom(assignments, context.priorAssignments);
   const onShift = new Set(
     state.getShiftAssignments(shift.id).map((a) => a.staffId),
   );
-  const inputs: ChoiceInputs = choiceInputs(context);
   // On-call limits look back a month, so only other shift types are windowed.
   const windowed = shift.shiftType !== "on_call";
 
@@ -447,7 +455,11 @@ function tryRelease(
         if (fills.length > 0) {
           const minShort = Math.min(...fills.map((f) => f.short));
           const narrowed = narrowForPlace(
-            fills.filter((f) => f.short === minShort).map((f) => f.staff),
+            preferNoOvertime(
+              fills.filter((f) => f.short === minShort).map((f) => f.staff),
+              donorShift,
+              state,
+            ),
             donorShift,
             state,
             context,
@@ -478,6 +490,7 @@ function repairShortfall(
   shift: ShiftInfo,
   assignments: AssignmentDraft[],
   context: SchedulerContext,
+  inputs: ChoiceInputs,
 ): { assignments: AssignmentDraft[]; progress: boolean } {
   const need: ShiftNeed = shiftNeed(shift, { unitConfig: context.unitConfig });
   const skip = new Set<PlaceKind>();
@@ -491,9 +504,9 @@ function repairShortfall(
     const place = nextShortPlace(computeCoverage(roles, need).short, skip);
     if (!place) break;
 
-    let next = tryDirectPlace(shift, place, assignments, context);
+    let next = tryDirectPlace(shift, place, assignments, context, inputs);
     if (!next && (place === "rn" || place === "lvn")) {
-      next = tryRelease(shift, place, assignments, context);
+      next = tryRelease(shift, place, assignments, context, inputs);
     }
     if (next) {
       assignments = next;
@@ -544,6 +557,8 @@ export function repairHardViolations(
 ): GenerationResult {
   const MAX_PASSES = 3;
   let assignments = [...result.assignments];
+  // Contract targets for the order of choice, built once per repair call.
+  const inputs = choiceInputs(context);
 
   for (let pass = 0; pass < MAX_PASSES; pass++) {
     const violations = findViolations(assignments, context);
@@ -594,7 +609,7 @@ export function repairHardViolations(
       // back-filled without getting worse. Plain swaps for general staffing
       // would only move the shortage.
       if (shortTotal > 0) {
-        const repaired = repairShortfall(shift, assignments, context);
+        const repaired = repairShortfall(shift, assignments, context, inputs);
         assignments = repaired.assignments;
         if (repaired.progress) madeProgress = true;
       }

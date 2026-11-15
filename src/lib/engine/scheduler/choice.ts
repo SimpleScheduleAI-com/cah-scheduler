@@ -47,6 +47,22 @@ function tier(list: StaffInfo[], keep: (s: StaffInfo) => boolean): StaffInfo[] {
 }
 
 /**
+ * The no-overtime preference, written once: candidates whose week stays at or
+ * under 40 hours with this shift, when there are any; otherwise the list as
+ * given (coverage wins: overtime is used only when nobody else can work).
+ */
+export function preferNoOvertime(
+  candidates: StaffInfo[],
+  shift: ShiftInfo,
+  state: SchedulerState,
+): StaffInfo[] {
+  return tier(
+    candidates,
+    (s) => state.getWeeklyHours(s.id, shift.date) + shift.durationHours <= 40,
+  );
+}
+
+/**
  * Narrows `candidates` (already hard-rule eligible and already inside one role
  * tier) by the design's four preferences, in order: weekend-exempt staff last
  * on weekend shifts, within contract, shift preference fits, and charge-
@@ -93,10 +109,7 @@ export function narrowForCharge(
   if (candidates.length <= 1) return candidates;
   let list = candidates;
 
-  list = tier(
-    list,
-    (s) => state.getWeeklyHours(s.id, shift.date) + shift.durationHours <= 40,
-  );
+  list = preferNoOvertime(list, shift, state);
   list = tier(list, (s) =>
     withinContract(s, shift, state, inputs.targets, inputs.period),
   );

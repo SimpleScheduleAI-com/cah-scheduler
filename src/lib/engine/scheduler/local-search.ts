@@ -889,7 +889,7 @@ export function overtimeReductionSweep(
         );
 
         // Gather everyone who passes the guards and the hard rules, then apply
-        // the one order of choice (narrowForPlace) and try only those.
+        // the one order of choice (narrowForPlace) to decide who is tried first.
         const valid: StaffInfo[] = [];
         for (const staffInfo of context.staffList) {
           if (!staffInfo.isActive) continue;
@@ -969,7 +969,15 @@ export function overtimeReductionSweep(
           state.addAssignment(a);
         }
 
-        for (const staffInfo of narrowed) {
+        // The preference decides WHO is tried first, never whether an overtime
+        // assignment can be removed: the narrowed candidates in order, then the
+        // valid ones the narrowing dropped, each with the same `delta < 0` test.
+        const preferred = new Set(narrowed);
+        const tryOrder = [
+          ...narrowed,
+          ...valid.filter((staffInfo) => !preferred.has(staffInfo)),
+        ];
+        for (const staffInfo of tryOrder) {
           const replacement: AssignmentDraft = {
             ...a,
             staffId: staffInfo.id,

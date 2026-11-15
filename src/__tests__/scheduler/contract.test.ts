@@ -321,6 +321,42 @@ describe("withinContract", () => {
     );
   });
 
+  it("never passes 40 hours: a 1.0 FTE nurse with 36 h gets no fourth 12-hour shift, with 24 h she does", () => {
+    const full = makeStaff({ id: "f" });
+    const ctx = buildCtx([full]);
+    const period = periodInfo(ctx);
+    const targets = buildTargets(ctx); // 216: the target does not say no
+    const shift = makeShift({ id: "new", date: addDays(MONDAY, 3) });
+    const three = stateWith(
+      draft("f", MONDAY),
+      draft("f", addDays(MONDAY, 1)),
+      draft("f", addDays(MONDAY, 2)),
+    );
+    expect(withinContract(full, shift, three, targets, period)).toBe(false);
+    const two = stateWith(draft("f", MONDAY), draft("f", addDays(MONDAY, 1)));
+    expect(withinContract(full, shift, two, targets, period)).toBe(true);
+  });
+
+  it("on 8-hour shifts a 1.0 FTE nurse with 32 h gets a fifth shift, with 40 h not", () => {
+    const full = makeStaff({ id: "f" });
+    const ctx = buildCtx([full], { durationHours: 8 });
+    const period = periodInfo(ctx);
+    const targets = buildTargets(ctx);
+    const shift = makeShift({
+      id: "new",
+      date: addDays(MONDAY, 4),
+      durationHours: 8,
+    });
+    const four = stateWith(
+      ...[0, 1, 2, 3].map((d) => draft("f", addDays(MONDAY, d), 8)),
+    );
+    expect(withinContract(full, shift, four, targets, period)).toBe(true);
+    const five = stateWith(
+      ...[0, 1, 2, 3, 5].map((d) => draft("f", addDays(MONDAY, d), 8)),
+    );
+    expect(withinContract(full, shift, five, targets, period)).toBe(false);
+  });
+
   it("is always false for per_diem and agency", () => {
     const perDiem = makeStaff({
       id: "p",

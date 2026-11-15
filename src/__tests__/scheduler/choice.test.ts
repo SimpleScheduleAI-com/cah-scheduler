@@ -3,6 +3,7 @@ import {
   choiceInputs,
   narrowForCharge,
   narrowForPlace,
+  preferNoOvertime,
   shiftPreferenceFits,
 } from "@/lib/engine/scheduler/choice";
 import { SchedulerState } from "@/lib/engine/scheduler/state";
@@ -93,6 +94,37 @@ describe("shiftPreferenceFits", () => {
     expect(
       shiftPreferenceFits(makeStaff({ preferences: prefs("day") }), shift),
     ).toBe(false);
+  });
+});
+
+describe("preferNoOvertime", () => {
+  const thursday = addDays(MONDAY, 3);
+  const shift = makeShift({ id: "target", date: thursday });
+  const busy = makeStaff({ id: "busy" });
+  const fresh = makeStaff({ id: "fresh" });
+  const busyState = () =>
+    stateWith(
+      draft("busy", MONDAY),
+      draft("busy", addDays(MONDAY, 1)),
+      draft("busy", addDays(MONDAY, 2)),
+    );
+
+  it("keeps those who stay at or under 40 hours with this shift", () => {
+    expect(ids(preferNoOvertime([busy, fresh], shift, busyState()))).toEqual([
+      "fresh",
+    ]);
+  });
+
+  it("keeps everyone when all would be in overtime (coverage wins)", () => {
+    const other = makeStaff({ id: "other" });
+    const state = busyState();
+    for (const d of [MONDAY, addDays(MONDAY, 1), addDays(MONDAY, 2)]) {
+      state.addAssignment(draft("other", d, { shiftId: `o-${d}` }));
+    }
+    expect(ids(preferNoOvertime([busy, other], shift, state))).toEqual([
+      "busy",
+      "other",
+    ]);
   });
 });
 
