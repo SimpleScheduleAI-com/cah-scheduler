@@ -2,6 +2,10 @@ import type { StaffInfo, ShiftInfo } from "@/lib/engine/rules/types";
 import type { SchedulerContext } from "./types";
 import { canSupervise } from "@/lib/staffing/qualifications";
 import { isQualifiedForUnit } from "@/lib/staffing/unit-qualification";
+import {
+  conflictKinds,
+  outsideConflictReasons,
+} from "@/lib/staffing/outside-conflicts";
 import { SchedulerState, toDateTime, shiftEndDateTime } from "./state";
 
 import { isICUUnit } from "@/lib/engine/unit-utils";
@@ -205,14 +209,38 @@ export function getRejectionReasons(
       );
   }
 
-  if (state.hasOverlapWith(staffInfo.id, newStart, newEnd))
+  // A conflict caused by a shift in ANOTHER schedule (an outside row in the
+  // state) is named, `working <Unit> <Shift name>`, instead of the generic
+  // wording; one caused by a shift in this schedule keeps the generic wording.
+  const held = state.getStaffAssignments(staffInfo.id);
+  const outsideHeld = held.filter((r) => r.outside);
+  const named =
+    outsideHeld.length > 0
+      ? outsideConflictReasons(shiftInfo, outsideHeld)
+      : null;
+  const ownKinds =
+    named === null
+      ? null
+      : conflictKinds(
+          shiftInfo,
+          held.filter((r) => !r.outside),
+        );
+  const onlyOutside = (kind: "overlap" | "restBefore" | "restAfter") =>
+    named !== null &&
+    named[kind].length > 0 &&
+    !(ownKinds as Set<string>).has(kind);
+
+  if (
+    state.hasOverlapWith(staffInfo.id, newStart, newEnd) &&
+    !onlyOutside("overlap")
+  )
     reasons.push("overlapping shift already assigned");
 
   const lastEnd = state.getLastShiftEndBefore(staffInfo.id, newStart);
   if (lastEnd) {
     const restHours =
       (newStart.getTime() - lastEnd.getTime()) / (1000 * 60 * 60);
-    if (restHours < 10)
+    if (restHours < 10 && !onlyOutside("restBefore"))
       reasons.push(`insufficient rest (${restHours.toFixed(1)}h, need 10h)`);
   }
 
@@ -220,11 +248,13 @@ export function getRejectionReasons(
   if (nextStart) {
     const restHoursAfter =
       (nextStart.getTime() - newEnd.getTime()) / (1000 * 60 * 60);
-    if (restHoursAfter < 10)
+    if (restHoursAfter < 10 && !onlyOutside("restAfter"))
       reasons.push(
         `next shift starts too soon after this one (${restHoursAfter.toFixed(1)}h gap, need 10h)`,
       );
   }
+  if (named)
+    reasons.push(...named.overlap, ...named.restBefore, ...named.restAfter);
 
   const maxConsec = Math.min(staffInfo.preferences?.maxConsecutiveDays ?? 5, 5);
   if (state.wouldExceedConsecutiveDays(staffInfo.id, shiftInfo.date, maxConsec))

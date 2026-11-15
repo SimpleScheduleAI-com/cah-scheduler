@@ -22,7 +22,10 @@ export const restHoursRule: RuleEvaluator = {
     // this schedule's shift is checked in both directions. They are flagged
     // `isPrior` so a violation is only ever attached to an assignment of this
     // schedule (a pair of two outside shifts is another schedule's concern).
-    type Entry = (typeof context.assignments)[number] & { isPrior?: boolean };
+    type Entry = (typeof context.assignments)[number] & {
+      isPrior?: boolean;
+      otherUnitShift?: string;
+    };
     const staffAssignments = new Map<string, Entry[]>();
     for (const a of context.assignments) {
       const list = staffAssignments.get(a.staffId) ?? [];
@@ -42,6 +45,7 @@ export const restHoursRule: RuleEvaluator = {
         durationHours: p.durationHours,
         shiftType: p.shiftType,
         isPrior: true,
+        otherUnitShift: `${p.unit} ${p.shiftName ?? p.shiftType}`,
       } as Entry);
     }
 
@@ -83,13 +87,19 @@ export const restHoursRule: RuleEvaluator = {
         ) {
           // Attach to the shift that belongs to this schedule.
           const own = next.isPrior ? current : next;
+          // Say where the other shift is when one of the two is in another
+          // schedule, so the manager knows the fix is not in this unit.
+          const other = next.isPrior ? next : current.isPrior ? current : null;
+          const otherNote = other
+            ? ` — ${other === current ? "after" : "before"} working ${other.otherUnitShift} on ${other.date}`
+            : "";
           violations.push({
             ruleId: "rest-hours",
             ruleName: "Minimum Rest Between Shifts",
             ruleType: "hard",
             shiftId: own.shiftId,
             staffId,
-            description: `${staff?.firstName} ${staff?.lastName} has only ${restHours.toFixed(1)}h rest between ${current.date} ${current.shiftType} and ${next.date} ${next.shiftType} (min: ${minRestHours}h)`,
+            description: `${staff?.firstName} ${staff?.lastName} has only ${restHours.toFixed(1)}h rest between ${current.date} ${current.shiftType} and ${next.date} ${next.shiftType} (min: ${minRestHours}h)${otherNote}`,
           });
         }
       }

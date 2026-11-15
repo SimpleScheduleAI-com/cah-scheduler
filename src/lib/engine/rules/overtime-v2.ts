@@ -112,11 +112,17 @@ export const overtimeRulesV2: RuleEvaluator = {
         );
 
         let cumulativeHours = 0;
+        let outsideHours = 0; // of the running total, held in other schedules
         let actualOtFlagged = false;
 
         for (const a of sorted) {
           const prevCumulative = cumulativeHours;
           cumulativeHours += a.durationHours;
+          if (outsideEntries.has(a)) outsideHours += a.durationHours;
+          const elsewhere =
+            outsideHours > 0
+              ? ` (${+outsideHours.toFixed(1)} h of the week in other schedules)`
+              : "";
 
           // An outside shift only adds hours and is never reported here; the
           // first shift of THIS schedule past 40h carries the overtime flag.
@@ -133,7 +139,7 @@ export const overtimeRulesV2: RuleEvaluator = {
               ruleType: "soft",
               shiftId: a.shiftId,
               staffId,
-              description: `${staffName} reaches ${cumulativeHours.toFixed(1)}h in week of ${weekStart} — this shift causes ${overtimeHours.toFixed(1)}h of actual overtime (>40h)`,
+              description: `${staffName} reaches ${cumulativeHours.toFixed(1)}h in week of ${weekStart} — this shift causes ${overtimeHours.toFixed(1)}h of actual overtime (>40h)${elsewhere}`,
               penaltyScore,
             });
             actualOtFlagged = true;
@@ -166,7 +172,7 @@ export const overtimeRulesV2: RuleEvaluator = {
               ruleType: "soft",
               shiftId: a.shiftId,
               staffId,
-              description: `${staffName} (${staffInfo.fte} FTE, ${standardHours}h/week) reaches ${cumulativeHours.toFixed(1)}h in week of ${weekStart} — ${totalAboveContract.toFixed(1)}h above contracted hours (${shiftExtraHours.toFixed(1)}h from this shift)`,
+              description: `${staffName} (${staffInfo.fte} FTE, ${standardHours}h/week) reaches ${cumulativeHours.toFixed(1)}h in week of ${weekStart} — ${totalAboveContract.toFixed(1)}h above contracted hours (${shiftExtraHours.toFixed(1)}h from this shift)${elsewhere}`,
               penaltyScore,
             });
           }

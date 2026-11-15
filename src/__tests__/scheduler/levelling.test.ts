@@ -167,6 +167,45 @@ describe("buildShares", () => {
   });
 });
 
+describe("buildShares: a nurse with no home unit", () => {
+  it("one trained for ICU only is no part of Med-Surg's shares: the Med-Surg nurses' shares are what they are without her", () => {
+    const list = [...holds("a", 0, 1, 2), ...holds("b", 3, 4)];
+    const float = nurse("f", {
+      employmentType: "float",
+      homeUnit: null,
+      crossTrainedUnits: ["ICU"],
+    });
+    const without = buildShares(
+      list,
+      buildCtx([nurse("a"), nurse("b")]),
+      buildTargets(buildCtx([nurse("a"), nurse("b")])),
+    );
+    const withFloatCtx = buildCtx([nurse("a"), nurse("b"), float]);
+    const withFloat = buildShares(
+      list,
+      withFloatCtx,
+      buildTargets(withFloatCtx),
+    );
+    expect(withFloat.get("f")).toBe(0);
+    expect(withFloat.get("a")).toBe(without.get("a"));
+    expect(withFloat.get("b")).toBe(without.get("b"));
+  });
+
+  it("one trained for Med-Surg as well is home staff here and takes a share", () => {
+    const list = [...holds("a", 0, 1, 2), ...holds("b", 3, 4)];
+    const float = nurse("f", {
+      employmentType: "float",
+      homeUnit: null,
+      crossTrainedUnits: ["ICU", UNIT],
+    });
+    const ctx = buildCtx([nurse("a"), nurse("b"), float]);
+    expect(buildTargets(ctx).get("f")).toBe(72);
+    expect(buildShares(list, ctx, buildTargets(ctx)).get("f")).toBeGreaterThan(
+      0,
+    );
+  });
+});
+
 describe("canMoveShift", () => {
   it("is false when the receiver would pass her weekly contract rounded up to a shift", () => {
     const giver = nurse("a");

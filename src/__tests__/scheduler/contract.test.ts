@@ -435,15 +435,74 @@ describe("home staff: the unit's own active nurses", () => {
     ).toBe(false);
   });
 
-  it("a float nurse with no home unit is home staff, and has a target", () => {
+  it("a float nurse with no home unit is home staff of a unit she is trained for, and has a target", () => {
     const float = makeStaff({
       id: "f",
       employmentType: "float",
       homeUnit: null,
+      crossTrainedUnits: ["ICU"],
     });
     const ctx = buildCtx([float]);
     expect(isHomeStaff(float, ctx)).toBe(true);
     expect(targetOf(float, ctx)).toBe(216);
+  });
+
+  it("a float nurse trained only for another unit is not home staff here: target 0, never within contract", () => {
+    const float = makeStaff({
+      id: "f",
+      employmentType: "float",
+      homeUnit: null,
+      crossTrainedUnits: ["Med-Surg"],
+    });
+    const ctx = buildCtx([float]);
+    expect(isHomeStaff(float, ctx)).toBe(false);
+    expect(targetOf(float, ctx)).toBe(0);
+    const shift = makeShift({ id: "new", date: addDays(MONDAY, 2) });
+    expect(
+      withinContract(
+        float,
+        shift,
+        stateWith(),
+        buildTargets(ctx),
+        periodInfo(ctx),
+      ),
+    ).toBe(false);
+  });
+
+  it("a float nurse trained for no unit at all is home staff nowhere", () => {
+    const float = makeStaff({
+      id: "f",
+      employmentType: "float",
+      homeUnit: null,
+      crossTrainedUnits: [],
+    });
+    const ctx = buildCtx([float]);
+    expect(isHomeStaff(float, ctx)).toBe(false);
+    expect(targetOf(float, ctx)).toBe(0);
+  });
+
+  it("a float nurse trained for both units is home staff in both, with her own target in each", () => {
+    const float = makeStaff({
+      id: "f",
+      employmentType: "float",
+      homeUnit: null,
+      crossTrainedUnits: ["ICU", "Med-Surg"],
+    });
+    const icu = buildCtx([float]);
+    const medSurg = { ...buildCtx([float]), scheduleUnit: "Med-Surg" };
+    expect(isHomeStaff(float, icu)).toBe(true);
+    expect(isHomeStaff(float, medSurg)).toBe(true);
+    expect(targetOf(float, icu)).toBe(216);
+    expect(targetOf(float, medSurg)).toBe(216);
+  });
+
+  it("a nurse with a home unit is home staff of that unit only, whatever she is cross-trained for", () => {
+    const nurse = makeStaff({
+      id: "n",
+      homeUnit: "Med-Surg",
+      crossTrainedUnits: ["ICU"],
+    });
+    expect(isHomeStaff(nurse, buildCtx([nurse]))).toBe(false);
   });
 });
 
@@ -508,6 +567,7 @@ describe("outside assignments: hours the nurse holds in other units", () => {
       id: "pool",
       employmentType: "float",
       homeUnit: null,
+      crossTrainedUnits: ["ICU", "Med-Surg"],
       fte: 0.9,
     });
     const ctx = ctxWith([pool], [outsideRow("pool", addDays(MONDAY, 1))]);

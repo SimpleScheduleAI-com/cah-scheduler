@@ -15,11 +15,7 @@
 import { db } from "@/db";
 import { assignment, shift, shiftDefinition, schedule } from "@/db/schema";
 import { and, eq, gte, lte, ne, inArray } from "drizzle-orm";
-import {
-  addDays,
-  toDateTime,
-  shiftEndDateTime,
-} from "@/lib/engine/scheduler/state";
+import { addDays } from "@/lib/engine/scheduler/state";
 import type { PriorAssignmentInfo } from "@/lib/engine/rules/types";
 import type { AssignmentDraft } from "@/lib/engine/scheduler/types";
 
@@ -110,7 +106,7 @@ export function loadOutsideAssignments(
 }
 
 /** Outside rows in the generator's draft shape, with synthetic shift ids, for
- *  seeding a SchedulerState (the same mapping `buildSchedulerContext` uses). */
+ *  seeding a SchedulerState (`buildSchedulerContext` and the assignment dialog both use it). */
 export function outsideAssignmentDrafts(
   rows: readonly PriorAssignmentInfo[],
 ): AssignmentDraft[] {
@@ -130,97 +126,6 @@ export function outsideAssignmentDrafts(
     outside: true as const,
     outsideWindow: p.window ?? "before",
     shiftName: p.shiftName,
+    countsTowardStaffing: p.countsTowardStaffing,
   }));
-}
-
-interface ShiftTimes {
-  date: string;
-  startTime: string;
-  durationHours: number;
-}
-
-interface RowTimes {
-  date: string;
-  startTime: string;
-  durationHours: number;
-}
-
-export type ConflictKind = "overlap" | "restBefore" | "restAfter";
-
-/**
- * How one other shift relates to the shift being considered: it overlaps it,
- * ends less than 10 hours before it starts, or starts less than 10 hours after
- * it ends. Null when it does neither. Same arithmetic as the generator's gate.
- */
-export function conflictBetween(
-  target: ShiftTimes,
-  other: RowTimes,
-): { kind: ConflictKind; gapHours: number } | null {
-  const newStart = toDateTime(target.date, target.startTime);
-  const newEnd = shiftEndDateTime(
-    target.date,
-    target.startTime,
-    target.durationHours,
-  );
-  const otherStart = toDateTime(other.date, other.startTime);
-  const otherEnd = shiftEndDateTime(
-    other.date,
-    other.startTime,
-    other.durationHours,
-  );
-  if (otherStart < newEnd && newStart < otherEnd)
-    return { kind: "overlap", gapHours: 0 };
-  const hour = 1000 * 60 * 60;
-  if (otherEnd <= newStart) {
-    const gap = (newStart.getTime() - otherEnd.getTime()) / hour;
-    if (gap < 10) return { kind: "restBefore", gapHours: gap };
-  }
-  if (otherStart >= newEnd) {
-    const gap = (otherStart.getTime() - newEnd.getTime()) / hour;
-    if (gap < 10) return { kind: "restAfter", gapHours: gap };
-  }
-  return null;
-}
-
-/** The kinds of conflict a list of other shifts has with the target shift. */
-export function conflictKinds(
-  target: ShiftTimes,
-  others: readonly RowTimes[],
-): Set<ConflictKind> {
-  const kinds = new Set<ConflictKind>();
-  for (const o of others) {
-    const c = conflictBetween(target, o);
-    if (c) kinds.add(c.kind);
-  }
-  return kinds;
-}
-
-/**
- * The reasons an outside row makes someone unavailable for the target shift,
- * naming the other unit: `working <Unit> <Shift name>` for an overlap, and the
- * generator's rest wording followed by the other unit's shift for rest.
- */
-export function outsideConflictReasons(
-  target: ShiftTimes,
-  rows: readonly PriorAssignmentInfo[],
-): { overlap: string[]; restBefore: string[]; restAfter: string[] } {
-  const out = {
-    overlap: [] as string[],
-    restBefore: [] as string[],
-    restAfter: [] as string[],
-  };
-  for (const r of rows) {
-    const c = conflictBetween(target, r);
-    if (!c) continue;
-    const label = `${r.unit} ${r.shiftName ?? r.shiftType}`;
-    const list = out[c.kind];
-    let text: string;
-    if (c.kind === "overlap") text = `working ${label}`;
-    else if (c.kind === "restBefore")
-      text = `insufficient rest (${c.gapHours.toFixed(1)}h, need 10h) after working ${label} on ${r.date}`;
-    else
-      text = `next shift starts too soon after this one (${c.gapHours.toFixed(1)}h gap, need 10h): working ${label} on ${r.date}`;
-    if (!list.includes(text)) list.push(text);
-  }
-  return out;
 }

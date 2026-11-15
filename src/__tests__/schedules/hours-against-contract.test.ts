@@ -424,7 +424,12 @@ describe("hours against contract", () => {
       homeUnit: "med-surg",
       crossTrainedUnits: [" icu ", "Nowhere"],
     });
-    person("pool", { homeUnit: "Float Pool", employmentType: "float" });
+    // Her home unit names no stored unit; she is trained for this unit.
+    person("pool", {
+      homeUnit: "Float Pool",
+      employmentType: "float",
+      crossTrainedUnits: ["Med-Surg"],
+    });
     db.insert(schema.assignment)
       .values({
         scheduleId: "sch1",
@@ -469,5 +474,45 @@ describe("hours against contract", () => {
     });
     expect(byId.pool?.contractHours).toBe(216);
     expect(byId.icu).toBeUndefined();
+  });
+
+  it("a nurse with no home unit trained for ICU only is no part of Med-Surg's hours list; trained for both she is", async () => {
+    const { db, schema } = await seed();
+    const person = (
+      id: string,
+      over: Partial<typeof schema.staff.$inferInsert>,
+    ) =>
+      db
+        .insert(schema.staff)
+        .values({
+          id,
+          firstName: id,
+          lastName: "Test",
+          role: "RN",
+          employmentType: "float",
+          fte: 1.0,
+          hireDate: "2024-01-01",
+          homeUnit: null,
+          ...over,
+        })
+        .run();
+    person("icuOnly", { crossTrainedUnits: ["ICU"] });
+    person("both", { crossTrainedUnits: ["ICU", "Med-Surg"] });
+
+    const { buildSchedulerContext } = await import("@/lib/engine/scheduler");
+    const { buildTargets } = await import("@/lib/engine/scheduler/contract");
+    const { hoursAgainstContract } =
+      await import("@/lib/staffing/hours-against-contract");
+    const ctx = buildSchedulerContext("sch1");
+    const targets = buildTargets(ctx);
+    expect(targets.get("icuOnly")).toBe(0);
+    expect(targets.get("both")).toBe(216);
+
+    const ids = hoursAgainstContract(
+      ctx,
+      db.select().from(schema.assignment).all(),
+    ).map((r) => r.staffId);
+    expect(ids).not.toContain("icuOnly");
+    expect(ids).toContain("both");
   });
 });

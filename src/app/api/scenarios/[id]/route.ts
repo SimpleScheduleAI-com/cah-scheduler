@@ -1,10 +1,24 @@
 import { db } from "@/db";
-import { scenario, assignment, exceptionLog, staff } from "@/db/schema";
+import {
+  scenario,
+  assignment,
+  exceptionLog,
+  staff,
+  schedule,
+  shift,
+  shiftDefinition,
+} from "@/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { logAuditEvent } from "@/lib/audit/logger";
 import { syncScheduleHolidayRows } from "@/lib/holidays/holiday-tracking";
 import { canBeCharge } from "@/lib/staffing/qualifications";
+import {
+  loadOutsideAssignments,
+  outsideAssignmentDrafts,
+} from "@/lib/staffing/outside-assignments";
+import { recomputeOvertimeFlags } from "@/lib/engine/scheduler/local-search";
+import type { AssignmentDraft } from "@/lib/engine/scheduler/types";
 
 export async function GET(
   _request: Request,
@@ -78,6 +92,66 @@ export async function PUT(
         .map((row) => [row.id, row]),
     );
 
+    // The overtime flags in a stored snapshot are as of when it was made. Other
+    // units' schedules may have changed since, so the flags are recomputed now,
+    // from the CURRENT outside assignments, the way the generator does.
+    const overtimeBySnapshotRow = new Map<number, boolean>();
+    const targetSchedule = db
+      .select()
+      .from(schedule)
+      .where(eq(schedule.id, scheduleId))
+      .get();
+    if (targetSchedule) {
+      const shiftIds = [...new Set(s.assignmentSnapshot.map((x) => x.shiftId))];
+      const shiftById = new Map(
+        db
+          .select({
+            id: shift.id,
+            date: shift.date,
+            shiftType: shiftDefinition.shiftType,
+            startTime: shiftDefinition.startTime,
+            endTime: shiftDefinition.endTime,
+            durationHours: shiftDefinition.durationHours,
+            unit: shiftDefinition.unit,
+          })
+          .from(shift)
+          .innerJoin(
+            shiftDefinition,
+            eq(shift.shiftDefinitionId, shiftDefinition.id),
+          )
+          .where(inArray(shift.id, shiftIds))
+          .all()
+          .map((row) => [row.id, row]),
+      );
+      const drafts: (AssignmentDraft & { row: number })[] = [];
+      s.assignmentSnapshot.forEach((snap, row) => {
+        const sh = shiftById.get(snap.shiftId);
+        if (!sh) return;
+        drafts.push({
+          row,
+          shiftId: snap.shiftId,
+          staffId: snap.staffId,
+          date: sh.date,
+          shiftType: sh.shiftType,
+          startTime: sh.startTime,
+          endTime: sh.endTime,
+          durationHours: sh.durationHours,
+          unit: sh.unit,
+          isChargeNurse: snap.isChargeNurse,
+          isOvertime: snap.isOvertime,
+          isFloat: false,
+          floatFromUnit: null,
+        });
+      });
+      recomputeOvertimeFlags(
+        drafts,
+        outsideAssignmentDrafts(
+          loadOutsideAssignments(targetSchedule, snapshotStaffIds),
+        ),
+      );
+      for (const d of drafts) overtimeBySnapshotRow.set(d.row, d.isOvertime);
+    }
+
     try {
       db.transaction((tx) => {
         // Delete current assignments
@@ -86,7 +160,7 @@ export async function PUT(
           .run();
 
         // Insert snapshot assignments
-        for (const snap of s.assignmentSnapshot!) {
+        for (const [row, snap] of s.assignmentSnapshot!.entries()) {
           tx.insert(assignment)
             .values({
               shiftId: snap.shiftId,
@@ -95,7 +169,7 @@ export async function PUT(
               status: "assigned",
               isChargeNurse:
                 snap.isChargeNurse && canBeCharge(staffById.get(snap.staffId)),
-              isOvertime: snap.isOvertime,
+              isOvertime: overtimeBySnapshotRow.get(row) ?? snap.isOvertime,
               assignmentSource: "scenario_applied",
             })
             .run();

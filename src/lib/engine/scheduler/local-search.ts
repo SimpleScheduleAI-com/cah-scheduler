@@ -836,20 +836,40 @@ export function localSearch(
 /**
  * Recompute isOvertime on every draft in calendar order.
  *
+ * `outside` is what the nurses hold in other schedules (context.priorAssignments):
+ * those hours count toward each Monday-to-Sunday week before this schedule's own
+ * drafts are walked, so the stored flag agrees with the overtime rule
+ * (overtime-v2.ts: same `getWeekStart`, same "more than 40 h" test, same walk in
+ * date order, own shift first on a tie, outside rows that do not count toward
+ * staffing left out). Flags are set on this schedule's own drafts only.
+ *
  * Defined here (and re-exported from index.ts) so the overtimeReductionSweep
  * below can call it without a circular import.
  */
-export function recomputeOvertimeFlags(assignments: AssignmentDraft[]): void {
-  const sorted = [...assignments].sort((a, b) =>
-    a.date !== b.date
-      ? a.date.localeCompare(b.date)
-      : a.startTime.localeCompare(b.startTime),
+export function recomputeOvertimeFlags(
+  assignments: AssignmentDraft[],
+  outside: readonly AssignmentDraft[] = [],
+): void {
+  const entries: { draft: AssignmentDraft; own: boolean }[] = [
+    ...assignments.map((draft) => ({ draft, own: true })),
+    ...outside
+      .filter((p) => p.countsTowardStaffing !== false)
+      .map((draft) => ({ draft, own: false })),
+  ];
+  entries.sort((a, b) =>
+    a.draft.date !== b.draft.date
+      ? a.draft.date.localeCompare(b.draft.date)
+      : a.own !== b.own
+        ? a.own
+          ? -1
+          : 1
+        : a.draft.startTime.localeCompare(b.draft.startTime),
   );
   const weekHours = new Map<string, number>();
-  for (const draft of sorted) {
+  for (const { draft, own } of entries) {
     const key = `${draft.staffId}:${getWeekStart(draft.date)}`;
     const current = weekHours.get(key) ?? 0;
-    draft.isOvertime = current + draft.durationHours > 40;
+    if (own) draft.isOvertime = current + draft.durationHours > 40;
     weekHours.set(key, current + draft.durationHours);
   }
 }
@@ -905,7 +925,7 @@ export function overtimeReductionSweep(
       break;
     }
     madeProgress = false;
-    recomputeOvertimeFlags(assignments); // refresh flags before each pass
+    recomputeOvertimeFlags(assignments, context.priorAssignments ?? []); // refresh flags before each pass
 
     // Precompute holiday average once per sweep iteration — avoids O(staff×assignments)
     // inside every softPenalty call during the inner swap/replacement loops.

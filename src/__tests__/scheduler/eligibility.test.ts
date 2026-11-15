@@ -5,7 +5,10 @@ import {
   isICUUnit,
 } from "@/lib/engine/scheduler/eligibility";
 import { SchedulerState } from "@/lib/engine/scheduler/state";
-import type { SchedulerContext } from "@/lib/engine/scheduler/types";
+import type {
+  AssignmentDraft,
+  SchedulerContext,
+} from "@/lib/engine/scheduler/types";
 import type { StaffInfo, ShiftInfo } from "@/lib/engine/rules/types";
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────
@@ -712,5 +715,85 @@ describe("Unit Qualification gate", () => {
         ctx,
       ),
     ).not.toContain("not trained for Med-Surg");
+  });
+});
+
+describe("getRejectionReasons names a shift held in another schedule", () => {
+  // The shift being considered is Med-Surg's day shift on 2026-02-09.
+  const held = (over: Partial<AssignmentDraft> = {}): AssignmentDraft => ({
+    shiftId: "outside:staff-1:2026-02-09:0",
+    staffId: "staff-1",
+    date: "2026-02-09",
+    shiftType: "day",
+    startTime: "07:00",
+    endTime: "19:00",
+    durationHours: 12,
+    unit: "ICU",
+    isChargeNurse: false,
+    isOvertime: false,
+    isFloat: false,
+    floatFromUnit: null,
+    outside: true,
+    outsideWindow: "inside",
+    shiftName: "Day Shift",
+    ...over,
+  });
+
+  it("an overlap with another unit's shift says `working <Unit> <Shift name>`, not the generic overlap", () => {
+    const state = new SchedulerState();
+    state.addAssignment(held());
+    expect(
+      getRejectionReasons(makeStaff(), makeShift(), state, makeContext()),
+    ).toEqual(["working ICU Day Shift"]);
+  });
+
+  it("too little rest after another unit's night shift names that shift and its date", () => {
+    const state = new SchedulerState();
+    state.addAssignment(
+      held({
+        date: "2026-02-08",
+        startTime: "19:00",
+        endTime: "07:00",
+        shiftType: "night",
+        shiftName: "Night Shift",
+      }),
+    );
+    expect(
+      getRejectionReasons(makeStaff(), makeShift(), state, makeContext()),
+    ).toEqual([
+      "insufficient rest (0.0h, need 10h) after working ICU Night Shift on 2026-02-08",
+    ]);
+  });
+
+  it("too little rest before another unit's next shift names that shift too", () => {
+    const state = new SchedulerState();
+    state.addAssignment(held({ date: "2026-02-10", shiftName: "Day Shift" }));
+    const night = makeShift({
+      shiftType: "night",
+      startTime: "19:00",
+      endTime: "07:00",
+    });
+    expect(
+      getRejectionReasons(makeStaff(), night, state, makeContext()),
+    ).toEqual([
+      "next shift starts too soon after this one (0.0h gap, need 10h): working ICU Day Shift on 2026-02-10",
+    ]);
+  });
+
+  it("a conflict caused by this schedule's own shift keeps the generic wording", () => {
+    const state = new SchedulerState();
+    state.addAssignment({ ...held(), outside: undefined, shiftId: "own-1" });
+    expect(
+      getRejectionReasons(makeStaff(), makeShift(), state, makeContext()),
+    ).toEqual(["overlapping shift already assigned"]);
+  });
+
+  it("an own and an outside overlap are both reported", () => {
+    const state = new SchedulerState();
+    state.addAssignment({ ...held(), outside: undefined, shiftId: "own-1" });
+    state.addAssignment(held());
+    expect(
+      getRejectionReasons(makeStaff(), makeShift(), state, makeContext()),
+    ).toEqual(["overlapping shift already assigned", "working ICU Day Shift"]);
   });
 });

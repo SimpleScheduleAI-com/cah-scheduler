@@ -245,3 +245,100 @@ describe("consecutive-weekends reports only streaks this schedule takes part in"
     expect(consecutiveWeekendRule.evaluate(ctx)).toHaveLength(1);
   });
 });
+
+describe("messages say when the hours are in another schedule", () => {
+  it("rest: an outside shift before the own one is named with its unit, shift and date", () => {
+    // ICU night Sunday 03-01 19:00-07:00, then own Med-Surg day Monday 07:00.
+    const ctx = ctxFor(
+      ["2026-03-02"],
+      [
+        outside("2026-03-01", {
+          startTime: "19:00",
+          endTime: "07:00",
+          shiftType: "night",
+          shiftName: "Night Shift",
+        }),
+      ],
+    );
+    const v = restHoursRule.evaluate(ctx);
+    expect(v).toHaveLength(1);
+    expect(v[0].description).toContain(
+      "after working ICU Night Shift on 2026-03-01",
+    );
+  });
+
+  it("rest: an outside shift after the own one is named too", () => {
+    const ctx = ctxFor(["2026-03-15"], [outside("2026-03-16")]);
+    ctx.assignments[0] = {
+      ...ctx.assignments[0],
+      shiftType: "night",
+      startTime: "19:00",
+      endTime: "07:00",
+    };
+    const v = restHoursRule.evaluate(ctx);
+    expect(v).toHaveLength(1);
+    expect(v[0].description).toContain(
+      "before working ICU Day Shift on 2026-03-16",
+    );
+  });
+
+  it("rest: two shifts of this schedule keep the plain message", () => {
+    const ctx = ctxFor(["2026-03-02", "2026-03-03"], []);
+    ctx.assignments[0] = {
+      ...ctx.assignments[0],
+      shiftType: "night",
+      startTime: "19:00",
+      endTime: "07:00",
+    };
+    const v = restHoursRule.evaluate(ctx);
+    expect(v).toHaveLength(1);
+    expect(v[0].description).not.toContain("working");
+  });
+
+  it("overtime: the hours of the week held in other schedules are stated", () => {
+    const ctx = ctxFor(
+      ["2026-03-06"],
+      ["2026-03-02", "2026-03-03", "2026-03-04"].map((d) => outside(d)),
+    );
+    const v = overtimeRulesV2.evaluate(ctx);
+    expect(v).toHaveLength(1);
+    expect(v[0].description).toContain("(36 h of the week in other schedules)");
+  });
+
+  it("overtime: a week of this schedule's shifts only has no note", () => {
+    const ctx = ctxFor(
+      ["2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05"],
+      [],
+    );
+    const v = overtimeRulesV2.evaluate(ctx);
+    expect(v).toHaveLength(1);
+    expect(v[0].description).not.toContain("other schedules");
+  });
+
+  it("consecutive days: the days of the run worked only elsewhere are counted", () => {
+    const ctx = ctxFor(
+      ["2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05"],
+      [outside("2026-02-28"), outside("2026-03-01")],
+    );
+    const v = maxConsecutiveRule.evaluate(ctx);
+    expect(v).toHaveLength(1);
+    expect(v[0].description).toContain("(2 of them in other schedules)");
+  });
+
+  it("consecutive days: a run of this schedule's days only has no note", () => {
+    const ctx = ctxFor(
+      [
+        "2026-03-02",
+        "2026-03-03",
+        "2026-03-04",
+        "2026-03-05",
+        "2026-03-06",
+        "2026-03-07",
+      ],
+      [],
+    );
+    const v = maxConsecutiveRule.evaluate(ctx);
+    expect(v).toHaveLength(1);
+    expect(v[0].description).not.toContain("other schedules");
+  });
+});

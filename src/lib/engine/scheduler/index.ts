@@ -1,6 +1,5 @@
 import { buildContext } from "@/lib/engine/rule-engine";
 import type {
-  AssignmentDraft,
   GenerationResult,
   SchedulerContext,
   WeightProfile,
@@ -9,6 +8,7 @@ import { greedyConstruct } from "./greedy";
 import { repairHardViolations } from "./repair";
 import { describeUnderstaffed } from "./understaffed";
 import { levelHours } from "./levelling";
+import { outsideAssignmentDrafts } from "@/lib/staffing/outside-assignments";
 import {
   localSearch,
   mulberry32,
@@ -64,25 +64,9 @@ export function buildSchedulerContext(scheduleId: string): SchedulerContext {
   // weekly-hours and 60h-window checks see across the schedule boundary and
   // across units; never included in generation results. The 7 days before keep
   // the `prior:` id prefix, the others use `outside:`.
-  const priorAssignments: AssignmentDraft[] = (
-    ruleContext.priorAssignments ?? []
-  ).map((p, i) => ({
-    shiftId: `${p.window === "before" || !p.window ? "prior" : "outside"}:${p.staffId}:${p.date}:${i}`,
-    staffId: p.staffId,
-    date: p.date,
-    shiftType: p.shiftType,
-    startTime: p.startTime,
-    endTime: p.endTime,
-    durationHours: p.durationHours,
-    unit: p.unit,
-    isChargeNurse: false,
-    isOvertime: false,
-    isFloat: false,
-    floatFromUnit: null,
-    outside: true as const,
-    outsideWindow: p.window ?? "before",
-    shiftName: p.shiftName,
-  }));
+  const priorAssignments = outsideAssignmentDrafts(
+    ruleContext.priorAssignments ?? [],
+  );
 
   return {
     scheduleId,
@@ -163,7 +147,7 @@ export function generateSchedule(
   // built before the weekday shifts that actually trigger the 40h threshold.
   // Without this pass, the wrong shift (often a Tuesday) carries the OT badge
   // while later-in-the-week Saturday/Sunday shifts show nothing.
-  recomputeOvertimeFlags(improved.assignments);
+  recomputeOvertimeFlags(improved.assignments, context.priorAssignments ?? []);
 
   // Phase 4: Targeted OT-reduction sweep.
   // Deterministically tries every OT assignment as a swap candidate — exhausts
@@ -175,7 +159,7 @@ export function generateSchedule(
     context,
     weights,
   );
-  recomputeOvertimeFlags(afterOTSweep); // refresh flags after sweep
+  recomputeOvertimeFlags(afterOTSweep, context.priorAssignments ?? []); // refresh flags after sweep
   const _t4 = Date.now();
 
   // Phase 5: Targeted weekend-redistribution sweep.
@@ -189,7 +173,7 @@ export function generateSchedule(
     context,
     weights,
   );
-  recomputeOvertimeFlags(finalAssignments); // refresh OT flags after potential staff moves
+  recomputeOvertimeFlags(finalAssignments, context.priorAssignments ?? []); // refresh OT flags after potential staff moves
   const _t5 = Date.now();
 
   // Phase 6: Levelling pass. Last, so its result is what the manager gets:
@@ -197,7 +181,7 @@ export function generateSchedule(
   // under-scheduled one wherever every rule still holds. Coverage is
   // unchanged (same-role swaps of one person for another, no overtime added).
   const levelled = levelHours(finalAssignments, context);
-  recomputeOvertimeFlags(levelled);
+  recomputeOvertimeFlags(levelled, context.priorAssignments ?? []);
   const _t6 = Date.now();
 
   console.log(

@@ -6,6 +6,7 @@
  */
 import { addDays, parseUTC } from "@/lib/date/week";
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
+import { isQualifiedForUnit } from "@/lib/staffing/unit-qualification";
 import type { SchedulerContext } from "./types";
 import type { SchedulerState } from "./state";
 
@@ -23,14 +24,17 @@ export function isRegularStaff(staff: StaffInfo): boolean {
 
 /**
  * True when the nurse is active and belongs to the unit being scheduled: her
- * home unit is the schedule's unit, or she has none (a float-pool nurse).
+ * home unit is the schedule's unit, or she has no home unit (a float-pool
+ * nurse) and the schedule's unit is one she is cross-trained for
+ * (isQualifiedForUnit, the one definition of "trained for a unit").
  *
  * Only home staff have targets and can be "within contract" here. A nurse of
  * another unit, cross-trained or not, is not home staff: her contract belongs
  * to her own unit's schedule, so here she has no target and is never preferred
  * as "within contract" (she may still be picked when qualified). A float-pool
- * nurse (no home unit) is home staff everywhere; what she holds in other
- * units' schedules reduces her target (buildTargets).
+ * nurse belongs only to the units she is trained for, so a unit she is not
+ * trained for gives her no target and does not count her in its hours; what she
+ * holds in other units' schedules reduces her target (buildTargets).
  */
 export function isHomeStaff(
   staff: StaffInfo,
@@ -38,7 +42,9 @@ export function isHomeStaff(
 ): boolean {
   return (
     staff.isActive &&
-    (!staff.homeUnit || staff.homeUnit === context.scheduleUnit)
+    (staff.homeUnit
+      ? staff.homeUnit === context.scheduleUnit
+      : isQualifiedForUnit(staff, context.scheduleUnit))
   );
 }
 

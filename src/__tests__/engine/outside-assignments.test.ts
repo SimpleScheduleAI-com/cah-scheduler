@@ -573,3 +573,207 @@ describe("the checker counts outside assignments, against the checked schedule o
     expect(personal.filter((v) => v.staffId === "cross")).toEqual([]);
   });
 });
+
+describe("overtime flags count the hours held in other units", () => {
+  // Cross: three 12-hour ICU shifts Monday to Wednesday, one Med-Surg shift
+  // on Friday: 48 hours in the Monday-to-Sunday week, the Friday shift crosses 40.
+  async function crossWorld(withOutside = true) {
+    const w = await world();
+    w.person("cross", { crossTrainedUnits: ["ICU"] });
+    w.sched("ms", "Med-Surg");
+    w.sched("icu", "ICU");
+    if (withOutside) {
+      for (const d of [MON, TUE, WED]) {
+        w.give("cross", w.addShift("icu", "icu-day", d), "icu");
+      }
+    }
+    const fri = w.addShift("ms", "ms-day", FRI);
+    return { w, fri };
+  }
+  const friDraft = (shiftId: string) => ({
+    shiftId,
+    staffId: "cross",
+    date: FRI,
+    shiftType: "day",
+    startTime: "07:00",
+    endTime: "19:00",
+    durationHours: 12,
+    unit: "Med-Surg",
+    isChargeNurse: false,
+    isOvertime: false,
+    isFloat: false,
+    floatFromUnit: null,
+  });
+
+  it("the Friday shift is flagged with three outside shifts that week, and is not without them", async () => {
+    const a = await crossWorld(true);
+    const { recomputeOvertimeFlags } =
+      await import("@/lib/engine/scheduler/local-search");
+    const { buildSchedulerContext } = await import("@/lib/engine/scheduler");
+    const ctxWith = buildSchedulerContext("ms");
+    const flagged = [friDraft(a.fri)];
+    recomputeOvertimeFlags(flagged, ctxWith.priorAssignments ?? []);
+    expect(flagged[0].isOvertime).toBe(true);
+
+    // The checker agrees: it reports overtime on the same shift.
+    const { evaluateSchedule } = await import("@/lib/engine/rule-engine");
+    a.w.give("cross", a.fri, "ms");
+    const ot = evaluateSchedule("ms").softViolations.filter(
+      (v) => v.ruleId === "overtime-v2",
+    );
+    expect(ot.map((v) => v.shiftId)).toEqual([a.fri]);
+    expect(ot[0].description).toContain(
+      "(36 h of the week in other schedules)",
+    );
+  });
+
+  it("without outside rows the same shift is not flagged", async () => {
+    const { fri } = await crossWorld(false);
+    const { recomputeOvertimeFlags } =
+      await import("@/lib/engine/scheduler/local-search");
+    const { buildSchedulerContext } = await import("@/lib/engine/scheduler");
+    const ctx = buildSchedulerContext("ms");
+    expect(ctx.priorAssignments ?? []).toEqual([]);
+    const own = [friDraft(fri)];
+    recomputeOvertimeFlags(own, ctx.priorAssignments ?? []);
+    expect(own[0].isOvertime).toBe(false);
+  });
+
+  it("only this schedule's drafts are flagged, and a shift in another week does not count", async () => {
+    const { recomputeOvertimeFlags } =
+      await import("@/lib/engine/scheduler/local-search");
+    const { outsideAssignmentDrafts } =
+      await import("@/lib/staffing/outside-assignments");
+    const outsideRows = outsideAssignmentDrafts(
+      [MON, TUE, WED, NEXT_MON].map((date) => ({
+        staffId: "cross",
+        date,
+        startTime: "07:00",
+        endTime: "19:00",
+        durationHours: 12,
+        shiftType: "day",
+        unit: "ICU",
+        outside: true as const,
+        shiftName: "Day Shift",
+        window: "inside" as const,
+      })),
+    );
+    // Next Monday starts a new week: 36 + own 12 = 48 only in this week.
+    const own = [friDraft("f1"), { ...friDraft("f2"), date: "2026-03-10" }];
+    recomputeOvertimeFlags(own, outsideRows);
+    expect(own.map((d) => d.isOvertime)).toEqual([true, false]);
+    expect(outsideRows.every((d) => d.isOvertime === false)).toBe(true);
+  });
+
+  it("the overtime sweep hands that Friday shift to a free nurse under 40 hours", async () => {
+    const { fri, w } = await crossWorld(true);
+    const { overtimeReductionSweep } =
+      await import("@/lib/engine/scheduler/local-search");
+    const { buildSchedulerContext, BALANCED } =
+      await import("@/lib/engine/scheduler");
+    w.person("free");
+    const ctx = buildSchedulerContext("ms");
+    const out = overtimeReductionSweep([friDraft(fri)], ctx, BALANCED);
+    expect(out.map((d) => [d.shiftId, d.staffId])).toEqual([[fri, "free"]]);
+  });
+
+  it("the generator stores the flag when she is the only one who can take the shift", async () => {
+    const { fri } = await crossWorld(true);
+    const { generateSchedule, BALANCED } =
+      await import("@/lib/engine/scheduler");
+    const result = generateSchedule("ms", BALANCED, 50, undefined, 1);
+    const placed = result.assignments.filter((a) => a.shiftId === fri);
+    expect(placed.map((a) => a.staffId)).toEqual(["cross"]);
+    expect(placed[0].isOvertime).toBe(true);
+  });
+
+  it("applying a stored variant after the other unit gained those shifts stores isOvertime true", async () => {
+    const { fri, w } = await crossWorld(false);
+    // The snapshot was taken when she held nothing elsewhere: flag false.
+    w.db
+      .insert(w.schema.scenario)
+      .values({
+        id: "sc1",
+        scheduleId: "ms",
+        name: "Saved",
+        assignmentSnapshot: [
+          {
+            shiftId: fri,
+            staffId: "cross",
+            isChargeNurse: false,
+            isOvertime: false,
+          },
+        ],
+      })
+      .run();
+    // Then ICU's schedule gained three shifts that week.
+    for (const d of [MON, TUE, WED]) {
+      w.give("cross", w.addShift("icu", "icu-day", d), "icu");
+    }
+    const route = await import("@/app/api/scenarios/[id]/route");
+    const res = await route.PUT(
+      new Request("http://x/api/scenarios/sc1", {
+        method: "PUT",
+        body: JSON.stringify({ action: "apply" }),
+      }),
+      { params: Promise.resolve({ id: "sc1" }) },
+    );
+    expect(res.status).toBe(200);
+    const { eq } = await import("drizzle-orm");
+    const row = w.db
+      .select()
+      .from(w.schema.assignment)
+      .where(eq(w.schema.assignment.scheduleId, "ms"))
+      .all();
+    expect(row).toHaveLength(1);
+    expect(row[0].isOvertime).toBe(true);
+  });
+});
+
+describe("one mapper for outside rows", () => {
+  it("the generator's context holds exactly what outsideAssignmentDrafts makes of the rule context's rows", async () => {
+    const w = await world();
+    w.person("cross", { crossTrainedUnits: ["ICU"] });
+    w.sched("ms", "Med-Surg");
+    w.sched("icu", "ICU");
+    w.give("cross", w.addShift("icu", "icu-day", TUE), "icu");
+    w.give("cross", w.addShift("icu", "icu-night", PREV_SUN), "icu");
+    const { buildSchedulerContext } = await import("@/lib/engine/scheduler");
+    const { outsideAssignmentDrafts } =
+      await import("@/lib/staffing/outside-assignments");
+    const { buildContext } = await import("@/lib/engine/rule-engine");
+    const ctx = buildSchedulerContext("ms");
+    expect(ctx.priorAssignments).toEqual(
+      outsideAssignmentDrafts(buildContext("ms").priorAssignments ?? []),
+    );
+    // the ICU Tuesday shift (inside) and Sunday night (the day before)
+    expect(ctx.priorAssignments).toHaveLength(2);
+  });
+});
+
+describe("a nurse with no home unit belongs only to units she is trained for", () => {
+  it("trained for ICU only: target 0 in Med-Surg's schedule and the Med-Surg nurses' targets do not change with her", async () => {
+    const w = await world();
+    w.person("ms-a");
+    w.person("pool", {
+      homeUnit: null,
+      employmentType: "float",
+      crossTrainedUnits: ["ICU"],
+    });
+    w.sched("ms", "Med-Surg");
+    w.sched("icu", "ICU");
+    for (const d of [MON, TUE, WED]) {
+      w.addShift("ms", "ms-day", d);
+      w.addShift("icu", "icu-day", d);
+    }
+    const { buildSchedulerContext } = await import("@/lib/engine/scheduler");
+    const { buildTargets, isHomeStaff } =
+      await import("@/lib/engine/scheduler/contract");
+    const ms = buildSchedulerContext("ms");
+    const icu = buildSchedulerContext("icu");
+    expect(isHomeStaff(ms.staffMap.get("pool")!, ms)).toBe(false);
+    expect(buildTargets(ms).get("pool")).toBe(0);
+    expect(isHomeStaff(icu.staffMap.get("pool")!, icu)).toBe(true);
+    expect(buildTargets(icu).get("pool")).toBeGreaterThan(0);
+  });
+});

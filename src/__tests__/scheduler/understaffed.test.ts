@@ -154,6 +154,28 @@ describe("describeUnderstaffed", () => {
     expect(out[0].reasons).toEqual(["RN: not trained for Med-Surg"]);
   });
 
+  it("a short RN place whose only free RN holds another unit's overlapping shift says `working <Unit> <Shift name>`", () => {
+    const shift = msShift("A", makeNeed(2, 0, 0));
+    const staff = [
+      person("rn1"),
+      person("rn2", { crossTrainedUnits: ["ICU"] }),
+    ];
+    const ctx = buildCtx([shift], staff, {
+      priorAssignments: [
+        {
+          ...draft("rn2", "outside:rn2:0"),
+          unit: "ICU",
+          outside: true,
+          outsideWindow: "inside",
+          shiftName: "Day Shift",
+        },
+      ],
+    });
+    const out = describeUnderstaffed([draft("rn1", "A")], ctx);
+    expect(out).toHaveLength(1);
+    expect(out[0].reasons).toEqual(["RN: working ICU Day Shift"]);
+  });
+
   it("a short CNA place on a roster with no CNA names the CNA place", () => {
     // RN 1, CNA 1. rn1 is on the shift, rn2 and lvn1 cannot work it. Nobody on
     // the roster holds the CNA role itself; higher licenses are what is left.

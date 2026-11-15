@@ -8,11 +8,7 @@ import {
 import type { SchedulerContext } from "@/lib/engine/scheduler/types";
 import type { StaffInfo } from "@/lib/engine/rules/types";
 import { canBeCharge } from "@/lib/staffing/qualifications";
-import {
-  outsideAssignmentDrafts,
-  conflictKinds,
-  outsideConflictReasons,
-} from "@/lib/staffing/outside-assignments";
+import { outsideAssignmentDrafts } from "@/lib/staffing/outside-assignments";
 
 /**
  * GET /api/shifts/[id]/eligible-staff?scheduleId=xxx
@@ -93,8 +89,9 @@ export async function GET(
   // What each nurse already holds in OTHER schedules (other units' shifts, and
   // the days around this schedule) counts for overlap, rest, hours and
   // overtime. Loaded once by the context builder; never part of this schedule.
-  const outsideRows = ruleContext.priorAssignments ?? [];
-  for (const draft of outsideAssignmentDrafts(outsideRows)) {
+  for (const draft of outsideAssignmentDrafts(
+    ruleContext.priorAssignments ?? [],
+  )) {
     state.addAssignment(draft);
   }
 
@@ -141,49 +138,6 @@ export async function GET(
       };
     });
 
-  // The generator's rest and overlap reasons do not say where the conflicting
-  // shift is. When it is another unit's shift, say so ("working ICU Day
-  // Shift"); a reason caused by a shift in this schedule keeps its wording.
-  function nameOtherUnitConflicts(
-    staffId: string,
-    reasons: string[],
-  ): string[] {
-    const outsideOfStaff = outsideRows.filter((r) => r.staffId === staffId);
-    if (outsideOfStaff.length === 0) return reasons;
-    const target = {
-      date: shiftInfo!.date,
-      startTime: shiftInfo!.startTime,
-      durationHours: shiftInfo!.durationHours,
-    };
-    const named = outsideConflictReasons(target, outsideOfStaff);
-    const ownKinds = conflictKinds(
-      target,
-      ruleContext.assignments.filter((a) => a.staffId === staffId),
-    );
-    const kept = reasons.filter((r) => {
-      if (
-        r === "overlapping shift already assigned" &&
-        named.overlap.length > 0 &&
-        !ownKinds.has("overlap")
-      )
-        return false;
-      if (
-        r.startsWith("insufficient rest (") &&
-        named.restBefore.length > 0 &&
-        !ownKinds.has("restBefore")
-      )
-        return false;
-      if (
-        r.startsWith("next shift starts too soon") &&
-        named.restAfter.length > 0 &&
-        !ownKinds.has("restAfter")
-      )
-        return false;
-      return true;
-    });
-    return [...kept, ...named.overlap, ...named.restBefore, ...named.restAfter];
-  }
-
   // Evaluate each active staff member NOT already on this shift
   const results = [...ruleContext.staffMap.values()]
     .filter((s) => s.isActive && !assignedToShift.has(s.id))
@@ -191,10 +145,7 @@ export async function GET(
       const eligible = passesHardRules(s, shiftInfo, state, context);
       const ineligibleReasons = eligible
         ? []
-        : nameOtherUnitConflicts(
-            s.id,
-            getRejectionReasons(s, shiftInfo, state, context),
-          );
+        : getRejectionReasons(s, shiftInfo, state, context);
       const ctx = staffContext(s);
       const wouldCauseOT = ctx.weeklyHours + shiftInfo.durationHours > 40;
 

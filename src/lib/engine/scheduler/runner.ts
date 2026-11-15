@@ -521,9 +521,9 @@ export async function runGenerationJob(
     );
     const fairBase = balancedResult.assignments.map((a) => ({ ...a }));
     const fairSwept = weekendRedistributionSweep(fairBase, context, FAIR);
-    recomputeOvertimeFlags(fairSwept);
+    recomputeOvertimeFlags(fairSwept, context.priorAssignments ?? []);
     const fairLevelled = levelHours(fairSwept, context);
-    recomputeOvertimeFlags(fairLevelled);
+    recomputeOvertimeFlags(fairLevelled, context.priorAssignments ?? []);
     const fairDerived = measureCandidate(
       "derived from Balanced",
       fairLevelled,
@@ -587,15 +587,15 @@ export async function runGenerationJob(
       context,
       COST_OPTIMIZED,
     );
-    recomputeOvertimeFlags(afterCostOTSweep);
+    recomputeOvertimeFlags(afterCostOTSweep, context.priorAssignments ?? []);
     const costSwept = weekendRedistributionSweep(
       afterCostOTSweep,
       context,
       COST_OPTIMIZED,
     );
-    recomputeOvertimeFlags(costSwept);
+    recomputeOvertimeFlags(costSwept, context.priorAssignments ?? []);
     const costLevelled = levelHours(costSwept, context);
-    recomputeOvertimeFlags(costLevelled);
+    recomputeOvertimeFlags(costLevelled, context.priorAssignments ?? []);
     const costDerived = measureCandidate(
       "derived from Balanced",
       costLevelled,
