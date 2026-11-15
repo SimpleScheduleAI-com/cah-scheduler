@@ -29,7 +29,9 @@ function makeStaff(id: string, overrides: Partial<StaffInfo> = {}): StaffInfo {
     fte: 1.0,
     reliabilityRating: 4,
     homeUnit: "Med-Surg",
-    crossTrainedUnits: [],
+    // Qualified for the ICU too, so tests that use ICU shifts keep testing
+    // what they name (Unit Qualification has its own tests).
+    crossTrainedUnits: ["ICU"],
     weekendExempt: false,
     isActive: true,
     preferences: null,
@@ -292,6 +294,35 @@ describe("greedyConstruct", () => {
     expect(result.assignments.every((a) => a.staffId !== "inactive-1")).toBe(
       true,
     );
+  });
+
+  it("places only the nurse trained for the unit, never the other one", () => {
+    const qualified = makeStaff("q1");
+    const unqualified = makeStaff("u1", {
+      homeUnit: "ICU",
+      crossTrainedUnits: [],
+    });
+    const shifts = [
+      makeShift("sh1", "2026-02-09", { requiredStaffCount: 1 }),
+      makeShift("sh2", "2026-02-10", { requiredStaffCount: 1 }),
+    ];
+    const ctx = makeContext(shifts, [unqualified, qualified]);
+    const result = greedyConstruct(ctx, BALANCED);
+
+    expect(result.assignments.length).toBe(2);
+    expect(result.assignments.every((a) => a.staffId === "q1")).toBe(true);
+  });
+
+  it("leaves a place unfilled when only unqualified nurses are left", () => {
+    const unqualified = [
+      makeStaff("u1", { homeUnit: "ICU", crossTrainedUnits: [] }),
+      makeStaff("u2", { homeUnit: null, crossTrainedUnits: [] }),
+    ];
+    const shifts = [makeShift("sh1", "2026-02-09", { requiredStaffCount: 1 })];
+    const ctx = makeContext(shifts, unqualified);
+    const result = greedyConstruct(ctx, BALANCED);
+
+    expect(result.assignments).toHaveLength(0);
   });
 
   it("marks float assignments when staff assigned outside home unit", () => {

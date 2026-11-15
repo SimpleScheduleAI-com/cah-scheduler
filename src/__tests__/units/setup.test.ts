@@ -279,6 +279,39 @@ describe("import", () => {
     );
     expect(messages.some((t) => t.includes("Ana Reyes"))).toBe(false);
   });
+
+  it("writes the Unit Qualification rule row with the other defaults (23 rows, 14 hard + 9 soft)", async () => {
+    const m = await load();
+    const res = await importWorkbook(
+      workbook({
+        Units: [
+          ["Name", "Min Staff Day", "Min Staff Night"],
+          ["Med-Surg", 3, 2],
+        ],
+        Staff: [
+          ["First Name", "Last Name", "Role", "Employment Type", "Home Unit"],
+          ["Ana", "Reyes", "RN", "full_time", "Med-Surg"],
+        ],
+      }),
+    );
+    expect(res.status).toBe(200);
+    const rules = m.db.select().from(m.schema.rule).all();
+    expect(rules).toHaveLength(23);
+    expect(rules.filter((r) => r.ruleType === "hard")).toHaveLength(14);
+    expect(rules.filter((r) => r.ruleType === "soft")).toHaveLength(9);
+    const row = rules.filter(
+      (r) =>
+        (r.parameters as { evaluator?: string }).evaluator ===
+        "unit-qualification",
+    );
+    expect(row).toHaveLength(1);
+    expect(row[0]).toMatchObject({
+      name: "Unit Qualification",
+      ruleType: "hard",
+      category: "staffing",
+      isActive: true,
+    });
+  });
 });
 
 async function schedulesRoute() {
@@ -565,7 +598,7 @@ describe("start-up (register)", () => {
       expect(bandsOf(m, "ICU")).toHaveLength(4);
       expect(m.db.select().from(m.schema.staff).all()[0].homeUnit).toBe("ICU");
       expect(log).toHaveBeenCalledWith(
-        "[startup] units checked: 1 units, 2 shifts and 4 census bands created, 1 staff unit names tidied",
+        "[startup] units checked: 1 units, 2 shifts and 4 census bands created, 1 staff unit names tidied, 1 rule rows added",
       );
     } finally {
       log.mockRestore();
@@ -582,7 +615,7 @@ describe("start-up (register)", () => {
       log.mockClear();
       await register();
       expect(log).toHaveBeenCalledWith(
-        "[startup] units checked: 1 units, 0 shifts and 0 census bands created, 0 staff unit names tidied",
+        "[startup] units checked: 1 units, 0 shifts and 0 census bands created, 0 staff unit names tidied, 0 rule rows added",
       );
     } finally {
       log.mockRestore();
@@ -758,5 +791,256 @@ describe("units routes", () => {
     );
     expect(m.db.select().from(m.schema.unit).all()).toHaveLength(1);
     expect(shiftsOf(m, "ICU")).toHaveLength(2);
+  });
+});
+
+describe("Unit Qualification rule row at start-up", () => {
+  const evaluatorOf = (r: { parameters: unknown }) =>
+    (r.parameters as { evaluator?: string }).evaluator;
+
+  it("a database with 22 rule rows gains exactly one more, and running again adds none", async () => {
+    const m = await load();
+    const names = [
+      "min-staff",
+      "charge-nurse",
+      "patient-ratio",
+      "rest-hours",
+      "max-consecutive",
+      "icu-competency",
+      "level1-preceptor",
+      "level2-supervision",
+      "no-overlapping-shifts",
+      "prn-availability",
+      "staff-on-leave",
+      "on-call-limits",
+      "max-hours-60",
+      "overtime-v2",
+      "preference-match",
+      "weekend-count",
+      "consecutive-weekends",
+      "holiday-fairness",
+      "skill-mix",
+      "float-penalty",
+      "weekend-exempt",
+      "charge-clustering",
+    ];
+    expect(names).toHaveLength(22);
+    for (const evaluator of names) {
+      m.db
+        .insert(m.schema.rule)
+        .values({
+          name: evaluator,
+          ruleType: "hard",
+          category: "staffing",
+          parameters: { evaluator },
+        })
+        .run();
+    }
+
+    expect(m.ensureUnitQualificationRule()).toBe(1);
+    const rules = m.db.select().from(m.schema.rule).all();
+    expect(rules).toHaveLength(23);
+    expect(
+      rules.filter((r) => evaluatorOf(r) === "unit-qualification"),
+    ).toHaveLength(1);
+
+    expect(m.ensureUnitQualificationRule()).toBe(0);
+    expect(m.db.select().from(m.schema.rule).all()).toHaveLength(23);
+  });
+
+  it("register() adds the row once and reports it in the per-start line", async () => {
+    const m = await load();
+    const { register } = await import("@/instrumentation");
+    process.env.NEXT_RUNTIME = "nodejs";
+    delete process.env.NEXT_PHASE;
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await register();
+      expect(log).toHaveBeenCalledWith(
+        "[startup] units checked: 0 units, 0 shifts and 0 census bands created, 0 staff unit names tidied, 1 rule rows added",
+      );
+      log.mockClear();
+      await register();
+      expect(log).toHaveBeenCalledWith(
+        "[startup] units checked: 0 units, 0 shifts and 0 census bands created, 0 staff unit names tidied, 0 rule rows added",
+      );
+      expect(
+        m.db
+          .select()
+          .from(m.schema.rule)
+          .all()
+          .filter((r) => evaluatorOf(r) === "unit-qualification"),
+      ).toHaveLength(1);
+    } finally {
+      log.mockRestore();
+    }
+  });
+});
+
+describe("rules route: always-active rules cannot be turned off", () => {
+  async function ruleRow(
+    m: Awaited<ReturnType<typeof load>>,
+    evaluator: string,
+  ) {
+    return m.db
+      .insert(m.schema.rule)
+      .values({
+        name: evaluator,
+        ruleType: "hard",
+        category: "staffing",
+        parameters: { evaluator },
+      })
+      .returning()
+      .get();
+  }
+  const put = (body: unknown) =>
+    new Request("http://localhost/api/rules/x", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    });
+
+  it.each(["unit-qualification", "no-overlapping-shifts"])(
+    "PUT isActive:false on %s is a 400 and changes nothing",
+    async (evaluator) => {
+      const m = await load();
+      const row = await ruleRow(m, evaluator);
+      const route = await import("@/app/api/rules/[id]/route");
+      const res = await route.PUT(put({ isActive: false }), ctx(row.id));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: "This rule is always active and cannot be turned off.",
+      });
+      expect(m.db.select().from(m.schema.rule).all()[0].isActive).toBe(true);
+    },
+  );
+
+  it("still lets other rules be turned off and an always-active rule be saved while active", async () => {
+    const m = await load();
+    const other = await ruleRow(m, "min-staff");
+    const locked = await ruleRow(m, "unit-qualification");
+    const route = await import("@/app/api/rules/[id]/route");
+    const off = await route.PUT(put({ isActive: false }), ctx(other.id));
+    expect(off.status).toBe(200);
+    const on = await route.PUT(put({ isActive: true }), ctx(locked.id));
+    expect(on.status).toBe(200);
+  });
+});
+
+describe("unit name matching prefers an exact stored name", () => {
+  it("normaliseStaffUnits leaves 'icu' alone when units 'ICU' and 'icu' both exist", async () => {
+    const m = await load();
+    m.db
+      .insert(m.schema.unit)
+      .values([{ name: "ICU" }, { name: "icu" }])
+      .run();
+    m.db
+      .insert(m.schema.staff)
+      .values({
+        firstName: "Lo",
+        lastName: "Case",
+        role: "RN",
+        employmentType: "full_time",
+        hireDate: "2024-01-15",
+        homeUnit: "icu",
+        crossTrainedUnits: ["ICU", "icu"],
+      })
+      .run();
+    expect(m.normaliseStaffUnits()).toBe(0);
+    const row = m.db.select().from(m.schema.staff).all()[0];
+    expect(row.homeUnit).toBe("icu");
+    expect(row.crossTrainedUnits).toEqual(["ICU", "icu"]);
+  });
+
+  it("a staff PUT keeps 'icu' as 'icu' when units 'ICU' and 'icu' both exist", async () => {
+    const m = await load();
+    m.db
+      .insert(m.schema.unit)
+      .values([{ name: "ICU" }, { name: "icu" }])
+      .run();
+    const created = m.db
+      .insert(m.schema.staff)
+      .values({
+        firstName: "Lo",
+        lastName: "Case",
+        role: "RN",
+        employmentType: "full_time",
+        hireDate: "2024-01-15",
+        homeUnit: "icu",
+      })
+      .returning()
+      .get();
+    const one = await import("@/app/api/staff/[id]/route");
+    const res = await one.PUT(
+      new Request("http://localhost/api/staff/x", {
+        method: "PUT",
+        body: JSON.stringify({ homeUnit: "icu", phone: "555-0100" }),
+      }),
+      ctx(created.id),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      homeUnit: "icu",
+      phone: "555-0100",
+    });
+  });
+});
+
+describe("staff PUT and a stale stored unit", () => {
+  async function staleNurse() {
+    const m = await twoUnits();
+    const row = m.db
+      .insert(m.schema.staff)
+      .values({
+        firstName: "Old",
+        lastName: "Unit",
+        role: "RN",
+        employmentType: "full_time",
+        hireDate: "2024-01-15",
+        homeUnit: "Surgery",
+        crossTrainedUnits: ["PACU", "ICU"],
+      })
+      .returning()
+      .get();
+    const one = await import("@/app/api/staff/[id]/route");
+    const put = (body: unknown) =>
+      one.PUT(
+        new Request("http://localhost/api/staff/x", {
+          method: "PUT",
+          body: JSON.stringify(body),
+        }),
+        ctx(row.id),
+      );
+    return { m, row, put };
+  }
+
+  it("accepts the stale home unit and cross-trained entry as already stored (a phone-number edit)", async () => {
+    const { m, put } = await staleNurse();
+    const res = await put({
+      phone: "555-0100",
+      homeUnit: "Surgery",
+      crossTrainedUnits: ["PACU", "icu"],
+    });
+    expect(res.status).toBe(200);
+    const saved = m.db.select().from(m.schema.staff).all()[0];
+    expect(saved.phone).toBe("555-0100");
+    expect(saved.homeUnit).toBe("Surgery");
+    expect(saved.crossTrainedUnits).toEqual(["PACU", "ICU"]);
+  });
+
+  it("still refuses a NEW value that names no unit, with the existing message", async () => {
+    const { m, put } = await staleNurse();
+    const home = await put({ homeUnit: "Oncology" });
+    expect(home.status).toBe(400);
+    expect((await home.json()).error).toBe(
+      'No unit named "Oncology". Add it under Units first.',
+    );
+    const cross = await put({ crossTrainedUnits: ["PACU", "Oncology"] });
+    expect(cross.status).toBe(400);
+    expect((await cross.json()).error).toBe(
+      'No unit named "Oncology". Add it under Units first.',
+    );
+    expect(m.db.select().from(m.schema.staff).all()[0].homeUnit).toBe(
+      "Surgery",
+    );
   });
 });

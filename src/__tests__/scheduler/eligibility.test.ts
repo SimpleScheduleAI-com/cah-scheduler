@@ -23,7 +23,9 @@ function makeStaff(overrides: Partial<StaffInfo> = {}): StaffInfo {
     fte: 1.0,
     reliabilityRating: 4,
     homeUnit: "Med-Surg",
-    crossTrainedUnits: [],
+    // Qualified for the ICU too, so tests that use ICU shifts keep testing
+    // what they name (Unit Qualification has its own tests).
+    crossTrainedUnits: ["ICU"],
     weekendExempt: false,
     isActive: true,
     preferences: null,
@@ -640,5 +642,75 @@ describe("getRejectionReasons", () => {
       ctx,
     );
     expect(reasons.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+// ─── Unit Qualification ───────────────────────────────────────────────────────
+
+describe("Unit Qualification gate", () => {
+  const state = () => new SchedulerState();
+
+  it("passesHardRules refuses a nurse who is neither home nor cross-trained", () => {
+    const ctx = makeContext();
+    const nurse = makeStaff({ homeUnit: "ICU", crossTrainedUnits: [] });
+    expect(passesHardRules(nurse, makeShift(), state(), ctx)).toBe(false);
+  });
+
+  it("passesHardRules accepts the home unit and a cross-trained unit", () => {
+    const ctx = makeContext();
+    expect(
+      passesHardRules(
+        makeStaff({ homeUnit: "Med-Surg", crossTrainedUnits: [] }),
+        makeShift(),
+        state(),
+        ctx,
+      ),
+    ).toBe(true);
+    expect(
+      passesHardRules(
+        makeStaff({ homeUnit: "ICU", crossTrainedUnits: ["Med-Surg"] }),
+        makeShift(),
+        state(),
+        ctx,
+      ),
+    ).toBe(true);
+  });
+
+  it("a nurse with no home unit and no cross-training is refused everywhere", () => {
+    const ctx = makeContext();
+    const floater = makeStaff({ homeUnit: null, crossTrainedUnits: [] });
+    expect(passesHardRules(floater, makeShift(), state(), ctx)).toBe(false);
+    expect(
+      passesHardRules(floater, makeShift({ unit: "ICU" }), state(), ctx),
+    ).toBe(false);
+  });
+
+  it("agency staff are exempt", () => {
+    const ctx = makeContext();
+    const agency = makeStaff({
+      employmentType: "agency",
+      homeUnit: null,
+      crossTrainedUnits: [],
+    });
+    expect(passesHardRules(agency, makeShift(), state(), ctx)).toBe(true);
+    expect(
+      getRejectionReasons(agency, makeShift(), state(), ctx),
+    ).not.toContain("not trained for Med-Surg");
+  });
+
+  it("getRejectionReasons says 'not trained for <Unit>'", () => {
+    const ctx = makeContext();
+    const nurse = makeStaff({ homeUnit: "ICU", crossTrainedUnits: [] });
+    expect(getRejectionReasons(nurse, makeShift(), state(), ctx)).toContain(
+      "not trained for Med-Surg",
+    );
+    expect(
+      getRejectionReasons(
+        makeStaff({ homeUnit: "Med-Surg" }),
+        makeShift(),
+        state(),
+        ctx,
+      ),
+    ).not.toContain("not trained for Med-Surg");
   });
 });

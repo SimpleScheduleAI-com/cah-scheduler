@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { rule, exceptionLog } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { ALWAYS_ACTIVE_RULES } from "@/lib/engine/rules/always-active";
 
 export async function GET(
   _request: Request,
@@ -25,6 +26,19 @@ export async function PUT(
   const body = await request.json();
 
   const existing = db.select().from(rule).where(eq(rule.id, id)).get();
+
+  const evaluatorId = (existing?.parameters as { evaluator?: string } | null)
+    ?.evaluator;
+  if (
+    body.isActive === false &&
+    evaluatorId !== undefined &&
+    ALWAYS_ACTIVE_RULES.has(evaluatorId)
+  ) {
+    return NextResponse.json(
+      { error: "This rule is always active and cannot be turned off." },
+      { status: 400 },
+    );
+  }
 
   const updated = db
     .update(rule)

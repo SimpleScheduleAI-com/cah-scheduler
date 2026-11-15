@@ -145,6 +145,15 @@ describe("describeUnderstaffed", () => {
     expect(out[0].reasons[0]).toBe("RN: on approved leave");
   });
 
+  it("a short RN place whose only free RN is trained for another unit says 'not trained for <Unit>'", () => {
+    const shift = msShift("A", makeNeed(2, 0, 0));
+    const staff = [person("rn1"), person("rn2", { homeUnit: "ICU" })];
+    const ctx = buildCtx([shift], staff);
+    const out = describeUnderstaffed([draft("rn1", "A")], ctx);
+    expect(out).toHaveLength(1);
+    expect(out[0].reasons).toEqual(["RN: not trained for Med-Surg"]);
+  });
+
   it("a short CNA place on a roster with no CNA names the CNA place", () => {
     // RN 1, CNA 1. rn1 is on the shift, rn2 and lvn1 cannot work it. Nobody on
     // the roster holds the CNA role itself; higher licenses are what is left.

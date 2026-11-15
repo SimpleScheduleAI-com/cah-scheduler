@@ -161,6 +161,13 @@ function seedStatic() {
       weight: 1.0,
     },
     {
+      name: "Unit Qualification",
+      ruleType: "hard",
+      category: "staffing",
+      parameters: { evaluator: "unit-qualification" },
+      weight: 1.0,
+    },
+    {
       name: "PRN Availability",
       ruleType: "hard",
       category: "preference",

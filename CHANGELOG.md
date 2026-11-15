@@ -6,6 +6,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.16.0] - 2026-11-16
+
+Units aware of each other.
+
+### Changed
+
+- **New rule, Unit Qualification: a nurse works only in her home unit or a unit
+  she is cross-trained for (23 rules: 14 compliance and 9 fairness).** Until now
+  nothing stopped a nurse being scheduled in a unit she is not trained for. Now
+  the rule checker flags every working assignment in a unit that is neither the
+  nurse's home unit nor in her cross-trained list ("Ana Reyes is not trained for
+  Med-Surg (home unit: ICU)"), and the schedule generator never places such a
+  nurse (the "why a place could not be filled" line says "not trained for
+  Med-Surg"). A nurse with no home unit qualifies only for her cross-trained
+  units; agency staff are exempt. The rule is always active: the Rules page
+  shows "Always active" and the rules route refuses to turn it off (it now does
+  the same for No Overlapping Shifts, which was only hidden on the page). The
+  rule row is written at import and added once at server start when a database
+  lacks it; the start-up line now ends with the number of rule rows added. The
+  import warns for a staff row with no home unit and no cross-trained unit,
+  since she cannot be scheduled anywhere. Carried in from the units fix wave:
+  a unit name that equals a stored name exactly now wins over a case-insensitive
+  match (units "ICU" and "icu" no longer merge), and saving a nurse whose stored
+  unit no longer exists is allowed when the value is unchanged, so a phone-number
+  edit is not blocked. The demo sample is unaffected (every nurse works in her
+  home unit). (`src/lib/staffing/unit-qualification.ts`,
+  `src/lib/engine/rules/unit-qualification.ts`,
+  `src/lib/engine/rules/always-active.ts`,
+  `src/lib/engine/scheduler/eligibility.ts`, `src/lib/units/`,
+  `src/app/api/rules/[id]/route.ts`, `src/app/api/staff/[id]/route.ts`,
+  `src/app/api/import/route.ts`, `src/lib/import/parse-excel.ts`,
+  `src/app/rules/page.tsx`, `src/db/seed-core.ts`, `src/instrumentation.ts`)
+
+---
+
 ## [1.15.0] - 2026-11-16
 
 Every unit set up.

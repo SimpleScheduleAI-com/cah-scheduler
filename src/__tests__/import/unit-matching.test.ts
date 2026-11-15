@@ -140,3 +140,40 @@ describe("import: census band units are matched to the Units sheet", () => {
     );
   });
 });
+
+describe("import: a nurse who qualifies for no unit is warned about", () => {
+  const NO_UNIT = (row: number, name: string) =>
+    `Staff row ${row} (${name}): no home unit and no cross-trained unit, so she cannot be scheduled anywhere`;
+
+  it("warns for a staff row with no home unit and no cross-trained unit, naming the row", () => {
+    const r = parseExcelFile(
+      workbookBuffer({
+        Units: UNITS,
+        Staff: [
+          STAFF_HEADER,
+          ["Ana", "Reyes", "RN", "full_time", "ICU", ""],
+          ["Flo", "Pool", "RN", "float", "", ""],
+        ],
+      }),
+    );
+    const messages = r.warnings.map((w) => w.message);
+    expect(messages).toContain(NO_UNIT(3, "Flo Pool"));
+    expect(messages.some((m) => m.includes("Ana Reyes"))).toBe(false);
+  });
+
+  it("does not warn when the nurse has cross-trained units, or is agency staff", () => {
+    const r = parseExcelFile(
+      workbookBuffer({
+        Units: UNITS,
+        Staff: [
+          STAFF_HEADER,
+          ["Flo", "Pool", "RN", "float", "", "ICU, Med-Surg"],
+          ["Ava", "Agency", "RN", "agency", "", ""],
+        ],
+      }),
+    );
+    expect(
+      r.warnings.filter((w) => w.message.includes("cannot be scheduled")),
+    ).toEqual([]);
+  });
+});

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import { roleLabel } from "@/lib/staffing/labels";
+import { ALWAYS_ACTIVE_RULES } from "@/lib/engine/rules/always-active";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -135,8 +136,8 @@ const RULE_PARAMS: Record<string, ParamField[]> = {
   ],
 };
 
-// No-overlapping-shifts is always active; hide the toggle
-const LOCKED_RULES = new Set(["no-overlapping-shifts"]);
+// No Overlapping Shifts and Unit Qualification are always active; hide the toggle
+const LOCKED_RULES = ALWAYS_ACTIVE_RULES;
 
 function paramSummary(
   evaluatorId: string,

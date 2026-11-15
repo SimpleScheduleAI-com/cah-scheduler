@@ -12,7 +12,7 @@ import { PRN_TEMPLATE_SCHEDULE_ID } from "@/lib/prn-availability";
 import { roleLabel } from "@/lib/staffing/labels";
 import * as XLSX from "xlsx";
 import { buildSampleWorkbook } from "@/lib/demo/sample-hospital";
-import { ensureUnitDefaults } from "@/lib/units/setup";
+import { ensureUnitDefaults, UNIT_QUALIFICATION_RULE } from "@/lib/units/setup";
 
 const DAY_NAME_TO_INDEX: Record<string, number> = {
   Sunday: 0,
@@ -154,6 +154,7 @@ function createDefaultRules() {
       parameters: { evaluator: "no-overlapping-shifts" },
       weight: 1.0,
     },
+    UNIT_QUALIFICATION_RULE,
     {
       name: "PRN Availability",
       ruleType: "hard" as const,

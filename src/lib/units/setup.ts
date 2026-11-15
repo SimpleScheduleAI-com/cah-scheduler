@@ -8,6 +8,45 @@ import {
 } from "@/lib/units/shift-rules";
 
 /**
+ * The Unit Qualification rule row: written with the other defaults at import
+ * and inserted at start-up when missing. Matched to its evaluator by
+ * `parameters.evaluator`, like every rule row.
+ */
+export const UNIT_QUALIFICATION_RULE = {
+  name: "Unit Qualification",
+  ruleType: "hard" as const,
+  category: "staffing" as const,
+  description:
+    "A nurse works only in her home unit or a unit she is cross-trained for. Always active.",
+  parameters: { evaluator: "unit-qualification" },
+  weight: 1.0,
+};
+
+/**
+ * Inserts the Unit Qualification rule row when no rule row names that
+ * evaluator. Returns how many rows it added (0 or 1).
+ */
+export function ensureUnitQualificationRule(): number {
+  return db.transaction(
+    () => {
+      const present = db
+        .select()
+        .from(schema.rule)
+        .all()
+        .some(
+          (r) =>
+            (r.parameters as { evaluator?: string } | null)?.evaluator ===
+            UNIT_QUALIFICATION_RULE.parameters.evaluator,
+        );
+      if (present) return 0;
+      db.insert(schema.rule).values(UNIT_QUALIFICATION_RULE).run();
+      return 1;
+    },
+    { behavior: "immediate" },
+  );
+}
+
+/**
  * Creates what the unit lacks: the two default shifts when it has no shift
  * definition at all, and the default grid when it has no census band at all.
  * Never changes existing rows. Returns what it created.
@@ -74,8 +113,9 @@ export function ensureAllUnitDefaults(): {
 /**
  * One-time tidy-up: a staff row whose home unit or cross-trained entry matches
  * a stored unit ignoring case and surrounding spaces, but is not stored exactly
- * as the unit's name, is rewritten to the stored name. Values that match no
- * unit are left alone. Returns how many staff rows it changed.
+ * as the unit's name, is rewritten to the stored name. A value that equals a
+ * stored name exactly is left alone (units "ICU" and "icu" can both exist).
+ * Values that match no unit are left alone. Returns how many staff rows it changed.
  */
 export function normaliseStaffUnits(): number {
   const changed = db.transaction(
@@ -121,21 +161,24 @@ export function normaliseStaffUnits(): number {
 
 /**
  * What `register()` runs at start-up: every unit gets its defaults, staff unit
- * names are tidied, and one line says what happened. Throws on failure; the
- * caller decides what to do about that.
+ * names are tidied, the Unit Qualification rule row is added when missing, and
+ * one line says what happened. Throws on failure; the caller decides what to
+ * do about that.
  */
 export function runStartupUnitChecks(): {
   units: number;
   shiftsCreated: number;
   bandsCreated: number;
   staffTidied: number;
+  rulesAdded: number;
 } {
   const made = ensureAllUnitDefaults();
   const staffTidied = normaliseStaffUnits();
+  const rulesAdded = ensureUnitQualificationRule();
   console.log(
-    `[startup] units checked: ${made.units} units, ${made.shiftsCreated} shifts and ${made.bandsCreated} census bands created, ${staffTidied} staff unit names tidied`,
+    `[startup] units checked: ${made.units} units, ${made.shiftsCreated} shifts and ${made.bandsCreated} census bands created, ${staffTidied} staff unit names tidied, ${rulesAdded} rule rows added`,
   );
-  return { ...made, staffTidied };
+  return { ...made, staffTidied, rulesAdded };
 }
 
 function defaultShiftDefinitions(unit: string) {

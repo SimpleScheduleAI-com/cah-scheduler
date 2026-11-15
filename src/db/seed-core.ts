@@ -1073,6 +1073,16 @@ export async function seedDatabase(
     },
     {
       id: uuid(),
+      name: "Unit Qualification",
+      ruleType: "hard" as const,
+      category: "staffing" as const,
+      description:
+        "A nurse works only in her home unit or a unit she is cross-trained for. Always active.",
+      parameters: { evaluator: "unit-qualification" },
+      weight: 1.0,
+    },
+    {
+      id: uuid(),
       name: "PRN Availability",
       ruleType: "hard" as const,
       category: "preference" as const,
@@ -1206,7 +1216,7 @@ export async function seedDatabase(
   for (const r of rules) {
     db.insert(schema.rule).values(r).run();
   }
-  console.log(`✓ Created ${rules.length} rules (13 hard, 8 soft)`);
+  console.log(`✓ Created ${rules.length} rules (14 compliance, 9 fairness)`);
 
   // ============================================================
   // SCHEDULE (6-week period: Feb 2 - Mar 15, 2026)

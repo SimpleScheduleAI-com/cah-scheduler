@@ -1,6 +1,7 @@
 import type { StaffInfo, ShiftInfo } from "@/lib/engine/rules/types";
 import type { SchedulerContext } from "./types";
 import { canSupervise } from "@/lib/staffing/qualifications";
+import { isQualifiedForUnit } from "@/lib/staffing/unit-qualification";
 import { SchedulerState, toDateTime, shiftEndDateTime } from "./state";
 
 import { isICUUnit } from "@/lib/engine/unit-utils";
@@ -25,6 +26,13 @@ export function passesHardRules(
     shiftInfo.startTime,
     shiftInfo.durationHours,
   );
+
+  // 0. Unit qualification: home unit or cross-trained (agency staff exempt)
+  if (
+    staffInfo.employmentType !== "agency" &&
+    !isQualifiedForUnit(staffInfo, shiftInfo.unit)
+  )
+    return false;
 
   // 1. Approved leave blocks assignment
   const onLeave = context.staffLeaves.some(
@@ -143,6 +151,11 @@ export function getRejectionReasons(
   context: SchedulerContext,
 ): string[] {
   const reasons: string[] = [];
+  if (
+    staffInfo.employmentType !== "agency" &&
+    !isQualifiedForUnit(staffInfo, shiftInfo.unit)
+  )
+    reasons.push(`not trained for ${shiftInfo.unit}`);
   const newStart = toDateTime(shiftInfo.date, shiftInfo.startTime);
   const newEnd = shiftEndDateTime(
     shiftInfo.date,

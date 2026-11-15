@@ -38,7 +38,10 @@ export async function PUT(
   const body = await request.json();
 
   // Units are matched by name; the stored value is the unit's own name. A
-  // field the request leaves out is left alone.
+  // field the request leaves out is left alone, and a value the nurse already
+  // has stored is accepted as it is, so a stale unit does not block an edit of
+  // something else.
+  const current = db.select().from(staff).where(eq(staff.id, id)).get();
   const unitNames = db
     .select({ name: unitTable.name })
     .from(unitTable)
@@ -47,6 +50,10 @@ export async function PUT(
   const units = resolveStaffUnits(
     { homeUnit: body.homeUnit, crossTrainedUnits: body.crossTrainedUnits },
     unitNames,
+    {
+      homeUnit: current?.homeUnit,
+      crossTrainedUnits: current?.crossTrainedUnits ?? [],
+    },
   );
   if ("error" in units) {
     return NextResponse.json({ error: units.error }, { status: 400 });

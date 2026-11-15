@@ -17,6 +17,7 @@ import {
   level2SupervisionRule,
 } from "./competency-pairing";
 import { noOverlappingShiftsRule } from "./no-overlapping-shifts";
+import { unitQualificationRule } from "./unit-qualification";
 import { prnAvailabilityRule, staffOnLeaveRule } from "./prn-availability";
 import { onCallLimitsRule, maxHoursRule } from "./on-call-limits";
 import {
@@ -44,6 +45,7 @@ const evaluatorRegistry: Map<string, RuleEvaluator> = new Map();
   level1PreceptorRule,
   level2SupervisionRule,
   noOverlappingShiftsRule,
+  unitQualificationRule,
   prnAvailabilityRule,
   staffOnLeaveRule,
   onCallLimitsRule,

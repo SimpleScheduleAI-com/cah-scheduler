@@ -467,6 +467,19 @@ function parseStaffSheet(
         message: `No Home Unit specified for ${firstName} ${lastName}`,
       });
     }
+    // Unit Qualification: a nurse with no home unit and no cross-training
+    // qualifies for no unit (agency staff are exempt from the rule).
+    if (
+      !homeUnit &&
+      crossTrainedUnits.length === 0 &&
+      employmentType !== "agency"
+    ) {
+      warnings.push({
+        sheet: "Staff",
+        row: rowNum,
+        message: `Staff row ${rowNum} (${firstName} ${lastName}): no home unit and no cross-trained unit, so she cannot be scheduled anywhere`,
+      });
+    }
 
     staff.push({
       firstName,
