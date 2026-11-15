@@ -101,6 +101,16 @@ Stage 1, part 2: the schedule generator fills shifts by role.
     the job `warnings` column type names `shortByRole` and `variant`, so the
     mixed-roster test no longer casts it; and the same seed is shown to give
     the same Balanced schedule.
+- **The screens name the role that is short.** On the Schedule Variants page
+  each unfilled shift reads, for example, "short 1 RN" or "short 1 RN, 1 LVN"
+  (the job warning's `shortByRole`), followed by the reasons as before; a
+  warning without `shortByRole` keeps the "assigned/required filled" form. On
+  the Schedule page, when Publish is locked and a Minimum Staff Per Shift
+  issue is among the compliance issues, one extra line under "N compliance
+  issues — fix first" says what to do: assign a nurse of that role, a per-diem
+  or agency nurse, or a higher license to cover. Documentation updated.
+  (`src/app/scenarios/page.tsx`, `src/app/schedule/[id]/page.tsx`,
+  `docs/09-using-the-app.md`)
 
 ## [1.12.0] - 2026-11-14
 

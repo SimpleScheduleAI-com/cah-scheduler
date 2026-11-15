@@ -213,17 +213,17 @@ Required information:
 
 ### Common Tasks
 
-| Task                                  | How To                                                                                                                                          |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| View a day's coverage                 | Click on the day                                                                                                                                |
-| See who's working a shift             | Click on the shift                                                                                                                              |
-| Add an assignment                     | Click any shift to open the assignment dialog                                                                                                   |
-| Remove an assignment                  | Open the shift dialog, click "Remove" next to the staff member                                                                                  |
-| **Generate schedule automatically**   | Click **"Generate Schedule"** button in the top-right                                                                                           |
-| Publish schedule                      | Click **"Publish"** button                                                                                                                      |
-| Change a shift after publishing       | Open the shift dialog and add or remove as usual — the app asks for a short reason, records it in the audit trail, and tells the affected nurse |
-| Unpublish (rework the whole schedule) | Click **"Unpublish"** and give a reason — only for wholesale changes such as regenerating; for a one-person change, edit the shift instead      |
-| **Export schedule to Excel**          | Click **"Export"** button — downloads a ready-to-distribute `.xlsx` file                                                                        |
+| Task                                  | How To                                                                                                                                                                                                                 |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| View a day's coverage                 | Click on the day                                                                                                                                                                                                       |
+| See who's working a shift             | Click on the shift                                                                                                                                                                                                     |
+| Add an assignment                     | Click any shift to open the assignment dialog                                                                                                                                                                          |
+| Remove an assignment                  | Open the shift dialog, click "Remove" next to the staff member                                                                                                                                                         |
+| **Generate schedule automatically**   | Click **"Generate Schedule"** button in the top-right                                                                                                                                                                  |
+| Publish schedule                      | Click **"Publish"** button. It stays locked while compliance issues remain. If a shift is short of a role, assign a nurse of that role, a per-diem or agency nurse, or a higher license to cover, then Publish unlocks |
+| Change a shift after publishing       | Open the shift dialog and add or remove as usual — the app asks for a short reason, records it in the audit trail, and tells the affected nurse                                                                        |
+| Unpublish (rework the whole schedule) | Click **"Unpublish"** and give a reason — only for wholesale changes such as regenerating; for a one-person change, edit the shift instead                                                                             |
+| **Export schedule to Excel**          | Click **"Export"** button — downloads a ready-to-distribute `.xlsx` file                                                                                                                                               |
 
 ### The Assignment Dialog
 
@@ -395,7 +395,7 @@ The Balanced variant is applied to the schedule automatically. You can review th
 If any shift could not be fully staffed (because every available nurse failed a hard rule), a warning panel appears listing:
 
 - Which shift (date, type, unit)
-- How many people were placed vs. how many the shift needs in total (this count is by headcount, not by role; the Schedule page shows any role that is short)
+- Which role is short, when the generator cannot fill a place, for example `2026-11-20 Day (ICU): short 1 RN` or `short 1 RN, 1 LVN`. A shift that is not set up by role shows how many people were placed against how many the shift needs, for example `2/3 filled`
 - Why candidates were rejected (e.g., "on approved leave", "insufficient rest time")
 
 Review these with your team and assign the remaining slots manually from the Schedule page.

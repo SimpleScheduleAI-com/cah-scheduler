@@ -51,6 +51,7 @@ interface JobStatus {
     unit: string;
     required: number;
     assigned: number;
+    shortByRole?: string;
     reasons: string[];
   }[];
 }
@@ -398,8 +399,10 @@ function ScenariosPageContent() {
           <ul className="space-y-1 text-xs text-yellow-700">
             {jobStatus.warnings.map((w) => (
               <li key={w.shiftId}>
-                {w.date} {w.shiftType} ({w.unit}): {w.assigned}/{w.required}{" "}
-                filled
+                {w.date} {w.shiftType} ({w.unit}):{" "}
+                {w.shortByRole
+                  ? `short ${w.shortByRole}`
+                  : `${w.assigned}/${w.required} filled`}
                 {w.reasons.length > 0 && ` — ${w.reasons.join("; ")}`}
               </li>
             ))}

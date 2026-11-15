@@ -572,6 +572,16 @@ export default function ScheduleBuilderPage() {
                         fix first
                       </p>
                     )}
+                    {disabledByViolations &&
+                      evaluation.hardViolations.some(
+                        (v) => v.ruleId === "min-staff",
+                      ) && (
+                        <p className="text-[11px] text-white/70 text-center mt-0.5 leading-tight">
+                          Short of a role? Assign a nurse of that role, a
+                          per-diem or agency nurse, or a higher license to
+                          cover.
+                        </p>
+                      )}
                   </>
                 );
               })()}
