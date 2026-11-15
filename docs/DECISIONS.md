@@ -47,6 +47,10 @@ decisions get appended in the same session they are made (CLAUDE.md rule).
   (public/sample-hospital-data.xlsx, served by GET /api/import when the DB is
   empty) is the tester's starting file. Supersedes the furnished-showroom
   reset.
+  _Updated 2026-11-15:_ GET /api/import no longer serves the static file as it
+  is. On an empty DB it builds the sample workbook from code with dates
+  relative to the day of download; the static file is a snapshot (see the
+  2026-11-15 entry on the demo workbook below).
 - **2026-07-06 — Model tier ladder replaces fixed model roles.** Roles are
   defined by capability need and resolved against whatever tiers the harness
   offers that day: judgment = judgment-child (Fable) -> deep-reasoner (Opus)
@@ -161,3 +165,47 @@ audit descriptions and messages say LVN (`roleLabel` in
 role value, the `requiredLPNs` API fields and the rules keep `LPN`, so no
 migration or re-import is needed. `NEXT_PUBLIC_VOCATIONAL_NURSE_LABEL=LPN`
 switches the label back for a deployment that wants it.
+
+## 2026-11-15 — Role preference in the generator is a candidate tier, not a scoring weight
+
+The design spec (7.4) described preferring the exact role with a scoring
+weight. The generator instead sorts the candidates for each place into tiers
+(no overtime with the exact role, no overtime with a higher license, overtime
+with the exact role, overtime with a higher license) and takes the first tier
+that has anyone; the existing soft scoring only picks inside the tier. A
+weight could be outvoted by the other soft scores (overtime, weekends,
+fairness) and would change the tuned balance of the nine fairness weights. A
+tier cannot be outvoted and changes no weight. Cost: the order is fixed in
+code, not tunable per variant. Code: `src/lib/engine/scheduler/greedy.ts`,
+`src/lib/staffing/places.ts`.
+
+## 2026-11-15 — Repair releases over-qualified cover only when the donor shift can be back-filled
+
+To fill a short RN or LVN place, repair may move a person who can fill it off
+another shift. It does so only when someone eligible can back-fill that other
+shift in the same step, and that shift's shortfall does not get worse, keeps
+its charge nurse and (ICU/ER) an RN Level 4+, and does not lose the only
+preceptor of a Level 1 orientee. If there is no back-fill, the move is not
+made. Repair never opens a hole to close one: a shortfall that cannot be
+fixed stays in the warnings with the role named, which the manager can act on,
+instead of moving the shortfall to a shift nobody was told about.
+
+## 2026-11-15 — The demo workbook is built from code, with dates relative to today
+
+`buildSampleWorkbook(today)` (`src/lib/demo/sample-hospital.ts`) builds the
+Texas-style Med-Surg sample. `GET /api/import` on an empty database serves a
+fresh build, so leave and holiday dates always follow the day of download; a
+fixed-date file went stale and its leave never touched a schedule made today.
+The committed `public/sample-hospital-data.xlsx` is a snapshot made by
+`scripts/build-sample-workbook.ts`, and a test compares its Staff sheet with
+the code row for row. The old ICU sample is kept as a test fixture
+(`src/__tests__/fixtures/icu-sample-v1.11.xlsx`).
+
+## 2026-11-15 — Any-role places carry no role preference
+
+For a unit with no staffing grid, or the extra places a unit minimum adds, the
+generator picks as it did before: no-overtime candidates first, then the soft
+scoring. It does not use "lowest license first" there, which would have
+staffed grid-less units with CNAs (`overRank` is 0 for an any-role place).
+The unit's own grid is the place to say how many RNs, LVNs and CNAs are
+wanted; a floor only says how many people.

@@ -12,15 +12,16 @@ Auto-generation does **not** guess or take shortcuts. Every assignment it makes 
 
 ---
 
-## What changed in version 1.12
+## What changed in version 1.13
 
-The scheduler now counts staffing **by role**. Your staffing grid says how many RNs, LVNs and CNAs each shift needs, and the schedule checks every shift against it. A few things to know:
+The scheduler counts staffing **by role**, and since version 1.13 the generator fills shifts by role too. Your staffing grid says how many RNs, LVNs and CNAs each shift needs. The generator fills the RN places first, then the LVN places, then the CNA places, then any places that can be filled by anyone. A few things to know:
 
-- **The generator does not choose by role yet.** It fills each shift with the right total number of people, but it does not pick an RN for an RN place or an LVN for an LVN place. So after you generate, some shifts may show **"Short 1 RN"** (or another role) even though the shift has enough people.
-- **Publish stays locked** until every shift that is short is fixed by hand. Open the shift, and add the missing role or swap someone in.
-- **A higher license can cover a lower place.** An RN can fill an LVN or CNA place, and an LVN can fill a CNA place. A shift covered that way shows a small grey note, not a problem. The reverse never works: a CNA cannot stand in for an RN.
+- **A lower license never fills a higher place.** The generator will not put a CNA in an RN place or an LVN in an RN place.
+- **"Covered by a higher license" is normal.** An RN can fill an LVN or CNA place, and an LVN can fill a CNA place. The generator does this when it avoids an empty place, or when it avoids overtime. For example, a CNA place may go to an RN who has hours left, instead of a CNA who would run into overtime. The shift shows a small grey note, not a problem.
+- **"Short 1 RN" means nobody could fill that place.** The warning after generating names the shift and the role, for example "2026-11-16 night (ICU): short 2 RN". It means no one on your roster who is allowed to work that shift could take the RN place without breaking a hard rule (leave, rest hours, hour limits and so on). The Schedule page shows the same shift as short.
+- **What to do about a named shortfall:** assign a nurse of that role by hand, bring in a per-diem or agency nurse, or cover the place with a higher license. **Publish stays locked** until every short shift is fixed.
 - **An LVN or CNA can never be the charge nurse**, and the supervisor for a Level 2 nurse in ICU or ER must be an RN. The generator follows both rules.
-- **The next update makes the generator fill by role**, so generated schedules should come out without these shortfalls. Until then, expect to do some manual fixing after generating.
+- **Not changed in 1.13:** the three variants are still built the same way and are often identical. The generator does not aim a nurse's hours at her contract, and it does not build shift blocks.
 
 ---
 
@@ -48,7 +49,7 @@ Every generation run produces three independent schedules, each optimised for a 
 
 All three variants obey exactly the same hard rules — only their _preferences and trade-offs_ differ.
 
-Each variant's card says either "Full coverage achieved." or how many shifts are short of a required role, for example "5 shift(s) short of a required role." The generator fills to the same headcount the staffing check asks for but does not yet pick by role, so a shift can have enough people and still be short an RN. The Schedule page shows which role is short.
+Each variant's card says either "Full coverage achieved." or how many shifts are short of a required role, for example "5 shift(s) short of a required role." The generator fills each shift by role, so a shift is only short when nobody on the roster could fill a place. The warning and the Schedule page name the role that is short.
 
 **How the Fairness and Cost variants are built:** Both start from the same optimised base schedule as Balanced, then apply additional improvement passes:
 
@@ -128,7 +129,7 @@ For each violation it tries two approaches in order:
 
 This process runs up to three times in sequence, because fixing one violation (adding a Level 4+ supervisor) can make other staff eligible for the same shift, which the next pass then fills.
 
-The repair pass works from the total number of people on a shift, so it does not yet fix a shortfall in one role, such as a missing RN. Those are left for you to fix by hand (see "What changed in version 1.12" above).
+The repair pass also fixes a shortfall in one role, such as a missing RN. For each short place it first tries to add someone who is not on the shift and can fill the place, preferring someone with no higher license than the place needs. If that fails, it can move a person off another shift, but only when someone else can take over that other shift. The repair never opens a new gap to close an old one. A place it cannot fill stays in the warnings with the role named (see "What changed in version 1.13" above).
 
 A hard violation is only left in the final schedule if there is genuinely no eligible staff member anywhere in the roster — for example, every charge-qualified nurse is on approved leave or at their hour limit. In that case the shift is flagged for manager review.
 
@@ -210,4 +211,4 @@ No. The Balanced variant uses a different random seed on each run, so the result
 
 ---
 
-_Last Updated: November 2026 — v1.12.0_
+_Last Updated: November 2026 — v1.13.0_

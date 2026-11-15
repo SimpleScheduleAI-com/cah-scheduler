@@ -118,6 +118,24 @@ rule is in CLAUDE.md and is not optional.
   Both require an RN. An inline copy in the local-search swap guard let a
   non-RN take a charge slot during 1.12.0 development, and the overtime
   replacement pass had the same gap.
+- **`isSwapValid` skips the role check for same-role swaps, on purpose**
+  (`src/lib/engine/scheduler/local-search.ts`). Swapping two people of the
+  same role cannot change a shift's coverage, and this is the hot path of
+  local search. The check (`worsensShortfall`) runs only when the two roles
+  differ. Do not "fix" it by running it for every swap.
+- **`runGenerationJob` takes an optional seed for tests**
+  (`runGenerationJob(jobId, scheduleId, { seed })`, `runner.ts`). Production
+  does not pass it and still seeds from the clock, so two real runs differ.
+  A test that needs a repeatable schedule must pass a seed.
+- **Regenerate `public/sample-hospital-data.xlsx` after changing the sample
+  roster.** Run `npx tsx scripts/build-sample-workbook.ts`. The snapshot test
+  compares the file's Staff sheet with `buildSampleWorkbook` row for row and
+  fails if they drift. The file's leave and holiday dates are frozen at the day
+  it was generated; only the copy `GET /api/import` builds is date-fresh.
+- **Repair's `trySwap` can take the only Level 5 preceptor off a donor shift**
+  that has a Level 1 orientee (`src/lib/engine/scheduler/repair.ts`). The newer
+  Release step refuses that; `trySwap` (the older "move a Level 4+ nurse"
+  step) does not. Known gap, Stage 2.
 
 ## Process
 

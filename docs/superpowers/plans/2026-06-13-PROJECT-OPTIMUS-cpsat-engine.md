@@ -112,6 +112,8 @@ Scenarios page honesty fix: when variant scores converge or invert, label it
 
 **Update (2026-11):** role-aware staffing is now being delivered standalone by Stage 1, on the current engine and ahead of any solver decision (design: `docs/superpowers/specs/2026-11-14-stage1-role-and-unit-foundations-design.md`). Plan 1 (the staffing check and the screens) is complete on branch `stage1/truth-first` (v1.12.0, not yet merged or deployed); the generator part is Plan 2. The rest of this section is kept as originally written.
 
+**Update (2026-11-15):** the checker part landed in v1.12.0 and the generator part in v1.13.0, both on branch `stage1/truth-first` (not yet merged or deployed). The generator part is on the greedy engine, not CP-SAT: the charge nurse and supervisor first, then each place highest first (RN, LVN, CNA, any role); a higher license fills a lower place through candidate tiers (no overtime and exact role, no overtime and higher license, overtime and exact role, overtime and higher license) rather than the soft-penalty weight described below; repair fixes short places by role; local search never worsens a shift's role shortfall. What remains of MOSAIC here is the solver version (per-role constraints in a CP-SAT model) and any item under "Build" below that this note does not say is done.
+
 **Why bundled:** the engine today fills N undifferentiated bodies per shift; mixed-team
 units (med-surg, swing-bed) need X RNs + Y LPNs + Z CNAs. In CP-SAT this is just per-role
 count constraints — cheap to add during the rewrite, expensive to retrofit onto greedy.

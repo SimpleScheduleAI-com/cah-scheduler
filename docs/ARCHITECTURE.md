@@ -7,9 +7,33 @@ Nurse portal · PRN availability · Notifications · Env flags · Deploy (Railwa
 
 ## Scheduling engine
 
-Generation is a pipeline, not one algorithm: `greedyConstruct()` (`greedy.ts`)
-builds an initial assignment set, then `localSearch()` (`local-search.ts`)
-runs randomized swap improvement on top of it. Three weight profiles shape
+Generation is a pipeline, not one algorithm, and it works by role (1.13.0):
+
+1. **Construction** — `greedyConstruct()` (`greedy.ts`). Per shift: charge
+   nurse first, then the ICU/ER supervisor (both RN-only), then the remaining
+   places one at a time, highest short place first (RN, LVN, CNA, any role),
+   recomputing coverage after each pick. Candidates for a place pass the hard
+   rules and `canFillPlace`; the first non-empty tier wins: no overtime and
+   exact role, no overtime and higher license (smallest step first), overtime
+   and exact role, overtime and higher license. Role preference is a tier, not
+   a scoring weight; inside the tier the existing soft scoring picks. Any-role
+   places carry no role preference. A place nobody can fill is skipped and the
+   shift is reported short with the role named (`shortByRole`).
+2. **Repair** — `repair.ts`, most critical shifts first: missing charge,
+   missing supervisor, then short places by role. A short place is tried with
+   Direct (add an eligible person) then Release (move a person from another
+   shift and back-fill it; never opens a new hole). A charge nurse is never
+   released. The older `trySwap` step is unchanged.
+3. **Improvement** — `localSearch()` (`local-search.ts`) runs randomized swap
+   improvement. A swap between different roles, and an overtime-sweep
+   replacement of a different role, is refused when it worsens either shift's
+   shortfall (`worsensShortfall` in `isSwapValid`). Same-role swaps skip the
+   role check on purpose.
+
+The place logic (`nextShortPlace`, `canFillPlace`, `overRank`,
+`worsensShortfall`) is pure and lives in `src/lib/staffing/places.ts`. The
+construction, repair and improvement steps read need and coverage only through
+`shiftNeed` and `computeCoverage`. Three weight profiles shape
 scoring — `BALANCED`, `FAIR`, `COST_OPTIMIZED` — defined in
 `weight-profiles.ts` as independent literal weight tables (overtime,
 preference, weekendCount, consecutiveWeekends, holidayFairness, skillMix,
@@ -33,8 +57,12 @@ All three variants are scored (`scoreFromDrafts`) and written: BALANCED to
 the live `assignment` table, FAIR/COST as `scenario` rows. Each generation
 run is tracked in a `generation_job` row (progress, status).
 
+`runGenerationJob(jobId, scheduleId, opts?: { seed })` takes a seed so tests
+repeat; production does not pass it and the seed comes from the clock.
+
 Key files: `src/lib/engine/scheduler/greedy.ts`,
-`src/lib/engine/scheduler/local-search.ts`,
+`src/lib/engine/scheduler/repair.ts`,
+`src/lib/engine/scheduler/local-search.ts`, `src/lib/staffing/places.ts`,
 `src/lib/engine/scheduler/weight-profiles.ts`,
 `src/lib/engine/scheduler/runner.ts`.
 
@@ -77,6 +105,9 @@ be charge or ICU/ER supervisor live in `src/lib/staffing/` and nowhere else
   fallbacks).
 - `coverage.ts` — `computeCoverage`: filled and short places from the roles on
   a shift, with the covering order (a higher license may fill a lower place).
+- `places.ts` — `nextShortPlace`, `canFillPlace`, `overRank`,
+  `worsensShortfall`: which place is filled next, who may fill it, and whether
+  a change makes a shift's shortfall worse. Used by the generator (1.13.0).
 - `qualifications.ts` — `canBeCharge`, `canSupervise`: both RN-only.
 - `load.ts` — loads bands and unit floors from the db for server-side readers
   that work from raw shift rows. `labels.ts` — `roleLabel`: stored `LPN`
@@ -92,10 +123,11 @@ export route; the dashboard and analytics routes; the audit staffing snapshot
 charge/supervisor guards; swap validation, manual assignment, and the
 callout and open-shift candidate lists.
 
-The generator is **not yet role-aware**: it fills to the checker's total
-headcount and picks only RNs for charge and supervisor, but does not choose by
-role, so a generated schedule can show role shortfalls. Role-aware filling is
-Plan 2 of Stage 1 (design `docs/superpowers/specs/2026-11-14-stage1-role-and-unit-foundations-design.md`).
+The generator is role-aware since 1.13.0 (see Scheduling engine): it fills
+each shift's places by role and the checker names the same short shifts. Not
+done: the three variants are still made the same way; nothing aims hours at a
+nurse's contract or builds shift blocks (Stage 2); one unit per schedule
+(Plans 3-5). Design: `docs/superpowers/specs/2026-11-14-stage1-role-and-unit-foundations-design.md`.
 
 Key files: `src/lib/staffing/need.ts`, `src/lib/staffing/coverage.ts`,
 `src/lib/staffing/qualifications.ts`, `src/lib/engine/rule-engine.ts`.
@@ -292,5 +324,10 @@ own secrets) serves the sales demo: seeded fictional hospital, published
 schedule, amber demo banner, and a guarded `POST /api/demo/reset` that wipes
 back to pristine (bearer `DEMO_RESET_SECRET` or same-origin; 60s limit;
 `resetDemoData()` throws outside demo mode). Setup + operations:
-`docs/DEMO-SETUP.md`. Key files: `src/lib/demo/reset-demo.ts`,
+`docs/DEMO-SETUP.md`. The sample workbook is built from code
+(`src/lib/demo/sample-hospital.ts`, `buildSampleWorkbook(today)`): `GET
+/api/import` on an empty database builds it fresh, so leave and holiday dates
+follow the day of download. `public/sample-hospital-data.xlsx` is a committed
+snapshot (`scripts/build-sample-workbook.ts`), frozen at the day it was made.
+Key files: `src/lib/demo/reset-demo.ts`,
 `src/app/api/demo/`, `src/components/demo-banner.tsx`, `src/db/seed-core.ts`.

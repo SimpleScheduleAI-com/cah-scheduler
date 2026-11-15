@@ -138,6 +138,16 @@ Stage 1, part 2: the schedule generator fills shifts by role.
   `src/app/api/import/route.ts`, `src/components/staff/staff-table.tsx`,
   `src/components/staff/staff-detail-dialog.tsx`, `docs/DEMO-SETUP.md`,
   `docs/09-using-the-app.md`)
+- **Documentation for the generator by role.** `RULES_SPECIFICATION.md`
+  (version 1.8.0: the fill order and candidate tiers, repair by role with
+  Direct and Release, the swap and replacement guard), the guides
+  `docs/05-scheduling-rules.md` and `docs/11-generating-schedules.md` (the
+  generator fills by role, "covered by a higher license", what a named
+  shortfall means and what to do), `docs/ARCHITECTURE.md`,
+  `docs/DECISIONS.md` (role preference as a tier; release needs a back-fill;
+  demo workbook built from code; any-role places), `docs/KNOWN-TRAPS.md`,
+  `CLAUDE.md` (version line) and the MOSAIC note in
+  `docs/superpowers/plans/2026-06-13-PROJECT-OPTIMUS-cpsat-engine.md`.
 
 ## [1.12.0] - 2026-11-14
 

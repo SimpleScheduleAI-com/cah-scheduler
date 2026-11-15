@@ -23,7 +23,7 @@ The scheduler works with two fundamentally different types of rules:
 
 ### Hard Rules (Must NEVER Be Broken)
 
-These are **absolute constraints**. The scheduler will not create a schedule that violates these. (One current exception: it does not yet choose staff by role, so a generated shift can come out short of an RN or other role. The schedule flags it and Publish stays locked until you fix it. See rule 1 below.)
+These are **absolute constraints**. The scheduler will not create a schedule that violates these. (One case to know about: if your roster does not have enough people of a role, for example too few RNs, a generated shift can still come out short of that role. The schedule names the role and Publish stays locked until you fix it. See rule 1 below.)
 
 **Think of them as:** Laws. Non-negotiable. Safety-critical.
 
@@ -72,7 +72,7 @@ These are **preferences**. The scheduler tries to satisfy them but can break the
 
 **Publishing:** a shift that is short in any role blocks Publish until it is fixed.
 
-**Note on automatic generation:** the generator fills each shift to the right total number of people, but it does not yet choose people by role. After generating, some shifts may show "Short 1 RN" and need a manual fix. See [Generating Schedules](./11-generating-schedules.md).
+**Note on automatic generation:** the generator fills each shift by role. It fills the RN places first, then the LVN places, then the CNA places, and it never puts a lower license in a higher place. If it uses a higher license in a lower place, the shift shows the small grey note. If nobody on your roster can fill a place, the shift shows "Short 1 RN" (or the role that is missing) and you fix it by hand. See [Generating Schedules](./11-generating-schedules.md).
 
 **Census tiers (set on the Daily Census page):**
 
