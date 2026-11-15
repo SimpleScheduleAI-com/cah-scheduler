@@ -9,6 +9,8 @@ import { SchedulerState, getWeekStart } from "./state";
 import { passesHardRules, isICUUnit } from "./eligibility";
 import { softPenalty } from "./scoring";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
+import { shiftNeed } from "@/lib/staffing/need";
+import { worsensShortfall } from "@/lib/staffing/places";
 
 // ---------------------------------------------------------------------------
 // Seeded PRNG — mulberry32
@@ -536,6 +538,33 @@ export function isSwapValid(
       if (!stillHasSupervisorOnB && !canSupervise(staffA)) return false;
     }
 
+    // Guard 3: role mix. A swap between different roles must not make either
+    // shift's role shortfall worse. Same-role swaps cannot, so skip the work.
+    if (staffA.role !== staffB.role) {
+      const rolesOf = (shiftId: string): string[] =>
+        currentState
+          .getShiftAssignments(shiftId)
+          .map((r) => context.staffMap.get(r.staffId)?.role ?? "");
+      const remainingA = rolesOf(shiftA.id);
+      const remainingB = rolesOf(shiftB.id);
+      if (
+        worsensShortfall(
+          [...remainingA, staffA.role],
+          [...remainingA, staffB.role],
+          shiftNeed(shiftA, { unitConfig: context.unitConfig }),
+        )
+      )
+        return false;
+      if (
+        worsensShortfall(
+          [...remainingB, staffB.role],
+          [...remainingB, staffA.role],
+          shiftNeed(shiftB, { unitConfig: context.unitConfig }),
+        )
+      )
+        return false;
+    }
+
     // ── Individual eligibility checks ─────────────────────────────────────────
 
     if (!passesHardRules(staffA, shiftB, currentState, context)) return false;
@@ -876,6 +905,30 @@ export function overtimeReductionSweep(
               )
           )
             continue;
+
+          // A replacement of a different role must not worsen the shift's
+          // role shortfall.
+          const replacedRole = context.staffMap.get(a.staffId)?.role ?? "";
+          if (staffInfo.role !== replacedRole) {
+            const before = state
+              .getShiftAssignments(a.shiftId)
+              .map((x) => context.staffMap.get(x.staffId)?.role ?? "");
+            const after = state
+              .getShiftAssignments(a.shiftId)
+              .map((x) =>
+                x.staffId === a.staffId
+                  ? staffInfo.role
+                  : (context.staffMap.get(x.staffId)?.role ?? ""),
+              );
+            if (
+              worsensShortfall(
+                before,
+                after,
+                shiftNeed(shiftA, { unitConfig: context.unitConfig }),
+              )
+            )
+              continue;
+          }
 
           // Replacement must not push this staff into OT in shiftA's week
           if (

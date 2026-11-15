@@ -58,6 +58,16 @@ Stage 1, part 2: the schedule generator fills shifts by role.
   within 7 days (on-call shifts excepted, their limits look back a month), so
   a repair pass stays fast. No scoring weight was added or changed.
   (`src/lib/engine/scheduler/repair.ts`)
+- **Local search swaps and overtime replacements never worsen a shift's role
+  shortfall.** The improvement phase checked hard rules, charge and
+  supervision, but not role mix, so a swap could put a CNA where an RN was
+  needed and undo the role-correct fill. A swap between people of different
+  roles is now refused when it leaves either shift further short of its need
+  by role (`worsensShortfall`), and the overtime sweep's replacement pass
+  skips a replacement of a different role that would do the same. Same-role
+  moves skip the check. The weekend redistribution sweep inherits the rule
+  through `isSwapValid`. No scoring weight was added or changed.
+  (`src/lib/engine/scheduler/local-search.ts`)
 
 ## [1.12.0] - 2026-11-14
 

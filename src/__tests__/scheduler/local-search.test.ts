@@ -10,6 +10,8 @@ import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import { greedyConstruct } from "@/lib/engine/scheduler/greedy";
 import { BALANCED, FAIR } from "@/lib/engine/scheduler/weight-profiles";
 import { SchedulerState } from "@/lib/engine/scheduler/state";
+import { worsensShortfall } from "@/lib/staffing/places";
+import { makeNeed } from "@/__tests__/helpers/context";
 import { softPenalty } from "@/lib/engine/scheduler/scoring";
 import type {
   SchedulerContext,
@@ -21,6 +23,14 @@ import type {
   ShiftInfo,
   UnitConfig,
 } from "@/lib/engine/rules/types";
+
+// The real implementation, wrapped so a test can see whether it was consulted.
+vi.mock("@/lib/staffing/places", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/staffing/places")>(
+    "@/lib/staffing/places",
+  );
+  return { ...actual, worsensShortfall: vi.fn(actual.worsensShortfall) };
+});
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -674,5 +684,162 @@ describe("local search keeps charge and ICU/ER supervision with RNs", () => {
     const assignments = OT_DAYS.map((d, i) => makeDraft(`sh${i}`, "rn4", d));
     const result = overtimeReductionSweep(assignments, ctx, BALANCED);
     expect(result.some((a) => a.staffId === "lpn4")).toBe(true);
+  });
+});
+
+// ─── Role mix: swaps and replacements never worsen a shortfall ───────────────
+describe("local search never worsens a shift's role shortfall", () => {
+  function makeDraft(
+    shiftId: string,
+    staffId: string,
+    date: string,
+  ): AssignmentDraft {
+    return {
+      shiftId,
+      staffId,
+      date,
+      shiftType: "day",
+      startTime: "07:00",
+      endTime: "19:00",
+      durationHours: 12,
+      unit: "Med-Surg",
+      isChargeNurse: false,
+      isOvertime: false,
+      isFloat: false,
+      floatFromUnit: null,
+    };
+  }
+
+  function stateOf(assignments: AssignmentDraft[]): SchedulerState {
+    const state = new SchedulerState();
+    for (const a of assignments) state.addAssignment(a);
+    return state;
+  }
+
+  const rn = (id: string) => makeStaff(id, { role: "RN" });
+  const cna = (id: string) => makeStaff(id, { role: "CNA" });
+
+  // Two shifts three days apart, so rest and overlap rules never decide.
+  const DAY_A = "2026-02-09";
+  const DAY_B = "2026-02-12";
+
+  it("an RN and a CNA cannot swap when it shorts the RN's shift", () => {
+    const need = makeNeed(2, 0, 1);
+    const shifts = [
+      makeShift("shA", DAY_A, { need }),
+      makeShift("shB", DAY_B, { need }),
+    ];
+    const staff = [
+      rn("a1"),
+      rn("a2"),
+      cna("a3"),
+      rn("b1"),
+      rn("b2"),
+      cna("b3"),
+    ];
+    const ctx = makeContext(shifts, staff);
+    const assignments = [
+      makeDraft("shA", "a1", DAY_A),
+      makeDraft("shA", "a2", DAY_A),
+      makeDraft("shA", "a3", DAY_A),
+      makeDraft("shB", "b1", DAY_B),
+      makeDraft("shB", "b2", DAY_B),
+      makeDraft("shB", "b3", DAY_B),
+    ];
+    expect(isSwapValid(stateOf(assignments), assignments, 0, 5, ctx)).toBe(
+      false,
+    );
+  });
+
+  it("different roles may swap when neither shift gets worse", () => {
+    const need = makeNeed(1, 0, 1);
+    const shifts = [
+      makeShift("shA", DAY_A, { need }),
+      makeShift("shB", DAY_B, { need }),
+    ];
+    const staff = [rn("a1"), rn("a2"), rn("b1"), cna("b2")];
+    const ctx = makeContext(shifts, staff);
+    const assignments = [
+      makeDraft("shA", "a1", DAY_A),
+      makeDraft("shA", "a2", DAY_A), // the RN covering the CNA place
+      makeDraft("shB", "b1", DAY_B),
+      makeDraft("shB", "b2", DAY_B),
+    ];
+    expect(isSwapValid(stateOf(assignments), assignments, 1, 3, ctx)).toBe(
+      true,
+    );
+  });
+
+  it("already-short shifts may trade equal shortfall", () => {
+    const need = makeNeed(2, 0, 0);
+    const shifts = [
+      makeShift("shA", DAY_A, { need }),
+      makeShift("shB", DAY_B, { need }),
+    ];
+    const staff = [rn("a1"), cna("a2"), rn("b1"), cna("b2")];
+    const ctx = makeContext(shifts, staff);
+    const assignments = [
+      makeDraft("shA", "a1", DAY_A),
+      makeDraft("shA", "a2", DAY_A),
+      makeDraft("shB", "b1", DAY_B),
+      makeDraft("shB", "b2", DAY_B),
+    ];
+    // CNA for CNA: same role, valid.
+    expect(isSwapValid(stateOf(assignments), assignments, 1, 3, ctx)).toBe(
+      true,
+    );
+    // A's RN for B's CNA: shift A would hold two CNAs against 2 RN places.
+    expect(isSwapValid(stateOf(assignments), assignments, 0, 3, ctx)).toBe(
+      false,
+    );
+  });
+
+  it("same-role swap does not consult coverage", () => {
+    const need = makeNeed(1, 0, 1);
+    const shifts = [
+      makeShift("shA", DAY_A, { need }),
+      makeShift("shB", DAY_B, { need }),
+    ];
+    const staff = [rn("a1"), cna("a2"), rn("b1"), cna("b2")];
+    const ctx = makeContext(shifts, staff);
+    const assignments = [
+      makeDraft("shA", "a1", DAY_A),
+      makeDraft("shA", "a2", DAY_A),
+      makeDraft("shB", "b1", DAY_B),
+      makeDraft("shB", "b2", DAY_B),
+    ];
+    vi.mocked(worsensShortfall).mockClear();
+    // RN for RN.
+    expect(isSwapValid(stateOf(assignments), assignments, 0, 2, ctx)).toBe(
+      true,
+    );
+    expect(worsensShortfall).not.toHaveBeenCalled();
+    // RN for CNA does consult it.
+    isSwapValid(stateOf(assignments), assignments, 0, 3, ctx);
+    expect(worsensShortfall).toHaveBeenCalled();
+  });
+
+  it("the overtime sweep does not replace an RN with a CNA in an RN place", () => {
+    // rn1 works four 12h shifts in one week; the fourth (shOT) is overtime.
+    const days = ["2026-02-09", "2026-02-10", "2026-02-11", "2026-02-12"];
+    const shifts = days.map((d, i) =>
+      makeShift(
+        `sh${i}`,
+        d,
+        i === 3 ? { need: makeNeed(2, 0, 0), requiredStaffCount: 2 } : {},
+      ),
+    );
+    const staff = [rn("rn1"), rn("rn2"), cna("cna1")];
+    const ctx = makeContext(shifts, staff);
+    const assignments = [
+      ...days.map((d, i) => makeDraft(`sh${i}`, "rn1", d)),
+      makeDraft("sh3", "rn2", days[3]),
+    ];
+    const result = overtimeReductionSweep(assignments, ctx, BALANCED);
+    const onOT = result.filter((a) => a.shiftId === "sh3");
+    expect(onOT.map((a) => ctx.staffMap.get(a.staffId)?.role)).toEqual([
+      "RN",
+      "RN",
+    ]);
   });
 });
