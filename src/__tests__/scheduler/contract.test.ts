@@ -1,0 +1,372 @@
+import { describe, it, expect } from "vitest";
+import {
+  buildTargets,
+  isRegularStaff,
+  periodHours,
+  periodInfo,
+  weeklyContractHours,
+  withinContract,
+} from "@/lib/engine/scheduler/contract";
+import { SchedulerState } from "@/lib/engine/scheduler/state";
+import type {
+  AssignmentDraft,
+  SchedulerContext,
+} from "@/lib/engine/scheduler/types";
+import type { StaffInfo, StaffLeaveInfo } from "@/lib/engine/rules/types";
+import { addDays } from "@/lib/date/week";
+import { defaultUnitConfig, makeShift, makeStaff } from "../helpers/context";
+
+// 2026-02-02 is a Monday; 42 days = six whole Monday-to-Sunday weeks.
+const MONDAY = "2026-02-02";
+
+function shiftsFor(startDate: string, days: number, durationHours = 12) {
+  const shifts = [];
+  for (let i = 0; i < days; i++) {
+    shifts.push(
+      makeShift({
+        id: `s-${i}`,
+        date: addDays(startDate, i),
+        durationHours,
+      }),
+    );
+  }
+  return shifts;
+}
+
+function buildCtx(
+  staff: StaffInfo[],
+  opts: {
+    start?: string;
+    days?: number;
+    durationHours?: number;
+    leaves?: StaffLeaveInfo[];
+  } = {},
+): SchedulerContext {
+  const shifts = shiftsFor(
+    opts.start ?? MONDAY,
+    opts.days ?? 42,
+    opts.durationHours ?? 12,
+  );
+  return {
+    scheduleId: "sched-1",
+    shifts,
+    shiftMap: new Map(shifts.map((s) => [s.id, s])),
+    staffList: staff,
+    staffMap: new Map(staff.map((s) => [s.id, s])),
+    prnAvailability: [],
+    staffLeaves: opts.leaves ?? [],
+    unitConfig: defaultUnitConfig,
+    scheduleUnit: "ICU",
+    publicHolidays: [],
+  };
+}
+
+function draft(staffId: string, date: string, hours = 12): AssignmentDraft {
+  return {
+    shiftId: `d-${staffId}-${date}`,
+    staffId,
+    date,
+    shiftType: "day",
+    startTime: "07:00",
+    endTime: "19:00",
+    durationHours: hours,
+    unit: "ICU",
+    isChargeNurse: false,
+    isOvertime: false,
+    isFloat: false,
+    floatFromUnit: null,
+  };
+}
+
+function stateWith(...drafts: AssignmentDraft[]): SchedulerState {
+  const state = new SchedulerState();
+  for (const d of drafts) state.addAssignment(d);
+  return state;
+}
+
+function targetOf(staff: StaffInfo, ctx: SchedulerContext): number {
+  return buildTargets(ctx).get(staff.id) ?? NaN;
+}
+
+describe("isRegularStaff", () => {
+  it("is true for full_time, part_time and float only", () => {
+    const type = (employmentType: string) =>
+      isRegularStaff(makeStaff({ employmentType }));
+    expect(type("full_time")).toBe(true);
+    expect(type("part_time")).toBe(true);
+    expect(type("float")).toBe(true);
+    expect(type("per_diem")).toBe(false);
+    expect(type("agency")).toBe(false);
+  });
+});
+
+describe("weeklyContractHours", () => {
+  it("is maxHoursPerWeek (default 40) times fte for regular staff", () => {
+    expect(weeklyContractHours(makeStaff({ fte: 0.9 }))).toBeCloseTo(36);
+    expect(
+      weeklyContractHours(makeStaff({ employmentType: "part_time", fte: 0.6 })),
+    ).toBeCloseTo(24);
+    expect(weeklyContractHours(makeStaff({ fte: 1.0 }))).toBeCloseTo(40);
+    expect(
+      weeklyContractHours(
+        makeStaff({
+          fte: 0.9,
+          preferences: {
+            preferredShift: "day",
+            maxHoursPerWeek: 30,
+            maxConsecutiveDays: 3,
+            preferredDaysOff: [],
+            avoidWeekends: false,
+          },
+        }),
+      ),
+    ).toBeCloseTo(27);
+    expect(
+      weeklyContractHours(makeStaff({ employmentType: "float", fte: 0.9 })),
+    ).toBeCloseTo(36);
+  });
+
+  it("is 0 for per_diem and agency at any fte", () => {
+    expect(
+      weeklyContractHours(makeStaff({ employmentType: "per_diem", fte: 0.9 })),
+    ).toBe(0);
+    expect(
+      weeklyContractHours(makeStaff({ employmentType: "per_diem", fte: 0 })),
+    ).toBe(0);
+    expect(
+      weeklyContractHours(makeStaff({ employmentType: "agency", fte: 1.0 })),
+    ).toBe(0);
+  });
+});
+
+describe("periodInfo", () => {
+  it("reads first and last shift date, day count and the usual shift length", () => {
+    const ctx = buildCtx([makeStaff()]);
+    expect(periodInfo(ctx)).toEqual({
+      start: MONDAY,
+      end: addDays(MONDAY, 41),
+      days: 42,
+      shiftHours: 12,
+    });
+  });
+
+  it("takes the most common durationHours as the usual shift length", () => {
+    const ctx = buildCtx([makeStaff()], { days: 6, durationHours: 8 });
+    ctx.shifts.push(makeShift({ id: "odd", date: MONDAY, durationHours: 12 }));
+    expect(periodInfo(ctx).shiftHours).toBe(8);
+  });
+});
+
+describe("buildTargets (42-day period, 12-hour shifts)", () => {
+  it("gives 0.9 FTE 216, 0.6 FTE 144 and 0.75 FTE 180", () => {
+    const a = makeStaff({ id: "a", fte: 0.9 });
+    const b = makeStaff({ id: "b", employmentType: "part_time", fte: 0.6 });
+    const c = makeStaff({ id: "c", employmentType: "part_time", fte: 0.75 });
+    const ctx = buildCtx([a, b, c]);
+    const targets = buildTargets(ctx);
+    expect(targets.get("a")).toBe(216);
+    expect(targets.get("b")).toBe(144);
+    expect(targets.get("c")).toBe(180);
+  });
+
+  it("caps 1.0 FTE at three 12-hour shifts a week (216)", () => {
+    const a = makeStaff({ id: "a", fte: 1.0 });
+    expect(targetOf(a, buildCtx([a]))).toBe(216);
+  });
+
+  it("halves the target for a nurse on approved leave for 21 of the 42 days", () => {
+    const a = makeStaff({ id: "a", fte: 0.9 });
+    const leave: StaffLeaveInfo = {
+      staffId: "a",
+      startDate: addDays(MONDAY, 21),
+      endDate: addDays(MONDAY, 41),
+      status: "approved",
+    };
+    expect(targetOf(a, buildCtx([a], { leaves: [leave] }))).toBe(108);
+  });
+
+  it("clips leave that spills outside the period and ignores other staff's leave", () => {
+    const a = makeStaff({ id: "a", fte: 0.9 });
+    const leaves: StaffLeaveInfo[] = [
+      {
+        staffId: "a",
+        startDate: addDays(MONDAY, 21),
+        endDate: addDays(MONDAY, 80),
+        status: "approved",
+      },
+      {
+        staffId: "other",
+        startDate: MONDAY,
+        endDate: addDays(MONDAY, 41),
+        status: "approved",
+      },
+    ];
+    expect(targetOf(a, buildCtx([a], { leaves }))).toBe(108);
+  });
+
+  it("does not reduce the target for a pending leave", () => {
+    const a = makeStaff({ id: "a", fte: 0.9 });
+    const leave: StaffLeaveInfo = {
+      staffId: "a",
+      startDate: addDays(MONDAY, 21),
+      endDate: addDays(MONDAY, 41),
+      status: "pending",
+    };
+    expect(targetOf(a, buildCtx([a], { leaves: [leave] }))).toBe(216);
+  });
+
+  it("is 0 for per_diem and agency", () => {
+    const p = makeStaff({ id: "p", employmentType: "per_diem", fte: 0.9 });
+    const g = makeStaff({ id: "g", employmentType: "agency", fte: 1.0 });
+    const targets = buildTargets(buildCtx([p, g]));
+    expect(targets.get("p")).toBe(0);
+    expect(targets.get("g")).toBe(0);
+  });
+
+  it("scales a period that starts mid-week: 10 days from a Thursday gives 0.9 FTE 48", () => {
+    const a = makeStaff({ id: "a", fte: 0.9 });
+    const thursday = "2026-02-05";
+    const ctx = buildCtx([a], { start: thursday, days: 10 });
+    expect(periodInfo(ctx).days).toBe(10);
+    expect(targetOf(a, ctx)).toBe(48); // 36 * 10/7 = 51.4 -> nearest 12
+  });
+
+  it("rounds half up to the next whole shift", () => {
+    // 0.3 FTE: 12 * 7/7 = 12 per 7 days; 3.5-shift case: 0.45 FTE = 18/week,
+    // 7 days -> 18 = 1.5 shifts -> 2 shifts = 24.
+    const a = makeStaff({ id: "a", employmentType: "part_time", fte: 0.45 });
+    expect(targetOf(a, buildCtx([a], { days: 7 }))).toBe(24);
+  });
+});
+
+describe("periodHours", () => {
+  it("ignores a seeded assignment dated the day before period.start", () => {
+    const ctx = buildCtx([makeStaff({ id: "a" })]);
+    const period = periodInfo(ctx);
+    const state = stateWith(
+      draft("a", addDays(MONDAY, -1)),
+      draft("a", MONDAY),
+      draft("a", addDays(MONDAY, 3)),
+    );
+    expect(periodHours("a", state, period)).toBe(24);
+  });
+});
+
+describe("withinContract", () => {
+  const nurse06 = makeStaff({
+    id: "a",
+    employmentType: "part_time",
+    fte: 0.6,
+  });
+
+  it("lets a 0.6 FTE nurse take a second 12-hour shift in a week, not a third", () => {
+    const ctx = buildCtx([nurse06]);
+    const period = periodInfo(ctx);
+    const targets = buildTargets(ctx);
+    const shift = makeShift({ id: "new", date: addDays(MONDAY, 2) });
+
+    const one = stateWith(draft("a", MONDAY));
+    expect(withinContract(nurse06, shift, one, targets, period)).toBe(true);
+
+    const two = stateWith(draft("a", MONDAY), draft("a", addDays(MONDAY, 1)));
+    expect(withinContract(nurse06, shift, two, targets, period)).toBe(false);
+  });
+
+  it("is false for 0.9 FTE with 24 h this week once period hours are at target", () => {
+    const nurse09 = makeStaff({ id: "b", fte: 0.9 });
+    const leave: StaffLeaveInfo = {
+      staffId: "b",
+      startDate: addDays(MONDAY, 21),
+      endDate: addDays(MONDAY, 41),
+      status: "approved",
+    };
+    const ctx = buildCtx([nurse09], { leaves: [leave] });
+    const period = periodInfo(ctx);
+    const targets = buildTargets(ctx); // 108
+    expect(targets.get("b")).toBe(108);
+    // Weeks 1-3 hold 4, 3 and 2 shifts = 108 h; this week (week 3) has 24 h.
+    const days = [0, 1, 2, 3, 7, 8, 9, 14, 15];
+    const state = stateWith(...days.map((d) => draft("b", addDays(MONDAY, d))));
+    expect(periodHours("b", state, period)).toBe(108);
+    expect(state.getWeeklyHours("b", addDays(MONDAY, 16))).toBe(24);
+    const shift = makeShift({ id: "new", date: addDays(MONDAY, 16) });
+    expect(withinContract(nurse09, shift, state, targets, period)).toBe(false);
+    // The weekly limit alone (36 h) would allow it: the target is what says no.
+    const loose = new Map([["b", 216]]);
+    expect(withinContract(nurse09, shift, state, loose, period)).toBe(true);
+  });
+
+  it("lets 0.75 FTE with 24 h this week take a third shift while under target", () => {
+    const nurse075 = makeStaff({
+      id: "c",
+      employmentType: "part_time",
+      fte: 0.75,
+    });
+    const ctx = buildCtx([nurse075]);
+    const period = periodInfo(ctx);
+    const targets = buildTargets(ctx); // 180
+    const state = stateWith(draft("c", MONDAY), draft("c", addDays(MONDAY, 1)));
+    const shift = makeShift({ id: "new", date: addDays(MONDAY, 2) });
+    // weekly contract 30 rounds up to 36: a third 12 h shift fits.
+    expect(withinContract(nurse075, shift, state, targets, period)).toBe(true);
+    // ...but a fourth does not.
+    const three = stateWith(
+      draft("c", MONDAY),
+      draft("c", addDays(MONDAY, 1)),
+      draft("c", addDays(MONDAY, 2)),
+    );
+    const fourth = makeShift({ id: "new2", date: addDays(MONDAY, 3) });
+    expect(withinContract(nurse075, fourth, three, targets, period)).toBe(
+      false,
+    );
+  });
+
+  it("is always false for per_diem and agency", () => {
+    const perDiem = makeStaff({
+      id: "p",
+      employmentType: "per_diem",
+      fte: 0.5,
+    });
+    const agency = makeStaff({ id: "g", employmentType: "agency" });
+    const ctx = buildCtx([perDiem, agency]);
+    const period = periodInfo(ctx);
+    const targets = buildTargets(ctx);
+    const shift = makeShift({ id: "new", date: MONDAY });
+    const empty = new SchedulerState();
+    expect(withinContract(perDiem, shift, empty, targets, period)).toBe(false);
+    expect(withinContract(agency, shift, empty, targets, period)).toBe(false);
+  });
+
+  it("does not count prior-period seed rows toward period hours or the target", () => {
+    const ctx = buildCtx([nurse06]);
+    const period = periodInfo(ctx);
+    const targets = buildTargets(ctx);
+    // Prior-week rows sit in an earlier Monday-to-Sunday week, so they count
+    // toward neither this week's check nor the period total.
+    const state = stateWith(
+      draft("a", addDays(MONDAY, -3)),
+      draft("a", addDays(MONDAY, -2)),
+      draft("a", addDays(MONDAY, -1)),
+    );
+    const shift = makeShift({ id: "new", date: MONDAY });
+    expect(withinContract(nurse06, shift, state, targets, period)).toBe(true);
+  });
+
+  it("checks the Monday-to-Sunday week the shift falls in when the period starts mid-week", () => {
+    const thursday = "2026-02-05";
+    const nurse = makeStaff({ id: "a", employmentType: "part_time", fte: 0.6 });
+    const ctx = buildCtx([nurse], { start: thursday, days: 10 });
+    const period = periodInfo(ctx);
+    const targets = buildTargets(ctx); // 24 * 10/7 = 34.3 -> 36
+    expect(targets.get("a")).toBe(36);
+    // Two shifts in the first (partial) week reach the weekly cap of 24.
+    const state = stateWith(draft("a", thursday), draft("a", "2026-02-06"));
+    const sunday = makeShift({ id: "x", date: "2026-02-08" });
+    expect(withinContract(nurse, sunday, state, targets, period)).toBe(false);
+    // The next Monday starts a new week: allowed (36 h period target not hit).
+    const nextMonday = makeShift({ id: "y", date: "2026-02-09" });
+    expect(withinContract(nurse, nextMonday, state, targets, period)).toBe(
+      true,
+    );
+  });
+});

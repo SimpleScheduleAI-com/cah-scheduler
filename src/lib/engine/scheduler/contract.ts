@@ -1,0 +1,152 @@
+/**
+ * Contract hours, the period target and the "within contract" test.
+ *
+ * Pure helpers: no database, no clock. Hours are read from SchedulerState so
+ * the numbers stay correct when the state also holds other units' schedules.
+ */
+import { addDays, parseUTC } from "@/lib/date/week";
+import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
+import type { SchedulerContext } from "./types";
+import type { SchedulerState } from "./state";
+
+/** Guards ceil/floor against float noise such as 24.000000000000004 / 12. */
+const EPS = 1e-9;
+
+/** full_time, part_time and float staff. */
+export function isRegularStaff(staff: StaffInfo): boolean {
+  return (
+    staff.employmentType === "full_time" ||
+    staff.employmentType === "part_time" ||
+    staff.employmentType === "float"
+  );
+}
+
+/**
+ * (preferences?.maxHoursPerWeek ?? 40) * fte for regular staff; 0 for per_diem
+ * and agency. Same figure scoring.ts calls fteTargetHours.
+ */
+export function weeklyContractHours(staff: StaffInfo): number {
+  if (!isRegularStaff(staff)) return 0;
+  return (staff.preferences?.maxHoursPerWeek ?? 40) * staff.fte;
+}
+
+/**
+ * The period: first and last shift date in context.shifts, number of days, and
+ * the usual shift length (the most common durationHours among context.shifts).
+ */
+export interface PeriodInfo {
+  start: string;
+  end: string;
+  days: number;
+  shiftHours: number;
+}
+
+export function periodInfo(context: SchedulerContext): PeriodInfo {
+  const shifts = context.shifts;
+  if (shifts.length === 0) {
+    return { start: "", end: "", days: 0, shiftHours: 12 };
+  }
+  let start = shifts[0].date;
+  let end = shifts[0].date;
+  const counts = new Map<number, number>();
+  for (const s of shifts) {
+    if (s.date < start) start = s.date;
+    if (s.date > end) end = s.date;
+    counts.set(s.durationHours, (counts.get(s.durationHours) ?? 0) + 1);
+  }
+  // Most common length; a tie goes to the longer shift so the result is stable.
+  let shiftHours = 12;
+  let best = -1;
+  for (const [hours, n] of counts) {
+    if (n > best || (n === best && hours > shiftHours)) {
+      best = n;
+      shiftHours = hours;
+    }
+  }
+  const days =
+    Math.round(
+      (parseUTC(end).getTime() - parseUTC(start).getTime()) / 86400000,
+    ) + 1;
+  return { start, end, days, shiftHours };
+}
+
+/** Days of the period covered by an approved leave of this nurse. */
+function leaveDaysInPeriod(
+  staffId: string,
+  context: SchedulerContext,
+  period: PeriodInfo,
+): number {
+  const leaves = context.staffLeaves.filter(
+    (l) => l.staffId === staffId && l.status === "approved",
+  );
+  if (leaves.length === 0) return 0;
+  let count = 0;
+  for (let i = 0; i < period.days; i++) {
+    const date = addDays(period.start, i);
+    if (leaves.some((l) => l.startDate <= date && date <= l.endDate)) count++;
+  }
+  return count;
+}
+
+/** Target hours for the period, per staff id. 0 for per_diem and agency. */
+export function buildTargets(context: SchedulerContext): Map<string, number> {
+  const period = periodInfo(context);
+  const targets = new Map<string, number>();
+  const { days, shiftHours } = period;
+  // Most shifts that fit in a 40-hour week (three 12s, five 8s).
+  const weekCap = Math.floor(40 / shiftHours + EPS) * shiftHours;
+  for (const staff of context.staffList) {
+    if (!isRegularStaff(staff) || days <= 0 || shiftHours <= 0) {
+      targets.set(staff.id, 0);
+      continue;
+    }
+    const weekly = Math.min(weeklyContractHours(staff), weekCap);
+    const leaveDays = leaveDaysInPeriod(staff.id, context, period);
+    const raw = weekly * (days / 7) * (1 - leaveDays / days);
+    // Nearest whole shift, half rounds up.
+    targets.set(
+      staff.id,
+      Math.floor(raw / shiftHours + 0.5 + EPS) * shiftHours,
+    );
+  }
+  return targets;
+}
+
+/**
+ * Hours the nurse holds in `state` on dates inside the period (prior-period
+ * seed rows excluded).
+ */
+export function periodHours(
+  staffId: string,
+  state: SchedulerState,
+  period: PeriodInfo,
+): number {
+  return state
+    .getStaffAssignments(staffId)
+    .filter((a) => a.date >= period.start && a.date <= period.end)
+    .reduce((sum, a) => sum + a.durationHours, 0);
+}
+
+/**
+ * True when the nurse is regular staff and, with this shift added, both hold:
+ * her hours in the shift's Monday-to-Sunday week are at most her weekly
+ * contract rounded up to a whole shift, and her period hours are at most her
+ * target.
+ */
+export function withinContract(
+  staff: StaffInfo,
+  shift: ShiftInfo,
+  state: SchedulerState,
+  targets: Map<string, number>,
+  period: PeriodInfo,
+): boolean {
+  if (!isRegularStaff(staff)) return false;
+  const shiftHours = shift.durationHours;
+  if (shiftHours <= 0) return false;
+  const weeklyAllowed =
+    Math.ceil(weeklyContractHours(staff) / shiftHours - EPS) * shiftHours;
+  const weekHours = state.getWeeklyHours(staff.id, shift.date);
+  if (weekHours + shiftHours > weeklyAllowed + EPS) return false;
+  const target = targets.get(staff.id) ?? 0;
+  return periodHours(staff.id, state, period) + shiftHours <= target + EPS;
+}

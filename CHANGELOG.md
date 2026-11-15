@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.14.0] - 2026-11-15
+
+Fair hours: who gets the shifts.
+
+### Added
+
+- **Contract hours, period target and "within contract".** A small pure module
+  says what a nurse's weekly contract is (the same figure scoring calls
+  `fteTargetHours`; 0 for per-diem and agency), what her target is for the
+  schedule period (weekly contract capped at what fits in 40 hours, scaled to
+  the period's length, reduced by her approved leave, rounded to the nearest
+  whole shift with half rounding up) and whether one more shift keeps her
+  within contract (her Monday-to-Sunday week at most her contract rounded up to
+  a whole shift, and her period hours at most her target). Nothing in the
+  generator uses it yet. (`src/lib/engine/scheduler/contract.ts`)
+
 ## [1.13.1] - 2026-11-15
 
 Fixes after the founder's check of the demo.
