@@ -8,10 +8,17 @@ export async function GET(request: Request) {
   const jobId = searchParams.get("jobId");
 
   if (!jobId) {
-    return NextResponse.json({ error: "jobId query parameter required" }, { status: 400 });
+    return NextResponse.json(
+      { error: "jobId query parameter required" },
+      { status: 400 },
+    );
   }
 
-  const job = db.select().from(generationJob).where(eq(generationJob.id, jobId)).get();
+  const job = db
+    .select()
+    .from(generationJob)
+    .where(eq(generationJob.id, jobId))
+    .get();
 
   if (!job) {
     return NextResponse.json({ error: "Job not found" }, { status: 404 });
