@@ -13,6 +13,12 @@ import { ScheduleGrid } from "@/components/schedule/schedule-grid";
 import { AssignmentDialog } from "@/components/schedule/assignment-dialog";
 import { ChangeReasonDialog } from "@/components/schedule/change-reason-dialog";
 import { ShiftViolationsModal } from "@/components/schedule/shift-violations-modal";
+import { GenerateAllDialog } from "@/components/schedule/generate-all-dialog";
+import {
+  membersToConfirm,
+  type ConfirmLine,
+  type ConfirmMember,
+} from "@/lib/scenarios/generate-all-confirm";
 import { format, parseISO } from "date-fns";
 import { fetchJson, FetchJsonError } from "@/lib/fetch-json";
 import { errorTextFrom } from "@/lib/api-error";
@@ -144,10 +150,13 @@ export default function ScheduleBuilderPage() {
     [],
   );
   const [publishing, setPublishing] = useState(false);
-  // Draft schedules with exactly these dates (this one included), from the
-  // generate route; "Generate all units" is offered only when there are several.
+  // One draft per unit with exactly these dates (this one for its own unit),
+  // from the generate route; "Generate all units" is offered only when there
+  // are several.
   const [groupSize, setGroupSize] = useState(0);
   const [startingGroup, setStartingGroup] = useState(false);
+  // The units the run would replace, while the manager is asked first.
+  const [confirmLines, setConfirmLines] = useState<ConfirmLine[] | null>(null);
   const [pendingChange, setPendingChange] = useState<PendingChange | null>(
     null,
   );
@@ -243,7 +252,33 @@ export default function ScheduleBuilderPage() {
     return () => clearInterval(timer);
   }, [generating, scheduleId]);
 
+  // The run replaces every listed unit's schedule: when any of them already
+  // has assignments the manager is asked first (counts are read fresh, they
+  // may have changed since the page loaded); otherwise it starts at once.
   async function handleGenerateAllUnits() {
+    setStartingGroup(true);
+    try {
+      let members: ConfirmMember[] = [];
+      try {
+        const res = await fetch(
+          `/api/scenarios/generate/group?scheduleId=${scheduleId}`,
+        );
+        if (res.ok) members = (await res.json()).members ?? [];
+      } catch {
+        // could not look: the server still refuses what cannot be generated
+      }
+      const lines = membersToConfirm(members);
+      if (lines) {
+        setConfirmLines(lines);
+        return;
+      }
+      await startGenerateAllUnits();
+    } finally {
+      setStartingGroup(false);
+    }
+  }
+
+  async function startGenerateAllUnits() {
     setStartingGroup(true);
     try {
       const res = await fetch("/api/scenarios/generate", {
@@ -575,20 +610,24 @@ export default function ScheduleBuilderPage() {
         </div>
       )}
       <div
-        className={`mb-6 -mx-6 px-6 py-6 gradient-primary flex items-center justify-between ${generating ? "" : "-mt-6"}`}
+        className={`mb-6 -mx-6 px-6 py-6 gradient-primary flex flex-col gap-4 ${generating ? "" : "-mt-6"}`}
       >
-        <div>
+        {/* Title block on its own full-width line; the buttons wrap in a row
+            below it, so nothing runs off the edge at any window width. */}
+        <div className="min-w-0">
           <p className="text-xs uppercase tracking-wider text-white/70 font-semibold mb-1">
             Current Schedule
           </p>
-          <h1 className="text-2xl font-bold text-white">{schedule.name}</h1>
+          <h1 className="text-2xl font-bold text-white break-words">
+            {schedule.name}
+          </h1>
           <p className="mt-1 text-sm text-white/80">
             {format(parseISO(schedule.startDate), "MMM d")} -{" "}
             {format(parseISO(schedule.endDate), "MMM d, yyyy")} |{" "}
             {schedule.unit}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge
             variant="secondary"
             className="bg-white/20 text-white border-white/30"
@@ -1044,6 +1083,15 @@ export default function ScheduleBuilderPage() {
       </Card>
 
       {/* Reason prompt for changes to a published schedule */}
+      <GenerateAllDialog
+        open={confirmLines !== null}
+        lines={confirmLines ?? []}
+        onCancel={() => setConfirmLines(null)}
+        onConfirm={() => {
+          setConfirmLines(null);
+          void startGenerateAllUnits();
+        }}
+      />
       <ChangeReasonDialog
         open={pendingChange !== null}
         mode={pendingChange?.kind ?? "assign"}

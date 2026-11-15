@@ -218,7 +218,15 @@ export async function PUT(
 
     // Other units may have changed since this variant was generated: say how
     // many compliance issues the schedule has now, so the manager finds out.
-    const complianceIssues = evaluateSchedule(scheduleId).hardViolations.length;
+    // The apply is committed by now: a checker error must not turn it into an
+    // error answer, so it is reported as "could not be re-checked" (null).
+    let complianceIssues: number | null;
+    try {
+      complianceIssues = evaluateSchedule(scheduleId).hardViolations.length;
+    } catch (err) {
+      console.error("[apply scenario] re-check failed", err);
+      complianceIssues = null;
+    }
 
     return NextResponse.json({
       success: true,

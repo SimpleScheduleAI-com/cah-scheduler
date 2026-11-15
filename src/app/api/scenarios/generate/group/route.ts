@@ -1,18 +1,27 @@
 import { db } from "@/db";
-import { generationJob } from "@/db/schema";
-import { desc, eq, sql } from "drizzle-orm";
+import { assignment, generationJob, schedule } from "@/db/schema";
+import { count, desc, eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import {
   EARLIER_UNIT_NOTE,
-  groupForSchedule,
+  groupDetailForSchedule,
 } from "@/lib/engine/scheduler/group";
+import { reportedJob } from "@/lib/schedules/generation-status";
+import {
+  preflightProblem,
+  skippedText,
+} from "@/lib/schedules/generation-preflight";
 
 /**
- * The schedules "Generate all units for these dates" would generate from this
- * one (draft schedules with exactly the same dates, tightest unit first), each
- * with its latest generation job. The pages show the all-units button only
- * when there is more than one, and read the progress and outcome of a group
- * run from here.
+ * What "Generate all units for these dates" would generate from this schedule:
+ * one draft per unit with exactly these dates (the schedule itself for its own
+ * unit, the newest draft for each other unit), tightest unit first, each with
+ * its latest generation job, how many assignments it holds, and, for a unit
+ * with no staff or no shifts, why it would be skipped. A unit's other drafts
+ * with these dates are listed as `leftAlone`. The pages show the all-units
+ * button only when there is more than one member, ask first when a member
+ * already holds assignments, and read the progress and outcome of a group run
+ * from here. A job nobody is working on any more is reported as failed.
  */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -24,20 +33,51 @@ export async function GET(request: Request) {
     );
   }
 
-  const group = groupForSchedule(scheduleId);
-  const members = group.map((m, i) => {
-    const job = db
+  const { members: group, leftAlone } = groupDetailForSchedule(scheduleId);
+  const rows = group.map((m) => {
+    const latest = db
       .select()
       .from(generationJob)
       .where(eq(generationJob.scheduleId, m.scheduleId))
       .orderBy(desc(sql`rowid`))
       .limit(1)
       .get();
+    return { m, job: latest ? reportedJob(latest) : undefined };
+  });
+
+  // The "made earlier" note goes on every unit whose latest job completed,
+  // except the one that completed last: only that one saw all the others.
+  let lastCompletedAt: string | null = null;
+  let lastCompletedIndex = -1;
+  rows.forEach(({ job }, i) => {
+    if (job?.status !== "completed") return;
+    const at = job.completedAt ?? "";
+    if (lastCompletedAt === null || at >= lastCompletedAt) {
+      lastCompletedAt = at;
+      lastCompletedIndex = i;
+    }
+  });
+
+  const members = rows.map(({ m, job }, i) => {
+    const active = job?.status === "pending" || job?.status === "running";
+    const record = active
+      ? undefined
+      : db.select().from(schedule).where(eq(schedule.id, m.scheduleId)).get();
+    const problem = record ? preflightProblem(record) : null;
     return {
       scheduleId: m.scheduleId,
+      name: m.name,
       unit: m.unit,
       // Null when the unit has need but no qualified staff (infinite).
       tightness: Number.isFinite(m.tightness) ? m.tightness : null,
+      assignmentCount:
+        db
+          .select({ n: count() })
+          .from(assignment)
+          .where(eq(assignment.scheduleId, m.scheduleId))
+          .get()?.n ?? 0,
+      // Why this unit would get no job (no staff, no shifts), else null.
+      skipped: problem ? skippedText(m.unit, problem) : null,
       job: job
         ? {
             jobId: job.id,
@@ -47,12 +87,11 @@ export async function GET(request: Request) {
             error: job.error,
           }
         : null,
-      // Said of every unit but the last one generated, once its job completed.
       note:
-        i < group.length - 1 && job?.status === "completed"
+        job?.status === "completed" && i !== lastCompletedIndex
           ? EARLIER_UNIT_NOTE
           : null,
     };
   });
-  return NextResponse.json({ members });
+  return NextResponse.json({ members, leftAlone });
 }

@@ -166,20 +166,33 @@ function openCalloutsForUnit(unitName: string): number {
   );
 }
 
+/** What the "ended" notice carries when a draft already covers today. */
+interface EndedNotice {
+  endDate: string;
+  daysAgo: number;
+  /** Only when a draft of the unit covers today: the ended schedule's name and that draft. */
+  scheduleName?: string;
+  draft?: { id: string; name: string };
+}
+
 /**
  * Schedule ending soon: warn if <=7 days remain AND no next schedule exists yet
  * (of the same unit, when `unitName` is given). Ended: the period is over and
- * nothing follows it.
+ * nothing published covers today. When the unit has a DRAFT whose dates cover
+ * today, the ended notice also names the ended schedule and that draft, so the
+ * notice can say to publish the draft instead of asking for a next period.
  */
 function coverageAlerts(
   current: ScheduleRow | null,
   unitName: string | null,
+  allSchedules: readonly ScheduleRow[],
+  todayDate: string,
 ): {
   scheduleEndingSoon: { daysUntilEnd: number } | null;
-  scheduleEnded: { endDate: string; daysAgo: number } | null;
+  scheduleEnded: EndedNotice | null;
 } {
   let scheduleEndingSoon: { daysUntilEnd: number } | null = null;
-  let scheduleEnded: { endDate: string; daysAgo: number } | null = null;
+  let scheduleEnded: EndedNotice | null = null;
   if (!current) return { scheduleEndingSoon, scheduleEnded };
 
   const today = new Date();
@@ -206,14 +219,38 @@ function coverageAlerts(
       scheduleEndingSoon = { daysUntilEnd };
     }
   } else if (daysUntilEnd < 0) {
-    // The most recent period is over and nothing follows it. This must be
-    // the loudest state, not a silent one — the day after a schedule ends
-    // is exactly when swaps, callouts, and practice mode all go dark
-    // (founder-reported live gap, 2026-08-31).
+    // The most recent period is over and nothing published covers today. This
+    // must be the loudest state, not a silent one — the day after a schedule
+    // ends is exactly when swaps, callouts, and practice mode all go dark
+    // (founder-reported live gap, 2026-08-31). If the unit already has a draft
+    // for the current dates, the notice carries it: what is missing is
+    // publishing it, not creating a period.
     scheduleEnded = {
       endDate: current.endDate,
       daysAgo: -daysUntilEnd,
     };
+    const covering = allSchedules
+      .filter(
+        (s) =>
+          s.status === "draft" &&
+          s.id !== PRN_TEMPLATE_SCHEDULE_ID &&
+          (unitName === null || s.unit === unitName) &&
+          s.startDate <= todayDate &&
+          todayDate <= s.endDate,
+      )
+      .sort(
+        (a, b) =>
+          b.startDate.localeCompare(a.startDate) ||
+          b.createdAt.localeCompare(a.createdAt) ||
+          b.id.localeCompare(a.id),
+      )[0];
+    if (covering && current.status === "published") {
+      scheduleEnded = {
+        ...scheduleEnded,
+        scheduleName: current.name,
+        draft: { id: covering.id, name: covering.name },
+      };
+    }
   }
   return { scheduleEndingSoon, scheduleEnded };
 }
@@ -289,8 +326,7 @@ export async function GET(request?: Request) {
   let anyCurrent = false;
   // Per-unit ending-soon / ended notices (several units), each naming the unit.
   let alertSoon: { daysUntilEnd: number; unit?: string } | null = null;
-  let alertEnded: { endDate: string; daysAgo: number; unit?: string } | null =
-    null;
+  let alertEnded: (EndedNotice & { unit?: string }) | null = null;
 
   if (showingAll) {
     const cards = activeUnitNames.map((name) => {
@@ -306,7 +342,7 @@ export async function GET(request?: Request) {
         fillRate: fillRateOf(unitStats),
         openCallouts: openCalloutsForUnit(name),
         ...(() => {
-          const a = coverageAlerts(current, name);
+          const a = coverageAlerts(current, name, allSchedules, today);
           return {
             scheduleEndingSoon: a.scheduleEndingSoon && {
               ...a.scheduleEndingSoon,
@@ -336,7 +372,12 @@ export async function GET(request?: Request) {
     currentSchedule = currentScheduleForUnit(selectedUnit, allSchedules, today);
     stats = statsForSchedule(currentSchedule, staffingInputs);
     anyCurrent = currentSchedule !== null;
-    const a = coverageAlerts(currentSchedule, selectedUnit);
+    const a = coverageAlerts(
+      currentSchedule,
+      selectedUnit,
+      allSchedules,
+      today,
+    );
     alertSoon =
       a.scheduleEndingSoon && selectedUnit
         ? { ...a.scheduleEndingSoon, unit: selectedUnit }

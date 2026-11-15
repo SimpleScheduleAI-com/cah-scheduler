@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { generationJob } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { reportedJob } from "@/lib/schedules/generation-status";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -14,15 +15,18 @@ export async function GET(request: Request) {
     );
   }
 
-  const job = db
+  const found = db
     .select()
     .from(generationJob)
     .where(eq(generationJob.id, jobId))
     .get();
 
-  if (!job) {
+  if (!found) {
     return NextResponse.json({ error: "Job not found" }, { status: 404 });
   }
+  // A job nobody is working on any more is reported as failed, so a page
+  // polling it stops waiting.
+  const job = reportedJob(found);
 
   return NextResponse.json({
     jobId: job.id,

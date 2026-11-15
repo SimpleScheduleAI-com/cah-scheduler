@@ -355,6 +355,65 @@ describe("GET /api/dashboard with several units", () => {
     expect((await dashboard("?unit=ICU")).scheduleEndingSoon).toBeNull();
   });
 
+  it("an ended published schedule with a draft covering today for the same unit says to publish that draft; the other unit still asks for a next period", async () => {
+    const { endedNoticeText } = await import("@/lib/schedules/ended-notice");
+    await seed({
+      schedules: [
+        // Med-Surg: published period over, a draft for today's dates exists.
+        {
+          id: "ms1",
+          unit: "Med-Surg",
+          status: "published",
+          start: -20,
+          end: -2,
+        },
+        { id: "ms2", unit: "Med-Surg", status: "draft", start: -1, end: 40 },
+        // ICU: published period over, only a draft for the future.
+        { id: "icu1", unit: "ICU", status: "published", start: -20, end: -2 },
+        { id: "icu2", unit: "ICU", status: "draft", start: 10, end: 50 },
+      ],
+    });
+    const all = await dashboard();
+    const [ms, icu] = all.unitCards;
+    expect(ms.scheduleEnded).toEqual({
+      endDate: dayOut(-2),
+      daysAgo: 2,
+      unit: "Med-Surg",
+      scheduleName: "Med-Surg ms1",
+      draft: { id: "ms2", name: "Med-Surg ms2" },
+    });
+    expect(endedNoticeText(ms.scheduleEnded)).toBe(
+      'Med-Surg: "Med-Surg ms1" has ended. Publish "Med-Surg ms2" to put the current period in front of your nurses.',
+    );
+    expect(icu.scheduleEnded.draft).toBeUndefined();
+    expect(endedNoticeText(icu.scheduleEnded)).toBe(
+      `ICU: no schedule covers today — the last one ended ${dayOut(-2)}. Create and publish the next period`,
+    );
+    // One unit alone, through the switcher.
+    const one = await dashboard("?unit=Med-Surg");
+    expect(one.scheduleEnded.draft).toEqual({
+      id: "ms2",
+      name: "Med-Surg ms2",
+    });
+  });
+
+  it("a draft of another unit covering today does not count for this unit", async () => {
+    await seed({
+      schedules: [
+        {
+          id: "ms1",
+          unit: "Med-Surg",
+          status: "published",
+          start: -20,
+          end: -2,
+        },
+        { id: "icu2", unit: "ICU", status: "draft", start: -1, end: 40 },
+      ],
+    });
+    const all = await dashboard();
+    expect(all.unitCards[0].scheduleEnded.draft).toBeUndefined();
+  });
+
   it("the PRN import template is never a unit's current schedule", async () => {
     const { PRN_TEMPLATE_SCHEDULE_ID } = await import("@/lib/prn-availability");
     await seed({
@@ -400,6 +459,35 @@ describe("GET /api/dashboard with one unit", () => {
     expect(body.staffCount).toBe(3);
     expect(body.fillRate).toBe(50);
     expect(body.scheduleEndingSoon).toBeNull();
+  });
+});
+
+describe("GET /api/dashboard with one unit, an ended period and a draft for today", () => {
+  it("names the ended schedule and the draft, without a unit prefix", async () => {
+    const { endedNoticeText } = await import("@/lib/schedules/ended-notice");
+    await seed({
+      units: ["Med-Surg"],
+      schedules: [
+        {
+          id: "ms1",
+          unit: "Med-Surg",
+          status: "published",
+          start: -20,
+          end: -2,
+        },
+        { id: "ms2", unit: "Med-Surg", status: "draft", start: -1, end: 40 },
+      ],
+    });
+    const body = await dashboard();
+    expect(body.scheduleEnded).toEqual({
+      endDate: dayOut(-2),
+      daysAgo: 2,
+      scheduleName: "Med-Surg ms1",
+      draft: { id: "ms2", name: "Med-Surg ms2" },
+    });
+    expect(endedNoticeText(body.scheduleEnded)).toBe(
+      '"Med-Surg ms1" has ended. Publish "Med-Surg ms2" to put the current period in front of your nurses.',
+    );
   });
 });
 

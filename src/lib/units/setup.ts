@@ -2,6 +2,7 @@ import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { matchUnitName } from "@/lib/units/names";
+import { closeUnfinishedJobs } from "@/lib/schedules/generation-status";
 import {
   DEFAULT_DAY_STAFF_COUNT,
   DEFAULT_NIGHT_STAFF_COUNT,
@@ -160,10 +161,13 @@ export function normaliseStaffUnits(): number {
 }
 
 /**
- * What `register()` runs at start-up: every unit gets its defaults, staff unit
- * names are tidied, the Unit Qualification rule row is added when missing, and
- * one line says what happened. Throws on failure; the caller decides what to
- * do about that.
+ * What `register()` runs at start-up: every generation job left pending or
+ * running by the last run of the server is closed (no job can be alive at
+ * boot), every unit gets its defaults, staff unit names are tidied, the Unit
+ * Qualification rule row is added when missing, and one line says what
+ * happened. Closing the jobs never stops the rest: if it fails it is logged and
+ * counted as 0. Throws on any other failure; the caller decides what to do
+ * about that.
  */
 export function runStartupUnitChecks(): {
   units: number;
@@ -171,14 +175,21 @@ export function runStartupUnitChecks(): {
   bandsCreated: number;
   staffTidied: number;
   rulesAdded: number;
+  jobsClosed: number;
 } {
+  let jobsClosed = 0;
+  try {
+    jobsClosed = closeUnfinishedJobs();
+  } catch (err) {
+    console.error("[startup] could not close unfinished generation jobs:", err);
+  }
   const made = ensureAllUnitDefaults();
   const staffTidied = normaliseStaffUnits();
   const rulesAdded = ensureUnitQualificationRule();
   console.log(
-    `[startup] units checked: ${made.units} units, ${made.shiftsCreated} shifts and ${made.bandsCreated} census bands created, ${staffTidied} staff unit names tidied, ${rulesAdded} rule rows added`,
+    `[startup] units checked: ${made.units} units, ${made.shiftsCreated} shifts and ${made.bandsCreated} census bands created, ${staffTidied} staff unit names tidied, ${rulesAdded} rule rows added, ${jobsClosed} unfinished generation jobs closed`,
   );
-  return { ...made, staffTidied, rulesAdded };
+  return { ...made, staffTidied, rulesAdded, jobsClosed };
 }
 
 function defaultShiftDefinitions(unit: string) {

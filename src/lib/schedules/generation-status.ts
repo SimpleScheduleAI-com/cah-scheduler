@@ -20,6 +20,13 @@ export const GENERATION_IN_PROGRESS_MESSAGE =
  */
 export const STALE_JOB_MS = 10 * 60 * 1000;
 
+/**
+ * Written on a job that was pending or running when the server stopped, and
+ * said of a stuck job by the status routes: nobody is working on it any more.
+ */
+export const RESTARTED_JOB_TEXT =
+  "Not finished: the server restarted during generation. Generate again.";
+
 // Jobs this process knows are queued or running, from the moment the job row is
 // created until the job ends (a group's later members, a job waiting for the
 // generation lock, a long run). Such a job is never taken for a stuck one: a row
@@ -67,6 +74,41 @@ export function isStuckJob(job: JobRow): boolean {
   return Date.now() - jobTime(job.startedAt ?? job.createdAt) > STALE_JOB_MS;
 }
 
+/**
+ * A job row as the status routes report it: a job `isStuckJob` calls stuck is
+ * reported as failed (what the reclaim would write), so a page never waits on
+ * a job nobody is working on. Any other row is returned as it is.
+ */
+export function reportedJob<T extends JobRow>(job: T): T {
+  return isStuckJob(job)
+    ? {
+        ...job,
+        status: "failed",
+        error: RESTARTED_JOB_TEXT,
+        currentPhase: RESTARTED_JOB_TEXT,
+      }
+    : job;
+}
+
+/**
+ * Start-up: marks every pending or running job row failed. The queue and the
+ * generation lock live in the process, so no job can be alive at boot; a row
+ * left over from before a restart would otherwise keep Generate disabled for
+ * good. Returns how many rows it closed.
+ */
+export function closeUnfinishedJobs(): number {
+  return db
+    .update(generationJob)
+    .set({
+      status: "failed",
+      error: RESTARTED_JOB_TEXT,
+      currentPhase: RESTARTED_JOB_TEXT,
+      completedAt: new Date().toISOString(),
+    })
+    .where(inArray(generationJob.status, ["pending", "running"]))
+    .run().changes;
+}
+
 function activeJobs(scheduleId: string): JobRow[] {
   return db
     .select()
@@ -90,7 +132,8 @@ export function reclaimStuckAndFindActiveJob(
       db.update(generationJob)
         .set({
           status: "failed",
-          error: "Reclaimed: generation did not complete (process restarted?)",
+          error: RESTARTED_JOB_TEXT,
+          currentPhase: RESTARTED_JOB_TEXT,
           completedAt: new Date().toISOString(),
         })
         .where(eq(generationJob.id, job.id))

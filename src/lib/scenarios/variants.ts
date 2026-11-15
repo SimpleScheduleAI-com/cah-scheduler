@@ -240,9 +240,12 @@ export function changesSentence(changed: number, total: number): string {
 /**
  * What the Schedule Variants page says after applying a variant whose schedule
  * now has compliance issues (other units may have changed since the variant was
- * generated). Null when there are none.
+ * generated). Null when there are none. `null` issues means the check itself
+ * failed after the variant was applied.
  */
-export function appliedIssuesSentence(issues: number): string | null {
+export function appliedIssuesSentence(issues: number | null): string | null {
+  if (issues === null)
+    return "Applied. The schedule could not be re-checked: open it and press Re-evaluate.";
   if (!(issues > 0)) return null;
   return `Applied. This schedule now has ${issues} compliance ${issues === 1 ? "issue" : "issues"}: open it to review.`;
 }

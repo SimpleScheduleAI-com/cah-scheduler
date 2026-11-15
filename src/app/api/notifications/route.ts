@@ -96,13 +96,15 @@ export async function GET() {
     .from(assignment)
     .get();
 
-  // Newest non-archived schedule drives the first-cycle guide's S3/S4 stages.
-  // hasAssignments keys on *this* schedule's own rows, so a fresh empty schedule
-  // stays at "generate" even if an older schedule already has assignments.
-  // With several units each unit has its own newest schedule; the guide follows
-  // the one furthest from done (an empty draft, then a generated draft, then a
+  // Every non-archived schedule (the PRN template aside), newest created first:
+  // this is the whole list, not one per unit. With one unit its first entry
+  // drives the first-cycle guide's S3/S4 stages. hasAssignments keys on *this*
+  // schedule's own rows, so a fresh empty schedule stays at "generate" even if
+  // an older schedule already has assignments. With several units the first
+  // entry of each unit is that unit's newest schedule, and the guide follows the
+  // one furthest from done (an empty draft, then a generated draft, then a
   // published one), so it never says "published" while a unit still has nothing.
-  const newestPerUnit = db
+  const newestFirst = db
     .select({
       id: schedule.id,
       status: schedule.status,
@@ -117,11 +119,10 @@ export async function GET() {
     )
     .orderBy(desc(schedule.createdAt), desc(schedule.id))
     .all();
-  let newestSchedule: (typeof newestPerUnit)[number] | undefined =
-    newestPerUnit[0];
+  let newestSchedule: (typeof newestFirst)[number] | undefined = newestFirst[0];
   if ((unitsCount?.count ?? 0) > 1) {
     const seenUnits = new Set<string>();
-    const unitNewest = newestPerUnit.filter((s) => {
+    const unitNewest = newestFirst.filter((s) => {
       if (seenUnits.has(s.unit)) return false;
       seenUnits.add(s.unit);
       return true;

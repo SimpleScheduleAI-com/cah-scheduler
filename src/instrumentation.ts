@@ -1,9 +1,11 @@
 /**
- * Runs once per server start (Next.js `register()`). Gives every unit already
- * in the database its default shifts and grid when it has none, tidies staff
- * unit names, adds the Unit Qualification rule row when it is missing, and logs
- * one line saying what it did, so a unit created before this existed can be
- * scheduled. Never throws: a failure is logged and the server starts anyway.
+ * Runs once per server start (Next.js `register()`). Closes every generation
+ * job the last run left pending or running (no job can be alive at boot),
+ * gives every unit already in the database its default shifts and grid when it
+ * has none, tidies staff unit names, adds the Unit Qualification rule row when
+ * it is missing, and logs one line saying what it did, so a unit created before
+ * this existed can be scheduled. Never throws: a failure is logged and the
+ * server starts anyway.
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {

@@ -782,8 +782,9 @@ describe("the generate route with allUnits", () => {
     void running;
   });
 
-  it("refuses the whole group, naming the unit, when a member has nobody to schedule", async () => {
+  it("a member with nobody to schedule gets no job and says why; the other members run; 422 only when no member can be generated", async () => {
     const { medSurgId, icuId } = await sampleWithDrafts();
+    vi.useRealTimers();
     const { db } = await import("@/db");
     const s = await import("@/db/schema");
     const { eq } = await import("drizzle-orm");
@@ -792,12 +793,80 @@ describe("the generate route with allUnits", () => {
       .where(eq(s.staff.homeUnit, "ICU"))
       .run();
     const res = await post({ scheduleId: medSurgId, allUnits: true });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    const icu = body.group.find((g: { unit: string }) => g.unit === "ICU");
+    const medSurg = body.group.find(
+      (g: { unit: string }) => g.unit === "Med-Surg",
+    );
+    expect(icu).toMatchObject({
+      scheduleId: icuId,
+      jobId: null,
+      alreadyRunning: false,
+      skipped: "ICU has no staff who can work there.",
+    });
+    expect(medSurg.skipped).toBeNull();
+    expect(typeof medSurg.jobId).toBe("string");
+    expect(db.select().from(s.generationJob).all()).toHaveLength(1);
+
+    // The group status says the same, for the page's list.
+    const groupRoute = await import("@/app/api/scenarios/generate/group/route");
+    const status = await (
+      await groupRoute.GET(
+        new Request(
+          `http://localhost/api/scenarios/generate/group?scheduleId=${medSurgId}`,
+        ),
+      )
+    ).json();
+    expect(
+      status.members.find((m: { unit: string }) => m.unit === "ICU").skipped,
+    ).toBe("ICU has no staff who can work there.");
+
+    await waitFor(async () => {
+      const row = await jobRow(medSurg.jobId);
+      return row.status === "completed" || row.status === "failed"
+        ? row
+        : undefined;
+    }, "the Med-Surg job");
+    expect((await jobRow(medSurg.jobId)).status).toBe("completed");
+    expect(await scenarioNames(icuId)).toEqual([]);
+  });
+
+  it("answers 422 naming every unit, and creates no job, when no member can be generated", async () => {
+    const { medSurgId } = await sampleWithDrafts();
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    db.update(s.staff).set({ isActive: false }).run();
+    const res = await post({ scheduleId: medSurgId, allUnits: true });
     expect(res.status).toBe(422);
     const body = await res.json();
-    expect(body.error).toContain("ICU");
-    expect(body.error).toContain("No active staff");
+    expect(body.error).toContain("ICU has no staff who can work there.");
+    expect(body.error).toContain("Med-Surg has no staff who can work there.");
     expect(db.select().from(s.generationJob).all()).toHaveLength(0);
-    void icuId;
+  });
+
+  it("a member with no shifts is skipped with the no-shifts text", async () => {
+    const { medSurgId, icuId } = await sampleWithDrafts();
+    vi.useRealTimers();
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    db.delete(s.shift).where(eq(s.shift.scheduleId, icuId)).run();
+    const res = await post({ scheduleId: medSurgId, allUnits: true });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    const icu = body.group.find((g: { unit: string }) => g.unit === "ICU");
+    expect(icu.jobId).toBeNull();
+    expect(icu.skipped).toMatch(/no shifts yet/i);
+    const medSurg = body.group.find(
+      (g: { unit: string }) => g.unit === "Med-Surg",
+    );
+    await waitFor(async () => {
+      const row = await jobRow(medSurg.jobId);
+      return row.status === "completed" || row.status === "failed"
+        ? row
+        : undefined;
+    }, "the Med-Surg job");
   });
 
   it("refuses a published schedule as before", async () => {
@@ -811,6 +880,9 @@ describe("the generate route with allUnits", () => {
       .run();
     const res = await post({ scheduleId: medSurgId, allUnits: true });
     expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe(
+      "Only a draft schedule can be generated.",
+    );
   });
 });
 
@@ -1744,5 +1816,284 @@ describe("the variants page shows an all-units run's outcome on arrival", () => 
         arrivedFromGroupStart: true,
       }).show,
     ).toBe(false);
+  });
+});
+
+// ─── Final fix wave ───────────────────────────────────────────────────────────
+
+const RESTART_TEXT =
+  "Not finished: the server restarted during generation. Generate again.";
+
+async function postGenerate(body: unknown) {
+  const route = await import("@/app/api/scenarios/generate/route");
+  return route.POST(
+    new Request("http://localhost/api/scenarios/generate", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+async function getGroup(scheduleId: string) {
+  const route = await import("@/app/api/scenarios/generate/group/route");
+  const res = await route.GET(
+    new Request(
+      `http://localhost/api/scenarios/generate/group?scheduleId=${scheduleId}`,
+    ),
+  );
+  return (await res.json()) as {
+    members: {
+      scheduleId: string;
+      name: string;
+      unit: string;
+      assignmentCount: number;
+      skipped: string | null;
+      note: string | null;
+      job: { jobId: string; status: string; error: string | null } | null;
+    }[];
+    leftAlone: { scheduleId: string; name: string; unit: string }[];
+  };
+}
+
+/** A second draft for a unit's dates, named so the tests can tell it apart. */
+async function secondDraft(unit: UnitName, name: string) {
+  const id = await createScheduleForUnit(unit, PERIOD);
+  const { db } = await import("@/db");
+  const s = await import("@/db/schema");
+  const { eq } = await import("drizzle-orm");
+  db.update(s.schedule).set({ name }).where(eq(s.schedule.id, id)).run();
+  return id;
+}
+
+/** Puts one nurse on one shift of the schedule by hand. */
+async function placeByHand(scheduleId: string, n = 0) {
+  const { db } = await import("@/db");
+  const s = await import("@/db/schema");
+  const { eq } = await import("drizzle-orm");
+  const shiftRow = db
+    .select()
+    .from(s.shift)
+    .where(eq(s.shift.scheduleId, scheduleId))
+    .limit(1)
+    .offset(n)
+    .get()!;
+  const person = db.select().from(s.staff).limit(1).get()!;
+  return db
+    .insert(s.assignment)
+    .values({
+      shiftId: shiftRow.id,
+      staffId: person.id,
+      scheduleId,
+      status: "assigned",
+    })
+    .returning()
+    .get();
+}
+
+describe("a restart during a generation does not disable Generate", () => {
+  it("the group status and the job status report a job nobody is working on as failed, and a new generation starts", async () => {
+    const { medSurgId } = await sampleWithDrafts();
+    vi.useRealTimers();
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const stuck = await createJob(medSurgId);
+    db.update(s.generationJob)
+      .set({
+        status: "running",
+        progress: 40,
+        currentPhase: "Building Fairness schedule",
+        startedAt: new Date(Date.now() - 20 * 60 * 1000).toISOString(),
+      })
+      .where(eq(s.generationJob.id, stuck))
+      .run();
+
+    const before = await getGroup(medSurgId);
+    const member = before.members.find((m) => m.unit === "Med-Surg")!;
+    expect(member.job).toMatchObject({
+      jobId: stuck,
+      status: "failed",
+      error: RESTART_TEXT,
+    });
+    const statusRoute =
+      await import("@/app/api/scenarios/generate/status/route");
+    const single = await (
+      await statusRoute.GET(
+        new Request(
+          `http://localhost/api/scenarios/generate/status?jobId=${stuck}`,
+        ),
+      )
+    ).json();
+    expect(single).toMatchObject({ status: "failed", error: RESTART_TEXT });
+
+    // A job this process knows is not reported failed, however old it is.
+    const status = await import("@/lib/schedules/generation-status");
+    status.markJobQueued(stuck);
+    expect((await getGroup(medSurgId)).members[0].job?.status).toBe("running");
+    status.unmarkJobQueued(stuck);
+
+    // Generate again starts a new job.
+    const res = await postGenerate({ scheduleId: medSurgId });
+    expect(res.status).toBe(200);
+    const { jobId } = await res.json();
+    expect(jobId).not.toBe(stuck);
+    await waitFor(async () => {
+      const row = await jobRow(jobId);
+      return row.status === "completed" || row.status === "failed"
+        ? row
+        : undefined;
+    }, "the new job");
+    expect((await jobRow(jobId)).status).toBe("completed");
+  });
+});
+
+describe("one member per unit", () => {
+  it("one unit with two drafts of the same dates is a group of one; the other draft is left alone, with its hand-placed assignment untouched after a run", async () => {
+    await importWorkbook(buildSampleWorkbook(TODAY));
+    const first = await createScheduleForUnit("Med-Surg", PERIOD);
+    const second = await secondDraft("Med-Surg", "v2");
+    const placed = await placeByHand(second);
+    const group = await import("@/lib/engine/scheduler/group");
+
+    const detail = group.groupDetailForSchedule(first);
+    expect(detail.members.map((m) => m.scheduleId)).toEqual([first]);
+    expect(detail.leftAlone.map((m) => [m.scheduleId, m.name])).toEqual([
+      [second, "v2"],
+    ]);
+    const body = await getGroup(first);
+    expect(body.members).toHaveLength(1);
+    expect(body.leftAlone).toEqual([
+      { scheduleId: second, name: "v2", unit: "Med-Surg" },
+    ]);
+
+    const jobs = [{ scheduleId: first, jobId: await createJob(first) }];
+    const outcomes = await group.runGenerationGroup(jobs, { seed: 1 });
+    expect(outcomes.map((o) => o.status)).toEqual(["completed"]);
+    const after = await assignmentRows(second);
+    expect(after).toHaveLength(1);
+    expect(after[0].id).toBe(placed.id);
+    expect(await scenarioNames(second)).toEqual([]);
+  });
+
+  it("two units where one has two drafts: the schedule started from is its unit's member, the newest draft is the other unit's, the rest are left alone", async () => {
+    const { medSurgId: older, icuId } = await sampleWithDrafts();
+    const newer = await secondDraft("Med-Surg", "newer Med-Surg draft");
+    const group = await import("@/lib/engine/scheduler/group");
+
+    const fromIcu = group.groupDetailForSchedule(icuId);
+    expect(fromIcu.members.map((m) => m.scheduleId).sort()).toEqual(
+      [newer, icuId].sort(),
+    );
+    expect(fromIcu.leftAlone.map((m) => m.scheduleId)).toEqual([older]);
+
+    const fromOlder = group.groupDetailForSchedule(older);
+    expect(fromOlder.members.map((m) => m.scheduleId).sort()).toEqual(
+      [older, icuId].sort(),
+    );
+    expect(fromOlder.leftAlone.map((m) => m.scheduleId)).toEqual([newer]);
+
+    const body = await getGroup(icuId);
+    expect(body.members).toHaveLength(2);
+    expect(body.members.map((m) => m.name)).toContain("newer Med-Surg draft");
+  });
+});
+
+describe("what a run for all units refuses up front", () => {
+  it("a schedule that is not a draft gets 409 with one text, from either route path, and no job row", async () => {
+    const { medSurgId, icuId } = await sampleWithDrafts();
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    db.update(s.schedule)
+      .set({ status: "published" })
+      .where(eq(s.schedule.id, medSurgId))
+      .run();
+    db.update(s.schedule)
+      .set({ status: "archived" })
+      .where(eq(s.schedule.id, icuId))
+      .run();
+    for (const body of [
+      { scheduleId: medSurgId },
+      { scheduleId: icuId },
+      { scheduleId: medSurgId, allUnits: true },
+      { scheduleId: icuId, allUnits: true },
+    ]) {
+      const res = await postGenerate(body);
+      expect(res.status, JSON.stringify(body)).toBe(409);
+      expect((await res.json()).error).toBe(
+        "Only a draft schedule can be generated.",
+      );
+    }
+    expect(db.select().from(s.generationJob).all()).toHaveLength(0);
+  });
+});
+
+describe("the group status for the page", () => {
+  it("each member has its name and how many assignments it holds", async () => {
+    const { medSurgId, icuId } = await sampleWithDrafts();
+    await placeByHand(icuId, 0);
+    await placeByHand(icuId, 1);
+    const body = await getGroup(medSurgId);
+    const byUnit = Object.fromEntries(body.members.map((m) => [m.unit, m]));
+    expect(byUnit["ICU"]).toMatchObject({
+      scheduleId: icuId,
+      name: "Six-week test, ICU",
+      assignmentCount: 2,
+    });
+    expect(byUnit["Med-Surg"]).toMatchObject({
+      scheduleId: medSurgId,
+      assignmentCount: 0,
+    });
+  });
+
+  it("the made-earlier note is on a unit whose latest job completed, except the one that completed last; none on a unit never generated or whose latest job failed", async () => {
+    const { medSurgId, icuId } = await sampleWithDrafts();
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const job = (
+      scheduleId: string,
+      status: "completed" | "failed",
+      completedAt: string,
+    ) =>
+      db
+        .insert(s.generationJob)
+        .values({
+          scheduleId,
+          status,
+          progress: 100,
+          currentPhase: "x",
+          error: status === "failed" ? "boom" : null,
+          completedAt,
+        })
+        .run();
+    const noteOf = (body: Awaited<ReturnType<typeof getGroup>>, u: string) =>
+      body.members.find((m) => m.unit === u)!.note;
+    const { EARLIER_UNIT_NOTE } = await import("@/lib/engine/scheduler/group");
+
+    // Never generated: no note anywhere.
+    expect((await getGroup(medSurgId)).members.map((m) => m.note)).toEqual([
+      null,
+      null,
+    ]);
+
+    // ICU completed first, Med-Surg last: only ICU carries the note.
+    job(icuId, "completed", "2026-11-16T10:00:00.000Z");
+    job(medSurgId, "completed", "2026-11-16T10:05:00.000Z");
+    let body = await getGroup(medSurgId);
+    expect(noteOf(body, "ICU")).toBe(EARLIER_UNIT_NOTE);
+    expect(noteOf(body, "Med-Surg")).toBeNull();
+
+    // The other way round: the note moves.
+    job(icuId, "completed", "2026-11-16T10:10:00.000Z");
+    body = await getGroup(medSurgId);
+    expect(noteOf(body, "ICU")).toBeNull();
+    expect(noteOf(body, "Med-Surg")).toBe(EARLIER_UNIT_NOTE);
+
+    // ICU's latest job failed: no note on it, and Med-Surg is the only
+    // completed one, so none there either.
+    job(icuId, "failed", "2026-11-16T10:15:00.000Z");
+    body = await getGroup(medSurgId);
+    expect(noteOf(body, "ICU")).toBeNull();
+    expect(noteOf(body, "Med-Surg")).toBeNull();
   });
 });

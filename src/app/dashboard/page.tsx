@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +17,10 @@ import {
 } from "@/lib/onboarding/guide";
 import { fetchJson } from "@/lib/fetch-json";
 import { parseDbTime } from "@/lib/date/db-time";
+import {
+  endedNoticeText,
+  type EndedNoticeJson,
+} from "@/lib/schedules/ended-notice";
 
 interface UnitCard {
   unit: string;
@@ -37,7 +41,7 @@ interface UnitCard {
   overstaffedShifts: number;
   openCallouts: number;
   scheduleEndingSoon: { daysUntilEnd: number; unit?: string } | null;
-  scheduleEnded: { endDate: string; daysAgo: number; unit?: string } | null;
+  scheduleEnded: EndedNoticeJson | null;
 }
 
 // The unit switcher's choice is remembered in the browser.
@@ -73,7 +77,7 @@ interface DashboardData {
   prnMissingCount: number;
   unschedulableStaffCount?: number;
   scheduleEndingSoon: { daysUntilEnd: number; unit?: string } | null;
-  scheduleEnded: { endDate: string; daysAgo: number; unit?: string } | null;
+  scheduleEnded: EndedNoticeJson | null;
   recentAudit: {
     id: string;
     action: string;
@@ -113,13 +117,19 @@ export default function DashboardPage() {
     callouts: [3, 2, 4, 2, 1, 2, data?.openCallouts || 2],
   };
 
+  // Only the answer to the latest request is used: with quick clicks on the
+  // unit switcher an older, slower answer must not replace a newer one.
+  const latestRequest = useRef(0);
   const fetchDashboard = useCallback(async () => {
     if (unitChoice === null) return;
+    const request = ++latestRequest.current;
     setLoadError(null);
     try {
       const query = unitChoice ? `?unit=${encodeURIComponent(unitChoice)}` : "";
-      setData(await fetchJson<DashboardData>(`/api/dashboard${query}`));
+      const fresh = await fetchJson<DashboardData>(`/api/dashboard${query}`);
+      if (request === latestRequest.current) setData(fresh);
     } catch {
+      if (request !== latestRequest.current) return;
       setLoadError(
         "Couldn't load the dashboard. The server may be restarting — try again in a moment.",
       );
@@ -373,8 +383,8 @@ export default function DashboardPage() {
     ...[data.scheduleEnded, ...cards.map((c) => c.scheduleEnded)]
       .filter((a) => a !== null)
       .map((a) => ({
-        href: "/schedule",
-        text: `${a.unit ? `${a.unit}: no` : "No"} schedule covers today — the last one ended ${a.endDate}. Create and publish the next period`,
+        href: a.draft ? `/schedule/${a.draft.id}` : "/schedule",
+        text: endedNoticeText(a),
         urgent: true,
       })),
   ];

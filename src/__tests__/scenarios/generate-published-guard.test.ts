@@ -122,12 +122,25 @@ describe("POST /api/scenarios/generate — published-schedule guard", () => {
     expect((res as { status: number }).status).toBe(409);
   });
 
-  it("explains that the schedule must be unpublished first", async () => {
+  it("says that only a draft schedule can be generated", async () => {
     mockScheduleGet.mockReturnValue({ id: SCHEDULE_ID, status: "published" });
     const res = (await POST(makeRequest({ scheduleId: SCHEDULE_ID }))) as {
       _data: { error: string };
     };
-    expect(res._data.error).toMatch(/unpublish/i);
+    expect(res._data.error).toBe("Only a draft schedule can be generated.");
+  });
+
+  it("refuses an archived schedule the same way, before any job row", async () => {
+    mockScheduleGet.mockReturnValue({ id: SCHEDULE_ID, status: "archived" });
+    const res = (await POST(
+      makeRequest({ scheduleId: SCHEDULE_ID }),
+    )) as unknown as {
+      status: number;
+      _data: { error: string };
+    };
+    expect(res.status).toBe(409);
+    expect(res._data.error).toBe("Only a draft schedule can be generated.");
+    expect(mockInsertReturningGet).not.toHaveBeenCalled();
   });
 
   it("does not create a generation job for a published schedule", async () => {

@@ -891,7 +891,7 @@ describe("start-up (register)", () => {
       expect(bandsOf(m, "ICU")).toHaveLength(4);
       expect(m.db.select().from(m.schema.staff).all()[0].homeUnit).toBe("ICU");
       expect(log).toHaveBeenCalledWith(
-        "[startup] units checked: 1 units, 2 shifts and 4 census bands created, 1 staff unit names tidied, 1 rule rows added",
+        "[startup] units checked: 1 units, 2 shifts and 4 census bands created, 1 staff unit names tidied, 1 rule rows added, 0 unfinished generation jobs closed",
       );
     } finally {
       log.mockRestore();
@@ -908,7 +908,68 @@ describe("start-up (register)", () => {
       log.mockClear();
       await register();
       expect(log).toHaveBeenCalledWith(
-        "[startup] units checked: 1 units, 0 shifts and 0 census bands created, 0 staff unit names tidied, 0 rule rows added",
+        "[startup] units checked: 1 units, 0 shifts and 0 census bands created, 0 staff unit names tidied, 0 rule rows added, 0 unfinished generation jobs closed",
+      );
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("closes every pending and running generation job at start-up, leaves completed and failed ones alone, and counts them in the line", async () => {
+    const { m, register } = await loadWithBareUnit();
+    const sched = m.db
+      .insert(m.schema.schedule)
+      .values({
+        name: "Draft",
+        startDate: "2026-12-01",
+        endDate: "2026-12-14",
+        unit: "ICU",
+      })
+      .returning()
+      .get();
+    const job = (status: "pending" | "running" | "completed" | "failed") =>
+      m.db
+        .insert(m.schema.generationJob)
+        .values({
+          scheduleId: sched.id,
+          status,
+          progress: status === "completed" ? 100 : 40,
+          currentPhase: status === "failed" ? "Original failure" : "Working",
+          error: status === "failed" ? "Original failure" : null,
+        })
+        .returning()
+        .get().id;
+    const ids = {
+      pending: job("pending"),
+      running: job("running"),
+      completed: job("completed"),
+      failed: job("failed"),
+    };
+    process.env.NEXT_RUNTIME = "nodejs";
+    delete process.env.NEXT_PHASE;
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await register();
+      const row = (id: string) =>
+        m.db
+          .select()
+          .from(m.schema.generationJob)
+          .where(eq(m.schema.generationJob.id, id))
+          .get()!;
+      const RESTART =
+        "Not finished: the server restarted during generation. Generate again.";
+      for (const id of [ids.pending, ids.running]) {
+        expect(row(id).status).toBe("failed");
+        expect(row(id).error).toBe(RESTART);
+        expect(row(id).currentPhase).toBe(RESTART);
+        expect(row(id).completedAt).not.toBeNull();
+      }
+      expect(row(ids.completed).status).toBe("completed");
+      expect(row(ids.completed).error).toBeNull();
+      expect(row(ids.failed).status).toBe("failed");
+      expect(row(ids.failed).error).toBe("Original failure");
+      expect(log).toHaveBeenCalledWith(
+        expect.stringContaining("2 unfinished generation jobs closed"),
       );
     } finally {
       log.mockRestore();
@@ -1150,12 +1211,12 @@ describe("Unit Qualification rule row at start-up", () => {
     try {
       await register();
       expect(log).toHaveBeenCalledWith(
-        "[startup] units checked: 0 units, 0 shifts and 0 census bands created, 0 staff unit names tidied, 1 rule rows added",
+        "[startup] units checked: 0 units, 0 shifts and 0 census bands created, 0 staff unit names tidied, 1 rule rows added, 0 unfinished generation jobs closed",
       );
       log.mockClear();
       await register();
       expect(log).toHaveBeenCalledWith(
-        "[startup] units checked: 0 units, 0 shifts and 0 census bands created, 0 staff unit names tidied, 0 rule rows added",
+        "[startup] units checked: 0 units, 0 shifts and 0 census bands created, 0 staff unit names tidied, 0 rule rows added, 0 unfinished generation jobs closed",
       );
       expect(
         m.db

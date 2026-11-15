@@ -17,6 +17,11 @@ import {
 import { fetchJson } from "@/lib/fetch-json";
 import { groupView } from "@/lib/scenarios/group-view";
 import {
+  membersToConfirm,
+  type ConfirmLine,
+} from "@/lib/scenarios/generate-all-confirm";
+import { GenerateAllDialog } from "@/components/schedule/generate-all-dialog";
+import {
   appliedIssuesSentence,
   changesSentence,
   variantDescription,
@@ -70,8 +75,13 @@ interface JobStatus {
 /** One draft of the group "Generate all units for these dates" runs, with its latest job. */
 interface GroupMember {
   scheduleId: string;
+  name: string;
   unit: string;
   tightness: number | null;
+  /** What the draft holds now: a run replaces it. */
+  assignmentCount: number;
+  /** Why this unit gets no job in a run (no staff, no shifts), else null. */
+  skipped: string | null;
   job: {
     jobId: string;
     status: "pending" | "running" | "completed" | "failed";
@@ -79,8 +89,15 @@ interface GroupMember {
     currentPhase: string | null;
     error: string | null;
   } | null;
-  /** Said of every unit but the last one generated, once its job is done. */
+  /** Said of a unit whose latest job completed before the last unit's did. */
   note: string | null;
+}
+
+/** Another draft of the same unit and dates, which a run for all units leaves as it is. */
+interface LeftAloneDraft {
+  scheduleId: string;
+  name: string;
+  unit: string;
 }
 
 const isActiveJob = (m: GroupMember) =>
@@ -134,6 +151,9 @@ function ScenariosPageContent() {
   // Draft schedules with exactly these dates, tightest unit first; "Generate
   // all units" is offered only when there are several.
   const [groupMembers, setGroupMembers] = useState<GroupMember[]>([]);
+  const [groupLeftAlone, setGroupLeftAlone] = useState<LeftAloneDraft[]>([]);
+  // The units a run would replace, while the manager is asked first.
+  const [confirmLines, setConfirmLines] = useState<ConfirmLine[] | null>(null);
   // Whether the group's progress and outcome are on screen (a run was started
   // here, or one is running), and the schedules that run covers.
   const [showGroup, setShowGroup] = useState(false);
@@ -186,8 +206,10 @@ function ScenariosPageContent() {
         `/api/scenarios/generate/group?scheduleId=${scheduleId}`,
       );
       if (!res.ok) return [];
-      const body: { members: GroupMember[] } = await res.json();
+      const body: { members: GroupMember[]; leftAlone?: LeftAloneDraft[] } =
+        await res.json();
       setGroupMembers(body.members);
+      setGroupLeftAlone(body.leftAlone ?? []);
       return body.members;
     } catch {
       return [];
@@ -294,7 +316,21 @@ function ScenariosPageContent() {
     startPolling(jobId);
   }
 
+  // The run replaces every listed unit's schedule: when any of them already
+  // has assignments the manager is asked first (counts read fresh); otherwise
+  // it starts at once.
   async function handleGenerateAllUnits() {
+    if (!selectedScheduleId) return;
+    setGroupError(null);
+    const lines = membersToConfirm(await fetchGroup(selectedScheduleId));
+    if (lines) {
+      setConfirmLines(lines);
+      return;
+    }
+    await startGenerateAllUnits();
+  }
+
+  async function startGenerateAllUnits() {
     if (!selectedScheduleId) return;
     setGroupError(null);
     const res = await fetch("/api/scenarios/generate", {
@@ -329,7 +365,14 @@ function ScenariosPageContent() {
       return;
     }
     const appliedBody = await res.json().catch(() => null);
-    setApplyNote(appliedIssuesSentence(appliedBody?.complianceIssues ?? 0));
+    // complianceIssues is null when the schedule could not be re-checked.
+    setApplyNote(
+      appliedIssuesSentence(
+        appliedBody?.complianceIssues === null
+          ? null
+          : (appliedBody?.complianceIssues ?? 0),
+      ),
+    );
     await fetchScenarios(selectedScheduleId);
     const applied = scenarios.find((s) => s.id === scenarioId);
     addToast({
@@ -418,6 +461,15 @@ function ScenariosPageContent() {
           {groupError}
         </div>
       )}
+      <GenerateAllDialog
+        open={confirmLines !== null}
+        lines={confirmLines ?? []}
+        onCancel={() => setConfirmLines(null)}
+        onConfirm={() => {
+          setConfirmLines(null);
+          void startGenerateAllUnits();
+        }}
+      />
       {showGroup && groupMembers.length > 1 && (
         <div className="mb-6 rounded-lg border bg-muted/30 p-4">
           <p className="mb-3 text-sm font-medium">
@@ -430,7 +482,9 @@ function ScenariosPageContent() {
                   <span className="font-medium">{m.unit}</span>
                   <span className="text-xs text-muted-foreground">
                     {m.job === null
-                      ? "Not generated"
+                      ? m.skipped
+                        ? "Skipped"
+                        : "Not generated"
                       : m.job.status === "completed"
                         ? "Done"
                         : m.job.status === "failed"
@@ -446,6 +500,21 @@ function ScenariosPageContent() {
                     />
                   </div>
                 )}
+                {m.skipped && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {m.skipped}
+                  </p>
+                )}
+                {groupLeftAlone
+                  .filter((d) => d.unit === m.unit)
+                  .map((d) => (
+                    <p
+                      key={d.scheduleId}
+                      className="mt-1 text-xs text-muted-foreground"
+                    >
+                      Another draft for these dates was left as it is: {d.name}.
+                    </p>
+                  ))}
                 {m.job?.status === "failed" && (
                   <p className="mt-1 text-xs text-red-700">
                     {m.unit} failed: {m.job.error}

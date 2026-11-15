@@ -457,4 +457,9 @@ describe("appliedIssuesSentence", () => {
       "Applied. This schedule now has 3 compliance issues: open it to review.",
     );
   });
+  it("says the schedule could not be re-checked when the check itself failed", () => {
+    expect(appliedIssuesSentence(null)).toBe(
+      "Applied. The schedule could not be re-checked: open it and press Re-evaluate.",
+    );
+  });
 });
