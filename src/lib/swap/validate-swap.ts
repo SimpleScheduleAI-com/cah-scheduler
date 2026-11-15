@@ -6,6 +6,7 @@
 
 import { addDays } from "@/lib/engine/scheduler/state";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
+import { canWorkInUnit } from "@/lib/staffing/unit-qualification";
 
 export interface SwapStaffInfo {
   id: string;
@@ -13,6 +14,17 @@ export interface SwapStaffInfo {
   role: string;
   icuCompetencyLevel: number;
   isChargeNurseQualified: boolean;
+  /**
+   * Employment type and home / cross-trained units (resolved against the stored
+   * unit names). When present, the unit the person would move into must be one
+   * she is qualified for (agency staff exempt); when omitted the check is
+   * skipped (legacy callers).
+   */
+  unitQualification?: {
+    employmentType: string;
+    homeUnit: string | null;
+    crossTrainedUnits: string[];
+  };
 }
 
 export interface SwapShiftInfo {
@@ -124,6 +136,21 @@ export function validateSwapSide(side: SwapSideParams): SwapViolation[] {
     adjacentAssignments,
     hasApprovedLeave,
   } = side;
+
+  // 0. Unit qualification: she works only in her home unit or one she is
+  //    cross-trained for (agency staff exempt).
+  if (
+    staff.unitQualification &&
+    !canWorkInUnit(staff.unitQualification, takesShift.unit)
+  ) {
+    violations.push({
+      staffId: staff.id,
+      staffName: staff.name,
+      ruleId: "unit-qualification",
+      severity: "hard",
+      description: `${staff.name} is not trained for ${takesShift.unit}, so she cannot take this shift.`,
+    });
+  }
 
   // 1. Approved leave conflict
   if (hasApprovedLeave) {

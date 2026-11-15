@@ -53,6 +53,12 @@ export default function SchedulePage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Set when the new schedule overlaps another of the same unit: the dialog
+  // stays open to show the warning before the manager goes on to the schedule.
+  const [created, setCreated] = useState<{
+    id: string;
+    warning: string;
+  } | null>(null);
 
   // Form state
   const [name, setName] = useState("");
@@ -98,6 +104,7 @@ export default function SchedulePage() {
       .sort((a, b) => b.staffCount - a.staffCount)[0]?.name;
     setSelectedUnit(lastUnit ?? busiestUnit ?? units[0]?.name ?? "");
     setError(null);
+    setCreated(null);
     setDialogOpen(true);
   }
 
@@ -134,12 +141,16 @@ export default function SchedulePage() {
       return;
     }
 
-    const created = await res.json();
-    setDialogOpen(false);
+    const createdSchedule = await res.json();
     setCreating(false);
     // New schedule period created — refresh the onboarding counts before navigating.
     window.dispatchEvent(new Event("onboarding-refresh"));
-    router.push(`/schedule/${created.id}`);
+    if (typeof createdSchedule.warning === "string") {
+      setCreated({ id: createdSchedule.id, warning: createdSchedule.warning });
+      return;
+    }
+    setDialogOpen(false);
+    router.push(`/schedule/${createdSchedule.id}`);
   }
 
   if (loading) {
@@ -253,7 +264,15 @@ export default function SchedulePage() {
         open={dialogOpen}
         onOpenChange={(open) => {
           setDialogOpen(open);
-          if (!open) setError(null);
+          if (!open) {
+            setError(null);
+            // Closing after a created-with-warning schedule still lists it.
+            if (created) {
+              const id = created.id;
+              setCreated(null);
+              router.push(`/schedule/${id}`);
+            }
+          }
         }}
       >
         <DialogContent className="sm:max-w-md">
@@ -261,125 +280,152 @@ export default function SchedulePage() {
             <DialogTitle>New Schedule Period</DialogTitle>
           </DialogHeader>
 
-          <div className="space-y-4 py-2">
-            <div className="space-y-1">
-              <Label htmlFor="sched-name">Schedule Name</Label>
-              <Input
-                id="sched-name"
-                placeholder="e.g. ICU — Feb/Mar 2026"
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  setError(null);
-                }}
-              />
+          {created ? (
+            <div
+              role="status"
+              className="space-y-2 py-2 text-sm text-yellow-700 dark:text-yellow-500"
+            >
+              <p className="font-medium text-foreground">
+                The schedule was created.
+              </p>
+              <p>{created.warning}</p>
             </div>
-
-            <div className="grid grid-cols-2 gap-3">
+          ) : (
+            <div className="space-y-4 py-2">
               <div className="space-y-1">
-                <Label htmlFor="sched-start">Start Date</Label>
+                <Label htmlFor="sched-name">Schedule Name</Label>
                 <Input
-                  id="sched-start"
-                  type="date"
-                  value={startDate}
+                  id="sched-name"
+                  placeholder="e.g. ICU — Feb/Mar 2026"
+                  value={name}
                   onChange={(e) => {
-                    setStartDate(e.target.value);
+                    setName(e.target.value);
                     setError(null);
                   }}
                 />
               </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label htmlFor="sched-start">Start Date</Label>
+                  <Input
+                    id="sched-start"
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => {
+                      setStartDate(e.target.value);
+                      setError(null);
+                    }}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="sched-end">End Date</Label>
+                  <Input
+                    id="sched-end"
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => {
+                      setEndDate(e.target.value);
+                      setError(null);
+                    }}
+                  />
+                </div>
+              </div>
+
               <div className="space-y-1">
-                <Label htmlFor="sched-end">End Date</Label>
-                <Input
-                  id="sched-end"
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => {
-                    setEndDate(e.target.value);
+                <Label>Unit</Label>
+                <Select
+                  value={selectedUnit}
+                  onValueChange={(v) => {
+                    setSelectedUnit(v);
                     setError(null);
                   }}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <Label>Unit</Label>
-              <Select
-                value={selectedUnit}
-                onValueChange={(v) => {
-                  setSelectedUnit(v);
-                  setError(null);
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select a unit" />
-                </SelectTrigger>
-                <SelectContent>
-                  {units.map((u) => (
-                    <SelectItem key={u.id} value={u.name}>
-                      <span className="flex items-center justify-between gap-4 w-full">
-                        <span>{u.name}</span>
-                        <span
-                          className={`text-xs ${u.staffCount === 0 ? "text-destructive" : "text-muted-foreground"}`}
-                        >
-                          {u.staffCount} staff
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select a unit" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {units.map((u) => (
+                      <SelectItem key={u.id} value={u.name}>
+                        <span className="flex items-center justify-between gap-4 w-full">
+                          <span>{u.name}</span>
+                          <span
+                            className={`text-xs ${u.staffCount === 0 ? "text-destructive" : "text-muted-foreground"}`}
+                          >
+                            {u.staffCount} staff
+                          </span>
                         </span>
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {units.length === 0 && (
-                <p className="text-xs text-destructive">
-                  No units found. Import your data first via the Setup page.
-                </p>
-              )}
-              {(() => {
-                const selected = units.find((u) => u.name === selectedUnit);
-                if (!selected) return null;
-                if (selected.staffCount === 0) {
-                  return (
-                    <p className="text-xs text-destructive">
-                      No active staff are assigned to {selected.name}. A
-                      schedule cannot be generated without staff. Go to{" "}
-                      <a href="/setup" className="underline">
-                        Import / Export
-                      </a>{" "}
-                      to load your roster first.
-                    </p>
-                  );
-                }
-                if (selected.staffCount < 5) {
-                  return (
-                    <p className="text-xs text-yellow-600">
-                      Only {selected.staffCount} staff assigned to{" "}
-                      {selected.name}. The generated schedule may be
-                      significantly understaffed.
-                    </p>
-                  );
-                }
-                return null;
-              })()}
-            </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {units.length === 0 && (
+                  <p className="text-xs text-destructive">
+                    No units found. Import your data first via the Setup page.
+                  </p>
+                )}
+                {(() => {
+                  const selected = units.find((u) => u.name === selectedUnit);
+                  if (!selected) return null;
+                  if (selected.staffCount === 0) {
+                    return (
+                      <p className="text-xs text-destructive">
+                        No active staff are assigned to {selected.name}. A
+                        schedule cannot be generated without staff. Go to{" "}
+                        <a href="/setup" className="underline">
+                          Import / Export
+                        </a>{" "}
+                        to load your roster first.
+                      </p>
+                    );
+                  }
+                  if (selected.staffCount < 5) {
+                    return (
+                      <p className="text-xs text-yellow-600">
+                        Only {selected.staffCount} staff assigned to{" "}
+                        {selected.name}. The generated schedule may be
+                        significantly understaffed.
+                      </p>
+                    );
+                  }
+                  return null;
+                })()}
+              </div>
 
-            {error && <p className="text-sm text-destructive">{error}</p>}
-          </div>
+              {error && <p className="text-sm text-destructive">{error}</p>}
+            </div>
+          )}
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              onClick={handleCreate}
-              disabled={
-                creating ||
-                units.length === 0 ||
-                (units.find((u) => u.name === selectedUnit)?.staffCount ??
-                  1) === 0
-              }
-            >
-              {creating ? "Creating…" : "Create Schedule"}
-            </Button>
+            {created ? (
+              <Button
+                onClick={() => {
+                  const id = created.id;
+                  setCreated(null);
+                  setDialogOpen(false);
+                  router.push(`/schedule/${id}`);
+                }}
+              >
+                Open schedule
+              </Button>
+            ) : (
+              <>
+                <Button variant="outline" onClick={() => setDialogOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  onClick={handleCreate}
+                  disabled={
+                    creating ||
+                    units.length === 0 ||
+                    (units.find((u) => u.name === selectedUnit)?.staffCount ??
+                      1) === 0
+                  }
+                >
+                  {creating ? "Creating…" : "Create Schedule"}
+                </Button>
+              </>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

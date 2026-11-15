@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { shiftDefinition } from "@/db/schema";
+import { shiftDefinition, unit as unitTable } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { shiftHours, validateShiftTimes } from "@/lib/units/shift-hours";
@@ -8,6 +8,7 @@ import {
   addableShiftTypes,
 } from "@/lib/units/shift-rules";
 import { schedulesUsingShift } from "@/lib/units/shift-usage";
+import { matchUnitName } from "@/lib/units/names";
 
 export async function GET(
   _request: Request,
@@ -47,6 +48,41 @@ export async function PUT(
       { error: "Shift definition not found" },
       { status: 404 },
     );
+  }
+
+  // A unit named in the request is stored under the unit's own name; one that
+  // names no unit is a 400. Sending the unit the shift already has is not a
+  // change, so a stale stored name does not block an unrelated edit.
+  let resolvedUnit: string | undefined;
+  if (body.unit !== undefined) {
+    const typedUnit = typeof body.unit === "string" ? body.unit.trim() : "";
+    if (typedUnit === stored.unit) {
+      resolvedUnit = stored.unit;
+    } else {
+      const matched =
+        typedUnit === ""
+          ? null
+          : matchUnitName(
+              typedUnit,
+              db
+                .select({ name: unitTable.name })
+                .from(unitTable)
+                .all()
+                .map((u) => u.name),
+            );
+      if (matched === null) {
+        return NextResponse.json(
+          {
+            error:
+              typedUnit === ""
+                ? "Choose a unit for this shift."
+                : `No unit named "${typedUnit}".`,
+          },
+          { status: 400 },
+        );
+      }
+      resolvedUnit = matched;
+    }
   }
 
   // When either time is sent, both are checked and the hours are recomputed
@@ -101,7 +137,7 @@ export async function PUT(
   // The schedule grid shows one day and one night shift per date: refuse to
   // turn on, or change to, a type the unit already has an active shift of.
   const finalType = body.shiftType ?? stored.shiftType;
-  const finalUnit = body.unit ?? stored.unit;
+  const finalUnit = resolvedUnit ?? stored.unit;
   const finalActive = body.isActive ?? stored.isActive;
   const changesSlot =
     finalType !== stored.shiftType ||
@@ -133,7 +169,7 @@ export async function PUT(
       startTime: body.startTime,
       endTime: body.endTime,
       durationHours,
-      unit: body.unit,
+      unit: resolvedUnit,
       requiredStaffCount: body.requiredStaffCount,
       requiresChargeNurse: body.requiresChargeNurse,
       countsTowardStaffing: body.countsTowardStaffing,

@@ -21,6 +21,7 @@ import {
   isWorkingStatus,
 } from "@/lib/staffing/load";
 import { computeCoverage } from "@/lib/staffing/coverage";
+import { isUnschedulable } from "@/lib/staffing/unit-qualification";
 
 export async function GET() {
   // Active staff count
@@ -29,6 +30,10 @@ export async function GET() {
     .from(staff)
     .where(eq(staff.isActive, true))
     .all();
+
+  // Active staff who can be scheduled nowhere: no home unit and no
+  // cross-trained unit (agency staff exempt).
+  const unschedulableStaffCount = activeStaff.filter(isUnschedulable).length;
 
   const totalFTE = activeStaff.reduce((sum, s) => sum + s.fte, 0);
 
@@ -264,6 +269,7 @@ export async function GET() {
     pendingLeaveCount,
     openShiftsCount,
     prnMissingCount,
+    unschedulableStaffCount,
     scheduleEndingSoon,
     scheduleEnded,
     unitsCount,

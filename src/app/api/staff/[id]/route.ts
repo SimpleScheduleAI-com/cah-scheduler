@@ -9,6 +9,10 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { roleLabel } from "@/lib/staffing/labels";
 import { resolveStaffUnits } from "@/lib/units/names";
+import {
+  isUnschedulable,
+  UNSCHEDULABLE_MESSAGE,
+} from "@/lib/staffing/unit-qualification";
 
 export async function GET(
   _request: Request,
@@ -57,6 +61,25 @@ export async function PUT(
   );
   if ("error" in units) {
     return NextResponse.json({ error: units.error }, { status: 400 });
+  }
+
+  // The nurse as she would be after this edit. One who would have no home unit
+  // and no cross-trained unit (and is not agency) can work no shift, so the
+  // edit is refused, even an unrelated one on a nurse already in that state:
+  // the state itself is the problem.
+  if (
+    current &&
+    isUnschedulable({
+      employmentType: body.employmentType ?? current.employmentType,
+      homeUnit:
+        units.homeUnit !== undefined ? units.homeUnit : current.homeUnit,
+      crossTrainedUnits:
+        units.crossTrainedUnits !== undefined
+          ? units.crossTrainedUnits
+          : (current.crossTrainedUnits ?? []),
+    })
+  ) {
+    return NextResponse.json({ error: UNSCHEDULABLE_MESSAGE }, { status: 400 });
   }
 
   const updated = db

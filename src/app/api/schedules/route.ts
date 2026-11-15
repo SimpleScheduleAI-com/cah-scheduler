@@ -67,6 +67,26 @@ export async function POST(request: Request) {
     );
   }
 
+  // Another non-archived schedule of the same unit that covers some of the
+  // same dates is allowed (a manager may build alternative drafts), but the
+  // manager is told, in a `warning`, that they are treated as alternatives.
+  const overlapping = db
+    .select()
+    .from(schedule)
+    .where(and(eq(schedule.unit, unit), ne(schedule.status, "archived")))
+    .orderBy(schedule.startDate)
+    .all()
+    .filter(
+      (other) =>
+        other.startDate <= body.endDate && other.endDate >= body.startDate,
+    );
+  const warning =
+    overlapping.length > 0
+      ? `Another schedule for ${unit} covers some of these dates: ${overlapping
+          .map((o) => `"${o.name}" (${o.startDate} to ${o.endDate})`)
+          .join(", ")}. They are treated as alternative drafts.`
+      : undefined;
+
   const newSchedule = db
     .insert(schedule)
     .values({
@@ -126,7 +146,11 @@ export async function POST(request: Request) {
     .run();
 
   return NextResponse.json(
-    { ...newSchedule, shiftsCreated: definitions.length > 0 },
+    {
+      ...newSchedule,
+      shiftsCreated: definitions.length > 0,
+      ...(warning ? { warning } : {}),
+    },
     { status: 201 },
   );
 }

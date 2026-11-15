@@ -6,10 +6,15 @@ import {
   shift,
   shiftDefinition,
   prnAvailability,
+  unit as unitTable,
 } from "@/db/schema";
 import { eq, and, ne, gte, lte } from "drizzle-orm";
 import { weekBounds, isWeekend } from "@/lib/date/week";
 import { canBeCharge } from "@/lib/staffing/qualifications";
+import {
+  canWorkInUnit,
+  resolveQualificationUnits,
+} from "@/lib/staffing/unit-qualification";
 import {
   ROLE_RANK,
   countWeekendsInSchedulePeriod,
@@ -76,6 +81,7 @@ export function getEscalationOptions(
       endTime: shiftDefinition.endTime,
       durationHours: shiftDefinition.durationHours,
       shiftType: shiftDefinition.shiftType,
+      unit: shiftDefinition.unit,
       scheduleId: shift.scheduleId,
     })
     .from(shift)
@@ -230,8 +236,25 @@ export function getEscalationOptions(
 
   const candidates: ReplacementCandidate[] = [];
 
+  // A nurse who is not trained for the shift's unit (home unit or cross-trained;
+  // agency staff are exempt) is not a candidate at all, eligible or not.
+  const unitNames = db
+    .select({ name: unitTable.name })
+    .from(unitTable)
+    .all()
+    .map((u) => u.name);
+
   for (const s of allStaff) {
     if (alreadyAssigned.has(s.id)) continue;
+
+    const units = resolveQualificationUnits(s, unitNames);
+    if (
+      !canWorkInUnit(
+        { employmentType: s.employmentType, ...units },
+        shiftRow.unit,
+      )
+    )
+      continue;
 
     const ineligibilityReasons: string[] = [];
     const reasons: string[] = [];

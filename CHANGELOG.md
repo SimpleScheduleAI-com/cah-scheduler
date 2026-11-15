@@ -64,6 +64,38 @@ Units aware of each other.
   `src/lib/engine/rules/{types,no-overlapping-shifts,rest-hours,max-consecutive,on-call-limits,overtime-v2,weekend-holiday-fairness}.ts`,
   `src/lib/engine/scheduler/{types,index,state,contract,levelling,scoring,local-search}.ts`,
   `src/lib/staffing/hours-against-contract.ts`, `src/app/schedule/[id]/page.tsx`)
+- **Daily operations respect unit training and other units' shifts.** The
+  assignment dialog lists a nurse who is not trained for the shift's unit under
+  Unavailable with "not trained for ICU", and one who works another unit at
+  that time as "working ICU Day Shift" (or the rest wording naming the other
+  unit's shift); her hours in other units count toward the week and overtime.
+  Assigning by hand through the API is refused (HTTP 400, "not trained for
+  ICU") for an unqualified nurse unless she is agency. Callout and open-shift
+  candidates are only staff qualified for the unit, so an unqualified nurse no
+  longer appears at all, and the open-shift finder now resolves a nurse's home
+  and cross-trained units the way the rule context does (a home unit stored as
+  "icu" is at home in "ICU"). Approving a swap is refused, with the reason
+  shown to the manager, when either nurse is not trained for the unit she would
+  move into (the same-role rule and the overlap, rest and 60-hour checks
+  against her other schedules stay). Creating a schedule whose dates overlap a
+  non-archived schedule of the same unit succeeds and returns a `warning`
+  ("Another schedule for ICU covers some of these dates: ... They are treated
+  as alternative drafts."), which the create dialog shows. The outside
+  assignments query now lives in one function, `loadOutsideAssignments`, used
+  by the rule context and the assignment dialog. Two guards close the traps
+  Unit Qualification opened: a nurse with no home unit and no cross-trained unit
+  (agency excepted) can no longer be saved from the staff form or the staff API
+  (HTTP 400, "A float-pool nurse needs at least one unit she is trained for.
+  Tick her units under Cross-Trained Units."), the Staff list marks existing
+  ones with a "No unit" badge, and the dashboard's Needs Attention list counts
+  them ("N staff cannot be scheduled (no unit)"); and a shift's unit is stored
+  under the unit's own name ("icu" for a unit named "ICU" is stored "ICU"; a
+  name that matches no unit is refused). The demo sample is unchanged.
+  (`src/lib/staffing/{outside-assignments,unit-qualification}.ts`,
+  `src/lib/engine/rule-engine.ts`, `src/lib/callout/escalation.ts`,
+  `src/lib/coverage/find-candidates.ts`, `src/lib/swap/`,
+  `src/app/api/{shifts/[id]/eligible-staff,schedules,swap-requests/[id],staff,shift-definitions,dashboard}/`,
+  `src/components/staff/`, `src/app/{schedule,dashboard}/page.tsx`)
 
 ---
 

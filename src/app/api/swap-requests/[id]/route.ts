@@ -27,6 +27,7 @@ import {
   composeOpenShiftPosted,
 } from "@/lib/notifications/notify";
 import { findCandidatesForShift } from "@/lib/coverage/find-candidates";
+import { swapQualification } from "@/lib/swap/swap-qualification";
 
 export async function GET(
   _request: Request,
@@ -521,6 +522,9 @@ export async function PUT(
             role: staff.role,
             icuCompetencyLevel: staff.icuCompetencyLevel,
             isChargeNurseQualified: staff.isChargeNurseQualified,
+            employmentType: staff.employmentType,
+            homeUnit: staff.homeUnit,
+            crossTrainedUnits: staff.crossTrainedUnits,
           })
           .from(staff)
           .where(eq(staff.id, existing.requestingStaffId))
@@ -534,6 +538,9 @@ export async function PUT(
             role: staff.role,
             icuCompetencyLevel: staff.icuCompetencyLevel,
             isChargeNurseQualified: staff.isChargeNurseQualified,
+            employmentType: staff.employmentType,
+            homeUnit: staff.homeUnit,
+            crossTrainedUnits: staff.crossTrainedUnits,
           })
           .from(staff)
           .where(eq(staff.id, existing.targetStaffId))
@@ -638,6 +645,7 @@ export async function PUT(
               role: reqStaffRow.role,
               icuCompetencyLevel: reqStaffRow.icuCompetencyLevel,
               isChargeNurseQualified: reqStaffRow.isChargeNurseQualified,
+              unitQualification: swapQualification(reqStaffRow),
             },
             takesShift: {
               date: tgtShiftDetails.date,
@@ -666,6 +674,7 @@ export async function PUT(
               role: tgtStaffRow.role,
               icuCompetencyLevel: tgtStaffRow.icuCompetencyLevel,
               isChargeNurseQualified: tgtStaffRow.isChargeNurseQualified,
+              unitQualification: swapQualification(tgtStaffRow),
             },
             takesShift: {
               date: reqShiftDetails.date,

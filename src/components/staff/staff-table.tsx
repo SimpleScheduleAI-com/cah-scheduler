@@ -4,6 +4,10 @@ import { Badge } from "@/components/ui/badge";
 import { roleLabel } from "@/lib/staffing/labels";
 import { InfoTip, TERM_HELP } from "@/components/ui/info-tip";
 import { staffLevelColor } from "@/lib/utils";
+import {
+  isUnschedulable,
+  UNSCHEDULABLE_TOOLTIP,
+} from "@/lib/staffing/unit-qualification";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -185,6 +189,15 @@ export function StaffTable({
                 >
                   {s.isActive ? "Active" : "Inactive"}
                 </Badge>
+                {isUnschedulable(s) && (
+                  <Badge
+                    variant="outline"
+                    title={UNSCHEDULABLE_TOOLTIP}
+                    className="text-[10px] px-1 py-0 text-amber-700 border-amber-600"
+                  >
+                    No unit
+                  </Badge>
+                )}
                 {s.weekendExempt && (
                   <Badge variant="outline" className="text-[10px] px-1 py-0">
                     WE

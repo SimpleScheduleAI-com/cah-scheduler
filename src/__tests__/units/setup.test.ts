@@ -462,11 +462,17 @@ describe("staff routes resolve unit names", () => {
     expect(m.db.select().from(m.schema.staff).all()).toHaveLength(0);
   });
 
-  it("POST allows no home unit (float pool) and stores null", async () => {
+  it("POST allows no home unit (float pool, trained for a unit) and stores null", async () => {
     const m = await twoUnits();
     const staff = await import("@/app/api/staff/route");
     for (const homeUnit of [undefined, null, ""]) {
-      const res = await staff.POST(post("/api/staff", { ...STAFF, homeUnit }));
+      const res = await staff.POST(
+        post("/api/staff", {
+          ...STAFF,
+          homeUnit,
+          crossTrainedUnits: ["ICU"],
+        }),
+      );
       expect(res.status).toBe(201);
       expect((await res.json()).homeUnit).toBeNull();
     }

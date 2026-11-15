@@ -73,6 +73,11 @@ async function routes() {
   vi.resetModules();
   const dbMod = await import("@/db");
   openHandles.push(dbMod.sqlite);
+  // A shift's unit must name a stored unit.
+  dbMod.db
+    .insert(dbMod.schema.unit)
+    .values([{ name: "ICU" }, { name: "ER" }])
+    .run();
   const list = await import("@/app/api/shift-definitions/route");
   const one = await import("@/app/api/shift-definitions/[id]/route");
   return { list, one, db: dbMod.db, schema: dbMod.schema };
@@ -433,5 +438,48 @@ describe("/api/shift-definitions shifts that schedules use", () => {
     );
     expect(ok.status).toBe(200);
     expect((await (await list.GET()).json()).length).toBe(1);
+  });
+});
+
+describe("/api/shift-definitions stores the unit under the unit's own name", () => {
+  it("POST of icu for a unit named ICU stores ICU", async () => {
+    const { list } = await routes();
+    const res = await list.POST(json("POST", { ...SHIFT, unit: " icu " }));
+    expect(res.status).toBe(201);
+    expect((await res.json()).unit).toBe("ICU");
+  });
+
+  it('POST for a unit that does not exist is a 400 `No unit named "X".` and stores nothing', async () => {
+    const { list } = await routes();
+    const res = await list.POST(json("POST", { ...SHIFT, unit: "PACU" }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'No unit named "PACU".' });
+    expect((await (await list.GET()).json()).length).toBe(0);
+  });
+
+  it("PUT resolves the unit the same way, refuses an unknown one, and accepts the unit it already has", async () => {
+    const { list, one } = await routes();
+    const created = await (await list.POST(json("POST", SHIFT))).json();
+
+    const moved = await one.PUT(
+      json("PUT", { unit: "er" }) as never,
+      ctx(created.id),
+    );
+    expect(moved.status).toBe(200);
+    expect((await moved.json()).unit).toBe("ER");
+
+    const unknown = await one.PUT(
+      json("PUT", { unit: "PACU" }) as never,
+      ctx(created.id),
+    );
+    expect(unknown.status).toBe(400);
+    expect(await unknown.json()).toEqual({ error: 'No unit named "PACU".' });
+
+    const same = await one.PUT(
+      json("PUT", { unit: "ER", name: "Renamed" }) as never,
+      ctx(created.id),
+    );
+    expect(same.status).toBe(200);
+    expect((await same.json()).unit).toBe("ER");
   });
 });

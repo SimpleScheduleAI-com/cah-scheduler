@@ -9,6 +9,10 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { roleLabel } from "@/lib/staffing/labels";
 import { resolveStaffUnits } from "@/lib/units/names";
+import {
+  isUnschedulable,
+  UNSCHEDULABLE_MESSAGE,
+} from "@/lib/staffing/unit-qualification";
 
 export async function GET() {
   const allStaff = db
@@ -38,6 +42,18 @@ export async function POST(request: Request) {
   );
   if ("error" in units) {
     return NextResponse.json({ error: units.error }, { status: 400 });
+  }
+
+  // Since Unit Qualification, a non-agency nurse with no home unit and no
+  // cross-trained unit can work no shift at all: never created silently.
+  if (
+    isUnschedulable({
+      employmentType: body.employmentType,
+      homeUnit: units.homeUnit ?? null,
+      crossTrainedUnits: units.crossTrainedUnits ?? [],
+    })
+  ) {
+    return NextResponse.json({ error: UNSCHEDULABLE_MESSAGE }, { status: 400 });
   }
 
   const newStaff = db

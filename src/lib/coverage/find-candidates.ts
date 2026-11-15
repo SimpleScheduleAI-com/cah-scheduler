@@ -6,10 +6,15 @@ import {
   shiftDefinition,
   staffLeave,
   prnAvailability,
+  unit as unitTable,
 } from "@/db/schema";
 import { eq, and, ne, gte, lte, or } from "drizzle-orm";
 import { weekBounds, isWeekend, addDays, parseUTC } from "@/lib/date/week";
 import { canBeCharge } from "@/lib/staffing/qualifications";
+import {
+  isQualifiedForUnit,
+  resolveQualificationUnits,
+} from "@/lib/staffing/unit-qualification";
 import {
   SOURCE_BONUS,
   bestPickAdjustment,
@@ -298,6 +303,33 @@ function buildCautions(
   return cautions;
 }
 
+/** The hospital's unit names as stored. */
+function storedUnitNames(): string[] {
+  return db
+    .select({ name: unitTable.name })
+    .from(unitTable)
+    .all()
+    .map((u) => u.name);
+}
+
+/**
+ * Whether a nurse is at home in, or qualified for, the shift's unit. Her stored
+ * units are resolved against the unit table first (case and spacing), the same
+ * way the rule context resolves them, so a value stored as "icu" still matches
+ * a unit named "ICU".
+ */
+function unitStanding(
+  s: { homeUnit: string | null; crossTrainedUnits: unknown },
+  unitNames: readonly string[],
+  unitName: string,
+): { isHomeUnit: boolean; isQualified: boolean } {
+  const units = resolveQualificationUnits(s, unitNames);
+  return {
+    isHomeUnit: units.homeUnit !== null && units.homeUnit === unitName,
+    isQualified: isQualifiedForUnit(units, unitName),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Per-tier candidate finders
 // ---------------------------------------------------------------------------
@@ -308,6 +340,7 @@ async function findFloatCandidates(
   vacancyContext: VacancyContext,
 ): Promise<CandidateRecommendation[]> {
   const candidates: CandidateRecommendation[] = [];
+  const unitNames = storedUnitNames();
 
   const floatStaff = db
     .select()
@@ -324,9 +357,11 @@ async function findFloatCandidates(
   for (const s of floatStaff) {
     if ((ROLE_RANK[s.role] ?? 0) < vacancyContext.requiredRoleRank) continue;
 
-    const isHomeUnit = s.homeUnit === shiftDetails.unit;
-    const isQualified =
-      isHomeUnit || !!s.crossTrainedUnits?.includes(shiftDetails.unit);
+    const { isHomeUnit, isQualified } = unitStanding(
+      s,
+      unitNames,
+      shiftDetails.unit,
+    );
     if (!isQualified) continue;
 
     if (vacancyContext.chargeRequired && !canBeCharge(s)) continue;
@@ -405,6 +440,7 @@ async function findPRNCandidates(
   vacancyContext: VacancyContext,
 ): Promise<CandidateRecommendation[]> {
   const candidates: CandidateRecommendation[] = [];
+  const unitNames = storedUnitNames();
 
   const prnStaff = db
     .select()
@@ -421,9 +457,11 @@ async function findPRNCandidates(
   for (const s of prnStaff) {
     if ((ROLE_RANK[s.role] ?? 0) < vacancyContext.requiredRoleRank) continue;
 
-    const isHomeUnit = s.homeUnit === shiftDetails.unit;
-    const isQualified =
-      isHomeUnit || !!s.crossTrainedUnits?.includes(shiftDetails.unit);
+    const { isHomeUnit, isQualified } = unitStanding(
+      s,
+      unitNames,
+      shiftDetails.unit,
+    );
     if (!isQualified) continue;
 
     // PRN must have marked this date as available.
@@ -518,6 +556,7 @@ async function findOvertimeCandidates(
   vacancyContext: VacancyContext,
 ): Promise<CandidateRecommendation[]> {
   const candidates: CandidateRecommendation[] = [];
+  const unitNames = storedUnitNames();
 
   const regularStaff = db
     .select()
@@ -537,9 +576,11 @@ async function findOvertimeCandidates(
   for (const s of regularStaff) {
     if ((ROLE_RANK[s.role] ?? 0) < vacancyContext.requiredRoleRank) continue;
 
-    const isHomeUnit = s.homeUnit === shiftDetails.unit;
-    const isQualified =
-      isHomeUnit || !!s.crossTrainedUnits?.includes(shiftDetails.unit);
+    const { isHomeUnit, isQualified } = unitStanding(
+      s,
+      unitNames,
+      shiftDetails.unit,
+    );
     if (!isQualified) continue;
 
     if (vacancyContext.chargeRequired && !canBeCharge(s)) continue;

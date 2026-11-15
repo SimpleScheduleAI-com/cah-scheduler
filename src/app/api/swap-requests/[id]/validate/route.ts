@@ -21,6 +21,7 @@ import {
 import { eq, and, ne, lte, gte } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { validateSwap, type SwapSideParams } from "@/lib/swap/validate-swap";
+import { swapQualification } from "@/lib/swap/swap-qualification";
 
 // ---------------------------------------------------------------------------
 // Helpers (mirrors the private helpers in the PUT route)
@@ -188,6 +189,9 @@ export async function GET(
         role: staff.role,
         icuCompetencyLevel: staff.icuCompetencyLevel,
         isChargeNurseQualified: staff.isChargeNurseQualified,
+        employmentType: staff.employmentType,
+        homeUnit: staff.homeUnit,
+        crossTrainedUnits: staff.crossTrainedUnits,
       })
       .from(staff)
       .where(eq(staff.id, existing.requestingStaffId))
@@ -201,6 +205,9 @@ export async function GET(
         role: staff.role,
         icuCompetencyLevel: staff.icuCompetencyLevel,
         isChargeNurseQualified: staff.isChargeNurseQualified,
+        employmentType: staff.employmentType,
+        homeUnit: staff.homeUnit,
+        crossTrainedUnits: staff.crossTrainedUnits,
       })
       .from(staff)
       .where(eq(staff.id, existing.targetStaffId))
@@ -239,6 +246,7 @@ export async function GET(
         role: reqStaffRow.role,
         icuCompetencyLevel: reqStaffRow.icuCompetencyLevel,
         isChargeNurseQualified: reqStaffRow.isChargeNurseQualified,
+        unitQualification: swapQualification(reqStaffRow),
       },
       takesShift: {
         date: tgtShiftDetails.date,
@@ -274,6 +282,7 @@ export async function GET(
         role: tgtStaffRow.role,
         icuCompetencyLevel: tgtStaffRow.icuCompetencyLevel,
         isChargeNurseQualified: tgtStaffRow.isChargeNurseQualified,
+        unitQualification: swapQualification(tgtStaffRow),
       },
       takesShift: {
         date: reqShiftDetails.date,

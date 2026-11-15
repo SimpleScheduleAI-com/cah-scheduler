@@ -3,6 +3,10 @@
 import { useState } from "react";
 import { roleLabel } from "@/lib/staffing/labels";
 import { defaultHomeUnit, matchUnitName } from "@/lib/units/names";
+import {
+  isUnschedulable,
+  UNSCHEDULABLE_MESSAGE,
+} from "@/lib/staffing/unit-qualification";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -123,14 +127,27 @@ export function StaffFormDialog({
       );
       return;
     }
+    const home = form.homeUnit === NO_HOME_UNIT ? "" : form.homeUnit;
+    const crossTrained = form.crossTrainedUnits.filter((u) => u !== home);
+    // A float-pool nurse (no home unit) with no cross-trained unit can work no
+    // shift at all, so she cannot be saved (agency staff are exempt).
+    if (
+      isUnschedulable({
+        employmentType: form.employmentType,
+        homeUnit: home,
+        crossTrainedUnits: crossTrained,
+      })
+    ) {
+      setError(UNSCHEDULABLE_MESSAGE);
+      return;
+    }
     setError(null);
     setSaving(true);
     try {
-      const home = form.homeUnit === NO_HOME_UNIT ? "" : form.homeUnit;
       const message = await onSave({
         ...form,
         homeUnit: home,
-        crossTrainedUnits: form.crossTrainedUnits.filter((u) => u !== home),
+        crossTrainedUnits: crossTrained,
       });
       if (message) setError(message);
     } finally {

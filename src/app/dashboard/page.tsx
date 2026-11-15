@@ -41,6 +41,7 @@ interface DashboardData {
   pendingLeaveCount: number;
   openShiftsCount: number;
   prnMissingCount: number;
+  unschedulableStaffCount?: number;
   scheduleEndingSoon: { daysUntilEnd: number } | null;
   scheduleEnded: { endDate: string; daysAgo: number } | null;
   recentAudit: {
@@ -279,6 +280,15 @@ export default function DashboardPage() {
           {
             href: "/availability",
             text: `${data.prnMissingCount} PRN staff haven't submitted availability`,
+            urgent: false,
+          },
+        ]
+      : []),
+    ...((data.unschedulableStaffCount ?? 0) > 0
+      ? [
+          {
+            href: "/staff",
+            text: `${data.unschedulableStaffCount} staff cannot be scheduled (no unit)`,
             urgent: false,
           },
         ]

@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { shiftDefinition } from "@/db/schema";
+import { shiftDefinition, unit as unitTable } from "@/db/schema";
 import { NextResponse } from "next/server";
 import { shiftHours, validateShiftTimes } from "@/lib/units/shift-hours";
 import {
@@ -7,6 +7,7 @@ import {
   addableShiftTypes,
 } from "@/lib/units/shift-rules";
 import { eq } from "drizzle-orm";
+import { matchUnitName } from "@/lib/units/names";
 
 export async function GET() {
   const definitions = db
@@ -20,10 +21,26 @@ export async function GET() {
 export async function POST(request: Request) {
   const body = await request.json();
 
-  const unit = typeof body.unit === "string" ? body.unit.trim() : "";
-  if (unit === "") {
+  const typedUnit = typeof body.unit === "string" ? body.unit.trim() : "";
+  if (typedUnit === "") {
     return NextResponse.json(
       { error: "Choose a unit for this shift." },
+      { status: 400 },
+    );
+  }
+  // A shift's unit is stored under the unit's own name (a typed "icu" for a
+  // unit named "ICU" is stored "ICU"), so nurses trained for the unit match.
+  const unit = matchUnitName(
+    typedUnit,
+    db
+      .select({ name: unitTable.name })
+      .from(unitTable)
+      .all()
+      .map((u) => u.name),
+  );
+  if (unit === null) {
+    return NextResponse.json(
+      { error: `No unit named "${typedUnit}".` },
       { status: 400 },
     );
   }

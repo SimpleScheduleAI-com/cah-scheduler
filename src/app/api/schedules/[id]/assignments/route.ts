@@ -5,6 +5,7 @@ import {
   shift,
   shiftDefinition,
   staff,
+  unit as unitTable,
 } from "@/db/schema";
 import { eq, and, gte, lte, ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
@@ -13,6 +14,11 @@ import { logAuditEvent } from "@/lib/audit/logger";
 import { describeStaffing } from "@/lib/audit/staffing-context";
 import { weekBounds } from "@/lib/date/week";
 import { canBeCharge } from "@/lib/staffing/qualifications";
+import {
+  canWorkInUnit,
+  notTrainedReason,
+  resolveQualificationUnits,
+} from "@/lib/staffing/unit-qualification";
 import { notification } from "@/db/schema";
 import {
   insertNotification,
@@ -73,13 +79,15 @@ export async function POST(
   // durationHours lives on shiftDefinition, so queries join through that table.
   let isOvertime = false;
   let shiftDef:
-    { durationHours: number; name: string; shiftType: string } | undefined;
+    | { durationHours: number; name: string; shiftType: string; unit: string }
+    | undefined;
   if (shiftRecord) {
     shiftDef = db
       .select({
         durationHours: shiftDefinition.durationHours,
         name: shiftDefinition.name,
         shiftType: shiftDefinition.shiftType,
+        unit: shiftDefinition.unit,
       })
       .from(shiftDefinition)
       .where(eq(shiftDefinition.id, shiftRecord.shiftDefinitionId))
@@ -127,10 +135,36 @@ export async function POST(
       role: staff.role,
       icuCompetencyLevel: staff.icuCompetencyLevel,
       isChargeNurseQualified: staff.isChargeNurseQualified,
+      employmentType: staff.employmentType,
+      homeUnit: staff.homeUnit,
+      crossTrainedUnits: staff.crossTrainedUnits,
     })
     .from(staff)
     .where(eq(staff.id, body.staffId))
     .get();
+
+  // A nurse works only in her home unit or one she is cross-trained for
+  // (agency staff are exempt), the same gate the generator applies. Refused
+  // before anything is written.
+  if (staffRecord && shiftDef) {
+    const unitNames = db
+      .select({ name: unitTable.name })
+      .from(unitTable)
+      .all()
+      .map((u) => u.name);
+    const units = resolveQualificationUnits(staffRecord, unitNames);
+    if (
+      !canWorkInUnit(
+        { employmentType: staffRecord.employmentType, ...units },
+        shiftDef.unit,
+      )
+    ) {
+      return NextResponse.json(
+        { error: notTrainedReason(shiftDef.unit) },
+        { status: 400 },
+      );
+    }
+  }
   const storeCharge = !!body.isChargeNurse && canBeCharge(staffRecord);
 
   // When assigning a new charge nurse, demote any existing charge assignments on

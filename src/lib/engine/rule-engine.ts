@@ -13,9 +13,10 @@ import {
   publicHoliday,
   schedule,
 } from "@/db/schema";
-import { eq, and, gte, lte, lt, ne } from "drizzle-orm";
+import { eq, and, gte, lt, ne } from "drizzle-orm";
 import { getEvaluator } from "./rules";
 import { matchUnitName } from "@/lib/units/names";
+import { loadOutsideAssignments } from "@/lib/staffing/outside-assignments";
 import { computeShiftNeed } from "@/lib/staffing/need";
 import type {
   RuleContext,
@@ -355,73 +356,15 @@ export function buildContext(scheduleId: string): RuleContext {
     }
 
     // Outside assignments (design 7.5): working assignments of OTHER
-    // schedules this schedule has to respect, loaded in one query. Rows in the
-    // 7 days before the schedule starts or the 7 days after it ends count from
-    // any schedule (archived included); rows inside the schedule's dates count
-    // only from a draft or published schedule of a different unit (a same-unit
-    // overlapping schedule is an alternative draft, not a commitment).
-    const afterWindowEnd = addDays(scheduleEndDate || scheduleStartDate, 7);
-    const outsideRows = db
-      .select({
-        staffId: assignment.staffId,
-        date: shift.date,
-        startTime: shiftDefinition.startTime,
-        endTime: shiftDefinition.endTime,
-        durationHours: shiftDefinition.durationHours,
-        shiftType: shiftDefinition.shiftType,
-        unit: shiftDefinition.unit,
-        shiftName: shiftDefinition.name,
-        countsTowardStaffing: shiftDefinition.countsTowardStaffing,
-        otherScheduleId: assignment.scheduleId,
-        otherScheduleUnit: schedule.unit,
-        otherScheduleStatus: schedule.status,
-      })
-      .from(assignment)
-      .innerJoin(shift, eq(assignment.shiftId, shift.id))
-      .innerJoin(
-        shiftDefinition,
-        eq(shift.shiftDefinitionId, shiftDefinition.id),
-      )
-      .innerJoin(schedule, eq(assignment.scheduleId, schedule.id))
-      .where(
-        and(
-          gte(shift.date, priorWindowStart),
-          lte(shift.date, afterWindowEnd),
-          ne(assignment.status, "called_out"),
-          ne(assignment.status, "cancelled"),
-          ne(assignment.status, "swapped"),
-        ),
-      )
-      .all();
-    for (const r of outsideRows) {
-      if (r.otherScheduleId === scheduleId) continue;
-      const window: "before" | "inside" | "after" =
-        r.date < scheduleStartDate
-          ? "before"
-          : scheduleEndDate && r.date > scheduleEndDate
-            ? "after"
-            : "inside";
-      if (
-        window === "inside" &&
-        (r.otherScheduleUnit === scheduleUnit ||
-          r.otherScheduleStatus === "archived")
-      ) {
-        continue;
-      }
-      priorAssignments.push({
-        staffId: r.staffId,
-        date: r.date,
-        startTime: r.startTime,
-        endTime: r.endTime,
-        durationHours: r.durationHours,
-        shiftType: r.shiftType,
-        unit: r.unit,
-        outside: true,
-        shiftName: r.shiftName,
-        window,
-        countsTowardStaffing: r.countsTowardStaffing,
-      });
-    }
+    // schedules this schedule has to respect, from the one shared loader.
+    priorAssignments.push(
+      ...loadOutsideAssignments({
+        id: scheduleId,
+        unit: scheduleUnit,
+        startDate: scheduleStartDate,
+        endDate: scheduleEndDate,
+      }),
+    );
   }
 
   return {

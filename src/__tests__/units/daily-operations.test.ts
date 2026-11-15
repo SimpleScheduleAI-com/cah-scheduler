@@ -1,0 +1,801 @@
+/**
+ * The unit gate and outside assignments in daily operations: the assignment
+ * dialog's list, manual assignment, callout and open-shift candidates, swap
+ * approval, schedule creation, and the staff / dashboard guard for a nurse who
+ * can be scheduled nowhere.
+ *
+ * Scratch database, two units (Med-Surg and ICU), hand-built schedules. Same
+ * scratch-DB pattern as src/__tests__/engine/outside-assignments.test.ts.
+ *
+ * Week used: Monday 2026-03-02 to Sunday 2026-03-08.
+ */
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  beforeEach,
+  afterEach,
+  afterAll,
+  vi,
+} from "vitest";
+import { spawnSync } from "child_process";
+import fs from "fs";
+import path from "path";
+import os from "os";
+
+vi.setConfig({ testTimeout: 60_000 });
+
+const ORIGINAL_ENV = { ...process.env };
+
+let baseDir: string;
+let templateDbPath: string;
+let scratchDbPath: string;
+let testSeq = 0;
+let openHandles: import("better-sqlite3").Database[] = [];
+
+beforeAll(() => {
+  baseDir = fs.mkdtempSync(path.join(os.tmpdir(), "daily-ops-test-"));
+  templateDbPath = path.join(baseDir, "template.db");
+  const push = spawnSync("npx", ["drizzle-kit", "push", "--force"], {
+    cwd: process.cwd(),
+    shell: true,
+    encoding: "utf8",
+    env: { ...process.env, DATABASE_PATH: templateDbPath },
+  });
+  if (push.status !== 0) {
+    throw new Error(
+      `drizzle-kit push failed for template DB: ${push.stdout}\n${push.stderr}`,
+    );
+  }
+}, 60_000);
+
+beforeEach(() => {
+  scratchDbPath = path.join(baseDir, `scratch-${testSeq++}.db`);
+  fs.copyFileSync(templateDbPath, scratchDbPath);
+  process.env.DATABASE_PATH = scratchDbPath;
+});
+
+afterEach(() => {
+  for (const handle of openHandles) {
+    try {
+      handle.close();
+    } catch {
+      // already closed
+    }
+  }
+  openHandles = [];
+  process.env = { ...ORIGINAL_ENV };
+});
+
+afterAll(() => {
+  fs.rmSync(baseDir, { recursive: true, force: true });
+});
+
+const MON = "2026-03-02";
+const TUE = "2026-03-03";
+const WED = "2026-03-04";
+const THU = "2026-03-05";
+const FRI = "2026-03-06";
+const SUN = "2026-03-08";
+
+type Status = "draft" | "published" | "archived";
+type AStatus = "assigned" | "cancelled" | "called_out" | "swapped";
+
+/** Two units, their day and night definitions, and the helpers to build up. */
+async function world() {
+  vi.resetModules();
+  const dbMod = await import("@/db");
+  const schema = await import("@/db/schema");
+  openHandles.push(dbMod.sqlite);
+  const { db } = dbMod;
+
+  db.insert(schema.unit)
+    .values([
+      { name: "Med-Surg", minStaffDay: 1, minStaffNight: 1 },
+      { name: "ICU", minStaffDay: 1, minStaffNight: 1 },
+    ])
+    .run();
+
+  const def = (id: string, name: string, unit: string, night = false) =>
+    db
+      .insert(schema.shiftDefinition)
+      .values({
+        id,
+        name,
+        shiftType: night ? "night" : "day",
+        startTime: night ? "19:00" : "07:00",
+        endTime: night ? "07:00" : "19:00",
+        durationHours: 12,
+        unit,
+        requiredStaffCount: 1,
+      })
+      .run();
+  def("ms-day", "Day Shift", "Med-Surg");
+  def("ms-night", "Night Shift", "Med-Surg", true);
+  def("icu-day", "Day Shift", "ICU");
+  def("icu-night", "Night Shift", "ICU", true);
+
+  const sched = (
+    id: string,
+    unit: string,
+    status: Status = "draft",
+    startDate = MON,
+    endDate = SUN,
+  ) =>
+    db
+      .insert(schema.schedule)
+      .values({ id, name: id, startDate, endDate, unit, status })
+      .run();
+
+  let shiftSeq = 0;
+  const addShift = (scheduleId: string, defId: string, date: string) => {
+    const id = `sh${shiftSeq++}`;
+    db.insert(schema.shift)
+      .values({ id, scheduleId, shiftDefinitionId: defId, date })
+      .run();
+    return id;
+  };
+
+  const person = (
+    id: string,
+    over: Partial<typeof schema.staff.$inferInsert> = {},
+  ) =>
+    db
+      .insert(schema.staff)
+      .values({
+        id,
+        firstName: id,
+        lastName: "Test",
+        role: "RN",
+        employmentType: "full_time",
+        hireDate: "2024-01-01",
+        homeUnit: "Med-Surg",
+        icuCompetencyLevel: 3,
+        ...over,
+      })
+      .run();
+
+  const give = (
+    staffId: string,
+    shiftId: string,
+    scheduleId: string,
+    status: AStatus = "assigned",
+  ) => {
+    const id = `as-${staffId}-${shiftId}`;
+    db.insert(schema.assignment)
+      .values({ id, scheduleId, shiftId, staffId, status })
+      .run();
+    return id;
+  };
+
+  return { db, schema, sched, addShift, person, give };
+}
+
+const json = (method: string, url: string, body?: unknown) =>
+  new Request(`http://localhost${url}`, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+async function eligibleList(shiftId: string, scheduleId: string) {
+  const route = await import("@/app/api/shifts/[id]/eligible-staff/route");
+  const res = await route.GET(
+    json(
+      "GET",
+      `/api/shifts/${shiftId}/eligible-staff?scheduleId=${scheduleId}`,
+    ),
+    { params: Promise.resolve({ id: shiftId }) },
+  );
+  expect(res.status).toBe(200);
+  return (await res.json()) as Array<{
+    id: string;
+    eligible: boolean;
+    ineligibleReasons: string[];
+    weeklyHours: number;
+    wouldCauseOT: boolean;
+  }>;
+}
+
+// ─── 1. The assignment dialog ──────────────────────────────────────────────
+
+describe("assignment dialog list (eligible-staff)", () => {
+  it("lists a nurse who is not trained for the shift's unit as unavailable with `not trained for <Unit>`", async () => {
+    const w = await world();
+    w.sched("ms", "Med-Surg");
+    const shiftId = w.addShift("ms", "ms-day", WED);
+    w.person("home");
+    w.person("icuOnly", { homeUnit: "ICU" });
+    w.person("crossed", { homeUnit: "ICU", crossTrainedUnits: ["Med-Surg"] });
+    w.person("agency", { employmentType: "agency", homeUnit: null });
+
+    const list = await eligibleList(shiftId, "ms");
+    const by = (id: string) => list.find((r) => r.id === id)!;
+    expect(by("home").eligible).toBe(true);
+    expect(by("crossed").eligible).toBe(true);
+    expect(by("agency").eligible).toBe(true);
+    expect(by("icuOnly").eligible).toBe(false);
+    expect(by("icuOnly").ineligibleReasons).toEqual([
+      "not trained for Med-Surg",
+    ]);
+  });
+
+  it("lists a nurse working another unit's overlapping shift as `working <Unit> <Shift name>` (and not as the generic overlap)", async () => {
+    const w = await world();
+    w.sched("ms", "Med-Surg");
+    w.sched("icu", "ICU");
+    const msDay = w.addShift("ms", "ms-day", WED);
+    const icuDay = w.addShift("icu", "icu-day", WED);
+    w.person("float", { homeUnit: "ICU", crossTrainedUnits: ["Med-Surg"] });
+    w.give("float", icuDay, "icu");
+
+    const row = (await eligibleList(msDay, "ms")).find(
+      (r) => r.id === "float",
+    )!;
+    expect(row.eligible).toBe(false);
+    expect(row.ineligibleReasons).toEqual(["working ICU Day Shift"]);
+  });
+
+  it("names the other unit in the rest wording when its shift breaks the 10 hours", async () => {
+    const w = await world();
+    w.sched("ms", "Med-Surg");
+    w.sched("icu", "ICU");
+    const msDay = w.addShift("ms", "ms-day", WED);
+    const icuNight = w.addShift("icu", "icu-night", TUE);
+    w.person("float", { homeUnit: "ICU", crossTrainedUnits: ["Med-Surg"] });
+    w.give("float", icuNight, "icu");
+
+    const row = (await eligibleList(msDay, "ms")).find(
+      (r) => r.id === "float",
+    )!;
+    expect(row.eligible).toBe(false);
+    expect(row.ineligibleReasons).toEqual([
+      `insufficient rest (0.0h, need 10h) after working ICU Night Shift on ${TUE}`,
+    ]);
+  });
+
+  it("counts hours held in the other unit's schedule toward this week and overtime", async () => {
+    const w = await world();
+    w.sched("ms", "Med-Surg");
+    w.sched("icu", "ICU");
+    const msFri = w.addShift("ms", "ms-day", FRI);
+    w.person("float", { homeUnit: "Med-Surg", crossTrainedUnits: ["ICU"] });
+    for (const d of [MON, TUE, WED, THU]) {
+      w.give("float", w.addShift("icu", "icu-day", d), "icu");
+    }
+
+    const row = (await eligibleList(msFri, "ms")).find(
+      (r) => r.id === "float",
+    )!;
+    expect(row.weeklyHours).toBe(48);
+    expect(row.wouldCauseOT).toBe(true);
+  });
+
+  it("a cancelled or called-out shift in the other unit blocks nothing", async () => {
+    const w = await world();
+    w.sched("ms", "Med-Surg");
+    w.sched("icu", "ICU");
+    const msDay = w.addShift("ms", "ms-day", WED);
+    w.person("float", { homeUnit: "ICU", crossTrainedUnits: ["Med-Surg"] });
+    w.give("float", w.addShift("icu", "icu-day", WED), "icu", "called_out");
+
+    const row = (await eligibleList(msDay, "ms")).find(
+      (r) => r.id === "float",
+    )!;
+    expect(row.eligible).toBe(true);
+  });
+});
+
+describe("assigning by hand (POST /api/schedules/[id]/assignments)", () => {
+  async function post(scheduleId: string, shiftId: string, staffId: string) {
+    const route = await import("@/app/api/schedules/[id]/assignments/route");
+    return route.POST(
+      json("POST", `/api/schedules/${scheduleId}/assignments`, {
+        shiftId,
+        staffId,
+      }),
+      { params: Promise.resolve({ id: scheduleId }) },
+    );
+  }
+
+  it("refuses a nurse who is not trained for the shift's unit with 400 `not trained for <Unit>` and writes nothing", async () => {
+    const w = await world();
+    w.sched("icu", "ICU");
+    const shiftId = w.addShift("icu", "icu-day", WED);
+    w.person("home"); // Med-Surg, not cross-trained
+
+    const res = await post("icu", shiftId, "home");
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "not trained for ICU" });
+    expect(w.db.select().from(w.schema.assignment).all()).toHaveLength(0);
+  });
+
+  it("allows a cross-trained nurse, and agency staff with no home unit", async () => {
+    const w = await world();
+    w.sched("icu", "ICU");
+    const shiftId = w.addShift("icu", "icu-day", WED);
+    w.person("crossed", { crossTrainedUnits: ["ICU"] });
+    w.person("agency", { employmentType: "agency", homeUnit: null });
+
+    expect((await post("icu", shiftId, "crossed")).status).toBe(201);
+    expect((await post("icu", shiftId, "agency")).status).toBe(201);
+  });
+
+  it("resolves a home unit stored in another case against the unit table", async () => {
+    const w = await world();
+    w.sched("icu", "ICU");
+    const shiftId = w.addShift("icu", "icu-day", WED);
+    w.person("lower", { homeUnit: "icu" });
+    expect((await post("icu", shiftId, "lower")).status).toBe(201);
+  });
+});
+
+// ─── 2. Callout and open-shift candidates ──────────────────────────────────
+
+describe("callout candidates (getEscalationOptions)", () => {
+  async function options(shiftId: string, calledOut: string) {
+    const { getEscalationOptions } = await import("@/lib/callout/escalation");
+    return getEscalationOptions(shiftId, calledOut);
+  }
+
+  it("an unqualified nurse does not appear at all; a cross-trained nurse and agency staff do", async () => {
+    const w = await world();
+    w.sched("ms", "Med-Surg");
+    const shiftId = w.addShift("ms", "ms-day", WED);
+    w.person("out");
+    w.give("out", shiftId, "ms");
+    w.person("icuOnly", { homeUnit: "ICU" });
+    w.person("crossed", { homeUnit: "ICU", crossTrainedUnits: ["Med-Surg"] });
+    w.person("agency", { employmentType: "agency", homeUnit: null });
+
+    const ids = (await options(shiftId, "out")).map((c) => c.staffId);
+    expect(ids).toContain("crossed");
+    expect(ids).toContain("agency");
+    expect(ids).not.toContain("icuOnly");
+  });
+
+  it("another unit's shift on the same day makes her unavailable, and its hours count this week", async () => {
+    const w = await world();
+    w.sched("ms", "Med-Surg");
+    w.sched("icu", "ICU");
+    const shiftId = w.addShift("ms", "ms-day", WED);
+    w.person("out");
+    w.give("out", shiftId, "ms");
+    w.person("float", { homeUnit: "Med-Surg", crossTrainedUnits: ["ICU"] });
+    w.give("float", w.addShift("icu", "icu-day", WED), "icu");
+
+    const c = (await options(shiftId, "out")).find(
+      (x) => x.staffId === "float",
+    )!;
+    expect(c.isAvailable).toBe(false);
+    expect(c.hoursThisWeek).toBe(12);
+  });
+
+  it("another unit's night shift the evening before breaks the rest and makes her ineligible", async () => {
+    const w = await world();
+    w.sched("ms", "Med-Surg");
+    w.sched("icu", "ICU");
+    const shiftId = w.addShift("ms", "ms-day", WED);
+    w.person("out");
+    w.give("out", shiftId, "ms");
+    w.person("float", { homeUnit: "Med-Surg", crossTrainedUnits: ["ICU"] });
+    w.give("float", w.addShift("icu", "icu-night", TUE), "icu");
+
+    const c = (await options(shiftId, "out")).find(
+      (x) => x.staffId === "float",
+    )!;
+    expect(c.isEligible).toBe(false);
+    expect(c.ineligibilityReasons).toEqual(["Only 0h rest before this shift"]);
+  });
+
+  it("hours held in the other unit make the shift overtime", async () => {
+    const w = await world();
+    w.sched("ms", "Med-Surg");
+    w.sched("icu", "ICU");
+    const shiftId = w.addShift("ms", "ms-day", FRI);
+    w.person("out");
+    w.give("out", shiftId, "ms");
+    w.person("float", { homeUnit: "Med-Surg", crossTrainedUnits: ["ICU"] });
+    for (const d of [MON, TUE, WED, THU]) {
+      w.give("float", w.addShift("icu", "icu-day", d), "icu");
+    }
+
+    const c = (await options(shiftId, "out")).find(
+      (x) => x.staffId === "float",
+    )!;
+    expect(c.hoursThisWeek).toBe(48);
+    expect(c.wouldBeOvertime).toBe(true);
+  });
+});
+
+describe("open-shift candidates (findCandidatesForShift)", () => {
+  async function candidates(shiftId: string, excluded?: string) {
+    const { findCandidatesForShift } =
+      await import("@/lib/coverage/find-candidates");
+    return (await findCandidatesForShift(shiftId, excluded, Infinity))
+      .candidates;
+  }
+
+  it("only staff qualified for the unit appear, in every source tier", async () => {
+    const w = await world();
+    w.sched("ms", "Med-Surg");
+    const shiftId = w.addShift("ms", "ms-day", WED);
+    w.person("floatYes", {
+      employmentType: "float",
+      homeUnit: null,
+      crossTrainedUnits: ["Med-Surg"],
+    });
+    w.person("floatNo", { employmentType: "float", homeUnit: "ICU" });
+    w.person("fullNo", { homeUnit: "ICU" });
+    w.person("fullYes", { homeUnit: "ICU", crossTrainedUnits: ["Med-Surg"] });
+    w.person("prnNo", { employmentType: "per_diem", homeUnit: "ICU" });
+    w.person("prnYes", { employmentType: "per_diem" });
+    w.db
+      .insert(w.schema.prnAvailability)
+      .values([
+        { staffId: "prnNo", scheduleId: "ms", availableDates: [WED] },
+        { staffId: "prnYes", scheduleId: "ms", availableDates: [WED] },
+      ])
+      .run();
+
+    const ids = (await candidates(shiftId)).map((c) => c.staffId);
+    for (const yes of ["floatYes", "fullYes", "prnYes"])
+      expect(ids).toContain(yes);
+    for (const no of ["floatNo", "fullNo", "prnNo"])
+      expect(ids).not.toContain(no);
+  });
+
+  it("compares the home unit as the context does: a home unit stored as `icu` is at home in ICU", async () => {
+    const w = await world();
+    w.sched("icu", "ICU");
+    const shiftId = w.addShift("icu", "icu-day", WED);
+    w.person("lower", { employmentType: "float", homeUnit: "icu" });
+
+    const c = (await candidates(shiftId)).find((x) => x.staffId === "lower")!;
+    expect(c).toBeDefined();
+    expect(c.reasons).toContain("Home unit is ICU");
+  });
+
+  it("another unit's shift on the same day, or the night before, takes her out; its hours count and make overtime", async () => {
+    const w = await world();
+    w.sched("ms", "Med-Surg");
+    w.sched("icu", "ICU");
+    const shiftId = w.addShift("ms", "ms-day", FRI);
+    w.person("busy", { homeUnit: "Med-Surg", crossTrainedUnits: ["ICU"] });
+    w.give("busy", w.addShift("icu", "icu-day", FRI), "icu");
+    w.person("tired", { homeUnit: "Med-Surg", crossTrainedUnits: ["ICU"] });
+    w.give("tired", w.addShift("icu", "icu-night", THU), "icu");
+    w.person("loaded", { homeUnit: "Med-Surg", crossTrainedUnits: ["ICU"] });
+    for (const d of [MON, TUE, WED, THU]) {
+      w.give("loaded", w.addShift("icu", "icu-day", d), "icu");
+    }
+
+    const list = await candidates(shiftId);
+    expect(list.map((c) => c.staffId)).not.toContain("busy");
+    expect(list.map((c) => c.staffId)).not.toContain("tired");
+    const loaded = list.find((c) => c.staffId === "loaded")!;
+    expect(loaded.hoursThisWeek).toBe(48);
+    expect(loaded.isOvertime).toBe(true);
+  });
+});
+
+// ─── 3. Swaps ──────────────────────────────────────────────────────────────
+
+describe("swap approval", () => {
+  /** A on a Med-Surg Wednesday day shift, B on an ICU Wednesday day shift. */
+  async function crossUnitSwap(opts: {
+    aUnits?: Partial<typeof import("@/db/schema").staff.$inferInsert>;
+    bUnits?: Partial<typeof import("@/db/schema").staff.$inferInsert>;
+  }) {
+    const w = await world();
+    w.sched("ms", "Med-Surg");
+    w.sched("icu", "ICU");
+    const msDay = w.addShift("ms", "ms-day", WED);
+    const icuDay = w.addShift("icu", "icu-day", WED);
+    w.person("A", { homeUnit: "Med-Surg", ...opts.aUnits });
+    w.person("B", { homeUnit: "ICU", ...opts.bUnits });
+    const aAssign = w.give("A", msDay, "ms");
+    const bAssign = w.give("B", icuDay, "icu");
+    const swap = w.db
+      .insert(w.schema.shiftSwapRequest)
+      .values({
+        requestingAssignmentId: aAssign,
+        requestingStaffId: "A",
+        targetAssignmentId: bAssign,
+        targetStaffId: "B",
+      })
+      .returning()
+      .get();
+    return { w, swap, aAssign, bAssign };
+  }
+
+  async function approve(swapId: string) {
+    const route = await import("@/app/api/swap-requests/[id]/route");
+    return route.PUT(
+      json("PUT", `/api/swap-requests/${swapId}`, { status: "approved" }),
+      {
+        params: Promise.resolve({ id: swapId }),
+      },
+    );
+  }
+
+  it("is refused, with the reason, when either nurse is not trained for the unit she would move into", async () => {
+    const { swap, w, aAssign } = await crossUnitSwap({});
+    const res = await approve(swap.id);
+    expect(res.status).toBe(422);
+    const body = await res.json();
+    expect(body.error).toBe("Swap violates hard scheduling rules");
+    const rules = body.violations.map(
+      (v: { ruleId: string; staffName: string; description: string }) =>
+        v.ruleId,
+    );
+    expect(
+      rules.filter((r: string) => r === "unit-qualification"),
+    ).toHaveLength(2);
+    expect(body.violations[0].description).toContain("is not trained for ICU");
+    // nothing moved
+    const row = w.db
+      .select()
+      .from(w.schema.assignment)
+      .all()
+      .find((a) => a.id === aAssign)!;
+    expect(row.staffId).toBe("A");
+  });
+
+  it("the pre-approval check (GET validate) reports the same violations", async () => {
+    const { swap } = await crossUnitSwap({});
+    const route = await import("@/app/api/swap-requests/[id]/validate/route");
+    const res = await route.GET(
+      json("GET", `/api/swap-requests/${swap.id}/validate`),
+      {
+        params: Promise.resolve({ id: swap.id }),
+      },
+    );
+    const body = await res.json();
+    expect(body.valid).toBe(false);
+    expect(
+      body.violations.filter(
+        (v: { ruleId: string }) => v.ruleId === "unit-qualification",
+      ),
+    ).toHaveLength(2);
+  });
+
+  it("goes through when both are trained for the unit they move into", async () => {
+    const { swap, w, aAssign, bAssign } = await crossUnitSwap({
+      aUnits: { crossTrainedUnits: ["ICU"] },
+      bUnits: { crossTrainedUnits: ["Med-Surg"] },
+    });
+    const res = await approve(swap.id);
+    expect(res.status).toBe(200);
+    const rows = w.db.select().from(w.schema.assignment).all();
+    expect(rows.find((a) => a.id === aAssign)!.staffId).toBe("B");
+    expect(rows.find((a) => a.id === bAssign)!.staffId).toBe("A");
+  });
+
+  it("the same-role rule stays", async () => {
+    const { swap } = await crossUnitSwap({
+      aUnits: { crossTrainedUnits: ["ICU"] },
+      bUnits: { crossTrainedUnits: ["Med-Surg"], role: "CNA" },
+    });
+    const res = await approve(swap.id);
+    expect(res.status).toBe(422);
+    expect((await res.json()).violations[0].ruleId).toBe("role-compatibility");
+  });
+
+  /** A and B trade two Med-Surg days; A also holds ICU shifts in another schedule. */
+  async function sameUnitSwapWithOutside(icuDefId: string, icuDate: string) {
+    const w = await world();
+    w.sched("ms", "Med-Surg");
+    w.sched("icu", "ICU");
+    const aDay = w.addShift("ms", "ms-day", WED);
+    const bDay = w.addShift("ms", "ms-day", THU);
+    w.person("A", { crossTrainedUnits: ["ICU"] });
+    w.person("B");
+    const aAssign = w.give("A", aDay, "ms");
+    const bAssign = w.give("B", bDay, "ms");
+    w.give("A", w.addShift("icu", icuDefId, icuDate), "icu");
+    const swap = w.db
+      .insert(w.schema.shiftSwapRequest)
+      .values({
+        requestingAssignmentId: aAssign,
+        requestingStaffId: "A",
+        targetAssignmentId: bAssign,
+        targetStaffId: "B",
+      })
+      .returning()
+      .get();
+    return { w, swap };
+  }
+
+  it("is refused when the swap overlaps a shift she holds in another unit's schedule", async () => {
+    const { swap } = await sameUnitSwapWithOutside("icu-day", THU);
+    const res = await approve(swap.id);
+    expect(res.status).toBe(422);
+    expect(
+      (await res.json()).violations.map((v: { ruleId: string }) => v.ruleId),
+    ).toContain("no-overlapping-shifts");
+  });
+
+  it("is refused when the swap breaks her rest against a shift in another unit's schedule", async () => {
+    // ICU night Wednesday ends Thursday 07:00; Thursday day starts 07:00.
+    const { swap } = await sameUnitSwapWithOutside("icu-night", WED);
+    const res = await approve(swap.id);
+    expect(res.status).toBe(422);
+    expect(
+      (await res.json()).violations.map((v: { ruleId: string }) => v.ruleId),
+    ).toContain("rest-hours");
+  });
+});
+
+// ─── 4. Creating a schedule ────────────────────────────────────────────────
+
+describe("POST /api/schedules: overlap with another schedule of the same unit", () => {
+  async function create(body: Record<string, unknown>) {
+    const route = await import("@/app/api/schedules/route");
+    return route.POST(json("POST", "/api/schedules", body));
+  }
+
+  it("succeeds and returns the warning with the exact text", async () => {
+    const w = await world();
+    w.sched("Existing", "Med-Surg", "draft", MON, SUN);
+    const res = await create({
+      name: "New",
+      startDate: "2026-03-05",
+      endDate: "2026-03-18",
+      unit: "Med-Surg",
+    });
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.warning).toBe(
+      'Another schedule for Med-Surg covers some of these dates: "Existing" (2026-03-02 to 2026-03-08). They are treated as alternative drafts.',
+    );
+    expect(w.db.select().from(w.schema.schedule).all()).toHaveLength(2);
+  });
+
+  it("has no warning for an archived schedule, another unit, or dates that do not touch", async () => {
+    const w = await world();
+    w.sched("Old", "Med-Surg", "archived", MON, SUN);
+    w.sched("Other", "ICU", "draft", MON, SUN);
+    w.sched("Before", "Med-Surg", "draft", "2026-02-01", "2026-03-01");
+    const res = await create({
+      name: "New",
+      startDate: MON,
+      endDate: SUN,
+      unit: "Med-Surg",
+    });
+    expect(res.status).toBe(201);
+    expect((await res.json()).warning).toBeUndefined();
+  });
+});
+
+// ─── 5. A nurse who can be scheduled nowhere ───────────────────────────────
+
+const NEW_STAFF = {
+  firstName: "Pat",
+  lastName: "Float",
+  role: "RN",
+  employmentType: "float",
+  hireDate: "2024-01-15",
+};
+const NO_UNIT_MESSAGE =
+  "A float-pool nurse needs at least one unit she is trained for. Tick her units under Cross-Trained Units.";
+
+describe("staff API: no home unit and no cross-trained unit", () => {
+  it("POST refuses a non-agency nurse with that sentence and stores nothing", async () => {
+    const w = await world();
+    const staff = await import("@/app/api/staff/route");
+    const res = await staff.POST(
+      json("POST", "/api/staff", { ...NEW_STAFF, homeUnit: "" }),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: NO_UNIT_MESSAGE });
+    expect(w.db.select().from(w.schema.staff).all()).toHaveLength(0);
+  });
+
+  it("POST allows her with a cross-trained unit, and allows agency staff with no unit", async () => {
+    await world();
+    const staff = await import("@/app/api/staff/route");
+    expect(
+      (
+        await staff.POST(
+          json("POST", "/api/staff", {
+            ...NEW_STAFF,
+            homeUnit: "",
+            crossTrainedUnits: ["ICU"],
+          }),
+        )
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await staff.POST(
+          json("POST", "/api/staff", {
+            ...NEW_STAFF,
+            employmentType: "agency",
+            homeUnit: "",
+          }),
+        )
+      ).status,
+    ).toBe(201);
+  });
+
+  it("PUT refuses the edit that leaves a non-agency nurse with no unit, and an unrelated edit of a nurse already in that state", async () => {
+    const w = await world();
+    w.person("ok", { homeUnit: "ICU" });
+    w.person("stuck", { employmentType: "float", homeUnit: null });
+    const one = await import("@/app/api/staff/[id]/route");
+    const put = (id: string, body: unknown) =>
+      one.PUT(json("PUT", `/api/staff/${id}`, body), {
+        params: Promise.resolve({ id }),
+      });
+
+    const clear = await put("ok", { homeUnit: "" });
+    expect(clear.status).toBe(400);
+    expect(await clear.json()).toEqual({ error: NO_UNIT_MESSAGE });
+
+    const unrelated = await put("stuck", { phone: "555-0100" });
+    expect(unrelated.status).toBe(400);
+    expect(await unrelated.json()).toEqual({ error: NO_UNIT_MESSAGE });
+  });
+
+  it("PUT accepts the edit that gives her a unit, and agency staff with none", async () => {
+    const w = await world();
+    w.person("stuck", { employmentType: "float", homeUnit: null });
+    w.person("agency", { employmentType: "agency", homeUnit: null });
+    const one = await import("@/app/api/staff/[id]/route");
+    const put = (id: string, body: unknown) =>
+      one.PUT(json("PUT", `/api/staff/${id}`, body), {
+        params: Promise.resolve({ id }),
+      });
+    expect((await put("agency", { phone: "555-0100" })).status).toBe(200);
+    expect((await put("stuck", { crossTrainedUnits: ["ICU"] })).status).toBe(
+      200,
+    );
+  });
+
+  it("the dashboard counts active staff who cannot be scheduled", async () => {
+    const w = await world();
+    w.person("stuck1", { employmentType: "float", homeUnit: null });
+    w.person("stuck2", { homeUnit: null });
+    w.person("gone", { homeUnit: null, isActive: false });
+    w.person("agency", { employmentType: "agency", homeUnit: null });
+    w.person("fine");
+    const route = await import("@/app/api/dashboard/route");
+    const body = await (await route.GET()).json();
+    expect(body.unschedulableStaffCount).toBe(2);
+  });
+});
+
+// ─── The one loader ────────────────────────────────────────────────────────
+
+describe("loadOutsideAssignments", () => {
+  it("is the query buildContext uses, and can be limited to some staff", async () => {
+    const w = await world();
+    w.sched("ms", "Med-Surg");
+    w.sched("icu", "ICU");
+    w.addShift("ms", "ms-day", WED);
+    w.person("one", { crossTrainedUnits: ["ICU"] });
+    w.person("two", { crossTrainedUnits: ["ICU"] });
+    w.give("one", w.addShift("icu", "icu-day", WED), "icu");
+    w.give("two", w.addShift("icu", "icu-night", THU), "icu");
+
+    const { buildContext } = await import("@/lib/engine/rule-engine");
+    const { loadOutsideAssignments } =
+      await import("@/lib/staffing/outside-assignments");
+    const sched = { id: "ms", unit: "Med-Surg", startDate: MON, endDate: SUN };
+    const all = loadOutsideAssignments(sched);
+    expect(all).toEqual(buildContext("ms").priorAssignments);
+    expect(all).toHaveLength(2);
+
+    const onlyTwo = loadOutsideAssignments(sched, ["two"]);
+    expect(onlyTwo.map((r) => r.staffId)).toEqual(["two"]);
+    expect(onlyTwo[0]).toMatchObject({
+      unit: "ICU",
+      shiftName: "Night Shift",
+      window: "inside",
+      outside: true,
+    });
+    expect(loadOutsideAssignments(sched, [])).toEqual([]);
+  });
+});

@@ -660,3 +660,58 @@ describe("validateSwapSide rest-hours", () => {
     expect(violations[0].description).toContain("0h rest before");
   });
 });
+
+describe("validateSwapSide: unit qualification", () => {
+  const staff = {
+    id: "staff-1",
+    name: "Alice Smith",
+    role: "RN",
+    icuCompetencyLevel: 3,
+    isChargeNurseQualified: false,
+  };
+
+  it("refuses a nurse who is not trained for the unit she would move into", () => {
+    const side = makeSide({
+      staff: {
+        ...staff,
+        unitQualification: {
+          employmentType: "full_time",
+          homeUnit: "Med-Surg",
+          crossTrainedUnits: [],
+        },
+      },
+    });
+    const violations = validateSwapSide(side).filter(
+      (v) => v.ruleId === "unit-qualification",
+    );
+    expect(violations).toHaveLength(1);
+    expect(violations[0].description).toBe(
+      "Alice Smith is not trained for ICU, so she cannot take this shift.",
+    );
+  });
+
+  it("accepts her home unit, a cross-trained unit, and agency staff", () => {
+    for (const q of [
+      { employmentType: "full_time", homeUnit: "ICU", crossTrainedUnits: [] },
+      {
+        employmentType: "full_time",
+        homeUnit: "Med-Surg",
+        crossTrainedUnits: ["ICU"],
+      },
+      { employmentType: "agency", homeUnit: null, crossTrainedUnits: [] },
+    ]) {
+      const side = makeSide({ staff: { ...staff, unitQualification: q } });
+      expect(
+        validateSwapSide(side).filter((v) => v.ruleId === "unit-qualification"),
+      ).toHaveLength(0);
+    }
+  });
+
+  it("skips the check when the caller gives no qualification (legacy callers)", () => {
+    expect(
+      validateSwapSide(makeSide()).filter(
+        (v) => v.ruleId === "unit-qualification",
+      ),
+    ).toHaveLength(0);
+  });
+});

@@ -64,6 +64,7 @@ vi.mock("drizzle-orm", () => ({
 vi.mock("@/db/schema", () => ({
   schedule: { _table: "schedule", id: "sched$id", status: "sched$status" },
   notification: { _table: "notification" },
+  unit: { _table: "unit", name: "unit$name" },
   shift: {
     _table: "shift",
     id: "shift$id",
@@ -74,6 +75,7 @@ vi.mock("@/db/schema", () => ({
     _table: "shiftDefinition",
     id: "def$id",
     durationHours: "def$durationHours",
+    unit: "def$unit",
   },
   staff: {
     _table: "staff",
@@ -120,13 +122,17 @@ vi.mock("@/lib/audit/staffing-context", () => ({
 
 vi.mock("@/db", () => {
   const makeFromResult = (table: { _table: keyof typeof tableGets }) => {
+    // The hospital's units (Unit Qualification compares a nurse's units with
+    // the shift's unit by stored name).
+    const rows = () =>
+      (table._table as string) === "unit" ? [{ name: "ICU" }] : [];
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const res: any = {
       where: () => ({
         get: tableGets[table._table] ?? vi.fn(),
-        all: vi.fn(() => []),
+        all: vi.fn(rows),
       }),
-      all: vi.fn(() => []),
+      all: vi.fn(rows),
     };
     res.innerJoin = () => res;
     return res;
@@ -213,11 +219,15 @@ describe("assignments route — post-publish amendments", () => {
       durationHours: 12,
       name: "Day",
       shiftType: "day",
+      unit: "ICU",
     });
     tableGets.staff.mockReturnValue({
       firstName: "Jane",
       lastName: "Doe",
       role: "RN",
+      employmentType: "full_time",
+      homeUnit: "ICU",
+      crossTrainedUnits: [],
     });
     tableGets.publicHoliday.mockReturnValue(undefined);
     tableGets.assignment.mockReturnValue({

@@ -19,6 +19,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockGet = vi.hoisted(() => vi.fn());
 const mockAll = vi.hoisted(() => vi.fn());
+// The unit table: a read of it returns the hospital's unit names directly, so
+// it does not consume the sequence queued in mockAll (Unit Qualification
+// resolves a nurse's stored units against these names).
+const unitTableMock = vi.hoisted(() => ({ name: "u$name" }));
 const mockPickups = vi.hoisted(() => vi.fn(() => 0));
 
 // ─── Module mocks ──────────────────────────────────────────────────────────
@@ -43,6 +47,7 @@ vi.mock("@/lib/coverage/scoring", async (importOriginal) => {
 });
 
 vi.mock("@/db/schema", () => ({
+  unit: unitTableMock,
   staff: {
     id: "s$id",
     role: "s$role",
@@ -105,10 +110,14 @@ vi.mock("@/db/schema", () => ({
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const chain: any = {};
 chain.get = mockGet;
-chain.all = mockAll;
+let fromTable: unknown;
+chain.all = () => (fromTable === unitTableMock ? [{ name: "ICU" }] : mockAll());
 chain.where = () => chain;
 chain.innerJoin = () => chain;
-chain.from = () => chain;
+chain.from = (table: unknown) => {
+  fromTable = table;
+  return chain;
+};
 
 vi.mock("@/db", () => ({ db: { select: () => chain } }));
 
