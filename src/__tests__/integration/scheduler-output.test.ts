@@ -25,14 +25,18 @@ import { localSearch } from "@/lib/engine/scheduler/local-search";
 import { BALANCED } from "@/lib/engine/scheduler/weight-profiles";
 import { checkForUnexplainedUnderstaffing } from "@/lib/engine/scheduler/validate-output";
 import type { SchedulerContext } from "@/lib/engine/scheduler/types";
-import type { StaffInfo, ShiftInfo, UnitConfig } from "@/lib/engine/rules/types";
+import type {
+  StaffInfo,
+  ShiftInfo,
+  UnitConfig,
+} from "@/lib/engine/rules/types";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const UNIT = "ICU";
 const SCHEDULE_ID = "sched-output-test";
 const START_DATE = "2026-03-02"; // Monday
-const END_DATE = "2026-03-08";   // Sunday (7 days → 14 shifts: 7 Day + 7 Night)
+const END_DATE = "2026-03-08"; // Sunday (7 days → 14 shifts: 7 Day + 7 Night)
 const BAND_GREEN_ID = "band-green";
 
 const unitConfig: UnitConfig = {
@@ -56,7 +60,10 @@ const unitConfig: UnitConfig = {
  * in 7 days while respecting the max-5-consecutive-days and 60h rolling-window rules.
  */
 function makeRoster(): StaffInfo[] {
-  const base: Omit<StaffInfo, "id" | "firstName" | "lastName" | "icuCompetencyLevel"> = {
+  const base: Omit<
+    StaffInfo,
+    "id" | "firstName" | "lastName" | "icuCompetencyLevel"
+  > = {
     role: "RN",
     employmentType: "full_time",
     certifications: [],
@@ -72,39 +79,200 @@ function makeRoster(): StaffInfo[] {
 
   return [
     // 4 charge-qualified Level 5 nurses (ICU charge nurses)
-    { ...base, id: "ch1", firstName: "Alice",  lastName: "A", icuCompetencyLevel: 5, isChargeNurseQualified: true },
-    { ...base, id: "ch2", firstName: "Bob",    lastName: "B", icuCompetencyLevel: 5, isChargeNurseQualified: true },
-    { ...base, id: "ch3", firstName: "Carol",  lastName: "C", icuCompetencyLevel: 5, isChargeNurseQualified: true },
-    { ...base, id: "ch4", firstName: "Dan",    lastName: "D", icuCompetencyLevel: 5, isChargeNurseQualified: true },
+    {
+      ...base,
+      id: "ch1",
+      firstName: "Alice",
+      lastName: "A",
+      icuCompetencyLevel: 5,
+      isChargeNurseQualified: true,
+    },
+    {
+      ...base,
+      id: "ch2",
+      firstName: "Bob",
+      lastName: "B",
+      icuCompetencyLevel: 5,
+      isChargeNurseQualified: true,
+    },
+    {
+      ...base,
+      id: "ch3",
+      firstName: "Carol",
+      lastName: "C",
+      icuCompetencyLevel: 5,
+      isChargeNurseQualified: true,
+    },
+    {
+      ...base,
+      id: "ch4",
+      firstName: "Dan",
+      lastName: "D",
+      icuCompetencyLevel: 5,
+      isChargeNurseQualified: true,
+    },
 
     // 6 Level 4 RNs
-    { ...base, id: "l4a", firstName: "Emma",   lastName: "E", icuCompetencyLevel: 4 },
-    { ...base, id: "l4b", firstName: "Frank",  lastName: "F", icuCompetencyLevel: 4 },
-    { ...base, id: "l4c", firstName: "Grace",  lastName: "G", icuCompetencyLevel: 4 },
-    { ...base, id: "l4d", firstName: "Hank",   lastName: "H", icuCompetencyLevel: 4 },
-    { ...base, id: "l4e", firstName: "Iris",   lastName: "I", icuCompetencyLevel: 4 },
-    { ...base, id: "l4f", firstName: "Jake",   lastName: "J", icuCompetencyLevel: 4 },
+    {
+      ...base,
+      id: "l4a",
+      firstName: "Emma",
+      lastName: "E",
+      icuCompetencyLevel: 4,
+    },
+    {
+      ...base,
+      id: "l4b",
+      firstName: "Frank",
+      lastName: "F",
+      icuCompetencyLevel: 4,
+    },
+    {
+      ...base,
+      id: "l4c",
+      firstName: "Grace",
+      lastName: "G",
+      icuCompetencyLevel: 4,
+    },
+    {
+      ...base,
+      id: "l4d",
+      firstName: "Hank",
+      lastName: "H",
+      icuCompetencyLevel: 4,
+    },
+    {
+      ...base,
+      id: "l4e",
+      firstName: "Iris",
+      lastName: "I",
+      icuCompetencyLevel: 4,
+    },
+    {
+      ...base,
+      id: "l4f",
+      firstName: "Jake",
+      lastName: "J",
+      icuCompetencyLevel: 4,
+    },
 
     // 8 Level 3 RNs (mix of full-time and part-time)
-    { ...base, id: "l3a", firstName: "Karen",  lastName: "K", icuCompetencyLevel: 3 },
-    { ...base, id: "l3b", firstName: "Leo",    lastName: "L", icuCompetencyLevel: 3 },
-    { ...base, id: "l3c", firstName: "Mia",    lastName: "M", icuCompetencyLevel: 3 },
-    { ...base, id: "l3d", firstName: "Nick",   lastName: "N", icuCompetencyLevel: 3 },
-    { ...base, id: "l3e", firstName: "Olivia", lastName: "O", icuCompetencyLevel: 3, employmentType: "part_time", fte: 0.6 },
-    { ...base, id: "l3f", firstName: "Paul",   lastName: "P", icuCompetencyLevel: 3, employmentType: "part_time", fte: 0.6 },
-    { ...base, id: "l3g", firstName: "Quinn",  lastName: "Q", icuCompetencyLevel: 3 },
-    { ...base, id: "l3h", firstName: "Rita",   lastName: "R", icuCompetencyLevel: 3 },
+    {
+      ...base,
+      id: "l3a",
+      firstName: "Karen",
+      lastName: "K",
+      icuCompetencyLevel: 3,
+    },
+    {
+      ...base,
+      id: "l3b",
+      firstName: "Leo",
+      lastName: "L",
+      icuCompetencyLevel: 3,
+    },
+    {
+      ...base,
+      id: "l3c",
+      firstName: "Mia",
+      lastName: "M",
+      icuCompetencyLevel: 3,
+    },
+    {
+      ...base,
+      id: "l3d",
+      firstName: "Nick",
+      lastName: "N",
+      icuCompetencyLevel: 3,
+    },
+    {
+      ...base,
+      id: "l3e",
+      firstName: "Olivia",
+      lastName: "O",
+      icuCompetencyLevel: 3,
+      employmentType: "part_time",
+      fte: 0.6,
+    },
+    {
+      ...base,
+      id: "l3f",
+      firstName: "Paul",
+      lastName: "P",
+      icuCompetencyLevel: 3,
+      employmentType: "part_time",
+      fte: 0.6,
+    },
+    {
+      ...base,
+      id: "l3g",
+      firstName: "Quinn",
+      lastName: "Q",
+      icuCompetencyLevel: 3,
+    },
+    {
+      ...base,
+      id: "l3h",
+      firstName: "Rita",
+      lastName: "R",
+      icuCompetencyLevel: 3,
+    },
 
     // 4 Level 2 RNs
-    { ...base, id: "l2a", firstName: "Sam",    lastName: "S", icuCompetencyLevel: 2 },
-    { ...base, id: "l2b", firstName: "Tara",   lastName: "T", icuCompetencyLevel: 2 },
-    { ...base, id: "l2c", firstName: "Uri",    lastName: "U", icuCompetencyLevel: 2 },
-    { ...base, id: "l2d", firstName: "Vera",   lastName: "V", icuCompetencyLevel: 2 },
+    {
+      ...base,
+      id: "l2a",
+      firstName: "Sam",
+      lastName: "S",
+      icuCompetencyLevel: 2,
+    },
+    {
+      ...base,
+      id: "l2b",
+      firstName: "Tara",
+      lastName: "T",
+      icuCompetencyLevel: 2,
+    },
+    {
+      ...base,
+      id: "l2c",
+      firstName: "Uri",
+      lastName: "U",
+      icuCompetencyLevel: 2,
+    },
+    {
+      ...base,
+      id: "l2d",
+      firstName: "Vera",
+      lastName: "V",
+      icuCompetencyLevel: 2,
+    },
 
     // 3 CNAs (Level 2 — ICU competency satisfied)
-    { ...base, id: "cna1", firstName: "Walt",  lastName: "W", icuCompetencyLevel: 2, role: "CNA" },
-    { ...base, id: "cna2", firstName: "Xena",  lastName: "X", icuCompetencyLevel: 2, role: "CNA" },
-    { ...base, id: "cna3", firstName: "Yara",  lastName: "Y", icuCompetencyLevel: 2, role: "CNA" },
+    {
+      ...base,
+      id: "cna1",
+      firstName: "Walt",
+      lastName: "W",
+      icuCompetencyLevel: 2,
+      role: "CNA",
+    },
+    {
+      ...base,
+      id: "cna2",
+      firstName: "Xena",
+      lastName: "X",
+      icuCompetencyLevel: 2,
+      role: "CNA",
+    },
+    {
+      ...base,
+      id: "cna3",
+      firstName: "Yara",
+      lastName: "Y",
+      icuCompetencyLevel: 2,
+      role: "CNA",
+    },
   ];
 }
 
@@ -138,14 +306,14 @@ function makeShifts(): ShiftInfo[] {
       startTime: "07:00",
       endTime: "19:00",
       durationHours: 12,
-      requiredStaffCount: 5,   // Green band total as set by buildContext
+      requiredStaffCount: 5, // Green band total as set by buildContext
       requiresChargeNurse: true,
       actualCensus: null,
       censusBandId: BAND_GREEN_ID,
       unit: UNIT,
       countsTowardStaffing: true,
       acuityLevel: "green",
-      acuityExtraStaff: 0,     // Zeroed by buildContext when censusBandId is set
+      acuityExtraStaff: 0, // Zeroed by buildContext when censusBandId is set
       sitterCount: 0,
     });
     shifts.push({
@@ -169,7 +337,10 @@ function makeShifts(): ShiftInfo[] {
   return shifts;
 }
 
-function makeContext(staffList: StaffInfo[], shifts: ShiftInfo[]): SchedulerContext {
+function makeContext(
+  staffList: StaffInfo[],
+  shifts: ShiftInfo[],
+): SchedulerContext {
   return {
     scheduleId: SCHEDULE_ID,
     shifts,
@@ -204,7 +375,10 @@ describe("checkForUnexplainedUnderstaffing", () => {
   });
 
   it("skips entries that have documented hard-rule reasons", () => {
-    const entry = { ...baseEntry, reasons: ["no eligible charge nurse available"] };
+    const entry = {
+      ...baseEntry,
+      reasons: ["no eligible charge nurse available"],
+    };
     expect(checkForUnexplainedUnderstaffing([entry], minCtx)).toHaveLength(0);
   });
 
@@ -217,7 +391,11 @@ describe("checkForUnexplainedUnderstaffing", () => {
 
   it("skips entry with no reasons when staff count is genuinely below required", () => {
     // Only 3 active staff in context — real shortage, not a bug
-    const fewCtx = { staffList: staffList.slice(0, 3), staffLeaves: [], prnAvailability: [] };
+    const fewCtx = {
+      staffList: staffList.slice(0, 3),
+      staffLeaves: [],
+      prnAvailability: [],
+    };
     const entry = { ...baseEntry, required: 5, reasons: [] };
     expect(checkForUnexplainedUnderstaffing([entry], fewCtx)).toHaveLength(0);
   });
@@ -268,7 +446,11 @@ describe("checkForUnexplainedUnderstaffing", () => {
   it("excludes inactive staff from the available count", () => {
     const entry = { ...baseEntry, required: 5, reasons: [] };
     const inactiveStaff = staffList.map((s) => ({ ...s, isActive: false }));
-    const ctx = { staffList: inactiveStaff, staffLeaves: [], prnAvailability: [] };
+    const ctx = {
+      staffList: inactiveStaff,
+      staffLeaves: [],
+      prnAvailability: [],
+    };
     expect(checkForUnexplainedUnderstaffing([entry], ctx)).toHaveLength(0);
   });
 });
@@ -297,7 +479,10 @@ describe("Scheduler output — census-band-aware staffing (5 per shift, charge r
     // Core invariant: any shortfall must have a documented hard reason OR be a genuine
     // shortage. An empty result here means the scheduler is working correctly.
     const result = greedyConstruct(ctx, BALANCED);
-    const suspicious = checkForUnexplainedUnderstaffing(result.understaffed, ctx);
+    const suspicious = checkForUnexplainedUnderstaffing(
+      result.understaffed,
+      ctx,
+    );
     expect(suspicious).toHaveLength(0);
   });
 
@@ -306,7 +491,9 @@ describe("Scheduler output — census-band-aware staffing (5 per shift, charge r
     for (const shift of shifts) {
       const assigned = result.assignments.filter((a) => a.shiftId === shift.id);
       const chargeCount = assigned.filter((a) => a.isChargeNurse).length;
-      expect(chargeCount, `Shift ${shift.id} should have 1 charge nurse`).toBe(1);
+      expect(chargeCount, `Shift ${shift.id} should have 1 charge nurse`).toBe(
+        1,
+      );
     }
   });
 
@@ -324,7 +511,7 @@ describe("Scheduler output — census-band-aware staffing (5 per shift, charge r
       const unique = new Set(keys);
       expect(
         unique.size,
-        `Staff ${staffId} appears on duplicate shift type+date combination`
+        `Staff ${staffId} appears on duplicate shift type+date combination`,
       ).toBe(keys.length);
     }
   });
@@ -335,7 +522,10 @@ describe("Scheduler output — census-band-aware staffing (5 per shift, charge r
     expect(improved.understaffed).toHaveLength(0);
     expect(improved.assignments).toHaveLength(greedy.assignments.length);
     // Invariant still holds after local search
-    const suspicious = checkForUnexplainedUnderstaffing(improved.understaffed, ctx);
+    const suspicious = checkForUnexplainedUnderstaffing(
+      improved.understaffed,
+      ctx,
+    );
     expect(suspicious).toHaveLength(0);
   });
 
@@ -345,8 +535,12 @@ describe("Scheduler output — census-band-aware staffing (5 per shift, charge r
     // greedyConstruct would fill 4 Day / 3 Night, leaving 1 slot each unexplained.
     // This test fails on the pre-fix code and passes on v1.5.5+.
     const result = greedyConstruct(ctx, BALANCED);
-    const shortDayShifts = result.understaffed.filter((u) => u.shiftType === "day");
-    const shortNightShifts = result.understaffed.filter((u) => u.shiftType === "night");
+    const shortDayShifts = result.understaffed.filter(
+      (u) => u.shiftType === "day",
+    );
+    const shortNightShifts = result.understaffed.filter(
+      (u) => u.shiftType === "night",
+    );
     expect(shortDayShifts).toHaveLength(0);
     expect(shortNightShifts).toHaveLength(0);
   });

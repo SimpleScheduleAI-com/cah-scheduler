@@ -16,9 +16,17 @@ import { describe, it, expect } from "vitest";
 import { greedyConstruct } from "@/lib/engine/scheduler/greedy";
 import { localSearch } from "@/lib/engine/scheduler/local-search";
 import { buildShiftInserts } from "@/lib/schedules/build-shifts";
-import { BALANCED, FAIR, COST_OPTIMIZED } from "@/lib/engine/scheduler/weight-profiles";
+import {
+  BALANCED,
+  FAIR,
+  COST_OPTIMIZED,
+} from "@/lib/engine/scheduler/weight-profiles";
 import type { SchedulerContext } from "@/lib/engine/scheduler/types";
-import type { StaffInfo, ShiftInfo, UnitConfig } from "@/lib/engine/rules/types";
+import type {
+  StaffInfo,
+  ShiftInfo,
+  UnitConfig,
+} from "@/lib/engine/rules/types";
 
 // ─── Realistic fixture data (mirrors post-Excel-import state) ─────────────────
 
@@ -57,33 +65,158 @@ function makeRoster(): StaffInfo[] {
 
   return [
     // Charge nurses (Level 5)
-    { ...base, id: "c1", firstName: "Carol", lastName: "A", employmentType: "full_time", icuCompetencyLevel: 5, isChargeNurseQualified: true },
-    { ...base, id: "c2", firstName: "Dan", lastName: "B", employmentType: "full_time", icuCompetencyLevel: 5, isChargeNurseQualified: true },
+    {
+      ...base,
+      id: "c1",
+      firstName: "Carol",
+      lastName: "A",
+      employmentType: "full_time",
+      icuCompetencyLevel: 5,
+      isChargeNurseQualified: true,
+    },
+    {
+      ...base,
+      id: "c2",
+      firstName: "Dan",
+      lastName: "B",
+      employmentType: "full_time",
+      icuCompetencyLevel: 5,
+      isChargeNurseQualified: true,
+    },
     // Level 4
-    { ...base, id: "s1", firstName: "Emma", lastName: "C", employmentType: "full_time", icuCompetencyLevel: 4, isChargeNurseQualified: false },
-    { ...base, id: "s2", firstName: "Frank", lastName: "D", employmentType: "full_time", icuCompetencyLevel: 4, isChargeNurseQualified: false },
-    { ...base, id: "s3", firstName: "Grace", lastName: "E", employmentType: "full_time", icuCompetencyLevel: 4, isChargeNurseQualified: false },
+    {
+      ...base,
+      id: "s1",
+      firstName: "Emma",
+      lastName: "C",
+      employmentType: "full_time",
+      icuCompetencyLevel: 4,
+      isChargeNurseQualified: false,
+    },
+    {
+      ...base,
+      id: "s2",
+      firstName: "Frank",
+      lastName: "D",
+      employmentType: "full_time",
+      icuCompetencyLevel: 4,
+      isChargeNurseQualified: false,
+    },
+    {
+      ...base,
+      id: "s3",
+      firstName: "Grace",
+      lastName: "E",
+      employmentType: "full_time",
+      icuCompetencyLevel: 4,
+      isChargeNurseQualified: false,
+    },
     // Level 3
-    { ...base, id: "s4", firstName: "Hank", lastName: "F", employmentType: "full_time", icuCompetencyLevel: 3, isChargeNurseQualified: false },
-    { ...base, id: "s5", firstName: "Ivy", lastName: "G", employmentType: "full_time", icuCompetencyLevel: 3, isChargeNurseQualified: false },
-    { ...base, id: "s6", firstName: "Jake", lastName: "H", employmentType: "full_time", icuCompetencyLevel: 3, isChargeNurseQualified: false },
-    { ...base, id: "s7", firstName: "Kim", lastName: "I", employmentType: "full_time", icuCompetencyLevel: 3, isChargeNurseQualified: false },
-    { ...base, id: "s8", firstName: "Leo", lastName: "J", employmentType: "full_time", icuCompetencyLevel: 3, isChargeNurseQualified: false },
+    {
+      ...base,
+      id: "s4",
+      firstName: "Hank",
+      lastName: "F",
+      employmentType: "full_time",
+      icuCompetencyLevel: 3,
+      isChargeNurseQualified: false,
+    },
+    {
+      ...base,
+      id: "s5",
+      firstName: "Ivy",
+      lastName: "G",
+      employmentType: "full_time",
+      icuCompetencyLevel: 3,
+      isChargeNurseQualified: false,
+    },
+    {
+      ...base,
+      id: "s6",
+      firstName: "Jake",
+      lastName: "H",
+      employmentType: "full_time",
+      icuCompetencyLevel: 3,
+      isChargeNurseQualified: false,
+    },
+    {
+      ...base,
+      id: "s7",
+      firstName: "Kim",
+      lastName: "I",
+      employmentType: "full_time",
+      icuCompetencyLevel: 3,
+      isChargeNurseQualified: false,
+    },
+    {
+      ...base,
+      id: "s8",
+      firstName: "Leo",
+      lastName: "J",
+      employmentType: "full_time",
+      icuCompetencyLevel: 3,
+      isChargeNurseQualified: false,
+    },
     // Level 2
-    { ...base, id: "s9", firstName: "Mia", lastName: "K", employmentType: "full_time", icuCompetencyLevel: 2, isChargeNurseQualified: false },
-    { ...base, id: "s10", firstName: "Nick", lastName: "L", employmentType: "full_time", icuCompetencyLevel: 2, isChargeNurseQualified: false },
+    {
+      ...base,
+      id: "s9",
+      firstName: "Mia",
+      lastName: "K",
+      employmentType: "full_time",
+      icuCompetencyLevel: 2,
+      isChargeNurseQualified: false,
+    },
+    {
+      ...base,
+      id: "s10",
+      firstName: "Nick",
+      lastName: "L",
+      employmentType: "full_time",
+      icuCompetencyLevel: 2,
+      isChargeNurseQualified: false,
+    },
     // Part-time
-    { ...base, id: "pt1", firstName: "Olivia", lastName: "M", employmentType: "part_time", icuCompetencyLevel: 3, isChargeNurseQualified: false, fte: 0.6 },
-    { ...base, id: "pt2", firstName: "Paul", lastName: "N", employmentType: "part_time", icuCompetencyLevel: 3, isChargeNurseQualified: false, fte: 0.6 },
+    {
+      ...base,
+      id: "pt1",
+      firstName: "Olivia",
+      lastName: "M",
+      employmentType: "part_time",
+      icuCompetencyLevel: 3,
+      isChargeNurseQualified: false,
+      fte: 0.6,
+    },
+    {
+      ...base,
+      id: "pt2",
+      firstName: "Paul",
+      lastName: "N",
+      employmentType: "part_time",
+      icuCompetencyLevel: 3,
+      isChargeNurseQualified: false,
+      fte: 0.6,
+    },
   ];
 }
 
 /** Build shifts that mirror what POST /api/schedules now auto-creates */
 function makeShifts(): ShiftInfo[] {
-  const dayDef = { id: "def-day", requiredStaffCount: 2, requiresChargeNurse: false };
-  const nightDef = { id: "def-night", requiredStaffCount: 2, requiresChargeNurse: false };
+  const dayDef = {
+    id: "def-day",
+    requiredStaffCount: 2,
+    requiresChargeNurse: false,
+  };
+  const nightDef = {
+    id: "def-night",
+    requiredStaffCount: 2,
+    requiresChargeNurse: false,
+  };
 
-  const inserts = buildShiftInserts(SCHEDULE_ID, START_DATE, END_DATE, [dayDef, nightDef]);
+  const inserts = buildShiftInserts(SCHEDULE_ID, START_DATE, END_DATE, [
+    dayDef,
+    nightDef,
+  ]);
 
   return inserts.map((ins, i) => ({
     id: `shift-${i}`,
@@ -103,7 +236,10 @@ function makeShifts(): ShiftInfo[] {
   }));
 }
 
-function makeContext(staffList: StaffInfo[], shifts: ShiftInfo[]): SchedulerContext {
+function makeContext(
+  staffList: StaffInfo[],
+  shifts: ShiftInfo[],
+): SchedulerContext {
   return {
     scheduleId: SCHEDULE_ID,
     shifts,
@@ -139,7 +275,9 @@ describe("Scheduler pipeline smoke test (post-Excel-import state)", () => {
     // 14 days × 2 shifts × 2 slots = 56 assignments needed. 14 staff should cover this.
     const result = greedyConstruct(ctx, BALANCED);
     expect(result.understaffed).toHaveLength(0);
-    expect(result.assignments).toHaveLength(shifts.length * shifts[0].requiredStaffCount);
+    expect(result.assignments).toHaveLength(
+      shifts.length * shifts[0].requiredStaffCount,
+    );
   });
 
   it("no staff member appears on two overlapping shifts in the same day", () => {
@@ -154,7 +292,9 @@ describe("Scheduler pipeline smoke test (post-Excel-import state)", () => {
     for (const [, assignments] of byStaff) {
       // Check no two assignments on the same date (same-date shifts are day+night = 07:00-19:00 and 19:00-07:00, adjacent not overlapping)
       // Verify no staff is on BOTH the day AND night shift on the same date
-      const dateShiftTypes = assignments.map((a) => `${a.date}::${a.shiftType}`);
+      const dateShiftTypes = assignments.map(
+        (a) => `${a.date}::${a.shiftType}`,
+      );
       const unique = new Set(dateShiftTypes);
       expect(unique.size).toBe(dateShiftTypes.length);
     }
