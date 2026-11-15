@@ -4,9 +4,14 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { runGenerationJob } from "@/lib/engine/scheduler/runner";
 import {
+  WAITING_PHASE,
   groupForSchedule,
   runGenerationGroup,
 } from "@/lib/engine/scheduler/group";
+import {
+  markJobQueued,
+  reclaimStuckAndFindActiveJob,
+} from "@/lib/schedules/generation-status";
 import { matchUnitName } from "@/lib/units/names";
 
 type ScheduleRow = typeof schedule.$inferSelect;
@@ -66,62 +71,22 @@ function preflightProblem(scheduleRecord: ScheduleRow): {
 }
 
 /**
- * A time stored on a job row, in ms. `startedAt` is an ISO string; `createdAt`
- * is SQLite's datetime('now'), UTC without a zone mark, which `new Date()`
- * would read as local time (hours off the real age of the job, either way).
+ * Creates the job row and records that this process has it queued, so the
+ * stuck-job reclaim leaves it alone however long it waits for its turn.
  */
-function timeOf(stored: string): number {
-  return /[zZ]|[+-]\d\d:?\d\d$/.test(stored)
-    ? new Date(stored).getTime()
-    : new Date(stored.replace(" ", "T") + "Z").getTime();
-}
-
-/**
- * The job already running for a schedule, if any — but first reclaim jobs stuck
- * in pending/running for >10 minutes. A generation takes well under a minute; a
- * stuck job means the process died mid-run (server restart, crash), and without
- * reclamation the schedule is PERMANENTLY blocked from regenerating —
- * unrecoverable for a hospital without IT.
- */
-function activeJobFor(scheduleId: string) {
-  const STALE_JOB_MS = 10 * 60 * 1000;
-  const activeJobs = db
-    .select()
-    .from(generationJob)
-    .where(eq(generationJob.scheduleId, scheduleId))
-    .all()
-    .filter((j) => j.status === "pending" || j.status === "running");
-
-  let existingJob: (typeof activeJobs)[number] | undefined;
-  for (const job of activeJobs) {
-    const startedMs = timeOf(job.startedAt ?? job.createdAt);
-    if (Date.now() - startedMs > STALE_JOB_MS) {
-      db.update(generationJob)
-        .set({
-          status: "failed",
-          error: "Reclaimed: generation did not complete (process restarted?)",
-          completedAt: new Date().toISOString(),
-        })
-        .where(eq(generationJob.id, job.id))
-        .run();
-    } else {
-      existingJob = job;
-    }
-  }
-  return existingJob;
-}
-
-function createJob(scheduleId: string) {
-  return db
+function createJob(scheduleId: string, phase = "Queued") {
+  const job = db
     .insert(generationJob)
     .values({
       scheduleId,
       status: "pending",
       progress: 0,
-      currentPhase: "Queued",
+      currentPhase: phase,
     })
     .returning()
     .get();
+  markJobQueued(job.id);
+  return job;
 }
 
 /**
@@ -142,7 +107,7 @@ function generateAllUnits(scheduleRecord: ScheduleRow) {
 
   const planned = members.map((m) => ({
     ...m,
-    running: activeJobFor(m.scheduleId) !== undefined,
+    running: reclaimStuckAndFindActiveJob(m.scheduleId) !== undefined,
   }));
 
   for (const m of planned) {
@@ -164,7 +129,7 @@ function generateAllUnits(scheduleRecord: ScheduleRow) {
   const group = planned.map((m) => ({
     scheduleId: m.scheduleId,
     unit: m.unit,
-    jobId: m.running ? null : createJob(m.scheduleId).id,
+    jobId: m.running ? null : createJob(m.scheduleId, WAITING_PHASE).id,
     alreadyRunning: m.running,
   }));
 
@@ -221,7 +186,7 @@ export async function POST(request: Request) {
   }
 
   // Reject if a job is already running for this schedule.
-  const existingJob = activeJobFor(scheduleId);
+  const existingJob = reclaimStuckAndFindActiveJob(scheduleId);
   if (existingJob) {
     return NextResponse.json(
       { error: "Generation already in progress", jobId: existingJob.id },

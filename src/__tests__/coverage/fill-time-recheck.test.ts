@@ -12,6 +12,14 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+// The generation guard reads generation_job rows; this test runs on a mocked
+// database, and the guard itself is covered in
+// src/__tests__/integration/generate-all-units.test.ts.
+vi.mock("@/lib/schedules/generation-status", () => ({
+  generationBlock: () => null,
+  generationInProgress: () => false,
+}));
+
 // Holiday-ledger sync is covered end-to-end by src/__tests__/holidays/
 // holiday-ledger.test.ts (real scratch DB). Stub it here: this file's mocked
 // db and drizzle-orm do not implement the queries it runs.

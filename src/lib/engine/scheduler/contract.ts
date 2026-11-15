@@ -14,7 +14,9 @@ import type { SchedulerState } from "./state";
 const EPS = 1e-9;
 
 /** full_time, part_time and float staff. */
-export function isRegularStaff(staff: StaffInfo): boolean {
+export function isRegularStaff(
+  staff: Pick<StaffInfo, "employmentType">,
+): boolean {
   return (
     staff.employmentType === "full_time" ||
     staff.employmentType === "part_time" ||
@@ -52,7 +54,14 @@ export function isHomeStaff(
  * (preferences?.maxHoursPerWeek ?? 40) * fte for regular staff; 0 for per_diem
  * and agency. Same figure scoring.ts calls fteTargetHours.
  */
-export function weeklyContractHours(staff: StaffInfo): number {
+export function weeklyContractHours(
+  staff: Pick<StaffInfo, "employmentType" | "fte"> & {
+    preferences?: Pick<
+      NonNullable<StaffInfo["preferences"]>,
+      "maxHoursPerWeek"
+    > | null;
+  },
+): number {
   if (!isRegularStaff(staff)) return 0;
   return (staff.preferences?.maxHoursPerWeek ?? 40) * staff.fte;
 }

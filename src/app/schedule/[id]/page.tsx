@@ -70,6 +70,8 @@ interface ScheduleData {
   unit: string;
   status: string;
   amendmentCount?: number;
+  /** A generation is pending or running for this schedule; changes are refused meanwhile. */
+  generationInProgress?: boolean;
   /** Largest absolute difference first; absent from older responses. */
   hoursAgainstContract?: HoursAgainstContractRow[];
   shifts: ShiftData[];
@@ -210,6 +212,26 @@ export default function ScheduleBuilderPage() {
       cancelled = true;
     };
   }, [scheduleId]);
+
+  // While a generation is pending or running the schedule is cleared and
+  // rewritten, so the server refuses changes. Look again every few seconds and
+  // load the schedule when it has finished (the quiet check does not reload the
+  // grid or the evaluation while nothing has changed).
+  const generating = schedule?.generationInProgress === true;
+  useEffect(() => {
+    if (!generating) return;
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/schedules/${scheduleId}`);
+        if (!res.ok) return;
+        const fresh: ScheduleData = await res.json();
+        if (!fresh.generationInProgress) setSchedule(fresh);
+      } catch {
+        // try again at the next tick
+      }
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [generating, scheduleId]);
 
   async function handleGenerateAllUnits() {
     setStartingGroup(true);
@@ -534,7 +556,15 @@ export default function ScheduleBuilderPage() {
 
   return (
     <div>
-      <div className="mb-6 -mx-6 -mt-6 px-6 py-6 gradient-primary flex items-center justify-between">
+      {generating && (
+        <div className="mb-4 -mx-6 -mt-6 px-6 py-3 bg-amber-100 text-amber-900 text-sm font-medium">
+          This schedule is being generated. Changes are paused until it
+          finishes.
+        </div>
+      )}
+      <div
+        className={`mb-6 -mx-6 px-6 py-6 gradient-primary flex items-center justify-between ${generating ? "" : "-mt-6"}`}
+      >
         <div>
           <p className="text-xs uppercase tracking-wider text-white/70 font-semibold mb-1">
             Current Schedule

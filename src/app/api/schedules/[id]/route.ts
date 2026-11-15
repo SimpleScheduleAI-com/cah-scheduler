@@ -1,5 +1,9 @@
 import { db } from "@/db";
 import {
+  generationBlock,
+  generationInProgress,
+} from "@/lib/schedules/generation-status";
+import {
   schedule,
   shift,
   shiftDefinition,
@@ -178,6 +182,7 @@ export async function GET(
 
   return NextResponse.json({
     ...sched,
+    generationInProgress: generationInProgress(id),
     amendmentCount,
     hoursAgainstContract: hoursList,
     shifts: shiftsWithAssignments,
@@ -192,6 +197,18 @@ export async function PUT(
   const body = await request.json();
 
   const existing = db.select().from(schedule).where(eq(schedule.id, id)).get();
+
+  // Publishing or unpublishing a schedule that is being generated would be
+  // undone when the job writes its result (it only runs while the schedule is
+  // a draft); renaming is harmless.
+  if (
+    existing &&
+    body.status !== undefined &&
+    body.status !== existing.status
+  ) {
+    const blocked = generationBlock(id);
+    if (blocked) return blocked;
+  }
 
   // Publishing an empty schedule is always a mistake: nurses would see a blank
   // period, and everything downstream that reads "the published schedule"

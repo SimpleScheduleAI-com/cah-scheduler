@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { generationBlock } from "@/lib/schedules/generation-status";
 import {
   callout,
   assignment,
@@ -47,6 +48,16 @@ export async function PUT(
 ) {
   const { id } = await params;
   const body = await request.json();
+
+  // A fill changes the shift's schedule; not while that schedule is being generated.
+  const guarded = db
+    .select({ scheduleId: shift.scheduleId })
+    .from(callout)
+    .innerJoin(shift, eq(callout.shiftId, shift.id))
+    .where(eq(callout.id, id))
+    .get();
+  const blocked = generationBlock(guarded?.scheduleId);
+  if (blocked) return blocked;
 
   // Re-run the availability hard checks for the replacement at the moment of
   // fill, BEFORE any state is mutated. The escalation options shown to the

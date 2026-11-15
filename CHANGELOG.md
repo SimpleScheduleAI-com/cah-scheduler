@@ -38,6 +38,18 @@ Generate all units.
   generation running is skipped, and a published schedule is never regenerated
   (its shifts count for the drafts). Only drafts with exactly the same dates
   are touched. With one unit nothing changes.
+- **A schedule being generated is protected.** A generation that has waited for
+  its turn checks again before it starts: if its schedule was published,
+  archived or deleted meanwhile, or the job was replaced, it does not run and
+  says why ("Not generated: the schedule was published while this job was
+  waiting."). While a generation is queued or running for a schedule, hand
+  changes to it (adding or removing someone, filling a call-out or an open
+  shift, applying a variant, publishing or unpublishing) are refused with "A
+  schedule is being generated for this unit. Try again when it finishes.", and
+  the schedule page shows "This schedule is being generated. Changes are paused
+  until it finishes." until it is done. Waiting jobs read "Waiting for another
+  generation to finish" from the moment they are queued, and a waiting job is no
+  longer mistaken for a stuck one.
 
 ### Changed
 

@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { generationBlock } from "@/lib/schedules/generation-status";
 import {
   openShift,
   assignment,
@@ -216,6 +217,10 @@ export async function PUT(
       return NextResponse.json(updated);
     }
 
+    // Filling changes the shift's schedule; not while it is being generated.
+    const approveBlocked = generationBlock(shiftRecord.scheduleId);
+    if (approveBlocked) return approveBlocked;
+
     // Hard-rule re-check at the moment of approval (recommendations may be stale)
     const approveBlockReason = await recheckAvailabilityAtFill(
       body.selectedStaffId,
@@ -340,6 +345,9 @@ export async function PUT(
     if (!shiftRecord) {
       return NextResponse.json({ error: "Shift not found" }, { status: 404 });
     }
+
+    const fillBlocked = generationBlock(shiftRecord.scheduleId);
+    if (fillBlocked) return fillBlocked;
 
     // Hard-rule re-check at the moment of fill (same rationale as approve)
     const fillBlockReason = await recheckAvailabilityAtFill(

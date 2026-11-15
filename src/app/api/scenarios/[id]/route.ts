@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { generationBlock } from "@/lib/schedules/generation-status";
 import {
   scenario,
   assignment,
@@ -62,6 +63,9 @@ export async function PUT(
     }
 
     const scheduleId = s.scheduleId;
+    // Applying replaces the schedule's assignments; not while it is being generated.
+    const blocked = generationBlock(scheduleId);
+    if (blocked) return blocked;
     const prevCount = db
       .select()
       .from(assignment)

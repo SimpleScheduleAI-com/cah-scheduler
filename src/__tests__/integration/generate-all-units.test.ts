@@ -719,6 +719,20 @@ describe("the generate route with allUnits", () => {
     }
     const res = await post({ scheduleId: medSurgId, allUnits: true });
     expect(res.status).toBe(200);
+    // Right away, before the group has started: its job reads "waiting".
+    {
+      const { db } = await import("@/db");
+      const { generationJob } = await import("@/db/schema");
+      const { eq } = await import("drizzle-orm");
+      const queued = db
+        .select()
+        .from(generationJob)
+        .where(eq(generationJob.scheduleId, medSurgId))
+        .all();
+      expect(queued.map((j) => [j.status, j.currentPhase])).toEqual([
+        ["pending", group.WAITING_PHASE],
+      ]);
+    }
     const body = await res.json();
     expect(
       body.group.map((g: { unit: string }) => g.unit),
@@ -877,5 +891,419 @@ describe("a float-pool nurse who is home staff of both units", () => {
   it("the other way round (ICU, then Med-Surg): who gets her hours", async () => {
     const lines = await floatHours(["ICU", "Med-Surg"]);
     console.log(`[generate-all] float nurses, ICU first: ${lines.join(" | ")}`);
+  });
+});
+
+describe("a waiting job re-checks before it runs", () => {
+  /** A group's jobs for both units' drafts (tightest first), and the hand assignment on the second. */
+  async function queuedPair() {
+    const { medSurgId } = await sampleWithDrafts();
+    const group = await import("@/lib/engine/scheduler/group");
+    const members = group.groupForSchedule(medSurgId);
+    const jobs = await Promise.all(
+      members.map(async (m) => ({
+        scheduleId: m.scheduleId,
+        jobId: await createJob(m.scheduleId),
+      })),
+    );
+    // One hand assignment on the second member, so "untouched" means something.
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const second = members[1];
+    const shiftRow = db
+      .select()
+      .from(s.shift)
+      .where(eq(s.shift.scheduleId, second.scheduleId))
+      .all()[0];
+    const nurse = db
+      .select()
+      .from(s.staff)
+      .where(eq(s.staff.homeUnit, second.unit))
+      .all()[0];
+    const assignmentsRoute =
+      await import("@/app/api/schedules/[id]/assignments/route");
+    const res = await assignmentsRoute.POST(
+      new Request(
+        `http://localhost/api/schedules/${second.scheduleId}/assignments`,
+        {
+          method: "POST",
+          body: JSON.stringify({ shiftId: shiftRow.id, staffId: nurse.id }),
+        },
+      ),
+      { params: Promise.resolve({ id: second.scheduleId }) },
+    );
+    expect(res.status).toBe(201);
+    const before = await assignmentRows(second.scheduleId);
+    expect(before).toHaveLength(1);
+    return { group, members, jobs, before, db, s, eq };
+  }
+
+  it("the schedule is published while the job is queued: nothing is written, the job fails with the reason, the other member completes", async () => {
+    const { group, members, jobs, before, db, s, eq } = await queuedPair();
+    const events: string[] = [];
+    group.__setGroupTestHooks({
+      onPhase: (e) => {
+        events.push(`${e.phase} ${e.scheduleId}`);
+        // While the first member runs, the manager publishes the second one's schedule.
+        if (e.phase === "start" && e.scheduleId === members[0].scheduleId)
+          db.update(s.schedule)
+            .set({ status: "published" })
+            .where(eq(s.schedule.id, members[1].scheduleId))
+            .run();
+      },
+    });
+    const outcomes = await group.runGenerationGroup(jobs, { seed: 1 });
+
+    expect(outcomes[0].status).toBe("completed");
+    expect(outcomes[1].status).toBe("failed");
+    expect(outcomes[1].error).toBe(
+      "Not generated: the schedule was published while this job was waiting.",
+    );
+    expect(events, "the second job never started").toEqual([
+      `start ${members[0].scheduleId}`,
+      `end ${members[0].scheduleId}`,
+    ]);
+    expect(await assignmentRows(members[1].scheduleId)).toEqual(before);
+    expect(await scenarioNames(members[1].scheduleId)).toEqual([]);
+    expect(
+      db
+        .select()
+        .from(s.schedule)
+        .where(eq(s.schedule.id, members[1].scheduleId))
+        .get()?.status,
+    ).toBe("published");
+    const row = await jobRow(jobs[1].jobId);
+    expect(row.status).toBe("failed");
+    expect(row.error).toContain("published while this job was waiting");
+    expect(row.currentPhase).toContain("published while this job was waiting");
+  });
+
+  it("a job replaced (reclaimed) while it was queued does not run when its turn comes", async () => {
+    const { group, members, jobs, before, db, s, eq } = await queuedPair();
+    const events: string[] = [];
+    group.__setGroupTestHooks({
+      onPhase: (e) => {
+        events.push(`${e.phase} ${e.scheduleId}`);
+        if (e.phase === "start" && e.scheduleId === members[0].scheduleId)
+          db.update(s.generationJob)
+            .set({
+              status: "failed",
+              error:
+                "Reclaimed: generation did not complete (process restarted?)",
+            })
+            .where(eq(s.generationJob.id, jobs[1].jobId))
+            .run();
+      },
+    });
+    const outcomes = await group.runGenerationGroup(jobs, { seed: 1 });
+
+    expect(outcomes[1].status).toBe("failed");
+    expect(events).toEqual([
+      `start ${members[0].scheduleId}`,
+      `end ${members[0].scheduleId}`,
+    ]);
+    expect(await assignmentRows(members[1].scheduleId)).toEqual(before);
+    // The row keeps what it said (it was not pending, so it is not rewritten).
+    expect((await jobRow(jobs[1].jobId)).error).toContain("Reclaimed");
+  });
+
+  it("a deleted schedule's job does not run either", async () => {
+    const { group, members, jobs, db, s, eq } = await queuedPair();
+    group.__setGroupTestHooks({
+      onPhase: (e) => {
+        if (e.phase === "start" && e.scheduleId === members[0].scheduleId)
+          db.delete(s.schedule)
+            .where(eq(s.schedule.id, members[1].scheduleId))
+            .run();
+      },
+    });
+    const outcomes = await group.runGenerationGroup(jobs, { seed: 1 });
+    expect(outcomes[0].status).toBe("completed");
+    expect(outcomes[1].status).toBe("failed");
+  });
+
+  it("a queued job older than ten minutes is not reclaimed; one this process does not know is", async () => {
+    const { medSurgId } = await sampleWithDrafts();
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const status = await import("@/lib/schedules/generation-status");
+    const jobId = await createJob(medSurgId);
+    const longAgo = new Date(Date.now() - 20 * 60 * 1000).toISOString();
+    db.update(s.generationJob)
+      .set({ startedAt: longAgo })
+      .where(eq(s.generationJob.id, jobId))
+      .run();
+
+    // Known to be queued: still the active job, still pending, and the route says so.
+    status.markJobQueued(jobId);
+    expect(status.reclaimStuckAndFindActiveJob(medSurgId)?.id).toBe(jobId);
+    expect(status.generationInProgress(medSurgId)).toBe(true);
+    const route = await import("@/app/api/scenarios/generate/route");
+    const res = await route.POST(
+      new Request("http://localhost/api/scenarios/generate", {
+        method: "POST",
+        body: JSON.stringify({ scheduleId: medSurgId }),
+      }),
+    );
+    expect(res.status).toBe(409);
+    expect((await res.json()).jobId).toBe(jobId);
+    expect((await jobRow(jobId)).status).toBe("pending");
+
+    // Not known (the process restarted): stuck, so it is reclaimed.
+    status.unmarkJobQueued(jobId);
+    expect(status.generationInProgress(medSurgId)).toBe(false);
+    expect(status.reclaimStuckAndFindActiveJob(medSurgId)).toBeUndefined();
+    expect((await jobRow(jobId)).status).toBe("failed");
+  });
+});
+
+describe("the generation lock when onWait throws", () => {
+  it("the next job still waits for the holder before it", async () => {
+    const { withGenerationLock } = await import("@/lib/engine/scheduler/group");
+    const order: string[] = [];
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    const a = withGenerationLock(async () => {
+      order.push("a start");
+      await gate;
+      order.push("a end");
+    });
+    const b = withGenerationLock(
+      async () => {
+        order.push("b start");
+        order.push("b end");
+      },
+      () => {
+        throw new Error("onWait failed");
+      },
+    );
+    const c = withGenerationLock(async () => {
+      order.push("c start");
+      order.push("c end");
+    });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(order, "b and c wait while a holds the lock").toEqual(["a start"]);
+    open();
+    await Promise.all([a, b, c]);
+    expect(order).toEqual([
+      "a start",
+      "a end",
+      "b start",
+      "b end",
+      "c start",
+      "c end",
+    ]);
+  });
+});
+
+describe("nothing changes a schedule while it is being generated", () => {
+  const MESSAGE =
+    "A schedule is being generated for this unit. Try again when it finishes.";
+
+  async function generated() {
+    const importBody = await importWorkbook(buildSampleWorkbook(TODAY));
+    expect(importBody.warnings).toEqual([]);
+    const scheduleId = await createScheduleForUnit("Med-Surg", PERIOD);
+    const group = await import("@/lib/engine/scheduler/group");
+    const jobId = await createJob(scheduleId);
+    const outcomes = await group.runGenerationGroup([{ scheduleId, jobId }], {
+      seed: 1,
+    });
+    expect(outcomes[0].status).toBe("completed");
+    return scheduleId;
+  }
+
+  const req = (
+    method: string,
+    body?: unknown,
+    url = "http://localhost/api/x",
+  ) =>
+    new Request(url, {
+      method,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+  it("each route that would change it answers 409 while a job is pending or running, and works again once the job is completed or failed", async () => {
+    const scheduleId = await generated();
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+
+    const rows = await assignmentRows(scheduleId);
+    const target = rows[0];
+    // The one that is removed: nothing refers to it.
+    const removable = rows[rows.length - 1];
+    const spare = db
+      .select()
+      .from(s.shift)
+      .where(eq(s.shift.scheduleId, scheduleId))
+      .all()[0];
+    const heldOnSpare = new Set(
+      rows.filter((r) => r.shiftId === spare.id).map((r) => r.staffId),
+    );
+    const nurse = db
+      .select()
+      .from(s.staff)
+      .where(eq(s.staff.homeUnit, "Med-Surg"))
+      .all()
+      .find((p) => !heldOnSpare.has(p.id))!;
+    const scenarioRow = db
+      .select()
+      .from(s.scenario)
+      .where(eq(s.scenario.scheduleId, scheduleId))
+      .all()
+      .find((x) => x.status !== "selected")!;
+    const calloutRow = db
+      .insert(s.callout)
+      .values({
+        assignmentId: target.id,
+        staffId: target.staffId,
+        shiftId: target.shiftId,
+        reason: "sick",
+      })
+      .returning()
+      .get();
+    const openA = db
+      .insert(s.openShift)
+      .values({
+        shiftId: target.shiftId,
+        originalStaffId: target.staffId,
+        reason: "callout",
+      })
+      .returning()
+      .get();
+    const openB = db
+      .insert(s.openShift)
+      .values({
+        shiftId: target.shiftId,
+        originalStaffId: target.staffId,
+        reason: "callout",
+      })
+      .returning()
+      .get();
+
+    const assignments =
+      await import("@/app/api/schedules/[id]/assignments/route");
+    const calloutRoute = await import("@/app/api/callouts/[id]/route");
+    const openRoute = await import("@/app/api/open-shifts/[id]/route");
+    const scenarioRoute = await import("@/app/api/scenarios/[id]/route");
+    const scheduleRoute = await import("@/app/api/schedules/[id]/route");
+    const idParams = (id: string) => ({ params: Promise.resolve({ id }) });
+
+    const calls: [string, () => Promise<Response>][] = [
+      [
+        "add an assignment",
+        () =>
+          assignments.POST(
+            req("POST", { shiftId: spare.id, staffId: nurse.id }),
+            idParams(scheduleId),
+          ),
+      ],
+      [
+        "remove an assignment",
+        () =>
+          assignments.DELETE(
+            req(
+              "DELETE",
+              undefined,
+              `http://localhost/api/x?assignmentId=${removable.id}`,
+            ),
+          ),
+      ],
+      [
+        "fill a callout",
+        () =>
+          calloutRoute.PUT(
+            req("PUT", { replacementStaffId: nurse.id }),
+            idParams(calloutRow.id),
+          ),
+      ],
+      [
+        "approve an open-shift candidate",
+        () =>
+          openRoute.PUT(
+            req("PUT", { action: "approve", selectedStaffId: nurse.id }),
+            idParams(openA.id),
+          ),
+      ],
+      [
+        "fill an open shift",
+        () =>
+          openRoute.PUT(
+            req("PUT", { action: "fill", filledByStaffId: nurse.id }),
+            idParams(openB.id),
+          ),
+      ],
+      [
+        "apply a variant",
+        () =>
+          scenarioRoute.PUT(
+            req("PUT", { action: "apply" }),
+            idParams(scenarioRow.id),
+          ),
+      ],
+      [
+        "publish",
+        () =>
+          scheduleRoute.PUT(
+            req("PUT", { status: "published" }),
+            idParams(scheduleId),
+          ),
+      ],
+    ];
+
+    const pending = await createJob(scheduleId);
+    db.update(s.generationJob)
+      .set({ startedAt: new Date().toISOString() })
+      .where(eq(s.generationJob.id, pending))
+      .run();
+    const before = await assignmentRows(scheduleId);
+    for (const status of ["pending", "running"] as const) {
+      db.update(s.generationJob)
+        .set({ status })
+        .where(eq(s.generationJob.id, pending))
+        .run();
+      for (const [what, call] of calls) {
+        const res = await call();
+        expect(res.status, `${what} while ${status}`).toBe(409);
+        expect((await res.json()).error, what).toBe(MESSAGE);
+      }
+    }
+    expect(await assignmentRows(scheduleId), "nothing changed").toEqual(before);
+    expect(
+      db.select().from(s.schedule).where(eq(s.schedule.id, scheduleId)).get()
+        ?.status,
+    ).toBe("draft");
+
+    // The schedule's own page data says so, and a rename is still allowed.
+    const getRoute = await scheduleRoute.GET(req("GET"), idParams(scheduleId));
+    expect((await getRoute.json()).generationInProgress).toBe(true);
+    const rename = await scheduleRoute.PUT(
+      req("PUT", { name: "Renamed" }),
+      idParams(scheduleId),
+    );
+    expect(rename.status).toBe(200);
+
+    // Completed or failed: no longer refused (each call answers something else).
+    db.update(s.generationJob)
+      .set({ status: "completed" })
+      .where(eq(s.generationJob.id, pending))
+      .run();
+    const done = await scheduleRoute.GET(req("GET"), idParams(scheduleId));
+    expect((await done.json()).generationInProgress).toBe(false);
+    const [addCall, removeCall, ...rest] = calls;
+    expect((await addCall[1]()).status, "add after completed").toBe(201);
+
+    db.update(s.generationJob)
+      .set({ status: "failed" })
+      .where(eq(s.generationJob.id, pending))
+      .run();
+    expect((await removeCall[1]()).status, "remove after failed").toBe(200);
+    for (const [what, call] of rest) {
+      const res = await call();
+      expect(res.status, `${what} after the job finished`).not.toBe(409);
+    }
   });
 });

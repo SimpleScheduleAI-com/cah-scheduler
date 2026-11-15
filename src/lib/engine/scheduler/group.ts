@@ -32,7 +32,6 @@ import {
   isQualifiedForUnit,
   resolveQualificationUnits,
 } from "@/lib/staffing/unit-qualification";
-import type { StaffInfo } from "@/lib/engine/rules/types";
 import { weeklyContractHours } from "./contract";
 import { mulberry32 } from "./local-search";
 import { runGenerationJob } from "./runner";
@@ -78,7 +77,15 @@ export async function withGenerationLock<T>(
     release = resolve;
   });
   try {
-    if (mustWait) onWait?.();
+    // onWait only reports; if it throws, this job must still wait for the
+    // holder before it: releasing early would let the next job overlap it.
+    if (mustWait) {
+      try {
+        onWait?.();
+      } catch (err) {
+        console.error("[generation lock] onWait failed", err);
+      }
+    }
     await previous;
     return await fn();
   } finally {
@@ -238,14 +245,13 @@ export function loadUnitTightness(unitName: string): Tightness {
       isQualifiedForUnit(resolveQualificationUnits(s, unitNames), unitName),
     )
     .map((s) =>
-      // weeklyContractHours reads only the type, FTE and the weekly maximum.
       weeklyContractHours({
         employmentType: s.employmentType,
         fte: s.fte,
         preferences: prefs.has(s.id)
           ? { maxHoursPerWeek: prefs.get(s.id)!.maxHoursPerWeek ?? 40 }
           : null,
-      } as unknown as StaffInfo),
+      }),
     );
 
   return computeTightness({ grid, staffWeeklyHours });

@@ -6,7 +6,7 @@ import {
   exceptionLog,
   schedule,
 } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { isWeekend } from "@/lib/date/week";
 import { syncScheduleHolidayRows } from "@/lib/holidays/holiday-tracking";
 import {
@@ -24,6 +24,10 @@ import {
   recomputeOvertimeFlags,
 } from "./local-search";
 import { levelHours } from "./levelling";
+import {
+  markJobQueued,
+  unmarkJobQueued,
+} from "@/lib/schedules/generation-status";
 import {
   WAITING_PHASE,
   jobEnded,
@@ -380,10 +384,42 @@ export async function runGenerationJob(
   // One generation at a time in the whole process (see group.ts): a job builds
   // its context from the other units' schedules and then rewrites its own, so
   // two jobs may not interleave. A job that has to wait says so on its status.
-  await withGenerationLock(
-    () => runLockedJob(jobId, scheduleId, opts),
-    () => setProgress(jobId, 0, WAITING_PHASE),
-  );
+  markJobQueued(jobId);
+  try {
+    await withGenerationLock(
+      () => runLockedJob(jobId, scheduleId, opts),
+      () => setProgress(jobId, 0, WAITING_PHASE),
+    );
+  } finally {
+    unmarkJobQueued(jobId);
+  }
+}
+
+/**
+ * Why a job that has just got the lock must not run, or null. It may have
+ * waited behind a whole group, so what it was created for is checked again: it
+ * is still the pending job (not reclaimed or replaced), and its schedule still
+ * exists and is a draft (not published or archived meanwhile).
+ */
+function reasonNotToRun(jobId: string, scheduleId: string): string | null {
+  const job = db
+    .select({ status: generationJob.status })
+    .from(generationJob)
+    .where(eq(generationJob.id, jobId))
+    .get();
+  if (!job || job.status !== "pending")
+    return "Not generated: this job was replaced by a newer one.";
+  const sched = db
+    .select({ status: schedule.status })
+    .from(schedule)
+    .where(eq(schedule.id, scheduleId))
+    .get();
+  if (!sched) return "Not generated: the schedule no longer exists.";
+  if (sched.status === "published")
+    return "Not generated: the schedule was published while this job was waiting.";
+  if (sched.status === "archived")
+    return "Not generated: the schedule was archived while this job was waiting.";
+  return null;
 }
 
 async function runLockedJob(
@@ -391,6 +427,25 @@ async function runLockedJob(
   scheduleId: string,
   opts?: { seed?: number },
 ): Promise<void> {
+  unmarkJobQueued(jobId);
+  const refusal = reasonNotToRun(jobId, scheduleId);
+  if (refusal) {
+    // Only a still-pending job row is marked; one already failed, replaced or
+    // finished keeps what it says.
+    db.update(generationJob)
+      .set({
+        status: "failed",
+        error: refusal,
+        currentPhase: refusal,
+        completedAt: new Date().toISOString(),
+      })
+      .where(
+        and(eq(generationJob.id, jobId), eq(generationJob.status, "pending")),
+      )
+      .run();
+    return;
+  }
+
   try {
     jobStarted(jobId, scheduleId);
 

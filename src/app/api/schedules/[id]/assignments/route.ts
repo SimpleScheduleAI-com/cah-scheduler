@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { generationBlock } from "@/lib/schedules/generation-status";
 import {
   assignment,
   schedule,
@@ -47,6 +48,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id: scheduleId } = await params;
+  // A schedule being generated is cleared and rewritten: an edit now would be lost.
+  const blocked = generationBlock(scheduleId);
+  if (blocked) return blocked;
   const body = await request.json();
 
   // Changes to a published schedule are amendments: allowed, but only with a
@@ -272,6 +276,9 @@ export async function DELETE(request: Request) {
     .from(assignment)
     .where(eq(assignment.id, assignmentId))
     .get();
+
+  const blocked = generationBlock(existing?.scheduleId);
+  if (blocked) return blocked;
 
   // Same amendment rule as POST: removals from a published schedule need a
   // reason (?reason=...), are logged, and notify the removed nurse.
