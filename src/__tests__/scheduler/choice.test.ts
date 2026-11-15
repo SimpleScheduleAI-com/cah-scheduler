@@ -147,6 +147,32 @@ describe("narrowForPlace", () => {
     expect(ids(out)).toEqual(["regular"]);
   });
 
+  it("keeps a home RN within contract over an other-unit regular RN with 0 hours", () => {
+    const home = makeStaff({ id: "home" });
+    const elsewhere = makeStaff({ id: "elsewhere", homeUnit: "Med-Surg" });
+    const ctx = buildCtx([home, elsewhere]);
+    const out = narrowForPlace(
+      [elsewhere, home],
+      shift,
+      stateWith(),
+      ctx,
+      choiceInputs(ctx),
+    );
+    expect(ids(out)).toEqual(["home"]);
+    // Coverage wins: when only the other-unit nurse can work, she is kept.
+    expect(
+      ids(
+        narrowForPlace(
+          [elsewhere, makeStaff({ id: "second", homeUnit: "Med-Surg" })],
+          shift,
+          stateWith(),
+          ctx,
+          choiceInputs(ctx),
+        ),
+      ),
+    ).toEqual(["elsewhere", "second"]);
+  });
+
   it("keeps a full-timer over a part-timer already at her weekly contract", () => {
     // 0.6 FTE = 24 h a week: two 12 h shifts are within contract, a third is not.
     const part = makeStaff({

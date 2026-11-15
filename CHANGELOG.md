@@ -50,10 +50,18 @@ Fair hours: who gets the shifts.
   decides every move: same role; the receiver passes every hard rule with the
   giver removed, stays within contract and has no overtime that week; a charge
   assignment goes only to a charge-qualified nurse; the shift keeps its RN
-  Level 4+ and a Level 5 where it holds a Level 1; a weekend-exempt nurse is not
-  put on a weekend; no new shift-type mismatch. A move swaps one person for
-  another of the same role, so no place is emptied and no overtime or agency
-  shift is added. (`src/lib/engine/scheduler/levelling.ts`, `index.ts`)
+  Level 4+ and a Level 5 where it holds a Level 1 (a move is refused for this
+  only if it makes either worse); a weekend-exempt nurse is not put on a
+  weekend; no new shift-type mismatch. A move swaps one person for another of
+  the same role, so no place is emptied and no overtime or agency shift is
+  added. Receivers are the unit's own active regular staff; a giver holding
+  weekend shifts above the receiver's count gives a weekend shift first, so
+  levelling does not undo the weekend sweep. Targets, shares and "within
+  contract" are for the unit's own active staff only (`isHomeStaff`: active
+  and home unit equal to the schedule's unit, or none): an other-unit or
+  inactive nurse has target 0, so she is not preferred as "within contract"
+  with 0 hours and her shifts here move to home staff.
+  (`src/lib/engine/scheduler/levelling.ts`, `contract.ts`, `index.ts`)
 
 ### Changed
 
@@ -68,7 +76,8 @@ Fair hours: who gets the shifts.
   (used by local search and both sweeps) refuses a swap that puts a
   weekend-exempt nurse on a weekend shift she did not already hold, and a swap
   after which the two moved assignments have more shift-type mismatches than
-  before it. (`src/lib/engine/scheduler/local-search.ts`)
+  before it. The overtime sweep's swap phase switches both guards off,
+  because removing overtime outranks them. (`src/lib/engine/scheduler/local-search.ts`)
 
 ## [1.13.1] - 2026-11-15
 

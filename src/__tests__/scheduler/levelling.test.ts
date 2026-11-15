@@ -13,7 +13,7 @@ import type {
   SchedulerContext,
 } from "@/lib/engine/scheduler/types";
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
-import { addDays } from "@/lib/date/week";
+import { addDays, isWeekend } from "@/lib/date/week";
 import { defaultUnitConfig, makeShift, makeStaff } from "../helpers/context";
 
 // The real functions, wrapped so a test can count the calls or replace the
@@ -424,10 +424,147 @@ describe("levelHours", () => {
     ];
     const spy = vi.mocked(eligibility.passesHardRules);
     spy.mockClear();
-    levelHours(list, ctx);
-    // A handful of moves on a six-person-week roster: bounded, not zero
-    expect(spy.mock.calls.length).toBeGreaterThan(0);
-    expect(spy.mock.calls.length).toBeLessThan(200);
+    const out = levelHours(list, ctx);
+    // Four moves (c ends with 4 shifts), one hard-rule check each: the cheap
+    // checks before it leave nothing to waste a check on.
+    expect(countFor(out, "c")).toBe(4);
+    expect(spy.mock.calls.length).toBe(4);
+  });
+});
+
+describe("levelling is scoped to the unit's own active staff", () => {
+  it("an active other-unit RN at 0 hours gets nothing, and the home shares are what they are without her", () => {
+    const home = [nurse("a"), nurse("b")];
+    const elsewhere = nurse("o", { homeUnit: "ICU" });
+    const inactive = nurse("z", { isActive: false });
+    const list = holds("a", 0, 1, 2, 7, 8, 9);
+
+    const without = buildCtx(home);
+    const withThem = buildCtx([...home, elsewhere, inactive]);
+    const sharesWithout = buildShares(
+      list,
+      without,
+      choiceInputs(without).targets,
+    );
+    const sharesWith = buildShares(
+      list,
+      withThem,
+      choiceInputs(withThem).targets,
+    );
+    expect(sharesWith.get("a")).toBe(sharesWithout.get("a"));
+    expect(sharesWith.get("b")).toBe(sharesWithout.get("b"));
+    expect(sharesWith.get("o")).toBe(0);
+    expect(sharesWith.get("z")).toBe(0);
+
+    const out = levelHours(list, withThem);
+    expect(countFor(out, "o")).toBe(0);
+    expect(countFor(out, "z")).toBe(0);
+    expect(countFor(out, "a")).toBe(3);
+    expect(countFor(out, "b")).toBe(3);
+  });
+
+  it("an other-unit RN holding 3 shifts here hands them to a home RN who is 3 shifts under her share", () => {
+    const ctx = buildCtx([nurse("b"), nurse("o", { homeUnit: "ICU" })]);
+    const list = holds("o", 1, 2, 3);
+    const out = levelHours(list, ctx);
+    expect(countFor(out, "o")).toBe(0);
+    expect(countFor(out, "b")).toBe(3);
+  });
+});
+
+describe("canMoveShift never makes supervision worse", () => {
+  const icuShift = makeShift({
+    id: "icu-1",
+    date: addDays(MONDAY, 2),
+    unit: "ICU",
+    requiredStaffCount: 2,
+  });
+  const onIcu = (staffId: string) =>
+    draft(staffId, icuShift.date, { shiftId: "icu-1", unit: "ICU" });
+  const icuNurse = (id: string, level: number) =>
+    nurse(id, { homeUnit: "ICU", icuCompetencyLevel: level });
+  const icuCtx = (staff: StaffInfo[]) =>
+    buildCtx(staff, [icuShift], { scheduleUnit: "ICU" });
+
+  it("refuses when the giver is the shift's only Level 4+ RN and the receiver is Level 3", () => {
+    const giver = icuNurse("g", 4);
+    const mate = icuNurse("m", 3);
+    const receiver = icuNurse("r", 3);
+    const ctx = icuCtx([giver, mate, receiver]);
+    const list = [onIcu("g"), onIcu("m")];
+    expect(
+      canMoveShift(
+        list[0],
+        receiver,
+        buildStateFrom(list),
+        ctx,
+        choiceInputs(ctx),
+      ),
+    ).toBe(false);
+    // ... but a Level 4 receiver keeps the supervisor
+    const l4 = icuNurse("r4", 4);
+    const ctx4 = icuCtx([giver, mate, l4]);
+    expect(
+      canMoveShift(list[0], l4, buildStateFrom(list), ctx4, choiceInputs(ctx4)),
+    ).toBe(true);
+  });
+
+  it("is not refused for supervision when the shift already had no one who can supervise", () => {
+    const giver = icuNurse("g", 3);
+    const mate = icuNurse("m", 3);
+    const receiver = icuNurse("r", 3);
+    const ctx = icuCtx([giver, mate, receiver]);
+    const list = [onIcu("g"), onIcu("m")];
+    expect(
+      canMoveShift(
+        list[0],
+        receiver,
+        buildStateFrom(list),
+        ctx,
+        choiceInputs(ctx),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("levelHours and weekends", () => {
+  it("a giver holding more weekend shifts than the receiver gives a weekend shift first", () => {
+    const ctx = buildCtx([nurse("a"), nurse("b")]);
+    // weekend days: offsets 5, 6, 12, 13
+    const list = holds("a", 0, 1, 5, 6, 7, 8, 12, 13);
+    const out = levelHours(list, ctx, { maxMoves: 1 });
+    const moved = out.filter((x) => x.staffId === "b");
+    expect(moved).toHaveLength(1);
+    expect(isWeekend(moved[0].date)).toBe(true);
+  });
+
+  it("otherwise a weekday shift goes first", () => {
+    const ctx = buildCtx([nurse("a"), nurse("b")]);
+    // a: 2 weekend shifts; b: 2 weekend shifts on other days
+    const list = [...holds("a", 0, 1, 2, 7, 8, 9, 12, 13), ...holds("b", 5, 6)];
+    const out = levelHours(list, ctx, { maxMoves: 1 });
+    const moved = out.filter(
+      (x) =>
+        x.staffId === "b" && x.date !== list[8].date && x.date !== list[9].date,
+    );
+    expect(moved).toHaveLength(1);
+    expect(isWeekend(moved[0].date)).toBe(false);
+  });
+});
+
+describe("levelHours and the prior-period seed", () => {
+  it("never moves or returns a prior-period assignment", () => {
+    const base = buildCtx([nurse("a"), nurse("b")]);
+    const prior: AssignmentDraft = {
+      ...draft("a", addDays(MONDAY, -2)),
+      shiftId: "prior:a:x:0",
+    };
+    const ctx = { ...base, priorAssignments: [prior] };
+    const list = holds("a", 0, 1, 2, 7, 8, 9);
+    const out = levelHours(list, ctx);
+    expect(out.some((x) => x.shiftId.startsWith("prior:"))).toBe(false);
+    expect(out).toHaveLength(list.length);
+    expect(countFor(out, "b")).toBe(3);
   });
 });
 

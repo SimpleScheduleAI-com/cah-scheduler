@@ -14,6 +14,7 @@ import type { SchedulerState } from "./state";
 import { passesHardRules, isICUUnit } from "./eligibility";
 import { buildStateFrom } from "./understaffed";
 import {
+  isHomeStaff,
   isRegularStaff,
   periodHours,
   periodInfo,
@@ -30,15 +31,20 @@ const EPS = 1e-9;
  * Share of the role's work each regular nurse should hold: target * min(1, H / T),
  * where H is the period hours now held by non-agency staff of her role and T the
  * sum of regular targets (above 0) of that role. Per-diem and agency staff have
- * share 0. Every staff member of the context has an entry.
+ * share 0. Every staff member of the context has an entry. Targets are 0 for
+ * staff who are not the unit's own active staff (see isHomeStaff), so they add
+ * nothing to T. `heldState` (optional) is a state that already holds
+ * `assignments`, so a caller that has one does not build a second.
  */
 export function buildShares(
   assignments: AssignmentDraft[],
   context: SchedulerContext,
   targets: Map<string, number>,
+  heldState?: SchedulerState,
 ): Map<string, number> {
   const period = periodInfo(context);
-  const state = buildStateFrom(assignments, context.priorAssignments);
+  const state =
+    heldState ?? buildStateFrom(assignments, context.priorAssignments);
   const held = new Map<string, number>(); // role -> H
   const targetSum = new Map<string, number>(); // role -> T
   for (const staff of context.staffList) {
@@ -73,8 +79,10 @@ export function buildShares(
  * May `assignment` move from its nurse to `toStaff`? All must hold: same role;
  * toStaff passes every hard rule for the shift with the assignment's nurse
  * removed; toStaff stays within contract and has no overtime that week; a
- * charge assignment moves only to a nurse who canBeCharge; the shift keeps an
- * RN Level 4+ where it needs one and a Level 5 where it holds a Level 1;
+ * charge assignment moves only to a nurse who canBeCharge; the move never makes
+ * supervision worse (an ICU/ER shift that had an RN Level 4+ still has one, a
+ * shift whose Level 1 had a Level 5 still has one; a shift that already lacked
+ * either is not refused for that);
  * toStaff is not weekend-exempt on a weekend shift; the move does not add a
  * shift-type mismatch (toStaff's preference fits, or the giver's did not).
  *
@@ -106,6 +114,8 @@ export function canMoveShift(
   const held = state
     .getShiftAssignments(assignment.shiftId)
     .some((a) => a.staffId === assignment.staffId);
+  const before = peopleOn(shift, state, context);
+  if (!held) before.push(fromStaff);
   if (held) state.removeAssignment(assignment);
   try {
     if (
@@ -113,7 +123,13 @@ export function canMoveShift(
       40 + EPS
     )
       return false;
-    if (!keepsSupervision(shift, toStaff, state, context)) return false;
+    if (
+      !keepsSupervision(shift, before, [
+        toStaff,
+        ...peopleOn(shift, state, context),
+      ])
+    )
+      return false;
     if (!withinContract(toStaff, shift, state, inputs.targets, inputs.period))
       return false;
     return passesHardRules(toStaff, shift, state, context);
@@ -122,39 +138,58 @@ export function canMoveShift(
   }
 }
 
-/**
- * With the giver already out of `state`: an ICU/ER shift keeps an RN Level 4+
- * among the people left plus the receiver, and a shift holding a Level 1 holds
- * a Level 5.
- */
-function keepsSupervision(
+/** The staff on `shift` in `state`. */
+function peopleOn(
   shift: ShiftInfo,
-  receiver: StaffInfo,
   state: SchedulerState,
   context: SchedulerContext,
-): boolean {
-  const after: StaffInfo[] = [receiver];
+): StaffInfo[] {
+  const people: StaffInfo[] = [];
   for (const a of state.getShiftAssignments(shift.id)) {
     const s = context.staffMap.get(a.staffId);
-    if (s) after.push(s);
+    if (s) people.push(s);
   }
-  if (isICUUnit(shift.unit) && !after.some((s) => canSupervise(s)))
-    return false;
-  if (
-    after.some((s) => s.icuCompetencyLevel === 1) &&
-    !after.some((s) => s.icuCompetencyLevel === 5)
-  )
-    return false;
-  return true;
+  return people;
 }
 
 /**
- * Moves shifts from the nurse furthest above her share (per-diem staff count as
- * share 0) to the regular nurse of the same role furthest below hers, while
+ * The move never makes supervision worse: it is refused only when the shift
+ * met a condition before the move and would not after it. The conditions: an
+ * ICU/ER shift has someone who canSupervise; a shift holding a Level 1 holds a
+ * Level 5.
+ */
+function keepsSupervision(
+  shift: ShiftInfo,
+  before: StaffInfo[],
+  after: StaffInfo[],
+): boolean {
+  if (
+    isICUUnit(shift.unit) &&
+    before.some((s) => canSupervise(s)) &&
+    !after.some((s) => canSupervise(s))
+  )
+    return false;
+  const precepted = (people: StaffInfo[]) =>
+    !people.some((s) => s.icuCompetencyLevel === 1) ||
+    people.some((s) => s.icuCompetencyLevel === 5);
+  return !(precepted(before) && !precepted(after));
+}
+
+/**
+ * Moves shifts from the nurse furthest above her share to the regular nurse of
+ * the same role furthest below hers, while
  * their distances (hours minus share) differ by more than the shift moved,
  * until no allowed move is left or `maxMoves` (default: number of assignments)
  * is reached. Returns a new list; the input is not mutated. Never changes how
  * many people a shift holds. isOvertime flags are for the caller to recompute.
+ *
+ * Receivers are the unit's own active regular staff only (isHomeStaff).
+ * Givers are anyone of the role holding hours in the period except agency: a
+ * per-diem nurse or a nurse of another unit holding shifts here has share 0, so
+ * her shifts go to under-scheduled home staff, never the other way. When the
+ * giver holds more weekend-day shifts than the receiver, her weekend shifts are
+ * tried first, otherwise her weekday ones, so levelling does not undo the
+ * weekend sweep.
  */
 export function levelHours(
   assignments: AssignmentDraft[],
@@ -169,13 +204,17 @@ export function levelHours(
   const { period } = inputs;
   // Moves stay inside one role among non-agency staff, so H never changes and
   // the shares hold for the whole pass.
-  const shares = buildShares(assignments, context, inputs.targets);
   const state = buildStateFrom(list, context.priorAssignments);
+  const shares = buildShares(assignments, context, inputs.targets, state);
   const inList = new Set<AssignmentDraft>(list);
 
   const staffInPlay = context.staffList.filter(
-    (s) => s.isActive && s.employmentType !== "agency",
+    (s) => s.employmentType !== "agency",
   );
+  const weekendCount = (staffId: string) =>
+    state
+      .getStaffAssignments(staffId)
+      .filter((a) => inList.has(a) && isWeekend(a.date)).length;
   const hours = new Map<string, number>();
   for (const s of staffInPlay)
     hours.set(s.id, periodHours(s.id, state, period));
@@ -196,8 +235,13 @@ export function levelHours(
     for (const giver of givers) {
       const giverDistance = distance(giver);
       const receivers = staffInPlay
-        .filter((s) => isRegularStaff(s) && s.role === giver.role)
-        .filter((s) => s.id !== giver.id)
+        .filter(
+          (s) =>
+            isRegularStaff(s) &&
+            isHomeStaff(s, context) &&
+            s.role === giver.role &&
+            s.id !== giver.id,
+        )
         .sort((a, b) => distance(a) - distance(b) || byId(a, b));
 
       for (const receiver of receivers) {
@@ -206,11 +250,17 @@ export function levelHours(
         const pair = `${giver.id}|${receiver.id}`;
         if (failed.has(pair)) continue;
 
-        // Date order, non-charge assignments before charge ones.
+        // Weekend-day shifts first when the giver holds more of them than the
+        // receiver, weekday ones first otherwise; inside a group non-charge
+        // before charge, then date order (the sort is stable).
+        const weekendFirst = weekendCount(giver.id) > weekendCount(receiver.id);
+        const rank = (a: AssignmentDraft) =>
+          (isWeekend(a.date) === weekendFirst ? 0 : 2) +
+          Number(a.isChargeNurse);
         const candidates = state
           .getStaffAssignments(giver.id)
           .filter((a) => inList.has(a))
-          .sort((a, b) => Number(a.isChargeNurse) - Number(b.isChargeNurse));
+          .sort((a, b) => rank(a) - rank(b));
         let done = false;
         for (const a of candidates) {
           if (gap <= a.durationHours + EPS) continue;

@@ -4,6 +4,7 @@ import {
   localSearch,
   mulberry32,
   overtimeReductionSweep,
+  recomputeOvertimeFlags,
   weekendRedistributionSweep,
 } from "@/lib/engine/scheduler/local-search";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
@@ -1036,5 +1037,40 @@ describe("isSwapValid guards: weekend-exempt and shift preference", () => {
     expect(isSwapValid(stateOf(assignments), assignments, 0, 1, ctx)).toBe(
       true,
     );
+  });
+  it("the overtime sweep makes a swap that removes overtime even though it adds a mismatch; plain isSwapValid refuses it", () => {
+    // a works four day shifts Mon-Thu (the fourth is overtime) and wants days;
+    // b works one night shift the next week and has no preference.
+    const days = ["2026-02-09", "2026-02-10", "2026-02-11", "2026-02-12"];
+    const shDays = days.map((d, i) => makeShift(`d${i}`, d));
+    const shNight = makeShift("night", "2026-02-17", {
+      shiftType: "night",
+      startTime: "19:00",
+      endTime: "07:00",
+    });
+    const a = makeStaff("a", { preferences: prefs("day") });
+    const b = makeStaff("b");
+    const ctx = makeContext([...shDays, shNight], [a, b]);
+    const assignments = [
+      ...shDays.map((sh) => draftOn(sh, "a")),
+      draftOn(shNight, "b"),
+    ];
+    assignments[3].isOvertime = true;
+
+    // The default refuses: a would hold one more mismatch than before.
+    expect(isSwapValid(stateOf(assignments), assignments, 3, 4, ctx)).toBe(
+      false,
+    );
+    // The overtime sweep's swap phase does not apply the guard.
+    expect(
+      isSwapValid(stateOf(assignments), assignments, 3, 4, ctx, {
+        enforcePreferences: false,
+      }),
+    ).toBe(true);
+
+    const result = overtimeReductionSweep(assignments, ctx, BALANCED);
+    recomputeOvertimeFlags(result);
+    expect(result.some((x) => x.isOvertime)).toBe(false);
+    expect(result.find((x) => x.shiftId === "night")?.staffId).toBe("a");
   });
 });

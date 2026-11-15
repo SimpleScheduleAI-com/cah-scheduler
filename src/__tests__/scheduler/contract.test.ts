@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   buildTargets,
+  isHomeStaff,
   isRegularStaff,
   periodHours,
   periodInfo,
@@ -404,5 +405,43 @@ describe("withinContract", () => {
     expect(withinContract(nurse, nextMonday, state, targets, period)).toBe(
       true,
     );
+  });
+});
+
+describe("home staff: the unit's own active nurses", () => {
+  it("an inactive full-timer has target 0", () => {
+    const inactive = makeStaff({ id: "x", isActive: false });
+    const ctx = buildCtx([inactive, makeStaff({ id: "y" })]);
+    expect(isHomeStaff(inactive, ctx)).toBe(false);
+    expect(targetOf(inactive, ctx)).toBe(0);
+    expect(targetOf(makeStaff({ id: "y" }), ctx)).toBe(216);
+  });
+
+  it("an other-unit full-timer has target 0 and is never within contract", () => {
+    const other = makeStaff({ id: "o", homeUnit: "Med-Surg" });
+    const ctx = buildCtx([other]);
+    expect(isHomeStaff(other, ctx)).toBe(false);
+    expect(targetOf(other, ctx)).toBe(0);
+    const shift = makeShift({ id: "new", date: addDays(MONDAY, 2) });
+    expect(
+      withinContract(
+        other,
+        shift,
+        stateWith(),
+        buildTargets(ctx),
+        periodInfo(ctx),
+      ),
+    ).toBe(false);
+  });
+
+  it("a float nurse with no home unit is home staff, and has a target", () => {
+    const float = makeStaff({
+      id: "f",
+      employmentType: "float",
+      homeUnit: null,
+    });
+    const ctx = buildCtx([float]);
+    expect(isHomeStaff(float, ctx)).toBe(true);
+    expect(targetOf(float, ctx)).toBe(216);
   });
 });

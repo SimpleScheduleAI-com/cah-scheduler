@@ -22,6 +22,26 @@ export function isRegularStaff(staff: StaffInfo): boolean {
 }
 
 /**
+ * True when the nurse is active and belongs to the unit being scheduled: her
+ * home unit is the schedule's unit, or she has none (a float-pool nurse).
+ *
+ * Only home staff have targets and can be "within contract" here. A nurse of
+ * another unit, cross-trained or not, is not home staff: her hours in her own
+ * unit's schedule are not visible in this state, so she would read as having
+ * no hours and as always under her contract. A later plan, once units are
+ * aware of each other, will relax this.
+ */
+export function isHomeStaff(
+  staff: StaffInfo,
+  context: SchedulerContext,
+): boolean {
+  return (
+    staff.isActive &&
+    (!staff.homeUnit || staff.homeUnit === context.scheduleUnit)
+  );
+}
+
+/**
  * (preferences?.maxHoursPerWeek ?? 40) * fte for regular staff; 0 for per_diem
  * and agency. Same figure scoring.ts calls fteTargetHours.
  */
@@ -88,7 +108,10 @@ function leaveDaysInPeriod(
   return count;
 }
 
-/** Target hours for the period, per staff id. 0 for per_diem and agency. */
+/**
+ * Target hours for the period, per staff id. 0 for per_diem and agency, and for
+ * staff who are not home staff (inactive, or of another unit).
+ */
 export function buildTargets(context: SchedulerContext): Map<string, number> {
   const period = periodInfo(context);
   const targets = new Map<string, number>();
@@ -96,7 +119,12 @@ export function buildTargets(context: SchedulerContext): Map<string, number> {
   // Most shifts that fit in a 40-hour week (three 12s, five 8s).
   const weekCap = Math.floor(40 / shiftHours + EPS) * shiftHours;
   for (const staff of context.staffList) {
-    if (!isRegularStaff(staff) || days <= 0 || shiftHours <= 0) {
+    if (
+      !isRegularStaff(staff) ||
+      !isHomeStaff(staff, context) ||
+      days <= 0 ||
+      shiftHours <= 0
+    ) {
       targets.set(staff.id, 0);
       continue;
     }
@@ -131,7 +159,8 @@ export function periodHours(
  * True when the nurse is regular staff and, with this shift added, both hold:
  * her hours in the shift's Monday-to-Sunday week are at most her weekly
  * contract rounded up to a whole shift (and never more than 40), and her
- * period hours are at most her target.
+ * period hours are at most her target. Staff who are not home staff have
+ * target 0 (buildTargets), so for them this is always false.
  */
 export function withinContract(
   staff: StaffInfo,

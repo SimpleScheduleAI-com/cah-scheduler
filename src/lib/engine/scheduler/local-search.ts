@@ -476,6 +476,10 @@ function computeReplacementDeltaPenalty(
  * Quick hard-rule check for a proposed swap.
  * Temporarily removes the two assignments from `currentState` in-place,
  * checks hard rules, then restores — no clone required.
+ *
+ * Also refuses a swap that puts a weekend-exempt nurse on a weekend shift she
+ * did not hold, or that adds a shift-type mismatch; `enforcePreferences: false`
+ * switches those two guards off (the overtime sweep: removing overtime wins).
  */
 export function isSwapValid(
   currentState: SchedulerState,
@@ -483,7 +487,9 @@ export function isSwapValid(
   indexA: number,
   indexB: number,
   context: SchedulerContext,
+  opts: { enforcePreferences?: boolean } = {},
 ): boolean {
+  const enforcePreferences = opts.enforcePreferences ?? true;
   const a = allAssignments[indexA];
   const b = allAssignments[indexB];
 
@@ -495,21 +501,25 @@ export function isSwapValid(
   if (!staffA || !staffB || !shiftA || !shiftB) return false;
 
   // Cheap guards before any state work (hot loop: flags and string compares).
-  // Guard W: a weekend-exempt nurse never gains a weekend shift she did not
-  // already hold (she gives up a weekend one only in exchange for another).
-  const weekendA = isWeekend(shiftA.date);
-  const weekendB = isWeekend(shiftB.date);
-  if (weekendB && !weekendA && staffA.weekendExempt) return false;
-  if (weekendA && !weekendB && staffB.weekendExempt) return false;
-  // Guard M: the two moved assignments may not hold more shift-type
-  // mismatches after the swap than before it.
-  const mismatchesBefore =
-    (shiftPreferenceFits(staffA, shiftA) ? 0 : 1) +
-    (shiftPreferenceFits(staffB, shiftB) ? 0 : 1);
-  const mismatchesAfter =
-    (shiftPreferenceFits(staffA, shiftB) ? 0 : 1) +
-    (shiftPreferenceFits(staffB, shiftA) ? 0 : 1);
-  if (mismatchesAfter > mismatchesBefore) return false;
+  // Removing overtime outranks both preferences, so the overtime sweep's swap
+  // phase calls this with enforcePreferences: false.
+  if (enforcePreferences) {
+    // Guard W: a weekend-exempt nurse never gains a weekend shift she did not
+    // already hold (she gives up a weekend one only in exchange for another).
+    const weekendA = isWeekend(shiftA.date);
+    const weekendB = isWeekend(shiftB.date);
+    if (weekendB && !weekendA && staffA.weekendExempt) return false;
+    if (weekendA && !weekendB && staffB.weekendExempt) return false;
+    // Guard M: the two moved assignments may not hold more shift-type
+    // mismatches after the swap than before it.
+    const mismatchesBefore =
+      (shiftPreferenceFits(staffA, shiftA) ? 0 : 1) +
+      (shiftPreferenceFits(staffB, shiftB) ? 0 : 1);
+    const mismatchesAfter =
+      (shiftPreferenceFits(staffA, shiftB) ? 0 : 1) +
+      (shiftPreferenceFits(staffB, shiftA) ? 0 : 1);
+    if (mismatchesAfter > mismatchesBefore) return false;
+  }
 
   // Temporarily remove both assignments for hard-rule evaluation.
   // JS is single-threaded — safe to mutate and restore unconditionally via finally.
@@ -839,7 +849,12 @@ export function overtimeReductionSweep(
       for (let j = 0; j < assignments.length; j++) {
         if (j === otIdx) continue;
         if (assignments[otIdx].shiftId === assignments[j].shiftId) continue;
-        if (!isSwapValid(state, assignments, otIdx, j, context)) continue;
+        if (
+          !isSwapValid(state, assignments, otIdx, j, context, {
+            enforcePreferences: false,
+          })
+        )
+          continue;
 
         const a = assignments[otIdx];
         const b = assignments[j];
