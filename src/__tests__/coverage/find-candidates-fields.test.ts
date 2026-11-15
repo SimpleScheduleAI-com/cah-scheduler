@@ -14,12 +14,12 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { parseISO } from "date-fns";
 
 // ─── Hoisted mocks ─────────────────────────────────────────────────────────
 
 const mockGet = vi.hoisted(() => vi.fn());
 const mockAll = vi.hoisted(() => vi.fn());
+const mockPickups = vi.hoisted(() => vi.fn(() => 0));
 
 // ─── Module mocks ──────────────────────────────────────────────────────────
 
@@ -39,7 +39,7 @@ vi.mock("drizzle-orm", () => ({
 vi.mock("@/lib/coverage/scoring", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("@/lib/coverage/scoring")>();
-  return { ...actual, countRecentPickups: () => 0 };
+  return { ...actual, countRecentPickups: () => mockPickups() };
 });
 
 vi.mock("@/db/schema", () => ({
@@ -255,12 +255,13 @@ describe("findCandidatesForShift — agency pseudo-candidate fields", () => {
     expect(agency.weekendsThisPeriod).toBe(0);
   });
 
-  it("agency candidate has an empty cautions list", async () => {
+  it("agency candidate carries its cost note as a caution, not a reason", async () => {
     setupNoStaff();
 
     const { candidates } = await findCandidatesForShift(SHIFT_ID);
     const agency = candidates.find((c) => c.staffId === "agency")!;
-    expect(agency.cautions).toEqual([]);
+    expect(agency.cautions).toEqual(["Higher cost option"]);
+    expect(agency.reasons).not.toContain("Higher cost option");
   });
 
   it("agency candidate has consecutiveDaysBeforeShift: 0", async () => {
@@ -701,13 +702,7 @@ describe("findCandidatesForShift — cautions are not reasons", () => {
   beforeEach(() => vi.clearAllMocks());
 
   // Saturday shift (2026-03-14): checkStaffAvailability runs one extra
-  // on-call-weekend .all() when its (host-timezone dependent) getUTCDay() test
-  // sees a weekend, so mirror that test here to keep the queue aligned on any
-  // host timezone.
-  const onCallWeekendQueryRuns = [0, 6].includes(
-    parseISO("2026-03-14").getUTCDay(),
-  );
-
+  // on-call-weekend .all() (the monthly on-call weekend check).
   function queueFloatOnSaturday(weekendRows: Array<{ date: string }>) {
     mockGet
       .mockReturnValueOnce(makeShiftRow({ date: "2026-03-14" })) // shiftRow
@@ -719,8 +714,8 @@ describe("findCandidatesForShift — cautions are not reasons", () => {
       .mockReturnValueOnce([]) // existingAssignments
       .mockReturnValueOnce([]) // weekAssignments
       .mockReturnValueOnce([]); // onCallThisWeek
-    if (onCallWeekendQueryRuns) mockAll.mockReturnValueOnce([]); // onCallWeekendsThisMonth
     mockAll
+      .mockReturnValueOnce([]) // onCallWeekendsThisMonth
       .mockReturnValueOnce([]) // adjacentAssignments
       .mockReturnValueOnce([]) // calloutReplacements
       .mockReturnValueOnce(weekendRows) // weekendRows
@@ -830,11 +825,94 @@ describe("findCandidatesForShift — same license first", () => {
     expect(real.map((c) => c.staffId)).toEqual(["rn-1", "lpn-1"]);
   });
 
+  it("an RN place gets no license reason lines (every candidate is an RN)", async () => {
+    mockGet
+      .mockReturnValueOnce(makeShiftRow()) // shiftRow
+      .mockReturnValueOnce({ role: "RN", icuCompetencyLevel: 3 }) // originalStaff
+      .mockReturnValueOnce({ isChargeNurse: false }) // originalAssignment
+      .mockReturnValueOnce(sched) // sched
+      .mockReturnValueOnce(undefined);
+    mockAll.mockReturnValueOnce([rn()]); // floatStaff
+    queueAvailability();
+    mockAll.mockReturnValueOnce([]).mockReturnValueOnce([]); // prnStaff, regularStaff
+
+    const { candidates } = await findCandidatesForShift(SHIFT_ID, "called-out");
+    const float = candidates.find((c) => c.staffId === "rn-1")!;
+    expect(float.reasons.join(" ")).not.toMatch(/license|place/);
+  });
+
   it("a plain unfilled shift (no nurse left the place) gets no license reason", async () => {
     setupFloatCandidate();
 
     const { candidates } = await findCandidatesForShift(SHIFT_ID);
     const float = candidates.find((c) => c.source === "float")!;
     expect(float.reasons.join(" ")).not.toMatch(/license|place/);
+  });
+});
+
+describe("findCandidatesForShift — callout warning is a caution, shown once", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const WARNING =
+    "Already covering one callout this week — confirm this is acceptable";
+  const PICKUP = "Covered 1 extra shift in the last 14 days; rotating the ask";
+
+  /** One float nurse; the nurse already has a callout_replacement this week. */
+  function queueFloatCoveringCallout() {
+    mockGet
+      .mockReturnValueOnce(makeShiftRow()) // shiftRow
+      .mockReturnValueOnce({ startDate: "2026-02-01", endDate: "2026-03-31" }) // sched
+      .mockReturnValueOnce(undefined); // consecutive break
+    mockAll
+      .mockReturnValueOnce([makeFloatStaff()]) // floatStaff
+      .mockReturnValueOnce([]) // leaveRecords
+      .mockReturnValueOnce([]) // existingAssignments
+      .mockReturnValueOnce([]) // weekAssignments
+      .mockReturnValueOnce([]) // onCallThisWeek
+      .mockReturnValueOnce([]) // adjacentAssignments
+      .mockReturnValueOnce([{ id: "callout-repl-1" }]) // calloutReplacements
+      .mockReturnValueOnce([]) // weekendRows
+      .mockReturnValueOnce([]) // prnStaff
+      .mockReturnValueOnce([]); // regularStaff
+  }
+
+  it("is a caution, not a reason", async () => {
+    queueFloatCoveringCallout();
+
+    const { candidates } = await findCandidatesForShift(SHIFT_ID);
+    const float = candidates.find((c) => c.source === "float")!;
+    expect(float.cautions).toEqual([WARNING]);
+    expect(float.reasons).not.toContain(WARNING);
+    expect(float.reasons.join(" ")).not.toMatch(/confirm|Already covering/);
+  });
+
+  it("is not added a second time when the pickup caution is already there", async () => {
+    mockPickups.mockReturnValueOnce(1);
+    queueFloatCoveringCallout();
+
+    const { candidates } = await findCandidatesForShift(SHIFT_ID);
+    const float = candidates.find((c) => c.source === "float")!;
+    expect(float.cautions).toEqual([PICKUP]);
+    expect(float.reasons.join(" ")).not.toMatch(/confirm|Already covering/);
+  });
+});
+
+describe("findCandidatesForShift — monthly on-call weekend check is UTC-safe", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("a Saturday shift runs the on-call-weekend check in any time zone", async () => {
+    mockGet.mockReturnValueOnce(makeShiftRow({ date: "2026-03-14" })); // Saturday
+    mockAll
+      .mockReturnValueOnce([makeFloatStaff()]) // floatStaff
+      .mockReturnValueOnce([]) // leaveRecords
+      .mockReturnValueOnce([]) // existingAssignments
+      .mockReturnValueOnce([]) // weekAssignments
+      .mockReturnValueOnce([]) // onCallThisWeek
+      .mockReturnValueOnce([{ date: "2026-03-07" }]) // on-call weekend already this month
+      .mockReturnValueOnce([]) // prnStaff
+      .mockReturnValueOnce([]); // regularStaff
+
+    const { candidates } = await findCandidatesForShift(SHIFT_ID);
+    expect(candidates.some((c) => c.source === "float")).toBe(false);
   });
 });

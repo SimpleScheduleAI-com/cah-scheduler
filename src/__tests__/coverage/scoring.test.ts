@@ -181,6 +181,13 @@ describe("sameLicenseAdjustment", () => {
     );
   });
 
+  it("an RN place keeps the bonus but gives no reason line", () => {
+    expect(sameLicenseAdjustment("RN", "RN")).toEqual({
+      bonus: SAME_LICENSE_BONUS,
+      reason: undefined,
+    });
+  });
+
   it("no place left open (plain unfilled shift): no bonus, no reason", () => {
     expect(sameLicenseAdjustment("RN", undefined)).toEqual({ bonus: 0 });
   });

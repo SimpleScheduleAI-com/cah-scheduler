@@ -780,3 +780,50 @@ describe("getEscalationOptions — same license first", () => {
     expect(result.map((c) => c.staffId)).toEqual(["rn-1", "lpn-1"]);
   });
 });
+
+describe("getEscalationOptions — warnings are cautions, not reasons", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("a candidate below the called-out nurse's level has that as a caution", () => {
+    setupQueues({
+      calledOut: { role: "RN", icuCompetencyLevel: 5 },
+      candidates: [makeCandidate({ icuCompetencyLevel: 3 })],
+    });
+
+    const [c] = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID);
+    expect(c.cautions).toContain(
+      "Level 3/5 — below called-out nurse (Level 5)",
+    );
+    expect(c.reasons.join(" ")).not.toMatch(/below called-out/);
+  });
+
+  it("an agency candidate carries 'last resort' as a caution", () => {
+    setupQueues({
+      candidates: [makeCandidate({ employmentType: "agency" })],
+    });
+
+    const [c] = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID);
+    expect(c.cautions).toContain("Agency — last resort");
+    expect(c.reasons.join(" ")).not.toMatch(/last resort/);
+  });
+
+  it("no reason reads as a warning", () => {
+    setupQueues({
+      calledOut: { role: "RN", icuCompetencyLevel: 5 },
+      candidates: [makeCandidate({ icuCompetencyLevel: 3 })],
+      hoursThisWeek: 30,
+    });
+
+    const [c] = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID);
+    expect(c.reasons.join(" ")).not.toMatch(
+      /confirm|Already covering|below|last resort|ranked down/,
+    );
+  });
+
+  it("an RN place gets no license reason lines (every candidate is an RN)", () => {
+    setupQueues({ calledOut: { role: "RN", icuCompetencyLevel: 3 } });
+
+    const [c] = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID);
+    expect(c.reasons.join(" ")).not.toMatch(/license|covering an? /);
+  });
+});

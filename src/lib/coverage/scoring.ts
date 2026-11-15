@@ -47,23 +47,31 @@ export const SAME_LICENSE_BONUS = 6;
  * Same-license bonus and reason for one candidate against the role of the
  * place left open (the called-out / on-leave nurse's stored role). With no
  * role to compare (a plain unfilled shift) there is no bonus and no reason.
- * A higher license gets no bonus, only a neutral reason.
+ * A higher license gets no bonus, only a neutral reason. The reason lines are
+ * given only when the open role is not RN: an RN place can only be filled by
+ * an RN, so the line would sit on every card and say nothing. The bonus
+ * itself does not depend on that.
  */
 export function sameLicenseAdjustment(
   candidateRole: string,
   openRole: string | undefined,
 ): { bonus: number; reason?: string } {
   if (!openRole) return { bonus: 0 };
+  const showReason = openRole !== "RN";
   if (candidateRole === openRole) {
     return {
       bonus: SAME_LICENSE_BONUS,
-      reason: "Same license as the nurse being replaced",
+      reason: showReason
+        ? "Same license as the nurse being replaced"
+        : undefined,
     };
   }
   const article = openRole === "CNA" ? "a" : "an";
   return {
     bonus: 0,
-    reason: `${roleLabel(candidateRole)} covering ${article} ${roleLabel(openRole)} place`,
+    reason: showReason
+      ? `${roleLabel(candidateRole)} covering ${article} ${roleLabel(openRole)} place`
+      : undefined,
   };
 }
 

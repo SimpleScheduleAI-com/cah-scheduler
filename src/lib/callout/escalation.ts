@@ -352,7 +352,7 @@ export function getEscalationOptions(
         // Overtime/hours context is shown as a con in the UI — not a pro
         break;
       case "agency":
-        reasons.push("Agency — last resort");
+        cautions.push("Agency — last resort");
         break;
     }
 
@@ -361,7 +361,7 @@ export function getEscalationOptions(
         `Level ${s.icuCompetencyLevel}/5 — matches or exceeds called-out nurse`,
       );
     } else {
-      reasons.push(
+      cautions.push(
         `Level ${s.icuCompetencyLevel}/5 — below called-out nurse (Level ${calledOutLevel})`,
       );
     }

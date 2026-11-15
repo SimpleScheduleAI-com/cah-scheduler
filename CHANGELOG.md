@@ -39,6 +39,20 @@ Fixes after the founder's check of the demo.
   load. Threshold and size are unchanged (3rd weekend onward, 3 points each,
   capped at 6). (`src/lib/coverage/staff-history.ts`,
   `src/lib/coverage/scoring.ts`)
+- **Every warning is a caution, and a fact is shown once.** The coverage-request
+  list put "Already covering one callout this week — confirm this is
+  acceptable" and the agency placeholder's "Higher cost option" in `reasons`
+  (green tick). Both are cautions now; the callout warning is left out when
+  "Covered N extra shift(s) in the last 14 days; rotating the ask" is already
+  there. In the callout list, "Level N/5 — below called-out nurse (Level M)" and
+  "Agency — last resort" are cautions too. (`src/lib/coverage/find-candidates.ts`,
+  `src/lib/callout/escalation.ts`)
+- **The on-call weekend check reads the day of week in UTC.**
+  `checkStaffAvailability` used `parseISO(...).getUTCDay()`, so on a server east
+  of UTC a Saturday read as Friday and the monthly on-call weekend limit was
+  skipped. It now uses the shared `isWeekend`, `parseUTC` and `addDays` helpers
+  from `src/lib/date/week.ts`, including for the month bounds and the
+  neighbouring days. (`src/lib/coverage/find-candidates.ts`)
 
 ### Changed
 
@@ -46,7 +60,9 @@ Fixes after the founder's check of the demo.
   to a role (the called-out or on-leave nurse's stored role), a candidate with
   that same role gets +6 (`SAME_LICENSE_BONUS`) and the reason "Same license as
   the nurse being replaced"; a candidate with a higher license gets no bonus
-  and the neutral reason "RN covering an LVN place". Six points is below one
+  and the neutral reason "RN covering an LVN place". The two reason lines
+  appear only when the open place is an LVN or CNA place; for an RN place every
+  candidate is an RN and the lines would say nothing (the +6 is unchanged). Six points is below one
   competency level (10) and below the float-over-per-diem gap (10): it
   reorders comparable candidates and never lifts a per-diem above a float
   nurse. A plain unfilled shift has no nurse to replace, so it gets no bonus

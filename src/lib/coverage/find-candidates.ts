@@ -8,8 +8,7 @@ import {
   prnAvailability,
 } from "@/db/schema";
 import { eq, and, ne, gte, lte, or } from "drizzle-orm";
-import { addDays, parseISO, format } from "date-fns";
-import { weekBounds, isWeekend } from "@/lib/date/week";
+import { weekBounds, isWeekend, addDays, parseUTC } from "@/lib/date/week";
 import { canBeCharge } from "@/lib/staffing/qualifications";
 import {
   SOURCE_BONUS,
@@ -157,12 +156,8 @@ export async function findCandidatesForShift(
       icuCompetencyLevel: 0,
       isChargeNurseQualified: false,
       source: "agency",
-      reasons: [
-        "External staffing agency",
-        "Requires phone call to agency",
-        "Higher cost option",
-      ],
-      cautions: [],
+      reasons: ["External staffing agency", "Requires phone call to agency"],
+      cautions: ["Higher cost option"],
       score: 10,
       isOvertime: false,
       hoursThisWeek: 0,
@@ -284,6 +279,25 @@ function candidateScore(
   return score;
 }
 
+/**
+ * Cautions for one candidate: the shared adjustment's notes, plus the
+ * "already covering a callout this week" warning. Both say the nurse has been
+ * asked to cover lately, so the warning is added only when the adjustment did
+ * not already add its "Covered ... rotating the ask" caution (one fact, one
+ * line).
+ */
+function buildCautions(
+  adjustmentNotes: string[],
+  recentPickups: number,
+  availability: { calloutWarning?: string },
+): string[] {
+  const cautions = [...adjustmentNotes];
+  if (availability.calloutWarning && recentPickups === 0) {
+    cautions.push(availability.calloutWarning);
+  }
+  return cautions;
+}
+
 // ---------------------------------------------------------------------------
 // Per-tier candidate finders
 // ---------------------------------------------------------------------------
@@ -330,7 +344,6 @@ async function findFloatCandidates(
       reasons.push(`Competency Level ${s.icuCompetencyLevel}`);
     if (vacancyContext.chargeRequired && s.isChargeNurseQualified)
       reasons.push("Charge nurse qualified");
-    if (availability.calloutWarning) reasons.push(availability.calloutWarning);
 
     const hoursThisWeek = availability.hoursThisWeek;
     const weekendsThisPeriod = countWeekendsInSchedulePeriod(
@@ -344,12 +357,13 @@ async function findFloatCandidates(
     );
     const licenseAdj = sameLicenseAdjustment(s.role, vacancyContext.openRole);
     if (licenseAdj.reason) reasons.push(licenseAdj.reason);
+    const recentPickups = countRecentPickups(s.id);
     const adj = bestPickAdjustment({
       restHoursBefore: availability.restHoursBefore,
       consecutiveDaysBeforeShift,
       weekendsThisPeriod,
       shiftIsWeekend: isWeekend(shiftDetails.date),
-      recentPickups: countRecentPickups(s.id),
+      recentPickups,
       hoursThisWeek,
       durationHours: shiftDetails.durationHours,
     });
@@ -361,7 +375,7 @@ async function findFloatCandidates(
       isChargeNurseQualified: s.isChargeNurseQualified,
       source: "float",
       reasons,
-      cautions: adj.notes,
+      cautions: buildCautions(adj.notes, recentPickups, availability),
       score:
         candidateScore(
           s.icuCompetencyLevel,
@@ -443,7 +457,6 @@ async function findPRNCandidates(
       reasons.push(`High reliability rating (${s.reliabilityRating}/5)`);
     if (vacancyContext.chargeRequired && s.isChargeNurseQualified)
       reasons.push("Charge nurse qualified");
-    if (availability.calloutWarning) reasons.push(availability.calloutWarning);
 
     const hoursThisWeek = availability.hoursThisWeek;
     const weekendsThisPeriod = countWeekendsInSchedulePeriod(
@@ -457,12 +470,13 @@ async function findPRNCandidates(
     );
     const licenseAdj = sameLicenseAdjustment(s.role, vacancyContext.openRole);
     if (licenseAdj.reason) reasons.push(licenseAdj.reason);
+    const recentPickups = countRecentPickups(s.id);
     const adj = bestPickAdjustment({
       restHoursBefore: availability.restHoursBefore,
       consecutiveDaysBeforeShift,
       weekendsThisPeriod,
       shiftIsWeekend: isWeekend(shiftDetails.date),
-      recentPickups: countRecentPickups(s.id),
+      recentPickups,
       hoursThisWeek,
       durationHours: shiftDetails.durationHours,
     });
@@ -474,7 +488,7 @@ async function findPRNCandidates(
       isChargeNurseQualified: s.isChargeNurseQualified,
       source: "per_diem",
       reasons,
-      cautions: adj.notes,
+      cautions: buildCautions(adj.notes, recentPickups, availability),
       score:
         candidateScore(
           s.icuCompetencyLevel,
@@ -547,7 +561,6 @@ async function findOvertimeCandidates(
       reasons.push("Low flex hours YTD (fair distribution)");
     if (vacancyContext.chargeRequired && s.isChargeNurseQualified)
       reasons.push("Charge nurse qualified");
-    if (availability.calloutWarning) reasons.push(availability.calloutWarning);
 
     const weekendsThisPeriod = countWeekendsInSchedulePeriod(
       s.id,
@@ -560,12 +573,13 @@ async function findOvertimeCandidates(
     );
     const licenseAdj = sameLicenseAdjustment(s.role, vacancyContext.openRole);
     if (licenseAdj.reason) reasons.push(licenseAdj.reason);
+    const recentPickups = countRecentPickups(s.id);
     const adj = bestPickAdjustment({
       restHoursBefore: availability.restHoursBefore,
       consecutiveDaysBeforeShift,
       weekendsThisPeriod,
       shiftIsWeekend: isWeekend(shiftDetails.date),
-      recentPickups: countRecentPickups(s.id),
+      recentPickups,
       hoursThisWeek,
       durationHours: shiftDetails.durationHours,
     });
@@ -577,7 +591,7 @@ async function findOvertimeCandidates(
       isChargeNurseQualified: s.isChargeNurseQualified,
       source: "overtime",
       reasons,
-      cautions: adj.notes,
+      cautions: buildCautions(adj.notes, recentPickups, availability),
       score:
         candidateScore(
           s.icuCompetencyLevel,
@@ -619,7 +633,7 @@ export async function checkStaffAvailability(
   staffId: string,
   shiftDetails: ShiftDetails,
 ): Promise<AvailabilityResult> {
-  const shiftDate = parseISO(shiftDetails.date);
+  const shiftDate = parseUTC(shiftDetails.date);
   // Monday–Sunday week (canonical, UTC-safe). weekStart/weekEnd are YYYY-MM-DD strings.
   const { weekStart, weekEnd } = weekBounds(shiftDetails.date);
 
@@ -768,8 +782,7 @@ export async function checkStaffAvailability(
   }
 
   // On-call weekend limit: max 1 per calendar month.
-  const shiftDayOfWeek = shiftDate.getUTCDay();
-  if (shiftDayOfWeek === 0 || shiftDayOfWeek === 6) {
+  if (isWeekend(shiftDetails.date)) {
     const monthStart = new Date(
       Date.UTC(shiftDate.getUTCFullYear(), shiftDate.getUTCMonth(), 1),
     );
@@ -795,10 +808,7 @@ export async function checkStaffAvailability(
         ),
       )
       .all()
-      .filter((r) => {
-        const d = new Date(r.date + "T00:00:00Z").getUTCDay();
-        return d === 0 || d === 6;
-      });
+      .filter((r) => isWeekend(r.date));
     if (onCallWeekendsThisMonth.length >= 1) {
       return {
         available: false,
@@ -819,8 +829,8 @@ export async function checkStaffAvailability(
   //
   // Also added: D+1 check. If the candidate has a shift on D+1 and the new
   // shift is overnight, we verify they have ≥10h rest after finishing it.
-  const prevDate = format(addDays(shiftDate, -1), "yyyy-MM-dd");
-  const nextDate = format(addDays(shiftDate, 1), "yyyy-MM-dd");
+  const prevDate = addDays(shiftDetails.date, -1);
+  const nextDate = addDays(shiftDetails.date, 1);
 
   // Rest only matters against shifts the nurse actually works — a called-out
   // or swapped-away D-1 shift was NOT worked, so it must not manufacture a
