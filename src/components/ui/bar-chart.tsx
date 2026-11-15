@@ -76,7 +76,8 @@ export function BarChart({
         {/* Grid lines */}
         {showGrid &&
           yTicks.map((tick, i) => {
-            const y = padding.top + chartHeight - (tick / maxValue) * chartHeight;
+            const y =
+              padding.top + chartHeight - (tick / maxValue) * chartHeight;
             return (
               <g key={i}>
                 <line
@@ -88,7 +89,12 @@ export function BarChart({
                   strokeWidth="1"
                   strokeDasharray="4 4"
                 />
-                <text x={padding.left - 10} y={y + 4} textAnchor="end" className="text-xs fill-muted-foreground">
+                <text
+                  x={padding.left - 10}
+                  y={y + 4}
+                  textAnchor="end"
+                  className="text-xs fill-muted-foreground"
+                >
                   {tick}
                 </text>
               </g>

@@ -37,7 +37,15 @@ export function LineChart({
   const chartHeight = height - padding.top - padding.bottom;
 
   const { points, path, areaPath, minValue, maxValue, yTicks } = useMemo(() => {
-    if (data.length === 0) return { points: [], path: "", areaPath: "", minValue: 0, maxValue: 100, yTicks: [] };
+    if (data.length === 0)
+      return {
+        points: [],
+        path: "",
+        areaPath: "",
+        minValue: 0,
+        maxValue: 100,
+        yTicks: [],
+      };
 
     const values = data.map((d) => d.value);
     const min = Math.min(...values);
@@ -53,17 +61,27 @@ export function LineChart({
 
     const pts = data.map((d, i) => {
       const x = padding.left + (i / (data.length - 1 || 1)) * chartWidth;
-      const y = padding.top + chartHeight - ((d.value - min) / range) * chartHeight;
+      const y =
+        padding.top + chartHeight - ((d.value - min) / range) * chartHeight;
       return { x, y, value: d.value, label: d.label };
     });
 
-    const pathStr = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
+    const pathStr = pts
+      .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`)
+      .join(" ");
 
     const areaPathStr = fillArea
       ? `${pathStr} L ${pts[pts.length - 1].x} ${padding.top + chartHeight} L ${pts[0].x} ${padding.top + chartHeight} Z`
       : "";
 
-    return { points: pts, path: pathStr, areaPath: areaPathStr, minValue: min, maxValue: max, yTicks: ticks };
+    return {
+      points: pts,
+      path: pathStr,
+      areaPath: areaPathStr,
+      minValue: min,
+      maxValue: max,
+      yTicks: ticks,
+    };
   }, [data, chartWidth, chartHeight, padding, fillArea]);
 
   return (
@@ -72,7 +90,10 @@ export function LineChart({
         {/* Grid lines */}
         {showGrid &&
           yTicks.map((tick, i) => {
-            const y = padding.top + chartHeight - ((tick - minValue) / (maxValue - minValue || 1)) * chartHeight;
+            const y =
+              padding.top +
+              chartHeight -
+              ((tick - minValue) / (maxValue - minValue || 1)) * chartHeight;
             return (
               <g key={i}>
                 <line
@@ -84,7 +105,12 @@ export function LineChart({
                   strokeWidth="1"
                   strokeDasharray="4 4"
                 />
-                <text x={padding.left - 10} y={y + 4} textAnchor="end" className="text-xs fill-muted-foreground">
+                <text
+                  x={padding.left - 10}
+                  y={y + 4}
+                  textAnchor="end"
+                  className="text-xs fill-muted-foreground"
+                >
                   {tick}
                 </text>
               </g>
@@ -97,14 +123,34 @@ export function LineChart({
         )}
 
         {/* Line */}
-        <path d={path} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        <path
+          d={path}
+          fill="none"
+          stroke={color}
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
 
         {/* Data points */}
         {showDots &&
           points.map((p, i) => (
             <g key={i}>
-              <circle cx={p.x} cy={p.y} r="4" fill="white" stroke={color} strokeWidth="2.5" />
-              <circle cx={p.x} cy={p.y} r="8" fill="transparent" className="cursor-pointer">
+              <circle
+                cx={p.x}
+                cy={p.y}
+                r="4"
+                fill="white"
+                stroke={color}
+                strokeWidth="2.5"
+              />
+              <circle
+                cx={p.x}
+                cy={p.y}
+                r="8"
+                fill="transparent"
+                className="cursor-pointer"
+              >
                 <title>{`${p.label}: ${p.value}`}</title>
               </circle>
             </g>
@@ -114,7 +160,8 @@ export function LineChart({
         {showLabels &&
           data.map((d, i) => {
             const x = padding.left + (i / (data.length - 1 || 1)) * chartWidth;
-            const showLabel = data.length <= 10 || i % Math.ceil(data.length / 10) === 0;
+            const showLabel =
+              data.length <= 10 || i % Math.ceil(data.length / 10) === 0;
             return showLabel ? (
               <text
                 key={i}

@@ -96,7 +96,7 @@ export function deriveGuide(
   o: OnboardingCounts,
   flags: GuideFlags,
   practice?: PracticeStatus | null,
-  visits?: LearnVisitFlags
+  visits?: LearnVisitFlags,
 ): Guide {
   const s = o.activeSchedule;
   const activeScheduleId = s?.id ?? null;
@@ -159,7 +159,9 @@ export function deriveGuide(
     let beaconHref: string | null = null;
     if (practice?.active) {
       const next = nextIncompleteStep(practice, visits);
-      beaconHref = next ? LEARN_STEPS.find((st) => st.key === next)!.href : null;
+      beaconHref = next
+        ? LEARN_STEPS.find((st) => st.key === next)!.href
+        : null;
     } else if (practice && !practice.active) {
       // Learn card offered but practice not started yet → point at the dashboard.
       beaconHref = "/dashboard";
@@ -176,12 +178,7 @@ export function deriveGuide(
 // ===========================================================================
 
 export type LearnStepKey =
-  | "leave"
-  | "callouts"
-  | "open-shifts"
-  | "swaps"
-  | "census"
-  | "audit";
+  "leave" | "callouts" | "open-shifts" | "swaps" | "census" | "audit";
 
 export interface LearnStep {
   key: LearnStepKey;
@@ -282,7 +279,7 @@ const NO_VISITS: LearnVisitFlags = {
  */
 export function learnProgress(
   practice: PracticeStatus | null | undefined,
-  visits: LearnVisitFlags = NO_VISITS
+  visits: LearnVisitFlags = NO_VISITS,
 ): LearnProgress {
   const items = practice?.items;
 
@@ -321,7 +318,7 @@ export function learnProgress(
 /** The first incomplete learn step's key, or null when finished. */
 export function nextIncompleteStep(
   practice: PracticeStatus | null | undefined,
-  visits: LearnVisitFlags = NO_VISITS
+  visits: LearnVisitFlags = NO_VISITS,
 ): LearnStepKey | null {
   return learnProgress(practice, visits).next;
 }
@@ -360,8 +357,18 @@ function formatNudgeDate(dateStr: string | null | undefined): string | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
   if (!m) return null;
   const months = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
   ];
   const monthIdx = Number(m[2]) - 1;
   const day = Number(m[3]);
@@ -377,7 +384,7 @@ function formatNudgeDate(dateStr: string | null | undefined): string | null {
 function getLearnNudge(
   pathname: string,
   practice: PracticeStatus,
-  visits: LearnVisitFlags
+  visits: LearnVisitFlags,
 ): Nudge | null {
   const { items } = practice;
   const progress = learnProgress(practice, visits);
@@ -450,7 +457,10 @@ function getLearnNudge(
   // /open-shifts — the planned-leave coverage request.
   if (pathname.startsWith("/open-shifts")) {
     if (!items.generatedOpenShift) return null;
-    if (visits.openShifts || items.generatedOpenShift.status !== "pending_approval") {
+    if (
+      visits.openShifts ||
+      items.generatedOpenShift.status !== "pending_approval"
+    ) {
       return {
         message: "Next: review the shift swap." + stepSuffix(3),
         href: "/swaps",
@@ -555,7 +565,7 @@ export function getNudge(
   pathname: string,
   activeScheduleId: string | null,
   practice?: PracticeStatus | null,
-  visits?: LearnVisitFlags
+  visits?: LearnVisitFlags,
 ): Nudge | null {
   // S6 guided practice loop — only speaks while practice is active.
   if (stage === "S6") {
@@ -638,7 +648,9 @@ export function getNudge(
       if (isScheduleList(pathname) || pathname.startsWith("/scenarios")) {
         return {
           message: "Your schedule is generated — open it and hit Publish.",
-          href: activeScheduleId ? `/schedule/${activeScheduleId}` : "/schedule",
+          href: activeScheduleId
+            ? `/schedule/${activeScheduleId}`
+            : "/schedule",
           linkLabel: "Open schedule",
         };
       }

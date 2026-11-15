@@ -2,7 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { format, parseISO } from "date-fns";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
 import { LineChart } from "@/components/ui/line-chart";
 import { BarChart } from "@/components/ui/bar-chart";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -95,7 +101,9 @@ export default function AnalyticsPage() {
       <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-bold">Analytics & Insights</h1>
-          <p className="text-muted-foreground mt-2">Comprehensive scheduling metrics and trends</p>
+          <p className="text-muted-foreground mt-2">
+            Comprehensive scheduling metrics and trends
+          </p>
         </div>
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 6 }).map((_, i) => (
@@ -123,14 +131,20 @@ export default function AnalyticsPage() {
 
   const avgFillRate =
     data.fillRateTrend.length > 0
-      ? Math.round(data.fillRateTrend.reduce((sum, d) => sum + d.value, 0) / data.fillRateTrend.length)
+      ? Math.round(
+          data.fillRateTrend.reduce((sum, d) => sum + d.value, 0) /
+            data.fillRateTrend.length,
+        )
       : 0;
 
-  const periodLabel = data.scheduleStartDate && data.scheduleEndDate
-    ? fmtPeriod(data.scheduleStartDate, data.scheduleEndDate)
-    : "Current period";
+  const periodLabel =
+    data.scheduleStartDate && data.scheduleEndDate
+      ? fmtPeriod(data.scheduleStartDate, data.scheduleEndDate)
+      : "Current period";
 
-  const allOvertimeZero = data.overtimeByStaff.length > 0 && data.overtimeByStaff.every((d) => d.value === 0);
+  const allOvertimeZero =
+    data.overtimeByStaff.length > 0 &&
+    data.overtimeByStaff.every((d) => d.value === 0);
 
   return (
     <div className="space-y-6 pb-8">
@@ -146,8 +160,13 @@ export default function AnalyticsPage() {
         </div>
         {schedules.length > 0 && (
           <div className="flex items-center gap-2">
-            <span className="text-sm text-muted-foreground whitespace-nowrap">Schedule:</span>
-            <Select value={selectedScheduleId} onValueChange={setSelectedScheduleId}>
+            <span className="text-sm text-muted-foreground whitespace-nowrap">
+              Schedule:
+            </span>
+            <Select
+              value={selectedScheduleId}
+              onValueChange={setSelectedScheduleId}
+            >
               <SelectTrigger className="w-64">
                 <SelectValue placeholder="Select schedule" />
               </SelectTrigger>
@@ -157,7 +176,8 @@ export default function AnalyticsPage() {
                     <span className="flex items-center gap-2">
                       <span>{s.name}</span>
                       <span className="text-xs text-muted-foreground">
-                        {format(parseISO(s.startDate), "MMM d")}–{format(parseISO(s.endDate), "MMM d")}
+                        {format(parseISO(s.startDate), "MMM d")}–
+                        {format(parseISO(s.endDate), "MMM d")}
                       </span>
                     </span>
                   </SelectItem>
@@ -183,13 +203,17 @@ export default function AnalyticsPage() {
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Compliance Rules Broken</CardTitle>
+            <CardTitle className="text-sm font-medium">
+              Compliance Rules Broken
+            </CardTitle>
             <AlertTriangle className="h-4 w-4 text-red-600" />
           </CardHeader>
           <CardContent>
             <div
               className={`text-2xl font-bold ${
-                data.complianceMetrics.hardViolations > 0 ? "text-red-600" : "text-green-600"
+                data.complianceMetrics.hardViolations > 0
+                  ? "text-red-600"
+                  : "text-green-600"
               }`}
             >
               {data.complianceMetrics.hardViolations}
@@ -204,26 +228,36 @@ export default function AnalyticsPage() {
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Unfilled Shifts</CardTitle>
+            <CardTitle className="text-sm font-medium">
+              Unfilled Shifts
+            </CardTitle>
             <Calendar className="h-4 w-4 text-red-600" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{data.complianceMetrics.unfilledShifts}</div>
-            <p className="text-xs text-muted-foreground mt-1">Require coverage</p>
+            <div className="text-2xl font-bold">
+              {data.complianceMetrics.unfilledShifts}
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">
+              Require coverage
+            </p>
           </CardContent>
         </Card>
 
         {/* Labor Cost — Coming Soon */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Total Labor Cost</CardTitle>
+            <CardTitle className="text-sm font-medium">
+              Total Labor Cost
+            </CardTitle>
             <DollarSign className="h-4 w-4 text-muted-foreground/40" />
           </CardHeader>
           <CardContent>
             <Badge variant="outline" className="text-xs text-muted-foreground">
               Coming Soon
             </Badge>
-            <p className="text-xs text-muted-foreground mt-2">Requires staff hourly rates</p>
+            <p className="text-xs text-muted-foreground mt-2">
+              Requires staff hourly rates
+            </p>
           </CardContent>
         </Card>
       </div>
@@ -265,7 +299,9 @@ export default function AnalyticsPage() {
               <Clock className="h-5 w-5 text-amber-600" />
               Overtime Hours by Staff
             </CardTitle>
-            <CardDescription>Hours above standard threshold — {periodLabel}</CardDescription>
+            <CardDescription>
+              Hours above standard threshold — {periodLabel}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             {allOvertimeZero ? (
@@ -286,11 +322,20 @@ export default function AnalyticsPage() {
                     <path d="M20 6 9 17l-5-5" />
                   </svg>
                 </div>
-                <p className="font-medium text-green-700">No overtime this period</p>
-                <p className="text-sm text-muted-foreground">All staff worked within standard hours</p>
+                <p className="font-medium text-green-700">
+                  No overtime this period
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  All staff worked within standard hours
+                </p>
               </div>
             ) : data.overtimeByStaff.length > 0 ? (
-              <BarChart data={data.overtimeByStaff} width={500} height={250} yAxisLabel="Hours" />
+              <BarChart
+                data={data.overtimeByStaff}
+                width={500}
+                height={250}
+                yAxisLabel="Hours"
+              />
             ) : (
               <div className="h-64 flex items-center justify-center text-muted-foreground">
                 No overtime data available
@@ -334,7 +379,9 @@ export default function AnalyticsPage() {
               <Calendar className="h-5 w-5 text-primary" />
               Weekend Distribution
             </CardTitle>
-            <CardDescription>Weekend assignments per staff — {periodLabel}</CardDescription>
+            <CardDescription>
+              Weekend assignments per staff — {periodLabel}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             {data.weekendDistribution.length > 0 ? (
@@ -359,7 +406,9 @@ export default function AnalyticsPage() {
               <Star className="h-5 w-5 text-yellow-600" />
               Holiday Assignment Balance
             </CardTitle>
-            <CardDescription>Holiday shifts per staff (this year)</CardDescription>
+            <CardDescription>
+              Holiday shifts per staff (this year)
+            </CardDescription>
           </CardHeader>
           <CardContent>
             {data.holidayBalance.length > 0 ? (
@@ -384,7 +433,9 @@ export default function AnalyticsPage() {
               <DollarSign className="h-5 w-5 text-muted-foreground/40" />
               Labor Cost Breakdown
             </CardTitle>
-            <CardDescription>Cost distribution by type (current period)</CardDescription>
+            <CardDescription>
+              Cost distribution by type (current period)
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
@@ -411,11 +462,18 @@ export default function AnalyticsPage() {
               <Users className="h-5 w-5 text-blue-600" />
               Staff Workload Distribution
             </CardTitle>
-            <CardDescription>Total hours per staff — {periodLabel}</CardDescription>
+            <CardDescription>
+              Total hours per staff — {periodLabel}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             {data.staffWorkload.length > 0 ? (
-              <BarChart data={data.staffWorkload} width={500} height={250} yAxisLabel="Hours" />
+              <BarChart
+                data={data.staffWorkload}
+                width={500}
+                height={250}
+                yAxisLabel="Hours"
+              />
             ) : (
               <div className="h-64 flex items-center justify-center text-muted-foreground">
                 No workload data available
@@ -438,7 +496,9 @@ export default function AnalyticsPage() {
               <div className="flex items-center justify-between p-4 rounded-lg bg-red-50 dark:bg-red-950/20">
                 <div>
                   <p className="text-sm font-medium">Compliance Rules Broken</p>
-                  <p className="text-xs text-muted-foreground">Safety / legal rule breaks (must fix)</p>
+                  <p className="text-xs text-muted-foreground">
+                    Safety / legal rule breaks (must fix)
+                  </p>
                 </div>
                 <div
                   className={`text-2xl font-bold ${
@@ -454,7 +514,9 @@ export default function AnalyticsPage() {
               <div className="flex items-center justify-between p-4 rounded-lg bg-amber-50 dark:bg-amber-950/20">
                 <div>
                   <p className="text-sm font-medium">Fairness Flags</p>
-                  <p className="text-xs text-muted-foreground">Fairness / preference rule breaks</p>
+                  <p className="text-xs text-muted-foreground">
+                    Fairness / preference rule breaks
+                  </p>
                 </div>
                 <div className="text-2xl font-bold text-amber-700 dark:text-amber-400">
                   {data.complianceMetrics.softViolations}
@@ -464,7 +526,9 @@ export default function AnalyticsPage() {
               <div className="flex items-center justify-between p-4 rounded-lg bg-orange-50 dark:bg-orange-950/20">
                 <div>
                   <p className="text-sm font-medium">Overtime Instances</p>
-                  <p className="text-xs text-muted-foreground">Assignments flagged as overtime</p>
+                  <p className="text-xs text-muted-foreground">
+                    Assignments flagged as overtime
+                  </p>
                 </div>
                 <div className="text-2xl font-bold text-orange-700 dark:text-orange-400">
                   {data.complianceMetrics.overtimeInstances}
@@ -474,7 +538,9 @@ export default function AnalyticsPage() {
               <div className="flex items-center justify-between p-4 rounded-lg bg-red-50 dark:bg-red-950/20">
                 <div>
                   <p className="text-sm font-medium">Unfilled Shifts</p>
-                  <p className="text-xs text-muted-foreground">Shifts without coverage</p>
+                  <p className="text-xs text-muted-foreground">
+                    Shifts without coverage
+                  </p>
                 </div>
                 <div className="text-2xl font-bold text-red-700 dark:text-red-400">
                   {data.complianceMetrics.unfilledShifts}

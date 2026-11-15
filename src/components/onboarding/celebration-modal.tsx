@@ -54,7 +54,8 @@ export function CelebrationModal() {
         <div className="p-6">
           <p className="text-sm text-muted-foreground">
             Nurses can now see their shifts. From here, your day-to-day is
-            handling what changes — callouts, swaps, time off, and coverage gaps.
+            handling what changes — callouts, swaps, time off, and coverage
+            gaps.
           </p>
           <div className="mt-6 flex flex-col items-center gap-3">
             <Button onClick={goToDashboard} className="w-full sm:w-auto">

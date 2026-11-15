@@ -3,7 +3,13 @@
 import { useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
@@ -13,11 +19,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-} from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 interface ValidationError {
   sheet: string;
@@ -199,7 +201,9 @@ export default function SetupPage() {
             Download Template (.xlsx)
           </Button>
           <p className="mt-3 text-sm text-muted-foreground">
-            The template contains 5 sheets: <strong>Staff</strong>, <strong>Units</strong>, <strong>Holidays</strong>, <strong>Census Bands</strong>, and <strong>Staff Leave</strong>
+            The template contains 5 sheets: <strong>Staff</strong>,{" "}
+            <strong>Units</strong>, <strong>Holidays</strong>,{" "}
+            <strong>Census Bands</strong>, and <strong>Staff Leave</strong>
           </p>
         </CardContent>
       </Card>
@@ -265,8 +269,9 @@ export default function SetupPage() {
           <Alert className="mt-4" variant="destructive">
             <AlertTitle>Warning: Data Reset</AlertTitle>
             <AlertDescription>
-              Importing will delete ALL existing data (staff, schedules, assignments, etc.)
-              and replace it with the data from your Excel file.
+              Importing will delete ALL existing data (staff, schedules,
+              assignments, etc.) and replace it with the data from your Excel
+              file.
             </AlertDescription>
           </Alert>
         </CardContent>
@@ -299,7 +304,9 @@ export default function SetupPage() {
                   <p className="text-sm text-muted-foreground">Units</p>
                 </div>
                 <div className="bg-muted rounded-lg p-4 text-center">
-                  <p className="text-2xl font-bold">{preview.preview.holidays}</p>
+                  <p className="text-2xl font-bold">
+                    {preview.preview.holidays}
+                  </p>
                   <p className="text-sm text-muted-foreground">Holidays</p>
                 </div>
               </div>
@@ -334,7 +341,8 @@ export default function SetupPage() {
                   {preview.warnings.map((warning, i) => (
                     <div key={i} className="text-sm text-yellow-700 mb-1">
                       <Badge variant="outline" className="mr-2">
-                        {warning.sheet} {warning.row > 0 && `Row ${warning.row}`}
+                        {warning.sheet}{" "}
+                        {warning.row > 0 && `Row ${warning.row}`}
                       </Badge>
                       {warning.message}
                     </div>
@@ -376,7 +384,9 @@ export default function SetupPage() {
                   Import Successful!
                 </h3>
                 <p className="text-muted-foreground mb-1">
-                  Imported {result.imported?.staff} staff, {result.imported?.units} units, and {result.imported?.holidays} holidays.
+                  Imported {result.imported?.staff} staff,{" "}
+                  {result.imported?.units} units, and{" "}
+                  {result.imported?.holidays} holidays.
                 </p>
                 <div className="mx-auto mb-6 flex max-w-md items-center gap-2.5 rounded-lg border border-primary/30 bg-accent/50 px-3.5 py-2.5 text-left text-sm">
                   <span className="relative flex h-2.5 w-2.5 shrink-0">
@@ -386,22 +396,27 @@ export default function SetupPage() {
                   <span>
                     {guide?.stage === "S1" ? (
                       <>
-                        <b>What&apos;s next:</b> review your staff, then create a schedule period.
+                        <b>What&apos;s next:</b> review your staff, then create
+                        a schedule period.
                       </>
                     ) : (
                       <>
-                        <b>What&apos;s next:</b> follow the pulsing green dot in the sidebar — it always
-                        points to your next step. Right now: create a schedule period.
+                        <b>What&apos;s next:</b> follow the pulsing green dot in
+                        the sidebar — it always points to your next step. Right
+                        now: create a schedule period.
                       </>
                     )}
                   </span>
                 </div>
                 <div className="flex flex-col items-center gap-2">
-                  <Button onClick={() => window.location.href = "/schedule"}>
+                  <Button onClick={() => (window.location.href = "/schedule")}>
                     Create Your First Schedule →
                   </Button>
                   <div className="flex gap-3 mt-1">
-                    <Button variant="outline" onClick={() => window.location.href = "/staff"}>
+                    <Button
+                      variant="outline"
+                      onClick={() => (window.location.href = "/staff")}
+                    >
                       Review Staff
                     </Button>
                     <Button variant="ghost" onClick={resetForm}>
@@ -448,7 +463,10 @@ export default function SetupPage() {
             Are you sure you want to continue?
           </p>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmDialogOpen(false)}>
+            <Button
+              variant="outline"
+              onClick={() => setConfirmDialogOpen(false)}
+            >
               Cancel
             </Button>
             <Button variant="destructive" onClick={executeImport}>
