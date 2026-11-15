@@ -1,0 +1,453 @@
+/**
+ * scheduleCost reads a schedule's assignments (and the outside assignments of
+ * other schedules) and applies the one labour cost rule. Scratch database
+ * through DATABASE_PATH (pattern: privacy.test.ts); the sample coherence gate
+ * uses the generation harness of the integration tests.
+ *
+ * Coherence gate: for every own assignment, the cost rule gives premium hours
+ * exactly when the generator's isOvertime flag is set, on the generated
+ * two-unit sample and on a hand-made cross-unit case.
+ */
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  beforeEach,
+  afterEach,
+  afterAll,
+  vi,
+} from "vitest";
+import { spawnSync } from "child_process";
+import fs from "fs";
+import path from "path";
+import os from "os";
+import { authorize } from "@/lib/auth/roles";
+import { buildSampleWorkbook } from "@/lib/demo/sample-hospital";
+import {
+  TODAY,
+  importAndGenerateUnits,
+  trackHandle,
+  useScratchDatabase,
+} from "../integration/sample-harness";
+
+vi.setConfig({ testTimeout: 180_000 });
+
+// ---------------------------------------------------------------------------
+// Hand-made fixtures, on their own scratch databases.
+// ---------------------------------------------------------------------------
+
+describe("scheduleCost on a hand-made database", () => {
+  const ORIGINAL_ENV = { ...process.env };
+  let baseDir: string;
+  let templateDbPath: string;
+  let seq = 0;
+  let handles: import("better-sqlite3").Database[] = [];
+
+  beforeAll(() => {
+    baseDir = fs.mkdtempSync(path.join(os.tmpdir(), "schedule-cost-test-"));
+    templateDbPath = path.join(baseDir, "template.db");
+    const push = spawnSync("npx", ["drizzle-kit", "push", "--force"], {
+      cwd: process.cwd(),
+      shell: true,
+      encoding: "utf8",
+      env: { ...process.env, DATABASE_PATH: templateDbPath },
+    });
+    if (push.status !== 0) {
+      throw new Error(
+        `drizzle-kit push failed: ${push.stdout}\n${push.stderr}`,
+      );
+    }
+  }, 60_000);
+
+  beforeEach(() => {
+    const scratch = path.join(baseDir, `scratch-${seq++}.db`);
+    fs.copyFileSync(templateDbPath, scratch);
+    process.env.DATABASE_PATH = scratch;
+  });
+
+  afterEach(() => {
+    for (const h of handles) {
+      try {
+        h.close();
+      } catch {
+        // already closed
+      }
+    }
+    handles = [];
+    process.env = { ...ORIGINAL_ENV };
+  });
+
+  afterAll(() => {
+    fs.rmSync(baseDir, { recursive: true, force: true });
+  });
+
+  // 2026-11-23 is a Monday.
+  const MON = "2026-11-23";
+  const TUE = "2026-11-24";
+  const WED = "2026-11-25";
+  const THU = "2026-11-26";
+
+  async function world() {
+    vi.resetModules();
+    const dbMod = await import("@/db");
+    handles.push(dbMod.sqlite);
+    const { db, schema } = dbMod;
+    for (const name of ["Med-Surg", "ICU"]) {
+      db.insert(schema.unit).values({ name }).run();
+    }
+    const person = (
+      first: string,
+      o: Partial<typeof schema.staff.$inferInsert> = {},
+    ) =>
+      db
+        .insert(schema.staff)
+        .values({
+          firstName: first,
+          lastName: "Tester",
+          role: "RN",
+          employmentType: "full_time",
+          fte: 0.9,
+          hireDate: "2020-01-01",
+          icuCompetencyLevel: 3,
+          homeUnit: "Med-Surg",
+          hourlyRate: 40,
+          ...o,
+        })
+        .returning()
+        .get();
+    const def = (
+      unit: string,
+      shiftType: "day" | "on_call" = "day",
+      startTime = "07:00",
+    ) =>
+      db
+        .insert(schema.shiftDefinition)
+        .values({
+          name: shiftType === "day" ? `${unit} day ${startTime}` : "On call",
+          shiftType,
+          startTime,
+          endTime: "19:00",
+          durationHours: 12,
+          unit,
+          countsTowardStaffing: shiftType !== "on_call",
+        })
+        .returning()
+        .get();
+    const sched = (unit: string, status: "draft" | "published" = "draft") =>
+      db
+        .insert(schema.schedule)
+        .values({
+          name: `${unit} test`,
+          startDate: MON,
+          endDate: "2026-12-06",
+          unit,
+          status,
+        })
+        .returning()
+        .get();
+    // One shift per (schedule, definition, date), as the schema requires.
+    const shifts = new Map<string, typeof schema.shift.$inferSelect>();
+    const mkShift = (scheduleId: string, defId: string, date: string) => {
+      const key = `${scheduleId}|${defId}|${date}`;
+      let row = shifts.get(key);
+      if (!row) {
+        row = db
+          .insert(schema.shift)
+          .values({ scheduleId, shiftDefinitionId: defId, date })
+          .returning()
+          .get();
+        shifts.set(key, row);
+      }
+      return row;
+    };
+    const assign = (
+      scheduleId: string,
+      shiftId: string,
+      staffId: string,
+      status: "assigned" | "called_out" | "cancelled" | "swapped" = "assigned",
+    ) =>
+      db
+        .insert(schema.assignment)
+        .values({ scheduleId, shiftId, staffId, status })
+        .returning()
+        .get();
+    return { ...dbMod, person, def, sched, mkShift, assign };
+  }
+
+  it("a schedule with no assignments costs nothing", async () => {
+    const w = await world();
+    const s = w.sched("Med-Surg");
+    const { scheduleCost } = await import("@/lib/cost/schedule-cost");
+    const c = scheduleCost(s.id);
+    expect(c.total).toBe(0);
+    expect(c.uncosted).toEqual({ staffCount: 0, hours: 0 });
+  });
+
+  it("costs working assignments, leaving out on-call shifts and non-working statuses", async () => {
+    const w = await world();
+    const ana = w.person("Ana");
+    const s = w.sched("Med-Surg");
+    const day = w.def("Med-Surg");
+    const onCall = w.def("Med-Surg", "on_call", "19:00");
+    w.assign(s.id, w.mkShift(s.id, day.id, MON).id, ana.id);
+    w.assign(s.id, w.mkShift(s.id, day.id, TUE).id, ana.id, "called_out");
+    w.assign(s.id, w.mkShift(s.id, day.id, WED).id, ana.id, "cancelled");
+    w.assign(s.id, w.mkShift(s.id, onCall.id, THU).id, ana.id);
+    const { scheduleCost } = await import("@/lib/cost/schedule-cost");
+    const c = scheduleCost(s.id);
+    expect(c.total).toBe(480);
+    expect(c.costedHours).toBe(12);
+  });
+
+  it("a staff member with no rate is counted, inactive staff are still costed", async () => {
+    const w = await world();
+    const bo = w.person("Bo", { hourlyRate: null });
+    const cy = w.person("Cy", { isActive: false, hourlyRate: 50 });
+    const s = w.sched("Med-Surg");
+    const day = w.def("Med-Surg");
+    w.assign(s.id, w.mkShift(s.id, day.id, MON).id, bo.id);
+    w.assign(s.id, w.mkShift(s.id, day.id, TUE).id, bo.id);
+    w.assign(s.id, w.mkShift(s.id, day.id, MON).id, cy.id);
+    const { scheduleCost } = await import("@/lib/cost/schedule-cost");
+    const c = scheduleCost(s.id);
+    expect(c.total).toBe(600);
+    expect(c.uncosted).toEqual({ staffCount: 1, hours: 24 });
+  });
+
+  it("with rows, costs those pairs; a pair whose shift is gone is skipped", async () => {
+    const w = await world();
+    const ana = w.person("Ana");
+    const bo = w.person("Bo", { employmentType: "per_diem", hourlyRate: 60 });
+    const s = w.sched("Med-Surg");
+    const day = w.def("Med-Surg");
+    const m = w.mkShift(s.id, day.id, MON);
+    const t = w.mkShift(s.id, day.id, TUE);
+    w.assign(s.id, m.id, ana.id); // the live assignments differ from the rows
+    const { scheduleCost } = await import("@/lib/cost/schedule-cost");
+    const c = scheduleCost(s.id, [
+      { shiftId: m.id, staffId: bo.id },
+      { shiftId: t.id, staffId: bo.id },
+      { shiftId: "gone", staffId: bo.id },
+    ]);
+    expect(c.total).toBe(1440);
+    expect(c.byPayType.per_diem).toBe(1440);
+    expect(c.costedHours).toBe(24);
+  });
+
+  it("36 h in another unit and one 12-hour shift here: 8 premium hours here, none in the other unit's cost", async () => {
+    const w = await world();
+    const ana = w.person("Ana");
+    const msSched = w.sched("Med-Surg");
+    const icuSched = w.sched("ICU");
+    const msDef = w.def("Med-Surg");
+    const icuDef = w.def("ICU");
+    for (const d of [MON, TUE, WED]) {
+      w.assign(icuSched.id, w.mkShift(icuSched.id, icuDef.id, d).id, ana.id);
+    }
+    w.assign(msSched.id, w.mkShift(msSched.id, msDef.id, THU).id, ana.id);
+
+    const { scheduleCost } = await import("@/lib/cost/schedule-cost");
+    const here = scheduleCost(msSched.id);
+    expect(here.overtimeHours).toBe(8);
+    expect(here.overtimePremium).toBe(160);
+    expect(here.total).toBe(640); // 12 h straight + 8 premium hours; the 36 h are not costed here
+    expect(here.overtimeHoursByShift.get(`${ana.id}|${THU}|07:00`)).toBe(8);
+
+    const there = scheduleCost(icuSched.id);
+    expect(there.overtimeHours).toBe(0);
+    expect(there.overtimePremium).toBe(0);
+    expect(there.total).toBe(1440);
+    expect(there.overtimeHoursByShift.size).toBe(0);
+  });
+
+  it("GET /api/schedules/[id]/cost: the cost as JSON with the premium map as a plain object; 404 for an unknown schedule", async () => {
+    const w = await world();
+    const ana = w.person("Ana");
+    const bo = w.person("Bo", { hourlyRate: null });
+    const s = w.sched("Med-Surg");
+    const day = w.def("Med-Surg");
+    for (const d of [MON, TUE, WED, THU]) {
+      w.assign(s.id, w.mkShift(s.id, day.id, d).id, ana.id);
+    }
+    w.assign(s.id, w.mkShift(s.id, day.id, MON).id, bo.id);
+    const route = await import("@/app/api/schedules/[id]/cost/route");
+    const call = (id: string) =>
+      route.GET(new Request(`http://localhost/api/schedules/${id}/cost`), {
+        params: Promise.resolve({ id }),
+      });
+
+    const res = await call(s.id);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toMatchObject({
+      total: 2080,
+      straightTime: 1920,
+      overtimePremium: 160,
+      overtimeHours: 8,
+      costedHours: 48,
+      uncosted: { staffCount: 1, hours: 12 },
+    });
+    expect(body.byPayType).toEqual({ regular: 2080, per_diem: 0, agency: 0 });
+    expect(body.byRole).toEqual({ RN: 2080, LPN: 0, CNA: 0 });
+    expect(body.byWeek).toHaveLength(1);
+    expect(body.overtimeHoursByShift).toEqual({
+      [`${ana.id}|${THU}|07:00`]: 8,
+    });
+
+    const missing = await call("no-such-schedule");
+    expect(missing.status).toBe(404);
+  });
+
+  it("coherence: the generator's flag and the cost rule agree, on drafts built for this cross-unit case", async () => {
+    const w = await world();
+    const ana = w.person("Ana"); // 36 h in the ICU, a 4th shift in Med-Surg
+    const bo = w.person("Bo"); // four shifts in Med-Surg alone
+    const msSched = w.sched("Med-Surg");
+    const icuSched = w.sched("ICU");
+    const msDef = w.def("Med-Surg");
+    const icuDef = w.def("ICU");
+    for (const d of [MON, TUE, WED]) {
+      w.assign(icuSched.id, w.mkShift(icuSched.id, icuDef.id, d).id, ana.id);
+    }
+    for (const d of [MON, TUE, WED, THU]) {
+      w.assign(msSched.id, w.mkShift(msSched.id, msDef.id, d).id, bo.id);
+    }
+    w.assign(msSched.id, w.mkShift(msSched.id, msDef.id, THU).id, ana.id);
+
+    const { eq } = await import("drizzle-orm");
+    const { loadOutsideAssignments, outsideAssignmentDrafts } =
+      await import("@/lib/staffing/outside-assignments");
+    const { recomputeOvertimeFlags } =
+      await import("@/lib/engine/scheduler/local-search");
+    const { scheduleCost } = await import("@/lib/cost/schedule-cost");
+    const { db, schema } = w;
+
+    const rows = db
+      .select({
+        staffId: schema.assignment.staffId,
+        date: schema.shift.date,
+        startTime: schema.shiftDefinition.startTime,
+        endTime: schema.shiftDefinition.endTime,
+        durationHours: schema.shiftDefinition.durationHours,
+        shiftType: schema.shiftDefinition.shiftType,
+        unit: schema.shiftDefinition.unit,
+        shiftId: schema.assignment.shiftId,
+      })
+      .from(schema.assignment)
+      .innerJoin(schema.shift, eq(schema.assignment.shiftId, schema.shift.id))
+      .innerJoin(
+        schema.shiftDefinition,
+        eq(schema.shift.shiftDefinitionId, schema.shiftDefinition.id),
+      )
+      .where(eq(schema.assignment.scheduleId, msSched.id))
+      .all();
+    const drafts = rows.map((r) => ({
+      ...r,
+      isChargeNurse: false,
+      isOvertime: false,
+      isFloat: false,
+      floatFromUnit: null,
+    }));
+    recomputeOvertimeFlags(
+      drafts,
+      outsideAssignmentDrafts(loadOutsideAssignments(msSched)),
+    );
+    expect(drafts.some((d) => d.isOvertime)).toBe(true);
+
+    const cost = scheduleCost(msSched.id);
+    for (const d of drafts) {
+      const premium =
+        cost.overtimeHoursByShift.get(
+          `${d.staffId}|${d.date}|${d.startTime}`,
+        ) ?? 0;
+      expect(premium > 0, `${d.staffId} ${d.date}`).toBe(d.isOvertime);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The generated two-unit sample.
+// ---------------------------------------------------------------------------
+
+describe("the cost rule and the generator's overtime flag agree on the sample", () => {
+  useScratchDatabase();
+
+  it("for each unit, an own assignment has premium hours exactly when isOvertime is set", async () => {
+    const [medSurg, icu] = await importAndGenerateUnits(
+      buildSampleWorkbook(TODAY),
+      ["Med-Surg", "ICU"],
+      1,
+    );
+    const { scheduleCost } = await import("@/lib/cost/schedule-cost");
+    const { db, schema } = await import("@/db");
+    const { eq } = await import("drizzle-orm");
+    trackHandle((await import("@/db")).sqlite);
+
+    const report: string[] = [];
+    for (const g of [medSurg, icu]) {
+      const cost = scheduleCost(g.scheduleId);
+      const shiftInfo = new Map(
+        db
+          .select({
+            id: schema.shift.id,
+            date: schema.shift.date,
+            startTime: schema.shiftDefinition.startTime,
+          })
+          .from(schema.shift)
+          .innerJoin(
+            schema.shiftDefinition,
+            eq(schema.shift.shiftDefinitionId, schema.shiftDefinition.id),
+          )
+          .where(eq(schema.shift.scheduleId, g.scheduleId))
+          .all()
+          .map((r) => [r.id, r]),
+      );
+      let flagged = 0;
+      for (const a of g.working) {
+        const sh = shiftInfo.get(a.shiftId)!;
+        const premium =
+          cost.overtimeHoursByShift.get(
+            `${a.staffId}|${sh.date}|${sh.startTime}`,
+          ) ?? 0;
+        expect(premium > 0, `${g.unit} ${a.staffId} ${sh.date}`).toBe(
+          a.isOvertime,
+        );
+        if (a.isOvertime) flagged++;
+      }
+      expect(cost.total, g.unit).toBeGreaterThan(0);
+      for (const n of [cost.total, cost.straightTime, cost.overtimePremium]) {
+        expect(Number.isFinite(n)).toBe(true);
+      }
+      report.push(
+        `${g.unit}: ${JSON.stringify({
+          total: cost.total,
+          straightTime: cost.straightTime,
+          overtimePremium: cost.overtimePremium,
+          overtimeHours: cost.overtimeHours,
+          byPayType: cost.byPayType,
+          byRole: cost.byRole,
+          costedHours: cost.costedHours,
+          uncosted: cost.uncosted,
+          flaggedOwnAssignments: flagged,
+        })}`,
+      );
+    }
+    console.log(
+      `sample cost (seed 1, TODAY ${TODAY.toISOString()}):\n${report.join("\n")}`,
+    );
+  });
+});
+
+describe("who may fetch the cost", () => {
+  it("a nurse is refused the cost route; a manager is allowed", () => {
+    expect(authorize("/api/schedules/sched-1/cost", "GET", "nurse")).toBe(
+      "deny",
+    );
+    expect(authorize("/api/schedules/sched-1/cost", "GET", "manager")).toBe(
+      "allow",
+    );
+    // The nurse-reachable schedule route stays reachable.
+    expect(authorize("/api/schedules/sched-1", "GET", "nurse")).toBe("allow");
+  });
+});

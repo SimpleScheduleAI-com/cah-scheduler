@@ -46,6 +46,28 @@ rate "X" is not a number between 0 and 500, so it was left blank`, and the row
   (RN $85, LVN $55, CNA $38); rounded to the nearest $0.25. Years of service
   count to 1 January of the build day's year, so the rates change only once a
   year. (`src/lib/demo/sample-hospital.ts`, `public/sample-hospital-data.xlsx`)
+- **One labour cost rule.** `laborCost` (`src/lib/cost/labor-cost.ts`, no
+  database) turns a person's assignments and rates into an estimate: straight
+  time is rate times hours; weeks are Monday to Sunday, the same weeks the
+  overtime flag uses; hours beyond 40 in a week are premium hours and each costs
+  an extra half rate. Hours a person holds in other schedules count toward the
+  40 (they come from the same loader the generator uses) but are never costed in
+  this schedule. Staff with no rate are left out of the totals and counted. Pay
+  type is regular (full time, part time, float), per diem or agency. `shiftCostFor`
+  gives what one more shift costs for one person. `scheduleCost`
+  (`src/lib/cost/schedule-cost.ts`) reads a schedule's working assignments (on-call
+  shifts left out), or a stored variant's rows, and applies it.
+- **`GET /api/schedules/[id]/cost`** returns that estimate (404 for an unknown
+  schedule). It is manager-only: it is not on the nurse allow-list, a test checks
+  that a nurse is refused, and the privacy test now also checks that no
+  nurse-reachable response carries a cost key.
+- **A "Labour cost" card on the schedule page**, above "Hours against contract":
+  total; straight time; overtime premium with its hours; per-diem; agency; the
+  total by role; the line "Estimate: base pay and overtime only. Shift
+  differentials and benefits are not included."; and, when some staff have no
+  rate, "N staff have no hourly rate: H h not costed." A nurse who opens the page
+  sees no card. (`src/components/cost/labor-cost-card.tsx`,
+  `src/app/schedule/[id]/page.tsx`)
 
 ### Database
 

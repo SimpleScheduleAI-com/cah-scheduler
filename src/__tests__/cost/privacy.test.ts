@@ -3,7 +3,9 @@
  * src/lib/auth/roles.ts) returns an hourly rate. Every handler on that list is
  * called directly against a scratch database in which the staff have rates,
  * with a nurse's identity headers, and the response body must contain neither
- * `hourlyRate` nor `hourly_rate` (nor the distinctive rate values themselves).
+ * `hourlyRate` nor `hourly_rate` (nor the distinctive rate values themselves),
+ * and no key that means a dollar figure (total, straightTime, overtimePremium,
+ * estimatedCost, laborCost: `costKeysIn`).
  * A control call to the manager's GET /api/staff proves the rate is in the data.
  * Scratch database through DATABASE_PATH (pattern: readers-agree.test.ts).
  */
@@ -192,6 +194,33 @@ async function seed() {
   return { ...dbMod, ana, bo, cy, sched, anaShift, swap, open };
 }
 
+/**
+ * Key names that mean a dollar figure, found at any depth. `total` is one of
+ * them, except inside a staffing `need` object, where it is a head count.
+ */
+const COST_KEYS = [
+  "straightTime",
+  "overtimePremium",
+  "estimatedCost",
+  "laborCost",
+];
+function costKeysIn(value: unknown, parentKey = ""): string[] {
+  if (Array.isArray(value)) {
+    return value.flatMap((v) => costKeysIn(v, parentKey));
+  }
+  if (value && typeof value === "object") {
+    return Object.entries(value as Record<string, unknown>).flatMap(
+      ([k, v]) => [
+        ...(COST_KEYS.includes(k) || (k === "total" && parentKey !== "need")
+          ? [k]
+          : []),
+        ...costKeysIn(v, k),
+      ],
+    );
+  }
+  return [];
+}
+
 const nurse = (staffId: string) => ({
   "x-user-role": "nurse",
   "x-staff-id": staffId,
@@ -222,6 +251,17 @@ describe("no nurse-reachable route returns an hourly rate", () => {
     const staffList = await import("@/app/api/staff/route");
     expect(JSON.stringify(await (await staffList.GET()).json())).toContain(
       "hourlyRate",
+    );
+
+    // Control: the manager's cost route does carry cost keys, so `costKeysIn`
+    // would notice them.
+    const costRoute = await import("@/app/api/schedules/[id]/cost/route");
+    const costRes = await costRoute.GET(
+      req(`/api/schedules/${s.sched.id}/cost`, {}),
+      ctx(s.sched.id),
+    );
+    expect(costKeysIn(await costRes.json())).toEqual(
+      expect.arrayContaining(["total", "straightTime", "overtimePremium"]),
     );
 
     const my = {
@@ -373,6 +413,11 @@ describe("no nurse-reachable route returns an hourly rate", () => {
       const text = JSON.stringify(await res.json());
       expect(res.status, `${name}: ${text.slice(0, 200)}`).toBeLessThan(500);
       expect(text, name).not.toMatch(/hourlyRate|hourly_rate/i);
+      // No cost figure either: the cost is served only by its own route.
+      expect(
+        costKeysIn(JSON.parse(text)),
+        `${name} carries a cost key`,
+      ).toEqual([]);
       for (const rate of Object.values(RATES)) {
         expect(text, `${name} carries a rate value`).not.toContain(
           String(rate),

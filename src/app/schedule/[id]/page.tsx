@@ -19,6 +19,8 @@ import { errorTextFrom } from "@/lib/api-error";
 import type { Coverage } from "@/lib/staffing/coverage";
 import type { ShiftNeed } from "@/lib/staffing/need";
 import { roleLabel } from "@/lib/staffing/labels";
+import { LaborCostCard } from "@/components/cost/labor-cost-card";
+import type { LaborCostJson } from "@/lib/cost/labor-cost";
 
 interface ShiftAssignment {
   id: string;
@@ -128,6 +130,9 @@ export default function ScheduleBuilderPage() {
 
   const [schedule, setSchedule] = useState<ScheduleData | null>(null);
   const [evaluation, setEvaluation] = useState<EvalResult | null>(null);
+  // The labour cost (manager-only route): null when it cannot be read, e.g. a
+  // signed-in nurse gets a 403 — then no card is shown, and no error either.
+  const [laborCost, setLaborCost] = useState<LaborCostJson | null>(null);
   const [selectedShift, setSelectedShift] = useState<ShiftData | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -150,6 +155,11 @@ export default function ScheduleBuilderPage() {
   const fetchSchedule = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
+    // The cost is fetched alongside the schedule and never fails the load.
+    fetch(`/api/schedules/${scheduleId}/cost`)
+      .then((res) => (res.ok ? (res.json() as Promise<LaborCostJson>) : null))
+      .catch(() => null)
+      .then(setLaborCost);
     try {
       setSchedule(
         await fetchJson<ScheduleData>(`/api/schedules/${scheduleId}`),
@@ -946,6 +956,9 @@ export default function ScheduleBuilderPage() {
             </div>
           );
         })()}
+
+      {/* Labour cost: from the manager-only cost route; absent when it cannot be read */}
+      {laborCost && <LaborCostCard cost={laborCost} />}
 
       {/* Hours against contract — collapsed; muted when within one shift */}
       {schedule.hoursAgainstContract &&
