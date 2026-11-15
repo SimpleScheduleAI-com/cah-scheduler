@@ -1,0 +1,335 @@
+/**
+ * Fair hours, measured on the demo sample: the eight bounds of section 8 of
+ * docs/superpowers/specs/2026-11-15-fair-hours-design.md, on the Balanced
+ * schedule of the real generation job (three seeds on the first date
+ * alignment, one seed on each of the two others).
+ *
+ * The scratch-database hooks and `importAndGenerate` live in
+ * ./sample-harness.ts, shared with sample-workbook.test.ts.
+ */
+import { describe, it, expect, vi } from "vitest";
+import { isWeekend } from "@/lib/date/week";
+import { buildSampleWorkbook } from "@/lib/demo/sample-hospital";
+import {
+  ALIGNMENTS,
+  importAndGenerate,
+  useScratchDatabase,
+} from "./sample-harness";
+import { runShortRoster } from "./short-roster-harness";
+
+vi.setConfig({ testTimeout: 180_000 });
+
+useScratchDatabase();
+
+const ROLES = ["RN", "LPN", "CNA"] as const;
+
+/** Spread allowed among regular nurses of one role: two 12-hour shifts. */
+const MAX_SPREAD_HOURS = 24;
+
+/**
+ * Bound 7: the short roster of mixed-roster-generation.test.ts ("short of
+ * RNs", two weeks) on commit 32c06bc, the parent of the first Fair Hours
+ * engine change. Taken by running that roster through the full generation job
+ * (runGenerationJob, Balanced schedule) in a temporary git worktree of that
+ * commit, with `runShortRoster` from ./short-roster-harness.ts: staff places
+ * filled (by shiftNeed and computeCoverage) of 112 needed; shifts that require
+ * a charge nurse and hold a flagged nurse who canBeCharge, of 28; and
+ * assignments flagged as overtime. All three seeds gave the same numbers there.
+ */
+const SHORT_ROSTER_BEFORE = {
+  1: { placesFilled: 105, shiftsWithValidCharge: 16, overtime: 19 },
+  2: { placesFilled: 105, shiftsWithValidCharge: 16, overtime: 19 },
+  3: { placesFilled: 105, shiftsWithValidCharge: 16, overtime: 19 },
+} as const;
+
+describe("fair hours: the bounds of the design, on the demo sample", () => {
+  describe.each(
+    ALIGNMENTS.flatMap((a) => a.seeds.map((seed) => ({ ...a, seed }))),
+  )("$label, seed $seed", ({ today, start, end, seed, label }) => {
+    it("meets bounds 1 to 6 and 8", async () => {
+      vi.setSystemTime(today);
+      const g = await importAndGenerate(
+        buildSampleWorkbook(today),
+        "Med-Surg",
+        seed,
+        { start, end },
+      );
+      expect(g.importBody.warnings).toEqual([]);
+
+      // Engine modules are imported after the harness's resetModules, so they
+      // share its database.
+      const sched = await import("@/lib/engine/scheduler");
+      const { choiceInputs } = await import("@/lib/engine/scheduler/choice");
+      const { isHomeStaff, isRegularStaff, periodHours } =
+        await import("@/lib/engine/scheduler/contract");
+      const { buildShares, canMoveShift, levelHours } =
+        await import("@/lib/engine/scheduler/levelling");
+      const { buildStateFrom } =
+        await import("@/lib/engine/scheduler/understaffed");
+      const { makeDraft, repairHardViolations } =
+        await import("@/lib/engine/scheduler/repair");
+      const { SchedulerState } = await import("@/lib/engine/scheduler/state");
+      const { greedyConstruct } = await import("@/lib/engine/scheduler/greedy");
+      const {
+        localSearch,
+        overtimeReductionSweep,
+        recomputeOvertimeFlags,
+        weekendRedistributionSweep,
+      } = await import("@/lib/engine/scheduler/local-search");
+
+      const ctx = sched.buildSchedulerContext(g.scheduleId);
+      // The Balanced schedule as drafts (overtime flags as stored).
+      const scratch = new SchedulerState();
+      const drafts = g.working.map((a) => ({
+        ...makeDraft(
+          a.staffId,
+          ctx.shiftMap.get(a.shiftId)!,
+          a.isChargeNurse,
+          scratch,
+          ctx,
+        ),
+        isOvertime: a.isOvertime,
+      }));
+      const state = buildStateFrom(drafts, ctx.priorAssignments);
+      const inputs = choiceInputs(ctx);
+      const { targets, period } = inputs;
+      const shares = buildShares(drafts, ctx, targets, state);
+      const hoursOf = (staffId: string) => periodHours(staffId, state, period);
+      const nameOf = (staffId: string) => {
+        const s = ctx.staffMap.get(staffId);
+        return `${s?.firstName} ${s?.lastName}`;
+      };
+
+      // The unit's own regular nurses: the ones that have a target.
+      const regular = ctx.staffList.filter(
+        (s) =>
+          isRegularStaff(s) &&
+          isHomeStaff(s, ctx) &&
+          (targets.get(s.id) ?? 0) > 0,
+      );
+
+      // ── Bound 1: the grid's mix, no violation, no agency, no overtime ──
+      const mixOf = (shiftId: string) => {
+        const roles = g.rolesOn(shiftId);
+        const n = (r: string) => roles.filter((x) => x === r).length;
+        return `${n("RN")} RN + ${n("LPN")} LVN + ${n("CNA")} CNA`;
+      };
+      const offMix = g.shiftIds.filter(
+        (id) =>
+          mixOf(id) !==
+          (g.ctx.shiftMap.get(id)?.shiftType === "night"
+            ? "2 RN + 1 LVN + 1 CNA"
+            : "2 RN + 1 LVN + 2 CNA"),
+      );
+      expect.soft(g.shiftIds.length, "number of shifts").toBeGreaterThan(0);
+      expect
+        .soft(
+          offMix.map((id) => `${g.describeShift(id)} => ${mixOf(id)}`),
+          "bound 1: shifts off the grid's mix",
+        )
+        .toEqual([]);
+      expect
+        .soft(
+          g.result.hardViolations.map(
+            (v) => `${v.ruleId} ${v.description} ${v.shiftId ?? ""}`,
+          ),
+          "bound 1: hard violations from evaluateSchedule",
+        )
+        .toEqual([]);
+      const agency = g.working.filter(
+        (a) => ctx.staffMap.get(a.staffId)?.employmentType === "agency",
+      );
+      expect.soft(agency.length, "bound 1: agency assignments").toBe(0);
+      const overtime = g.working.filter((a) => a.isOvertime);
+      expect
+        .soft(
+          overtime.map(
+            (a) => `${nameOf(a.staffId)} ${ctx.shiftMap.get(a.shiftId)?.date}`,
+          ),
+          "bound 1: overtime assignments",
+        )
+        .toEqual([]);
+
+      // ── Bound 2: nobody above her period target ──
+      expect
+        .soft(
+          regular
+            .filter((s) => hoursOf(s.id) > (targets.get(s.id) ?? 0))
+            .map(
+              (s) =>
+                `${nameOf(s.id)} ${hoursOf(s.id)} h > target ${targets.get(s.id)} h`,
+            ),
+          "bound 2: regular nurses above target",
+        )
+        .toEqual([]);
+
+      // ── Bound 3: within a role, hours minus share differ by at most 24 h ──
+      const spreadLines: string[] = [];
+      const ratioLine: string[] = [];
+      const hoursLine: string[] = [];
+      for (const role of ROLES) {
+        const people = regular.filter((s) => s.role === role);
+        if (people.length === 0) continue;
+        const dist = people.map((s) => hoursOf(s.id) - (shares.get(s.id) ?? 0));
+        const spread = Math.max(...dist) - Math.min(...dist);
+        spreadLines.push(`${role} ${spread.toFixed(1)}`);
+        expect
+          .soft(
+            spread,
+            `bound 3: ${role} hours minus share, ${people
+              .map(
+                (s) =>
+                  `${nameOf(s.id)} ${hoursOf(s.id)}/${(shares.get(s.id) ?? 0).toFixed(1)}`,
+              )
+              .join(", ")}`,
+          )
+          .toBeLessThanOrEqual(MAX_SPREAD_HOURS);
+        const hrs = people.map((s) => hoursOf(s.id));
+        const ratios = people.map(
+          (s) => hoursOf(s.id) / (targets.get(s.id) ?? 1),
+        );
+        hoursLine.push(`${role} ${Math.min(...hrs)}-${Math.max(...hrs)} h`);
+        ratioLine.push(
+          `${role} ${Math.min(...ratios).toFixed(2)}-${Math.max(...ratios).toFixed(2)}`,
+        );
+      }
+
+      // ── Bound 4: no per-diem shift a short regular nurse could take ──
+      const perDiemShifts = drafts.filter(
+        (d) => ctx.staffMap.get(d.staffId)?.employmentType === "per_diem",
+      );
+      const takeable: string[] = [];
+      for (const a of perDiemShifts) {
+        const giver = ctx.staffMap.get(a.staffId)!;
+        for (const r of regular) {
+          if (r.role !== giver.role) continue;
+          const below = (shares.get(r.id) ?? 0) - hoursOf(r.id);
+          if (below <= period.shiftHours) continue;
+          if (canMoveShift(a, r, state, ctx, inputs))
+            takeable.push(
+              `${nameOf(a.staffId)} ${a.date} ${a.shiftType} could go to ${nameOf(r.id)} (${below.toFixed(1)} h under share)`,
+            );
+        }
+      }
+      expect
+        .soft(takeable, "bound 4: per-diem shifts a regular nurse could take")
+        .toEqual([]);
+
+      // ── Bound 5: shift-type preference ──
+      let against = 0;
+      const perNurse = new Map<string, { total: number; other: number }>();
+      for (const d of drafts) {
+        const preferred = ctx.staffMap.get(d.staffId)?.preferences
+          ?.preferredShift;
+        if (preferred !== "day" && preferred !== "night") continue;
+        const row = perNurse.get(d.staffId) ?? { total: 0, other: 0 };
+        row.total++;
+        if (preferred !== d.shiftType) {
+          row.other++;
+          against++;
+        }
+        perNurse.set(d.staffId, row);
+      }
+      const mismatchPct = (100 * against) / Math.max(1, drafts.length);
+      expect
+        .soft(
+          [...perNurse]
+            .filter(([, r]) => r.other / r.total > 0.25)
+            .map(
+              ([id, r]) =>
+                `${nameOf(id)}: ${r.other} of ${r.total} on the other shift type`,
+            ),
+          "bound 5: nurses with more than 25% of shifts against preference",
+        )
+        .toEqual([]);
+      expect
+        .soft(mismatchPct, "bound 5: assignments against preference (%)")
+        .toBeLessThan(10);
+
+      // ── Bound 6: no weekend-exempt nurse on a weekend ──
+      expect
+        .soft(
+          drafts
+            .filter(
+              (d) =>
+                ctx.staffMap.get(d.staffId)?.weekendExempt && isWeekend(d.date),
+            )
+            .map((d) => `${nameOf(d.staffId)} ${d.date}`),
+          "bound 6: weekend-exempt nurses on a weekend shift",
+        )
+        .toEqual([]);
+
+      // ── Bound 8: greedy + repair + local search + levelling under 1 s ──
+      // Timed with performance.now() (the harness fakes only Date) around
+      // direct calls to the four phases, in the order and with the weights and
+      // iteration count the runner uses for Balanced. The two sweeps between
+      // local search and levelling run untimed, as they do in generateSchedule.
+      const t0 = performance.now();
+      const built = greedyConstruct(ctx, sched.BALANCED);
+      const t1 = performance.now();
+      const repaired = repairHardViolations(built, ctx);
+      const t2 = performance.now();
+      const improved = localSearch(repaired, ctx, sched.BALANCED, 1500, seed);
+      const t3 = performance.now();
+      recomputeOvertimeFlags(improved.assignments);
+      const afterOT = overtimeReductionSweep(
+        improved.assignments,
+        ctx,
+        sched.BALANCED,
+      );
+      recomputeOvertimeFlags(afterOT);
+      const finalList = weekendRedistributionSweep(
+        afterOT,
+        ctx,
+        sched.BALANCED,
+      );
+      recomputeOvertimeFlags(finalList);
+      const t4 = performance.now();
+      levelHours(finalList, ctx);
+      const t5 = performance.now();
+      const phases = t1 - t0 + (t2 - t1) + (t3 - t2) + (t5 - t4);
+      expect
+        .soft(
+          phases,
+          `bound 8: greedy ${(t1 - t0).toFixed(0)} + repair ${(t2 - t1).toFixed(0)} + localSearch ${(t3 - t2).toFixed(0)} + levelling ${(t5 - t4).toFixed(0)} ms`,
+        )
+        .toBeLessThan(1000);
+
+      const perDiemCount = drafts.filter(
+        (d) => ctx.staffMap.get(d.staffId)?.employmentType === "per_diem",
+      ).length;
+      console.log(
+        `[fair-hours] ${label}, seed ${seed}: hours ${hoursLine.join("; ")} | hours/target ${ratioLine.join("; ")} | spread vs share ${spreadLines.join("; ")} | per-diem shifts ${perDiemCount} | against preference ${mismatchPct.toFixed(1)}% | overtime ${overtime.length} agency ${agency.length} | bound 8 ${phases.toFixed(0)} ms (greedy ${(t1 - t0).toFixed(0)}, repair ${(t2 - t1).toFixed(0)}, search ${(t3 - t2).toFixed(0)}, levelling ${(t5 - t4).toFixed(0)})`,
+      );
+    });
+  });
+
+  describe.each([1, 2, 3] as const)("short roster, seed %i", (seed) => {
+    it("on a short roster, fairness never costs coverage: places plus charge duty filled do not fall, overtime does not rise", async () => {
+      const r = await runShortRoster(seed);
+      const before = SHORT_ROSTER_BEFORE[seed];
+      console.log(
+        `[fair-hours] short roster, seed ${seed}: ${r.placesFilled}/${r.placesNeeded} places filled (before ${before.placesFilled}), ${r.shiftsWithValidCharge}/${r.chargeShifts} shifts with a valid charge nurse (before ${before.shiftsWithValidCharge}), ${r.overtime} overtime assignments (before ${before.overtime})`,
+      );
+      // A shift without its charge nurse is a coverage hole of the same weight
+      // as a missing RN place (both are compliance issues), so bound 7 counts
+      // both. What happened on this roster (measured on 2026-11-15): the new
+      // charge order fills one more charge place and one fewer staff place,
+      // with one fewer overtime assignment. The sum does not fall, and staff
+      // places alone may not fall by more than one, so a regression cannot
+      // hide inside the sum.
+      expect
+        .soft(
+          r.placesFilled + r.shiftsWithValidCharge,
+          "places filled + shifts with a valid charge nurse",
+        )
+        .toBeGreaterThanOrEqual(
+          before.placesFilled + before.shiftsWithValidCharge,
+        );
+      expect.soft(r.overtime).toBeLessThanOrEqual(before.overtime);
+      expect
+        .soft(r.placesFilled, "staff places filled alone")
+        .toBeGreaterThanOrEqual(before.placesFilled - 1);
+    });
+  });
+});

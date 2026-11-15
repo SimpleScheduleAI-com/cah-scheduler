@@ -6,74 +6,30 @@
  * follow `today`, and the old ICU sample (kept as a fixture) still tells the
  * truth about what the generator could not fill.
  *
- * Same scratch-DB pattern as mixed-roster-generation.test.ts. The route's own
- * `new Date()` (it expands per-diem availability from "now") is pinned to the
- * test's `today` so the result does not depend on the day the test runs.
+ * The scratch-DB hooks and `importAndGenerate` live in ./sample-harness.ts
+ * (shared with fair-hours.test.ts); the clock is pinned there.
  */
-import {
-  describe,
-  it,
-  expect,
-  beforeAll,
-  beforeEach,
-  afterEach,
-  afterAll,
-  vi,
-} from "vitest";
-import { spawnSync } from "child_process";
+import { describe, it, expect, vi } from "vitest";
 import fs from "fs";
 import path from "path";
-import os from "os";
 import * as XLSX from "xlsx";
 import { buildSampleWorkbook } from "@/lib/demo/sample-hospital";
 import { parseExcelFile } from "@/lib/import/parse-excel";
 import { getStandardHolidays } from "@/lib/holidays/standard-holidays";
 import { canBeCharge } from "@/lib/staffing/qualifications";
+import {
+  ALIGNMENTS,
+  TODAY,
+  addIsoDays,
+  importAndGenerate,
+  trackHandle,
+  useScratchDatabase,
+} from "./sample-harness";
 
 vi.setConfig({ testTimeout: 180_000 });
 
-const TODAY = new Date("2026-11-16T12:00:00Z");
-const SCHEDULE_START = "2026-11-23";
-const SCHEDULE_END = "2027-01-03"; // 6 weeks, 84 shifts
-const SECOND_WEEK = "2026-11-30";
-const SEEDS = [1, 2, 3];
+useScratchDatabase();
 
-/** `iso` (YYYY-MM-DD) plus `days`, as YYYY-MM-DD. */
-function addIsoDays(iso: string, days: number): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-// (today, schedule start) alignments the generated demo schedule is checked
-// under. The first is the original one, run for three seeds; the other two run
-// one seed each to keep the run time down: a Wednesday today with the schedule
-// starting three days later (a Saturday), and a mid-December today so the six
-// weeks cross Christmas and New Year.
-const ALIGNMENTS = [
-  {
-    label: "Monday today, schedule a week later",
-    today: TODAY,
-    start: SCHEDULE_START,
-    end: SCHEDULE_END,
-    seeds: SEEDS,
-  },
-  {
-    label: "Wednesday today, schedule three days later",
-    today: new Date("2026-11-18T12:00:00Z"),
-    start: "2026-11-21",
-    end: "2027-01-01",
-    seeds: [1],
-  },
-  {
-    label: "mid-December today, schedule crosses Christmas and New Year",
-    today: new Date("2026-12-14T12:00:00Z"),
-    start: "2026-12-21",
-    end: "2027-01-31",
-    seeds: [1],
-  },
-];
-const STAFFING_RULES = ["min-staff", "charge-nurse", "level2-supervision"];
 const SNAPSHOT_PATH = path.join(
   process.cwd(),
   "public",
@@ -86,55 +42,6 @@ const ICU_FIXTURE_PATH = path.join(
   "fixtures",
   "icu-sample-v1.11.xlsx",
 );
-
-const ORIGINAL_ENV = { ...process.env };
-
-let baseDir: string;
-let templateDbPath: string;
-let scratchDbPath: string;
-let testSeq = 0;
-let openHandles: import("better-sqlite3").Database[] = [];
-
-beforeAll(() => {
-  baseDir = fs.mkdtempSync(path.join(os.tmpdir(), "sample-workbook-test-"));
-  templateDbPath = path.join(baseDir, "template.db");
-  const push = spawnSync("npx", ["drizzle-kit", "push", "--force"], {
-    cwd: process.cwd(),
-    shell: true,
-    encoding: "utf8",
-    env: { ...process.env, DATABASE_PATH: templateDbPath },
-  });
-  if (push.status !== 0) {
-    throw new Error(
-      `drizzle-kit push failed for template DB: ${push.stdout}\n${push.stderr}`,
-    );
-  }
-}, 60_000);
-
-beforeEach(() => {
-  scratchDbPath = path.join(baseDir, `scratch-${testSeq++}.db`);
-  fs.copyFileSync(templateDbPath, scratchDbPath);
-  process.env.DATABASE_PATH = scratchDbPath;
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(TODAY);
-});
-
-afterEach(() => {
-  vi.useRealTimers();
-  for (const handle of openHandles) {
-    try {
-      handle.close();
-    } catch {
-      // already closed
-    }
-  }
-  openHandles = [];
-  process.env = { ...ORIGINAL_ENV };
-});
-
-afterAll(() => {
-  fs.rmSync(baseDir, { recursive: true, force: true });
-});
 
 function toArrayBuffer(buf: Buffer): ArrayBuffer {
   return buf.buffer.slice(
@@ -152,151 +59,18 @@ function staffSheetRows(buf: Buffer): unknown[][] {
   }) as unknown[][];
 }
 
-/**
- * Imports `workbook` through the real import route into the scratch database,
- * creates a 6-week schedule for `unit` through the real schedules route, runs
- * one generation job, and reads back what the assertions need.
- */
-async function importAndGenerate(
-  workbook: Buffer,
-  unit: string,
-  seed: number,
-  period: { start: string; end: string } = {
-    start: SCHEDULE_START,
-    end: SCHEDULE_END,
-  },
-) {
-  vi.resetModules();
-  const dbMod = await import("@/db");
-  const schema = await import("@/db/schema");
-  openHandles.push(dbMod.sqlite);
-  const { db } = dbMod;
-  const { eq } = await import("drizzle-orm");
-
-  const importRoute = await import("@/app/api/import/route");
-  const form = new FormData();
-  form.append("file", new File([new Uint8Array(workbook)], "sample.xlsx"));
-  const importRes = await importRoute.POST(
-    new Request("http://localhost/api/import", { method: "POST", body: form }),
-  );
-  const importBody = await importRes.json();
-  expect(importRes.status, JSON.stringify(importBody)).toBe(200);
-  expect(importBody.success).toBe(true);
-
-  const schedulesRoute = await import("@/app/api/schedules/route");
-  const createRes = await schedulesRoute.POST(
-    new Request("http://localhost/api/schedules", {
-      method: "POST",
-      body: JSON.stringify({
-        name: "Six-week test",
-        startDate: period.start,
-        endDate: period.end,
-        unit,
-      }),
-    }),
-  );
-  expect(createRes.status).toBe(201);
-  const created = await createRes.json();
-  const scheduleId: string = created.id;
-
-  const job = db
-    .insert(schema.generationJob)
-    .values({
-      scheduleId,
-      status: "pending",
-      progress: 0,
-      currentPhase: "Queued",
-    })
-    .returning()
-    .get();
-  const { runGenerationJob } = await import("@/lib/engine/scheduler/runner");
-  await runGenerationJob(job.id, scheduleId, { seed });
-
-  const finished = db
-    .select()
-    .from(schema.generationJob)
-    .where(eq(schema.generationJob.id, job.id))
-    .get();
-  expect(finished?.error).toBeNull();
-  expect(finished?.status).toBe("completed");
-  const warnings = finished?.warnings ?? [];
-
-  const { evaluateSchedule, buildContext } =
-    await import("@/lib/engine/rule-engine");
-  const { isWorkingStatus } = await import("@/lib/staffing/load");
-  const result = evaluateSchedule(scheduleId);
-  const ctx = buildContext(scheduleId);
-
-  const staffById = new Map(
-    db
-      .select()
-      .from(schema.staff)
-      .all()
-      .map((s) => [s.id, s]),
-  );
-  const working = db
-    .select()
-    .from(schema.assignment)
-    .where(eq(schema.assignment.scheduleId, scheduleId))
-    .all()
-    .filter((a) => isWorkingStatus(a.status));
-  const rolesOn = (shiftId: string) =>
-    working
-      .filter((a) => a.shiftId === shiftId)
-      .map((a) => staffById.get(a.staffId)?.role ?? "");
-
-  const staffingViolations = result.hardViolations.filter((v) =>
-    STAFFING_RULES.includes(v.ruleId),
-  );
-
-  const describeShift = (shiftId: string) => {
-    const sh = ctx.shiftMap.get(shiftId);
-    const people = working
-      .filter((a) => a.shiftId === shiftId)
-      .map((a) => {
-        const s = staffById.get(a.staffId);
-        return `${s?.firstName} ${s?.lastName}(${s?.role}${a.isChargeNurse ? ",charge" : ""})`;
-      })
-      .join(" ");
-    const viols = staffingViolations
-      .filter((v) => v.shiftId === shiftId)
-      .map((v) => `[${v.ruleId}] ${v.description}`)
-      .join(" | ");
-    const warn = warnings
-      .filter((w) => w.shiftId === shiftId)
-      .map((w) => `${w.shortByRole ?? "(charge)"}: ${w.reasons.join("; ")}`)
-      .join(" | ");
-    return `${shiftId} ${sh?.date} ${sh?.shiftType}: people=${people}; violations=${viols || "none"}; warnings=${warn || "none"}`;
-  };
-
-  return {
-    seed,
-    scheduleId,
-    importBody,
-    warnings,
-    result,
-    ctx,
-    staffById,
-    working,
-    rolesOn,
-    staffingViolations,
-    describeShift,
-    shiftIds: [...ctx.shiftMap.keys()],
-  };
-}
-
 describe("the demo workbook", () => {
   it("parses with no errors and no warnings, and holds the hospital in the brief", () => {
     const parsed = parseExcelFile(toArrayBuffer(buildSampleWorkbook(TODAY)));
     expect(parsed.errors).toEqual([]);
     expect(parsed.warnings).toEqual([]);
 
-    expect(parsed.staff).toHaveLength(39);
+    expect(parsed.staff).toHaveLength(31);
     const count = (pred: (s: (typeof parsed.staff)[number]) => boolean) =>
       parsed.staff.filter(pred).length;
-    expect(count((s) => s.role === "RN")).toBe(20);
+    expect(count((s) => s.role === "RN")).toBe(14);
     expect(count((s) => s.role === "LPN")).toBe(7);
-    expect(count((s) => s.role === "CNA")).toBe(12);
+    expect(count((s) => s.role === "CNA")).toBe(10);
 
     // role x employment type
     const table: Record<string, number> = {};
@@ -305,15 +79,15 @@ describe("the demo workbook", () => {
       table[key] = (table[key] ?? 0) + 1;
     }
     expect(table).toEqual({
-      "RN/full_time": 11,
+      "RN/full_time": 8,
       "RN/part_time": 2,
-      "RN/float": 2,
-      "RN/per_diem": 3,
-      "RN/agency": 2,
-      "LPN/full_time": 5,
-      "LPN/part_time": 1,
+      "RN/float": 1,
+      "RN/per_diem": 2,
+      "RN/agency": 1,
+      "LPN/full_time": 4,
+      "LPN/part_time": 2,
       "LPN/per_diem": 1,
-      "CNA/full_time": 8,
+      "CNA/full_time": 6,
       "CNA/part_time": 1,
       "CNA/per_diem": 1,
       "CNA/agency": 1,
@@ -330,8 +104,8 @@ describe("the demo workbook", () => {
     expect(parsed.staff.every((s) => s.maxConsecutiveDays === 3)).toBe(true);
     expect(
       new Set(parsed.staff.map((s) => `${s.firstName} ${s.lastName}`)).size,
-    ).toBe(39);
-    expect(new Set(parsed.staff.map((s) => s.email)).size).toBe(39);
+    ).toBe(31);
+    expect(new Set(parsed.staff.map((s) => s.email)).size).toBe(31);
     expect(
       parsed.staff.every(
         (s) =>
@@ -377,7 +151,7 @@ describe("the demo workbook", () => {
       ),
     ).toHaveLength(4);
     expect(fullTimeRNs.filter((s) => s.icuCompetencyLevel === 3)).toHaveLength(
-      5,
+      2,
     );
     expect(fullTimeRNs.filter((s) => s.weekendExempt)).toHaveLength(1);
     expect(parsed.staff.filter((s) => s.weekendExempt)).toHaveLength(1);
@@ -394,7 +168,7 @@ describe("the demo workbook", () => {
 
     // per-diem availability: three weekdays each, all seven covered between them
     const perDiem = parsed.staff.filter((s) => s.employmentType === "per_diem");
-    expect(perDiem).toHaveLength(5);
+    expect(perDiem).toHaveLength(4);
     for (const s of perDiem) expect(s.prnAvailableDays).toHaveLength(3);
     expect(new Set(perDiem.flatMap((s) => s.prnAvailableDays)).size).toBe(7);
 
@@ -520,7 +294,7 @@ describe("the demo workbook", () => {
   it("GET /api/import on an empty database serves a freshly built workbook", async () => {
     vi.resetModules();
     const dbMod = await import("@/db");
-    openHandles.push(dbMod.sqlite);
+    trackHandle(dbMod.sqlite);
     const route = await import("@/app/api/import/route");
     const res = await route.GET();
     expect(res.headers.get("Content-Disposition")).toBe(

@@ -594,6 +594,30 @@ export function isSwapValid(
         return false;
     }
 
+    // Guard O: a swap between two different weeks never adds hours to a week
+    // that would pass 40 hours (a swap inside one week keeps every week's
+    // hours). The score the search follows cannot see everything a move changes
+    // (a nurse's weekend count, for one), so without this a swap that looks
+    // better can quietly turn a 36-hour week into an overtime one. Switched
+    // off with the two guards above, for the overtime sweep.
+    if (
+      enforcePreferences &&
+      getWeekStart(shiftA.date) !== getWeekStart(shiftB.date)
+    ) {
+      if (
+        currentState.getWeeklyHours(staffA.id, shiftB.date) +
+          shiftB.durationHours >
+        40
+      )
+        return false;
+      if (
+        currentState.getWeeklyHours(staffB.id, shiftA.date) +
+          shiftA.durationHours >
+        40
+      )
+        return false;
+    }
+
     // ── Individual eligibility checks ─────────────────────────────────────────
 
     if (!passesHardRules(staffA, shiftB, currentState, context)) return false;

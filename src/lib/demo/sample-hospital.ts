@@ -70,9 +70,35 @@ function p(
   };
 }
 
-/** The 39 people, in the order they appear on the Staff sheet. */
+/**
+ * The 31 people, in the order they appear on the Staff sheet.
+ *
+ * Sized to the grid (day 2 RN + 1 LVN + 2 CNA, night 2 RN + 1 LVN + 1 CNA;
+ * 7 shifts of 12 hours a week, so the weekly need is RN 336 h, LVN 168 h, CNA
+ * 252 h). Regular staff (full-time, part-time, float) hold contract hours of
+ * 110% of the need or so, with per-diem and agency staff on top as the reserve:
+ *
+ *   RN   8 full-time + 1 float at 36 h, 2 part-time at 24 h = 372 h (111%)
+ *   LVN  4 full-time at 36 h, 2 part-time at 24 h             = 192 h (114%)
+ *   CNA  7 full-time (one of them float) at 36 h, 1 part-time = 276 h (110%)
+ *
+ * Shift preferences are satisfiable: the contract hours of nurses who prefer
+ * nights or have no preference cover the night places of their role, and the
+ * same for days (hours a week, preferring that shift type or "any"):
+ *
+ *   RN   nights or any 204 h (places 168 h), days or any 240 h (places 168 h)
+ *   LVN  nights or any  96 h (places  84 h), days or any 120 h (places  84 h)
+ *   CNA  nights or any 144 h (places  84 h), days or any 204 h (places 168 h)
+ *
+ * Six RNs are charge-qualified: James Wilson and Carol Ramirez (Level 5), and
+ * four at Level 4. Charge duty is one place on every shift; the ones who prefer
+ * nights or have no preference (James, Angela, Marcus) hold 108 h against the
+ * 84 h of night charge places, and the day side (Carol, Denise, Rebecca,
+ * Marcus) 144 h against 84 h. One weekend-exempt nurse (Emily Cooper, a
+ * full-time RN who prefers days).
+ */
 const ROSTER: SamplePerson[] = [
-  // Full-time RNs (11): 2 at Level 5, 4 at Level 4 (all charge-qualified), 5 at Level 3
+  // Full-time RNs (8): 2 at Level 5, 4 at Level 4 (all charge-qualified), 2 at Level 3
   p("James", "Wilson", "RN", "full_time", 0.9, 5, 5, "2015-06-01", "night", {
     charge: true,
     daysOff: ["Saturday", "Sunday"],
@@ -100,9 +126,6 @@ const ROSTER: SamplePerson[] = [
     daysOff: ["Thursday"],
     vto: true,
   }),
-  p("Sarah", "Mitchell", "RN", "full_time", 0.9, 3, 4, "2020-09-14", "day", {
-    daysOff: ["Saturday"],
-  }),
   p("Kevin", "Turner", "RN", "full_time", 0.9, 3, 4, "2021-02-08", "night", {
     daysOff: ["Sunday"],
   }),
@@ -111,12 +134,6 @@ const ROSTER: SamplePerson[] = [
     weekendExempt: true,
     notes: "Weekend exempt",
   }),
-  p("Daniel", "Flores", "RN", "full_time", 0.9, 3, 4, "2021-11-01", "night", {
-    daysOff: ["Wednesday"],
-  }),
-  p("Megan", "Brooks", "RN", "full_time", 0.9, 3, 3, "2023-03-13", "any", {
-    daysOff: ["Friday"],
-  }),
   // Part-time RNs (2)
   p("Tiffany", "Ross", "RN", "part_time", 0.6, 3, 4, "2019-12-02", "day", {
     daysOff: ["Sunday"],
@@ -124,17 +141,12 @@ const ROSTER: SamplePerson[] = [
   p("Brian", "Sanders", "RN", "part_time", 0.6, 3, 3, "2022-09-19", "night", {
     daysOff: ["Saturday"],
   }),
-  // Float RNs (2)
-  p("Laura", "Peterson", "RN", "float", 0.9, 4, 4, "2018-05-14", "any", {
-    charge: true,
+  // Float RN (1, Level 3)
+  p("Laura", "Peterson", "RN", "float", 0.9, 3, 4, "2018-05-14", "any", {
     daysOff: ["Thursday"],
     notes: "Float pool",
   }),
-  p("Jason", "Bell", "RN", "float", 0.9, 3, 4, "2021-07-12", "any", {
-    daysOff: ["Friday"],
-    notes: "Float pool",
-  }),
-  // Per-diem RNs (3)
+  // Per-diem RNs (2)
   p("Olivia", "Bennett", "RN", "per_diem", 0, 3, 4, "2023-05-01", "any", {
     prnDays: ["Mon", "Thu", "Sat"],
     notes: "Per diem",
@@ -143,18 +155,11 @@ const ROSTER: SamplePerson[] = [
     prnDays: ["Tue", "Fri", "Sun"],
     notes: "Per diem",
   }),
-  p("Travis", "Howard", "RN", "per_diem", 0, 3, 4, "2022-10-17", "night", {
-    prnDays: ["Wed", "Thu", "Sat"],
-    notes: "Per diem",
-  }),
-  // Agency RNs (2): a safety net for the manager, never used by the generator
+  // Agency RN (1): a safety net for the manager, never used by the generator
   p("Gregory", "Foster", "RN", "agency", 0, 3, 3, "2025-01-06", "any", {
     notes: "Agency nurse",
   }),
-  p("Nicole", "Barnes", "RN", "agency", 0, 3, 3, "2025-01-06", "any", {
-    notes: "Agency nurse",
-  }),
-  // Full-time LVNs (5)
+  // Full-time LVNs (4)
   p("Brenda", "Jenkins", "LVN", "full_time", 0.9, 3, 4, "2014-09-15", "day", {
     daysOff: ["Monday"],
   }),
@@ -178,13 +183,14 @@ const ROSTER: SamplePerson[] = [
       daysOff: ["Thursday"],
     },
   ),
-  p("Tamara", "Hughes", "LVN", "full_time", 0.9, 3, 4, "2020-01-13", "any", {
+  // Part-time LVNs (2)
+  p("Tamara", "Hughes", "LVN", "part_time", 0.6, 3, 4, "2020-01-13", "any", {
     daysOff: ["Saturday"],
   }),
-  // Part-time and per-diem LVN
   p("Gloria", "Simmons", "LVN", "part_time", 0.6, 2, 3, "2024-06-03", "day", {
     daysOff: ["Sunday"],
   }),
+  // Per-diem LVN
   p("Derek", "Washington", "LVN", "per_diem", 0, 3, 4, "2020-08-24", "any", {
     prnDays: ["Mon", "Wed", "Sun"],
     notes: "Per diem",
@@ -221,12 +227,6 @@ const ROSTER: SamplePerson[] = [
   }),
   p("Renee", "Foster", "CNA", "full_time", 0.9, 2, 4, "2020-09-14", "day", {
     daysOff: ["Tuesday"],
-  }),
-  p("Marcus", "Dunn", "CNA", "full_time", 0.9, 2, 4, "2021-10-04", "night", {
-    daysOff: ["Wednesday"],
-  }),
-  p("Tonya", "Pierce", "CNA", "full_time", 0.9, 2, 4, "2022-06-20", "day", {
-    daysOff: ["Thursday"],
   }),
 ];
 
@@ -378,8 +378,8 @@ export function buildSampleWorkbook(today: Date): Buffer<ArrayBuffer> {
       "Reason",
     ],
     [
-      "Sarah",
-      "Mitchell",
+      "Kevin",
+      "Turner",
       "vacation",
       dateOffset(today, 9),
       dateOffset(today, 13),

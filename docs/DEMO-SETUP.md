@@ -61,13 +61,23 @@ real first-time user would.
 A Texas-style 21-bed Medical-Surgical and Swing Bed hospital with one unit,
 **Med-Surg**, built so the schedule generator can staff every shift:
 
-- **39 staff** (all fictional except the two demo logins, James Wilson and
-  Olivia Bennett): 20 RNs, 7 LVNs and 12 CNAs. By employment type: 11 full-time
+- **31 staff** (all fictional except the two demo logins, James Wilson and
+  Olivia Bennett): 14 RNs, 7 LVNs and 10 CNAs. By employment type: 8 full-time
   RNs (2 at Level 5 and 4 at Level 4, all charge-qualified), 2 part-time RNs,
-  2 float RNs, 3 per-diem RNs and 2 agency RNs; 5 full-time LVNs, 1 part-time
-  LVN and 1 per-diem LVN; 8 full-time CNAs, 1 part-time CNA, 1 per-diem CNA,
-  1 float CNA and 1 agency CNA. Per-diem staff each list three available
+  1 float RN, 2 per-diem RNs and 1 agency RN; 4 full-time LVNs, 2 part-time
+  LVNs and 1 per-diem LVN; 6 full-time CNAs, 1 part-time CNA, 1 float CNA,
+  1 per-diem CNA and 1 agency CNA. Per-diem staff each list three available
   weekdays, and between them every day of the week is covered.
+- **Sized to the shifts it has to fill.** The regular staff (full-time,
+  part-time and float) hold contract hours 10% to 14% above what the shifts
+  need (RNs 111%, LVNs 114%, CNAs 110%), with per-diem and agency staff on top
+  as the reserve. So when you generate a schedule, each regular nurse is
+  scheduled close to her contract hours rather than far under it. Shift
+  preferences can all be met: for each role, the nurses who prefer nights or
+  have no preference hold enough hours for the night shifts, and the same for
+  days. One RN is weekend exempt and works no weekends. The float RN (Laura
+  Peterson) is Level 3 and not charge-qualified, so six RNs can be charge:
+  James Wilson and Carol Ramirez (Level 5) and four at Level 4.
 - **Four census bands** (Low, Normal, High, Critical Census) with the number
   of RNs, LVNs and CNAs each one needs, one set of numbers for days and one
   for nights. The unit is described as "usual census 8 to 12", so Normal
@@ -84,7 +94,9 @@ A Texas-style 21-bed Medical-Surgical and Swing Bed hospital with one unit,
   list of replacement candidates. The Holidays sheet lists the standard holidays for this year and next.
 
 A schedule generated from this sample is fully staffed with no agency shifts
-(a test checks that, `src/__tests__/integration/sample-workbook.test.ts`).
+and no overtime, and gives each regular nurse hours close to her contract (tests
+check that, `src/__tests__/integration/sample-workbook.test.ts` and
+`src/__tests__/integration/fair-hours.test.ts`).
 
 `public/sample-hospital-data.xlsx` is a reviewable snapshot of the same
 workbook, not what the app serves. After changing the roster in

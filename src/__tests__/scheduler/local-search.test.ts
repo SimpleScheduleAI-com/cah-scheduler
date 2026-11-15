@@ -1074,3 +1074,71 @@ describe("isSwapValid guards: weekend-exempt and shift preference", () => {
     expect(result.find((x) => x.shiftId === "night")?.staffId).toBe("a");
   });
 });
+
+describe("isSwapValid guard O: a swap between weeks never adds hours to a week past 40", () => {
+  function draftOn(shift: ShiftInfo, staffId: string): AssignmentDraft {
+    return {
+      shiftId: shift.id,
+      staffId,
+      date: shift.date,
+      shiftType: shift.shiftType,
+      startTime: shift.startTime,
+      endTime: shift.endTime,
+      durationHours: shift.durationHours,
+      unit: shift.unit,
+      isChargeNurse: false,
+      isOvertime: false,
+      isFloat: false,
+      floatFromUnit: null,
+    };
+  }
+
+  function stateOf(assignments: AssignmentDraft[]): SchedulerState {
+    const state = new SchedulerState();
+    for (const a of assignments) state.addAssignment(a);
+    return state;
+  }
+
+  // Week of Mon 2026-02-09: a works Mon, Tue, Wed (36 h) in it, or only Mon, Tue.
+  // The week after: a works Tue 02-17. b works Fri 02-13 (week one).
+  const week1 = ["2026-02-09", "2026-02-10", "2026-02-11"];
+
+  function setup(aWeekOneDates: string[]) {
+    const aWeekOne = aWeekOneDates.map((d, i) => makeShift(`a${i}`, d));
+    const aWeekTwo = makeShift("aNext", "2026-02-17");
+    const bFriday = makeShift("bFri", "2026-02-13");
+    const staff = [makeStaff("a"), makeStaff("b")];
+    const ctx = makeContext([...aWeekOne, aWeekTwo, bFriday], staff);
+    const assignments = [
+      ...aWeekOne.map((sh) => draftOn(sh, "a")),
+      draftOn(aWeekTwo, "a"),
+      draftOn(bFriday, "b"),
+    ];
+    return {
+      ctx,
+      assignments,
+      aNextIdx: aWeekOne.length,
+      bIdx: aWeekOne.length + 1,
+    };
+  }
+
+  it("refuses a swap that would give a nurse a fourth 12-hour shift in a week", () => {
+    const { ctx, assignments, aNextIdx, bIdx } = setup(week1);
+    expect(
+      isSwapValid(stateOf(assignments), assignments, aNextIdx, bIdx, ctx),
+    ).toBe(false);
+    // The overtime sweep's swap phase switches the guard off (it removes overtime).
+    expect(
+      isSwapValid(stateOf(assignments), assignments, aNextIdx, bIdx, ctx, {
+        enforcePreferences: false,
+      }),
+    ).toBe(true);
+  });
+
+  it("allows the same swap when the nurse stays at 36 hours that week", () => {
+    const { ctx, assignments, aNextIdx, bIdx } = setup(week1.slice(0, 2));
+    expect(
+      isSwapValid(stateOf(assignments), assignments, aNextIdx, bIdx, ctx),
+    ).toBe(true);
+  });
+});

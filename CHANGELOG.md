@@ -79,6 +79,33 @@ Fair hours: who gets the shifts.
   before it. The overtime sweep's swap phase switches both guards off,
   because removing overtime outranks them. (`src/lib/engine/scheduler/local-search.ts`)
 
+- **A swap between weeks never adds hours to a week past 40.** A third guard
+  in `isSwapValid`: when the two shifts are in different Monday-to-Sunday
+  weeks, the swap is refused if either nurse would end the week she receives a
+  shift in with more than 40 hours. The score local search follows cannot see
+  every effect of a move (a nurse's weekend count changes the penalty of her
+  other weekend shifts, which the move's delta leaves out), so on a roster with
+  little slack a swap that looked better could turn a 36-hour week into an
+  overtime one; on the sized demo sample this gave 13 to 19 overtime
+  assignments from a construction with none. Like the other two guards it is
+  switched off for the overtime sweep's swap phase. (`src/lib/engine/scheduler/local-search.ts`)
+
+### Demo
+
+- **The demo sample is sized to its shifts.** 31 staff instead of 39: regular
+  contract hours are 110% to 114% of what the grid needs for each role (RN 372
+  of 336 hours a week, LVN 192 of 168, CNA 276 of 252), per-diem and agency staff
+  are the reserve, and shift preferences and charge-qualified nurses are
+  spread so every preference can be met. The sample workbook, its snapshot and
+  the demo docs follow. `src/__tests__/integration/fair-hours.test.ts` holds
+  the sample to the bounds of the fair-hours design: the grid's mix with no
+  violation, agency or overtime; nobody above target; hours within two shifts
+  of each other's share inside a role; no per-diem shift a short regular nurse
+  could take; shift-type preference; no weekend for the weekend-exempt nurse;
+  the short roster fills what it did and no more overtime; and the generator's
+  main phases under a second. (`src/lib/demo/sample-hospital.ts`,
+  `public/sample-hospital-data.xlsx`)
+
 ## [1.13.1] - 2026-11-15
 
 Fixes after the founder's check of the demo.
