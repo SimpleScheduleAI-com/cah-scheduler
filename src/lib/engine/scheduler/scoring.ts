@@ -1,9 +1,21 @@
-import type { StaffInfo, ShiftInfo, UnitConfig } from "@/lib/engine/rules/types";
+import type {
+  StaffInfo,
+  ShiftInfo,
+  UnitConfig,
+} from "@/lib/engine/rules/types";
 import type { AssignmentDraft, WeightProfile } from "./types";
 import { SchedulerState, addDays, getWeekendId, utcDayOfWeek } from "./state";
 import { isICUUnit } from "./eligibility";
 
-const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const DAY_NAMES = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
 
 /**
  * Computes the soft-rule penalty score for assigning `staffInfo` to `shiftInfo`
@@ -24,7 +36,7 @@ export function softPenalty(
   unitConfig: UnitConfig | null,
   historicalWeekendCounts: Map<string, number> = new Map(),
   publicHolidays: string[] = [],
-  precomputedHolidayAvg?: number
+  precomputedHolidayAvg?: number,
 ): number {
   let penalty = 0;
 
@@ -33,8 +45,13 @@ export function softPenalty(
   // an existing assignment (already in state) does not double-count its
   // duration. In the greedy phase the candidate is not yet in state, so
   // excluding shiftInfo.id that isn't there has no effect — behaviour unchanged.
-  const weekHours = state.getWeeklyHoursExcluding(staffInfo.id, shiftInfo.date, shiftInfo.id);
-  const fteTargetHours = (staffInfo.preferences?.maxHoursPerWeek ?? 40) * staffInfo.fte;
+  const weekHours = state.getWeeklyHoursExcluding(
+    staffInfo.id,
+    shiftInfo.date,
+    shiftInfo.id,
+  );
+  const fteTargetHours =
+    (staffInfo.preferences?.maxHoursPerWeek ?? 40) * staffInfo.fte;
   const newTotal = weekHours + shiftInfo.durationHours;
 
   if (newTotal > 40) {
@@ -60,9 +77,14 @@ export function softPenalty(
 
   // ── 2. Preference mismatch ──────────────────────────────────────────────────
   if (staffInfo.preferences) {
-    const { preferredShift, preferredDaysOff, avoidWeekends } = staffInfo.preferences;
+    const { preferredShift, preferredDaysOff, avoidWeekends } =
+      staffInfo.preferences;
 
-    if (preferredShift && preferredShift !== "any" && preferredShift !== shiftInfo.shiftType) {
+    if (
+      preferredShift &&
+      preferredShift !== "any" &&
+      preferredShift !== shiftInfo.shiftType
+    ) {
       penalty += weights.preference * 0.5;
     }
 
@@ -92,7 +114,8 @@ export function softPenalty(
   const isWeekendShift = dayOfWeek === 0 || dayOfWeek === 6;
   if (isWeekendShift && !staffInfo.weekendExempt) {
     const historicalWeekends = historicalWeekendCounts.get(staffInfo.id) ?? 0;
-    const weekendCount = historicalWeekends + state.getWeekendCount(staffInfo.id);
+    const weekendCount =
+      historicalWeekends + state.getWeekendCount(staffInfo.id);
     const required = unitConfig?.weekendShiftsRequired ?? 3;
     if (weekendCount < required) {
       // Below quota: give a bonus so the algorithm fills required weekends first
@@ -157,7 +180,10 @@ export function softPenalty(
       for (let i = 1; i <= streakLookBound; i++) {
         const prevSatStr = addDays(newSatStr, -7 * i);
         const prevSunStr = addDays(prevSatStr, 1);
-        if (state.hasWorkedDate(staffInfo.id, prevSatStr) || state.hasWorkedDate(staffInfo.id, prevSunStr)) {
+        if (
+          state.hasWorkedDate(staffInfo.id, prevSatStr) ||
+          state.hasWorkedDate(staffInfo.id, prevSunStr)
+        ) {
           back++;
         } else {
           break;
@@ -169,7 +195,10 @@ export function softPenalty(
       for (let i = 1; i <= streakLookBound; i++) {
         const nextSatStr = addDays(newSatStr, 7 * i);
         const nextSunStr = addDays(nextSatStr, 1);
-        if (state.hasWorkedDate(staffInfo.id, nextSatStr) || state.hasWorkedDate(staffInfo.id, nextSunStr)) {
+        if (
+          state.hasWorkedDate(staffInfo.id, nextSatStr) ||
+          state.hasWorkedDate(staffInfo.id, nextSunStr)
+        ) {
           fwd++;
         } else {
           break;
@@ -186,7 +215,9 @@ export function softPenalty(
 
   // ── 4. Float penalty ────────────────────────────────────────────────────────
   if (staffInfo.homeUnit && staffInfo.homeUnit !== shiftInfo.unit) {
-    const isCrossTrained = (staffInfo.crossTrainedUnits ?? []).includes(shiftInfo.unit);
+    const isCrossTrained = (staffInfo.crossTrainedUnits ?? []).includes(
+      shiftInfo.unit,
+    );
     penalty += weights.float * (isCrossTrained ? 0.3 : 1.0);
   }
 
@@ -196,9 +227,13 @@ export function softPenalty(
     .filter((l) => l > 0);
 
   if (existingLevels.length > 0) {
-    const alreadyHasLevel = existingLevels.includes(staffInfo.icuCompetencyLevel);
+    const alreadyHasLevel = existingLevels.includes(
+      staffInfo.icuCompetencyLevel,
+    );
     if (alreadyHasLevel) {
-      const allSame = existingLevels.every((l) => l === staffInfo.icuCompetencyLevel);
+      const allSame = existingLevels.every(
+        (l) => l === staffInfo.icuCompetencyLevel,
+      );
       if (allSame) penalty += weights.skillMix * 0.6;
       else penalty += weights.skillMix * 0.1; // slight penalty for any duplicate
     }
@@ -208,15 +243,18 @@ export function softPenalty(
   // ── 6. Competency pairing incentives ────────────────────────────────────────
   // Incentivise assigning a Level 5 when a Level 1 is already on the shift
   const hasLevel1 = currentShiftAssignments.some(
-    (a) => staffMap.get(a.staffId)?.icuCompetencyLevel === 1
+    (a) => staffMap.get(a.staffId)?.icuCompetencyLevel === 1,
   );
   if (hasLevel1 && staffInfo.icuCompetencyLevel === 5) {
     penalty -= weights.skillMix * 0.8; // strongly incentivise preceptor
   }
 
   // Incentivise Level 4+ when a Level 2 is already on an ICU/ER shift
-  const hasLevel2OnICU = isICUUnit(shiftInfo.unit) &&
-    currentShiftAssignments.some((a) => staffMap.get(a.staffId)?.icuCompetencyLevel === 2);
+  const hasLevel2OnICU =
+    isICUUnit(shiftInfo.unit) &&
+    currentShiftAssignments.some(
+      (a) => staffMap.get(a.staffId)?.icuCompetencyLevel === 2,
+    );
   if (hasLevel2OnICU && staffInfo.icuCompetencyLevel >= 4) {
     penalty -= weights.skillMix * 0.6;
   }
@@ -234,7 +272,7 @@ export function softPenalty(
   // never blocked from satisfying the charge requirement.
   if (!isChargeCandidate && staffInfo.isChargeNurseQualified) {
     const existingChargeQualifiedCount = currentShiftAssignments.filter(
-      (a) => staffMap.get(a.staffId)?.isChargeNurseQualified
+      (a) => staffMap.get(a.staffId)?.isChargeNurseQualified,
     ).length;
     if (existingChargeQualifiedCount >= 1) {
       // Scale: 1 already present → +0.8×weight, 2 present → +1.3×weight, etc.
@@ -286,7 +324,8 @@ export function softPenalty(
         totalHolidayAssignments += count;
         staffWithAny++;
       }
-      avgHolidays = staffWithAny > 0 ? totalHolidayAssignments / staffWithAny : 0;
+      avgHolidays =
+        staffWithAny > 0 ? totalHolidayAssignments / staffWithAny : 0;
     }
     const holidayExcess = nurseholidayCount - avgHolidays;
     if (holidayExcess > 0.5) {

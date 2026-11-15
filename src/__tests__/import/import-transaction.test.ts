@@ -22,16 +22,13 @@ const txState = vi.hoisted(() => ({
 }));
 
 vi.mock("next/server", () => ({
-  NextResponse: Object.assign(
-    function (this: unknown) {},
-    {
-      json: (data: unknown, init?: { status?: number }) => ({
-        _data: data,
-        status: init?.status ?? 200,
-        json: async () => data,
-      }),
-    }
-  ),
+  NextResponse: Object.assign(function (this: unknown) {}, {
+    json: (data: unknown, init?: { status?: number }) => ({
+      _data: data,
+      status: init?.status ?? 200,
+      json: async () => data,
+    }),
+  }),
 }));
 
 vi.mock("drizzle-orm", () => ({
@@ -136,7 +133,10 @@ function makeImportRequest(): Request {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
   form.append("file", file);
-  return new Request("http://localhost/api/import", { method: "POST", body: form });
+  return new Request("http://localhost/api/import", {
+    method: "POST",
+    body: form,
+  });
 }
 
 describe("POST /api/import — atomic replace", () => {
@@ -148,7 +148,10 @@ describe("POST /api/import — atomic replace", () => {
   });
 
   it("wraps the destructive replace in a single transaction", async () => {
-    const res = (await POST(makeImportRequest())) as unknown as { status: number; _data: unknown };
+    const res = (await POST(makeImportRequest())) as unknown as {
+      status: number;
+      _data: unknown;
+    };
     expect(res.status).toBe(200);
     expect(txState.transactionCalls).toBe(1);
   });
