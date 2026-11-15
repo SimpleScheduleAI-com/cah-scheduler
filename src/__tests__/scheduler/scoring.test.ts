@@ -116,6 +116,91 @@ describe("softPenalty", () => {
     expect(p).toBeCloseTo(-0.15, 5);
   });
 
+  // The capacity bonus is measured against the nurse's own weekly contract:
+  //   penalty -= overtime × 0.1 × (remaining / max(contract, 12)),
+  //   remaining = max(0, contract − hours already this week).
+  // BALANCED overtime = 1.5. A 0.6 FTE part-timer has a 24 h contract; with 12 h
+  // already worked her 12 h shift reaches the contract exactly (no extra penalty):
+  //   −1.5 × 0.1 × (12 / 24) = −0.075   (the old bonus against 40 gave −0.105)
+  it("measures the capacity bonus against the nurse's own weekly contract", () => {
+    const partTimer = makeStaff({
+      id: "pt",
+      employmentType: "part_time",
+      fte: 0.6,
+    });
+    state.addAssignment(
+      makeDraft({
+        staffId: "pt",
+        date: "2026-02-09",
+        durationHours: 12,
+        shiftId: "sh0",
+      }),
+    );
+    const p = softPenalty(
+      partTimer,
+      makeShift({ date: "2026-02-10" }),
+      state,
+      BALANCED,
+      [],
+      new Map([["pt", partTimer]]),
+      false,
+      defaultUnitConfig,
+    );
+    expect(p).toBeCloseTo(-0.075, 5);
+  });
+
+  it("gives the nurse further below her contract the larger bonus", () => {
+    // Both have 12 h this week. Full-timer: 28 of 40 left (ratio 0.7); 0.6 FTE
+    // part-timer: 12 of 24 left (ratio 0.5). The old bonus gave both 28/40.
+    const full = makeStaff({ id: "full" });
+    const part = makeStaff({
+      id: "part",
+      employmentType: "part_time",
+      fte: 0.6,
+    });
+    for (const id of ["full", "part"]) {
+      state.addAssignment(
+        makeDraft({
+          staffId: id,
+          date: "2026-02-09",
+          durationHours: 12,
+          shiftId: `sh-${id}`,
+        }),
+      );
+    }
+    const map = new Map([
+      ["full", full],
+      ["part", part],
+    ]);
+    const score = (s: StaffInfo) =>
+      softPenalty(
+        s,
+        makeShift({ date: "2026-02-10" }),
+        state,
+        BALANCED,
+        [],
+        map,
+        false,
+        defaultUnitConfig,
+      );
+    expect(score(full)).toBeLessThan(score(part));
+  });
+
+  it("gives per-diem staff no capacity bonus (no contract)", () => {
+    const perDiem = makeStaff({ id: "pd", employmentType: "per_diem" });
+    const p = softPenalty(
+      perDiem,
+      makeShift(),
+      state,
+      BALANCED,
+      [],
+      new Map([["pd", perDiem]]),
+      false,
+      defaultUnitConfig,
+    );
+    expect(p).toBeCloseTo(0, 5);
+  });
+
   // ── Overtime ────────────────────────────────────────────────────────────────
 
   it("adds overtime penalty when shift would push staff above 40h/week", () => {

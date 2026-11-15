@@ -7,6 +7,7 @@ import type {
 import { SchedulerState, shiftEndDateTime } from "./state";
 import { passesHardRules, isICUUnit } from "./eligibility";
 import { buildStateFrom, describeUnderstaffed } from "./understaffed";
+import { choiceInputs, narrowForPlace, type ChoiceInputs } from "./choice";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import { shiftNeed, type ShiftNeed } from "@/lib/staffing/need";
 import { computeCoverage, type RoleCounts } from "@/lib/staffing/coverage";
@@ -292,7 +293,8 @@ function trySwap(
 /**
  * Assign an eligible person not on `shift` to the short `place`. Candidates are
  * active staff who can fill the place and pass the hard rules; those with no
- * license above the place are preferred, then the least loaded.
+ * license above the place are preferred, then the one order of choice
+ * (narrowForPlace), then the least loaded.
  */
 function tryDirectPlace(
   shift: ShiftInfo,
@@ -316,7 +318,15 @@ function tryDirectPlace(
 
   const exact = candidates.filter((s) => overRank(s.role, place) === 0);
   const pool = exact.length > 0 ? exact : candidates;
-  const best = pickLeastLoaded(pool, shift.date, state);
+  // Inside the license tier: the one order of choice, then the least loaded.
+  const narrowed = narrowForPlace(
+    pool,
+    shift,
+    state,
+    context,
+    choiceInputs(context),
+  );
+  const best = pickLeastLoaded(narrowed, shift.date, state);
   return [...assignments, makeDraft(best.id, shift, false, state, context)];
 }
 
@@ -356,6 +366,7 @@ function tryRelease(
   const onShift = new Set(
     state.getShiftAssignments(shift.id).map((a) => a.staffId),
   );
+  const inputs: ChoiceInputs = choiceInputs(context);
   // On-call limits look back a month, so only other shift types are windowed.
   const windowed = shift.shiftType !== "on_call";
 
@@ -412,9 +423,10 @@ function tryRelease(
       state.addAssignment(moveDraft);
       try {
         // (b) + (c) find a back-fill for Y that keeps Y no worse and valid
-        let bestFill: StaffInfo | null = null;
-        let bestShort = Infinity;
-        let bestLoad = Infinity;
+        // Valid back-fills with the shortfall each leaves; the smallest
+        // shortfall still comes first (coverage wins), then the one order of
+        // choice, then the least loaded.
+        const fills: { staff: StaffInfo; short: number }[] = [];
         for (const b of context.staffList) {
           if (!b.isActive || b.id === staff.id) continue;
           // Cheap, state-free checks first
@@ -426,13 +438,22 @@ function tryRelease(
           if (remainingIds.has(b.id)) continue;
           if (!passesHardRules(b, donorShift, state, context)) continue;
 
-          const short = computeCoverage(rolesAfter, donorNeed).shortTotal;
-          const load = state.getRolling7DayHours(b.id, donorShift.date);
-          if (short < bestShort || (short === bestShort && load < bestLoad)) {
-            bestFill = b;
-            bestShort = short;
-            bestLoad = load;
-          }
+          fills.push({
+            staff: b,
+            short: computeCoverage(rolesAfter, donorNeed).shortTotal,
+          });
+        }
+        let bestFill: StaffInfo | null = null;
+        if (fills.length > 0) {
+          const minShort = Math.min(...fills.map((f) => f.short));
+          const narrowed = narrowForPlace(
+            fills.filter((f) => f.short === minShort).map((f) => f.staff),
+            donorShift,
+            state,
+            context,
+            inputs,
+          );
+          bestFill = pickLeastLoaded(narrowed, donorShift.date, state);
         }
         if (bestFill) {
           fillDraft = makeDraft(bestFill.id, donorShift, false, state, context);

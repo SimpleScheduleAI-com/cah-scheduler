@@ -19,8 +19,31 @@ Fair hours: who gets the shifts.
   the period's length, reduced by her approved leave, rounded to the nearest
   whole shift with half rounding up) and whether one more shift keeps her
   within contract (her Monday-to-Sunday week at most her contract rounded up to
-  a whole shift, and her period hours at most her target). Nothing in the
-  generator uses it yet. (`src/lib/engine/scheduler/contract.ts`)
+  a whole shift, and her period hours at most her target). The one order of
+  choice below is the first thing to use it. (`src/lib/engine/scheduler/contract.ts`)
+- **One order of choice for every new person.** Wherever the generator picks
+  someone for a place (construction, repair's direct fill and back-fill, and
+  the overtime sweep's replacement pass) the candidates inside a role tier are
+  narrowed the same way: weekend-exempt staff last on weekend shifts, then
+  nurses within contract, then those whose shift preference fits, then
+  non-charge-qualified nurses when a charge-qualified nurse is already on the
+  shift (a charge-qualified nurse is now held back only while another one is
+  there, and only if a non-charge nurse is as good on the earlier steps). Each
+  step falls back to the group it was given, so no place is left empty for a
+  preference. The charge place takes no overtime, then within contract, then
+  shift preference, then Level 5, so a night-preferring Level 4 is chosen for a
+  night before a day-preferring Level 5. (`src/lib/engine/scheduler/choice.ts`,
+  `greedy.ts`, `repair.ts`, `local-search.ts`)
+
+### Changed
+
+- **The capacity-spreading bonus is measured against the nurse's own
+  contract.** The small bonus in the overtime term of the soft score was hours
+  left before 40; it is now hours left before her weekly contract, divided by
+  the larger of that contract and 12 (per-diem and agency staff get none). The
+  coefficient is unchanged: at most 0.15 points on Balanced, against 0.75 for a
+  shift-type mismatch, so it only breaks ties; the tiers do the ordering.
+  (`src/lib/engine/scheduler/scoring.ts`)
 
 ## [1.13.1] - 2026-11-15
 

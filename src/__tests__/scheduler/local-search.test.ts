@@ -843,6 +843,34 @@ describe("local search never worsens a shift's role shortfall", () => {
     ]);
   });
 
+  it("the overtime sweep tries a nurse within contract before a part-timer at her weekly contract", () => {
+    // rn1 works four 12h shifts in one week; the fourth (sh3) is overtime. The
+    // part-timer P (listed first, 0.6 FTE = 24 h a week) already worked two
+    // shifts that week, so a third is over her contract; F is a full-timer
+    // with no hours. Both would pass every hard rule and cut the overtime; the
+    // old sweep took the first in list order (P). `end` makes the period two
+    // whole weeks so the contract targets exist.
+    const days = ["2026-02-09", "2026-02-10", "2026-02-11", "2026-02-12"];
+    const shifts = [
+      ...days.map((d, i) => makeShift(`sh${i}`, d)),
+      makeShift("end", "2026-02-22"),
+    ];
+    const staff = [
+      rn("rn1"),
+      makeStaff("P", { employmentType: "part_time", fte: 0.6 }),
+      makeStaff("F"),
+    ];
+    const ctx = makeContext(shifts, staff);
+    const assignments = [
+      ...days.map((d, i) => makeDraft(`sh${i}`, "rn1", d)),
+      makeDraft("sh0", "P", days[0]),
+      makeDraft("sh1", "P", days[1]),
+    ];
+    const result = overtimeReductionSweep(assignments, ctx, BALANCED);
+    const onOT = result.filter((a) => a.shiftId === "sh3");
+    expect(onOT.map((a) => a.staffId)).toEqual(["F"]);
+  });
+
   it("the overtime sweep never replaces an overtime shift with an inactive nurse", () => {
     // rn1 works four 12h shifts in one week; the fourth is overtime. The only
     // other nurse is deactivated, has no hours, and would pass every hard rule.

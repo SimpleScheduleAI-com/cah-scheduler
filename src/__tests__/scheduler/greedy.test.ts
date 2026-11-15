@@ -12,6 +12,7 @@ import type {
   UnitConfig,
 } from "@/lib/engine/rules/types";
 import { makeNeed } from "../helpers/context";
+import { addDays } from "@/lib/date/week";
 
 // ─── Minimal fixture helpers ──────────────────────────────────────────────────
 
@@ -659,5 +660,137 @@ describe("greedyConstruct — fills by role", () => {
       1,
     );
     expect(result.understaffed[0].shortByRole).toBe("1 LVN");
+  });
+});
+
+describe("greedyConstruct — one order of choice", () => {
+  // 2026-02-02 is a Monday: two whole Monday-to-Sunday weeks of shifts.
+  const MONDAY = "2026-02-02";
+
+  function prefs(preferredShift: string): StaffInfo["preferences"] {
+    return {
+      preferredShift,
+      maxHoursPerWeek: 40,
+      maxConsecutiveDays: 5,
+      preferredDaysOff: [],
+      avoidWeekends: false,
+    };
+  }
+
+  function countBy(
+    assignments: { staffId: string; isChargeNurse: boolean }[],
+    onlyCharge = false,
+  ): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const a of assignments) {
+      if (onlyCharge && !a.isChargeNurse) continue;
+      out[a.staffId] = (out[a.staffId] ?? 0) + 1;
+    }
+    return out;
+  }
+
+  it("a day-preferring Level 5 gets no night charge while a night-preferring charge nurse is within contract", () => {
+    // Night charge shifts Monday to Friday, two weeks. A night-preferring
+    // charge nurse covers three a week without overtime, so the fourth and
+    // fifth night of a week are the test: the old order handed them to the
+    // day-preferring Level 5, the new one to the night-preferring Level 4.
+    const chargeNurse = (id: string, level: number, pref: string) =>
+      makeStaff(id, {
+        isChargeNurseQualified: true,
+        icuCompetencyLevel: level,
+        preferences: prefs(pref),
+      });
+    const staff = [
+      chargeNurse("L5day", 5, "day"),
+      chargeNurse("L5night", 5, "night"),
+      chargeNurse("L4day", 4, "day"),
+      chargeNurse("L4night", 4, "night"),
+      ...["p1", "p2", "p3", "p4"].map((id) =>
+        makeStaff(id, { preferences: prefs("any") }),
+      ),
+    ];
+    const shifts: ShiftInfo[] = [];
+    for (let w = 0; w < 2; w++) {
+      for (let d = 0; d < 5; d++) {
+        const date = addDays(MONDAY, w * 7 + d);
+        shifts.push(
+          makeShift(`n-${date}`, date, {
+            shiftType: "night",
+            startTime: "19:00",
+            endTime: "07:00",
+            requiredStaffCount: 2,
+            requiresChargeNurse: true,
+          }),
+        );
+      }
+    }
+    const result = greedyConstruct(makeContext(shifts, staff), BALANCED);
+
+    expect(result.understaffed).toHaveLength(0);
+    const charges = countBy(result.assignments, true);
+    expect(charges["L5day"] ?? 0).toBe(0);
+    expect(charges["L4day"] ?? 0).toBe(0);
+    expect(charges["L5night"] + charges["L4night"]).toBe(10);
+  });
+
+  it("a charge-qualified RN is not starved of regular places while she is within contract", () => {
+    // Three RNs, two charge-qualified, every shift needs 2 RN and no charge
+    // nurse is required. The non-charge RN is a 0.6 FTE part-timer (two
+    // 12-hour shifts a week). Old order: the charge-qualified second RN was
+    // passed over whenever the part-timer could work at all (RN B got 2 of
+    // 12 places against 6 for the part-timer). New order: the part-timer
+    // stops at her contract and B works the rest.
+    const staff = [
+      makeStaff("A", { isChargeNurseQualified: true, icuCompetencyLevel: 5 }),
+      makeStaff("B", { isChargeNurseQualified: true, icuCompetencyLevel: 4 }),
+      makeStaff("C", { employmentType: "part_time", fte: 0.6 }),
+    ];
+    const shifts: ShiftInfo[] = [];
+    for (let w = 0; w < 2; w++) {
+      for (const offset of [0, 3, 6]) {
+        const date = addDays(MONDAY, w * 7 + offset);
+        shifts.push(makeShift(`d-${date}`, date, { requiredStaffCount: 2 }));
+      }
+    }
+    const result = greedyConstruct(makeContext(shifts, staff), BALANCED);
+
+    expect(result.understaffed).toHaveLength(0);
+    const worked = countBy(result.assignments);
+    expect(worked.B).toBeGreaterThanOrEqual(worked.C - 1);
+    expect(worked.C).toBe(4); // her contract: 0.6 FTE over two weeks = 4 shifts
+  });
+
+  it("a roster too small to fill every place fills exactly as many places as before", () => {
+    // Four RNs (full-time, 0.6 FTE, per-diem preferring nights, and a
+    // weekend-exempt charge-qualified one) against 3 RN places every day for
+    // two weeks: 42 places, not enough people. Numbers taken on the parent
+    // commit 32c06bc (git worktree, same roster, BALANCED): 30 placed,
+    // 4 understaffed shifts, 12 overtime assignments. The new order must
+    // neither fill fewer places nor add overtime.
+    const staff = [
+      makeStaff("ft1"),
+      makeStaff("pt", { employmentType: "part_time", fte: 0.6 }),
+      makeStaff("pd", {
+        employmentType: "per_diem",
+        preferences: prefs("night"),
+      }),
+      makeStaff("ex", {
+        weekendExempt: true,
+        isChargeNurseQualified: true,
+        icuCompetencyLevel: 4,
+      }),
+    ];
+    const shifts: ShiftInfo[] = [];
+    for (let i = 0; i < 14; i++) {
+      const date = addDays(MONDAY, i);
+      shifts.push(makeShift(`d-${date}`, date, { requiredStaffCount: 3 }));
+    }
+    const result = greedyConstruct(makeContext(shifts, staff), BALANCED);
+
+    expect(result.assignments).toHaveLength(30);
+    expect(result.understaffed).toHaveLength(4);
+    expect(
+      result.assignments.filter((a) => a.isOvertime).length,
+    ).toBeLessThanOrEqual(12);
   });
 });

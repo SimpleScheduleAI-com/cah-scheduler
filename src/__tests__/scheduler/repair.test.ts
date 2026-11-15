@@ -413,3 +413,111 @@ describe("repairHardViolations by role", () => {
     expect(rolesOn(out.assignments, ctx, "A")).toEqual(["RN"]);
   });
 });
+
+// ── Repair uses the one order of choice ───────────────────────────────────────
+
+describe("repairHardViolations — order of choice", () => {
+  // The period is two whole Monday-to-Sunday weeks (the contract targets read
+  // it from the shifts), so a full-timer's target is 6 twelve-hour shifts and a
+  // 0.6 FTE part-timer's is 4, and her week allows two. 2026-02-02 is a Monday.
+  const shiftOn = (
+    id: string,
+    date: string,
+    need: ReturnType<typeof makeNeed>,
+  ) =>
+    makeShift({
+      id,
+      date,
+      unit: MS.unit,
+      need,
+      requiredStaffCount: need.total,
+    });
+  const draftOn = (staffId: string, shiftId: string, date: string) => ({
+    ...draft(staffId, shiftId),
+    date,
+    unit: MS.unit,
+  });
+  const none = makeNeed(0, 0, 0, 0, true);
+
+  it("a direct fill prefers a nurse within contract over a part-timer at her weekly contract", () => {
+    // Part-timer P (listed first) and full-timer F have the same load: two
+    // shifts on Monday and Tuesday. Wednesday's third shift is over P's
+    // contract (24 h a week), not F's. Old order: tie on load, first listed.
+    const mon = shiftOn("mon", "2026-02-02", makeNeed(2, 0, 0));
+    const tue = shiftOn("tue", "2026-02-03", makeNeed(2, 0, 0));
+    const wed = shiftOn("wed", "2026-02-04", makeNeed(1, 0, 0));
+    const end = shiftOn("end", "2026-02-15", none);
+    const staff = [
+      makeStaff({
+        id: "P",
+        homeUnit: MS.homeUnit,
+        employmentType: "part_time",
+        fte: 0.6,
+      }),
+      makeStaff({ id: "F", homeUnit: MS.homeUnit }),
+    ];
+    const ctx = buildCtx([mon, tue, wed, end], staff);
+    const out = repairHardViolations(
+      {
+        assignments: [
+          draftOn("P", "mon", "2026-02-02"),
+          draftOn("F", "mon", "2026-02-02"),
+          draftOn("P", "tue", "2026-02-03"),
+          draftOn("F", "tue", "2026-02-03"),
+        ],
+        understaffed: [],
+      },
+      ctx,
+    );
+    const onWed = out.assignments
+      .filter((a) => a.shiftId === "wed")
+      .map((a) => a.staffId);
+    expect(onWed).toEqual(["F"]);
+  });
+
+  it("a release back-fills with a nurse within contract over a part-timer at her weekly contract", () => {
+    // A (Wed, 2 RN) has rn1; Y (Wed, 1 RN + 1 CNA) has rn2 and rn3, so only a
+    // release can staff A. Two free CNAs can back-fill Y; the part-timer (listed
+    // first) is at her weekly contract with the same load as the full-timer.
+    const mon = shiftOn("mon", "2026-02-02", makeNeed(0, 0, 2));
+    const tue = shiftOn("tue", "2026-02-03", makeNeed(0, 0, 2));
+    const a = shiftOn("A", "2026-02-04", makeNeed(2, 0, 0));
+    const y = shiftOn("Y", "2026-02-04", makeNeed(1, 0, 1));
+    const end = shiftOn("end", "2026-02-15", none);
+    const staff = [
+      makeStaff({ id: "rn1", homeUnit: MS.homeUnit }),
+      makeStaff({ id: "rn2", homeUnit: MS.homeUnit }),
+      makeStaff({ id: "rn3", homeUnit: MS.homeUnit }),
+      makeStaff({
+        id: "cnaP",
+        role: "CNA",
+        homeUnit: MS.homeUnit,
+        employmentType: "part_time",
+        fte: 0.6,
+      }),
+      makeStaff({ id: "cnaF", role: "CNA", homeUnit: MS.homeUnit }),
+    ];
+    const ctx = buildCtx([mon, tue, a, y, end], staff);
+    const out = repairHardViolations(
+      {
+        assignments: [
+          draftOn("cnaP", "mon", "2026-02-02"),
+          draftOn("cnaF", "mon", "2026-02-02"),
+          draftOn("cnaP", "tue", "2026-02-03"),
+          draftOn("cnaF", "tue", "2026-02-03"),
+          draftOn("rn1", "A", "2026-02-04"),
+          draftOn("rn2", "Y", "2026-02-04"),
+          draftOn("rn3", "Y", "2026-02-04"),
+        ],
+        understaffed: [],
+      },
+      ctx,
+    );
+    expect(rolesOn(out.assignments, ctx, "A")).toEqual(["RN", "RN"]);
+    const cnaOnY = out.assignments
+      .filter((x) => x.shiftId === "Y")
+      .map((x) => x.staffId)
+      .filter((id) => id.startsWith("cna"));
+    expect(cnaOnY).toEqual(["cnaF"]);
+  });
+});

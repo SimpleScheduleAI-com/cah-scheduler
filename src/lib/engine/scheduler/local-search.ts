@@ -8,6 +8,7 @@ import type {
 import { SchedulerState, getWeekStart } from "./state";
 import { passesHardRules, isICUUnit } from "./eligibility";
 import { softPenalty } from "./scoring";
+import { choiceInputs, narrowForPlace } from "./choice";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import { shiftNeed } from "@/lib/staffing/need";
 import { worsensShortfall } from "@/lib/staffing/places";
@@ -789,6 +790,8 @@ export function overtimeReductionSweep(
   let sweepIter = 0;
   const MAX_SWEEP_ITERS = 500;
   const otPublicHolidayDates = context.publicHolidays.map((h) => h.date);
+  // Contract targets for the replacement pass's order of choice, built once.
+  const choice = choiceInputs(context);
 
   while (madeProgress) {
     if (++sweepIter > MAX_SWEEP_ITERS) {
@@ -885,6 +888,9 @@ export function overtimeReductionSweep(
           state.getShiftAssignments(a.shiftId).map((x) => x.staffId),
         );
 
+        // Gather everyone who passes the guards and the hard rules, then apply
+        // the one order of choice (narrowForPlace) and try only those.
+        const valid: StaffInfo[] = [];
         for (const staffInfo of context.staffList) {
           if (!staffInfo.isActive) continue;
           if (staffOnShift.has(staffInfo.id)) continue;
@@ -949,7 +955,21 @@ export function overtimeReductionSweep(
             state.addAssignment(a);
           }
           if (!hardOk) continue;
+          valid.push(staffInfo);
+        }
+        if (valid.length === 0) continue;
 
+        // Narrow with the replaced nurse out of the state, so "a charge-qualified
+        // nurse is already on the shift" does not count her.
+        let narrowed: StaffInfo[];
+        state.removeAssignment(a);
+        try {
+          narrowed = narrowForPlace(valid, shiftA, state, context, choice);
+        } finally {
+          state.addAssignment(a);
+        }
+
+        for (const staffInfo of narrowed) {
           const replacement: AssignmentDraft = {
             ...a,
             staffId: staffInfo.id,

@@ -9,6 +9,7 @@ import { SchedulerState, shiftEndDateTime } from "./state";
 import { passesHardRules, isICUUnit } from "./eligibility";
 import { placeShortReasons } from "./understaffed";
 import { softPenalty } from "./scoring";
+import { choiceInputs, narrowForCharge, narrowForPlace } from "./choice";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import { shiftNeed } from "@/lib/staffing/need";
 import { computeCoverage, formatCounts } from "@/lib/staffing/coverage";
@@ -146,6 +147,8 @@ export function greedyConstruct(
   const understaffed: GenerationResult["understaffed"] = [];
 
   const activeStaff = context.staffList.filter((s) => s.isActive);
+  // Contract targets for the choice order, built once per generation.
+  const inputs = choiceInputs(context);
   const sortedShifts = sortShiftsByDifficulty(context.shifts);
 
   // Pre-compute all ICU/ER charge shifts so the charge protection look-ahead
@@ -174,21 +177,15 @@ export function greedyConstruct(
         );
 
         if (eligible.length > 0) {
-          // Prefer non-OT candidates first — avoids concentrating charge duty on a single
-          // Level 5 nurse who is already running at full weekly capacity. Level 4 stand-ins
-          // are used once Level 5 nurses would exceed the 40h target.
-          const nonOTCharge = eligible.filter(
-            (s) =>
-              state.getWeeklyHours(s.id, shift.date) + shift.durationHours <=
-              40,
+          // One order of choice for the charge place: no overtime, within
+          // contract, shift preference fits, Level 5 before Level 4.
+          const topTier = narrowForCharge(
+            eligible,
+            shift,
+            state,
+            context,
+            inputs,
           );
-          const chargePool = nonOTCharge.length > 0 ? nonOTCharge : eligible;
-
-          // Within the non-OT pool, still prefer Level 5 (primary charge) over Level 4 (stand-in)
-          const level5Pool = chargePool.filter(
-            (s) => s.icuCompetencyLevel === 5,
-          );
-          const topTier = level5Pool.length > 0 ? level5Pool : chargePool;
           const currentSlotAssignments = state.getShiftAssignments(shift.id);
           const best = pickBest(
             topTier,
@@ -371,24 +368,13 @@ export function greedyConstruct(
           lowestRank(inOT),
         ].find((pool) => pool.length > 0) ?? candidates;
 
-      // Charge-distribution preference: once a charge-qualified nurse is already on
-      // this shift, prefer non-charge-qualified nurses for all remaining regular slots.
-      // Only falls back to the charge-qualified pool if no non-charge alternative is
-      // eligible. Mirrors the non-OT preference above — a hard tier rather than a soft
-      // penalty, so the 0.8-pt chargeClustering score cannot be outweighed by other
-      // scoring factors (preference match, weekend quota, skill mix) that would otherwise
-      // cause a 3rd+ charge-qualified nurse to be placed on the same shift.
-      const hasChargeAlready = currentSlotAssignments.some(
-        (a) => context.staffMap.get(a.staffId)?.isChargeNurseQualified,
-      );
-      const nonChargePool = hasChargeAlready
-        ? eligible.filter((s) => !s.isChargeNurseQualified)
-        : eligible;
-      const chargeFilteredEligible =
-        nonChargePool.length > 0 ? nonChargePool : eligible;
+      // The one order of choice inside the role tier: weekend-exempt last on
+      // weekends, within contract, shift preference fits, charge-qualified
+      // held back only while one is already on the shift.
+      const narrowed = narrowForPlace(eligible, shift, state, context, inputs);
 
       const best = pickBest(
-        chargeFilteredEligible,
+        narrowed,
         shift,
         state,
         weights,
