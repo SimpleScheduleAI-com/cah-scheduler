@@ -73,10 +73,12 @@ A Texas-style 21-bed Medical-Surgical and Swing Bed hospital with one unit,
   1 LVN and 1 CNA.
 - **Leave and holidays follow the day the file is downloaded.** Approved
   vacation for one RN (9 to 13 days out), approved sick leave for one CNA
-  (3 to 4 days out), one **pending** vacation request for an LVN (20 to 22
-  days out) and one **pending** personal-day request for a charge-qualified
-  RN (16 days out). The pending vacation request is the one to approve during a
-  demo. The Holidays sheet lists the standard holidays for this year and next.
+  (3 to 4 days out), one **pending** week-long vacation request for an LVN
+  (20 to 27 days out) and one **pending** personal-day request for a
+  charge-qualified RN (16 days out). The LVN's request is about three weeks
+  out and a week long on purpose: she is sure to have shifts in it, so
+  approving it during a demo always creates coverage requests, each with a
+  list of replacement candidates. The Holidays sheet lists the standard holidays for this year and next.
 
 A schedule generated from this sample is fully staffed with no agency shifts
 (a test checks that, `src/__tests__/integration/sample-workbook.test.ts`).

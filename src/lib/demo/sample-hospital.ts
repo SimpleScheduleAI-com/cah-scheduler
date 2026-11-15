@@ -381,9 +381,9 @@ export function buildSampleWorkbook(today: Date): Buffer<ArrayBuffer> {
       "Jenkins",
       "vacation",
       dateOffset(today, 20),
-      dateOffset(today, 22),
+      dateOffset(today, 27),
       "pending",
-      "Long weekend",
+      "Week away",
     ],
     [
       "Denise",

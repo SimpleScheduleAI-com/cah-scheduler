@@ -401,13 +401,13 @@ describe("the demo workbook", () => {
       toArrayBuffer(buildSampleWorkbook(new Date("2027-03-01T12:00:00Z"))),
     );
     expect(later.leaves.find((l) => l.status === "pending")?.startDate).toBe(
-      "2027-03-21", // the pending LVN vacation, +20 days
+      "2027-03-21", // the pending LVN vacation, +20 days (ends +27)
     );
     expect(later.holidays.some((h) => h.date === "2027-12-25")).toBe(true);
     expect(later.holidays.some((h) => h.date === "2028-12-25")).toBe(true);
   });
 
-  it("places leave relative to today: pending LVN vacation starts 20 days out", () => {
+  it("places leave relative to today: pending LVN vacation runs 20 to 27 days out", () => {
     const parsed = parseExcelFile(toArrayBuffer(buildSampleWorkbook(TODAY)));
     const staffOf = (l: { firstName: string; lastName: string }) =>
       parsed.staff.find(
@@ -422,7 +422,7 @@ describe("the demo workbook", () => {
     expect(staffOf(pendingLvn).employmentType).toBe("full_time");
     expect(pendingLvn.leaveType).toBe("vacation");
     expect(pendingLvn.startDate).toBe("2026-12-06"); // 2026-11-16 + 20
-    expect(pendingLvn.endDate).toBe("2026-12-08"); // + 22
+    expect(pendingLvn.endDate).toBe("2026-12-13"); // + 27: a week-long request
 
     const approvedVacation = parsed.leaves.find(
       (l) => l.status === "approved" && l.leaveType === "vacation",
@@ -532,76 +532,169 @@ describe("the demo hospital, imported and generated", () => {
       );
 
       // Assertion 3 (seed 1 only): callout candidates in the second week.
-      if (seed !== 1) return;
-      const { getEscalationOptions } = await import("@/lib/callout/escalation");
-      const dayShiftDate = (shiftId: string) => {
-        const sh = g.ctx.shiftMap.get(shiftId);
-        return sh?.shiftType === "day" ? sh.date : null;
+      const checkCalloutCandidates = async () => {
+        const { getEscalationOptions } =
+          await import("@/lib/callout/escalation");
+        const dayShiftDate = (shiftId: string) => {
+          const sh = g.ctx.shiftMap.get(shiftId);
+          return sh?.shiftType === "day" ? sh.date : null;
+        };
+        const ordered = [...g.working].sort((a, b) => {
+          const sa = g.ctx.shiftMap.get(a.shiftId)!;
+          const sb = g.ctx.shiftMap.get(b.shiftId)!;
+          return (
+            sa.date.localeCompare(sb.date) ||
+            sa.shiftType.localeCompare(sb.shiftType) ||
+            a.staffId.localeCompare(b.staffId)
+          );
+        });
+
+        const chargeAssignment = ordered.find((a) => {
+          const date = dayShiftDate(a.shiftId);
+          return a.isChargeNurse && date !== null && date >= SECOND_WEEK;
+        });
+        expect(chargeAssignment, "a charge day shift in week 2").toBeDefined();
+        const chargeCandidates = getEscalationOptions(
+          chargeAssignment!.shiftId,
+          chargeAssignment!.staffId,
+        );
+        const chargeEligible = chargeCandidates.filter((c) => c.isEligible);
+        console.log(
+          `[sample-workbook] charge callout on ${g.ctx.shiftMap.get(chargeAssignment!.shiftId)?.date}: ${chargeEligible.length} eligible of ${chargeCandidates.length} candidates`,
+        );
+        expect(
+          chargeEligible.length,
+          JSON.stringify(
+            chargeCandidates.map((c) => [
+              c.firstName,
+              c.lastName,
+              c.isEligible,
+              c.ineligibilityReasons,
+            ]),
+          ),
+        ).toBeGreaterThanOrEqual(3);
+        for (const c of chargeEligible) expect(canBeCharge(c)).toBe(true);
+
+        const lvnAssignment = ordered.find((a) => {
+          const sh = g.ctx.shiftMap.get(a.shiftId);
+          return (
+            g.staffById.get(a.staffId)?.role === "LPN" &&
+            sh !== undefined &&
+            sh.date >= SECOND_WEEK
+          );
+        });
+        expect(lvnAssignment, "an LVN shift in week 2").toBeDefined();
+        const lvnCandidates = getEscalationOptions(
+          lvnAssignment!.shiftId,
+          lvnAssignment!.staffId,
+        );
+        const lvnEligible = lvnCandidates.filter((c) => c.isEligible);
+        console.log(
+          `[sample-workbook] LVN callout on ${g.ctx.shiftMap.get(lvnAssignment!.shiftId)?.date}: ${lvnEligible.length} eligible of ${lvnCandidates.length} candidates`,
+        );
+        expect(
+          lvnEligible.length,
+          JSON.stringify(
+            lvnCandidates.map((c) => [
+              c.firstName,
+              c.lastName,
+              c.isEligible,
+              c.ineligibilityReasons,
+            ]),
+          ),
+        ).toBeGreaterThanOrEqual(2);
       };
-      const ordered = [...g.working].sort((a, b) => {
-        const sa = g.ctx.shiftMap.get(a.shiftId)!;
-        const sb = g.ctx.shiftMap.get(b.shiftId)!;
+      if (seed === 1) await checkCalloutCandidates();
+
+      // Approving the pending LVN vacation (runs after the callout checks,
+      // because approval cancels her shifts in the window).
+      const { db } = await import("@/db");
+      const schema = await import("@/db/schema");
+      const { and, eq, inArray } = await import("drizzle-orm");
+      const lvnLeave = db
+        .select()
+        .from(schema.staffLeave)
+        .all()
+        .find(
+          (l) =>
+            l.status === "pending" &&
+            l.leaveType === "vacation" &&
+            g.staffById.get(l.staffId)?.role === "LPN",
+        )!;
+      expect(lvnLeave, "the pending LVN vacation row").toBeDefined();
+      expect([lvnLeave.startDate, lvnLeave.endDate]).toEqual([
+        "2026-12-06",
+        "2026-12-13",
+      ]);
+      const inWindow = g.working.filter((a) => {
+        const date = g.ctx.shiftMap.get(a.shiftId)?.date ?? "";
         return (
-          sa.date.localeCompare(sb.date) ||
-          sa.shiftType.localeCompare(sb.shiftType) ||
-          a.staffId.localeCompare(b.staffId)
+          a.staffId === lvnLeave.staffId &&
+          date >= lvnLeave.startDate &&
+          date <= lvnLeave.endDate
         );
       });
-
-      const chargeAssignment = ordered.find((a) => {
-        const date = dayShiftDate(a.shiftId);
-        return a.isChargeNurse && date !== null && date >= SECOND_WEEK;
-      });
-      expect(chargeAssignment, "a charge day shift in week 2").toBeDefined();
-      const chargeCandidates = getEscalationOptions(
-        chargeAssignment!.shiftId,
-        chargeAssignment!.staffId,
-      );
-      const chargeEligible = chargeCandidates.filter((c) => c.isEligible);
-      console.log(
-        `[sample-workbook] charge callout on ${g.ctx.shiftMap.get(chargeAssignment!.shiftId)?.date}: ${chargeEligible.length} eligible of ${chargeCandidates.length} candidates`,
-      );
       expect(
-        chargeEligible.length,
-        JSON.stringify(
-          chargeCandidates.map((c) => [
-            c.firstName,
-            c.lastName,
-            c.isEligible,
-            c.ineligibilityReasons,
-          ]),
-        ),
-      ).toBeGreaterThanOrEqual(3);
-      for (const c of chargeEligible) expect(canBeCharge(c)).toBe(true);
+        inWindow.map((a) => {
+          const sh = g.ctx.shiftMap.get(a.shiftId);
+          return `${sh?.date} ${sh?.shiftType}`;
+        }),
+        `seed ${seed}: her shifts in the leave window`,
+      ).not.toEqual([]);
 
-      const lvnAssignment = ordered.find((a) => {
-        const sh = g.ctx.shiftMap.get(a.shiftId);
-        return (
-          g.staffById.get(a.staffId)?.role === "LPN" &&
-          sh !== undefined &&
-          sh.date >= SECOND_WEEK
-        );
-      });
-      expect(lvnAssignment, "an LVN shift in week 2").toBeDefined();
-      const lvnCandidates = getEscalationOptions(
-        lvnAssignment!.shiftId,
-        lvnAssignment!.staffId,
+      const leaveRoute = await import("@/app/api/staff-leave/[id]/route");
+      const approveRes = await leaveRoute.PUT(
+        new Request(`http://localhost/api/staff-leave/${lvnLeave.id}`, {
+          method: "PUT",
+          body: JSON.stringify({ status: "approved" }),
+        }),
+        { params: Promise.resolve({ id: lvnLeave.id }) },
       );
-      const lvnEligible = lvnCandidates.filter((c) => c.isEligible);
+      expect(approveRes.status).toBe(200);
+
+      const shiftIds = inWindow.map((a) => a.shiftId);
+      const openShifts = db
+        .select()
+        .from(schema.openShift)
+        .where(
+          and(
+            eq(schema.openShift.originalStaffId, lvnLeave.staffId),
+            inArray(schema.openShift.shiftId, shiftIds),
+          ),
+        )
+        .all();
+      const callouts = db
+        .select()
+        .from(schema.callout)
+        .where(
+          and(
+            eq(schema.callout.staffId, lvnLeave.staffId),
+            inArray(schema.callout.shiftId, shiftIds),
+          ),
+        )
+        .all();
+      // 20+ days out is beyond the callout threshold: coverage requests.
+      expect(callouts, `seed ${seed}: callouts`).toEqual([]);
+      expect(openShifts.length, `seed ${seed}: coverage requests`).toBe(
+        shiftIds.length,
+      );
+      const firstRoles: string[] = [];
+      for (const o of openShifts) {
+        const recs = o.recommendations ?? [];
+        expect(
+          recs.length,
+          `seed ${seed}: candidates for ${o.shiftId}`,
+        ).toBeGreaterThan(0);
+        const role = g.staffById.get(recs[0].staffId)?.role ?? "(none)";
+        firstRoles.push(role);
+        expect(
+          ["RN", "LPN"],
+          `seed ${seed}: first candidate ${recs[0].staffId}`,
+        ).toContain(role);
+      }
       console.log(
-        `[sample-workbook] LVN callout on ${g.ctx.shiftMap.get(lvnAssignment!.shiftId)?.date}: ${lvnEligible.length} eligible of ${lvnCandidates.length} candidates`,
+        `[sample-workbook] seed ${seed}: approving the pending LVN leave gives ${openShifts.length} coverage requests (${shiftIds.length} shifts in the window), first candidates: ${firstRoles.join(", ")}`,
       );
-      expect(
-        lvnEligible.length,
-        JSON.stringify(
-          lvnCandidates.map((c) => [
-            c.firstName,
-            c.lastName,
-            c.isEligible,
-            c.ineligibilityReasons,
-          ]),
-        ),
-      ).toBeGreaterThanOrEqual(2);
     });
   });
 
@@ -615,6 +708,16 @@ describe("the demo hospital, imported and generated", () => {
     const warned = new Set(g.warnings.map((w) => w.shiftId));
     const flagged = new Set(g.staffingViolations.map((v) => v.shiftId ?? ""));
     expect([...warned].sort()).toEqual([...flagged].sort());
+
+    // The generator now fully covers the old ICU sample: every shift holds
+    // at least 4 RNs.
+    const shortShifts = g.shiftIds.filter(
+      (id) => g.rolesOn(id).filter((r) => r === "RN").length < 4,
+    );
+    expect(
+      shortShifts.map((id) => g.describeShift(id)),
+      "ICU shifts with fewer than 4 RNs",
+    ).toEqual([]);
 
     // Every shift of this schedule starts on the green (Normal Census) band.
     for (const shiftId of g.shiftIds) {

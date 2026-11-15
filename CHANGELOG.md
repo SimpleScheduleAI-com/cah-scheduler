@@ -130,7 +130,10 @@ Stage 1, part 2: the schedule generator fills shifts by role.
   as the test fixture `src/__tests__/fixtures/icu-sample-v1.11.xlsx`, and a
   test shows that, on it, the generator's warnings and the checker's
   violations name the same shifts. The Staff list column and the staff detail
-  dialog now say "Level" instead of "ICU Level". Documentation updated.
+  dialog now say "Level" instead of "ICU Level". The pending LVN vacation is
+  eight days long (20 to 27 days out) so that approving it in a demo always
+  finds her scheduled shifts and creates coverage requests with candidates;
+  the demo's reset-epoch file is git-ignored. Documentation updated.
   (`src/lib/demo/sample-hospital.ts`, `scripts/build-sample-workbook.ts`,
   `src/app/api/import/route.ts`, `src/components/staff/staff-table.tsx`,
   `src/components/staff/staff-detail-dialog.tsx`, `docs/DEMO-SETUP.md`,
