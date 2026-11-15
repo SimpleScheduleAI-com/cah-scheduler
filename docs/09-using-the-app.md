@@ -61,7 +61,7 @@ Here's every page in the application and what you can do on each.
 7. Done! Changes are applied
 ```
 
-**First-time setup:** If the database is empty, the exported file will have headers only - fill in your data and upload.
+**First-time setup:** If the database is empty, "Download Data" gives you a sample hospital instead of a blank file. It is a small Texas-style Medical-Surgical and Swing Bed hospital with one unit (Med-Surg) and 36 staff: 20 RNs, 7 LVNs and 9 CNAs, including full-time, part-time, float, per-diem and agency staff. It has four census bands, the standard holidays for this year and next, and four leave rows: two approved and two waiting for your approval. The leave dates are set relative to the day you download the file, so they always fall in the next few weeks. Upload the file to try the app, or use it as a model and replace the rows with your own hospital's data.
 
 ### Excel Template Sheets
 

@@ -111,6 +111,30 @@ Stage 1, part 2: the schedule generator fills shifts by role.
   or agency nurse, or a higher license to cover. Documentation updated.
   (`src/app/scenarios/page.tsx`, `src/app/schedule/[id]/page.tsx`,
   `docs/09-using-the-app.md`)
+- **The sample workbook is a Texas-style Med-Surg hospital that the generator
+  can fully staff, built from code.** `GET /api/import` with an empty database
+  used to serve an under-staffed 12-bed ICU with fixed dates in early 2026, so
+  a demo showed unfilled shifts and its leave never touched a schedule made
+  today. It now serves a 21-bed Medical-Surgical and Swing Bed hospital (one
+  unit, Med-Surg; four census bands with 6:1 ratio; 36 staff: 20 RNs, 7 LVNs
+  and 9 CNAs across full-time, part-time, float, per-diem and agency; the two
+  demo logins James Wilson and Olivia Bennett kept), built by
+  `buildSampleWorkbook(today)` with leave (two approved, two pending) and the
+  standard holidays for this year and next placed relative to the day of the
+  download. A 6-week schedule generated from it, for seeds 1, 2 and 3, has no
+  Minimum Staff, Charge Nurse or Level 2 Supervision violation, no job warning
+  and no agency shift; a test holds it to that, checks that callout candidates
+  exist, and checks that the committed snapshot's Staff sheet matches the code.
+  `public/sample-hospital-data.xlsx` is now a regenerated snapshot
+  (`npx tsx scripts/build-sample-workbook.ts`); the old ICU workbook is kept
+  as the test fixture `src/__tests__/fixtures/icu-sample-v1.11.xlsx`, and a
+  test shows that, on it, the generator's warnings and the checker's
+  violations name the same shifts. The Staff list column and the staff detail
+  dialog now say "Level" instead of "ICU Level". Documentation updated.
+  (`src/lib/demo/sample-hospital.ts`, `scripts/build-sample-workbook.ts`,
+  `src/app/api/import/route.ts`, `src/components/staff/staff-table.tsx`,
+  `src/components/staff/staff-detail-dialog.tsx`, `docs/DEMO-SETUP.md`,
+  `docs/09-using-the-app.md`)
 
 ## [1.12.0] - 2026-11-14
 

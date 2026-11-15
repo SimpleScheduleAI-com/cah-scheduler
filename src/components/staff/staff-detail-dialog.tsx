@@ -168,7 +168,7 @@ export function StaffDetailDialog({
             <p className="font-medium">{staff.homeUnit || "—"}</p>
           </div>
           <div>
-            <p className="text-muted-foreground">ICU Level</p>
+            <p className="text-muted-foreground">Level</p>
             <p className="font-medium">{staff.icuCompetencyLevel}/5</p>
           </div>
           <div>

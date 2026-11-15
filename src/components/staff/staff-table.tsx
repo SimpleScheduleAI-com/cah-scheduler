@@ -87,7 +87,7 @@ export function StaffTable({
           <TableHead>FTE</TableHead>
           <TableHead>
             <span className="inline-flex items-center gap-1">
-              ICU Level
+              Level
               <InfoTip label="What do ICU competency levels mean?">
                 {TERM_HELP.competency}
               </InfoTip>

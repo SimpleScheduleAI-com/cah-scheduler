@@ -11,8 +11,7 @@ import { provisionAuthUsers } from "@/lib/auth/provision-users";
 import { PRN_TEMPLATE_SCHEDULE_ID } from "@/lib/prn-availability";
 import { roleLabel } from "@/lib/staffing/labels";
 import * as XLSX from "xlsx";
-import fs from "fs";
-import path from "path";
+import { buildSampleWorkbook } from "@/lib/demo/sample-hospital";
 
 const DAY_NAME_TO_INDEX: Record<string, number> = {
   Sunday: 0,
@@ -670,18 +669,14 @@ export async function POST(request: Request) {
 
 // GET endpoint to export current data as Excel. An empty live export is a
 // dead end for first-time users with no data yet, so when there's no staff,
-// serve the bundled sample workbook instead — this also unblocks the demo,
+// serve the demo hospital's sample workbook instead (built from code, with
+// leave dates relative to today) — this also unblocks the demo,
 // which now resets to an empty hospital and needs something importable.
 export async function GET() {
   const staffCount = db.select().from(schema.staff).all().length;
 
   if (staffCount === 0) {
-    const samplePath = path.join(
-      process.cwd(),
-      "public",
-      "sample-hospital-data.xlsx",
-    );
-    const buffer = fs.readFileSync(samplePath);
+    const buffer = buildSampleWorkbook(new Date());
     return new NextResponse(buffer, {
       status: 200,
       headers: {

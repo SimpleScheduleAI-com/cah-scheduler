@@ -50,12 +50,44 @@ curl -X POST https://<demo-url>/api/demo/reset \
 Near-instant (no engine run). Response: `{"ok":true}`.
 
 To actually populate the demo, go to `/setup` and use "Download Template" —
-GET `/api/import` serves the bundled sample workbook
-(`public/sample-hospital-data.xlsx`) whenever the database has no staff —
-then upload that same file back through the import UI. This gives the demo
-~33 staff across ICU/ER, default shift definitions, rules, and census bands.
-No schedule is generated automatically; the tester builds one from the
-Getting Started guide, same as a real first-time user would.
+GET `/api/import` builds the sample workbook fresh (from
+`src/lib/demo/sample-hospital.ts`) whenever the database has no staff — then
+upload that same file back through the import UI. No schedule is generated
+automatically; the tester builds one from the Getting Started guide, same as a
+real first-time user would.
+
+### What the sample hospital contains
+
+A Texas-style 21-bed Medical-Surgical and Swing Bed hospital with one unit,
+**Med-Surg**, built so the schedule generator can staff every shift:
+
+- **36 staff** (all fictional except the two demo logins, James Wilson and
+  Olivia Bennett): 20 RNs, 7 LVNs and 9 CNAs. By employment type: 11 full-time
+  RNs (2 at Level 5 and 4 at Level 4, all charge-qualified), 2 part-time RNs,
+  2 float RNs, 3 per-diem RNs and 2 agency RNs; 5 full-time LVNs, 1 part-time
+  LVN and 1 per-diem LVN; 5 full-time CNAs, 1 part-time CNA, 1 per-diem CNA,
+  1 float CNA and 1 agency CNA. Per-diem staff each list three available
+  weekdays, and between them every day of the week is covered.
+- **Four census bands** (Low, Normal, High, Critical Census) with the number
+  of RNs, LVNs and CNAs each one needs. At Normal Census a shift needs 2 RNs,
+  1 LVN and 1 CNA.
+- **Leave and holidays follow the day the file is downloaded.** Approved
+  vacation for one RN (9 to 13 days out), approved sick leave for one CNA
+  (3 to 4 days out), one **pending** vacation request for an LVN (20 to 22
+  days out) and one **pending** personal-day request for a charge-qualified
+  RN (16 days out). The pending vacation request is the one to approve during a
+  demo. The Holidays sheet lists the standard holidays for this year and next.
+
+A schedule generated from this sample is fully staffed with no agency shifts
+(a test checks that, `src/__tests__/integration/sample-workbook.test.ts`).
+
+`public/sample-hospital-data.xlsx` is a reviewable snapshot of the same
+workbook, not what the app serves. After changing the roster in
+`src/lib/demo/sample-hospital.ts`, regenerate it and commit the result:
+
+```bash
+npx tsx scripts/build-sample-workbook.ts
+```
 
 ## 3. Nightly reset (recommended)
 
@@ -79,11 +111,11 @@ yourself) through it in this order:
 1. Send the URL — the prospect lands on the manager app (no login).
 2. Follow the Getting Started guide's first step: go to `/setup` and click
    **Download Template** — since the database has no staff yet, this serves
-   the bundled sample workbook (`public/sample-hospital-data.xlsx`) instead
-   of an empty template.
+   the sample Med-Surg hospital workbook instead of an empty template.
 3. Upload that same file back through the `/setup` import UI.
 4. Continue with the Getting Started guide from there (rules, census bands,
-   generating a schedule, etc).
+   generating a schedule, etc). To show leave approval, open **Leave** and
+   approve the pending LVN vacation request.
 5. Nurse portal logins (James, Olivia — see `DEMO-LOGINS.md`) only work
    **after** import, since they're provisioned against staff rows that don't
    exist until the sample workbook is imported. Open `/login` on a phone (or
