@@ -1,8 +1,19 @@
 import { buildContext } from "@/lib/engine/rule-engine";
-import type { AssignmentDraft, GenerationResult, SchedulerContext, WeightProfile } from "./types";
+import type {
+  AssignmentDraft,
+  GenerationResult,
+  SchedulerContext,
+  WeightProfile,
+} from "./types";
 import { greedyConstruct } from "./greedy";
 import { repairHardViolations } from "./repair";
-import { localSearch, mulberry32, recomputeOvertimeFlags, overtimeReductionSweep, weekendRedistributionSweep } from "./local-search";
+import {
+  localSearch,
+  mulberry32,
+  recomputeOvertimeFlags,
+  overtimeReductionSweep,
+  weekendRedistributionSweep,
+} from "./local-search";
 
 /**
  * Build a SchedulerContext from a schedule ID using the existing rule-engine
@@ -30,12 +41,14 @@ export function buildSchedulerContext(scheduleId: string): SchedulerContext {
   if (unitConfig && shifts.length > 0) {
     const dates = shifts.map((s) => s.date).sort();
     const firstMs = new Date(dates[0] + "T00:00:00Z").getTime();
-    const lastMs  = new Date(dates[dates.length - 1] + "T00:00:00Z").getTime();
+    const lastMs = new Date(dates[dates.length - 1] + "T00:00:00Z").getTime();
     const actualWeeks = ((lastMs - firstMs) / (1000 * 60 * 60 * 24) + 1) / 7;
     const standardWeeks = unitConfig.schedulePeriodWeeks; // default 6
     const scaledRequired = Math.max(
       1,
-      Math.round(unitConfig.weekendShiftsRequired * actualWeeks / standardWeeks)
+      Math.round(
+        (unitConfig.weekendShiftsRequired * actualWeeks) / standardWeeks,
+      ),
     );
     if (scaledRequired !== unitConfig.weekendShiftsRequired) {
       unitConfig = { ...unitConfig, weekendShiftsRequired: scaledRequired };
@@ -103,11 +116,11 @@ export function generateSchedule(
   weights: WeightProfile,
   localSearchIterations = 500,
   greedyWeights?: WeightProfile,
-  seed?: number
+  seed?: number,
 ): GenerationResult {
   // Generate a seed if not provided (time-based — not reproducible, but fine for
   // ad-hoc use; runner.ts always passes an explicit seed that it records).
-  const resolvedSeed = seed ?? (Date.now() & 0x7fffffff);
+  const resolvedSeed = seed ?? Date.now() & 0x7fffffff;
 
   const context = buildSchedulerContext(scheduleId);
 
@@ -127,7 +140,13 @@ export function generateSchedule(
   const _t2 = Date.now();
 
   // Phase 2: Local search improvement (Late Acceptance metaheuristic)
-  const improved = localSearch(repaired, context, weights, localSearchIterations, resolvedSeed);
+  const improved = localSearch(
+    repaired,
+    context,
+    weights,
+    localSearchIterations,
+    resolvedSeed,
+  );
   const _t3 = Date.now();
 
   // Phase 3 (display fix): Recompute isOvertime in calendar order.
@@ -142,7 +161,11 @@ export function generateSchedule(
   // the 2-assignment-swap neighbourhood for OT assignments (OT_count × n
   // combinations per pass) rather than sampling randomly. FAIR won't sacrifice
   // weekend equity because computeTotalPenalty uses the variant's own weights.
-  const afterOTSweep = overtimeReductionSweep(improved.assignments, context, weights);
+  const afterOTSweep = overtimeReductionSweep(
+    improved.assignments,
+    context,
+    weights,
+  );
   recomputeOvertimeFlags(afterOTSweep); // refresh flags after sweep
   const _t4 = Date.now();
 
@@ -152,14 +175,18 @@ export function generateSchedule(
   // accepts these swaps (weekend equity weight 3.0); BALANCED accepts only when
   // the equity improvement outweighs other soft costs; COST_OPTIMIZED skips
   // swaps that would increase overtime cost.
-  const finalAssignments = weekendRedistributionSweep(afterOTSweep, context, weights);
+  const finalAssignments = weekendRedistributionSweep(
+    afterOTSweep,
+    context,
+    weights,
+  );
   recomputeOvertimeFlags(finalAssignments); // refresh OT flags after potential staff moves
   const _t5 = Date.now();
 
   console.log(
-    `[scheduler] ${context.shifts.length} shifts / ${context.staffList.filter(s => s.isActive).length} active staff` +
-    ` | greedy: ${_t1-_t0}ms, repair: ${_t2-_t1}ms, localSearch(${localSearchIterations}): ${_t3-_t2}ms` +
-    `, OTsweep: ${_t4-_t3}ms, weekendSweep: ${_t5-_t4}ms, total: ${_t5-_t0}ms`
+    `[scheduler] ${context.shifts.length} shifts / ${context.staffList.filter((s) => s.isActive).length} active staff` +
+      ` | greedy: ${_t1 - _t0}ms, repair: ${_t2 - _t1}ms, localSearch(${localSearchIterations}): ${_t3 - _t2}ms` +
+      `, OTsweep: ${_t4 - _t3}ms, weekendSweep: ${_t5 - _t4}ms, total: ${_t5 - _t0}ms`,
   );
 
   return { assignments: finalAssignments, understaffed: improved.understaffed };
@@ -167,4 +194,9 @@ export function generateSchedule(
 
 // Re-export types and profiles for convenience
 export { BALANCED, FAIR, COST_OPTIMIZED } from "./weight-profiles";
-export type { GenerationResult, AssignmentDraft, UnderstaffedShift, WeightProfile } from "./types";
+export type {
+  GenerationResult,
+  AssignmentDraft,
+  UnderstaffedShift,
+  WeightProfile,
+} from "./types";
