@@ -44,6 +44,18 @@ interface Unit {
   staffCount: number;
 }
 
+// The Unit picker's first choice when the hospital has more than one unit.
+const ALL_UNITS = "__all_units__";
+
+// What "All units" did: how many schedules were created, which units were
+// skipped because they already had a schedule for these exact dates, and any
+// overlap warnings.
+interface GroupResult {
+  createdCount: number;
+  skipped: { unit: string; existingScheduleId: string; existingName: string }[];
+  warnings: string[];
+}
+
 export default function SchedulePage() {
   const router = useRouter();
   const [schedules, setSchedules] = useState<Schedule[]>([]);
@@ -59,6 +71,9 @@ export default function SchedulePage() {
     id: string;
     warning: string;
   } | null>(null);
+  // Set after "All units" created schedules: the dialog stays open to say what
+  // was created and skipped; the list refreshes when it is closed.
+  const [groupResult, setGroupResult] = useState<GroupResult | null>(null);
 
   // Form state
   const [name, setName] = useState("");
@@ -105,6 +120,7 @@ export default function SchedulePage() {
     setSelectedUnit(lastUnit ?? busiestUnit ?? units[0]?.name ?? "");
     setError(null);
     setCreated(null);
+    setGroupResult(null);
     setDialogOpen(true);
   }
 
@@ -121,6 +137,7 @@ export default function SchedulePage() {
     setCreating(true);
     setError(null);
 
+    const allUnits = selectedUnit === ALL_UNITS;
     const res = await fetch("/api/schedules", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -128,7 +145,7 @@ export default function SchedulePage() {
         name: name.trim(),
         startDate,
         endDate,
-        unit: selectedUnit,
+        ...(allUnits ? { allUnits: true } : { unit: selectedUnit }),
       }),
     });
 
@@ -145,6 +162,14 @@ export default function SchedulePage() {
     setCreating(false);
     // New schedule period created — refresh the onboarding counts before navigating.
     window.dispatchEvent(new Event("onboarding-refresh"));
+    if (allUnits) {
+      setGroupResult({
+        createdCount: createdSchedule.schedules.length,
+        skipped: createdSchedule.skipped,
+        warnings: createdSchedule.warnings,
+      });
+      return;
+    }
     if (typeof createdSchedule.warning === "string") {
       setCreated({ id: createdSchedule.id, warning: createdSchedule.warning });
       return;
@@ -266,6 +291,12 @@ export default function SchedulePage() {
           setDialogOpen(open);
           if (!open) {
             setError(null);
+            // Closing after "All units" shows the new schedules in the list.
+            if (groupResult) {
+              setGroupResult(null);
+              fetchSchedules();
+              return;
+            }
             // Closing after a created-with-warning schedule still lists it.
             if (created) {
               const id = created.id;
@@ -280,7 +311,29 @@ export default function SchedulePage() {
             <DialogTitle>New Schedule Period</DialogTitle>
           </DialogHeader>
 
-          {created ? (
+          {groupResult ? (
+            <div role="status" className="space-y-2 py-2 text-sm">
+              <p className="font-medium text-foreground">
+                {groupResult.createdCount === 1
+                  ? "1 schedule was created."
+                  : `${groupResult.createdCount} schedules were created.`}
+              </p>
+              {groupResult.skipped.length > 0 && (
+                <p className="text-yellow-700 dark:text-yellow-500">
+                  Skipped, because they already have a schedule for these dates:{" "}
+                  {groupResult.skipped
+                    .map((k) => `${k.unit} (${k.existingName})`)
+                    .join(", ")}
+                  .
+                </p>
+              )}
+              {groupResult.warnings.map((w) => (
+                <p key={w} className="text-yellow-700 dark:text-yellow-500">
+                  {w}
+                </p>
+              ))}
+            </div>
+          ) : created ? (
             <div
               role="status"
               className="space-y-2 py-2 text-sm text-yellow-700 dark:text-yellow-500"
@@ -345,6 +398,9 @@ export default function SchedulePage() {
                     <SelectValue placeholder="Select a unit" />
                   </SelectTrigger>
                   <SelectContent>
+                    {units.length > 1 && (
+                      <SelectItem value={ALL_UNITS}>All units</SelectItem>
+                    )}
                     {units.map((u) => (
                       <SelectItem key={u.id} value={u.name}>
                         <span className="flex items-center justify-between gap-4 w-full">
@@ -397,7 +453,17 @@ export default function SchedulePage() {
           )}
 
           <DialogFooter>
-            {created ? (
+            {groupResult ? (
+              <Button
+                onClick={() => {
+                  setGroupResult(null);
+                  setDialogOpen(false);
+                  fetchSchedules();
+                }}
+              >
+                Done
+              </Button>
+            ) : created ? (
               <Button
                 onClick={() => {
                   const id = created.id;

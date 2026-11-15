@@ -1,16 +1,12 @@
 import { db } from "@/db";
-import {
-  schedule,
-  shiftDefinition,
-  shift,
-  censusBand,
-  exceptionLog,
-  unit as unitTable,
-} from "@/db/schema";
-import { eq, and, ne } from "drizzle-orm";
+import { schedule, unit as unitTable } from "@/db/schema";
+import { ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { buildShiftInserts } from "@/lib/schedules/build-shifts";
 import { matchUnitName } from "@/lib/units/names";
+import {
+  activeDefinitionsFor,
+  createScheduleForUnit,
+} from "@/lib/schedules/create-for-unit";
 
 export async function GET() {
   const schedules = db
@@ -25,6 +21,14 @@ export async function GET() {
 export async function POST(request: Request) {
   const body = await request.json();
   const storedUnits = db.select().from(unitTable).all();
+
+  if (body.allUnits === true) {
+    return createForAllUnits(
+      body,
+      storedUnits.map((u) => u.name).sort((a, b) => a.localeCompare(b)),
+    );
+  }
+
   const typedUnit = typeof body.unit === "string" ? body.unit.trim() : "";
   let unit: string;
   if (typedUnit !== "") {
@@ -50,13 +54,7 @@ export async function POST(request: Request) {
 
   // A schedule built from no shifts would come out empty with no message, so
   // refuse before anything is created.
-  const definitions = db
-    .select()
-    .from(shiftDefinition)
-    .where(
-      and(eq(shiftDefinition.unit, unit), eq(shiftDefinition.isActive, true)),
-    )
-    .all();
+  const definitions = activeDefinitionsFor(unit);
   if (definitions.length === 0) {
     return NextResponse.json(
       {
@@ -67,89 +65,100 @@ export async function POST(request: Request) {
     );
   }
 
-  // Another non-archived schedule of the same unit that covers some of the
-  // same dates is allowed (a manager may build alternative drafts), but the
-  // manager is told, in a `warning`, that they are treated as alternatives.
-  const overlapping = db
-    .select()
-    .from(schedule)
-    .where(and(eq(schedule.unit, unit), ne(schedule.status, "archived")))
-    .orderBy(schedule.startDate)
-    .all()
-    .filter(
-      (other) =>
-        other.startDate <= body.endDate && other.endDate >= body.startDate,
-    );
-  const warning =
-    overlapping.length > 0
-      ? `Another schedule for ${unit} covers some of these dates: ${overlapping
-          .map((o) => `"${o.name}" (${o.startDate} to ${o.endDate})`)
-          .join(", ")}. They are treated as alternative drafts.`
-      : undefined;
-
-  const newSchedule = db
-    .insert(schedule)
-    .values({
-      name: body.name,
-      startDate: body.startDate,
-      endDate: body.endDate,
-      unit,
-      status: "draft",
-      notes: body.notes || null,
-    })
-    .returning()
-    .get();
-
-  // Auto-generate shift instances for every day in the date range
-  // using the active shift definitions found above for this unit.
-
-  // Seed each new shift with Green tier so the census system works immediately.
-  // The manager can change tiers per-shift on the Daily Census page.
-  const greenBand = db
-    .select()
-    .from(censusBand)
-    .where(
-      and(
-        eq(censusBand.unit, unit),
-        eq(censusBand.color, "green"),
-        eq(censusBand.isActive, true),
-      ),
-    )
-    .get();
-
-  const inserts = buildShiftInserts(
-    newSchedule.id,
-    newSchedule.startDate,
-    newSchedule.endDate,
+  const { schedule: newSchedule, warning } = createScheduleForUnit(
+    unit,
+    body,
     definitions,
-    "green",
-    greenBand?.id ?? null,
   );
-  for (const values of inserts) {
-    db.insert(shift).values(values).run();
-  }
-
-  db.insert(exceptionLog)
-    .values({
-      entityType: "schedule",
-      entityId: newSchedule.id,
-      action: "created",
-      description: `Schedule created: ${newSchedule.name} (${newSchedule.startDate} to ${newSchedule.endDate})`,
-      newState: {
-        name: newSchedule.name,
-        startDate: newSchedule.startDate,
-        endDate: newSchedule.endDate,
-        unit: newSchedule.unit,
-      },
-      performedBy: "nurse_manager",
-    })
-    .run();
 
   return NextResponse.json(
     {
       ...newSchedule,
       shiftsCreated: definitions.length > 0,
       ...(warning ? { warning } : {}),
+    },
+    { status: 201 },
+  );
+}
+
+/**
+ * One schedule per unit with the same dates, in ONE transaction. Refuses
+ * (creating nothing) when any unit has no active shift. A unit that already
+ * has a non-archived schedule with exactly these dates is skipped, since a
+ * second draft would make the other units count both as commitments.
+ */
+function createForAllUnits(
+  body: { name: string; startDate: string; endDate: string; notes?: string },
+  unitNames: string[],
+) {
+  const withDefinitions = unitNames.map((unit) => ({
+    unit,
+    definitions: activeDefinitionsFor(unit),
+  }));
+  const without = withDefinitions
+    .filter((u) => u.definitions.length === 0)
+    .map((u) => u.unit);
+  if (without.length > 0) {
+    return NextResponse.json(
+      {
+        error: `These units have no shifts set up yet: ${without.join(", ")}. Add their shifts under Units, then try again.`,
+      },
+      { status: 400 },
+    );
+  }
+
+  const existingSchedules = db
+    .select()
+    .from(schedule)
+    .where(ne(schedule.status, "archived"))
+    .orderBy(schedule.startDate)
+    .all();
+  const skipped: {
+    unit: string;
+    existingScheduleId: string;
+    existingName: string;
+  }[] = [];
+  const toCreate: typeof withDefinitions = [];
+  for (const entry of withDefinitions) {
+    const existing = existingSchedules.find(
+      (s) =>
+        s.unit === entry.unit &&
+        s.startDate === body.startDate &&
+        s.endDate === body.endDate,
+    );
+    if (existing) {
+      skipped.push({
+        unit: entry.unit,
+        existingScheduleId: existing.id,
+        existingName: existing.name,
+      });
+    } else {
+      toCreate.push(entry);
+    }
+  }
+  if (toCreate.length === 0) {
+    return NextResponse.json(
+      { error: "Every unit already has a schedule for these dates." },
+      { status: 409 },
+    );
+  }
+
+  const created = db.transaction(() =>
+    toCreate.map(({ unit, definitions }) => {
+      const name = String(body.name ?? "")
+        .toLowerCase()
+        .includes(unit.toLowerCase())
+        ? body.name
+        : `${unit} ${body.name}`;
+      return createScheduleForUnit(unit, { ...body, name }, definitions);
+    }),
+  );
+
+  return NextResponse.json(
+    {
+      schedules: created.map((c) => c.schedule),
+      skipped,
+      warnings: created.flatMap((c) => (c.warning ? [c.warning] : [])),
     },
     { status: 201 },
   );

@@ -404,6 +404,206 @@ describe("units and schedules routes", () => {
   });
 });
 
+describe("creating schedules for all units at once", () => {
+  async function twoSetUpUnits() {
+    const m = await load();
+    m.db.insert(m.schema.unit).values({ name: "Med-Surg" }).run();
+    m.db.insert(m.schema.unit).values({ name: "ICU" }).run();
+    m.ensureAllUnitDefaults();
+    return m;
+  }
+  const schedulesIn = (m: Awaited<ReturnType<typeof load>>) =>
+    m.db.select().from(m.schema.schedule).all();
+  const shiftsIn = (m: Awaited<ReturnType<typeof load>>, scheduleId: string) =>
+    m.db
+      .select()
+      .from(m.schema.shift)
+      .all()
+      .filter((x) => x.scheduleId === scheduleId);
+
+  it("two units give two schedules with the same dates and each unit's own shifts", async () => {
+    const m = await twoSetUpUnits();
+    const s = await schedulesRoute();
+    const res = await s.POST(
+      post("/api/schedules", { ...PERIOD, allUnits: true }),
+    );
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.schedules).toHaveLength(2);
+    expect(body.skipped).toEqual([]);
+    expect(body.warnings).toEqual([]);
+
+    const rows = schedulesIn(m).sort((a, b) => a.unit.localeCompare(b.unit));
+    expect(rows.map((r) => r.unit)).toEqual(["ICU", "Med-Surg"]);
+    expect(rows.map((r) => r.name)).toEqual([
+      "ICU Test period",
+      "Med-Surg Test period",
+    ]);
+    for (const r of rows) {
+      expect(r.startDate).toBe(PERIOD.startDate);
+      expect(r.endDate).toBe(PERIOD.endDate);
+      expect(r.status).toBe("draft");
+      const shifts = shiftsIn(m, r.id);
+      expect(shifts).toHaveLength(7 * 2);
+      const own = new Set(shiftsOf(m, r.unit, true).map((d) => d.id));
+      expect(shifts.every((x) => own.has(x.shiftDefinitionId))).toBe(true);
+    }
+    expect(body.schedules.map((x: { id: string }) => x.id).sort()).toEqual(
+      rows.map((r) => r.id).sort(),
+    );
+  });
+
+  it("does not repeat a unit's name that the request's name already contains", async () => {
+    const m = await twoSetUpUnits();
+    const s = await schedulesRoute();
+    const res = await s.POST(
+      post("/api/schedules", {
+        ...PERIOD,
+        name: "icu winter",
+        allUnits: true,
+      }),
+    );
+    expect(res.status).toBe(201);
+    const names = schedulesIn(m)
+      .map((r) => r.name)
+      .sort();
+    expect(names).toEqual(["Med-Surg icu winter", "icu winter"]);
+  });
+
+  it("a unit with no active shift stops everything: 400 naming the units, nothing created", async () => {
+    const m = await twoSetUpUnits();
+    m.db.insert(m.schema.unit).values({ name: "ER" }).run();
+    m.ensureUnitDefaults("ER");
+    for (const unit of ["ICU", "ER"]) {
+      m.db
+        .update(m.schema.shiftDefinition)
+        .set({ isActive: false })
+        .where(eq(m.schema.shiftDefinition.unit, unit))
+        .run();
+    }
+
+    const s = await schedulesRoute();
+    const res = await s.POST(
+      post("/api/schedules", { ...PERIOD, allUnits: true }),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error:
+        "These units have no shifts set up yet: ER, ICU. Add their shifts under Units, then try again.",
+    });
+    expect(schedulesIn(m)).toHaveLength(0);
+    expect(m.db.select().from(m.schema.shift).all()).toHaveLength(0);
+  });
+
+  it("a hospital with one unit and allUnits creates its one schedule", async () => {
+    const m = await load();
+    m.db.insert(m.schema.unit).values({ name: "Med-Surg" }).run();
+    m.ensureUnitDefaults("Med-Surg");
+    const s = await schedulesRoute();
+    const res = await s.POST(
+      post("/api/schedules", { ...PERIOD, allUnits: true }),
+    );
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.schedules).toHaveLength(1);
+    expect(schedulesIn(m)).toHaveLength(1);
+    expect(schedulesIn(m)[0].unit).toBe("Med-Surg");
+  });
+
+  it("skips a unit that already has a non-archived schedule with exactly these dates, and names it", async () => {
+    const m = await twoSetUpUnits();
+    const s = await schedulesRoute();
+    const first = await s.POST(
+      post("/api/schedules", { ...PERIOD, name: "Hand made", unit: "ICU" }),
+    );
+    const existing = await first.json();
+
+    const res = await s.POST(
+      post("/api/schedules", { ...PERIOD, allUnits: true }),
+    );
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.schedules).toHaveLength(1);
+    expect(body.schedules[0].unit).toBe("Med-Surg");
+    expect(body.skipped).toEqual([
+      {
+        unit: "ICU",
+        existingScheduleId: existing.id,
+        existingName: "Hand made",
+      },
+    ]);
+    expect(schedulesIn(m).filter((r) => r.unit === "ICU")).toHaveLength(1);
+  });
+
+  it("an archived schedule, or one with different dates, does not count as a duplicate", async () => {
+    const m = await twoSetUpUnits();
+    m.db
+      .insert(m.schema.schedule)
+      .values({
+        name: "PRN Import Template",
+        startDate: PERIOD.startDate,
+        endDate: PERIOD.endDate,
+        unit: "ICU",
+        status: "archived",
+      })
+      .run();
+    m.db
+      .insert(m.schema.schedule)
+      .values({
+        name: "Longer draft",
+        startDate: PERIOD.startDate,
+        endDate: "2026-12-20",
+        unit: "Med-Surg",
+        status: "draft",
+      })
+      .run();
+    const s = await schedulesRoute();
+    const res = await s.POST(
+      post("/api/schedules", { ...PERIOD, allUnits: true }),
+    );
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.schedules).toHaveLength(2);
+    expect(body.skipped).toEqual([]);
+    // Med-Surg's longer draft overlaps: one warning, for that unit only.
+    expect(body.warnings).toHaveLength(1);
+    expect(body.warnings[0]).toContain("Another schedule for Med-Surg");
+  });
+
+  it("when every unit already has a schedule for these dates: 409 and nothing created", async () => {
+    const m = await twoSetUpUnits();
+    const s = await schedulesRoute();
+    await s.POST(post("/api/schedules", { ...PERIOD, unit: "ICU" }));
+    await s.POST(post("/api/schedules", { ...PERIOD, unit: "Med-Surg" }));
+    const before = schedulesIn(m).length;
+    const shiftsBefore = m.db.select().from(m.schema.shift).all().length;
+
+    const res = await s.POST(
+      post("/api/schedules", { ...PERIOD, allUnits: true }),
+    );
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error: "Every unit already has a schedule for these dates.",
+    });
+    expect(schedulesIn(m)).toHaveLength(before);
+    expect(m.db.select().from(m.schema.shift).all()).toHaveLength(shiftsBefore);
+  });
+
+  it("a single-unit create for the same unit and exact dates is still allowed, with the overlap warning", async () => {
+    const m = await twoSetUpUnits();
+    const s = await schedulesRoute();
+    await s.POST(post("/api/schedules", { ...PERIOD, unit: "ICU" }));
+    const again = await s.POST(
+      post("/api/schedules", { ...PERIOD, unit: "ICU" }),
+    );
+    expect(again.status).toBe(201);
+    const body = await again.json();
+    expect(body.unit).toBe("ICU");
+    expect(typeof body.warning).toBe("string");
+    expect(schedulesIn(m).filter((r) => r.unit === "ICU")).toHaveLength(2);
+  });
+});
+
 const STAFF = {
   firstName: "Ana",
   lastName: "Reyes",

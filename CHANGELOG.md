@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.17.0] - 2026-11-16
+
+Generate all units.
+
+### Added
+
+- **Create the period's schedules for all units in one step.** The New Schedule
+  dialog offers "All units" as its first choice when the hospital has more than
+  one unit. It creates one schedule per unit, named "ICU Feb/Mar" unless the
+  name already contains the unit's name, with the same dates and each unit's own
+  shifts, all in one step: if any unit has no shifts set up, nothing is created
+  and the message names the units. A unit that already has a schedule (not
+  archived) with exactly these dates is skipped, and the confirmation says which
+  one and names its existing schedule; when every unit is skipped nothing is
+  created. Creating a schedule for a single unit works as before.
+
+---
+
 ## [1.16.0] - 2026-11-16
 
 Units aware of each other.
