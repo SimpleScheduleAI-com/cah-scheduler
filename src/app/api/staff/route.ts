@@ -48,14 +48,20 @@ export async function POST(request: Request) {
     })
     .run();
 
-  db.insert(exceptionLog).values({
-    entityType: "staff",
-    entityId: newStaff.id,
-    action: "created",
-    description: `Staff member created: ${newStaff.firstName} ${newStaff.lastName} (${newStaff.role}, ${newStaff.employmentType})`,
-    newState: { role: newStaff.role, employmentType: newStaff.employmentType, fte: newStaff.fte },
-    performedBy: "nurse_manager",
-  }).run();
+  db.insert(exceptionLog)
+    .values({
+      entityType: "staff",
+      entityId: newStaff.id,
+      action: "created",
+      description: `Staff member created: ${newStaff.firstName} ${newStaff.lastName} (${newStaff.role}, ${newStaff.employmentType})`,
+      newState: {
+        role: newStaff.role,
+        employmentType: newStaff.employmentType,
+        fte: newStaff.fte,
+      },
+      performedBy: "nurse_manager",
+    })
+    .run();
 
   return NextResponse.json(newStaff, { status: 201 });
 }

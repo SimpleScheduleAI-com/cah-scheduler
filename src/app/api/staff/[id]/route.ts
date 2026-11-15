@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 
 export async function GET(
   _request: Request,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
   const member = db.select().from(staff).where(eq(staff.id, id)).get();
@@ -25,7 +25,7 @@ export async function GET(
 
 export async function PUT(
   request: Request,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
   const body = await request.json();
@@ -62,34 +62,45 @@ export async function PUT(
     return NextResponse.json({ error: "Staff not found" }, { status: 404 });
   }
 
-  db.insert(exceptionLog).values({
-    entityType: "staff",
-    entityId: id,
-    action: "updated",
-    description: `Staff record updated: ${updated.firstName} ${updated.lastName}`,
-    newState: { isActive: updated.isActive, role: updated.role, fte: updated.fte },
-    performedBy: "nurse_manager",
-  }).run();
+  db.insert(exceptionLog)
+    .values({
+      entityType: "staff",
+      entityId: id,
+      action: "updated",
+      description: `Staff record updated: ${updated.firstName} ${updated.lastName}`,
+      newState: {
+        isActive: updated.isActive,
+        role: updated.role,
+        fte: updated.fte,
+      },
+      performedBy: "nurse_manager",
+    })
+    .run();
 
   return NextResponse.json(updated);
 }
 
 export async function DELETE(
   _request: Request,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
 
   const existing = db.select().from(staff).where(eq(staff.id, id)).get();
   if (existing) {
-    db.insert(exceptionLog).values({
-      entityType: "staff",
-      entityId: id,
-      action: "deleted",
-      description: `Staff member removed: ${existing.firstName} ${existing.lastName} (${existing.role})`,
-      previousState: { role: existing.role, employmentType: existing.employmentType },
-      performedBy: "nurse_manager",
-    }).run();
+    db.insert(exceptionLog)
+      .values({
+        entityType: "staff",
+        entityId: id,
+        action: "deleted",
+        description: `Staff member removed: ${existing.firstName} ${existing.lastName} (${existing.role})`,
+        previousState: {
+          role: existing.role,
+          employmentType: existing.employmentType,
+        },
+        performedBy: "nurse_manager",
+      })
+      .run();
   }
 
   db.delete(staff).where(eq(staff.id, id)).run();
