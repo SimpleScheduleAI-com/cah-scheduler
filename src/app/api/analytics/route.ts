@@ -8,6 +8,7 @@ import {
   callout,
   staffHolidayAssignment,
   shiftDefinition,
+  unit,
 } from "@/db/schema";
 import { sql, eq, and, desc, inArray, notInArray, ne } from "drizzle-orm";
 import {
@@ -17,13 +18,35 @@ import {
 } from "@/lib/staffing/load";
 import { computeCoverage } from "@/lib/staffing/coverage";
 import { evaluateSchedule } from "@/lib/engine/rule-engine";
+import { loadCurrentSchedule } from "@/lib/schedules/current-db";
+import { matchUnitName } from "@/lib/units/names";
+
+/** The default schedule: a unit's current schedule, else the first unit's that has one. */
+function defaultSchedule(unitParam: string | null) {
+  const unitNames = db
+    .select({ name: unit.name })
+    .from(unit)
+    .where(eq(unit.isActive, true))
+    .all()
+    .map((u) => u.name);
+  if (unitNames.length <= 1) return loadCurrentSchedule(null);
+  const asked = unitParam ? matchUnitName(unitParam, unitNames) : null;
+  for (const name of asked ? [asked] : unitNames) {
+    const current = loadCurrentSchedule(name);
+    if (current) return current;
+  }
+  return null;
+}
 
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const paramScheduleId = searchParams.get("scheduleId");
+    const paramUnit = searchParams.get("unit");
 
-    // Resolve target schedule — use explicit ID if provided, otherwise most recent by start date
+    // Resolve target schedule — use explicit ID if provided, otherwise the
+    // current schedule of the unit asked for (`unit`), or of the first unit that
+    // has one when none is asked for (the page's picker changes it)
     const targetSchedule = paramScheduleId
       ? await db
           .select()
@@ -31,13 +54,7 @@ export async function GET(request: Request) {
           .where(eq(schedule.id, paramScheduleId))
           .limit(1)
           .then((r) => r[0] ?? null)
-      : await db
-          .select()
-          .from(schedule)
-          .where(ne(schedule.status, "archived"))
-          .orderBy(desc(schedule.startDate))
-          .limit(1)
-          .then((r) => r[0] ?? null);
+      : defaultSchedule(paramUnit);
 
     if (!targetSchedule) {
       return NextResponse.json({

@@ -46,6 +46,22 @@ Generate all units.
   for another generation to finish" meanwhile, so two schedules can no longer be
   generated blind to each other. Status checks are answered while a generation
   runs. What a generation produces is unchanged.
+- **Every unit on the dashboard; "current schedule" is per unit.** With more
+  than one unit the dashboard has a unit switcher at the top (each unit, plus
+  "All units"; the choice is remembered in the browser). "All units" shows one
+  card per unit (its current schedule, staff whose home unit it is, fill rate,
+  understaffed shifts, open callouts) and hospital totals summed over each
+  unit's current schedule; the fill rate is places filled of places needed over
+  all units, not an average of percentages. A unit's current schedule is its
+  published schedule covering today, else its most recent published one, else
+  its most recent draft; archived schedules and the import's "PRN Import
+  Template" schedule are never current. The "schedule ending soon" and "no
+  schedule covers today" notices are per unit and name the unit (a later
+  schedule of another unit no longer hides them). The onboarding guide no longer
+  counts the PRN template as a schedule created, and with several units it
+  follows the unit furthest from done; the Analytics default schedule is a
+  unit's current schedule (and takes `?unit=`). A hospital with one unit sees no
+  switcher and the same dashboard as before.
 
 ### Fixed
 

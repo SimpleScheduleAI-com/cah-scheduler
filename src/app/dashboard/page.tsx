@@ -18,7 +18,37 @@ import {
 import { fetchJson } from "@/lib/fetch-json";
 import { parseDbTime } from "@/lib/date/db-time";
 
+interface UnitCard {
+  unit: string;
+  staffCount: number;
+  totalFTE: number;
+  scheduleInfo: {
+    id: string;
+    name: string;
+    status: string;
+    startDate: string;
+    endDate: string;
+  } | null;
+  totalShifts: number;
+  totalSlots: number;
+  filledSlots: number;
+  fillRate: number;
+  understaffedShifts: number;
+  overstaffedShifts: number;
+  openCallouts: number;
+  scheduleEndingSoon: { daysUntilEnd: number; unit?: string } | null;
+  scheduleEnded: { endDate: string; daysAgo: number; unit?: string } | null;
+}
+
+// The unit switcher's choice is remembered in the browser.
+const UNIT_CHOICE_KEY = "dashboard.unit";
+
 interface DashboardData {
+  // Several units only: what the switcher offers, what is shown ("all" or a
+  // unit name), and one card per unit when "all" is shown.
+  unitNames?: string[];
+  selectedUnit?: string;
+  unitCards?: UnitCard[] | null;
   staffCount: number;
   totalFTE: number;
   unitsCount: number;
@@ -42,8 +72,8 @@ interface DashboardData {
   openShiftsCount: number;
   prnMissingCount: number;
   unschedulableStaffCount?: number;
-  scheduleEndingSoon: { daysUntilEnd: number } | null;
-  scheduleEnded: { endDate: string; daysAgo: number } | null;
+  scheduleEndingSoon: { daysUntilEnd: number; unit?: string } | null;
+  scheduleEnded: { endDate: string; daysAgo: number; unit?: string } | null;
   recentAudit: {
     id: string;
     action: string;
@@ -66,6 +96,8 @@ export default function DashboardPage() {
   } = useOnboarding();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // null until the remembered choice has been read; "" means no choice yet.
+  const [unitChoice, setUnitChoice] = useState<string | null>(null);
   const [learnDismissed, setLearnDismissed] = useState(false);
   // Practice-mode UI state for the Learn card v2.
   const [practiceError, setPracticeError] = useState<string | null>(null);
@@ -82,22 +114,43 @@ export default function DashboardPage() {
   };
 
   const fetchDashboard = useCallback(async () => {
+    if (unitChoice === null) return;
     setLoadError(null);
     try {
-      setData(await fetchJson<DashboardData>("/api/dashboard"));
+      const query = unitChoice ? `?unit=${encodeURIComponent(unitChoice)}` : "";
+      setData(await fetchJson<DashboardData>(`/api/dashboard${query}`));
     } catch {
       setLoadError(
         "Couldn't load the dashboard. The server may be restarting — try again in a moment.",
       );
     }
+  }, [unitChoice]);
+
+  useEffect(() => {
+    let remembered = "";
+    try {
+      remembered = localStorage.getItem(UNIT_CHOICE_KEY) ?? "";
+    } catch {
+      // storage blocked: no remembered choice
+    }
+    setUnitChoice(remembered);
+    setLearnDismissed(
+      localStorage.getItem("learnDailyOpsDismissed") === "true",
+    );
   }, []);
 
   useEffect(() => {
     fetchDashboard();
-    setLearnDismissed(
-      localStorage.getItem("learnDailyOpsDismissed") === "true",
-    );
   }, [fetchDashboard]);
+
+  function chooseUnit(choice: string) {
+    try {
+      localStorage.setItem(UNIT_CHOICE_KEY, choice);
+    } catch {
+      // storage blocked: the choice lasts until the page is closed
+    }
+    setUnitChoice(choice);
+  }
 
   // The sidebar Help menu re-opens both checklists from any page: clear the
   // fcg:dismissed flag (via the hook) so the Getting Started card returns, plus
@@ -223,6 +276,11 @@ export default function DashboardPage() {
   // status + visit flags), not the retired click-tracking.
   const learnDone = learnProgress(practice, visits);
 
+  // With "All units": one card per unit; otherwise none.
+  const cards = data.unitCards ?? [];
+  const unitPrefix = (unit?: string) =>
+    unit && unit !== "all" ? `${unit}: ` : "";
+
   const attentionItems: {
     href: string;
     text: string;
@@ -233,12 +291,24 @@ export default function DashboardPage() {
       ? [
           {
             href: `/schedule/${data.scheduleInfo.id}`,
-            text: `${data.overstaffedShifts} shift${data.overstaffedShifts > 1 ? "s have" : " has"} excess staff — consider flex-home or VTO`,
+            text: `${unitPrefix(data.selectedUnit)}${data.overstaffedShifts} shift${data.overstaffedShifts > 1 ? "s have" : " has"} excess staff — consider flex-home or VTO`,
             urgent: false,
             info: true,
           },
         ]
       : []),
+    ...cards.flatMap((c) =>
+      c.overstaffedShifts > 0 && c.scheduleInfo
+        ? [
+            {
+              href: `/schedule/${c.scheduleInfo.id}`,
+              text: `${c.unit}: ${c.overstaffedShifts} shift${c.overstaffedShifts > 1 ? "s have" : " has"} excess staff — consider flex-home or VTO`,
+              urgent: false,
+              info: true,
+            },
+          ]
+        : [],
+    ),
     ...(data.pendingLeaveCount > 0
       ? [
           {
@@ -293,30 +363,46 @@ export default function DashboardPage() {
           },
         ]
       : []),
-    ...(data.scheduleEndingSoon
-      ? [
-          {
-            href: "/schedule",
-            text: `Current schedule ends in ${data.scheduleEndingSoon.daysUntilEnd} day${data.scheduleEndingSoon.daysUntilEnd !== 1 ? "s" : ""} — create next period`,
-            urgent: true,
-          },
-        ]
-      : []),
-    ...(data.scheduleEnded
-      ? [
-          {
-            href: "/schedule",
-            text: `No schedule covers today — the last one ended ${data.scheduleEnded.endDate}. Create and publish the next period`,
-            urgent: true,
-          },
-        ]
-      : []),
+    ...[data.scheduleEndingSoon, ...cards.map((c) => c.scheduleEndingSoon)]
+      .filter((a) => a !== null)
+      .map((a) => ({
+        href: "/schedule",
+        text: `${a.unit ? `${a.unit}: current` : "Current"} schedule ends in ${a.daysUntilEnd} day${a.daysUntilEnd !== 1 ? "s" : ""} — create next period`,
+        urgent: true,
+      })),
+    ...[data.scheduleEnded, ...cards.map((c) => c.scheduleEnded)]
+      .filter((a) => a !== null)
+      .map((a) => ({
+        href: "/schedule",
+        text: `${a.unit ? `${a.unit}: no` : "No"} schedule covers today — the last one ended ${a.endDate}. Create and publish the next period`,
+        urgent: true,
+      })),
   ];
 
   return (
     <div>
       <div className="mb-6">
         <h1 className="text-2xl font-bold">Dashboard</h1>
+        {/* Several units only: a one-unit hospital sees no switcher. */}
+        {data.unitNames && data.unitNames.length > 1 && (
+          <div
+            className="mt-3 flex flex-wrap gap-2"
+            role="group"
+            aria-label="Unit"
+          >
+            {["all", ...data.unitNames].map((name) => (
+              <Button
+                key={name}
+                size="sm"
+                variant={data.selectedUnit === name ? "default" : "outline"}
+                aria-pressed={data.selectedUnit === name}
+                onClick={() => chooseUnit(name)}
+              >
+                {name === "all" ? "All units" : name}
+              </Button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Getting Started checklist — shown until all steps done or dismissed */}
@@ -536,71 +622,157 @@ export default function DashboardPage() {
           </Card>
         )}
 
-      {/* Current schedule — primary CTA with gradient hero */}
-      <Card className="mb-6 overflow-hidden border-0 shadow-lg p-0">
-        <div className="gradient-hero p-8">
-          <CardContent className="flex items-center justify-between p-0">
-            {data.scheduleInfo ? (
-              <>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-white/80">
-                    Current Schedule
-                  </p>
-                  <p className="mt-1 text-2xl font-bold text-white">
-                    {data.scheduleInfo.name}
-                  </p>
-                  <div className="mt-3 flex items-center gap-2">
-                    <Badge className="bg-white/20 text-white border-white/30 backdrop-blur-sm">
-                      {data.scheduleInfo.status}
-                    </Badge>
-                    <span className="text-sm text-white/90">
-                      {new Date(data.scheduleInfo.startDate).toLocaleDateString(
-                        "en-US",
-                        { month: "short", day: "numeric" },
-                      )}
-                      {" – "}
-                      {new Date(data.scheduleInfo.endDate).toLocaleDateString(
-                        "en-US",
-                        { month: "short", day: "numeric", year: "numeric" },
-                      )}
-                    </span>
-                  </div>
-                </div>
-                <Link href={`/schedule/${data.scheduleInfo.id}`}>
-                  <Button
-                    variant="secondary"
-                    className="!bg-white !text-primary hover:!bg-white/90 shadow-sm hover:shadow-md transition-shadow"
-                  >
-                    Open Schedule →
-                  </Button>
-                </Link>
-              </>
-            ) : (
-              <>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-white/80">
-                    Current Schedule
-                  </p>
-                  <p className="mt-1 text-2xl font-bold text-white">
+      {/* All units: one current-schedule card per unit */}
+      {data.selectedUnit === "all" && (
+        <div className="mb-6 grid gap-4 md:grid-cols-2">
+          {cards.map((c) => (
+            <Card key={c.unit} className="overflow-hidden border-0 shadow-lg">
+              <div className="gradient-hero p-5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-white/80">
+                  {c.unit} · Current Schedule
+                </p>
+                {c.scheduleInfo ? (
+                  <>
+                    <p className="mt-1 text-xl font-bold text-white">
+                      {c.scheduleInfo.name}
+                    </p>
+                    <div className="mt-2 flex items-center gap-2">
+                      <Badge className="bg-white/20 text-white border-white/30 backdrop-blur-sm">
+                        {c.scheduleInfo.status}
+                      </Badge>
+                      <span className="text-sm text-white/90">
+                        {new Date(c.scheduleInfo.startDate).toLocaleDateString(
+                          "en-US",
+                          { month: "short", day: "numeric" },
+                        )}
+                        {" – "}
+                        {new Date(c.scheduleInfo.endDate).toLocaleDateString(
+                          "en-US",
+                          { month: "short", day: "numeric", year: "numeric" },
+                        )}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <p className="mt-1 text-xl font-bold text-white">
                     No active schedule
                   </p>
-                  <p className="mt-2 text-sm text-white/90">
-                    Create a schedule period to get started.
-                  </p>
-                </div>
-                <Link href="/schedule">
+                )}
+              </div>
+              <CardContent className="pt-4">
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                  <dt className="text-muted-foreground">Active staff</dt>
+                  <dd className="text-right font-medium">
+                    {c.staffCount} ({c.totalFTE.toFixed(1)} FTE)
+                  </dd>
+                  <dt className="text-muted-foreground">Fill rate</dt>
+                  <dd className="text-right font-medium">
+                    {c.fillRate}% ({c.filledSlots}/{c.totalSlots} places)
+                  </dd>
+                  <dt className="text-muted-foreground">Understaffed shifts</dt>
+                  <dd className="text-right font-medium">
+                    {c.understaffedShifts}
+                  </dd>
+                  <dt className="text-muted-foreground">Open callouts</dt>
+                  <dd className="text-right font-medium">{c.openCallouts}</dd>
+                </dl>
+                <div className="mt-3 flex justify-between">
                   <Button
-                    variant="secondary"
-                    className="!bg-white !text-primary hover:!bg-white/90 shadow-sm hover:shadow-md transition-shadow"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => chooseUnit(c.unit)}
                   >
-                    Create Schedule →
+                    Show {c.unit} only
                   </Button>
-                </Link>
-              </>
-            )}
-          </CardContent>
+                  <Link
+                    href={
+                      c.scheduleInfo
+                        ? `/schedule/${c.scheduleInfo.id}`
+                        : "/schedule"
+                    }
+                  >
+                    <Button size="sm" variant="outline">
+                      {c.scheduleInfo ? "Open Schedule →" : "Create Schedule →"}
+                    </Button>
+                  </Link>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
         </div>
-      </Card>
+      )}
+
+      {/* Current schedule — primary CTA with gradient hero */}
+      {data.selectedUnit !== "all" && (
+        <Card className="mb-6 overflow-hidden border-0 shadow-lg p-0">
+          <div className="gradient-hero p-8">
+            <CardContent className="flex items-center justify-between p-0">
+              {data.scheduleInfo ? (
+                <>
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-white/80">
+                      {data.selectedUnit
+                        ? `${data.selectedUnit} · Current Schedule`
+                        : "Current Schedule"}
+                    </p>
+                    <p className="mt-1 text-2xl font-bold text-white">
+                      {data.scheduleInfo.name}
+                    </p>
+                    <div className="mt-3 flex items-center gap-2">
+                      <Badge className="bg-white/20 text-white border-white/30 backdrop-blur-sm">
+                        {data.scheduleInfo.status}
+                      </Badge>
+                      <span className="text-sm text-white/90">
+                        {new Date(
+                          data.scheduleInfo.startDate,
+                        ).toLocaleDateString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                        })}
+                        {" – "}
+                        {new Date(data.scheduleInfo.endDate).toLocaleDateString(
+                          "en-US",
+                          { month: "short", day: "numeric", year: "numeric" },
+                        )}
+                      </span>
+                    </div>
+                  </div>
+                  <Link href={`/schedule/${data.scheduleInfo.id}`}>
+                    <Button
+                      variant="secondary"
+                      className="!bg-white !text-primary hover:!bg-white/90 shadow-sm hover:shadow-md transition-shadow"
+                    >
+                      Open Schedule →
+                    </Button>
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-white/80">
+                      Current Schedule
+                    </p>
+                    <p className="mt-1 text-2xl font-bold text-white">
+                      No active schedule
+                    </p>
+                    <p className="mt-2 text-sm text-white/90">
+                      Create a schedule period to get started.
+                    </p>
+                  </div>
+                  <Link href="/schedule">
+                    <Button
+                      variant="secondary"
+                      className="!bg-white !text-primary hover:!bg-white/90 shadow-sm hover:shadow-md transition-shadow"
+                    >
+                      Create Schedule →
+                    </Button>
+                  </Link>
+                </>
+              )}
+            </CardContent>
+          </div>
+        </Card>
+      )}
 
       {/* Needs Attention */}
       {attentionItems.length === 0 ? (

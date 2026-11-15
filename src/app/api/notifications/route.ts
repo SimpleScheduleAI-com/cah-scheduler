@@ -10,6 +10,7 @@ import {
   schedule,
   assignment,
 } from "@/db/schema";
+import { PRN_TEMPLATE_SCHEDULE_ID } from "@/lib/prn-availability";
 import { eq, or, count, countDistinct, and, ne, desc } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
@@ -72,11 +73,22 @@ export async function GET() {
     .from(unit)
     .where(eq(unit.isActive, true))
     .get();
-  const scheduleCount = db.select({ count: count() }).from(schedule).get();
+  // The import's archived "PRN Import Template" schedule is a database anchor,
+  // not a schedule the manager made: it never counts in the guide.
+  const scheduleCount = db
+    .select({ count: count() })
+    .from(schedule)
+    .where(ne(schedule.id, PRN_TEMPLATE_SCHEDULE_ID))
+    .get();
   const publishedCount = db
     .select({ count: count() })
     .from(schedule)
-    .where(eq(schedule.status, "published"))
+    .where(
+      and(
+        eq(schedule.status, "published"),
+        ne(schedule.id, PRN_TEMPLATE_SCHEDULE_ID),
+      ),
+    )
     .get();
   // Schedules that have at least one assignment — i.e. generation has been run.
   const generatedCount = db
@@ -87,12 +99,47 @@ export async function GET() {
   // Newest non-archived schedule drives the first-cycle guide's S3/S4 stages.
   // hasAssignments keys on *this* schedule's own rows, so a fresh empty schedule
   // stays at "generate" even if an older schedule already has assignments.
-  const newestSchedule = db
-    .select({ id: schedule.id, status: schedule.status })
+  // With several units each unit has its own newest schedule; the guide follows
+  // the one furthest from done (an empty draft, then a generated draft, then a
+  // published one), so it never says "published" while a unit still has nothing.
+  const newestPerUnit = db
+    .select({
+      id: schedule.id,
+      status: schedule.status,
+      unit: schedule.unit,
+    })
     .from(schedule)
-    .where(ne(schedule.status, "archived"))
-    .orderBy(desc(schedule.createdAt))
-    .get();
+    .where(
+      and(
+        ne(schedule.status, "archived"),
+        ne(schedule.id, PRN_TEMPLATE_SCHEDULE_ID),
+      ),
+    )
+    .orderBy(desc(schedule.createdAt), desc(schedule.id))
+    .all();
+  let newestSchedule: (typeof newestPerUnit)[number] | undefined =
+    newestPerUnit[0];
+  if ((unitsCount?.count ?? 0) > 1) {
+    const seenUnits = new Set<string>();
+    const unitNewest = newestPerUnit.filter((s) => {
+      if (seenUnits.has(s.unit)) return false;
+      seenUnits.add(s.unit);
+      return true;
+    });
+    const withAssignments = new Set(
+      db
+        .select({ id: assignment.scheduleId })
+        .from(assignment)
+        .all()
+        .map((r) => r.id),
+    );
+    const progress = (s: (typeof unitNewest)[number]) =>
+      s.status === "published" ? 2 : withAssignments.has(s.id) ? 1 : 0;
+    // Stable sort: ties keep the newest-created first.
+    newestSchedule = [...unitNewest].sort(
+      (a, b) => progress(a) - progress(b),
+    )[0];
+  }
 
   let activeSchedule: {
     id: string;
