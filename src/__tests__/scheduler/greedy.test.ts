@@ -11,6 +11,7 @@ import type {
   ShiftInfo,
   UnitConfig,
 } from "@/lib/engine/rules/types";
+import { makeNeed } from "../helpers/context";
 
 // ─── Minimal fixture helpers ──────────────────────────────────────────────────
 
@@ -69,8 +70,10 @@ const defaultUnitConfig: UnitConfig = {
   maxOnCallPerWeek: 1,
   maxOnCallWeekendsPerMonth: 1,
   maxConsecutiveWeekends: 2,
-  minStaffDay: 3,
-  minStaffNight: 2,
+  // Floors of 1 keep each shift's need equal to its requiredStaffCount: the
+  // generator now reads the shift's need, and a higher floor would top it up.
+  minStaffDay: 1,
+  minStaffNight: 1,
 };
 
 function makeContext(
@@ -473,5 +476,160 @@ describe("greedyConstruct — prior-schedule boundary", () => {
       result.assignments.every((a) => !a.shiftId.startsWith("prior-")),
     ).toBe(true);
     expect(result.assignments).toHaveLength(1); // n1 fills the shift normally
+  });
+});
+
+describe("greedyConstruct — fills by role", () => {
+  const roster = (rn: number, lpn: number, cna: number): StaffInfo[] => [
+    ...Array.from({ length: rn }, (_, i) =>
+      makeStaff(`rn${i + 1}`, { role: "RN" }),
+    ),
+    ...Array.from({ length: lpn }, (_, i) =>
+      makeStaff(`lpn${i + 1}`, { role: "LPN" }),
+    ),
+    ...Array.from({ length: cna }, (_, i) =>
+      makeStaff(`cna${i + 1}`, { role: "CNA" }),
+    ),
+  ];
+
+  const rolesOn = (
+    ctx: SchedulerContext,
+    result: ReturnType<typeof greedyConstruct>,
+    shiftId: string,
+  ) =>
+    result.assignments
+      .filter((a) => a.shiftId === shiftId)
+      .map((a) => ctx.staffMap.get(a.staffId)!.role)
+      .sort();
+
+  // Thu 2026-02-12; Mon–Wed of that week hold the seeded prior hours.
+  const priorWeek = (staffId: string) =>
+    ["2026-02-09", "2026-02-10", "2026-02-11"].map((date) => ({
+      shiftId: `prior-${staffId}-${date}`,
+      staffId,
+      date,
+      shiftType: "day",
+      startTime: "07:00",
+      endTime: "19:00",
+      durationHours: 12,
+      unit: "Med-Surg",
+      isChargeNurse: false,
+      isOvertime: false,
+      isFloat: false,
+      floatFromUnit: null,
+    }));
+
+  it("fills the grid by role", () => {
+    const shifts = [
+      makeShift("sh1", "2026-02-12", { need: makeNeed(2, 1, 1) }),
+    ];
+    const ctx = makeContext(shifts, roster(3, 2, 3));
+    const result = greedyConstruct(ctx, BALANCED);
+
+    expect(rolesOn(ctx, result, "sh1")).toEqual(["CNA", "LPN", "RN", "RN"]);
+    expect(result.understaffed).toHaveLength(0);
+  });
+
+  it("an RN covers the LVN place when there is no LVN", () => {
+    const shifts = [
+      makeShift("sh1", "2026-02-12", { need: makeNeed(2, 1, 1) }),
+    ];
+    const ctx = makeContext(shifts, roster(4, 0, 2));
+    const result = greedyConstruct(ctx, BALANCED);
+
+    expect(rolesOn(ctx, result, "sh1")).toEqual(["CNA", "RN", "RN", "RN"]);
+    expect(result.understaffed).toHaveLength(0);
+  });
+
+  it("reports the role it could not fill, and still fills the rest", () => {
+    const shifts = [
+      makeShift("sh1", "2026-02-12", { need: makeNeed(2, 1, 1) }),
+    ];
+    const ctx = makeContext(shifts, roster(1, 1, 2));
+    const result = greedyConstruct(ctx, BALANCED);
+
+    expect(rolesOn(ctx, result, "sh1")).toEqual(["CNA", "LPN", "RN"]);
+    expect(result.understaffed).toHaveLength(1);
+    const u = result.understaffed[0];
+    expect(u.shortByRole).toBe("1 RN");
+    expect(u.required).toBe(4);
+    expect(u.assigned).toBe(3);
+    expect(u.reasons.some((r) => r.startsWith("RN:"))).toBe(true);
+  });
+
+  it("a CNA is never placed in an RN place", () => {
+    const shifts = [
+      makeShift("sh1", "2026-02-12", { need: makeNeed(2, 0, 0) }),
+    ];
+    const ctx = makeContext(shifts, roster(1, 0, 5));
+    const result = greedyConstruct(ctx, BALANCED);
+
+    expect(rolesOn(ctx, result, "sh1")).toEqual(["RN"]);
+    expect(result.understaffed[0].shortByRole).toBe("1 RN");
+  });
+
+  it("exact role in overtime loses to a higher license without overtime", () => {
+    const shifts = [
+      makeShift("sh1", "2026-02-12", { need: makeNeed(0, 0, 1) }),
+    ];
+    const ctx = makeContext(shifts, roster(1, 0, 1), {
+      priorAssignments: priorWeek("cna1"),
+    });
+    const result = greedyConstruct(ctx, BALANCED);
+
+    expect(rolesOn(ctx, result, "sh1")).toEqual(["RN"]);
+  });
+
+  it("when everyone is in overtime the exact role is used", () => {
+    const shifts = [
+      makeShift("sh1", "2026-02-12", { need: makeNeed(0, 0, 1) }),
+    ];
+    const ctx = makeContext(shifts, roster(1, 0, 1), {
+      priorAssignments: [...priorWeek("cna1"), ...priorWeek("rn1")],
+    });
+    const result = greedyConstruct(ctx, BALANCED);
+
+    expect(rolesOn(ctx, result, "sh1")).toEqual(["CNA"]);
+  });
+
+  it("any-role places take the lowest license", () => {
+    const shifts = [
+      makeShift("sh1", "2026-02-12", { need: makeNeed(1, 0, 0, 1) }),
+    ];
+    const ctx = makeContext(shifts, roster(2, 0, 1));
+    const result = greedyConstruct(ctx, BALANCED);
+
+    expect(rolesOn(ctx, result, "sh1")).toEqual(["CNA", "RN"]);
+  });
+
+  it("an unknown role fills only an any-role place", () => {
+    const blank = makeStaff("blank1", { role: "" });
+    const staff = [makeStaff("rn1", { role: "RN" }), blank];
+
+    const withAny = [
+      makeShift("sh1", "2026-02-12", { need: makeNeed(1, 0, 0, 1) }),
+    ];
+    const ctxAny = makeContext(withAny, staff);
+    const resultAny = greedyConstruct(ctxAny, BALANCED);
+    expect(rolesOn(ctxAny, resultAny, "sh1")).toEqual(["", "RN"]);
+    expect(resultAny.understaffed).toHaveLength(0);
+
+    const twoRn = [makeShift("sh2", "2026-02-12", { need: makeNeed(2, 0, 0) })];
+    const ctxRn = makeContext(twoRn, staff);
+    const resultRn = greedyConstruct(ctxRn, BALANCED);
+    expect(rolesOn(ctxRn, resultRn, "sh2")).toEqual(["RN"]);
+  });
+
+  it("no LVNs and no spare RN ends and reports", () => {
+    const shifts = [
+      makeShift("sh1", "2026-02-12", { need: makeNeed(1, 1, 0) }),
+    ];
+    const ctx = makeContext(shifts, roster(1, 0, 0));
+    const result = greedyConstruct(ctx, BALANCED);
+
+    expect(result.assignments.filter((a) => a.shiftId === "sh1")).toHaveLength(
+      1,
+    );
+    expect(result.understaffed[0].shortByRole).toBe("1 LVN");
   });
 });

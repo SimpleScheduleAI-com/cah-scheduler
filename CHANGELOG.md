@@ -6,6 +6,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.13.0] - 2026-11-15
+
+Stage 1, part 2: the schedule generator fills shifts by role.
+
+### Changed
+
+- **The generator fills each shift place by place, highest place first.** After
+  the charge nurse and the ICU/ER supervisor are placed, it asked only for
+  "enough heads", so it could fill an RN place with a CNA and leave the
+  Minimum Staff check short. It now reads the shift's need by role
+  (`shiftNeed`, including the unit floor), works out which places are still
+  short (`computeCoverage`) and fills the highest one first: RN, then LVN, then
+  CNA, then any-role. Candidates for a place are active staff who can fill it
+  (an RN may cover an LVN or CNA place, never the reverse; an any-role place
+  takes anyone, unknown roles included), who pass the hard rules and are not
+  held back by the charge look-ahead. Among them the pool order is: no
+  overtime and no higher license than the place needs; no overtime with the
+  lowest higher license; overtime and exact role; overtime with the lowest
+  higher license. So a CNA place goes to an RN with no overtime before it goes
+  to a CNA who would run into overtime, and an any-role place goes to a CNA
+  first. Charge-protection look-ahead and the charge-distribution preference
+  are unchanged. The loop stops when nothing is short, or when the places still
+  short have no one who can fill them. A shift is reported understaffed when a
+  place is short or a required charge nurse is missing; the entry's `required`
+  is the shift's total need, and it gains `shortByRole` (for example
+  "1 RN, 1 LVN") and reasons prefixed with the place ("RN: on approved leave",
+  "RN: no staff of this role"). The generator now fills up to the unit floor
+  too, where before it filled only the shift's own headcount when no staffing
+  band was chosen. No scoring weight was added or changed.
+  (`src/lib/engine/scheduler/greedy.ts`, `src/lib/engine/scheduler/types.ts`)
+
 ## [1.12.0] - 2026-11-14
 
 Stage 1, part 1: one calculation of how many staff each shift needs.

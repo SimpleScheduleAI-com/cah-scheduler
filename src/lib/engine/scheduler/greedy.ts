@@ -9,6 +9,15 @@ import { SchedulerState, shiftEndDateTime } from "./state";
 import { passesHardRules, getRejectionReasons, isICUUnit } from "./eligibility";
 import { softPenalty } from "./scoring";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
+import { shiftNeed } from "@/lib/staffing/need";
+import { computeCoverage, formatCounts } from "@/lib/staffing/coverage";
+import {
+  canFillPlace,
+  nextShortPlace,
+  overRank,
+  type PlaceKind,
+} from "@/lib/staffing/places";
+import { roleLabel } from "@/lib/staffing/labels";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -117,7 +126,7 @@ function pickBest(
  * Iterates through shifts ordered by constraint difficulty (most constrained
  * first). For each shift:
  *  1. Fills the charge nurse slot (if required and not yet filled)
- *  2. Fills remaining staff slots one by one
+ *  2. Fills the remaining places by role, highest short place first
  *
  * Uses hard rules as a filter and soft rule penalty scores to rank candidates.
  * Never violates hard rules — understaffed slots are recorded for manager review.
@@ -146,7 +155,7 @@ export function greedyConstruct(
   );
 
   for (const shift of sortedShifts) {
-    const required = shift.requiredStaffCount + shift.acuityExtraStaff;
+    const need = shiftNeed(shift, { unitConfig: context.unitConfig });
     const slotReasons: string[] = [];
 
     // ── Pass 1: Fill charge nurse slot ──────────────────────────────────────
@@ -243,9 +252,22 @@ export function greedyConstruct(
       }
     }
 
-    // ── Pass 2: Fill remaining staff slots ──────────────────────────────────
-    const remaining = required - state.getShiftAssignments(shift.id).length;
-    for (let slot = 0; slot < remaining; slot++) {
+    // ── Pass 2: Fill the short places, highest place first ──────────────────
+    // Each round recomputes coverage from the roles now on the shift, takes the
+    // highest short place (RN, LVN, CNA, any role) and fills it from tiered pools.
+    const rolesOnShift = () =>
+      state
+        .getShiftAssignments(shift.id)
+        .map((a) => context.staffMap.get(a.staffId)?.role ?? "");
+    const unfillable = new Set<PlaceKind>();
+    let placed = 0;
+    while (placed < need.total + 4) {
+      const place = nextShortPlace(
+        computeCoverage(rolesOnShift(), need).short,
+        unfillable,
+      );
+      if (place === null) break;
+
       const currentSlotAssignments = state.getShiftAssignments(shift.id);
       const assignedIds = new Set(currentSlotAssignments.map((a) => a.staffId));
 
@@ -311,38 +333,61 @@ export function greedyConstruct(
         }
       }
 
-      const allEligible = activeStaff.filter(
+      const candidates = activeStaff.filter(
         (s) =>
           !assignedIds.has(s.id) &&
           !protectedChargeNurseIds.has(s.id) &&
+          canFillPlace(s.role, place) &&
           passesHardRules(s, shift, state, context),
       );
 
-      // Non-OT preference: any nurse who can cover this shift without crossing
-      // the 40h overtime threshold is used before nurses who would go into OT,
-      // regardless of employment type or current FTE utilisation.  This ensures
-      // part-time staff working above their FTE target (extra hours, but no 1.5×
-      // payroll cost) are always preferred over scheduling a full-time nurse into
-      // actual overtime.  If every eligible candidate would cause OT, fall back
-      // to the full eligible pool so the slot is filled rather than left empty.
-      const nonOTEligible = allEligible.filter(
+      if (candidates.length === 0) {
+        unfillable.add(place);
+        // Collect why the top staff who could fill this place were rejected
+        const label = placeLabel(place);
+        const qualifying = activeStaff.filter((s) =>
+          canFillPlace(s.role, place),
+        );
+        const unassigned = qualifying.filter((s) => !assignedIds.has(s.id));
+        if (qualifying.length === 0) {
+          slotReasons.push(`${label}no staff of this role`);
+        } else if (unassigned.length === 0) {
+          slotReasons.push(`${label}no more staff of this role available`);
+        } else {
+          for (const r of collectRejectionReasonsSummary(
+            unassigned,
+            shift,
+            state,
+            context,
+          )) {
+            slotReasons.push(`${label}${r}`);
+          }
+        }
+        continue; // try the next short place
+      }
+
+      // Pool tiers, first non-empty wins. "No overtime" means the nurse can cover this
+      // shift without crossing the 40h threshold (part-time staff above their FTE target
+      // but under 40h are still non-OT). Within each overtime tier an exact-role fit
+      // (overRank 0) beats a higher license; a higher license without overtime beats an
+      // exact-role fit that would run into overtime.
+      const rank = (s: StaffInfo) => overRank(s.role, place);
+      const lowestRank = (list: StaffInfo[]) => {
+        const min = Math.min(...list.map(rank));
+        return list.filter((s) => rank(s) === min);
+      };
+      const noOT = candidates.filter(
         (s) =>
           state.getWeeklyHours(s.id, shift.date) + shift.durationHours <= 40,
       );
-      const eligible = nonOTEligible.length > 0 ? nonOTEligible : allEligible;
-
-      if (eligible.length === 0) {
-        // Collect why the top-5 staff were rejected (for reporting)
-        const unassigned = activeStaff.filter((s) => !assignedIds.has(s.id));
-        const reasons = collectRejectionReasonsSummary(
-          unassigned,
-          shift,
-          state,
-          context,
-        );
-        slotReasons.push(...reasons);
-        break; // no point checking further slots
-      }
+      const inOT = candidates.filter((s) => !noOT.includes(s));
+      const eligible =
+        [
+          noOT.filter((s) => rank(s) === 0),
+          lowestRank(noOT),
+          inOT.filter((s) => rank(s) === 0),
+          lowestRank(inOT),
+        ].find((pool) => pool.length > 0) ?? candidates;
 
       // Charge-distribution preference: once a charge-qualified nurse is already on
       // this shift, prefer non-charge-qualified nurses for all remaining regular slots.
@@ -373,24 +418,40 @@ export function greedyConstruct(
       const draft = buildDraft(best, shift, false, state);
       assignments.push(draft);
       state.addAssignment(draft);
+      placed++;
     }
 
-    // Record understaffing
+    // Record understaffing: a short place, or a required charge nurse still missing
     const assigned = state.getShiftAssignments(shift.id).length;
-    if (assigned < required) {
+    const coverage = computeCoverage(rolesOnShift(), need);
+    const chargeMissing =
+      shift.requiresChargeNurse &&
+      !state.getShiftAssignments(shift.id).some((a) => a.isChargeNurse);
+    if (coverage.shortTotal > 0 || chargeMissing) {
       understaffed.push({
         shiftId: shift.id,
         date: shift.date,
         shiftType: shift.shiftType,
         unit: shift.unit,
-        required,
+        required: need.total,
         assigned,
+        ...(coverage.shortTotal > 0
+          ? { shortByRole: formatCounts(coverage.short) }
+          : {}),
         reasons: [...new Set(slotReasons)],
       });
     }
   }
 
   return { assignments, understaffed };
+}
+
+/** Prefix for reasons recorded against a place, e.g. "RN: ". */
+function placeLabel(place: PlaceKind): string {
+  if (place === "rn") return "RN: ";
+  if (place === "lvn") return `${roleLabel("LPN")}: `;
+  if (place === "cna") return "CNA: ";
+  return "Any role: ";
 }
 
 /** Summarise rejection reasons from up to 5 unassigned staff (de-duped). */

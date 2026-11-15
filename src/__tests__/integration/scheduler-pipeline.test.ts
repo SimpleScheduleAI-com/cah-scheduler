@@ -15,6 +15,7 @@
 import { describe, it, expect } from "vitest";
 import { greedyConstruct } from "@/lib/engine/scheduler/greedy";
 import { localSearch } from "@/lib/engine/scheduler/local-search";
+import { shiftNeed } from "@/lib/staffing/need";
 import { buildShiftInserts } from "@/lib/schedules/build-shifts";
 import {
   BALANCED,
@@ -272,12 +273,16 @@ describe("Scheduler pipeline smoke test (post-Excel-import state)", () => {
   });
 
   it("greedyConstruct achieves full coverage with a sufficient roster", () => {
-    // 14 days × 2 shifts × 2 slots = 56 assignments needed. 14 staff should cover this.
+    // The generator fills each shift's need, which includes the unit floor
+    // (day 3, night 2): 14 day × 3 + 14 night × 2 = 70. 14 staff should cover this.
     const result = greedyConstruct(ctx, BALANCED);
     expect(result.understaffed).toHaveLength(0);
-    expect(result.assignments).toHaveLength(
-      shifts.length * shifts[0].requiredStaffCount,
+    const needed = shifts.reduce(
+      (sum, sh) => sum + shiftNeed(sh, { unitConfig: ctx.unitConfig }).total,
+      0,
     );
+    expect(needed).toBe(70);
+    expect(result.assignments).toHaveLength(needed);
   });
 
   it("no staff member appears on two overlapping shifts in the same day", () => {

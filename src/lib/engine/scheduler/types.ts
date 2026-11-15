@@ -42,6 +42,8 @@ export interface UnderstaffedShift {
   unit: string;
   required: number;
   assigned: number;
+  /** Places still short by role, e.g. "1 RN, 1 LVN" (absent when only charge is missing). */
+  shortByRole?: string;
   reasons: string[];
 }
 
