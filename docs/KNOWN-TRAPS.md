@@ -257,3 +257,11 @@ subagent completes work in the same tree, before building on top of them.
   only.** It is not a weekly view, and per-diem, agency and other-unit nurses
   are not in it. It is built from the generator's own context, `buildTargets`
   and one `SchedulerState`; do not sum hours by hand in the route.
+- **A sweep whose acceptance test can be satisfied by a swap and by its
+  reverse will run to its iteration cap.** The weekend sweep did this on every
+  run (a penalty estimate that went down in both directions) and took most of a
+  job's time. When a run is slow, look at the iteration count in the
+  `[scheduler]` log line first: `weekendRedistributionSweep: N iterations` should
+  be well under 500 (about 30 to 50 on the sample), and the sweep warns "hit
+  500-iteration cap" otherwise. A new sweep needs a count that every accepted
+  swap lowers, not only an estimate that went down.

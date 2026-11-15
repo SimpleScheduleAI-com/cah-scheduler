@@ -42,7 +42,7 @@ Each step only applies when it leaves someone to choose. **A preference never le
 
 **What this looks like.** On the demo hospital, regular nurses end up at about 83% to 94% of their contract hours, no one is on overtime, no per-diem or agency nurse is used, and shift-type preferences are met (the demo hospital is built so that every preference can be met). A nurse who is exempt from weekends has no weekend shift. Hours are only close to contract when the roster has enough people: if your regular staff cannot cover the shifts, some will be over and the generator will not leave places empty to keep them under.
 
-**Generation takes about twice as long as before** (about 20 seconds on the demo hospital, where it used to take about 10), because each of the two alternative schedules now gets its own full run as well as the old adjusted copy.
+**Generation takes about 2 seconds on the demo hospital.** Each of the two alternative schedules gets its own full run as well as the adjusted copy, and the step that moves weekend shifts between nurses stops as soon as no move helps (in the first build of version 1.14 it did not, and a run could take up to 45 seconds).
 
 ### How to read "Hours against contract"
 
@@ -61,7 +61,7 @@ The list is sorted with the biggest difference first. A difference of one shift 
 1. Open any schedule (or create one via the Excel import flow).
 2. Click the **Generate Schedule** button in the top-right corner of the schedule page.
 3. You will be taken to the **Scenarios** page, which shows a progress bar and a three-step tracker — **Balanced → Fairness → Cost** — highlighting each variant as it is built. During the initial "Starting…" phase, the bar shows a continuous sweeping animation so you can see that generation has begun even before the first percentage appears.
-4. Generation typically takes about 20 seconds for a 6-week schedule (about twice as long as before version 1.14).
+4. Generation typically takes a few seconds for a 6-week schedule (about 2 seconds on the demo hospital).
 5. When complete, the schedule is immediately updated with the Balanced variant. The Scenarios page shows the two alternatives, each either as a real alternative or marked "Same schedule as Balanced" (see below).
 
 > **Note:** Generating a new schedule replaces all existing assignments. If you have manual changes you want to keep, do not regenerate — use the assignment dialog to make individual edits instead.
@@ -89,7 +89,9 @@ Each variant's card says either "Full coverage achieved." or how many shifts are
 
 A try only counts when it fills at least as many places as Balanced with no more overtime and no more agency shifts. Of the tries that count, the one that scores better on the variant's own goal is stored (a difference of less than half a point out of a hundred does not count as better).
 
-**"Same schedule as Balanced."** When the variant is almost the same as Balanced (fewer than 1 shift in 20 differs) or nothing better was found for its goal, its card says "Same schedule as Balanced: nothing better was found for this goal." and has no Apply button. That is normal: it means Balanced is already about as good as it gets for that goal on your roster. On the demo hospital with a Monday start, neither variant is offered for this reason; Fairness is offered on some other start dates. You can still Reject the card.
+**"Same schedule as Balanced."** When the variant is almost the same as Balanced (fewer than 1 shift in 20 differs) or nothing better was found for its goal, its card says "Same schedule as Balanced: nothing better was found for this goal." and has no Apply button. That is normal: it means Balanced is already about as good as it gets for that goal on your roster. On the demo hospital with a Monday start, neither variant is offered for this reason (the adjusted Fairness copy is fairer on weekends than Balanced but differs from it in fewer than 1 shift in 20, and Fairness's own run comes out about as even without being better); Fairness is offered on some other start dates. You can still Reject the card.
+
+**What the Fairness percentage counts.** It shows how evenly weekend shifts are shared among the nurses who can work weekends. A nurse who is exempt from weekends is left out, and it counts weekend shifts, not whole weekends.
 
 All variants also apply a **capacity-spreading preference**: when two staff members are otherwise equally suitable for a shift, the one who has worked fewer hours that week is preferred. This mirrors what a charge nurse naturally does when filling a gap ("who has the most availability this week?") and reduces the chance of one nurse accumulating overtime while another is underused.
 

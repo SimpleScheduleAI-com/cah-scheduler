@@ -163,9 +163,32 @@ Fair hours: who gets the shifts.
   The page then shows "Same schedule as Balanced: nothing better was found for
   this goal." in place of the coverage sentence and no Apply button (Reject
   stays). The audit entry of each variant records its own seed and which
-  candidate was stored. A job on the sample takes about twice as long as
-  before. (`src/lib/engine/scheduler/runner.ts`, `src/lib/scenarios/variants.ts`,
+  candidate was stored. (`src/lib/engine/scheduler/runner.ts`, `src/lib/scenarios/variants.ts`,
   `src/app/api/scenarios/route.ts`, `src/app/scenarios/page.tsx`)
+
+- **The weekend sweep ends; the fairness score leaves out weekend-exempt
+  staff; levelling breaks ties by name.** `weekendRedistributionSweep` never
+  converged: its estimate of the consecutive-weekend change dropped a weekend
+  from a nurse's set even when she still worked its other day, which read as
+  a large gain in both directions of the same swap, so it took a swap and then
+  its reverse until its 500-pass cap, on every run (up to 15 s each; a job on
+  the sample took 5 to 45 s, and a "fairness" run came out less even than
+  Balanced, with Balanced itself swinging by seed). A weekend now leaves a
+  nurse's set only with her last shift in it; phase 1 takes only a swap that
+  gives a weekend shift to a nurse holding at least two fewer, for one of her
+  weekday shifts; phase 2 must lower the consecutive-weekend penalty; a swap
+  must lower the estimate by more than 1e-9. On the sample the sweep ends in
+  30 to 50 passes, a job takes about 2 s, and on the same measure the fairness
+  penalty of Balanced went from 0.44, 0.43, 0.88 to 0.41, 0.37, 0.36 and of the
+  Fairness own run from 0.72, 0.98, 0.91 to 0.36, 0.36, 0.42 (seeds 1 to 3).
+  The fairness score (the page shows 1 − score) no longer counts
+  weekend-exempt staff, who hold no weekend shifts by design and had put a
+  floor of about 0.34 under it, and decides a weekend with `isWeekend`
+  instead of the server's local day. Levelling breaks ties between equally
+  distant nurses by last name, first name, then id, so a re-imported hospital
+  gives the same schedule for the same seed. On the Monday start neither
+  variant is offered on the sample. (`src/lib/engine/scheduler/local-search.ts`,
+  `runner.ts`, `levelling.ts`)
 
 ### Demo
 
@@ -191,7 +214,7 @@ Fair hours: who gets the shifts.
   rule; the rule count stays 22), `docs/11-generating-schedules.md` and
   `docs/05-scheduling-rules.md` (who gets a place first, what "Same schedule as
   Balanced" means, how to read Hours against contract, generation taking about
-  twice as long), `docs/ARCHITECTURE.md`, `docs/DECISIONS.md` (contract and
+  2 seconds, what the Fairness percentage counts), `docs/ARCHITECTURE.md`, `docs/DECISIONS.md` (contract and
   preference as tiers; preference above Level 5 for charge; levelling last;
   variants generated separately; bound 7 counts charge duty as coverage; hours
   count only for a nurse's home unit; dollars will be shown, superseding "hours

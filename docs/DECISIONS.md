@@ -252,7 +252,8 @@ an own full run and the old derived candidate (kept because independent runs
 lost to it before); the better acceptable one on the variant's own score is
 stored, and the scenarios API says `sameAsBalanced` when it differs in under
 5% of pairs or is not better, so the card has no Apply button. Cost: a job
-takes about twice as long (about 20 s on the sample). An offered variant is
+builds three full schedules and two adjusted copies (about 2 s on the sample
+once the weekend sweep ends, see the entry below). An offered variant is
 held to the section 8 bounds by tests on the sample, not by a run-time check,
 because a run-time check would hide variants on rosters that cannot meet a
 bound for reasons unrelated to the variant. Scores are penalties (lower is
@@ -291,3 +292,28 @@ dollars, with sample rates (Stage 3 of the roadmap: an hourly rate per staff
 member, cost on the dashboard, the variant cards and analytics). That
 supersedes the older policy; rates are not modelled yet, so until Stage 3
 every cost claim stays in hours, and the header comment now says "not yet".
+
+## 2026-11-15 — The weekend sweep ends; phase 1 only takes swaps that must lower the spread
+
+The weekend sweep's estimate (`staffConsecWeekendDelta`) counted a weekend as
+dropped while the nurse still worked its other day, which read as a large gain
+in both directions of the same swap, so the sweep accepted a swap and then its
+reverse until its 500-pass cap, on every run. Fixed: a weekend leaves a nurse's
+set only with her last shift in it, and phase 1 now only takes a weekend-for-
+weekday swap toward a nurse holding at least two fewer weekend shifts (the sum
+of squared weekend counts must fall, so it cannot cycle); phase 2 must lower the
+consecutive-weekend penalty; acceptance is a gain over 1e-9. Measured on the
+sample, Monday start, seeds 1 to 3, before to after: Balanced fairness penalty
+(same measure) 0.44, 0.43, 0.88 to 0.41, 0.37, 0.36; Fairness own run 0.72, 0.98,
+0.91 to 0.36, 0.36, 0.42, and about half of its places now differ from Balanced;
+a job 42, 36, 5 s to 2.0, 1.6, 1.7 s; the Balanced run's weekend sweep 8.5, 15.3,
+0.5 s at 501 passes to 0.28, 0.32, 0.19 s at 33, 43, 36 passes. The fairness
+score now leaves out weekend-exempt staff (they hold no weekend shifts by
+design, which put a floor of about 0.34 under it), decides weekends with
+`isWeekend`, and still counts weekend shifts, not distinct weekends, unscaled by
+FTE (noted for the founder, not changed). Levelling breaks ties by last name,
+first name, then id, because ids are random per import and moved the fairness
+score by about 0.03 for the same seed. On the Monday start neither variant is
+offered on the sample: the Fairness own run is about as even as the derived
+candidate but not better (a tie keeps the derived one), and the derived one
+differs from Balanced in under 5% of pairs.

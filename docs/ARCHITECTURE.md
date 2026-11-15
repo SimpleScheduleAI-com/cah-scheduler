@@ -80,6 +80,12 @@ pairs differ, or not better) and the page then shows no Apply button. Whatever
 reading the comments at `runner.ts` around the BALANCED → FAIR → COST
 generation, not the weight tables themselves.
 
+`weekendRedistributionSweep` ends because each accepted swap lowers a count
+(phase 1: the sum of squared weekend counts; phase 2: the consecutive-weekend
+penalty), about 30 to 50 passes on the sample; the iteration count is in the
+`[scheduler]` log line. `scoreFromDrafts` measures fairness as the spread of
+weekend shifts per nurse, leaving weekend-exempt staff out.
+
 All three variants are scored (`scoreFromDrafts`) and written: BALANCED to
 the live `assignment` table, FAIR/COST as `scenario` rows. Each generation
 run is tracked in a `generation_job` row (progress, status).
