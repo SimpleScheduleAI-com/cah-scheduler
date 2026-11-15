@@ -7,7 +7,7 @@
  */
 import { db } from "@/db";
 import { assignment, generationJob, shift } from "@/db/schema";
-import { and, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, notInArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 export const GENERATION_IN_PROGRESS_MESSAGE =
@@ -92,11 +92,15 @@ export function reportedJob<T extends JobRow>(job: T): T {
 
 /**
  * Start-up: marks every pending or running job row failed. The queue and the
- * generation lock live in the process, so no job can be alive at boot; a row
- * left over from before a restart would otherwise keep Generate disabled for
- * good. Returns how many rows it closed.
+ * generation lock live in the process, so at a true boot no job can be alive
+ * and the set of queued marks is empty; a row left over from before a restart
+ * would otherwise keep Generate disabled for good. A job this process has
+ * marked as queued is alive (the dev server may run `register()` again in the
+ * same process) and is never touched. Returns how many rows it closed.
  */
 export function closeUnfinishedJobs(): number {
+  const alive = queuedJobIds();
+  const unfinished = inArray(generationJob.status, ["pending", "running"]);
   return db
     .update(generationJob)
     .set({
@@ -105,7 +109,11 @@ export function closeUnfinishedJobs(): number {
       currentPhase: RESTARTED_JOB_TEXT,
       completedAt: new Date().toISOString(),
     })
-    .where(inArray(generationJob.status, ["pending", "running"]))
+    .where(
+      alive.length > 0
+        ? and(unfinished, notInArray(generationJob.id, alive))
+        : unfinished,
+    )
     .run().changes;
 }
 

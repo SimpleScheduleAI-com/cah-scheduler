@@ -21,6 +21,7 @@ import {
 type ScheduleRow = typeof schedule.$inferSelect;
 
 const NOT_A_DRAFT_MESSAGE = "Only a draft schedule can be generated.";
+const PUBLISHED_MESSAGE = `${NOT_A_DRAFT_MESSAGE} Unpublish it first.`;
 
 /**
  * Creates the job row and records that this process has it queued, so the
@@ -150,7 +151,15 @@ export async function POST(request: Request) {
   // schedule, so only a draft is generated: refuse before any job row exists
   // (the job re-checks this when it gets its turn).
   if (scheduleRecord.status !== "draft") {
-    return NextResponse.json({ error: NOT_A_DRAFT_MESSAGE }, { status: 409 });
+    return NextResponse.json(
+      {
+        error:
+          scheduleRecord.status === "published"
+            ? PUBLISHED_MESSAGE
+            : NOT_A_DRAFT_MESSAGE,
+      },
+      { status: 409 },
+    );
   }
 
   if (body.allUnits === true) return generateAllUnits(scheduleRecord);

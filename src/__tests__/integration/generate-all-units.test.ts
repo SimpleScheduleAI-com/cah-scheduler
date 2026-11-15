@@ -332,9 +332,7 @@ describe("a group run", () => {
     expect(outcomes.map((o) => [o.scheduleId, o.status])).toEqual(
       members.map((m) => [m.scheduleId, "completed"]),
     );
-    // Behaviour 7: every unit but the last carries the sentence.
-    expect(outcomes[0].note).toBe(group.EARLIER_UNIT_NOTE);
-    expect(outcomes[1].note).toBeUndefined();
+    // Behaviour 7: the sentence itself (the group GET decides which units get it).
     expect(group.EARLIER_UNIT_NOTE).toBe(
       "Its other variants were made before the later units were generated; applying one re-checks it against them.",
     );
@@ -881,7 +879,7 @@ describe("the generate route with allUnits", () => {
     const res = await post({ scheduleId: medSurgId, allUnits: true });
     expect(res.status).toBe(409);
     expect((await res.json()).error).toBe(
-      "Only a draft schedule can be generated.",
+      "Only a draft schedule can be generated. Unpublish it first.",
     );
   });
 });
@@ -2012,17 +2010,25 @@ describe("what a run for all units refuses up front", () => {
       .set({ status: "archived" })
       .where(eq(s.schedule.id, icuId))
       .run();
-    for (const body of [
-      { scheduleId: medSurgId },
-      { scheduleId: icuId },
-      { scheduleId: medSurgId, allUnits: true },
-      { scheduleId: icuId, allUnits: true },
-    ]) {
+    // Published: with the hint to unpublish; archived: without.
+    for (const [body, text] of [
+      [
+        { scheduleId: medSurgId },
+        "Only a draft schedule can be generated. Unpublish it first.",
+      ],
+      [{ scheduleId: icuId }, "Only a draft schedule can be generated."],
+      [
+        { scheduleId: medSurgId, allUnits: true },
+        "Only a draft schedule can be generated. Unpublish it first.",
+      ],
+      [
+        { scheduleId: icuId, allUnits: true },
+        "Only a draft schedule can be generated.",
+      ],
+    ] as const) {
       const res = await postGenerate(body);
       expect(res.status, JSON.stringify(body)).toBe(409);
-      expect((await res.json()).error).toBe(
-        "Only a draft schedule can be generated.",
-      );
+      expect((await res.json()).error, JSON.stringify(body)).toBe(text);
     }
     expect(db.select().from(s.generationJob).all()).toHaveLength(0);
   });
@@ -2095,5 +2101,91 @@ describe("the group status for the page", () => {
     body = await getGroup(medSurgId);
     expect(noteOf(body, "ICU")).toBeNull();
     expect(noteOf(body, "Med-Surg")).toBeNull();
+  });
+});
+
+// ─── Follow-up round ──────────────────────────────────────────────────────────
+
+describe("start-up closing leaves a live job alone", () => {
+  it("a job this process has marked as queued survives closeUnfinishedJobs; an unmarked one is closed", async () => {
+    const { medSurgId, icuId } = await sampleWithDrafts();
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const status = await import("@/lib/schedules/generation-status");
+    const alive = await createJob(medSurgId);
+    const dead = await createJob(icuId);
+    for (const id of [alive, dead])
+      db.update(s.generationJob)
+        .set({ status: "running" })
+        .where(eq(s.generationJob.id, id))
+        .run();
+    status.markJobQueued(alive);
+
+    expect(status.closeUnfinishedJobs()).toBe(1);
+    expect((await jobRow(alive)).status).toBe("running");
+    expect((await jobRow(dead)).status).toBe("failed");
+    expect((await jobRow(dead)).error).toBe(status.RESTARTED_JOB_TEXT);
+    expect(status.generationInProgress(medSurgId)).toBe(true);
+
+    // At a true boot nothing is marked: the same row is then closed.
+    status.unmarkJobQueued(alive);
+    expect(status.closeUnfinishedJobs()).toBe(1);
+    expect((await jobRow(alive)).status).toBe("failed");
+  });
+});
+
+describe("a finished job carries no old failure text", () => {
+  it("a job whose row had an error text ends completed with error null", async () => {
+    const { medSurgId } = await sampleWithDrafts();
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const { runGenerationJob } = await import("@/lib/engine/scheduler/runner");
+    const jobId = await createJob(medSurgId);
+    db.update(s.generationJob)
+      .set({ error: "An old failure text" })
+      .where(eq(s.generationJob.id, jobId))
+      .run();
+    await runGenerationJob(jobId, medSurgId, { seed: 1 });
+    const row = await jobRow(jobId);
+    expect(row.status).toBe("completed");
+    expect(row.error).toBeNull();
+  });
+});
+
+describe("the group status for a skipped unit with an older job", () => {
+  it("reports the skip reason beside the older completed job, so the page can say Skipped", async () => {
+    const { medSurgId, icuId } = await sampleWithDrafts();
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const { memberStatusLabel } = await import("@/lib/scenarios/group-view");
+    db.insert(s.generationJob)
+      .values({
+        scheduleId: icuId,
+        status: "completed",
+        progress: 100,
+        currentPhase: "Done",
+        completedAt: "2026-11-16T10:00:00.000Z",
+      })
+      .run();
+    db.update(s.staff)
+      .set({ isActive: false })
+      .where(eq(s.staff.homeUnit, "ICU"))
+      .run();
+    const icu = (await getGroup(medSurgId)).members.find(
+      (m) => m.unit === "ICU",
+    )!;
+    expect(icu.job?.status).toBe("completed");
+    expect(icu.skipped).toBe("ICU has no staff who can work there.");
+    expect(
+      memberStatusLabel({
+        skipped: icu.skipped,
+        job:
+          icu.job &&
+          ({ ...icu.job, currentPhase: null, progress: 100 } as never),
+      }),
+    ).toBe("Skipped");
   });
 });

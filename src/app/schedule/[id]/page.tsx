@@ -15,7 +15,8 @@ import { ChangeReasonDialog } from "@/components/schedule/change-reason-dialog";
 import { ShiftViolationsModal } from "@/components/schedule/shift-violations-modal";
 import { GenerateAllDialog } from "@/components/schedule/generate-all-dialog";
 import {
-  membersToConfirm,
+  CANNOT_CHECK_MESSAGE,
+  decideGenerateAll,
   type ConfirmLine,
   type ConfirmMember,
 } from "@/lib/scenarios/generate-all-confirm";
@@ -258,24 +259,37 @@ export default function ScheduleBuilderPage() {
     return () => clearInterval(timer);
   }, [generating, scheduleId]);
 
-  // The run replaces every listed unit's schedule: when any of them already
-  // has assignments the manager is asked first (counts are read fresh, they
-  // may have changed since the page loaded); otherwise it starts at once.
+  // The run replaces every listed unit's schedule, and the server does not
+  // refuse to replace assignments. So the click looks up the group afresh
+  // (counts may have changed since the page loaded): when a unit has
+  // assignments the manager is asked first; with none it starts at once; and
+  // when the lookup fails nothing is started (decideGenerateAll).
   async function handleGenerateAllUnits() {
     setStartingGroup(true);
     try {
-      let members: ConfirmMember[] = [];
+      let members: ConfirmMember[] | null = null;
       try {
         const res = await fetch(
           `/api/scenarios/generate/group?scheduleId=${scheduleId}`,
         );
-        if (res.ok) members = (await res.json()).members ?? [];
+        if (res.ok) {
+          const body = await res.json();
+          if (Array.isArray(body?.members)) members = body.members;
+        }
       } catch {
-        // could not look: the server still refuses what cannot be generated
+        // members stays null: cannot check
       }
-      const lines = membersToConfirm(members);
-      if (lines) {
-        setConfirmLines(lines);
+      const decision = decideGenerateAll(members);
+      if (decision.action === "cannot-check") {
+        addToast({
+          title: "Could not generate all units",
+          description: CANNOT_CHECK_MESSAGE,
+          variant: "error",
+        });
+        return;
+      }
+      if (decision.action === "ask") {
+        setConfirmLines(decision.lines);
         return;
       }
       await startGenerateAllUnits();

@@ -49,3 +49,23 @@ export function groupView(input: GroupViewInput): GroupView {
     return { show: true, poll: false, shownIds };
   return hidden;
 }
+
+/**
+ * What the result list says beside a unit's name. A unit the run skipped (no
+ * staff, no shifts) reads "Skipped", whatever an older job of it says: the
+ * reason is shown under it, and an old "Done" above would contradict it.
+ */
+export function memberStatusLabel(m: {
+  skipped?: string | null;
+  job: {
+    status: "pending" | "running" | "completed" | "failed";
+    currentPhase: string | null;
+    progress: number;
+  } | null;
+}): string {
+  if (m.skipped) return "Skipped";
+  if (m.job === null) return "Not generated";
+  if (m.job.status === "completed") return "Done";
+  if (m.job.status === "failed") return "Failed";
+  return `${m.job.currentPhase ?? "Queued"} (${m.job.progress}%)`;
+}

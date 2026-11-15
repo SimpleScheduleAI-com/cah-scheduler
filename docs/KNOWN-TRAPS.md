@@ -408,8 +408,9 @@ subagent completes work in the same tree, before building on top of them.
   `runGenerationGroup` / `abandonGroupJobs` clean up in a `finally`), or the
   schedule stays locked until the server restarts.
 - **Variants of a unit generated early in a group predate the later units.** The
-  Fairness and Cost variants of every member except the last were built before
-  the later units existed. Applying one re-checks it against the current outside
+  Fairness and Cost variants of every member whose latest job completed, except
+  the one that completed last, were built before the later units existed (the
+  group GET works this out; nothing in the run does). Applying one re-checks it against the current outside
   assignments and reports compliance issues (`complianceIssues`); it is not
   regenerated. The Variants page says so under each such unit.
 - **Tests on a mocked database must stub

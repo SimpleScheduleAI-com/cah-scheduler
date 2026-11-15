@@ -229,6 +229,22 @@ Generate all units.
   the schedule is re-checked; if the check itself throws, the apply still
   succeeds and the page says "Applied. The schedule could not be re-checked:
   open it and press Re-evaluate." (`src/app/api/scenarios/[id]/route.ts`)
+- **"Generate all units" never starts without checking what it replaces; start-up
+  leaves live jobs alone.** On the schedule page and the Variants page the click
+  looks up what the run would replace; if the lookup fails nothing is started and
+  the page says "Could not check what would be replaced. Try again." (before, a
+  failed lookup started the run with no question). Start-up no longer closes a
+  job this process has marked as queued (a second `register()` in the same
+  process would have failed a live job), and a job that completes clears any old
+  failure text from its row. A unit the run skips reads "Skipped" with its reason
+  in the result list, not the older run's "Done". Generating a published schedule
+  says "Only a draft schedule can be generated. Unpublish it first."; an archived
+  one says "Only a draft schedule can be generated." The unused per-member note
+  on the group run's result was removed; the note comes only from the group
+  status. (`src/lib/scenarios/generate-all-confirm.ts`,
+  `src/lib/scenarios/group-view.ts`, `src/lib/schedules/generation-status.ts`,
+  `src/lib/engine/scheduler/runner.ts`, `src/lib/engine/scheduler/group.ts`,
+  `src/app/api/scenarios/generate/route.ts`)
 - **A fresh generation job is no longer reclaimed as stuck east of UTC.** A
   generation that has been pending or running for over ten minutes is recognised
   as stuck by its real age; the age of a job that had not started was read in

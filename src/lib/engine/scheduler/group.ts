@@ -342,8 +342,10 @@ export function groupForSchedule(scheduleId: string): GroupMemberRow[] {
 }
 
 /**
- * What the result list says about a unit generated before the last one: its
- * other variants were made before the later units were generated.
+ * What the result list says about a unit whose latest job completed, other
+ * than the one that completed last: its other variants were made before the
+ * later units were generated. The group GET (`generate/group/route.ts`) works
+ * out which units get it; nothing in the run itself does.
  */
 export const EARLIER_UNIT_NOTE =
   "Its other variants were made before the later units were generated; applying one re-checks it against them.";
@@ -356,8 +358,6 @@ export interface GroupOutcome {
   scheduleId: string;
   status: "completed" | "failed";
   error?: string;
-  /** Set for every member except the last one generated. */
-  note?: string;
 }
 
 /**
@@ -487,11 +487,7 @@ export async function runGenerationGroup(
           outcome = { scheduleId, status: "failed", error: String(err) };
         }
       }
-      outcomes.push(
-        i < members.length - 1
-          ? { ...outcome, note: EARLIER_UNIT_NOTE }
-          : outcome,
-      );
+      outcomes.push(outcome);
       // Let status polls be answered before the next member starts.
       await yieldToEventLoop();
     }

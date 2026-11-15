@@ -46,3 +46,27 @@ export function membersToConfirm(
 export function assignmentsText(count: number): string {
   return `${count} ${count === 1 ? "assignment" : "assignments"}`;
 }
+
+export const CANNOT_CHECK_MESSAGE =
+  "Could not check what would be replaced. Try again.";
+
+export type GenerateAllDecision =
+  | { action: "ask"; lines: ConfirmLine[] }
+  | { action: "start" }
+  | { action: "cannot-check" };
+
+/**
+ * What a click on "Generate all units" does, from the fresh lookup of the group:
+ * `null` means the lookup failed (network error, a non-ok answer, an answer
+ * that is not a list). Without the lookup nobody knows what the run would
+ * replace, and the server never refuses to replace assignments, so nothing is
+ * started: "cannot-check". With the lookup, "ask" when a unit it replaces has
+ * assignments, else "start".
+ */
+export function decideGenerateAll(
+  members: readonly ConfirmMember[] | null,
+): GenerateAllDecision {
+  if (members === null) return { action: "cannot-check" };
+  const lines = membersToConfirm(members);
+  return lines ? { action: "ask", lines } : { action: "start" };
+}

@@ -243,7 +243,7 @@ ordinary per-schedule job and reads the earlier ones as outside assignments.
   failed), the note about variants made before the later units (on a unit whose
   latest job completed, except the one that completed last) and `leftAlone`.
   Screens: `src/app/scenarios/page.tsx` and `src/app/schedule/[id]/page.tsx`; the
-  button asks first (`GenerateAllDialog`) when a unit already has assignments.
+  button looks the group up afresh and asks first (`GenerateAllDialog`) when a unit already has assignments, and starts nothing when the lookup fails (`decideGenerateAll`, `src/lib/scenarios/generate-all-confirm.ts`). `closeUnfinishedJobs` leaves a job this process has marked as queued alone.
 - **Creating all units' schedules** — `POST /api/schedules` with `allUnits: true`
   (`createScheduleForUnit`, `src/lib/schedules/create-for-unit.ts`): one
   transaction, a unit without an active shift stops everything (400), a unit with a

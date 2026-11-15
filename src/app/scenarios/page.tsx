@@ -15,9 +15,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { fetchJson } from "@/lib/fetch-json";
-import { groupView } from "@/lib/scenarios/group-view";
+import { groupView, memberStatusLabel } from "@/lib/scenarios/group-view";
 import {
-  membersToConfirm,
+  CANNOT_CHECK_MESSAGE,
+  decideGenerateAll,
   type ConfirmLine,
 } from "@/lib/scenarios/generate-all-confirm";
 import { GenerateAllDialog } from "@/components/schedule/generate-all-dialog";
@@ -200,21 +201,33 @@ function ScenariosPageContent() {
     };
   }, []);
 
-  const fetchGroup = useCallback(async (scheduleId: string) => {
-    try {
-      const res = await fetch(
-        `/api/scenarios/generate/group?scheduleId=${scheduleId}`,
-      );
-      if (!res.ok) return [];
-      const body: { members: GroupMember[]; leftAlone?: LeftAloneDraft[] } =
-        await res.json();
-      setGroupMembers(body.members);
-      setGroupLeftAlone(body.leftAlone ?? []);
-      return body.members;
-    } catch {
-      return [];
-    }
-  }, []);
+  // The group of a schedule, or null when it could not be looked up (network
+  // error, a non-ok answer, an answer that is not a list).
+  const lookupGroup = useCallback(
+    async (scheduleId: string): Promise<GroupMember[] | null> => {
+      try {
+        const res = await fetch(
+          `/api/scenarios/generate/group?scheduleId=${scheduleId}`,
+        );
+        if (!res.ok) return null;
+        const body: { members: GroupMember[]; leftAlone?: LeftAloneDraft[] } =
+          await res.json();
+        if (!Array.isArray(body?.members)) return null;
+        setGroupMembers(body.members);
+        setGroupLeftAlone(body.leftAlone ?? []);
+        return body.members;
+      } catch {
+        return null;
+      }
+    },
+    [],
+  );
+
+  // For the views and the polling, a lookup that failed is an empty group.
+  const fetchGroup = useCallback(
+    async (scheduleId: string) => (await lookupGroup(scheduleId)) ?? [],
+    [lookupGroup],
+  );
 
   function stopGroupPolling() {
     if (groupPollRef.current) clearInterval(groupPollRef.current);
@@ -316,15 +329,21 @@ function ScenariosPageContent() {
     startPolling(jobId);
   }
 
-  // The run replaces every listed unit's schedule: when any of them already
-  // has assignments the manager is asked first (counts read fresh); otherwise
-  // it starts at once.
+  // The run replaces every listed unit's schedule, and the server does not
+  // refuse to replace assignments. So the click looks up the group afresh
+  // (counts may have changed): when a unit has assignments the manager is asked
+  // first; with none it starts at once; and when the lookup fails nothing is
+  // started (decideGenerateAll).
   async function handleGenerateAllUnits() {
     if (!selectedScheduleId) return;
     setGroupError(null);
-    const lines = membersToConfirm(await fetchGroup(selectedScheduleId));
-    if (lines) {
-      setConfirmLines(lines);
+    const decision = decideGenerateAll(await lookupGroup(selectedScheduleId));
+    if (decision.action === "cannot-check") {
+      setGroupError(CANNOT_CHECK_MESSAGE);
+      return;
+    }
+    if (decision.action === "ask") {
+      setConfirmLines(decision.lines);
       return;
     }
     await startGenerateAllUnits();
@@ -481,18 +500,10 @@ function ScenariosPageContent() {
                 <div className="flex items-center justify-between gap-3">
                   <span className="font-medium">{m.unit}</span>
                   <span className="text-xs text-muted-foreground">
-                    {m.job === null
-                      ? m.skipped
-                        ? "Skipped"
-                        : "Not generated"
-                      : m.job.status === "completed"
-                        ? "Done"
-                        : m.job.status === "failed"
-                          ? "Failed"
-                          : `${m.job.currentPhase ?? "Queued"} (${m.job.progress}%)`}
+                    {memberStatusLabel(m)}
                   </span>
                 </div>
-                {m.job && isActiveJob(m) && (
+                {m.job && !m.skipped && isActiveJob(m) && (
                   <div className="mt-1 h-2 w-full rounded-full bg-muted overflow-hidden">
                     <div
                       className="h-2 rounded-full gradient-primary transition-all duration-500"
@@ -515,12 +526,12 @@ function ScenariosPageContent() {
                       Another draft for these dates was left as it is: {d.name}.
                     </p>
                   ))}
-                {m.job?.status === "failed" && (
+                {!m.skipped && m.job?.status === "failed" && (
                   <p className="mt-1 text-xs text-red-700">
                     {m.unit} failed: {m.job.error}
                   </p>
                 )}
-                {m.job?.status === "completed" && (
+                {!m.skipped && m.job?.status === "completed" && (
                   <div className="mt-1 text-xs text-muted-foreground">
                     <button
                       type="button"

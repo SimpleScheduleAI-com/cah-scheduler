@@ -907,6 +907,8 @@ async function runLockedJob(
         status: "completed",
         progress: 100,
         currentPhase: "Done",
+        // A finished row never carries an old failure text.
+        error: null,
         completedAt: new Date().toISOString(),
         warnings: allUnderstaffed,
       })
