@@ -42,6 +42,14 @@
 1. `POST /api/schedules` accepts `allUnits: true` in place of `unit`. It then creates one schedule per unit, named `<Unit> <name>` when the request's name does not already contain the unit's name, with the same dates, in ONE transaction. If any unit has no active shift, nothing is created: HTTP 400 `{ error: 'These units have no shifts set up yet: X, Y. Add their shifts under Units, then try again.' }`. The response is `{ schedules: [...] }` plus any overlap `warning`s from Plan 4, one per unit.
 2. The New Schedule dialog offers "All units" as the first choice when the hospital has more than one unit (not shown with one unit); after creating, the schedule list shows the new schedules, and the confirmation says how many were created.
 
+3. Duplicates: a unit that already has a non-archived schedule with EXACTLY the same start and end
+   date is not given a second one (other units counting both drafts as commitments would double a
+   nurse's hours elsewhere). With `allUnits: true` such a unit is skipped and named in the response
+   (`skipped: [{ unit, existingScheduleId, existingName }]`); when every unit is skipped nothing is
+   created and the response is HTTP 409
+   `{ error: "Every unit already has a schedule for these dates." }`. A single-unit create for the
+   same unit and exact dates keeps today's behaviour (allowed, with Plan 4's overlap warning).
+
 - [ ] **Step 1: Failing tests:** two units → two schedules with the same dates and both units' shifts; one unit without active shifts → 400 with the exact text and no rows created; one-unit hospital with `allUnits: true` → one schedule.
 - [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: Run focused tests.**
 - [ ] **Step 5: Commit** `feat(schedules): create the period's schedules for all units in one step`
@@ -82,6 +90,22 @@ export function runGenerationGroup(
 2. Each member is generated with the existing `runGenerationJob`; because Plan 4 loads other units' draft and published schedules as outside assignments, the second unit works around the first. Published schedules of those dates are not members.
 3. The Schedule Variants page and the schedule page offer "Generate all units for these dates" next to Generate when the group has more than one member. While it runs the page lists each unit with its job's progress and outcome, and links to each unit's variants when done. With one member the extra button is not shown.
 4. The job yields to the event loop between phases and between members (`await new Promise(r => setImmediate(r))`), so status polls are answered during a group run.
+
+5. One generation at a time in the whole process. Today nothing awaits inside a job, which is the
+   only thing that keeps two jobs from interleaving. Before any yield is added, add a process-wide
+   lock in `group.ts` (a promise chain or a simple mutex) that EVERY generation goes through,
+   single-schedule jobs included: a job waits its turn, and its status reads "waiting for another
+   generation to finish" meanwhile. A test starts a single-unit job for the ICU while a group run
+   for both units is in flight and asserts the two never overlap in time (record phase start and
+   end through a test seam) and that every schedule ends complete and consistent.
+6. Each member's context is built immediately before that member's run (never reused from the
+   moment the group was planned), so it sees the members generated before it. Tightness is computed
+   once up front from staff and grids only.
+7. When the group finishes, the result list says, for each unit generated before the last one:
+   "Its other variants were made before the later units were generated; applying one re-checks it
+   against them." (Applying a variant already reports compliance issues.)
+8. Report in the task report what tightest-first does with a float nurse who is home staff of two
+   units on a small fixture (which unit gets her hours), so the founder can judge the order.
 
 - [ ] **Step 1: Failing tests** (two-unit sample with Plan 4's cross-trained nurses, seed 1): the group for the Med-Surg draft holds both drafts in tightness order (assert the order and that the tighter unit is first by the computed ratio); after the group run both schedules are generated and everything `two-units.test.ts` asserts across units holds; a published ICU schedule of the same dates is not regenerated (its assignments are byte-for-byte unchanged) and Med-Surg still works around it; a draft with different dates is not touched (Review Focus 5); a member whose job throws is reported failed and the other completes (Review Focus 2; inject the failure through a test seam, not by breaking data); starting the group twice does not start a second job for a member that is running (Review Focus 3).
 - [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: Run** `rtk proxy npx vitest run src/__tests__/integration`.
