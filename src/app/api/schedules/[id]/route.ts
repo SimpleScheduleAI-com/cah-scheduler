@@ -8,7 +8,7 @@ import {
   exceptionLog,
   notification,
 } from "@/db/schema";
-import { eq, and, ne } from "drizzle-orm";
+import { eq, and, ne, lte, gte } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import {
   insertNotification,
@@ -210,6 +210,38 @@ export async function PUT(
             "This schedule has no staff assignments yet. Generate drafts and apply one before publishing.",
         },
         { status: 422 },
+      );
+    }
+  }
+
+  // One published schedule per unit for any date: two published versions of the
+  // same unit would both be "the version of record" for the same nurses and
+  // days. Another unit's schedule never blocks this one.
+  if (
+    existing &&
+    body.status === "published" &&
+    existing.status !== "published"
+  ) {
+    const [clash] = db
+      .select()
+      .from(schedule)
+      .where(
+        and(
+          eq(schedule.unit, existing.unit),
+          eq(schedule.status, "published"),
+          ne(schedule.id, id),
+          lte(schedule.startDate, existing.endDate),
+          gte(schedule.endDate, existing.startDate),
+        ),
+      )
+      .all()
+      .sort((a, b) => a.startDate.localeCompare(b.startDate));
+    if (clash) {
+      return NextResponse.json(
+        {
+          error: `Another published schedule for ${existing.unit} covers some of these dates: "${clash.name}" (${clash.startDate} to ${clash.endDate}). Unpublish it first.`,
+        },
+        { status: 409 },
       );
     }
   }

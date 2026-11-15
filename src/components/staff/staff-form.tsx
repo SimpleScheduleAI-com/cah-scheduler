@@ -130,13 +130,18 @@ export function StaffFormDialog({
     const home = form.homeUnit === NO_HOME_UNIT ? "" : form.homeUnit;
     const crossTrained = form.crossTrainedUnits.filter((u) => u !== home);
     // A float-pool nurse (no home unit) with no cross-trained unit can work no
-    // shift at all, so she cannot be saved (agency staff are exempt).
+    // shift at all, so she cannot be saved (agency staff are exempt) unless the
+    // edit leaves her inactive. Units that name no current unit do not count.
     if (
-      isUnschedulable({
-        employmentType: form.employmentType,
-        homeUnit: home,
-        crossTrainedUnits: crossTrained,
-      })
+      form.isActive &&
+      isUnschedulable(
+        {
+          employmentType: form.employmentType,
+          homeUnit: home,
+          crossTrainedUnits: crossTrained,
+        },
+        unitNames,
+      )
     ) {
       setError(UNSCHEDULABLE_MESSAGE);
       return;

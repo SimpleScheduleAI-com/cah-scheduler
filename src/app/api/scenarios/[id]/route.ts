@@ -18,6 +18,7 @@ import {
   outsideAssignmentDrafts,
 } from "@/lib/staffing/outside-assignments";
 import { recomputeOvertimeFlags } from "@/lib/engine/scheduler/local-search";
+import { evaluateSchedule } from "@/lib/engine/rule-engine";
 import type { AssignmentDraft } from "@/lib/engine/scheduler/types";
 
 export async function GET(
@@ -211,9 +212,14 @@ export async function PUT(
       })
       .run();
 
+    // Other units may have changed since this variant was generated: say how
+    // many compliance issues the schedule has now, so the manager finds out.
+    const complianceIssues = evaluateSchedule(scheduleId).hardViolations.length;
+
     return NextResponse.json({
       success: true,
       assignmentsApplied: s.assignmentSnapshot.length,
+      complianceIssues,
     });
   }
 

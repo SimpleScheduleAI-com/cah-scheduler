@@ -119,6 +119,71 @@ describe("isUnschedulable", () => {
   });
 });
 
+describe("isUnschedulable with the stored unit names", () => {
+  const names = ["ICU", "Med-Surg"];
+
+  it("a home unit that names no current unit counts as no home unit", () => {
+    const staff = {
+      employmentType: "full_time",
+      homeUnit: "Old Unit",
+      crossTrainedUnits: [] as string[],
+    };
+    expect(isUnschedulable(staff)).toBe(false); // as stored
+    expect(isUnschedulable(staff, names)).toBe(true);
+  });
+
+  it("cross-trained entries that name no current unit are ignored", () => {
+    expect(
+      isUnschedulable(
+        {
+          employmentType: "float",
+          homeUnit: null,
+          crossTrainedUnits: ["Gone"],
+        },
+        names,
+      ),
+    ).toBe(true);
+    expect(
+      isUnschedulable(
+        {
+          employmentType: "float",
+          homeUnit: null,
+          crossTrainedUnits: ["Gone", "ICU"],
+        },
+        names,
+      ),
+    ).toBe(false);
+  });
+
+  it("matches a unit in another case the way the rule context does, and agency stays exempt", () => {
+    expect(
+      isUnschedulable(
+        { employmentType: "full_time", homeUnit: "icu", crossTrainedUnits: [] },
+        names,
+      ),
+    ).toBe(false);
+    expect(
+      isUnschedulable(
+        {
+          employmentType: "agency",
+          homeUnit: "Old Unit",
+          crossTrainedUnits: [],
+        },
+        names,
+      ),
+    ).toBe(false);
+  });
+
+  it("an empty list of names (no units known) leaves the values as stored", () => {
+    expect(
+      isUnschedulable(
+        { employmentType: "full_time", homeUnit: "ICU", crossTrainedUnits: [] },
+        [],
+      ),
+    ).toBe(false);
+  });
+});
+
 describe("resolveQualificationUnits", () => {
   it("resolves stored units to the unit table's own names and drops what names no unit", () => {
     expect(

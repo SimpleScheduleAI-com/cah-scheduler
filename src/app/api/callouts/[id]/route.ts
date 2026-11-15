@@ -86,6 +86,12 @@ export async function PUT(
           ...details,
         },
       );
+      if (!availability.available && availability.notTrained) {
+        return NextResponse.json(
+          { error: `Cannot fill: ${availability.reason}.` },
+          { status: 400 },
+        );
+      }
       if (!availability.available) {
         return NextResponse.json(
           {

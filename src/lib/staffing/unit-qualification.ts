@@ -51,17 +51,35 @@ export const UNSCHEDULABLE_TOOLTIP =
  * True for a non-agency person with no home unit and no cross-trained unit:
  * since Unit Qualification she can work no shift at all. Used by the staff
  * form, the staff API, the staff list and the dashboard.
+ *
+ * Given the stored unit names (`unitNames`, from the unit table) it reads her
+ * units the way the rule context does: a home unit that names no current unit
+ * counts as no home unit, and cross-trained entries that name no current unit
+ * are ignored (a unit that was renamed or deleted leaves such values behind).
+ * Without the names, or with an empty list (no units known), values are taken
+ * as stored.
  */
-export function isUnschedulable(staff: {
-  employmentType?: string | null;
-  homeUnit?: string | null;
-  crossTrainedUnits?: readonly string[] | null;
-}): boolean {
+export function isUnschedulable(
+  staff: {
+    employmentType?: string | null;
+    homeUnit?: string | null;
+    crossTrainedUnits?: readonly string[] | null;
+  },
+  unitNames?: readonly string[],
+): boolean {
   if (staff.employmentType === "agency") return false;
-  const home = (staff.homeUnit ?? "").trim();
-  const cross = (staff.crossTrainedUnits ?? []).filter(
-    (u) => String(u).trim() !== "",
-  );
+  let homeUnit = staff.homeUnit ?? null;
+  let crossTrainedUnits: readonly string[] = staff.crossTrainedUnits ?? [];
+  if (unitNames && unitNames.length > 0) {
+    const resolved = resolveQualificationUnits(
+      { homeUnit: homeUnit?.trim() ? homeUnit : null, crossTrainedUnits },
+      unitNames,
+    );
+    homeUnit = resolved.homeUnit;
+    crossTrainedUnits = resolved.crossTrainedUnits;
+  }
+  const home = (homeUnit ?? "").trim();
+  const cross = crossTrainedUnits.filter((u) => String(u).trim() !== "");
   return home === "" && cross.length === 0;
 }
 

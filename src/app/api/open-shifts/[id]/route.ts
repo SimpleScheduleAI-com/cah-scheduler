@@ -33,13 +33,14 @@ function staffCanBeCharge(staffId: string): boolean {
  * on-call limits) for `staffId` against the open shift's details at the moment
  * of fill. The stored recommendations may be hours old; the candidate may have
  * gained conflicting assignments since (two managers filling in parallel is
- * normal at shift change). Returns an error message, or null when clear.
+ * normal at shift change). Returns the error and its HTTP status (400 when she
+ * is not trained for the unit, 422 for a conflict), or null when clear.
  */
 async function recheckAvailabilityAtFill(
   staffId: string,
   shiftId: string,
   scheduleId: string,
-): Promise<string | null> {
+): Promise<{ error: string; status: number } | null> {
   const details = db
     .select({
       date: shift.date,
@@ -60,8 +61,14 @@ async function recheckAvailabilityAtFill(
     scheduleId,
     ...details,
   });
+  if (!availability.available && availability.notTrained) {
+    return { error: `Cannot fill: ${availability.reason}.`, status: 400 };
+  }
   if (!availability.available) {
-    return `Cannot fill: staff member no longer passes hard rules — ${availability.reason ?? "unavailable"}.`;
+    return {
+      error: `Cannot fill: staff member no longer passes hard rules — ${availability.reason ?? "unavailable"}.`,
+      status: 422,
+    };
   }
   return null;
 }
@@ -216,7 +223,10 @@ export async function PUT(
       shiftRecord.scheduleId,
     );
     if (approveBlockReason) {
-      return NextResponse.json({ error: approveBlockReason }, { status: 422 });
+      return NextResponse.json(
+        { error: approveBlockReason.error },
+        { status: approveBlockReason.status },
+      );
     }
 
     // Check if the original nurse was the charge nurse so the replacement inherits the role.
@@ -338,7 +348,10 @@ export async function PUT(
       shiftRecord.scheduleId,
     );
     if (fillBlockReason) {
-      return NextResponse.json({ error: fillBlockReason }, { status: 422 });
+      return NextResponse.json(
+        { error: fillBlockReason.error },
+        { status: fillBlockReason.status },
+      );
     }
 
     // Inherit charge role from original assignment (same reason as approve action above)

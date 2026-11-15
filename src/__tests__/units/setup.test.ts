@@ -932,6 +932,97 @@ describe("rules route: always-active rules cannot be turned off", () => {
   });
 });
 
+describe("rules route: always-active rules cannot be removed or rewired", () => {
+  async function ruleRow(
+    m: Awaited<ReturnType<typeof load>>,
+    evaluator: string,
+  ) {
+    return m.db
+      .insert(m.schema.rule)
+      .values({
+        name: evaluator,
+        ruleType: "hard",
+        category: "staffing",
+        parameters: { evaluator, minRestHours: 10 },
+      })
+      .returning()
+      .get();
+  }
+  const put = (body: unknown) =>
+    new Request("http://localhost/api/rules/x", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    });
+
+  it.each(["unit-qualification", "no-overlapping-shifts"])(
+    "DELETE of %s is a 400 and the rule stays",
+    async (evaluator) => {
+      const m = await load();
+      const row = await ruleRow(m, evaluator);
+      const route = await import("@/app/api/rules/[id]/route");
+      const res = await route.DELETE(
+        new Request("http://localhost/api/rules/x", { method: "DELETE" }),
+        ctx(row.id),
+      );
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({
+        error: "This rule is always active and cannot be removed.",
+      });
+      expect(m.db.select().from(m.schema.rule).all()).toHaveLength(1);
+    },
+  );
+
+  it("DELETE of an ordinary rule still works", async () => {
+    const m = await load();
+    const row = await ruleRow(m, "min-staff");
+    const route = await import("@/app/api/rules/[id]/route");
+    const res = await route.DELETE(
+      new Request("http://localhost/api/rules/x", { method: "DELETE" }),
+      ctx(row.id),
+    );
+    expect(res.status).toBe(200);
+    expect(m.db.select().from(m.schema.rule).all()).toHaveLength(0);
+  });
+
+  it.each(["unit-qualification", "no-overlapping-shifts"])(
+    "PUT that drops or changes the evaluator of %s is a 400 and changes nothing",
+    async (evaluator) => {
+      const m = await load();
+      const row = await ruleRow(m, evaluator);
+      const route = await import("@/app/api/rules/[id]/route");
+      for (const parameters of [
+        {},
+        { minRestHours: 8 },
+        { evaluator: "min-staff" },
+        null,
+      ]) {
+        const res = await route.PUT(put({ parameters }), ctx(row.id));
+        expect(res.status).toBe(400);
+        expect(await res.json()).toEqual({
+          error: "This rule's settings cannot be changed.",
+        });
+      }
+      expect(m.db.select().from(m.schema.rule).all()[0].parameters).toEqual({
+        evaluator,
+        minRestHours: 10,
+      });
+    },
+  );
+
+  it("PUT that keeps the evaluator, or leaves parameters out, is accepted", async () => {
+    const m = await load();
+    const row = await ruleRow(m, "unit-qualification");
+    const route = await import("@/app/api/rules/[id]/route");
+    const keep = await route.PUT(
+      put({ parameters: { evaluator: "unit-qualification", note: "x" } }),
+      ctx(row.id),
+    );
+    expect(keep.status).toBe(200);
+    const weight = await route.PUT(put({ weight: 2 }), ctx(row.id));
+    expect(weight.status).toBe(200);
+  });
+});
+
 describe("unit name matching prefers an exact stored name", () => {
   it("normaliseStaffUnits leaves 'icu' alone when units 'ICU' and 'icu' both exist", async () => {
     const m = await load();

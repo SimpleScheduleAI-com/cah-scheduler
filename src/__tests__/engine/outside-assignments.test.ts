@@ -777,3 +777,61 @@ describe("a nurse with no home unit belongs only to units she is trained for", (
     expect(buildTargets(icu).get("pool")).toBeGreaterThan(0);
   });
 });
+
+describe("applying a variant says what it runs into (R4)", () => {
+  async function apply(w: Awaited<ReturnType<typeof world>>, shiftId: string) {
+    w.db
+      .insert(w.schema.scenario)
+      .values({
+        id: "sc1",
+        scheduleId: "ms",
+        name: "Saved",
+        assignmentSnapshot: [
+          {
+            shiftId,
+            staffId: "cross",
+            isChargeNurse: false,
+            isOvertime: false,
+          },
+        ],
+      })
+      .run();
+    const route = await import("@/app/api/scenarios/[id]/route");
+    const res = await route.PUT(
+      new Request("http://x/api/scenarios/sc1", {
+        method: "PUT",
+        body: JSON.stringify({ action: "apply" }),
+      }),
+      { params: Promise.resolve({ id: "sc1" }) },
+    );
+    expect(res.status).toBe(200);
+    return (await res.json()) as {
+      success: boolean;
+      complianceIssues: number;
+    };
+  }
+
+  it("a snapshot that clashes with the other unit's current shifts applies and reports at least one compliance issue", async () => {
+    const w = await world();
+    w.person("cross", { crossTrainedUnits: ["ICU"] });
+    w.sched("ms", "Med-Surg");
+    w.sched("icu", "ICU");
+    // The variant was generated before ICU gave her Tuesday's day shift.
+    const msTue = w.addShift("ms", "ms-day", TUE);
+    w.give("cross", w.addShift("icu", "icu-day", TUE), "icu");
+    const body = await apply(w, msTue);
+    expect(body.success).toBe(true);
+    expect(body.complianceIssues).toBeGreaterThanOrEqual(1);
+  });
+
+  it("a snapshot that does not clash reports 0", async () => {
+    const w = await world();
+    w.person("cross", { crossTrainedUnits: ["ICU"] });
+    w.sched("ms", "Med-Surg");
+    w.sched("icu", "ICU");
+    const msTue = w.addShift("ms", "ms-day", TUE);
+    w.give("cross", w.addShift("icu", "icu-day", THU), "icu");
+    const body = await apply(w, msTue);
+    expect(body.complianceIssues).toBe(0);
+  });
+});

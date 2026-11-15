@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   SAME_AS_BALANCED_SENTENCE,
   SCORE_EPSILON,
+  appliedIssuesSentence,
   changesSentence,
   chooseCandidate,
   comparePairs,
@@ -440,6 +441,20 @@ describe("the text a card shows", () => {
     expect(variantDescription(null, true)).toBe(SAME_AS_BALANCED_SENTENCE);
     expect(variantDescription("Some text.", true)).toBe(
       `Some text. ${SAME_AS_BALANCED_SENTENCE}`,
+    );
+  });
+});
+
+describe("appliedIssuesSentence", () => {
+  it("is null when the schedule has no compliance issues", () => {
+    expect(appliedIssuesSentence(0)).toBeNull();
+  });
+  it("says how many, singular and plural", () => {
+    expect(appliedIssuesSentence(1)).toBe(
+      "Applied. This schedule now has 1 compliance issue: open it to review.",
+    );
+    expect(appliedIssuesSentence(3)).toBe(
+      "Applied. This schedule now has 3 compliance issues: open it to review.",
     );
   });
 });

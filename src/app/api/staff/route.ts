@@ -47,11 +47,14 @@ export async function POST(request: Request) {
   // Since Unit Qualification, a non-agency nurse with no home unit and no
   // cross-trained unit can work no shift at all: never created silently.
   if (
-    isUnschedulable({
-      employmentType: body.employmentType,
-      homeUnit: units.homeUnit ?? null,
-      crossTrainedUnits: units.crossTrainedUnits ?? [],
-    })
+    isUnschedulable(
+      {
+        employmentType: body.employmentType,
+        homeUnit: units.homeUnit ?? null,
+        crossTrainedUnits: units.crossTrainedUnits ?? [],
+      },
+      unitNames,
+    )
   ) {
     return NextResponse.json({ error: UNSCHEDULABLE_MESSAGE }, { status: 400 });
   }

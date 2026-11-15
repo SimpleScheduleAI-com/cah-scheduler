@@ -15,6 +15,7 @@ import { ChangeReasonDialog } from "@/components/schedule/change-reason-dialog";
 import { ShiftViolationsModal } from "@/components/schedule/shift-violations-modal";
 import { format, parseISO } from "date-fns";
 import { fetchJson, FetchJsonError } from "@/lib/fetch-json";
+import { errorTextFrom } from "@/lib/api-error";
 import type { Coverage } from "@/lib/staffing/coverage";
 import type { ShiftNeed } from "@/lib/staffing/need";
 import { roleLabel } from "@/lib/staffing/labels";
@@ -323,7 +324,7 @@ export default function ScheduleBuilderPage() {
       const data = await res.json().catch(() => ({}));
       addToast({
         title: "Could not update schedule",
-        description: data.error ?? "Unknown error",
+        description: errorTextFrom(data, "Unknown error"),
         variant: "error",
       });
       setPublishing(false);

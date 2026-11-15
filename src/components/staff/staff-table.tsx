@@ -51,10 +51,13 @@ const employmentLabels: Record<string, string> = {
 
 export function StaffTable({
   staff,
+  unitNames,
   onEdit,
   onNameClick,
 }: {
   staff: Staff[];
+  /** The hospital's units as stored; a home unit that names none counts as no home unit. */
+  unitNames?: string[];
   onEdit: (id: string) => void;
   onNameClick?: (staff: {
     id: string;
@@ -189,7 +192,7 @@ export function StaffTable({
                 >
                   {s.isActive ? "Active" : "Inactive"}
                 </Badge>
-                {isUnschedulable(s) && (
+                {s.isActive && isUnschedulable(s, unitNames) && (
                   <Badge
                     variant="outline"
                     title={UNSCHEDULABLE_TOOLTIP}

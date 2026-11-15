@@ -236,3 +236,13 @@ export function variantDescription(
 export function changesSentence(changed: number, total: number): string {
   return `Changes ${changed} of ${total} assignments compared with Balanced.`;
 }
+
+/**
+ * What the Schedule Variants page says after applying a variant whose schedule
+ * now has compliance issues (other units may have changed since the variant was
+ * generated). Null when there are none.
+ */
+export function appliedIssuesSentence(issues: number): string | null {
+  if (!(issues > 0)) return null;
+  return `Applied. This schedule now has ${issues} compliance ${issues === 1 ? "issue" : "issues"}: open it to review.`;
+}

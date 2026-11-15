@@ -15,7 +15,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { fetchJson } from "@/lib/fetch-json";
-import { changesSentence, variantDescription } from "@/lib/scenarios/variants";
+import {
+  appliedIssuesSentence,
+  changesSentence,
+  variantDescription,
+} from "@/lib/scenarios/variants";
 
 interface Schedule {
   id: string;
@@ -104,6 +108,8 @@ function ScenariosPageContent() {
   const [jobStatus, setJobStatus] = useState<JobStatus | null>(null);
   const [applyingId, setApplyingId] = useState<string | null>(null);
   const [applyError, setApplyError] = useState<string | null>(null);
+  // What applying ran into (compliance issues from other units' shifts).
+  const [applyNote, setApplyNote] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
@@ -195,6 +201,7 @@ function ScenariosPageContent() {
   async function handleApply(scenarioId: string) {
     setApplyingId(scenarioId);
     setApplyError(null);
+    setApplyNote(null);
     const res = await fetch(`/api/scenarios/${scenarioId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -206,6 +213,8 @@ function ScenariosPageContent() {
       setApplyingId(null);
       return;
     }
+    const appliedBody = await res.json().catch(() => null);
+    setApplyNote(appliedIssuesSentence(appliedBody?.complianceIssues ?? 0));
     await fetchScenarios(selectedScheduleId);
     const applied = scenarios.find((s) => s.id === scenarioId);
     addToast({
@@ -246,7 +255,10 @@ function ScenariosPageContent() {
       <div className="mb-6 flex items-center gap-4">
         <Select
           value={selectedScheduleId}
-          onValueChange={setSelectedScheduleId}
+          onValueChange={(id) => {
+            setSelectedScheduleId(id);
+            setApplyNote(null);
+          }}
         >
           <SelectTrigger className="w-64">
             <SelectValue placeholder="Select a schedule" />
@@ -393,6 +405,13 @@ function ScenariosPageContent() {
       {applyError && (
         <div className="mb-6 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-700">
           Could not apply scenario: {applyError}
+        </div>
+      )}
+
+      {/* Applied, but the schedule now has compliance issues */}
+      {applyNote && (
+        <div className="mb-6 rounded-lg border border-yellow-300 bg-yellow-50 p-4 text-sm text-yellow-800">
+          {applyNote}
         </div>
       )}
 

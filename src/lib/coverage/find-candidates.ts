@@ -12,7 +12,9 @@ import { eq, and, ne, gte, lte, or } from "drizzle-orm";
 import { weekBounds, isWeekend, addDays, parseUTC } from "@/lib/date/week";
 import { canBeCharge } from "@/lib/staffing/qualifications";
 import {
+  canWorkInUnit,
   isQualifiedForUnit,
+  notTrainedReason,
   resolveQualificationUnits,
 } from "@/lib/staffing/unit-qualification";
 import {
@@ -366,7 +368,9 @@ async function findFloatCandidates(
 
     if (vacancyContext.chargeRequired && !canBeCharge(s)) continue;
 
-    const availability = await checkStaffAvailability(s.id, shiftDetails);
+    const availability = await checkStaffAvailability(s.id, shiftDetails, {
+      trainingChecked: true,
+    });
     if (!availability.available) continue;
 
     const reasons: string[] = ["Float pool staff - designed for coverage"];
@@ -482,7 +486,9 @@ async function findPRNCandidates(
 
     if (vacancyContext.chargeRequired && !canBeCharge(s)) continue;
 
-    const availability = await checkStaffAvailability(s.id, shiftDetails);
+    const availability = await checkStaffAvailability(s.id, shiftDetails, {
+      trainingChecked: true,
+    });
     if (!availability.available) continue;
 
     const reasons: string[] = ["PRN staff - marked available for this date"];
@@ -585,7 +591,9 @@ async function findOvertimeCandidates(
 
     if (vacancyContext.chargeRequired && !canBeCharge(s)) continue;
 
-    const availability = await checkStaffAvailability(s.id, shiftDetails);
+    const availability = await checkStaffAvailability(s.id, shiftDetails, {
+      trainingChecked: true,
+    });
     if (!availability.available) continue;
 
     const hoursThisWeek = availability.hoursThisWeek;
@@ -666,17 +674,54 @@ interface AvailabilityResult {
   hoursThisWeek: number;
   reason?: string;
   restHoursBefore?: number;
+  /** True when she is not trained for the shift's unit (`reason` says so). The
+   *  fill routes refuse this with HTTP 400, other conflicts with 422. */
+  notTrained?: boolean;
   /** Set when the candidate already has a callout_replacement assignment this week. */
   calloutWarning?: string;
 }
 
+/**
+ * `trainingChecked`: the caller already dropped everyone not trained for the
+ * unit (the three candidate finders do, with the same resolution), so the
+ * unit check is skipped to save a query per candidate. The fill routes, which
+ * run this on the staff id the page sends, leave it off.
+ */
 export async function checkStaffAvailability(
   staffId: string,
   shiftDetails: ShiftDetails,
+  options: { trainingChecked?: boolean } = {},
 ): Promise<AvailabilityResult> {
   const shiftDate = parseUTC(shiftDetails.date);
   // Monday–Sunday week (canonical, UTC-safe). weekStart/weekEnd are YYYY-MM-DD strings.
   const { weekStart, weekEnd } = weekBounds(shiftDetails.date);
+
+  // 0. Unit training: a nurse works only in her home unit or a unit she is
+  // cross-trained for (agency staff are exempt). Every route that puts a nurse
+  // on a shift runs this check on the staff id the page sends, so a stale or
+  // hand-made request cannot place someone in a unit she is not trained for.
+  const person = options.trainingChecked
+    ? undefined
+    : db
+        .select({
+          employmentType: staff.employmentType,
+          homeUnit: staff.homeUnit,
+          crossTrainedUnits: staff.crossTrainedUnits,
+        })
+        .from(staff)
+        .where(eq(staff.id, staffId))
+        .get();
+  if (person) {
+    const units = resolveQualificationUnits(person, storedUnitNames());
+    if (!canWorkInUnit({ ...person, ...units }, shiftDetails.unit)) {
+      return {
+        available: false,
+        hoursThisWeek: 0,
+        reason: notTrainedReason(shiftDetails.unit),
+        notTrained: true,
+      };
+    }
+  }
 
   // 1. Approved leave
   const leaveRecords = db

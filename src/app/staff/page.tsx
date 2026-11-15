@@ -151,6 +151,7 @@ export default function StaffPage() {
             </div>
           ) : (
             <StaffTable
+              unitNames={unitNames}
               staff={staff}
               onEdit={handleEdit}
               onNameClick={handleNameClick}

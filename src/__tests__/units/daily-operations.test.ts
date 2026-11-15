@@ -482,6 +482,135 @@ describe("open-shift candidates (findCandidatesForShift)", () => {
 
 // ─── 3. Swaps ──────────────────────────────────────────────────────────────
 
+describe("callout fill and open-shift fills check unit training", () => {
+  // A Med-Surg shift Wednesday held by `out`, who has called out.
+  async function fixture() {
+    const w = await world();
+    w.sched("ms", "Med-Surg");
+    const shiftId = w.addShift("ms", "ms-day", WED);
+    w.person("out");
+    const assignmentId = w.give("out", shiftId, "ms");
+    w.person("icuOnly", { homeUnit: "ICU" });
+    w.person("crossed", { homeUnit: "ICU", crossTrainedUnits: ["Med-Surg"] });
+    w.person("agency", { employmentType: "agency", homeUnit: null });
+    return { w, shiftId, assignmentId };
+  }
+  const idCtx = (id: string) => ({ params: Promise.resolve({ id }) });
+
+  it("checkStaffAvailability: a nurse not trained for the unit is unavailable with `not trained for <Unit>`; cross-trained and agency are not blocked", async () => {
+    const { shiftId } = await fixture();
+    const { checkStaffAvailability } =
+      await import("@/lib/coverage/find-candidates");
+    const details = {
+      id: shiftId,
+      scheduleId: "ms",
+      date: WED,
+      startTime: "07:00",
+      endTime: "19:00",
+      durationHours: 12,
+      unit: "Med-Surg",
+      shiftType: "day",
+    };
+    const icuOnly = await checkStaffAvailability("icuOnly", details);
+    expect(icuOnly.available).toBe(false);
+    expect(icuOnly.reason).toBe("not trained for Med-Surg");
+    expect((await checkStaffAvailability("crossed", details)).available).toBe(
+      true,
+    );
+    expect((await checkStaffAvailability("agency", details)).available).toBe(
+      true,
+    );
+  });
+
+  async function calloutFill(staffId: string) {
+    const { w, shiftId, assignmentId } = await fixture();
+    const c = w.db
+      .insert(w.schema.callout)
+      .values({ assignmentId, staffId: "out", shiftId, reason: "sick" })
+      .returning()
+      .get();
+    const route = await import("@/app/api/callouts/[id]/route");
+    const res = await route.PUT(
+      json("PUT", `/api/callouts/${c.id}`, {
+        replacementStaffId: staffId,
+        replacementSource: "float",
+      }),
+      idCtx(c.id),
+    );
+    return { w, shiftId, res };
+  }
+
+  it("the callout fill refuses a nurse not trained for the unit with 400 and writes nothing", async () => {
+    const { w, shiftId, res } = await calloutFill("icuOnly");
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toContain(
+      "not trained for Med-Surg",
+    );
+    const rows = w.db.select().from(w.schema.assignment).all();
+    expect(rows.filter((r) => r.shiftId === shiftId)).toHaveLength(1);
+    expect(rows.find((r) => r.staffId === "icuOnly")).toBeUndefined();
+  });
+
+  it("the callout fill accepts a cross-trained nurse", async () => {
+    const { res } = await calloutFill("crossed");
+    expect(res.status).toBe(200);
+  });
+
+  async function openShiftAction(action: "approve" | "fill", staffId: string) {
+    const { w, shiftId, assignmentId } = await fixture();
+    const o = w.db
+      .insert(w.schema.openShift)
+      .values({
+        shiftId,
+        originalStaffId: "out",
+        originalAssignmentId: assignmentId,
+        reason: "callout",
+        status: "pending_approval",
+        recommendations: [],
+      })
+      .returning()
+      .get();
+    const route = await import("@/app/api/open-shifts/[id]/route");
+    const res = await route.PUT(
+      json(
+        "PUT",
+        `/api/open-shifts/${o.id}`,
+        action === "approve"
+          ? { action, selectedStaffId: staffId, source: "overtime" }
+          : { action, filledByStaffId: staffId },
+      ),
+      idCtx(o.id),
+    );
+    return { w, res };
+  }
+
+  it.each(["approve", "fill"] as const)(
+    "open-shift %s refuses a nurse not trained for the unit with 400 and writes nothing",
+    async (action) => {
+      const { w, res } = await openShiftAction(action, "icuOnly");
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toContain(
+        "not trained for Med-Surg",
+      );
+      expect(
+        w.db
+          .select()
+          .from(w.schema.assignment)
+          .all()
+          .find((r) => r.staffId === "icuOnly"),
+      ).toBeUndefined();
+    },
+  );
+
+  it.each(["approve", "fill"] as const)(
+    "open-shift %s accepts a cross-trained nurse",
+    async (action) => {
+      const { res } = await openShiftAction(action, "crossed");
+      expect(res.status).toBe(200);
+    },
+  );
+});
+
 describe("swap approval", () => {
   /** A on a Med-Surg Wednesday day shift, B on an ICU Wednesday day shift. */
   async function crossUnitSwap(opts: {
@@ -752,6 +881,45 @@ describe("staff API: no home unit and no cross-trained unit", () => {
     expect((await put("stuck", { crossTrainedUnits: ["ICU"] })).status).toBe(
       200,
     );
+  });
+
+  it("PUT lets an unschedulable nurse be deactivated, and still refuses an edit that leaves her active", async () => {
+    const w = await world();
+    w.person("stuck", { employmentType: "float", homeUnit: null });
+    const one = await import("@/app/api/staff/[id]/route");
+    const put = (id: string, body: unknown) =>
+      one.PUT(json("PUT", `/api/staff/${id}`, body), {
+        params: Promise.resolve({ id }),
+      });
+    expect((await put("stuck", { isActive: true })).status).toBe(400);
+    const off = await put("stuck", { isActive: false });
+    expect(off.status).toBe(200);
+    const { eq } = await import("drizzle-orm");
+    expect(
+      w.db
+        .select()
+        .from(w.schema.staff)
+        .where(eq(w.schema.staff.id, "stuck"))
+        .get()?.isActive,
+    ).toBe(false);
+  });
+
+  it("a nurse whose home unit names no current unit is unschedulable: the dashboard counts her and her edit is refused", async () => {
+    const w = await world();
+    w.person("stale", { homeUnit: "Old Unit" });
+    w.person("staleButTrained", {
+      homeUnit: "Old Unit",
+      crossTrainedUnits: ["ICU", "Gone"],
+    });
+    const route = await import("@/app/api/dashboard/route");
+    expect((await (await route.GET()).json()).unschedulableStaffCount).toBe(1);
+    const one = await import("@/app/api/staff/[id]/route");
+    const res = await one.PUT(
+      json("PUT", "/api/staff/stale", { phone: "555-0100" }),
+      { params: Promise.resolve({ id: "stale" }) },
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: NO_UNIT_MESSAGE });
   });
 
   it("the dashboard counts active staff who cannot be scheduled", async () => {

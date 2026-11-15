@@ -33,7 +33,15 @@ export async function GET() {
 
   // Active staff who can be scheduled nowhere: no home unit and no
   // cross-trained unit (agency staff exempt).
-  const unschedulableStaffCount = activeStaff.filter(isUnschedulable).length;
+  // A home unit that names no current unit counts as none.
+  const storedUnitNames = db
+    .select({ name: unit.name })
+    .from(unit)
+    .all()
+    .map((u) => u.name);
+  const unschedulableStaffCount = activeStaff.filter((s) =>
+    isUnschedulable(s, storedUnitNames),
+  ).length;
 
   const totalFTE = activeStaff.reduce((sum, s) => sum + s.fte, 0);
 

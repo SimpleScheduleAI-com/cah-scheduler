@@ -66,18 +66,25 @@ export async function PUT(
   // The nurse as she would be after this edit. One who would have no home unit
   // and no cross-trained unit (and is not agency) can work no shift, so the
   // edit is refused, even an unrelated one on a nurse already in that state:
-  // the state itself is the problem.
+  // the state itself is the problem. The exception is an edit that leaves her
+  // inactive: deactivating such a nurse is how a manager resolves it. Units
+  // that name no current unit do not count (stored unit names are passed).
+  const endsActive = body.isActive ?? current?.isActive ?? true;
   if (
     current &&
-    isUnschedulable({
-      employmentType: body.employmentType ?? current.employmentType,
-      homeUnit:
-        units.homeUnit !== undefined ? units.homeUnit : current.homeUnit,
-      crossTrainedUnits:
-        units.crossTrainedUnits !== undefined
-          ? units.crossTrainedUnits
-          : (current.crossTrainedUnits ?? []),
-    })
+    endsActive &&
+    isUnschedulable(
+      {
+        employmentType: body.employmentType ?? current.employmentType,
+        homeUnit:
+          units.homeUnit !== undefined ? units.homeUnit : current.homeUnit,
+        crossTrainedUnits:
+          units.crossTrainedUnits !== undefined
+            ? units.crossTrainedUnits
+            : (current.crossTrainedUnits ?? []),
+      },
+      unitNames,
+    )
   ) {
     return NextResponse.json({ error: UNSCHEDULABLE_MESSAGE }, { status: 400 });
   }

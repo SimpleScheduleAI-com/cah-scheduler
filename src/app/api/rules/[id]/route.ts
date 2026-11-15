@@ -40,6 +40,22 @@ export async function PUT(
     );
   }
 
+  // The settings of an always-active rule may change, but not which evaluator
+  // it runs: rewriting `parameters` without its evaluator key would switch the
+  // rule off by another door.
+  if (
+    evaluatorId !== undefined &&
+    ALWAYS_ACTIVE_RULES.has(evaluatorId) &&
+    body.parameters !== undefined &&
+    (body.parameters as { evaluator?: unknown } | null)?.evaluator !==
+      evaluatorId
+  ) {
+    return NextResponse.json(
+      { error: "This rule's settings cannot be changed." },
+      { status: 400 },
+    );
+  }
+
   const updated = db
     .update(rule)
     .set({
@@ -90,6 +106,15 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
+  const existing = db.select().from(rule).where(eq(rule.id, id)).get();
+  const evaluatorId = (existing?.parameters as { evaluator?: string } | null)
+    ?.evaluator;
+  if (evaluatorId !== undefined && ALWAYS_ACTIVE_RULES.has(evaluatorId)) {
+    return NextResponse.json(
+      { error: "This rule is always active and cannot be removed." },
+      { status: 400 },
+    );
+  }
   db.delete(rule).where(eq(rule.id, id)).run();
   return NextResponse.json({ success: true });
 }
