@@ -66,7 +66,6 @@ src/
     ├── engine/
     │   ├── rule-engine.ts  # Main rule evaluation orchestrator
     │   ├── rule-calculator.ts
-    │   ├── census-calculator.ts
     │   ├── rules/          # 22 individual rule evaluators (13 hard + 9 soft)
     │   └── scheduler/      # Auto-generation engine
     │       ├── types.ts         # WeightProfile, AssignmentDraft, SchedulerContext

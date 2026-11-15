@@ -757,8 +757,6 @@ You can filter by **Entity** (Assignments, Shifts / Census, Leave, Callouts, etc
 
 When a change leaves a shift with a role missing, the note at the end of the entry says so, for example "(short 1 RN, 1 LVN)". It only says "staffing matches requirement" or "excess staff" when nothing is short.
 
-When a change leaves a shift with a role missing, the note at the end of the entry says so, for example "(short 1 RN, 1 LVN)". It only says "staffing matches requirement" or "excess staff" when nothing is short.
-
 ### Why Use Audit Trail?
 
 - **Compliance** — Prove you followed procedures; all callout, leave, and manual assignment decisions are logged automatically
