@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { generationBlockForLeave } from "@/lib/schedules/generation-status";
 import {
   staffLeave,
   exceptionLog,
@@ -61,6 +62,19 @@ export async function PUT(
       { error: "A denial reason is required when denying a leave request." },
       { status: 400 },
     );
+  }
+
+  // Approving leave cancels the nurse's assignments in the leave period and
+  // posts coverage for them; refused while any schedule that holds one of them
+  // is being generated (a denial, or an approval touching no such schedule,
+  // goes through).
+  if (body.status === "approved" && existing.status !== "approved") {
+    const blocked = generationBlockForLeave(
+      existing.staffId,
+      body.startDate ?? existing.startDate,
+      body.endDate ?? existing.endDate,
+    );
+    if (blocked) return blocked;
   }
 
   // Optimistic lock: only update if the status is still what we read. A

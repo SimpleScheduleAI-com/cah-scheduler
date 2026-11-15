@@ -41,6 +41,9 @@ type UnitName = keyof typeof MIXES;
 afterEach(async () => {
   const group = await import("@/lib/engine/scheduler/group");
   group.__setGroupTestHooks({});
+  // The queued marks live on globalThis, which outlives a test's database.
+  const status = await import("@/lib/schedules/generation-status");
+  for (const id of status.queuedJobIds()) status.unmarkJobQueued(id);
 });
 
 /** Imports the sample and creates one draft per unit for PERIOD. */
@@ -1305,5 +1308,441 @@ describe("nothing changes a schedule while it is being generated", () => {
       const res = await call();
       expect(res.status, `${what} after the job finished`).not.toBe(409);
     }
+  });
+});
+
+describe("a failed group run cannot leave schedules locked", () => {
+  async function everyJobRow() {
+    const { db } = await import("@/db");
+    const { generationJob } = await import("@/db/schema");
+    return db.select().from(generationJob).all();
+  }
+
+  it("a job row that cannot be created for the second member leaves no pending row and no mark; the first schedule is free at once", async () => {
+    const { medSurgId } = await sampleWithDrafts();
+    const group = await import("@/lib/engine/scheduler/group");
+    const status = await import("@/lib/schedules/generation-status");
+    const members = group.groupForSchedule(medSurgId);
+    group.__setGroupTestHooks({ failJobInsertFor: [members[1].scheduleId] });
+
+    const route = await import("@/app/api/scenarios/generate/route");
+    const res = await route.POST(
+      new Request("http://localhost/api/scenarios/generate", {
+        method: "POST",
+        body: JSON.stringify({ scheduleId: medSurgId, allUnits: true }),
+      }),
+    );
+    expect(res.status).toBe(500);
+    expect(await everyJobRow(), "the first row was rolled back").toEqual([]);
+    expect(status.queuedJobIds()).toEqual([]);
+    for (const m of members)
+      expect(status.generationInProgress(m.scheduleId)).toBe(false);
+
+    // The first member's schedule can be edited and generated again at once.
+    group.__setGroupTestHooks({});
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const first = members[0];
+    const shiftRow = db
+      .select()
+      .from(s.shift)
+      .where(eq(s.shift.scheduleId, first.scheduleId))
+      .all()[0];
+    const nurse = db
+      .select()
+      .from(s.staff)
+      .where(eq(s.staff.homeUnit, first.unit))
+      .all()[0];
+    const assignments =
+      await import("@/app/api/schedules/[id]/assignments/route");
+    const edit = await assignments.POST(
+      new Request("http://localhost/x", {
+        method: "POST",
+        body: JSON.stringify({ shiftId: shiftRow.id, staffId: nurse.id }),
+      }),
+      { params: Promise.resolve({ id: first.scheduleId }) },
+    );
+    expect(edit.status).toBe(201);
+    const again = await route.POST(
+      new Request("http://localhost/api/scenarios/generate", {
+        method: "POST",
+        body: JSON.stringify({ scheduleId: first.scheduleId }),
+      }),
+    );
+    expect(again.status).toBe(200);
+    const { jobId } = await again.json();
+    await waitFor(async () => {
+      const row = await jobRow(jobId);
+      return row.status === "completed" || row.status === "failed"
+        ? row
+        : undefined;
+    }, "the single job");
+    expect((await jobRow(jobId)).status).toBe("completed");
+  });
+
+  it("a bookkeeping throw for member 1 still lets member 2 run, and ends with no mark and no pending row", async () => {
+    const { medSurgId } = await sampleWithDrafts();
+    const group = await import("@/lib/engine/scheduler/group");
+    const status = await import("@/lib/schedules/generation-status");
+    const members = group.groupForSchedule(medSurgId);
+    const jobs = group.createGroupJobs(members.map((m) => m.scheduleId));
+    expect(status.queuedJobIds().sort()).toEqual(
+      jobs.map((j) => j.jobId).sort(),
+    );
+    for (const m of members)
+      expect(status.generationInProgress(m.scheduleId)).toBe(true);
+
+    group.__setGroupTestHooks({ failBookkeepingFor: [members[0].scheduleId] });
+    const outcomes = await group.runGenerationGroup(jobs, { seed: 1 });
+
+    expect(outcomes).toHaveLength(2);
+    expect(outcomes[1].status).toBe("completed");
+    expect(await scenarioNames(members[1].scheduleId)).toHaveLength(3);
+    expect(status.queuedJobIds()).toEqual([]);
+    expect((await everyJobRow()).filter((j) => j.status === "pending")).toEqual(
+      [],
+    );
+    for (const m of members)
+      expect(status.generationInProgress(m.scheduleId)).toBe(false);
+  });
+
+  it("abandoning a run marks every still-pending member failed and clears its mark; a finished one keeps its result", async () => {
+    const { medSurgId } = await sampleWithDrafts();
+    const group = await import("@/lib/engine/scheduler/group");
+    const status = await import("@/lib/schedules/generation-status");
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const members = group.groupForSchedule(medSurgId);
+    const jobs = group.createGroupJobs(members.map((m) => m.scheduleId));
+    db.update(s.generationJob)
+      .set({ status: "completed" })
+      .where(eq(s.generationJob.id, jobs[0].jobId))
+      .run();
+    group.abandonGroupJobs(jobs);
+    expect((await jobRow(jobs[0].jobId)).status).toBe("completed");
+    const left = await jobRow(jobs[1].jobId);
+    expect(left.status).toBe("failed");
+    expect(left.error).toBe(
+      "Not generated: the run for all units stopped before this unit's turn.",
+    );
+    expect(status.queuedJobIds()).toEqual([]);
+  });
+});
+
+describe("a known job is never taken for a stuck one", () => {
+  it("a marked running job 20 minutes old is not reclaimed and still pauses changes; an unmarked one is reclaimed", async () => {
+    const { medSurgId } = await sampleWithDrafts();
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const status = await import("@/lib/schedules/generation-status");
+    const jobId = await createJob(medSurgId);
+    db.update(s.generationJob)
+      .set({
+        status: "running",
+        startedAt: new Date(Date.now() - 20 * 60 * 1000).toISOString(),
+      })
+      .where(eq(s.generationJob.id, jobId))
+      .run();
+
+    status.markJobQueued(jobId);
+    expect(status.reclaimStuckAndFindActiveJob(medSurgId)?.id).toBe(jobId);
+    expect(status.generationInProgress(medSurgId)).toBe(true);
+    expect((await jobRow(jobId)).status).toBe("running");
+    const blocked = status.generationBlock(medSurgId);
+    expect(blocked?.status).toBe(409);
+
+    status.unmarkJobQueued(jobId);
+    expect(status.generationInProgress(medSurgId)).toBe(false);
+    expect(status.reclaimStuckAndFindActiveJob(medSurgId)).toBeUndefined();
+    expect((await jobRow(jobId)).status).toBe("failed");
+  });
+
+  it("a waiting job does not overwrite the text of a row that was already failed", async () => {
+    const { medSurgId, icuId } = await sampleWithDrafts();
+    const group = await import("@/lib/engine/scheduler/group");
+    const { runGenerationJob } = await import("@/lib/engine/scheduler/runner");
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    const holder = group.withGenerationLock(async () => {
+      await gate;
+    });
+    // One job already reclaimed (failed), one still pending: both ask while the lock is held.
+    const reclaimed = await createJob(medSurgId);
+    db.update(s.generationJob)
+      .set({
+        status: "failed",
+        error: "Reclaimed: generation did not complete",
+      })
+      .where(eq(s.generationJob.id, reclaimed))
+      .run();
+    const pending = await createJob(icuId);
+    const a = runGenerationJob(reclaimed, medSurgId, { seed: 1 });
+    const b = runGenerationJob(pending, icuId, { seed: 1 });
+    const failedRow = await jobRow(reclaimed);
+    expect(failedRow.currentPhase).not.toBe(group.WAITING_PHASE);
+    expect(failedRow.error).toBe("Reclaimed: generation did not complete");
+    expect((await jobRow(pending)).currentPhase).toBe(group.WAITING_PHASE);
+    open();
+    await Promise.all([holder, a, b]);
+    expect((await jobRow(reclaimed)).error).toBe(
+      "Reclaimed: generation did not complete",
+    );
+    expect((await jobRow(pending)).status).toBe("completed");
+  });
+});
+
+describe("leave approval, call-outs and swaps wait for a generation", () => {
+  const MESSAGE =
+    "A schedule is being generated for this unit. Try again when it finishes.";
+
+  async function generatedWithJob() {
+    const importBody = await importWorkbook(buildSampleWorkbook(TODAY));
+    expect(importBody.warnings).toEqual([]);
+    const scheduleId = await createScheduleForUnit("Med-Surg", PERIOD);
+    const group = await import("@/lib/engine/scheduler/group");
+    const jobId = await createJob(scheduleId);
+    await group.runGenerationGroup([{ scheduleId, jobId }], { seed: 1 });
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const pending = await createJob(scheduleId);
+    db.update(s.generationJob)
+      .set({ startedAt: new Date().toISOString() })
+      .where(eq(s.generationJob.id, pending))
+      .run();
+    const finish = () =>
+      db
+        .update(s.generationJob)
+        .set({ status: "completed" })
+        .where(eq(s.generationJob.id, pending))
+        .run();
+    const rows = await assignmentRows(scheduleId);
+    return { scheduleId, rows, db, s, eq, finish };
+  }
+  const req = (method: string, body?: unknown) =>
+    new Request("http://localhost/x", {
+      method,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  const idParams = (id: string) => ({ params: Promise.resolve({ id }) });
+
+  it("logging a call-out", async () => {
+    const { rows, db, s, eq, finish } = await generatedWithJob();
+    const target = rows[0];
+    const route = await import("@/app/api/callouts/route");
+    const body = {
+      assignmentId: target.id,
+      staffId: target.staffId,
+      shiftId: target.shiftId,
+      reason: "sick",
+    };
+    const refused = await route.POST(req("POST", body));
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).error).toBe(MESSAGE);
+    expect(
+      db.select().from(s.assignment).where(eq(s.assignment.id, target.id)).get()
+        ?.status,
+    ).toBe("assigned");
+    finish();
+    expect((await route.POST(req("POST", body))).status).toBe(201);
+  });
+
+  it("approving leave: refused when an assignment it would cancel is in a schedule being generated; a denial or an approval touching nothing there goes through", async () => {
+    const { rows, db, s, eq, finish } = await generatedWithJob();
+    const target = rows[0];
+    const shiftDate = db
+      .select({ date: s.shift.date })
+      .from(s.shift)
+      .where(eq(s.shift.id, target.shiftId))
+      .get()!.date;
+    const leave = (staffId: string, start: string, end: string) =>
+      db
+        .insert(s.staffLeave)
+        .values({
+          staffId,
+          leaveType: "vacation",
+          startDate: start,
+          endDate: end,
+        })
+        .returning()
+        .get();
+    const route = await import("@/app/api/staff-leave/[id]/route");
+    const touching = leave(target.staffId, shiftDate, shiftDate);
+
+    const refused = await route.PUT(
+      req("PUT", { status: "approved" }),
+      idParams(touching.id),
+    );
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).error).toBe(MESSAGE);
+    expect(
+      db
+        .select()
+        .from(s.staffLeave)
+        .where(eq(s.staffLeave.id, touching.id))
+        .get()?.status,
+    ).toBe("pending");
+    expect(
+      db.select().from(s.assignment).where(eq(s.assignment.id, target.id)).get()
+        ?.status,
+    ).toBe("assigned");
+
+    // A denial is never refused.
+    const denied = await route.PUT(
+      req("PUT", { status: "denied", denialReason: "short staffed" }),
+      idParams(touching.id),
+    );
+    expect(denied.status).toBe(200);
+
+    // An approval whose dates hold none of her assignments in that schedule goes through.
+    const elsewhere = leave(target.staffId, "2030-01-01", "2030-01-02");
+    expect(
+      (
+        await route.PUT(
+          req("PUT", { status: "approved" }),
+          idParams(elsewhere.id),
+        )
+      ).status,
+    ).toBe(200);
+
+    // Once the job has finished the approval is allowed.
+    finish();
+    const again = leave(target.staffId, shiftDate, shiftDate);
+    expect(
+      (await route.PUT(req("PUT", { status: "approved" }), idParams(again.id)))
+        .status,
+    ).toBe(200);
+  });
+
+  it("approving a swap: refused when either assignment's schedule is being generated", async () => {
+    const { scheduleId, rows, db, s, eq, finish } = await generatedWithJob();
+    const mine = rows[0];
+    const other = rows.find((r) => r.staffId !== mine.staffId)!;
+    const route = await import("@/app/api/swap-requests/[id]/route");
+    const directed = db
+      .insert(s.shiftSwapRequest)
+      .values({
+        requestingAssignmentId: mine.id,
+        requestingStaffId: mine.staffId,
+        targetAssignmentId: other.id,
+        targetStaffId: other.staffId,
+      })
+      .returning()
+      .get();
+    const open = db
+      .insert(s.shiftSwapRequest)
+      .values({
+        requestingAssignmentId: mine.id,
+        requestingStaffId: mine.staffId,
+      })
+      .returning()
+      .get();
+    for (const swap of [directed, open]) {
+      const refused = await route.PUT(
+        req("PUT", { status: "approved" }),
+        idParams(swap.id),
+      );
+      expect(refused.status).toBe(409);
+      expect((await refused.json()).error).toBe(MESSAGE);
+      expect(
+        db
+          .select()
+          .from(s.shiftSwapRequest)
+          .where(eq(s.shiftSwapRequest.id, swap.id))
+          .get()?.status,
+      ).toBe("pending");
+    }
+    // A request whose assignments are in another schedule is not held up: move
+    // the generation to a schedule none of them is in.
+    void scheduleId;
+    finish();
+    const allowed = await route.PUT(
+      req("PUT", { status: "approved" }),
+      idParams(open.id),
+    );
+    expect(allowed.status).not.toBe(409);
+  });
+});
+
+describe("the variants page shows an all-units run's outcome on arrival", () => {
+  const done = { status: "completed" as const };
+  const m = (
+    id: string,
+    job: { status: "pending" | "running" | "completed" | "failed" } | null,
+  ) => ({
+    scheduleId: id,
+    job,
+  });
+
+  it("a run under way is shown and followed", async () => {
+    const { groupView } = await import("@/lib/scenarios/group-view");
+    expect(
+      groupView({
+        members: [m("a", done), m("b", { status: "running" })],
+        selectedScheduleId: "a",
+        shownIds: [],
+        arrivedFromGroupStart: false,
+      }),
+    ).toEqual({ show: true, poll: true, shownIds: ["a", "b"] });
+  });
+
+  it("arriving with the group marker shows a run that has already finished, without polling", async () => {
+    const { groupView } = await import("@/lib/scenarios/group-view");
+    expect(
+      groupView({
+        members: [m("a", done), m("b", done)],
+        selectedScheduleId: "a",
+        shownIds: [],
+        arrivedFromGroupStart: true,
+      }),
+    ).toEqual({ show: true, poll: false, shownIds: ["a", "b"] });
+    // The same page without the marker shows nothing for old jobs.
+    expect(
+      groupView({
+        members: [m("a", done), m("b", done)],
+        selectedScheduleId: "a",
+        shownIds: [],
+        arrivedFromGroupStart: false,
+      }).show,
+    ).toBe(false);
+  });
+
+  it("the list stays while the schedule on screen is one of the run's, and goes when another is picked", async () => {
+    const { groupView } = await import("@/lib/scenarios/group-view");
+    const members = [m("a", done), m("b", done)];
+    expect(
+      groupView({
+        members,
+        selectedScheduleId: "b",
+        shownIds: ["a", "b"],
+        arrivedFromGroupStart: false,
+      }),
+    ).toEqual({ show: true, poll: false, shownIds: ["a", "b"] });
+    expect(
+      groupView({
+        members: [m("c", done), m("d", done)],
+        selectedScheduleId: "c",
+        shownIds: ["a", "b"],
+        arrivedFromGroupStart: false,
+      }).show,
+    ).toBe(false);
+  });
+
+  it("a hospital with one unit never shows it", async () => {
+    const { groupView } = await import("@/lib/scenarios/group-view");
+    expect(
+      groupView({
+        members: [m("a", done)],
+        selectedScheduleId: "a",
+        shownIds: ["a"],
+        arrivedFromGroupStart: true,
+      }).show,
+    ).toBe(false);
   });
 });

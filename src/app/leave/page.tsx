@@ -214,11 +214,21 @@ export default function LeavePage() {
 
   async function handleApprove(id: string) {
     const req = leaveRequests.find((r) => r.id === id);
-    await fetch(`/api/staff-leave/${id}`, {
+    const res = await fetch(`/api/staff-leave/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status: "approved" }),
     });
+    if (!res.ok) {
+      // e.g. one of the nurse's schedules is being generated: say why.
+      const data = await res.json().catch(() => ({}));
+      addToast({
+        title: "Could not approve the leave",
+        description: data.error ?? "Unknown error",
+        variant: "error",
+      });
+      return;
+    }
     if (req) {
       addToast({
         title: "Leave approved",

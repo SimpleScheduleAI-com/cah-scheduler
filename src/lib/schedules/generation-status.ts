@@ -6,8 +6,8 @@
  * The routes that change a schedule ask `generationBlock` first.
  */
 import { db } from "@/db";
-import { generationJob } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { assignment, generationJob, shift } from "@/db/schema";
+import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 export const GENERATION_IN_PROGRESS_MESSAGE =
@@ -20,10 +20,11 @@ export const GENERATION_IN_PROGRESS_MESSAGE =
  */
 export const STALE_JOB_MS = 10 * 60 * 1000;
 
-// Jobs this process has queued and not yet started (a group's later members, a
-// job waiting for the generation lock). Such a job may wait a long time behind
-// others, so it is never taken for a stuck one. On globalThis so it is one per
-// process whichever route bundle loads this module.
+// Jobs this process knows are queued or running, from the moment the job row is
+// created until the job ends (a group's later members, a job waiting for the
+// generation lock, a long run). Such a job is never taken for a stuck one: a row
+// is stuck only when this process does not know it (a crash or restart). On
+// globalThis so it is one per process whichever route bundle loads this module.
 const QUEUED_KEY = Symbol.for("cah-scheduler.queued-generation-jobs");
 
 function queuedJobs(): Set<string> {
@@ -36,9 +37,14 @@ export function markJobQueued(jobId: string): void {
   queuedJobs().add(jobId);
 }
 
-/** Removed when a job starts or aborts. */
+/** Removed when a job has ended (finished, failed or aborted) or its run was abandoned. */
 export function unmarkJobQueued(jobId: string): void {
   queuedJobs().delete(jobId);
+}
+
+/** The jobs this process holds as queued or running (for tests and diagnostics). */
+export function queuedJobIds(): string[] {
+  return [...queuedJobs()];
 }
 
 /**
@@ -54,7 +60,7 @@ export function jobTime(stored: string): number {
 
 type JobRow = typeof generationJob.$inferSelect;
 
-/** A pending or running job that no process is working on any more. */
+/** A pending or running job that this process does not know: nobody is working on it any more. */
 export function isStuckJob(job: JobRow): boolean {
   if (job.status !== "pending" && job.status !== "running") return false;
   if (queuedJobs().has(job.id)) return false;
@@ -102,6 +108,20 @@ export function generationInProgress(scheduleId: string): boolean {
 }
 
 /**
+ * `generationBlock` for several schedules: the 409 answer when any of them is
+ * being generated, else null.
+ */
+export function generationBlockAny(
+  scheduleIds: (string | null | undefined)[],
+): NextResponse | null {
+  for (const id of new Set(scheduleIds)) {
+    const blocked = generationBlock(id);
+    if (blocked) return blocked;
+  }
+  return null;
+}
+
+/**
  * The 409 answer for a route that would change a schedule being generated, or
  * null when it may go ahead.
  */
@@ -113,4 +133,47 @@ export function generationBlock(
     { error: GENERATION_IN_PROGRESS_MESSAGE },
     { status: 409 },
   );
+}
+
+/**
+ * Approving leave cancels the nurse's assignments in the leave period (and
+ * posts coverage for them): the 409 answer when any schedule that holds one of
+ * those assignments is being generated, else null.
+ */
+export function generationBlockForLeave(
+  staffId: string,
+  startDate: string,
+  endDate: string,
+): NextResponse | null {
+  const affected = db
+    .select({ scheduleId: assignment.scheduleId })
+    .from(assignment)
+    .innerJoin(shift, eq(assignment.shiftId, shift.id))
+    .where(
+      and(
+        eq(assignment.staffId, staffId),
+        gte(shift.date, startDate),
+        lte(shift.date, endDate),
+        eq(assignment.status, "assigned"),
+      ),
+    )
+    .all();
+  return generationBlockAny(affected.map((a) => a.scheduleId));
+}
+
+/**
+ * Approving a swap changes the schedule(s) of the assignment(s) involved: the
+ * 409 answer when any of them is being generated, else null.
+ */
+export function generationBlockForSwap(
+  assignmentIds: (string | null | undefined)[],
+): NextResponse | null {
+  const ids = assignmentIds.filter((id): id is string => !!id);
+  if (ids.length === 0) return null;
+  const rows = db
+    .select({ scheduleId: assignment.scheduleId })
+    .from(assignment)
+    .where(inArray(assignment.id, ids))
+    .all();
+  return generationBlockAny(rows.map((r) => r.scheduleId));
 }

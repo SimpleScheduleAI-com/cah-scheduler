@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { generationBlock } from "@/lib/schedules/generation-status";
 import {
   callout,
   assignment,
@@ -69,6 +70,15 @@ export async function POST(request: Request) {
       { status: 403 },
     );
   }
+
+  // Calling someone out changes the schedule; not while it is being generated.
+  const calledOut = db
+    .select({ scheduleId: assignment.scheduleId })
+    .from(assignment)
+    .where(eq(assignment.id, body.assignmentId))
+    .get();
+  const blocked = generationBlock(calledOut?.scheduleId);
+  if (blocked) return blocked;
 
   // Update the assignment status. A called-out nurse no longer works the
   // shift, so if it is a holiday her annual holiday credit goes with it.

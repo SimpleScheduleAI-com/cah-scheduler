@@ -32,6 +32,10 @@ import {
   isQualifiedForUnit,
   resolveQualificationUnits,
 } from "@/lib/staffing/unit-qualification";
+import {
+  markJobQueued,
+  unmarkJobQueued,
+} from "@/lib/schedules/generation-status";
 import { weeklyContractHours } from "./contract";
 import { mulberry32 } from "./local-search";
 import { runGenerationJob } from "./runner";
@@ -111,6 +115,10 @@ export interface GroupTestHooks {
   }) => void;
   /** Schedules whose job throws as soon as it starts (reported as failed). */
   failFor?: string[];
+  /** Schedules whose job row cannot be created (the insert throws). */
+  failJobInsertFor?: string[];
+  /** Schedules whose run is followed by a bookkeeping step that throws. */
+  failBookkeepingFor?: string[];
 }
 
 let testHooks: GroupTestHooks = {};
@@ -308,6 +316,10 @@ export function groupForSchedule(
 export const EARLIER_UNIT_NOTE =
   "Its other variants were made before the later units were generated; applying one re-checks it against them.";
 
+/** Written on a member's job when the run for all units stopped before its turn. */
+export const RUN_STOPPED_TEXT =
+  "Not generated: the run for all units stopped before this unit's turn.";
+
 export interface GroupOutcome {
   scheduleId: string;
   status: "completed" | "failed";
@@ -317,10 +329,91 @@ export interface GroupOutcome {
 }
 
 /**
+ * Creates one pending job row for each schedule of a group, all in one
+ * transaction (either every row exists or none does), and only then records
+ * them as queued: a failure while creating leaves nothing behind to lock a
+ * schedule.
+ */
+export function createGroupJobs(
+  scheduleIds: string[],
+  phase: string = WAITING_PHASE,
+): { scheduleId: string; jobId: string }[] {
+  const created = db.transaction(() =>
+    scheduleIds.map((scheduleId) => {
+      if (testHooks.failJobInsertFor?.includes(scheduleId))
+        throw new Error(
+          `Injected test failure creating the job for ${scheduleId}`,
+        );
+      const job = db
+        .insert(generationJob)
+        .values({
+          scheduleId,
+          status: "pending",
+          progress: 0,
+          currentPhase: phase,
+        })
+        .returning()
+        .get();
+      return { scheduleId, jobId: job.id };
+    }),
+  );
+  for (const m of created) markJobQueued(m.jobId);
+  return created;
+}
+
+/**
+ * Cleans up after a run for all units that is over or never started: every
+ * member's queued mark is cleared and any job row still pending is marked
+ * failed, so no schedule stays locked. Each member is handled on its own; one
+ * failure does not stop the others.
+ */
+export function abandonGroupJobs(members: { jobId: string }[]): void {
+  for (const { jobId } of members) {
+    try {
+      unmarkJobQueued(jobId);
+      db.update(generationJob)
+        .set({
+          status: "failed",
+          error: RUN_STOPPED_TEXT,
+          currentPhase: RUN_STOPPED_TEXT,
+          completedAt: new Date().toISOString(),
+        })
+        .where(
+          and(eq(generationJob.id, jobId), eq(generationJob.status, "pending")),
+        )
+        .run();
+    } catch (err) {
+      console.error("[generation group] cleanup failed for job", jobId, err);
+    }
+  }
+}
+
+/** A member's outcome from its job row. */
+function outcomeFromJob(
+  scheduleId: string,
+  jobId: string,
+): Omit<GroupOutcome, "note"> {
+  const job = db
+    .select()
+    .from(generationJob)
+    .where(eq(generationJob.id, jobId))
+    .get();
+  return job?.status === "completed"
+    ? { scheduleId, status: "completed" }
+    : {
+        scheduleId,
+        status: "failed",
+        error: job?.error ?? "Generation did not complete",
+      };
+}
+
+/**
  * Runs the per-schedule generation job for each member in order. A member that
- * fails does not stop the rest. Every job goes through the generation lock, and
- * its context is built when its turn comes, after the members before it were
+ * fails does not stop the rest, and neither does an unexpected throw in the
+ * bookkeeping around it. Every job goes through the generation lock, and its
+ * context is built when its turn comes, after the members before it were
  * written. `opts.seed` (tests) gives each member its own seed derived from it.
+ * However the run ends, no member is left marked as queued or pending.
  */
 export async function runGenerationGroup(
   members: { scheduleId: string; jobId: string }[],
@@ -328,40 +421,50 @@ export async function runGenerationGroup(
 ): Promise<GroupOutcome[]> {
   const seeds = mulberry32(opts?.seed ?? 0);
   const outcomes: GroupOutcome[] = [];
-  for (let i = 0; i < members.length; i++) {
-    const { scheduleId, jobId } = members[i];
-    const seed =
-      opts?.seed === undefined ? undefined : Math.floor(seeds() * 0x7fffffff);
-    try {
-      await runGenerationJob(jobId, scheduleId, { seed });
-    } catch (err) {
-      // runGenerationJob records its own failures; this is for anything else.
-      db.update(generationJob)
-        .set({
-          status: "failed",
-          error: String(err),
-          completedAt: new Date().toISOString(),
-        })
-        .where(eq(generationJob.id, jobId))
-        .run();
+  try {
+    for (let i = 0; i < members.length; i++) {
+      const { scheduleId, jobId } = members[i];
+      const seed =
+        opts?.seed === undefined ? undefined : Math.floor(seeds() * 0x7fffffff);
+      let outcome: Omit<GroupOutcome, "note">;
+      try {
+        try {
+          await runGenerationJob(jobId, scheduleId, { seed });
+        } catch (err) {
+          // runGenerationJob records its own failures; this is for anything else.
+          db.update(generationJob)
+            .set({
+              status: "failed",
+              error: String(err),
+              completedAt: new Date().toISOString(),
+            })
+            .where(eq(generationJob.id, jobId))
+            .run();
+        }
+        if (testHooks.failBookkeepingFor?.includes(scheduleId))
+          throw new Error(
+            `Injected test failure in the bookkeeping for ${scheduleId}`,
+          );
+        outcome = outcomeFromJob(scheduleId, jobId);
+      } catch (err) {
+        // The member's own bookkeeping failed: say what the job row says if it
+        // can be read, else that this step failed; go on with the next member.
+        try {
+          outcome = outcomeFromJob(scheduleId, jobId);
+        } catch {
+          outcome = { scheduleId, status: "failed", error: String(err) };
+        }
+      }
+      outcomes.push(
+        i < members.length - 1
+          ? { ...outcome, note: EARLIER_UNIT_NOTE }
+          : outcome,
+      );
+      // Let status polls be answered before the next member starts.
+      await yieldToEventLoop();
     }
-    const job = db
-      .select()
-      .from(generationJob)
-      .where(eq(generationJob.id, jobId))
-      .get();
-    const outcome: GroupOutcome =
-      job?.status === "completed"
-        ? { scheduleId, status: "completed" }
-        : {
-            scheduleId,
-            status: "failed",
-            error: job?.error ?? "Generation did not complete",
-          };
-    if (i < members.length - 1) outcome.note = EARLIER_UNIT_NOTE;
-    outcomes.push(outcome);
-    // Let status polls be answered before the next member starts.
-    await yieldToEventLoop();
+  } finally {
+    abandonGroupJobs(members);
   }
   return outcomes;
 }

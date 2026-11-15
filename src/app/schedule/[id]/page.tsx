@@ -251,7 +251,9 @@ export default function ScheduleBuilderPage() {
         return;
       }
       // The variants page shows each unit's progress and outcome.
-      router.push(`/scenarios?scheduleId=${scheduleId}`);
+      // &group=1: the variants page shows each unit's outcome even if the run
+      // has finished by the time it loads.
+      router.push(`/scenarios?scheduleId=${scheduleId}&group=1`);
     } finally {
       setStartingGroup(false);
     }

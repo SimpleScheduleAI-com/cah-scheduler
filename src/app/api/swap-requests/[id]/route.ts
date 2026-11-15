@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { generationBlockForSwap } from "@/lib/schedules/generation-status";
 import { roleLabel } from "@/lib/staffing/labels";
 import {
   shiftSwapRequest,
@@ -385,6 +386,14 @@ export async function PUT(
       .from(assignment)
       .where(eq(assignment.id, existing.requestingAssignmentId))
       .get();
+
+    // Approving changes the schedule(s) of the assignment(s) involved; not while
+    // one of them is being generated.
+    const swapBlocked = generationBlockForSwap([
+      existing.requestingAssignmentId,
+      existing.targetAssignmentId,
+    ]);
+    if (swapBlocked) return swapBlocked;
 
     // -----------------------------------------------------------------------
     // OPEN SWAP: no target staff/assignment — create a coverage request

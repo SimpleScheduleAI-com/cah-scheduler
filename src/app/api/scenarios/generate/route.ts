@@ -4,7 +4,8 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { runGenerationJob } from "@/lib/engine/scheduler/runner";
 import {
-  WAITING_PHASE,
+  abandonGroupJobs,
+  createGroupJobs,
   groupForSchedule,
   runGenerationGroup,
 } from "@/lib/engine/scheduler/group";
@@ -126,20 +127,45 @@ function generateAllUnits(scheduleRecord: ScheduleRow) {
     }
   }
 
+  // All the group's job rows are created in one transaction, and marked queued
+  // only once it has committed: a failure here leaves nothing pending behind.
+  const toCreate = planned.filter((m) => !m.running).map((m) => m.scheduleId);
+  let toRun: { scheduleId: string; jobId: string }[];
+  try {
+    toRun = createGroupJobs(toCreate);
+  } catch (err) {
+    console.error("[generate] could not create the jobs", err);
+    return NextResponse.json(
+      { error: "Could not start generation. Try again." },
+      { status: 500 },
+    );
+  }
+  const jobIdOf = new Map(toRun.map((m) => [m.scheduleId, m.jobId]));
   const group = planned.map((m) => ({
     scheduleId: m.scheduleId,
     unit: m.unit,
-    jobId: m.running ? null : createJob(m.scheduleId, WAITING_PHASE).id,
+    jobId: jobIdOf.get(m.scheduleId) ?? null,
     alreadyRunning: m.running,
   }));
 
-  const toRun = group.flatMap((g) =>
-    g.jobId ? [{ scheduleId: g.scheduleId, jobId: g.jobId }] : [],
-  );
   if (toRun.length > 0) {
-    setImmediate(() => {
-      runGenerationGroup(toRun).catch(console.error);
-    });
+    try {
+      setImmediate(() => {
+        // runGenerationGroup cleans up after itself; this is for the case that
+        // it could not even start.
+        runGenerationGroup(toRun).catch((err) => {
+          console.error(err);
+          abandonGroupJobs(toRun);
+        });
+      });
+    } catch (err) {
+      console.error("[generate] could not start the run", err);
+      abandonGroupJobs(toRun);
+      return NextResponse.json(
+        { error: "Could not start generation. Try again." },
+        { status: 500 },
+      );
+    }
   }
   return NextResponse.json({ group });
 }
@@ -198,9 +224,18 @@ export async function POST(request: Request) {
   const job = createJob(scheduleId);
 
   // Start generation in background after this response is sent
-  setImmediate(() => {
-    runGenerationJob(job.id, scheduleId).catch(console.error);
-  });
+  try {
+    setImmediate(() => {
+      runGenerationJob(job.id, scheduleId).catch(console.error);
+    });
+  } catch (err) {
+    console.error("[generate] could not start the run", err);
+    abandonGroupJobs([{ jobId: job.id }]);
+    return NextResponse.json(
+      { error: "Could not start generation. Try again." },
+      { status: 500 },
+    );
+  }
 
   return NextResponse.json({ jobId: job.id });
 }

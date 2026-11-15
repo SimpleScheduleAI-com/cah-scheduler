@@ -391,9 +391,14 @@ subagent completes work in the same tree, before building on top of them.
   so it serialises every generation in one server process, whichever route
   bundle started it. It does not serialise two server processes that share one
   database file. The queued-job set
-  that keeps a waiting job from being taken for a stuck one is per process too
+  that keeps a known job from being taken for a stuck one is per process too
   (`Symbol.for("cah-scheduler.queued-generation-jobs")`), so a restart leaves
-  pending rows that are reclaimed after 10 minutes.
+  pending or running rows that are reclaimed after 10 minutes. A job is marked
+  from the moment its row is created until its own run ends; a code path that
+  creates a row and then fails before the run starts must clear the mark and fail
+  the row (`createGroupJobs` creates a group's rows in one transaction, and
+  `runGenerationGroup` / `abandonGroupJobs` clean up in a `finally`), or the
+  schedule stays locked until the server restarts.
 - **Variants of a unit generated early in a group predate the later units.** The
   Fairness and Cost variants of every member except the last were built before
   the later units existed. Applying one re-checks it against the current outside
@@ -402,8 +407,12 @@ subagent completes work in the same tree, before building on top of them.
 - **Tests on a mocked database must stub
   `src/lib/schedules/generation-status.ts`.** The routes that change a schedule
   call `generationBlock`, which reads `generation_job` through `@/db`; a test
-  that mocks the database must stub that module (`generationBlock` and
+  that mocks the database must stub that module (`generationBlock`,
+  `generationBlockAny`, `generationBlockForLeave`, `generationBlockForSwap` and
   `generationInProgress`) or the route reads a table the mock does not have.
+  Routes guarded: assignment add/remove, logging and filling a callout, both
+  open-shift fills, leave approval (not denial), swap approval, applying a
+  variant, and publish/unpublish/archive.
 - **SQLite `datetime('now')` is UTC without a zone mark.** `new Date("2026-11-16
 10:00:00")` reads it as local time, so east of UTC a fresh job looked hours old
   and was reclaimed as stuck. Parse a stored `createdAt` through `jobTime`

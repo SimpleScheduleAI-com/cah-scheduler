@@ -60,16 +60,33 @@ Generate all units.
   says why ("Not generated: the schedule was published while this job was
   waiting."). While a generation is queued or running for a schedule, hand
   changes to it (adding or removing someone, filling a call-out or an open
-  shift, applying a variant, publishing, unpublishing or archiving) are refused
-  with "A schedule is being generated for this unit. Try again when it
-  finishes.", and the schedule page shows "This schedule is being generated.
-  Changes are paused until it finishes." until it is done. Renaming, logging a
-  new call-out and approving a shift swap are not paused. A job that is only
-  waiting is never mistaken for a stuck one. (`src/lib/schedules/generation-status.ts`,
-  `src/app/api/schedules/[id]/route.ts`,
+  shift, logging a call-out, approving a shift swap, approving leave that would
+  cancel one of its shifts, applying a variant, publishing, unpublishing or
+  archiving) are refused with "A schedule is being generated for this unit. Try
+  again when it finishes.", and the schedule page shows "This schedule is being
+  generated. Changes are paused until it finishes." until it is done. Renaming
+  and denying a leave request are not paused. A job this process knows about is
+  never mistaken for a stuck one, however long it waits or runs.
+  (`src/lib/schedules/generation-status.ts`, `src/app/api/schedules/[id]/route.ts`,
   `src/app/api/schedules/[id]/assignments/route.ts`,
-  `src/app/api/callouts/[id]/route.ts`, `src/app/api/open-shifts/[id]/route.ts`,
-  `src/app/api/scenarios/[id]/route.ts`)
+  `src/app/api/callouts/route.ts`, `src/app/api/callouts/[id]/route.ts`,
+  `src/app/api/open-shifts/[id]/route.ts`, `src/app/api/scenarios/[id]/route.ts`,
+  `src/app/api/staff-leave/[id]/route.ts`,
+  `src/app/api/swap-requests/[id]/route.ts`)
+- **A failed all-units run cannot leave schedules locked; the run's result is
+  shown even when it finishes fast.** A group's job rows are created in one
+  step (all or none); if the run ends early or cannot start, every unit still
+  waiting is marked "Not generated: the run for all units stopped before this
+  unit's turn." and its schedule is free again at once. A unit's own failure,
+  or a failure in the bookkeeping around it, no longer stops the units after it.
+  The waiting text is no longer written over a job that was already failed. The
+  Leave, Call-outs and Swaps pages show the reason when the app refuses. When
+  "Generate all units for these dates" is started from the schedule page, the
+  Schedule Variants page now opens with the list of each unit's outcome and
+  links, even if the run has already finished, and keeps it until another
+  schedule is picked or a new generation is started.
+  (`src/lib/engine/scheduler/group.ts`, `src/lib/engine/scheduler/runner.ts`,
+  `src/lib/scenarios/group-view.ts`, `src/app/scenarios/page.tsx`)
 - **Every unit on the dashboard; "current schedule" is per unit.** With more
   than one unit the dashboard has a unit switcher at the top (each unit, plus
   "All units"; the choice is remembered in the browser). "All units" shows one

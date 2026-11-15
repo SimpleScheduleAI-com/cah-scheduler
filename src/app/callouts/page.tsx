@@ -214,6 +214,15 @@ export default function CalloutsPage() {
     });
 
     const data = await res.json();
+    if (!res.ok) {
+      // e.g. the schedule is being generated: say why, keep the dialog open.
+      addToast({
+        title: "Could not log the callout",
+        description: data.error ?? "Unknown error",
+        variant: "error",
+      });
+      return;
+    }
     setLogDialogOpen(false);
     setActiveCalloutId(data.callout.id);
     setEscalationOptions(data.escalationOptions);

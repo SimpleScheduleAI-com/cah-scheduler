@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { fetchJson } from "@/lib/fetch-json";
+import { groupView } from "@/lib/scenarios/group-view";
 import {
   appliedIssuesSentence,
   changesSentence,
@@ -139,6 +140,9 @@ function ScenariosPageContent() {
   const [groupError, setGroupError] = useState<string | null>(null);
   const groupPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const groupIdsRef = useRef<string[]>([]);
+  // Opened by "Generate all units" on the schedule page (?group=1): the run may
+  // be over before this page has loaded, so its outcome is shown on arrival.
+  const arrivedFromGroupStartRef = useRef(searchParams.get("group") === "1");
 
   useEffect(() => {
     fetch("/api/schedules")
@@ -211,22 +215,25 @@ function ScenariosPageContent() {
     [fetchGroup, fetchScenarios],
   );
 
-  // On choosing a schedule: which schedules share its dates, and whether a group
-  // run is under way. The result of a finished run stays on screen while the
-  // schedule chosen belongs to it (the links below switch between its units).
+  // On choosing a schedule: which schedules share its dates, and whether the
+  // list of an all-units run is shown (groupView): a run under way, one this
+  // page was opened for (?group=1), or a finished one while the schedule chosen
+  // is one of its units (the links in the list switch between them).
   useEffect(() => {
     if (!selectedScheduleId) return;
     let cancelled = false;
     fetchGroup(selectedScheduleId).then((members) => {
       if (cancelled) return;
-      const inShownRun = groupIdsRef.current.includes(selectedScheduleId);
-      if (members.some(isActiveJob)) {
-        groupIdsRef.current = members.map((m) => m.scheduleId);
-        setShowGroup(true);
-        startGroupPolling(selectedScheduleId);
-      } else if (!inShownRun) {
-        setShowGroup(false);
-      }
+      const view = groupView({
+        members,
+        selectedScheduleId,
+        shownIds: groupIdsRef.current,
+        arrivedFromGroupStart: arrivedFromGroupStartRef.current,
+      });
+      arrivedFromGroupStartRef.current = false;
+      groupIdsRef.current = view.shownIds;
+      setShowGroup(view.show);
+      if (view.poll) startGroupPolling(selectedScheduleId);
     });
     return () => {
       cancelled = true;
@@ -254,6 +261,9 @@ function ScenariosPageContent() {
 
   async function handleGenerate() {
     if (!selectedScheduleId) return;
+    // A new generation replaces the list of the last all-units run.
+    groupIdsRef.current = [];
+    setShowGroup(false);
     setJobStatus({
       jobId: "",
       status: "pending",
@@ -362,6 +372,10 @@ function ScenariosPageContent() {
         <Select
           value={selectedScheduleId}
           onValueChange={(id) => {
+            // Picking another schedule ends the list of the last all-units run
+            // (it is shown again if a run for these dates is under way).
+            groupIdsRef.current = [];
+            setShowGroup(false);
             setSelectedScheduleId(id);
             setApplyNote(null);
           }}

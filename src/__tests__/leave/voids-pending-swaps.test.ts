@@ -27,6 +27,17 @@ const mockUpdateSet = vi.hoisted(() => vi.fn());
 const mockInsertValues = vi.hoisted(() => vi.fn());
 const mockInsertRetGet = vi.hoisted(() => vi.fn());
 
+// The generation guard reads generation_job rows; this test runs on a mocked
+// database, and the guard itself is covered in
+// src/__tests__/integration/generate-all-units.test.ts.
+vi.mock("@/lib/schedules/generation-status", () => ({
+  generationBlock: () => null,
+  generationBlockAny: () => null,
+  generationBlockForLeave: () => null,
+  generationBlockForSwap: () => null,
+  generationInProgress: () => false,
+}));
+
 vi.mock("next/server", () => ({
   NextResponse: {
     json: (data: unknown, init?: { status?: number }) => ({

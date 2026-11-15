@@ -233,7 +233,11 @@ export default function SwapsPage() {
         setConfirmValid(false);
         setConfirmDialogOpen(true);
       }
-      addToast({ title: "Swap approval failed", variant: "error" });
+      addToast({
+        title: "Swap approval failed",
+        description: data.error,
+        variant: "error",
+      });
       return;
     }
     const req = swapRequests.find((r) => r.id === confirmSwapId);

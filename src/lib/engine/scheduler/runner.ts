@@ -333,6 +333,19 @@ function setProgress(jobId: string, progress: number, phase: string) {
     .run();
 }
 
+/**
+ * The text of a job that has to wait for the lock. Only a row that is still
+ * pending is written: one already reclaimed or failed keeps what it says.
+ */
+function setWaitingText(jobId: string) {
+  db.update(generationJob)
+    .set({ progress: 0, currentPhase: WAITING_PHASE })
+    .where(
+      and(eq(generationJob.id, jobId), eq(generationJob.status, "pending")),
+    )
+    .run();
+}
+
 // ─── Write BALANCED assignments to the assignment table ───────────────────────
 
 function writeAssignments(drafts: AssignmentDraft[], scheduleId: string): void {
@@ -388,7 +401,7 @@ export async function runGenerationJob(
   try {
     await withGenerationLock(
       () => runLockedJob(jobId, scheduleId, opts),
-      () => setProgress(jobId, 0, WAITING_PHASE),
+      () => setWaitingText(jobId),
     );
   } finally {
     unmarkJobQueued(jobId);
@@ -427,7 +440,6 @@ async function runLockedJob(
   scheduleId: string,
   opts?: { seed?: number },
 ): Promise<void> {
-  unmarkJobQueued(jobId);
   const refusal = reasonNotToRun(jobId, scheduleId);
   if (refusal) {
     // Only a still-pending job row is marked; one already failed, replaced or
