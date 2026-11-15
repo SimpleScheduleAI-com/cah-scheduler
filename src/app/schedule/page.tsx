@@ -165,8 +165,8 @@ export default function SchedulePage() {
     if (allUnits) {
       setGroupResult({
         createdCount: createdSchedule.schedules.length,
-        skipped: createdSchedule.skipped,
-        warnings: createdSchedule.warnings,
+        skipped: createdSchedule.skipped ?? [],
+        warnings: createdSchedule.warnings ?? [],
       });
       return;
     }
@@ -415,6 +415,12 @@ export default function SchedulePage() {
                     ))}
                   </SelectContent>
                 </Select>
+                {selectedUnit === ALL_UNITS && (
+                  <p className="text-xs text-muted-foreground">
+                    Creates one schedule for each unit:{" "}
+                    {units.map((u) => u.name).join(", ")}.
+                  </p>
+                )}
                 {units.length === 0 && (
                   <p className="text-xs text-destructive">
                     No units found. Import your data first via the Setup page.

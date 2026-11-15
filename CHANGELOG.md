@@ -15,12 +15,15 @@ Generate all units.
 - **Create the period's schedules for all units in one step.** The New Schedule
   dialog offers "All units" as its first choice when the hospital has more than
   one unit. It creates one schedule per unit, named "ICU Feb/Mar" unless the
-  name already contains the unit's name, with the same dates and each unit's own
-  shifts, all in one step: if any unit has no shifts set up, nothing is created
-  and the message names the units. A unit that already has a schedule (not
-  archived) with exactly these dates is skipped, and the confirmation says which
-  one and names its existing schedule; when every unit is skipped nothing is
-  created. Creating a schedule for a single unit works as before.
+  name already contains the unit's name as a whole word ("ER" is not found in
+  "Summer"), with the same dates and each unit's own shifts, all in one step: if
+  a unit that would get a schedule has no shifts set up, nothing is created and
+  the message names the units. A unit that already has a schedule (not archived)
+  with exactly these dates is skipped (and not checked for shifts), and the
+  confirmation says which one and names its existing schedule; when every unit
+  is skipped nothing is created. A hospital with no units is told to add one,
+  and a schedule without a name is refused. Creating a schedule for a single
+  unit works as before.
 - **Generate all units for these dates.** When the hospital has more than one
   draft schedule with exactly the same start and end dates, the Schedule
   Variants page and the schedule page offer "Generate all units for these

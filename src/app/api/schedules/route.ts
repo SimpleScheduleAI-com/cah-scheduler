@@ -6,6 +6,7 @@ import { matchUnitName } from "@/lib/units/names";
 import {
   activeDefinitionsFor,
   createScheduleForUnit,
+  nameMentionsUnit,
 } from "@/lib/schedules/create-for-unit";
 
 export async function GET() {
@@ -20,6 +21,12 @@ export async function GET() {
 
 export async function POST(request: Request) {
   const body = await request.json();
+  if (typeof body.name !== "string" || body.name.trim() === "") {
+    return NextResponse.json(
+      { error: "Give the schedule a name." },
+      { status: 400 },
+    );
+  }
   const storedUnits = db.select().from(unitTable).all();
 
   if (body.allUnits === true) {
@@ -83,7 +90,8 @@ export async function POST(request: Request) {
 
 /**
  * One schedule per unit with the same dates, in ONE transaction. Refuses
- * (creating nothing) when any unit has no active shift. A unit that already
+ * (creating nothing) when a unit that would get a schedule has no active
+ * shift. A unit that already
  * has a non-archived schedule with exactly these dates is skipped, since a
  * second draft would make the other units count both as commitments.
  */
@@ -91,18 +99,9 @@ function createForAllUnits(
   body: { name: string; startDate: string; endDate: string; notes?: string },
   unitNames: string[],
 ) {
-  const withDefinitions = unitNames.map((unit) => ({
-    unit,
-    definitions: activeDefinitionsFor(unit),
-  }));
-  const without = withDefinitions
-    .filter((u) => u.definitions.length === 0)
-    .map((u) => u.unit);
-  if (without.length > 0) {
+  if (unitNames.length === 0) {
     return NextResponse.json(
-      {
-        error: `These units have no shifts set up yet: ${without.join(", ")}. Add their shifts under Units, then try again.`,
-      },
+      { error: "There are no units yet. Add one under Units." },
       { status: 400 },
     );
   }
@@ -118,36 +117,52 @@ function createForAllUnits(
     existingScheduleId: string;
     existingName: string;
   }[] = [];
-  const toCreate: typeof withDefinitions = [];
-  for (const entry of withDefinitions) {
+  const candidates: string[] = [];
+  for (const unit of unitNames) {
     const existing = existingSchedules.find(
       (s) =>
-        s.unit === entry.unit &&
+        s.unit === unit &&
         s.startDate === body.startDate &&
         s.endDate === body.endDate,
     );
     if (existing) {
       skipped.push({
-        unit: entry.unit,
+        unit,
         existingScheduleId: existing.id,
         existingName: existing.name,
       });
     } else {
-      toCreate.push(entry);
+      candidates.push(unit);
     }
   }
-  if (toCreate.length === 0) {
+  if (candidates.length === 0) {
     return NextResponse.json(
       { error: "Every unit already has a schedule for these dates." },
       { status: 409 },
     );
   }
 
+  // Only units that would get a schedule need shifts; a skipped unit is not
+  // checked.
+  const toCreate = candidates.map((unit) => ({
+    unit,
+    definitions: activeDefinitionsFor(unit),
+  }));
+  const without = toCreate
+    .filter((u) => u.definitions.length === 0)
+    .map((u) => u.unit);
+  if (without.length > 0) {
+    return NextResponse.json(
+      {
+        error: `These units have no shifts set up yet: ${without.join(", ")}. Add their shifts under Units, then try again.`,
+      },
+      { status: 400 },
+    );
+  }
+
   const created = db.transaction(() =>
     toCreate.map(({ unit, definitions }) => {
-      const name = String(body.name ?? "")
-        .toLowerCase()
-        .includes(unit.toLowerCase())
+      const name = nameMentionsUnit(body.name, unit)
         ? body.name
         : `${unit} ${body.name}`;
       return createScheduleForUnit(unit, { ...body, name }, definitions);

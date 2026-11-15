@@ -16,6 +16,21 @@ export interface NewScheduleRequest {
   notes?: string | null;
 }
 
+/**
+ * True when `name` already names `unit` as a whole word, ignoring case: the
+ * unit's name must be bounded by the start or end of the name or by a
+ * character that is not a letter or digit ("ER" is in "ER Summer" and
+ * "Winter - er", not in "Summer 2026").
+ */
+export function nameMentionsUnit(name: string, unit: string): boolean {
+  const escaped = unit.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (escaped === "") return false;
+  return new RegExp(
+    `(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`,
+    "iu",
+  ).test(name);
+}
+
 /** The unit's active shift definitions (a schedule needs at least one). */
 export function activeDefinitionsFor(unit: string) {
   return db

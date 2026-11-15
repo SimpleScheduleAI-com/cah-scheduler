@@ -589,6 +589,79 @@ describe("creating schedules for all units at once", () => {
     expect(m.db.select().from(m.schema.shift).all()).toHaveLength(shiftsBefore);
   });
 
+  it("a unit skipped for already having a schedule is not checked for shifts", async () => {
+    const m = await twoSetUpUnits();
+    const s = await schedulesRoute();
+    await s.POST(post("/api/schedules", { ...PERIOD, unit: "ICU" }));
+    m.db
+      .update(m.schema.shiftDefinition)
+      .set({ isActive: false })
+      .where(eq(m.schema.shiftDefinition.unit, "ICU"))
+      .run();
+
+    const res = await s.POST(
+      post("/api/schedules", { ...PERIOD, allUnits: true }),
+    );
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.schedules.map((x: { unit: string }) => x.unit)).toEqual([
+      "Med-Surg",
+    ]);
+    expect(body.skipped.map((x: { unit: string }) => x.unit)).toEqual(["ICU"]);
+  });
+
+  it("a hospital with no units and allUnits is a 400 saying so", async () => {
+    const m = await load();
+    const s = await schedulesRoute();
+    const res = await s.POST(
+      post("/api/schedules", { ...PERIOD, allUnits: true }),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: "There are no units yet. Add one under Units.",
+    });
+    expect(schedulesIn(m)).toHaveLength(0);
+  });
+
+  it("a missing or blank name is a 400 on both paths and creates nothing", async () => {
+    const m = await twoSetUpUnits();
+    const s = await schedulesRoute();
+    const { name: _name, ...noName } = PERIOD;
+    void _name;
+    for (const body of [
+      { ...noName, allUnits: true },
+      { ...PERIOD, name: "   ", allUnits: true },
+      { ...noName, unit: "ICU" },
+      { ...PERIOD, name: "", unit: "ICU" },
+    ]) {
+      const res = await s.POST(post("/api/schedules", body));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "Give the schedule a name." });
+    }
+    expect(schedulesIn(m)).toHaveLength(0);
+  });
+
+  it("a unit name inside another word does not count as mentioned; the schedule still gets its prefix", async () => {
+    const m = await load();
+    m.db.insert(m.schema.unit).values({ name: "ER" }).run();
+    m.db.insert(m.schema.unit).values({ name: "ICU" }).run();
+    m.ensureAllUnitDefaults();
+    const s = await schedulesRoute();
+    const res = await s.POST(
+      post("/api/schedules", {
+        ...PERIOD,
+        name: "Summer 2026",
+        allUnits: true,
+      }),
+    );
+    expect(res.status).toBe(201);
+    expect(
+      schedulesIn(m)
+        .map((r) => r.name)
+        .sort(),
+    ).toEqual(["ER Summer 2026", "ICU Summer 2026"]);
+  });
+
   it("a single-unit create for the same unit and exact dates is still allowed, with the overlap warning", async () => {
     const m = await twoSetUpUnits();
     const s = await schedulesRoute();
@@ -601,6 +674,20 @@ describe("creating schedules for all units at once", () => {
     expect(body.unit).toBe("ICU");
     expect(typeof body.warning).toBe("string");
     expect(schedulesIn(m).filter((r) => r.unit === "ICU")).toHaveLength(2);
+  });
+});
+
+describe("nameMentionsUnit", () => {
+  it("matches whole words only, ignoring case", async () => {
+    await load();
+    const { nameMentionsUnit } =
+      await import("@/lib/schedules/create-for-unit");
+    expect(nameMentionsUnit("Summer 2026", "ER")).toBe(false);
+    expect(nameMentionsUnit("ER Summer", "ER")).toBe(true);
+    expect(nameMentionsUnit("Winter - er", "ER")).toBe(true);
+    expect(nameMentionsUnit("Med-Surg Nov", "Med-Surg")).toBe(true);
+    expect(nameMentionsUnit("Medsurg Nov", "Med-Surg")).toBe(false);
+    expect(nameMentionsUnit("L&D Dec", "L&D")).toBe(true);
   });
 });
 
