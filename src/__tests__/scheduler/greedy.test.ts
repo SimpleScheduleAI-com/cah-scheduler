@@ -592,14 +592,42 @@ describe("greedyConstruct — fills by role", () => {
     expect(rolesOn(ctx, result, "sh1")).toEqual(["CNA"]);
   });
 
-  it("any-role places take the lowest license", () => {
+  it("an any-role place is chosen by soft score, not by license", () => {
+    // Soft factor used: preferred shift type (preference mismatch penalty).
+    const prefs = (preferredShift: string) => ({
+      preferredShift,
+      maxHoursPerWeek: 40,
+      maxConsecutiveDays: 5,
+      preferredDaysOff: [],
+      avoidWeekends: false,
+    });
     const shifts = [
       makeShift("sh1", "2026-02-12", { need: makeNeed(1, 0, 0, 1) }),
     ];
-    const ctx = makeContext(shifts, roster(2, 0, 1));
-    const result = greedyConstruct(ctx, BALANCED);
 
-    expect(rolesOn(ctx, result, "sh1")).toEqual(["CNA", "RN"]);
+    // Two RNs prefer days, the CNA prefers nights: both places go to RNs.
+    const rnsPreferDay = [
+      makeStaff("rn1", { role: "RN", preferences: prefs("day") }),
+      makeStaff("rn2", { role: "RN", preferences: prefs("day") }),
+      makeStaff("cna1", { role: "CNA", preferences: prefs("night") }),
+    ];
+    const ctxA = makeContext(shifts, rnsPreferDay);
+    expect(rolesOn(ctxA, greedyConstruct(ctxA, BALANCED), "sh1")).toEqual([
+      "RN",
+      "RN",
+    ]);
+
+    // The CNA prefers days and the second RN prefers nights: 1 RN + 1 CNA.
+    const cnaPrefersDay = [
+      makeStaff("rn1", { role: "RN", preferences: prefs("day") }),
+      makeStaff("rn2", { role: "RN", preferences: prefs("night") }),
+      makeStaff("cna1", { role: "CNA", preferences: prefs("day") }),
+    ];
+    const ctxB = makeContext(shifts, cnaPrefersDay);
+    expect(rolesOn(ctxB, greedyConstruct(ctxB, BALANCED), "sh1")).toEqual([
+      "CNA",
+      "RN",
+    ]);
   });
 
   it("an unknown role fills only an any-role place", () => {

@@ -44,9 +44,9 @@ export function canFillPlace(role: string, place: PlaceKind): boolean {
 }
 
 /** License steps above what the place needs. rn/lvn/cna: roleRank(role) − rank of the place
- *  (never negative). anyRole: max(0, roleRank(role) − 1), so a CNA is the cheapest fit. */
+ *  (never negative). anyRole: always 0 — any-role places have no role preference. */
 export function overRank(role: string, place: PlaceKind): number {
-  if (place === "anyRole") return Math.max(0, roleRank(role) - 1);
+  if (place === "anyRole") return 0;
   return Math.max(0, roleRank(role) - PLACE_RANK[place]);
 }
 

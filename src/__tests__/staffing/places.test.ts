@@ -97,10 +97,10 @@ describe("overRank", () => {
     expect(overRank("RN", "rn")).toBe(0);
   });
 
-  it("any-role prefers the lowest license", () => {
+  it("any-role places have no role preference", () => {
     expect(overRank("CNA", "anyRole")).toBe(0);
-    expect(overRank("LPN", "anyRole")).toBe(1);
-    expect(overRank("RN", "anyRole")).toBe(2);
+    expect(overRank("LPN", "anyRole")).toBe(0);
+    expect(overRank("RN", "anyRole")).toBe(0);
     expect(overRank("", "anyRole")).toBe(0);
   });
 });

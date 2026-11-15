@@ -21,20 +21,21 @@ Stage 1, part 2: the schedule generator fills shifts by role.
   CNA, then any-role. Candidates for a place are active staff who can fill it
   (an RN may cover an LVN or CNA place, never the reverse; an any-role place
   takes anyone, unknown roles included), who pass the hard rules and are not
-  held back by the charge look-ahead. Among them the pool order is: no
-  overtime and no higher license than the place needs; no overtime with the
-  lowest higher license; overtime and exact role; overtime with the lowest
-  higher license. So a CNA place goes to an RN with no overtime before it goes
-  to a CNA who would run into overtime, and an any-role place goes to a CNA
-  first. Charge-protection look-ahead and the charge-distribution preference
-  are unchanged. The loop stops when nothing is short, or when the places still
+  held back by the charge look-ahead. For an RN, LVN or CNA place the exact role is preferred, and a
+  higher license is used only when no exact-role nurse is free without
+  overtime: pools are no overtime with the exact role, no overtime with the
+  lowest higher license, overtime with the exact role, overtime with the
+  lowest higher license. So a CNA place goes to an RN with no overtime before
+  it goes to a CNA who would run into overtime. Any-role places (the unit
+  minimum top-up, or shifts with no staffing band) carry no role preference:
+  they are filled by the usual scoring, with no-overtime candidates first.
+  Charge-protection look-ahead and the charge-distribution preference are
+  unchanged. The loop stops when nothing is short, or when the places still
   short have no one who can fill them. A shift is reported understaffed when a
   place is short or a required charge nurse is missing; the entry's `required`
   is the shift's total need, and it gains `shortByRole` (for example
   "1 RN, 1 LVN") and reasons prefixed with the place ("RN: on approved leave",
-  "RN: no staff of this role"). The generator now fills up to the unit floor
-  too, where before it filled only the shift's own headcount when no staffing
-  band was chosen. No scoring weight was added or changed.
+  "RN: no staff of this role"). No scoring weight was added or changed.
   (`src/lib/engine/scheduler/greedy.ts`, `src/lib/engine/scheduler/types.ts`)
 
 ## [1.12.0] - 2026-11-14
