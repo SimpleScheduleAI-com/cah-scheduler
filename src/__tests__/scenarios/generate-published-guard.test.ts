@@ -40,8 +40,18 @@ vi.mock("drizzle-orm", () => ({
 
 vi.mock("@/db/schema", () => ({
   schedule: { _table: "schedule", id: "sched$id", status: "sched$status" },
-  generationJob: { _table: "generationJob", id: "job$id", scheduleId: "job$scheduleId", status: "job$status" },
-  staff: { _table: "staff", id: "staff$id", isActive: "staff$isActive", homeUnit: "staff$homeUnit" },
+  generationJob: {
+    _table: "generationJob",
+    id: "job$id",
+    scheduleId: "job$scheduleId",
+    status: "job$status",
+  },
+  staff: {
+    _table: "staff",
+    id: "staff$id",
+    isActive: "staff$isActive",
+    homeUnit: "staff$homeUnit",
+  },
   shift: { _table: "shift", id: "shift$id", scheduleId: "shift$scheduleId" },
 }));
 
@@ -55,10 +65,10 @@ vi.mock("@/db", () => ({
             table._table === "generationJob"
               ? mockJobsAll
               : table._table === "staff"
-              ? mockStaffAll
-              : table._table === "shift"
-              ? mockShiftsAll
-              : vi.fn(() => []),
+                ? mockStaffAll
+                : table._table === "shift"
+                  ? mockShiftsAll
+                  : vi.fn(() => []),
         }),
       }),
     }),
@@ -128,7 +138,9 @@ describe("POST /api/scenarios/generate — published-schedule guard", () => {
 
   it("still creates a generation job for a draft schedule", async () => {
     mockScheduleGet.mockReturnValue({ id: SCHEDULE_ID, status: "draft" });
-    const res = (await POST(makeRequest({ scheduleId: SCHEDULE_ID }))) as unknown as {
+    const res = (await POST(
+      makeRequest({ scheduleId: SCHEDULE_ID }),
+    )) as unknown as {
       _data: { jobId: string };
       status: number;
     };
@@ -142,24 +154,38 @@ describe("POST /api/scenarios/generate — published-schedule guard", () => {
     mockScheduleGet.mockReturnValue({ id: SCHEDULE_ID, status: "draft" });
     const staleTime = new Date(Date.now() - 20 * 60 * 1000).toISOString();
     mockJobsAll.mockReturnValue([
-      { id: "job-stale", scheduleId: SCHEDULE_ID, status: "running", startedAt: staleTime, createdAt: staleTime },
+      {
+        id: "job-stale",
+        scheduleId: SCHEDULE_ID,
+        status: "running",
+        startedAt: staleTime,
+        createdAt: staleTime,
+      },
     ]);
-    const res = (await POST(makeRequest({ scheduleId: SCHEDULE_ID }))) as unknown as {
+    const res = (await POST(
+      makeRequest({ scheduleId: SCHEDULE_ID }),
+    )) as unknown as {
       status: number;
       _data: { jobId?: string };
     };
     expect(res.status).toBe(200);
     expect(res._data.jobId).toBe("job-001");
     const failedUpdates = mockUpdateSet.mock.calls.filter(
-      (c) => (c[0] as { status?: string }).status === "failed"
+      (c) => (c[0] as { status?: string }).status === "failed",
     );
     expect(failedUpdates.length).toBe(1);
   });
 
   it("returns 422 and creates no job when the unit has no active staff", async () => {
-    mockScheduleGet.mockReturnValue({ id: SCHEDULE_ID, status: "draft", unit: "ICU" });
+    mockScheduleGet.mockReturnValue({
+      id: SCHEDULE_ID,
+      status: "draft",
+      unit: "ICU",
+    });
     mockStaffAll.mockReturnValue([]);
-    const res = (await POST(makeRequest({ scheduleId: SCHEDULE_ID }))) as unknown as {
+    const res = (await POST(
+      makeRequest({ scheduleId: SCHEDULE_ID }),
+    )) as unknown as {
       status: number;
       _data: { error: string };
     };
@@ -169,9 +195,15 @@ describe("POST /api/scenarios/generate — published-schedule guard", () => {
   });
 
   it("returns 422 and creates no job when the schedule period has no shifts", async () => {
-    mockScheduleGet.mockReturnValue({ id: SCHEDULE_ID, status: "draft", unit: "ICU" });
+    mockScheduleGet.mockReturnValue({
+      id: SCHEDULE_ID,
+      status: "draft",
+      unit: "ICU",
+    });
     mockShiftsAll.mockReturnValue([]);
-    const res = (await POST(makeRequest({ scheduleId: SCHEDULE_ID }))) as unknown as {
+    const res = (await POST(
+      makeRequest({ scheduleId: SCHEDULE_ID }),
+    )) as unknown as {
       status: number;
       _data: { error: string };
     };
@@ -184,7 +216,13 @@ describe("POST /api/scenarios/generate — published-schedule guard", () => {
     mockScheduleGet.mockReturnValue({ id: SCHEDULE_ID, status: "draft" });
     const recentTime = new Date(Date.now() - 60 * 1000).toISOString();
     mockJobsAll.mockReturnValue([
-      { id: "job-live", scheduleId: SCHEDULE_ID, status: "running", startedAt: recentTime, createdAt: recentTime },
+      {
+        id: "job-live",
+        scheduleId: SCHEDULE_ID,
+        status: "running",
+        startedAt: recentTime,
+        createdAt: recentTime,
+      },
     ]);
     const res = await POST(makeRequest({ scheduleId: SCHEDULE_ID }));
     expect((res as { status: number }).status).toBe(409);
