@@ -5,7 +5,7 @@
  * with a nurse's identity headers, and the response body must contain neither
  * `hourlyRate` nor `hourly_rate` (nor the distinctive rate values themselves),
  * and no key that means a dollar figure (total, straightTime, overtimePremium,
- * estimatedCost, laborCost: `costKeysIn`).
+ * estimatedCost, laborCost, cost, overtimeHours: `costKeysIn`).
  * A control call to the manager's GET /api/staff proves the rate is in the data.
  * Scratch database through DATABASE_PATH (pattern: readers-agree.test.ts).
  */
@@ -195,10 +195,13 @@ async function seed() {
 }
 
 /**
- * Key names that mean a dollar figure, found at any depth. `total` is one of
- * them, except inside a staffing `need` object, where it is a head count.
+ * Key names that mean a dollar figure (or overtime hours, which only the cost
+ * serves), found at any depth. `total` is one of them, except inside a staffing
+ * `need` object, where it is a head count.
  */
 const COST_KEYS = [
+  "cost",
+  "overtimeHours",
   "straightTime",
   "overtimePremium",
   "estimatedCost",

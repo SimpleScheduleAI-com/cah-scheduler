@@ -264,6 +264,105 @@ describe("laborCost", () => {
   });
 });
 
+describe("own on-call shifts follow the overtime flag", () => {
+  const onCall = (staffId: string, date: string, startTime = "19:00") => ({
+    ...shift(staffId, date, startTime),
+    costed: false,
+  });
+
+  it("an on-call Monday counts toward the 40 but costs nothing: Thursday carries 8 premium hours, total $1,600", () => {
+    const c = laborCost(
+      [
+        onCall("a", MON, "07:00"),
+        shift("a", TUE),
+        shift("a", WED),
+        shift("a", THU),
+      ],
+      new Map([["a", rn(40)]]),
+    );
+    expect(c.overtimeHours).toBe(8);
+    expect(c.overtimePremium).toBe(160);
+    expect(c.straightTime).toBe(1440);
+    expect(c.total).toBe(1600);
+    expect(c.costedHours).toBe(36);
+    expect(c.uncosted).toEqual({ staffCount: 0, hours: 0 });
+    expect([...c.overtimeHoursByShift.entries()]).toEqual([
+      [`a|${THU}|07:00`, 8],
+    ]);
+  });
+
+  it("an on-call shift can itself carry premium hours, costs $0, and is not counted in overtimeHours", () => {
+    const c = laborCost(
+      [shift("a", MON), shift("a", TUE), shift("a", WED), onCall("a", THU)],
+      new Map([["a", rn(40)]]),
+    );
+    expect(c.overtimeHoursByShift.get(`a|${THU}|19:00`)).toBe(8);
+    expect(c.overtimeHours).toBe(0);
+    expect(c.overtimePremium).toBe(0);
+    expect(c.total).toBe(1440);
+    expect(c.costedHours).toBe(36);
+  });
+
+  it("an on-call shift of a person with no rate is not uncosted", () => {
+    const c = laborCost([onCall("a", MON)], new Map([["a", rn(null)]]));
+    expect(c.uncosted).toEqual({ staffCount: 0, hours: 0 });
+    expect(c.costedHours).toBe(0);
+    expect(c.total).toBe(0);
+  });
+});
+
+describe("parts always add up to the total, to the cent", () => {
+  const cents = (n: number) => Math.round(n * 100);
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + cents(b), 0);
+
+  it("one regular and one per-diem nurse at 7.5 h x $40.25", () => {
+    const c = laborCost(
+      [shift("r", MON, "07:00", 7.5), shift("p", MON, "07:00", 7.5)],
+      new Map<string, CostStaff>([
+        ["r", rn(40.25)],
+        ["p", rn(40.25, "per_diem")],
+      ]),
+    );
+    // each shift is rounded to whole cents first: $301.88 each
+    expect(c.total).toBe(603.76);
+    expect(cents(c.byPayType.regular) + cents(c.byPayType.per_diem)).toBe(
+      cents(c.total),
+    );
+  });
+
+  it("every breakdown sums to the total on awkward rates with overtime", () => {
+    const staff = new Map<string, CostStaff>([
+      ["a", { hourlyRate: 47.35, role: "RN", employmentType: "full_time" }],
+      ["b", { hourlyRate: 40.25, role: "LPN", employmentType: "per_diem" }],
+      ["c", { hourlyRate: 17.15, role: "CNA", employmentType: "agency" }],
+    ]);
+    const shifts: CostShift[] = [];
+    for (const id of ["a", "b", "c"]) {
+      shifts.push(
+        shift(id, MON, "07:00", 7.5),
+        shift(id, TUE, "07:00", 11.25),
+        shift(id, WED, "07:00", 12),
+        shift(id, THU, "07:00", 9.75),
+        shift(id, SUN, "07:00", 7.5),
+        shift(id, NEXT_MON, "07:00", 8.25),
+      );
+    }
+    const c = laborCost(shifts, staff);
+    expect(c.overtimeHours).toBeGreaterThan(0);
+    expect(cents(c.total)).toBe(
+      cents(c.straightTime) + cents(c.overtimePremium),
+    );
+    expect(cents(c.total)).toBe(sum(Object.values(c.byPayType)));
+    expect(cents(c.total)).toBe(sum(Object.values(c.byRole)));
+    expect(cents(c.total)).toBe(sum(c.byWeek.map((w) => w.total)));
+    for (const w of c.byWeek) {
+      expect(cents(w.total)).toBe(
+        cents(w.straightTime) + cents(w.overtimePremium),
+      );
+    }
+  });
+});
+
 describe("shiftCostFor", () => {
   it("12 hours at $40 with 36 already: $640, 8 overtime hours", () => {
     expect(shiftCostFor(40, 12, 36)).toEqual({ cost: 640, overtimeHours: 8 });

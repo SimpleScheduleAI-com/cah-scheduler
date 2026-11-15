@@ -33,7 +33,7 @@ export function LaborCostCard({
       </CardHeader>
       <CardContent className="px-4 text-sm">
         {nothingAtAll ? (
-          <p className="text-muted-foreground">No assignments yet.</p>
+          <p className="text-muted-foreground">No costed shifts yet.</p>
         ) : (
           <>
             {nothingKnown ? (

@@ -120,6 +120,7 @@ describe("scheduleCost on a hand-made database", () => {
       unit: string,
       shiftType: "day" | "on_call" = "day",
       startTime = "07:00",
+      countsTowardStaffing = shiftType !== "on_call",
     ) =>
       db
         .insert(schema.shiftDefinition)
@@ -130,7 +131,7 @@ describe("scheduleCost on a hand-made database", () => {
           endTime: "19:00",
           durationHours: 12,
           unit,
-          countsTowardStaffing: shiftType !== "on_call",
+          countsTowardStaffing,
         })
         .returning()
         .get();
@@ -184,7 +185,7 @@ describe("scheduleCost on a hand-made database", () => {
     expect(c.uncosted).toEqual({ staffCount: 0, hours: 0 });
   });
 
-  it("costs working assignments, leaving out on-call shifts and non-working statuses", async () => {
+  it("costs working assignments; an on-call shift costs nothing; non-working statuses are left out", async () => {
     const w = await world();
     const ana = w.person("Ana");
     const s = w.sched("Med-Surg");
@@ -260,6 +261,120 @@ describe("scheduleCost on a hand-made database", () => {
     expect(there.total).toBe(1440);
     expect(there.overtimeHoursByShift.size).toBe(0);
   });
+
+  it("an own on-call shift walks the week but costs nothing; flag and premium hours agree through recomputeOvertimeFlags", async () => {
+    const w = await world();
+    const ana = w.person("Ana");
+    const s = w.sched("Med-Surg");
+    const day = w.def("Med-Surg");
+    const onCall = w.def("Med-Surg", "on_call", "07:00");
+    w.assign(s.id, w.mkShift(s.id, onCall.id, MON).id, ana.id);
+    for (const d of [TUE, WED, THU]) {
+      w.assign(s.id, w.mkShift(s.id, day.id, d).id, ana.id);
+    }
+    const { scheduleCost } = await import("@/lib/cost/schedule-cost");
+    const cost = scheduleCost(s.id);
+    expect(cost.overtimeHoursByShift.get(`${ana.id}|${THU}|07:00`)).toBe(8);
+    expect(cost.overtimePremium).toBe(160);
+    expect(cost.total).toBe(1600);
+    expect(cost.costedHours).toBe(36);
+    expect(cost.uncosted).toEqual({ staffCount: 0, hours: 0 });
+
+    // The snapshot path costs the same pairs the same way.
+    const rows = w.db
+      .select({
+        shiftId: w.schema.assignment.shiftId,
+        staffId: w.schema.assignment.staffId,
+      })
+      .from(w.schema.assignment)
+      .all();
+    expect(scheduleCost(s.id, rows).total).toBe(1600);
+
+    // Flag <=> premium hours, every own shift (on-call included).
+    const { eq } = await import("drizzle-orm");
+    const { recomputeOvertimeFlags } =
+      await import("@/lib/engine/scheduler/local-search");
+    const { db, schema } = w;
+    const drafts = db
+      .select({
+        staffId: schema.assignment.staffId,
+        date: schema.shift.date,
+        startTime: schema.shiftDefinition.startTime,
+        endTime: schema.shiftDefinition.endTime,
+        durationHours: schema.shiftDefinition.durationHours,
+        shiftType: schema.shiftDefinition.shiftType,
+        unit: schema.shiftDefinition.unit,
+        shiftId: schema.assignment.shiftId,
+      })
+      .from(schema.assignment)
+      .innerJoin(schema.shift, eq(schema.assignment.shiftId, schema.shift.id))
+      .innerJoin(
+        schema.shiftDefinition,
+        eq(schema.shift.shiftDefinitionId, schema.shiftDefinition.id),
+      )
+      .all()
+      .map((r) => ({
+        ...r,
+        isChargeNurse: false,
+        isOvertime: false,
+        isFloat: false,
+        floatFromUnit: null,
+      }));
+    recomputeOvertimeFlags(drafts, []);
+    expect(drafts.some((d) => d.isOvertime)).toBe(true);
+    for (const d of drafts) {
+      const premium =
+        cost.overtimeHoursByShift.get(
+          `${d.staffId}|${d.date}|${d.startTime}`,
+        ) ?? 0;
+      expect(premium > 0, `${d.date}`).toBe(d.isOvertime);
+    }
+  });
+
+  it("a schedule whose only assignments are on-call costs $0 with no costed hours", async () => {
+    const w = await world();
+    const ana = w.person("Ana");
+    const s = w.sched("Med-Surg");
+    const onCall = w.def("Med-Surg", "on_call");
+    w.assign(s.id, w.mkShift(s.id, onCall.id, MON).id, ana.id);
+    const { scheduleCost } = await import("@/lib/cost/schedule-cost");
+    const c = scheduleCost(s.id);
+    expect(c.total).toBe(0);
+    expect(c.costedHours).toBe(0);
+    expect(c.uncosted).toEqual({ staffCount: 0, hours: 0 });
+  });
+
+  // 24 h of day shifts in the ICU, a 12 h on-call shift there on Wednesday, and
+  // one 12 h day shift in Med-Surg on Thursday. An outside on-call row moves the
+  // running total only when it counts toward staffing (as the overtime flag has it).
+  it.each([
+    [false, 0, 480],
+    [true, 8, 640],
+  ])(
+    "an outside on-call row with countsTowardStaffing=%s: %s premium hours here",
+    async (counts, premiumHours, total) => {
+      const w = await world();
+      const ana = w.person("Ana");
+      const msSched = w.sched("Med-Surg");
+      const icuSched = w.sched("ICU");
+      const msDef = w.def("Med-Surg");
+      const icuDef = w.def("ICU");
+      const icuOnCall = w.def("ICU", "on_call", "07:00", counts);
+      for (const d of [MON, TUE]) {
+        w.assign(icuSched.id, w.mkShift(icuSched.id, icuDef.id, d).id, ana.id);
+      }
+      w.assign(
+        icuSched.id,
+        w.mkShift(icuSched.id, icuOnCall.id, WED).id,
+        ana.id,
+      );
+      w.assign(msSched.id, w.mkShift(msSched.id, msDef.id, THU).id, ana.id);
+      const { scheduleCost } = await import("@/lib/cost/schedule-cost");
+      const c = scheduleCost(msSched.id);
+      expect(c.overtimeHours).toBe(premiumHours);
+      expect(c.total).toBe(total);
+    },
+  );
 
   it("GET /api/schedules/[id]/cost: the cost as JSON with the premium map as a plain object; 404 for an unknown schedule", async () => {
     const w = await world();

@@ -7,10 +7,13 @@
  * date, then start time) and the hours beyond 40 are premium hours: an own shift
  * carries an extra 0.5 x rate for each of them. An outside shift (hours in
  * another schedule) only moves the running total; it is never costed here.
- * Hours of a person with no rate are left out and counted in `uncosted`.
+ * Hours of a person with no rate are left out and counted in `uncosted`. An own
+ * shift marked `costed: false` (on-call) is walked like any other, so the
+ * premium hours agree with the stored overtime flag, but costs nothing.
  *
- * Every dollar figure in the app comes from here. Figures are rounded to cents
- * at the end; screens show whole dollars through `formatDollars`.
+ * Every dollar figure in the app comes from here. Each shift's straight and
+ * premium amounts are rounded to whole cents and summed as cents, so the parts
+ * always add up to the total; screens show whole dollars through `formatDollars`.
  */
 import { getWeekStart } from "@/lib/date/week";
 
@@ -23,6 +26,9 @@ export interface CostShift {
   startTime: string; // HH:mm
   durationHours: number;
   own: boolean; // false = hours in another schedule: counted toward 40, never costed
+  /** Own shifts only; default true. False (on-call): the shift walks the week and can carry
+   *  premium hours like any other, but costs nothing and is not "uncosted". */
+  costed?: boolean;
 }
 
 export interface CostStaff {
@@ -63,6 +69,9 @@ export const OVERTIME_MULTIPLIER = 1.5;
 export const WEEKLY_OVERTIME_THRESHOLD = 40;
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
+/** Dollars to whole cents (a tiny epsilon keeps x.xx5 from falling to the lower cent). */
+const toCents = (dollars: number): number => Math.round(dollars * 100 + 1e-6);
+const fromCents = (cents: number): number => cents / 100;
 
 /** Full-time, part-time and float staff are paid as regular staff. */
 export function payTypeOf(employmentType: string): PayType {
@@ -94,6 +103,8 @@ export function laborCost(
         : a.startTime.localeCompare(b.startTime),
   );
 
+  // Money is accumulated in whole cents (each shift's straight amount and
+  // premium amount rounded once), so every breakdown adds up to the total.
   const weekHours = new Map<string, number>();
   const overtimeHoursByShift = new Map<string, number>();
   const byPayType: Record<PayType, number> = {
@@ -128,6 +139,9 @@ export function laborCost(
         (overtimeHoursByShift.get(shiftKey) ?? 0) + premiumHours,
       );
     }
+    // An own shift that is not costed (on-call) walked the week above; it
+    // costs nothing and is not "uncosted" either.
+    if (s.costed === false) continue;
 
     const person = staff.get(s.staffId);
     const rate = person?.hourlyRate ?? null;
@@ -137,8 +151,8 @@ export function laborCost(
       continue;
     }
 
-    const straight = rate * s.durationHours;
-    const premium = (OVERTIME_MULTIPLIER - 1) * rate * premiumHours;
+    const straight = toCents(rate * s.durationHours);
+    const premium = toCents((OVERTIME_MULTIPLIER - 1) * rate * premiumHours);
     const payType = payTypeOf(person.employmentType);
     straightTime += straight;
     overtimePremium += premium;
@@ -160,29 +174,29 @@ export function laborCost(
   }
 
   return {
-    total: round2(straightTime + overtimePremium),
-    straightTime: round2(straightTime),
-    overtimePremium: round2(overtimePremium),
+    total: fromCents(straightTime + overtimePremium),
+    straightTime: fromCents(straightTime),
+    overtimePremium: fromCents(overtimePremium),
     overtimeHours: round2(overtimeHours),
     byPayType: {
-      regular: round2(byPayType.regular),
-      per_diem: round2(byPayType.per_diem),
-      agency: round2(byPayType.agency),
+      regular: fromCents(byPayType.regular),
+      per_diem: fromCents(byPayType.per_diem),
+      agency: fromCents(byPayType.agency),
     },
     byRole: {
-      RN: round2(byRole.RN),
-      LPN: round2(byRole.LPN),
-      CNA: round2(byRole.CNA),
+      RN: fromCents(byRole.RN),
+      LPN: fromCents(byRole.LPN),
+      CNA: fromCents(byRole.CNA),
     },
     byWeek: [...weeks.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([weekStart, w]) => ({
         weekStart,
-        straightTime: round2(w.straight),
-        overtimePremium: round2(w.premium),
-        perDiem: round2(w.perDiem),
-        agency: round2(w.agency),
-        total: round2(w.straight + w.premium),
+        straightTime: fromCents(w.straight),
+        overtimePremium: fromCents(w.premium),
+        perDiem: fromCents(w.perDiem),
+        agency: fromCents(w.agency),
+        total: fromCents(w.straight + w.premium),
       })),
     costedHours: round2(costedHours),
     uncosted: { staffCount: uncostedStaff.size, hours: round2(uncostedHours) },
@@ -199,8 +213,9 @@ export function shiftCostFor(
   if (rate === null) return null;
   const premiumHours = premiumHoursOf(hoursAlreadyThisWeek, durationHours);
   return {
-    cost: round2(
-      rate * durationHours + (OVERTIME_MULTIPLIER - 1) * rate * premiumHours,
+    cost: fromCents(
+      toCents(rate * durationHours) +
+        toCents((OVERTIME_MULTIPLIER - 1) * rate * premiumHours),
     ),
     overtimeHours: round2(premiumHours),
   };

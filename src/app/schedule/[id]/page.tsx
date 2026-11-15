@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -139,6 +139,9 @@ export default function ScheduleBuilderPage() {
   // The labour cost (manager-only route): null when it cannot be read, e.g. a
   // signed-in nurse gets a 403 — then no card is shown, and no error either.
   const [laborCost, setLaborCost] = useState<LaborCostJson | null>(null);
+  // Counts cost requests: an answer that is not for the latest one is ignored,
+  // so two quick actions cannot leave the older figure on screen.
+  const costRequestId = useRef(0);
   const [selectedShift, setSelectedShift] = useState<ShiftData | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -165,10 +168,13 @@ export default function ScheduleBuilderPage() {
     setLoading(true);
     setLoadError(null);
     // The cost is fetched alongside the schedule and never fails the load.
+    const requestId = ++costRequestId.current;
     fetch(`/api/schedules/${scheduleId}/cost`)
       .then((res) => (res.ok ? (res.json() as Promise<LaborCostJson>) : null))
       .catch(() => null)
-      .then(setLaborCost);
+      .then((cost) => {
+        if (requestId === costRequestId.current) setLaborCost(cost);
+      });
     try {
       setSchedule(
         await fetchJson<ScheduleData>(`/api/schedules/${scheduleId}`),

@@ -22,8 +22,12 @@ import {
   type LaborCost,
 } from "@/lib/cost/labor-cost";
 
-/** Cost of a schedule's current working assignments (or of `rows` when given, e.g. a variant
- *  snapshot), with the outside assignments of other schedules counted toward the 40 hours. */
+/**
+ * Cost of a schedule's current working assignments (or of `rows` when given, e.g. a variant
+ * snapshot), with the outside assignments of other schedules counted toward the 40 hours.
+ * An own on-call shift is passed into the walk like any other (its hours count toward the
+ * 40, as they do for the overtime flag) but with `costed: false`, so it costs nothing.
+ */
 export function scheduleCost(
   scheduleId: string,
   rows?: { shiftId: string; staffId: string }[],
@@ -57,13 +61,14 @@ export function scheduleCost(
     );
     for (const row of rows) {
       const sh = shiftsById.get(row.shiftId);
-      if (!sh || sh.shiftType === "on_call") continue;
+      if (!sh) continue;
       own.push({
         staffId: row.staffId,
         date: sh.date,
         startTime: sh.startTime,
         durationHours: sh.durationHours,
         own: true,
+        costed: sh.shiftType !== "on_call",
       });
     }
   } else {
@@ -85,13 +90,14 @@ export function scheduleCost(
       .where(eq(assignment.scheduleId, scheduleId))
       .all();
     for (const r of found) {
-      if (!isWorkingStatus(r.status) || r.shiftType === "on_call") continue;
+      if (!isWorkingStatus(r.status)) continue;
       own.push({
         staffId: r.staffId,
         date: r.date,
         startTime: r.startTime,
         durationHours: r.durationHours,
         own: true,
+        costed: r.shiftType !== "on_call",
       });
     }
   }
@@ -100,8 +106,8 @@ export function scheduleCost(
   if (staffIds.length === 0) return laborCost([], new Map());
 
   // Hours in other schedules, for these people only: counted toward the 40,
-  // never costed. Rows that do not count toward staffing are left out, as
-  // recomputeOvertimeFlags leaves them out.
+  // never costed. Filtered exactly as recomputeOvertimeFlags filters them:
+  // rows that do not count toward staffing are left out, nothing more.
   const outside: CostShift[] = loadOutsideAssignments(
     {
       id: sched.id,

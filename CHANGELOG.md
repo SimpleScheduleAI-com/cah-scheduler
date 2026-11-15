@@ -50,13 +50,18 @@ rate "X" is not a number between 0 and 500, so it was left blank`, and the row
   database) turns a person's assignments and rates into an estimate: straight
   time is rate times hours; weeks are Monday to Sunday, the same weeks the
   overtime flag uses; hours beyond 40 in a week are premium hours and each costs
-  an extra half rate. Hours a person holds in other schedules count toward the
-  40 (they come from the same loader the generator uses) but are never costed in
-  this schedule. Staff with no rate are left out of the totals and counted. Pay
-  type is regular (full time, part time, float), per diem or agency. `shiftCostFor`
-  gives what one more shift costs for one person. `scheduleCost`
-  (`src/lib/cost/schedule-cost.ts`) reads a schedule's working assignments (on-call
-  shifts left out), or a stored variant's rows, and applies it.
+  an extra half rate. It follows the overtime flag exactly: a shift has premium
+  hours exactly when its stored `isOvertime` flag is set. Hours a person holds
+  in other schedules count toward the 40 (they come from the same loader the
+  generator uses, filtered as the flag filters them) but are never costed in this
+  schedule. On-call shifts of the schedule walk the week and count toward the 40
+  like any other, but cost nothing. Staff with no rate are left out of the totals
+  and counted. Each shift's amounts are rounded to whole cents and added as
+  cents, so the parts always add up to the total. Pay type is regular (full
+  time, part time, float), per diem or agency. `shiftCostFor` gives what one more
+  shift costs for one person. `scheduleCost` (`src/lib/cost/schedule-cost.ts`)
+  reads a schedule's working assignments, or a stored variant's rows, and
+  applies it.
 - **`GET /api/schedules/[id]/cost`** returns that estimate (404 for an unknown
   schedule). It is manager-only: it is not on the nurse allow-list, a test checks
   that a nurse is refused, and the privacy test now also checks that no
@@ -66,7 +71,9 @@ rate "X" is not a number between 0 and 500, so it was left blank`, and the row
   total by role; the line "Estimate: base pay and overtime only. Shift
   differentials and benefits are not included."; and, when some staff have no
   rate, "N staff have no hourly rate: H h not costed." A nurse who opens the page
-  sees no card. (`src/components/cost/labor-cost-card.tsx`,
+  sees no card; an empty schedule reads "No costed shifts yet." (an answer to an
+  older cost request never replaces a newer one).
+  (`src/components/cost/labor-cost-card.tsx`,
   `src/app/schedule/[id]/page.tsx`)
 
 ### Database
