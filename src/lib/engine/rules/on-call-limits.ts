@@ -1,5 +1,10 @@
 import type { RuleEvaluator, RuleContext, RuleViolation } from "./types";
-import { addDays, getWeekStart, getWeekendId, utcDayOfWeek } from "@/lib/engine/scheduler/state";
+import {
+  addDays,
+  getWeekStart,
+  getWeekendId,
+  utcDayOfWeek,
+} from "@/lib/engine/scheduler/state";
 
 /**
  * On-Call Limits Rule (Hard)

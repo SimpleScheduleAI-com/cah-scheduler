@@ -37,19 +37,24 @@ export const maxConsecutiveRule: RuleEvaluator = {
       for (let i = 1; i < dates.length; i++) {
         const prev = new Date(dates[i - 1] + "T00:00:00Z");
         const curr = new Date(dates[i] + "T00:00:00Z");
-        const diffDays = (curr.getTime() - prev.getTime()) / (1000 * 60 * 60 * 24);
+        const diffDays =
+          (curr.getTime() - prev.getTime()) / (1000 * 60 * 60 * 24);
 
         if (diffDays === 1) {
           consecutive++;
           // Gate: only flag days inside the current schedule period.
-          if (consecutive > maxDays && (!scheduleStart || dates[i] >= scheduleStart)) {
+          if (
+            consecutive > maxDays &&
+            (!scheduleStart || dates[i] >= scheduleStart)
+          ) {
             violations.push({
               ruleId: "max-consecutive",
               ruleName: "Maximum Consecutive Days",
               ruleType: "hard",
-              shiftId: context.assignments.find(
-                (a) => a.staffId === staffId && a.date === dates[i]
-              )?.shiftId ?? "",
+              shiftId:
+                context.assignments.find(
+                  (a) => a.staffId === staffId && a.date === dates[i],
+                )?.shiftId ?? "",
               staffId,
               description: `${staff?.firstName} ${staff?.lastName} working ${consecutive} consecutive days (${streakStart} to ${dates[i]}), max allowed: ${maxDays}`,
             });

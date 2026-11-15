@@ -34,7 +34,7 @@ export const noOverlappingShiftsRule: RuleEvaluator = {
       start2: string,
       end2: string,
       date1: string,
-      date2: string
+      date2: string,
     ): boolean => {
       // If different dates, check for overnight shifts
       if (date1 !== date2) {
@@ -52,7 +52,8 @@ export const noOverlappingShiftsRule: RuleEvaluator = {
         // Check date difference
         const d1 = new Date(date1);
         const d2 = new Date(date2);
-        const dayDiff = Math.abs(d1.getTime() - d2.getTime()) / (1000 * 60 * 60 * 24);
+        const dayDiff =
+          Math.abs(d1.getTime() - d2.getTime()) / (1000 * 60 * 60 * 24);
 
         if (dayDiff > 1) return false; // More than 1 day apart, no overlap
 
@@ -116,7 +117,7 @@ export const noOverlappingShiftsRule: RuleEvaluator = {
               a2.startTime,
               a2.endTime,
               a1.date,
-              a2.date
+              a2.date,
             )
           ) {
             const shift1 = context.shiftMap.get(a1.shiftId);

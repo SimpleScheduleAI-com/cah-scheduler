@@ -1,4 +1,9 @@
-import type { RuleEvaluator, RuleContext, RuleViolation, AssignmentInfo } from "./types";
+import type {
+  RuleEvaluator,
+  RuleContext,
+  RuleViolation,
+  AssignmentInfo,
+} from "./types";
 import { getWeekStart } from "@/lib/date/week";
 
 /**
@@ -24,15 +29,20 @@ export const overtimeRulesV2: RuleEvaluator = {
     const violations: RuleViolation[] = [];
 
     // Penalty weights
-    const actualOtPenaltyWeight = (context.ruleParameters.actualOtPenaltyWeight as number) ?? 1.0;
-    const extraHoursPenaltyWeight = (context.ruleParameters.extraHoursPenaltyWeight as number) ?? 0.3;
+    const actualOtPenaltyWeight =
+      (context.ruleParameters.actualOtPenaltyWeight as number) ?? 1.0;
+    const extraHoursPenaltyWeight =
+      (context.ruleParameters.extraHoursPenaltyWeight as number) ?? 0.3;
 
     // Group assignments by staff and week (Monday–Sunday) using the canonical
     // UTC-safe getWeekStart — an earlier local-time copy here mis-bucketed
     // shifts into the wrong week on servers west of UTC.
 
     // Group assignments by staff → week → list (to be sorted chronologically)
-    const staffWeekAssignments = new Map<string, Map<string, AssignmentInfo[]>>();
+    const staffWeekAssignments = new Map<
+      string,
+      Map<string, AssignmentInfo[]>
+    >();
 
     for (const a of context.assignments) {
       const shift = context.shiftMap.get(a.shiftId);
@@ -40,7 +50,9 @@ export const overtimeRulesV2: RuleEvaluator = {
       if (!shift?.countsTowardStaffing) continue;
 
       const weekStart = getWeekStart(a.date);
-      const staffWeeks = staffWeekAssignments.get(a.staffId) ?? new Map<string, AssignmentInfo[]>();
+      const staffWeeks =
+        staffWeekAssignments.get(a.staffId) ??
+        new Map<string, AssignmentInfo[]>();
       const weekList = staffWeeks.get(weekStart) ?? [];
       weekList.push(a);
       staffWeeks.set(weekStart, weekList);
@@ -66,7 +78,9 @@ export const overtimeRulesV2: RuleEvaluator = {
 
       for (const [weekStart, assignments] of weekAssignmentsMap) {
         // Sort chronologically so we detect the exact crossing point
-        const sorted = [...assignments].sort((a, b) => a.date.localeCompare(b.date));
+        const sorted = [...assignments].sort((a, b) =>
+          a.date.localeCompare(b.date),
+        );
 
         let cumulativeHours = 0;
         let actualOtFlagged = false;
@@ -97,15 +111,21 @@ export const overtimeRulesV2: RuleEvaluator = {
           // Penalty uses the marginal extra hours this shift contributes:
           //   - If already above standard before this shift: all hours are extra
           //   - If crossing the threshold: only the portion above standard is extra
-          else if (standardHours < 40 && cumulativeHours > standardHours && cumulativeHours <= 40) {
-            const shiftExtraHours = prevCumulative >= standardHours
-              ? a.durationHours                    // already above FTE — full shift is extra
-              : cumulativeHours - standardHours;   // partial crossing — only excess portion
+          else if (
+            standardHours < 40 &&
+            cumulativeHours > standardHours &&
+            cumulativeHours <= 40
+          ) {
+            const shiftExtraHours =
+              prevCumulative >= standardHours
+                ? a.durationHours // already above FTE — full shift is extra
+                : cumulativeHours - standardHours; // partial crossing — only excess portion
             // Total surplus over contract this week (so far). The penalty uses the
             // marginal shiftExtraHours so per-shift shares sum to this total without
             // double-counting, but the message leads with the total a manager expects.
             const totalAboveContract = cumulativeHours - standardHours;
-            const penaltyScore = (shiftExtraHours / 12) * extraHoursPenaltyWeight;
+            const penaltyScore =
+              (shiftExtraHours / 12) * extraHoursPenaltyWeight;
 
             violations.push({
               ruleId: "extra-hours",

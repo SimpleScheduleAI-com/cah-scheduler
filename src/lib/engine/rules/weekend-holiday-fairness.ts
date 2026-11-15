@@ -1,4 +1,9 @@
-import type { RuleEvaluator, RuleContext, RuleViolation, AssignmentInfo } from "./types";
+import type {
+  RuleEvaluator,
+  RuleContext,
+  RuleViolation,
+  AssignmentInfo,
+} from "./types";
 import { db } from "@/db";
 import { staffHolidayAssignment } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
@@ -63,7 +68,9 @@ export const weekendCountRule: RuleEvaluator = {
 
       // Sort chronologically — the first `requiredCount` are the required ones;
       // everything after is excess and gets flagged on its specific shift
-      const sorted = [...assignments].sort((a, b) => a.date.localeCompare(b.date));
+      const sorted = [...assignments].sort((a, b) =>
+        a.date.localeCompare(b.date),
+      );
       const excessAssignments = sorted.slice(requiredCount);
 
       for (const a of excessAssignments) {
@@ -109,7 +116,9 @@ export const consecutiveWeekendRule: RuleEvaluator = {
         date.setDate(date.getDate() - 1);
       }
       const startOfYear = new Date(date.getFullYear(), 0, 1);
-      const days = Math.floor((date.getTime() - startOfYear.getTime()) / (24 * 60 * 60 * 1000));
+      const days = Math.floor(
+        (date.getTime() - startOfYear.getTime()) / (24 * 60 * 60 * 1000),
+      );
       const weekNum = Math.ceil((days + startOfYear.getDay() + 1) / 7);
       return `${date.getFullYear()}-W${weekNum}`;
     };
@@ -240,10 +249,15 @@ export const holidayFairnessRule: RuleEvaluator = {
     }
 
     // Calculate average across all active staff
-    const activeStaffCount = [...context.staffMap.values()].filter((s) => s.isActive).length;
+    const activeStaffCount = [...context.staffMap.values()].filter(
+      (s) => s.isActive,
+    ).length;
     if (activeStaffCount === 0) return violations;
 
-    const totalHolidayCount = [...staffHolidayCounts.values()].reduce((a, b) => a + b, 0);
+    const totalHolidayCount = [...staffHolidayCounts.values()].reduce(
+      (a, b) => a + b,
+      0,
+    );
     const average = totalHolidayCount / activeStaffCount;
 
     // Get unique logical holidays in the current schedule

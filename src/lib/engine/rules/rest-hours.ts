@@ -2,7 +2,9 @@ import type { RuleEvaluator, RuleContext, RuleViolation } from "./types";
 
 function parseTime(date: string, time: string): number {
   const [h, m] = time.split(":").map(Number);
-  return new Date(`${date}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00`).getTime();
+  return new Date(
+    `${date}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00`,
+  ).getTime();
 }
 
 export const restHoursRule: RuleEvaluator = {
@@ -63,7 +65,10 @@ export const restHoursRule: RuleEvaluator = {
           // Night shift crossing midnight
           const nextDay = new Date(current.date);
           nextDay.setDate(nextDay.getDate() + 1);
-          endTime = parseTime(nextDay.toISOString().split("T")[0], current.endTime);
+          endTime = parseTime(
+            nextDay.toISOString().split("T")[0],
+            current.endTime,
+          );
         } else {
           endTime = parseTime(current.date, current.endTime);
         }
