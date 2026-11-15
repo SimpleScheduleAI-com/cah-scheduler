@@ -753,7 +753,7 @@ For a **short place** the moves depend on the place. An RN or LVN place gets two
 
    If no back-fill exists, the move is not made: a release never opens a new hole to close one. Donor shifts are looked for within 7 days of the short shift. When the short shift is itself an on-call shift, donors are not limited to 7 days (on-call limits look back a month).
 
-Known gap: the older Swap repair above (moving a Level 4+ nurse) can still take the only Level 5 preceptor off a donor shift that has a Level 1 orientee. The Release step cannot.
+Known gap: the older Swap repair above (moving a Level 4+ nurse) can still take the only Level 5 preceptor off a donor shift that has a Level 1 orientee. So can a swap in local search or the weekend sweep, and the overtime replacement pass. The Release step cannot. The checker flags the result and the schedule cannot be published until it is fixed.
 
 Up to three repair passes are run so cascading fixes take effect (e.g., adding Level 4+ makes Level 2 staff newly eligible, filling the next pass's shortfall).
 

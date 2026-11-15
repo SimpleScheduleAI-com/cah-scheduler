@@ -136,7 +136,7 @@ rule is in CLAUDE.md and is not optional.
   keeps a Level 1 orientee.** `trySwap` in `repair.ts` (the older "move a
   Level 4+ nurse" step), `isSwapValid` in `local-search.ts` (local search and
   the weekend sweep) and the overtime replacement pass (also
-  `local-search.ts`) none of them checks preceptor cover. Only repair's
+  `local-search.ts`): none of them checks preceptor cover. Only repair's
   Release does. The checker flags the result (Level 1 supervision) and
   Publish stays locked until a manager fixes it. First item for Stage 2.
 - **A higher license in a lower place is not counted by the Cost score.** An

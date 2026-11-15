@@ -135,7 +135,7 @@ This process runs up to three times in sequence, because fixing one violation (a
 
 The repair pass also fixes a shortfall in one role, such as a missing RN. For each short place it first tries to add someone who is not on the shift and can fill the place, preferring someone with no higher license than the place needs. If that fails for an RN or LVN place, it can move a person off another shift, but only when someone else can take over that other shift. (A short CNA place or any-role place is not tried this way.) The repair never opens a new gap to close an old one. A place it cannot fill stays in the warnings with the role named (see "What changed in version 1.13" above).
 
-A hard violation is only left in the final schedule if there is genuinely no eligible staff member anywhere in the roster — for example, every charge-qualified nurse is on approved leave or at their hour limit. In that case the shift is flagged for manager review.
+A hard violation is only left in the final schedule if the generator found nobody eligible for that place, given the rest of the schedule — for example, every charge-qualified nurse is on approved leave or at their hour limit. In that case the shift is flagged for manager review, and the warning says why each kind of place could not be filled.
 
 ---
 
