@@ -316,6 +316,9 @@ export class SchedulerState {
   getWeekendCount(staffId: string): number {
     const weekendIds = new Set<string>();
     for (const a of this.assignmentsByStaff.get(staffId) ?? []) {
+      // The 7 days after the period are not this period's weekends (the 7 days
+      // before always were counted, so the weekend quota sees them).
+      if (a.outsideWindow === "after") continue;
       const day = utcDayOfWeek(a.date);
       if (day === 0 || day === 6) {
         weekendIds.add(getWeekendId(a.date));

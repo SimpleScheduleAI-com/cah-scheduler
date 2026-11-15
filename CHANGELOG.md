@@ -59,10 +59,14 @@ Units aware of each other.
   (never below 0), her own period hours count this schedule's shifts only, and
   the weekly test still counts every hour, so overtime across units is seen;
   "Hours against contract" on the schedule page shows the reduced contract and
-  "N h in other units". The demo sample is unchanged (nobody works outside her
-  home unit). (`src/lib/engine/rule-engine.ts`,
+  "N h in other units". A weekend streak is reported only when it contains a
+  weekend of this schedule (one that mixes this schedule's weekends with another
+  unit's says how many are elsewhere), the generator's weekend count takes in
+  weekends worked in other units inside the dates but never the 7 days after,
+  and a variant's fairness score counts them too. The demo sample is unchanged
+  (nobody works outside her home unit). (`src/lib/engine/rule-engine.ts`,
   `src/lib/engine/rules/{types,no-overlapping-shifts,rest-hours,max-consecutive,on-call-limits,overtime-v2,weekend-holiday-fairness}.ts`,
-  `src/lib/engine/scheduler/{types,index,state,contract,levelling,scoring,local-search}.ts`,
+  `src/lib/engine/scheduler/{types,index,state,contract,levelling,scoring,local-search,runner}.ts`,
   `src/lib/staffing/hours-against-contract.ts`, `src/app/schedule/[id]/page.tsx`)
 - **Daily operations respect unit training and other units' shifts.** The
   assignment dialog lists a nurse who is not trained for the shift's unit under

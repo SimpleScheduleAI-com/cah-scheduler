@@ -209,3 +209,39 @@ describe("weekend rules with outside weekends", () => {
     expect(v[0].staffId).toBe("s1");
   });
 });
+
+describe("consecutive-weekends reports only streaks this schedule takes part in", () => {
+  // Saturdays: 03-07 (W10), 03-14 (W11), 03-21 (W12), 03-28 (W13), 04-04 (W14).
+  it("a streak made only of other schedules' weekends is not reported (own W1, outside W3-W5)", () => {
+    const ctx = ctxFor(
+      ["2026-03-07"],
+      [outside("2026-03-21"), outside("2026-03-28"), outside("2026-04-04")],
+    );
+    expect(consecutiveWeekendRule.evaluate(ctx)).toEqual([]);
+  });
+
+  it("a streak that mixes own and outside weekends is reported, saying how many are elsewhere (own W3, outside W4-W5)", () => {
+    const ctx = ctxFor(
+      ["2026-03-21"],
+      [outside("2026-03-28"), outside("2026-04-04")],
+    );
+    const v = consecutiveWeekendRule.evaluate(ctx);
+    expect(v).toHaveLength(1);
+    expect(v[0].description).toContain("3 consecutive weekends");
+    expect(v[0].description).toContain("2 of them in other schedules");
+  });
+
+  it("three own weekends in a row are reported as before, with no note", () => {
+    const ctx = ctxFor(["2026-03-07", "2026-03-14", "2026-03-21"], []);
+    const v = consecutiveWeekendRule.evaluate(ctx);
+    expect(v).toHaveLength(1);
+    expect(v[0].description).toContain("3 consecutive weekends");
+    expect(v[0].description).not.toContain("other schedules");
+  });
+
+  it("weeks 9 and 10 are consecutive whatever the string order", () => {
+    // 02-28 is W9, 03-07 is W10, 03-14 is W11.
+    const ctx = ctxFor(["2026-02-28", "2026-03-07", "2026-03-14"], []);
+    expect(consecutiveWeekendRule.evaluate(ctx)).toHaveLength(1);
+  });
+});

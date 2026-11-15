@@ -272,6 +272,67 @@ describe("hours against contract", () => {
     expect(lena.hoursInOtherUnits).toBeUndefined();
   });
 
+  it("a nurse with hours in another unit and none in this schedule is listed, with her reduced contract and the note", async () => {
+    const { db, schema } = await seed();
+    db.insert(schema.shiftDefinition)
+      .values({
+        id: "icu-day",
+        name: "Day Shift",
+        shiftType: "day",
+        startTime: "07:00",
+        endTime: "19:00",
+        durationHours: 12,
+        unit: "ICU",
+        requiredStaffCount: 2,
+      })
+      .run();
+    db.insert(schema.schedule)
+      .values({
+        id: "sch-icu",
+        name: "ICU",
+        startDate: "2026-03-02",
+        endDate: "2026-04-12",
+        unit: "ICU",
+        status: "published",
+      })
+      .run();
+    // Lena (0.6 FTE, 144 h) works two ICU shifts and nothing in Med-Surg.
+    ["2026-03-16", "2026-03-17"].forEach((date, i) => {
+      db.insert(schema.shift)
+        .values({
+          id: `icu-s${i}`,
+          scheduleId: "sch-icu",
+          shiftDefinitionId: "icu-day",
+          date,
+        })
+        .run();
+      db.insert(schema.assignment)
+        .values({
+          scheduleId: "sch-icu",
+          shiftId: `icu-s${i}`,
+          staffId: "lena",
+          status: "assigned",
+        })
+        .run();
+    });
+
+    const route = await import("@/app/api/schedules/[id]/route");
+    const res = await route.GET(
+      new Request("http://localhost/api/schedules/sch1"),
+      { params: Promise.resolve({ id: "sch1" }) },
+    );
+    const body = await res.json();
+    const lena = body.hoursAgainstContract.find(
+      (r: { staffId: string }) => r.staffId === "lena",
+    );
+    expect(lena).toMatchObject({
+      contractHours: 120,
+      scheduledHours: 0,
+      difference: -120,
+      hoursInOtherUnits: 24,
+    });
+  });
+
   it("lists regular home staff only, largest absolute difference first", async () => {
     await seed();
     const route = await import("@/app/api/schedules/[id]/route");

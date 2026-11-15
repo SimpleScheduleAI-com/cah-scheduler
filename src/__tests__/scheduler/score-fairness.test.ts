@@ -115,4 +115,40 @@ describe("scoreFromDrafts: fairness", () => {
     ];
     expect(scoreFromDrafts(drafts, ctx).fairness).toBeGreaterThan(0);
   });
+
+  it("weekend shifts a nurse works in other units inside the period count; outside ones before the period, and exempt nurses', do not", () => {
+    const row = (staffId: string, date: string) => ({
+      staffId,
+      date,
+      startTime: "07:00",
+      endTime: "19:00",
+      durationHours: 12,
+      shiftType: "day",
+      unit: "ICU",
+      outside: true as const,
+      outsideWindow: "inside" as const,
+    });
+    const drafts = evenDrafts(["2026-01-03", "2026-01-10"]);
+    // Two outside weekend shifts for nurse a, inside the period (2026-01-03 to 01-11).
+    const withOutside = (rows: ReturnType<typeof row>[]) => ({
+      ...ctx,
+      priorAssignments: rows.map((r, i) => ({
+        ...draftFor(r.staffId, r.date),
+        ...r,
+        shiftId: `outside:${i}`,
+      })),
+    });
+    const inside = [row("a", "2026-01-04"), row("a", "2026-01-11")];
+    expect(
+      scoreFromDrafts(drafts, withOutside(inside)).fairness,
+    ).toBeGreaterThan(0);
+    // The same rows dated before the period, or held by an exempt nurse: nothing.
+    const before = [row("a", "2025-12-27"), row("a", "2025-12-28")];
+    expect(scoreFromDrafts(drafts, withOutside(before)).fairness).toBe(0);
+    const exemptRows = [
+      row("exempt", "2026-01-04"),
+      row("exempt", "2026-01-11"),
+    ];
+    expect(scoreFromDrafts(drafts, withOutside(exemptRows)).fairness).toBe(0);
+  });
 });

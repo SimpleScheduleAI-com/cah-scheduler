@@ -24,6 +24,7 @@ import {
   recomputeOvertimeFlags,
 } from "./local-search";
 import { levelHours } from "./levelling";
+import { periodInfo } from "./contract";
 import { checkForUnexplainedUnderstaffing } from "./validate-output";
 import { countCoverFlags, describeUnderstaffed } from "./understaffed";
 import { shiftNeed } from "@/lib/staffing/need";
@@ -103,6 +104,20 @@ export function scoreFromDrafts(
   }
   for (const id of activeIds) {
     if (!weekendCounts.has(id)) weekendCounts.set(id, 0);
+  }
+  // Weekend shifts a nurse works in other units' schedules inside the period
+  // count too (outside assignments), for nurses who are in the measure.
+  const period = periodInfo(context);
+  for (const p of context.priorAssignments ?? []) {
+    if (
+      p.outside &&
+      weekendCounts.has(p.staffId) &&
+      !isExempt(p.staffId) &&
+      p.date >= period.start &&
+      p.date <= period.end &&
+      isWeekend(p.date)
+    )
+      weekendCounts.set(p.staffId, (weekendCounts.get(p.staffId) ?? 0) + 1);
   }
   const counts = [...weekendCounts.values()];
   let fairness = 0;

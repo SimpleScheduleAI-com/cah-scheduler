@@ -346,9 +346,24 @@ describe("the generator works around outside assignments", () => {
       w.addShift("icu", "icu-day", d),
     );
 
+    const { buildSchedulerContext } = await import("@/lib/engine/scheduler");
+    const { buildTargets, outsidePeriodHours, periodInfo } =
+      await import("@/lib/engine/scheduler/contract");
+    const icuTarget = () => {
+      const ctx = buildSchedulerContext("icu");
+      return {
+        target: buildTargets(ctx).get("pool"),
+        outside: outsidePeriodHours("pool", ctx, periodInfo(ctx)),
+      };
+    };
+    // Three days of a 36-hour week: her ICU target is one shift, nothing held elsewhere yet.
+    expect(icuTarget()).toEqual({ target: 12, outside: 0 });
+
     const first = await generate("ms");
     // Persist the first schedule so the second sees it as a draft.
     for (const a of first.assignments) w.give(a.staffId, a.shiftId, "ms");
+    // Her 36 hours in Med-Surg now count: the ICU target is reduced (not below 0).
+    expect(icuTarget()).toEqual({ target: 0, outside: 36 });
     const second = await generate("icu");
 
     const days = (list: { staffId: string; date: string }[]) =>
@@ -360,70 +375,80 @@ describe("the generator works around outside assignments", () => {
     expect(second.assignments.some((a) => msShifts.includes(a.shiftId))).toBe(
       false,
     );
-    expect(icuShifts.length).toBe(3);
     expect(second.assignments).toHaveLength(0);
+    expect(second.understaffed.map((u) => u.shiftId).sort()).toEqual(
+      [...icuShifts].sort(),
+    );
   });
 
-  it("regenerating unit A after unit B (the real job) leaves B's assignments exactly as they were, and A works around them", async () => {
-    const w = await world();
-    w.person("cross", { crossTrainedUnits: ["ICU"] });
-    w.person("ms-a");
-    w.person("icu-a", { homeUnit: "ICU" });
-    w.sched("ms", "Med-Surg");
-    w.sched("icu", "ICU");
-    for (const d of [MON, TUE, WED, THU, FRI]) {
-      w.addShift("ms", "ms-day", d);
-      w.addShift("icu", "icu-day", d);
-    }
-    const { eq } = await import("drizzle-orm");
-    const { runGenerationJob } = await import("@/lib/engine/scheduler/runner");
-    const runJob = async (scheduleId: string, seed: number) => {
-      const job = w.db
-        .insert(w.schema.generationJob)
-        .values({
-          scheduleId,
-          status: "pending",
-          progress: 0,
-          currentPhase: "Queued",
-        })
-        .returning()
-        .get();
-      await runGenerationJob(job.id, scheduleId, { seed });
-      const done = w.db
-        .select()
-        .from(w.schema.generationJob)
-        .where(eq(w.schema.generationJob.id, job.id))
-        .get();
-      expect(done?.error).toBeNull();
-    };
-    const rowsOf = (scheduleId: string) =>
-      w.db
-        .select()
-        .from(w.schema.assignment)
-        .where(eq(w.schema.assignment.scheduleId, scheduleId))
-        .all()
-        .sort((x, y) => x.id.localeCompare(y.id));
+  it.each([
+    ["ms", "icu"],
+    ["icu", "ms"],
+  ])(
+    "generating %s then %s, then regenerating %s (the real job) leaves %s's assignments exactly as they were, and no nurse is double-booked",
+    async (first, second) => {
+      const w = await world();
+      w.person("cross", { crossTrainedUnits: ["ICU"] });
+      w.person("ms-a");
+      w.person("icu-a", { homeUnit: "ICU" });
+      w.sched("ms", "Med-Surg");
+      w.sched("icu", "ICU");
+      for (const d of [MON, TUE, WED, THU, FRI]) {
+        w.addShift("ms", "ms-day", d);
+        w.addShift("icu", "icu-day", d);
+      }
+      const { eq } = await import("drizzle-orm");
+      const { runGenerationJob } =
+        await import("@/lib/engine/scheduler/runner");
+      const runJob = async (scheduleId: string, seed: number) => {
+        const job = w.db
+          .insert(w.schema.generationJob)
+          .values({
+            scheduleId,
+            status: "pending",
+            progress: 0,
+            currentPhase: "Queued",
+          })
+          .returning()
+          .get();
+        await runGenerationJob(job.id, scheduleId, { seed });
+        const done = w.db
+          .select()
+          .from(w.schema.generationJob)
+          .where(eq(w.schema.generationJob.id, job.id))
+          .get();
+        expect(done?.error).toBeNull();
+      };
+      const rowsOf = (scheduleId: string) =>
+        w.db
+          .select()
+          .from(w.schema.assignment)
+          .where(eq(w.schema.assignment.scheduleId, scheduleId))
+          .all()
+          .sort((x, y) => x.id.localeCompare(y.id));
 
-    await runJob("icu", 1);
-    const before = JSON.stringify(rowsOf("icu"));
-    expect(rowsOf("icu").length).toBeGreaterThan(0);
-    await runJob("ms", 1);
-    await runJob("ms", 7); // regenerate A
-    expect(JSON.stringify(rowsOf("icu"))).toBe(before);
+      await runJob(first, 1);
+      await runJob(second, 1);
+      const before = JSON.stringify(rowsOf(second));
+      expect(rowsOf(second).length).toBeGreaterThan(0);
+      await runJob(first, 7); // regenerate the first unit
+      expect(JSON.stringify(rowsOf(second))).toBe(before);
 
-    // A works around B: no nurse is on two overlapping shifts across the two.
-    const byStaffDate = new Map<string, number>();
-    for (const a of [...rowsOf("icu"), ...rowsOf("ms")]) {
-      const shift = w.db
-        .select()
-        .from(w.schema.shift)
-        .where(eq(w.schema.shift.id, a.shiftId))
-        .get()!;
-      const key = `${a.staffId}|${shift.date}`;
-      byStaffDate.set(key, (byStaffDate.get(key) ?? 0) + 1);
-    }
-    expect([...byStaffDate.values()].every((n) => n === 1)).toBe(true);
-  });
+      // The regenerated unit works around the other: nobody is on two shifts
+      // of the same day across the two.
+      const byStaffDate = new Map<string, number>();
+      for (const a of [...rowsOf("icu"), ...rowsOf("ms")]) {
+        const shift = w.db
+          .select()
+          .from(w.schema.shift)
+          .where(eq(w.schema.shift.id, a.shiftId))
+          .get()!;
+        const key = `${a.staffId}|${shift.date}`;
+        byStaffDate.set(key, (byStaffDate.get(key) ?? 0) + 1);
+      }
+      expect([...byStaffDate.values()].every((n) => n === 1)).toBe(true);
+    },
+  );
 });
 
 describe("the checker counts outside assignments, against the checked schedule only", () => {
