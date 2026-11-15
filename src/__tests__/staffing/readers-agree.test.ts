@@ -261,6 +261,26 @@ describe("every reader agrees on need and coverage", () => {
     expect(analytics.fillRateTrend[0].value).toBe(50);
   });
 
+  it("analytics issue counts are the rule engine's, the same as the schedule page", async () => {
+    await seed();
+    const { evaluateSchedule } = await import("@/lib/engine/rule-engine");
+    const evaluation = evaluateSchedule("sch1");
+    const route = await import("@/app/api/analytics/route");
+    const analytics = await (
+      await route.GET(new Request("http://x/api/analytics?scheduleId=sch1"))
+    ).json();
+    // the shift is short 1 RN and 1 LVN: the Minimum Staff rule is broken
+    expect(analytics.complianceMetrics.hardViolations).toBeGreaterThanOrEqual(
+      1,
+    );
+    expect(analytics.complianceMetrics.hardViolations).toBe(
+      evaluation.hardViolations.length,
+    );
+    expect(analytics.complianceMetrics.softViolations).toBe(
+      evaluation.softViolations.length,
+    );
+  });
+
   it("dashboard and analytics leave out shifts that do not count toward staffing", async () => {
     await seed({ withNonCounting: true });
     const dashRoute = await import("@/app/api/dashboard/route");

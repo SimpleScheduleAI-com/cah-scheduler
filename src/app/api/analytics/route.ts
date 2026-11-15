@@ -8,7 +8,6 @@ import {
   callout,
   staffHolidayAssignment,
   shiftDefinition,
-  scenario,
 } from "@/db/schema";
 import { sql, eq, and, desc, inArray, notInArray, ne } from "drizzle-orm";
 import {
@@ -17,6 +16,7 @@ import {
   WORKING_STATUS_EXCLUDED,
 } from "@/lib/staffing/load";
 import { computeCoverage } from "@/lib/staffing/coverage";
+import { evaluateSchedule } from "@/lib/engine/rule-engine";
 
 export async function GET(request: Request) {
   try {
@@ -363,24 +363,11 @@ export async function GET(request: Request) {
 
     // ─── 8. Compliance Metrics ────────────────────────────────────────────────
 
-    // Violations from most recent scenario for this schedule
-    const latestScenario = await db
-      .select({
-        hardViolations: scenario.hardViolations,
-        softViolations: scenario.softViolations,
-      })
-      .from(scenario)
-      .where(eq(scenario.scheduleId, scheduleId))
-      .orderBy(desc(scenario.createdAt))
-      .limit(1)
-      .then((r) => r[0] ?? null);
-
-    const hardViolationCount = Array.isArray(latestScenario?.hardViolations)
-      ? latestScenario.hardViolations.length
-      : 0;
-    const softViolationCount = Array.isArray(latestScenario?.softViolations)
-      ? latestScenario.softViolations.length
-      : 0;
+    // Same numbers the schedule page shows: the rule engine on this schedule.
+    // The scenario row's stored violation lists are never filled by generation.
+    const evaluation = evaluateSchedule(scheduleId);
+    const hardViolationCount = evaluation.hardViolations.length;
+    const softViolationCount = evaluation.softViolations.length;
 
     // Overtime instances (assignments flagged as overtime)
     const overtimeInstances = await db

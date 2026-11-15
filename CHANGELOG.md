@@ -70,6 +70,20 @@ Fixes after the founder's check of the demo.
   ranking only; the schedule generator is untouched.
   (`src/lib/coverage/scoring.ts`, `src/lib/callout/escalation.ts`,
   `src/lib/coverage/find-candidates.ts`)
+- **Analytics shows the same issue counts as the schedule page, and its charts
+  stay inside their cards.** The "Compliance Rules Broken" and "Fairness Flags"
+  numbers were read from the `hardViolations` / `softViolations` lists stored on
+  the latest scenario row, which generation never fills, so they were always 0.
+  They now come from `evaluateSchedule(scheduleId)` for the selected schedule
+  (`hardViolations.length`, `softViolations.length`), the numbers the schedule
+  page shows. `LineChart` and `BarChart` were drawn at a fixed pixel width and
+  spilled out of a narrow card; the svg now has a `viewBox`, `width="100%"` and
+  a `max-width` of its natural width, so it scales down with its card. Nothing
+  is drawn outside the viewBox: the line chart's right padding is 40 so the last
+  x-axis label fits, and the bar chart shortens names over 14 characters
+  (full name on hover) and grows its bottom padding to hold the rotated labels.
+  (`src/app/api/analytics/route.ts`, `src/components/ui/line-chart.tsx`,
+  `src/components/ui/bar-chart.tsx`)
 - Tests: the weekend-count expectations in `escalation-candidates.test.ts` and
   `find-candidates-fields.test.ts` now count weekends (a Saturday and Sunday are
   1, not 2); `scoring.test.ts` passes `shiftIsWeekend`; new tests cover

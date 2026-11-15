@@ -32,7 +32,9 @@ export function LineChart({
   yAxisLabel,
   xAxisLabel,
 }: LineChartProps) {
-  const padding = { top: 20, right: 20, bottom: 40, left: 50 };
+  // right padding leaves room for half of the last x-axis label (centred on the
+  // last point) so nothing is drawn outside the viewBox
+  const padding = { top: 20, right: 40, bottom: 40, left: 50 };
   const chartWidth = width - padding.left - padding.right;
   const chartHeight = height - padding.top - padding.bottom;
 
@@ -86,7 +88,11 @@ export function LineChart({
 
   return (
     <div className="relative">
-      <svg width={width} height={height} className="overflow-visible">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        width="100%"
+        style={{ maxWidth: `${width}px`, height: "auto" }}
+      >
         {/* Grid lines */}
         {showGrid &&
           yTicks.map((tick, i) => {

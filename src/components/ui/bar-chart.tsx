@@ -20,6 +20,10 @@ interface BarChartProps {
   xAxisLabel?: string;
 }
 
+const MAX_LABEL_CHARS = 14;
+const CHAR_WIDTH = 6.6; // text-xs, approximate
+const LABEL_OFFSET = 20; // gap between the axis and the label anchor
+
 export function BarChart({
   data,
   width = 600,
@@ -31,9 +35,27 @@ export function BarChart({
   yAxisLabel,
   xAxisLabel,
 }: BarChartProps) {
-  const padding = { top: 20, right: 20, bottom: 60, left: 50 };
+  // X labels are rotated 45 degrees, hanging down-left from their anchor; long
+  // names are shortened and the bottom padding grows with the longest label so
+  // nothing is drawn below the viewBox.
+  const labelText = (label: string) =>
+    label.length > MAX_LABEL_CHARS
+      ? `${label.slice(0, MAX_LABEL_CHARS - 1)}…`
+      : label;
+  const longestLabel = Math.max(
+    0,
+    ...data.map((d) => labelText(d.label).length),
+  );
+  const labelDrop = Math.ceil(longestLabel * CHAR_WIDTH * Math.SQRT1_2);
+  const baseBottom = 60;
+  const bottom = Math.max(
+    baseBottom,
+    LABEL_OFFSET + labelDrop + 8 + (xAxisLabel ? 16 : 0),
+  );
+  const padding = { top: 20, right: 20, bottom, left: 50 };
   const chartWidth = width - padding.left - padding.right;
-  const chartHeight = height - padding.top - padding.bottom;
+  const chartHeight = height - padding.top - baseBottom;
+  const svgHeight = padding.top + chartHeight + padding.bottom;
 
   const { bars, maxValue, yTicks } = useMemo(() => {
     if (data.length === 0) return { bars: [], maxValue: 100, yTicks: [] };
@@ -72,7 +94,11 @@ export function BarChart({
 
   return (
     <div className="relative">
-      <svg width={width} height={height} className="overflow-visible">
+      <svg
+        viewBox={`0 0 ${width} ${svgHeight}`}
+        width="100%"
+        style={{ maxWidth: `${width}px`, height: "auto" }}
+      >
         {/* Grid lines */}
         {showGrid &&
           yTicks.map((tick, i) => {
@@ -133,12 +159,13 @@ export function BarChart({
           <text
             key={i}
             x={bar.x + bar.width / 2}
-            y={padding.top + chartHeight + 20}
+            y={padding.top + chartHeight + LABEL_OFFSET}
             textAnchor="end"
-            transform={`rotate(-45 ${bar.x + bar.width / 2} ${padding.top + chartHeight + 20})`}
+            transform={`rotate(-45 ${bar.x + bar.width / 2} ${padding.top + chartHeight + LABEL_OFFSET})`}
             className="text-xs fill-muted-foreground"
           >
-            {bar.label}
+            <title>{bar.label}</title>
+            {labelText(bar.label)}
           </text>
         ))}
 
@@ -175,7 +202,7 @@ export function BarChart({
         {xAxisLabel && (
           <text
             x={padding.left + chartWidth / 2}
-            y={height - 5}
+            y={svgHeight - 5}
             textAnchor="middle"
             className="text-xs font-medium fill-muted-foreground"
           >
