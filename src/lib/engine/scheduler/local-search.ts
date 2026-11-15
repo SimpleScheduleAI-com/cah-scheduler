@@ -8,7 +8,8 @@ import type {
 import { SchedulerState, getWeekStart } from "./state";
 import { passesHardRules, isICUUnit } from "./eligibility";
 import { softPenalty } from "./scoring";
-import { choiceInputs, narrowForPlace } from "./choice";
+import { isWeekend } from "@/lib/date/week";
+import { choiceInputs, narrowForPlace, shiftPreferenceFits } from "./choice";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import { shiftNeed } from "@/lib/staffing/need";
 import { worsensShortfall } from "@/lib/staffing/places";
@@ -492,6 +493,23 @@ export function isSwapValid(
   const shiftB = context.shiftMap.get(b.shiftId);
 
   if (!staffA || !staffB || !shiftA || !shiftB) return false;
+
+  // Cheap guards before any state work (hot loop: flags and string compares).
+  // Guard W: a weekend-exempt nurse never gains a weekend shift she did not
+  // already hold (she gives up a weekend one only in exchange for another).
+  const weekendA = isWeekend(shiftA.date);
+  const weekendB = isWeekend(shiftB.date);
+  if (weekendB && !weekendA && staffA.weekendExempt) return false;
+  if (weekendA && !weekendB && staffB.weekendExempt) return false;
+  // Guard M: the two moved assignments may not hold more shift-type
+  // mismatches after the swap than before it.
+  const mismatchesBefore =
+    (shiftPreferenceFits(staffA, shiftA) ? 0 : 1) +
+    (shiftPreferenceFits(staffB, shiftB) ? 0 : 1);
+  const mismatchesAfter =
+    (shiftPreferenceFits(staffA, shiftB) ? 0 : 1) +
+    (shiftPreferenceFits(staffB, shiftA) ? 0 : 1);
+  if (mismatchesAfter > mismatchesBefore) return false;
 
   // Temporarily remove both assignments for hard-rule evaluation.
   // JS is single-threaded — safe to mutate and restore unconditionally via finally.

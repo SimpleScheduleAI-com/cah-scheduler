@@ -928,3 +928,113 @@ describe("local search never worsens a shift's role shortfall", () => {
     expect(result).toHaveLength(4);
   });
 });
+
+// ─── Two guards on swaps: weekend-exempt and shift-type mismatch ──────────────
+describe("isSwapValid guards: weekend-exempt and shift preference", () => {
+  const WED = "2026-02-11";
+  const SAT = "2026-02-14";
+  const SUN = "2026-02-15";
+
+  function prefs(preferredShift: string): StaffInfo["preferences"] {
+    return {
+      preferredShift,
+      maxHoursPerWeek: 40,
+      maxConsecutiveDays: 5,
+      preferredDaysOff: [],
+      avoidWeekends: false,
+    };
+  }
+
+  function draftOn(
+    shift: ShiftInfo,
+    staffId: string,
+    overrides: Partial<AssignmentDraft> = {},
+  ): AssignmentDraft {
+    return {
+      shiftId: shift.id,
+      staffId,
+      date: shift.date,
+      shiftType: shift.shiftType,
+      startTime: shift.startTime,
+      endTime: shift.endTime,
+      durationHours: shift.durationHours,
+      unit: shift.unit,
+      isChargeNurse: false,
+      isOvertime: false,
+      isFloat: false,
+      floatFromUnit: null,
+      ...overrides,
+    };
+  }
+
+  function stateOf(assignments: AssignmentDraft[]): SchedulerState {
+    const state = new SchedulerState();
+    for (const a of assignments) state.addAssignment(a);
+    return state;
+  }
+
+  it("refuses a swap that puts a weekend-exempt nurse on a Saturday she did not hold", () => {
+    const shWed = makeShift("shWed", WED);
+    const shSat = makeShift("shSat", SAT);
+    const exempt = makeStaff("exempt", { weekendExempt: true });
+    const other = makeStaff("other");
+    const ctx = makeContext([shWed, shSat], [exempt, other]);
+    const assignments = [draftOn(shWed, "exempt"), draftOn(shSat, "other")];
+    expect(isSwapValid(stateOf(assignments), assignments, 0, 1, ctx)).toBe(
+      false,
+    );
+    // The same swap with a nurse who is not exempt passes the rules
+    const plain = makeContext(
+      [shWed, shSat],
+      [makeStaff("exempt"), makeStaff("other")],
+    );
+    expect(isSwapValid(stateOf(assignments), assignments, 0, 1, plain)).toBe(
+      true,
+    );
+  });
+
+  it("allows a weekend-exempt nurse to trade one weekend shift for another", () => {
+    const shSat = makeShift("shSat", SAT);
+    const shSun = makeShift("shSun", SUN);
+    const exempt = makeStaff("exempt", { weekendExempt: true });
+    const other = makeStaff("other");
+    const ctx = makeContext([shSat, shSun], [exempt, other]);
+    const assignments = [draftOn(shSat, "exempt"), draftOn(shSun, "other")];
+    expect(isSwapValid(stateOf(assignments), assignments, 0, 1, ctx)).toBe(
+      true,
+    );
+  });
+
+  it("refuses a swap that turns two fitting assignments into one mismatch", () => {
+    const day = makeShift("shDay", "2026-02-09");
+    const night = makeShift("shNight", WED, {
+      shiftType: "night",
+      startTime: "19:00",
+      endTime: "07:00",
+    });
+    const wantsDay = makeStaff("wantsDay", { preferences: prefs("day") });
+    const anyShift = makeStaff("anyShift", { preferences: prefs("any") });
+    const ctx = makeContext([day, night], [wantsDay, anyShift]);
+    const assignments = [draftOn(day, "wantsDay"), draftOn(night, "anyShift")];
+    expect(isSwapValid(stateOf(assignments), assignments, 0, 1, ctx)).toBe(
+      false,
+    );
+  });
+
+  it("allows a swap that removes one mismatch and adds one", () => {
+    const day = makeShift("shDay", "2026-02-09");
+    const night = makeShift("shNight", WED, {
+      shiftType: "night",
+      startTime: "19:00",
+      endTime: "07:00",
+    });
+    // a wants days but works the night; b wants days and works the day
+    const a = makeStaff("a", { preferences: prefs("day") });
+    const b = makeStaff("b", { preferences: prefs("day") });
+    const ctx = makeContext([day, night], [a, b]);
+    const assignments = [draftOn(night, "a"), draftOn(day, "b")];
+    expect(isSwapValid(stateOf(assignments), assignments, 0, 1, ctx)).toBe(
+      true,
+    );
+  });
+});

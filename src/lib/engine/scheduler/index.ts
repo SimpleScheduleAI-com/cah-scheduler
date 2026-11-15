@@ -8,6 +8,7 @@ import type {
 import { greedyConstruct } from "./greedy";
 import { repairHardViolations } from "./repair";
 import { describeUnderstaffed } from "./understaffed";
+import { levelHours } from "./levelling";
 import {
   localSearch,
   mulberry32,
@@ -184,16 +185,24 @@ export function generateSchedule(
   recomputeOvertimeFlags(finalAssignments); // refresh OT flags after potential staff moves
   const _t5 = Date.now();
 
+  // Phase 6: Levelling pass. Last, so its result is what the manager gets:
+  // moves shifts from the most over-scheduled nurse of a role to the most
+  // under-scheduled one wherever every rule still holds. Coverage is
+  // unchanged (same-role swaps of one person for another, no overtime added).
+  const levelled = levelHours(finalAssignments, context);
+  recomputeOvertimeFlags(levelled);
+  const _t6 = Date.now();
+
   console.log(
     `[scheduler] ${context.shifts.length} shifts / ${context.staffList.filter((s) => s.isActive).length} active staff` +
       ` | greedy: ${_t1 - _t0}ms, repair: ${_t2 - _t1}ms, localSearch(${localSearchIterations}): ${_t3 - _t2}ms` +
-      `, OTsweep: ${_t4 - _t3}ms, weekendSweep: ${_t5 - _t4}ms, total: ${_t5 - _t0}ms`,
+      `, OTsweep: ${_t4 - _t3}ms, weekendSweep: ${_t5 - _t4}ms, levelling: ${_t6 - _t5}ms, total: ${_t6 - _t0}ms`,
   );
 
   // The list describes the schedule being returned, not the post-repair one.
   return {
-    assignments: finalAssignments,
-    understaffed: describeUnderstaffed(finalAssignments, context),
+    assignments: levelled,
+    understaffed: describeUnderstaffed(levelled, context),
   };
 }
 

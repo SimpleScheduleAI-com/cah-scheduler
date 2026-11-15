@@ -40,6 +40,21 @@ Fair hours: who gets the shifts.
   night before a day-preferring Level 5. (`src/lib/engine/scheduler/choice.ts`,
   `greedy.ts`, `repair.ts`, `local-search.ts`)
 
+- **A levelling pass runs last and shares the hours by contract.** After local
+  search and both sweeps, `levelHours` moves shifts from the nurse furthest
+  above her share of the role's work to the regular nurse of the same role
+  furthest below hers, while they differ by more than one shift. A nurse's
+  share is her target times the smaller of 1 and (hours the role holds) /
+  (sum of the role's regular targets); per-diem staff count as share 0, so their
+  shifts go to regular nurses below their share. One exported test, `canMoveShift`,
+  decides every move: same role; the receiver passes every hard rule with the
+  giver removed, stays within contract and has no overtime that week; a charge
+  assignment goes only to a charge-qualified nurse; the shift keeps its RN
+  Level 4+ and a Level 5 where it holds a Level 1; a weekend-exempt nurse is not
+  put on a weekend; no new shift-type mismatch. A move swaps one person for
+  another of the same role, so no place is emptied and no overtime or agency
+  shift is added. (`src/lib/engine/scheduler/levelling.ts`, `index.ts`)
+
 ### Changed
 
 - **The capacity-spreading bonus is measured against the nurse's own
@@ -49,6 +64,11 @@ Fair hours: who gets the shifts.
   coefficient is unchanged: at most 0.15 points on Balanced, against 0.75 for a
   shift-type mismatch, so it only breaks ties; the tiers do the ordering.
   (`src/lib/engine/scheduler/scoring.ts`)
+- **Swaps respect weekend-exempt staff and shift preference.** `isSwapValid`
+  (used by local search and both sweeps) refuses a swap that puts a
+  weekend-exempt nurse on a weekend shift she did not already hold, and a swap
+  after which the two moved assignments have more shift-type mismatches than
+  before it. (`src/lib/engine/scheduler/local-search.ts`)
 
 ## [1.13.1] - 2026-11-15
 

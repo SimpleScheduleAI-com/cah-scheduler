@@ -26,7 +26,7 @@ import {
 
 // ── Internal helpers ──────────────────────────────────────────────────────────
 
-function makeDraft(
+export function makeDraft(
   staffId: string,
   shift: ShiftInfo,
   isChargeNurse: boolean,
