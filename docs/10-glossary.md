@@ -56,7 +56,7 @@ The number of patients currently in a unit or hospital.
 
 ### Census Band
 
-The staffing specification for one census tier. Each unit has four bands — one per color tier — defining exactly how many RNs, LPNs, CNAs, and charge nurses are required. The nurse manager selects a tier on the **Census page**; the system looks up the matching band and enforces its staffing requirements.
+The staffing specification for one census tier. Each unit has four bands — one per color tier — defining exactly how many RNs, LVNs, CNAs, and charge nurses are required. The nurse manager selects a tier on the **Census page**; the system looks up the matching band and enforces its staffing requirements.
 
 ### Census Tier
 
@@ -169,15 +169,15 @@ Time off from work. Types include vacation, sick, medical, maternity, etc.
 
 ### Licensed Staff
 
-RNs and LPNs - staff licensed to perform nursing care. Used in ratio calculations.
+RNs and LVNs - staff licensed to perform nursing care. Used in ratio calculations.
 
 ### Low Census
 
 When patient count drops below expected levels. Represented by the 🔵 **Blue** census tier. May result in staff being sent home following the unit's low census order (Voluntary → OT → PRN → Full-Time).
 
-### LPN (Licensed Practical Nurse)
+### LVN (Licensed Vocational Nurse)
 
-A nurse with less training than an RN. Works under RN supervision. Can do most nursing tasks except certain medications.
+A nurse with less training than an RN. LVN and LPN (Licensed Practical Nurse) are the same license under different state names; Texas says LVN, and the import accepts either. Works under RN supervision. Can do most nursing tasks except certain medications.
 
 ---
 

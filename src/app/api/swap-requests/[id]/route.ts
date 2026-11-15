@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { roleLabel } from "@/lib/staffing/labels";
 import {
   shiftSwapRequest,
   assignment,
@@ -697,7 +698,7 @@ export async function PUT(
                     staffName: reqName,
                     ruleId: "role-compatibility",
                     severity: "hard",
-                    description: `${reqName} (${reqStaffRow.role}) and ${tgtName} (${tgtStaffRow.role}) have different roles — a ${tgtStaffRow.role} cannot cover an ${reqStaffRow.role} shift.`,
+                    description: `${reqName} (${roleLabel(reqStaffRow.role)}) and ${tgtName} (${roleLabel(tgtStaffRow.role)}) have different roles — a ${roleLabel(tgtStaffRow.role)} cannot cover an ${roleLabel(reqStaffRow.role)} shift.`,
                   } satisfies SwapViolation,
                 ],
               },

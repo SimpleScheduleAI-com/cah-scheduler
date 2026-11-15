@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { roleLabel } from "@/lib/staffing/labels";
 import {
   format,
   startOfMonth,
@@ -525,7 +526,7 @@ export default function SwapsPage() {
                     </SelectItem>
                     {colleagues.map((c) => (
                       <SelectItem key={c.staffId} value={c.staffId}>
-                        {c.name} ({c.role})
+                        {c.name} ({roleLabel(c.role)})
                       </SelectItem>
                     ))}
                   </SelectContent>

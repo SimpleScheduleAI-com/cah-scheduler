@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useCallback } from "react";
+import { roleLabel } from "@/lib/staffing/labels";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -577,7 +578,7 @@ export default function RulesPage() {
                     <TableHead>Band</TableHead>
                     <TableHead>Patient Range</TableHead>
                     <TableHead>Required RNs</TableHead>
-                    <TableHead>Required LPNs</TableHead>
+                    <TableHead>Required {roleLabel("LPN")}s</TableHead>
                     <TableHead>Required CNAs</TableHead>
                     <TableHead>
                       Charge Nurses

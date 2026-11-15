@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { roleLabel } from "@/lib/staffing/labels";
 import { format } from "date-fns";
 import { CalendarPlus } from "lucide-react";
 import {
@@ -144,7 +145,7 @@ export function StaffDetailDialog({
                     : "secondary"
               }
             >
-              {staff.role}
+              {roleLabel(staff.role)}
             </Badge>
             {!staff.isActive && <Badge variant="secondary">Inactive</Badge>}
           </DialogTitle>

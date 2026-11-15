@@ -101,6 +101,25 @@ Stage 1, part 1: one calculation of how many staff each shift needs.
   (`src/components/schedule/schedule-grid.tsx`,
   `src/components/schedule/assignment-dialog.tsx`,
   `src/app/schedule/[id]/page.tsx`, `src/app/dashboard/page.tsx`)
+- **LVN wording throughout; the import accepts LVN or LPN.** Texas says LVN
+  for the license other states call LPN. Every role shown on screen or
+  written to an export now reads "LVN" (set `NEXT_PUBLIC_VOCATIONAL_NURSE_LABEL=LPN`
+  to show LPN instead): staff list, form and detail, the assignment dialog,
+  callouts, open shifts, swaps, "Required LVNs" on the census and rules pages,
+  the schedule export and the data export, and the swap role-mismatch message.
+  The stored value stays `LPN`, so nothing in the database, the API fields
+  (`requiredLPNs`) or the rules changes. In the Excel import the Role column
+  takes RN, LPN, LVN or CNA in any case (LVN is stored as LPN), the Census
+  Bands sheet may be headed "Required LVNs" or "Required LPNs", and the
+  template and the data export use LVN, so an export imports again cleanly.
+  An unknown role reads `Invalid Role "Tech". Must be RN, LVN, or CNA`.
+  (`src/lib/import/parse-excel.ts`, `src/app/api/import/route.ts`,
+  `src/app/api/schedules/[id]/export/route.ts`,
+  `src/app/api/swap-requests/[id]/route.ts`, `src/components/staff/`,
+  `src/components/schedule/assignment-dialog.tsx`, `src/app/census/page.tsx`,
+  `src/app/rules/page.tsx`, `src/app/callouts/page.tsx`,
+  `src/app/open-shifts/page.tsx`, `src/app/swaps/page.tsx`,
+  `src/app/my/swaps/page.tsx`)
 
 ## [1.11.2] - 2026-10-16
 

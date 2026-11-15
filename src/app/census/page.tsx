@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { roleLabel } from "@/lib/staffing/labels";
 import { format, addDays, subDays, parseISO } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -478,7 +479,7 @@ export default function CensusPage() {
                         <TableHead>Tier</TableHead>
                         <TableHead>Patient Range</TableHead>
                         <TableHead>Required RNs</TableHead>
-                        <TableHead>Required LPNs</TableHead>
+                        <TableHead>Required {roleLabel("LPN")}s</TableHead>
                         <TableHead>Required CNAs</TableHead>
                         <TableHead>
                           Charge Nurses

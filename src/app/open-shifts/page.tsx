@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { roleLabel } from "@/lib/staffing/labels";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import {
@@ -626,7 +627,7 @@ export default function CoverageRequestsPage() {
                           )}
                           {candidate.staffId !== "agency" && candidate.role && (
                             <Badge variant="secondary" className="text-xs">
-                              {candidate.role}
+                              {roleLabel(candidate.role)}
                             </Badge>
                           )}
                           {candidate.staffId !== "agency" &&

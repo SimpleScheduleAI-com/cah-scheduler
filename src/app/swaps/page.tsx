@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { roleLabel } from "@/lib/staffing/labels";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -590,7 +591,7 @@ export default function SwapsPage() {
                   <SelectContent>
                     {allStaff.map((s) => (
                       <SelectItem key={s.id} value={s.id}>
-                        {s.firstName} {s.lastName} ({s.role})
+                        {s.firstName} {s.lastName} ({roleLabel(s.role)})
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -651,7 +652,7 @@ export default function SwapsPage() {
                       .filter((s) => s.id !== requestingStaffId)
                       .map((s) => (
                         <SelectItem key={s.id} value={s.id}>
-                          {s.firstName} {s.lastName} ({s.role})
+                          {s.firstName} {s.lastName} ({roleLabel(s.role)})
                         </SelectItem>
                       ))}
                   </SelectContent>

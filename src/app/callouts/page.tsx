@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { roleLabel } from "@/lib/staffing/labels";
 import { useToast } from "@/components/ui/toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -801,7 +802,7 @@ export default function CalloutsPage() {
                             <Badge className="text-xs">Best match</Badge>
                           )}
                           <Badge variant="secondary" className="text-xs">
-                            {c.role}
+                            {roleLabel(c.role)}
                           </Badge>
                           <Badge variant="outline" className="text-xs">
                             {sourceLabels[c.source] ?? c.source}

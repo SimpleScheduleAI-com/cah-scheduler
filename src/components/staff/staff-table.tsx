@@ -1,6 +1,7 @@
 "use client";
 
 import { Badge } from "@/components/ui/badge";
+import { roleLabel } from "@/lib/staffing/labels";
 import { InfoTip, TERM_HELP } from "@/components/ui/info-tip";
 import { staffLevelColor } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -124,7 +125,7 @@ export function StaffTable({
                       : "secondary"
                 }
               >
-                {s.role}
+                {roleLabel(s.role)}
               </Badge>
             </TableCell>
             <TableCell>

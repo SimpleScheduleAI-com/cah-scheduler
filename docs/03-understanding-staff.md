@@ -27,9 +27,11 @@ Before we can schedule anyone, we need to understand who we're scheduling. In he
 - Only RNs can do certain tasks (like IV medications)
 - Patient-to-nurse ratios are often RN-specific
 
-### Licensed Practical Nurse (LPN)
+### Licensed Vocational Nurse (LVN)
 
-**What they do:** LPNs work under RN supervision:
+LVN (Texas) and LPN (other states) are the same license under different state names. The app shows LVN, and the Excel import accepts either word in the Role column.
+
+**What they do:** LVNs work under RN supervision:
 
 - Basic patient care
 - Some medications (varies by state)
@@ -38,7 +40,7 @@ Before we can schedule anyone, we need to understand who we're scheduling. In he
 
 **Why it matters for scheduling:**
 
-- LPNs cannot replace RNs for staffing calculations
+- LVNs cannot replace RNs for staffing calculations
 - Combined with RNs for "licensed staff" ratios
 - More limited scope than RNs
 
@@ -372,7 +374,7 @@ Year 5: Expert Status
 
 Understanding staff is the foundation of scheduling:
 
-1. **Roles** (RN, LPN, CNA) determine what tasks they can do
+1. **Roles** (RN, LVN, CNA) determine what tasks they can do
 2. **Employment types** determine hours, flexibility, and cost
 3. **Competency levels** determine supervision requirements
 4. **Certifications** enable specific assignments

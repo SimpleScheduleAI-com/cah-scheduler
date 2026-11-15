@@ -9,6 +9,7 @@ import {
 } from "@/lib/import/parse-excel";
 import { provisionAuthUsers } from "@/lib/auth/provision-users";
 import { PRN_TEMPLATE_SCHEDULE_ID } from "@/lib/prn-availability";
+import { roleLabel } from "@/lib/staffing/labels";
 import * as XLSX from "xlsx";
 import fs from "fs";
 import path from "path";
@@ -803,7 +804,7 @@ function exportCurrentData(): ArrayBuffer {
     return [
       s.firstName,
       s.lastName,
-      s.role,
+      roleLabel(s.role),
       s.employmentType,
       s.fte,
       s.homeUnit || "",
@@ -873,7 +874,7 @@ function exportCurrentData(): ArrayBuffer {
     "Min Patients",
     "Max Patients",
     "Required RNs",
-    "Required LPNs",
+    `Required ${roleLabel("LPN")}s`,
     "Required CNAs",
     "Required Charge",
     "Ratio",

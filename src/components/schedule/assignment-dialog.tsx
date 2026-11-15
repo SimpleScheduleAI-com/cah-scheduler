@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { roleLabel } from "@/lib/staffing/labels";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -295,7 +296,7 @@ export function AssignmentDialog({
                         {i + 1}. {a.staffFirstName} {a.staffLastName}
                       </span>
                       <Badge variant="secondary" className="text-xs">
-                        {a.staffRole}
+                        {roleLabel(a.staffRole)}
                       </Badge>
                       {a.isOvertime && (
                         <Badge variant="destructive" className="text-xs">
@@ -366,7 +367,7 @@ export function AssignmentDialog({
                             {a.staffFirstName} {a.staffLastName}
                           </span>
                           <Badge variant="secondary" className="text-xs">
-                            {a.staffRole}
+                            {roleLabel(a.staffRole)}
                           </Badge>
                           {a.isChargeNurse && (
                             <Badge className="text-xs">Charge</Badge>
@@ -492,7 +493,7 @@ export function AssignmentDialog({
                                   {s.firstName} {s.lastName}
                                 </span>
                                 <Badge variant="secondary" className="text-xs">
-                                  {s.role}
+                                  {roleLabel(s.role)}
                                 </Badge>
                                 <span className="text-xs text-muted-foreground">
                                   {employmentLabels[s.employmentType] ||
@@ -582,7 +583,7 @@ export function AssignmentDialog({
                                 {s.firstName} {s.lastName}
                               </span>
                               <Badge variant="secondary" className="text-xs">
-                                {s.role}
+                                {roleLabel(s.role)}
                               </Badge>
                               <span className="text-xs text-muted-foreground">
                                 Level {s.icuCompetencyLevel}/5

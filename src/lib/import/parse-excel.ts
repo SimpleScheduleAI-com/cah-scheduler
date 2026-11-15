@@ -100,7 +100,8 @@ export interface ImportResult {
 }
 
 // Valid enum values
-const VALID_ROLES = ["RN", "LPN", "CNA"];
+// LVN is the Texas name for the LPN license; it is stored as "LPN".
+const VALID_ROLES = ["RN", "LPN", "LVN", "CNA"];
 const VALID_EMPLOYMENT_TYPES = [
   "full_time",
   "part_time",
@@ -280,9 +281,10 @@ function parseStaffSheet(
     const lastName = String(
       row["Last Name"] ?? row["LastName"] ?? row["last_name"] ?? "",
     ).trim();
-    const role = String(row["Role"] ?? row["role"] ?? "")
-      .toUpperCase()
-      .trim();
+    const roleRaw = String(row["Role"] ?? row["role"] ?? "");
+    const roleUpper = roleRaw.trim().toUpperCase();
+    const role = (roleUpper === "LVN" ? "LPN" : roleUpper) as
+      "RN" | "LPN" | "CNA";
     const employmentTypeRaw = String(
       row["Employment Type"] ??
         row["EmploymentType"] ??
@@ -308,11 +310,11 @@ function parseStaffSheet(
       });
       return;
     }
-    if (!role || !VALID_ROLES.includes(role)) {
+    if (!roleUpper || !VALID_ROLES.includes(roleUpper)) {
       errors.push({
         sheet: "Staff",
         row: rowNum,
-        message: `Invalid Role "${role}". Must be RN, LPN, or CNA`,
+        message: `Invalid Role "${roleRaw}". Must be RN, LVN, or CNA`,
       });
       return;
     }
@@ -446,7 +448,7 @@ function parseStaffSheet(
     staff.push({
       firstName,
       lastName,
-      role: role as "RN" | "LPN" | "CNA",
+      role,
       employmentType: employmentType as StaffImport["employmentType"],
       fte,
       homeUnit,
@@ -653,7 +655,10 @@ function parseCensusBandsSheet(
       1,
     );
     const requiredLPNs = parseNumber(
-      row["Required LPNs"] ?? row["RequiredLPNs"] ?? row["required_lpns"],
+      row["Required LPNs"] ??
+        row["Required LVNs"] ??
+        row["RequiredLPNs"] ??
+        row["required_lpns"],
       0,
     );
     const requiredCNAs = parseNumber(
@@ -1602,7 +1607,7 @@ export function generateTemplate(): ArrayBuffer {
     "Min Patients",
     "Max Patients",
     "Required RNs",
-    "Required LPNs",
+    "Required LVNs",
     "Required CNAs",
     "Required Charge",
     "Ratio",

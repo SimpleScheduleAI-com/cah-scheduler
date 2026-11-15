@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { roleLabel } from "@/lib/staffing/labels";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -150,7 +151,7 @@ export function StaffFormDialog({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="RN">RN</SelectItem>
-                  <SelectItem value="LPN">LPN</SelectItem>
+                  <SelectItem value="LPN">{roleLabel("LPN")}</SelectItem>
                   <SelectItem value="CNA">CNA</SelectItem>
                 </SelectContent>
               </Select>

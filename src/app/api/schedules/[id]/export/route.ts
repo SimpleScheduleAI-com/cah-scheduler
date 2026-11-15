@@ -11,6 +11,7 @@ import {
 import { eq, and, gte, lte, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import * as XLSX from "xlsx";
+import { roleLabel } from "@/lib/staffing/labels";
 import {
   loadStaffingInputs,
   needForShiftRow,
@@ -230,7 +231,7 @@ export async function GET(
     lcRows.push([
       "Leave",
       `${l.firstName} ${l.lastName}`,
-      l.role,
+      roleLabel(l.role),
       l.startDate === l.endDate ? l.startDate : `${l.startDate} – ${l.endDate}`,
       l.leaveType,
       l.status,
@@ -310,7 +311,7 @@ export async function GET(
       .get(key)!
       .rows.push([
         `${a.firstName} ${a.lastName}`,
-        a.role,
+        roleLabel(a.role),
         shiftInfo.date,
         dayName,
         shiftInfo.name,
