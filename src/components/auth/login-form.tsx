@@ -46,8 +46,7 @@ function LoginFormInner({
         return;
       }
       const data = (await res.json()) as { role: "manager" | "nurse" };
-      const destination =
-        data.role === "manager" ? next ?? "/" : "/my";
+      const destination = data.role === "manager" ? (next ?? "/") : "/my";
       router.push(destination);
     } catch {
       setError("Something went wrong. Please try again.");

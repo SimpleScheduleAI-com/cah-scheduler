@@ -77,7 +77,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<SessionContextValue>(
     () => ({ user, loading, logout }),
-    [user, loading, logout]
+    [user, loading, logout],
   );
 
   return (
