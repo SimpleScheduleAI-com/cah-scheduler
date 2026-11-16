@@ -163,6 +163,9 @@ export default function CalloutsPage() {
     ReplacementCandidate[]
   >([]);
   const [chargeNurseRequired, setChargeNurseRequired] = useState(false);
+  // True when the follow-up request for the candidates' costs failed: their
+  // rows then say so instead of showing nothing.
+  const [costUnavailable, setCostUnavailable] = useState(false);
   const [activeCalloutId, setActiveCalloutId] = useState<string | null>(null);
   const [schedules, setSchedules] = useState<ScheduleInfo[]>([]);
   const [selectedScheduleId, setSelectedScheduleId] = useState("");
@@ -230,14 +233,17 @@ export default function CalloutsPage() {
     setActiveCalloutId(data.callout.id);
     // The answer to the POST carries no candidate costs; the callout's own GET does.
     let options: ReplacementCandidate[] = data.escalationOptions;
+    let costFailed = false;
     try {
       const detail = await fetchJson<{
         escalationOptions?: ReplacementCandidate[];
       }>(`/api/callouts/${data.callout.id}`);
       options = detail.escalationOptions ?? options;
     } catch {
-      // keep the candidates from the POST: they just show no cost
+      // keep the candidates from the POST: their rows say the cost is unavailable
+      costFailed = true;
     }
+    setCostUnavailable(costFailed);
     setEscalationOptions(options);
     setChargeNurseRequired(data.chargeNurseRequired ?? false);
     setEscalationDialogOpen(true);
@@ -289,6 +295,7 @@ export default function CalloutsPage() {
     const res = await fetch(`/api/callouts/${calloutId}`);
     const data = await res.json();
     setActiveCalloutId(calloutId);
+    setCostUnavailable(false);
     setEscalationOptions(data.escalationOptions ?? []);
     setChargeNurseRequired(data.chargeNurseRequired ?? false);
     setEscalationDialogOpen(true);
@@ -868,10 +875,12 @@ export default function CalloutsPage() {
                       {/* What this shift would cost with her (not a score) */}
                       {(() => {
                         const cost = candidateCostLabel(c);
-                        if (cost === null) return null;
+                        if (cost === null && !costUnavailable) return null;
                         return (
                           <p className="mt-1 pl-1 text-xs text-muted-foreground">
-                            Cost of this shift: {cost}
+                            {cost === null
+                              ? "Cost unavailable"
+                              : `Cost of this shift: ${cost}`}
                           </p>
                         );
                       })()}

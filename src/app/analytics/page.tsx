@@ -309,9 +309,17 @@ export default function AnalyticsPage() {
                 <div className="text-2xl font-bold">
                   {formatDollars(cost.total)}
                 </div>
-                <p className="text-xs text-muted-foreground mt-1">
-                  {overtimePremiumLine(cost.overtimePremium)}
-                </p>
+                {overtimePremiumLine(
+                  cost.overtimePremium,
+                  cost.uncosted.hours,
+                ) && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {overtimePremiumLine(
+                      cost.overtimePremium,
+                      cost.uncosted.hours,
+                    )}
+                  </p>
+                )}
               </>
             )}
             {cost.uncosted.staffCount > 0 && !noRates && (
@@ -493,10 +501,10 @@ export default function AnalyticsPage() {
                           Overtime premium
                         </th>
                         <th className="px-3 py-2 text-right font-medium">
-                          Per-diem
+                          Per-diem (part of total)
                         </th>
                         <th className="px-3 py-2 text-right font-medium">
-                          Agency
+                          Agency (part of total)
                         </th>
                         <th className="px-3 py-2 text-right font-medium">
                           Total

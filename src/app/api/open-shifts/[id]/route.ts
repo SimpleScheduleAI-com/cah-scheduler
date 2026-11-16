@@ -8,11 +8,11 @@ import {
   exceptionLog,
   staff,
 } from "@/db/schema";
-import { eq, and, gte, lte, ne } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import { checkStaffAvailability } from "@/lib/coverage/find-candidates";
-import { weekBounds } from "@/lib/date/week";
+import { overtimeFlagForFill } from "@/lib/staffing/overtime-flag";
 import { canBeCharge } from "@/lib/staffing/qualifications";
 
 /** Whether this person may hold the charge flag (RN, charge-qualified, Level 4+). */
@@ -72,34 +72,6 @@ async function recheckAvailabilityAtFill(
     };
   }
   return null;
-}
-
-/**
- * Compute the total scheduled hours for a staff member in the Mon-Sun week
- * containing `shiftDate`. Uses Monday as the week start so that Saturday and
- * Sunday land in the same week window — matching the assignment-dialog display.
- */
-function computeWeeklyHours(staffId: string, shiftDate: string): number {
-  const { weekStart, weekEnd } = weekBounds(shiftDate);
-
-  const rows = db
-    .select({ durationHours: shiftDefinition.durationHours })
-    .from(assignment)
-    .innerJoin(shift, eq(assignment.shiftId, shift.id))
-    .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
-    .where(
-      and(
-        eq(assignment.staffId, staffId),
-        gte(shift.date, weekStart),
-        lte(shift.date, weekEnd),
-        ne(assignment.status, "called_out"),
-        ne(assignment.status, "cancelled"),
-        ne(assignment.status, "swapped"),
-      ),
-    )
-    .all();
-
-  return rows.reduce((sum, r) => sum + r.durationHours, 0);
 }
 
 export async function GET(
@@ -179,11 +151,13 @@ export async function PUT(
       )
       .where(eq(shift.id, existing.shiftId))
       .get();
-    const currentWeekHours = shiftRecord2
-      ? computeWeeklyHours(body.selectedStaffId, shiftRecord2.date)
-      : 0;
-    const shiftDuration = shiftRecord2?.durationHours ?? 0;
-    const isOvertime = currentWeekHours + shiftDuration > 40;
+    const isOvertime = shiftRecord2
+      ? overtimeFlagForFill(
+          body.selectedStaffId,
+          shiftRecord2.date,
+          shiftRecord2.durationHours,
+        )
+      : false;
 
     // Handle agency selection differently - just mark as approved, no assignment
     if (body.selectedStaffId === "agency") {
@@ -392,11 +366,13 @@ export async function PUT(
       )
       .where(eq(shift.id, existing.shiftId))
       .get();
-    const fillWeekHours = fillShiftDetails
-      ? computeWeeklyHours(body.filledByStaffId, fillShiftDetails.date)
-      : 0;
-    const fillShiftDuration = fillShiftDetails?.durationHours ?? 0;
-    const fillIsOvertime = fillWeekHours + fillShiftDuration > 40;
+    const fillIsOvertime = fillShiftDetails
+      ? overtimeFlagForFill(
+          body.filledByStaffId,
+          fillShiftDetails.date,
+          fillShiftDetails.durationHours,
+        )
+      : false;
 
     // Same atomic-commit rationale as the approve action above.
     const updated = db.transaction(() => {

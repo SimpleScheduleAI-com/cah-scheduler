@@ -267,6 +267,12 @@ function normalizeEmploymentType(value: string): string {
   return mappings[lower] || lower;
 }
 
+// The header spellings the Staff sheet's hourly rate is read from.
+const RATE_HEADERS = ["Hourly Rate", "HourlyRate", "hourly_rate"];
+
+const NO_RATE_COLUMN_WARNING =
+  'The Staff sheet has no "Hourly Rate" column: every hourly rate will be blank after this import.';
+
 // Parse Staff sheet
 function parseStaffSheet(
   sheet: XLSX.WorkSheet,
@@ -281,6 +287,17 @@ function parseStaffSheet(
     unknown
   >[];
   const staff: StaffImport[] = [];
+
+  // A Staff sheet without any hourly rate column (a workbook exported before
+  // rates existed) imports as before, every rate blank: say so once. With
+  // defval, every header is a key of every row.
+  if (data.length > 0 && !RATE_HEADERS.some((header) => header in data[0])) {
+    warnings.push({
+      sheet: "Staff",
+      row: 0,
+      message: NO_RATE_COLUMN_WARNING,
+    });
+  }
 
   data.forEach((row, index) => {
     const rowNum = index + 2; // Excel rows are 1-indexed, plus header row
@@ -343,7 +360,7 @@ function parseStaffSheet(
     // The hourly rate is optional. A bad value (text, below 0, above 500) is
     // left blank with a warning; the row still imports.
     const hourlyRateRaw =
-      row["Hourly Rate"] ?? row["HourlyRate"] ?? row["hourly_rate"];
+      row[RATE_HEADERS[0]] ?? row[RATE_HEADERS[1]] ?? row[RATE_HEADERS[2]];
     const parsedRate = parseHourlyRate(hourlyRateRaw);
     let hourlyRate: number | null = null;
     if (parsedRate.ok) {

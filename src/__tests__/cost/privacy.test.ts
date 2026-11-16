@@ -78,7 +78,20 @@ function day(days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-const RATES = { ana: 47.35, bo: 51.85, cy: 63.15 };
+// Three digits before the point, so a rate can never be part of an ISO
+// timestamp (`...T01:01:51.853Z` once contained a two-digit rate and failed a run).
+const RATES = { ana: 137.25, bo: 263.5, cy: 418.75 };
+
+/**
+ * Whether `text` (a serialized response) carries `rate` as a whole JSON number:
+ * not inside a longer number, a decimal, a time or a date.
+ */
+function carriesRate(text: string, rate: number): boolean {
+  const escaped = String(rate).replace(/\./g, "\\.");
+  // Not after a digit, a point, T or a dash (a date or time), nor after a
+  // digit and a colon (a time: 01:51.85); a JSON key's colon is fine.
+  return new RegExp(`(?<![\\d.T-])(?<!\\d:)${escaped}(?![\\d])`).test(text);
+}
 
 async function seed() {
   vi.resetModules();
@@ -256,6 +269,34 @@ const req = (
   });
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 
+/** `/api/my/...` path of every route.ts under `dir` (src/app/api/my), `[id]` kept as written. */
+function routePathsUnder(dir: string): string[] {
+  const root = path.join(process.cwd(), "src/app");
+  const out: string[] = [];
+  const walk = (d: string) => {
+    for (const entry of fs.readdirSync(d, { withFileTypes: true })) {
+      const full = path.join(d, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name === "route.ts")
+        out.push("/" + path.relative(root, d).split(path.sep).join("/"));
+    }
+  };
+  walk(dir);
+  return out.sort();
+}
+
+describe("the rate-value scan", () => {
+  it("finds a rate as a whole JSON number, and not inside a timestamp or a longer number", () => {
+    expect(carriesRate('{"rate":51.85}', 51.85)).toBe(true);
+    expect(carriesRate("[137.25,2]", 137.25)).toBe(true);
+    expect(carriesRate('{"at":"2026-11-16T01:01:51.853Z"}', 51.85)).toBe(false);
+    expect(carriesRate('{"at":"2026-11-16T01:01:51.85Z"}', 51.85)).toBe(false);
+    expect(carriesRate('{"x":1137.25}', 137.25)).toBe(false);
+    expect(carriesRate('{"x":137.255}', 137.25)).toBe(false);
+    expect(carriesRate('{"x":263.5}', 263.5)).toBe(true);
+  });
+});
+
 describe("no nurse-reachable route returns an hourly rate", () => {
   it("every handler on the nurse allow-list, called as a nurse, with rates in the data", async () => {
     const s = await seed();
@@ -266,9 +307,10 @@ describe("no nurse-reachable route returns an hourly rate", () => {
     // Control: the manager's staff list does carry the rate, so the scan below
     // would notice one.
     const staffList = await import("@/app/api/staff/route");
-    expect(JSON.stringify(await (await staffList.GET()).json())).toContain(
-      "hourlyRate",
-    );
+    const staffText = JSON.stringify(await (await staffList.GET()).json());
+    expect(staffText).toContain("hourlyRate");
+    for (const rate of Object.values(RATES))
+      expect(carriesRate(staffText, rate)).toBe(true);
 
     // Control: the manager's cost route does carry cost keys, so `costKeysIn`
     // would notice them.
@@ -431,6 +473,19 @@ describe("no nurse-reachable route returns an hourly rate", () => {
       ],
     ];
 
+    // Every route file under src/app/api/my is in the walk above: a new nurse
+    // route cannot be added without being scanned.
+    const walked = new Set(calls.map(([name]) => name.split(" ")[1]));
+    const myRoutes = routePathsUnder(
+      path.join(process.cwd(), "src/app/api/my"),
+    );
+    expect(myRoutes.length).toBeGreaterThanOrEqual(4);
+    for (const route of myRoutes) {
+      expect(walked.has(route), `${route} is not in the privacy walk`).toBe(
+        true,
+      );
+    }
+
     const covered: string[] = [];
     for (const [name, call] of calls) {
       const res = await call();
@@ -443,8 +498,8 @@ describe("no nurse-reachable route returns an hourly rate", () => {
         `${name} carries a cost key`,
       ).toEqual([]);
       for (const rate of Object.values(RATES)) {
-        expect(text, `${name} carries a rate value`).not.toContain(
-          String(rate),
+        expect(carriesRate(text, rate), `${name} carries a rate value`).toBe(
+          false,
         );
       }
       covered.push(`${name} -> ${res.status}`);

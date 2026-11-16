@@ -46,7 +46,13 @@ describe("import: staff units are matched to the Units sheet", () => {
     expect(r.errors).toEqual([]);
     expect(r.staff[0].homeUnit).toBe("ICU");
     expect(r.staff[0].crossTrainedUnits).toEqual(["Med-Surg"]);
-    expect(r.warnings.filter((w) => w.sheet === "Staff")).toEqual([]);
+    // (This small workbook has no "Hourly Rate" column; that sheet-level warning
+    // is covered in hourly-rate.test.ts and is not what is under test here.)
+    expect(
+      r.warnings.filter(
+        (w) => w.sheet === "Staff" && !/hourly rate/i.test(w.message),
+      ),
+    ).toEqual([]);
   });
 
   it("stores an unknown unit as typed and warns, naming the row", () => {

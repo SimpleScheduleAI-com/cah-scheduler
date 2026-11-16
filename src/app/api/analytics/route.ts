@@ -409,13 +409,18 @@ export async function GET(request: Request) {
     const hardViolationCount = evaluation.hardViolations.length;
     const softViolationCount = evaluation.softViolations.length;
 
-    // Overtime instances (assignments flagged as overtime)
+    // Overtime instances: working assignments flagged as overtime (a called-out
+    // row no longer works the shift, so it is not an overtime instance)
     const overtimeInstances = await db
       .select({ count: sql<number>`count(*)` })
       .from(assignment)
       .innerJoin(shift, eq(assignment.shiftId, shift.id))
       .where(
-        and(eq(shift.scheduleId, scheduleId), eq(assignment.isOvertime, true)),
+        and(
+          eq(shift.scheduleId, scheduleId),
+          eq(assignment.isOvertime, true),
+          notInArray(assignment.status, [...WORKING_STATUS_EXCLUDED]),
+        ),
       )
       .then((r) => r[0]?.count ?? 0);
 

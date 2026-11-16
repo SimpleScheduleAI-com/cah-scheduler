@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useSession } from "@/lib/auth/use-session";
 
 interface LoginFormProps {
   defaultEmail: string;
@@ -19,6 +20,7 @@ function LoginFormInner({
   prefilled,
 }: LoginFormProps) {
   const router = useRouter();
+  const { refresh } = useSession();
   const searchParams = useSearchParams();
   const next = searchParams.get("next");
 
@@ -47,6 +49,9 @@ function LoginFormInner({
       }
       const data = (await res.json()) as { role: "manager" | "nurse" };
       const destination = data.role === "manager" ? (next ?? "/") : "/my";
+      // The session provider read /api/auth/me before this login; read it again
+      // so the page opened next (/my) knows who is signed in without a reload.
+      await refresh();
       router.push(destination);
     } catch {
       setError("Something went wrong. Please try again.");

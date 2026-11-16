@@ -21,6 +21,14 @@ vi.mock("@/lib/holidays/holiday-tracking", () => ({
   syncHolidayRowsForShifts: vi.fn(),
 }));
 
+// The generation guard reads generation_job rows, which this file's mocked
+// database does not have; it is covered in
+// src/__tests__/integration/generate-all-units.test.ts.
+vi.mock("@/lib/schedules/generation-status", () => ({
+  generationBlock: () => null,
+  generationInProgress: () => false,
+}));
+
 // ─── Hoisted variables ────────────────────────────────────────────────────────
 
 const mockUpdateRetGet = vi.hoisted(() => vi.fn()); // update().returning().get()
@@ -28,6 +36,10 @@ const mockUpdateRun = vi.hoisted(() => vi.fn()); // update().run()
 const mockSelectGet = vi.hoisted(() => vi.fn()); // select().from().where().get()
 const mockInsertRun = vi.hoisted(() => vi.fn()); // insert().values().run()
 const mockLogAuditEvent = vi.hoisted(() => vi.fn());
+const mockInsertValues = vi.hoisted(() => vi.fn()); // insert().values(v)
+const mockOvertimeFlag = vi.hoisted(() =>
+  vi.fn((..._args: unknown[]): boolean => false),
+);
 
 // ─── Module mocks ─────────────────────────────────────────────────────────────
 
@@ -88,13 +100,22 @@ vi.mock("@/db", () => ({
       return { from: () => chain };
     },
     insert: () => ({
-      values: () => ({ run: mockInsertRun }),
+      values: (v: unknown) => {
+        mockInsertValues(v);
+        return { run: mockInsertRun };
+      },
     }),
     transaction: (fn: () => unknown) => fn(),
   },
 }));
 
 vi.mock("@/lib/audit/logger", () => ({ logAuditEvent: mockLogAuditEvent }));
+// The overtime flag is computed from the database (covered on a scratch
+// database in src/__tests__/cost/schedule-cost.test.ts); this file's mocked
+// database does not implement that query.
+vi.mock("@/lib/staffing/overtime-flag", () => ({
+  overtimeFlagForFill: mockOvertimeFlag,
+}));
 vi.mock("@/lib/callout/escalation", () => ({
   getEscalationOptions: vi.fn(() => []),
 }));
@@ -166,9 +187,43 @@ function setupSelectQueue() {
     })
     .mockReturnValueOnce({ isChargeNurse: false }) // 1
     .mockReturnValueOnce({ firstName: "Bob", lastName: "Smith" }) // 2
-    .mockReturnValueOnce({ scheduleId: SCHED_ID, date: "2026-03-10" }) // 3
+    .mockReturnValueOnce({
+      scheduleId: SCHED_ID,
+      date: "2026-03-10",
+      durationHours: 12,
+    }) // 3
     .mockReturnValueOnce({ unit: "ICU" }) // 4
     .mockReturnValueOnce({ homeUnit: "ICU" }); // 5
+}
+
+/**
+ * The select results in the order the route really reads them (one more read
+ * than setupSelectQueue lists: the generation guard reads the callout's
+ * schedule first), for a test that needs each read to get its own row.
+ */
+function setupAlignedSelectQueue() {
+  mockSelectGet.mockReset();
+  mockSelectGet
+    .mockReturnValueOnce({ scheduleId: SCHED_ID }) // generation guard
+    .mockReturnValueOnce(makeUpdatedCallout({ status: "open" })) // callout
+    .mockReturnValueOnce({
+      date: "2026-03-10",
+      startTime: "07:00",
+      endTime: "19:00",
+      durationHours: 12,
+      unit: "ICU",
+      shiftType: "day",
+      scheduleId: SCHED_ID,
+    }) // shift details for the availability guard
+    .mockReturnValueOnce({ isChargeNurse: false }) // original assignment
+    .mockReturnValueOnce({ firstName: "Bob", lastName: "Smith" }) // replacement name
+    .mockReturnValueOnce({
+      scheduleId: SCHED_ID,
+      date: "2026-03-10",
+      durationHours: 12,
+    }) // shift
+    .mockReturnValueOnce({ unit: "ICU" }) // schedule
+    .mockReturnValueOnce({ homeUnit: "ICU" }); // replacement staff
 }
 
 function makeRequest(body: Record<string, unknown>) {
@@ -191,6 +246,7 @@ describe("PUT /api/callouts/[id] — audit trail guarantee", () => {
     mockUpdateRetGet.mockReturnValue(makeUpdatedCallout());
     setupSelectQueue();
     mockInsertRun.mockReturnValue(undefined);
+    mockOvertimeFlag.mockReturnValue(false);
   });
 
   // ── Happy path ────────────────────────────────────────────────────────────
@@ -365,6 +421,37 @@ describe("PUT /api/callouts/[id] — audit trail guarantee", () => {
 
     expect(mockLogAuditEvent).toHaveBeenCalledWith(
       expect.objectContaining({ action: "callout_filled" }),
+    );
+  });
+
+  it("stores the overtime flag from hours, never from the replacement source", async () => {
+    setupAlignedSelectQueue();
+    mockOvertimeFlag.mockReturnValue(false);
+    await PUT(
+      makeRequest({
+        replacementStaffId: REP_STAFF,
+        replacementSource: "overtime",
+      }),
+      { params: makeParams() },
+    );
+    expect(mockOvertimeFlag).toHaveBeenCalledWith(REP_STAFF, "2026-03-10", 12);
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ isOvertime: false }),
+    );
+
+    vi.clearAllMocks();
+    mockUpdateRetGet.mockReturnValue(makeUpdatedCallout());
+    setupAlignedSelectQueue();
+    mockOvertimeFlag.mockReturnValue(true);
+    await PUT(
+      makeRequest({
+        replacementStaffId: REP_STAFF,
+        replacementSource: "float",
+      }),
+      { params: makeParams() },
+    );
+    expect(mockInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ isOvertime: true }),
     );
   });
 });

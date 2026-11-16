@@ -8,12 +8,12 @@ import {
   staff,
   unit as unitTable,
 } from "@/db/schema";
-import { eq, and, gte, lte, ne } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import { logAuditEvent } from "@/lib/audit/logger";
 import { describeStaffing } from "@/lib/audit/staffing-context";
-import { weekBounds } from "@/lib/date/week";
+import { overtimeFlagForFill } from "@/lib/staffing/overtime-flag";
 import { canBeCharge } from "@/lib/staffing/qualifications";
 import {
   canWorkInUnit,
@@ -76,11 +76,12 @@ export async function POST(
     .where(eq(shift.id, body.shiftId))
     .get();
 
-  // Compute isOvertime: sum hours already assigned to this staff member in the same
-  // calendar week, then check if adding this shift would push them over 40h.
-  // The client never sends a reliable isOvertime value (it doesn't track weekly state),
-  // so we always compute it here from the current DB state.
-  // durationHours lives on shiftDefinition, so queries join through that table.
+  // Compute isOvertime from hours: the hours this staff member already works
+  // earlier in the same Monday-to-Sunday week, plus this shift, over 40 (the one
+  // function every fill uses, so the badge agrees with the overtime dollars).
+  // The client never sends a reliable isOvertime value (it doesn't track weekly
+  // state), so we always compute it here from the current DB state.
+  // durationHours lives on shiftDefinition, so the lookup goes through that table.
   let isOvertime = false;
   let shiftDef:
     | { durationHours: number; name: string; shiftType: string; unit: string }
@@ -96,37 +97,11 @@ export async function POST(
       .from(shiftDefinition)
       .where(eq(shiftDefinition.id, shiftRecord.shiftDefinitionId))
       .get();
-    const shiftDuration = shiftDef?.durationHours ?? 0;
-
-    const { weekStart, weekEnd } = weekBounds(shiftRecord.date);
-
-    const existingRows = db
-      .select({ durationHours: shiftDefinition.durationHours })
-      .from(assignment)
-      .innerJoin(shift, eq(assignment.shiftId, shift.id))
-      .innerJoin(
-        shiftDefinition,
-        eq(shift.shiftDefinitionId, shiftDefinition.id),
-      )
-      .where(
-        and(
-          eq(assignment.staffId, body.staffId),
-          gte(shift.date, weekStart),
-          lte(shift.date, weekEnd),
-          // Hours the nurse is no longer working must not count toward OT —
-          // matches the filters used by swap approval and find-candidates.
-          ne(assignment.status, "called_out"),
-          ne(assignment.status, "cancelled"),
-          ne(assignment.status, "swapped"),
-        ),
-      )
-      .all();
-
-    const weeklyHours = existingRows.reduce(
-      (sum, r) => sum + r.durationHours,
-      0,
+    isOvertime = overtimeFlagForFill(
+      body.staffId,
+      shiftRecord.date,
+      shiftDef?.durationHours ?? 0,
     );
-    isOvertime = weeklyHours + shiftDuration > 40;
   }
 
   // The person being assigned. The charge flag is only stored for someone who

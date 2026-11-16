@@ -28,6 +28,22 @@ export async function GET(request: Request) {
     row: r,
     cost: scheduleCost(r.scheduleId, r.assignmentSnapshot ?? []),
   }));
+  // What each schedule costs NOW (its live assignments), once per schedule per
+  // request: the stored snapshots are as generated, and the schedule may have
+  // changed since (a call-out filled, a hand change).
+  const nowBySchedule = new Map<
+    string,
+    { total: number; uncosted: { staffCount: number; hours: number } }
+  >();
+  const costNow = (id: string) => {
+    let known = nowBySchedule.get(id);
+    if (!known) {
+      const c = scheduleCost(id);
+      known = { total: c.total, uncosted: c.uncosted };
+      nowBySchedule.set(id, known);
+    }
+    return known;
+  };
   const balancedCost = new Map(
     withCost
       .filter((r) => r.row.name === SCENARIO_NAMES.balanced)
@@ -42,6 +58,7 @@ export async function GET(request: Request) {
         overtimePremium: cost.overtimePremium,
         uncosted: cost.uncosted,
       },
+      scheduleCostNow: costNow(row.scheduleId),
       costDifferenceFromBalanced:
         row.name === SCENARIO_NAMES.balanced
           ? null

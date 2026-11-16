@@ -27,6 +27,41 @@ describe("parseHourlyRate", () => {
     expect(parseHourlyRate(" 24 ")).toEqual({ ok: true, rate: 24 });
   });
 
+  it("accepts a leading $, spaces and thousands commas in text", () => {
+    expect(parseHourlyRate("$42.50")).toEqual({ ok: true, rate: 42.5 });
+    expect(parseHourlyRate(" $ 42.50 ")).toEqual({ ok: true, rate: 42.5 });
+    expect(parseHourlyRate("$36")).toEqual({ ok: true, rate: 36 });
+    // 1,042.50 is read as 1042.50 and is then above the 500 limit.
+    expect(parseHourlyRate("1,042.50")).toEqual({
+      ok: false,
+      error: HOURLY_RATE_ERROR,
+    });
+    expect(parseHourlyRate("$1,042.50")).toEqual({
+      ok: false,
+      error: HOURLY_RATE_ERROR,
+    });
+  });
+
+  it("still refuses anything else (misplaced commas, a second $, units, a bare $)", () => {
+    for (const v of [
+      "$",
+      "$$42",
+      "4,2.50",
+      "1,04",
+      ",500",
+      "42,",
+      "42/hr",
+      "$42 an hour",
+      "4 2",
+      "1e2",
+    ]) {
+      expect(parseHourlyRate(v), v).toEqual({
+        ok: false,
+        error: HOURLY_RATE_ERROR,
+      });
+    }
+  });
+
   it("rounds to the cent", () => {
     expect(parseHourlyRate(42.555)).toEqual({ ok: true, rate: 42.56 });
     expect(parseHourlyRate("30.004")).toEqual({ ok: true, rate: 30 });
@@ -51,6 +86,16 @@ describe("money formatting", () => {
     expect(formatDollars(12480.4)).toBe("$12,480");
     expect(formatDollars(0)).toBe("$0");
     expect(formatDollars(1234567)).toBe("$1,234,567");
+  });
+
+  it("formatDollars never prints $NaN or -$0", () => {
+    expect(formatDollars(NaN)).toBe("—");
+    expect(formatDollars(Infinity)).toBe("—");
+    expect(formatDollars(-Infinity)).toBe("—");
+    expect(formatDollars(-0.3)).toBe("$0");
+    expect(formatDollars(-0)).toBe("$0");
+    expect(formatDollars(0.4)).toBe("$0");
+    expect(formatDollars(-0.6)).toBe("-$1");
   });
 
   it("formatRate shows cents", () => {

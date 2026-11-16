@@ -22,11 +22,12 @@ import { roleLabel } from "@/lib/staffing/labels";
  * rather than safety overrides: fatigue and fairness reorder comparable
  * nurses; they never promote an under-qualified one.
  *
- * Cost note: hourly rates are not modeled YET. The founder decided in 2026-11
- * that labour cost will be shown in dollars, with sample rates (Stage 3 of
- * docs/superpowers/ROADMAP-2026-11.md; docs/DECISIONS.md), which replaces the
- * older "hours only" policy; until then all cost claims stay in hours.
- * "Cheaper" therefore means fewer projected overtime hours; the escalation
+ * Cost note: hourly rates exist now (Stage 3 of
+ * docs/superpowers/ROADMAP-2026-11.md; docs/DECISIONS.md): a candidate row shows
+ * what the shift would cost with her, in dollars, from the one cost rule
+ * (src/lib/cost/labor-cost.ts). The candidate SCORE does not use rates: the
+ * dollars are shown beside the score, never mixed into it. "Cheaper" in the
+ * score therefore still means fewer projected overtime hours; the escalation
  * order (float → PRN → OT → agency) and the straight-time-first sort remain
  * the primary cost structure.
  */

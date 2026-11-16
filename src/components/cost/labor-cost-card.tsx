@@ -54,9 +54,12 @@ export function LaborCostCard({
                     {cost.overtimeHours} h
                   </span>
                 </dd>
-                <dt className="text-muted-foreground">Per-diem</dt>
+                {/* Parts of the total, not additions to it. */}
+                <dt className="pl-4 text-muted-foreground">
+                  of which per-diem
+                </dt>
                 <dd>{formatDollars(cost.byPayType.per_diem)}</dd>
-                <dt className="text-muted-foreground">Agency</dt>
+                <dt className="pl-4 text-muted-foreground">of which agency</dt>
                 <dd>{formatDollars(cost.byPayType.agency)}</dd>
               </dl>
             )}

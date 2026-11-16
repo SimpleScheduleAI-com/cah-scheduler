@@ -100,4 +100,11 @@ describe("overtimePremiumLine", () => {
     expect(overtimePremiumLine(0)).toBe("No overtime premium");
     expect(overtimePremiumLine(0.3)).toBe("No overtime premium");
   });
+  it("does not claim there is none while some hours are uncosted", () => {
+    expect(overtimePremiumLine(0, 24)).toBeNull();
+    expect(overtimePremiumLine(0.3, 8)).toBeNull();
+    // a real premium is still shown, and no uncosted hours still says none
+    expect(overtimePremiumLine(1240, 24)).toBe("$1,240 overtime premium");
+    expect(overtimePremiumLine(0, 0)).toBe("No overtime premium");
+  });
 });

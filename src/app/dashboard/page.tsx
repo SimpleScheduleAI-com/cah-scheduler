@@ -322,6 +322,19 @@ export default function DashboardPage() {
   const showEstimateLine =
     costFigure(data.laborCost).kind === "amount" ||
     cards.some((c) => costFigure(c.laborCost).kind === "amount");
+  // The period the "Estimated cost" stat covers: the current schedule's dates
+  // (the page's date format), or "current schedules" with all units.
+  const shortDate = (iso: string) =>
+    new Date(iso).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+    });
+  const costPeriodText =
+    data.selectedUnit === "all"
+      ? "current schedules"
+      : data.scheduleInfo
+        ? `${shortDate(data.scheduleInfo.startDate)} – ${shortDate(data.scheduleInfo.endDate)}`
+        : null;
   const unitPrefix = (unit?: string) =>
     unit && unit !== "all" ? `${unit}: ` : "";
 
@@ -1177,9 +1190,27 @@ export default function DashboardPage() {
               <CostFigureText cost={data.laborCost} />
             </p>
             {data.laborCost && costFigure(data.laborCost).kind === "amount" && (
-              <p className="mt-1 text-xs text-muted-foreground">
-                {overtimePremiumLine(data.laborCost.overtimePremium)}
-              </p>
+              <>
+                {costPeriodText && (
+                  <p
+                    className="mt-1 text-xs text-muted-foreground"
+                    data-testid="estimated-cost-period"
+                  >
+                    {costPeriodText}
+                  </p>
+                )}
+                {overtimePremiumLine(
+                  data.laborCost.overtimePremium,
+                  data.laborCost.uncosted?.hours ?? 0,
+                ) && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {overtimePremiumLine(
+                      data.laborCost.overtimePremium,
+                      data.laborCost.uncosted?.hours ?? 0,
+                    )}
+                  </p>
+                )}
+              </>
             )}
             {(data.laborCost?.uncosted?.staffCount ?? 0) > 0 && (
               <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-400">

@@ -23,6 +23,7 @@ import {
 } from "@/lib/scenarios/generate-all-confirm";
 import { GenerateAllDialog } from "@/components/schedule/generate-all-dialog";
 import {
+  SCENARIO_NAMES,
   appliedIssuesSentence,
   changesSentence,
   variantDescription,
@@ -30,8 +31,10 @@ import {
 import {
   ESTIMATE_LINE,
   costDifferenceLine,
+  costlierAtTodaysRatesLine,
   estimatedCostLine,
   missingRateNote,
+  scheduleNowLine,
 } from "@/lib/cost/format";
 
 interface Schedule {
@@ -57,10 +60,15 @@ interface Scenario {
   /** For a variant: assignments it has that Balanced does not, and Balanced's total (null otherwise). */
   changedAssignments: number | null;
   balancedAssignments: number | null;
-  /** The stored schedule's estimated labour cost at today's rates (manager-only route). */
+  /** The stored schedule's estimated labour cost at today's rates, as generated (manager-only route). */
   estimatedCost: {
     total: number;
     overtimePremium: number;
+    uncosted: { staffCount: number; hours: number };
+  };
+  /** What the schedule costs now (its live assignments); absent from an older response. */
+  scheduleCostNow?: {
+    total: number;
     uncosted: { staffCount: number; hours: number };
   };
   /** An offered variant's total minus Balanced's; null when not offered or not comparable. */
@@ -834,6 +842,28 @@ function ScenariosPageContent() {
                             {costDifferenceLine(s.costDifferenceFromBalanced)}
                           </p>
                         )}
+                        {s.name === SCENARIO_NAMES.cost &&
+                          costlierAtTodaysRatesLine(
+                            s.costDifferenceFromBalanced,
+                          ) && (
+                            <p className="text-xs text-amber-700 dark:text-amber-400">
+                              {costlierAtTodaysRatesLine(
+                                s.costDifferenceFromBalanced,
+                              )}
+                            </p>
+                          )}
+                        {s.status === "selected" &&
+                          scheduleNowLine(
+                            s.scheduleCostNow,
+                            s.estimatedCost,
+                          ) && (
+                            <p className="text-xs text-muted-foreground">
+                              {scheduleNowLine(
+                                s.scheduleCostNow,
+                                s.estimatedCost,
+                              )}
+                            </p>
+                          )}
                         {s.estimatedCost.uncosted.staffCount > 0 && (
                           <p className="text-xs text-muted-foreground">
                             {missingRateNote(

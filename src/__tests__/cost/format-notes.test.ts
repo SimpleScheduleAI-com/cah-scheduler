@@ -4,7 +4,7 @@ import { ESTIMATE_LINE, missingRateNote } from "@/lib/cost/format";
 describe("cost copy", () => {
   it("the estimate line is exact", () => {
     expect(ESTIMATE_LINE).toBe(
-      "Estimate: base pay and overtime only. Shift differentials and benefits are not included.",
+      "Estimate: base pay, with overtime at 1.5× over 40 hours in a Monday–Sunday week. Shift differentials and benefits are not included.",
     );
   });
   it("the missing-rate note, singular", () => {

@@ -12,8 +12,11 @@ const RATE = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 2,
 });
 
+/** Whole dollars. Never `$NaN` or `-$0`: a value that is not a number shows a dash. */
 export function formatDollars(n: number): string {
-  return DOLLARS.format(n);
+  if (!Number.isFinite(n)) return "—";
+  const text = DOLLARS.format(n);
+  return text === "-$0" ? "$0" : text;
 }
 
 /** An hourly rate, with cents: $42.50. */
@@ -23,7 +26,7 @@ export function formatRate(n: number): string {
 
 /** The line every screen that shows labor cost carries. */
 export const ESTIMATE_LINE =
-  "Estimate: base pay and overtime only. Shift differentials and benefits are not included.";
+  "Estimate: base pay, with overtime at 1.5× over 40 hours in a Monday–Sunday week. Shift differentials and benefits are not included.";
 
 /** The note shown whenever some staff have no hourly rate. */
 export function missingRateNote(staffCount: number, hours: number): string {
@@ -47,9 +50,23 @@ export function costDifferenceLine(diff: number | null): string | null {
     : `${formatDollars(whole)} more than Balanced`;
 }
 
+/** A snapshot with no costed rows and no uncosted staff: an empty or legacy variant. */
+function isEmptyCost(cost: {
+  total: number;
+  uncosted: { staffCount: number; hours: number };
+}): boolean {
+  return (
+    cost.total === 0 &&
+    cost.uncosted.staffCount === 0 &&
+    cost.uncosted.hours === 0
+  );
+}
+
 /**
- * The first cost line of a variant card. When nothing is costed and something
- * is uncosted there is no dollar figure to show (never $0 as if it were known).
+ * The first cost line of a variant card: the cost of the schedule as it was
+ * generated, at today's rates. When nothing is costed and something is
+ * uncosted there is no dollar figure to show (never $0 as if it were known);
+ * an empty or legacy snapshot shows a dash.
  */
 export function estimatedCostLine(cost: {
   total: number;
@@ -57,7 +74,40 @@ export function estimatedCostLine(cost: {
 }): string {
   if (cost.total === 0 && cost.uncosted.hours > 0)
     return "Estimated cost: add hourly rates on the Staff page";
-  return `Estimated cost ${formatDollars(cost.total)}`;
+  if (isEmptyCost(cost)) return "Estimated cost as generated —";
+  return `Estimated cost as generated ${formatDollars(cost.total)}`;
+}
+
+/**
+ * The second line of the active variant's card when the schedule has changed
+ * since it was generated (a call-out filled, a hand change): what the schedule
+ * costs now, when that differs from the variant's as-generated total by $1 or
+ * more. Null when either side is missing or the snapshot is empty.
+ */
+export function scheduleNowLine(
+  now:
+    | { total: number; uncosted: { staffCount: number; hours: number } }
+    | null
+    | undefined,
+  asGenerated: {
+    total: number;
+    uncosted: { staffCount: number; hours: number };
+  },
+): string | null {
+  if (now == null || isEmptyCost(asGenerated)) return null;
+  if (Math.abs(now.total - asGenerated.total) < 1) return null;
+  return `The schedule now costs ${formatDollars(now.total)} (it has changed since it was generated).`;
+}
+
+/**
+ * Under an OFFERED Cost variant whose difference to Balanced is above zero:
+ * the dollar check runs when a schedule is generated, and rates typed or
+ * another unit generated since can leave the variant dearer. Null otherwise.
+ */
+export function costlierAtTodaysRatesLine(diff: number | null): string | null {
+  if (diff === null || !Number.isFinite(diff)) return null;
+  if (Math.round(diff) <= 0) return null;
+  return "It costs more than Balanced at today's rates. Generate again to re-check.";
 }
 
 /** What a dashboard cost figure shows for a unit or the hospital. */
@@ -89,12 +139,18 @@ export function costFigure(
   return { kind: "amount", text: formatDollars(cost.total) };
 }
 
-/** The line under a dashboard cost figure: the premium in whole dollars, or none. */
-export function overtimePremiumLine(premium: number): string {
+/**
+ * The line under a dashboard cost figure: the premium in whole dollars, or
+ * "No overtime premium". Null (no line) when the premium is zero but some hours
+ * are uncosted (`uncostedHours`): those hours may be overtime, so none is not claimed.
+ */
+export function overtimePremiumLine(
+  premium: number,
+  uncostedHours = 0,
+): string | null {
   const whole = Math.round(premium);
-  return whole === 0
-    ? "No overtime premium"
-    : `${formatDollars(whole)} overtime premium`;
+  if (whole !== 0) return `${formatDollars(whole)} overtime premium`;
+  return uncostedHours > 0 ? null : "No overtime premium";
 }
 
 /**

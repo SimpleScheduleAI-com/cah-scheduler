@@ -23,7 +23,13 @@ import {
   type CandidateMeasure,
   type ChoosableCandidate,
 } from "@/lib/scenarios/variants";
-import { costDifferenceLine, estimatedCostLine } from "@/lib/cost/format";
+import {
+  costDifferenceLine,
+  costlierAtTodaysRatesLine,
+  estimatedCostLine,
+  formatDollars,
+  scheduleNowLine,
+} from "@/lib/cost/format";
 import {
   SCHEDULE_END,
   SCHEDULE_START,
@@ -118,26 +124,61 @@ describe("the card's cost lines", () => {
     expect(costDifferenceLine(-0.5)).toBe("$1 less than Balanced");
     expect(costDifferenceLine(1234567)).toBe("$1,234,567 more than Balanced");
   });
-  it("estimatedCostLine", () => {
+  it("estimatedCostLine says the figure is as generated", () => {
     const some = { total: 12480, overtimePremium: 0 };
     expect(
       estimatedCostLine({ ...some, uncosted: { staffCount: 0, hours: 0 } }),
-    ).toBe("Estimated cost $12,480");
+    ).toBe("Estimated cost as generated $12,480");
     expect(
       estimatedCostLine({ ...some, uncosted: { staffCount: 2, hours: 30 } }),
-    ).toBe("Estimated cost $12,480");
+    ).toBe("Estimated cost as generated $12,480");
     expect(
       estimatedCostLine({
         total: 0,
         uncosted: { staffCount: 3, hours: 120 },
       }),
     ).toBe("Estimated cost: add hourly rates on the Staff page");
+  });
+  it("an empty or legacy snapshot (nothing costed, nothing uncosted) shows a dash, not $0", () => {
     expect(
       estimatedCostLine({
         total: 0,
         uncosted: { staffCount: 0, hours: 0 },
       }),
-    ).toBe("Estimated cost $0");
+    ).toBe("Estimated cost as generated —");
+  });
+  it("scheduleNowLine: a second line when the schedule now costs $1 or more different", () => {
+    const gen = { total: 137_136, uncosted: { staffCount: 0, hours: 0 } };
+    expect(
+      scheduleNowLine({ total: 137_616, uncosted: gen.uncosted }, gen),
+    ).toBe(
+      "The schedule now costs $137,616 (it has changed since it was generated).",
+    );
+    expect(
+      scheduleNowLine({ total: 136_000.5, uncosted: gen.uncosted }, gen),
+    ).toBe(
+      "The schedule now costs $136,001 (it has changed since it was generated).",
+    );
+    expect(
+      scheduleNowLine({ total: 137_136.9, uncosted: gen.uncosted }, gen),
+    ).toBeNull();
+    expect(scheduleNowLine({ ...gen }, gen)).toBeNull();
+  });
+  it("scheduleNowLine: nothing when either side is missing or the snapshot is empty", () => {
+    const gen = { total: 100, uncosted: { staffCount: 0, hours: 0 } };
+    const empty = { total: 0, uncosted: { staffCount: 0, hours: 0 } };
+    expect(scheduleNowLine(null, gen)).toBeNull();
+    expect(scheduleNowLine(undefined, gen)).toBeNull();
+    expect(scheduleNowLine(gen, empty)).toBeNull();
+  });
+  it("costlierAtTodaysRatesLine: only for a difference above zero", () => {
+    expect(costlierAtTodaysRatesLine(48)).toBe(
+      "It costs more than Balanced at today's rates. Generate again to re-check.",
+    );
+    expect(costlierAtTodaysRatesLine(0.4)).toBeNull();
+    expect(costlierAtTodaysRatesLine(0)).toBeNull();
+    expect(costlierAtTodaysRatesLine(-12)).toBeNull();
+    expect(costlierAtTodaysRatesLine(null)).toBeNull();
   });
 });
 
@@ -183,6 +224,11 @@ interface ScenarioJson {
     uncosted: { staffCount: number; hours: number };
   };
   costDifferenceFromBalanced: number | null;
+  status: string;
+  scheduleCostNow: {
+    total: number;
+    uncosted: { staffCount: number; hours: number };
+  };
 }
 
 async function getScenarios(scheduleId: string): Promise<ScenarioJson[]> {
@@ -295,12 +341,21 @@ describe("variants show dollars on the generated sample (seed 1)", () => {
           derivedFromBalanced: { dollars: number | null };
         };
       };
-      expect(state.balancedDollars).toBe(scheduleCost(g.scheduleId).total);
-      expect(state.balancedDollars).toBe(balanced.estimatedCost.total);
+      // Like with like: the runner measured Balanced's dollars at job time, with
+      // the outside rows that existed then. A unit generated earlier has since
+      // gained the later unit's rows as outside hours, so the read-time cost can
+      // differ for it; the unit generated last has seen everything the read sees.
+      if (g === gens[gens.length - 1]) {
+        expect(state.balancedDollars).toBe(scheduleCost(g.scheduleId).total);
+        expect(state.balancedDollars).toBe(balanced.estimatedCost.total);
+      } else {
+        expect(typeof state.balancedDollars).toBe("number");
+      }
       report.push(
         `${g.unit} cost candidates: balanced $${state.balancedDollars}, own run $${state.candidates.ownRun.dollars}, derived $${state.candidates.derivedFromBalanced.dollars}`,
       );
-      // A stored cost candidate is not above Balanced.
+      // Both Cost candidates were measured in dollars (that a dearer one is not
+      // offered is tested below, where the dollars decide).
       for (const cand of Object.values(state.candidates))
         expect(typeof cand.dollars).toBe("number");
       // No dollars were measured for the fairness candidates.
@@ -380,5 +435,222 @@ describe("variants show dollars on the generated sample (seed 1)", () => {
       expect(withoutRates[key], key).toEqual(withRates[key]);
     }
     fs.rmSync(noRatesPath, { force: true });
+  });
+});
+
+describe("the card says what its figure is", () => {
+  it("every variant carries what the schedule costs now; the active card shows a second line once the schedule has changed", async () => {
+    const [gen] = await importAndGenerateUnits(
+      buildSampleWorkbook(TODAY),
+      ["Med-Surg"],
+      1,
+    );
+    const { scheduleCost } = await import("@/lib/cost/schedule-cost");
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+
+    const before = await getScenarios(gen.scheduleId);
+    const nowTotal = scheduleCost(gen.scheduleId).total;
+    for (const r of before) {
+      expect(r.scheduleCostNow.total, r.name).toBe(nowTotal);
+      expect(r.scheduleCostNow.uncosted).toEqual(
+        scheduleCost(gen.scheduleId).uncosted,
+      );
+    }
+    const active = before.find((r) => r.status === "selected")!;
+    expect(active).toBeDefined();
+    // Nothing has changed since generation: no second line.
+    expect(scheduleNowLine(active.scheduleCostNow, active.estimatedCost)).toBe(
+      null,
+    );
+
+    // A call-out: someone stops working a shift, and the schedule costs less now.
+    const one = db
+      .select()
+      .from(s.assignment)
+      .where(eq(s.assignment.scheduleId, gen.scheduleId))
+      .get()!;
+    db.update(s.assignment)
+      .set({ status: "called_out" })
+      .where(eq(s.assignment.id, one.id))
+      .run();
+    const after = await getScenarios(gen.scheduleId);
+    const activeAfter = after.find((r) => r.status === "selected")!;
+    expect(activeAfter.estimatedCost.total).toBe(active.estimatedCost.total); // as generated
+    expect(activeAfter.scheduleCostNow.total).toBeLessThan(
+      active.estimatedCost.total - 1,
+    );
+    expect(
+      scheduleNowLine(activeAfter.scheduleCostNow, activeAfter.estimatedCost),
+    ).toBe(
+      `The schedule now costs ${formatDollars(activeAfter.scheduleCostNow.total)} (it has changed since it was generated).`,
+    );
+  });
+});
+
+describe("dollars decide which Cost candidate is offered, on two real generated schedules", () => {
+  it("a candidate that is dearer at the rates is not offered; with the rates swapped the same candidate is", async () => {
+    // The runner is one long job, so a dearer Cost candidate cannot be steered
+    // out of it in a few lines. Instead: two different real schedules for the
+    // same dates (Med-Surg, seed 1 and seed 2), their real overtime and agency
+    // counts, and their dollars by the one cost rule under two sets of rates.
+    // (hoursOf / dollarsOf below read only these generated rows.)
+    // Coverage measures and scores are equal / better by construction, so the
+    // dollars are the only thing that can refuse the candidate.
+    const workbook = buildSampleWorkbook(TODAY);
+    const [gen] = await importAndGenerateUnits(workbook, ["Med-Surg"], 1);
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const { laborCost } = await import("@/lib/cost/labor-cost");
+    const { isWorkingStatus } = await import("@/lib/staffing/load");
+
+    const staffRows = new Map(
+      db
+        .select()
+        .from(s.staff)
+        .all()
+        .map((p) => [p.id, p]),
+    );
+    const readSchedule = () =>
+      db
+        .select({
+          staffId: s.assignment.staffId,
+          status: s.assignment.status,
+          isOvertime: s.assignment.isOvertime,
+          date: s.shift.date,
+          startTime: s.shiftDefinition.startTime,
+          durationHours: s.shiftDefinition.durationHours,
+          shiftType: s.shiftDefinition.shiftType,
+        })
+        .from(s.assignment)
+        .innerJoin(s.shift, eq(s.assignment.shiftId, s.shift.id))
+        .innerJoin(
+          s.shiftDefinition,
+          eq(s.shift.shiftDefinitionId, s.shiftDefinition.id),
+        )
+        .where(eq(s.assignment.scheduleId, gen.scheduleId))
+        .all()
+        .filter((r) => isWorkingStatus(r.status));
+
+    const runA = readSchedule();
+    await generateForUnit(
+      "Med-Surg",
+      2,
+      { start: SCHEDULE_START, end: SCHEDULE_END },
+      gen.importBody,
+      gen.scheduleId,
+    );
+    const runB = readSchedule();
+    expect(runA.length).toBeGreaterThan(0);
+    expect(runB.length).toBeGreaterThan(0);
+
+    type Rows = ReturnType<typeof readSchedule>;
+    const overtimeOf = (rows: Rows) => rows.filter((r) => r.isOvertime).length;
+    const agencyOf = (rows: Rows) =>
+      rows.filter((r) => staffRows.get(r.staffId)?.employmentType === "agency")
+        .length;
+    const hoursOf = (rows: Rows) => {
+      const m = new Map<string, number>();
+      for (const r of rows)
+        m.set(r.staffId, (m.get(r.staffId) ?? 0) + r.durationHours);
+      return m;
+    };
+    const dollarsOf = (rows: Rows, rate: (staffId: string) => number) =>
+      laborCost(
+        rows.map((r) => ({
+          staffId: r.staffId,
+          date: r.date,
+          startTime: r.startTime,
+          durationHours: r.durationHours,
+          own: true,
+          costed: r.shiftType !== "on_call",
+        })),
+        new Map(
+          [...staffRows.values()].map((p) => [
+            p.id,
+            {
+              hourlyRate: rate(p.id),
+              role: p.role,
+              employmentType: p.employmentType,
+            },
+          ]),
+        ),
+      ).total;
+
+    // The two runs have the same hours for every nurse (hours are levelled), so
+    // by themselves they cost the same at any rates. Make the candidate differ
+    // the way a real Cost candidate does, in who works: in the second run, two of
+    // one regular nurse's shifts are worked by another (a hand change; only the
+    // dollars are under test here, so hard rules are not rechecked).
+    const regular = (id: string) =>
+      ["full_time", "part_time"].includes(
+        staffRows.get(id)?.employmentType ?? "",
+      );
+    const people = [...hoursOf(runB).keys()].filter(regular);
+    const from = people[0];
+    const to = people[1];
+    expect(from).toBeDefined();
+    expect(to).toBeDefined();
+    let moved = 0;
+    const candidateRows: Rows = runB.map((r) =>
+      r.staffId === from && moved++ < 2 ? { ...r, staffId: to } : r,
+    );
+    const balancedRows = runA;
+    // isAcceptable's other conditions hold: the real overtime and agency counts
+    // of the candidate are no higher than Balanced's.
+    expect(overtimeOf(candidateRows)).toBeLessThanOrEqual(
+      overtimeOf(balancedRows),
+    );
+    expect(agencyOf(candidateRows)).toBeLessThanOrEqual(agencyOf(balancedRows));
+    console.log(
+      `dollars-decide fixture: candidate OT ${overtimeOf(candidateRows)} agency ${agencyOf(candidateRows)}, balanced OT ${overtimeOf(balancedRows)} agency ${agencyOf(balancedRows)}`,
+    );
+
+    // Rates X: the nurse who gained the shifts is paid $200, everyone else $20,
+    // so the candidate is dearer. Rates Y: the nurse who lost them is paid $200,
+    // so the same candidate is cheaper.
+    const dearerCandidate = (id: string) => (id === to ? 200 : 20);
+    const cheaperCandidate = (id: string) => (id === from ? 200 : 20);
+
+    const measure = (
+      rows: Rows,
+      rate: (id: string) => number,
+      goalScore: number,
+    ) => ({
+      placesFilled: 100,
+      chargeCovered: 20,
+      supervisorCovered: 10,
+      overtime: overtimeOf(rows),
+      agency: agencyOf(rows),
+      goalScore,
+      changedPairs: 10,
+      dollars: dollarsOf(rows, rate),
+    });
+
+    // Rates X: the candidate is dearer.
+    const balancedX = measure(balancedRows, dearerCandidate, 0.4);
+    const candidateX = measure(candidateRows, dearerCandidate, 0.2);
+    expect(candidateX.dollars).toBeGreaterThan(balancedX.dollars);
+    expect(
+      chooseCandidate(candidateX, { ...candidateX }, balancedX),
+    ).toBeNull();
+    // The dollars are what refuses it: take them away and it is offered.
+    expect(
+      chooseCandidate(
+        { ...candidateX, dollars: null },
+        { ...candidateX, dollars: null },
+        { ...balancedX, dollars: null },
+      ),
+    ).not.toBeNull();
+
+    // Rates Y (swapped): the same candidate is cheaper and is offered.
+    const balancedY = measure(balancedRows, cheaperCandidate, 0.4);
+    const candidateY = measure(candidateRows, cheaperCandidate, 0.2);
+    expect(candidateY.dollars).toBeLessThan(balancedY.dollars);
+    expect(chooseCandidate(candidateY, { ...candidateY }, balancedY)).toEqual(
+      candidateY,
+    );
   });
 });

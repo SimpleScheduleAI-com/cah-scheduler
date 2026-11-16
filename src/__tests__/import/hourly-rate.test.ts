@@ -3,7 +3,7 @@
  * hourly_rate): a valid value is kept to the cent; a bad value (text, below 0,
  * above 500) is a warning naming the row and the row still imports with no rate;
  * a workbook with no such column (exported before this change) imports as
- * before with every rate unknown. The blank template and the full-data export
+ * before with every rate unknown, and one warning says so. The blank template and the full-data export
  * carry the column right after "FTE". Scratch database through DATABASE_PATH
  * for the part that goes through the import route.
  */
@@ -23,6 +23,10 @@ import path from "path";
 import os from "os";
 import * as XLSX from "xlsx";
 import { generateTemplate, parseExcelFile } from "@/lib/import/parse-excel";
+import { buildSampleWorkbook } from "@/lib/demo/sample-hospital";
+
+const NO_COLUMN_WARNING =
+  'The Staff sheet has no "Hourly Rate" column: every hourly rate will be blank after this import.';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -119,13 +123,44 @@ describe("import: the Hourly Rate column", () => {
     }
   });
 
-  it("imports a workbook with no rate column as before, every rate unknown", () => {
+  it("imports a workbook with no rate column as before, every rate unknown, and says so once", () => {
     const r = parseExcelFile(
       workbookBuffer({ Staff: [HEAD, person("Ana"), person("Bo")] }),
     );
     expect(r.errors).toEqual([]);
-    expect(rateWarnings(r.warnings)).toEqual([]);
+    // One warning for the sheet, not one per row.
+    expect(rateWarnings(r.warnings)).toEqual([NO_COLUMN_WARNING]);
+    expect(r.warnings.find((w) => w.message === NO_COLUMN_WARNING)).toEqual({
+      sheet: "Staff",
+      row: 0,
+      message: NO_COLUMN_WARNING,
+    });
     expect(r.staff.map((s) => s.hourlyRate)).toEqual([null, null]);
+  });
+
+  it("a workbook that has the column (any spelling, blank cells too) gets no such warning", () => {
+    for (const header of ["Hourly Rate", "HourlyRate", "hourly_rate"]) {
+      const r = parseExcelFile(
+        workbookBuffer({
+          Staff: [[...HEAD, header], person("Ana", ""), person("Bo", 40)],
+        }),
+      );
+      expect(rateWarnings(r.warnings), header).toEqual([]);
+    }
+  });
+
+  it("the sample workbook and the blank template have the column, so they give no such warning", () => {
+    const sample = buildSampleWorkbook(new Date("2026-11-16T12:00:00Z"));
+    const parsedSample = parseExcelFile(
+      new Uint8Array(sample).buffer as ArrayBuffer,
+    );
+    expect(
+      parsedSample.warnings.filter((w) => w.message === NO_COLUMN_WARNING),
+    ).toEqual([]);
+    const parsedTemplate = parseExcelFile(generateTemplate());
+    expect(
+      parsedTemplate.warnings.filter((w) => w.message === NO_COLUMN_WARNING),
+    ).toEqual([]);
   });
 
   it("warns on text, a negative and a rate above 500, names the row, and still imports the row with no rate", () => {

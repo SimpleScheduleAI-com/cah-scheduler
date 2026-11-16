@@ -15,6 +15,7 @@ import { logAuditEvent } from "@/lib/audit/logger";
 import { getEscalationOptions } from "@/lib/callout/escalation";
 import { checkStaffAvailability } from "@/lib/coverage/find-candidates";
 import { canBeCharge } from "@/lib/staffing/qualifications";
+import { overtimeFlagForFill } from "@/lib/staffing/overtime-flag";
 
 export async function GET(
   _request: Request,
@@ -171,8 +172,16 @@ export async function PUT(
 
     if (body.replacementStaffId && updatedCallout.shiftId) {
       const shiftRecord = db
-        .select({ scheduleId: shift.scheduleId, date: shift.date })
+        .select({
+          scheduleId: shift.scheduleId,
+          date: shift.date,
+          durationHours: shiftDefinition.durationHours,
+        })
         .from(shift)
+        .innerJoin(
+          shiftDefinition,
+          eq(shift.shiftDefinitionId, shiftDefinition.id),
+        )
         .where(eq(shift.id, updatedCallout.shiftId))
         .get();
 
@@ -216,7 +225,12 @@ export async function PUT(
               floatFromUnit: isFloat ? staffHomeUnit : null,
               // inherited only when the replacement can be charge
               isChargeNurse: originalWasCharge && canBeCharge(replacementStaff),
-              isOvertime: body.replacementSource === "overtime",
+              // From hours, as every fill sets it (never from the candidate's source).
+              isOvertime: overtimeFlagForFill(
+                body.replacementStaffId,
+                shiftRecord.date,
+                shiftRecord.durationHours,
+              ),
             })
             .run();
 

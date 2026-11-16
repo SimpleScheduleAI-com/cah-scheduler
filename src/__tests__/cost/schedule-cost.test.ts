@@ -414,6 +414,94 @@ describe("scheduleCost on a hand-made database", () => {
     expect(missing.status).toBe(404);
   });
 
+  // A Thursday Med-Surg shift held by `Orig`, who calls out; `replacement` has
+  // `priorDays` of 12-hour shifts earlier that week. The call-out is filled
+  // through the route. The stored flag must agree with the cost: premium hours
+  // on the filled shift exactly when the flag is set.
+  async function fillCallout(
+    w: Awaited<ReturnType<typeof world>>,
+    replacementOver: Partial<typeof w.schema.staff.$inferInsert>,
+    priorDays: string[],
+    replacementSource: string,
+  ) {
+    const s = w.sched("Med-Surg");
+    const day = w.def("Med-Surg");
+    const orig = w.person("Orig");
+    const replacement = w.person("Rep", replacementOver);
+    const thu = w.mkShift(s.id, day.id, THU);
+    const origAssignment = w.assign(s.id, thu.id, orig.id);
+    for (const d of priorDays) {
+      w.assign(s.id, w.mkShift(s.id, day.id, d).id, replacement.id);
+    }
+    const c = w.db
+      .insert(w.schema.callout)
+      .values({
+        assignmentId: origAssignment.id,
+        staffId: orig.id,
+        shiftId: thu.id,
+        reason: "sick",
+      })
+      .returning()
+      .get();
+    const route = await import("@/app/api/callouts/[id]/route");
+    const res = await route.PUT(
+      new Request(`http://localhost/api/callouts/${c.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          replacementStaffId: replacement.id,
+          replacementSource,
+        }),
+      }),
+      { params: Promise.resolve({ id: c.id }) },
+    );
+    expect(res.status).toBe(200);
+    const { and, eq } = await import("drizzle-orm");
+    const filled = w.db
+      .select()
+      .from(w.schema.assignment)
+      .where(
+        and(
+          eq(w.schema.assignment.shiftId, thu.id),
+          eq(w.schema.assignment.staffId, replacement.id),
+        ),
+      )
+      .get()!;
+    const { scheduleCost } = await import("@/lib/cost/schedule-cost");
+    const premium =
+      scheduleCost(s.id).overtimeHoursByShift.get(
+        `${replacement.id}|${THU}|07:00`,
+      ) ?? 0;
+    return { filled, premium };
+  }
+
+  it.each([
+    ["a regular nurse at 24 h", {}, [MON, TUE], "overtime", false],
+    ["a regular nurse at 36 h", {}, [MON, TUE, WED], "overtime", true],
+    [
+      "a regular nurse with 36 h on the days after (the later shift crosses 40)",
+      {},
+      ["2026-11-27", "2026-11-28", "2026-11-29"],
+      "overtime",
+      false,
+    ],
+    [
+      "a per-diem nurse at 36 h",
+      { employmentType: "per_diem" as const },
+      [MON, TUE, WED],
+      "per_diem",
+      true,
+    ],
+  ])(
+    "a call-out fill by %s sets the overtime flag from hours, and it agrees with the premium hours",
+    async (_label, over, prior, source, expected) => {
+      const w = await world();
+      const { filled, premium } = await fillCallout(w, over, prior, source);
+      expect(filled.isOvertime).toBe(expected);
+      expect(premium > 0).toBe(filled.isOvertime);
+    },
+  );
+
   it("coherence: the generator's flag and the cost rule agree, on drafts built for this cross-unit case", async () => {
     const w = await world();
     const ana = w.person("Ana"); // 36 h in the ICU, a 4th shift in Med-Surg
