@@ -342,9 +342,9 @@ The schedule page shows an estimate of what the schedule costs in dollars. It is
 **Reading the card.** The **Labor cost** card sits above "Hours against contract". It shows:
 
 - **Total**: the estimate for the whole schedule
-- **Straight time**: each person's rate times her hours
-- **Overtime premium**, with the number of overtime hours beside it: the extra half of her rate for every hour beyond 40 in a week
 - **of which per-diem** and **of which agency** (indented under the total): the parts of the total that per-diem and agency staff cost, their overtime premium included. They are part of the total, not added to it.
+- **Straight time**: each person's rate times her hours
+- **Overtime premium**, with the number of overtime hours beside it (the hours are shown only when there are some): the extra half of her rate for every hour beyond 40 in a week
 - **By role**: the total split into RN, LVN and CNA
 
 An empty schedule reads "No costed shifts yet." If none of the scheduled staff has a rate, the card says "No cost can be shown yet: none of the scheduled staff has an hourly rate."
@@ -352,7 +352,7 @@ An empty schedule reads "No costed shifts yet." If none of the scheduled staff h
 **How it is worked out.**
 
 - A shift costs the person's rate times the shift's hours.
-- A week runs Monday to Sunday, the same week the overtime badge uses (many payrolls run Sunday to Saturday; the estimate does not). Hours beyond 40 in a week cost one and a half times her rate in all, for every kind of staff, agency included. The card shows the extra half as the overtime premium. When you fill a call-out or an open shift, or assign someone by hand, the overtime badge on that shift is set from her hours (the hours she already has earlier in that week plus this shift, over 40), so the badge and the premium agree.
+- A week runs Monday to Sunday, the same week the overtime badge uses (many payrolls run Sunday to Saturday; the estimate does not). Hours beyond 40 in a week cost one and a half times her rate in all, for every kind of staff, agency included. The card shows the extra half as the overtime premium. When you fill a call-out or an open shift, or assign someone by hand, her whole week in that schedule is re-flagged from the same rule the card uses, so the overtime badge is on the shift that crosses 40 hours (which can be a later shift than the one you added) and the badge and the premium always agree. The same happens when you remove an assignment or log a call-out.
 - Hours a nurse works in another unit's schedule count toward her 40, but each schedule is costed only for its own shifts. If she already has 36 hours in the ICU and works one 12-hour shift in Med-Surg, 8 of those hours are overtime and the Med-Surg schedule pays the premium for them.
 - On-call shifts: the hours count toward her 40 as they do for the overtime badge, but the on-call shift itself is not costed.
 - Money is added up to the cent and shown in whole dollars, so the parts always add up to the total.
@@ -445,7 +445,7 @@ The Balanced variant is applied to the schedule automatically. You can review th
 - **Generate all units for these dates button** - Appears beside Generate Schedule when drafts of two or more units have exactly the same start and end dates (see "Generating every unit at once" below)
 - **Generate Schedule button** - Starts generation; shows a live progress bar and a three-step tracker (Balanced → Fairness → Cost) that highlights each variant as it is built
 - **Scenario cards** - One per variant, each showing score bars for Coverage, Fairness, Cost, Preference, and Skill Mix, and a line that says either "Full coverage achieved." or how many shifts are short of a required role (for example "5 shift(s) short of a required role.")
-- **Estimated cost** - Under the score bars of each card, what that variant would cost in dollars, for example **Estimated cost $12,480** (see "Cost on the variant cards" below)
+- **Estimated cost** - Under the score bars of each card, what that variant would cost in dollars, for example **Estimated cost as generated $12,480** (see "Cost on the variant cards" below)
 - **Overall score** - A single percentage summarising the variant's quality
 - **Status badge** - Draft (available), Active Schedule (currently applied), or Rejected
 - **Understaffing warnings** - If any shifts couldn't be fully staffed (shown after generation)

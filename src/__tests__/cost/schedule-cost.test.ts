@@ -502,6 +502,281 @@ describe("scheduleCost on a hand-made database", () => {
     },
   );
 
+  // ── A hand change re-flags the nurse's whole week from the cost rule ──────
+  const FRI = "2026-11-27";
+  const NEXT_MON = "2026-11-30";
+
+  const jsonReq = (method: string, url: string, body?: unknown) =>
+    new Request(`http://localhost${url}`, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+
+  async function addByHand(
+    w: Awaited<ReturnType<typeof world>>,
+    scheduleId: string,
+    shiftId: string,
+    staffId: string,
+  ) {
+    const route = await import("@/app/api/schedules/[id]/assignments/route");
+    const res = await route.POST(
+      jsonReq("POST", `/api/schedules/${scheduleId}/assignments`, {
+        shiftId,
+        staffId,
+      }),
+      { params: Promise.resolve({ id: scheduleId }) },
+    );
+    expect(res.status, JSON.stringify(await res.clone().json())).toBe(201);
+    return (await res.json()) as { id: string };
+  }
+
+  async function removeByHand(assignmentId: string) {
+    const route = await import("@/app/api/schedules/[id]/assignments/route");
+    const res = await route.DELETE(
+      jsonReq(
+        "DELETE",
+        `/api/schedules/x/assignments?assignmentId=${assignmentId}`,
+      ),
+    );
+    expect(res.status).toBe(200);
+  }
+
+  async function flagOf(
+    w: Awaited<ReturnType<typeof world>>,
+    assignmentId: string,
+  ) {
+    const { eq } = await import("drizzle-orm");
+    return w.db
+      .select()
+      .from(w.schema.assignment)
+      .where(eq(w.schema.assignment.id, assignmentId))
+      .get()!.isOvertime;
+  }
+
+  /** The coherence gate: every own working assignment's stored flag is "has premium hours". */
+  async function expectCoherent(
+    w: Awaited<ReturnType<typeof world>>,
+    scheduleId: string,
+    label: string,
+  ) {
+    const { eq } = await import("drizzle-orm");
+    const { scheduleCost } = await import("@/lib/cost/schedule-cost");
+    const { isWorkingStatus } = await import("@/lib/staffing/load");
+    const cost = scheduleCost(scheduleId);
+    const rows = w.db
+      .select({
+        staffId: w.schema.assignment.staffId,
+        status: w.schema.assignment.status,
+        isOvertime: w.schema.assignment.isOvertime,
+        date: w.schema.shift.date,
+        startTime: w.schema.shiftDefinition.startTime,
+      })
+      .from(w.schema.assignment)
+      .innerJoin(
+        w.schema.shift,
+        eq(w.schema.assignment.shiftId, w.schema.shift.id),
+      )
+      .innerJoin(
+        w.schema.shiftDefinition,
+        eq(w.schema.shift.shiftDefinitionId, w.schema.shiftDefinition.id),
+      )
+      .where(eq(w.schema.assignment.scheduleId, scheduleId))
+      .all()
+      .filter((r) => isWorkingStatus(r.status));
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) {
+      const premium =
+        cost.overtimeHoursByShift.get(
+          `${r.staffId}|${r.date}|${r.startTime}`,
+        ) ?? 0;
+      expect(premium > 0, `${label}: ${r.date} ${r.startTime}`).toBe(
+        r.isOvertime,
+      );
+    }
+  }
+
+  async function overtimeInstances(scheduleId: string) {
+    const route = await import("@/app/api/analytics/route");
+    const res = await route.GET(
+      jsonReq("GET", `/api/analytics?scheduleId=${scheduleId}`),
+    );
+    const body = (await res.json()) as {
+      complianceMetrics: { overtimeInstances: number };
+    };
+    return body.complianceMetrics.overtimeInstances;
+  }
+
+  it("assigning Monday to a nurse with Wed/Thu/Fri (36 h) flags Friday, not Monday; removing Monday clears Friday; analytics counts it", async () => {
+    const w = await world();
+    const ana = w.person("Ana");
+    const s = w.sched("Med-Surg");
+    const day = w.def("Med-Surg");
+    for (const d of [WED, THU, FRI])
+      w.assign(s.id, w.mkShift(s.id, day.id, d).id, ana.id);
+    const mon = w.mkShift(s.id, day.id, MON);
+    const friAssignment = w.db
+      .select()
+      .from(w.schema.assignment)
+      .all()
+      .find((a) => a.shiftId === w.mkShift(s.id, day.id, FRI).id)!;
+
+    const monAssignment = await addByHand(w, s.id, mon.id, ana.id);
+    expect(await flagOf(w, monAssignment.id)).toBe(false);
+    expect(await flagOf(w, friAssignment.id)).toBe(true);
+    await expectCoherent(w, s.id, "after assigning Monday");
+    expect(await overtimeInstances(s.id)).toBe(1);
+
+    await removeByHand(monAssignment.id);
+    expect(await flagOf(w, friAssignment.id)).toBe(false);
+    await expectCoherent(w, s.id, "after removing Monday");
+    expect(await overtimeInstances(s.id)).toBe(0);
+  });
+
+  it("logging a call-out for her Wednesday clears the flag her Friday carried", async () => {
+    const w = await world();
+    const ana = w.person("Ana");
+    const s = w.sched("Med-Surg");
+    const day = w.def("Med-Surg");
+    const rows = [MON, WED, THU, FRI].map((d) => {
+      const sh = w.mkShift(s.id, day.id, d);
+      return { sh, a: w.assign(s.id, sh.id, ana.id) };
+    });
+    const [, wed, , fri] = rows;
+    // Stored as generation would have it: Friday crosses 40 (Mon, Wed, Thu = 36).
+    w.db
+      .update(w.schema.assignment)
+      .set({ isOvertime: true })
+      .where((await import("drizzle-orm")).eq(w.schema.assignment.id, fri.a.id))
+      .run();
+    await expectCoherent(w, s.id, "before the call-out");
+
+    const route = await import("@/app/api/callouts/route");
+    const res = await route.POST(
+      jsonReq("POST", "/api/callouts", {
+        assignmentId: wed.a.id,
+        shiftId: wed.sh.id,
+        staffId: ana.id,
+        reason: "sick",
+      }),
+    );
+    expect(res.status).toBeLessThan(300);
+    expect(await flagOf(w, fri.a.id)).toBe(false);
+    await expectCoherent(w, s.id, "after the call-out");
+  });
+
+  it("a fill on the same date after an earlier 4 h shift, when she is at 36 h, is flagged", async () => {
+    const w = await world();
+    const ana = w.person("Ana");
+    const s = w.sched("Med-Surg");
+    const day = w.def("Med-Surg");
+    for (const d of [MON, TUE, WED])
+      w.assign(s.id, w.mkShift(s.id, day.id, d).id, ana.id);
+    const short = w.db
+      .insert(w.schema.shiftDefinition)
+      .values({
+        name: "Short",
+        shiftType: "day",
+        startTime: "07:00",
+        endTime: "11:00",
+        durationHours: 4,
+        unit: "Med-Surg",
+      })
+      .returning()
+      .get();
+    const evening = w.db
+      .insert(w.schema.shiftDefinition)
+      .values({
+        name: "Evening",
+        shiftType: "evening",
+        startTime: "21:00",
+        endTime: "09:00",
+        durationHours: 12,
+        unit: "Med-Surg",
+      })
+      .returning()
+      .get();
+    const shortAssignment = w.assign(
+      s.id,
+      w.mkShift(s.id, short.id, THU).id,
+      ana.id,
+    );
+    const fill = await addByHand(
+      w,
+      s.id,
+      w.mkShift(s.id, evening.id, THU).id,
+      ana.id,
+    );
+    // 36 h + the 4 h shift = 40: the 4 h shift is not overtime, the fill is.
+    expect(await flagOf(w, shortAssignment.id)).toBe(false);
+    expect(await flagOf(w, fill.id)).toBe(true);
+    await expectCoherent(w, s.id, "same-date fill");
+  });
+
+  it("36 h in the other unit's schedule and a fill here: flagged here, the other schedule's rows untouched", async () => {
+    const w = await world();
+    const ana = w.person("Ana");
+    const msSched = w.sched("Med-Surg");
+    const icuSched = w.sched("ICU");
+    const msDef = w.def("Med-Surg");
+    const icuDef = w.def("ICU");
+    const icuRows = [MON, TUE, WED].map((d) =>
+      w.assign(icuSched.id, w.mkShift(icuSched.id, icuDef.id, d).id, ana.id),
+    );
+    // A deliberately wrong stored flag in the other schedule: it must stay as it is.
+    w.db
+      .update(w.schema.assignment)
+      .set({ isOvertime: true })
+      .where(
+        (await import("drizzle-orm")).eq(w.schema.assignment.id, icuRows[0].id),
+      )
+      .run();
+    const fill = await addByHand(
+      w,
+      msSched.id,
+      w.mkShift(msSched.id, msDef.id, THU).id,
+      ana.id,
+    );
+    expect(await flagOf(w, fill.id)).toBe(true);
+    expect(await flagOf(w, icuRows[0].id)).toBe(true);
+    expect(await flagOf(w, icuRows[1].id)).toBe(false);
+    expect(await flagOf(w, icuRows[2].id)).toBe(false);
+    await expectCoherent(w, msSched.id, "cross-unit fill");
+  });
+
+  it("never changes another nurse's flags or another week's", async () => {
+    const w = await world();
+    const ana = w.person("Ana");
+    const bo = w.person("Bo");
+    const s = w.sched("Med-Surg");
+    const day = w.def("Med-Surg");
+    for (const d of [TUE, WED, THU, FRI])
+      w.assign(s.id, w.mkShift(s.id, day.id, d).id, ana.id);
+    // Wrong stored flags on purpose: Bo in the same week, Ana the week after.
+    const boRow = w.assign(s.id, w.mkShift(s.id, day.id, WED).id, bo.id);
+    const nextWeek = w.assign(
+      s.id,
+      w.mkShift(s.id, day.id, NEXT_MON).id,
+      ana.id,
+    );
+    const { eq } = await import("drizzle-orm");
+    for (const a of [boRow, nextWeek])
+      w.db
+        .update(w.schema.assignment)
+        .set({ isOvertime: true })
+        .where(eq(w.schema.assignment.id, a.id))
+        .run();
+    const mon = await addByHand(
+      w,
+      s.id,
+      w.mkShift(s.id, day.id, MON).id,
+      ana.id,
+    );
+    expect(await flagOf(w, mon.id)).toBe(false); // Mon first; Fri is the 5th shift
+    expect(await flagOf(w, boRow.id)).toBe(true);
+    expect(await flagOf(w, nextWeek.id)).toBe(true);
+  });
+
   it("coherence: the generator's flag and the cost rule agree, on drafts built for this cross-unit case", async () => {
     const w = await world();
     const ana = w.person("Ana"); // 36 h in the ICU, a 4th shift in Med-Surg

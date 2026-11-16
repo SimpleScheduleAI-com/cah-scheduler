@@ -13,7 +13,7 @@ import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import { logAuditEvent } from "@/lib/audit/logger";
 import { describeStaffing } from "@/lib/audit/staffing-context";
-import { overtimeFlagForFill } from "@/lib/staffing/overtime-flag";
+import { reflagOvertimeForStaffWeek } from "@/lib/staffing/overtime-flag";
 import { canBeCharge } from "@/lib/staffing/qualifications";
 import {
   canWorkInUnit,
@@ -76,13 +76,10 @@ export async function POST(
     .where(eq(shift.id, body.shiftId))
     .get();
 
-  // Compute isOvertime from hours: the hours this staff member already works
-  // earlier in the same Monday-to-Sunday week, plus this shift, over 40 (the one
-  // function every fill uses, so the badge agrees with the overtime dollars).
-  // The client never sends a reliable isOvertime value (it doesn't track weekly
-  // state), so we always compute it here from the current DB state.
+  // isOvertime is set by the re-flag after the insert: the nurse's whole week in
+  // this schedule follows the cost rule (see reflagOvertimeForStaffWeek). The
+  // client never sends a reliable value (it doesn't track weekly state).
   // durationHours lives on shiftDefinition, so the lookup goes through that table.
-  let isOvertime = false;
   let shiftDef:
     | { durationHours: number; name: string; shiftType: string; unit: string }
     | undefined;
@@ -97,11 +94,6 @@ export async function POST(
       .from(shiftDefinition)
       .where(eq(shiftDefinition.id, shiftRecord.shiftDefinitionId))
       .get();
-    isOvertime = overtimeFlagForFill(
-      body.staffId,
-      shiftRecord.date,
-      shiftDef?.durationHours ?? 0,
-    );
   }
 
   // The person being assigned. The charge flag is only stored for someone who
@@ -161,24 +153,30 @@ export async function POST(
       .run();
   }
 
-  const newAssignment = db
-    .insert(assignment)
-    .values({
-      shiftId: body.shiftId,
-      staffId: body.staffId,
-      scheduleId,
-      isChargeNurse: storeCharge,
-      isOvertime,
-      assignmentSource: body.assignmentSource ?? "manual",
-      safeHarborInvoked: body.safeHarborInvoked ?? false,
-      safeHarborFormId: body.safeHarborFormId || null,
-      isFloat: body.isFloat ?? false,
-      floatFromUnit: body.floatFromUnit || null,
-      agencyReason: body.agencyReason || null,
-      notes: body.notes || null,
-    })
-    .returning()
-    .get();
+  const newAssignment = db.transaction(() => {
+    const row = db
+      .insert(assignment)
+      .values({
+        shiftId: body.shiftId,
+        staffId: body.staffId,
+        scheduleId,
+        isChargeNurse: storeCharge,
+        isOvertime: false,
+        assignmentSource: body.assignmentSource ?? "manual",
+        safeHarborInvoked: body.safeHarborInvoked ?? false,
+        safeHarborFormId: body.safeHarborFormId || null,
+        isFloat: body.isFloat ?? false,
+        floatFromUnit: body.floatFromUnit || null,
+        agencyReason: body.agencyReason || null,
+        notes: body.notes || null,
+      })
+      .returning()
+      .get();
+    // The nurse's week in this schedule gained a shift: re-flag it from the cost rule.
+    if (shiftRecord)
+      reflagOvertimeForStaffWeek(scheduleId, body.staffId, shiftRecord.date);
+    return row;
+  });
 
   const staffName = staffRecord
     ? `${staffRecord.firstName} ${staffRecord.lastName}`
@@ -278,7 +276,22 @@ export async function DELETE(request: Request) {
   // the other half of a grouped holiday (Christmas Eve vs Day).
   db.transaction(() => {
     db.delete(assignment).where(eq(assignment.id, assignmentId)).run();
-    if (existing) syncHolidayRowsForShifts([existing.shiftId]);
+    if (existing) {
+      syncHolidayRowsForShifts([existing.shiftId]);
+      // Her later shifts that week may stop being overtime: re-flag her week
+      // from the cost rule.
+      const removedShift = db
+        .select({ date: shift.date })
+        .from(shift)
+        .where(eq(shift.id, existing.shiftId))
+        .get();
+      if (removedShift)
+        reflagOvertimeForStaffWeek(
+          existing.scheduleId,
+          existing.staffId,
+          removedShift.date,
+        );
+    }
   });
 
   if (existing) {

@@ -39,6 +39,7 @@ const mockDeleteRun = vi.hoisted(() => vi.fn());
 const mockUpdateRun = vi.hoisted(() => vi.fn());
 const mockLogAudit = vi.hoisted(() => vi.fn());
 const mockInsertNotification = vi.hoisted(() => vi.fn());
+const mockReflag = vi.hoisted(() => vi.fn());
 const mockComposeAmended = vi.hoisted(() =>
   vi.fn((p: Record<string, unknown>) => ({ _draft: p })),
 );
@@ -164,6 +165,11 @@ vi.mock("@/db", () => {
 });
 
 vi.mock("@/lib/audit/logger", () => ({ logAuditEvent: mockLogAudit }));
+// The week's re-flag reads the cost from the database; this file's mocked
+// database does not implement those queries.
+vi.mock("@/lib/staffing/overtime-flag", () => ({
+  reflagOvertimeForStaffWeek: mockReflag,
+}));
 vi.mock("@/lib/notifications/notify", () => ({
   insertNotification: mockInsertNotification,
   composeAssignmentAmended: mockComposeAmended,
@@ -369,21 +375,19 @@ describe("assignments route — post-publish amendments", () => {
     expect(mockInsertNotification).not.toHaveBeenCalled();
   });
 
-  it("POST excludes called-out and cancelled assignments from the weekly OT hours", async () => {
-    // The isOvertime computation must not count hours from assignments the
-    // nurse is no longer working (called out / cancelled) — otherwise a nurse
-    // who called out Monday gets a phantom OT badge on Thursday.
+  it("POST re-flags the nurse's week from the cost rule (called-out and cancelled rows do not work, so they never count)", async () => {
+    // The isOvertime flag is no longer computed here from a query of this
+    // route's own: the nurse's whole week in this schedule is re-flagged from
+    // `scheduleCost`, which counts working assignments only. That behavior is
+    // covered on a scratch database in src/__tests__/cost/schedule-cost.test.ts.
     tableGets.schedule.mockReturnValue({ id: SCHEDULE_ID, status: "draft" });
-    const { ne } = await import("drizzle-orm");
-    const schema = await import("@/db/schema");
     await POST(makePost({ shiftId: "shift-001", staffId: "staff-001" }), {
       params: makeParams(),
     });
-    const neCalls = (ne as unknown as ReturnType<typeof vi.fn>).mock.calls;
-    const statusArgs = neCalls
-      .filter((c: unknown[]) => c[0] === schema.assignment.status)
-      .map((c: unknown[]) => c[1]);
-    expect(statusArgs).toContain("called_out");
-    expect(statusArgs).toContain("cancelled");
+    expect(mockReflag).toHaveBeenCalledWith(
+      SCHEDULE_ID,
+      "staff-001",
+      "2026-04-01",
+    );
   });
 });

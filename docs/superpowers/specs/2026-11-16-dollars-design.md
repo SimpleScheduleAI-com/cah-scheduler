@@ -149,10 +149,12 @@ Calls made since the first build (also overrulable):
     filled, a hand change), its card adds what the schedule costs now. An offered Cost variant that
     is dearer than Balanced at today's rates (rates typed after generation, another unit
     regenerated) says so and asks for a new generation.
-13. The overtime badge of a hand fill (a call-out replacement, a filled open shift, a manual
-    assignment) is set from hours, as the generator sets it: the hours already worked earlier in
-    the person's Monday-to-Sunday week, plus this shift, over 40. Never from how the candidate was
-    found.
+13. After a hand change (a call-out logged or filled, an open shift filled, a manual assignment
+    added or removed) the nurse's whole Monday-to-Sunday week in that schedule is re-flagged from
+    the cost rule: a shift's stored overtime flag is set exactly when it has premium hours in
+    `scheduleCost`. So the badge is on the shift that crosses 40 hours, which can be a later one
+    than the one just added, and it always agrees with the dollars. Never from how the candidate
+    was found. Swap approval is not re-flagged.
 
 ## 10. Left to the builder
 

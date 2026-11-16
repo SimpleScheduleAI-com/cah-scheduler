@@ -12,7 +12,7 @@ import { eq, and } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import { checkStaffAvailability } from "@/lib/coverage/find-candidates";
-import { overtimeFlagForFill } from "@/lib/staffing/overtime-flag";
+import { reflagOvertimeForStaffWeek } from "@/lib/staffing/overtime-flag";
 import { canBeCharge } from "@/lib/staffing/qualifications";
 
 /** Whether this person may hold the charge flag (RN, charge-qualified, Level 4+). */
@@ -138,27 +138,6 @@ export async function PUT(
     );
     const source = selectedCandidate?.source || body.source || "manual";
 
-    // Compute isOvertime dynamically based on current DB hours, not stale snapshot.
-    const shiftRecord2 = db
-      .select({
-        date: shift.date,
-        durationHours: shiftDefinition.durationHours,
-      })
-      .from(shift)
-      .innerJoin(
-        shiftDefinition,
-        eq(shift.shiftDefinitionId, shiftDefinition.id),
-      )
-      .where(eq(shift.id, existing.shiftId))
-      .get();
-    const isOvertime = shiftRecord2
-      ? overtimeFlagForFill(
-          body.selectedStaffId,
-          shiftRecord2.date,
-          shiftRecord2.durationHours,
-        )
-      : false;
-
     // Handle agency selection differently - just mark as approved, no assignment
     if (body.selectedStaffId === "agency") {
       const updated = db
@@ -239,7 +218,8 @@ export async function PUT(
           staffId: body.selectedStaffId,
           scheduleId: shiftRecord.scheduleId,
           isChargeNurse: inheritChargeRole,
-          isOvertime: isOvertime,
+          // Set by the re-flag below, from the cost rule, once the week is final.
+          isOvertime: false,
           assignmentSource:
             source === "float"
               ? "float"
@@ -263,6 +243,20 @@ export async function PUT(
           )
           .run();
       }
+
+      // The week's overtime flags follow the cost rule (the filler's week gained
+      // this shift; the original nurse's later shifts may stop being overtime).
+      reflagOvertimeForStaffWeek(
+        shiftRecord.scheduleId,
+        body.selectedStaffId,
+        shiftRecord.date,
+      );
+      if (existing.originalStaffId)
+        reflagOvertimeForStaffWeek(
+          shiftRecord.scheduleId,
+          existing.originalStaffId,
+          shiftRecord.date,
+        );
 
       // Holiday credit moves from the original nurse to the one filling it.
       syncHolidayRowsForShifts([existing.shiftId]);
@@ -353,27 +347,6 @@ export async function PUT(
       originalAssignmentFill?.isChargeNurse === true &&
       staffCanBeCharge(body.filledByStaffId);
 
-    // Compute isOvertime dynamically for the fill action too
-    const fillShiftDetails = db
-      .select({
-        date: shift.date,
-        durationHours: shiftDefinition.durationHours,
-      })
-      .from(shift)
-      .innerJoin(
-        shiftDefinition,
-        eq(shift.shiftDefinitionId, shiftDefinition.id),
-      )
-      .where(eq(shift.id, existing.shiftId))
-      .get();
-    const fillIsOvertime = fillShiftDetails
-      ? overtimeFlagForFill(
-          body.filledByStaffId,
-          fillShiftDetails.date,
-          fillShiftDetails.durationHours,
-        )
-      : false;
-
     // Same atomic-commit rationale as the approve action above.
     const updated = db.transaction(() => {
       // Create new assignment for the staff filling the shift
@@ -384,7 +357,8 @@ export async function PUT(
           staffId: body.filledByStaffId,
           scheduleId: shiftRecord.scheduleId,
           isChargeNurse: inheritChargeRoleFill,
-          isOvertime: fillIsOvertime,
+          // Set by the re-flag below, from the cost rule, once the week is final.
+          isOvertime: false,
           assignmentSource: "manual",
           notes: `Manually filled from coverage request (original: ${existing.originalStaffId})`,
         })
@@ -403,6 +377,20 @@ export async function PUT(
           )
           .run();
       }
+
+      // The week's overtime flags follow the cost rule (the filler's week gained
+      // this shift; the original nurse's later shifts may stop being overtime).
+      reflagOvertimeForStaffWeek(
+        shiftRecord.scheduleId,
+        body.filledByStaffId,
+        shiftRecord.date,
+      );
+      if (existing.originalStaffId)
+        reflagOvertimeForStaffWeek(
+          shiftRecord.scheduleId,
+          existing.originalStaffId,
+          shiftRecord.date,
+        );
 
       // Holiday credit moves from the original nurse to the one filling it.
       syncHolidayRowsForShifts([existing.shiftId]);

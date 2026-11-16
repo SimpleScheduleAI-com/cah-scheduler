@@ -37,9 +37,7 @@ const mockSelectGet = vi.hoisted(() => vi.fn()); // select().from().where().get(
 const mockInsertRun = vi.hoisted(() => vi.fn()); // insert().values().run()
 const mockLogAuditEvent = vi.hoisted(() => vi.fn());
 const mockInsertValues = vi.hoisted(() => vi.fn()); // insert().values(v)
-const mockOvertimeFlag = vi.hoisted(() =>
-  vi.fn((..._args: unknown[]): boolean => false),
-);
+const mockReflag = vi.hoisted(() => vi.fn((..._args: unknown[]): void => {}));
 
 // ─── Module mocks ─────────────────────────────────────────────────────────────
 
@@ -110,11 +108,11 @@ vi.mock("@/db", () => ({
 }));
 
 vi.mock("@/lib/audit/logger", () => ({ logAuditEvent: mockLogAuditEvent }));
-// The overtime flag is computed from the database (covered on a scratch
-// database in src/__tests__/cost/schedule-cost.test.ts); this file's mocked
-// database does not implement that query.
+// The re-flag of the nurse's week reads the cost from the database (covered on a
+// scratch database in src/__tests__/cost/schedule-cost.test.ts); this file's
+// mocked database does not implement those queries.
 vi.mock("@/lib/staffing/overtime-flag", () => ({
-  overtimeFlagForFill: mockOvertimeFlag,
+  reflagOvertimeForStaffWeek: mockReflag,
 }));
 vi.mock("@/lib/callout/escalation", () => ({
   getEscalationOptions: vi.fn(() => []),
@@ -246,7 +244,6 @@ describe("PUT /api/callouts/[id] — audit trail guarantee", () => {
     mockUpdateRetGet.mockReturnValue(makeUpdatedCallout());
     setupSelectQueue();
     mockInsertRun.mockReturnValue(undefined);
-    mockOvertimeFlag.mockReturnValue(false);
   });
 
   // ── Happy path ────────────────────────────────────────────────────────────
@@ -424,9 +421,8 @@ describe("PUT /api/callouts/[id] — audit trail guarantee", () => {
     );
   });
 
-  it("stores the overtime flag from hours, never from the replacement source", async () => {
+  it("stores no flag from the replacement source: the week is re-flagged from the cost rule for the replacement and the called-out nurse", async () => {
     setupAlignedSelectQueue();
-    mockOvertimeFlag.mockReturnValue(false);
     await PUT(
       makeRequest({
         replacementStaffId: REP_STAFF,
@@ -434,24 +430,14 @@ describe("PUT /api/callouts/[id] — audit trail guarantee", () => {
       }),
       { params: makeParams() },
     );
-    expect(mockOvertimeFlag).toHaveBeenCalledWith(REP_STAFF, "2026-03-10", 12);
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({ isOvertime: false }),
     );
-
-    vi.clearAllMocks();
-    mockUpdateRetGet.mockReturnValue(makeUpdatedCallout());
-    setupAlignedSelectQueue();
-    mockOvertimeFlag.mockReturnValue(true);
-    await PUT(
-      makeRequest({
-        replacementStaffId: REP_STAFF,
-        replacementSource: "float",
-      }),
-      { params: makeParams() },
-    );
-    expect(mockInsertValues).toHaveBeenCalledWith(
-      expect.objectContaining({ isOvertime: true }),
+    expect(mockReflag).toHaveBeenCalledWith(SCHED_ID, REP_STAFF, "2026-03-10");
+    expect(mockReflag).toHaveBeenCalledWith(
+      SCHED_ID,
+      "staff-called-001",
+      "2026-03-10",
     );
   });
 });

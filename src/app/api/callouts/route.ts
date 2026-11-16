@@ -12,6 +12,7 @@ import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import { logAuditEvent } from "@/lib/audit/logger";
 import { getEscalationOptions } from "@/lib/callout/escalation";
+import { reflagOvertimeForStaffWeek } from "@/lib/staffing/overtime-flag";
 
 const replacementStaffAlias = aliasedTable(staff, "replacement_staff");
 
@@ -88,6 +89,19 @@ export async function POST(request: Request) {
       .where(eq(assignment.id, body.assignmentId))
       .run();
     syncHolidayRowsForShifts([body.shiftId]);
+    // Her later shifts that week may stop being overtime: re-flag her week from
+    // the cost rule.
+    const calledOutShift = db
+      .select({ scheduleId: shift.scheduleId, date: shift.date })
+      .from(shift)
+      .where(eq(shift.id, body.shiftId))
+      .get();
+    if (calledOutShift)
+      reflagOvertimeForStaffWeek(
+        calledOutShift.scheduleId,
+        body.staffId,
+        calledOutShift.date,
+      );
   });
 
   const newCallout = db

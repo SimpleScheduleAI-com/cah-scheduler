@@ -135,6 +135,11 @@ vi.mock("@/lib/coverage/find-candidates", () => ({
 }));
 
 vi.mock("@/lib/audit/logger", () => ({ logAuditEvent: vi.fn() }));
+// The re-flag of the nurse's week reads the cost from the database (covered in
+// src/__tests__/cost/schedule-cost.test.ts); this file's db is mocked.
+vi.mock("@/lib/staffing/overtime-flag", () => ({
+  reflagOvertimeForStaffWeek: vi.fn(),
+}));
 vi.mock("@/lib/callout/escalation", () => ({
   getEscalationOptions: vi.fn(() => []),
 }));

@@ -1,57 +1,70 @@
 /**
- * The stored overtime flag of a hand fill (a callout replacement, a filled
- * open shift, a manual assignment), from hours: the hours the person already
- * works in her Monday-to-Sunday week on earlier dates, plus this shift, more
- * than 40. That is what the generator's flag means (`recomputeOvertimeFlags`
- * walks a week in date order), so the badge agrees with the overtime dollars
- * (`scheduleCost`): the shift that crosses 40 hours is the one flagged. It never
- * reads the candidate's source ("overtime", "per_diem"): a nurse at 24 hours is
- * not in overtime however she was found.
+ * The stored overtime flag after a hand change (a call-out logged, a call-out or
+ * open shift filled, a manual assignment added or removed). The nurse's whole
+ * Monday-to-Sunday week in THAT schedule is re-flagged from the cost rule:
+ * `isOvertime` is set to whether the shift has premium hours in
+ * `scheduleCost(scheduleId)`. So the stored flag equals the cost by construction
+ * (same week, same walk order, same view of other schedules as the generator's
+ * `recomputeOvertimeFlags`), whichever shift of the week crosses 40 hours and
+ * however the change was made. Not the candidate's source ("overtime",
+ * "per_diem"): a nurse at 24 hours is not in overtime however she was found.
  *
- * One function for every fill. No dependency on the scheduling engine.
+ * One function for every hand change. No dependency on the scheduling engine.
+ * Swap approval does not call it (it flags its two shifts its own way).
  */
 import { db } from "@/db";
 import { assignment, shift, shiftDefinition } from "@/db/schema";
-import { and, eq, gte, lte, ne } from "drizzle-orm";
+import { and, eq, gte, lte } from "drizzle-orm";
 import { weekBounds } from "@/lib/date/week";
-import { WEEKLY_OVERTIME_THRESHOLD } from "@/lib/cost/labor-cost";
+import { isWorkingStatus } from "@/lib/staffing/load";
+import { scheduleCost } from "@/lib/cost/schedule-cost";
 
-/** Hours `staffId` works in the Monday-to-Sunday week of `shiftDate`, on dates before it. */
-export function weekHoursBefore(staffId: string, shiftDate: string): number {
-  const { weekStart, weekEnd } = weekBounds(shiftDate);
+/**
+ * Re-flag `staffId`'s working assignments of `scheduleId` whose date is in the
+ * Monday-to-Sunday week of `date`. Other nurses, other weeks and other schedules
+ * are never touched. Call it after the write, inside the same transaction where
+ * there is one.
+ */
+export function reflagOvertimeForStaffWeek(
+  scheduleId: string,
+  staffId: string,
+  date: string,
+): void {
+  const cost = scheduleCost(scheduleId);
+  const { weekStart, weekEnd } = weekBounds(date);
   const rows = db
     .select({
+      id: assignment.id,
+      status: assignment.status,
+      isOvertime: assignment.isOvertime,
       date: shift.date,
-      durationHours: shiftDefinition.durationHours,
+      startTime: shiftDefinition.startTime,
     })
     .from(assignment)
     .innerJoin(shift, eq(assignment.shiftId, shift.id))
     .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
     .where(
       and(
+        eq(assignment.scheduleId, scheduleId),
         eq(assignment.staffId, staffId),
         gte(shift.date, weekStart),
         lte(shift.date, weekEnd),
-        // Hours she is no longer working do not count toward overtime.
-        ne(assignment.status, "called_out"),
-        ne(assignment.status, "cancelled"),
-        ne(assignment.status, "swapped"),
       ),
     )
     .all();
-  return rows
-    .filter((r) => r.date < shiftDate)
-    .reduce((sum, r) => sum + r.durationHours, 0);
-}
-
-/** Whether a shift of `durationHours` on `shiftDate` is overtime for `staffId`. */
-export function overtimeFlagForFill(
-  staffId: string,
-  shiftDate: string,
-  durationHours: number,
-): boolean {
-  return (
-    weekHoursBefore(staffId, shiftDate) + durationHours >
-    WEEKLY_OVERTIME_THRESHOLD
-  );
+  for (const r of rows) {
+    if (!isWorkingStatus(r.status)) continue;
+    // `overtimeHoursByShift` is keyed without the shift id. Two own shifts of one
+    // nurse with the same date and start time cannot exist (the overlap rule), so
+    // the key is unique for one nurse in one schedule.
+    const premiumHours =
+      cost.overtimeHoursByShift.get(`${staffId}|${r.date}|${r.startTime}`) ?? 0;
+    const flag = premiumHours > 0;
+    if (flag !== r.isOvertime) {
+      db.update(assignment)
+        .set({ isOvertime: flag })
+        .where(eq(assignment.id, r.id))
+        .run();
+    }
+  }
 }

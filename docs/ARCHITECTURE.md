@@ -284,10 +284,12 @@ is `RULES_SPECIFICATION.md` §12.14):
   `overtimePremiumLine`, `candidateCostLabel`). `formatDollars` never prints
   `$NaN` or `-$0`.
 - `week-bars.ts` — widths of the analytics page's stacked bar per week.
-- The stored overtime flag of a hand fill comes from hours through
-  `overtimeFlagForFill` (`src/lib/staffing/overtime-flag.ts`; it does not import
-  the engine): used by the callout fill, the open-shift approve and fill, and the
-  manual assignment route, so the badge agrees with `laborCost`'s premium hours.
+- After a hand change the nurse's week in that schedule is re-flagged from the
+  cost rule by `reflagOvertimeForStaffWeek` (`src/lib/staffing/overtime-flag.ts`;
+  it does not import the engine): `isOvertime` is set to "has premium hours in
+  `scheduleCost`". Called by the callout log and fill, the open-shift approve and
+  fill, and manual assignment add and remove, inside the write's transaction, so
+  the badge always agrees with `laborCost`. Swap approval is not re-flagged.
 - Readers: the manager-only `GET /api/schedules/[id]/cost` (schedule page card,
   `src/components/cost/labor-cost-card.tsx`), `GET /api/scenarios` (each
   scenario's `estimatedCost`, as generated, `costDifferenceFromBalanced` and

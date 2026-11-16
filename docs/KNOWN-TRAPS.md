@@ -499,14 +499,15 @@ subagent completes work in the same tree, before building on top of them.
   for her is the whole shift on top of her week; the Med-Surg schedule's cost rises
   by that, but if her ICU shifts come later in the week the premium falls on them
   and the ICU's cost rises instead.
-- **The stored overtime flag of a nurse's LATER shifts in a week is not recomputed
-  after a hand change.** A hand fill (callout, open shift, manual assignment) sets
-  the flag of the shift it adds from the hours earlier in her week
-  (`overtimeFlagForFill`), but does not touch the flags of her other, later shifts
-  that week: if the fill is what takes her past 40 hours, a later shift that now
-  carries the premium can still show no badge. The dollars are computed fresh by
-  `scheduleCost` and are right; only a badge can lag. Generating again, or applying
-  a variant, recomputes the flags.
+- **Some changes do not re-flag the overtime badge.** After a hand change in a
+  schedule (callout logged or filled, open shift filled, manual add or remove) the
+  nurse's week in THAT schedule is re-flagged from the cost rule
+  (`reflagOvertimeForStaffWeek`). Two things still leave a badge behind: swap
+  approval flags its two shifts its own way and does not re-flag the rest of the
+  week; and a change in ANOTHER unit's schedule does not re-flag this one (a nurse
+  whose ICU shifts change keeps her Med-Surg flags) until the next change here or
+  a generation. The dollars are computed fresh by `scheduleCost` and are right;
+  only a badge can lag.
 - **Variant costs are as generated; the Cost check is made at generation.** A card's
   figure costs the variant's stored assignments at today's rates, so it is not what
   the schedule costs now once the schedule has changed (the active card adds that as

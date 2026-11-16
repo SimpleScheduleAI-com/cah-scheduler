@@ -78,19 +78,21 @@ function day(days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-// Three digits before the point, so a rate can never be part of an ISO
-// timestamp (`...T01:01:51.853Z` once contained a two-digit rate and failed a run).
-const RATES = { ana: 137.25, bo: 263.5, cy: 418.75 };
+// Three digits before the point and two non-zero decimals, so a rate can never
+// be part of an ISO timestamp (`...T01:01:51.853Z` once contained a two-digit
+// rate and failed a run) and is printed with cents however it is formatted.
+const RATES = { ana: 137.25, bo: 263.75, cy: 418.25 };
 
 /**
- * Whether `text` (a serialized response) carries `rate` as a whole JSON number:
- * not inside a longer number, a decimal, a time or a date.
+ * Whether `text` (a serialized response) carries `rate` as a whole number: not
+ * inside a longer number, a decimal, a time or a date. Trailing zeros are part
+ * of the value (`$263.75` and `263.750` are both caught).
  */
 function carriesRate(text: string, rate: number): boolean {
   const escaped = String(rate).replace(/\./g, "\\.");
   // Not after a digit, a point, T or a dash (a date or time), nor after a
   // digit and a colon (a time: 01:51.85); a JSON key's colon is fine.
-  return new RegExp(`(?<![\\d.T-])(?<!\\d:)${escaped}(?![\\d])`).test(text);
+  return new RegExp(`(?<![\\d.T-])(?<!\\d:)${escaped}0*(?![\\d])`).test(text);
 }
 
 async function seed() {
@@ -293,7 +295,12 @@ describe("the rate-value scan", () => {
     expect(carriesRate('{"at":"2026-11-16T01:01:51.85Z"}', 51.85)).toBe(false);
     expect(carriesRate('{"x":1137.25}', 137.25)).toBe(false);
     expect(carriesRate('{"x":137.255}', 137.25)).toBe(false);
-    expect(carriesRate('{"x":263.5}', 263.5)).toBe(true);
+    expect(carriesRate('{"x":263.75}', 263.75)).toBe(true);
+    expect(carriesRate('"rate":263.75', 263.75)).toBe(true);
+    expect(carriesRate("Rate $263.75 an hour", 263.75)).toBe(true);
+    expect(carriesRate("[263.750]", 263.75)).toBe(true);
+    expect(carriesRate("$263.7500", 263.75)).toBe(true);
+    expect(carriesRate('{"x":263.751}', 263.75)).toBe(false);
   });
 });
 

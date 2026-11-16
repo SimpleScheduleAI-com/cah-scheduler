@@ -45,22 +45,24 @@ export function LaborCostCard({
               <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1">
                 <dt className="font-medium">Total</dt>
                 <dd className="font-semibold">{formatDollars(cost.total)}</dd>
-                <dt className="text-muted-foreground">Straight time</dt>
-                <dd>{formatDollars(cost.straightTime)}</dd>
-                <dt className="text-muted-foreground">Overtime premium</dt>
-                <dd>
-                  {formatDollars(cost.overtimePremium)}
-                  <span className="ml-2 text-xs text-muted-foreground">
-                    {cost.overtimeHours} h
-                  </span>
-                </dd>
-                {/* Parts of the total, not additions to it. */}
+                {/* Parts of the total, not additions to it: right under it, indented. */}
                 <dt className="pl-4 text-muted-foreground">
                   of which per-diem
                 </dt>
                 <dd>{formatDollars(cost.byPayType.per_diem)}</dd>
                 <dt className="pl-4 text-muted-foreground">of which agency</dt>
                 <dd>{formatDollars(cost.byPayType.agency)}</dd>
+                <dt className="text-muted-foreground">Straight time</dt>
+                <dd>{formatDollars(cost.straightTime)}</dd>
+                <dt className="text-muted-foreground">Overtime premium</dt>
+                <dd>
+                  {formatDollars(cost.overtimePremium)}
+                  {cost.overtimeHours > 0 && (
+                    <span className="ml-2 text-xs text-muted-foreground">
+                      {cost.overtimeHours} h
+                    </span>
+                  )}
+                </dd>
               </dl>
             )}
             {byRole.length > 0 && (

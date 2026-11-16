@@ -678,10 +678,15 @@ toward the 40 but are costed only in their own schedule; on-call hours count as
 they do for the overtime flag, but the on-call shift itself is not costed. The
 premium falls on the shifts that cross 40 in the flag's order, so a shift has
 premium hours exactly when its stored `isOvertime` flag is set (a test pins it).
-A hand fill (a call-out replacement, a filled open shift, a manual assignment) sets
-that flag from hours too, through one function (`overtimeFlagForFill`): the hours
-she already works earlier in her Monday-to-Sunday week plus this shift, over 40,
-never from how the candidate was found. The week is Monday to Sunday, and the
+After a hand change (a call-out logged or filled, an open shift filled, a manual
+assignment added or removed) the nurse's whole Monday-to-Sunday week in that
+schedule is re-flagged from the cost rule through one function
+(`reflagOvertimeForStaffWeek`): each of her working shifts gets `isOvertime` exactly
+when `scheduleCost` gives it premium hours. The badge therefore sits on the shift
+that crosses 40 hours (a later shift than the one added, when she has later
+ones), and the stored flag equals the cost by construction: the same week, the
+same order, the same view of other schedules. It is never taken from how the
+candidate was found. Swap approval keeps its own flagging. The week is Monday to Sunday, and the
 estimate line on every screen says so ("Estimate: base pay, with overtime at 1.5×
 over 40 hours in a Monday–Sunday week. Shift differentials and benefits are not
 included."). If wrong: a hospital on the 8-and-80 rule, or one whose agency contract has no

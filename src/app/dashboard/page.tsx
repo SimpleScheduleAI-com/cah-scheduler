@@ -27,6 +27,7 @@ import {
   missingRateNote,
   overtimePremiumLine,
 } from "@/lib/cost/format";
+import { formatDateOnly } from "@/lib/date/display";
 
 /** What the dashboard knows of a schedule's cost; null when there is no current schedule. */
 interface DashboardLaborCost {
@@ -324,16 +325,11 @@ export default function DashboardPage() {
     cards.some((c) => costFigure(c.laborCost).kind === "amount");
   // The period the "Estimated cost" stat covers: the current schedule's dates
   // (the page's date format), or "current schedules" with all units.
-  const shortDate = (iso: string) =>
-    new Date(iso).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-    });
   const costPeriodText =
     data.selectedUnit === "all"
       ? "current schedules"
       : data.scheduleInfo
-        ? `${shortDate(data.scheduleInfo.startDate)} – ${shortDate(data.scheduleInfo.endDate)}`
+        ? `${formatDateOnly(data.scheduleInfo.startDate)} – ${formatDateOnly(data.scheduleInfo.endDate)}`
         : null;
   const unitPrefix = (unit?: string) =>
     unit && unit !== "all" ? `${unit}: ` : "";
@@ -698,15 +694,9 @@ export default function DashboardPage() {
                         {c.scheduleInfo.status}
                       </Badge>
                       <span className="text-sm text-white/90">
-                        {new Date(c.scheduleInfo.startDate).toLocaleDateString(
-                          "en-US",
-                          { month: "short", day: "numeric" },
-                        )}
+                        {formatDateOnly(c.scheduleInfo.startDate)}
                         {" – "}
-                        {new Date(c.scheduleInfo.endDate).toLocaleDateString(
-                          "en-US",
-                          { month: "short", day: "numeric", year: "numeric" },
-                        )}
+                        {formatDateOnly(c.scheduleInfo.endDate, true)}
                       </span>
                     </div>
                   </>
@@ -795,17 +785,9 @@ export default function DashboardPage() {
                         {data.scheduleInfo.status}
                       </Badge>
                       <span className="text-sm text-white/90">
-                        {new Date(
-                          data.scheduleInfo.startDate,
-                        ).toLocaleDateString("en-US", {
-                          month: "short",
-                          day: "numeric",
-                        })}
+                        {formatDateOnly(data.scheduleInfo.startDate)}
                         {" – "}
-                        {new Date(data.scheduleInfo.endDate).toLocaleDateString(
-                          "en-US",
-                          { month: "short", day: "numeric", year: "numeric" },
-                        )}
+                        {formatDateOnly(data.scheduleInfo.endDate, true)}
                       </span>
                     </div>
                   </div>

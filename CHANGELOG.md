@@ -176,18 +176,25 @@ byRole, byWeek, uncosted }` for the selected schedule, from `scheduleCost`
 Final review of the labor cost work (nine items; the code and tests are in one
 commit, the documents in the next):
 
-- **The overtime badge agrees with the overtime dollars after a hand fill.** A
+- **The overtime badge agrees with the overtime dollars after a hand change.** A
   filled call-out stored `isOvertime` from the replacement's source, so a
   nurse with 24 hours got an overtime badge (and an analytics "overtime
   instance") while the cost card showed no premium, and a per-diem at 36 hours
-  got none while carrying premium. The call-out fill, the open-shift approve and
-  fill, and the manual assignment now set the flag from hours through one function
-  (`overtimeFlagForFill`, `src/lib/staffing/overtime-flag.ts`: the hours she
-  already works earlier in her Monday-to-Sunday week plus this shift, over 40).
-  Analytics counts overtime instances on working assignments only. Tests fill a
-  call-out at 24 h (no flag), 36 h (flag), per-diem at 36 h (flag) and with the
-  hours after the shift, and check the cost agrees with the stored flag.
-  (`src/app/api/callouts/[id]/route.ts`, `src/app/api/open-shifts/[id]/route.ts`,
+  got none while carrying premium. Setting the flag of the shift that was added is
+  not enough either (a nurse with Wed, Thu, Fri who is given Monday has her
+  overtime on Friday). After every hand change (a call-out logged or filled, an
+  open shift approved or filled, a manual assignment added or removed) the nurse's
+  whole Monday-to-Sunday week in that schedule is now re-flagged from the cost
+  rule by one function (`reflagOvertimeForStaffWeek`,
+  `src/lib/staffing/overtime-flag.ts`): a shift's `isOvertime` is set exactly when
+  it has premium hours in `scheduleCost`, in the write's transaction. Swap approval
+  is not re-flagged, and a change in another unit's schedule does not re-flag this
+  one until the next change here. Analytics counts overtime instances on working
+  assignments only. Tests (scratch database) cover the Monday case, removing it, a
+  logged call-out, a same-date fill, a cross-unit fill, other nurses and weeks
+  untouched, and check stored flag equals "has premium hours" after each.
+  (`src/app/api/callouts/route.ts`, `src/app/api/callouts/[id]/route.ts`,
+  `src/app/api/open-shifts/[id]/route.ts`,
   `src/app/api/schedules/[id]/assignments/route.ts`,
   `src/app/api/analytics/route.ts`)
 - **A variant's cost says what it is.** The card reads "Estimated cost as
@@ -204,13 +211,20 @@ commit, the documents in the next):
   pay, with overtime at 1.5× over 40 hours in a Monday–Sunday week. Shift
   differentials and benefits are not included."
 - **Wording and small display items.** Per-diem and agency are shown as parts of
-  the total ("of which", "(part of total)"); no "No overtime premium" while some
-  hours are uncosted; `formatDollars` never prints `$NaN` or `-$0`; the dashboard
-  stat names its period; `parseHourlyRate` accepts `$42.50` and `1,042.50` style
-  text; the Callouts rows say "Cost unavailable" when the costs cannot be
-  loaded. (`src/lib/cost/format.ts`, `src/lib/cost/rate.ts`,
+  the total ("of which", "(part of total)"), right under the Total row on the card,
+  and the card shows overtime hours only when there are some; no "No overtime
+  premium" while some hours are uncosted; `formatDollars` never prints `$NaN` or
+  `-$0`; the dashboard stat names its period; `parseHourlyRate` accepts `$42.50`
+  and `1,042.50` style text; the Callouts rows say "Cost unavailable" when the
+  costs cannot be loaded. (`src/lib/cost/format.ts`, `src/lib/cost/rate.ts`,
   `src/components/cost/labor-cost-card.tsx`, `src/app/analytics/page.tsx`,
   `src/app/dashboard/page.tsx`, `src/app/callouts/page.tsx`)
+- **Schedule dates on the dashboard no longer show a day early in US time zones.**
+  `new Date("2026-11-16")` is UTC midnight; the dashboard's three date ranges now
+  use `formatDateOnly` (`src/lib/date/display.ts`, date-fns `parseISO`).
+- **The privacy test also catches a rate printed with a trailing zero** ("$263.50"):
+  seeded rates are 137.25, 263.75 and 418.25 and the matcher accepts trailing
+  zeros after the value.
 - **Importing a workbook with no "Hourly Rate" column says what it does.** One
   warning, not one per row. (`src/lib/import/parse-excel.ts`)
 - **Tests.** Dollars decide which Cost candidate is offered (real generated
