@@ -131,8 +131,16 @@ export async function POST(request: Request) {
     .get();
   const chargeNurseRequired = origAssignment?.isChargeNurse === true;
 
-  // Get escalation options (competency-ranked, top 3 + up to 3 ineligible)
-  const options = getEscalationOptions(body.shiftId, body.staffId);
+  // Get escalation options (competency-ranked, top 3 + up to 3 ineligible).
+  // This route is on the nurse allow-list (the handler refuses nurses above),
+  // so the answer never carries what each candidate would cost: the manager's
+  // page reads that from GET /api/callouts/[id].
+  const options = getEscalationOptions(body.shiftId, body.staffId).map((c) => {
+    const withoutCost: Partial<typeof c> = { ...c };
+    delete withoutCost.estimatedCost;
+    delete withoutCost.overtimeHours;
+    return withoutCost;
+  });
 
   return NextResponse.json(
     { callout: newCallout, escalationOptions: options, chargeNurseRequired },

@@ -37,6 +37,7 @@ import {
 } from "@/lib/onboarding/practice-marker";
 import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dialog";
 import { fetchJson } from "@/lib/fetch-json";
+import { candidateCostLabel } from "@/lib/cost/format";
 
 interface CandidateRecommendation {
   staffId: string;
@@ -49,6 +50,10 @@ interface CandidateRecommendation {
   score: number;
   isOvertime: boolean;
   hoursThisWeek: number;
+  // This shift with this candidate; null = no hourly rate; absent on recommendations
+  // stored before the cost was added (the card then shows nothing for it).
+  estimatedCost?: number | null;
+  overtimeHours?: number;
   fteHoursPerWeek?: number;
   restHoursBefore?: number;
   isChargeNurseQualified?: boolean;
@@ -649,6 +654,19 @@ export default function CoverageRequestsPage() {
                             </span>
                           )}
                         </div>
+
+                        {/* What this shift would cost with her (not a score); the
+                            agency line is a phone call, not a person, so no rate */}
+                        {candidate.staffId !== "agency" &&
+                          (() => {
+                            const cost = candidateCostLabel(candidate);
+                            if (cost === null) return null;
+                            return (
+                              <p className="text-xs text-muted-foreground">
+                                Cost of this shift: {cost}
+                              </p>
+                            );
+                          })()}
 
                         {/* Pros */}
                         {candidate.reasons.length > 0 && (

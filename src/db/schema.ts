@@ -953,6 +953,10 @@ export const openShift = sqliteTable(
           score: number;
           isOvertime: boolean;
           hoursThisWeek: number;
+          // What the shift would cost with this candidate (null: no rate). Absent on rows
+          // stored before it was added: readers show nothing for the cost then.
+          estimatedCost?: number | null;
+          overtimeHours?: number;
         }[]
       >()
       .default([]),

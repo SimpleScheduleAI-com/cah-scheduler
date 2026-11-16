@@ -39,6 +39,7 @@ import {
 import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dialog";
 import { fetchJson } from "@/lib/fetch-json";
 import { parseDbTime } from "@/lib/date/db-time";
+import { candidateCostLabel } from "@/lib/cost/format";
 
 interface EscalationStep {
   step: string;
@@ -87,6 +88,8 @@ interface ReplacementCandidate {
   cautions?: string[]; // missing on older stored records: treat as []
   score: number;
   hoursThisWeek: number;
+  estimatedCost?: number | null; // this shift with this person; null = no hourly rate
+  overtimeHours?: number;
   restHoursBefore?: number;
   weekendsThisPeriod?: number;
   consecutiveDaysBeforeShift?: number;
@@ -225,7 +228,17 @@ export default function CalloutsPage() {
     }
     setLogDialogOpen(false);
     setActiveCalloutId(data.callout.id);
-    setEscalationOptions(data.escalationOptions);
+    // The answer to the POST carries no candidate costs; the callout's own GET does.
+    let options: ReplacementCandidate[] = data.escalationOptions;
+    try {
+      const detail = await fetchJson<{
+        escalationOptions?: ReplacementCandidate[];
+      }>(`/api/callouts/${data.callout.id}`);
+      options = detail.escalationOptions ?? options;
+    } catch {
+      // keep the candidates from the POST: they just show no cost
+    }
+    setEscalationOptions(options);
     setChargeNurseRequired(data.chargeNurseRequired ?? false);
     setEscalationDialogOpen(true);
     addToast({
@@ -851,6 +864,17 @@ export default function CalloutsPage() {
                           Assign
                         </Button>
                       </div>
+
+                      {/* What this shift would cost with her (not a score) */}
+                      {(() => {
+                        const cost = candidateCostLabel(c);
+                        if (cost === null) return null;
+                        return (
+                          <p className="mt-1 pl-1 text-xs text-muted-foreground">
+                            Cost of this shift: {cost}
+                          </p>
+                        );
+                      })()}
 
                       {/* Pros */}
                       {c.isEligible && c.reasons.length > 0 && (

@@ -88,3 +88,22 @@ export function overtimePremiumLine(premium: number): string {
     ? "No overtime premium"
     : `${formatDollars(whole)} overtime premium`;
 }
+
+/**
+ * What one shift would cost with one replacement candidate: `$504`, or
+ * `$756 (8 h at overtime)` when part of it is beyond 40 hours, or `No rate` when
+ * the candidate has no hourly rate (`estimatedCost` is null). Null (show
+ * nothing) when the field is absent: a recommendation stored before the cost
+ * was added must not claim the nurse has no rate.
+ */
+export function candidateCostLabel(c: {
+  estimatedCost?: number | null;
+  overtimeHours?: number;
+}): string | null {
+  if (c.estimatedCost === undefined) return null;
+  if (c.estimatedCost === null) return "No rate";
+  const overtime = c.overtimeHours ?? 0;
+  if (overtime <= 0) return formatDollars(c.estimatedCost);
+  const h = Math.round(overtime * 10) / 10;
+  return `${formatDollars(c.estimatedCost)} (${h} h at overtime)`;
+}

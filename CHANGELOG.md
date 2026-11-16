@@ -131,6 +131,26 @@ byRole, byWeek, uncosted }` for the selected schedule, from `scheduleCost`
   read "Add hourly rates on the Staff page to see labour cost."; with an empty
   schedule, "No costed shifts yet." (`src/app/api/analytics/route.ts`,
   `src/app/analytics/page.tsx`, `src/lib/cost/week-bars.ts`)
+- **Each replacement candidate shows what the shift would cost with her.** When a
+  manager covers a callout or an open shift, every candidate row carries
+  `estimatedCost` and `overtimeHours` from `shiftCostFor`: this shift, on top of
+  the hours she already has this week (each builder's own weekly hours, as
+  before). With no rate the cost is null and the overtime hours 0. The callouts
+  dialog and the open-shifts cards show "Cost of this shift: $504", "$756 (8 h
+  at overtime)" or "No rate" (`candidateCostLabel`); a recommendation stored
+  before this change has neither field and shows no cost line, and the "Request
+  Agency Staff" placeholder shows none either (it is a phone call, not a
+  person). Scores, reasons, cautions and the order of candidates are unchanged
+  (tests compare them with every rate null and with rates that invert the cost
+  order). The figures are on the manager-only routes `GET /api/callouts/[id]`
+  and `GET /api/open-shifts` (and stored inside `openShift.recommendations`);
+  `POST /api/callouts`, which is on the nurse allow-list, no longer returns them
+  (the page reads the candidates from the callout's own GET), and the privacy
+  test checks that no nurse-reachable response carries them, with stored
+  recommendations in the data. (`src/lib/coverage/find-candidates.ts`,
+  `src/lib/callout/escalation.ts`, `src/lib/cost/format.ts`,
+  `src/db/schema.ts`, `src/app/api/callouts/route.ts`,
+  `src/app/callouts/page.tsx`, `src/app/open-shifts/page.tsx`)
 
 ### Database
 

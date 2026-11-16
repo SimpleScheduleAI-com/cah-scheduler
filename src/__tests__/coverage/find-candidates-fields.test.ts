@@ -812,6 +812,41 @@ describe("findCandidatesForShift — same license first", () => {
     expect(real[0].score - real[1].score).toBe(6);
   });
 
+  it("ids, scores and order do not depend on the hourly rates (null, or inverting the cost order)", async () => {
+    const run = async (lpnRate: number | null, rnRate: number | null) => {
+      vi.clearAllMocks();
+      mockGet
+        .mockReturnValueOnce(makeShiftRow()) // shiftRow
+        .mockReturnValueOnce({ role: "LPN", icuCompetencyLevel: 3 }) // originalStaff
+        .mockReturnValueOnce({ isChargeNurse: false }) // originalAssignment
+        .mockReturnValueOnce(sched) // sched (rn)
+        .mockReturnValueOnce(undefined)
+        .mockReturnValueOnce(sched) // sched (lpn)
+        .mockReturnValueOnce(undefined);
+      mockAll.mockReturnValueOnce([
+        rn({ hourlyRate: rnRate }),
+        lpn({ hourlyRate: lpnRate }),
+      ]); // floatStaff
+      queueAvailability();
+      queueAvailability();
+      mockAll.mockReturnValueOnce([]).mockReturnValueOnce([]); // prnStaff, regularStaff
+      const { candidates } = await findCandidatesForShift(
+        SHIFT_ID,
+        "called-out",
+      );
+      return candidates.map((c) => ({
+        staffId: c.staffId,
+        score: c.score,
+        isOvertime: c.isOvertime,
+      }));
+    };
+    const noRates = await run(null, null);
+    // The first-ranked LPN is the dearer one, the last-ranked RN the cheapest.
+    const invertedCostOrder = await run(95, 30);
+    expect(noRates.map((c) => c.staffId)).toEqual(["lpn-1", "rn-1", "agency"]);
+    expect(invertedCostOrder).toEqual(noRates);
+  });
+
   it("still ranks a float RN above a per-diem LPN", async () => {
     mockGet
       .mockReturnValueOnce(makeShiftRow()) // shiftRow
@@ -923,5 +958,59 @@ describe("findCandidatesForShift — monthly on-call weekend check is UTC-safe",
 
     const { candidates } = await findCandidatesForShift(SHIFT_ID);
     expect(candidates.some((c) => c.source === "float")).toBe(false);
+  });
+});
+
+describe("findCandidatesForShift — what the shift would cost with each candidate", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("straight time: rate x shift hours, no overtime hours", async () => {
+    setupFloatCandidate({
+      floatStaff: makeFloatStaff({ hourlyRate: 42 }),
+      weeklyHours: 0,
+    });
+    const { candidates } = await findCandidatesForShift(SHIFT_ID);
+    const float = candidates.find((c) => c.staffId === "float-staff-001")!;
+    expect(float.estimatedCost).toBe(504);
+    expect(float.overtimeHours).toBe(0);
+  });
+
+  it("adds the overtime premium for this shift on top of the hours she already has", async () => {
+    // 36 h already + a 12 h shift: 8 of its hours are beyond 40.
+    setupFloatCandidate({
+      floatStaff: makeFloatStaff({ hourlyRate: 42 }),
+      weeklyHours: 36,
+    });
+    const { candidates } = await findCandidatesForShift(SHIFT_ID);
+    const float = candidates.find((c) => c.staffId === "float-staff-001")!;
+    expect(float.estimatedCost).toBe(672); // 504 + 0.5 x 42 x 8
+    expect(float.overtimeHours).toBe(8);
+  });
+
+  it("an unknown rate is null cost and 0 overtime hours, never 0 dollars", async () => {
+    setupFloatCandidate({
+      floatStaff: makeFloatStaff({ hourlyRate: null }),
+      weeklyHours: 36,
+    });
+    const { candidates } = await findCandidatesForShift(SHIFT_ID);
+    const float = candidates.find((c) => c.staffId === "float-staff-001")!;
+    expect(float.estimatedCost).toBeNull();
+    expect(float.overtimeHours).toBe(0);
+  });
+
+  it("a staff row without the rate column value (undefined) is also unknown", async () => {
+    setupFloatCandidate({ floatStaff: makeFloatStaff() });
+    const { candidates } = await findCandidatesForShift(SHIFT_ID);
+    const float = candidates.find((c) => c.staffId === "float-staff-001")!;
+    expect(float.estimatedCost).toBeNull();
+    expect(float.overtimeHours).toBe(0);
+  });
+
+  it("the agency placeholder is not a person: no rate, no overtime hours", async () => {
+    setupNoStaff();
+    const { candidates } = await findCandidatesForShift(SHIFT_ID);
+    const agency = candidates.find((c) => c.staffId === "agency")!;
+    expect(agency.estimatedCost).toBeNull();
+    expect(agency.overtimeHours).toBe(0);
   });
 });

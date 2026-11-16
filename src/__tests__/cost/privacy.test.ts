@@ -183,7 +183,21 @@ async function seed() {
       originalAssignmentId: boOpen.id,
       reason: "callout",
       status: "approved",
-      recommendations: [],
+      // Stored recommendations carry what the shift would cost with each
+      // candidate (manager screens only): no nurse route may pass them on.
+      recommendations: [
+        {
+          staffId: ana.id,
+          staffName: "Ana Tester",
+          source: "overtime",
+          reasons: [],
+          score: 90,
+          isOvertime: false,
+          hoursThisWeek: 12,
+          estimatedCost: 568.2,
+          overtimeHours: 0,
+        },
+      ],
     })
     .returning()
     .get();
@@ -265,6 +279,13 @@ describe("no nurse-reachable route returns an hourly rate", () => {
     );
     expect(costKeysIn(await costRes.json())).toEqual(
       expect.arrayContaining(["total", "straightTime", "overtimePremium"]),
+    );
+
+    // Control: the manager's open-shift list does carry candidate costs
+    // (stored recommendations and the live refresh), so the scan would notice.
+    const openList = await import("@/app/api/open-shifts/route");
+    expect(costKeysIn(await (await openList.GET()).json())).toEqual(
+      expect.arrayContaining(["estimatedCost", "overtimeHours"]),
     );
 
     const my = {

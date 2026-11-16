@@ -11,6 +11,7 @@ import {
 import { eq, and, ne, gte, lte, or } from "drizzle-orm";
 import { weekBounds, isWeekend, addDays, parseUTC } from "@/lib/date/week";
 import { canBeCharge } from "@/lib/staffing/qualifications";
+import { shiftCostFor } from "@/lib/cost/labor-cost";
 import {
   canWorkInUnit,
   isQualifiedForUnit,
@@ -52,6 +53,16 @@ export interface CandidateRecommendation {
   score: number;
   isOvertime: boolean;
   hoursThisWeek: number;
+  /**
+   * What this shift would cost with this candidate, on top of the hours she
+   * already has this week (`hoursThisWeek`). Null when she has no hourly rate
+   * (never 0 as if it were known). Manager screens only; no nurse-facing
+   * route may pass it on. (Recommendations stored before the cost was added
+   * lack both fields: the stored type in schema.ts has them optional.)
+   */
+  estimatedCost: number | null;
+  /** Hours of this shift beyond 40 for her this week; 0 when the rate is unknown. */
+  overtimeHours: number;
   fteHoursPerWeek?: number; // contracted weekly hours (fte * 40); only set for overtime-tier candidates
   restHoursBefore?: number; // hours of rest between candidate's last preceding shift and this one
   weekendsThisPeriod: number;
@@ -168,6 +179,9 @@ export async function findCandidatesForShift(
       score: 10,
       isOvertime: false,
       hoursThisWeek: 0,
+      // A placeholder for a phone call, not a person: no rate to cost.
+      estimatedCost: null,
+      overtimeHours: 0,
       weekendsThisPeriod: 0,
       consecutiveDaysBeforeShift: 0,
     });
@@ -305,6 +319,22 @@ function buildCautions(
   return cautions;
 }
 
+/**
+ * What this shift would cost with this candidate, on top of the hours she
+ * already has this week. The rate is on the staff row the finder already read.
+ */
+function costFields(
+  rate: number | null | undefined,
+  durationHours: number,
+  hoursThisWeek: number,
+): { estimatedCost: number | null; overtimeHours: number } {
+  const c = shiftCostFor(rate ?? null, durationHours, hoursThisWeek);
+  return {
+    estimatedCost: c ? c.cost : null,
+    overtimeHours: c ? c.overtimeHours : 0,
+  };
+}
+
 /** The hospital's unit names as stored. */
 function storedUnitNames(): string[] {
   return db
@@ -429,6 +459,7 @@ async function findFloatCandidates(
         ) + adj.delta,
       isOvertime: hoursThisWeek + shiftDetails.durationHours > 40,
       hoursThisWeek,
+      ...costFields(s.hourlyRate, shiftDetails.durationHours, hoursThisWeek),
       restHoursBefore: availability.restHoursBefore,
       weekendsThisPeriod,
       consecutiveDaysBeforeShift,
@@ -547,6 +578,7 @@ async function findPRNCandidates(
         ) + adj.delta,
       isOvertime: false,
       hoursThisWeek,
+      ...costFields(s.hourlyRate, shiftDetails.durationHours, hoursThisWeek),
       restHoursBefore: availability.restHoursBefore,
       weekendsThisPeriod,
       consecutiveDaysBeforeShift,
@@ -655,6 +687,7 @@ async function findOvertimeCandidates(
         ) + adj.delta,
       isOvertime: wouldBeOvertime,
       hoursThisWeek,
+      ...costFields(s.hourlyRate, shiftDetails.durationHours, hoursThisWeek),
       fteHoursPerWeek: s.fte * 40,
       restHoursBefore: availability.restHoursBefore,
       weekendsThisPeriod,

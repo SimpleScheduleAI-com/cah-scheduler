@@ -11,6 +11,7 @@ import {
 import { eq, and, ne, gte, lte } from "drizzle-orm";
 import { weekBounds, isWeekend } from "@/lib/date/week";
 import { canBeCharge } from "@/lib/staffing/qualifications";
+import { shiftCostFor } from "@/lib/cost/labor-cost";
 import {
   canWorkInUnit,
   resolveQualificationUnits,
@@ -52,6 +53,10 @@ export interface ReplacementCandidate {
   cautions: string[]; // points against this person (shown with a cross)
   score: number; // numeric rank (higher = better)
   hoursThisWeek: number; // hours already scheduled in the shift's calendar week
+  // What this shift would cost with this person, on top of the hours she already has this
+  // week. Null when she has no hourly rate. Manager screens only: never on a nurse-facing route.
+  estimatedCost: number | null;
+  overtimeHours: number; // hours of this shift beyond 40 for her; 0 when the rate is unknown
   restHoursBefore?: number; // hours of rest between candidate's last preceding shift and this one
   weekendsThisPeriod: number; // distinct weekends already worked in the current schedule period
   consecutiveDaysBeforeShift: number; // consecutive working days ending the day before the shift
@@ -339,6 +344,13 @@ export function getEscalationOptions(
     // ── Hours + OT ────────────────────────────────────────────────────────
     const hoursThisWeek = weeklyByStaff.get(s.id) ?? 0;
     const wouldBeOvertime = hoursThisWeek + (shiftRow.durationHours ?? 12) > 40;
+    // This shift's cost, on top of the hours she already has this week (the rate is on the
+    // staff row read above).
+    const shiftCost = shiftCostFor(
+      s.hourlyRate ?? null,
+      shiftRow.durationHours ?? 12,
+      hoursThisWeek,
+    );
 
     // ── Source classification ─────────────────────────────────────────────
     let source: ReplacementCandidate["source"];
@@ -478,6 +490,8 @@ export function getEscalationOptions(
       cautions,
       score,
       hoursThisWeek,
+      estimatedCost: shiftCost ? shiftCost.cost : null,
+      overtimeHours: shiftCost ? shiftCost.overtimeHours : 0,
       restHoursBefore,
       weekendsThisPeriod,
       consecutiveDaysBeforeShift,

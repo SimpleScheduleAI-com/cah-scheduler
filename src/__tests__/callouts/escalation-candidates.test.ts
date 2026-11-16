@@ -777,6 +777,26 @@ describe("getEscalationOptions — same license first", () => {
     expect(result[0].score - result[1].score).toBe(6);
   });
 
+  it("ids, scores and order do not depend on the hourly rates (null, or inverting the cost order)", () => {
+    const run = (lpnRate: number | null, rnRate: number | null) => {
+      vi.clearAllMocks();
+      setupQueues({
+        calledOut: { role: "LPN", icuCompetencyLevel: 3 },
+        candidates: [rn({ hourlyRate: rnRate }), lpn({ hourlyRate: lpnRate })],
+      });
+      return getEscalationOptions(SHIFT_ID, CALLED_OUT_ID).map((c) => ({
+        staffId: c.staffId,
+        score: c.score,
+        wouldBeOvertime: c.wouldBeOvertime,
+      }));
+    };
+    const noRates = run(null, null);
+    // The first-ranked LPN is the dearer one, the last-ranked RN the cheapest.
+    const invertedCostOrder = run(95, 30);
+    expect(noRates.map((c) => c.staffId)).toEqual(["lpn-1", "rn-1"]);
+    expect(invertedCostOrder).toEqual(noRates);
+  });
+
   it("still ranks a float RN above a per-diem LPN", () => {
     setupQueues({
       calledOut: { role: "LPN", icuCompetencyLevel: 3 },
@@ -836,5 +856,51 @@ describe("getEscalationOptions — warnings are cautions, not reasons", () => {
 
     const [c] = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID);
     expect(c.reasons.join(" ")).not.toMatch(/license|covering an? /);
+  });
+});
+
+describe("getEscalationOptions — what the shift would cost with each candidate", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("straight time: rate x shift hours, no overtime hours", () => {
+    setupQueues({
+      candidates: [makeCandidate({ hourlyRate: 42 })],
+      hoursThisWeek: 0,
+    });
+    const [c] = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID);
+    expect(c.estimatedCost).toBe(504);
+    expect(c.overtimeHours).toBe(0);
+  });
+
+  it("adds the overtime premium for this shift on top of the hours she already has", () => {
+    // 36 h already + a 12 h shift: 8 of its hours are beyond 40.
+    setupQueues({
+      candidates: [makeCandidate({ hourlyRate: 42 })],
+      hoursThisWeek: 36,
+    });
+    const [c] = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID);
+    expect(c.estimatedCost).toBe(672);
+    expect(c.overtimeHours).toBe(8);
+    expect(c.wouldBeOvertime).toBe(true);
+  });
+
+  it("an unknown rate is null cost and 0 overtime hours, never 0 dollars", () => {
+    setupQueues({
+      candidates: [makeCandidate({ hourlyRate: null })],
+      hoursThisWeek: 36,
+    });
+    const [c] = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID);
+    expect(c.estimatedCost).toBeNull();
+    expect(c.overtimeHours).toBe(0);
+  });
+
+  it("an ineligible candidate carries the figure too", () => {
+    setupQueues({
+      candidates: [makeCandidate({ hourlyRate: 42 })],
+      calledOutAssignment: { isChargeNurse: true }, // she is not charge qualified
+    });
+    const [c] = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID);
+    expect(c.isEligible).toBe(false);
+    expect(c.estimatedCost).toBe(504);
   });
 });
