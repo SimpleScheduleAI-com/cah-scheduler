@@ -17,6 +17,7 @@ import {
   ESTIMATE_LINE,
   formatDollars,
   missingRateNote,
+  overtimePremiumLine,
 } from "@/lib/cost/format";
 import { weekBars } from "@/lib/cost/week-bars";
 import {
@@ -79,7 +80,19 @@ function fmtPeriod(startDate: string, endDate: string) {
   return `${format(parseISO(startDate), "MMM d")} – ${format(parseISO(endDate), "MMM d, yyyy")}`;
 }
 
-const NO_RATES_TEXT = "Add hourly rates on the Staff page to see labour cost.";
+const EMPTY_COST: AnalyticsData["costAnalysis"] = {
+  total: 0,
+  straightTime: 0,
+  overtimePremium: 0,
+  perDiem: 0,
+  agency: 0,
+  overtimeHours: 0,
+  byRole: { RN: 0, LPN: 0, CNA: 0 },
+  byWeek: [],
+  uncosted: { staffCount: 0, hours: 0 },
+};
+
+const NO_RATES_TEXT = "Add hourly rates on the Staff page to see labor cost.";
 const NO_COSTED_TEXT = "No costed shifts yet.";
 
 /** Segment colours of the weekly cost bars (regular staff, per-diem, agency). */
@@ -168,7 +181,8 @@ export default function AnalyticsPage() {
       ? fmtPeriod(data.scheduleStartDate, data.scheduleEndDate)
       : "Current period";
 
-  const cost = data.costAnalysis;
+  // A response without the cost (or with part of it) reads like an empty schedule.
+  const cost = { ...EMPTY_COST, ...data.costAnalysis };
   // Nothing costed: either no staff on the schedule has a rate, or the schedule is empty.
   const nothingCosted = cost.total === 0;
   const noRates = nothingCosted && cost.uncosted.hours > 0;
@@ -296,7 +310,7 @@ export default function AnalyticsPage() {
                   {formatDollars(cost.total)}
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
-                  {formatDollars(cost.overtimePremium)} overtime premium
+                  {overtimePremiumLine(cost.overtimePremium)}
                 </p>
               </>
             )}
@@ -589,9 +603,8 @@ export default function AnalyticsPage() {
                   ))}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Straight time plus overtime premium is the total. Per-diem and
-                  agency are parts of the total, each including its own overtime
-                  premium; bars show each week against the largest week.
+                  Per-diem and agency amounts include their own overtime
+                  premium.
                 </p>
                 <p className="text-xs text-muted-foreground">{ESTIMATE_LINE}</p>
                 {cost.uncosted.staffCount > 0 && (

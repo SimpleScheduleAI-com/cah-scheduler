@@ -205,7 +205,7 @@ export function StaffTable({
                 {s.isActive && s.hourlyRate === null && (
                   <Badge
                     variant="outline"
-                    title="No hourly rate is set, so this person's hours are left out of labour cost."
+                    title="No hourly rate is set, so this person's hours are left out of labor cost."
                     className="text-[10px] px-1 py-0 text-amber-700 border-amber-600"
                   >
                     No rate

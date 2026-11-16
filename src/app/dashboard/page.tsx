@@ -34,6 +34,8 @@ interface DashboardLaborCost {
   overtimePremium: number;
   uncosted: { staffCount: number; hours: number };
 }
+/** A response without the field reads like null. */
+type MaybeLaborCost = DashboardLaborCost | null | undefined;
 
 interface UnitCard {
   unit: string;
@@ -52,7 +54,7 @@ interface UnitCard {
   fillRate: number;
   understaffedShifts: number;
   overstaffedShifts: number;
-  laborCost: DashboardLaborCost | null;
+  laborCost?: DashboardLaborCost | null;
   openCallouts: number;
   scheduleEndingSoon: { daysUntilEnd: number; unit?: string } | null;
   scheduleEnded: EndedNoticeJson | null;
@@ -84,7 +86,7 @@ interface DashboardData {
   fillRate: number;
   understaffedShifts: number;
   overstaffedShifts: number;
-  laborCost: DashboardLaborCost | null;
+  laborCost?: DashboardLaborCost | null;
   openCallouts: number;
   pendingSwapsCount: number;
   pendingLeaveCount: number;
@@ -103,7 +105,7 @@ interface DashboardData {
 }
 
 /** A cost as the dashboard shows it: whole dollars, a dash, or a pointer to the Staff page. */
-function CostFigureText({ cost }: { cost: DashboardLaborCost | null }) {
+function CostFigureText({ cost }: { cost: MaybeLaborCost }) {
   const figure = costFigure(cost);
   if (figure.kind === "amount") return <>{figure.text}</>;
   if (figure.kind === "add-rates")
@@ -316,6 +318,10 @@ export default function DashboardPage() {
 
   // With "All units": one card per unit; otherwise none.
   const cards = data.unitCards ?? [];
+  // The estimate line shows once, under the stat row, when a dollar figure is on screen.
+  const showEstimateLine =
+    costFigure(data.laborCost).kind === "amount" ||
+    cards.some((c) => costFigure(c.laborCost).kind === "amount");
   const unitPrefix = (unit?: string) =>
     unit && unit !== "all" ? `${unit}: ` : "";
 
@@ -720,11 +726,11 @@ export default function DashboardPage() {
                   >
                     <CostFigureText cost={c.laborCost} />
                   </dd>
-                  {c.laborCost && c.laborCost.uncosted.staffCount > 0 && (
+                  {(c.laborCost?.uncosted?.staffCount ?? 0) > 0 && (
                     <dd className="col-span-2 text-right text-xs font-medium text-amber-700 dark:text-amber-400">
                       {missingRateNote(
-                        c.laborCost.uncosted.staffCount,
-                        c.laborCost.uncosted.hours,
+                        c.laborCost?.uncosted?.staffCount ?? 0,
+                        c.laborCost?.uncosted?.hours ?? 0,
                       )}
                     </dd>
                   )}
@@ -1017,7 +1023,9 @@ export default function DashboardPage() {
       )}
 
       {/* Alert cards */}
-      <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+      <div
+        className={`${showEstimateLine ? "mb-2" : "mb-6"} grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6`}
+      >
         <Card className="animate-fade-in" style={{ animationDelay: "0s" }}>
           <CardContent className="pt-4">
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -1173,20 +1181,25 @@ export default function DashboardPage() {
                 {overtimePremiumLine(data.laborCost.overtimePremium)}
               </p>
             )}
-            {data.laborCost && data.laborCost.uncosted.staffCount > 0 && (
+            {(data.laborCost?.uncosted?.staffCount ?? 0) > 0 && (
               <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-400">
                 {missingRateNote(
-                  data.laborCost.uncosted.staffCount,
-                  data.laborCost.uncosted.hours,
+                  data.laborCost?.uncosted?.staffCount ?? 0,
+                  data.laborCost?.uncosted?.hours ?? 0,
                 )}
               </p>
             )}
-            <p className="mt-1 text-xs text-muted-foreground">
-              {ESTIMATE_LINE}
-            </p>
           </CardContent>
         </Card>
       </div>
+      {showEstimateLine && (
+        <p
+          className="mb-6 text-xs text-muted-foreground"
+          data-testid="estimate-line"
+        >
+          {ESTIMATE_LINE}
+        </p>
+      )}
 
       {/* Quick links */}
       <div className="mb-6 grid grid-cols-2 gap-4">

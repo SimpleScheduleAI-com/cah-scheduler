@@ -21,7 +21,7 @@ export function formatRate(n: number): string {
   return RATE.format(n);
 }
 
-/** The line every screen that shows labour cost carries. */
+/** The line every screen that shows labor cost carries. */
 export const ESTIMATE_LINE =
   "Estimate: base pay and overtime only. Shift differentials and benefits are not included.";
 
@@ -67,17 +67,25 @@ export type CostFigure =
 /**
  * The figure a dashboard shows for a schedule's cost: a dash with no schedule
  * (or one with nothing in it); "add rates" when nothing is costed and something
- * is uncosted (never $0 as if it were known); else whole dollars.
+ * is uncosted (never $0 as if it were known); "under $1" for a total that
+ * rounds to $0; else whole dollars. Absent (undefined) reads like null.
  */
 export function costFigure(
-  cost: {
-    total: number;
-    uncosted: { staffCount: number; hours: number };
-  } | null,
+  cost:
+    | {
+        total: number;
+        uncosted: { staffCount: number; hours: number };
+      }
+    | null
+    | undefined,
 ): CostFigure {
-  if (cost === null) return { kind: "dash" };
-  if (cost.total === 0 && cost.uncosted.hours > 0) return { kind: "add-rates" };
+  // An absent cost (a response without the field) reads like no schedule.
+  if (cost == null) return { kind: "dash" };
+  if (cost.total === 0 && (cost.uncosted?.hours ?? 0) > 0)
+    return { kind: "add-rates" };
   if (cost.total === 0) return { kind: "dash" };
+  // A total above zero that rounds to $0 must not read as nothing.
+  if (Math.round(cost.total) === 0) return { kind: "amount", text: "under $1" };
   return { kind: "amount", text: formatDollars(cost.total) };
 }
 

@@ -236,6 +236,27 @@ describe("GET /api/dashboard labour cost", () => {
     expect((await dashboard("?unit=Med-Surg")).laborCost.total).toBe(480);
   });
 
+  it("a one-unit hospital: the old shape with a top-level laborCost, no unit keys", async () => {
+    const { db, schema } = await seed({
+      rates: { "Med-Surg": 40, ICU: 50 },
+      schedules: { "Med-Surg": [0] },
+    });
+    const { eq } = await import("drizzle-orm");
+    db.update(schema.unit)
+      .set({ isActive: false })
+      .where(eq(schema.unit.name, "ICU"))
+      .run();
+    const body = await dashboard();
+    expect(body.laborCost).toEqual({
+      total: 480,
+      overtimePremium: 0,
+      uncosted: { staffCount: 0, hours: 0 },
+    });
+    expect(body).not.toHaveProperty("unitCards");
+    expect(body).not.toHaveProperty("unitNames");
+    expect(body).not.toHaveProperty("selectedUnit");
+  });
+
   it("carries the overtime premium: 48 h in a week is 8 premium hours at half rate", async () => {
     // 4 x 12 h = 48 h; premium = 8 x 0.5 x $40 = $160; straight 48 x 40 = $1,920.
     await seed({

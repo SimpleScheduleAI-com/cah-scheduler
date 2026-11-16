@@ -17,7 +17,7 @@ const ROLES = ["RN", "LPN", "CNA"] as const;
  */
 export function LaborCostCard({
   cost,
-  title = "Labour cost",
+  title = "Labor cost",
 }: {
   cost: LaborCostJson;
   title?: string;

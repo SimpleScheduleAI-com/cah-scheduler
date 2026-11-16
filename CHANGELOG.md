@@ -66,7 +66,7 @@ rate "X" is not a number between 0 and 500, so it was left blank`, and the row
   schedule). It is manager-only: it is not on the nurse allow-list, a test checks
   that a nurse is refused, and the privacy test now also checks that no
   nurse-reachable response carries a cost key.
-- **A "Labour cost" card on the schedule page**, above "Hours against contract":
+- **A "Labor cost" card on the schedule page**, above "Hours against contract":
   total; straight time; overtime premium with its hours; per-diem; agency; the
   total by role; the line "Estimate: base pay and overtime only. Shift
   differentials and benefits are not included."; and, when some staff have no
@@ -84,7 +84,8 @@ rate "X" is not a number between 0 and 500, so it was left blank`, and the row
   uncosted hours). A card reads "Estimated cost $12,480"; an offered variant adds
   "$1,240 less than Balanced", "$1,240 more than Balanced" or "Same cost as
   Balanced" (whole dollars; a difference that rounds to $0 reads as the same
-  cost); the missing-rate note and the estimate line follow; when nothing is
+  cost); the missing-rate note follows, and the estimate line appears once
+  under the row of cards, when a card shows dollars; when nothing is
   costed and something is uncosted it reads "Estimated cost: add hourly rates on
   the Staff page". (`src/app/api/scenarios/route.ts`,
   `src/app/scenarios/page.tsx`, `src/lib/cost/format.ts`)
@@ -111,11 +112,13 @@ rate "X" is not a number between 0 and 500, so it was left blank`, and the row
   cost; the uncosted staff count is summed over cards, so a nurse without a rate
   who works in two units can be counted twice, the hours are exact). Each unit
   card has an "Estimated cost" row, and every view has an "Estimated cost" stat
-  card with "$1,240 overtime premium" or "No overtime premium" under the figure,
-  the missing-rate note when some staff have no rate, and the estimate line. A
-  unit with no current schedule shows a dash; when nothing is costed and
-  something is uncosted the figure is replaced by "Add hourly rates on the Staff
-  page" (never `$0` as if it were known). (`src/app/api/dashboard/route.ts`,
+  card with "$1,240 overtime premium" or "No overtime premium" under the figure
+  and the missing-rate note when some staff have no rate; the estimate line
+  appears once, as one muted line under the stat row, when a dollar figure is on
+  screen. A unit with no current schedule shows a dash (as does a response
+  without the field); when nothing is costed and something is uncosted the
+  figure is replaced by "Add hourly rates on the Staff page"; a total under $0.50
+  reads "under $1" (never `$0` as if it were known). (`src/app/api/dashboard/route.ts`,
   `src/app/dashboard/page.tsx`, `src/lib/cost/format.ts`)
 - **Labour cost in analytics.** `costAnalysis` in `GET /api/analytics` is now
   `{ total, straightTime, overtimePremium, perDiem, agency, overtimeHours,
@@ -127,8 +130,9 @@ byRole, byWeek, uncosted }` for the selected schedule, from `scheduleCost`
   row, a stacked bar per week (regular staff, per-diem, agency, each including
   its own overtime premium so the segments add up exactly to the week's total,
   scaled to the largest week, percentage widths in the card), a legend, the
+  line "Per-diem and agency amounts include their own overtime premium.", the
   estimate line and the missing-rate note. With no rates on the schedule both
-  read "Add hourly rates on the Staff page to see labour cost."; with an empty
+  read "Add hourly rates on the Staff page to see labor cost."; with an empty
   schedule, "No costed shifts yet." (`src/app/api/analytics/route.ts`,
   `src/app/analytics/page.tsx`, `src/lib/cost/week-bars.ts`)
 - **Each replacement candidate shows what the shift would cost with her.** When a

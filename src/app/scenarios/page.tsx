@@ -759,135 +759,147 @@ function ScenariosPageContent() {
           </p>
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {scenarios.map((s) => {
-            const focus: Record<string, string> = {
-              Balanced: "Balances all priorities equally",
-              "Fairness Optimized":
-                "Maximises equal weekend & holiday distribution",
-              "Cost Optimized": "Minimises overtime and agency/float use",
-            };
-            return (
-              <Card
-                key={s.id}
-                className={`transition-all duration-300 ${
-                  s.status === "selected"
-                    ? "border-primary shadow-xl ring-2 ring-primary/20 animate-scale-in"
-                    : s.status === "rejected"
-                      ? "border-red-200 opacity-60"
-                      : "hover:shadow-lg hover:-translate-y-1"
-                }`}
-              >
-                <CardHeader className="pb-2">
-                  <div className="flex items-center justify-between">
-                    <CardTitle className="text-base">{s.name}</CardTitle>
-                    <Badge
-                      variant={
-                        s.status === "selected"
-                          ? "default"
-                          : s.status === "rejected"
-                            ? "destructive"
-                            : "secondary"
-                      }
-                    >
-                      {s.status === "selected" ? "active" : s.status}
-                    </Badge>
-                  </div>
-                  {focus[s.name] && (
-                    <p className="text-xs font-medium text-primary/70">
-                      {focus[s.name]}
-                    </p>
-                  )}
-                  {variantDescription(s.description, s.sameAsBalanced) && (
-                    <p className="text-xs text-muted-foreground">
-                      {variantDescription(s.description, s.sameAsBalanced)}
-                    </p>
-                  )}
-                  {!s.sameAsBalanced &&
-                    s.changedAssignments !== null &&
-                    s.balancedAssignments !== null && (
-                      <p className="text-xs text-muted-foreground">
-                        {changesSentence(
-                          s.changedAssignments,
-                          s.balancedAssignments,
-                        )}
+        <>
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {scenarios.map((s) => {
+              const focus: Record<string, string> = {
+                Balanced: "Balances all priorities equally",
+                "Fairness Optimized":
+                  "Maximises equal weekend & holiday distribution",
+                "Cost Optimized": "Minimises overtime and agency/float use",
+              };
+              return (
+                <Card
+                  key={s.id}
+                  className={`transition-all duration-300 ${
+                    s.status === "selected"
+                      ? "border-primary shadow-xl ring-2 ring-primary/20 animate-scale-in"
+                      : s.status === "rejected"
+                        ? "border-red-200 opacity-60"
+                        : "hover:shadow-lg hover:-translate-y-1"
+                  }`}
+                >
+                  <CardHeader className="pb-2">
+                    <div className="flex items-center justify-between">
+                      <CardTitle className="text-base">{s.name}</CardTitle>
+                      <Badge
+                        variant={
+                          s.status === "selected"
+                            ? "default"
+                            : s.status === "rejected"
+                              ? "destructive"
+                              : "secondary"
+                        }
+                      >
+                        {s.status === "selected" ? "active" : s.status}
+                      </Badge>
+                    </div>
+                    {focus[s.name] && (
+                      <p className="text-xs font-medium text-primary/70">
+                        {focus[s.name]}
                       </p>
                     )}
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <div className="space-y-2">
-                    <ScoreBar label="Coverage" score={s.coverageScore} />
-                    <ScoreBar label="Fairness" score={s.fairnessScore} />
-                    <ScoreBar label="Cost" score={s.costScore} />
-                    <ScoreBar label="Preference" score={s.preferenceScore} />
-                    <ScoreBar label="Skill Mix" score={s.skillMixScore} />
-                  </div>
-
-                  {s.estimatedCost && (
-                    <div className="space-y-0.5 border-t pt-2 text-sm">
-                      <p className="font-medium">
-                        {estimatedCostLine(s.estimatedCost)}
+                    {variantDescription(s.description, s.sameAsBalanced) && (
+                      <p className="text-xs text-muted-foreground">
+                        {variantDescription(s.description, s.sameAsBalanced)}
                       </p>
-                      {costDifferenceLine(s.costDifferenceFromBalanced) && (
+                    )}
+                    {!s.sameAsBalanced &&
+                      s.changedAssignments !== null &&
+                      s.balancedAssignments !== null && (
                         <p className="text-xs text-muted-foreground">
-                          {costDifferenceLine(s.costDifferenceFromBalanced)}
-                        </p>
-                      )}
-                      {s.estimatedCost.uncosted.staffCount > 0 && (
-                        <p className="text-xs text-muted-foreground">
-                          {missingRateNote(
-                            s.estimatedCost.uncosted.staffCount,
-                            s.estimatedCost.uncosted.hours,
+                          {changesSentence(
+                            s.changedAssignments,
+                            s.balancedAssignments,
                           )}
                         </p>
                       )}
-                      <p className="text-[10px] text-muted-foreground">
-                        {ESTIMATE_LINE}
-                      </p>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div className="space-y-2">
+                      <ScoreBar label="Coverage" score={s.coverageScore} />
+                      <ScoreBar label="Fairness" score={s.fairnessScore} />
+                      <ScoreBar label="Cost" score={s.costScore} />
+                      <ScoreBar label="Preference" score={s.preferenceScore} />
+                      <ScoreBar label="Skill Mix" score={s.skillMixScore} />
                     </div>
-                  )}
 
-                  <div className="flex items-center justify-between border-t pt-2">
-                    <div>
-                      <span className="text-sm font-medium">Overall: </span>
-                      <span className="text-lg font-bold">
-                        {s.overallScore !== null
-                          ? Math.round((1 - s.overallScore) * 100) + "%"
-                          : "-"}
-                      </span>
-                    </div>
-                    {s.status === "selected" ? (
-                      <span className="text-xs text-green-600 font-medium">
-                        Active schedule
-                      </span>
-                    ) : (
-                      <div className="flex gap-1">
-                        {!s.sameAsBalanced && (
-                          <Button
-                            size="sm"
-                            onClick={() => handleApply(s.id)}
-                            disabled={applyingId === s.id}
-                          >
-                            {applyingId === s.id ? "Applying…" : "Apply"}
-                          </Button>
+                    {s.estimatedCost && (
+                      <div className="space-y-0.5 border-t pt-2 text-sm">
+                        <p className="font-medium">
+                          {estimatedCostLine(s.estimatedCost)}
+                        </p>
+                        {costDifferenceLine(s.costDifferenceFromBalanced) && (
+                          <p className="text-xs text-muted-foreground">
+                            {costDifferenceLine(s.costDifferenceFromBalanced)}
+                          </p>
                         )}
-                        {s.status === "draft" && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleReject(s.id)}
-                          >
-                            Reject
-                          </Button>
+                        {s.estimatedCost.uncosted.staffCount > 0 && (
+                          <p className="text-xs text-muted-foreground">
+                            {missingRateNote(
+                              s.estimatedCost.uncosted.staffCount,
+                              s.estimatedCost.uncosted.hours,
+                            )}
+                          </p>
                         )}
                       </div>
                     )}
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+
+                    <div className="flex items-center justify-between border-t pt-2">
+                      <div>
+                        <span className="text-sm font-medium">Overall: </span>
+                        <span className="text-lg font-bold">
+                          {s.overallScore !== null
+                            ? Math.round((1 - s.overallScore) * 100) + "%"
+                            : "-"}
+                        </span>
+                      </div>
+                      {s.status === "selected" ? (
+                        <span className="text-xs text-green-600 font-medium">
+                          Active schedule
+                        </span>
+                      ) : (
+                        <div className="flex gap-1">
+                          {!s.sameAsBalanced && (
+                            <Button
+                              size="sm"
+                              onClick={() => handleApply(s.id)}
+                              disabled={applyingId === s.id}
+                            >
+                              {applyingId === s.id ? "Applying…" : "Apply"}
+                            </Button>
+                          )}
+                          {s.status === "draft" && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleReject(s.id)}
+                            >
+                              Reject
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+          {/* The estimate line, once for the row of cards, when a card shows dollars. */}
+          {scenarios.some(
+            (s) =>
+              s.estimatedCost &&
+              !(
+                s.estimatedCost.total === 0 &&
+                s.estimatedCost.uncosted.hours > 0
+              ),
+          ) && (
+            <p className="mt-3 text-xs text-muted-foreground">
+              {ESTIMATE_LINE}
+            </p>
+          )}
+        </>
       )}
     </div>
   );

@@ -73,6 +73,17 @@ describe("costFigure", () => {
       costFigure({ total: 0, uncosted: { staffCount: 0, hours: 0 } }),
     ).toEqual({ kind: "dash" });
   });
+  it("an absent cost (undefined) reads like no schedule, not an error", () => {
+    expect(costFigure(undefined)).toEqual({ kind: "dash" });
+  });
+  it("a total above zero that rounds to $0 reads under $1, never $0", () => {
+    expect(
+      costFigure({ total: 0.3, uncosted: { staffCount: 0, hours: 0 } }),
+    ).toEqual({ kind: "amount", text: "under $1" });
+    expect(
+      costFigure({ total: 0.5, uncosted: { staffCount: 0, hours: 0 } }),
+    ).toEqual({ kind: "amount", text: "$1" });
+  });
   it("a known total is whole dollars", () => {
     expect(
       costFigure({ total: 12480.4, uncosted: { staffCount: 0, hours: 0 } }),
