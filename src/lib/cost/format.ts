@@ -59,3 +59,32 @@ export function estimatedCostLine(cost: {
     return "Estimated cost: add hourly rates on the Staff page";
   return `Estimated cost ${formatDollars(cost.total)}`;
 }
+
+/** What a dashboard cost figure shows for a unit or the hospital. */
+export type CostFigure =
+  { kind: "dash" } | { kind: "add-rates" } | { kind: "amount"; text: string };
+
+/**
+ * The figure a dashboard shows for a schedule's cost: a dash with no schedule
+ * (or one with nothing in it); "add rates" when nothing is costed and something
+ * is uncosted (never $0 as if it were known); else whole dollars.
+ */
+export function costFigure(
+  cost: {
+    total: number;
+    uncosted: { staffCount: number; hours: number };
+  } | null,
+): CostFigure {
+  if (cost === null) return { kind: "dash" };
+  if (cost.total === 0 && cost.uncosted.hours > 0) return { kind: "add-rates" };
+  if (cost.total === 0) return { kind: "dash" };
+  return { kind: "amount", text: formatDollars(cost.total) };
+}
+
+/** The line under a dashboard cost figure: the premium in whole dollars, or none. */
+export function overtimePremiumLine(premium: number): string {
+  const whole = Math.round(premium);
+  return whole === 0
+    ? "No overtime premium"
+    : `${formatDollars(whole)} overtime premium`;
+}

@@ -25,6 +25,7 @@ import { isUnschedulable } from "@/lib/staffing/unit-qualification";
 import { PRN_TEMPLATE_SCHEDULE_ID } from "@/lib/prn-availability";
 import { currentScheduleForUnit, localToday } from "@/lib/schedules/current";
 import { matchUnitName } from "@/lib/units/names";
+import { scheduleCost } from "@/lib/cost/schedule-cost";
 
 type ScheduleRow = typeof schedule.$inferSelect;
 type StaffingInputs = ReturnType<typeof loadStaffingInputs>;
@@ -133,6 +134,49 @@ function statsForSchedule(
     else if (coverage.surplus > 0) stats.overstaffedShifts++;
   }
   return stats;
+}
+
+/** The cost facts the dashboard shows for one schedule (never a rate). */
+interface DashboardCost {
+  total: number;
+  overtimePremium: number;
+  uncosted: { staffCount: number; hours: number };
+}
+
+/** The unit's current schedule's cost, by the one cost rule; null with no schedule. */
+function laborCostOf(sched: ScheduleRow | null): DashboardCost | null {
+  if (!sched) return null;
+  const c = scheduleCost(sched.id);
+  return {
+    total: c.total,
+    overtimePremium: c.overtimePremium,
+    uncosted: c.uncosted,
+  };
+}
+
+/**
+ * "All units": the cards' costs added up; null only when no card has a cost.
+ * Dollars are added as cents so the sum has no float drift. `uncosted.staffCount`
+ * is summed over cards, so a nurse working in two units with no rate can be
+ * counted twice; the hours are exact.
+ */
+function sumLaborCosts(
+  costs: readonly (DashboardCost | null)[],
+): DashboardCost | null {
+  const present = costs.filter((c): c is DashboardCost => c !== null);
+  if (present.length === 0) return null;
+  const cents = (n: number) => Math.round(n * 100);
+  return {
+    total: present.reduce((s, c) => s + cents(c.total), 0) / 100,
+    overtimePremium:
+      present.reduce((s, c) => s + cents(c.overtimePremium), 0) / 100,
+    uncosted: {
+      staffCount: present.reduce((s, c) => s + c.uncosted.staffCount, 0),
+      hours:
+        Math.round(present.reduce((s, c) => s + c.uncosted.hours, 0) * 100) /
+        100,
+    },
+  };
 }
 
 function fillRateOf(stats: ScheduleStats): number {
@@ -324,6 +368,7 @@ export async function GET(request?: Request) {
   let stats: ScheduleStats = { ...EMPTY_STATS };
   let unitCards: object[] | null = null;
   let anyCurrent = false;
+  let laborCost: DashboardCost | null = null;
   // Per-unit ending-soon / ended notices (several units), each naming the unit.
   let alertSoon: { daysUntilEnd: number; unit?: string } | null = null;
   let alertEnded: (EndedNotice & { unit?: string }) | null = null;
@@ -338,6 +383,7 @@ export async function GET(request?: Request) {
         staffCount: unitStaff.length,
         totalFTE: unitStaff.reduce((sum, s) => sum + s.fte, 0),
         scheduleInfo: scheduleInfoOf(current),
+        laborCost: laborCostOf(current),
         ...unitStats,
         fillRate: fillRateOf(unitStats),
         openCallouts: openCalloutsForUnit(name),
@@ -358,6 +404,7 @@ export async function GET(request?: Request) {
     });
     unitCards = cards;
     anyCurrent = cards.some((c) => c.scheduleInfo !== null);
+    laborCost = sumLaborCosts(cards.map((c) => c.laborCost));
     // Totals are sums over each unit's current schedule; the rate is places
     // filled of places needed overall, not an average of percentages.
     for (const c of cards) {
@@ -372,6 +419,7 @@ export async function GET(request?: Request) {
     currentSchedule = currentScheduleForUnit(selectedUnit, allSchedules, today);
     stats = statsForSchedule(currentSchedule, staffingInputs);
     anyCurrent = currentSchedule !== null;
+    laborCost = laborCostOf(currentSchedule);
     const a = coverageAlerts(
       currentSchedule,
       selectedUnit,
@@ -473,6 +521,7 @@ export async function GET(request?: Request) {
     fillRate: fillRateOf(stats),
     understaffedShifts: stats.understaffedShifts,
     overstaffedShifts: stats.overstaffedShifts,
+    laborCost,
     openCallouts: openCalloutsCount,
     pendingSwapsCount,
     pendingLeaveCount,

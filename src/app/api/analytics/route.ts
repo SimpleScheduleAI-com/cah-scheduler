@@ -20,6 +20,7 @@ import { computeCoverage } from "@/lib/staffing/coverage";
 import { evaluateSchedule } from "@/lib/engine/rule-engine";
 import { loadCurrentSchedule } from "@/lib/schedules/current-db";
 import { matchUnitName } from "@/lib/units/names";
+import { scheduleCost } from "@/lib/cost/schedule-cost";
 
 /** The default schedule: a unit's current schedule, else the first unit's that has one. */
 function defaultSchedule(unitParam: string | null) {
@@ -67,7 +68,17 @@ export async function GET(request: Request) {
         calloutTrend: [],
         weekendDistribution: [],
         holidayBalance: [],
-        costAnalysis: { overtime: 0, regular: 0, agency: 0 },
+        costAnalysis: {
+          total: 0,
+          straightTime: 0,
+          overtimePremium: 0,
+          perDiem: 0,
+          agency: 0,
+          overtimeHours: 0,
+          byRole: { RN: 0, LPN: 0, CNA: 0 },
+          byWeek: [],
+          uncosted: { staffCount: 0, hours: 0 },
+        },
         staffWorkload: [],
         complianceMetrics: {
           hardViolations: 0,
@@ -336,9 +347,21 @@ export async function GET(request: Request) {
             : "#3B82F6",
     }));
 
-    // ─── 6. Cost Analysis (coming soon — kept in API for future use) ──────────
-    // Placeholder; the page replaces these cards with "Coming Soon" panels.
-    const costAnalysis = { overtime: 0, regular: 0, agency: 0 };
+    // ─── 6. Cost Analysis ─────────────────────────────────────────────────────
+    // The one cost rule, applied to the selected schedule. Per-diem and agency
+    // are those pay types' totals (each including its own overtime premium).
+    const cost = scheduleCost(scheduleId);
+    const costAnalysis = {
+      total: cost.total,
+      straightTime: cost.straightTime,
+      overtimePremium: cost.overtimePremium,
+      perDiem: cost.byPayType.per_diem,
+      agency: cost.byPayType.agency,
+      overtimeHours: cost.overtimeHours,
+      byRole: cost.byRole,
+      byWeek: cost.byWeek,
+      uncosted: cost.uncosted,
+    };
 
     // ─── 7. Staff Workload ────────────────────────────────────────────────────
 

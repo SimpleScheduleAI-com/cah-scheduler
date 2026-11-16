@@ -21,6 +21,19 @@ import {
   endedNoticeText,
   type EndedNoticeJson,
 } from "@/lib/schedules/ended-notice";
+import {
+  ESTIMATE_LINE,
+  costFigure,
+  missingRateNote,
+  overtimePremiumLine,
+} from "@/lib/cost/format";
+
+/** What the dashboard knows of a schedule's cost; null when there is no current schedule. */
+interface DashboardLaborCost {
+  total: number;
+  overtimePremium: number;
+  uncosted: { staffCount: number; hours: number };
+}
 
 interface UnitCard {
   unit: string;
@@ -39,6 +52,7 @@ interface UnitCard {
   fillRate: number;
   understaffedShifts: number;
   overstaffedShifts: number;
+  laborCost: DashboardLaborCost | null;
   openCallouts: number;
   scheduleEndingSoon: { daysUntilEnd: number; unit?: string } | null;
   scheduleEnded: EndedNoticeJson | null;
@@ -70,6 +84,7 @@ interface DashboardData {
   fillRate: number;
   understaffedShifts: number;
   overstaffedShifts: number;
+  laborCost: DashboardLaborCost | null;
   openCallouts: number;
   pendingSwapsCount: number;
   pendingLeaveCount: number;
@@ -85,6 +100,19 @@ interface DashboardData {
     entityType: string;
     createdAt: string;
   }[];
+}
+
+/** A cost as the dashboard shows it: whole dollars, a dash, or a pointer to the Staff page. */
+function CostFigureText({ cost }: { cost: DashboardLaborCost | null }) {
+  const figure = costFigure(cost);
+  if (figure.kind === "amount") return <>{figure.text}</>;
+  if (figure.kind === "add-rates")
+    return (
+      <span className="text-sm font-medium text-muted-foreground">
+        Add hourly rates on the Staff page
+      </span>
+    );
+  return <span className="text-muted-foreground">—</span>;
 }
 
 export default function DashboardPage() {
@@ -685,6 +713,21 @@ export default function DashboardPage() {
                   </dd>
                   <dt className="text-muted-foreground">Open callouts</dt>
                   <dd className="text-right font-medium">{c.openCallouts}</dd>
+                  <dt className="text-muted-foreground">Estimated cost</dt>
+                  <dd
+                    className="text-right font-medium"
+                    data-testid={`unit-cost-${c.unit}`}
+                  >
+                    <CostFigureText cost={c.laborCost} />
+                  </dd>
+                  {c.laborCost && c.laborCost.uncosted.staffCount > 0 && (
+                    <dd className="col-span-2 text-right text-xs font-medium text-amber-700 dark:text-amber-400">
+                      {missingRateNote(
+                        c.laborCost.uncosted.staffCount,
+                        c.laborCost.uncosted.hours,
+                      )}
+                    </dd>
+                  )}
                 </dl>
                 <div className="mt-3 flex justify-between">
                   <Button
@@ -974,7 +1017,7 @@ export default function DashboardPage() {
       )}
 
       {/* Alert cards */}
-      <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
         <Card className="animate-fade-in" style={{ animationDelay: "0s" }}>
           <CardContent className="pt-4">
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -1109,6 +1152,37 @@ export default function DashboardPage() {
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
               {data.openCallouts > 0 ? "Needs attention" : "All resolved"}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card
+          className="animate-fade-in"
+          style={{ animationDelay: "0.5s" }}
+          data-testid="estimated-cost-card"
+        >
+          <CardContent className="pt-4">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              Estimated cost
+            </p>
+            <p className="mt-2 text-2xl font-bold animate-slide-up">
+              <CostFigureText cost={data.laborCost} />
+            </p>
+            {data.laborCost && costFigure(data.laborCost).kind === "amount" && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {overtimePremiumLine(data.laborCost.overtimePremium)}
+              </p>
+            )}
+            {data.laborCost && data.laborCost.uncosted.staffCount > 0 && (
+              <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-400">
+                {missingRateNote(
+                  data.laborCost.uncosted.staffCount,
+                  data.laborCost.uncosted.hours,
+                )}
+              </p>
+            )}
+            <p className="mt-1 text-xs text-muted-foreground">
+              {ESTIMATE_LINE}
             </p>
           </CardContent>
         </Card>

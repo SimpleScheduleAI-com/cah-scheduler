@@ -103,6 +103,34 @@ rate "X" is not a number between 0 and 500, so it was left blank`, and the row
   (`src/lib/cost/schedule-cost.ts`) is the one reader of rates for both
   `scheduleCost` and the runner. (`src/lib/scenarios/variants.ts`,
   `src/lib/engine/scheduler/runner.ts`)
+- **Estimated cost on the dashboard.** `GET /api/dashboard` (manager-only, as
+  before) adds `laborCost` (total, overtime premium, uncosted staff and hours) to
+  each unit card, to a unit's own view and to a one-unit hospital's view, each
+  from `scheduleCost` of the unit's current schedule (null when it has none); for
+  "All units" the top level is the sum of the cards (null only when no card has a
+  cost; the uncosted staff count is summed over cards, so a nurse without a rate
+  who works in two units can be counted twice, the hours are exact). Each unit
+  card has an "Estimated cost" row, and every view has an "Estimated cost" stat
+  card with "$1,240 overtime premium" or "No overtime premium" under the figure,
+  the missing-rate note when some staff have no rate, and the estimate line. A
+  unit with no current schedule shows a dash; when nothing is costed and
+  something is uncosted the figure is replaced by "Add hourly rates on the Staff
+  page" (never `$0` as if it were known). (`src/app/api/dashboard/route.ts`,
+  `src/app/dashboard/page.tsx`, `src/lib/cost/format.ts`)
+- **Labour cost in analytics.** `costAnalysis` in `GET /api/analytics` is now
+  `{ total, straightTime, overtimePremium, perDiem, agency, overtimeHours,
+byRole, byWeek, uncosted }` for the selected schedule, from `scheduleCost`
+  (the old `overtime`, `regular` and `agency` placeholders are gone). The "Total
+  Labor Cost" card shows the total with the overtime premium under it, and the
+  "Labor Cost Breakdown" section shows a table with one row per week ("Week of
+  Nov 16": straight time, overtime premium, per-diem, agency, total) and a total
+  row, a stacked bar per week (regular staff, per-diem, agency, each including
+  its own overtime premium so the segments add up exactly to the week's total,
+  scaled to the largest week, percentage widths in the card), a legend, the
+  estimate line and the missing-rate note. With no rates on the schedule both
+  read "Add hourly rates on the Staff page to see labour cost."; with an empty
+  schedule, "No costed shifts yet." (`src/app/api/analytics/route.ts`,
+  `src/app/analytics/page.tsx`, `src/lib/cost/week-bars.ts`)
 
 ### Database
 
