@@ -80,7 +80,7 @@ To add a unit or a nurse once you are using the app, use the **Units** page and 
 - Role: RN, LVN (LPN also accepted), or CNA (required)
 - Employment Type: full_time, part_time, per_diem, float, agency (required)
 - FTE, Home Unit, Competency Level, Charge Nurse Qualified, etc. (optional)
-- **Hourly Rate** (optional, right after FTE): dollars per hour, for example 42.50, from 0 to 500. Leave it blank when you do not know it; for agency staff enter the hourly rate the agency bills. A workbook without this column imports as before, with every rate blank. A value that is not a number from 0 to 500 is left blank and the import warns you which row it was on. Staff with no rate are left out of the labor cost figures (see "Labor Cost" under Schedule)
+- **Hourly Rate** (optional, right after FTE): dollars per hour, for example 42.50, from 0 to 500. Leave it blank when you do not know it; for agency staff enter the hourly rate the agency bills. A workbook without this column (for example one downloaded before rates existed) imports as before, with every rate blank, and the import warns you once: "The Staff sheet has no "Hourly Rate" column: every hourly rate will be blank after this import." A value that is not a number from 0 to 500 is left blank and the import warns you which row it was on. Staff with no rate are left out of the labor cost figures (see "Labor Cost" under Schedule)
 - **Staff Preferences** (optional):
   - Preferred Shift: day, night, or any (evening is not a valid shift type in this application)
   - Preferred Days Off: comma-separated days (e.g., "Saturday, Sunday")
@@ -165,7 +165,7 @@ When import completes, the page shows a success screen with:
   - A unit's current schedule ending within 7 days (when no next period exists yet), or no schedule covering today. With several units each notice names the unit, so another unit's later schedule no longer hides it. When the published schedule has ended and the unit already has a draft for the current dates, the notice says so instead of asking for a new period: for example **Med-Surg: "Med-Surg Feb/Mar" has ended. Publish "Med-Surg Apr/May" to put the current period in front of your nurses.** (one unit: without the unit name)
 - Pending leave requests, shift swaps, open shifts and recent activity are the same in every view: they cover the whole hospital, whichever unit you chose.
 - **Metric cards** — Staff count, fill rate, understaffed shifts, **excess-staff shifts**, and open callouts. Fill rate counts places by role, for example **372/420 places filled**: an RN place held by a CNA is not filled, and an extra CNA does not make up for a missing RN. A shift counts as understaffed when any role is short. On-call shifts are left out of both. A shift counts as having excess staff only when every place is filled and someone is left over.
-- **Estimated cost** — What the current schedule costs in dollars, on each unit's card ("Estimated cost") and as a card of its own among the numbers; in **All units** the card is the sum of the units. Under the figure it says how much of it is overtime premium (for example "$1,240 overtime premium" or "No overtime premium"). A unit with no schedule shows a dash. When nobody on the schedule has an hourly rate it says "Add hourly rates on the Staff page" instead of a figure, and when some staff have no rate it adds the note "N staff have no hourly rate: H h not costed." One line under the numbers says "Estimate: base pay and overtime only. Shift differentials and benefits are not included." See "Labor Cost" under Schedule for how the figure is worked out.
+- **Estimated cost** — What the current schedule costs in dollars, on each unit's card ("Estimated cost") and as a card of its own among the numbers; in **All units** the card is the sum of the units. Under the figure a muted line says which period it covers (the current schedule's dates, for example "Nov 16 – Dec 27"; with **All units**, "current schedules"), and another says how much of it is overtime premium (for example "$1,240 overtime premium" or "No overtime premium"; when some staff have no rate and the premium is $0 the line is left out, because their hours may be overtime). A unit with no schedule shows a dash. When nobody on the schedule has an hourly rate it says "Add hourly rates on the Staff page" instead of a figure, and when some staff have no rate it adds the note "N staff have no hourly rate: H h not costed." One line under the numbers says "Estimate: base pay, with overtime at 1.5× over 40 hours in a Monday–Sunday week. Shift differentials and benefits are not included." See "Labor Cost" under Schedule for how the figure is worked out.
 
 ### Common Tasks
 
@@ -213,7 +213,7 @@ Required information:
 4. Home unit (the list is your hospital's own units; with one unit it is already chosen, with several you choose, or pick "No home unit (float pool)"). Under **Cross-Trained Units** tick every other unit she is trained for. A nurse with no home unit must have at least one ticked, or the form will not save her.
 5. Competency level
 6. FTE (for non-PRN)
-7. Hourly rate (optional), in dollars, from 0 to 500 (**Hourly rate ($)**, next to FTE). For agency staff, the hourly rate the agency bills. Leave it blank if you do not know it. Only managers see rates; a nurse never sees hers or anyone else's
+7. Hourly rate (optional), in dollars, from 0 to 500 (**Hourly rate ($)**, next to FTE). For agency staff, the hourly rate the agency bills. Leave it blank if you do not know it. Only managers see rates; a nurse never sees hers or anyone else's (when the app runs with full sign-in; with sign-in off or in the demo setting anyone who can open the site sees them, see Configuration)
 
 ---
 
@@ -337,14 +337,14 @@ The export works on both draft and published schedules. Column widths are pre-se
 
 The schedule page shows an estimate of what the schedule costs in dollars. It is worked out from each person's hourly rate, so it is only as good as the rates you have entered.
 
-**Entering rates.** Type each person's rate under **Hourly rate ($)** on the Staff page (Add Staff or Edit), or put it in the **Hourly Rate** column of the Staff sheet when you import. A rate is optional. For agency staff, enter the hourly rate the agency bills. Only managers see rates and costs; a nurse who opens her own schedule sees nothing about money, and that includes her own rate.
+**Entering rates.** Type each person's rate under **Hourly rate ($)** on the Staff page (Add Staff or Edit), or put it in the **Hourly Rate** column of the Staff sheet when you import. A rate is optional. For agency staff, enter the hourly rate the agency bills. Only managers see rates and costs; a nurse who opens her own schedule sees nothing about money, and that includes her own rate. (This holds when the app runs with full sign-in. With sign-in off, or in the demo setting, anyone who can open the site sees every rate, and the workbook you download from Import / Export contains the pay rates: do not enter real rates in those modes, and treat an exported workbook as a pay file.)
 
 **Reading the card.** The **Labor cost** card sits above "Hours against contract". It shows:
 
 - **Total**: the estimate for the whole schedule
 - **Straight time**: each person's rate times her hours
 - **Overtime premium**, with the number of overtime hours beside it: the extra half of her rate for every hour beyond 40 in a week
-- **Per-diem** and **Agency**: what those two kinds of staff cost, overtime premium included
+- **of which per-diem** and **of which agency** (indented under the total): the parts of the total that per-diem and agency staff cost, their overtime premium included. They are part of the total, not added to it.
 - **By role**: the total split into RN, LVN and CNA
 
 An empty schedule reads "No costed shifts yet." If none of the scheduled staff has a rate, the card says "No cost can be shown yet: none of the scheduled staff has an hourly rate."
@@ -352,14 +352,14 @@ An empty schedule reads "No costed shifts yet." If none of the scheduled staff h
 **How it is worked out.**
 
 - A shift costs the person's rate times the shift's hours.
-- A week runs Monday to Sunday, the same week the overtime badge uses. Hours beyond 40 in a week cost one and a half times her rate in all, for every kind of staff, agency included. The card shows the extra half as the overtime premium.
+- A week runs Monday to Sunday, the same week the overtime badge uses (many payrolls run Sunday to Saturday; the estimate does not). Hours beyond 40 in a week cost one and a half times her rate in all, for every kind of staff, agency included. The card shows the extra half as the overtime premium. When you fill a call-out or an open shift, or assign someone by hand, the overtime badge on that shift is set from her hours (the hours she already has earlier in that week plus this shift, over 40), so the badge and the premium agree.
 - Hours a nurse works in another unit's schedule count toward her 40, but each schedule is costed only for its own shifts. If she already has 36 hours in the ICU and works one 12-hour shift in Med-Surg, 8 of those hours are overtime and the Med-Surg schedule pays the premium for them.
 - On-call shifts: the hours count toward her 40 as they do for the overtime badge, but the on-call shift itself is not costed.
 - Money is added up to the cent and shown in whole dollars, so the parts always add up to the total.
 
 **Staff with no rate.** Their hours are left out, never guessed, and the card says how many: "3 staff have no hourly rate: 108 h not costed." (with one person: "1 staff has no hourly rate: ..."). The app does not assume a rate for a role. Enter the missing rates on the Staff page to bring them in.
 
-**What the estimate leaves out.** Shift differentials (night, weekend, holiday), on-call pay, bonuses, benefits and meal-break deductions. Every screen with a dollar figure says: "Estimate: base pay and overtime only. Shift differentials and benefits are not included." It is a way to compare schedules and options, not what a payslip will say.
+**What the estimate leaves out.** Shift differentials (night, weekend, holiday), on-call pay, bonuses, benefits and meal-break deductions. Every screen with a dollar figure says: "Estimate: base pay, with overtime at 1.5× over 40 hours in a Monday–Sunday week. Shift differentials and benefits are not included." It is a way to compare schedules and options, not what a payslip will say.
 
 **The same number everywhere.** Nothing is saved: each figure is worked out from the schedule's current assignments and the current rates every time you open a page. Change a rate or an assignment and every screen follows, and the same schedule shows the same dollars on the schedule page, the dashboard and Analytics.
 
@@ -498,9 +498,9 @@ Each score bar shows 0–100% where **higher is better**:
 
 ### Cost on the variant cards
 
-Each card says what its schedule would cost: **Estimated cost $12,480**. The figure is worked out from the variant's assignments at today's hourly rates, the same way as the Labor cost card on the schedule page (see "Labor Cost" under Schedule), so you can compare variants in dollars. A variant you can apply also says how it compares with Balanced: **"$1,240 less than Balanced"**, **"$1,240 more than Balanced"** or **"Same cost as Balanced"**. A variant that is not offered (it says "No better schedule was found for this goal.") is Balanced's own schedule, so it shows no comparison. When some staff have no hourly rate the card adds "N staff have no hourly rate: H h not costed.", and when nobody on the schedule has a rate it says "Estimated cost: add hourly rates on the Staff page". One line under the cards says "Estimate: base pay and overtime only. Shift differentials and benefits are not included."
+Each card says what its schedule would cost: **Estimated cost as generated $12,480**. "As generated" means the schedule as the variant was built; the figure is worked out from the variant's assignments at today's hourly rates, the same way as the Labor cost card on the schedule page (see "Labor Cost" under Schedule), so you can compare variants in dollars. If the schedule has changed since it was generated (for example a call-out was filled by agency), the card marked "active" adds a second line: **"The schedule now costs $12,960 (it has changed since it was generated)."** A card with nothing costed (an empty or very old variant) shows a dash instead of $0. A variant you can apply also says how it compares with Balanced: **"$1,240 less than Balanced"**, **"$1,240 more than Balanced"** or **"Same cost as Balanced"**. A variant that is not offered (it says "No better schedule was found for this goal.") is Balanced's own schedule, so it shows no comparison. When some staff have no hourly rate the card adds "N staff have no hourly rate: H h not costed.", and when nobody on the schedule has a rate it says "Estimated cost: add hourly rates on the Staff page". One line under the cards says "Estimate: base pay, with overtime at 1.5× over 40 hours in a Monday–Sunday week. Shift differentials and benefits are not included."
 
-The **Cost-Optimized** variant is not offered when it would cost more dollars than Balanced (when every nurse on both schedules has a rate). The app never offers a "Cost" schedule that costs more. Hourly rates do not change the Balanced or Fairness-Optimized schedules: the generator does not try to minimize dollars, it only reports them.
+The **Cost-Optimized** variant is not offered when it would cost more dollars than Balanced (when every nurse on both schedules has a rate). The check is made when the schedule is generated, at the rates of that moment; if you type rates afterwards, or another unit is generated, an offered Cost variant can turn out dearer, and its card says **"It costs more than Balanced at today's rates. Generate again to re-check."** Hourly rates do not change the Balanced or Fairness-Optimized schedules: the generator does not try to minimize dollars, it only reports them.
 
 ### Staff Calendar View
 
@@ -599,7 +599,7 @@ Candidates are found in this order (escalation ladder):
 6. Add optional details, then click **Log Callout**
 7. The replacement candidates dialog opens automatically
 
-Each candidate in that list shows **Cost of this shift** (for example "$504", "$756 (8 h at overtime)" or "No rate"), the same figure as on the Open Shifts page: what covering the shift would cost with her, on top of the hours she already has that week. The order of the candidates is not changed by cost.
+Each candidate in that list shows **Cost of this shift** (for example "$504", "$756 (8 h at overtime)" or "No rate"; "Cost unavailable" when the costs could not be loaded), the same figure as on the Open Shifts page: what covering the shift would cost with her, on top of the hours she already has that week. The order of the candidates is not changed by cost.
 
 ### Finding a Replacement for an Existing Callout
 
@@ -843,8 +843,8 @@ If the New Schedule box refuses, see "Creating a New Schedule" above. The ICU an
 
 ### What You'll See (labor cost)
 
-- **Total Labor Cost** card: the schedule's estimated cost in whole dollars, with the overtime premium under it ("No overtime premium" when there is none), and the note "N staff have no hourly rate: H h not costed." when some staff have no rate. With no rates on the schedule it says "Add hourly rates on the Staff page to see labor cost."; with nothing scheduled, "No costed shifts yet."
-- **Labor Cost Breakdown** (titled "Estimated cost by week"): one row for each week of the schedule ("Week of Nov 16") with straight time, overtime premium, per-diem, agency and total, a **Total** row at the bottom, and a bar for each week showing its share of the largest week. The bar is split into regular staff, per-diem and agency. Per-diem and agency amounts include their own overtime premium. The same estimate line as everywhere else sits under it: "Estimate: base pay and overtime only. Shift differentials and benefits are not included."
+- **Total Labor Cost** card: the schedule's estimated cost in whole dollars, with the overtime premium under it ("No overtime premium" when there is none and every staff member has a rate; left out when some have no rate), and the note "N staff have no hourly rate: H h not costed." when some staff have no rate. With no rates on the schedule it says "Add hourly rates on the Staff page to see labor cost."; with nothing scheduled, "No costed shifts yet."
+- **Labor Cost Breakdown** (titled "Estimated cost by week"): one row for each week of the schedule ("Week of Nov 16") with straight time, overtime premium, per-diem (part of total), agency (part of total) and total, a **Total** row at the bottom, and a bar for each week showing its share of the largest week. The bar is split into regular staff, per-diem and agency. Per-diem and agency amounts include their own overtime premium. The same estimate line as everywhere else sits under it: "Estimate: base pay, with overtime at 1.5× over 40 hours in a Monday–Sunday week. Shift differentials and benefits are not included."
 
 The figures are the same ones the schedule page shows (see "Labor Cost" under Schedule); the page also holds charts that have nothing to do with cost.
 

@@ -36,6 +36,14 @@ zero login friction while the nurse portal still demos a real login;
 `DEMO_PREFILL` pre-fills James's credentials on the login page so the mobile
 portal demo is one tap.
 
+**Pay rates are open in the demo.** The rates and dollar figures are hidden from
+nurses only when the app runs with full sign-in (`AUTH_ENABLED=true` and no
+`AUTH_SCOPE`). The demo runs with `AUTH_SCOPE=nurse_only`, so anyone who can open
+the demo sees every rate and cost, and the workbook downloaded from the Import /
+Export page now carries the pay rates. The sample rates are made up, so this is
+fine here; never type real rates into the demo, and treat any exported workbook
+as a pay file.
+
 ## 2. First boot — the demo starts empty
 
 The fresh service starts with an empty database, and reset always wipes back
@@ -220,14 +228,15 @@ yourself) through it in this order:
 7. Show the dollars. Open a generated schedule: the **Labor cost** card above
    "Hours against contract" gives the total, straight time, overtime premium,
    per-diem, agency and the total by role. On **Schedule Variants** every card
-   says "Estimated cost $X"; the Cost variant is not offered on the sample (it
-   has no overtime or agency to save). The dashboard shows "Estimated cost" for
+   says "Estimated cost as generated $X"; the Cost variant is not offered on the
+   sample (it has no overtime or agency to save). The dashboard shows "Estimated cost" for
    each unit and **Analytics** the cost by week. Open **Callouts**, log a
    callout for one of the nurses on a shift, and read each replacement
    candidate's "Cost of this shift": a candidate whose shift stays within 40
    hours shows the plain cost, one whose shift runs into overtime shows
-   something like "$756 (8 h at overtime)". Rates are shown to managers only;
-   the nurse portal shows none.
+   something like "$756 (8 h at overtime)". The nurse portal shows no rate
+   or dollar figure (the manager app is open to anyone in this demo, see "Pay
+   rates are open in the demo" above).
 8. Continue with the Getting Started guide from there (rules, census bands,
    etc). To show leave approval, open **Leave** and approve the pending LVN
    vacation request.

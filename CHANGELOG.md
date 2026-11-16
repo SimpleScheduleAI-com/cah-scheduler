@@ -40,7 +40,10 @@ rate "X" is not a number between 0 and 500, so it was left blank`, and the row
   still imports with no rate. A workbook exported before this change (no such
   column) imports as before, with every rate unknown. The blank template (with
   plausible example rates) and the full-data export carry the column right after
-  "FTE". (`src/lib/import/parse-excel.ts`, `src/app/api/import/route.ts`)
+  "FTE". The import warns once when the Staff sheet has no such column at all:
+  `The Staff sheet has no "Hourly Rate" column: every hourly rate will be blank
+after this import.` (`src/lib/import/parse-excel.ts`,
+  `src/app/api/import/route.ts`)
 - **Sample rates in the demo workbook.** Every one of the 43 demo staff has a
   rate, set by one rule in the code: RN $36 plus $2 per competency level above 3
   plus $0.50 per full year of service, capped at $45 (ICU RNs $2 more, capped at
@@ -70,9 +73,10 @@ rate "X" is not a number between 0 and 500, so it was left blank`, and the row
   that a nurse is refused, and the privacy test now also checks that no
   nurse-reachable response carries a cost key.
 - **A "Labor cost" card on the schedule page**, above "Hours against contract":
-  total; straight time; overtime premium with its hours; per-diem; agency; the
-  total by role; the line "Estimate: base pay and overtime only. Shift
-  differentials and benefits are not included."; and, when some staff have no
+  total; straight time; overtime premium with its hours; "of which per-diem" and
+  "of which agency" (indented parts of the total); the total by role; the line
+  "Estimate: base pay, with overtime at 1.5× over 40 hours in a Monday–Sunday
+  week. Shift differentials and benefits are not included."; and, when some staff have no
   rate, "N staff have no hourly rate: H h not costed." A nurse who opens the page
   sees no card; an empty schedule reads "No costed shifts yet." (an answer to an
   older cost request never replaces a newer one).
@@ -84,7 +88,8 @@ rate "X" is not a number between 0 and 500, so it was left blank`, and the row
   from the stored snapshot at today's rates by `scheduleCost`, and
   `costDifferenceFromBalanced` (this total minus Balanced's, rounded to cents;
   null for Balanced, for a variant that is not offered, and when either side has
-  uncosted hours). A card reads "Estimated cost $12,480"; an offered variant adds
+  uncosted hours). A card reads "Estimated cost as generated $12,480" (a dash for an empty
+  snapshot); an offered variant adds
   "$1,240 less than Balanced", "$1,240 more than Balanced" or "Same cost as
   Balanced" (whole dollars; a difference that rounds to $0 reads as the same
   cost); the missing-rate note follows, and the estimate line appears once
@@ -100,7 +105,9 @@ rate "X" is not a number between 0 and 500, so it was left blank`, and the row
   cost; the uncosted staff count is summed over cards, so a nurse without a rate
   who works in two units can be counted twice, the hours are exact). Each unit
   card has an "Estimated cost" row, and every view has an "Estimated cost" stat
-  card with "$1,240 overtime premium" or "No overtime premium" under the figure
+  card with the period it covers ("Nov 16 – Dec 27", or "current schedules" with
+  all units) and "$1,240 overtime premium" or "No overtime premium" (left out
+  when some hours are uncosted) under the figure
   and the missing-rate note when some staff have no rate; the estimate line
   appears once, as one muted line under the stat row, when a dollar figure is on
   screen. A unit with no current schedule shows a dash (as does a response
@@ -114,7 +121,8 @@ byRole, byWeek, uncosted }` for the selected schedule, from `scheduleCost`
   (the old `overtime`, `regular` and `agency` placeholders and the two "Coming soon: requires staff hourly rates" cards are gone). The "Total
   Labor Cost" card shows the total with the overtime premium under it, and the
   "Labor Cost Breakdown" section shows a table with one row per week ("Week of
-  Nov 16": straight time, overtime premium, per-diem, agency, total) and a total
+  Nov 16": straight time, overtime premium, per-diem (part of total), agency
+  (part of total), total) and a total
   row, a stacked bar per week (regular staff, per-diem, agency, each including
   its own overtime premium so the segments add up exactly to the week's total,
   scaled to the largest week, percentage widths in the card), a legend, the
@@ -148,8 +156,9 @@ byRole, byWeek, uncosted }` for the selected schedule, from `scheduleCost`
 
 - **The Cost variant is never offered when it costs more than Balanced.** A Cost
   candidate whose estimated dollars are above Balanced's (compared in whole
-  cents) is not acceptable, so the variant falls back to Balanced's own schedule
-  ("No better schedule was found for this goal."). The condition applies only
+  cents) is not acceptable, so the variant falls back to the other candidate when that one is acceptable,
+  else to Balanced's own schedule ("No better schedule was found for this
+  goal."). The condition applies only
   when both sides' dollars are known (no uncosted hours): with rates missing the
   choice is what it was. The runner measures dollars only for the two Cost
   candidates and for Balanced's cost measure, with the one cost rule and the
@@ -161,6 +170,63 @@ byRole, byWeek, uncosted }` for the selected schedule, from `scheduleCost`
   (`src/lib/cost/schedule-cost.ts`) is the one reader of rates for both
   `scheduleCost` and the runner. (`src/lib/scenarios/variants.ts`,
   `src/lib/engine/scheduler/runner.ts`)
+
+### Fixed
+
+Final review of the labor cost work (nine items; the code and tests are in one
+commit, the documents in the next):
+
+- **The overtime badge agrees with the overtime dollars after a hand fill.** A
+  filled call-out stored `isOvertime` from the replacement's source, so a
+  nurse with 24 hours got an overtime badge (and an analytics "overtime
+  instance") while the cost card showed no premium, and a per-diem at 36 hours
+  got none while carrying premium. The call-out fill, the open-shift approve and
+  fill, and the manual assignment now set the flag from hours through one function
+  (`overtimeFlagForFill`, `src/lib/staffing/overtime-flag.ts`: the hours she
+  already works earlier in her Monday-to-Sunday week plus this shift, over 40).
+  Analytics counts overtime instances on working assignments only. Tests fill a
+  call-out at 24 h (no flag), 36 h (flag), per-diem at 36 h (flag) and with the
+  hours after the shift, and check the cost agrees with the stored flag.
+  (`src/app/api/callouts/[id]/route.ts`, `src/app/api/open-shifts/[id]/route.ts`,
+  `src/app/api/schedules/[id]/assignments/route.ts`,
+  `src/app/api/analytics/route.ts`)
+- **A variant's cost says what it is.** The card reads "Estimated cost as
+  generated $137,136"; `GET /api/scenarios` adds `scheduleCostNow` (once per
+  schedule per request), and the active card adds "The schedule now costs
+  $137,616 (it has changed since it was generated)." when the schedule differs
+  by $1 or more. An empty snapshot shows a dash, not $0.
+  (`src/app/scenarios/page.tsx`, `src/lib/cost/format.ts`)
+- **A Cost variant that is dearer at today's rates says so.** An offered Cost
+  variant whose difference is above zero adds "It costs more than Balanced at
+  today's rates. Generate again to re-check." (the dollar check is made when
+  the schedule is generated).
+- **The estimate line names the overtime rule and the week.** "Estimate: base
+  pay, with overtime at 1.5× over 40 hours in a Monday–Sunday week. Shift
+  differentials and benefits are not included."
+- **Wording and small display items.** Per-diem and agency are shown as parts of
+  the total ("of which", "(part of total)"); no "No overtime premium" while some
+  hours are uncosted; `formatDollars` never prints `$NaN` or `-$0`; the dashboard
+  stat names its period; `parseHourlyRate` accepts `$42.50` and `1,042.50` style
+  text; the Callouts rows say "Cost unavailable" when the costs cannot be
+  loaded. (`src/lib/cost/format.ts`, `src/lib/cost/rate.ts`,
+  `src/components/cost/labor-cost-card.tsx`, `src/app/analytics/page.tsx`,
+  `src/app/dashboard/page.tsx`, `src/app/callouts/page.tsx`)
+- **Importing a workbook with no "Hourly Rate" column says what it does.** One
+  warning, not one per row. (`src/lib/import/parse-excel.ts`)
+- **Tests.** Dollars decide which Cost candidate is offered (real generated
+  schedules, rates swapped); the Balanced dollars check compares like with like
+  (the unit generated last); every route under `src/app/api/my` is in the
+  privacy walk.
+- **A nurse who has just logged in sees her page.** `/my` said "You're not signed
+  in" until the page was reloaded, because the session provider read the user once
+  on mount. It now has `refresh()`, and the login form awaits it before
+  navigating. (`src/lib/auth/use-session.tsx`, `src/lib/auth/fetch-session.ts`,
+  `src/components/auth/login-form.tsx`)
+- **The privacy test no longer depends on the clock.** It matched seeded rate
+  values as substrings, and a timestamp such as `...T01:01:51.853Z` contained
+  "51.85"; rates are now matched as whole JSON numbers and the seeded rates have
+  three digits before the point. The stale cost note in `src/lib/coverage/scoring.ts`
+  is corrected (rates exist; the candidate score still does not use them).
 
 ### Database
 
@@ -187,7 +253,16 @@ byRole, byWeek, uncosted }` for the selected schedule, from `scheduleCost`
   traps), `docs/superpowers/ROADMAP-2026-11.md` (Stage 3 Dollars done on the
   branch, not merged) and `docs/superpowers/FOUNDER-NOTES.md` (the calls made
   without the founder). `CLAUDE.md` has the version and `src/lib/cost/` in the
-  structure tree. `scripts/build-sample-workbook.ts` has a comment (no code
+  structure tree. The final fix wave brings every statement in line (the
+  estimate sentence, "as generated" variant costs, the overtime flag of hand
+  fills, the import warning); says that rates and dollars are hidden from nurses
+  only with full sign-in (with sign-in off or `AUTH_SCOPE=nurse_only` anyone sees
+  them and the exported workbook carries them: `docs/08-configuration.md`,
+  `docs/DEMO-SETUP.md`, `docs/DECISIONS.md`); and adds known traps (candidate
+  lists count hours in every schedule; a cross-unit fill's cost is split; the
+  flag of later shifts can lag after a hand change; variant costs are as
+  generated) and three questions for the founder (pay week, role-average rates,
+  the generator and dollars). `scripts/build-sample-workbook.ts` has a comment (no code
   change) saying that rebuilding the snapshot in a later calendar year changes
   the sample rates, so `TODAY` in the integration tests must move with it.
 

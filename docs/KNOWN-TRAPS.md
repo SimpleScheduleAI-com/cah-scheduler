@@ -481,13 +481,42 @@ subagent completes work in the same tree, before building on top of them.
   replacement candidates' `hoursThisWeek` (and so "Cost of this shift") comes from
   `find-candidates.ts`, counting the nurse's working assignments in every schedule;
   it does not go through the outside-assignments loader that `scheduleCost` and the
-  generator use. The two should agree for working assignments, but they are two
-  readers.
+  generator use. They are two readers, and they differ: the candidate lists count a
+  nurse's hours across every schedule, archived and alternative drafts included,
+  while a schedule's cost counts other schedules as the generator does (alternative
+  drafts of the same unit and archived schedules inside the dates are left out). So a
+  quoted "cost of this shift" can differ from what the schedule's cost rises by when
+  the nurse is filled in.
 - **Two alternative drafts of another unit both count toward a nurse's 40 hours.**
   The outside-assignments loader (§5.2) reads every other schedule that counts, so
   a nurse who is on two drafts of the same unit has both counted, in the overtime
   flag and therefore in the cost's overtime premium. Inherited, not introduced by
   the cost rule.
+- **A cross-unit fill's cost is split between the units' costs.** A nurse with
+  36 hours in the ICU who covers a Med-Surg shift: the premium lands on whichever
+  shift crosses 40 hours in date order, in whichever schedule that shift sits, and
+  each schedule is costed only for its own shifts. The "cost of this shift" quoted
+  for her is the whole shift on top of her week; the Med-Surg schedule's cost rises
+  by that, but if her ICU shifts come later in the week the premium falls on them
+  and the ICU's cost rises instead.
+- **The stored overtime flag of a nurse's LATER shifts in a week is not recomputed
+  after a hand change.** A hand fill (callout, open shift, manual assignment) sets
+  the flag of the shift it adds from the hours earlier in her week
+  (`overtimeFlagForFill`), but does not touch the flags of her other, later shifts
+  that week: if the fill is what takes her past 40 hours, a later shift that now
+  carries the premium can still show no badge. The dollars are computed fresh by
+  `scheduleCost` and are right; only a badge can lag. Generating again, or applying
+  a variant, recomputes the flags.
+- **Variant costs are as generated; the Cost check is made at generation.** A card's
+  figure costs the variant's stored assignments at today's rates, so it is not what
+  the schedule costs now once the schedule has changed (the active card adds that as
+  a second line). The "no dearer than Balanced" check for the Cost variant runs when
+  a schedule is generated: rates typed afterwards, or another unit regenerating,
+  can leave an offered Cost variant dearer; its card says so.
+- **Pay rates are visible to anyone when sign-in is off or `AUTH_SCOPE=nurse_only`.**
+  The nurse-portal privacy of rates and dollars relies on full sign-in. In the demo
+  setting (and with auth off) every rate shows and the exported workbook carries
+  them; never enter real rates there.
 - **The estimate is base pay and overtime only.** Shift differentials, on-call pay,
   bonuses, benefits and meal-break deductions are not in any figure, and staff with
   no rate are left out and counted, not zero-costed. A figure of $0 never means

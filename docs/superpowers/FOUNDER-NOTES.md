@@ -12,8 +12,9 @@ overrule.
   the "8 a day and 80 in two weeks" rule some hospitals use.
 - **A call you can overrule: agency overtime is also 1.5 times the bill rate.**
 - **A call you can overrule: no shift differentials, on-call pay or benefits in the
-  estimate.** The screens say "Estimate: base pay and overtime only. Shift
-  differentials and benefits are not included."
+  estimate.** The screens say "Estimate: base pay, with overtime at 1.5× over 40
+  hours in a Monday–Sunday week. Shift differentials and benefits are not
+  included."
 - **A call you can overrule: on-call hours count toward the 40 (as they do for the
   overtime badge), but an on-call shift itself is not costed.**
 - **A call you can overrule: no default rate by role.** Staff without a rate are
@@ -24,12 +25,25 @@ overrule.
 - **A call you can overrule: the generator does not optimize dollars.** It still
   picks by fair hours first, with overtime, per-diem and agency as a last resort.
   The Cost variant is only prevented from costing more dollars than Balanced.
-- **A call you can overrule: a nurse never sees a rate, her own included.**
+- **A call you can overrule: a nurse never sees a rate, her own included.** This
+  holds only with full sign-in. With sign-in off, or in the demo setting
+  (`AUTH_SCOPE=nurse_only`), anyone who opens the site sees every rate, and the
+  exported workbook carries them: no real rates in those modes.
 - **A call you can overrule: costs are worked out when a screen is opened**, from
   today's assignments and rates; nothing is saved per schedule, so a figure moves
   when a rate moves.
 - **A call you can overrule: on-screen spelling is American** ("labor cost"), as
   the app's other screens are.
+- **Three questions for you** (answers change what the estimate means):
+  1. **Which week does overtime follow?** The estimate counts overtime in a Monday
+     to Sunday week. Many payrolls run Sunday to Saturday, and some hospitals use
+     the "8 a day and 80 in two weeks" rule. Ask a prospect which one they pay by.
+  2. **Rates are per person only.** A manager sees no dollars until she has entered
+     about 40 rates. A fallback by role (an average rate used until a person's own
+     is entered) is possible later; today the app never guesses.
+  3. **The generator does not optimize dollars.** On the sample, no Cost variant is
+     ever offered (the sample has no overtime or agency to save). Whether the
+     generator should pick by dollars is your decision.
 - **The sample rates are illustrative**, in the range of published Texas wage data
   (RNs from $36, LVNs from $24, CNAs from $15, agency RN $85); they are not a
   survey of critical access hospitals. Check them before a prospect with real

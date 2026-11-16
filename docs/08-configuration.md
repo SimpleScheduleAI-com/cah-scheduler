@@ -13,7 +13,7 @@ Every hospital is different. The CAH Scheduler lets you customize:
 3. **Rules** - Adjust scheduling rules and their parameters
 4. **Census Bands** - Define staffing levels based on patient count
 5. **Shift Definitions** - Create your shift types
-6. **Hourly rates** - Optional. Enter each person's hourly rate on the Staff page, or in the **Hourly Rate** column of the Staff sheet when you import, and the app can estimate what a schedule costs. Without a rate, that person's hours are left out of the cost figures (see [Using the App](./09-using-the-app.md))
+6. **Hourly rates** - Optional. Enter each person's hourly rate on the Staff page, or in the **Hourly Rate** column of the Staff sheet when you import, and the app can estimate what a schedule costs. Without a rate, that person's hours are left out of the cost figures (see [Using the App](./09-using-the-app.md)). **Who can see the rates:** nurses never see a rate or a dollar figure, but only when the app runs with full sign-in (`AUTH_ENABLED=true` and no `AUTH_SCOPE`). With sign-in off, or with `AUTH_SCOPE=nurse_only` (the demo setting), anyone who can open the site sees every rate, and the workbook you download from the Import / Export page now contains the pay rates. In those modes do not enter real rates, and treat an exported workbook as a pay file.
 
 ---
 

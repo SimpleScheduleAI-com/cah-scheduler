@@ -279,12 +279,19 @@ is `RULES_SPECIFICATION.md` §12.14):
   of other schedules (`loadOutsideAssignments`, the loader the generator uses);
   `loadCostStaff` is the one reader of rates, shared with the runner.
 - `format.ts` — every cost string and number format (`formatDollars`,
-  `ESTIMATE_LINE`, `missingRateNote`, `costDifferenceLine`, `estimatedCostLine`,
-  `costFigure`, `overtimePremiumLine`, `candidateCostLabel`).
+  `ESTIMATE_LINE`, `missingRateNote`, `costDifferenceLine`, `estimatedCostLine`
+  ("as generated"), `scheduleNowLine`, `costlierAtTodaysRatesLine`, `costFigure`,
+  `overtimePremiumLine`, `candidateCostLabel`). `formatDollars` never prints
+  `$NaN` or `-$0`.
 - `week-bars.ts` — widths of the analytics page's stacked bar per week.
+- The stored overtime flag of a hand fill comes from hours through
+  `overtimeFlagForFill` (`src/lib/staffing/overtime-flag.ts`; it does not import
+  the engine): used by the callout fill, the open-shift approve and fill, and the
+  manual assignment route, so the badge agrees with `laborCost`'s premium hours.
 - Readers: the manager-only `GET /api/schedules/[id]/cost` (schedule page card,
   `src/components/cost/labor-cost-card.tsx`), `GET /api/scenarios` (each
-  scenario's `estimatedCost` and `costDifferenceFromBalanced`),
+  scenario's `estimatedCost`, as generated, `costDifferenceFromBalanced` and
+  `scheduleCostNow`, what the live schedule costs),
   `GET /api/dashboard` (`laborCost` per unit card and in total),
   `GET /api/analytics` (`costAnalysis`), and the candidate lists
   (`find-candidates.ts` → `estimatedCost`, `overtimeHours`; read from
@@ -293,13 +300,19 @@ is `RULES_SPECIFICATION.md` §12.14):
   rates. Only the runner's Cost choice does, through `isAcceptable`
   (`src/lib/scenarios/variants.ts`): a Cost candidate with more dollars than
   Balanced is not acceptable when both sides' dollars are known (`draftsDollars`
-  in `runner.ts`).
+  in `runner.ts`); it can make the choice fall to the other candidate
+  (`chooseCandidate`). The check is made at generation, so a card re-states it
+  at today's rates.
 - Privacy: rates and dollars are manager-only. `GET /api/schedules/[id]` is
   nurse-reachable, so cost has its own route; `NURSE_RULES`
   (`src/lib/auth/roles.ts`) is the nurse allow-list, and
   `src/__tests__/cost/privacy.test.ts` calls every nurse-reachable handler
   against a database with rates and fails if a rate, a cost key or a seeded
-  rate value appears. Add any new cost key name to that test's list.
+  rate value appears; it also checks that every route file under
+  `src/app/api/my` is in its walk. Add any new cost key name to that test's
+  list. This holds only with full sign-in (`AUTH_ENABLED=true`, no
+  `AUTH_SCOPE`); with sign-in off or `AUTH_SCOPE=nurse_only` the manager routes
+  are open, so every rate shows and the exported workbook carries pay rates.
 - Schema: `staff.hourly_rate` (nullable real) reaches a database through
   `drizzle-kit push`, not a migration file (see KNOWN-TRAPS).
 

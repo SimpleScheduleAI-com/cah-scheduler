@@ -660,8 +660,13 @@ changes, and the branch has been removing duplicated truth (see "coverage derive
 rather than stored"). The cost is that the same variant shows a different dollar
 figure after a rate changes, and that each page open runs the rule. The schedule
 page, variant cards, dashboard, analytics and candidate lists share the rule, so
-they agree. If wrong: a hospital that wants a cost frozen at the moment a schedule
-was published needs a snapshot; today none is kept.
+they agree. A variant card costs the variant's stored assignments at today's
+rates, so its figure is "as generated" and says so ("Estimated cost as generated
+$137,136"); when the schedule it belongs to has changed since (a call-out filled
+by agency, a hand change), the active card adds a second line with what the
+schedule costs now (`scheduleCostNow` in `GET /api/scenarios`). If wrong: a
+hospital that wants a cost frozen at the moment a schedule was published needs a
+snapshot; today none is kept.
 
 ## 2026-11-16 — Overtime in the estimate: 1.5 times over 40 hours a week, for every staff type
 
@@ -673,7 +678,13 @@ toward the 40 but are costed only in their own schedule; on-call hours count as
 they do for the overtime flag, but the on-call shift itself is not costed. The
 premium falls on the shifts that cross 40 in the flag's order, so a shift has
 premium hours exactly when its stored `isOvertime` flag is set (a test pins it).
-If wrong: a hospital on the 8-and-80 rule, or one whose agency contract has no
+A hand fill (a call-out replacement, a filled open shift, a manual assignment) sets
+that flag from hours too, through one function (`overtimeFlagForFill`): the hours
+she already works earlier in her Monday-to-Sunday week plus this shift, over 40,
+never from how the candidate was found. The week is Monday to Sunday, and the
+estimate line on every screen says so ("Estimate: base pay, with overtime at 1.5×
+over 40 hours in a Monday–Sunday week. Shift differentials and benefits are not
+included."). If wrong: a hospital on the 8-and-80 rule, or one whose agency contract has no
 overtime, changes `labor-cost.ts` in one place.
 
 ## 2026-11-16 — No default rate by role; unknown rates are left out and counted
@@ -698,9 +709,15 @@ detail and open-shift routes are manager-only already; `POST /api/callouts`
 callout's detail. The audit trail records that a rate changed, never its value,
 because audit entries are shown on a page other roles may read. A test
 (`src/__tests__/cost/privacy.test.ts`) walks every nurse-reachable handler and
-fails if a rate, a cost key or a seeded rate value appears. If wrong: showing a
-nurse her own rate is a small change, but it must not be a route that also returns
-others.
+fails if a rate, a cost key or a seeded rate value appears, and it checks that
+every route file under `src/app/api/my` is in its walk. This holds only when the app
+runs with full sign-in (`AUTH_ENABLED=true` and no `AUTH_SCOPE`). With sign-in off,
+or with `AUTH_SCOPE=nurse_only` (the demo setting), the manager routes are open to
+anyone who can reach the site, so every rate and dollar figure is visible, and the
+downloaded workbook (the Import / Export page) carries the pay rates: real rates
+must not be entered in those modes, and an exported workbook is a pay file. If
+wrong: showing a nurse her own rate is a small change, but it must not be a route
+that also returns others.
 
 ## 2026-11-16 — The generator does not optimize dollars; the Cost variant is only prevented from costing more
 
@@ -708,8 +725,13 @@ Construction, repair, the sweeps, levelling and scoring do not read rates, so
 Balanced and Fairness are identical with and without rates (a test pins it). The
 Cost variant keeps its overtime, agency and float goal; its choice gains one
 condition: a candidate that costs more dollars than Balanced is not acceptable,
-applied only when both sides' dollars are known (nothing uncosted), so it can only
-withhold a variant, never offer one, and does nothing when rates are missing. If
+applied only when both sides' dollars are known (nothing uncosted), so it never
+offers a variant that would not have been offered and does nothing when rates are
+missing. It can withhold the variant, and it can also make the choice fall to the
+other candidate (`chooseCandidate` keeps only acceptable candidates). The check runs
+when a schedule is generated: rates typed afterwards, or another unit regenerating,
+can leave an offered Cost variant dearer than Balanced, and its card then says "It
+costs more than Balanced at today's rates. Generate again to re-check." If
 wrong: a dollar-aware generator is a later decision (weights, a cost term in the
 score) and would change what Cost means.
 

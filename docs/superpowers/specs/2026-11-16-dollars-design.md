@@ -80,9 +80,9 @@ Anti-goals
   the import workbook gets an optional "Hourly Rate" column, and the export writes it. A
   "No rate" marker on the staff list for active staff without one.
 - **Schedule page.** A "Labour cost" card: total, straight time, overtime premium, per-diem,
-  agency, and the total by role, with the line "Estimate: base pay and overtime only. Shift
-  differentials and benefits are not included."
-- **Schedule Variants.** Each card shows its estimated cost and, for a variant that is offered,
+  agency, and the total by role, with the line "Estimate: base pay, with overtime at 1.5×
+  over 40 hours in a Monday–Sunday week. Shift differentials and benefits are not included."
+- **Schedule Variants.** Each card shows its estimated cost as generated and, for a variant that is offered,
   the difference from Balanced ("$1,240 less than Balanced"). A Cost variant that would cost
   more dollars than Balanced is not offered (when every assigned nurse has a rate).
 - **Dashboard.** The current schedule's estimated cost, per unit and, in "All units", the sum.
@@ -117,7 +117,10 @@ little below). They are sample values, not a survey of critical access hospitals
 - No change to construction, repair, the sweeps, levelling or the order of choice. The
   fair-hours bounds, the role-mix tests and the two-unit tests must pass unchanged.
 - The one change in variant choice is an extra condition on the Cost variant (section 5); it
-  can only withhold a variant, never offer a new one, and it does nothing when rates are missing.
+  never offers a variant that would not have been offered, and it does nothing when rates are
+  missing. It can withhold the Cost variant, and it can also make the choice fall to the other
+  candidate: `chooseCandidate` keeps only the acceptable candidates, so when the better-scoring
+  one costs more dollars than Balanced and the other does not, the other is offered.
 - The existing cost score (a count of overtime, agency and float shifts) stays as the Cost
   variant's goal. Making the generator dollar-aware is a later decision for the founder.
 - The schema gains one nullable column; an old database works after the usual schema push.
@@ -133,6 +136,23 @@ little below). They are sample values, not a survey of critical access hospitals
 6. The generator does not optimise dollars; the Cost variant is only prevented from costing more.
 7. Rates are hidden from the nurse portal entirely, a nurse's own rate included.
 8. Costs are computed at today's rates when a screen is opened; nothing is stored per schedule.
+
+Calls made since the first build (also overrulable):
+
+9. On-call hours follow the overtime flag: they count toward a nurse's 40 hours, as they do for
+   the badge, but an on-call shift is not costed.
+10. The pay week for overtime is Monday to Sunday (the week the overtime rule and the flag use);
+    many payrolls run Sunday to Saturday, and the estimate's line says which week it means.
+11. American spelling on screen ("labor cost"), as the app's other screens use.
+12. A variant's cost is as generated: the card costs the stored snapshot at today's rates and says
+    so ("Estimated cost as generated"). When the active schedule has changed since (a call-out
+    filled, a hand change), its card adds what the schedule costs now. An offered Cost variant that
+    is dearer than Balanced at today's rates (rates typed after generation, another unit
+    regenerated) says so and asks for a new generation.
+13. The overtime badge of a hand fill (a call-out replacement, a filled open shift, a manual
+    assignment) is set from hours, as the generator sets it: the hours already worked earlier in
+    the person's Monday-to-Sunday week, plus this shift, over 40. Never from how the candidate was
+    found.
 
 ## 10. Left to the builder
 
