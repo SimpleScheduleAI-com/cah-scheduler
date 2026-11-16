@@ -52,14 +52,21 @@ Still here:
 
 ## Stage 3 — What the manager and the buyer see
 
-Not designed yet. Three independent pieces:
+Dollars is done (below); the roster and print view and the trust fixes are not
+designed yet. Three independent pieces:
 
 - **Roster and print view.** One row per nurse, one column per day, with a
   print layout a unit can post.
-- **Dollars.** An hourly rate per staff member (a column in the import
-  workbook; the demo workbook carries sample rates), and labor cost on the
-  dashboard, the Schedule Variants cards and analytics: straight time,
-  overtime, agency.
+- **Dollars. Done on branch `stage1/truth-first` (v1.18.0), not merged.** An
+  hourly rate per staff member (an optional "Hourly Rate" column in the import
+  workbook and a field on the staff form; the demo workbook carries sample
+  rates), and the estimated labor cost (base pay and overtime only; unknown
+  rates left out and counted) on the schedule page, the Schedule Variants cards,
+  the dashboard, analytics and beside each replacement candidate; manager-only;
+  the Cost variant is not offered when it would cost more than Balanced; the
+  generator does not optimize dollars. Design:
+  `docs/superpowers/specs/2026-11-16-dollars-design.md`; plan:
+  `docs/superpowers/plans/2026-11-16-stage3-dollars.md`.
 - **Trust fixes.** Timestamps shown consistently; audit entries attributed to
   the person who acted; analytics numbers that agree with the schedule page;
   Generate starts from the schedule page in one click; first-run friction

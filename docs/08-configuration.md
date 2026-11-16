@@ -13,6 +13,7 @@ Every hospital is different. The CAH Scheduler lets you customize:
 3. **Rules** - Adjust scheduling rules and their parameters
 4. **Census Bands** - Define staffing levels based on patient count
 5. **Shift Definitions** - Create your shift types
+6. **Hourly rates** - Optional. Enter each person's hourly rate on the Staff page, or in the **Hourly Rate** column of the Staff sheet when you import, and the app can estimate what a schedule costs. Without a rate, that person's hours are left out of the cost figures (see [Using the App](./09-using-the-app.md))
 
 ---
 

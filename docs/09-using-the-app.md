@@ -16,7 +16,7 @@ The CAH Scheduler is a web application. You access it through a browser (Chrome,
 | **Scheduling**       | Schedule, Census, Schedule Variants                         |
 | **Daily Management** | Callouts, Open Shifts, Leave, Shift Swaps, PRN Availability |
 | **Configuration**    | Staff, Rules, Units, Holidays                               |
-| **System**           | Import / Export, Audit Trail                                |
+| **System**           | Import / Export, Analytics, Audit Trail                     |
 
 ---
 
@@ -70,7 +70,7 @@ To add a unit or a nurse once you are using the app, use the **Units** page and 
 6. Confirm the data reset: everything above is deleted and the file is loaded
 ```
 
-**First-time setup:** If the database is empty, "Download Template (.xlsx)" gives you a sample hospital instead of a blank file. It is a small Texas-style critical access hospital with two units and 43 staff. Med-Surg (Medical-Surgical and Swing Bed) has 31 staff: 14 RNs, 7 LVNs and 10 CNAs, including full-time, part-time, float, per-diem and agency staff. The ICU (4 beds) has 12 staff of its own, all RNs: 9 full-time, 2 part-time and 1 per-diem, six of them charge-qualified. Each nurse belongs to one unit, except three who are also trained for the other one (Tiffany Ross and Kevin Turner of Med-Surg for the ICU, Naomi Whitaker of the ICU for Med-Surg), so you can create a schedule for either unit and it is staffed from the nurses trained for that unit. To see the rule at work, open an ICU shift and click Assign: a nurse who works only in Med-Surg is listed under Unavailable as "not trained for ICU". Assign Tiffany or Kevin to an ICU shift, then open the Med-Surg shift of the same day: she or he shows there as "working ICU Day Shift" (or Night Shift). The regular staff (full-time, part-time and float) have a little more contract time than the shifts need, so a schedule generated from the sample gives each of them hours close to their contract, with per-diem and agency staff held in reserve. Med-Surg has four census bands (at Normal Census a day shift needs 5 people and a night shift 4) and the ICU three (at Normal Census every shift needs 2 RNs); both units come with their Day and Night shifts, which the Units page shows next to each unit's staffing grid. The file also has the standard holidays for this year and next and five leave rows: three approved (one of them an ICU RN's) and two waiting for your approval. The leave dates are set relative to the day you download the file, so they always fall in the next few weeks. Upload the file to try the app, or use it as a model and replace the rows with your own hospital's data.
+**First-time setup:** If the database is empty, "Download Template (.xlsx)" gives you a sample hospital instead of a blank file. It is a small Texas-style critical access hospital with two units and 43 staff. Med-Surg (Medical-Surgical and Swing Bed) has 31 staff: 14 RNs, 7 LVNs and 10 CNAs, including full-time, part-time, float, per-diem and agency staff. The ICU (4 beds) has 12 staff of its own, all RNs: 9 full-time, 2 part-time and 1 per-diem, six of them charge-qualified. Each nurse belongs to one unit, except three who are also trained for the other one (Tiffany Ross and Kevin Turner of Med-Surg for the ICU, Naomi Whitaker of the ICU for Med-Surg), so you can create a schedule for either unit and it is staffed from the nurses trained for that unit. To see the rule at work, open an ICU shift and click Assign: a nurse who works only in Med-Surg is listed under Unavailable as "not trained for ICU". Assign Tiffany or Kevin to an ICU shift, then open the Med-Surg shift of the same day: she or he shows there as "working ICU Day Shift" (or Night Shift). The regular staff (full-time, part-time and float) have a little more contract time than the shifts need, so a schedule generated from the sample gives each of them hours close to their contract, with per-diem and agency staff held in reserve. Med-Surg has four census bands (at Normal Census a day shift needs 5 people and a night shift 4) and the ICU three (at Normal Census every shift needs 2 RNs); both units come with their Day and Night shifts, which the Units page shows next to each unit's staffing grid. The file also has the standard holidays for this year and next and five leave rows: three approved (one of them an ICU RN's) and two waiting for your approval. The leave dates are set relative to the day you download the file, so they always fall in the next few weeks. Every one of the 43 staff also has a sample hourly rate, so labor cost shows in dollars from your first schedule (the rates are illustrative, not a survey of what hospitals pay). Upload the file to try the app, or use it as a model and replace the rows with your own hospital's data.
 
 ### Excel Template Sheets
 
@@ -80,6 +80,7 @@ To add a unit or a nurse once you are using the app, use the **Units** page and 
 - Role: RN, LVN (LPN also accepted), or CNA (required)
 - Employment Type: full_time, part_time, per_diem, float, agency (required)
 - FTE, Home Unit, Competency Level, Charge Nurse Qualified, etc. (optional)
+- **Hourly Rate** (optional, right after FTE): dollars per hour, for example 42.50, from 0 to 500. Leave it blank when you do not know it; for agency staff enter the hourly rate the agency bills. A workbook without this column imports as before, with every rate blank. A value that is not a number from 0 to 500 is left blank and the import warns you which row it was on. Staff with no rate are left out of the labor cost figures (see "Labor Cost" under Schedule)
 - **Staff Preferences** (optional):
   - Preferred Shift: day, night, or any (evening is not a valid shift type in this application)
   - Preferred Days Off: comma-separated days (e.g., "Saturday, Sunday")
@@ -164,6 +165,7 @@ When import completes, the page shows a success screen with:
   - A unit's current schedule ending within 7 days (when no next period exists yet), or no schedule covering today. With several units each notice names the unit, so another unit's later schedule no longer hides it. When the published schedule has ended and the unit already has a draft for the current dates, the notice says so instead of asking for a new period: for example **Med-Surg: "Med-Surg Feb/Mar" has ended. Publish "Med-Surg Apr/May" to put the current period in front of your nurses.** (one unit: without the unit name)
 - Pending leave requests, shift swaps, open shifts and recent activity are the same in every view: they cover the whole hospital, whichever unit you chose.
 - **Metric cards** — Staff count, fill rate, understaffed shifts, **excess-staff shifts**, and open callouts. Fill rate counts places by role, for example **372/420 places filled**: an RN place held by a CNA is not filled, and an extra CNA does not make up for a missing RN. A shift counts as understaffed when any role is short. On-call shifts are left out of both. A shift counts as having excess staff only when every place is filled and someone is left over.
+- **Estimated cost** — What the current schedule costs in dollars, on each unit's card ("Estimated cost") and as a card of its own among the numbers; in **All units** the card is the sum of the units. Under the figure it says how much of it is overtime premium (for example "$1,240 overtime premium" or "No overtime premium"). A unit with no schedule shows a dash. When nobody on the schedule has an hourly rate it says "Add hourly rates on the Staff page" instead of a figure, and when some staff have no rate it adds the note "N staff have no hourly rate: H h not costed." One line under the numbers says "Estimate: base pay and overtime only. Shift differentials and benefits are not included." See "Labor Cost" under Schedule for how the figure is worked out.
 
 ### Common Tasks
 
@@ -186,6 +188,7 @@ When import completes, the page shows a success screen with:
 - **Staff List** - Everyone in the system
 - **Key Info** - Name, role, employment type, competency
 - **Status** - Active/inactive
+- **Hourly rate** - In a person's detail ("Hourly rate", or "Not set"). An active person with no rate has a **No rate** badge in the list: her hours are left out of the labor cost figures until you enter one
 
 ### Common Tasks
 
@@ -195,6 +198,7 @@ When import completes, the page shows a success screen with:
 | Find a specific person  | Use search/filter                                  |
 | Add new staff           | Click "Add Staff" button                           |
 | Edit staff info         | Click on a staff member, then "Edit"               |
+| Set an hourly rate      | Edit the person and fill **Hourly rate ($)**       |
 | Deactivate staff        | Edit and set "Active" to No                        |
 | View certifications     | Click into staff detail view                       |
 | **View staff calendar** | Click on staff member's name to see their schedule |
@@ -209,6 +213,7 @@ Required information:
 4. Home unit (the list is your hospital's own units; with one unit it is already chosen, with several you choose, or pick "No home unit (float pool)"). Under **Cross-Trained Units** tick every other unit she is trained for. A nurse with no home unit must have at least one ticked, or the form will not save her.
 5. Competency level
 6. FTE (for non-PRN)
+7. Hourly rate (optional), in dollars, from 0 to 500 (**Hourly rate ($)**, next to FTE). For agency staff, the hourly rate the agency bills. Leave it blank if you do not know it. Only managers see rates; a nurse never sees hers or anyone else's
 
 ---
 
@@ -225,6 +230,7 @@ Required information:
 - **Short** - When any place is open, the cell adds a red line such as **Short 1 RN**. A shift only counts as full when every place is filled by the right kind of person. A shift with the right number of people but no second RN is still short. An RN can fill an LVN or CNA place, but a CNA can never fill an RN place
 - **Covered by a higher license** - If a place is filled by someone with a higher license than it needs (for example an RN in a CNA place), a small grey note says so. Nothing is wrong; it is just worth knowing
 - **Fill Rate card** - Shows places filled over places needed, for example **38/42 places filled**. On-call shifts are left out
+- **Labor cost card** - What the schedule costs in dollars, from each person's hourly rate (see "Labor Cost" below)
 - **Schedule Status** - Draft or Published. A published schedule that has been changed by hand since publishing also shows an amber **Amended ×N** badge — N is how many changes were made
 
 ### Common Tasks
@@ -327,6 +333,36 @@ Click **"Export"** in the schedule header to download a `.xlsx` file. The file c
 
 The export works on both draft and published schedules. Column widths are pre-set so the file is readable without manual adjustment.
 
+### Labor Cost
+
+The schedule page shows an estimate of what the schedule costs in dollars. It is worked out from each person's hourly rate, so it is only as good as the rates you have entered.
+
+**Entering rates.** Type each person's rate under **Hourly rate ($)** on the Staff page (Add Staff or Edit), or put it in the **Hourly Rate** column of the Staff sheet when you import. A rate is optional. For agency staff, enter the hourly rate the agency bills. Only managers see rates and costs; a nurse who opens her own schedule sees nothing about money, and that includes her own rate.
+
+**Reading the card.** The **Labor cost** card sits above "Hours against contract". It shows:
+
+- **Total**: the estimate for the whole schedule
+- **Straight time**: each person's rate times her hours
+- **Overtime premium**, with the number of overtime hours beside it: the extra half of her rate for every hour beyond 40 in a week
+- **Per-diem** and **Agency**: what those two kinds of staff cost, overtime premium included
+- **By role**: the total split into RN, LVN and CNA
+
+An empty schedule reads "No costed shifts yet." If none of the scheduled staff has a rate, the card says "No cost can be shown yet: none of the scheduled staff has an hourly rate."
+
+**How it is worked out.**
+
+- A shift costs the person's rate times the shift's hours.
+- A week runs Monday to Sunday, the same week the overtime badge uses. Hours beyond 40 in a week cost one and a half times her rate in all, for every kind of staff, agency included. The card shows the extra half as the overtime premium.
+- Hours a nurse works in another unit's schedule count toward her 40, but each schedule is costed only for its own shifts. If she already has 36 hours in the ICU and works one 12-hour shift in Med-Surg, 8 of those hours are overtime and the Med-Surg schedule pays the premium for them.
+- On-call shifts: the hours count toward her 40 as they do for the overtime badge, but the on-call shift itself is not costed.
+- Money is added up to the cent and shown in whole dollars, so the parts always add up to the total.
+
+**Staff with no rate.** Their hours are left out, never guessed, and the card says how many: "3 staff have no hourly rate: 108 h not costed." (with one person: "1 staff has no hourly rate: ..."). The app does not assume a rate for a role. Enter the missing rates on the Staff page to bring them in.
+
+**What the estimate leaves out.** Shift differentials (night, weekend, holiday), on-call pay, bonuses, benefits and meal-break deductions. Every screen with a dollar figure says: "Estimate: base pay and overtime only. Shift differentials and benefits are not included." It is a way to compare schedules and options, not what a payslip will say.
+
+**The same number everywhere.** Nothing is saved: each figure is worked out from the schedule's current assignments and the current rates every time you open a page. Change a rate or an assignment and every screen follows, and the same schedule shows the same dollars on the schedule page, the dashboard and Analytics.
+
 ---
 
 ## Daily Census (`/census`)
@@ -409,6 +445,7 @@ The Balanced variant is applied to the schedule automatically. You can review th
 - **Generate all units for these dates button** - Appears beside Generate Schedule when drafts of two or more units have exactly the same start and end dates (see "Generating every unit at once" below)
 - **Generate Schedule button** - Starts generation; shows a live progress bar and a three-step tracker (Balanced → Fairness → Cost) that highlights each variant as it is built
 - **Scenario cards** - One per variant, each showing score bars for Coverage, Fairness, Cost, Preference, and Skill Mix, and a line that says either "Full coverage achieved." or how many shifts are short of a required role (for example "5 shift(s) short of a required role.")
+- **Estimated cost** - Under the score bars of each card, what that variant would cost in dollars, for example **Estimated cost $12,480** (see "Cost on the variant cards" below)
 - **Overall score** - A single percentage summarising the variant's quality
 - **Status badge** - Draft (available), Active Schedule (currently applied), or Rejected
 - **Understaffing warnings** - If any shifts couldn't be fully staffed (shown after generation)
@@ -455,9 +492,15 @@ Each score bar shows 0–100% where **higher is better**:
 
 - **Coverage** — How many required places were filled by the right kind of staff (an RN place needs an RN, an LVN place needs an LVN or an RN, and so on)
 - **Fairness** — How evenly weekends and holidays are distributed
-- **Cost** — How little overtime and float/agency use is required
+- **Cost** — How little overtime and float/agency use is required. This bar counts overtime, agency and float shifts; it is not dollars. The dollar figure is the **Estimated cost** line on the card
 - **Preference** — How well staff shift preferences are honoured
 - **Skill Mix** — How well competency levels are balanced across shifts
+
+### Cost on the variant cards
+
+Each card says what its schedule would cost: **Estimated cost $12,480**. The figure is worked out from the variant's assignments at today's hourly rates, the same way as the Labor cost card on the schedule page (see "Labor Cost" under Schedule), so you can compare variants in dollars. A variant you can apply also says how it compares with Balanced: **"$1,240 less than Balanced"**, **"$1,240 more than Balanced"** or **"Same cost as Balanced"**. A variant that is not offered (it says "No better schedule was found for this goal.") is Balanced's own schedule, so it shows no comparison. When some staff have no hourly rate the card adds "N staff have no hourly rate: H h not costed.", and when nobody on the schedule has a rate it says "Estimated cost: add hourly rates on the Staff page". One line under the cards says "Estimate: base pay and overtime only. Shift differentials and benefits are not included."
+
+The **Cost-Optimized** variant is not offered when it would cost more dollars than Balanced (when every nurse on both schedules has a rate). The app never offers a "Cost" schedule that costs more. Hourly rates do not change the Balanced or Fairness-Optimized schedules: the generator does not try to minimize dollars, it only reports them.
 
 ### Staff Calendar View
 
@@ -512,6 +555,8 @@ Each candidate card lists what is in their favour with a green tick and what is 
 
 When the nurse being replaced is an LVN or a CNA, a candidate with the same license is listed ahead of an equal candidate with a higher one, and the card says "Same license as the nurse being replaced". An RN can still cover the place; the card then says "RN covering an LVN place". When the nurse being replaced is an RN, every candidate is an RN, so these lines are not shown. This only decides between candidates who are otherwise close: a float nurse still comes before a per diem nurse.
 
+**Cost of this shift.** Each candidate's card says what covering this shift would cost with her: **Cost of this shift: $504**. It counts the hours she already has that week: when part of the shift would fall beyond 40 hours the card says so, for example **$756 (8 h at overtime)**, and when she has no hourly rate it says **No rate**. This is information to help you choose; the order of the candidates does not change. The agency line, which is a phone call rather than a person, shows no cost.
+
 **Units.** Replacement candidates for a callout or an open shift are only nurses trained for the shift's unit. Their rest, availability and hours are checked against every schedule, including other units' schedules. This is stricter than the assignment dialog, which looks only at the schedules that count for this one, so a nurse can be listed as available in the dialog and still not be offered as a candidate. If a fill is sent for a nurse who is not trained for the unit anyway (for example from an old screen), the app refuses it with "not trained for ICU".
 
 ### Candidate Sources
@@ -553,6 +598,8 @@ Candidates are found in this order (escalation ladder):
 5. Select the **reason** (sick, emergency, etc.)
 6. Add optional details, then click **Log Callout**
 7. The replacement candidates dialog opens automatically
+
+Each candidate in that list shows **Cost of this shift** (for example "$504", "$756 (8 h at overtime)" or "No rate"), the same figure as on the Open Shifts page: what covering the shift would cost with her, on top of the hours she already has that week. The order of the candidates is not changed by cost.
 
 ### Finding a Replacement for an Existing Callout
 
@@ -787,6 +834,19 @@ If the New Schedule box refuses, see "Creating a New Schedule" above. The ICU an
 | Edit a holiday     | Click "Edit"                  |
 | Delete a holiday   | Click "Delete"                |
 | Change year        | Click year buttons            |
+
+---
+
+## Analytics (`/analytics`)
+
+**Purpose:** Numbers for the selected schedule, including what it costs.
+
+### What You'll See (labor cost)
+
+- **Total Labor Cost** card: the schedule's estimated cost in whole dollars, with the overtime premium under it ("No overtime premium" when there is none), and the note "N staff have no hourly rate: H h not costed." when some staff have no rate. With no rates on the schedule it says "Add hourly rates on the Staff page to see labor cost."; with nothing scheduled, "No costed shifts yet."
+- **Labor Cost Breakdown** (titled "Estimated cost by week"): one row for each week of the schedule ("Week of Nov 16") with straight time, overtime premium, per-diem, agency and total, a **Total** row at the bottom, and a bar for each week showing its share of the largest week. The bar is split into regular staff, per-diem and agency. Per-diem and agency amounts include their own overtime premium. The same estimate line as everywhere else sits under it: "Estimate: base pay and overtime only. Shift differentials and benefits are not included."
+
+The figures are the same ones the schedule page shows (see "Labor Cost" under Schedule); the page also holds charts that have nothing to do with cost.
 
 ---
 

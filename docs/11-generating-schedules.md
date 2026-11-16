@@ -80,6 +80,11 @@ Every generation run produces three independent schedules, each optimised for a 
 
 All three variants obey exactly the same hard rules — only their _preferences and trade-offs_ differ.
 
+**Cost in dollars (since version 1.18).** Each variant's card shows what its schedule would cost: "Estimated cost $12,480". An offered variant also says how it compares with Balanced: "$1,240 less than Balanced", "$1,240 more than Balanced" or "Same cost as Balanced". The figure comes from each person's hourly rate (base pay plus overtime only, with the note "Estimate: base pay and overtime only. Shift differentials and benefits are not included.") and is worked out at today's rates, so it changes if you change a rate. Staff with no rate are left out and the card says how many ("N staff have no hourly rate: H h not costed.").
+
+- **The Cost variant is not offered when it would cost more dollars than Balanced.** This extra check applies when every nurse on both schedules has an hourly rate; when some rates are missing the dollars cannot be compared and the variant is judged as before, on overtime, agency and float shifts. A "Cost" schedule is never offered that costs more.
+- **Hourly rates never change the Balanced or Fairness-Optimized schedules.** The generator does not read rates and does not try to minimize dollars. Dollars are reported, not optimized: the Cost variant still aims at fewer overtime, float and agency shifts, and is only prevented from costing more.
+
 Each offered variant's card says either "Full coverage achieved." or how many shifts are short of a required role, for example "5 shift(s) short of a required role." The generator fills each shift by role, so a shift is only short when nobody on the roster could fill a place. The warning and the Schedule page name the role that is short.
 
 **How the Fairness and Cost variants are built:** Each one is tried two ways and the better result is kept.

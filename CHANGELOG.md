@@ -8,7 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.18.0] - 2026-11-16
 
-Labour cost (dollars). First part: an hourly rate on every staff member.
+Labor cost in dollars: an hourly rate per staff member, and an estimate of what a
+schedule costs (base pay and overtime only), shown on the schedule page, the
+Schedule Variants cards, the dashboard, analytics and beside each replacement
+candidate. For managers only; the generator does not optimize dollars.
 
 ### Added
 
@@ -24,7 +27,7 @@ Labour cost (dollars). First part: an hourly rate on every staff member.
   that the rate changed (`hourlyRateChanged`), never its value, because audit
   entries are shown on a page other roles may read. The rate is never returned by
   any route a signed-in nurse may call; a test walks each of them against a
-  database with rates. Nothing is calculated from the rate yet.
+  database with rates.
   (`src/db/schema.ts`, `src/lib/cost/rate.ts`, `src/lib/cost/format.ts`,
   `src/types/staff.ts`, `src/app/api/staff/route.ts`,
   `src/app/api/staff/[id]/route.ts`, `src/components/staff/staff-form.tsx`,
@@ -46,7 +49,7 @@ rate "X" is not a number between 0 and 500, so it was left blank`, and the row
   (RN $85, LVN $55, CNA $38); rounded to the nearest $0.25. Years of service
   count to 1 January of the build day's year, so the rates change only once a
   year. (`src/lib/demo/sample-hospital.ts`, `public/sample-hospital-data.xlsx`)
-- **One labour cost rule.** `laborCost` (`src/lib/cost/labor-cost.ts`, no
+- **One labor cost rule.** `laborCost` (`src/lib/cost/labor-cost.ts`, no
   database) turns a person's assignments and rates into an estimate: straight
   time is rate times hours; weeks are Monday to Sunday, the same weeks the
   overtime flag uses; hours beyond 40 in a week are premium hours and each costs
@@ -89,21 +92,6 @@ rate "X" is not a number between 0 and 500, so it was left blank`, and the row
   costed and something is uncosted it reads "Estimated cost: add hourly rates on
   the Staff page". (`src/app/api/scenarios/route.ts`,
   `src/app/scenarios/page.tsx`, `src/lib/cost/format.ts`)
-- **The Cost variant is never offered when it costs more than Balanced.** A Cost
-  candidate whose estimated dollars are above Balanced's (compared in whole
-  cents) is not acceptable, so the variant falls back to Balanced's own schedule
-  ("No better schedule was found for this goal."). The condition applies only
-  when both sides' dollars are known (no uncosted hours): with rates missing the
-  choice is what it was. The runner measures dollars only for the two Cost
-  candidates and for Balanced's cost measure, with the one cost rule and the
-  same outside rows `scheduleCost` reads; the Fairness choice, Balanced, and the
-  generator's construction, repair, sweeps, levelling and scoring are untouched
-  (a test pins that Balanced's and Fairness's assignments are identical with
-  every rate present and with every rate removed). The Cost audit entry records
-  `balancedDollars` and each candidate's `dollars`. `loadCostStaff`
-  (`src/lib/cost/schedule-cost.ts`) is the one reader of rates for both
-  `scheduleCost` and the runner. (`src/lib/scenarios/variants.ts`,
-  `src/lib/engine/scheduler/runner.ts`)
 - **Estimated cost on the dashboard.** `GET /api/dashboard` (manager-only, as
   before) adds `laborCost` (total, overtime premium, uncosted staff and hours) to
   each unit card, to a unit's own view and to a one-unit hospital's view, each
@@ -120,10 +108,10 @@ rate "X" is not a number between 0 and 500, so it was left blank`, and the row
   figure is replaced by "Add hourly rates on the Staff page"; a total under $0.50
   reads "under $1" (never `$0` as if it were known). (`src/app/api/dashboard/route.ts`,
   `src/app/dashboard/page.tsx`, `src/lib/cost/format.ts`)
-- **Labour cost in analytics.** `costAnalysis` in `GET /api/analytics` is now
+- **Labor cost in analytics.** `costAnalysis` in `GET /api/analytics` is now
   `{ total, straightTime, overtimePremium, perDiem, agency, overtimeHours,
 byRole, byWeek, uncosted }` for the selected schedule, from `scheduleCost`
-  (the old `overtime`, `regular` and `agency` placeholders are gone). The "Total
+  (the old `overtime`, `regular` and `agency` placeholders and the two "Coming soon: requires staff hourly rates" cards are gone). The "Total
   Labor Cost" card shows the total with the overtime premium under it, and the
   "Labor Cost Breakdown" section shows a table with one row per week ("Week of
   Nov 16": straight time, overtime premium, per-diem, agency, total) and a total
@@ -156,10 +144,54 @@ byRole, byWeek, uncosted }` for the selected schedule, from `scheduleCost`
   `src/db/schema.ts`, `src/app/api/callouts/route.ts`,
   `src/app/callouts/page.tsx`, `src/app/open-shifts/page.tsx`)
 
+### Changed
+
+- **The Cost variant is never offered when it costs more than Balanced.** A Cost
+  candidate whose estimated dollars are above Balanced's (compared in whole
+  cents) is not acceptable, so the variant falls back to Balanced's own schedule
+  ("No better schedule was found for this goal."). The condition applies only
+  when both sides' dollars are known (no uncosted hours): with rates missing the
+  choice is what it was. The runner measures dollars only for the two Cost
+  candidates and for Balanced's cost measure, with the one cost rule and the
+  same outside rows `scheduleCost` reads; the Fairness choice, Balanced, and the
+  generator's construction, repair, sweeps, levelling and scoring are untouched
+  (a test pins that Balanced's and Fairness's assignments are identical with
+  every rate present and with every rate removed). The Cost audit entry records
+  `balancedDollars` and each candidate's `dollars`. `loadCostStaff`
+  (`src/lib/cost/schedule-cost.ts`) is the one reader of rates for both
+  `scheduleCost` and the runner. (`src/lib/scenarios/variants.ts`,
+  `src/lib/engine/scheduler/runner.ts`)
+
 ### Database
 
 - New nullable column `staff.hourly_rate` (real). It reaches existing databases
   through `drizzle-kit push`, as for earlier additive columns.
+
+### Documentation
+
+- **Labor cost: rules specification, guides, decisions, traps, roadmap and
+  founder notes.** `RULES_SPECIFICATION.md` (version 1.13.0; one section, §12.14,
+  states the cost rule as coded: rate, week, 1.5 times over 40 hours for every
+  staff type, hours in other units, on-call, unknown rates, what is left out,
+  cents, computed when read, the Cost variant's extra condition and the
+  candidates' "cost of this shift"; §1.4 lists the Hourly Rate attribute and its
+  import column; the variants note in §12.12 points to it), the guides
+  `docs/08-configuration.md`, `docs/09-using-the-app.md` (entering rates, the
+  cost card, the variants cards, the dashboard, a new Analytics section, the
+  cost beside each candidate, what the estimate leaves out, what a nurse sees),
+  `docs/11-generating-schedules.md` and `docs/DEMO-SETUP.md` (the sample rates and
+  what to show), `docs/ARCHITECTURE.md` (a "Labor cost" section on
+  `src/lib/cost/`), `docs/DECISIONS.md` (cost computed when read; overtime 1.5
+  times over 40 for every staff type; no default rate; manager-only; the
+  generator does not optimize dollars; sample rates), `docs/KNOWN-TRAPS.md` (six
+  traps), `docs/superpowers/ROADMAP-2026-11.md` (Stage 3 Dollars done on the
+  branch, not merged) and `docs/superpowers/FOUNDER-NOTES.md` (the calls made
+  without the founder). `CLAUDE.md` has the version and `src/lib/cost/` in the
+  structure tree. `scripts/build-sample-workbook.ts` has a comment (no code
+  change) saying that rebuilding the snapshot in a later calendar year changes
+  the sample rates, so `TODAY` in the integration tests must move with it.
+
+---
 
 ## [1.17.0] - 2026-11-16
 

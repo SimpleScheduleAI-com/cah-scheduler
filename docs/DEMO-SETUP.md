@@ -129,6 +129,22 @@ contract, and holds only nurses trained for that unit (tests check that,
 also checked together, for nurses who work in both
 (`src/__tests__/integration/two-units.test.ts`).
 
+**Hourly rates (since 1.18.0)**
+
+- **All 43 staff carry a sample hourly rate**, set by one rule in
+  `src/lib/demo/sample-hospital.ts` (`sampleHourlyRate`), so labor cost shows in
+  dollars from the first schedule. RNs start at $36, plus $2 for each
+  competency level above 3 and $0.50 for each full year of service, up to $45
+  (ICU RNs $2 more, up to $47); LVNs $24 plus $0.50 a year, up to $29; CNAs $15
+  plus $0.30 a year, up to $18; float-pool staff $4 more; per-diem staff 15%
+  more; agency at its bill rate (RN $85, LVN $55, CNA $38); everything rounded
+  to $0.25. Years of service count to 1 January of the year the workbook is
+  built, so the committed snapshot changes once a year.
+- These are illustrative sample rates, not a survey of what hospitals pay. On
+  a generated sample (the seed varies) Med-Surg costs about $137,000 and the ICU
+  about $85,500 for the six weeks, with no overtime premium (the sample has no
+  overtime).
+
 **Cross-trained nurses**
 
 - **Three nurses work in two units:** Tiffany Ross (Med-Surg, part-time RN,
@@ -153,8 +169,11 @@ also checked together, for nurses who work in both
   Night Shift".
 
 `public/sample-hospital-data.xlsx` is a reviewable snapshot of the same
-workbook, not what the app serves. After changing the roster in
-`src/lib/demo/sample-hospital.ts`, regenerate it and commit the result:
+workbook, not what the app serves. After changing the roster or the rates in
+`src/lib/demo/sample-hospital.ts`, regenerate it and commit the result (rebuilt
+in a later calendar year the rates change, because years of service count to
+1 January of the build year; move `TODAY` in the integration tests to the same
+year):
 
 ```bash
 npx tsx scripts/build-sample-workbook.ts
@@ -198,10 +217,21 @@ yourself) through it in this order:
    **All units** shows a card for Med-Surg and one for ICU plus hospital
    totals; click a unit to see only its schedule. Publish both schedules to
    show the published state.
-7. Continue with the Getting Started guide from there (rules, census bands,
+7. Show the dollars. Open a generated schedule: the **Labor cost** card above
+   "Hours against contract" gives the total, straight time, overtime premium,
+   per-diem, agency and the total by role. On **Schedule Variants** every card
+   says "Estimated cost $X"; the Cost variant is not offered on the sample (it
+   has no overtime or agency to save). The dashboard shows "Estimated cost" for
+   each unit and **Analytics** the cost by week. Open **Callouts**, log a
+   callout for one of the nurses on a shift, and read each replacement
+   candidate's "Cost of this shift": a candidate whose shift stays within 40
+   hours shows the plain cost, one whose shift runs into overtime shows
+   something like "$756 (8 h at overtime)". Rates are shown to managers only;
+   the nurse portal shows none.
+8. Continue with the Getting Started guide from there (rules, census bands,
    etc). To show leave approval, open **Leave** and approve the pending LVN
    vacation request.
-8. Nurse portal logins (James, Olivia — see `DEMO-LOGINS.md`) only work
+9. Nurse portal logins (James, Olivia — see `DEMO-LOGINS.md`) only work
    **after** import, since they're provisioned against staff rows that don't
    exist until the sample workbook is imported. Open `/login` on a phone (or
    narrow window) to try them post-import.

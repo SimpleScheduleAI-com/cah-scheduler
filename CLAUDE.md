@@ -8,7 +8,7 @@ This file provides context and conventions for Claude Code when working in this 
 
 **CAH Scheduler** is a nurse scheduling application for Critical Access Hospitals (small rural hospitals, ≤25 beds). It automates complex staff scheduling while enforcing hard rules (safety/legal) and soft rules (fairness/preferences).
 
-- **Current version:** 1.17.0
+- **Current version:** 1.18.0
 - **GitHub:** https://github.com/SimpleScheduleAI-com/cah-scheduler
 - **Local path:** D:\Pradeep\Personal\Projects\Nurse-scheduling new
 
@@ -80,6 +80,7 @@ src/
     ├── auth/                # Session, password hashing, roles, user provisioning (flag-gated)
     ├── onboarding/          # First-run product tour + practice-marker state
     ├── staffing/            # Staffing need by role, coverage, charge/supervisor rules (need, coverage, qualifications)
+    ├── cost/                # Labor cost: hourly rate parser, the one cost rule (labor-cost.ts), schedule cost, formats (manager-only)
     ├── date/week.ts         # Shared UTC-safe week/weekend date helpers
     ├── callout/escalation.ts
     ├── coverage/find-candidates.ts

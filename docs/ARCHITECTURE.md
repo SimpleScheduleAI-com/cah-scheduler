@@ -2,7 +2,7 @@
 
 Session-boot system map. Pointers, not duplicated logic — code is the truth.
 Sections: Scheduling engine · Units aware of each other · Generating all units ·
-Rule engine · Staffing need and coverage · Units · Onboarding guide · Auth ·
+Labor cost · Rule engine · Staffing need and coverage · Units · Onboarding guide · Auth ·
 Nurse portal · PRN availability · Notifications · Env flags · Deploy (Railway).
 
 ## Scheduling engine
@@ -259,6 +259,52 @@ ordinary per-schedule job and reads the earlier ones as outside assignments.
 
 Key files: `src/lib/engine/scheduler/group.ts`, `src/lib/schedules/generation-status.ts`,
 `src/lib/schedules/current.ts`, `src/lib/schedules/create-for-unit.ts`.
+
+## Labor cost (1.18.0)
+
+Dollars are computed in one place, `src/lib/cost/`, and only when a screen is
+read; nothing is stored per schedule or variant. Pointers, not logic (the rule
+is `RULES_SPECIFICATION.md` §12.14):
+
+- `rate.ts` — `parseHourlyRate`: the one parser for `staff.hourlyRate` (null for
+  blank, 0 to 500, cents), used by the staff form route, the staff API and the
+  import.
+- `labor-cost.ts` — `laborCost(shifts, staff)`: the only place dollars are
+  computed. Pure (no database). Walks each person's Monday-to-Sunday week in
+  `recomputeOvertimeFlags` order, so premium hours agree with the stored
+  `isOvertime` flag; sums whole cents. `shiftCostFor` is the cost of one more
+  shift (candidate lists). `laborCostToJson` is the route form.
+- `schedule-cost.ts` — `scheduleCost(scheduleId, rows?)` reads a schedule's
+  working assignments (or a stored variant's rows) plus the outside assignments
+  of other schedules (`loadOutsideAssignments`, the loader the generator uses);
+  `loadCostStaff` is the one reader of rates, shared with the runner.
+- `format.ts` — every cost string and number format (`formatDollars`,
+  `ESTIMATE_LINE`, `missingRateNote`, `costDifferenceLine`, `estimatedCostLine`,
+  `costFigure`, `overtimePremiumLine`, `candidateCostLabel`).
+- `week-bars.ts` — widths of the analytics page's stacked bar per week.
+- Readers: the manager-only `GET /api/schedules/[id]/cost` (schedule page card,
+  `src/components/cost/labor-cost-card.tsx`), `GET /api/scenarios` (each
+  scenario's `estimatedCost` and `costDifferenceFromBalanced`),
+  `GET /api/dashboard` (`laborCost` per unit card and in total),
+  `GET /api/analytics` (`costAnalysis`), and the candidate lists
+  (`find-candidates.ts` → `estimatedCost`, `overtimeHours`; read from
+  `GET /api/callouts/[id]` and `GET /api/open-shifts`).
+- The generator: construction, repair, sweeps, levelling and scoring never read
+  rates. Only the runner's Cost choice does, through `isAcceptable`
+  (`src/lib/scenarios/variants.ts`): a Cost candidate with more dollars than
+  Balanced is not acceptable when both sides' dollars are known (`draftsDollars`
+  in `runner.ts`).
+- Privacy: rates and dollars are manager-only. `GET /api/schedules/[id]` is
+  nurse-reachable, so cost has its own route; `NURSE_RULES`
+  (`src/lib/auth/roles.ts`) is the nurse allow-list, and
+  `src/__tests__/cost/privacy.test.ts` calls every nurse-reachable handler
+  against a database with rates and fails if a rate, a cost key or a seeded
+  rate value appears. Add any new cost key name to that test's list.
+- Schema: `staff.hourly_rate` (nullable real) reaches a database through
+  `drizzle-kit push`, not a migration file (see KNOWN-TRAPS).
+
+Key files: `src/lib/cost/*.ts`, `src/lib/engine/scheduler/runner.ts`,
+`src/lib/scenarios/variants.ts`, `src/lib/coverage/find-candidates.ts`.
 
 ## Rule engine
 

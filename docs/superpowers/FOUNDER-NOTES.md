@@ -2,6 +2,41 @@
 
 Things that need a decision or an action outside the code. Newest first.
 
+## 2026-11-16 — Dollars: labor cost from hourly rates (v1.18.0)
+
+Built overnight on your standing instruction ("go for dollars; whatever is
+realistic"). Every call below was made without you; each is one line you can
+overrule.
+
+- **A call you can overrule: overtime is 1.5 times over 40 hours in a week**, not
+  the "8 a day and 80 in two weeks" rule some hospitals use.
+- **A call you can overrule: agency overtime is also 1.5 times the bill rate.**
+- **A call you can overrule: no shift differentials, on-call pay or benefits in the
+  estimate.** The screens say "Estimate: base pay and overtime only. Shift
+  differentials and benefits are not included."
+- **A call you can overrule: on-call hours count toward the 40 (as they do for the
+  overtime badge), but an on-call shift itself is not costed.**
+- **A call you can overrule: no default rate by role.** Staff without a rate are
+  left out of the figures and counted in a note ("3 staff have no hourly rate: 108
+  h not costed."); the app never guesses.
+- **A call you can overrule: float-pool nurses cost more through a higher personal
+  rate** (a $4 difference in the sample), not through a separate rule.
+- **A call you can overrule: the generator does not optimize dollars.** It still
+  picks by fair hours first, with overtime, per-diem and agency as a last resort.
+  The Cost variant is only prevented from costing more dollars than Balanced.
+- **A call you can overrule: a nurse never sees a rate, her own included.**
+- **A call you can overrule: costs are worked out when a screen is opened**, from
+  today's assignments and rates; nothing is saved per schedule, so a figure moves
+  when a rate moves.
+- **A call you can overrule: on-screen spelling is American** ("labor cost"), as
+  the app's other screens are.
+- **The sample rates are illustrative**, in the range of published Texas wage data
+  (RNs from $36, LVNs from $24, CNAs from $15, agency RN $85); they are not a
+  survey of critical access hospitals. Check them before a prospect with real
+  numbers sees the demo.
+- Not merged and not deployed: Stage 1's five plans and this one are on the branch
+  `stage1/truth-first`; nothing of them is released yet.
+
 ## 2026-11-16 — Generate all units (v1.17.0)
 
 - **A call you can overrule: the tightest unit is generated first.** When you

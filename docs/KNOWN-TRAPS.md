@@ -250,6 +250,9 @@ rule is in CLAUDE.md and is not optional.
   dashboard and analytics show one "latest" schedule even with two units (a
   unit's current schedule is one rule, `currentScheduleForUnit`); added five
   traps, in "Generating all units: limits to know" below.
+- 2026-11-16 — Stage 3 Dollars (labor cost, v1.18.0): added six traps, in "Labor
+  cost: limits to know" below. The `db:generate` trap under Build / deploy was hit
+  again by `staff.hourly_rate` (noted there).
 
 ## Derived ledgers go stale when assignments are replaced wholesale (2026-10-16)
 
@@ -451,3 +454,41 @@ subagent completes work in the same tree, before building on top of them.
   contract hours of the qualified regular staff, whatever the role mix, and a
   nurse trained for two units adds her whole contract hours to both units'
   capacity. A unit short of RNs but long on CNAs can look slack.
+
+## Labor cost: limits to know (2026-11-16)
+
+- **A new staff column needs `npm run db:push` on an existing local database and a
+  rebuilt sample snapshot.** `staff.hourly_rate` reaches production through
+  `drizzle-kit push` at `prestart`; a local `cah-scheduler.db` made before 1.18.0
+  has no such column until you run `npm run db:push` (reads of the staff table fail
+  with a missing-column error until then). Rebuild `public/sample-hospital-data.xlsx` with
+  `npx tsx scripts/build-sample-workbook.ts` when the roster or the sample rates
+  change. Do not commit `db:generate` output (the `drizzle/` folder is stale, see
+  Build / deploy).
+- **Regenerating the sample snapshot in a later calendar year changes the sample
+  rates.** `sampleHourlyRate` counts years of service to 1 January of the build
+  year, so a snapshot rebuilt in 2027 differs from the one built in 2026 and the
+  snapshot test fails until `TODAY` in `src/__tests__/integration/sample-harness.ts`
+  (used by `sample-workbook.test.ts`) moves to the same year.
+- **Cost belongs on manager-only routes; never add money to a nurse-reachable
+  response.** `GET /api/schedules/[id]` and `POST /api/callouts` are on the nurse
+  allow-list (`NURSE_RULES`, `src/lib/auth/roles.ts`): they must carry no rate and
+  no dollar figure, which is why the schedule's cost has its own route and the
+  callout page reads candidate costs from the callout's detail. A new cost key name
+  goes into the list in `src/__tests__/cost/privacy.test.ts`, or the test cannot see
+  it.
+- **Candidate lists compute "hours this week" with their own queries.** The
+  replacement candidates' `hoursThisWeek` (and so "Cost of this shift") comes from
+  `find-candidates.ts`, counting the nurse's working assignments in every schedule;
+  it does not go through the outside-assignments loader that `scheduleCost` and the
+  generator use. The two should agree for working assignments, but they are two
+  readers.
+- **Two alternative drafts of another unit both count toward a nurse's 40 hours.**
+  The outside-assignments loader (§5.2) reads every other schedule that counts, so
+  a nurse who is on two drafts of the same unit has both counted, in the overtime
+  flag and therefore in the cost's overtime premium. Inherited, not introduced by
+  the cost rule.
+- **The estimate is base pay and overtime only.** Shift differentials, on-call pay,
+  bonuses, benefits and meal-break deductions are not in any figure, and staff with
+  no rate are left out and counted, not zero-costed. A figure of $0 never means
+  "free"; check the "not costed" note first.

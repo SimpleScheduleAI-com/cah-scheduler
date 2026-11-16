@@ -296,6 +296,11 @@ member, cost on the dashboard, the variant cards and analytics). That
 supersedes the older policy; rates are not modelled yet, so until Stage 3
 every cost claim stays in hours, and the header comment now says "not yet".
 
+Done in v1.18.0: see the 2026-11-16 entries on labor cost below. The header comment of
+`src/lib/coverage/scoring.ts` still says "not modeled YET", which is true of its
+scoring (the generator and the candidate ranking do not read rates) but not of
+the app.
+
 ## 2026-11-15 — The weekend sweep ends; phase 1 only takes swaps that must lower the spread
 
 The weekend sweep's estimate (`staffConsecWeekendDelta`) counted a weekend as
@@ -644,3 +649,75 @@ an average of percentages. Pending leave, swaps, open shifts and recent activity
 stay hospital-wide. If wrong: a hospital that wants the draft it is working on
 shown ahead of a published schedule covering today must say so; today the
 published one wins.
+
+## 2026-11-16 — Labor cost is computed when read, never stored; one rule in one module
+
+An hourly rate is one nullable column on `staff`; every dollar figure comes from
+`laborCost` (`src/lib/cost/labor-cost.ts`) applied to today's assignments at
+today's rates when a screen is opened (`scheduleCost`). Storing a cost on each
+schedule or variant was rejected: it is wrong the moment a rate or an assignment
+changes, and the branch has been removing duplicated truth (see "coverage derived
+rather than stored"). The cost is that the same variant shows a different dollar
+figure after a rate changes, and that each page open runs the rule. The schedule
+page, variant cards, dashboard, analytics and candidate lists share the rule, so
+they agree. If wrong: a hospital that wants a cost frozen at the moment a schedule
+was published needs a snapshot; today none is kept.
+
+## 2026-11-16 — Overtime in the estimate: 1.5 times over 40 hours a week, for every staff type
+
+Hours beyond 40 in the nurse's Monday-to-Sunday week (the week the overtime flag
+and rule use) cost an extra half rate, for full-time, part-time, float, per-diem
+and agency staff alike (agency contracts bill overtime too). Not the "8 a day and
+80 in two weeks" rule some hospitals use. Hours in other units' schedules count
+toward the 40 but are costed only in their own schedule; on-call hours count as
+they do for the overtime flag, but the on-call shift itself is not costed. The
+premium falls on the shifts that cross 40 in the flag's order, so a shift has
+premium hours exactly when its stored `isOvertime` flag is set (a test pins it).
+If wrong: a hospital on the 8-and-80 rule, or one whose agency contract has no
+overtime, changes `labor-cost.ts` in one place.
+
+## 2026-11-16 — No default rate by role; unknown rates are left out and counted
+
+A staff member with no hourly rate has her hours left out of every total, and each
+screen with a dollar figure says how many staff and hours were left out ("3 staff
+have no hourly rate: 108 h not costed."). When nothing is costed and something is
+uncosted, a screen says to add rates, never $0. A default by role would have given
+every unknown nurse a plausible number, and a figure that looks exact when rates
+are missing is the failure this feature must not have. A role default can be added
+later as a fallback without changing the rule. Float-pool staff cost more through
+a higher personal rate (a $4 difference in the sample), not through a separate rule.
+
+## 2026-11-16 — Rates and dollar figures are manager-only; cost has its own routes
+
+No route a signed-in nurse can call returns a rate or a dollar figure, a nurse's
+own rate included (she is not shown anyone's). `GET /api/schedules/[id]` is
+nurse-reachable, so the cost has its own manager-only route
+(`GET /api/schedules/[id]/cost`); the scenarios, dashboard, analytics, callout
+detail and open-shift routes are manager-only already; `POST /api/callouts`
+(nurse-reachable) no longer returns candidate costs, the page reads them from the
+callout's detail. The audit trail records that a rate changed, never its value,
+because audit entries are shown on a page other roles may read. A test
+(`src/__tests__/cost/privacy.test.ts`) walks every nurse-reachable handler and
+fails if a rate, a cost key or a seeded rate value appears. If wrong: showing a
+nurse her own rate is a small change, but it must not be a route that also returns
+others.
+
+## 2026-11-16 — The generator does not optimize dollars; the Cost variant is only prevented from costing more
+
+Construction, repair, the sweeps, levelling and scoring do not read rates, so
+Balanced and Fairness are identical with and without rates (a test pins it). The
+Cost variant keeps its overtime, agency and float goal; its choice gains one
+condition: a candidate that costs more dollars than Balanced is not acceptable,
+applied only when both sides' dollars are known (nothing uncosted), so it can only
+withhold a variant, never offer one, and does nothing when rates are missing. If
+wrong: a dollar-aware generator is a later decision (weights, a cost term in the
+score) and would change what Cost means.
+
+## 2026-11-16 — Demo sample rates come from one rule and are illustrative
+
+All 43 sample staff carry a rate from `sampleHourlyRate`
+(`src/lib/demo/sample-hospital.ts`), in the range of published Texas wage data and
+not a survey of critical access hospitals. Years of service count to 1 January of
+the build year, so the committed snapshot changes once a year, not on every build
+day. If wrong: replace the rule or the figures; the snapshot is rebuilt with
+`npx tsx scripts/build-sample-workbook.ts`.
