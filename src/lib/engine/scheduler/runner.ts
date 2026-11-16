@@ -25,6 +25,12 @@ import {
 } from "./local-search";
 import { levelHours } from "./levelling";
 import {
+  laborCost,
+  type CostShift,
+  type CostStaff,
+} from "@/lib/cost/labor-cost";
+import { loadCostStaff } from "@/lib/cost/schedule-cost";
+import {
   markJobQueued,
   unmarkJobQueued,
 } from "@/lib/schedules/generation-status";
@@ -264,6 +270,47 @@ interface VariantCandidate extends ChoosableCandidate {
   short: { shortShifts: number; shortPlaces: number; placesFilled: number };
 }
 
+/**
+ * Estimated labour dollars of a candidate, by the one cost rule: its drafts as
+ * own shifts (an on-call draft walks the week but costs nothing) and the
+ * context's outside rows as hours in other schedules, filtered as
+ * `scheduleCost` and `recomputeOvertimeFlags` filter them. Null when any hour
+ * is uncosted (a person with no rate), so a total that covers only some of the
+ * hours is never compared.
+ */
+function draftsDollars(
+  drafts: AssignmentDraft[],
+  context: SchedulerContext,
+  rates: Map<string, CostStaff>,
+): number | null {
+  const shifts: CostShift[] = [
+    ...drafts.map((d) => ({
+      staffId: d.staffId,
+      date: d.date,
+      startTime: d.startTime,
+      durationHours: d.durationHours,
+      own: true,
+      costed: d.shiftType !== "on_call",
+    })),
+    ...(context.priorAssignments ?? [])
+      .filter((p) => p.countsTowardStaffing !== false)
+      .map((p) => ({
+        staffId: p.staffId,
+        date: p.date,
+        startTime: p.startTime,
+        durationHours: p.durationHours,
+        own: false,
+      })),
+  ];
+  const cost = laborCost(shifts, rates);
+  return cost.uncosted.hours > 0 ? null : cost.total;
+}
+
+/**
+ * `rates` given (the Cost goal only): the candidate also carries its dollars.
+ * The Fairness candidates are measured without it, so dollars never take part
+ * in the Fairness choice.
+ */
 function measureCandidate(
   source: CandidateSource,
   assignments: AssignmentDraft[],
@@ -271,6 +318,7 @@ function measureCandidate(
   goal: "fairness" | "cost",
   context: SchedulerContext,
   balancedAssignments: AssignmentDraft[],
+  rates?: Map<string, CostStaff>,
 ): VariantCandidate {
   const score = scoreFromDrafts(assignments, context);
   const short = countShortShifts(assignments, context);
@@ -289,6 +337,7 @@ function measureCandidate(
     chargeCovered: cover.chargeCovered,
     supervisorCovered: cover.supervisorCovered,
     goalScore: score[goal],
+    ...(rates ? { dollars: draftsDollars(assignments, context, rates) } : {}),
     // The same count the scenarios API reads from the stored snapshots.
     changedPairs: comparePairs(balancedAssignments, assignments).changed,
   };
@@ -304,6 +353,7 @@ function candidateSummary(c: VariantCandidate) {
     agency: c.agency,
     chargeCovered: c.chargeCovered,
     supervisorCovered: c.supervisorCovered,
+    dollars: c.dollars ?? null,
   };
 }
 
@@ -651,9 +701,13 @@ async function runLockedJob(
     // reduce OT/agency/float further — the high OT penalty outweighs any
     // weekend or preference benefit.
     // The choice is the same as for FAIR, on the cost score.
+    // The Cost choice also compares dollars (isAcceptable): a candidate that
+    // costs more than Balanced is not offered. Read once, for the whole roster.
+    const costRates = loadCostStaff(context.staffList.map((s) => s.id));
     const costMeasureBase: CandidateMeasure = {
       ...balancedMeasure,
       goalScore: balancedScore.cost,
+      dollars: draftsDollars(balancedResult.assignments, context, costRates),
     };
 
     setProgress(jobId, 65, "Building Cost-Optimized schedule (own run)");
@@ -671,6 +725,7 @@ async function runLockedJob(
       "cost",
       context,
       balancedResult.assignments,
+      costRates,
     );
 
     setProgress(
@@ -700,6 +755,7 @@ async function runLockedJob(
       "cost",
       context,
       balancedResult.assignments,
+      costRates,
     );
 
     setProgress(jobId, 82, "Scoring Cost-Optimized schedule");
@@ -884,6 +940,7 @@ async function runLockedJob(
           seed: balancedSeed,
           variantSeed: costSeed,
           storedCandidate: costChosen.source,
+          balancedDollars: costMeasureBase.dollars ?? null,
           candidates: {
             ownRun: candidateSummary(costOwn),
             derivedFromBalanced: candidateSummary(costDerived),

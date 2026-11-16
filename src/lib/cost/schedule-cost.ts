@@ -23,6 +23,37 @@ import {
 } from "@/lib/cost/labor-cost";
 
 /**
+ * The pay facts the cost rule needs for these people (rate, role, employment
+ * type), read from the staff table. The one loader: `scheduleCost` and the
+ * generator's variant choice both use it, so a rate is read in one place.
+ */
+export function loadCostStaff(
+  staffIds: readonly string[],
+): Map<string, CostStaff> {
+  if (staffIds.length === 0) return new Map();
+  return new Map<string, CostStaff>(
+    db
+      .select({
+        id: staff.id,
+        hourlyRate: staff.hourlyRate,
+        role: staff.role,
+        employmentType: staff.employmentType,
+      })
+      .from(staff)
+      .where(inArray(staff.id, [...staffIds]))
+      .all()
+      .map((s) => [
+        s.id,
+        {
+          hourlyRate: s.hourlyRate,
+          role: s.role,
+          employmentType: s.employmentType,
+        },
+      ]),
+  );
+}
+
+/**
  * Cost of a schedule's current working assignments (or of `rows` when given, e.g. a variant
  * snapshot), with the outside assignments of other schedules counted toward the 40 hours.
  * An own on-call shift is passed into the walk like any other (its hours count toward the
@@ -126,26 +157,7 @@ export function scheduleCost(
       own: false,
     }));
 
-  const staffMap = new Map<string, CostStaff>(
-    db
-      .select({
-        id: staff.id,
-        hourlyRate: staff.hourlyRate,
-        role: staff.role,
-        employmentType: staff.employmentType,
-      })
-      .from(staff)
-      .where(inArray(staff.id, staffIds))
-      .all()
-      .map((s) => [
-        s.id,
-        {
-          hourlyRate: s.hourlyRate,
-          role: s.role,
-          employmentType: s.employmentType,
-        },
-      ]),
-  );
+  const staffMap = loadCostStaff(staffIds);
 
   return laborCost([...own, ...outside], staffMap);
 }

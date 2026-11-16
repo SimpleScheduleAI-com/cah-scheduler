@@ -44,7 +44,16 @@ export interface CandidateMeasure {
   supervisorCovered: number;
   /** The score on the variant's own goal (fairness or cost), lower is better. */
   goalScore: number;
+  /**
+   * Estimated labour cost in dollars. Set only on the Cost candidates and on the
+   * Balanced measure the Cost choice uses, and only when nothing is uncosted;
+   * null or missing means "not known", and the dollar condition is skipped.
+   */
+  dollars?: number | null;
 }
+
+/** Dollars as whole cents, so float noise is never a difference. */
+const cents = (dollars: number): number => Math.round(dollars * 100);
 
 /** `score` beats `reference` by at least SCORE_EPSILON (both are penalties). */
 export function isBetterScore(score: number, reference: number): boolean {
@@ -53,7 +62,9 @@ export function isBetterScore(score: number, reference: number): boolean {
 
 /**
  * Fills no fewer places, has no more overtime or agency, and covers no fewer
- * shifts with a valid charge nurse or an RN supervisor than Balanced.
+ * shifts with a valid charge nurse or an RN supervisor than Balanced. When both
+ * sides carry dollars (the Cost choice, nothing uncosted) the candidate also
+ * costs no more than Balanced, compared in whole cents.
  */
 export function isAcceptable(
   candidate: CandidateMeasure,
@@ -64,7 +75,12 @@ export function isAcceptable(
     candidate.overtime <= balanced.overtime &&
     candidate.agency <= balanced.agency &&
     candidate.chargeCovered >= balanced.chargeCovered &&
-    candidate.supervisorCovered >= balanced.supervisorCovered
+    candidate.supervisorCovered >= balanced.supervisorCovered &&
+    !(
+      typeof candidate.dollars === "number" &&
+      typeof balanced.dollars === "number" &&
+      cents(candidate.dollars) > cents(balanced.dollars)
+    )
   );
 }
 
@@ -206,6 +222,28 @@ export function withSameAsBalanced<T extends ScenarioLike>(
       balancedAssignments: pairs.total,
     };
   });
+}
+
+/** What a variant's cost is compared on: its total and its uncosted hours. */
+export interface CostLike {
+  total: number;
+  uncosted: { hours: number };
+}
+
+/**
+ * This variant's total minus Balanced's, in dollars rounded to cents, for an
+ * offered variant (`offered` is `!sameAsBalanced`). Null when the variant is not
+ * offered, Balanced is missing, or either side has uncosted hours (the two
+ * totals do not cover the same hours, so they cannot be compared).
+ */
+export function costDifferenceFromBalanced(
+  offered: boolean,
+  own: CostLike,
+  balanced: CostLike | null,
+): number | null {
+  if (!offered || !balanced) return null;
+  if (own.uncosted.hours > 0 || balanced.uncosted.hours > 0) return null;
+  return (cents(own.total) - cents(balanced.total)) / 100;
 }
 
 const COVERAGE_SENTENCE =

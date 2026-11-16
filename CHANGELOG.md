@@ -75,6 +75,34 @@ rate "X" is not a number between 0 and 500, so it was left blank`, and the row
   older cost request never replaces a newer one).
   (`src/components/cost/labor-cost-card.tsx`,
   `src/app/schedule/[id]/page.tsx`)
+- **Each Schedule Variants card shows its estimated cost.** `GET /api/scenarios`
+  (manager-only: a test checks that a nurse is refused) adds to each scenario
+  `estimatedCost` (total, overtime premium, uncosted staff and hours), worked out
+  from the stored snapshot at today's rates by `scheduleCost`, and
+  `costDifferenceFromBalanced` (this total minus Balanced's, rounded to cents;
+  null for Balanced, for a variant that is not offered, and when either side has
+  uncosted hours). A card reads "Estimated cost $12,480"; an offered variant adds
+  "$1,240 less than Balanced", "$1,240 more than Balanced" or "Same cost as
+  Balanced" (whole dollars; a difference that rounds to $0 reads as the same
+  cost); the missing-rate note and the estimate line follow; when nothing is
+  costed and something is uncosted it reads "Estimated cost: add hourly rates on
+  the Staff page". (`src/app/api/scenarios/route.ts`,
+  `src/app/scenarios/page.tsx`, `src/lib/cost/format.ts`)
+- **The Cost variant is never offered when it costs more than Balanced.** A Cost
+  candidate whose estimated dollars are above Balanced's (compared in whole
+  cents) is not acceptable, so the variant falls back to Balanced's own schedule
+  ("No better schedule was found for this goal."). The condition applies only
+  when both sides' dollars are known (no uncosted hours): with rates missing the
+  choice is what it was. The runner measures dollars only for the two Cost
+  candidates and for Balanced's cost measure, with the one cost rule and the
+  same outside rows `scheduleCost` reads; the Fairness choice, Balanced, and the
+  generator's construction, repair, sweeps, levelling and scoring are untouched
+  (a test pins that Balanced's and Fairness's assignments are identical with
+  every rate present and with every rate removed). The Cost audit entry records
+  `balancedDollars` and each candidate's `dollars`. `loadCostStaff`
+  (`src/lib/cost/schedule-cost.ts`) is the one reader of rates for both
+  `scheduleCost` and the runner. (`src/lib/scenarios/variants.ts`,
+  `src/lib/engine/scheduler/runner.ts`)
 
 ### Database
 

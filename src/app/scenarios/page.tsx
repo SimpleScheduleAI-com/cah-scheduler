@@ -27,6 +27,12 @@ import {
   changesSentence,
   variantDescription,
 } from "@/lib/scenarios/variants";
+import {
+  ESTIMATE_LINE,
+  costDifferenceLine,
+  estimatedCostLine,
+  missingRateNote,
+} from "@/lib/cost/format";
 
 interface Schedule {
   id: string;
@@ -51,6 +57,14 @@ interface Scenario {
   /** For a variant: assignments it has that Balanced does not, and Balanced's total (null otherwise). */
   changedAssignments: number | null;
   balancedAssignments: number | null;
+  /** The stored schedule's estimated labour cost at today's rates (manager-only route). */
+  estimatedCost: {
+    total: number;
+    overtimePremium: number;
+    uncosted: { staffCount: number; hours: number };
+  };
+  /** An offered variant's total minus Balanced's; null when not offered or not comparable. */
+  costDifferenceFromBalanced: number | null;
   hardViolations: unknown[];
   softViolations: unknown[];
 }
@@ -808,6 +822,30 @@ function ScenariosPageContent() {
                     <ScoreBar label="Preference" score={s.preferenceScore} />
                     <ScoreBar label="Skill Mix" score={s.skillMixScore} />
                   </div>
+
+                  {s.estimatedCost && (
+                    <div className="space-y-0.5 border-t pt-2 text-sm">
+                      <p className="font-medium">
+                        {estimatedCostLine(s.estimatedCost)}
+                      </p>
+                      {costDifferenceLine(s.costDifferenceFromBalanced) && (
+                        <p className="text-xs text-muted-foreground">
+                          {costDifferenceLine(s.costDifferenceFromBalanced)}
+                        </p>
+                      )}
+                      {s.estimatedCost.uncosted.staffCount > 0 && (
+                        <p className="text-xs text-muted-foreground">
+                          {missingRateNote(
+                            s.estimatedCost.uncosted.staffCount,
+                            s.estimatedCost.uncosted.hours,
+                          )}
+                        </p>
+                      )}
+                      <p className="text-[10px] text-muted-foreground">
+                        {ESTIMATE_LINE}
+                      </p>
+                    </div>
+                  )}
 
                   <div className="flex items-center justify-between border-t pt-2">
                     <div>
