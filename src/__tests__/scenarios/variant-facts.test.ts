@@ -1,0 +1,474 @@
+/**
+ * The facts of a stored variant and how they differ from Balanced.
+ *
+ *  - pure: variantFacts and compareWithBalanced on hand-built snapshots;
+ *  - the list route on a small scratch database: `facts` on every row,
+ *    `comparison` only on an offered variant, nothing existing changed;
+ *  - the route stays manager-only.
+ */
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  beforeEach,
+  afterEach,
+  afterAll,
+  vi,
+} from "vitest";
+import { spawnSync } from "child_process";
+import fs from "fs";
+import path from "path";
+import os from "os";
+import { authorize } from "@/lib/auth/roles";
+import {
+  compareWithBalanced,
+  variantFacts,
+  type SnapshotRow,
+  type VariantFacts,
+} from "@/lib/scenarios/variant-facts";
+
+vi.setConfig({ testTimeout: 30_000 });
+
+// 2026-11-23 is a Monday: 21 and 22 are the weekend before, 28 and 29 the next.
+const DATES = new Map([
+  ["mon", "2026-11-23"],
+  ["tue", "2026-11-24"],
+  ["sat", "2026-11-28"],
+  ["sun", "2026-11-29"],
+  ["sat2", "2026-12-05"],
+]);
+
+const person = (employmentType = "full_time", weekendExempt = false) => ({
+  employmentType,
+  weekendExempt,
+});
+const row = (
+  shiftId: string,
+  staffId: string,
+  isOvertime = false,
+  isFloat?: boolean,
+): SnapshotRow => ({
+  shiftId,
+  staffId,
+  isOvertime,
+  ...(isFloat === undefined ? {} : { isFloat }),
+});
+
+describe("variantFacts", () => {
+  it("counts overtime, agency and float shifts", () => {
+    const staff = new Map([
+      ["a", person()],
+      ["b", person("agency")],
+      ["c", person()],
+    ]);
+    const rows = [
+      row("mon", "a", true, false),
+      row("tue", "a", true, true),
+      row("sat", "c", true, true),
+      row("mon", "b", false, false),
+      row("tue", "c", false, false),
+    ];
+    const f = variantFacts(rows, DATES, staff);
+    expect(f.overtimeShifts).toBe(3);
+    expect(f.agencyShifts).toBe(1);
+    expect(f.floatShifts).toBe(2);
+  });
+
+  it("floatShifts is null when no row stores isFloat (never 0)", () => {
+    const staff = new Map([["a", person()]]);
+    const f = variantFacts(
+      [row("mon", "a"), row("tue", "a", true)],
+      DATES,
+      staff,
+    );
+    expect(f.floatShifts).toBeNull();
+    expect(f.overtimeShifts).toBe(1);
+  });
+
+  it("floatShifts is 0 when rows store isFloat and none is true", () => {
+    const staff = new Map([["a", person()]]);
+    const f = variantFacts([row("mon", "a", false, false)], DATES, staff);
+    expect(f.floatShifts).toBe(0);
+  });
+
+  it("leaves out a row whose shift no longer exists", () => {
+    const staff = new Map([["a", person("agency")]]);
+    const f = variantFacts(
+      [row("gone", "a", true, true), row("mon", "a")],
+      DATES,
+      staff,
+    );
+    expect(f.overtimeShifts).toBe(0);
+    expect(f.agencyShifts).toBe(1);
+    expect(f.floatShifts).toBeNull();
+    expect(f.weekendSpread).toEqual({ fewest: 0, most: 0 });
+    // Only unknown shifts: nobody counts toward the spread.
+    expect(
+      variantFacts([row("gone", "a")], DATES, staff).weekendSpread,
+    ).toBeNull();
+  });
+
+  it("spread over 4 nurses with weekend shifts 1, 2, 2, 4 is 1 to 4", () => {
+    const staff = new Map(["a", "b", "c", "d"].map((id) => [id, person()]));
+    const dates = new Map([
+      ...DATES,
+      ["sun2", "2026-12-06"],
+      ["sat3", "2026-12-12"],
+      ["sun3", "2026-12-13"],
+    ]);
+    const weekendShifts: Record<string, string[]> = {
+      a: ["sat"],
+      b: ["sat", "sun"],
+      c: ["sat2", "sun2"],
+      d: ["sat", "sun", "sat3", "sun3"],
+    };
+    const rows = Object.entries(weekendShifts).flatMap(([id, shifts]) =>
+      shifts.map((s) => row(s, id)),
+    );
+    rows.push(row("mon", "a"), row("tue", "d"));
+    expect(variantFacts(rows, dates, staff).weekendSpread).toEqual({
+      fewest: 1,
+      most: 4,
+    });
+  });
+
+  it("a nurse with no weekend shift counts as 0", () => {
+    const staff = new Map([
+      ["a", person()],
+      ["b", person()],
+    ]);
+    const f = variantFacts(
+      [row("sat", "a"), row("sun", "a"), row("mon", "b")],
+      DATES,
+      staff,
+    );
+    expect(f.weekendSpread).toEqual({ fewest: 0, most: 2 });
+  });
+
+  it("leaves out a weekend-exempt nurse, and gives null when all are exempt", () => {
+    const staff = new Map([
+      ["a", person()],
+      ["x", person("full_time", true)],
+    ]);
+    const rows = [row("sat", "a"), row("mon", "x")];
+    expect(variantFacts(rows, DATES, staff).weekendSpread).toEqual({
+      fewest: 1,
+      most: 1,
+    });
+    const allExempt = new Map([["x", person("full_time", true)]]);
+    expect(variantFacts(rows, DATES, allExempt).weekendSpread).toBeNull();
+  });
+
+  it("an empty snapshot has zero counts and no spread", () => {
+    expect(variantFacts([], DATES, new Map())).toEqual({
+      overtimeShifts: 0,
+      agencyShifts: 0,
+      floatShifts: null,
+      weekendSpread: null,
+    });
+  });
+});
+
+describe("compareWithBalanced", () => {
+  const facts = (over: Partial<VariantFacts> = {}): VariantFacts => ({
+    overtimeShifts: 10,
+    agencyShifts: 2,
+    floatShifts: 5,
+    weekendSpread: { fewest: 1, most: 4 },
+    ...over,
+  });
+
+  it("fewer is negative, more is positive, dollars are carried", () => {
+    const c = compareWithBalanced(
+      facts({ overtimeShifts: 4, agencyShifts: 3, floatShifts: 5 }),
+      facts(),
+      -1240,
+    );
+    expect(c.overtimeShifts).toBe(-6);
+    expect(c.agencyShifts).toBe(1);
+    expect(c.floatShifts).toBe(0);
+    expect(c.dollars).toBe(-1240);
+  });
+
+  it("floatShifts is null when either side is null", () => {
+    expect(
+      compareWithBalanced(facts({ floatShifts: null }), facts(), null)
+        .floatShifts,
+    ).toBeNull();
+    expect(
+      compareWithBalanced(facts(), facts({ floatShifts: null }), null)
+        .floatShifts,
+    ).toBeNull();
+  });
+
+  it("weekend spread is null when equal or unknown, else from Balanced to the variant", () => {
+    expect(
+      compareWithBalanced(facts(), facts(), null).weekendSpread,
+    ).toBeNull();
+    expect(
+      compareWithBalanced(facts({ weekendSpread: null }), facts(), null)
+        .weekendSpread,
+    ).toBeNull();
+    expect(
+      compareWithBalanced(facts(), facts({ weekendSpread: null }), null)
+        .weekendSpread,
+    ).toBeNull();
+    expect(
+      compareWithBalanced(
+        facts({ weekendSpread: { fewest: 2, most: 3 } }),
+        facts(),
+        null,
+      ).weekendSpread,
+    ).toEqual({ from: { fewest: 1, most: 4 }, to: { fewest: 2, most: 3 } });
+  });
+});
+
+describe("access", () => {
+  it("authorize still denies a nurse on /api/scenarios", () => {
+    expect(authorize("/api/scenarios", "GET", "nurse")).toBe("deny");
+    expect(authorize("/api/scenarios", "GET", "manager")).toBe("allow");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The list route, on a small scratch database.
+// ---------------------------------------------------------------------------
+
+const ORIGINAL_ENV = { ...process.env };
+let baseDir: string;
+let templateDbPath: string;
+let testSeq = 0;
+let openHandles: import("better-sqlite3").Database[] = [];
+
+beforeAll(() => {
+  baseDir = fs.mkdtempSync(path.join(os.tmpdir(), "variant-facts-test-"));
+  templateDbPath = path.join(baseDir, "template.db");
+  const push = spawnSync("npx", ["drizzle-kit", "push", "--force"], {
+    cwd: process.cwd(),
+    shell: true,
+    encoding: "utf8",
+    env: { ...process.env, DATABASE_PATH: templateDbPath },
+  });
+  if (push.status !== 0) {
+    throw new Error(
+      `drizzle-kit push failed for template DB: ${push.stdout}\n${push.stderr}`,
+    );
+  }
+}, 60_000);
+
+beforeEach(() => {
+  const scratch = path.join(baseDir, `scratch-${testSeq++}.db`);
+  fs.copyFileSync(templateDbPath, scratch);
+  process.env.DATABASE_PATH = scratch;
+});
+
+afterEach(() => {
+  for (const handle of openHandles) {
+    try {
+      handle.close();
+    } catch {
+      // already closed
+    }
+  }
+  openHandles = [];
+  process.env = { ...ORIGINAL_ENV };
+});
+
+afterAll(() => {
+  fs.rmSync(baseDir, { recursive: true, force: true });
+});
+
+interface RouteRow {
+  id: string;
+  name: string;
+  sameAsBalanced: boolean;
+  costDifferenceFromBalanced: number | null;
+  facts: VariantFacts;
+  comparison: {
+    dollars: number | null;
+    overtimeShifts: number;
+    agencyShifts: number;
+    floatShifts: number | null;
+    weekendSpread: unknown;
+  } | null;
+}
+
+/**
+ * One schedule, 6 shifts (Mon..Sun-ish, a "gone" shift id is NOT inserted),
+ * nurses n1 (full time), n2 (agency), n3 (full time, weekend-exempt), and three
+ * scenarios: Balanced, Fairness Optimized (same scores: not offered) and Cost
+ * Optimized (better cost score, fewer overtime shifts: offered).
+ */
+async function seed() {
+  vi.resetModules();
+  const dbMod = await import("@/db");
+  const schema = await import("@/db/schema");
+  openHandles.push(dbMod.sqlite);
+  const { db } = dbMod;
+
+  db.insert(schema.shiftDefinition)
+    .values({
+      id: "def",
+      name: "Day",
+      shiftType: "day",
+      startTime: "07:00",
+      endTime: "19:00",
+      durationHours: 12,
+      unit: "Med-Surg",
+    })
+    .run();
+  db.insert(schema.schedule)
+    .values({
+      id: "sch1",
+      name: "Test",
+      startDate: "2026-11-23",
+      endDate: "2026-12-06",
+      unit: "Med-Surg",
+      status: "draft",
+    })
+    .run();
+  for (const [id, date] of DATES)
+    db.insert(schema.shift)
+      .values({ id, scheduleId: "sch1", shiftDefinitionId: "def", date })
+      .run();
+  const nurse = (
+    id: string,
+    employmentType: "full_time" | "agency",
+    weekendExempt: boolean,
+  ) =>
+    db
+      .insert(schema.staff)
+      .values({
+        id,
+        firstName: id,
+        lastName: "Test",
+        role: "RN",
+        employmentType,
+        hireDate: "2024-01-01",
+        homeUnit: "Med-Surg",
+        weekendExempt,
+      })
+      .run();
+  nurse("n1", "full_time", false);
+  nurse("n2", "agency", false);
+  nurse("n3", "full_time", true);
+
+  const pair = (shiftId: string, staffId: string, isOvertime = false) => ({
+    shiftId,
+    staffId,
+    isChargeNurse: false,
+    isOvertime,
+  });
+  const balancedRows = [
+    pair("mon", "n1", true),
+    pair("tue", "n1", true),
+    pair("sat", "n1", true),
+    pair("sun", "n2"),
+    pair("mon", "n3"),
+    pair("gone", "n1", true), // the shift no longer exists
+  ];
+  const costRows = [
+    pair("mon", "n2"),
+    pair("tue", "n1"),
+    pair("sat", "n1"),
+    pair("sun", "n1"),
+    pair("mon", "n3"),
+  ];
+  db.insert(schema.scenario)
+    .values([
+      {
+        id: "sc-bal",
+        scheduleId: "sch1",
+        name: "Balanced",
+        fairnessScore: 0.4,
+        costScore: 0.5,
+        assignmentSnapshot: balancedRows,
+      },
+      {
+        id: "sc-fair",
+        scheduleId: "sch1",
+        name: "Fairness Optimized",
+        fairnessScore: 0.4,
+        costScore: 0.5,
+        assignmentSnapshot: balancedRows,
+      },
+      {
+        id: "sc-cost",
+        scheduleId: "sch1",
+        name: "Cost Optimized",
+        fairnessScore: 0.4,
+        costScore: 0.3,
+        assignmentSnapshot: costRows,
+      },
+    ])
+    .run();
+}
+
+async function list(): Promise<RouteRow[]> {
+  const route = await import("@/app/api/scenarios/route");
+  const res = await route.GET(
+    new Request("http://localhost/api/scenarios?scheduleId=sch1"),
+  );
+  expect(res.status).toBe(200);
+  return (await res.json()) as RouteRow[];
+}
+
+describe("the list route carries facts and comparison", () => {
+  it("Balanced and a not-offered variant have comparison null; an offered one has the comparison", async () => {
+    await seed();
+    const rows = await list();
+    const by = new Map(rows.map((r) => [r.name, r]));
+    const bal = by.get("Balanced")!;
+    const fair = by.get("Fairness Optimized")!;
+    const cost = by.get("Cost Optimized")!;
+
+    // Balanced: the unknown-shift row is left out; no isFloat stored.
+    expect(bal.facts).toEqual({
+      overtimeShifts: 3,
+      agencyShifts: 1,
+      floatShifts: null,
+      weekendSpread: { fewest: 1, most: 1 },
+    });
+    expect(bal.comparison).toBeNull();
+
+    // Same schedule stored again: not offered, no comparison, same facts.
+    expect(fair.sameAsBalanced).toBe(true);
+    expect(fair.comparison).toBeNull();
+    expect(fair.facts).toEqual(bal.facts);
+
+    // The offered Cost variant: 3 fewer overtime, same agency, spread 0 to 2.
+    expect(cost.sameAsBalanced).toBe(false);
+    expect(cost.facts).toEqual({
+      overtimeShifts: 0,
+      agencyShifts: 1,
+      floatShifts: null,
+      weekendSpread: { fewest: 0, most: 2 },
+    });
+    expect(cost.comparison).toEqual({
+      dollars: cost.costDifferenceFromBalanced,
+      overtimeShifts: -3,
+      agencyShifts: 0,
+      floatShifts: null,
+      weekendSpread: {
+        from: { fewest: 1, most: 1 },
+        to: { fewest: 0, most: 2 },
+      },
+    });
+    console.log(
+      `route sample, Balanced:\n${JSON.stringify({ facts: bal.facts, comparison: bal.comparison }, null, 2)}\nCost Optimized (offered):\n${JSON.stringify({ facts: cost.facts, comparison: cost.comparison }, null, 2)}`,
+    );
+  });
+
+  it("existing fields are unchanged", async () => {
+    await seed();
+    const rows = await list();
+    for (const r of rows) {
+      expect(r).toHaveProperty("estimatedCost");
+      expect(r).toHaveProperty("scheduleCostNow");
+      expect(r).toHaveProperty("changedAssignments");
+      expect(r).toHaveProperty("balancedAssignments");
+      expect(r).toHaveProperty("costDifferenceFromBalanced");
+    }
+  });
+});
