@@ -7,7 +7,7 @@ import { formatDollars } from "@/lib/cost/format";
 import type { VariantComparison, VariantFacts } from "./variant-facts";
 
 export const NO_DIFFERENCE_SENTENCE =
-  "Same overtime, agency and weekend spread as Balanced.";
+  "Same overtime, agency and weekend shifts as Balanced.";
 
 const range = (r: { fewest: number; most: number }): string =>
   r.fewest === r.most ? `${r.fewest}` : `${r.fewest}–${r.most}`;
@@ -22,10 +22,10 @@ export function factsLine(f: VariantFacts): string {
   return parts.join(" · ");
 }
 
-/** "Weekend shifts per nurse: 2–5" (one number when equal); null when unknown. */
+/** "Weekend shifts per regular staff member: 2–5" (one number when equal); null when unknown. */
 export function weekendLine(f: VariantFacts): string | null {
   return f.weekendSpread
-    ? `Weekend shifts per nurse: ${range(f.weekendSpread)}`
+    ? `Weekend shifts per regular staff member: ${range(f.weekendSpread)}`
     : null;
 }
 
@@ -39,17 +39,20 @@ function countPart(diff: number, noun: string): string | null {
 /**
  * "Compared with Balanced: $2,340 less; 2 fewer agency shifts; 6 fewer overtime
  * shifts; weekend spread 2–4 instead of 1–5." Order: dollars, agency, overtime,
- * float, weekend spread. Parts that are zero, null or unchanged are left out;
- * nothing different gives the no-difference sentence.
+ * float, weekend. Parts that are zero, null or unchanged are left out. Dollars
+ * that round to $0 read "same cost", but only when something else differs.
+ * When the ends of the weekend spread are unchanged yet weekend shifts moved
+ * between people: "weekend shifts change for 4 people (spread still 1–7)".
+ * Nothing different at all gives the no-difference sentence.
  */
 export function comparisonSentence(c: VariantComparison): string {
   const parts: string[] = [];
+  let sameCost = false;
   if (c.dollars !== null) {
-    const whole = Math.round(c.dollars);
-    if (whole !== 0)
-      parts.push(
-        `${formatDollars(Math.abs(whole))} ${whole < 0 ? "less" : "more"}`,
-      );
+    const whole = Math.round(Math.abs(c.dollars));
+    if (whole === 0) sameCost = true;
+    else
+      parts.push(`${formatDollars(whole)} ${c.dollars < 0 ? "less" : "more"}`);
   }
   for (const part of [
     countPart(c.agencyShifts, "agency"),
@@ -61,6 +64,16 @@ export function comparisonSentence(c: VariantComparison): string {
     parts.push(
       `weekend spread ${range(c.weekendSpread.to)} instead of ${range(c.weekendSpread.from)}`,
     );
+  else if (c.weekendStaffChanged > 0) {
+    const n = c.weekendStaffChanged;
+    parts.push(
+      `weekend shifts change for ${n} ${n === 1 ? "person" : "people"}` +
+        (c.weekendSpreadStill
+          ? ` (spread still ${range(c.weekendSpreadStill)})`
+          : ""),
+    );
+  }
   if (parts.length === 0) return NO_DIFFERENCE_SENTENCE;
+  if (sameCost) parts.unshift("same cost");
   return `Compared with Balanced: ${parts.join("; ")}.`;
 }

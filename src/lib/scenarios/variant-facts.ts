@@ -8,14 +8,17 @@
  * longer exists (the schedule was regenerated since) is left out of every count.
  */
 import { isWeekend } from "@/lib/date/week";
+import { isRegularStaff } from "@/lib/engine/scheduler/contract";
 
 export interface VariantFacts {
   overtimeShifts: number;
   agencyShifts: number;
   /** Null when no snapshot row stores `isFloat` (a snapshot from before it was stored). */
   floatShifts: number | null;
-  /** Weekend shifts per nurse: the fewest and the most. Null when no nurse is eligible. */
+  /** Weekend shifts per regular staff member: the fewest and the most. Null when none is eligible. */
   weekendSpread: { fewest: number; most: number } | null;
+  /** Staff id -> weekend shifts, for the same regular, non-exempt staff the spread covers. */
+  weekendByStaff: Record<string, number>;
 }
 
 export interface SnapshotRow {
@@ -27,8 +30,10 @@ export interface SnapshotRow {
 
 /**
  * `shiftDate` maps shift id -> YYYY-MM-DD (rows whose shift is unknown are left
- * out). A nurse counts toward the weekend spread when she has at least one row
- * and is not weekend-exempt; one with no weekend shift counts as 0.
+ * out). A person counts toward the weekend spread when she has at least one row,
+ * is regular staff (`isRegularStaff`: full-time, part-time, float; the definition
+ * fair hours uses) and is not weekend-exempt; one with no weekend shift counts as
+ * 0. Per-diem and agency staff are left out.
  */
 export function variantFacts(
   rows: SnapshotRow[],
@@ -53,7 +58,7 @@ export function variantFacts(
       if (row.isFloat) floatShifts++;
     }
 
-    if (person && !person.weekendExempt) {
+    if (person && isRegularStaff(person) && !person.weekendExempt) {
       weekendsByNurse.set(
         row.staffId,
         (weekendsByNurse.get(row.staffId) ?? 0) + (isWeekend(date) ? 1 : 0),
@@ -62,6 +67,8 @@ export function variantFacts(
   }
 
   const perNurse = [...weekendsByNurse.values()];
+  const weekendByStaff: Record<string, number> = {};
+  for (const [id, n] of weekendsByNurse) weekendByStaff[id] = n;
   return {
     overtimeShifts,
     agencyShifts,
@@ -70,6 +77,7 @@ export function variantFacts(
       perNurse.length === 0
         ? null
         : { fewest: Math.min(...perNurse), most: Math.max(...perNurse) },
+    weekendByStaff,
   };
 }
 
@@ -86,6 +94,14 @@ export interface VariantComparison {
     from: { fewest: number; most: number };
     to: { fewest: number; most: number };
   } | null;
+  /**
+   * Regular staff whose weekend count differs from Balanced's (a person missing
+   * on one side counts as 0 there). Can be above 0 while `weekendSpread` is null:
+   * weekend shifts moved between people without changing the ends.
+   */
+  weekendStaffChanged: number;
+  /** The spread both sides share when `weekendSpread` is null because the ends are unchanged; else null. */
+  weekendSpreadStill: { fewest: number; most: number } | null;
 }
 
 export function compareWithBalanced(
@@ -95,6 +111,18 @@ export function compareWithBalanced(
 ): VariantComparison {
   const a = balanced.weekendSpread;
   const b = variant.weekendSpread;
+  const ids = new Set([
+    ...Object.keys(balanced.weekendByStaff),
+    ...Object.keys(variant.weekendByStaff),
+  ]);
+  let weekendStaffChanged = 0;
+  for (const id of ids)
+    if (
+      (balanced.weekendByStaff[id] ?? 0) !== (variant.weekendByStaff[id] ?? 0)
+    )
+      weekendStaffChanged++;
+  const endsUnchanged =
+    !!a && !!b && a.fewest === b.fewest && a.most === b.most;
   return {
     dollars,
     overtimeShifts: variant.overtimeShifts - balanced.overtimeShifts,
@@ -103,9 +131,8 @@ export function compareWithBalanced(
       variant.floatShifts === null || balanced.floatShifts === null
         ? null
         : variant.floatShifts - balanced.floatShifts,
-    weekendSpread:
-      a && b && (a.fewest !== b.fewest || a.most !== b.most)
-        ? { from: a, to: b }
-        : null,
+    weekendSpread: a && b && !endsUnchanged ? { from: a, to: b } : null,
+    weekendStaffChanged,
+    weekendSpreadStill: endsUnchanged ? b : null,
   };
 }

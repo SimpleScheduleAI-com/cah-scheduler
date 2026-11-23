@@ -102,7 +102,8 @@ describe("variantFacts", () => {
     expect(f.overtimeShifts).toBe(0);
     expect(f.agencyShifts).toBe(1);
     expect(f.floatShifts).toBeNull();
-    expect(f.weekendSpread).toEqual({ fewest: 0, most: 0 });
+    // An agency nurse is not regular staff: she is left out of the spread.
+    expect(f.weekendSpread).toBeNull();
     // Only unknown shifts: nobody counts toward the spread.
     expect(
       variantFacts([row("gone", "a")], DATES, staff).weekendSpread,
@@ -146,6 +147,39 @@ describe("variantFacts", () => {
     expect(f.weekendSpread).toEqual({ fewest: 0, most: 2 });
   });
 
+  it("a per-diem or agency nurse with 0 weekend shifts does not make the spread start at 0", () => {
+    const staff = new Map([
+      ["a", person()],
+      ["b", person("full_time")],
+      ["pd", person("per_diem")],
+      ["ag", person("agency")],
+      ["fl", person("float")],
+    ]);
+    const f = variantFacts(
+      [
+        row("sat", "a"),
+        row("sun", "a"),
+        row("sat", "b"),
+        row("mon", "pd"),
+        row("mon", "ag"),
+        row("sat", "fl"),
+      ],
+      DATES,
+      staff,
+    );
+    expect(f.weekendSpread).toEqual({ fewest: 1, most: 2 });
+    expect(f.weekendByStaff).toEqual({ a: 2, b: 1, fl: 1 });
+  });
+
+  it("weekendByStaff holds regular, non-exempt staff with a row, 0 included", () => {
+    const staff = new Map([
+      ["a", person()],
+      ["x", person("full_time", true)],
+    ]);
+    const f = variantFacts([row("mon", "a"), row("sat", "x")], DATES, staff);
+    expect(f.weekendByStaff).toEqual({ a: 0 });
+  });
+
   it("leaves out a weekend-exempt nurse, and gives null when all are exempt", () => {
     const staff = new Map([
       ["a", person()],
@@ -166,6 +200,7 @@ describe("variantFacts", () => {
       agencyShifts: 0,
       floatShifts: null,
       weekendSpread: null,
+      weekendByStaff: {},
     });
   });
 });
@@ -176,6 +211,7 @@ describe("compareWithBalanced", () => {
     agencyShifts: 2,
     floatShifts: 5,
     weekendSpread: { fewest: 1, most: 4 },
+    weekendByStaff: { a: 1, b: 4, c: 2 },
     ...over,
   });
 
@@ -189,6 +225,28 @@ describe("compareWithBalanced", () => {
     expect(c.agencyShifts).toBe(1);
     expect(c.floatShifts).toBe(0);
     expect(c.dollars).toBe(-1240);
+    expect(c.weekendStaffChanged).toBe(0);
+  });
+
+  it("weekendStaffChanged counts regular staff whose weekend count differs, a missing nurse as 0", () => {
+    const c = compareWithBalanced(
+      facts({ weekendByStaff: { a: 4, b: 1, c: 2, d: 1 } }),
+      facts({ weekendByStaff: { a: 1, b: 4, c: 2, e: 0 } }),
+      null,
+    );
+    // a and b differ, c is the same, d is 1 vs missing (0), e is missing vs 0.
+    expect(c.weekendStaffChanged).toBe(3);
+  });
+
+  it("weekend shifts can move between people with the ends unchanged: spread null, people changed, spread still carried", () => {
+    const c = compareWithBalanced(
+      facts({ weekendByStaff: { a: 4, b: 1, c: 2 } }),
+      facts(),
+      null,
+    );
+    expect(c.weekendSpread).toBeNull();
+    expect(c.weekendStaffChanged).toBe(2);
+    expect(c.weekendSpreadStill).toEqual({ fewest: 1, most: 4 });
   });
 
   it("floatShifts is null when either side is null", () => {
@@ -429,6 +487,7 @@ describe("the list route carries facts and comparison", () => {
       agencyShifts: 1,
       floatShifts: null,
       weekendSpread: { fewest: 1, most: 1 },
+      weekendByStaff: { n1: 1 },
     });
     expect(bal.comparison).toBeNull();
 
@@ -437,13 +496,15 @@ describe("the list route carries facts and comparison", () => {
     expect(fair.comparison).toBeNull();
     expect(fair.facts).toEqual(bal.facts);
 
-    // The offered Cost variant: 3 fewer overtime, same agency, spread 0 to 2.
+    // The offered Cost variant: 3 fewer overtime, same agency, n1 (the only
+    // regular, non-exempt nurse) holds 2 weekend shifts instead of 1.
     expect(cost.sameAsBalanced).toBe(false);
     expect(cost.facts).toEqual({
       overtimeShifts: 0,
       agencyShifts: 1,
       floatShifts: null,
-      weekendSpread: { fewest: 0, most: 2 },
+      weekendSpread: { fewest: 2, most: 2 },
+      weekendByStaff: { n1: 2 },
     });
     expect(cost.comparison).toEqual({
       dollars: cost.costDifferenceFromBalanced,
@@ -452,8 +513,10 @@ describe("the list route carries facts and comparison", () => {
       floatShifts: null,
       weekendSpread: {
         from: { fewest: 1, most: 1 },
-        to: { fewest: 0, most: 2 },
+        to: { fewest: 2, most: 2 },
       },
+      weekendStaffChanged: 1,
+      weekendSpreadStill: null,
     });
     console.log(
       `route sample, Balanced:\n${JSON.stringify({ facts: bal.facts, comparison: bal.comparison }, null, 2)}\nCost Optimized (offered):\n${JSON.stringify({ facts: cost.facts, comparison: cost.comparison }, null, 2)}`,
