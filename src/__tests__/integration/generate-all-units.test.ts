@@ -973,13 +973,9 @@ describe("a waiting job re-checks before it runs", () => {
     const { medSurgId } = await sampleWithDrafts();
     const group = await import("@/lib/engine/scheduler/group");
     const members = group.groupForSchedule(medSurgId);
-    const jobs = await Promise.all(
-      members.map(async (m) => ({
-        scheduleId: m.scheduleId,
-        jobId: await createJob(m.scheduleId),
-      })),
-    );
     // One hand assignment on the second member, so "untouched" means something.
+    // Made before the jobs exist: while a job is pending the assignment route
+    // refuses changes (409), which is the behaviour under test elsewhere.
     const { db } = await import("@/db");
     const s = await import("@/db/schema");
     const { eq } = await import("drizzle-orm");
@@ -1009,6 +1005,12 @@ describe("a waiting job re-checks before it runs", () => {
     expect(res.status).toBe(201);
     const before = await assignmentRows(second.scheduleId);
     expect(before).toHaveLength(1);
+    const jobs = await Promise.all(
+      members.map(async (m) => ({
+        scheduleId: m.scheduleId,
+        jobId: await createJob(m.scheduleId),
+      })),
+    );
     return { group, members, jobs, before, db, s, eq };
   }
 
