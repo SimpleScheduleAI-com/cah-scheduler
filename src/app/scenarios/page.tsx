@@ -28,6 +28,15 @@ import {
   changesSentence,
   variantDescription,
 } from "@/lib/scenarios/variants";
+import type {
+  VariantComparison,
+  VariantFacts,
+} from "@/lib/scenarios/variant-facts";
+import {
+  comparisonSentence,
+  factsLine,
+  weekendLine,
+} from "@/lib/scenarios/variant-wording";
 import {
   ESTIMATE_LINE,
   costDifferenceLine,
@@ -73,6 +82,10 @@ interface Scenario {
   };
   /** An offered variant's total minus Balanced's; null when not offered or not comparable. */
   costDifferenceFromBalanced: number | null;
+  /** Plain counts of the stored schedule (overtime, agency, float, weekend spread). */
+  facts: VariantFacts;
+  /** What an offered variant changes compared with Balanced; null for Balanced and a variant that is not offered. */
+  comparison: VariantComparison | null;
   hardViolations: unknown[];
   softViolations: unknown[];
 }
@@ -824,13 +837,17 @@ function ScenariosPageContent() {
                       )}
                   </CardHeader>
                   <CardContent className="space-y-3">
-                    <div className="space-y-2">
-                      <ScoreBar label="Coverage" score={s.coverageScore} />
-                      <ScoreBar label="Fairness" score={s.fairnessScore} />
-                      <ScoreBar label="Cost" score={s.costScore} />
-                      <ScoreBar label="Preference" score={s.preferenceScore} />
-                      <ScoreBar label="Skill Mix" score={s.skillMixScore} />
-                    </div>
+                    {s.facts && (
+                      <div className="space-y-0.5 text-xs text-muted-foreground">
+                        <p>{factsLine(s.facts)}</p>
+                        {weekendLine(s.facts) && <p>{weekendLine(s.facts)}</p>}
+                      </div>
+                    )}
+                    {s.comparison && (
+                      <p className="text-sm font-medium">
+                        {comparisonSentence(s.comparison)}
+                      </p>
+                    )}
 
                     {s.estimatedCost && (
                       <div className="space-y-0.5 border-t pt-2 text-sm">
@@ -875,8 +892,21 @@ function ScenariosPageContent() {
                       </div>
                     )}
 
-                    <div className="flex items-center justify-between border-t pt-2">
-                      <div>
+                    <details className="border-t pt-2">
+                      <summary className="cursor-pointer text-sm font-medium">
+                        Score details
+                      </summary>
+                      <div className="mt-2 space-y-2">
+                        <ScoreBar label="Coverage" score={s.coverageScore} />
+                        <ScoreBar label="Fairness" score={s.fairnessScore} />
+                        <ScoreBar label="Cost" score={s.costScore} />
+                        <ScoreBar
+                          label="Preference"
+                          score={s.preferenceScore}
+                        />
+                        <ScoreBar label="Skill Mix" score={s.skillMixScore} />
+                      </div>
+                      <div className="mt-2">
                         <span className="text-sm font-medium">Overall: </span>
                         <span className="text-lg font-bold">
                           {s.overallScore !== null
@@ -884,6 +914,9 @@ function ScenariosPageContent() {
                             : "-"}
                         </span>
                       </div>
+                    </details>
+
+                    <div className="flex items-center justify-end border-t pt-2">
                       {s.status === "selected" ? (
                         <span className="text-xs text-green-600 font-medium">
                           Active schedule
