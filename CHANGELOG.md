@@ -6,6 +6,49 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.19.0] - 2026-11-23
+
+Variant cards say what changes: each Schedule Variants card leads with plain
+counts and, for an offered variant, what it changes compared with Balanced. The
+score bars move into a collapsed "Score details". Nothing about generation,
+variant choice or stored scores changed. (Version 1.18.1 is being prepared on
+another branch and is not part of this entry.)
+
+### Added
+
+- **Counts on every card.** "Overtime shifts N · Agency shifts N", plus
+  "· Float shifts N" only when the stored variant records float use (none do yet,
+  so the part is left out rather than shown as 0), and "Weekend shifts per nurse:
+  fewest–most" (weekend-exempt nurses left out, this schedule only).
+  (`src/lib/scenarios/variant-facts.ts`, `src/lib/scenarios/variant-wording.ts`,
+  `src/app/scenarios/page.tsx`)
+- **"Compared with Balanced: ..." on an offered variant.** Parts in this order:
+  dollars, agency shifts, overtime shifts, float shifts, weekend spread; parts that
+  did not change are left out, and with nothing different it reads "Same overtime,
+  agency and weekend spread as Balanced." Dollars appear only under the existing
+  conditions (offered, rates for everyone on both sides), and once on the card.
+- **`facts` and `comparison` on each row of `GET /api/scenarios`**, worked out on
+  every read from the stored snapshot (nothing new is stored). The route stays
+  manager-only. (`src/app/api/scenarios/route.ts`)
+
+### Changed
+
+- **The five score bars and the Overall percentage are in a collapsed "Score
+  details".** Their values are unchanged; Apply, Reject and "Active schedule" stay
+  visible. Why: the Cost score divides overtime and agency by four times every
+  assignment, so on a six-week Med-Surg schedule (378 assignments) one overtime
+  shift moves it about 0.07 of a point and one agency shift about 0.26, and real
+  savings vanished in rounding.
+
+### Documentation
+
+- `docs/11-generating-schedules.md`, `docs/09-using-the-app.md`,
+  `RULES_SPECIFICATION.md` (version 1.14.0, §12.12), `docs/KNOWN-TRAPS.md` (the
+  weekend spread counts this schedule only; the fairness score also counts other
+  units), `docs/DECISIONS.md`.
+
+---
+
 ## [1.18.0] - 2026-11-16
 
 Labor cost in dollars: an hourly rate per staff member, and an estimate of what a

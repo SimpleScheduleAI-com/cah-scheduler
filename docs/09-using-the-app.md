@@ -444,9 +444,9 @@ The Balanced variant is applied to the schedule automatically. You can review th
 - **Schedule dropdown** - Select which schedule to view scenarios for (auto-filled when you arrive from the Schedule page)
 - **Generate all units for these dates button** - Appears beside Generate Schedule when drafts of two or more units have exactly the same start and end dates (see "Generating every unit at once" below)
 - **Generate Schedule button** - Starts generation; shows a live progress bar and a three-step tracker (Balanced → Fairness → Cost) that highlights each variant as it is built
-- **Scenario cards** - One per variant, each showing score bars for Coverage, Fairness, Cost, Preference, and Skill Mix, and a line that says either "Full coverage achieved." or how many shifts are short of a required role (for example "5 shift(s) short of a required role.")
+- **Scenario cards** - One per variant. Each leads with plain counts ("Overtime shifts 10 · Agency shifts 2", and "Weekend shifts per nurse: 2–5"); an offered variant adds one sentence, "Compared with Balanced: ...", with what changes (dollars, agency shifts, overtime shifts, weekend spread), or "Same overtime, agency and weekend spread as Balanced." when the counts do not differ. The score bars for Coverage, Fairness, Cost, Preference, and Skill Mix and the Overall percentage are inside a collapsed **Score details**. A card also has a line that says either "Full coverage achieved." or how many shifts are short of a required role (for example "5 shift(s) short of a required role.")
 - **Estimated cost** - Under the score bars of each card, what that variant would cost in dollars, for example **Estimated cost as generated $12,480** (see "Cost on the variant cards" below)
-- **Overall score** - A single percentage summarising the variant's quality
+- **Overall score** - A single percentage summarising the variant's quality (inside "Score details")
 - **Status badge** - Draft (available), Active Schedule (currently applied), or Rejected
 - **Understaffing warnings** - If any shifts couldn't be fully staffed (shown after generation)
 
@@ -456,7 +456,7 @@ The Balanced variant is applied to the schedule automatically. You can review th
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | Generate all three variants      | Select a schedule, click "Generate Schedule"                                                                                        |
 | Watch generation progress        | Progress bar and three-step tracker (Balanced → Fairness → Cost) appear automatically; each step highlights as its variant finishes |
-| Compare variants                 | View score bars side-by-side on the cards                                                                                           |
+| Compare variants                 | Read the counts and the "Compared with Balanced" sentence on each card; open "Score details" for the score bars                     |
 | Switch to a different variant    | Click **"Apply"** on the card you prefer (available on any non-active variant, including previously rejected ones)                  |
 | Dismiss a variant you don't want | Click **"Reject"** (only available while the variant is in Draft status)                                                            |
 | See understaffed shifts          | Check the yellow warning panel after generation                                                                                     |

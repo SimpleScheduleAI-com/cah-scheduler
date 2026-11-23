@@ -748,3 +748,17 @@ not a survey of critical access hospitals. Years of service count to 1 January o
 the build year, so the committed snapshot changes once a year, not on every build
 day. If wrong: replace the rule or the figures; the snapshot is rebuilt with
 `npx tsx scripts/build-sample-workbook.ts`.
+
+## 2026-11-23 — Variant cards lead with counts and dollars; scores are detail
+
+A Schedule Variants card leads with plain counts (overtime, agency, float shifts,
+weekend shifts per nurse) and, for an offered variant, one sentence of what
+changes compared with Balanced (dollars, agency, overtime, float, weekend
+spread). The five score bars and the Overall percentage are in a collapsed
+"Score details". Why: the Cost score divides overtime and agency by four times
+every assignment (378 on a six-week Med-Surg schedule), so one overtime shift
+moves it about 0.07 of a point and one agency shift about 0.26; real savings
+vanished in rounding and a variant with 6 fewer overtime shifts showed the same
+percentage. Nothing about generation, the choice of variant or any stored score
+changed; the facts are worked out on every read. If wrong: the scores can lead
+again by moving the details block back; the API fields stay.

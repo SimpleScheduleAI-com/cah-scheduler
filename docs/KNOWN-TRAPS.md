@@ -522,3 +522,25 @@ subagent completes work in the same tree, before building on top of them.
   bonuses, benefits and meal-break deductions are not in any figure, and staff with
   no rate are left out and counted, not zero-costed. A figure of $0 never means
   "free"; check the "not costed" note first.
+
+## Variant cards: limits to know (2026-11-23)
+
+- **The weekend spread and the Fairness score can disagree for a cross-trained
+  nurse.** The card's "Weekend shifts per nurse" counts weekend shifts in this
+  schedule's snapshot only, leaving out weekend-exempt nurses. The fairness score
+  also counts weekend shifts the nurse holds in other units' schedules. A variant
+  can look the same on the spread and different on the Fairness percentage (or the
+  other way round) for that reason; it is not a bug.
+- **Float shifts are shown only when the stored variant records them.** A snapshot
+  row stores `isFloat` only from the version that records it; before that the
+  float count is null and the card leaves it out. Never turn a missing value into
+  "0 float shifts".
+- **The counts are as generated.** They come from the stored snapshot; shifts that
+  no longer exist (the schedule was regenerated) are left out, and a hand change
+  since generation is not in them (the active card's "schedule now costs" line is
+  the only "now" figure).
+- **Why the scores stopped leading.** The Cost score divides overtime and agency by
+  four times every assignment, so on a six-week Med-Surg schedule (378
+  assignments) one overtime shift moves it about 0.07 of a point and one agency
+  shift about 0.26: a variant with 6 fewer overtime shifts showed the same
+  percentage. Do not move the counts back under the scores.

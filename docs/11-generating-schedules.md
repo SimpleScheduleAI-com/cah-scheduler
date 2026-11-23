@@ -102,6 +102,13 @@ A try only counts when it fills at least as many places as Balanced with no more
 
 On the demo hospital Fairness is offered on most start dates (sometimes a few assignments different from Balanced, sometimes about half of them) and Cost is not offered, because the demo hospital has no overtime or agency shifts to save.
 
+**What a card leads with (since version 1.19).** Each card starts with plain counts for its schedule, as it was generated, not percentages:
+
+- **"Overtime shifts N · Agency shifts N"**, and **"· Float shifts N"** only when the stored variant records float use (a variant stored before that was recorded shows no float count at all, rather than a "0" that would claim to be known).
+- **"Weekend shifts per nurse: 2–5"** (the fewest and the most weekend shifts any nurse holds; one number when they are equal). Nurses who are exempt from weekends are left out, and only this schedule is counted. The Fairness percentage also counts a cross-trained nurse's weekend shifts in other units' schedules, so the two can differ for her.
+- **An offered variant adds one sentence**, **"Compared with Balanced: ..."**, with the parts that differ in this order: dollars, agency shifts, overtime shifts, float shifts, weekend spread. For example: "Compared with Balanced: $2,340 less; 2 fewer agency shifts; 6 fewer overtime shifts; weekend spread 2–4 instead of 1–5." Parts that did not change are left out, and when nothing is different it reads **"Same overtime, agency and weekend spread as Balanced."** (Fairness often changes who works which shift without changing the counts.) The dollar part appears only when the dollar difference does: an offered variant and an hourly rate for everyone on both schedules.
+- **The five score bars and the Overall percentage** are in a collapsed **"Score details"** on each card. They are unchanged. The Cost bar divides overtime and agency by four times every assignment, so on a six-week Med-Surg schedule of 378 assignments one overtime shift moves it about 0.07 of a point and one agency shift about 0.26: real savings can round to the same percentage. That is why the counts and dollars lead.
+
 **What the Fairness percentage counts.** It shows how evenly weekend shifts are shared among the nurses who can work weekends. A nurse who is exempt from weekends is left out, and it counts weekend shifts, not whole weekends.
 
 All variants also apply a **capacity-spreading preference**: when two staff members are otherwise equally suitable for a shift, the one who has worked fewer hours that week is preferred. This mirrors what a charge nurse naturally does when filling a gap ("who has the most availability this week?") and reduces the chance of one nurse accumulating overtime while another is underused.
