@@ -854,11 +854,12 @@ function ScenariosPageContent() {
                         <p className="font-medium">
                           {estimatedCostLine(s.estimatedCost)}
                         </p>
-                        {costDifferenceLine(s.costDifferenceFromBalanced) && (
-                          <p className="text-xs text-muted-foreground">
-                            {costDifferenceLine(s.costDifferenceFromBalanced)}
-                          </p>
-                        )}
+                        {!s.comparison &&
+                          costDifferenceLine(s.costDifferenceFromBalanced) && (
+                            <p className="text-xs text-muted-foreground">
+                              {costDifferenceLine(s.costDifferenceFromBalanced)}
+                            </p>
+                          )}
                         {s.name === SCENARIO_NAMES.cost &&
                           costlierAtTodaysRatesLine(
                             s.costDifferenceFromBalanced,
