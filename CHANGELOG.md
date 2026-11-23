@@ -17,19 +17,29 @@ another branch and is not part of this entry.)
 ### Added
 
 - **Counts on every card.** "Overtime shifts N · Agency shifts N", plus
-  "· Float shifts N" only when the stored variant records float use (none do yet,
-  so the part is left out rather than shown as 0), and "Weekend shifts per nurse:
-  fewest–most" (weekend-exempt nurses left out, this schedule only).
+  "· Float shifts N" only when the stored variant records float use (on this
+  branch none do, so the part is left out rather than shown as 0), and "Weekend
+  shifts per regular staff member: fewest–most" (full-time, part-time and float
+  staff only; weekend-exempt staff left out; this schedule only).
   (`src/lib/scenarios/variant-facts.ts`, `src/lib/scenarios/variant-wording.ts`,
   `src/app/scenarios/page.tsx`)
 - **"Compared with Balanced: ..." on an offered variant.** Parts in this order:
   dollars, agency shifts, overtime shifts, float shifts, weekend spread; parts that
   did not change are left out, and with nothing different it reads "Same overtime,
-  agency and weekend spread as Balanced." Dollars appear only under the existing
+  agency and weekend shifts as Balanced." Dollars appear only under the existing
   conditions (offered, rates for everyone on both sides), and once on the card.
 - **`facts` and `comparison` on each row of `GET /api/scenarios`**, worked out on
   every read from the stored snapshot (nothing new is stored). The route stays
   manager-only. (`src/app/api/scenarios/route.ts`)
+- **Fix wave on the same version.** The weekend spread covers regular staff only
+  (per-diem and agency staff left out, as fair hours does); when weekend shifts
+  moved between people without changing the fewest or the most, the sentence says
+  "weekend shifts change for N people (spread still a–b)"; dollars that round to
+  $0 read "same cost" when something else differs; dollars round on the absolute
+  value (a difference of -1.5 dollars reads "$2 less"); the dollar difference appears once on a card, in
+  the sentence; the no-difference sentence is "Same overtime, agency and weekend
+  shifts as Balanced." (`src/lib/scenarios/variant-facts.ts`,
+  `src/lib/scenarios/variant-wording.ts`, `src/app/scenarios/page.tsx`)
 
 ### Changed
 

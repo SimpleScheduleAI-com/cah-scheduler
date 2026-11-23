@@ -51,13 +51,13 @@ Anti-goals
 Top of every card, under the existing description and "Changes N of M assignments":
 
 - **What it contains** (one compact block, every card, Balanced included):
-  `Overtime shifts 10 · Agency shifts 2 · Float shifts 0` and `Weekend shifts per nurse: 2–5`.
+  `Overtime shifts 10 · Agency shifts 2 · Float shifts 0` and `Weekend shifts per regular staff member: 2–5`.
   Float shifts are shown only when the snapshot stores them (rows from before v1.18.1 do not).
 - **Compared with Balanced** (offered variants only): one sentence built from the non-zero
   differences, most valuable first: dollars, agency, overtime, float, weekend spread. Example:
   `Compared with Balanced: $2,340 less; 2 fewer agency shifts; 6 fewer overtime shifts.`
   A difference that is worse is said plainly (`1 more overtime shift`). Nothing different:
-  `Same overtime, agency and weekend spread as Balanced.` Dollars appear only under the existing
+  `Same overtime, agency and weekend shifts as Balanced.` Dollars appear only under the existing
   conditions (rates for everyone on both sides); counts never need rates.
 - The existing estimated-cost lines stay as they are.
 - **Score details**, collapsed by default: the five bars and the Overall % move into it,
@@ -72,12 +72,13 @@ Balanced's numbers): no "Compared with Balanced" line.
   overtime dollars (it was made so in v1.18.0), so the count and the premium agree.
 - **Agency shifts**: snapshot rows whose staff member's employment type is agency (read now).
 - **Float shifts**: snapshot rows with `isFloat` true (stored since v1.18.1).
-- **Weekend spread**: for every nurse with at least one assignment in the snapshot and not
+- **Weekend spread**: for every regular staff member (full-time, part-time, float; per-diem and
+  agency are left out, as fair hours does) with at least one assignment in the snapshot and not
   weekend-exempt, the number of Saturday and Sunday shifts in this schedule; shown as fewest–most.
-  This is this schedule only; the fairness score also counts weekend shifts in other units'
-  schedules, so the two can differ for a cross-trained nurse (written into KNOWN-TRAPS).
+  This is this schedule only; the fairness score also counts per-diem staff and weekend shifts
+  in other units' schedules, so the two can differ (written into KNOWN-TRAPS).
 
-All counts are as generated, like the variant's estimated cost.
+The overtime count is the flag stored with the variant as generated; the agency count and weekend-exempt status come from today's staff records; dollars are at today's rates. (The weekend spread covers regular staff only, as fair hours defines them.)
 
 ## 6. Coherence with what exists
 

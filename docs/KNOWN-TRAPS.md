@@ -335,7 +335,7 @@ subagent completes work in the same tree, before building on top of them.
 - **An offered variant is held to the fair-hours bounds by tests on the
   sample, not by a run-time check.** On another roster an offered variant could
   be fairer on weekends and less even on hours than Balanced; the manager sees
-  both score bars before applying.
+  both score bars (collapsed under "Score details" on each card) before applying.
 - **The Hours against contract list is period totals for regular home staff
   only.** It is not a weekly view, and per-diem, agency and other-unit nurses
   are not in it. It is built from the generator's own context, `buildTargets`
@@ -525,20 +525,24 @@ subagent completes work in the same tree, before building on top of them.
 
 ## Variant cards: limits to know (2026-11-23)
 
-- **The weekend spread and the Fairness score can disagree for a cross-trained
-  nurse.** The card's "Weekend shifts per nurse" counts weekend shifts in this
-  schedule's snapshot only, leaving out weekend-exempt nurses. The fairness score
-  also counts weekend shifts the nurse holds in other units' schedules. A variant
-  can look the same on the spread and different on the Fairness percentage (or the
-  other way round) for that reason; it is not a bug.
+- **The weekend spread and the Fairness score can disagree.** The card's "Weekend
+  shifts per regular staff member" covers regular staff (full-time, part-time,
+  float; `isRegularStaff`) who are not weekend-exempt, counting weekend shifts in
+  this schedule's snapshot only. The fairness score also counts per-diem staff
+  and the weekend shifts a nurse holds in other units' schedules. A variant can
+  look the same on the spread and different on the Fairness percentage (or the
+  other way round) for those reasons; it is not a bug.
 - **Float shifts are shown only when the stored variant records them.** A snapshot
   row stores `isFloat` only from the version that records it; before that the
   float count is null and the card leaves it out. Never turn a missing value into
   "0 float shifts".
-- **The counts are as generated.** They come from the stored snapshot; shifts that
-  no longer exist (the schedule was regenerated) are left out, and a hand change
-  since generation is not in them (the active card's "schedule now costs" line is
-  the only "now" figure).
+- **"As generated" is partly today's records.** The overtime count is the flag
+  stored with the variant. The agency count and weekend-exempt status come from
+  today's staff records, and dollars are at today's rates, so a nurse whose
+  employment type or exemption changed since generation counts by her record now.
+  Shifts that no longer exist (the schedule was regenerated) are left out, and a
+  hand change since generation is not in the counts (the active card's "schedule
+  now costs" line is the only "now" figure).
 - **Why the scores stopped leading.** The Cost score divides overtime and agency by
   four times every assignment, so on a six-week Med-Surg schedule (378
   assignments) one overtime shift moves it about 0.07 of a point and one agency
