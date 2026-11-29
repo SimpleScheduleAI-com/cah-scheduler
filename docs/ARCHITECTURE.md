@@ -53,6 +53,13 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    (`keepsSupervision`, exported from levelling), and the agency nurse herself. Swaps and the overtime sweep's
    replacement pass may still move agency shifts; this pass looks at them
    again afterwards.
+   Weekend fairness (1.21.0) is one measure, `weekend-share.ts`: each
+   regular, non-exempt nurse's weekend shifts over all her shifts
+   (`weekendTallies`) and the coefficient of variation of those shares
+   (`weekendShareFairness`). The variant score, the older scorer and the
+   weekend sweep (excess/deficit by share; a swap only when the score, via
+   `shareSpread`, falls) all
+   read it.
 5. **Levelling** — `levelHours()` (`levelling.ts`, 1.14.0), last in
    `generateSchedule`: moves shifts from the nurse furthest above her share of
    the role's work to the same-role regular home nurse furthest below hers;

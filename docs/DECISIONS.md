@@ -804,3 +804,22 @@ the founder: (1) for a lower place, a higher license working an extra shift
 comes after an exact-role agency nurse (an RN on overtime in a CNA place costs
 more than an agency CNA and uses up RN hours); (2) a variant may trade an agency
 shift for an overtime shift and still count as no worse than Balanced.
+
+## 2026-11-29 — Weekend fairness is weekend share, among regular staff
+
+The fairness score and the weekend sweep use one measure: each regular,
+non-exempt nurse's weekend shifts over all her shifts in the period, and how
+evenly that share is spread (coefficient of variation). The founder chose
+"score and generator" over "score only". Why: the old score counted raw weekend
+shifts of everyone, so per-diem and agency nurses (a handful of shifts each)
+made a fair 12-week schedule read 15%, it grew with schedule length, and it
+could not see part-timers working as many weekends as full-timers; the sweep
+chased the same raw counts and gave weekends to per-diem and agency nurses. A
+share needs no FTE, leave or length adjustment. Considered and not done:
+prorating the unit's weekend quota by FTE. It would change a compliance rule,
+and with the sweep on shares, part-timers' weekend share already fell from
+about 40% to about 31% against full-timers' 30% on the same seed. If wrong:
+`weekendShareFairness` is the one place to change the score; the sweep decides
+by the same measure through `shareSpread` (a stand-in, Σ w² / t, was tried and
+dropped in review: it disagrees with the score when nurses hold different
+numbers of shifts).

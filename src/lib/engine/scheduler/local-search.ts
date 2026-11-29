@@ -9,6 +9,7 @@ import { SchedulerState, getWeekStart } from "./state";
 import { passesHardRules, isICUUnit } from "./eligibility";
 import { softPenalty } from "./scoring";
 import { addDays, getWeekendId, isWeekend } from "@/lib/date/week";
+import { shareSpread, weekendTallies } from "./weekend-share";
 import {
   choiceInputs,
   costTier,
@@ -1180,7 +1181,10 @@ const SWEEP_EPS = 1e-9;
 
 /**
  * Targeted weekend-redistribution pass: tries to swap weekend assignments from
- * staff with above-average weekend counts to staff with below-average counts.
+ * nurses with an above-average weekend share to nurses with a below-average
+ * one (weekend share, `weekend-share.ts`, 1.21.0: weekend shifts over all her
+ * shifts in the period, for regular, non-exempt staff only; per-diem and agency
+ * nurses are neither givers nor takers).
  *
  * The swap is only accepted when it reduces total weighted penalty, so FAIR
  * (weekend equity weight 3.0) will aggressively redistribute while BALANCED
@@ -1195,10 +1199,13 @@ const SWEEP_EPS = 1e-9;
  * schedule), so "the estimate went down" alone can be true of a swap and of
  * its reverse. Each phase therefore only takes swaps that also lower a count
  * which cannot go down for ever:
- *  - Phase 1 moves one weekend shift to a nurse who holds at least two fewer,
- *    in exchange for one of her weekday shifts. The sum of squared weekend
- *    counts drops with every such swap.
- *  - Phase 2 (streak repair) never raises that sum and must lower the
+ *  - Phase 1 moves one weekend shift from nurse A to nurse B in exchange for
+ *    one of B's weekday shifts, only when the fairness score itself (the
+ *    coefficient of variation of weekend shares, shareSpread) falls. Totals
+ *    never change in a swap, so the shares take finitely many values and the
+ *    score cannot fall for ever. (A stand-in, the sum of w^2 / t, agreed with
+ *    the score only when every nurse held the same number of shifts.)
+ *  - Phase 2 (streak repair) never raises the score and must lower the
  *    consecutive-weekend penalty itself.
  */
 export function weekendRedistributionSweep(
@@ -1224,18 +1231,12 @@ export function weekendRedistributionSweep(
   let sweepIter = 0;
   const MAX_SWEEP_ITERS = 500;
   const wrPublicHolidayDates = context.publicHolidays.map((h) => h.date);
-  // Outside weekend shifts inside the period, per nurse (they never change).
+  // Shifts a nurse works in other units inside the period (they never change)
+  // count toward her weekend share.
   const wrPeriod = periodInfo(context);
-  const outsideWeekends = new Map<string, number>();
-  for (const p of context.priorAssignments ?? []) {
-    if (
-      p.outside &&
-      p.date >= wrPeriod.start &&
-      p.date <= wrPeriod.end &&
-      isWeekend(p.date)
-    )
-      outsideWeekends.set(p.staffId, (outsideWeekends.get(p.staffId) ?? 0) + 1);
-  }
+  const outsideRows = (context.priorAssignments ?? []).filter(
+    (p) => p.outside && p.date >= wrPeriod.start && p.date <= wrPeriod.end,
+  );
 
   while (madeProgress) {
     if (++sweepIter > MAX_SWEEP_ITERS) {
@@ -1253,58 +1254,66 @@ export function weekendRedistributionSweep(
       wrPublicHolidayDates,
     );
 
-    // Compute weekend-shift count per staff (include staff with 0 weekend shifts)
-    const weekendCounts = new Map<string, number>();
-    for (const id of new Set(assignments.map((a) => a.staffId))) {
-      weekendCounts.set(id, 0);
-    }
-    for (const a of assignments) {
-      if (isWeekend(a.date)) {
-        weekendCounts.set(a.staffId, (weekendCounts.get(a.staffId) ?? 0) + 1);
-      }
-    }
-    // Weekend equity counts what a nurse works in other units too (outside
-    // rows inside the period). Only nurses with places here are in the map.
-    for (const [id, n] of outsideWeekends) {
-      if (weekendCounts.has(id))
-        weekendCounts.set(id, weekendCounts.get(id)! + n);
-    }
+    // Weekend and total shifts per nurse who counts (weekendTallies), her
+    // outside rows included; only nurses with places here are in it.
+    const here = new Set(assignments.map((a) => a.staffId));
+    const tallies = weekendTallies(
+      [...assignments, ...outsideRows.filter((p) => here.has(p.staffId))],
+      context.staffMap,
+    );
+    if (tallies.size < 2) break;
+    const shareOf = (id: string) => {
+      const t = tallies.get(id)!;
+      return t.weekend / t.total;
+    };
+    const mean =
+      [...tallies.keys()].reduce((sum, id) => sum + shareOf(id), 0) /
+      tallies.size;
+    // The fairness score itself (weekend share, uncapped), now and after one
+    // weekend shift moves from A to B: the sweep decides by it, so it can never
+    // make the score worse.
+    const spread = shareSpread(tallies);
 
-    const counts = [...weekendCounts.values()];
-    if (counts.length < 2) break;
-    const mean = counts.reduce((a, b) => a + b, 0) / counts.length;
-
-    // Staff with fewer-than-average weekend assignments (targets for receiving weekends)
+    // Nurses below the average share (targets for receiving weekends)
     const deficitStaffIds = new Set(
-      [...weekendCounts.entries()]
-        .filter(([, c]) => c < mean)
-        .map(([id]) => id),
+      [...tallies.keys()].filter((id) => shareOf(id) < mean - SWEEP_EPS),
     );
 
-    // Indices of weekend assignments held by staff with above-average weekend count
+    // Weekend assignments held by nurses above the average share
     const excessIndices = assignments
       .map((a, i) => ({ a, i }))
-      .filter(({ a }) => {
-        return isWeekend(a.date) && (weekendCounts.get(a.staffId) ?? 0) > mean;
-      })
+      .filter(
+        ({ a }) =>
+          isWeekend(a.date) &&
+          tallies.has(a.staffId) &&
+          shareOf(a.staffId) > mean + SWEEP_EPS,
+      )
       .map(({ i }) => i);
 
-    if (excessIndices.length === 0) break;
+    // Streak repair (Phase 2) looks at every weekend shift of a nurse who
+    // counts, whatever her share: a nurse below the average share can still
+    // hold too many weekends in a row.
+    const streakIndices = assignments
+      .map((a, i) => ({ a, i }))
+      .filter(({ a }) => isWeekend(a.date) && tallies.has(a.staffId))
+      .map(({ i }) => i);
+    if (excessIndices.length === 0 && streakIndices.length === 0) break;
 
     outer: for (const exIdx of excessIndices) {
       for (let j = 0; j < assignments.length; j++) {
         if (j === exIdx) continue;
         if (assignments[exIdx].shiftId === assignments[j].shiftId) continue;
         if (!deficitStaffIds.has(assignments[j].staffId)) continue;
-        // The partner's shift is a weekday one and she holds at least two
-        // fewer weekend shifts: only then does the swap narrow the gap. (A
-        // weekend-for-weekend swap moves nothing; a gap of one only trades
-        // places. Both used to be taken and taken back until the cap.)
+        // The partner's shift is a weekday one and the swap lowers the
+        // fairness score. A weekend-for-weekend swap moves nothing; a swap
+        // that only trades places used to be taken and taken back until the cap.
         if (isWeekend(assignments[j].date)) continue;
         if (
-          (weekendCounts.get(assignments[exIdx].staffId) ?? 0) -
-            (weekendCounts.get(assignments[j].staffId) ?? 0) <
-          2
+          spread.afterMove(
+            assignments[exIdx].staffId,
+            assignments[j].staffId,
+          ) >=
+          spread.now - SWEEP_EPS
         )
           continue;
         if (!isSwapValid(state, assignments, exIdx, j, context)) continue;
@@ -1369,7 +1378,8 @@ export function weekendRedistributionSweep(
 
     // ── Phase 2: streak-repair fallback ──────────────────────────────────────
     // Runs only when Phase 1 (deficit-only swaps) found no improvement AND
-    // there are nurses with consecutive-weekend streak > maxConsecutive.
+    // there are nurses with consecutive-weekend streak > maxConsecutive
+    // (any nurse who counts, not only those above the average share).
     // Widens the partner pool to any nurse with fewer weekend shifts than the
     // streak-violating nurse (not just deficit nurses). Sorted ascending by
     // weekend count so deficit nurses are still tried first within this pool.
@@ -1378,9 +1388,8 @@ export function weekendRedistributionSweep(
         context.unitConfig?.maxConsecutiveWeekends ?? 2;
       const lookBound = context.unitConfig?.schedulePeriodWeeks ?? 6;
 
-      streakRepairOuter: for (const exIdx of excessIndices) {
+      streakRepairOuter: for (const exIdx of streakIndices) {
         const exStaffId = assignments[exIdx].staffId;
-        const exWeekendCount = weekendCounts.get(exStaffId) ?? 0;
 
         // Compute backward streak for this nurse's weekend assignment
         const exDate = assignments[exIdx].date;
@@ -1401,21 +1410,22 @@ export function weekendRedistributionSweep(
         }
         if (1 + streakBack <= maxConsecutiveWknd) continue; // no streak violation here
 
-        // Build sorted candidate list: partners with fewer weekends than exStaffId,
-        // sorted ascending (fewest weekends = highest priority, deficit nurses first)
+        // Candidate partners: any other nurse who counts, lowest weekend share
+        // first. A weekend-for-weekend swap leaves every share as it is; a
+        // weekday partner may not raise the fairness score.
         const candidates = assignments
           .map((a, j) => ({ a, j }))
           .filter(
             ({ a, j }) =>
               j !== exIdx &&
               a.shiftId !== assignments[exIdx].shiftId &&
-              (weekendCounts.get(a.staffId) ?? 0) < exWeekendCount,
+              tallies.has(a.staffId) &&
+              a.staffId !== exStaffId &&
+              (isWeekend(a.date) ||
+                spread.afterMove(exStaffId, a.staffId) <=
+                  spread.now + SWEEP_EPS),
           )
-          .sort(
-            (x, y) =>
-              (weekendCounts.get(x.a.staffId) ?? 0) -
-              (weekendCounts.get(y.a.staffId) ?? 0),
-          );
+          .sort((x, y) => shareOf(x.a.staffId) - shareOf(y.a.staffId));
 
         for (const { j } of candidates) {
           if (!isSwapValid(state, assignments, exIdx, j, context)) continue;

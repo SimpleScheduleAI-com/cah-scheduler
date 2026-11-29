@@ -2,6 +2,10 @@ import { buildContext } from "@/lib/engine/rule-engine";
 import type { RuleContext } from "@/lib/engine/rules/types";
 import { shiftNeed } from "@/lib/staffing/need";
 import { computeCoverage } from "@/lib/staffing/coverage";
+import {
+  weekendShareFairness,
+  weekendTallies,
+} from "@/lib/engine/scheduler/weekend-share";
 
 export interface ScoreBreakdown {
   overall: number;
@@ -91,32 +95,20 @@ function scoreCoverage(ctx: RuleContext): number {
 }
 
 function scoreFairness(ctx: RuleContext): number {
-  // Standard deviation of weekend shifts per staff
-  const weekendCounts = new Map<string, number>();
-  const activeStaff = new Set<string>();
-
-  for (const a of ctx.assignments) {
-    activeStaff.add(a.staffId);
-    const day = new Date(a.date).getDay();
-    if (day === 0 || day === 6) {
-      weekendCounts.set(a.staffId, (weekendCounts.get(a.staffId) ?? 0) + 1);
-    }
-  }
-
-  for (const staffId of activeStaff) {
-    if (!weekendCounts.has(staffId)) weekendCounts.set(staffId, 0);
-  }
-
-  const counts = [...weekendCounts.values()];
-  if (counts.length < 2) return 0;
-
-  const mean = counts.reduce((a, b) => a + b, 0) / counts.length;
-  const variance =
-    counts.reduce((sum, c) => sum + (c - mean) ** 2, 0) / counts.length;
-  const stdDev = Math.sqrt(variance);
-
-  // Normalize: stdDev of 3+ is worst case
-  return Math.min(stdDev / 3, 1);
+  // The one fairness measure (weekend share, 1.21.0): this schedule's
+  // assignments and, as in the variant score, the nurse's shifts in other
+  // units inside the schedule's dates (for nurses who hold one here).
+  const here = new Set(ctx.assignments.map((a) => a.staffId));
+  const outside = (ctx.priorAssignments ?? []).filter(
+    (p) =>
+      here.has(p.staffId) &&
+      !!ctx.scheduleStartDate &&
+      p.date >= ctx.scheduleStartDate &&
+      p.date <= ctx.scheduleEndDate,
+  );
+  return weekendShareFairness(
+    weekendTallies([...ctx.assignments, ...outside], ctx.staffMap),
+  );
 }
 
 function scoreCost(ctx: RuleContext): number {

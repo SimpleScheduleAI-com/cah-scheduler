@@ -102,6 +102,16 @@ rule is in CLAUDE.md and is not optional.
   (`integration/agency-pass.test.ts` counts the calls). Levelling runs after it
   and can free a nurse nobody re-checks; a second pass found nothing on the
   12-week leave test, but a new step placed after the pass has the same gap.
+- **Three weekend numbers, on purpose** (1.21.0). The fairness score and the
+  weekend sweep use weekend _share_ of regular, non-exempt staff
+  (`weekend-share.ts`). The weekend quota (`weekendShiftsRequired`, the soft
+  penalty and the "Weekend Shifts Required" flag) counts _weekends_ per person,
+  the same for every FTE. The variant card's weekend line counts _weekend
+  shifts_. A new fairness reader uses `weekendTallies`; do not add a fourth.
+  (`src/lib/engine/rules/weekend-fairness.ts` is an older raw-count measure,
+  marked superseded in `rules/index.ts`; it is not the fairness score.) The
+  sweep must decide by `shareSpread`, never a stand-in: Σ w²/t agrees with the
+  score only when every nurse holds the same number of shifts.
 - **The weekend score counts weekends, not weekend days.** A nurse who works
   Saturday and Sunday of one weekend has one weekend toward the quota
   (`weekendShiftsRequired`, 3 by default). A test meant to make the weekend

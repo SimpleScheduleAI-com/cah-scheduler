@@ -114,7 +114,7 @@ const holds = (staffId: string, ...offsets: number[]) =>
 const whoOn = (list: AssignmentDraft[], date: string) =>
   list.filter((a) => a.date === date).map((a) => a.staffId);
 
-describe("a swap may move an agency booking; the pass then looks at it again", () => {
+describe("swaps and agency bookings", () => {
   const list = [...holds("r", 5, 6, 12, 13), draft("x", WEDNESDAY)];
   // The weekend score counts weekends, not weekend days: with a quota of one,
   // r's two weekends are above it and x's none below it.
@@ -123,36 +123,16 @@ describe("a swap may move an agency booking; the pass then looks at it again", (
   };
   const SATURDAY = addDays(MONDAY, 5);
 
-  it("the weekend sweep moves the agency nurse to r's Saturday, and the pass gives it to a free nurse", () => {
-    const ctx = buildCtx([nurse("r"), agencyRN("x"), perDiemRN()], {
-      ...quotaOfOne,
-      prnAvailability: [{ staffId: "pd", availableDates: [SATURDAY] }],
-    });
-    const swept = weekendRedistributionSweep(list, ctx, FAIR);
-    expect(whoOn(swept, SATURDAY)).toEqual(["x"]);
-    const out = replaceAgencyShifts(swept, ctx, FAIR);
-    expect(out.some((a) => a.staffId === "x")).toBe(false);
-    // r is a staff nurse still under contract, so the order of choice
-    // prefers her to the per-diem nurse: the agency booking goes either way.
-    expect(whoOn(out, SATURDAY)).toHaveLength(1);
-    expect(whoOn(out, SATURDAY)).not.toEqual(["x"]);
-    expect(whoOn(out, WEDNESDAY)).toEqual(["r"]);
-  });
-
-  it("with no staff nurse free, the per-diem nurse who offered the Saturday takes it", () => {
-    // r is at her contract after the swap (a 0.5 FTE nurse: 3 shifts in two
-    // weeks), so only the per-diem nurse can take the agency nurse's Saturday.
-    const ctx = buildCtx(
-      [nurse("r", { fte: 0.5 }), agencyRN("x"), perDiemRN()],
-      {
+  it("weekend balancing never hands a weekend to an agency or per-diem nurse (1.21.0: they are outside the measure)", () => {
+    for (const other of [agencyRN("x"), perDiemRN("x")]) {
+      const ctx = buildCtx([nurse("r"), other], {
         ...quotaOfOne,
-        prnAvailability: [{ staffId: "pd", availableDates: [SATURDAY] }],
-      },
-    );
-    const swept = weekendRedistributionSweep(list, ctx, FAIR);
-    const out = replaceAgencyShifts(swept, ctx, FAIR);
-    expect(out.some((a) => a.staffId === "x")).toBe(false);
-    expect(whoOn(out, SATURDAY)).toEqual(["pd"]);
+        prnAvailability: [{ staffId: "x", availableDates: [SATURDAY] }],
+      });
+      const swept = weekendRedistributionSweep(list, ctx, FAIR);
+      expect(whoOn(swept, WEDNESDAY)).toEqual(["x"]);
+      expect(whoOn(swept, SATURDAY)).toEqual(["r"]);
+    }
   });
 
   it("the overtime sweep swaps a staff nurse's overtime shift with an agency shift in a week she is under 40", () => {

@@ -1,3 +1,7 @@
+import {
+  weekendShareFairness,
+  weekendTallies,
+} from "@/lib/engine/scheduler/weekend-share";
 import { describe, it, expect, vi } from "vitest";
 import {
   isSwapValid,
@@ -492,8 +496,21 @@ describe("weekendRedistributionSweep", () => {
     [0, 6].includes(new Date(date + "T00:00:00Z").getUTCDay());
   const weekendShiftsOf = (list: AssignmentDraft[], staffId: string) =>
     list.filter((a) => a.staffId === staffId && isWeekendDate(a.date)).length;
+  // What the sweep never raises (1.21.0): the fairness score itself, the
+  // spread of weekend shares (weekendShareFairness). Raw squared weekend counts
+  // can rise: a nurse with more shifts may rightly take one more weekend.
   const sumOfSquares = (list: AssignmentDraft[], staffIds: string[]) =>
-    staffIds.reduce((sum, id) => sum + weekendShiftsOf(list, id) ** 2, 0);
+    weekendShareFairness(
+      weekendTallies(
+        list.filter((a) => staffIds.includes(a.staffId)),
+        new Map(
+          staffIds.map((id) => [
+            id,
+            { employmentType: "full_time", weekendExempt: false },
+          ]),
+        ),
+      ),
+    );
 
   /** Six weeks of day shifts, three places each, built by the generator's own construction. */
   function makeBuiltRoster(weights: typeof FAIR) {

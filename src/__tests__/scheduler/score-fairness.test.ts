@@ -1,6 +1,8 @@
 /**
- * The fairness part of scoreFromDrafts: the spread of weekend SHIFTS per
- * nurse, leaving weekend-exempt staff out and deciding "weekend" with the
+ * The fairness part of scoreFromDrafts (1.21.0: weekend share, see
+ * weekend-share.ts): how evenly regular nurses' share of their own shifts on
+ * weekends is spread, leaving weekend-exempt, per-diem, agency and unknown
+ * staff out, and deciding "weekend" with the
  * time-zone-safe helper (run once under TZ=America/Chicago: a Saturday date
  * read through local getDay() there is a Friday).
  */
@@ -98,10 +100,50 @@ describe("scoreFromDrafts: fairness", () => {
     expect(scoreFromDrafts(drafts, ctx).fairness).toBe(0);
   });
 
-  it("a staff member the context does not know is still counted", () => {
+  it("a staff member the context does not know is left out", () => {
     const drafts = evenDrafts(["2026-01-03", "2026-01-10"]);
     drafts.push(draftFor("stranger", "2026-01-04"));
-    expect(scoreFromDrafts(drafts, ctx).fairness).toBeGreaterThan(0);
+    expect(scoreFromDrafts(drafts, ctx).fairness).toBe(0);
+  });
+
+  it("per-diem and agency nurses are left out, however few weekends they work", () => {
+    const perDiem = makeStaff({
+      id: "pd",
+      homeUnit: "Med-Surg",
+      employmentType: "per_diem",
+    });
+    const agency = makeStaff({ id: "ag", employmentType: "agency" });
+    const withThem = contextFor([...regulars, exempt, perDiem, agency]);
+    const drafts = evenDrafts(["2026-01-03", "2026-01-10"]);
+    drafts.push(draftFor("pd", "2026-01-05"), draftFor("ag", "2026-01-04"));
+    expect(scoreFromDrafts(drafts, withThem).fairness).toBe(0);
+  });
+
+  it("a part-timer with as many weekend shifts as full-timers but fewer shifts is less fair; in proportion, it is fair", () => {
+    // Full-timers a-d: 2 weekend + 3 weekday shifts (share 0.4). Part-timer p:
+    // the same 2 weekend shifts but 1 weekday (share 0.67): unfair. With 1
+    // weekend shift of 3 (0.33) she is near the others.
+    const p = makeStaff({
+      id: "p",
+      homeUnit: "Med-Surg",
+      employmentType: "part_time",
+      fte: 0.6,
+    });
+    const withP = contextFor([...regulars, exempt, p]);
+    const heavy = [
+      ...evenDrafts(["2026-01-03", "2026-01-10"]),
+      draftFor("p", "2026-01-03"),
+      draftFor("p", "2026-01-10"),
+      draftFor("p", "2026-01-05"),
+    ];
+    const light = [
+      ...evenDrafts(["2026-01-03", "2026-01-10"]),
+      draftFor("p", "2026-01-03"),
+      draftFor("p", "2026-01-05"),
+      draftFor("p", "2026-01-06"),
+    ];
+    const fair = scoreFromDrafts(light, withP).fairness;
+    expect(scoreFromDrafts(heavy, withP).fairness).toBeGreaterThan(fair);
   });
 
   it("a Saturday date counts as weekend, in any time zone", () => {

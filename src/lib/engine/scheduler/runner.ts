@@ -7,7 +7,6 @@ import {
   schedule,
 } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
-import { isWeekend } from "@/lib/date/week";
 import { syncScheduleHolidayRows } from "@/lib/holidays/holiday-tracking";
 import {
   generateSchedule,
@@ -43,6 +42,7 @@ import {
   yieldToEventLoop,
 } from "./group";
 import { periodInfo } from "./contract";
+import { weekendShareFairness, weekendTallies } from "./weekend-share";
 import { checkForUnexplainedUnderstaffing } from "./validate-output";
 import { countCoverFlags, describeUnderstaffed } from "./understaffed";
 import { shiftNeed } from "@/lib/staffing/need";
@@ -105,46 +105,22 @@ export function scoreFromDrafts(
   const chargeFill = chargeSlots > 0 ? chargesFilled / chargeSlots : 1;
   const coverage = 1 - (staffFill * 0.7 + chargeFill * 0.3);
 
-  // Fairness: std dev of weekend shifts per staff. Weekend-exempt staff are
-  // left out (they hold no weekend shifts by design, which would set a floor
-  // under the score); a draft whose staff is unknown is counted. It counts
-  // shifts, not distinct weekends, and is not scaled by FTE.
-  const weekendCounts = new Map<string, number>();
-  const isExempt = (staffId: string) =>
-    context.staffMap.get(staffId)?.weekendExempt === true;
-  const activeIds = new Set(
-    drafts.filter((d) => !isExempt(d.staffId)).map((d) => d.staffId),
-  );
-  for (const d of drafts) {
-    if (isExempt(d.staffId)) continue;
-    if (isWeekend(d.date))
-      weekendCounts.set(d.staffId, (weekendCounts.get(d.staffId) ?? 0) + 1);
-  }
-  for (const id of activeIds) {
-    if (!weekendCounts.has(id)) weekendCounts.set(id, 0);
-  }
-  // Weekend shifts a nurse works in other units' schedules inside the period
-  // count too (outside assignments), for nurses who are in the measure.
+  // Fairness (1.21.0): how evenly regular nurses' weekend share is spread
+  // (weekendShareFairness). The rows are this schedule's drafts and the
+  // nurse's shifts in other units inside the period (outside rows), for
+  // nurses who hold at least one draft here.
   const period = periodInfo(context);
-  for (const p of context.priorAssignments ?? []) {
-    if (
+  const here = new Set(drafts.map((d) => d.staffId));
+  const outsideRows = (context.priorAssignments ?? []).filter(
+    (p) =>
       p.outside &&
-      weekendCounts.has(p.staffId) &&
-      !isExempt(p.staffId) &&
+      here.has(p.staffId) &&
       p.date >= period.start &&
-      p.date <= period.end &&
-      isWeekend(p.date)
-    )
-      weekendCounts.set(p.staffId, (weekendCounts.get(p.staffId) ?? 0) + 1);
-  }
-  const counts = [...weekendCounts.values()];
-  let fairness = 0;
-  if (counts.length >= 2) {
-    const mean = counts.reduce((a, b) => a + b, 0) / counts.length;
-    const variance =
-      counts.reduce((s, c) => s + (c - mean) ** 2, 0) / counts.length;
-    fairness = Math.min(Math.sqrt(variance) / 3, 1);
-  }
+      p.date <= period.end,
+  );
+  const fairness = weekendShareFairness(
+    weekendTallies([...drafts, ...outsideRows], context.staffMap),
+  );
 
   // Cost: composite labor cost — agency (2–3× base pay), overtime (1.5× base pay), float differential
   // Weighted by real cost premium above base pay so COST_OPTIMIZED (which penalises all three)

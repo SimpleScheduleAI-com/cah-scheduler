@@ -6,6 +6,85 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.21.0] - 2026-11-29
+
+A fairness score that means something, and a weekend step that chases it. The
+old score was the spread of raw weekend shifts across everyone on the schedule,
+per-diem and agency nurses included, divided by 3. A 12-week Med-Surg schedule
+whose regular nurses worked 7 to 11 weekend shifts each read as 15% fair, and
+"Fairness Optimized" could come out less fair than Balanced. It also could not
+see that 0.6 FTE part-timers worked as many weekends as full-timers.
+
+### Changed
+
+- **The fairness score is weekend share.** Each regular nurse's share of her
+  own shifts that fall on a weekend (full-time, part-time and float; per-diem,
+  agency and weekend-exempt staff left out; her shifts in other units inside the
+  period counted), and how evenly that share is spread: the coefficient of
+  variation (standard deviation over the mean), capped at 1. The bar shows 1
+  minus it. Being a share, it does not depend on FTE, leave or the length of the
+  schedule. One function (`weekendTallies`, `weekendShareFairness` in
+  `src/lib/engine/scheduler/weekend-share.ts`) serves the variant score
+  (`runner.ts`) and the older scorer (`src/lib/scoring/scorer.ts`). The
+  Fairness variant is offered when it beats Balanced on this score.
+- **The weekend step evens out weekend share among regular staff.** Per-diem
+  and agency nurses are neither givers nor takers. A nurse above the average
+  share gives a weekend shift to one below it, for one of her weekday shifts,
+  only when the fairness score itself falls (`shareSpread`, the same measure
+  uncapped). So a part-timer's weekend can go to a full-timer with as many
+  weekend shifts, which the old "at least two fewer" rule never allowed. Streak
+  repair (no more than two weekends in a row) now looks at every nurse who
+  counts, may pair her with any other nurse who counts, and never raises the
+  score. It runs in Balanced too, so Balanced schedules change.
+  (`local-search.ts`, `weekend-share.ts`)
+
+### Not changed
+
+- The weekend quota rule ("Weekend Shifts Required", one number per unit, the
+  same for every FTE) and its compliance flag. With the step above, part-timers'
+  weekend share fell close to full-timers' without changing it (see Measured).
+- The variant card's "Weekend shifts per regular staff member" line still
+  counts shifts.
+- A swap must still lower the variant's weighted penalty, whose weekend term
+  counts weekends against the unit's quota, the same for every FTE. A swap that
+  evens shares but is neutral to that penalty is not taken; on the sample other
+  terms usually tip it (part-timers' share still fell from about 40% to 31%).
+- Per-diem and agency nurses are no longer partners for streak repair, so a
+  regular nurse's streak that only they could take over is not repaired by
+  the sweep. Scores already stored with a variant keep the old formula until
+  the schedule is generated again.
+
+### Measured (same seed, weekend share before and after; Med-Surg)
+
+| Schedule | Variant  | Before                                  | After           |
+| -------- | -------- | --------------------------------------- | --------------- |
+| 6-week   | Balanced | 79%, part-timers 40% vs full-timers 28% | 85%, 32% vs 30% |
+| 6-week   | Fairness | 77% (less fair than Balanced)           | 87%, 30% vs 30% |
+| 12-week  | Balanced | 79%, part-timers 39% vs 28%             | 90%, 31% vs 30% |
+| 12-week  | Fairness | 86%                                     | 91%             |
+
+Overtime unchanged (0 on the 6-week sample; 8 and 7 on the 12-week leave test).
+
+### Tests
+
+- `weekend-share.test.ts` (6): who counts; perfect when shares are equal
+  whatever the FTE; a part-timer with a full-timer's weekends reads as unfair;
+  the same for 6 and 12 weeks; capped and zero cases.
+- `score-fairness.test.ts`: per-diem and agency left out; unknown staff now
+  left out (was counted); the part-timer case.
+- `local-search.test.ts`: the sweep never raises the fairness score (was: raw
+  squared counts); the five-weekend streak is still repaired.
+- `weekend-sweep-share.test.ts`: the review's case (a nurse with two shifts;
+  a stand-in formula took the score from 0.43 to 1.0) never gets worse under
+  any weights or quota; a part-timer's middle Saturday goes to a full-timer
+  with as many weekend shifts; with two regular nurses in play, agency and
+  per-diem nurses never get a weekend. `weekend-share.test.ts`: `shareSpread`
+  matches the score before and after a move.
+- Reviewed independently before commit: the review found the stand-in formula
+  bug above, stale user-guide text and weak tests; all fixed.
+- `agency.test.ts`: weekend balancing never hands a weekend to an agency or
+  per-diem nurse.
+
 ## [1.20.0] - 2026-11-29
 
 Overtime before agency, up to one extra shift. When a shift is short, a staff
