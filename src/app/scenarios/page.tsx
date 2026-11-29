@@ -33,8 +33,10 @@ import type {
   VariantFacts,
 } from "@/lib/scenarios/variant-facts";
 import {
+  COPY_OF_BALANCED_SENTENCE,
   comparisonSentence,
   factsLine,
+  isCopyOfBalanced,
   weekendLine,
 } from "@/lib/scenarios/variant-wording";
 import {
@@ -789,6 +791,8 @@ function ScenariosPageContent() {
                   "Maximises equal weekend & holiday distribution",
                 "Cost Optimized": "Minimises overtime and agency/float use",
               };
+              // A copy of Balanced: its numbers are Balanced's, so they are left out.
+              const copy = isCopyOfBalanced(s);
               return (
                 <Card
                   key={s.id}
@@ -837,19 +841,24 @@ function ScenariosPageContent() {
                       )}
                   </CardHeader>
                   <CardContent className="space-y-3">
-                    {s.facts && (
+                    {copy && (
+                      <p className="text-sm font-medium">
+                        {COPY_OF_BALANCED_SENTENCE}
+                      </p>
+                    )}
+                    {!copy && s.facts && (
                       <div className="space-y-0.5 text-xs text-muted-foreground">
                         <p>{factsLine(s.facts)}</p>
                         {weekendLine(s.facts) && <p>{weekendLine(s.facts)}</p>}
                       </div>
                     )}
-                    {s.comparison && (
+                    {!copy && s.comparison && (
                       <p className="text-sm font-medium">
                         {comparisonSentence(s.comparison)}
                       </p>
                     )}
 
-                    {s.estimatedCost && (
+                    {!copy && s.estimatedCost && (
                       <div className="space-y-0.5 border-t pt-2 text-sm">
                         <p className="font-medium">
                           {estimatedCostLine(s.estimatedCost)}
@@ -893,29 +902,31 @@ function ScenariosPageContent() {
                       </div>
                     )}
 
-                    <details className="border-t pt-2">
-                      <summary className="cursor-pointer text-sm font-medium">
-                        Score details
-                      </summary>
-                      <div className="mt-2 space-y-2">
-                        <ScoreBar label="Coverage" score={s.coverageScore} />
-                        <ScoreBar label="Fairness" score={s.fairnessScore} />
-                        <ScoreBar label="Cost" score={s.costScore} />
-                        <ScoreBar
-                          label="Preference"
-                          score={s.preferenceScore}
-                        />
-                        <ScoreBar label="Skill Mix" score={s.skillMixScore} />
-                      </div>
-                      <div className="mt-2">
-                        <span className="text-sm font-medium">Overall: </span>
-                        <span className="text-lg font-bold">
-                          {s.overallScore !== null
-                            ? Math.round((1 - s.overallScore) * 100) + "%"
-                            : "-"}
-                        </span>
-                      </div>
-                    </details>
+                    {!copy && (
+                      <details className="border-t pt-2">
+                        <summary className="cursor-pointer text-sm font-medium">
+                          Score details
+                        </summary>
+                        <div className="mt-2 space-y-2">
+                          <ScoreBar label="Coverage" score={s.coverageScore} />
+                          <ScoreBar label="Fairness" score={s.fairnessScore} />
+                          <ScoreBar label="Cost" score={s.costScore} />
+                          <ScoreBar
+                            label="Preference"
+                            score={s.preferenceScore}
+                          />
+                          <ScoreBar label="Skill Mix" score={s.skillMixScore} />
+                        </div>
+                        <div className="mt-2">
+                          <span className="text-sm font-medium">Overall: </span>
+                          <span className="text-lg font-bold">
+                            {s.overallScore !== null
+                              ? Math.round((1 - s.overallScore) * 100) + "%"
+                              : "-"}
+                          </span>
+                        </div>
+                      </details>
+                    )}
 
                     <div className="flex items-center justify-end border-t pt-2">
                       {s.status === "selected" ? (

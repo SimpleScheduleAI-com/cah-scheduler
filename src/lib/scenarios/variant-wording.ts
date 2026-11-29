@@ -9,6 +9,23 @@ import type { VariantComparison, VariantFacts } from "./variant-facts";
 export const NO_DIFFERENCE_SENTENCE =
   "Same overtime, agency and weekend shifts as Balanced.";
 
+/** What a card says instead of its numbers when it holds Balanced's exact schedule. */
+export const COPY_OF_BALANCED_SENTENCE = "Same schedule as Balanced.";
+
+/**
+ * True when a variant was not offered and its stored schedule is Balanced's,
+ * pair for pair (what the runner stores when no better schedule was found).
+ * Its facts, cost and scores are Balanced's, so the card leaves them out. A
+ * variant not offered whose stored pairs still differ (stored by an older
+ * generator) keeps its numbers.
+ */
+export function isCopyOfBalanced(s: {
+  sameAsBalanced: boolean;
+  changedAssignments: number | null;
+}): boolean {
+  return s.sameAsBalanced && s.changedAssignments === 0;
+}
+
 const range = (r: { fewest: number; most: number }): string =>
   r.fewest === r.most ? `${r.fewest}` : `${r.fewest}–${r.most}`;
 

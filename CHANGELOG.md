@@ -28,6 +28,13 @@ another branch and is not part of this entry.)
   did not change are left out, and with nothing different it reads "Same overtime,
   agency and weekend shifts as Balanced." Dollars appear only under the existing
   conditions (offered, rates for everyone on both sides), and once on the card.
+- **"Same schedule as Balanced." on a copy.** A variant that was not offered and
+  holds Balanced's exact schedule (what the generator stores when no better
+  schedule was found) shows that one line instead of counts, cost and Score
+  details, which were Balanced's numbers again and read as a third option at the
+  same price. A variant not offered whose stored schedule still differs (stored
+  by an older generator) keeps its numbers. (`isCopyOfBalanced`,
+  `COPY_OF_BALANCED_SENTENCE` in `src/lib/scenarios/variant-wording.ts`)
 - **`facts` and `comparison` on each row of `GET /api/scenarios`**, worked out on
   every read from the stored snapshot (nothing new is stored). The route stays
   manager-only. (`src/app/api/scenarios/route.ts`)

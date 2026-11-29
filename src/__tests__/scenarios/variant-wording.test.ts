@@ -4,8 +4,10 @@
  */
 import { describe, it, expect } from "vitest";
 import {
+  COPY_OF_BALANCED_SENTENCE,
   comparisonSentence,
   factsLine,
+  isCopyOfBalanced,
   weekendLine,
 } from "@/lib/scenarios/variant-wording";
 import type {
@@ -221,5 +223,38 @@ describe("comparisonSentence", () => {
     expect(comparisonSentence(cmp({ dollars: -500 }))).toBe(
       "Compared with Balanced: $500 less.",
     );
+  });
+});
+
+describe("isCopyOfBalanced", () => {
+  it("is true for a variant that was not offered and holds Balanced's exact schedule", () => {
+    expect(
+      isCopyOfBalanced({ sameAsBalanced: true, changedAssignments: 0 }),
+    ).toBe(true);
+  });
+
+  it("is false for an offered variant, even one that changes nothing it is scored on", () => {
+    expect(
+      isCopyOfBalanced({ sameAsBalanced: false, changedAssignments: 8 }),
+    ).toBe(false);
+  });
+
+  it("is false for a variant not offered whose stored schedule still differs (rows stored by an older generator)", () => {
+    expect(
+      isCopyOfBalanced({ sameAsBalanced: true, changedAssignments: 3 }),
+    ).toBe(false);
+  });
+
+  it("is false when there is no Balanced to compare with", () => {
+    expect(
+      isCopyOfBalanced({ sameAsBalanced: false, changedAssignments: null }),
+    ).toBe(false);
+    expect(
+      isCopyOfBalanced({ sameAsBalanced: true, changedAssignments: null }),
+    ).toBe(false);
+  });
+
+  it("the card's sentence says it is Balanced's schedule", () => {
+    expect(COPY_OF_BALANCED_SENTENCE).toBe("Same schedule as Balanced.");
   });
 });
