@@ -3,7 +3,10 @@ import {
   choiceInputs,
   narrowForCharge,
   narrowForPlace,
-  preferNoOvertime,
+  OVERTIME_BEFORE_AGENCY_MAX_HOURS,
+  costTier,
+  preferByCost,
+  preferForPlace,
   shiftPreferenceFits,
 } from "@/lib/engine/scheduler/choice";
 import { SchedulerState } from "@/lib/engine/scheduler/state";
@@ -97,34 +100,140 @@ describe("shiftPreferenceFits", () => {
   });
 });
 
-describe("preferNoOvertime", () => {
+describe("preferByCost", () => {
+  // Thursday of week 1. "busy" works Monday to Wednesday (36 h): Thursday is
+  // one extra shift (48 h). "heavy" works Monday, Tuesday, Wednesday and
+  // Friday (48 h): Thursday would be 60 h. "fresh" works nothing.
   const thursday = addDays(MONDAY, 3);
   const shift = makeShift({ id: "target", date: thursday });
+  const saturdayShift = makeShift({ id: "sat", date: SATURDAY });
   const busy = makeStaff({ id: "busy" });
+  const heavy = makeStaff({ id: "heavy" });
   const fresh = makeStaff({ id: "fresh" });
-  const busyState = () =>
+  const agency = makeStaff({ id: "agency", employmentType: "agency" });
+  const exempt = makeStaff({ id: "exempt", weekendExempt: true });
+  const state = () =>
     stateWith(
       draft("busy", MONDAY),
       draft("busy", addDays(MONDAY, 1)),
       draft("busy", addDays(MONDAY, 2)),
+      draft("heavy", MONDAY),
+      draft("heavy", addDays(MONDAY, 1)),
+      draft("heavy", addDays(MONDAY, 2)),
+      draft("heavy", addDays(MONDAY, 4)),
     );
 
-  it("keeps those who stay at or under 40 hours with this shift", () => {
-    expect(ids(preferNoOvertime([busy, fresh], shift, busyState()))).toEqual([
+  it("the limit is one extra 12-hour shift: 48 hours", () => {
+    expect(OVERTIME_BEFORE_AGENCY_MAX_HOURS).toBe(48);
+  });
+
+  it("ranks staff with no overtime, staff up to 48 hours, agency, a weekend-exempt nurse on a weekend, then the rest", () => {
+    const st = state();
+    expect(costTier(fresh, shift, st)).toBe(0);
+    expect(costTier(busy, shift, st)).toBe(1);
+    expect(costTier(agency, shift, st)).toBe(2);
+    expect(costTier(exempt, saturdayShift, st)).toBe(3);
+    expect(costTier(heavy, shift, st)).toBe(4);
+    // A weekend-exempt nurse on a weekday is ordinary staff.
+    expect(costTier(exempt, shift, st)).toBe(0);
+  });
+
+  it("an agency nurse in overtime herself is in the last group", () => {
+    const st = stateWith(
+      draft("agency", MONDAY),
+      draft("agency", addDays(MONDAY, 1)),
+      draft("agency", addDays(MONDAY, 2)),
+    );
+    expect(costTier(agency, shift, st)).toBe(4);
+  });
+
+  it("keeps the staff with no overtime when there are any", () => {
+    expect(ids(preferByCost([busy, agency, fresh], shift, state()))).toEqual([
       "fresh",
     ]);
   });
 
-  it("keeps everyone when all would be in overtime (coverage wins)", () => {
+  it("puts a staff nurse working one extra shift before agency", () => {
+    expect(ids(preferByCost([agency, busy], shift, state()))).toEqual(["busy"]);
+  });
+
+  it("puts agency before a staff nurse who would pass 48 hours", () => {
+    expect(ids(preferByCost([heavy, agency], shift, state()))).toEqual([
+      "agency",
+    ]);
+  });
+
+  it("puts agency before a weekend-exempt nurse on a weekend, and her before heavy overtime", () => {
+    const st = state();
+    expect(ids(preferByCost([exempt, agency], saturdayShift, st))).toEqual([
+      "agency",
+    ]);
+    // heavy's Saturday would be her fifth shift that week (60 h).
+    expect(ids(preferByCost([heavy, exempt], saturdayShift, st))).toEqual([
+      "exempt",
+    ]);
+  });
+
+  it("keeps everyone in the lowest group present, in input order (coverage wins)", () => {
     const other = makeStaff({ id: "other" });
-    const state = busyState();
+    const st = state();
     for (const d of [MONDAY, addDays(MONDAY, 1), addDays(MONDAY, 2)]) {
-      state.addAssignment(draft("other", d, { shiftId: `o-${d}` }));
+      st.addAssignment(draft("other", d, { shiftId: `o-${d}` }));
     }
-    expect(ids(preferNoOvertime([busy, other], shift, state))).toEqual([
+    expect(ids(preferByCost([busy, other], shift, st))).toEqual([
       "busy",
       "other",
     ]);
+    expect(ids(preferByCost([], shift, st))).toEqual([]);
+  });
+});
+
+describe("preferForPlace", () => {
+  // Thursday of week 1; "busy" works Monday to Wednesday (36 h). The place is a
+  // CNA place: an RN is one license step above it (rank 1), a CNA exact (0).
+  const thursday = addDays(MONDAY, 3);
+  const shift = makeShift({ id: "target", date: thursday });
+  const rankOf = (s: StaffInfo) => (s.role === "RN" ? 1 : 0);
+  const busyRN = makeStaff({ id: "busyRN" });
+  const freshRN = makeStaff({ id: "freshRN" });
+  const busyCNA = makeStaff({ id: "busyCNA", role: "CNA" });
+  const agencyCNA = makeStaff({
+    id: "agencyCNA",
+    role: "CNA",
+    employmentType: "agency",
+  });
+  const state = () =>
+    stateWith(
+      ...["busyRN", "busyCNA"].flatMap((id) => [
+        draft(id, MONDAY),
+        draft(id, addDays(MONDAY, 1)),
+        draft(id, addDays(MONDAY, 2)),
+      ]),
+    );
+
+  it("a staff RN with no overtime comes before an agency CNA", () => {
+    expect(
+      ids(preferForPlace([agencyCNA, freshRN], shift, state(), rankOf)),
+    ).toEqual(["freshRN"]);
+  });
+
+  it("an agency CNA comes before a staff RN working an extra shift in a CNA place", () => {
+    expect(
+      ids(preferForPlace([busyRN, agencyCNA], shift, state(), rankOf)),
+    ).toEqual(["agencyCNA"]);
+  });
+
+  it("a staff CNA working an extra shift comes before an agency CNA", () => {
+    expect(
+      ids(preferForPlace([agencyCNA, busyCNA], shift, state(), rankOf)),
+    ).toEqual(["busyCNA"]);
+  });
+
+  it("inside one cost group the exact role comes first", () => {
+    const freshCNA = makeStaff({ id: "freshCNA", role: "CNA" });
+    expect(
+      ids(preferForPlace([freshRN, freshCNA], shift, state(), rankOf)),
+    ).toEqual(["freshCNA"]);
   });
 });
 

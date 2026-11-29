@@ -257,6 +257,8 @@ The patient count range and staffing requirements for each tier are configured u
 - Applies large penalty for overtime
 - But if coverage requires it, overtime happens
 
+**Overtime or agency?** When nobody can cover a shift without overtime, the scheduler asks a staff nurse to work one extra shift (up to 48 hours that week) before it books an agency nurse, because the extra shift costs less. Past 48 hours, it books agency instead of asking for more. Overtime the schedule suggests still has to be agreed with the nurse: in Texas a hospital generally cannot require it.
+
 **Which shifts get flagged?**
 
 - **Actual overtime (above 40 h/week):** Only the one shift that first pushes the person over 40 hours is flagged — not every shift they worked that week. This pinpoints the single assignment that caused the problem.

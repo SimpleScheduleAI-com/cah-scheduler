@@ -825,3 +825,42 @@ describe("greedyConstruct — one order of choice", () => {
     ).toBeLessThanOrEqual(12);
   });
 });
+
+// ─── Overtime before agency, up to one extra shift (1.20.0) ────────────────
+// 2026-02-09 is a Monday. One staff RN and one agency RN; one RN place a day.
+// Monday to Wednesday take the staff nurse to 36 h with no overtime; Thursday
+// is her one extra shift (48 h), which now comes before agency; Friday would
+// take her to 60 h, so agency takes it.
+describe("greedyConstruct: overtime before agency up to 48 hours", () => {
+  const MON = "2026-02-09";
+  const staff = [
+    makeStaff("staffRN"),
+    makeStaff("agencyRN", {
+      employmentType: "agency",
+      fte: 0,
+      homeUnit: null,
+      crossTrainedUnits: [],
+    }),
+  ];
+  const dayShifts = (n: number) =>
+    Array.from({ length: n }, (_, i) =>
+      makeShift(`d${i}`, addDays(MON, i), { requiredStaffCount: 1 }),
+    );
+  const who = (result: ReturnType<typeof greedyConstruct>, shiftId: string) =>
+    result.assignments
+      .filter((a) => a.shiftId === shiftId)
+      .map((a) => a.staffId);
+
+  for (const [name, weights] of [
+    ["BALANCED", BALANCED],
+    ["FAIR", FAIR],
+    ["COST_OPTIMIZED", COST_OPTIMIZED],
+  ] as const) {
+    it(`${name}: the staff nurse takes Thursday as one extra shift; agency takes Friday`, () => {
+      const result = greedyConstruct(makeContext(dayShifts(5), staff), weights);
+      expect(who(result, "d0")).toEqual(["staffRN"]);
+      expect(who(result, "d3")).toEqual(["staffRN"]);
+      expect(who(result, "d4")).toEqual(["agencyRN"]);
+    });
+  }
+});

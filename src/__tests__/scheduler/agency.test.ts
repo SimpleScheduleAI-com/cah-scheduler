@@ -18,7 +18,11 @@ import {
   weekendRedistributionSweep,
 } from "@/lib/engine/scheduler/local-search";
 import { replaceAgencyShifts } from "@/lib/engine/scheduler/agency";
-import { BALANCED, FAIR } from "@/lib/engine/scheduler/weight-profiles";
+import {
+  BALANCED,
+  COST_OPTIMIZED,
+  FAIR,
+} from "@/lib/engine/scheduler/weight-profiles";
 import type {
   AssignmentDraft,
   SchedulerContext,
@@ -165,6 +169,41 @@ describe("a swap may move an agency booking; the pass then looks at it again", (
   });
 });
 
+describe("overtimeReductionSweep and the cost order", () => {
+  it("does not replace a staff nurse's one extra shift with agency", () => {
+    // r works Monday to Thursday (48 h, Thursday is overtime); the only free
+    // nurse on Thursday is the agency nurse.
+    const ctx = buildCtx([nurse("r", { fte: 1 }), agencyRN("x")]);
+    const start = holds("r", 0, 1, 2, 3);
+    recomputeOvertimeFlags(start, []);
+    const out = overtimeReductionSweep(start, ctx, COST_OPTIMIZED);
+    expect(out.some((a) => a.staffId === "x")).toBe(false);
+  });
+});
+
+describe("overtimeReductionSweep tries replacements cheapest first", () => {
+  it("relieves a nurse past 48 hours with a free per-diem nurse before agency, whatever the staff-list order", () => {
+    // h works Monday to Friday of week 1 (60 h). Thursday's shift, with her
+    // other four, is past 48 hours. The agency nurse is listed before the
+    // per-diem nurse, who offered Thursday and Friday.
+    const ctx = buildCtx([nurse("h", { fte: 1 }), agencyRN("x"), perDiemRN()], {
+      prnAvailability: [
+        {
+          staffId: "pd",
+          availableDates: [addDays(MONDAY, 3), addDays(MONDAY, 4)],
+        },
+      ],
+    });
+    const start = holds("h", 0, 1, 2, 3, 4);
+    recomputeOvertimeFlags(start, []);
+    for (const weights of [BALANCED, FAIR, COST_OPTIMIZED]) {
+      const out = overtimeReductionSweep(start, ctx, weights);
+      expect(out.some((a) => a.staffId === "x")).toBe(false);
+      expect(out.some((a) => a.staffId === "pd")).toBe(true);
+    }
+  });
+});
+
 describe("replaceAgencyShifts", () => {
   it("gives the agency shift to a per-diem nurse available that day", () => {
     const ctx = buildCtx([agencyRN(), perDiemRN()], {
@@ -192,12 +231,31 @@ describe("replaceAgencyShifts", () => {
     expect(whoOn(out, WEDNESDAY)).toEqual(["ag"]);
   });
 
-  it("keeps the agency nurse when the only free nurse would go over 40 hours that week", () => {
+  it("gives the agency shift to a staff nurse as one extra shift (36 to 48 hours)", () => {
     // r already works Monday, Tuesday, Thursday of week 1 (36 h).
     const ctx = buildCtx([agencyRN(), nurse("r", { fte: 1 })]);
     const list = [draft("ag", WEDNESDAY), ...holds("r", 0, 1, 3)];
     const out = replaceAgencyShifts(list, ctx, BALANCED);
+    expect(whoOn(out, WEDNESDAY)).toEqual(["r"]);
+  });
+
+  it("keeps the agency nurse when the only free nurse would pass 48 hours that week", () => {
+    // r already works Monday, Tuesday, Thursday and Friday of week 1 (48 h).
+    const ctx = buildCtx([agencyRN(), nurse("r", { fte: 1 })]);
+    const list = [draft("ag", WEDNESDAY), ...holds("r", 0, 1, 3, 4)];
+    const out = replaceAgencyShifts(list, ctx, BALANCED);
     expect(whoOn(out, WEDNESDAY)).toEqual(["ag"]);
+  });
+
+  it("prefers a staff nurse with no overtime to one working an extra shift", () => {
+    const ctx = buildCtx([
+      agencyRN(),
+      nurse("busy", { fte: 1 }),
+      nurse("fresh", { fte: 1 }),
+    ]);
+    const list = [draft("ag", WEDNESDAY), ...holds("busy", 0, 1, 3)];
+    const out = replaceAgencyShifts(list, ctx, BALANCED);
+    expect(whoOn(out, WEDNESDAY)).toEqual(["fresh"]);
   });
 
   it("keeps the agency nurse when the free nurse is on approved leave", () => {
@@ -268,14 +326,14 @@ describe("replaceAgencyShifts", () => {
   });
 
   it("counts a hand-over toward the next one: two agency shifts in one week, one nurse with room for one", () => {
-    // r works Monday and Tuesday (24 h). Wednesday takes her to 36; Thursday
-    // would be 48, so the agency nurse keeps Thursday.
+    // r works Monday, Tuesday and Friday (36 h). Wednesday is her one extra
+    // shift (48 h); Thursday would take her to 60, so the agency nurse keeps it.
     const THURSDAY = addDays(MONDAY, 3);
     const ctx = buildCtx([agencyRN(), nurse("r", { fte: 1 })]);
     const list = [
       draft("ag", WEDNESDAY),
       draft("ag", THURSDAY),
-      ...holds("r", 0, 1),
+      ...holds("r", 0, 1, 4),
     ];
     const out = replaceAgencyShifts(list, ctx, BALANCED);
     expect(whoOn(out, WEDNESDAY)).toEqual(["r"]);

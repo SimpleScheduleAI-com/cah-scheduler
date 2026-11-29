@@ -782,3 +782,25 @@ nurse under contract first. (3) A second pass after levelling: found nothing in
 a 12-hour shift at the sample rates) should come before agency ($1,020);
 construction and this pass still prefer agency with no overtime. If wrong: drop
 the pass; nothing is stored by it.
+
+## 2026-11-29 — Overtime before agency, up to one extra shift (founder's call)
+
+One cost order (`costTier` / `preferByCost`, `choice.ts`) decides between
+overtime and agency everywhere the generator picks someone: staff with no
+overtime; staff up to 48 hours in the week (one extra 12-hour shift); agency
+with no overtime; a weekend-exempt nurse on a weekend; everyone else. Asked of
+the founder with two options (one extra shift, or up to the 60-hour limit); he
+chose one extra shift. Why: an extra shift costs about $600 at the sample rates,
+an agency RN about $1,020; one extra shift a week limits fatigue and how often
+the same nurse is asked. A weekend-exempt nurse on a weekend moved behind agency
+and the one-extra-shift group, which is what the weekend-exempt rule already
+said ("last resort after any other nurse"). The callout and open-shift lists
+were left ranking all overtime before agency (they show costs and the manager
+chooses). Texas generally bars hospitals from requiring nurse overtime outside
+emergencies, so overtime in a generated schedule is a proposal the manager
+agrees with the nurse. If wrong: change `OVERTIME_BEFORE_AGENCY_MAX_HOURS`, or
+move group 1 after group 2 to restore agency first. Settled in review without
+the founder: (1) for a lower place, a higher license working an extra shift
+comes after an exact-role agency nurse (an RN on overtime in a CNA place costs
+more than an agency CNA and uses up RN hours); (2) a variant may trade an agency
+shift for an overtime shift and still count as no worse than Balanced.

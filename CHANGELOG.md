@@ -6,6 +6,96 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.20.0] - 2026-11-29
+
+Overtime before agency, up to one extra shift. When a shift is short, a staff
+nurse working one extra 12-hour shift (her week up to 48 hours) now comes
+before an agency nurse; past 48 hours, agency comes first. Founder's call
+(2026-11-29): an extra shift costs about $600 at the sample rates, an agency RN
+about $1,020, and one extra shift a week limits fatigue and how often the same
+nurse is asked. Texas generally bars hospitals from requiring nurses to work
+overtime outside emergencies, so overtime the schedule proposes still has to be
+agreed with the nurse.
+
+### Changed
+
+- **One cost order, used everywhere the generator picks someone.**
+  `preferByCost` and `costTier` (`src/lib/engine/scheduler/choice.ts`) replace
+  `preferNoOvertime`: (0) staff with no overtime; (1) staff whose week stays at
+  `OVERTIME_BEFORE_AGENCY_MAX_HOURS` (48) or under; (2) an agency nurse with no
+  overtime; (3) a weekend-exempt nurse on a weekend shift with no overtime;
+  (4) everyone else (staff past 48 hours, agency in overtime). "Staff" is
+  anyone who is not agency, per-diem included. Before, agency with no overtime
+  sat in the same group as staff with no overtime and came before any overtime.
+- **Construction** (every place, the charge place and the ICU/ER supervisor)
+  and **repair** (direct fill, release back-fill, the older swap's back-fill,
+  charge and supervisor) use it. A role place uses `preferForPlace`: the cost
+  group first, the exact role second, with one exception: a higher license
+  working an extra shift comes after an exact-role agency nurse with no
+  overtime (an RN on overtime in a CNA place costs more than an agency CNA and
+  uses up RN hours). So a higher license with no overtime is still used before
+  the exact role on overtime, and an RN staff nurse with no overtime now comes
+  before an agency LVN or CNA. Repair's direct fill used to take the exact role
+  first, then cost; it now matches construction. (`choice.ts`, `greedy.ts`,
+  `repair.ts`)
+- **The agency pass** offers an agency shift to staff up to 48 hours, cheapest
+  group first. (`agency.ts`)
+- **The overtime sweep's replacement pass** only replaces an overtime shift with
+  someone earlier in the cost order, so a staff nurse's one extra shift is no
+  longer handed to agency (it was, under the Cost weights) or to a
+  weekend-exempt nurse on a weekend, and it tries the cheapest group first (a
+  per-diem nurse before agency, whatever the staff-list order). A nurse past 48
+  hours is still relieved only by someone who stays at 40 or under.
+  (`local-search.ts`)
+- **Variant acceptance.** A Fairness or Cost candidate may hold more overtime
+  than Balanced when each extra overtime shift replaces an agency shift: it
+  needs no more agency, and no more overtime and agency together. Before, it
+  needed no more of each, so the trade the cost order makes was read as worse.
+  (`src/lib/scenarios/variants.ts`)
+- **Weekend-exempt nurses on weekends** now come after agency and after a staff
+  nurse working one extra shift, as the weekend-exempt rule already said ("the
+  last resort after any other nurse"); they still come before heavier overtime.
+  This includes a weekend charge or supervisor place: a weekend-exempt charge
+  nurse with no overtime now comes after a charge nurse working an extra shift
+  and after charge-qualified agency.
+
+### Not changed
+
+- No weight, hard rule or score changed. The 60-hour limit still applies. On
+  the demo sample, which needs no overtime or agency, schedules are unchanged.
+- The callout and open-shift candidate lists still rank straight time, then
+  overtime of any length, then agency.
+
+### Known
+
+- Inside the "one extra shift" group the generator does not yet prefer the nurse
+  closest to her own contract or spread extra shifts across people. On the
+  12-week leave test both extra shifts went to the same 0.6 FTE part-timer (36
+  to 48 hours, two weeks running) while two 0.9 FTE nurses were also at 36.
+
+### Measured
+
+- 12-week Med-Surg leave test, Balanced and Cost, 8 seeds each: agency shifts 2
+  before, 0 after on every run; overtime shifts 6 before, 8 after (7 on one
+  run); estimated cost $275,993 before, $275,171 after (one run $275,069).
+  Only the forced charge weeks pass 48 hours.
+
+### Tests
+
+- `choice.test.ts`: the five groups of `costTier`, and `preferByCost` keeping
+  the lowest group present. `greedy.test.ts`: under each of the three weight
+  profiles the staff nurse takes Thursday as one extra shift and agency takes
+  Friday (60 hours). `agency.test.ts`: the agency pass hands a shift to a staff
+  nurse at 36 hours, keeps agency when she is at 48, prefers no overtime to an
+  extra shift; the overtime sweep does not hand an extra shift to agency and
+  tries a per-diem nurse before agency under all three weights.
+  `repair.test.ts`: a direct fill gives an RN place to a staff RN on an extra
+  shift before agency, a CNA place to a staff RN with no overtime before an
+  agency CNA, and to an agency CNA before a staff RN on an extra shift.
+  `variants.test.ts`: one agency shift traded for one overtime shift is
+  acceptable; two for one, or more agency, is not. Reviewed independently
+  before commit; its findings are fixed above.
+
 ## [1.19.1] - 2026-11-29
 
 Agency shifts are no longer left in place when a cheaper nurse is free. Found by

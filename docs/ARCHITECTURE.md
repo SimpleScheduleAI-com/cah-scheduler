@@ -13,15 +13,19 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    nurse first, then the ICU/ER supervisor (both RN-only), then the remaining
    places one at a time, highest short place first (RN, LVN, CNA, any role),
    recomputing coverage after each pick. Candidates for a place pass the hard
-   rules and `canFillPlace`; the first non-empty tier wins: no overtime and
-   exact role, no overtime and higher license (smallest step first), overtime
-   and exact role, overtime and higher license. Role preference is a tier, not
+   rules and `canFillPlace`; `preferForPlace` (`choice.ts`, 1.20.0) takes the
+   cost group first (`costTier`: staff with no overtime, staff up to 48 hours,
+   agency with no overtime, a weekend-exempt nurse on a weekend, the rest; a
+   higher license on an extra shift after exact-role agency), then the exact
+   role before a higher license (smallest step first). Repair's direct fill
+   uses the same function; charge, supervisor and back-fills use
+   `preferByCost`. Role preference is a tier, not
    a scoring weight; inside the tier `narrowForPlace` (`choice.ts`, 1.14.0)
    narrows step by step, only while someone is left: not weekend-exempt on a
    weekend, within contract, shift preference fits, not charge-qualified when
    a charge-qualified nurse is already on the shift; then the existing soft
    scoring picks. The charge place uses `narrowForCharge` (no overtime, within
-   contract, preference, Level 5 before Level 4). The same order is used by
+   contract, preference, Level 5 before Level 4; the cost order first). The same order is used by
    repair's direct fill and release back-fill (a missing charge nurse or ICU/ER
    supervisor too: no overtime, then `narrowForCharge` or `narrowForPlace`),
    by the supervisor pass of construction, and by the overtime sweep's
@@ -43,11 +47,10 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
 4. **Agency pass** — `replaceAgencyShifts()` (`agency.ts`, 1.19.1), after the
    sweeps and before levelling, in `generateSchedule` and on both derived
    candidates in `runner.ts`: each agency shift goes to the nurse the order of
-   choice prefers (`narrowForCharge` for the charge place, otherwise
-   `narrowForPlace`, then `softPenalty`) among same-role nurses who take it
-   with no overtime, pass the hard rules and keep supervision
-   (`keepsSupervision`, exported from levelling), and the agency nurse herself
-   unless the shift puts her over 40 hours. Swaps and the overtime sweep's
+   choice prefers (`preferByCost`, then `narrowForCharge` for the charge place
+   or `narrowForPlace`, then `softPenalty`) among same-role nurses who take it
+   at 48 hours a week or under, pass the hard rules and keep supervision
+   (`keepsSupervision`, exported from levelling), and the agency nurse herself. Swaps and the overtime sweep's
    replacement pass may still move agency shifts; this pass looks at them
    again afterwards.
 5. **Levelling** — `levelHours()` (`levelling.ts`, 1.14.0), last in

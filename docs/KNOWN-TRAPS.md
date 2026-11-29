@@ -83,6 +83,14 @@ rule is in CLAUDE.md and is not optional.
 - **All week math goes through `src/lib/date/week.ts`** (UTC-safe Mon–Sun).
   Hand-rolled `getDay()` arithmetic has already caused a 24h-vs-36h weekly
   hours bug. If you need week bounds, import them.
+- **Two orders for overtime and agency, on purpose** (1.20.0). The generator
+  uses `preferByCost` (`choice.ts`): staff with no overtime, staff up to 48
+  hours, agency, a weekend-exempt nurse on a weekend, then heavier overtime.
+  The callout and open-shift candidate lists rank all overtime before agency.
+  Do not add a third: a new place that picks someone in the generator calls
+  `preferForPlace` (a role place) or `preferByCost` (charge, supervisor,
+  back-fill). The cost order only works if variant acceptance agrees with it
+  (`isAcceptable` counts overtime and agency together).
 - **Agency staff must ALWAYS rank last** in candidate suggestions regardless
   of overtime status — cost order is straight-time → OT → agency. A past sort
   change silently ranked agency #1; the regression test in

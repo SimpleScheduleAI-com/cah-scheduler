@@ -9,7 +9,12 @@ import { SchedulerState, getWeekStart } from "./state";
 import { passesHardRules, isICUUnit } from "./eligibility";
 import { softPenalty } from "./scoring";
 import { addDays, getWeekendId, isWeekend } from "@/lib/date/week";
-import { choiceInputs, narrowForPlace, shiftPreferenceFits } from "./choice";
+import {
+  choiceInputs,
+  costTier,
+  narrowForPlace,
+  shiftPreferenceFits,
+} from "./choice";
 import { periodInfo } from "./contract";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import { shiftNeed } from "@/lib/staffing/need";
@@ -1029,6 +1034,15 @@ export function overtimeReductionSweep(
 
         // Gather everyone who passes the guards and the hard rules, then apply
         // the one order of choice (narrowForPlace) to decide who is tried first.
+        // The cost order (costTier): a replacement must come before the nurse
+        // she replaces, so a staff nurse's one extra shift is never handed to
+        // agency, or to a weekend-exempt nurse on a weekend.
+        const replacedStaff = context.staffMap.get(a.staffId);
+        if (!replacedStaff) continue;
+        state.removeAssignment(a);
+        const replacedTier = costTier(replacedStaff, shiftA, state);
+        state.addAssignment(a);
+
         const valid: StaffInfo[] = [];
         for (const staffInfo of context.staffList) {
           if (!staffInfo.isActive) continue;
@@ -1083,6 +1097,7 @@ export function overtimeReductionSweep(
             40
           )
             continue;
+          if (costTier(staffInfo, shiftA, state) >= replacedTier) continue;
 
           // Check hard rules — temporarily remove OT assignment so overlap/rest
           // checks reflect the state after the original is gone.
@@ -1111,11 +1126,16 @@ export function overtimeReductionSweep(
         // The preference decides WHO is tried first, never whether an overtime
         // assignment can be removed: the narrowed candidates in order, then the
         // valid ones the narrowing dropped, each with the same `delta < 0` test.
+        // Cheapest cost group first (costTier), and inside a group the
+        // narrowed candidates before the ones the narrowing dropped.
         const preferred = new Set(narrowed);
+        const tierOf = new Map(
+          valid.map((v) => [v.id, costTier(v, shiftA, state)]),
+        );
         const tryOrder = [
           ...narrowed,
           ...valid.filter((staffInfo) => !preferred.has(staffInfo)),
-        ];
+        ].sort((x, y) => tierOf.get(x.id)! - tierOf.get(y.id)!);
         for (const staffInfo of tryOrder) {
           const replacement: AssignmentDraft = {
             ...a,

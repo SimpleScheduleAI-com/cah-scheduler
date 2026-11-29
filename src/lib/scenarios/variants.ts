@@ -61,8 +61,10 @@ export function isBetterScore(score: number, reference: number): boolean {
 }
 
 /**
- * Fills no fewer places, has no more overtime or agency, and covers no fewer
- * shifts with a valid charge nurse or an RN supervisor than Balanced. When both
+ * Fills no fewer places, has no more agency, no more overtime and agency
+ * together (an agency shift replaced by one extra staff shift is not worse:
+ * overtime comes before agency, 1.20.0), and covers no fewer shifts with a
+ * valid charge nurse or an RN supervisor than Balanced. When both
  * sides carry dollars (the Cost choice, nothing uncosted) the candidate also
  * costs no more than Balanced, compared in whole cents.
  */
@@ -72,8 +74,9 @@ export function isAcceptable(
 ): boolean {
   return (
     candidate.placesFilled >= balanced.placesFilled &&
-    candidate.overtime <= balanced.overtime &&
     candidate.agency <= balanced.agency &&
+    candidate.overtime + candidate.agency <=
+      balanced.overtime + balanced.agency &&
     candidate.chargeCovered >= balanced.chargeCovered &&
     candidate.supervisorCovered >= balanced.supervisorCovered &&
     !(

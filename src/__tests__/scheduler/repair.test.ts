@@ -612,6 +612,59 @@ describe("repairHardViolations — order of choice", () => {
     expect(onThu.map((a) => a.staffId)).toEqual(["R"]);
     expect(onThu[0].isOvertime).toBe(true);
   });
+
+  // The cost order (1.20.0), as in construction: staff with no overtime, staff
+  // working one extra shift (up to 48 h), agency, then the rest; a higher
+  // license working an extra shift comes after exact-role agency. RN works
+  // Monday to Wednesday when `rnBusy` (36 h), so Thursday is her extra shift.
+  function costSetup(rnBusy: boolean, place: "rn" | "cna") {
+    const need = place === "rn" ? makeNeed(1, 0, 0) : makeNeed(0, 0, 1);
+    const shifts = [
+      shiftOn("mon", "2026-02-02", none),
+      shiftOn("tue", "2026-02-03", none),
+      shiftOn("wed", "2026-02-04", none),
+      shiftOn("thu", "2026-02-05", need),
+      shiftOn("end", "2026-02-15", none),
+    ];
+    const staff = [
+      makeStaff({
+        id: "AG",
+        role: place === "rn" ? "RN" : "CNA",
+        employmentType: "agency",
+        fte: 0,
+        homeUnit: null,
+      }),
+      makeStaff({ id: "RN", homeUnit: MS.homeUnit, fte: 0.9 }),
+    ];
+    const assignments = rnBusy
+      ? [
+          draftOn("RN", "mon", "2026-02-02"),
+          draftOn("RN", "tue", "2026-02-03"),
+          draftOn("RN", "wed", "2026-02-04"),
+        ]
+      : [];
+    return { ctx: buildCtx(shifts, staff), assignments };
+  }
+  const onThursday = (out: { assignments: AssignmentDraft[] }) =>
+    out.assignments.filter((a) => a.shiftId === "thu").map((a) => a.staffId);
+
+  it("a direct fill gives an RN place to a staff RN working one extra shift before an agency RN", () => {
+    const { ctx, assignments } = costSetup(true, "rn");
+    const out = repairHardViolations({ assignments, understaffed: [] }, ctx);
+    expect(onThursday(out)).toEqual(["RN"]);
+  });
+
+  it("a direct fill gives a CNA place to a staff RN with no overtime before an agency CNA", () => {
+    const { ctx, assignments } = costSetup(false, "cna");
+    const out = repairHardViolations({ assignments, understaffed: [] }, ctx);
+    expect(onThursday(out)).toEqual(["RN"]);
+  });
+
+  it("a direct fill gives a CNA place to an agency CNA before a staff RN who would work an extra shift", () => {
+    const { ctx, assignments } = costSetup(true, "cna");
+    const out = repairHardViolations({ assignments, understaffed: [] }, ctx);
+    expect(onThursday(out)).toEqual(["AG"]);
+  });
 });
 
 describe("repairHardViolations — charge and supervisor picks follow the order of choice", () => {

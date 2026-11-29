@@ -55,6 +55,26 @@ describe("choosing the stored candidate", () => {
     ).toBe(true);
   });
 
+  it("an agency shift replaced by one extra staff shift is not worse (overtime before agency, 1.20.0)", () => {
+    const withAgency = { ...balanced, overtime: 2, agency: 1 };
+    // One agency shift traded for one overtime shift: acceptable.
+    expect(isAcceptable(cand({ overtime: 3, agency: 0 }), withAgency)).toBe(
+      true,
+    );
+    // Two overtime shifts for one agency shift: more overtime than it saves.
+    expect(isAcceptable(cand({ overtime: 4, agency: 0 }), withAgency)).toBe(
+      false,
+    );
+    // More overtime with the agency shift still there: worse.
+    expect(isAcceptable(cand({ overtime: 3, agency: 1 }), withAgency)).toBe(
+      false,
+    );
+    // More agency is never acceptable, even with less overtime.
+    expect(isAcceptable(cand({ overtime: 0, agency: 2 }), withAgency)).toBe(
+      false,
+    );
+  });
+
   it("a score is better only by at least 0.005, lower being better", () => {
     expect(SCORE_EPSILON).toBe(0.005);
     expect(isBetterScore(0.49, 0.5)).toBe(true);

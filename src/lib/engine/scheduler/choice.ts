@@ -47,19 +47,84 @@ function tier(list: StaffInfo[], keep: (s: StaffInfo) => boolean): StaffInfo[] {
 }
 
 /**
- * The no-overtime preference, written once: candidates whose week stays at or
- * under 40 hours with this shift, when there are any; otherwise the list as
- * given (coverage wins: overtime is used only when nobody else can work).
+ * How far a staff nurse may be taken into overtime before an agency nurse is
+ * preferred: one extra 12-hour shift on top of a 36-hour week (founder's call,
+ * 2026-11-29). An extra shift costs about $600 at the sample rates (8 of its 12
+ * hours at time and a half); an agency RN costs about $1,020.
  */
-export function preferNoOvertime(
+export const OVERTIME_BEFORE_AGENCY_MAX_HOURS = 48;
+
+/**
+ * Where a candidate stands in the cost order for this shift (lower first):
+ *  0 staff whose week stays at 40 hours or under with it;
+ *  1 staff whose week stays at OVERTIME_BEFORE_AGENCY_MAX_HOURS or under (one
+ *    extra shift);
+ *  2 an agency nurse whose week stays at 40 hours or under;
+ *  3 a weekend-exempt nurse on a weekend shift, at 40 hours or under (she is
+ *    the last resort after any other nurse who could work without overtime,
+ *    but still before heavier overtime);
+ *  4 everyone else (staff past the limit, agency in overtime, a weekend-exempt
+ *    nurse in overtime on a weekend).
+ * "Staff" is anyone who is not agency: full-time, part-time, float, per-diem.
+ * Hours are read from `state` (other units' shifts included).
+ */
+export function costTier(
+  staff: StaffInfo,
+  shift: ShiftInfo,
+  state: SchedulerState,
+): number {
+  const week = state.getWeeklyHours(staff.id, shift.date) + shift.durationHours;
+  const noOvertime = week <= 40;
+  if (staff.employmentType === "agency") return noOvertime ? 2 : 4;
+  if (staff.weekendExempt && isWeekend(shift.date)) return noOvertime ? 3 : 4;
+  if (noOvertime) return 0;
+  return week <= OVERTIME_BEFORE_AGENCY_MAX_HOURS ? 1 : 4;
+}
+
+/**
+ * The cost order, written once: the candidates in the lowest costTier present,
+ * in input order. A non-empty input never narrows to nothing (coverage wins:
+ * overtime and agency are used only when nobody cheaper can work). Used for
+ * the charge place and the ICU/ER supervisor (construction and repair), the
+ * repair back-fills, and the agency pass; a role place uses preferForPlace;
+ * the overtime sweep's replacement pass filters and orders by costTier.
+ */
+export function preferByCost(
   candidates: StaffInfo[],
   shift: ShiftInfo,
   state: SchedulerState,
 ): StaffInfo[] {
-  return tier(
-    candidates,
-    (s) => state.getWeeklyHours(s.id, shift.date) + shift.durationHours <= 40,
-  );
+  if (candidates.length <= 1) return candidates;
+  const tiers = candidates.map((s) => costTier(s, shift, state));
+  const lowest = Math.min(...tiers);
+  return candidates.filter((_, i) => tiers[i] === lowest);
+}
+
+/**
+ * The cost order for a role place (construction and repair's direct fill):
+ * the lowest cost group, then the lowest license rank inside it (`rankOf`:
+ * overRank, 0 for the exact role). One exception to costTier: a higher
+ * license working an extra shift (group 1) comes after an exact-role agency
+ * nurse with no overtime. The extra shift is the cheaper choice only against
+ * agency of her own role: an RN on overtime in a CNA place costs more than an
+ * agency CNA and uses up the RN's hours for RN and charge places.
+ */
+export function preferForPlace(
+  candidates: StaffInfo[],
+  shift: ShiftInfo,
+  state: SchedulerState,
+  rankOf: (s: StaffInfo) => number,
+): StaffInfo[] {
+  if (candidates.length <= 1) return candidates;
+  const keyed = candidates.map((s) => {
+    const tier = costTier(s, shift, state);
+    const rank = rankOf(s);
+    return { s, rank, group: tier === 1 && rank > 0 ? 2.5 : tier };
+  });
+  const group = Math.min(...keyed.map((k) => k.group));
+  const inGroup = keyed.filter((k) => k.group === group);
+  const rank = Math.min(...inGroup.map((k) => k.rank));
+  return inGroup.filter((k) => k.rank === rank).map((k) => k.s);
 }
 
 /**
@@ -96,7 +161,7 @@ export function narrowForPlace(
 }
 
 /**
- * The same for the charge place: no overtime, within contract, shift
+ * The same for the charge place: the cost order (preferByCost), within contract, shift
  * preference fits, Level 5 before Level 4.
  */
 export function narrowForCharge(
@@ -109,7 +174,7 @@ export function narrowForCharge(
   if (candidates.length <= 1) return candidates;
   let list = candidates;
 
-  list = preferNoOvertime(list, shift, state);
+  list = preferByCost(list, shift, state);
   list = tier(list, (s) =>
     withinContract(s, shift, state, inputs.targets, inputs.period),
   );

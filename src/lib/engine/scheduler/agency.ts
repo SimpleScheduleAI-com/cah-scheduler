@@ -14,11 +14,12 @@
  * to work.
  *
  * The decision follows construction for one place. Candidates are every
- * active nurse of the same role who could take the shift with no overtime,
- * passes every hard rule with the booking removed, can be charge when the
- * place is the charge place, and keeps supervision (keepsSupervision); the
- * agency nurse is a candidate too unless the shift puts her own week over 40
- * hours (construction's no-overtime tier would not hold her either). The
+ * active nurse of the same role who could take the shift without passing
+ * OVERTIME_BEFORE_AGENCY_MAX_HOURS (one extra shift), passes every hard rule
+ * with the booking removed, can be charge when the place is the charge place,
+ * and keeps supervision (keepsSupervision), plus the agency nurse herself. The
+ * cost order (preferByCost) keeps the cheapest group: a staff nurse with no
+ * overtime, then one working an extra shift, both before agency. Inside it the
  * charge place is narrowed with narrowForCharge, any other with
  * narrowForPlace, and the variant's softPenalty picks; when the pick is not the
  * agency nurse, the shift is hers. Same role only: an agency RN in an LVN or
@@ -32,7 +33,13 @@
 import type { StaffInfo } from "@/lib/engine/rules/types";
 import type { AssignmentDraft, SchedulerContext, WeightProfile } from "./types";
 import { passesHardRules } from "./eligibility";
-import { choiceInputs, narrowForCharge, narrowForPlace } from "./choice";
+import {
+  OVERTIME_BEFORE_AGENCY_MAX_HOURS,
+  choiceInputs,
+  narrowForCharge,
+  narrowForPlace,
+  preferByCost,
+} from "./choice";
 import { softPenalty } from "./scoring";
 import { buildStateFrom } from "./understaffed";
 import { makeDraft } from "./repair";
@@ -95,21 +102,18 @@ export function replaceAgencyShifts(
           !onShift.has(s.id) &&
           (!booked.isChargeNurse || canBeCharge(s)) &&
           state.getWeeklyHours(s.id, shift.date) + shift.durationHours <=
-            40 + EPS &&
+            OVERTIME_BEFORE_AGENCY_MAX_HOURS + EPS &&
           keepsSupervision(shift, before, [...peopleNow, s]) &&
           passesHardRules(s, shift, state, context),
       );
       if (free.length === 0) continue;
 
-      // The agency nurse stays a candidate only while the shift keeps her own
-      // week at 40 hours or under, as in construction's no-overtime tier.
-      const agentNoOvertime =
-        state.getWeeklyHours(agent.id, shift.date) + shift.durationHours <=
-        40 + EPS;
-      const candidates = agentNoOvertime ? [...free, agent] : free;
+      // The cost order decides between the agency nurse and the free staff;
+      // an agency nurse in overtime herself is in its last group.
+      const byCost = preferByCost([...free, agent], shift, state);
       const narrowed = (
         booked.isChargeNurse ? narrowForCharge : narrowForPlace
-      )(candidates, shift, state, context, inputs);
+      )(byCost, shift, state, context, inputs);
       const penalty = (s: StaffInfo) =>
         softPenalty(
           s,

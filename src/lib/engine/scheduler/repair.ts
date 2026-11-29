@@ -11,7 +11,8 @@ import {
   choiceInputs,
   narrowForCharge,
   narrowForPlace,
-  preferNoOvertime,
+  preferByCost,
+  preferForPlace,
   type ChoiceInputs,
 } from "./choice";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
@@ -168,12 +169,12 @@ function tryDirect(
 
   if (candidates.length === 0) return null;
 
-  // The one order of choice: no overtime, then the charge place's preferences
+  // The one order of choice: the cost order, then the charge place's preferences
   // (or a place's, for a supervisor), then the least loaded.
-  const noOvertime = preferNoOvertime(candidates, shift, state);
+  const byCost = preferByCost(candidates, shift, state);
   const narrowed = asCharge
-    ? narrowForCharge(noOvertime, shift, state, context, inputs)
-    : narrowForPlace(noOvertime, shift, state, context, inputs);
+    ? narrowForCharge(byCost, shift, state, context, inputs)
+    : narrowForPlace(byCost, shift, state, context, inputs);
   const best = pickLeastLoaded(narrowed, shift.date, state);
   return [...assignments, makeDraft(best.id, shift, asCharge, state, context)];
 }
@@ -286,8 +287,10 @@ function trySwap(
       return passesHardRules(s, donorShift, backfillState, context);
     });
     if (backfillCandidates.length > 0) {
+      // The cost order first, so an agency nurse with no hours is not picked
+      // for being the least loaded while a staff nurse could work.
       const bf = pickLeastLoaded(
-        backfillCandidates,
+        preferByCost(backfillCandidates, donorShift, backfillState),
         donorShift.date,
         backfillState,
       );
@@ -305,10 +308,10 @@ function trySwap(
 
 /**
  * Assign an eligible person not on `shift` to the short `place`. Candidates are
- * active staff who can fill the place and pass the hard rules; those with no
- * license above the place are preferred, then those who stay at or under 40
- * hours this week, then the one order of choice (narrowForPlace), then the
- * least loaded.
+ * active staff who can fill the place and pass the hard rules; the cost order
+ * for a place comes first (preferForPlace: cost group, then the exact role
+ * before a higher license), then the one order of choice (narrowForPlace), then
+ * the least loaded.
  */
 function tryDirectPlace(
   shift: ShiftInfo,
@@ -331,12 +334,10 @@ function tryDirectPlace(
   );
   if (candidates.length === 0) return null;
 
-  const exact = candidates.filter((s) => overRank(s.role, place) === 0);
-  const pool = exact.length > 0 ? exact : candidates;
-  // Inside the license tier: no overtime, the one order of choice, then the
-  // least loaded.
+  // The cost order for a place (preferForPlace, as construction uses), then
+  // the one order of choice, then the least loaded.
   const narrowed = narrowForPlace(
-    preferNoOvertime(pool, shift, state),
+    preferForPlace(candidates, shift, state, (s) => overRank(s.role, place)),
     shift,
     state,
     context,
@@ -463,7 +464,7 @@ function tryRelease(
         if (fills.length > 0) {
           const minShort = Math.min(...fills.map((f) => f.short));
           const narrowed = narrowForPlace(
-            preferNoOvertime(
+            preferByCost(
               fills.filter((f) => f.short === minShort).map((f) => f.staff),
               donorShift,
               state,

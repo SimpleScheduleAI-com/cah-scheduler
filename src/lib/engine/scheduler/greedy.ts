@@ -13,7 +13,8 @@ import {
   choiceInputs,
   narrowForCharge,
   narrowForPlace,
-  preferNoOvertime,
+  preferByCost,
+  preferForPlace,
 } from "./choice";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import { shiftNeed } from "@/lib/staffing/need";
@@ -182,7 +183,7 @@ export function greedyConstruct(
         );
 
         if (eligible.length > 0) {
-          // One order of choice for the charge place: no overtime, within
+          // One order of choice for the charge place: the cost order, within
           // contract, shift preference fits, Level 5 before Level 4.
           const topTier = narrowForCharge(
             eligible,
@@ -228,10 +229,10 @@ export function greedyConstruct(
             passesHardRules(s, shift, state, context),
         );
         if (supervisorEligible.length > 0) {
-          // The supervisor follows the order of choice too: no overtime, then
-          // the four preferences of a place.
+          // The supervisor follows the order of choice too: the cost order,
+          // then the four preferences of a place.
           const supervisorPool = narrowForPlace(
-            preferNoOvertime(supervisorEligible, shift, state),
+            preferByCost(supervisorEligible, shift, state),
             shift,
             state,
             context,
@@ -359,28 +360,15 @@ export function greedyConstruct(
         continue; // try the next short place
       }
 
-      // Pool tiers, first non-empty wins. "No overtime" means the nurse can cover this
-      // shift without crossing the 40h threshold (part-time staff above their FTE target
-      // but under 40h are still non-OT). Within each overtime tier an exact-role fit
-      // (overRank 0) beats a higher license; a higher license without overtime beats an
-      // exact-role fit that would run into overtime.
-      const rank = (s: StaffInfo) => overRank(s.role, place);
-      const lowestRank = (list: StaffInfo[]) => {
-        const min = Math.min(...list.map(rank));
-        return list.filter((s) => rank(s) === min);
-      };
-      const noOT = candidates.filter(
-        (s) =>
-          state.getWeeklyHours(s.id, shift.date) + shift.durationHours <= 40,
+      // The cost order for a place first (preferForPlace: no overtime, one
+      // extra shift up to 48 hours, agency with no overtime, a weekend-exempt
+      // nurse on a weekend, then the rest; a higher license on an extra shift
+      // after exact-role agency), then the exact role before a higher license.
+      // So a higher license without overtime still beats an exact-role fit that
+      // would run into it.
+      const eligible = preferForPlace(candidates, shift, state, (s) =>
+        overRank(s.role, place),
       );
-      const inOT = candidates.filter((s) => !noOT.includes(s));
-      const eligible =
-        [
-          noOT.filter((s) => rank(s) === 0),
-          lowestRank(noOT),
-          inOT.filter((s) => rank(s) === 0),
-          lowestRank(inOT),
-        ].find((pool) => pool.length > 0) ?? candidates;
 
       // The one order of choice inside the role tier: weekend-exempt last on
       // weekends, within contract, shift preference fits, charge-qualified
