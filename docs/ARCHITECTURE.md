@@ -40,7 +40,17 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    shift it changes, when the replacement has a different role, and it
    considers active staff only. Same-role swaps skip the role check on
    purpose.
-4. **Levelling** — `levelHours()` (`levelling.ts`, 1.14.0), last in
+4. **Agency pass** — `replaceAgencyShifts()` (`agency.ts`, 1.19.1), after the
+   sweeps and before levelling, in `generateSchedule` and on both derived
+   candidates in `runner.ts`: each agency shift goes to the nurse the order of
+   choice prefers (`narrowForCharge` for the charge place, otherwise
+   `narrowForPlace`, then `softPenalty`) among same-role nurses who take it
+   with no overtime, pass the hard rules and keep supervision
+   (`keepsSupervision`, exported from levelling), and the agency nurse herself
+   unless the shift puts her over 40 hours. Swaps and the overtime sweep's
+   replacement pass may still move agency shifts; this pass looks at them
+   again afterwards.
+5. **Levelling** — `levelHours()` (`levelling.ts`, 1.14.0), last in
    `generateSchedule`: moves shifts from the nurse furthest above her share of
    the role's work to the same-role regular home nurse furthest below hers;
    `canMoveShift` is the one test for a move. Targets, "within contract" and
@@ -49,7 +59,7 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    the unit is in her cross-trained list, through `isQualifiedForUnit`), and
    hours are read from `SchedulerState`, never summed from a list. Overtime
    flags are recomputed after it.
-5. **Description** — `understaffed.ts`. `describeUnderstaffed()` is the one
+6. **Description** — `understaffed.ts`. `describeUnderstaffed()` is the one
    place the "unfilled" list is made: it runs on the final assignments in
    `generateSchedule` (after local search, both sweeps and levelling), is what
    repair returns, and is recomputed in `runner.ts` for the Fair and Cost variants.
@@ -72,7 +82,7 @@ sweeps, levelling), then gives FAIR and COST two candidates each: an own full
 Balanced's, so Balanced for a seed is unchanged), and a derived one, a copy of
 Balanced plus sweeps (FAIR: `weekendRedistributionSweep()`; COST:
 `overtimeReductionSweep()` then `weekendRedistributionSweep()`, under their
-weights) and then levelling. The derived candidate stays because independent
+weights), then the agency pass and levelling. The derived candidate stays because independent
 FAIR runs have lost to it before (a prior version's local-search pass under
 FAIR weights interacted badly with `staffConsecWeekendDelta` and was removed in
 v1.7.10). `chooseCandidate` (`src/lib/scenarios/variants.ts`) considers only

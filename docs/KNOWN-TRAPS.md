@@ -87,6 +87,18 @@ rule is in CLAUDE.md and is not optional.
   of overtime status — cost order is straight-time → OT → agency. A past sort
   change silently ranked agency #1; the regression test in
   `src/lib/coverage/` guards it.
+- **Agency shifts are looked at again once, before levelling** (1.19.1).
+  Swaps and the overtime sweep's replacement pass may move an agency booking;
+  `replaceAgencyShifts` (`agency.ts`) then offers each one to a free nurse. A
+  new path that builds a variant must call it before `levelHours`
+  (`integration/agency-pass.test.ts` counts the calls). Levelling runs after it
+  and can free a nurse nobody re-checks; a second pass found nothing on the
+  12-week leave test, but a new step placed after the pass has the same gap.
+- **The weekend score counts weekends, not weekend days.** A nurse who works
+  Saturday and Sunday of one weekend has one weekend toward the quota
+  (`weekendShiftsRequired`, 3 by default). A test meant to make the weekend
+  sweep act needs a nurse above the quota in weekends: with two-week fixtures,
+  lower the quota (see `agency.test.ts`).
 - **Leave approval has TWO coverage paths** (`src/app/api/staff-leave/[id]/route.ts`),
   split by the unit's `calloutThresholdDays` (default 7): open shift beyond,
   callout within. Anything nurse-facing (notifications, board rows, tests)

@@ -8,6 +8,7 @@ import { greedyConstruct } from "./greedy";
 import { repairHardViolations } from "./repair";
 import { describeUnderstaffed } from "./understaffed";
 import { levelHours } from "./levelling";
+import { replaceAgencyShifts } from "./agency";
 import { outsideAssignmentDrafts } from "@/lib/staffing/outside-assignments";
 import {
   localSearch,
@@ -180,14 +181,25 @@ export function generateSchedule(
   // moves shifts from the most over-scheduled nurse of a role to the most
   // under-scheduled one wherever every rule still holds. Coverage is
   // unchanged (same-role swaps of one person for another, no overtime added).
-  const levelled = levelHours(finalAssignments, context);
+  // Agency bookings construction made may no longer be needed: the sweeps
+  // have changed who is free. Before levelling, so a regular nurse under
+  // contract is offered the shift before levelling hands her someone else's.
+  const withoutSpareAgency = replaceAgencyShifts(
+    finalAssignments,
+    context,
+    weights,
+  );
+  recomputeOvertimeFlags(withoutSpareAgency, context.priorAssignments ?? []);
+  const _t55 = Date.now();
+
+  const levelled = levelHours(withoutSpareAgency, context);
   recomputeOvertimeFlags(levelled, context.priorAssignments ?? []);
   const _t6 = Date.now();
 
   console.log(
     `[scheduler] ${context.shifts.length} shifts / ${context.staffList.filter((s) => s.isActive).length} active staff` +
       ` | greedy: ${_t1 - _t0}ms, repair: ${_t2 - _t1}ms, localSearch(${localSearchIterations}): ${_t3 - _t2}ms` +
-      `, OTsweep: ${_t4 - _t3}ms, weekendSweep: ${_t5 - _t4}ms, levelling: ${_t6 - _t5}ms, total: ${_t6 - _t0}ms`,
+      `, OTsweep: ${_t4 - _t3}ms, weekendSweep: ${_t5 - _t4}ms, agency: ${_t55 - _t5}ms, levelling: ${_t6 - _t55}ms, total: ${_t6 - _t0}ms`,
   );
 
   // The list describes the schedule being returned, not the post-repair one.

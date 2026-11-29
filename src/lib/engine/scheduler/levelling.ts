@@ -158,9 +158,9 @@ function peopleOn(
  * The move never makes supervision worse: it is refused only when the shift
  * met a condition before the move and would not after it. The conditions: an
  * ICU/ER shift has someone who canSupervise; a shift holding a Level 1 holds a
- * Level 5.
+ * Level 5. Also used by replaceAgencyShifts.
  */
-function keepsSupervision(
+export function keepsSupervision(
   shift: ShiftInfo,
   before: StaffInfo[],
   after: StaffInfo[],

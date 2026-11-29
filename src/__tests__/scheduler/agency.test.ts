@@ -1,0 +1,362 @@
+/**
+ * Agency shifts after construction (2026-11-29 leave test on the 12-week
+ * Med-Surg schedule): an agency nurse booked for a short leave week was moved
+ * by the weekend sweep onto a normal Saturday where two per-diem RNs were
+ * free, and no later step looked at agency shifts again.
+ *
+ * - Swaps may still move an agency booking (the overtime sweep needs that to
+ *   take overtime off a staff nurse); the agency pass then looks at it again.
+ * - replaceAgencyShifts gives an agency shift to a free nurse when the
+ *   generator's order of choice prefers that nurse to the agency one, without
+ *   overtime and without breaking a hard rule.
+ * - generateSchedule runs it before levelling.
+ */
+import { describe, it, expect, vi } from "vitest";
+import {
+  overtimeReductionSweep,
+  recomputeOvertimeFlags,
+  weekendRedistributionSweep,
+} from "@/lib/engine/scheduler/local-search";
+import { replaceAgencyShifts } from "@/lib/engine/scheduler/agency";
+import { BALANCED, FAIR } from "@/lib/engine/scheduler/weight-profiles";
+import type {
+  AssignmentDraft,
+  SchedulerContext,
+} from "@/lib/engine/scheduler/types";
+import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
+import { addDays } from "@/lib/date/week";
+import { defaultUnitConfig, makeShift, makeStaff } from "../helpers/context";
+
+vi.mock("@/lib/engine/scheduler/levelling", async () => {
+  const actual = await vi.importActual<
+    typeof import("@/lib/engine/scheduler/levelling")
+  >("@/lib/engine/scheduler/levelling");
+  return { ...actual, levelHours: vi.fn(actual.levelHours) };
+});
+vi.mock("@/lib/engine/scheduler/agency", async () => {
+  const actual = await vi.importActual<
+    typeof import("@/lib/engine/scheduler/agency")
+  >("@/lib/engine/scheduler/agency");
+  return {
+    ...actual,
+    replaceAgencyShifts: vi.fn(actual.replaceAgencyShifts),
+  };
+});
+vi.mock("@/lib/engine/rule-engine", () => ({ buildContext: vi.fn() }));
+
+// 2026-02-02 is a Monday: two Monday-to-Sunday weeks, one day shift a day
+// needing one RN, all on Med-Surg. Offsets 5, 6, 12, 13 are weekend days.
+const MONDAY = "2026-02-02";
+const UNIT = "Med-Surg";
+const WEDNESDAY = addDays(MONDAY, 2);
+
+function dayShift(date: string): ShiftInfo {
+  return makeShift({
+    id: `sh-${date}`,
+    date,
+    unit: UNIT,
+    requiredStaffCount: 1,
+  });
+}
+
+function nurse(id: string, overrides: Partial<StaffInfo> = {}): StaffInfo {
+  return makeStaff({ id, fte: 0.9, homeUnit: UNIT, ...overrides });
+}
+const agencyRN = (id = "ag") =>
+  nurse(id, { employmentType: "agency", fte: 0, homeUnit: null });
+const perDiemRN = (id = "pd") =>
+  nurse(id, { employmentType: "per_diem", fte: 0 });
+
+function buildCtx(
+  staff: StaffInfo[],
+  overrides: Partial<SchedulerContext> = {},
+): SchedulerContext {
+  const shifts: ShiftInfo[] = [];
+  for (let i = 0; i < 14; i++) shifts.push(dayShift(addDays(MONDAY, i)));
+  return {
+    scheduleId: "sched-1",
+    shifts,
+    shiftMap: new Map(shifts.map((s) => [s.id, s])),
+    staffList: staff,
+    staffMap: new Map(staff.map((s) => [s.id, s])),
+    prnAvailability: [],
+    staffLeaves: [],
+    unitConfig: { ...defaultUnitConfig, name: UNIT },
+    scheduleUnit: UNIT,
+    publicHolidays: [],
+    ...overrides,
+  };
+}
+
+function draft(staffId: string, date: string): AssignmentDraft {
+  return {
+    shiftId: `sh-${date}`,
+    staffId,
+    date,
+    shiftType: "day",
+    startTime: "07:00",
+    endTime: "19:00",
+    durationHours: 12,
+    unit: UNIT,
+    isChargeNurse: false,
+    isOvertime: false,
+    isFloat: false,
+    floatFromUnit: null,
+  };
+}
+const holds = (staffId: string, ...offsets: number[]) =>
+  offsets.map((o) => draft(staffId, addDays(MONDAY, o)));
+
+const whoOn = (list: AssignmentDraft[], date: string) =>
+  list.filter((a) => a.date === date).map((a) => a.staffId);
+
+describe("a swap may move an agency booking; the pass then looks at it again", () => {
+  const list = [...holds("r", 5, 6, 12, 13), draft("x", WEDNESDAY)];
+  // The weekend score counts weekends, not weekend days: with a quota of one,
+  // r's two weekends are above it and x's none below it.
+  const quotaOfOne = {
+    unitConfig: { ...defaultUnitConfig, name: UNIT, weekendShiftsRequired: 1 },
+  };
+  const SATURDAY = addDays(MONDAY, 5);
+
+  it("the weekend sweep moves the agency nurse to r's Saturday, and the pass gives it to a free nurse", () => {
+    const ctx = buildCtx([nurse("r"), agencyRN("x"), perDiemRN()], {
+      ...quotaOfOne,
+      prnAvailability: [{ staffId: "pd", availableDates: [SATURDAY] }],
+    });
+    const swept = weekendRedistributionSweep(list, ctx, FAIR);
+    expect(whoOn(swept, SATURDAY)).toEqual(["x"]);
+    const out = replaceAgencyShifts(swept, ctx, FAIR);
+    expect(out.some((a) => a.staffId === "x")).toBe(false);
+    // r is a staff nurse still under contract, so the order of choice
+    // prefers her to the per-diem nurse: the agency booking goes either way.
+    expect(whoOn(out, SATURDAY)).toHaveLength(1);
+    expect(whoOn(out, SATURDAY)).not.toEqual(["x"]);
+    expect(whoOn(out, WEDNESDAY)).toEqual(["r"]);
+  });
+
+  it("with no staff nurse free, the per-diem nurse who offered the Saturday takes it", () => {
+    // r is at her contract after the swap (a 0.5 FTE nurse: 3 shifts in two
+    // weeks), so only the per-diem nurse can take the agency nurse's Saturday.
+    const ctx = buildCtx(
+      [nurse("r", { fte: 0.5 }), agencyRN("x"), perDiemRN()],
+      {
+        ...quotaOfOne,
+        prnAvailability: [{ staffId: "pd", availableDates: [SATURDAY] }],
+      },
+    );
+    const swept = weekendRedistributionSweep(list, ctx, FAIR);
+    const out = replaceAgencyShifts(swept, ctx, FAIR);
+    expect(out.some((a) => a.staffId === "x")).toBe(false);
+    expect(whoOn(out, SATURDAY)).toEqual(["pd"]);
+  });
+
+  it("the overtime sweep swaps a staff nurse's overtime shift with an agency shift in a week she is under 40", () => {
+    // r works Monday to Thursday of week 1 (48 h, Thursday is overtime); the
+    // agency nurse works Wednesday of week 2, when r works nothing.
+    const ctx = buildCtx([nurse("r", { fte: 1 }), agencyRN("x")]);
+    const start = [...holds("r", 0, 1, 2, 3), draft("x", addDays(MONDAY, 9))];
+    recomputeOvertimeFlags(start, []);
+    expect(start.filter((a) => a.isOvertime)).toHaveLength(1);
+    const out = overtimeReductionSweep(start, ctx, BALANCED);
+    recomputeOvertimeFlags(out, []);
+    expect(out.filter((a) => a.isOvertime)).toHaveLength(0);
+    expect(out.filter((a) => a.staffId === "x")).toHaveLength(1);
+  });
+});
+
+describe("replaceAgencyShifts", () => {
+  it("gives the agency shift to a per-diem nurse available that day", () => {
+    const ctx = buildCtx([agencyRN(), perDiemRN()], {
+      prnAvailability: [{ staffId: "pd", availableDates: [WEDNESDAY] }],
+    });
+    const out = replaceAgencyShifts([draft("ag", WEDNESDAY)], ctx, BALANCED);
+    expect(whoOn(out, WEDNESDAY)).toEqual(["pd"]);
+  });
+
+  it("prefers a regular nurse under contract to a per-diem nurse", () => {
+    const ctx = buildCtx([agencyRN(), perDiemRN(), nurse("r")], {
+      prnAvailability: [{ staffId: "pd", availableDates: [WEDNESDAY] }],
+    });
+    const out = replaceAgencyShifts([draft("ag", WEDNESDAY)], ctx, BALANCED);
+    expect(whoOn(out, WEDNESDAY)).toEqual(["r"]);
+  });
+
+  it("keeps the agency nurse when the per-diem nurse has not offered that day", () => {
+    const ctx = buildCtx([agencyRN(), perDiemRN()], {
+      prnAvailability: [
+        { staffId: "pd", availableDates: [addDays(MONDAY, 3)] },
+      ],
+    });
+    const out = replaceAgencyShifts([draft("ag", WEDNESDAY)], ctx, BALANCED);
+    expect(whoOn(out, WEDNESDAY)).toEqual(["ag"]);
+  });
+
+  it("keeps the agency nurse when the only free nurse would go over 40 hours that week", () => {
+    // r already works Monday, Tuesday, Thursday of week 1 (36 h).
+    const ctx = buildCtx([agencyRN(), nurse("r", { fte: 1 })]);
+    const list = [draft("ag", WEDNESDAY), ...holds("r", 0, 1, 3)];
+    const out = replaceAgencyShifts(list, ctx, BALANCED);
+    expect(whoOn(out, WEDNESDAY)).toEqual(["ag"]);
+  });
+
+  it("keeps the agency nurse when the free nurse is on approved leave", () => {
+    const ctx = buildCtx([agencyRN(), nurse("r")], {
+      staffLeaves: [
+        {
+          staffId: "r",
+          startDate: MONDAY,
+          endDate: addDays(MONDAY, 6),
+          status: "approved",
+        },
+      ],
+    });
+    const out = replaceAgencyShifts([draft("ag", WEDNESDAY)], ctx, BALANCED);
+    expect(whoOn(out, WEDNESDAY)).toEqual(["ag"]);
+  });
+
+  it("does not give an RN's agency shift to a free nurse of another role", () => {
+    const ctx = buildCtx([agencyRN(), nurse("v", { role: "LVN" })]);
+    const out = replaceAgencyShifts([draft("ag", WEDNESDAY)], ctx, BALANCED);
+    expect(whoOn(out, WEDNESDAY)).toEqual(["ag"]);
+  });
+
+  it("keeps the agency nurse when the only free nurse is weekend-exempt and the shift is on a weekend", () => {
+    const SATURDAY = addDays(MONDAY, 5);
+    const ctx = buildCtx([agencyRN(), nurse("e", { weekendExempt: true })]);
+    const out = replaceAgencyShifts([draft("ag", SATURDAY)], ctx, BALANCED);
+    expect(whoOn(out, SATURDAY)).toEqual(["ag"]);
+  });
+
+  it("replaces an agency nurse whose own week would pass 40 hours, even with a free nurse who prefers nights", () => {
+    // The agency nurse works Monday, Tuesday and Thursday too (48 h with
+    // Wednesday); the only free nurse prefers nights. Construction would not
+    // have held the agency nurse in its no-overtime tier.
+    const ctx = buildCtx([agencyRN(), perDiemRN()], {
+      prnAvailability: [{ staffId: "pd", availableDates: [WEDNESDAY] }],
+    });
+    ctx.staffMap.get("pd")!.preferences = {
+      preferredShift: "night",
+      maxHoursPerWeek: 40,
+      maxConsecutiveDays: 5,
+      preferredDaysOff: [],
+      avoidWeekends: false,
+    } as never;
+    const list = [draft("ag", WEDNESDAY), ...holds("ag", 0, 1, 3)];
+    const out = replaceAgencyShifts(list, ctx, BALANCED);
+    expect(whoOn(out, WEDNESDAY)).toEqual(["pd"]);
+  });
+
+  it("gives an agency charge place to a Level 5 before a Level 4, and keeps it the charge place", () => {
+    const charge = { isChargeNurseQualified: true };
+    const ctx = buildCtx([
+      agencyRN(),
+      nurse("l4", { ...charge, icuCompetencyLevel: 4, lastName: "Adams" }),
+      nurse("l5", { ...charge, icuCompetencyLevel: 5, lastName: "Young" }),
+    ]);
+    const booked = { ...draft("ag", WEDNESDAY), isChargeNurse: true };
+    const out = replaceAgencyShifts([booked], ctx, BALANCED);
+    expect(whoOn(out, WEDNESDAY)).toEqual(["l5"]);
+    expect(out[0].isChargeNurse).toBe(true);
+  });
+
+  it("does not give an agency charge place to a nurse who cannot be charge", () => {
+    const ctx = buildCtx([agencyRN(), nurse("r")]);
+    const booked = { ...draft("ag", WEDNESDAY), isChargeNurse: true };
+    const out = replaceAgencyShifts([booked], ctx, BALANCED);
+    expect(whoOn(out, WEDNESDAY)).toEqual(["ag"]);
+  });
+
+  it("counts a hand-over toward the next one: two agency shifts in one week, one nurse with room for one", () => {
+    // r works Monday and Tuesday (24 h). Wednesday takes her to 36; Thursday
+    // would be 48, so the agency nurse keeps Thursday.
+    const THURSDAY = addDays(MONDAY, 3);
+    const ctx = buildCtx([agencyRN(), nurse("r", { fte: 1 })]);
+    const list = [
+      draft("ag", WEDNESDAY),
+      draft("ag", THURSDAY),
+      ...holds("r", 0, 1),
+    ];
+    const out = replaceAgencyShifts(list, ctx, BALANCED);
+    expect(whoOn(out, WEDNESDAY)).toEqual(["r"]);
+    expect(whoOn(out, THURSDAY)).toEqual(["ag"]);
+  });
+
+  it("does not take the only ICU supervisor off a shift", () => {
+    const ICU_WED = makeShift({
+      id: "icu-wed",
+      date: WEDNESDAY,
+      unit: "ICU",
+      requiredStaffCount: 2,
+    });
+    const ctx = buildCtx(
+      [
+        agencyRN("ag"),
+        nurse("lvl2", { icuCompetencyLevel: 2, homeUnit: "ICU" }),
+        nurse("lvl3", { icuCompetencyLevel: 3, homeUnit: "ICU" }),
+      ],
+      {
+        unitConfig: { ...defaultUnitConfig, name: "ICU" },
+        scheduleUnit: "ICU",
+      },
+    );
+    ctx.staffMap.get("ag")!.icuCompetencyLevel = 4;
+    ctx.shifts.push(ICU_WED);
+    ctx.shiftMap.set(ICU_WED.id, ICU_WED);
+    const onShift = (staffId: string): AssignmentDraft => ({
+      ...draft(staffId, WEDNESDAY),
+      shiftId: "icu-wed",
+      unit: "ICU",
+    });
+    const out = replaceAgencyShifts(
+      [onShift("ag"), onShift("lvl2")],
+      ctx,
+      BALANCED,
+    );
+    expect(out.map((a) => a.staffId).sort()).toEqual(["ag", "lvl2"]);
+  });
+
+  it("never changes how many people a shift holds and does not mutate its input", () => {
+    const ctx = buildCtx([agencyRN(), perDiemRN(), nurse("r")], {
+      prnAvailability: [{ staffId: "pd", availableDates: [WEDNESDAY] }],
+    });
+    const list = [draft("ag", WEDNESDAY), ...holds("r", 0, 7)];
+    const copy = structuredClone(list);
+    const out = replaceAgencyShifts(list, ctx, BALANCED);
+    expect(list).toEqual(copy);
+    expect(out).toHaveLength(list.length);
+    for (const d of [WEDNESDAY, MONDAY, addDays(MONDAY, 7)])
+      expect(whoOn(out, d)).toHaveLength(1);
+  });
+});
+
+describe("generateSchedule runs the agency pass before levelling", () => {
+  it("calls replaceAgencyShifts, then levelHours", async () => {
+    const { buildContext } = await import("@/lib/engine/rule-engine");
+    const { generateSchedule } = await import("@/lib/engine/scheduler");
+    const levelling = await import("@/lib/engine/scheduler/levelling");
+    const agency = await import("@/lib/engine/scheduler/agency");
+
+    const base = buildCtx([nurse("a"), nurse("b"), nurse("c")]);
+    vi.mocked(buildContext).mockReturnValue({
+      staffMap: base.staffMap,
+      shiftMap: base.shiftMap,
+      prnAvailability: [],
+      staffLeaves: [],
+      unitConfig: base.unitConfig,
+      scheduleUnit: UNIT,
+      publicHolidays: [],
+      historicalWeekendCounts: new Map(),
+      priorAssignments: [],
+    } as unknown as ReturnType<typeof buildContext>);
+
+    generateSchedule("sched-1", BALANCED, 20, undefined, 1);
+
+    const agencyCall = vi.mocked(agency.replaceAgencyShifts).mock
+      .invocationCallOrder[0];
+    const levelCall = vi.mocked(levelling.levelHours).mock
+      .invocationCallOrder[0];
+    expect(agencyCall).toBeDefined();
+    expect(agencyCall).toBeLessThan(levelCall);
+  });
+});

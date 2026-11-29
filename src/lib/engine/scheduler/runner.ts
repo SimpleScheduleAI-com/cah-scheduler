@@ -24,6 +24,7 @@ import {
   recomputeOvertimeFlags,
 } from "./local-search";
 import { levelHours } from "./levelling";
+import { replaceAgencyShifts } from "./agency";
 import {
   laborCost,
   type CostShift,
@@ -667,7 +668,10 @@ async function runLockedJob(
     const fairBase = balancedResult.assignments.map((a) => ({ ...a }));
     const fairSwept = weekendRedistributionSweep(fairBase, context, FAIR);
     recomputeOvertimeFlags(fairSwept, context.priorAssignments ?? []);
-    const fairLevelled = levelHours(fairSwept, context);
+    // Same steps as a full run (generateSchedule): the agency pass, then levelling.
+    const fairAgency = replaceAgencyShifts(fairSwept, context, FAIR);
+    recomputeOvertimeFlags(fairAgency, context.priorAssignments ?? []);
+    const fairLevelled = levelHours(fairAgency, context);
     recomputeOvertimeFlags(fairLevelled, context.priorAssignments ?? []);
     const fairDerived = measureCandidate(
       "derived from Balanced",
@@ -746,7 +750,9 @@ async function runLockedJob(
       COST_OPTIMIZED,
     );
     recomputeOvertimeFlags(costSwept, context.priorAssignments ?? []);
-    const costLevelled = levelHours(costSwept, context);
+    const costAgency = replaceAgencyShifts(costSwept, context, COST_OPTIMIZED);
+    recomputeOvertimeFlags(costAgency, context.priorAssignments ?? []);
+    const costLevelled = levelHours(costAgency, context);
     recomputeOvertimeFlags(costLevelled, context.priorAssignments ?? []);
     const costDerived = measureCandidate(
       "derived from Balanced",

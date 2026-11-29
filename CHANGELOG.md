@@ -6,6 +6,79 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.19.1] - 2026-11-29
+
+Agency shifts are no longer left in place when a cheaper nurse is free. Found by
+a leave test on a 12-week Med-Surg schedule (four RNs on leave for two weeks):
+an agency nurse booked for the short leave week was moved by the weekend sweep
+onto a normal Saturday where two per-diem RNs had offered to work, and no later
+step looked at agency shifts again. Each such shift cost about $500 more than a
+per-diem one ($1,020 against $504 to $546 at the sample rates).
+
+### Fixed
+
+- **A new agency pass before levelling.** `replaceAgencyShifts` looks at each
+  agency shift again, in date order, and gives it to a free nurse when the
+  generator's own order of choice prefers her to the agency nurse. Candidates:
+  every active nurse of the same role who takes the shift with no overtime,
+  passes every hard rule with the booking removed (leave, per-diem
+  availability, rest, 60 hours, consecutive days), can be charge when the place
+  is the charge place, and keeps ICU/ER supervision and a Level 1's preceptor
+  (`keepsSupervision`, now exported from levelling). The agency nurse is a
+  candidate too, unless the shift puts her own week over 40 hours. The charge
+  place is narrowed with `narrowForCharge` (Level 5 before Level 4), any other
+  with `narrowForPlace`; the variant's `softPenalty` picks. It runs in every
+  path that builds a schedule: `generateSchedule` (after the weekend sweep,
+  before levelling) and the Fairness and Cost candidates derived from Balanced
+  in the runner. Before levelling, so a staff nurse under contract is offered
+  the shift first. Coverage never changes.
+  (`src/lib/engine/scheduler/agency.ts`, `index.ts`, `runner.ts`,
+  `levelling.ts`)
+- **Swaps may still move an agency booking.** A first version also refused
+  every swap with an agency nurse. An independent review showed that this
+  stopped the overtime sweep from moving a staff nurse's overtime shift into a
+  week where she is under 40, and stopped the original case from resolving
+  (the weekend sweep moves the booking to the normal Saturday, then the pass
+  hands it over). On the 12-week leave test it changed nothing in 16 runs, so it
+  was left out.
+
+### Not changed
+
+- Construction still prefers an agency nurse with no overtime to a staff nurse
+  who would go into overtime. In the same test, the two agency shifts left could
+  each have gone to a staff RN as overtime for about $600 instead of $1,020;
+  whether overtime should come before agency is a question for the founder
+  (the callout candidate list already ranks straight time, then overtime, then
+  agency).
+- No weight, rule or score changed. On the demo sample, which has no agency
+  shifts, schedules are the same as before.
+
+### Tests
+
+- `src/__tests__/scheduler/agency.test.ts` (17): the weekend sweep moves an
+  agency booking to a normal Saturday and the pass then hands it to a free
+  staff nurse, or to the per-diem nurse who offered the day; the overtime sweep
+  swaps a staff nurse's overtime shift with an agency shift in another week;
+  the pass prefers a staff nurse under contract, then a per-diem nurse who
+  offered the day; keeps the agency nurse when the only free nurse is on
+  leave, has not offered the day, would go over 40 hours, is of another role,
+  is weekend-exempt on a weekend, or cannot be charge on a charge place;
+  replaces an agency nurse whose own week would pass 40 hours; gives a charge
+  place to a Level 5 before a Level 4; counts one hand-over toward the next in
+  the same week; keeps the only ICU supervisor; keeps coverage and its input;
+  runs before levelling in the pipeline.
+- `src/__tests__/integration/agency-pass.test.ts`: a real generation job calls
+  the agency pass before each of its five levellings, under each variant's own
+  weights. The demo sample has no agency shifts, so this proves the wiring, not
+  the saving.
+
+### Measured
+
+- 12-week Med-Surg schedule, four of six charge-qualified RNs on leave for two
+  weeks, Balanced and Cost, 8 seeds each: agency shifts 3 before, 2 after, on
+  every run; overtime 6 throughout (all charge places only two RNs could fill);
+  estimated cost $276,509 before, $275,993 after.
+
 ## [1.19.0] - 2026-11-23
 
 Variant cards say what changes: each Schedule Variants card leads with plain

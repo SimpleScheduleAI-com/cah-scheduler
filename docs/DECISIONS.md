@@ -762,3 +762,23 @@ vanished in rounding and a variant with 6 fewer overtime shifts showed the same
 percentage. Nothing about generation, the choice of variant or any stored score
 changed; the facts are worked out on every read. If wrong: the scores can lead
 again by moving the details block back; the API fields stay.
+
+## 2026-11-29 — One pass looks at agency shifts again before levelling
+
+`replaceAgencyShifts` runs after the sweeps and before levelling in every path
+that builds a schedule. It re-applies construction's choice (no overtime,
+`narrowForCharge` or `narrowForPlace`, the variant's soft penalty) to each
+agency shift, with the agency nurse as one of the candidates unless she would
+pass 40 hours. Why: a 12-week leave test showed the weekend sweep carrying an
+agency booking from a short leave week onto a normal Saturday where two per-diem
+RNs had offered to work, about $500 a shift more, and nothing later looked at
+agency shifts. Not done: (1) refusing swaps with agency nurses: a first version
+did, and a review showed it blocked the overtime sweep from taking overtime off
+a staff nurse and kept the booking in the week nobody was free; it measured no
+better. (2) Changing levelling's share arithmetic (agency still has share 0 and
+is not a giver); running the pass before levelling offers the shift to a staff
+nurse under contract first. (3) A second pass after levelling: found nothing in
+16 runs. Open for the founder: whether a staff nurse on overtime (about $600 for
+a 12-hour shift at the sample rates) should come before agency ($1,020);
+construction and this pass still prefer agency with no overtime. If wrong: drop
+the pass; nothing is stored by it.
