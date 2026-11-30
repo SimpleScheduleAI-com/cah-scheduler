@@ -8,6 +8,7 @@ import {
   preferByCost,
   preferForPlace,
   shiftPreferenceFits,
+  spreadExtraShifts,
 } from "@/lib/engine/scheduler/choice";
 import { SchedulerState } from "@/lib/engine/scheduler/state";
 import type {
@@ -282,10 +283,99 @@ describe("preferForPlace", () => {
   });
 });
 
+describe("spreadExtraShifts", () => {
+  // Thursday of week 1. Everyone below works Monday to Wednesday (36 h), so the
+  // Thursday shift would be an extra shift (48 h) for them. "fresh" works
+  // nothing. "tired" also worked four shifts (48 h) the week before.
+  const thursday = addDays(MONDAY, 3);
+  const thursdayShift = makeShift({ id: "target", date: thursday });
+  const lastMonday = addDays(MONDAY, -7);
+  const pt = makeStaff({ id: "pt", employmentType: "part_time", fte: 0.6 });
+  const ft = makeStaff({ id: "ft", employmentType: "full_time", fte: 0.9 });
+  const tired = makeStaff({ id: "tired" });
+  const rested = makeStaff({ id: "rested" });
+  const fresh = makeStaff({ id: "fresh" });
+  const thisWeek = (id: string) => [
+    draft(id, MONDAY),
+    draft(id, addDays(MONDAY, 1)),
+    draft(id, addDays(MONDAY, 2)),
+  ];
+  const st = stateWith(...thisWeek("pt"), ...thisWeek("ft"));
+  const st2 = stateWith(
+    ...thisWeek("tired"),
+    ...thisWeek("rested"),
+    ...[0, 1, 2, 3].map((i) => draft("tired", addDays(lastMonday, i))),
+  );
+
+  // Both at 36 h this week. pt is 0.6 FTE (contract 24 h), ft is 0.9 FTE (36 h).
+  it("prefers the nurse closest to her own contract", () => {
+    expect(ids(spreadExtraShifts([pt, ft], thursdayShift, st))).toEqual(["ft"]);
+  });
+  it("prefers the nurse with fewer weeks over 40 hours so far", () => {
+    // "tired" worked 48 h last week; "rested" did not; both at 36 h this week.
+    expect(ids(spreadExtraShifts([tired, rested], thursdayShift, st2))).toEqual(
+      ["rested"],
+    );
+  });
+  it("leaves the list alone when someone has no overtime, and for a single candidate", () => {
+    expect(ids(spreadExtraShifts([pt, fresh], thursdayShift, st))).toEqual([
+      "pt",
+      "fresh",
+    ]);
+    expect(ids(spreadExtraShifts([pt], thursdayShift, st))).toEqual(["pt"]);
+  });
+  it("leaves the list alone when an agency nurse is among the candidates", () => {
+    const agency = makeStaff({ id: "agency", employmentType: "agency" });
+    expect(ids(spreadExtraShifts([pt, agency], thursdayShift, st))).toEqual([
+      "pt",
+      "agency",
+    ]);
+  });
+  it("counts the shift's own week when she is already over 40 hours in it", () => {
+    // "over" has 48 h this week already; "rested" has 36 h. Both pass 40 with
+    // Thursday, and "over" has one week over 40 against none.
+    const over = makeStaff({ id: "over" });
+    const state = stateWith(
+      ...thisWeek("over"),
+      draft("over", addDays(MONDAY, 4)),
+      ...thisWeek("rested"),
+    );
+    expect(
+      ids(spreadExtraShifts([over, rested], thursdayShift, state)),
+    ).toEqual(["rested"]);
+  });
+  it("keeps every nurse tied on both measures, in input order", () => {
+    expect(
+      ids(
+        spreadExtraShifts(
+          [ft, ft, ft].map((s, i) => ({ ...s, id: `ft${i}` })),
+          thursdayShift,
+          stateWith(...thisWeek("ft0"), ...thisWeek("ft1"), ...thisWeek("ft2")),
+        ),
+      ),
+    ).toEqual(["ft0", "ft1", "ft2"]);
+  });
+});
+
 describe("narrowForPlace", () => {
   const tuesday = addDays(MONDAY, 1);
   const thursday = addDays(MONDAY, 3);
   const shift = makeShift({ id: "target", date: thursday });
+
+  it("gives the extra shift to the 0.9 FTE nurse over the 0.6 FTE one at 36 hours each", () => {
+    const pt = makeStaff({ id: "pt", employmentType: "part_time", fte: 0.6 });
+    const ft = makeStaff({ id: "ft", fte: 0.9 });
+    const ctx = buildCtx([pt, ft]);
+    const state = stateWith(
+      ...["pt", "ft"].flatMap((id) => [
+        draft(id, MONDAY),
+        draft(id, tuesday),
+        draft(id, addDays(MONDAY, 2)),
+      ]),
+    );
+    const out = narrowForPlace([pt, ft], shift, state, ctx, choiceInputs(ctx));
+    expect(ids(out)).toEqual(["ft"]);
+  });
 
   it("keeps a regular RN within contract over a per-diem RN", () => {
     const regular = makeStaff({ id: "regular" });
@@ -569,6 +659,35 @@ describe("narrowForCharge", () => {
       icuCompetencyLevel: level,
       preferences: prefs(pref),
     });
+
+  it("does not spread extra shifts: the same list whatever the overtime weeks", () => {
+    // Both would be on an extra shift (36 h so far); "tired" also worked 48 h
+    // last week. The charge place ignores that (see narrowForCharge).
+    const tired = chargeStaff("tired", 5, "any");
+    const rested = chargeStaff("rested", 5, "any");
+    const ctx = buildCtx([tired, rested]);
+    const week = (id: string) =>
+      [0, 1, 2].map((i) => draft(id, addDays(MONDAY, i)));
+    const lastMonday = addDays(MONDAY, -7);
+    const withHistory = stateWith(
+      ...week("tired"),
+      ...week("rested"),
+      ...[0, 1, 2, 3].map((i) => draft("tired", addDays(lastMonday, i))),
+    );
+    const withoutHistory = stateWith(...week("tired"), ...week("rested"));
+    const run = (st: SchedulerState) =>
+      ids(
+        narrowForCharge(
+          [tired, rested],
+          nightShift,
+          st,
+          ctx,
+          choiceInputs(ctx),
+        ),
+      );
+    expect(run(withHistory)).toEqual(run(withoutHistory));
+    expect(run(withHistory)).toEqual(["tired", "rested"]);
+  });
 
   it("chooses a night-preferring Level 4 over a day-preferring Level 5 for a night", () => {
     const l4 = chargeStaff("l4night", 4, "night");

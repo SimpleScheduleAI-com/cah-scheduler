@@ -10,13 +10,14 @@
  *
  * Not called from isSwapValid, softPenalty or the local-search swap loop.
  */
-import { isWeekend } from "@/lib/date/week";
+import { getWeekStart, isWeekend } from "@/lib/date/week";
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
 import type { CostPolicy, SchedulerContext } from "./types";
 import type { SchedulerState } from "./state";
 import {
   buildTargets,
   periodInfo,
+  weeklyContractHours,
   withinContract,
   type PeriodInfo,
 } from "./contract";
@@ -145,9 +146,55 @@ export function preferForPlace(
   return inGroup.filter((k) => k.rank === rank).map((k) => k.s);
 }
 
+/** Weeks (Monday to Sunday) in which her assignments in `state` total more than 40 hours. */
+function weeksOverForty(staffId: string, state: SchedulerState): number {
+  const hoursByWeek = new Map<string, number>();
+  for (const a of state.getStaffAssignments(staffId)) {
+    const week = getWeekStart(a.date);
+    hoursByWeek.set(week, (hoursByWeek.get(week) ?? 0) + a.durationHours);
+  }
+  let weeks = 0;
+  for (const hours of hoursByWeek.values()) if (hours > 40) weeks++;
+  return weeks;
+}
+
+/**
+ * Spreads unavoidable extra shifts. When every candidate is staff (not agency)
+ * and would pass 40 hours this week with `shift`, keeps those with the fewest
+ * weeks over 40 hours so far in `state`; among them, those whose week now
+ * (without this shift) is furthest below, or least above, her weekly contract
+ * (smallest `weekHours - weeklyContractHours` first). Otherwise, and for a
+ * single candidate, returns the list unchanged: this only decides who takes an
+ * extra shift that someone must take. Never narrows a non-empty list to
+ * nothing.
+ */
+export function spreadExtraShifts(
+  candidates: StaffInfo[],
+  shift: ShiftInfo,
+  state: SchedulerState,
+): StaffInfo[] {
+  if (candidates.length <= 1) return candidates;
+  const allExtra = candidates.every(
+    (s) =>
+      s.employmentType !== "agency" &&
+      state.getWeeklyHours(s.id, shift.date) + shift.durationHours > 40,
+  );
+  if (!allExtra) return candidates;
+
+  const fewestWeeks = candidates.map((s) => weeksOverForty(s.id, state));
+  const lowestWeeks = Math.min(...fewestWeeks);
+  const fewest = candidates.filter((_, i) => fewestWeeks[i] === lowestWeeks);
+
+  const gap = (s: StaffInfo) =>
+    state.getWeeklyHours(s.id, shift.date) - weeklyContractHours(s);
+  const smallest = Math.min(...fewest.map(gap));
+  return fewest.filter((s) => gap(s) === smallest);
+}
+
 /**
  * Narrows `candidates` (already hard-rule eligible and already inside one role
- * tier) by the design's four preferences, in order: weekend-exempt staff last
+ * tier) by the design's preferences, in order: extra shifts spread
+ * (spreadExtraShifts), weekend-exempt staff last
  * on weekend shifts, within contract, shift preference fits, and charge-
  * qualified nurses held back only when one is already on the shift.
  */
@@ -159,7 +206,7 @@ export function narrowForPlace(
   inputs: ChoiceInputs,
 ): StaffInfo[] {
   if (candidates.length <= 1) return candidates;
-  let list = candidates;
+  let list = spreadExtraShifts(candidates, shift, state);
 
   if (isWeekend(shift.date)) {
     list = tier(list, (s) => !s.weekendExempt);
@@ -179,8 +226,13 @@ export function narrowForPlace(
 }
 
 /**
- * The same for the charge place: the cost order (preferByCost), within contract, shift
- * preference fits, Level 5 before Level 4.
+ * The same for the charge place: the cost order (preferByCost), within
+ * contract, shift preference fits, Level 5 before Level 4.
+ *
+ * The charge place is not spread (spreadExtraShifts is not called here): on the
+ * short-roster gate (fair-hours.test.ts, seeds 1-3) spreading it lost one
+ * filled place and one charge shift, because charge-capable nurses are scarce
+ * and which of them takes the extra shift decides later charge coverage.
  */
 export function narrowForCharge(
   candidates: StaffInfo[],
