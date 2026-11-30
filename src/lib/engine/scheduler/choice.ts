@@ -107,10 +107,13 @@ export function cheapestByDollars(
 
 /**
  * The "cost" policy's choice for a place, in dollars: candidates that are not a
- * weekend-exempt nurse on a weekend (all of them when only such are left); then
- * those within contract when there are any, otherwise the cheapest shift
- * (cheapestByDollars). `rankOf`, for a role place, keeps the lowest license
- * rank of what is left.
+ * weekend-exempt nurse on a weekend (all of them when only such are left).
+ * Among those, the staff with no overtime (week at 40 hours or under with the
+ * shift: costTier 0, or 3 for a weekend-exempt nurse when only such are left)
+ * keep Balanced's shape when there are any: the lowest license rank (`rankOf`,
+ * for a role place), then those within contract, otherwise the cheapest shift
+ * (cheapestByDollars). Only when every candidate is overtime or agency do the
+ * dollars come first: the cheapest shift, then the lowest license rank.
  */
 function dollarChoice(
   candidates: StaffInfo[],
@@ -121,17 +124,26 @@ function dollarChoice(
   rankOf?: (s: StaffInfo) => number,
 ): StaffInfo[] {
   const weekend = isWeekend(shift.date);
-  let list = tier(candidates, (s) => !(s.weekendExempt && weekend));
-  const within = list.filter((s) =>
+  const list = tier(candidates, (s) => !(s.weekendExempt && weekend));
+  const lowestRank = (l: StaffInfo[]) => {
+    if (!rankOf) return l;
+    const lowest = Math.min(...l.map(rankOf));
+    return l.filter((s) => rankOf(s) === lowest);
+  };
+  const noOvertime = list.filter((s) => {
+    const t = costTier(s, shift, state);
+    return t === 0 || t === 3;
+  });
+  if (noOvertime.length === 0) {
+    return lowestRank(cheapestByDollars(list, shift, state, rates));
+  }
+  const exact = lowestRank(noOvertime);
+  const within = exact.filter((s) =>
     withinContract(s, shift, state, cost.inputs.targets, cost.inputs.period),
   );
-  list =
-    within.length > 0 ? within : cheapestByDollars(list, shift, state, rates);
-  if (rankOf) {
-    const lowest = Math.min(...list.map(rankOf));
-    list = list.filter((s) => rankOf(s) === lowest);
-  }
-  return list;
+  return within.length > 0
+    ? within
+    : cheapestByDollars(exact, shift, state, rates);
 }
 
 /**
@@ -223,9 +235,10 @@ export function costTier(
  * comes from the weight profile's cost policy (see costTier).
  *
  * Under "cost", with `cost` given, `cost.context.hourlyRates` present and every
- * candidate with a rate, the order is in dollars instead (a nurse within
- * contract first, otherwise the cheapest shift; dollarChoice). Otherwise
- * "cost" is "balanced".
+ * candidate with a rate, dollars enter the order (dollarChoice): among staff
+ * with no overtime a nurse within contract first, otherwise the cheapest shift;
+ * when everyone is overtime or agency, the cheapest shift. Otherwise "cost" is
+ * "balanced".
  */
 export function preferByCost(
   candidates: StaffInfo[],
@@ -255,9 +268,13 @@ export function preferByCost(
  * shift (tier 1 before tier 2), so a higher license on an extra shift simply
  * stays in tier 2.
  *
- * Under "cost" with rates (see preferByCost) the order is in dollars and the
- * exception does not apply: dollars already rank an RN on overtime in a CNA
- * place against an agency CNA. The lowest license rank still breaks a tie.
+ * Under "cost" with rates (see preferByCost) dollarChoice decides and the
+ * exception does not apply. Among staff with no overtime the shape is
+ * Balanced's (the lowest license rank, then within contract, then the cheapest
+ * shift), so an RN within contract does not take a CNA place from a CNA with
+ * no overtime. When everyone is overtime or agency, dollars rank an RN on
+ * overtime in a CNA place against an agency CNA, and the lowest license rank
+ * breaks a tie.
  */
 export function preferForPlace(
   candidates: StaffInfo[],

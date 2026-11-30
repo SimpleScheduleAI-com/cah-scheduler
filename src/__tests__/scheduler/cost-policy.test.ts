@@ -1,8 +1,10 @@
 /**
- * The Cost policy (Task 3 of the variant-policies plan): a nurse within her
- * contract always comes first; for every place no nurse within contract can
- * take, the candidate whose shift costs the fewest dollars is picked. Without
- * rates (or when no candidate has one) Cost behaves as Balanced.
+ * The Cost policy (Task 3 of the variant-policies plan; the final review's
+ * fix I2): among staff with no overtime the order keeps Balanced's shape (the
+ * exact role, then a nurse within her contract, then the cheapest shift); when
+ * everyone is overtime or agency, the candidate whose shift costs the fewest
+ * dollars is picked. Without rates (or when no candidate has one) Cost behaves
+ * as Balanced.
  */
 import { describe, it, expect, vi } from "vitest";
 import {
@@ -25,6 +27,7 @@ import type {
   SchedulerContext,
 } from "@/lib/engine/scheduler/types";
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
+import { overRank } from "@/lib/staffing/places";
 import { addDays } from "@/lib/date/week";
 import { defaultUnitConfig, makeShift, makeStaff } from "../helpers/context";
 
@@ -284,6 +287,69 @@ describe("cheapestByDollars and the Cost order", () => {
         }),
       ),
     ).toEqual(["rnAt36"]);
+  });
+
+  describe("preferForPlace: among nurses with no overtime Cost keeps Balanced's shape", () => {
+    // A CNA place on Thursday. rnWithin: an RN with no hours, within contract
+    // ($42). cnaBeyond: a 0.6 FTE CNA who has her two-week target (4 shifts)
+    // but only 24 h this week ($17, $204 at straight time). cnaPerDiem: $20,
+    // $240. Nobody would pass 40 hours.
+    const rnWithin = makeStaff({ id: "rnWithin", role: "RN", fte: 1 });
+    const cnaBeyond = makeStaff({
+      id: "cnaBeyond",
+      role: "CNA",
+      employmentType: "part_time",
+      fte: 0.6,
+    });
+    const cnaWithin = makeStaff({
+      id: "cnaWithin",
+      role: "CNA",
+      employmentType: "part_time",
+      fte: 0.6,
+    });
+    const cnaPerDiem = makeStaff({
+      id: "cnaPerDiem",
+      role: "CNA",
+      employmentType: "per_diem",
+      fte: 0,
+    });
+    const rates = new Map<string, number | null>([
+      ["rnWithin", 42],
+      ["cnaBeyond", 17],
+      ["cnaWithin", 25],
+      ["cnaPerDiem", 20],
+    ]);
+    const rankOf = (s: StaffInfo) => overRank(s.role, "cna");
+    const state = () => stateWith(...worked("cnaBeyond", 0, 1, 7, 8));
+    const place = (list: StaffInfo[], policy: "balanced" | "cost") => {
+      const context = buildCtx(
+        [rnWithin, cnaBeyond, cnaWithin, cnaPerDiem],
+        rates,
+      );
+      return ids(
+        preferForPlace(list, thursdayShift, state(), rankOf, policy, {
+          context,
+          inputs: choiceInputs(context),
+        }),
+      );
+    };
+
+    it("Balanced and Cost both keep the CNAs, not the RN within contract", () => {
+      expect(
+        place([rnWithin, cnaBeyond, cnaPerDiem], "balanced").sort(),
+      ).toEqual(["cnaBeyond", "cnaPerDiem"]);
+      // Both CNAs are beyond contract: Cost takes the cheaper one.
+      expect(place([rnWithin, cnaBeyond, cnaPerDiem], "cost")).toEqual([
+        "cnaBeyond",
+      ]);
+    });
+
+    it("between two CNAs Cost takes the one within contract first, even when she costs more", () => {
+      // cnaWithin: no hours, within contract, $300; cnaPerDiem $240.
+      expect(place([rnWithin, cnaPerDiem, cnaWithin], "cost")).toEqual([
+        "cnaWithin",
+      ]);
+    });
   });
 
   it("preferForPlace under Balanced keeps the extra-shift exception, keyed on the candidate", () => {
