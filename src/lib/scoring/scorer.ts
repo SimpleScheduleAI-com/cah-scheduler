@@ -2,6 +2,7 @@ import { buildContext } from "@/lib/engine/rule-engine";
 import type { RuleContext } from "@/lib/engine/rules/types";
 import { shiftNeed } from "@/lib/staffing/need";
 import { computeCoverage } from "@/lib/staffing/coverage";
+import { utcDayOfWeek, weekdayName } from "@/lib/date/week";
 import {
   weekendShareFairness,
   weekendTallies,
@@ -141,9 +142,7 @@ function scorePreference(ctx: RuleContext): number {
     }
 
     // Day off preference
-    const dayOfWeek = new Date(a.date).toLocaleDateString("en-US", {
-      weekday: "long",
-    });
+    const dayOfWeek = weekdayName(a.date);
     if (prefs.preferredDaysOff.length > 0) {
       totalChecks++;
       if (prefs.preferredDaysOff.includes(dayOfWeek)) {
@@ -153,7 +152,7 @@ function scorePreference(ctx: RuleContext): number {
 
     // Weekend avoidance
     if (prefs.avoidWeekends) {
-      const day = new Date(a.date).getDay();
+      const day = utcDayOfWeek(a.date);
       if (day === 0 || day === 6) {
         totalChecks++;
         mismatches++;

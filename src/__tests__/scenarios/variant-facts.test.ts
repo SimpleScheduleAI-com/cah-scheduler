@@ -278,25 +278,26 @@ describe("preferenceChecks", () => {
       preferenceChecks(prefs({ preferredDaysOff: [] }), "2026-11-24", "day"),
     ).toEqual({ checks: 1, misses: 0 });
   });
-  it("keeps today's way of reading the date: the weekday name and the weekend day come from the local reading of new Date(date)", () => {
+  it("reads the date's own weekday, in any time zone: 2026-11-28 is a Saturday", () => {
     const date = "2026-11-28";
-    const localName = new Date(date).toLocaleDateString("en-US", {
-      weekday: "long",
-    });
-    const localDay = new Date(date).getDay();
     expect(
-      preferenceChecks(prefs({ preferredDaysOff: [localName] }), date, "day"),
+      preferenceChecks(prefs({ preferredDaysOff: ["Saturday"] }), date, "day"),
     ).toEqual({ checks: 2, misses: 1 });
-    // avoid weekends: a check and a miss only when the local day is 0 or 6.
-    const weekend = localDay === 0 || localDay === 6;
+    expect(
+      preferenceChecks(prefs({ preferredDaysOff: ["Friday"] }), date, "day"),
+    ).toEqual({ checks: 2, misses: 0 });
+    // avoid weekends: a check and a miss on a Saturday.
     expect(
       preferenceChecks(prefs({ avoidWeekends: true }), date, "day"),
-    ).toEqual({ checks: weekend ? 2 : 1, misses: weekend ? 1 : 0 });
+    ).toEqual({ checks: 2, misses: 1 });
+    // A Friday is no weekend.
+    expect(
+      preferenceChecks(prefs({ avoidWeekends: true }), "2026-11-27", "day"),
+    ).toEqual({ checks: 1, misses: 0 });
   });
   it("all three at once: a weekend wish is a check only when it is missed, as today", () => {
-    const date = "2026-11-28";
-    const day = new Date(date).getDay();
-    const weekend = day === 0 || day === 6;
+    const date = "2026-11-28"; // a Saturday
+    const weekend = true;
     expect(
       preferenceChecks(
         prefs({

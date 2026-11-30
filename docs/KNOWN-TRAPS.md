@@ -622,3 +622,17 @@ subagent completes work in the same tree, before building on top of them.
   achieved." counts role places only; the schedule page lists "Charge Nurse
   Required". On the 12-week leave test ten day shifts have no charge nurse in
   every variant.
+- **Some rule evaluators still read a date's weekday in the server's time
+  zone.** `new Date("2027-01-02")` is UTC midnight; `getDay()` or
+  `toLocaleDateString` read it locally, which on a server west of UTC is the
+  evening before (Saturday reads as Friday). The preference measure reads it in
+  UTC since the 1.22.0 review fixes (`weekdayName`, `utcDayOfWeek` in
+  `src/lib/date/week.ts`: `preference-misses.ts`, `softPenalty` in
+  `scoring.ts`, `rules/preference-match.ts`, `scoring/scorer.ts`). Still local,
+  to be fixed next: `rules/weekend-fairness.ts`,
+  `rules/weekend-holiday-fairness.ts` (Weekend Shifts Required, consecutive
+  weekends), `rules/overtime-cost.ts` (its week key), the on-call weekend limit
+  in `scheduler/eligibility.ts` and the order in `greedy.ts`. They are correct
+  on a UTC server (Railway's default; check no `TZ` is set there) and wrong
+  west of it: under `TZ=America/Chicago` two tests of
+  `rules/soft-rules.test.ts` fail.

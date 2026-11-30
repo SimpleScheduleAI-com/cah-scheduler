@@ -1,4 +1,5 @@
 import type { RuleEvaluator, RuleContext, RuleViolation } from "./types";
+import { utcDayOfWeek, weekdayName } from "@/lib/date/week";
 
 export const preferenceMatchRule: RuleEvaluator = {
   id: "preference-match",
@@ -15,7 +16,10 @@ export const preferenceMatchRule: RuleEvaluator = {
       const prefs = staff.preferences;
 
       // Check shift type preference
-      if (prefs.preferredShift !== "any" && prefs.preferredShift !== a.shiftType) {
+      if (
+        prefs.preferredShift !== "any" &&
+        prefs.preferredShift !== a.shiftType
+      ) {
         violations.push({
           ruleId: "preference-match",
           ruleName: "Staff Preference Match",
@@ -28,9 +32,8 @@ export const preferenceMatchRule: RuleEvaluator = {
       }
 
       // Check preferred days off
-      const dayOfWeek = new Date(a.date).toLocaleDateString("en-US", {
-        weekday: "long",
-      });
+      // Read in UTC, as the preference count does (preference-misses.ts).
+      const dayOfWeek = weekdayName(a.date);
       if (prefs.preferredDaysOff.includes(dayOfWeek)) {
         violations.push({
           ruleId: "preference-match",
@@ -45,7 +48,7 @@ export const preferenceMatchRule: RuleEvaluator = {
 
       // Check weekend avoidance
       if (prefs.avoidWeekends) {
-        const day = new Date(a.date).getDay();
+        const day = utcDayOfWeek(a.date);
         if (day === 0 || day === 6) {
           violations.push({
             ruleId: "preference-match",

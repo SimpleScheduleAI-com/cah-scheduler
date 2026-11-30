@@ -30,6 +30,24 @@ export function utcDayOfWeek(dateStr: string): number {
   return parseUTC(dateStr).getUTCDay();
 }
 
+const WEEKDAY_NAMES = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+] as const;
+
+/**
+ * The English weekday name ("Sunday" … "Saturday") of a YYYY-MM-DD string,
+ * read in UTC like utcDayOfWeek: the names preferred days off are stored as.
+ */
+export function weekdayName(dateStr: string): string {
+  return WEEKDAY_NAMES[utcDayOfWeek(dateStr)];
+}
+
 /** Monday (YYYY-MM-DD) of the week containing `dateStr`. */
 export function getWeekStart(dateStr: string): string {
   const day = utcDayOfWeek(dateStr); // 0=Sun, 1=Mon, …, 6=Sat
@@ -43,7 +61,10 @@ export function getWeekEnd(weekStart: string): string {
 }
 
 /** Mon–Sun inclusive bounds for the week containing `dateStr`. */
-export function weekBounds(dateStr: string): { weekStart: string; weekEnd: string } {
+export function weekBounds(dateStr: string): {
+  weekStart: string;
+  weekEnd: string;
+} {
   const weekStart = getWeekStart(dateStr);
   return { weekStart, weekEnd: getWeekEnd(weekStart) };
 }

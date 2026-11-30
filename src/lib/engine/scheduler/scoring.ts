@@ -5,19 +5,10 @@ import type {
 } from "@/lib/engine/rules/types";
 import type { AssignmentDraft, WeightProfile } from "./types";
 import { SchedulerState, addDays, getWeekendId, utcDayOfWeek } from "./state";
+import { weekdayName } from "@/lib/date/week";
 import { isICUUnit } from "./eligibility";
 import { canSupervise } from "@/lib/staffing/qualifications";
 import { weeklyContractHours } from "./contract";
-
-const DAY_NAMES = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-];
 
 /**
  * Computes the soft-rule penalty score for assigning `staffInfo` to `shiftInfo`
@@ -94,13 +85,13 @@ export function softPenalty(
       penalty += weights.preference * 0.5;
     }
 
-    const dayName = DAY_NAMES[new Date(shiftInfo.date).getDay()];
-    if (preferredDaysOff.includes(dayName)) {
+    // Read in UTC, as the preference count does (preference-misses.ts).
+    if (preferredDaysOff.includes(weekdayName(shiftInfo.date))) {
       penalty += weights.preference * 0.7;
     }
 
     if (avoidWeekends) {
-      const d = new Date(shiftInfo.date).getDay();
+      const d = utcDayOfWeek(shiftInfo.date);
       if (d === 0 || d === 6) penalty += weights.preference * 0.6;
     }
   }
