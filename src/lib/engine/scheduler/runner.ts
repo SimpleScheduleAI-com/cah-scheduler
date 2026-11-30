@@ -51,6 +51,7 @@ import {
   SAME_AS_BALANCED_SENTENCE,
   chooseCandidate,
   comparePairs,
+  costUnits,
   type CandidateMeasure,
   type ChoosableCandidate,
   type CandidateSource as ChosenCandidateSource,
@@ -338,15 +339,36 @@ function measureCandidate(
     supervisorCovered: cover.supervisorCovered,
     goalScore: score[goal],
     ...(rates ? { dollars: draftsDollars(assignments, context, rates) } : {}),
+    ...(goal === "cost"
+      ? { costUnits: draftsCostUnits(assignments, context) }
+      : {}),
     // The same count the scenarios API reads from the stored snapshots.
     changedPairs: comparePairs(balancedAssignments, assignments).changed,
   };
+}
+
+/**
+ * Exact cost units of a schedule (costUnits in @/lib/scenarios/variants): the
+ * cost score's numerator, so a removed overtime shift is never lost to rounding.
+ */
+function draftsCostUnits(
+  assignments: AssignmentDraft[],
+  context: SchedulerContext,
+): number {
+  return costUnits({
+    overtime: assignments.filter((d) => d.isOvertime).length,
+    agency: assignments.filter(
+      (d) => context.staffMap.get(d.staffId)?.employmentType === "agency",
+    ).length,
+    float: assignments.filter((d) => d.isFloat).length,
+  });
 }
 
 /** The numbers of a candidate that go in the audit entry. */
 function candidateSummary(c: VariantCandidate) {
   return {
     goalScore: c.goalScore,
+    costUnits: c.costUnits ?? null,
     changedPairs: c.changedPairs,
     placesFilled: c.placesFilled,
     overtime: c.overtime,
@@ -708,6 +730,7 @@ async function runLockedJob(
       ...balancedMeasure,
       goalScore: balancedScore.cost,
       dollars: draftsDollars(balancedResult.assignments, context, costRates),
+      costUnits: draftsCostUnits(balancedResult.assignments, context),
     };
 
     setProgress(jobId, 65, "Building Cost-Optimized schedule (own run)");
@@ -791,6 +814,7 @@ async function runLockedJob(
           staffId: a.staffId,
           isChargeNurse: a.isChargeNurse,
           isOvertime: a.isOvertime,
+          isFloat: a.isFloat,
         })),
         hardViolations: [],
         softViolations: [],
@@ -817,6 +841,7 @@ async function runLockedJob(
           staffId: a.staffId,
           isChargeNurse: a.isChargeNurse,
           isOvertime: a.isOvertime,
+          isFloat: a.isFloat,
         })),
         hardViolations: [],
         softViolations: [],
@@ -843,6 +868,7 @@ async function runLockedJob(
           staffId: a.staffId,
           isChargeNurse: a.isChargeNurse,
           isOvertime: a.isOvertime,
+          isFloat: a.isFloat,
         })),
         hardViolations: [],
         softViolations: [],

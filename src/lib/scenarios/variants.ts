@@ -50,6 +50,36 @@ export interface CandidateMeasure {
    * null or missing means "not known", and the dollar condition is skipped.
    */
   dollars?: number | null;
+  /**
+   * Exact cost units (costUnits): agency x4 + overtime + float x0.2, the cost
+   * score's own weights, not rounded and not divided by the number of
+   * assignments. Set only on the Cost candidates and the Balanced measure the
+   * Cost choice uses; missing means the units test is skipped.
+   */
+  costUnits?: number | null;
+}
+
+/**
+ * The cost score's numerator: agency x4 + overtime + float x0.2. One overtime
+ * shift is 1 unit. The rounded cost score divides this by four times the number
+ * of assignments and rounds to 2 decimals, so on a month-long unit one overtime
+ * shift moves it by about 0.001, under SCORE_EPSILON; the units do not lose it.
+ */
+export function costUnits(counts: {
+  agency: number;
+  overtime: number;
+  float: number;
+}): number {
+  return counts.agency * 4 + counts.overtime + counts.float * 0.2;
+}
+
+/** `units` is lower than `reference` (both known): at least one float pair fewer. */
+export function isFewerCostUnits(
+  units: number | null | undefined,
+  reference: number | null | undefined,
+): boolean {
+  if (typeof units !== "number" || typeof reference !== "number") return false;
+  return units < reference - 1e-6;
 }
 
 /** Dollars as whole cents, so float noise is never a difference. */
@@ -90,27 +120,38 @@ export interface ChoosableCandidate extends CandidateMeasure {
 }
 
 /**
- * Offered to the manager: better than Balanced on the variant's own goal by at
- * least SCORE_EPSILON, and not the same pairs as Balanced. One function serves
- * the runner's choice and the read-time `sameAsBalanced`, so "chosen" and
- * "offered" cannot disagree. A missing score cannot show an improvement.
+ * Offered to the manager: not the same pairs as Balanced, and better than
+ * Balanced on the variant's own goal by at least SCORE_EPSILON or, for the Cost
+ * variant, with fewer exact cost units (it removes overtime, agency or float
+ * use the rounded score cannot see). One function serves the runner's choice
+ * and the read-time `sameAsBalanced`, so "chosen" and "offered" cannot
+ * disagree. A missing score cannot show an improvement; missing units skip the
+ * units test.
  */
 export function isOffered(
   goalScore: number | null,
   balancedGoalScore: number | null,
   changedPairs: number,
+  units?: {
+    own: number | null | undefined;
+    balanced: number | null | undefined;
+  },
 ): boolean {
+  if (changedPairs <= 0) return false;
+  if (units && isFewerCostUnits(units.own, units.balanced)) return true;
   if (goalScore === null || balancedGoalScore === null) return false;
-  return changedPairs > 0 && isBetterScore(goalScore, balancedGoalScore);
+  return isBetterScore(goalScore, balancedGoalScore);
 }
 
 /**
  * The candidate to store and offer, or null when the variant is not offered:
  *  1. Only candidates that compete are kept: acceptable (isAcceptable) and
  *     offered (isOffered: better than Balanced on the variant's own goal by at
- *     least SCORE_EPSILON, and changing at least one pair). None left: null.
+ *     least SCORE_EPSILON or, for Cost, with fewer exact cost units, and
+ *     changing at least one pair). None left: null.
  *  2. One left: it is the winner.
- *  3. Two left: the lower own-goal penalty wins; when the two are within
+ *  3. Two left: for Cost, fewer cost units wins first; then the lower own-goal
+ *     penalty wins; when the two are within
  *     SCORE_EPSILON the one that differs from Balanced in more (shift, nurse)
  *     pairs wins, and the own run (the independently generated one) on a tie.
  * A null result means the runner stores Balanced's schedule and scores under
@@ -125,10 +166,16 @@ export function chooseCandidate<T extends ChoosableCandidate>(
   const competing = [derived, own].filter(
     (c) =>
       isAcceptable(c, balanced) &&
-      isOffered(c.goalScore, balanced.goalScore, c.changedPairs),
+      isOffered(c.goalScore, balanced.goalScore, c.changedPairs, {
+        own: c.costUnits,
+        balanced: balanced.costUnits,
+      }),
   );
   if (competing.length === 0) return null;
   if (competing.length === 1) return competing[0];
+  // Cost: the one that removes more overtime, agency or float wins first.
+  if (isFewerCostUnits(derived.costUnits, own.costUnits)) return derived;
+  if (isFewerCostUnits(own.costUnits, derived.costUnits)) return own;
   if (isBetterScore(derived.goalScore, own.goalScore)) return derived;
   if (isBetterScore(own.goalScore, derived.goalScore)) return own;
   return derived.changedPairs > own.changedPairs ? derived : own;
@@ -139,6 +186,30 @@ export function chooseCandidate<T extends ChoosableCandidate>(
 export interface SnapshotPair {
   shiftId: string;
   staffId: string;
+  /** Stored by the runner; absent in hand-made rows. */
+  isOvertime?: boolean;
+  /** Stored by the runner since v1.18.1; absent (counted as false) before. */
+  isFloat?: boolean;
+}
+
+/**
+ * The exact cost units of a stored snapshot (costUnits), or null when the
+ * snapshot does not carry overtime flags (then the units test is skipped).
+ * Agency pairs are counted only for the staff in `agencyStaffIds`.
+ */
+export function snapshotCostUnits(
+  snapshot: SnapshotPair[],
+  agencyStaffIds?: ReadonlySet<string>,
+): number | null {
+  if (snapshot.length === 0) return 0;
+  if (!snapshot.every((p) => typeof p.isOvertime === "boolean")) return null;
+  return costUnits({
+    overtime: snapshot.filter((p) => p.isOvertime).length,
+    float: snapshot.filter((p) => p.isFloat === true).length,
+    agency: agencyStaffIds
+      ? snapshot.filter((p) => agencyStaffIds.has(p.staffId)).length
+      : 0,
+  });
 }
 
 /**
@@ -173,8 +244,9 @@ export interface ScenarioLike {
 /**
  * Adds `sameAsBalanced` to each scenario row: true when the variant's own-goal
  * score (fairness for Fairness Optimized, cost for Cost Optimized) is not
- * better than Balanced's by at least SCORE_EPSILON, or its pairs are identical
- * to Balanced's. Also adds `changedAssignments` (pairs the variant has that
+ * better than Balanced's by at least SCORE_EPSILON (and, for Cost, its stored
+ * snapshot has no fewer exact cost units: pass `agencyStaffIds` so agency pairs
+ * count), or its pairs are identical to Balanced's. Also adds `changedAssignments` (pairs the variant has that
  * Balanced does not) and `balancedAssignments` (Balanced's pairs), for the
  * card's "Changes N of M assignments" line; both are null for Balanced, a
  * schedule with no Balanced scenario, and any other scenario name. Those, and
@@ -183,6 +255,7 @@ export interface ScenarioLike {
  */
 export function withSameAsBalanced<T extends ScenarioLike>(
   rows: T[],
+  opts: { agencyStaffIds?: ReadonlySet<string> } = {},
 ): (T & {
   sameAsBalanced: boolean;
   changedAssignments: number | null;
@@ -217,7 +290,24 @@ export function withSameAsBalanced<T extends ScenarioLike>(
     return {
       ...r,
       sameAsBalanced:
-        pairs.identical || !isOffered(own, reference, pairs.changed),
+        pairs.identical ||
+        !isOffered(
+          own,
+          reference,
+          pairs.changed,
+          r.name === SCENARIO_NAMES.cost
+            ? {
+                own: snapshotCostUnits(
+                  r.assignmentSnapshot ?? [],
+                  opts.agencyStaffIds,
+                ),
+                balanced: snapshotCostUnits(
+                  base.assignmentSnapshot ?? [],
+                  opts.agencyStaffIds,
+                ),
+              }
+            : undefined,
+        ),
       changedAssignments: pairs.changed,
       balancedAssignments: pairs.total,
     };

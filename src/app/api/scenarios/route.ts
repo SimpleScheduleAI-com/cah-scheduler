@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { scenario } from "@/db/schema";
+import { scenario, staff } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import {
@@ -20,7 +20,17 @@ export async function GET(request: Request) {
 
   // `sameAsBalanced` is worked out from the stored snapshots on every read;
   // nothing about it is stored.
-  const rows = withSameAsBalanced(scenarios);
+  // Agency staff, so a stored Cost snapshot that drops an agency shift counts
+  // as fewer cost units (the same test the runner used to choose it).
+  const agencyStaffIds = new Set(
+    db
+      .select({ id: staff.id })
+      .from(staff)
+      .where(eq(staff.employmentType, "agency"))
+      .all()
+      .map((r) => r.id),
+  );
+  const rows = withSameAsBalanced(scenarios, { agencyStaffIds });
 
   // The estimated cost of each stored snapshot, at today's rates, by the one
   // cost rule. This route is manager-only (not in NURSE_RULES).

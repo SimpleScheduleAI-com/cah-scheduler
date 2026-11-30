@@ -80,7 +80,7 @@ acceptable candidates (at least as many places filled as Balanced, no more
 overtime or agency, no fewer shifts with a valid charge nurse or an RN
 supervisor; `runner.ts` counts the last two with `countCoverFlags` in
 `understaffed.ts`, the tests `describeUnderstaffed` uses), keeps only those
-that beat Balanced by 0.005 and change a pair (`isOffered`; `runner.ts` gives
+that beat Balanced by 0.005 (or, for Cost, have fewer exact `costUnits`: agency × 4 + overtime + float × 0.2, unrounded) and change a pair (`isOffered`; `runner.ts` gives
 each candidate its `changedPairs`), takes the lower penalty of the two (within
 0.005, the candidate that changes more pairs), and returns null when none is
 left. When it is null the runner stores

@@ -463,3 +463,131 @@ describe("appliedIssuesSentence", () => {
     );
   });
 });
+
+// v1.18.1: the Cost choice also counts exact cost units (agency x4 + overtime +
+// float x0.2, the cost score's own weights, not rounded and not divided by the
+// number of assignments). One overtime shift on a 4-week, 31-person unit moves the
+// rounded cost score by about 0.001, under SCORE_EPSILON, so a cheaper Cost
+// candidate used to be dropped. Measured on the sample hospital with extra leave:
+// candidates saving one overtime shift ($180) and $312 were not offered.
+describe("the Cost choice on exact cost units", () => {
+  const costBalanced: CandidateMeasure = {
+    ...balanced,
+    overtime: 9,
+    goalScore: 0,
+    costUnits: 9,
+  };
+
+  it("offers a Cost candidate that removes one overtime shift when the rounded scores tie", () => {
+    const fewer = cand({ overtime: 8, goalScore: 0, costUnits: 8 }, "fewer");
+    const same = cand({ overtime: 9, goalScore: 0, costUnits: 9 }, "same");
+    expect(chooseCandidate(same, fewer, costBalanced)?.tag).toBe("fewer");
+    expect(chooseCandidate(fewer, same, costBalanced)?.tag).toBe("fewer");
+  });
+
+  it("does not offer a Cost candidate with no fewer cost units and no better score", () => {
+    const same = cand({ overtime: 9, goalScore: 0, costUnits: 9 }, "same");
+    expect(chooseCandidate(same, same, costBalanced)).toBeNull();
+  });
+
+  it("a candidate that changes no pair is not offered, whatever its units", () => {
+    const fewer = cand({
+      overtime: 8,
+      goalScore: 0,
+      costUnits: 8,
+      changedPairs: 0,
+    });
+    expect(chooseCandidate(fewer, fewer, costBalanced)).toBeNull();
+  });
+
+  it("of two Cost candidates that both save, the one with fewer units wins", () => {
+    const four = cand({ overtime: 4, goalScore: 0, costUnits: 4 }, "four");
+    const six = cand({ overtime: 6, goalScore: 0, costUnits: 6 }, "six");
+    expect(chooseCandidate(six, four, costBalanced)?.tag).toBe("four");
+    expect(chooseCandidate(four, six, costBalanced)?.tag).toBe("four");
+  });
+
+  it("an unacceptable candidate is still never offered, even with fewer units", () => {
+    const fewerButShort = cand({
+      overtime: 8,
+      goalScore: 0,
+      costUnits: 8,
+      placesFilled: 99,
+    });
+    expect(
+      chooseCandidate(fewerButShort, fewerButShort, costBalanced),
+    ).toBeNull();
+  });
+
+  it("the scenarios API offers the same Cost variant from the stored snapshots", () => {
+    const snap = (n: number, ot: number, from = 0) =>
+      Array.from({ length: n }, (_, i) => ({
+        shiftId: `s${i + from}`,
+        staffId: `p${i + from}`,
+        isChargeNurse: false,
+        isOvertime: i < ot,
+        isFloat: false,
+      }));
+    const bal = snap(252, 9);
+    // One overtime shift moved to another nurse at straight time: 8 left.
+    const cost = [...snap(251, 8), ...snap(1, 0, 1000)];
+    const out = withSameAsBalanced([
+      {
+        id: "1",
+        scheduleId: "A",
+        name: "Balanced",
+        fairnessScore: 0.2,
+        costScore: 0.01,
+        assignmentSnapshot: bal,
+      },
+      {
+        id: "2",
+        scheduleId: "A",
+        name: "Cost Optimized",
+        fairnessScore: 0.2,
+        costScore: 0.01,
+        assignmentSnapshot: cost,
+      },
+    ]);
+    expect(out.map((r) => r.sameAsBalanced)).toEqual([false, false]);
+  });
+
+  it("counts agency pairs in the stored snapshots only when told which staff are agency", () => {
+    const pair = (s: string, staffId: string) => ({
+      shiftId: s,
+      staffId,
+      isChargeNurse: false,
+      isOvertime: false,
+      isFloat: false,
+    });
+    const bal = [pair("s1", "agency1"), pair("s2", "p2")];
+    const cost = [pair("s1", "p9"), pair("s2", "p2")];
+    const rows = [
+      {
+        id: "1",
+        scheduleId: "A",
+        name: "Balanced",
+        fairnessScore: 0.2,
+        costScore: 0.5,
+        assignmentSnapshot: bal,
+      },
+      {
+        id: "2",
+        scheduleId: "A",
+        name: "Cost Optimized",
+        fairnessScore: 0.2,
+        costScore: 0.5,
+        assignmentSnapshot: cost,
+      },
+    ];
+    expect(withSameAsBalanced(rows).map((r) => r.sameAsBalanced)).toEqual([
+      false,
+      true,
+    ]);
+    expect(
+      withSameAsBalanced(rows, { agencyStaffIds: new Set(["agency1"]) }).map(
+        (r) => r.sameAsBalanced,
+      ),
+    ).toEqual([false, false]);
+  });
+});

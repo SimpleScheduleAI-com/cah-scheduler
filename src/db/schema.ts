@@ -684,6 +684,8 @@ export const scenario = sqliteTable(
         staffId: string;
         isChargeNurse: boolean;
         isOvertime: boolean;
+        /** Stored since v1.18.1; absent (read as false) in older rows. */
+        isFloat?: boolean;
       }[]
     >(),
     hardViolations: text("hard_violations", { mode: "json" })

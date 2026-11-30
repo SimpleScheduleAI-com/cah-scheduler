@@ -100,6 +100,8 @@ A try only counts when it fills at least as many places as Balanced with no more
 - **A variant that is not offered** says **"No better schedule was found for this goal."**, shows exactly Balanced's numbers (it holds Balanced's own schedule) and has no Apply button. That is normal: it means Balanced is already about as good as it gets for that goal on your roster, or the better tries lost a charge nurse, an ICU or ER supervisor, a place filled, or added overtime. You can still Reject the card.
 - **The coverage sentence.** An offered card ends with "Full coverage achieved." or how many shifts are short of a required role.
 
+**When the Cost card is offered.** The Cost card is offered whenever its schedule removes at least one overtime, agency or float shift compared with Balanced, with every place still filled and every charge nurse still in place. Even one overtime shift saved is enough.
+
 On the demo hospital Fairness is offered on most start dates (sometimes a few assignments different from Balanced, sometimes about half of them) and Cost is not offered, because the demo hospital has no overtime or agency shifts to save.
 
 **What the Fairness percentage counts.** It shows how evenly weekend shifts are shared among the nurses who can work weekends. A nurse who is exempt from weekends is left out, and it counts weekend shifts, not whole weekends.

@@ -748,3 +748,22 @@ not a survey of critical access hospitals. Years of service count to 1 January o
 the build year, so the committed snapshot changes once a year, not on every build
 day. If wrong: replace the rule or the figures; the snapshot is rebuilt with
 `npx tsx scripts/build-sample-workbook.ts`.
+
+## 2026-11-23 — The Cost variant is offered when it removes overtime, agency or float use (exact counts)
+
+Founder-chosen 2026-11-23 between three options (exact counts; any dollar saving;
+a dollar threshold). The rounded cost score divides agency × 4 + overtime + float ×
+0.2 by four times the number of assignments and keeps 2 decimals, so on a
+four-week, 31-person unit one overtime shift is about 0.001, under SCORE_EPSILON:
+cheaper Cost candidates were generated and dropped. Measured on the sample
+hospital with extra approved leave (scratch databases, commit ae705a3): candidates
+saving 8 overtime hours ($180) and 12 overtime hours ($312) were not offered; after
+this change both are offered, and runs where no candidate removed anything still
+fall back to Balanced. Cost is now also offered when its exact units
+(`costUnits`) are lower than Balanced's; the acceptable conditions (places, charge,
+supervisor, no more overtime or agency, no dearer in dollars) are unchanged, and
+Fairness is unchanged. Dollars alone still never earn an offer (the 2026-11-16
+entry stands): a candidate that is cheaper only by a different mix of pay rates
+($6 to $96 in the runs) is not offered, because a manager would review a different
+schedule for almost nothing. If wrong: a dollar threshold is the next option the
+founder saw.

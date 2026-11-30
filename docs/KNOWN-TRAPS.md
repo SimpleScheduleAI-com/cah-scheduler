@@ -522,3 +522,13 @@ subagent completes work in the same tree, before building on top of them.
   bonuses, benefits and meal-break deductions are not in any figure, and staff with
   no rate are left out and counted, not zero-costed. A figure of $0 never means
   "free"; check the "not costed" note first.
+- **Applying a stored variant drops the float flag.** `PUT /api/scenarios/[id]` with
+  `apply` writes each assignment without `isFloat` (the drafts it re-checks set it
+  false), so an applied Cost or Fairness schedule shows no float assignments even
+  where the variant had them. Snapshots store `isFloat` since v1.18.1, so a fix can
+  read it from there. Found 2026-11-23; not fixed.
+- **The read-time Cost test counts agency from today's staff list.** `sameAsBalanced`
+  for a Cost card counts agency pairs by today's employment type. A nurse changed
+  to or from agency after the schedule was generated can turn the card from offered
+  to not offered, or back. Generating again re-checks it.
+- **Integration tests fake Date, SQLite does not.** Integration tests fake Date (sample-harness sets 2026-11-16T12:00Z), but SQLite's datetime('now') uses the real clock, so any test that depends on a row's age (stuck jobs, timestamps) can pass or fail by the calendar. Set ages explicitly in the test, or order the steps so age does not matter.
