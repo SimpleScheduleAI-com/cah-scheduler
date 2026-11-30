@@ -27,6 +27,7 @@ import {
 } from "@/lib/scenarios/preference-misses";
 import {
   compareWithBalanced,
+  scorePercent,
   variantFacts,
   type SnapshotRow,
   type VariantFacts,
@@ -368,6 +369,18 @@ describe("variantFacts: preferencesNotMet", () => {
   });
 });
 
+const noFairness = { balanced: null, variant: null };
+
+describe("scorePercent: the percentage the score bars show", () => {
+  it("is the whole percent of 1 minus the score, null for a missing score", () => {
+    expect(scorePercent(0.14)).toBe(86);
+    expect(scorePercent(0.1)).toBe(90);
+    expect(scorePercent(0)).toBe(100);
+    expect(scorePercent(1)).toBe(0);
+    expect(scorePercent(null)).toBeNull();
+  });
+});
+
 describe("compareWithBalanced", () => {
   const facts = (over: Partial<VariantFacts> = {}): VariantFacts => ({
     overtimeShifts: 10,
@@ -385,6 +398,7 @@ describe("compareWithBalanced", () => {
         facts({ preferencesNotMet: 3 }),
         facts({ preferencesNotMet: 8 }),
         null,
+        noFairness,
       ).preferencesNotMet,
     ).toBe(-5);
     expect(
@@ -392,6 +406,7 @@ describe("compareWithBalanced", () => {
         facts({ preferencesNotMet: 8 }),
         facts({ preferencesNotMet: 3 }),
         null,
+        noFairness,
       ).preferencesNotMet,
     ).toBe(5);
     expect(
@@ -399,6 +414,7 @@ describe("compareWithBalanced", () => {
         facts({ preferencesNotMet: null }),
         facts({ preferencesNotMet: 3 }),
         null,
+        noFairness,
       ).preferencesNotMet,
     ).toBeNull();
     expect(
@@ -406,6 +422,7 @@ describe("compareWithBalanced", () => {
         facts({ preferencesNotMet: 3 }),
         facts({ preferencesNotMet: null }),
         null,
+        noFairness,
       ).preferencesNotMet,
     ).toBeNull();
   });
@@ -415,6 +432,7 @@ describe("compareWithBalanced", () => {
       facts({ overtimeShifts: 4, agencyShifts: 3, floatShifts: 5 }),
       facts(),
       -1240,
+      noFairness,
     );
     expect(c.overtimeShifts).toBe(-6);
     expect(c.agencyShifts).toBe(1);
@@ -428,6 +446,7 @@ describe("compareWithBalanced", () => {
       facts({ weekendByStaff: { a: 4, b: 1, c: 2, d: 1 } }),
       facts({ weekendByStaff: { a: 1, b: 4, c: 2, e: 0 } }),
       null,
+      noFairness,
     );
     // a and b differ, c is the same, d is 1 vs missing (0), e is missing vs 0.
     expect(c.weekendStaffChanged).toBe(3);
@@ -438,6 +457,7 @@ describe("compareWithBalanced", () => {
       facts({ weekendByStaff: { a: 4, b: 1, c: 2 } }),
       facts(),
       null,
+      noFairness,
     );
     expect(c.weekendSpread).toBeNull();
     expect(c.weekendStaffChanged).toBe(2);
@@ -446,32 +466,49 @@ describe("compareWithBalanced", () => {
 
   it("floatShifts is null when either side is null", () => {
     expect(
-      compareWithBalanced(facts({ floatShifts: null }), facts(), null)
-        .floatShifts,
+      compareWithBalanced(
+        facts({ floatShifts: null }),
+        facts(),
+        null,
+        noFairness,
+      ).floatShifts,
     ).toBeNull();
     expect(
-      compareWithBalanced(facts(), facts({ floatShifts: null }), null)
-        .floatShifts,
+      compareWithBalanced(
+        facts(),
+        facts({ floatShifts: null }),
+        null,
+        noFairness,
+      ).floatShifts,
     ).toBeNull();
   });
 
   it("weekend spread is null when equal or unknown, else from Balanced to the variant", () => {
     expect(
-      compareWithBalanced(facts(), facts(), null).weekendSpread,
+      compareWithBalanced(facts(), facts(), null, noFairness).weekendSpread,
     ).toBeNull();
     expect(
-      compareWithBalanced(facts({ weekendSpread: null }), facts(), null)
-        .weekendSpread,
+      compareWithBalanced(
+        facts({ weekendSpread: null }),
+        facts(),
+        null,
+        noFairness,
+      ).weekendSpread,
     ).toBeNull();
     expect(
-      compareWithBalanced(facts(), facts({ weekendSpread: null }), null)
-        .weekendSpread,
+      compareWithBalanced(
+        facts(),
+        facts({ weekendSpread: null }),
+        null,
+        noFairness,
+      ).weekendSpread,
     ).toBeNull();
     expect(
       compareWithBalanced(
         facts({ weekendSpread: { fewest: 2, most: 3 } }),
         facts(),
         null,
+        noFairness,
       ).weekendSpread,
     ).toEqual({ from: { fewest: 1, most: 4 }, to: { fewest: 2, most: 3 } });
   });
@@ -717,6 +754,8 @@ describe("the list route carries facts and comparison", () => {
         from: { fewest: 1, most: 1 },
         to: { fewest: 2, most: 2 },
       },
+      // Both stored fairness scores are 0.4 in the seed.
+      weekendFairness: { from: 60, to: 60 },
       weekendStaffChanged: 1,
       weekendSpreadStill: null,
       preferencesNotMet: 0,
@@ -736,5 +775,36 @@ describe("the list route carries facts and comparison", () => {
       expect(r).toHaveProperty("balancedAssignments");
       expect(r).toHaveProperty("costDifferenceFromBalanced");
     }
+  });
+});
+
+describe("compareWithBalanced: weekend fairness", () => {
+  const facts = (): VariantFacts => ({
+    overtimeShifts: 0,
+    agencyShifts: 0,
+    floatShifts: null,
+    weekendSpread: { fewest: 1, most: 4 },
+    weekendByStaff: {},
+    preferencesNotMet: null,
+  });
+
+  it("carries Balanced's and the variant's weekend fairness in whole percent, the number the bar shows", () => {
+    expect(
+      compareWithBalanced(facts(), facts(), null, {
+        balanced: 0.14,
+        variant: 0.1,
+      }).weekendFairness,
+    ).toEqual({ from: 86, to: 90 });
+  });
+
+  it("is null when either stored score is null", () => {
+    for (const fairness of [
+      { balanced: null, variant: 0.1 },
+      { balanced: 0.14, variant: null },
+      { balanced: null, variant: null },
+    ])
+      expect(
+        compareWithBalanced(facts(), facts(), null, fairness).weekendFairness,
+      ).toBeNull();
   });
 });

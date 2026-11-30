@@ -429,3 +429,17 @@ code and accepted them (they still need the founder's nod).
   Now, among staff with no overtime, the order is Balanced's (the exact role,
   then within contract, then the cheapest shift); dollars come first only
   when every candidate is overtime or agency.
+- **Founder's decision, 2026-11-30 ("Yes, fix it"): the Fairness offer and its
+  sentence (5.5).** A Fairness card was offered while its sentence listed only
+  what got worse: "$15 more; weekend spread 7–12 instead of 7–11; 7 fewer
+  preferences met." Two causes: the "worse on none" test took a preference score
+  within 0.005 as equal (7 preferences on a 12-week schedule), and the sentence
+  did not say the weekend share, the gain that earned the offer. Now
+  preferences are judged by count with no tolerance (a Fairness card is
+  offered only when it misses no more preferences than Balanced); of two
+  candidates that pass, Fairness keeps fewer staff overtime shifts, then fewer
+  preferences not met, then the lower weekend-share score. The Fairness
+  sentence leads with "weekend fairness 90% instead of 86%", then preferences,
+  overtime, agency and float, and gives the cost last; the Cost sentence keeps
+  cost first and prints the percentage in the place of the spread. Equal
+  percentages print the spread clauses as before.

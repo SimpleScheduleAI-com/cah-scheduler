@@ -118,50 +118,61 @@ function countPart(diff: number, noun: string): string | null {
 
 /**
  * "Compared with Balanced: $2,340 less; 2 fewer agency shifts; 6 fewer overtime
- * shifts; weekend spread 2–4 instead of 1–5." Order: dollars, agency, overtime,
- * float, weekend, preferences ("N more preferences met" when fewer are not
- * met, "N fewer preferences met" when more). Parts that are zero, null or unchanged are left out. Dollars
- * that round to $0 read "same cost", but only when something else differs.
- * When the ends of the weekend spread are unchanged yet weekend shifts moved
- * between people: "weekend shifts change for 4 people (spread still 1–7)".
- * Nothing different at all gives the no-difference sentence.
+ * shifts; weekend fairness 90% instead of 86%." The goal sets the order. Cost
+ * (the default): dollars, agency, overtime, float, weekend, preferences.
+ * Fairness: weekend, preferences, overtime, agency, float, dollars last, so
+ * the sentence leads with what the card was offered for. Preferences read "N
+ * more preferences met" when fewer are not met, "N fewer preferences met" when
+ * more. Parts that are zero, null or unchanged are left out. Dollars that
+ * round to $0 read "same cost", but only when something else differs.
+ * Weekend: when both fairness percentages are known and differ, "weekend
+ * fairness 90% instead of 86%" and nothing about the spread. Otherwise the
+ * spread: "weekend spread 2-4 instead of 1-5", or, when the ends are unchanged
+ * yet weekend shifts moved between people, "weekend shifts change for 4 people
+ * (spread still 1-7)". Nothing different at all gives the no-difference
+ * sentence.
  */
-export function comparisonSentence(c: VariantComparison): string {
-  const parts: string[] = [];
+export function comparisonSentence(
+  c: VariantComparison,
+  goal: "fairness" | "cost" = "cost",
+): string {
   let sameCost = false;
+  let cost: string | null = null;
   if (c.dollars !== null) {
     const whole = Math.round(Math.abs(c.dollars));
     if (whole === 0) sameCost = true;
-    else
-      parts.push(`${formatDollars(whole)} ${c.dollars < 0 ? "less" : "more"}`);
+    else cost = `${formatDollars(whole)} ${c.dollars < 0 ? "less" : "more"}`;
   }
-  for (const part of [
-    countPart(c.agencyShifts, "agency"),
-    countPart(c.overtimeShifts, "overtime"),
-    c.floatShifts === null ? null : countPart(c.floatShifts, "float"),
-  ])
-    if (part) parts.push(part);
-  if (c.weekendSpread)
-    parts.push(
-      `weekend spread ${range(c.weekendSpread.to)} instead of ${range(c.weekendSpread.from)}`,
-    );
+  const agency = countPart(c.agencyShifts, "agency");
+  const float =
+    c.floatShifts === null ? null : countPart(c.floatShifts, "float");
+  const overtime = countPart(c.overtimeShifts, "overtime");
+  let weekend: string | null = null;
+  if (c.weekendFairness && c.weekendFairness.from !== c.weekendFairness.to)
+    weekend = `weekend fairness ${c.weekendFairness.to}% instead of ${c.weekendFairness.from}%`;
+  else if (c.weekendSpread)
+    weekend = `weekend spread ${range(c.weekendSpread.to)} instead of ${range(c.weekendSpread.from)}`;
   else if (c.weekendStaffChanged > 0) {
     const n = c.weekendStaffChanged;
-    parts.push(
+    weekend =
       `weekend shifts change for ${n} ${n === 1 ? "person" : "people"}` +
-        (c.weekendSpreadStill
-          ? ` (spread still ${range(c.weekendSpreadStill)})`
-          : ""),
-    );
+      (c.weekendSpreadStill
+        ? ` (spread still ${range(c.weekendSpreadStill)})`
+        : "");
   }
   const prefs = c.preferencesNotMet;
-  if (prefs) {
-    const n = Math.abs(prefs);
-    parts.push(
-      `${n} ${prefs < 0 ? "more" : "fewer"} preference${n === 1 ? "" : "s"} met`,
-    );
-  }
+  const preferences = prefs
+    ? `${Math.abs(prefs)} ${prefs < 0 ? "more" : "fewer"} preference${Math.abs(prefs) === 1 ? "" : "s"} met`
+    : null;
+  const ordered =
+    goal === "fairness"
+      ? [weekend, preferences, overtime, agency, float, cost]
+      : [cost, agency, overtime, float, weekend, preferences];
+  const parts = ordered.filter((p): p is string => p !== null);
   if (parts.length === 0) return NO_DIFFERENCE_SENTENCE;
-  if (sameCost) parts.unshift("same cost");
+  if (sameCost) {
+    if (goal === "fairness") parts.push("same cost");
+    else parts.unshift("same cost");
+  }
   return `Compared with Balanced: ${parts.join("; ")}.`;
 }

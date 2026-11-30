@@ -40,6 +40,7 @@ const cmp = (over: Partial<VariantComparison> = {}): VariantComparison => ({
   agencyShifts: 0,
   floatShifts: null,
   weekendSpread: null,
+  weekendFairness: null,
   weekendStaffChanged: 0,
   weekendSpreadStill: null,
   preferencesNotMet: null,
@@ -448,5 +449,105 @@ describe("isCopyOfBalanced", () => {
 
   it("the card's sentence says it is Balanced's schedule", () => {
     expect(COPY_OF_BALANCED_SENTENCE).toBe("Same schedule as Balanced.");
+  });
+});
+
+describe("comparisonSentence: weekend fairness leads for the Fairness goal", () => {
+  const spread = {
+    from: { fewest: 1, most: 5 },
+    to: { fewest: 2, most: 4 },
+  };
+
+  it("fairness goal: the percentage first, then the other clauses, cost last", () => {
+    expect(
+      comparisonSentence(
+        cmp({ dollars: 0.2, weekendFairness: { from: 86, to: 90 } }),
+        "fairness",
+      ),
+    ).toBe(
+      "Compared with Balanced: weekend fairness 90% instead of 86%; same cost.",
+    );
+    expect(
+      comparisonSentence(
+        cmp({
+          dollars: 15,
+          weekendFairness: { from: 86, to: 90 },
+          weekendSpread: spread,
+          preferencesNotMet: -2,
+        }),
+        "fairness",
+      ),
+    ).toBe(
+      "Compared with Balanced: weekend fairness 90% instead of 86%; 2 more preferences met; $15 more.",
+    );
+    expect(
+      comparisonSentence(
+        cmp({
+          dollars: -48,
+          overtimeShifts: -1,
+          agencyShifts: -2,
+          floatShifts: -3,
+          weekendFairness: { from: 86, to: 90 },
+          preferencesNotMet: 1,
+        }),
+        "fairness",
+      ),
+    ).toBe(
+      "Compared with Balanced: weekend fairness 90% instead of 86%; 1 fewer preference met; 1 fewer overtime shift; 2 fewer agency shifts; 3 fewer float shifts; $48 less.",
+    );
+  });
+
+  it("cost goal (the default): today's order, the percentage in the weekend place", () => {
+    const c = cmp({
+      dollars: -282,
+      weekendFairness: { from: 79, to: 81 },
+      weekendSpread: spread,
+      preferencesNotMet: 14,
+    });
+    const expected =
+      "Compared with Balanced: $282 less; weekend fairness 81% instead of 79%; 14 fewer preferences met.";
+    expect(comparisonSentence(c, "cost")).toBe(expected);
+    expect(comparisonSentence(c)).toBe(expected);
+  });
+
+  it("equal percentages print the spread clauses as today, no fairness clause", () => {
+    for (const goal of ["fairness", "cost"] as const) {
+      expect(
+        comparisonSentence(
+          cmp({ weekendFairness: { from: 88, to: 88 }, weekendSpread: spread }),
+          goal,
+        ),
+      ).toBe("Compared with Balanced: weekend spread 2–4 instead of 1–5.");
+      expect(
+        comparisonSentence(
+          cmp({
+            weekendFairness: { from: 88, to: 88 },
+            weekendStaffChanged: 4,
+            weekendSpreadStill: { fewest: 1, most: 7 },
+          }),
+          goal,
+        ),
+      ).toBe(
+        "Compared with Balanced: weekend shifts change for 4 people (spread still 1–7).",
+      );
+    }
+  });
+
+  it("null fairness: the spread clause as today, for either goal", () => {
+    for (const goal of ["fairness", "cost"] as const)
+      expect(
+        comparisonSentence(cmp({ weekendSpread: spread, dollars: 15 }), goal),
+      ).toBe(
+        goal === "cost"
+          ? "Compared with Balanced: $15 more; weekend spread 2–4 instead of 1–5."
+          : "Compared with Balanced: weekend spread 2–4 instead of 1–5; $15 more.",
+      );
+  });
+
+  it("nothing different is the no-difference sentence for either goal", () => {
+    for (const goal of ["fairness", "cost"] as const)
+      expect(comparisonSentence(cmp({ dollars: 0 }), goal)).toBe(
+        "Same overtime, agency and weekend shifts as Balanced.",
+      );
   });
 });

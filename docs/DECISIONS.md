@@ -969,3 +969,31 @@ things on or behind the cards that were not true; each was fixed as follows.
 - **`drizzle/meta/_journal.json` keeps the final newline prettier added.**
   Why: the folder is stale and nothing reads it, and restoring the file byte
   for byte fails the commit gate's prettier check.
+
+## 2026-11-30: A Fairness card is offered only when it misses no more preferences than Balanced, and its sentence leads with the gain
+
+The founder saw a Fairness card that was offered while its sentence listed only
+what got worse: "Compared with Balanced: $15 more; weekend spread 7–12 instead
+of 7–11; 7 fewer preferences met." He decided: "Yes, fix it."
+
+Two causes. The "worse on none" test took a preference score within 0.005 as
+equal, which was 7 preferences on a 12-week schedule. And the sentence did not
+say the gain that earned the offer, the weekend share (the "Weekend fairness"
+bar). Now:
+
+1. Preferences are judged by the count the card prints
+   (`CandidateMeasure.preferenceMisses`), with no tolerance: one fewer is
+   kinder, one more is worse (`isKinder`). The preference score is still stored
+   and shown but takes no part in the test.
+2. Of two Fairness candidates that pass: fewer staff overtime shifts, then
+   fewer preferences not met, then the lower weekend-share score, then the own
+   run.
+3. The Fairness card's sentence leads with the weekend fairness percentage the
+   bar shows, then preferences, overtime, agency and float, and gives the cost
+   last: "Compared with Balanced: weekend fairness 90% instead of 86%; 2 more
+   preferences met; $15 more." The Cost card keeps cost first and says the
+   same percentage where the spread was. With equal percentages the spread
+   clauses are printed as before.
+
+If wrong: the test is `isKinder` and the order is `comparisonSentence(c, goal)`
+(`variants.ts`, `variant-wording.ts`).

@@ -92,9 +92,30 @@ says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-des
   agency, no more overtime and agency together, a cost score better by 0.005).
   **Fairness** is offered when it is kinder to staff on one measure and worse
   on none (`isKinder`): fewer overtime shifts for staff, a weekend-share score
-  lower by 0.005, a preference score lower by 0.005. It may cost more or use
-  more agency. Of two candidates, Cost keeps the lower dollars; Fairness the
-  one with fewer staff overtime shifts, then the lower sum of the two scores.
+  lower by 0.005, fewer preferences not met (by count, see the next item). It
+  may cost more or use more agency. Of two candidates, Cost keeps the lower
+  dollars; Fairness the one with fewer staff overtime shifts, then fewer
+  preferences not met, then the lower weekend-share score.
+- **Fairness is judged on the preferences the card shows, and its sentence
+  leads with the gain.** A Fairness card was offered while its sentence listed
+  only what got worse ("$15 more; weekend spread 7–12 instead of 7–11; 7 fewer
+  preferences met"). Two causes. The "worse on none" test took a preference
+  score within 0.005 as equal, which was 7 preferences on a 12-week schedule;
+  and the sentence did not say the gain that earned the offer, the weekend
+  share (the "Weekend fairness" bar). Now preferences are judged by the count
+  the card prints, with no tolerance: a Fairness card is offered only when it
+  misses no more preferences than Balanced (`preferenceMisses` on
+  `CandidateMeasure`, carried out of `rawScoreFromDrafts` and written in the
+  audit entry; the preference score is still stored and shown). The sentence
+  for a Fairness card leads with "weekend fairness 90% instead of 86%", then
+  preferences, overtime, agency and float, and gives the cost last; the Cost
+  card keeps its order (cost first) and says the same percentage in the place
+  of the spread. When the two percentages are equal, the spread clauses are
+  printed as before. The percentage is the bar's: one function
+  (`scorePercent`, `variant-facts.ts`) serves the bars and the sentence.
+  Founder's decision, 2026-11-30: "Yes, fix it". (`variants.ts`, `runner.ts`,
+  `variant-facts.ts`, `variant-wording.ts`, `src/app/api/scenarios/route.ts`,
+  `src/app/scenarios/page.tsx`)
 - **The verdict is stored.** Two new nullable columns on `scenario`: `offered`
   and `not_offered_reason` (`cost_no_premium`, `cost_forced_overtime`,
   `cost_none_cheaper`, `fairness_nothing_kinder`), written at generation and
@@ -172,15 +193,6 @@ says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-des
   and shows as its check line.
 - Scores and verdicts stored with a variant keep the rules they were stored
   under until the schedule is generated again.
-
-### Known limits
-
-- A Fairness card can be offered while its comparison sentence lists only what
-  got worse (for example "$15 more; weekend spread 7–12 instead of 7–11; 7
-  fewer preferences met"): the gain that earned the offer (weekend share
-  against hours worked, the "Weekend fairness" bar) is not in the sentence,
-  and the "worse on none" test allows 0.005 on the preference score, which was
-  7 preferences on that 12-week schedule.
 
 ### Upgrading
 
@@ -261,6 +273,9 @@ offered, $66 less ($274,883), 78 preferences not met. ICU, same dates:
 Balanced $170,910; Fairness offered at the same cost, weekend fairness 96%
 against 86%, 40 preferences not met against 39; Cost not offered ("No overtime
 or agency to remove, and no schedule at least $50 cheaper was found.").
+That Fairness card (82 preferences not met against Balanced's 75) was the case
+that led to the offer rule above: it is no longer offered on those numbers. The
+leave test was not generated again after that rule.
 
 ### Tests
 
@@ -286,13 +301,14 @@ or agency to remove, and no schedule at least $50 cheaper was found.").
   under dollars; `replaceStaffOvertimeWithAgency`, including its supervision
   guard.
   `greedy.test.ts`, `repair.test.ts`: the policy reaches construction and repair.
-- `scenarios/variants.test.ts` (+22): `coversAsWellAs`, `isCheaper`, `isKinder`,
+- `scenarios/variants.test.ts` (+23): `coversAsWellAs`, `isCheaper`, `isKinder`,
   `chooseCandidate` per goal, the reasons, rows with and without a verdict, an
   unknown reason, the coverage sentence and its matcher (round trip), a
   description stored without a lead.
-  `scenarios/variant-wording.test.ts` (+20) and `variant-facts.test.ts` (+13):
+  `scenarios/variant-wording.test.ts` (+25) and `variant-facts.test.ts` (+16):
   the Cost check line, the nothing-to-choose line, the reason sentences,
-  preferences not met, the date's own weekday.
+  preferences not met, the date's own weekday, the weekend fairness percentage
+  and the order of the sentence per goal, the offer rule by preference count.
   `scheduler/score-preference.test.ts` (new, 5): the preference score is
   unchanged. `scheduler/runner-measure.test.ts` (new, 1): the verdict compares
   unrounded scores. `scheduler/weekday-utc.test.ts` (new, 5): under
@@ -303,7 +319,8 @@ or agency to remove, and no schedule at least $50 cheaper was found.").
   once per case).
 - `integration/variants.test.ts`: on the default sample each variant carries its
   verdict; an offered one covers as well as Balanced (places, charge, supervisor)
-  and passes its own goal's test; one not offered has a known reason and
+  and passes its own goal's test (a Fairness card never says "N fewer
+  preferences met"); one not offered has a known reason and
   Balanced's schedule and scores, and a Fairness or Cost row stores no lead
   sentence. `integration/mixed-roster-generation.test.ts`: "Full coverage
   achieved." only with no short role place, no missing charge nurse and no
@@ -312,7 +329,7 @@ or agency to remove, and no schedule at least $50 cheaper was found.").
   pass runs once per path, after a relief pass and before levelling and relief
   in turn, and the final schedule has no relievable overtime. `integration/short-staffed-sample.test.ts` (new, 2): the
   vacancies; Balanced has no relievable overtime, no short shift and no hard
-  violation; Fairness offered, different, kinder and no cheaper; Cost offered
+  violation; Fairness offered, different, kinder, misses no more preferences and no cheaper; Cost offered
   and at least $50 cheaper; the three schedules differ pairwise.
   `import/sample-links.test.ts` (new, 4), `integration/sample-workbook.test.ts`.
 

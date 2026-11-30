@@ -149,13 +149,13 @@ charge and supervisor cover, the last two counted by `countCoverFlags` in
 `understaffed.ts`) and passes its goal's test: `isCheaper` for Cost (at least
 `COST_MIN_SAVING_DOLLARS`, $50, cheaper when both sides carry dollars,
 `draftsDollars` in `runner.ts`; otherwise the old overtime, agency and score
-rule) or `isKinder` for Fairness (fewer staff overtime shifts, or a weekend or
-preference score lower by `SCORE_EPSILON`, and worse on none; dollars and
-agency do not count). The scores compared are unrounded
+rule) or `isKinder` for Fairness (fewer staff overtime shifts, a weekend score
+lower by `SCORE_EPSILON`, or fewer `preferenceMisses`, and worse on none;
+preferences are counted, with no margin; dollars and agency do not count). The scores compared are unrounded
 (`measureCandidate`, `rawScoreFromDrafts` in `runner.ts`); only the stored
 ones are rounded. Of two, Cost keeps the lower dollars, Fairness fewer
-staff overtime shifts then the lower weekend plus preference score; ties go to
-the own run. Null means not offered: the runner stores Balanced's own
+staff overtime shifts, then fewer preference misses, then the lower weekend
+score; ties go to the own run. Null means not offered: the runner stores Balanced's own
 assignments and scores under the variant's name (description "No better
 schedule was found for this goal.", audit `storedCandidate: "balanced"`; an
 offered Fairness or Cost row stores the coverage sentence alone,

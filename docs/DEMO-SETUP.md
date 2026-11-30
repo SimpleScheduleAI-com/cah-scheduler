@@ -232,7 +232,11 @@ yourself) through it in this order:
    variant is one line under the cards, "Cost check: No overtime or agency to
    remove, and no schedule at least $50 cheaper was found." To show the three
    variants differ, import the "Short-staffed sample (two RN vacancies)"
-   instead (offered on Import / Export while the hospital has no staff). The dashboard shows "Estimated cost" for
+   instead (offered on Import / Export while the hospital has no staff). There
+   the Fairness card is offered and starts with what it gained: "Compared with
+   Balanced: weekend fairness 81% instead of 76%; 2 more preferences met; same
+   cost." A Fairness card is offered only when it misses no more preferences
+   than Balanced. The dashboard shows "Estimated cost" for
    each unit and **Analytics** the cost by week. Open **Callouts**, log a
    callout for one of the nurses on a shift, and read each replacement
    candidate's "Cost of this shift": a candidate whose shift stays within 40

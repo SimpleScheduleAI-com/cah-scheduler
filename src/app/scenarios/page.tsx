@@ -29,9 +29,10 @@ import {
   variantDescription,
   type NotOfferedReason,
 } from "@/lib/scenarios/variants";
-import type {
-  VariantComparison,
-  VariantFacts,
+import {
+  scorePercent,
+  type VariantComparison,
+  type VariantFacts,
 } from "@/lib/scenarios/variant-facts";
 import {
   COPY_OF_BALANCED_SENTENCE,
@@ -152,7 +153,7 @@ const isActiveJob = (m: GroupMember) =>
 
 function ScoreBar({ label, score }: { label: string; score: number | null }) {
   if (score === null) return null;
-  const pct = Math.round((1 - score) * 100);
+  const pct = scorePercent(score)!;
   const gradient =
     pct >= 80
       ? "linear-gradient(90deg, #10b981 0%, #059669 100%)"
@@ -882,7 +883,10 @@ function ScenariosPageContent() {
                     )}
                     {!copy && s.comparison && (
                       <p className="text-sm font-medium">
-                        {comparisonSentence(s.comparison)}
+                        {comparisonSentence(
+                          s.comparison,
+                          s.name === SCENARIO_NAMES.fair ? "fairness" : "cost",
+                        )}
                       </p>
                     )}
 

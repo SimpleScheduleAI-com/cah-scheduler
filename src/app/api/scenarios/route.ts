@@ -145,6 +145,11 @@ export async function GET(request: Request) {
       .filter((r) => r.name === SCENARIO_NAMES.balanced)
       .map((r) => [r.scheduleId, factsOf.get(r.id)!]),
   );
+  const balancedFairness = new Map(
+    rows
+      .filter((r) => r.name === SCENARIO_NAMES.balanced)
+      .map((r) => [r.scheduleId, r.fairnessScore]),
+  );
 
   return NextResponse.json(
     withCost.map(({ row, cost }) => {
@@ -177,6 +182,10 @@ export async function GET(request: Request) {
                 factsOf.get(row.id)!,
                 balanced,
                 costDifference,
+                {
+                  balanced: balancedFairness.get(row.scheduleId) ?? null,
+                  variant: row.fairnessScore,
+                },
               )
             : null,
       };
