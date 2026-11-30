@@ -1,0 +1,311 @@
+# Variants that tell the truth: small, real trade-offs — design
+
+Date: 2026-11-29. Branch: `variant-cards` (v1.21.0). Written after three rounds
+in which the three schedule variants came out the same and the founder said it
+"defeats the whole purpose of having 3 variants". He chose the direction
+"honest small trade-offs" over "let the variants change staffing levels".
+
+## 1. Why
+
+A nurse manager is offered three schedules: Balanced, Fairness Optimized and
+Cost Optimized. She expects Fairness to be fairer and to cost a little more,
+and Cost to be cheaper and a little less fair. Today all three cost the same
+to the dollar, and Cost is almost always a copy of Balanced.
+
+Two things cause it.
+
+1. **The rules do not let a variant trade.** Every variant gives every nurse
+   the same hours (fair hours, v1.14), and a variant is accepted only with no
+   more overtime and agency than Balanced. Fairness may not spend; Cost may
+   not be less fair.
+2. **There is little money to move.** Paid hours are fixed by the places a
+   unit must fill and by contracts. Only the premiums can move: about $180 for
+   an overtime shift and about $500 for an agency shift over a per-diem one,
+   at the sample rates. That is 0.5 to 1.5% of labor cost even on a
+   short-staffed roster, and nothing on a fully staffed one.
+
+So the honest product is not "three very different schedules". It is: remove
+waste from every schedule, offer a cheaper or a kinder schedule only when one
+really exists, say what it changes in dollars and in burden on staff, and say
+plainly when there is nothing to choose.
+
+## 2. What was measured (throwaway experiments, nothing kept)
+
+Scenarios, all Med-Surg on the demo sample (seed 1 for every run):
+
+- **Leave:** 15 Feb to 9 May 2027 (12 weeks), with James Wilson, Carol Ramirez,
+  Denise Walker and Angela Torres (four of the six charge-qualified RNs) on
+  approved leave 8 to 21 March.
+- **2 vacancies:** 4 Jan to 14 Feb 2027 (6 weeks), with Kevin Turner and Emily
+  Cooper (the two full-time RNs who are not charge-qualified) inactive.
+- **3 vacancies:** the same with Brian Sanders (part-time RN) inactive too.
+
+The per-diem RNs who can work Med-Surg are Olivia Bennett and Natalie Price
+(Med-Surg) and Naomi Whitaker (ICU, cross-trained).
+
+**Three overtime policies** (agency before any staff overtime; overtime up to
+48 hours first, today's rule; overtime up to 60 hours first):
+
+| Scenario    | Agency first             | Up to 48 h         | Up to 60 h |
+| ----------- | ------------------------ | ------------------ | ---------- |
+| Leave       | $275,393, 1 agency shift | $275,225, 0 agency | $275,225   |
+| 2 vacancies | $139,926                 | $139,926           | $139,926   |
+| 3 vacancies | $141,106                 | $141,106           | $141,106   |
+
+**Where the overtime is.** On both vacancy rosters every overtime shift is a
+charge nurse's fourth shift of the week (6 and 9 shifts in six weeks), created
+in construction and never changed by a later step. In the week of 4 January (2
+vacancies) Denise, charge-qualified, worked three ordinary RN shifts on days
+when three per-diem RNs had offered to work and were not used; on Sunday the
+only charge nurse still allowed to work (rest, three days in a row) was Carol,
+on her fourth shift. One per-diem shift earlier in the week would have left
+Denise free to lead Sunday. On the 3-vacancy roster 6 of 9 overtime shifts
+could be relieved by handing one of the overtime nurse's own ordinary shifts
+to a free per-diem RN; more by a second charge nurse's.
+
+**A simple reserve rule** in construction (keep charge nurses off ordinary
+places when the week's charge places need their remaining hours under 40)
+removed 1 of 9 and 0 of 6. It counts hours; the binding limits are rest and
+consecutive days. A fix has to test real moves, not estimate capacity.
+
+**Who gets the extra shift.** On the leave scenario both extra shifts went to
+the same 0.6 FTE part-timer, already at 36 hours, in two weeks running, while
+two 0.9 FTE nurses were also at 36.
+
+## 3. Goals, non-goals, anti-goals
+
+Goals
+
+- Every variant is free of **relievable overtime** (section 5.1) and spreads
+  extra shifts across nurses (5.2).
+- Cost Optimized is the schedule with the **lowest estimated dollars** the
+  generator can find with the same coverage. Fairness Optimized is the
+  schedule with the **lightest burden on staff**, and may cost more.
+- A card says what the variant changes in dollars, overtime, agency and
+  weekend share, in one sentence (the sentence exists since v1.19).
+- When no variant is cheaper or kinder, the page says so in one line and why.
+- The demo can show a case where the three differ (5.6).
+
+Non-goals
+
+- Changing how many people a shift needs. Staffing levels stay the unit's.
+- Large dollar differences. Expect a few hundred to about two thousand
+  dollars per six-week schedule on a short roster, and none on a full one.
+- A dollar-aware Balanced. Balanced keeps its rule (overtime before agency up
+  to one extra shift).
+
+Anti-goals
+
+- A variant offered that is not better on its own goal.
+- A cheaper or kinder schedule that fills fewer places, or covers fewer shifts
+  with a charge nurse or an RN supervisor, than Balanced.
+- Two cards that differ only by noise (a few dollars).
+- Hiding that a variant is less fair or dearer than Balanced.
+
+## 4. Approaches considered
+
+1. **Small, real trade-offs (chosen).** Remove waste everywhere; give Cost and
+   Fairness each one policy difference and their own acceptance test; say when
+   nothing differs. Cheap to build: the cost order already has one number (the
+   48-hour limit) that can differ by variant.
+2. **Variants change staffing levels.** Cost at the unit minimum, Fairness with
+   a buffer: 5 to 10% apart. Declined by the founder for now: it changes
+   patient coverage, not the schedule.
+3. **Three overtime policies only.** Measured above: $168 on one scenario, $0
+   on two. Not enough alone; it is the policy difference inside approach 1.
+4. **One schedule, no variants.** Honest on a full roster, but hides the
+   choices that do exist when a unit is short.
+
+## 5. Design
+
+### 5.1 No relievable overtime (every variant)
+
+An overtime shift is **relievable** when one of these moves removes it without
+adding overtime or agency anywhere and without breaking a hard rule, emptying
+a place, or losing a charge nurse, an ICU/ER supervisor or a Level 1's
+preceptor:
+
+- **One step:** in the overtime nurse's week, one of her shifts (the flagged
+  one or another) goes to a nurse who takes it with no overtime.
+- **Two steps:** another nurse Y takes that shift with no overtime once one of
+  Y's shifts that week has gone to a third nurse Z with no overtime. (The
+  January case: Z a per-diem RN, Y Denise, the shift Carol's Sunday.)
+
+"With no overtime" means the taker's week stays at 40 hours or under; a
+weekend-exempt nurse is not a taker for a weekend shift, and an agency nurse is
+never one (as in today's overtime sweep). Candidates follow the generator's
+order of choice (`preferByCost` / `preferForPlace`, then `narrowForPlace` or
+`narrowForCharge`). A move that passes this test is taken without the weighted
+penalty having to fall: removing overtime this way outranks the soft scores,
+as the cost order does in construction. The search runs
+after construction's later steps have settled who works where and before
+levelling, with the overtime sweep, and repeats until no relievable overtime
+is left. It must end: each accepted move lowers total hours over 40.
+
+Acceptance: on fixtures built from the two vacancy rosters and the January
+week, no overtime shift in the final schedule passes the one-step or two-step
+test. How the search is organised is left to the builder (5.9); a construction
+rule alone is known not to be enough (section 2).
+
+### 5.2 Extra shifts are spread (every variant)
+
+Inside the "one extra shift" group of the cost order (staff going from over 40
+up to the limit), prefer, in order: the nurse with the fewest overtime shifts
+so far in the period; then the nurse whose week is closest to her own contract
+(a 0.9 FTE nurse at 36 hours before a 0.6 FTE nurse at 36). Coverage still
+wins: when one nurse is the only candidate she is used.
+
+### 5.3 One policy difference per variant: the order of the cost groups
+
+The cost order (`costTier`, v1.20) has five groups. A variant differs only in
+where staff overtime sits relative to agency; the order becomes part of the
+profile a run uses:
+
+| Group                                           | Fairness | Balanced (today) | Cost |
+| ----------------------------------------------- | -------- | ---------------- | ---- |
+| Staff with no overtime (per-diem included)      | 1st      | 1st              | 1st  |
+| Staff, one extra shift (week up to 48 h)        | 3rd      | 2nd              | 2nd  |
+| Staff, more overtime (up to the 60 h hard rule) | last     | last             | 2nd  |
+| Agency with no overtime                         | 2nd      | 3rd              | 3rd  |
+| Weekend-exempt nurse on a weekend, no overtime  | 4th      | 4th              | 4th  |
+
+So Fairness asks nobody to stay while agency can work; Cost uses staff overtime
+of any length before agency, because overtime is cheaper at any length; a
+weekend exemption is respected equally in all three. The hard rules (60 hours,
+rest, consecutive days) are unchanged.
+
+- **Every step of a variant's own run uses its order:** construction, repair,
+  the 5.1 search, the overtime sweep and the agency pass. (Today Cost's own run
+  constructs under Balanced's soft weights; it keeps those weights and uses
+  Cost's order. Repair takes the order as an argument.)
+- **The try built from Balanced** applies the order with two passes, both
+  without the penalty gate: the agency pass (an agency shift goes to an earlier
+  group), and, for Fairness, its mirror: a staff overtime shift that is not on
+  a charge place goes to an agency nurse who can take it.
+- **The soft weights are unchanged.** The cost order outranks them wherever a
+  candidate from an earlier group exists; they decide inside a group.
+- **Cost inside the extra-shift group:** the nurse whose shift costs least at
+  her rate first, then 5.2. Dollars are not used for any straight-time place
+  (that would move hours from senior to junior nurses, which section 6 rules
+  out).
+
+### 5.4 Each variant is judged on its own goal
+
+Today one test serves both (`isAcceptable`: no more agency, no more overtime
+and agency together, no fewer places, charge or supervisor shifts). It becomes:
+
+- **Common to both:** no fewer places filled, no fewer shifts with a valid
+  charge nurse, no fewer ICU/ER shifts with an RN supervisor than Balanced.
+- **Cost** is offered when its estimated cost is lower than Balanced's by at
+  least $50, with every nurse on both schedules carrying a rate. It may hold
+  more overtime or a less even weekend share; the card says so. Without rates
+  it is judged as today, on overtime, agency and float counts.
+- **Fairness** is offered when its burden on staff is lower: fewer staff
+  overtime shifts than Balanced, or the same number and a weekend-share score
+  better by at least 0.005 (today's margin). It may cost more or use more
+  agency; the card says so.
+
+Each variant still gets two tries (its own run, and Balanced adjusted), and
+the better on its goal is kept. A variant that is not offered stores
+Balanced's schedule, as today.
+
+**The verdict is decided once, at generation, and stored** with the variant
+(two new nullable columns on `scenario`: offered yes/no, and the reason when
+not). The page reads them. A row from before this change has neither and is
+judged as today, from its stored scores. A rate typed after generation never
+flips a card; the existing line "It costs more than Balanced at today's rates.
+Generate again to re-check." stays for that case.
+
+### 5.5 What the page says
+
+- An offered card keeps its sentence, now able to read both ways: "Compared
+  with Balanced: $168 more; 1 more agency shift; 2 fewer overtime shifts."
+- A card that is not offered names the reason instead of "No better schedule
+  was found for this goal":
+  - Cost: "No cheaper schedule: every shift is already covered without
+    overtime or agency." or "No cheaper schedule: the overtime left is on
+    charge shifts only these nurses can lead."
+  - Fairness: "No kinder schedule: nobody works overtime, and weekends are
+    already as even as the rules allow."
+- **Cost as a check** (founder's choice): when Cost is not offered it is not
+  a full card but one line under the cards, "Cost check: no cheaper schedule
+  exists" followed by its reason. When it is offered it is a full card.
+- When neither is offered, one line above the cards: "This roster covers the
+  schedule one way. There is nothing cheaper or kinder to choose."
+- **The names stay** (founder's choice): Balanced, Fairness Optimized, Cost
+  Optimized. Fairness Optimized keeps what it does today, the most even
+  weekends among regular staff, and adds that nobody is asked for overtime
+  while per-diem or agency can work. Its one-line description on the card
+  says both.
+
+### 5.6 A demo that shows it
+
+The sample roster has about 10% more contract shifts than its units need, so
+it never needs overtime, per-diem or agency and can never show a trade. The
+founder chose to **leave the default sample as it is and add a second sample,
+"short-staffed Med-Surg"** (the default with two RN vacancies), offered next to
+it on the import page. Nothing a prospect has seen changes, and the ICU stays
+in both.
+
+The short-staffed sample must show Fairness offered with a dollar difference
+and no relievable overtime in Balanced; its test asserts those two things. It
+is not required to show Cost offered (see 5.7).
+
+### 5.7 What to expect (honest)
+
+| Roster                   | Balanced                                       | Cost                                 | Fairness                                                |
+| ------------------------ | ---------------------------------------------- | ------------------------------------ | ------------------------------------------------------- |
+| Fully staffed (sample)   | No overtime or agency                          | Not offered, with the reason         | Same cost; weekends more even (88% against 82% today)   |
+| Leave, charge nurses out | Overtime on charge shifts nobody else can lead | Not offered, with the reason         | About $170 more: agency instead of an extra staff shift |
+| 2 or 3 RN vacancies      | About $1,000 less than today (5.1)             | Offered only if it finds $50 or more | Agency or per-diem where an extra shift is not forced   |
+
+**Cost will rarely be offered.** Once 5.1 removes the waste, Balanced is
+already the cheapest schedule under its rule. Cost can beat it only where a
+nurse working past 48 hours replaces an agency shift (about $200 saved per
+shift at the sample rates), and in no scenario measured did that arise. Most
+of the time its card will give the reason no cheaper schedule exists.
+
+These are estimates from the experiments in section 2. The 5.1 search itself
+has not been built, so its saving is the count of relievable shifts (6 of 9
+on the 3-vacancy roster) times the premium, not a measured result.
+
+### 5.8 Coherence with what is built
+
+- The cost order (v1.20) stays one function; only the order of its groups
+  comes from the profile. `preferForPlace`'s cross-role exception and the weekend-exempt
+  position are unchanged.
+- The agency pass (v1.19.1) and levelling are unchanged in order. The 5.1
+  search runs before the agency pass.
+- Fair hours, the role mix, the two-unit rules and the weekend-share measure
+  (v1.21) are untouched; their gate tests must pass unchanged.
+- The fairness **score bar** stays weekend share. Staff overtime is shown by
+  the counts and the sentence, not folded into the bar.
+- Stored variants are compared only with variants of the same generation, as
+  today.
+
+### 5.9 Left to the builder
+
+How the relievable-overtime search is organised (an extension of the overtime
+sweep, a new pass, or both); the wording details of the reason lines; how the
+second sample is built from the first.
+
+## 6. Calls made without the founder (overrule any)
+
+1. "Highest-paid nurses short of hours first" is left out of Cost: it saves
+   about $680 per 12 weeks and cuts the hours of the most experienced staff.
+2. Fairness means "nobody is asked for overtime while per-diem or agency can
+   work" plus even weekends. It does not try to honor more preferences by
+   spending.
+3. Cost's threshold is $50; Fairness keeps today's 0.005 margin.
+4. The fairness bar stays weekend share only.
+5. Balanced keeps the one-extra-shift rule the founder chose on 2026-11-29.
+
+## 7. Decided by the founder (2026-11-29 and 30)
+
+1. Direction: small, real trade-offs; staffing levels are not a variant's to
+   change.
+2. Cost stays as a third variant and shows as a one-line check when it finds
+   nothing cheaper.
+3. The demo gets a second, short-staffed sample; the default sample is not
+   changed.
+4. The names stay: Balanced, Fairness Optimized, Cost Optimized.
