@@ -2,7 +2,9 @@
  * Every path that builds a variant runs overtime relief, then the agency pass,
  * then levelling: the three full runs (generateSchedule) and the two
  * candidates derived from Balanced in the runner. Without the two derived calls, a Fairness or Cost
- * schedule built from Balanced would skip the step a full run takes.
+ * schedule built from Balanced would skip the step a full run takes. The
+ * derived Fairness candidate has one more step, between relief and the agency
+ * pass: staff overtime goes to agency where agency can take it.
  *
  * Scratch-database hooks and `importAndGenerate` come from ./sample-harness.
  */
@@ -22,6 +24,9 @@ vi.mock("@/lib/engine/scheduler/agency", async () => {
   return {
     ...actual,
     replaceAgencyShifts: vi.fn(actual.replaceAgencyShifts),
+    replaceStaffOvertimeWithAgency: vi.fn(
+      actual.replaceStaffOvertimeWithAgency,
+    ),
   };
 });
 vi.mock("@/lib/engine/scheduler", async () => {
@@ -54,6 +59,7 @@ describe("the agency pass runs in every variant path", () => {
     const relief = await import("@/lib/engine/scheduler/overtime-relief");
     const scheduler = await import("@/lib/engine/scheduler");
     vi.mocked(agency.replaceAgencyShifts).mockClear();
+    vi.mocked(agency.replaceStaffOvertimeWithAgency).mockClear();
     vi.mocked(relief.relieveOvertime).mockClear();
     vi.mocked(levelling.levelHours).mockClear();
     vi.mocked(scheduler.generateSchedule).mockClear();
@@ -63,6 +69,7 @@ describe("the agency pass runs in every variant path", () => {
     const agencyCalls = vi.mocked(agency.replaceAgencyShifts).mock;
     const levelCalls = vi.mocked(levelling.levelHours).mock;
     const reliefCalls = vi.mocked(relief.relieveOvertime).mock;
+    const handCalls = vi.mocked(agency.replaceStaffOvertimeWithAgency).mock;
     // Balanced, Fairness own run, Fairness derived, Cost own run, Cost derived.
     expect(agencyCalls.calls).toHaveLength(5);
 
@@ -74,12 +81,19 @@ describe("the agency pass runs in every variant path", () => {
     expect(count(BALANCED)).toBe(1);
     expect(count(FAIR)).toBe(2);
     expect(count(COST_OPTIMIZED)).toBe(2);
+    // The hand-over step runs once, on the derived Fairness candidate.
+    expect(handCalls.calls).toHaveLength(1);
 
     // Every call of the three passes in the order they ran.
-    type Step = { kind: "R" | "A" | "L"; i: number; order: number };
+    type Step = { kind: "R" | "A" | "L" | "S"; i: number; order: number };
     const steps: Step[] = [
       ...reliefCalls.invocationCallOrder.map((order, i) => ({
         kind: "R" as const,
+        i,
+        order,
+      })),
+      ...handCalls.invocationCallOrder.map((order, i) => ({
+        kind: "S" as const,
         i,
         order,
       })),
@@ -94,17 +108,22 @@ describe("the agency pass runs in every variant path", () => {
         order,
       })),
     ].sort((a, b) => a.order - b.order);
-    const input = (s: Step) =>
-      (s.kind === "R" ? reliefCalls : s.kind === "A" ? agencyCalls : levelCalls)
-        .calls[s.i][0];
-    const output = (s: Step) =>
-      (s.kind === "R" ? reliefCalls : s.kind === "A" ? agencyCalls : levelCalls)
-        .results[s.i].value;
+    const callsOf = (s: Step) =>
+      s.kind === "R"
+        ? reliefCalls
+        : s.kind === "S"
+          ? handCalls
+          : s.kind === "A"
+            ? agencyCalls
+            : levelCalls;
+    const input = (s: Step) => callsOf(s).calls[s.i][0];
+    const output = (s: Step) => callsOf(s).results[s.i].value;
     const key = (list: { shiftId: string; staffId: string }[]) =>
       list.map((a) => `${a.shiftId}:${a.staffId}`).sort();
 
-    // Each path: relief, the agency pass, then levelling and relief in turn,
-    // each step getting what the one before returned. Its last call is a
+    // Each path: relief, (derived Fairness only: staff overtime to agency),
+    // the agency pass, then levelling and relief in turn, each step getting
+    // what the one before returned. Its last call is a
     // relief that changed nothing; the path's final list (that relief's input,
     // levelling's output) has no relievable overtime.
     const finals: unknown[] = [];
@@ -113,6 +132,12 @@ describe("the agency pass runs in every variant path", () => {
       const weights = JSON.stringify(weightsUsed[k]);
       expect(steps[p].kind).toBe("R");
       expect(JSON.stringify(reliefCalls.calls[steps[p].i][2])).toBe(weights);
+      // Path 2 is the Fairness candidate derived from Balanced.
+      if (k === 2) {
+        expect(steps[p + 1]).toMatchObject({ kind: "S", i: 0 });
+        expect(input(steps[p + 1])).toBe(output(steps[p]));
+        p += 1;
+      }
       expect(steps[p + 1]).toMatchObject({ kind: "A", i: k });
       expect(input(steps[p + 1])).toBe(output(steps[p]));
       p += 2;

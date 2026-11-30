@@ -22,7 +22,7 @@ import {
   weekendRedistributionSweep,
   recomputeOvertimeFlags,
 } from "./local-search";
-import { replaceAgencyShifts } from "./agency";
+import { replaceAgencyShifts, replaceStaffOvertimeWithAgency } from "./agency";
 import { relieveOvertime } from "./overtime-relief";
 import { levelAndRelieve } from "./level-and-relieve";
 import {
@@ -647,10 +647,14 @@ async function runLockedJob(
     const fairSwept = weekendRedistributionSweep(fairBase, context, FAIR);
     recomputeOvertimeFlags(fairSwept, context.priorAssignments ?? []);
     // Same steps as a full run (generateSchedule): overtime relief, the agency
-    // pass, then levelling and relief in turn.
+    // pass, then levelling and relief in turn; and, only here, the step that
+    // gives staff overtime to agency where agency can take it (Fairness asks
+    // nobody to stay while agency can work).
     const fairRelieved = relieveOvertime(fairSwept, context, FAIR);
     recomputeOvertimeFlags(fairRelieved, context.priorAssignments ?? []);
-    const fairAgency = replaceAgencyShifts(fairRelieved, context, FAIR);
+    const fairHanded = replaceStaffOvertimeWithAgency(fairRelieved, context);
+    recomputeOvertimeFlags(fairHanded, context.priorAssignments ?? []);
+    const fairAgency = replaceAgencyShifts(fairHanded, context, FAIR);
     recomputeOvertimeFlags(fairAgency, context.priorAssignments ?? []);
     const fairFinal = levelAndRelieve(fairAgency, context, FAIR);
     const fairDerived = measureCandidate(

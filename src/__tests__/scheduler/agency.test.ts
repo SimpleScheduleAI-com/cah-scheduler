@@ -17,7 +17,10 @@ import {
   recomputeOvertimeFlags,
   weekendRedistributionSweep,
 } from "@/lib/engine/scheduler/local-search";
-import { replaceAgencyShifts } from "@/lib/engine/scheduler/agency";
+import {
+  replaceAgencyShifts,
+  replaceStaffOvertimeWithAgency,
+} from "@/lib/engine/scheduler/agency";
 import {
   BALANCED,
   COST_OPTIMIZED,
@@ -158,6 +161,21 @@ describe("overtimeReductionSweep and the cost order", () => {
     recomputeOvertimeFlags(start, []);
     const out = overtimeReductionSweep(start, ctx, COST_OPTIMIZED);
     expect(out.some((a) => a.staffId === "x")).toBe(false);
+  });
+});
+
+describe("overtimeReductionSweep under FAIR", () => {
+  it("hands a staff nurse's one extra shift to the free agency nurse when the soft penalty falls", () => {
+    // Same list as the cost-order test above: r works Monday to Thursday
+    // (48 h) and the only free nurse on Thursday is the agency nurse. Under
+    // FAIR the sweep's replacement pass takes the swap, so the agency shift
+    // is not ruled out by the sweep (under COST_OPTIMIZED it is).
+    const ctx = buildCtx([nurse("r", { fte: 1 }), agencyRN("x")]);
+    const start = holds("r", 0, 1, 2, 3);
+    recomputeOvertimeFlags(start, []);
+    const out = overtimeReductionSweep(start, ctx, FAIR);
+    expect(whoOn(out, WEDNESDAY)).toEqual(["r"]);
+    expect(whoOn(out, addDays(MONDAY, 3))).toEqual(["x"]);
   });
 });
 
@@ -477,5 +495,84 @@ describe("generateSchedule runs the agency pass before levelling", () => {
       .invocationCallOrder[0];
     expect(agencyCall).toBeDefined();
     expect(agencyCall).toBeLessThan(levelCall);
+  });
+});
+
+describe("replaceStaffOvertimeWithAgency", () => {
+  const THURSDAY = addDays(MONDAY, 3);
+  const FRIDAY = addDays(MONDAY, 4);
+
+  it("gives a staff nurse's fourth shift (36 to 48 hours) to a free agency nurse", () => {
+    const ctx = buildCtx([nurse("r", { fte: 1 }), agencyRN("x")]);
+    const start = holds("r", 0, 1, 2, 3);
+    const out = replaceStaffOvertimeWithAgency(start, ctx);
+    expect(whoOn(out, THURSDAY)).toEqual(["x"]);
+    expect(out.filter((a) => a.staffId === "r")).toHaveLength(3);
+  });
+
+  it("works through a fifth shift too, one hand-over at a time", () => {
+    // Thursday (48 h) and Friday (60 h) are both overtime; after Thursday
+    // goes, Friday is still the nurse's fourth shift, so it goes as well.
+    const ctx = buildCtx([nurse("r", { fte: 1 }), agencyRN("x")]);
+    const out = replaceStaffOvertimeWithAgency(holds("r", 0, 1, 2, 3, 4), ctx);
+    expect(whoOn(out, THURSDAY)).toEqual(["x"]);
+    expect(whoOn(out, FRIDAY)).toEqual(["x"]);
+    expect(out.filter((a) => a.staffId === "r")).toHaveLength(3);
+  });
+
+  it("does not move a charge place", () => {
+    const ctx = buildCtx([nurse("r", { fte: 1 }), agencyRN("x")]);
+    const start = holds("r", 0, 1, 2, 3);
+    start[3].isChargeNurse = true;
+    const out = replaceStaffOvertimeWithAgency(start, ctx);
+    expect(whoOn(out, THURSDAY)).toEqual(["r"]);
+  });
+
+  it("does not use an agency nurse who would pass 40 hours that week", () => {
+    // x already works Friday to Sunday (36 h); Thursday would take her to 48.
+    const ctx = buildCtx([nurse("r", { fte: 1 }), agencyRN("x")]);
+    const start = [...holds("r", 0, 1, 2, 3), ...holds("x", 4, 5, 6)];
+    const out = replaceStaffOvertimeWithAgency(start, ctx);
+    expect(whoOn(out, THURSDAY)).toEqual(["r"]);
+  });
+
+  it("counts the agency nurse's hours from the prior period", () => {
+    // x worked three shifts earlier in week 1 outside this schedule.
+    const prior = holds("x", 0, 1, 2).map((a) => ({
+      ...a,
+      shiftId: `prior-${a.date}`,
+    }));
+    const ctx = buildCtx([nurse("r", { fte: 1 }), agencyRN("x")], {
+      priorAssignments: prior,
+    });
+    const out = replaceStaffOvertimeWithAgency(holds("r", 3, 4, 5, 6), ctx);
+    expect(out.some((a) => a.staffId === "x")).toBe(false);
+  });
+
+  it("leaves an agency booking, a staff nurse at 40 hours or under, and coverage alone, and does not change its input", () => {
+    const ctx = buildCtx([
+      nurse("r", { fte: 1 }),
+      nurse("s", { fte: 1 }),
+      agencyRN("x"),
+    ]);
+    const start = [...holds("r", 0, 1, 2, 3), ...holds("s", 7, 8, 9)];
+    start.push(draft("x", addDays(MONDAY, 11)));
+    const before = JSON.stringify(start);
+    const out = replaceStaffOvertimeWithAgency(start, ctx);
+    expect(JSON.stringify(start)).toBe(before);
+    expect(out).not.toBe(start);
+    expect(out).toHaveLength(start.length);
+    const shiftsOf = (list: AssignmentDraft[]) =>
+      list.map((a) => a.shiftId).sort();
+    expect(shiftsOf(out)).toEqual(shiftsOf(start));
+    // s's three shifts and x's own booking stay.
+    expect(out.filter((a) => a.staffId === "s")).toHaveLength(3);
+    expect(whoOn(out, addDays(MONDAY, 11))).toEqual(["x"]);
+  });
+
+  it("does nothing when there is no agency nurse", () => {
+    const ctx = buildCtx([nurse("r", { fte: 1 })]);
+    const out = replaceStaffOvertimeWithAgency(holds("r", 0, 1, 2, 3), ctx);
+    expect(whoOn(out, THURSDAY)).toEqual(["r"]);
   });
 });
