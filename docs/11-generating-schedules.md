@@ -92,7 +92,7 @@ In every variant a nurse who is still within her contract hours comes first. The
 
 In all three, a nurse who is exempt from weekends is the last choice for a weekend shift.
 
-The Fairness Optimized schedule evens out weekends only through exchanges that cost nobody a preference.
+When the Fairness Optimized schedule is built from the Balanced one, weekend exchanges that would add to the number of preferences not met are left out.
 
 **Extra shifts are shared out.** When every nurse who could take a shift would go over 40 hours with it, the generator picks the one who has had the fewest weeks over 40 hours so far, then the one furthest below her own contract that week. So the same part-timer is not asked week after week. The charge nurse place is the exception: it goes to whoever can lead the shift, because spreading it left a shift without a charge nurse in testing.
 

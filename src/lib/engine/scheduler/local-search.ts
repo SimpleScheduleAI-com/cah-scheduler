@@ -1300,9 +1300,9 @@ const SWEEP_EPS = 1e-9;
  * accepts only when the improvement outweighs other costs, and COST_OPTIMIZED
  * will skip swaps that would increase overtime cost. Under weights with
  * `protectPreferences` (the runner sets it for the Fairness candidate derived
- * from Balanced) it also skips any swap, in either phase,
- * that adds a missed preference (`wouldAddPreferenceMiss`); a swap that keeps
- * the count equal or lowers it is judged as before.
+ * from Balanced) it also skips any swap, in either phase, that adds a missed
+ * preference (`wouldAddPreferenceMiss`); a swap that keeps the count equal or
+ * lowers it is judged as before.
  *
  * Deterministically exhausts the excess-weekend × deficit-staff pairing space
  * rather than sampling randomly. Converges when no improving swap exists.

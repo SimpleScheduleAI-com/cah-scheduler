@@ -241,6 +241,10 @@ judged as today, from its stored scores. A rate typed after generation never
 flips a card; the existing line "It costs more than Balanced at today's rates.
 Generate again to re-check." stays for that case.
 
+The weekend sweep that builds the Fairness candidate derived from Balanced
+also takes no exchange that adds a missed preference; see the amendment of
+2026-11-30 in section 8 ("Yes, build it").
+
 ### 5.5 What the page says
 
 - An offered card keeps its sentence, now able to read both ways and to name
@@ -444,7 +448,7 @@ code and accepted them (they still need the founder's nod).
   cost first and prints the percentage in the place of the spread. Equal
   percentages print the spread clauses as before.
 - **Founder's decision, 2026-11-30 ("Yes, build it"): the derived Fairness
-  sweep adds no missed preference (5.4).** Since a Fairness card is offered
+  sweep adds no missed preference (5.4, 5.5).** Since a Fairness card is offered
   only when it misses no more preferences than Balanced, the weekend sweep that
   builds the candidate derived from Balanced must not buy weekend fairness
   with a preference: on Med-Surg that candidate passed in only 2 of 15

@@ -1024,7 +1024,9 @@ holds it within 0.05 of Balanced would have failed.
 Not decided: (1) whether weekend day-off wishes should give way to weekend
 fairness (measured: about twice the gain on a short-staffed roster, at about
 two more weekend shifts on a wished day off); (2) whether Balanced should take
-the same free exchanges (exchanges that add no missed preference).
+the same free exchanges (exchanges that add no missed preference); (3) whether
+the guard should be per nurse (neither nurse of an exchange may gain a missed
+preference) rather than on the pair's total.
 
 If wrong: the guard is `weights.protectPreferences` in
 `weekendRedistributionSweep` (`local-search.ts`) and the weights are built in

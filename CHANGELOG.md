@@ -127,8 +127,8 @@ says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-des
   preference, in either phase (`wouldAddPreferenceMiss`, counted by
   `preferenceChecks`, the count behind the card and the stored score). An
   exchange that keeps the count equal or lowers it is judged as before. The
-  runner gives that one sweep the weights `{ ...FAIR, protectPreferences: true
-}`; no profile carries the flag, so Balanced, Cost and the Fairness own run
+  runner gives that one sweep the weights
+  `{ ...FAIR, protectPreferences: true }`; no profile carries the flag, so Balanced, Cost and the Fairness own run
   are unchanged. A throwaway spike in which the sweep refused such exchanges
   passed in 25 of 25 runs, never with more missed preferences than Balanced,
   with weekend fairness 2 to 6 points better on Med-Surg. The own run is left
@@ -217,6 +217,12 @@ says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-des
   and shows as its check line.
 - Scores and verdicts stored with a variant keep the rules they were stored
   under until the schedule is generated again.
+
+### Known limits
+
+- The guard compares the two nurses of an exchange together, so one nurse can
+  lose a preference while another gains one; and on a fully staffed roster the
+  gain it leaves is small (about one point).
 
 ### Upgrading
 
@@ -320,7 +326,21 @@ and 31 not met; Fairness offered, 81% and 28 not met (before: 81% and 29). The
 Fairness own run is unchanged: weekend score 0.15 and 33 not met on the default
 sample, 0.27 and 41 on the short-staffed one. The guard buys 1 to 2 more
 preferences met against 3 points of weekend fairness on the default sample.
-Re-measured numbers after the change follow.
+Measured again with the guard in place, on the same five schedules, five runs
+each (the candidate derived from Balanced): it passes the offer rule in 25 of
+25 runs (before: Med-Surg 2 of 15, ICU 10 of 10). It never misses more
+preferences than Balanced (0 to 4 fewer). Weekend fairness gain over Balanced
+on Med-Surg: fully staffed 6-week sample +0.7 to +2.0 points (average +1.2);
+12-week leave test +0.6 to +3.4 (average +1.9); short-staffed sample +3.4 to
++7.9 (average +5.7). ICU is unchanged (+4 to +13 points). Without the guard the
+gains were larger (averages +3.2, +2.8 and +10.0 on the same three) but the
+schedule was withheld for its missed preferences.
+
+In the app (the 12-week leave test generated once more): Med-Surg Balanced
+$274,877, 6 overtime, 0 agency, 71 preferences not met, weekend fairness 87%;
+Fairness offered: 'Compared with Balanced: weekend fairness 90% instead of 87%;
+2 more preferences met; same cost.'; Cost not offered ('The only overtime left
+is on charge shifts, and no schedule at least $50 cheaper was found.').
 
 ### Tests
 

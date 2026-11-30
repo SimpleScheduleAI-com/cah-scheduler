@@ -41,6 +41,15 @@ vi.mock("@/lib/engine/scheduler/overtime-relief", async () => {
   >("@/lib/engine/scheduler/overtime-relief");
   return { ...actual, relieveOvertime: vi.fn(actual.relieveOvertime) };
 });
+vi.mock("@/lib/engine/scheduler/local-search", async () => {
+  const actual = await vi.importActual<
+    typeof import("@/lib/engine/scheduler/local-search")
+  >("@/lib/engine/scheduler/local-search");
+  return {
+    ...actual,
+    weekendRedistributionSweep: vi.fn(actual.weekendRedistributionSweep),
+  };
+});
 vi.mock("@/lib/engine/scheduler/levelling", async () => {
   const actual = await vi.importActual<
     typeof import("@/lib/engine/scheduler/levelling")
@@ -58,6 +67,8 @@ describe("the agency pass runs in every variant path", () => {
     const levelling = await import("@/lib/engine/scheduler/levelling");
     const relief = await import("@/lib/engine/scheduler/overtime-relief");
     const scheduler = await import("@/lib/engine/scheduler");
+    const localSearch = await import("@/lib/engine/scheduler/local-search");
+    vi.mocked(localSearch.weekendRedistributionSweep).mockClear();
     vi.mocked(agency.replaceAgencyShifts).mockClear();
     vi.mocked(agency.replaceStaffOvertimeWithAgency).mockClear();
     vi.mocked(relief.relieveOvertime).mockClear();
@@ -83,6 +94,20 @@ describe("the agency pass runs in every variant path", () => {
     expect(count(COST_OPTIMIZED)).toBe(2);
     // The hand-over step runs once, on the derived Fairness candidate.
     expect(handCalls.calls).toHaveLength(1);
+
+    // The preference guard is on exactly one weekend sweep: the one of the
+    // Fairness candidate derived from Balanced. If the runner stops setting
+    // the flag, or sets it on another sweep, this fails.
+    const sweepWeights = vi
+      .mocked(localSearch.weekendRedistributionSweep)
+      .mock.calls.map((c) => c[2]);
+    expect(
+      sweepWeights.filter((w) => w.protectPreferences === true),
+    ).toHaveLength(1);
+    expect(sweepWeights.filter((w) => !w.protectPreferences).length).toBe(
+      sweepWeights.length - 1,
+    );
+    expect(sweepWeights.length).toBeGreaterThan(1);
 
     // Every call of the three passes in the order they ran.
     type Step = { kind: "R" | "A" | "L" | "S"; i: number; order: number };
