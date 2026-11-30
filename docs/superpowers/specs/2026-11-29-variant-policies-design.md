@@ -155,24 +155,26 @@ so far in the period; then the nurse whose week is closest to her own contract
 (a 0.9 FTE nurse at 36 hours before a 0.6 FTE nurse at 36). Coverage still
 wins: when one nurse is the only candidate she is used.
 
-### 5.3 One policy difference per variant: the order of the cost groups
+### 5.3 One policy difference per variant: who takes a place beyond contracts
 
-The cost order (`costTier`, v1.20) has five groups. A variant differs only in
-where staff overtime sits relative to agency; the order becomes part of the
-profile a run uses:
+In every variant a nurse within her contract comes first (fair hours,
+unchanged). The variants differ only in who takes a place that no nurse within
+contract can take. The cost order (`costTier`, v1.20) has these groups; its
+order becomes part of the profile a run uses:
 
-| Group                                           | Fairness | Balanced (today) | Cost |
-| ----------------------------------------------- | -------- | ---------------- | ---- |
-| Staff with no overtime (per-diem included)      | 1st      | 1st              | 1st  |
-| Staff, one extra shift (week up to 48 h)        | 3rd      | 2nd              | 2nd  |
-| Staff, more overtime (up to the 60 h hard rule) | last     | last             | 2nd  |
-| Agency with no overtime                         | 2nd      | 3rd              | 3rd  |
-| Weekend-exempt nurse on a weekend, no overtime  | 4th      | 4th              | 4th  |
+| Group                                           | Fairness | Balanced (today) | Cost                            |
+| ----------------------------------------------- | -------- | ---------------- | ------------------------------- |
+| Staff with no overtime (per-diem included)      | 1st      | 1st              | These four are one group in     |
+| Staff, one extra shift (week up to 48 h)        | 3rd      | 2nd              | Cost: the candidate whose shift |
+| Staff, more overtime (up to the 60 h hard rule) | last     | last             | costs the fewest dollars is     |
+| Agency with no overtime                         | 2nd      | 3rd              | picked (see below)              |
+| Weekend-exempt nurse on a weekend, no overtime  | 4th      | 4th              | After all the others            |
 
-So Fairness asks nobody to stay while agency can work; Cost uses staff overtime
-of any length before agency, because overtime is cheaper at any length; a
-weekend exemption is respected equally in all three. The hard rules (60 hours,
-rest, consecutive days) are unchanged.
+So Fairness asks nobody to stay while agency can work; Cost compares real
+dollars, which at the sample rates puts a lower-paid nurse's straight-time
+shift first, then per-diem, then overtime, then agency; a weekend exemption is
+respected equally in all three. The hard rules (60 hours, rest, consecutive
+days) are unchanged.
 
 - **Every step of a variant's own run uses its order:** construction, repair,
   the 5.1 search, the overtime sweep and the agency pass. (Today Cost's own run
@@ -184,10 +186,20 @@ rest, consecutive days) are unchanged.
   a charge place goes to an agency nurse who can take it.
 - **The soft weights are unchanged.** The cost order outranks them wherever a
   candidate from an earlier group exists; they decide inside a group.
-- **Cost inside the extra-shift group:** the nurse whose shift costs least at
-  her rate first, then 5.2. Dollars are not used for any straight-time place
-  (that would move hours from senior to junior nurses, which section 6 rules
-  out).
+- **Cost: contract hours first, then the cheapest dollars** (founder,
+  2026-11-30: "Cost should not cut nurses' working hours below her contract,
+  but other than that, it should try to save the cost as much as possible").
+  A nurse within her contract keeps her place in every variant: the fair-hours
+  rule and levelling are unchanged, so when there is less work than contract
+  hours the shortfall stays shared evenly, as in Balanced. For every place that
+  no nurse within contract can take, Cost picks the candidate whose shift costs
+  the fewest dollars at her rate (hours past 40 in her week at 1.5 times; an
+  agency nurse at her bill rate), instead of by the soft score: a lower-paid
+  part-timer above her contract before a higher-paid one, a per-diem nurse
+  before a dearer overtime shift, overtime before agency when it is cheaper.
+  Hard rules, the role of the place, charge and supervision still come first,
+  and a weekend-exempt nurse on a weekend stays last. A candidate with no rate
+  is ranked by the Balanced order after those with one.
 
 ### 5.4 Each variant is judged on its own goal
 
@@ -200,10 +212,15 @@ and agency together, no fewer places, charge or supervisor shifts). It becomes:
   least $50, with every nurse on both schedules carrying a rate. It may hold
   more overtime or a less even weekend share; the card says so. Without rates
   it is judged as today, on overtime, agency and float counts.
-- **Fairness** is offered when its burden on staff is lower: fewer staff
-  overtime shifts than Balanced, or the same number and a weekend-share score
-  better by at least 0.005 (today's margin). It may cost more or use more
-  agency; the card says so.
+- **Fairness** is offered when it is better for staff on at least one of
+  three measures and not worse on the others: (1) staff overtime shifts (a
+  count); (2) the weekend-share score, by at least 0.005; (3) the preference
+  score (shift type, days off and "avoid weekends" wishes not met, as the
+  Preference bar counts them), by at least 0.005. Between its two tries: fewer
+  overtime shifts first, then the lower sum of the two scores. It may cost more
+  or use more agency; the card says so. (Preferences were already used by the
+  generator in every variant and weighted more under Fairness; what was missing
+  is that the Fairness test ignored them.)
 
 Each variant still gets two tries (its own run, and Balanced adjusted), and
 the better on its goal is kept. A variant that is not offered stores
@@ -218,8 +235,13 @@ Generate again to re-check." stays for that case.
 
 ### 5.5 What the page says
 
-- An offered card keeps its sentence, now able to read both ways: "Compared
-  with Balanced: $168 more; 1 more agency shift; 2 fewer overtime shifts."
+- An offered card keeps its sentence, now able to read both ways and to name
+  preferences: "Compared with Balanced: $168 more; 1 more agency shift; 2
+  fewer overtime shifts; 3 more preferences met." The card's counts gain
+  "Preferences not met N".
+- In Score details the two bars that together are fairness to staff are
+  labelled for what they measure: "Weekend fairness" (weekend share) and
+  "Preferences met". The numbers are unchanged.
 - A card that is not offered names the reason instead of "No better schedule
   was found for this goal":
   - Cost: "No cheaper schedule: every shift is already covered without
@@ -253,17 +275,17 @@ is not required to show Cost offered (see 5.7).
 
 ### 5.7 What to expect (honest)
 
-| Roster                   | Balanced                                       | Cost                                 | Fairness                                                |
-| ------------------------ | ---------------------------------------------- | ------------------------------------ | ------------------------------------------------------- |
-| Fully staffed (sample)   | No overtime or agency                          | Not offered, with the reason         | Same cost; weekends more even (88% against 82% today)   |
-| Leave, charge nurses out | Overtime on charge shifts nobody else can lead | Not offered, with the reason         | About $170 more: agency instead of an extra staff shift |
-| 2 or 3 RN vacancies      | About $1,000 less than today (5.1)             | Offered only if it finds $50 or more | Agency or per-diem where an extra shift is not forced   |
+| Roster                   | Balanced                                       | Cost                                                         | Fairness                                                                  |
+| ------------------------ | ---------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| Fully staffed (sample)   | No overtime or agency                          | Check line: every hour is a contract hour, nothing to save   | Same cost; weekends more even (88% against 82% today), preferences as met |
+| Leave, charge nurses out | Overtime on charge shifts nobody else can lead | Cheapest person for each extra shift; small or no difference | About $170 more: agency instead of an extra staff shift                   |
+| 2 or 3 RN vacancies      | About $1,000 less than today (5.1)             | Tens to a few hundred dollars: cheapest extra hours          | Agency or per-diem where an extra shift is not forced                     |
 
-**Cost will rarely be offered.** Once 5.1 removes the waste, Balanced is
-already the cheapest schedule under its rule. Cost can beat it only where a
-nurse working past 48 hours replaces an agency shift (about $200 saved per
-shift at the sample rates), and in no scenario measured did that arise. Most
-of the time its card will give the reason no cheaper schedule exists.
+**Cost saves only on hours beyond contracts.** On a fully staffed roster every
+hour is a contract hour and Cost shows as its check line. A quick estimate of
+what moving contract hours to lower-paid nurses would save on the 6-week sample
+was about $1,260 with no limit (one float RN left with 3 of her 18 shifts) and
+$940 with a limit of one shift a week; the founder ruled that out.
 
 These are estimates from the experiments in section 2. The 5.1 search itself
 has not been built, so its saving is the count of relievable shifts (6 of 9
@@ -291,13 +313,12 @@ second sample is built from the first.
 
 ## 6. Calls made without the founder (overrule any)
 
-1. "Highest-paid nurses short of hours first" is left out of Cost: it saves
-   about $680 per 12 weeks and cuts the hours of the most experienced staff.
-2. Fairness means "nobody is asked for overtime while per-diem or agency can
-   work" plus even weekends. It does not try to honor more preferences by
-   spending.
+1. Dollars are not used for a place a nurse within contract can take; the
+   founder confirmed it (section 7).
+2. The Fairness bar is not turned into one combined number; its two parts
+   are shown as two labelled bars (5.5).
 3. Cost's threshold is $50; Fairness keeps today's 0.005 margin.
-4. The fairness bar stays weekend share only.
+4. A candidate with no hourly rate is ranked after those with one in Cost.
 5. Balanced keeps the one-extra-shift rule the founder chose on 2026-11-29.
 
 ## 7. Decided by the founder (2026-11-29 and 30)
@@ -309,3 +330,7 @@ second sample is built from the first.
 3. The demo gets a second, short-staffed sample; the default sample is not
    changed.
 4. The names stay: Balanced, Fairness Optimized, Cost Optimized.
+5. Cost never takes a nurse's contract hours; for every place beyond
+   contracts it picks the cheapest dollars (2026-11-30).
+6. Fairness is more than weekends: the Fairness variant is judged on overtime
+   asked of staff, weekend share and preferences met (2026-11-30).
