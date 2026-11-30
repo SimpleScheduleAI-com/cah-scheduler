@@ -24,6 +24,7 @@ import {
 } from "./local-search";
 import { levelHours } from "./levelling";
 import { replaceAgencyShifts } from "./agency";
+import { relieveOvertime } from "./overtime-relief";
 import {
   laborCost,
   type CostShift,
@@ -570,8 +571,9 @@ async function runLockedJob(
     // Own run: the full pipeline (construction, repair, local search, sweeps,
     // levelling) under FAIR weights and its own seed.
     // Derived: Balanced's assignments plus weekendRedistributionSweep under
-    // FAIR weights (weekendCount=3.0), then levelling. Kept as the second
-    // candidate because independent FAIR runs have lost to it before: an
+    // FAIR weights (weekendCount=3.0), then overtime relief, the agency pass
+    // and levelling. Kept as the second candidate because independent FAIR
+    // runs have lost to it before: an
     // independent FAIR run can produce a worse weekend distribution, because
     // its high preference weight (2.0) honours avoidWeekends flags and
     // concentrates weekends on fewer staff. Starting from Balanced avoids that
@@ -644,8 +646,11 @@ async function runLockedJob(
     const fairBase = balancedResult.assignments.map((a) => ({ ...a }));
     const fairSwept = weekendRedistributionSweep(fairBase, context, FAIR);
     recomputeOvertimeFlags(fairSwept, context.priorAssignments ?? []);
-    // Same steps as a full run (generateSchedule): the agency pass, then levelling.
-    const fairAgency = replaceAgencyShifts(fairSwept, context, FAIR);
+    // Same steps as a full run (generateSchedule): overtime relief, the agency
+    // pass, then levelling.
+    const fairRelieved = relieveOvertime(fairSwept, context, FAIR);
+    recomputeOvertimeFlags(fairRelieved, context.priorAssignments ?? []);
+    const fairAgency = replaceAgencyShifts(fairRelieved, context, FAIR);
     recomputeOvertimeFlags(fairAgency, context.priorAssignments ?? []);
     const fairLevelled = levelHours(fairAgency, context);
     recomputeOvertimeFlags(fairLevelled, context.priorAssignments ?? []);
@@ -676,10 +681,10 @@ async function runLockedJob(
     // is applied in the local search and sweeps).
     // Derived: Balanced's assignments, then overtimeReductionSweep and
     // weekendRedistributionSweep under COST_OPTIMIZED weights (OT=3.0,
-    // agency=5.0, float=2.0), then levelling. Starting from Balanced's
-    // assignments guarantees Cost ≤ Balanced on OT count: the sweeps can only
-    // reduce OT/agency/float further — the high OT penalty outweighs any
-    // weekend or preference benefit.
+    // agency=5.0, float=2.0), then overtime relief, the agency pass and
+    // levelling. Starting from Balanced's assignments guarantees Cost ≤
+    // Balanced on OT count: the sweeps can only reduce OT/agency/float further
+    // — the high OT penalty outweighs any weekend or preference benefit.
     // The choice is the same as for FAIR, on the cost score.
     // The Cost choice also compares dollars (isAcceptable): a candidate that
     // costs more than Balanced is not offered. Read once, for the whole roster.
@@ -733,8 +738,14 @@ async function runLockedJob(
       COST_OPTIMIZED,
     );
     recomputeOvertimeFlags(costSwept, context.priorAssignments ?? []);
-    const costAgency = replaceAgencyShifts(
+    const costRelieved = relieveOvertime(
       costSwept,
+      costContext,
+      COST_OPTIMIZED,
+    );
+    recomputeOvertimeFlags(costRelieved, context.priorAssignments ?? []);
+    const costAgency = replaceAgencyShifts(
+      costRelieved,
       costContext,
       COST_OPTIMIZED,
     );

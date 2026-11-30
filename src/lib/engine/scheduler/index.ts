@@ -9,6 +9,7 @@ import { repairHardViolations } from "./repair";
 import { describeUnderstaffed } from "./understaffed";
 import { levelHours } from "./levelling";
 import { replaceAgencyShifts } from "./agency";
+import { relieveOvertime } from "./overtime-relief";
 import { outsideAssignmentDrafts } from "@/lib/staffing/outside-assignments";
 import {
   localSearch,
@@ -192,6 +193,14 @@ export function generateSchedule(
   recomputeOvertimeFlags(finalAssignments, context.priorAssignments ?? []); // refresh OT flags after potential staff moves
   const _t5 = Date.now();
 
+  // Phase 5.5: Overtime relief. Overtime that one or two hand-overs can remove
+  // (a free nurse takes a shift of the overtime nurse's week, or takes one of
+  // another nurse's shifts so that nurse can take it), each tested with the
+  // real hard rules; applied without a soft-penalty test.
+  const relieved = relieveOvertime(finalAssignments, context, weights);
+  recomputeOvertimeFlags(relieved, context.priorAssignments ?? []);
+  const _t5r = Date.now();
+
   // Phase 6: Levelling pass. Last, so its result is what the manager gets:
   // moves shifts from the most over-scheduled nurse of a role to the most
   // under-scheduled one wherever every rule still holds. Coverage is
@@ -199,11 +208,7 @@ export function generateSchedule(
   // Agency bookings construction made may no longer be needed: the sweeps
   // have changed who is free. Before levelling, so a regular nurse under
   // contract is offered the shift before levelling hands her someone else's.
-  const withoutSpareAgency = replaceAgencyShifts(
-    finalAssignments,
-    context,
-    weights,
-  );
+  const withoutSpareAgency = replaceAgencyShifts(relieved, context, weights);
   recomputeOvertimeFlags(withoutSpareAgency, context.priorAssignments ?? []);
   const _t55 = Date.now();
 
@@ -214,7 +219,7 @@ export function generateSchedule(
   console.log(
     `[scheduler] ${context.shifts.length} shifts / ${context.staffList.filter((s) => s.isActive).length} active staff` +
       ` | greedy: ${_t1 - _t0}ms, repair: ${_t2 - _t1}ms, localSearch(${localSearchIterations}): ${_t3 - _t2}ms` +
-      `, OTsweep: ${_t4 - _t3}ms, weekendSweep: ${_t5 - _t4}ms, agency: ${_t55 - _t5}ms, levelling: ${_t6 - _t55}ms, total: ${_t6 - _t0}ms`,
+      `, OTsweep: ${_t4 - _t3}ms, weekendSweep: ${_t5 - _t4}ms, relief: ${_t5r - _t5}ms, agency: ${_t55 - _t5r}ms, levelling: ${_t6 - _t55}ms, total: ${_t6 - _t0}ms`,
   );
 
   // The list describes the schedule being returned, not the post-repair one.
