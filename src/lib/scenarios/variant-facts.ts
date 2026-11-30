@@ -9,6 +9,7 @@
  */
 import { isWeekend } from "@/lib/date/week";
 import { isRegularStaff } from "@/lib/engine/scheduler/contract";
+import { preferenceChecks, type Preferences } from "./preference-misses";
 
 export interface VariantFacts {
   overtimeShifts: number;
@@ -19,6 +20,12 @@ export interface VariantFacts {
   weekendSpread: { fewest: number; most: number } | null;
   /** Staff id -> weekend shifts, for the same regular, non-exempt staff the spread covers. */
   weekendByStaff: Record<string, number>;
+  /**
+   * Preferences the schedule does not honour (shift type, preferred days off,
+   * avoid weekends), counted over every stored row. Null when the caller passed
+   * no preferences.
+   */
+  preferencesNotMet: number | null;
 }
 
 export interface SnapshotRow {
@@ -29,30 +36,49 @@ export interface SnapshotRow {
 }
 
 /**
- * `shiftDate` maps shift id -> YYYY-MM-DD (rows whose shift is unknown are left
- * out). A person counts toward the weekend spread when she has at least one row,
+ * `shiftInfo` maps shift id -> its date (YYYY-MM-DD) and shift type (rows whose
+ * shift is unknown are left out). `preferencesNotMet` counts the misses of
+ * `preferenceChecks` over the rows; it is null when no entry of `staff` has a
+ * `preferences` key at all (the caller passed no preferences), and a number,
+ * possibly 0, otherwise (a person with `preferences: null` or no entry adds
+ * nothing). A person counts toward the weekend spread when she has at least one row,
  * is regular staff (`isRegularStaff`: full-time, part-time, float; the definition
  * fair hours uses) and is not weekend-exempt; one with no weekend shift counts as
  * 0. Per-diem and agency staff are left out.
  */
 export function variantFacts(
   rows: SnapshotRow[],
-  shiftDate: Map<string, string>,
-  staff: Map<string, { employmentType: string; weekendExempt: boolean }>,
+  shiftInfo: Map<string, { date: string; shiftType: string }>,
+  staff: Map<
+    string,
+    {
+      employmentType: string;
+      weekendExempt: boolean;
+      preferences?: Preferences | null;
+    }
+  >,
 ): VariantFacts {
   let overtimeShifts = 0;
   let agencyShifts = 0;
   let floatShifts = 0;
   let floatStored = false;
+  let preferencesNotMet = 0;
+  const preferencesPassed = [...staff.values()].some((p) => "preferences" in p);
   const weekendsByNurse = new Map<string, number>();
 
   for (const row of rows) {
-    const date = shiftDate.get(row.shiftId);
-    if (date === undefined) continue;
+    const info = shiftInfo.get(row.shiftId);
+    if (info === undefined) continue;
+    const { date, shiftType } = info;
     const person = staff.get(row.staffId);
 
     if (row.isOvertime) overtimeShifts++;
     if (person?.employmentType === "agency") agencyShifts++;
+    preferencesNotMet += preferenceChecks(
+      person?.preferences,
+      date,
+      shiftType,
+    ).misses;
     if (typeof row.isFloat === "boolean") {
       floatStored = true;
       if (row.isFloat) floatShifts++;
@@ -78,6 +104,7 @@ export function variantFacts(
         ? null
         : { fewest: Math.min(...perNurse), most: Math.max(...perNurse) },
     weekendByStaff,
+    preferencesNotMet: preferencesPassed ? preferencesNotMet : null,
   };
 }
 
@@ -102,6 +129,8 @@ export interface VariantComparison {
   weekendStaffChanged: number;
   /** The spread both sides share when `weekendSpread` is null because the ends are unchanged; else null. */
   weekendSpreadStill: { fewest: number; most: number } | null;
+  /** Variant minus Balanced: negative = fewer not met. Null when either side is null. */
+  preferencesNotMet: number | null;
 }
 
 export function compareWithBalanced(
@@ -134,5 +163,9 @@ export function compareWithBalanced(
     weekendSpread: a && b && !endsUnchanged ? { from: a, to: b } : null,
     weekendStaffChanged,
     weekendSpreadStill: endsUnchanged ? b : null,
+    preferencesNotMet:
+      variant.preferencesNotMet === null || balanced.preferencesNotMet === null
+        ? null
+        : variant.preferencesNotMet - balanced.preferencesNotMet,
   };
 }

@@ -5,6 +5,13 @@
  */
 import { formatDollars } from "@/lib/cost/format";
 import type { VariantComparison, VariantFacts } from "./variant-facts";
+import {
+  SCENARIO_NAMES,
+  notOfferedSentence,
+  type NotOfferedReason,
+} from "./variants";
+
+export { notOfferedSentence };
 
 export const NO_DIFFERENCE_SENTENCE =
   "Same overtime, agency and weekend shifts as Balanced.";
@@ -26,16 +33,72 @@ export function isCopyOfBalanced(s: {
   return s.sameAsBalanced && s.changedAssignments === 0;
 }
 
+/** What the Cost check line starts with; the reason sentence follows. */
+export const COST_CHECK_PREFIX = "Cost check:";
+
+/** Shown above the cards when neither variant was offered. */
+export const NOTHING_TO_CHOOSE_SENTENCE =
+  "This roster covers the schedule one way. There is nothing cheaper or kinder to choose.";
+
+/** What the page reads of a stored variant to lay out its cards. */
+interface VerdictRow {
+  name: string;
+  /** Null on Balanced and on a variant generated before the verdict was stored. */
+  offered: boolean | null;
+  notOfferedReason: NotOfferedReason | null;
+}
+
+/** True when the stored verdict says the variant was not offered (with its reason). */
+const judgedNotOffered = (row: VerdictRow): boolean =>
+  row.offered === false && row.notOfferedReason !== null;
+
+/**
+ * True for the Cost variant judged not offered: it is shown as one line under
+ * the cards, not as a card. A row from before the verdict (`offered` null) is
+ * never one, so a Cost copy of Balanced stays a card.
+ */
+export function showsAsCostCheck(row: VerdictRow): boolean {
+  return row.name === SCENARIO_NAMES.cost && judgedNotOffered(row);
+}
+
+/** "Cost check: No cheaper schedule was found."; null when the row is not a Cost check. */
+export function costCheckLine(row: VerdictRow): string | null {
+  return showsAsCostCheck(row)
+    ? `${COST_CHECK_PREFIX} ${notOfferedSentence(row.notOfferedReason!)}`
+    : null;
+}
+
+/** The rows that get a card, in order: all but the Cost check. */
+export function visibleCards<T extends VerdictRow>(rows: T[]): T[] {
+  return rows.filter((r) => !showsAsCostCheck(r));
+}
+
+/** True when both the Cost and the Fairness variant were judged not offered. */
+export function nothingToChoose(rows: VerdictRow[]): boolean {
+  const judged = (name: string) =>
+    rows.some((r) => r.name === name && judgedNotOffered(r));
+  return judged(SCENARIO_NAMES.cost) && judged(SCENARIO_NAMES.fair);
+}
+
+/** The grid's columns follow the number of cards: two cards leave no empty third column. */
+export function variantGridClass(cards: number): string {
+  return cards >= 3
+    ? "grid gap-4 md:grid-cols-2 lg:grid-cols-3"
+    : "grid gap-4 md:grid-cols-2";
+}
+
 const range = (r: { fewest: number; most: number }): string =>
   r.fewest === r.most ? `${r.fewest}` : `${r.fewest}–${r.most}`;
 
-/** "Overtime shifts 10 · Agency shifts 2 · Float shifts 0"; float left out when not known. */
+/** "Overtime shifts 10 · Agency shifts 2 · Float shifts 0 · Preferences not met 4"; float and preferences left out when not known. */
 export function factsLine(f: VariantFacts): string {
   const parts = [
     `Overtime shifts ${f.overtimeShifts}`,
     `Agency shifts ${f.agencyShifts}`,
   ];
   if (f.floatShifts !== null) parts.push(`Float shifts ${f.floatShifts}`);
+  if (f.preferencesNotMet !== null)
+    parts.push(`Preferences not met ${f.preferencesNotMet}`);
   return parts.join(" · ");
 }
 
@@ -56,7 +119,8 @@ function countPart(diff: number, noun: string): string | null {
 /**
  * "Compared with Balanced: $2,340 less; 2 fewer agency shifts; 6 fewer overtime
  * shifts; weekend spread 2–4 instead of 1–5." Order: dollars, agency, overtime,
- * float, weekend. Parts that are zero, null or unchanged are left out. Dollars
+ * float, weekend, preferences ("N more preferences met" when fewer are not
+ * met, "N fewer preferences met" when more). Parts that are zero, null or unchanged are left out. Dollars
  * that round to $0 read "same cost", but only when something else differs.
  * When the ends of the weekend spread are unchanged yet weekend shifts moved
  * between people: "weekend shifts change for 4 people (spread still 1–7)".
@@ -88,6 +152,13 @@ export function comparisonSentence(c: VariantComparison): string {
         (c.weekendSpreadStill
           ? ` (spread still ${range(c.weekendSpreadStill)})`
           : ""),
+    );
+  }
+  const prefs = c.preferencesNotMet;
+  if (prefs) {
+    const n = Math.abs(prefs);
+    parts.push(
+      `${n} ${prefs < 0 ? "more" : "fewer"} preference${n === 1 ? "" : "s"} met`,
     );
   }
   if (parts.length === 0) return NO_DIFFERENCE_SENTENCE;

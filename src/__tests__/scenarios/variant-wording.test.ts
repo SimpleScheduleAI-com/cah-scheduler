@@ -5,11 +5,20 @@
 import { describe, it, expect } from "vitest";
 import {
   COPY_OF_BALANCED_SENTENCE,
+  COST_CHECK_PREFIX,
+  NOTHING_TO_CHOOSE_SENTENCE,
   comparisonSentence,
+  costCheckLine,
   factsLine,
   isCopyOfBalanced,
+  notOfferedSentence,
+  nothingToChoose,
+  showsAsCostCheck,
+  variantGridClass,
+  visibleCards,
   weekendLine,
 } from "@/lib/scenarios/variant-wording";
+import type { NotOfferedReason } from "@/lib/scenarios/variants";
 import type {
   VariantComparison,
   VariantFacts,
@@ -21,6 +30,7 @@ const facts = (over: Partial<VariantFacts> = {}): VariantFacts => ({
   floatShifts: 0,
   weekendSpread: { fewest: 2, most: 5 },
   weekendByStaff: {},
+  preferencesNotMet: null,
   ...over,
 });
 
@@ -32,6 +42,7 @@ const cmp = (over: Partial<VariantComparison> = {}): VariantComparison => ({
   weekendSpread: null,
   weekendStaffChanged: 0,
   weekendSpreadStill: null,
+  preferencesNotMet: null,
   ...over,
 });
 
@@ -44,6 +55,25 @@ describe("factsLine", () => {
   it("leaves the float part out when it is not known (null), never says 0", () => {
     expect(factsLine(facts({ floatShifts: null }))).toBe(
       "Overtime shifts 10 · Agency shifts 2",
+    );
+  });
+});
+
+describe("factsLine: preferences", () => {
+  it("adds 'Preferences not met N' after the float part when known, 0 included", () => {
+    expect(factsLine(facts({ preferencesNotMet: 12 }))).toBe(
+      "Overtime shifts 10 · Agency shifts 2 · Float shifts 0 · Preferences not met 12",
+    );
+    expect(factsLine(facts({ preferencesNotMet: 0 }))).toBe(
+      "Overtime shifts 10 · Agency shifts 2 · Float shifts 0 · Preferences not met 0",
+    );
+    expect(factsLine(facts({ floatShifts: null, preferencesNotMet: 3 }))).toBe(
+      "Overtime shifts 10 · Agency shifts 2 · Preferences not met 3",
+    );
+  });
+  it("leaves it out when unknown (null): the line is as it was", () => {
+    expect(factsLine(facts({ preferencesNotMet: null }))).toBe(
+      "Overtime shifts 10 · Agency shifts 2 · Float shifts 0",
     );
   });
 });
@@ -223,6 +253,168 @@ describe("comparisonSentence", () => {
     expect(comparisonSentence(cmp({ dollars: -500 }))).toBe(
       "Compared with Balanced: $500 less.",
     );
+  });
+});
+
+describe("comparisonSentence: preferences", () => {
+  it("fewer not met reads 'more preferences met', after the weekend part", () => {
+    expect(
+      comparisonSentence(
+        cmp({
+          overtimeShifts: -2,
+          weekendSpread: {
+            from: { fewest: 1, most: 5 },
+            to: { fewest: 2, most: 4 },
+          },
+          preferencesNotMet: -6,
+        }),
+      ),
+    ).toBe(
+      "Compared with Balanced: 2 fewer overtime shifts; weekend spread 2–4 instead of 1–5; 6 more preferences met.",
+    );
+  });
+  it("more not met reads 'fewer preferences met'", () => {
+    expect(comparisonSentence(cmp({ preferencesNotMet: 4 }))).toBe(
+      "Compared with Balanced: 4 fewer preferences met.",
+    );
+  });
+  it("singular: 1 more preference met, 1 fewer preference met", () => {
+    expect(comparisonSentence(cmp({ preferencesNotMet: -1 }))).toBe(
+      "Compared with Balanced: 1 more preference met.",
+    );
+    expect(comparisonSentence(cmp({ preferencesNotMet: 1 }))).toBe(
+      "Compared with Balanced: 1 fewer preference met.",
+    );
+  });
+  it("comes after the weekend-people part too", () => {
+    expect(
+      comparisonSentence(
+        cmp({
+          weekendStaffChanged: 2,
+          weekendSpreadStill: { fewest: 1, most: 7 },
+          preferencesNotMet: -3,
+        }),
+      ),
+    ).toBe(
+      "Compared with Balanced: weekend shifts change for 2 people (spread still 1–7); 3 more preferences met.",
+    );
+  });
+  it("is left out when the difference is 0 or null", () => {
+    expect(
+      comparisonSentence(cmp({ agencyShifts: -1, preferencesNotMet: 0 })),
+    ).toBe("Compared with Balanced: 1 fewer agency shift.");
+    expect(
+      comparisonSentence(cmp({ agencyShifts: -1, preferencesNotMet: null })),
+    ).toBe("Compared with Balanced: 1 fewer agency shift.");
+    expect(comparisonSentence(cmp({ preferencesNotMet: 0 }))).toBe(
+      "Same overtime, agency and weekend shifts as Balanced.",
+    );
+    expect(comparisonSentence(cmp({ preferencesNotMet: null }))).toBe(
+      "Same overtime, agency and weekend shifts as Balanced.",
+    );
+  });
+  it("preferences alone make a sentence, with 'same cost' in front when dollars round to $0", () => {
+    expect(
+      comparisonSentence(cmp({ dollars: 0.2, preferencesNotMet: -2 })),
+    ).toBe("Compared with Balanced: same cost; 2 more preferences met.");
+  });
+});
+
+describe("notOfferedSentence", () => {
+  const cases: [NotOfferedReason, string][] = [
+    [
+      "cost_no_premium",
+      "No cheaper schedule: every shift is already covered without overtime or agency.",
+    ],
+    [
+      "cost_forced_overtime",
+      "No cheaper schedule: the overtime left is on charge shifts only these nurses can lead.",
+    ],
+    ["cost_none_cheaper", "No cheaper schedule was found."],
+    [
+      "fairness_nothing_kinder",
+      "No kinder schedule: weekends and preferences are already as even as the rules allow, and no overtime can be spared.",
+    ],
+  ];
+  it.each(cases)("%s", (reason, sentence) => {
+    expect(notOfferedSentence(reason)).toBe(sentence);
+  });
+});
+
+describe("the Cost check line and the page's layout decisions", () => {
+  const row = (
+    name: string,
+    offered: boolean | null,
+    notOfferedReason: NotOfferedReason | null = null,
+  ) => ({ name, offered, notOfferedReason });
+  const bal = row("Balanced", null);
+  const fairOff = row("Fairness Optimized", false, "fairness_nothing_kinder");
+  const costOff = row("Cost Optimized", false, "cost_no_premium");
+  const fairOn = row("Fairness Optimized", true);
+  const costOn = row("Cost Optimized", true);
+  const fairOld = row("Fairness Optimized", null);
+  const costOld = row("Cost Optimized", null);
+
+  it("the constants", () => {
+    expect(COST_CHECK_PREFIX).toBe("Cost check:");
+    expect(NOTHING_TO_CHOOSE_SENTENCE).toBe(
+      "This roster covers the schedule one way. There is nothing cheaper or kinder to choose.",
+    );
+  });
+
+  it("showsAsCostCheck: only a Cost row that was judged not offered", () => {
+    expect(showsAsCostCheck(costOff)).toBe(true);
+    expect(showsAsCostCheck(costOn)).toBe(false);
+    expect(showsAsCostCheck(fairOff)).toBe(false);
+    expect(showsAsCostCheck(bal)).toBe(false);
+  });
+
+  it("a variant generated before the verdict (offered null) is never a Cost check, a Cost copy stays a card", () => {
+    expect(showsAsCostCheck(costOld)).toBe(false);
+    expect(visibleCards([bal, fairOld, costOld])).toEqual([
+      bal,
+      fairOld,
+      costOld,
+    ]);
+    expect(nothingToChoose([bal, fairOld, costOld])).toBe(false);
+  });
+
+  it("costCheckLine is 'Cost check: ' + the reason sentence, capital letter kept; null when not a Cost check", () => {
+    expect(costCheckLine(costOff)).toBe(
+      "Cost check: No cheaper schedule: every shift is already covered without overtime or agency.",
+    );
+    expect(
+      costCheckLine(row("Cost Optimized", false, "cost_none_cheaper")),
+    ).toBe("Cost check: No cheaper schedule was found.");
+    expect(costCheckLine(costOn)).toBeNull();
+    expect(costCheckLine(fairOff)).toBeNull();
+    expect(costCheckLine(costOld)).toBeNull();
+  });
+
+  it("a Cost row not offered without a reason is not hidden (nothing to say in its place)", () => {
+    expect(showsAsCostCheck(row("Cost Optimized", false, null))).toBe(false);
+  });
+
+  it("visibleCards leaves out the Cost check row and keeps order; the Fairness row keeps its card", () => {
+    expect(visibleCards([bal, fairOff, costOff])).toEqual([bal, fairOff]);
+    expect(visibleCards([bal, fairOn, costOn])).toEqual([bal, fairOn, costOn]);
+  });
+
+  it("nothingToChoose only when both variants were judged not offered", () => {
+    expect(nothingToChoose([bal, fairOff, costOff])).toBe(true);
+    expect(nothingToChoose([bal, fairOn, costOff])).toBe(false);
+    expect(nothingToChoose([bal, fairOff, costOn])).toBe(false);
+    expect(nothingToChoose([bal, fairOff])).toBe(false);
+    expect(nothingToChoose([])).toBe(false);
+  });
+
+  it("the grid has as many columns as cards: two cards leave no empty third column", () => {
+    expect(variantGridClass(3)).toBe(
+      "grid gap-4 md:grid-cols-2 lg:grid-cols-3",
+    );
+    expect(variantGridClass(2)).toBe("grid gap-4 md:grid-cols-2");
+    expect(variantGridClass(1)).toBe("grid gap-4 md:grid-cols-2");
+    expect(variantGridClass(0)).toBe("grid gap-4 md:grid-cols-2");
   });
 });
 

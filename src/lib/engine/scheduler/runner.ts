@@ -7,6 +7,7 @@ import {
   schedule,
 } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
+import { preferenceChecks } from "@/lib/scenarios/preference-misses";
 import { syncScheduleHolidayRows } from "@/lib/holidays/holiday-tracking";
 import {
   generateSchedule,
@@ -140,30 +141,17 @@ export function scoreFromDrafts(
       : 0;
   const cost = Math.min(costPenalty, 1);
 
-  // Preference: mismatch ratio
+  // Preference: mismatch ratio (the count is shared with the variant cards)
   let prefChecks = 0;
   let mismatches = 0;
   for (const d of drafts) {
-    const s = context.staffMap.get(d.staffId);
-    if (!s?.preferences) continue;
-    const { preferredShift, preferredDaysOff, avoidWeekends } = s.preferences;
-    prefChecks++;
-    if (preferredShift !== "any" && preferredShift !== d.shiftType)
-      mismatches++;
-    if (preferredDaysOff.length > 0) {
-      prefChecks++;
-      const dayName = new Date(d.date).toLocaleDateString("en-US", {
-        weekday: "long",
-      });
-      if (preferredDaysOff.includes(dayName)) mismatches++;
-    }
-    if (avoidWeekends) {
-      const day = new Date(d.date).getDay();
-      if (day === 0 || day === 6) {
-        prefChecks++;
-        mismatches++;
-      }
-    }
+    const { checks, misses } = preferenceChecks(
+      context.staffMap.get(d.staffId)?.preferences,
+      d.date,
+      d.shiftType,
+    );
+    prefChecks += checks;
+    mismatches += misses;
   }
   const preference = prefChecks > 0 ? mismatches / prefChecks : 0;
 

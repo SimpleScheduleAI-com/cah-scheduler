@@ -27,6 +27,7 @@ import {
   appliedIssuesSentence,
   changesSentence,
   variantDescription,
+  type NotOfferedReason,
 } from "@/lib/scenarios/variants";
 import type {
   VariantComparison,
@@ -34,9 +35,14 @@ import type {
 } from "@/lib/scenarios/variant-facts";
 import {
   COPY_OF_BALANCED_SENTENCE,
+  NOTHING_TO_CHOOSE_SENTENCE,
   comparisonSentence,
+  costCheckLine,
   factsLine,
   isCopyOfBalanced,
+  nothingToChoose,
+  variantGridClass,
+  visibleCards,
   weekendLine,
 } from "@/lib/scenarios/variant-wording";
 import {
@@ -68,6 +74,9 @@ interface Scenario {
   status: string;
   /** True when no better schedule was found for this variant's goal (it is Balanced again). */
   sameAsBalanced: boolean;
+  /** The stored verdict: null on Balanced and on a variant generated before it was stored. */
+  offered: boolean | null;
+  notOfferedReason: NotOfferedReason | null;
   /** For a variant: assignments it has that Balanced does not, and Balanced's total (null otherwise). */
   changedAssignments: number | null;
   balancedAssignments: number | null;
@@ -153,7 +162,7 @@ function ScoreBar({ label, score }: { label: string; score: number | null }) {
 
   return (
     <div className="flex items-center gap-2">
-      <span className="w-20 text-xs font-medium text-muted-foreground">
+      <span className="w-28 text-xs font-medium text-muted-foreground">
         {label}
       </span>
       <div className="flex-1 h-3 rounded-full bg-muted overflow-hidden shadow-inner">
@@ -783,13 +792,19 @@ function ScenariosPageContent() {
         </div>
       ) : (
         <>
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {scenarios.map((s) => {
+          {nothingToChoose(scenarios) && (
+            <p className="mb-3 rounded-lg border bg-muted/50 p-3 text-sm font-medium">
+              {NOTHING_TO_CHOOSE_SENTENCE}
+            </p>
+          )}
+          <div className={variantGridClass(visibleCards(scenarios).length)}>
+            {visibleCards(scenarios).map((s) => {
               const focus: Record<string, string> = {
                 Balanced: "Balances all priorities equally",
                 "Fairness Optimized":
-                  "Maximises equal weekend & holiday distribution",
-                "Cost Optimized": "Minimises overtime and agency/float use",
+                  "Even weekends, preferences met, no overtime asked while per-diem or agency can work",
+                "Cost Optimized":
+                  "Contract hours first, then the cheapest person for every extra shift",
               };
               // A copy of Balanced: its numbers are Balanced's, so they are left out.
               const copy = isCopyOfBalanced(s);
@@ -824,9 +839,17 @@ function ScenariosPageContent() {
                         {focus[s.name]}
                       </p>
                     )}
-                    {variantDescription(s.description, s.sameAsBalanced) && (
+                    {variantDescription(
+                      s.description,
+                      s.sameAsBalanced,
+                      s.notOfferedReason,
+                    ) && (
                       <p className="text-xs text-muted-foreground">
-                        {variantDescription(s.description, s.sameAsBalanced)}
+                        {variantDescription(
+                          s.description,
+                          s.sameAsBalanced,
+                          s.notOfferedReason,
+                        )}
                       </p>
                     )}
                     {!s.sameAsBalanced &&
@@ -909,10 +932,13 @@ function ScenariosPageContent() {
                         </summary>
                         <div className="mt-2 space-y-2">
                           <ScoreBar label="Coverage" score={s.coverageScore} />
-                          <ScoreBar label="Fairness" score={s.fairnessScore} />
+                          <ScoreBar
+                            label="Weekend fairness"
+                            score={s.fairnessScore}
+                          />
                           <ScoreBar label="Cost" score={s.costScore} />
                           <ScoreBar
-                            label="Preference"
+                            label="Preferences met"
                             score={s.preferenceScore}
                           />
                           <ScoreBar label="Skill Mix" score={s.skillMixScore} />
@@ -961,6 +987,17 @@ function ScenariosPageContent() {
               );
             })}
           </div>
+          {/* The Cost variant, when it found nothing cheaper: one line, not a card. */}
+          {scenarios.map((s) => {
+            const line = costCheckLine(s);
+            return (
+              line && (
+                <p key={s.id} className="mt-3 text-sm text-muted-foreground">
+                  {line}
+                </p>
+              )
+            );
+          })}
           {/* The estimate line, once for the row of cards, when a card shows dollars. */}
           {scenarios.some(
             (s) =>

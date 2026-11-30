@@ -218,6 +218,20 @@ export type NotOfferedReason =
   | "cost_none_cheaper"
   | "fairness_nothing_kinder";
 
+/** The sentence a card gives for a reason (also the Cost check line). */
+export function notOfferedSentence(reason: NotOfferedReason): string {
+  switch (reason) {
+    case "cost_no_premium":
+      return "No cheaper schedule: every shift is already covered without overtime or agency.";
+    case "cost_forced_overtime":
+      return "No cheaper schedule: the overtime left is on charge shifts only these nurses can lead.";
+    case "cost_none_cheaper":
+      return "No cheaper schedule was found.";
+    case "fairness_nothing_kinder":
+      return "No kinder schedule: weekends and preferences are already as even as the rules allow, and no overtime can be spared.";
+  }
+}
+
 /**
  * The reason a variant is not offered, from Balanced's own measure. Cost: there
  * is no overtime or agency premium to save; or the only premium is overtime on
@@ -364,21 +378,28 @@ const COVERAGE_SENTENCE =
  * The description a card shows. For a variant that is not offered the final
  * coverage sentence is replaced by SAME_AS_BALANCED_SENTENCE (rows stored
  * before the runner wrote it); otherwise the stored description is shown as it
- * is.
+ * is. With a `reason` (the stored verdict) the final sentence is the reason's
+ * own, `notOfferedSentence(reason)`, after the same lead.
  */
 export function variantDescription(
   description: string | null,
   sameAsBalanced: boolean,
+  reason?: NotOfferedReason | null,
 ): string | null {
   if (!sameAsBalanced) return description;
+  const ending = reason
+    ? notOfferedSentence(reason)
+    : SAME_AS_BALANCED_SENTENCE;
   // A description the runner stored for a variant that was not offered
   // already ends with the sentence.
-  if ((description ?? "").trimEnd().endsWith(SAME_AS_BALANCED_SENTENCE))
-    return description;
+  const stored = (description ?? "").trimEnd();
+  if (stored.endsWith(SAME_AS_BALANCED_SENTENCE)) {
+    if (!reason) return description;
+    const lead = stored.slice(0, -SAME_AS_BALANCED_SENTENCE.length).trim();
+    return lead ? `${lead} ${ending}` : ending;
+  }
   const lead = (description ?? "").replace(COVERAGE_SENTENCE, "").trim();
-  return lead
-    ? `${lead} ${SAME_AS_BALANCED_SENTENCE}`
-    : SAME_AS_BALANCED_SENTENCE;
+  return lead ? `${lead} ${ending}` : ending;
 }
 
 /** The line an offered variant's card shows under its description. */

@@ -775,6 +775,44 @@ describe("the text a card shows", () => {
     expect(variantDescription(stored, true)).toBe(stored);
   });
 
+  it("with a reason, the lead is followed by the reason's sentence instead", () => {
+    expect(
+      variantDescription(
+        `Maximises weekend equity. ${SAME_AS_BALANCED_SENTENCE}`,
+        true,
+        "fairness_nothing_kinder",
+      ),
+    ).toBe(
+      "Maximises weekend equity. No kinder schedule: weekends and preferences are already as even as the rules allow, and no overtime can be spared.",
+    );
+    expect(
+      variantDescription(
+        "Minimises overtime and float/agency use. Full coverage achieved.",
+        true,
+        "cost_none_cheaper",
+      ),
+    ).toBe(
+      "Minimises overtime and float/agency use. No cheaper schedule was found.",
+    );
+  });
+
+  it("with a reason but no lead, the reason's sentence alone", () => {
+    expect(variantDescription(null, true, "cost_none_cheaper")).toBe(
+      "No cheaper schedule was found.",
+    );
+  });
+
+  it("a reason changes nothing for a variant that is offered, and null or no reason is today's text", () => {
+    const stored = "Maximises weekend equity. Full coverage achieved.";
+    expect(variantDescription(stored, false, "cost_none_cheaper")).toBe(stored);
+    expect(variantDescription(stored, true, null)).toBe(
+      variantDescription(stored, true),
+    );
+    expect(variantDescription(stored, true, undefined)).toBe(
+      `Maximises weekend equity. ${SAME_AS_BALANCED_SENTENCE}`,
+    );
+  });
+
   it("works without a description or without a coverage sentence", () => {
     expect(variantDescription(null, true)).toBe(SAME_AS_BALANCED_SENTENCE);
     expect(variantDescription("Some text.", true)).toBe(

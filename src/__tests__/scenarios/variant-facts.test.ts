@@ -22,6 +22,10 @@ import path from "path";
 import os from "os";
 import { authorize } from "@/lib/auth/roles";
 import {
+  preferenceChecks,
+  type Preferences,
+} from "@/lib/scenarios/preference-misses";
+import {
   compareWithBalanced,
   variantFacts,
   type SnapshotRow,
@@ -39,9 +43,37 @@ const DATES = new Map([
   ["sat2", "2026-12-05"],
 ]);
 
-const person = (employmentType = "full_time", weekendExempt = false) => ({
+/** What the route hands in per shift id: its date and its shift type. */
+const shiftOn = (date: string, shiftType = "day") => ({ date, shiftType });
+const SHIFTS = new Map([
+  ...[...DATES].map(([id, date]) => [id, shiftOn(date)] as const),
+  ["ngt", shiftOn("2026-11-24", "night")] as const,
+]);
+
+const ALL_DAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+const prefs = (over: Partial<Preferences> = {}): Preferences => ({
+  preferredShift: "any",
+  preferredDaysOff: [],
+  avoidWeekends: false,
+  ...over,
+});
+
+const person = (
+  employmentType = "full_time",
+  weekendExempt = false,
+  preferences?: Preferences | null,
+) => ({
   employmentType,
   weekendExempt,
+  ...(preferences === undefined ? {} : { preferences }),
 });
 const row = (
   shiftId: string,
@@ -69,7 +101,7 @@ describe("variantFacts", () => {
       row("mon", "b", false, false),
       row("tue", "c", false, false),
     ];
-    const f = variantFacts(rows, DATES, staff);
+    const f = variantFacts(rows, SHIFTS, staff);
     expect(f.overtimeShifts).toBe(3);
     expect(f.agencyShifts).toBe(1);
     expect(f.floatShifts).toBe(2);
@@ -79,7 +111,7 @@ describe("variantFacts", () => {
     const staff = new Map([["a", person()]]);
     const f = variantFacts(
       [row("mon", "a"), row("tue", "a", true)],
-      DATES,
+      SHIFTS,
       staff,
     );
     expect(f.floatShifts).toBeNull();
@@ -88,7 +120,7 @@ describe("variantFacts", () => {
 
   it("floatShifts is 0 when rows store isFloat and none is true", () => {
     const staff = new Map([["a", person()]]);
-    const f = variantFacts([row("mon", "a", false, false)], DATES, staff);
+    const f = variantFacts([row("mon", "a", false, false)], SHIFTS, staff);
     expect(f.floatShifts).toBe(0);
   });
 
@@ -96,7 +128,7 @@ describe("variantFacts", () => {
     const staff = new Map([["a", person("agency")]]);
     const f = variantFacts(
       [row("gone", "a", true, true), row("mon", "a")],
-      DATES,
+      SHIFTS,
       staff,
     );
     expect(f.overtimeShifts).toBe(0);
@@ -106,17 +138,17 @@ describe("variantFacts", () => {
     expect(f.weekendSpread).toBeNull();
     // Only unknown shifts: nobody counts toward the spread.
     expect(
-      variantFacts([row("gone", "a")], DATES, staff).weekendSpread,
+      variantFacts([row("gone", "a")], SHIFTS, staff).weekendSpread,
     ).toBeNull();
   });
 
   it("spread over 4 nurses with weekend shifts 1, 2, 2, 4 is 1 to 4", () => {
     const staff = new Map(["a", "b", "c", "d"].map((id) => [id, person()]));
     const dates = new Map([
-      ...DATES,
-      ["sun2", "2026-12-06"],
-      ["sat3", "2026-12-12"],
-      ["sun3", "2026-12-13"],
+      ...SHIFTS,
+      ["sun2", shiftOn("2026-12-06")],
+      ["sat3", shiftOn("2026-12-12")],
+      ["sun3", shiftOn("2026-12-13")],
     ]);
     const weekendShifts: Record<string, string[]> = {
       a: ["sat"],
@@ -141,7 +173,7 @@ describe("variantFacts", () => {
     ]);
     const f = variantFacts(
       [row("sat", "a"), row("sun", "a"), row("mon", "b")],
-      DATES,
+      SHIFTS,
       staff,
     );
     expect(f.weekendSpread).toEqual({ fewest: 0, most: 2 });
@@ -164,7 +196,7 @@ describe("variantFacts", () => {
         row("mon", "ag"),
         row("sat", "fl"),
       ],
-      DATES,
+      SHIFTS,
       staff,
     );
     expect(f.weekendSpread).toEqual({ fewest: 1, most: 2 });
@@ -176,7 +208,7 @@ describe("variantFacts", () => {
       ["a", person()],
       ["x", person("full_time", true)],
     ]);
-    const f = variantFacts([row("mon", "a"), row("sat", "x")], DATES, staff);
+    const f = variantFacts([row("mon", "a"), row("sat", "x")], SHIFTS, staff);
     expect(f.weekendByStaff).toEqual({ a: 0 });
   });
 
@@ -186,22 +218,152 @@ describe("variantFacts", () => {
       ["x", person("full_time", true)],
     ]);
     const rows = [row("sat", "a"), row("mon", "x")];
-    expect(variantFacts(rows, DATES, staff).weekendSpread).toEqual({
+    expect(variantFacts(rows, SHIFTS, staff).weekendSpread).toEqual({
       fewest: 1,
       most: 1,
     });
     const allExempt = new Map([["x", person("full_time", true)]]);
-    expect(variantFacts(rows, DATES, allExempt).weekendSpread).toBeNull();
+    expect(variantFacts(rows, SHIFTS, allExempt).weekendSpread).toBeNull();
   });
 
   it("an empty snapshot has zero counts and no spread", () => {
-    expect(variantFacts([], DATES, new Map())).toEqual({
+    expect(variantFacts([], SHIFTS, new Map())).toEqual({
       overtimeShifts: 0,
       agencyShifts: 0,
       floatShifts: null,
       weekendSpread: null,
       weekendByStaff: {},
+      preferencesNotMet: null,
     });
+  });
+});
+
+describe("preferenceChecks", () => {
+  it("no preferences: no checks, no misses", () => {
+    expect(preferenceChecks(null, "2026-11-24", "day")).toEqual({
+      checks: 0,
+      misses: 0,
+    });
+    expect(preferenceChecks(undefined, "2026-11-24", "day")).toEqual({
+      checks: 0,
+      misses: 0,
+    });
+  });
+  it("an 'any' nurse with no days off and no weekend wish is one check, no miss", () => {
+    expect(preferenceChecks(prefs(), "2026-11-24", "night")).toEqual({
+      checks: 1,
+      misses: 0,
+    });
+  });
+  it("a day-preferring nurse on a night shift is one miss; on a day shift none", () => {
+    const p = prefs({ preferredShift: "day" });
+    expect(preferenceChecks(p, "2026-11-24", "night")).toEqual({
+      checks: 1,
+      misses: 1,
+    });
+    expect(preferenceChecks(p, "2026-11-24", "day")).toEqual({
+      checks: 1,
+      misses: 0,
+    });
+  });
+  it("a preferred day off adds a check, and a miss when the shift falls on it", () => {
+    expect(
+      preferenceChecks(
+        prefs({ preferredDaysOff: ALL_DAYS }),
+        "2026-11-24",
+        "day",
+      ),
+    ).toEqual({ checks: 2, misses: 1 });
+    expect(
+      preferenceChecks(prefs({ preferredDaysOff: [] }), "2026-11-24", "day"),
+    ).toEqual({ checks: 1, misses: 0 });
+  });
+  it("keeps today's way of reading the date: the weekday name and the weekend day come from the local reading of new Date(date)", () => {
+    const date = "2026-11-28";
+    const localName = new Date(date).toLocaleDateString("en-US", {
+      weekday: "long",
+    });
+    const localDay = new Date(date).getDay();
+    expect(
+      preferenceChecks(prefs({ preferredDaysOff: [localName] }), date, "day"),
+    ).toEqual({ checks: 2, misses: 1 });
+    // avoid weekends: a check and a miss only when the local day is 0 or 6.
+    const weekend = localDay === 0 || localDay === 6;
+    expect(
+      preferenceChecks(prefs({ avoidWeekends: true }), date, "day"),
+    ).toEqual({ checks: weekend ? 2 : 1, misses: weekend ? 1 : 0 });
+  });
+  it("all three at once: a weekend wish is a check only when it is missed, as today", () => {
+    const date = "2026-11-28";
+    const day = new Date(date).getDay();
+    const weekend = day === 0 || day === 6;
+    expect(
+      preferenceChecks(
+        prefs({
+          preferredShift: "night",
+          preferredDaysOff: ALL_DAYS,
+          avoidWeekends: true,
+        }),
+        date,
+        "day",
+      ),
+    ).toEqual({ checks: weekend ? 3 : 2, misses: weekend ? 3 : 2 });
+  });
+});
+
+describe("variantFacts: preferencesNotMet", () => {
+  it("is null when no staff entry carries a preferences key", () => {
+    const staff = new Map([["a", person()]]);
+    expect(
+      variantFacts([row("mon", "a")], SHIFTS, staff).preferencesNotMet,
+    ).toBeNull();
+  });
+  it("is 0 (not null) when the key is present, even as null", () => {
+    const staff = new Map([["a", person("full_time", false, null)]]);
+    expect(
+      variantFacts([row("mon", "a")], SHIFTS, staff).preferencesNotMet,
+    ).toBe(0);
+  });
+  it("a day-preferring nurse on a night shift is one miss", () => {
+    const staff = new Map([
+      ["a", person("full_time", false, prefs({ preferredShift: "day" }))],
+    ]);
+    const f = variantFacts([row("ngt", "a"), row("mon", "a")], SHIFTS, staff);
+    expect(f.preferencesNotMet).toBe(1);
+  });
+  it("a preferred day off worked is one miss", () => {
+    const staff = new Map([
+      ["a", person("full_time", false, prefs({ preferredDaysOff: ALL_DAYS }))],
+    ]);
+    expect(
+      variantFacts([row("mon", "a")], SHIFTS, staff).preferencesNotMet,
+    ).toBe(1);
+  });
+  it("counts misses over every row whose shift is known, across people; a row of an unknown shift is left out", () => {
+    const staff = new Map([
+      ["a", person("full_time", false, prefs({ preferredShift: "night" }))],
+      ["b", person("agency", false, prefs({ preferredShift: "night" }))],
+      ["c", person("full_time", false, prefs())],
+    ]);
+    const f = variantFacts(
+      [
+        row("mon", "a"), // day shift, wants night: miss
+        row("ngt", "a"), // night: none
+        row("mon", "b"), // misses for every person, agency included
+        row("mon", "c"), // any: none
+        row("gone", "a"), // unknown shift: left out
+      ],
+      SHIFTS,
+      staff,
+    );
+    expect(f.preferencesNotMet).toBe(2);
+  });
+  it("a person with no staff entry adds nothing, but the number is still known when others carry the key", () => {
+    const staff = new Map([["a", person("full_time", false, prefs())]]);
+    expect(
+      variantFacts([row("mon", "zz"), row("mon", "a")], SHIFTS, staff)
+        .preferencesNotMet,
+    ).toBe(0);
   });
 });
 
@@ -212,7 +374,39 @@ describe("compareWithBalanced", () => {
     floatShifts: 5,
     weekendSpread: { fewest: 1, most: 4 },
     weekendByStaff: { a: 1, b: 4, c: 2 },
+    preferencesNotMet: null,
     ...over,
+  });
+
+  it("preferencesNotMet is the variant minus Balanced, null when either side is null", () => {
+    expect(
+      compareWithBalanced(
+        facts({ preferencesNotMet: 3 }),
+        facts({ preferencesNotMet: 8 }),
+        null,
+      ).preferencesNotMet,
+    ).toBe(-5);
+    expect(
+      compareWithBalanced(
+        facts({ preferencesNotMet: 8 }),
+        facts({ preferencesNotMet: 3 }),
+        null,
+      ).preferencesNotMet,
+    ).toBe(5);
+    expect(
+      compareWithBalanced(
+        facts({ preferencesNotMet: null }),
+        facts({ preferencesNotMet: 3 }),
+        null,
+      ).preferencesNotMet,
+    ).toBeNull();
+    expect(
+      compareWithBalanced(
+        facts({ preferencesNotMet: 3 }),
+        facts({ preferencesNotMet: null }),
+        null,
+      ).preferencesNotMet,
+    ).toBeNull();
   });
 
   it("fewer is negative, more is positive, dollars are carried", () => {
@@ -411,6 +605,10 @@ async function seed() {
   nurse("n1", "full_time", false);
   nurse("n2", "agency", false);
   nurse("n3", "full_time", true);
+  // n1 wants nights; every shift here is a day shift.
+  db.insert(schema.staffPreferences)
+    .values({ staffId: "n1", preferredShift: "night" })
+    .run();
 
   const pair = (shiftId: string, staffId: string, isOvertime = false) => ({
     shiftId,
@@ -488,6 +686,8 @@ describe("the list route carries facts and comparison", () => {
       floatShifts: null,
       weekendSpread: { fewest: 1, most: 1 },
       weekendByStaff: { n1: 1 },
+      // n1's three known rows are day shifts she did not ask for.
+      preferencesNotMet: 3,
     });
     expect(bal.comparison).toBeNull();
 
@@ -505,6 +705,7 @@ describe("the list route carries facts and comparison", () => {
       floatShifts: null,
       weekendSpread: { fewest: 2, most: 2 },
       weekendByStaff: { n1: 2 },
+      preferencesNotMet: 3,
     });
     expect(cost.comparison).toEqual({
       dollars: cost.costDifferenceFromBalanced,
@@ -517,6 +718,7 @@ describe("the list route carries facts and comparison", () => {
       },
       weekendStaffChanged: 1,
       weekendSpreadStill: null,
+      preferencesNotMet: 0,
     });
     console.log(
       `route sample, Balanced:\n${JSON.stringify({ facts: bal.facts, comparison: bal.comparison }, null, 2)}\nCost Optimized (offered):\n${JSON.stringify({ facts: cost.facts, comparison: cost.comparison }, null, 2)}`,

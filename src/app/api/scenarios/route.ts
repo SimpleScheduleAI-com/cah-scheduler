@@ -1,5 +1,11 @@
 import { db } from "@/db";
-import { scenario, shift, staff } from "@/db/schema";
+import {
+  scenario,
+  shift,
+  shiftDefinition,
+  staff,
+  staffPreferences,
+} from "@/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import {
@@ -8,6 +14,7 @@ import {
   withSameAsBalanced,
 } from "@/lib/scenarios/variants";
 import { scheduleCost } from "@/lib/cost/schedule-cost";
+import type { Preferences } from "@/lib/scenarios/preference-misses";
 import {
   compareWithBalanced,
   variantFacts,
@@ -56,18 +63,27 @@ export async function GET(request: Request) {
       .map((r) => [r.row.scheduleId, r.cost]),
   );
 
-  // The plain facts of each snapshot (overtime, agency, float, weekend spread):
-  // the shift dates of the schedules in the result and the staff in any
-  // snapshot, each read once for the whole request.
+  // The plain facts of each snapshot (overtime, agency, float, weekend spread,
+  // preferences not met): the shift dates and types of the schedules in the
+  // result and the staff, with their preferences, in any snapshot, each read
+  // once for the whole request.
   const scheduleIds = [...new Set(rows.map((r) => r.scheduleId))];
-  const shiftDate = new Map<string, string>();
+  const shiftInfo = new Map<string, { date: string; shiftType: string }>();
   if (scheduleIds.length > 0)
     for (const s of db
-      .select({ id: shift.id, date: shift.date })
+      .select({
+        id: shift.id,
+        date: shift.date,
+        shiftType: shiftDefinition.shiftType,
+      })
       .from(shift)
+      .innerJoin(
+        shiftDefinition,
+        eq(shift.shiftDefinitionId, shiftDefinition.id),
+      )
       .where(inArray(shift.scheduleId, scheduleIds))
       .all())
-      shiftDate.set(s.id, s.date);
+      shiftInfo.set(s.id, { date: s.date, shiftType: s.shiftType });
   const staffIds = [
     ...new Set(
       rows.flatMap((r) => (r.assignmentSnapshot ?? []).map((p) => p.staffId)),
@@ -75,9 +91,21 @@ export async function GET(request: Request) {
   ];
   const staffFacts = new Map<
     string,
-    { employmentType: string; weekendExempt: boolean }
+    {
+      employmentType: string;
+      weekendExempt: boolean;
+      preferences: Preferences | null;
+    }
   >();
-  if (staffIds.length > 0)
+  if (staffIds.length > 0) {
+    const prefsOf = new Map(
+      db
+        .select()
+        .from(staffPreferences)
+        .where(inArray(staffPreferences.staffId, staffIds))
+        .all()
+        .map((p) => [p.staffId, p]),
+    );
     for (const s of db
       .select({
         id: staff.id,
@@ -86,14 +114,28 @@ export async function GET(request: Request) {
       })
       .from(staff)
       .where(inArray(staff.id, staffIds))
-      .all())
-      staffFacts.set(s.id, s);
+      .all()) {
+      const pref = prefsOf.get(s.id);
+      staffFacts.set(s.id, {
+        employmentType: s.employmentType,
+        weekendExempt: s.weekendExempt,
+        // The same defaults the scheduler reads a stored row with.
+        preferences: pref
+          ? {
+              preferredShift: pref.preferredShift ?? "any",
+              preferredDaysOff: (pref.preferredDaysOff as string[]) ?? [],
+              avoidWeekends: pref.avoidWeekends ?? false,
+            }
+          : null,
+      });
+    }
+  }
   const factsOf = new Map<string, VariantFacts>(
     rows.map((r) => [
       r.id,
       variantFacts(
         (r.assignmentSnapshot ?? []) as SnapshotRow[],
-        shiftDate,
+        shiftInfo,
         staffFacts,
       ),
     ]),
