@@ -219,6 +219,24 @@ describe("replaceAgencyShifts", () => {
     expect(whoOn(out, WEDNESDAY)).toEqual(["r"]);
   });
 
+  it("FAIR: keeps the agency nurse when the only free nurse is at 36 hours (an extra shift comes after agency)", () => {
+    const ctx = buildCtx([agencyRN(), nurse("r", { fte: 1 })]);
+    const list = [draft("ag", WEDNESDAY), ...holds("r", 0, 1, 3)];
+    const out = replaceAgencyShifts(list, ctx, FAIR);
+    expect(whoOn(out, WEDNESDAY)).toEqual(["ag"]);
+  });
+
+  it("FAIR: still gives the agency shift to a nurse with no overtime", () => {
+    const ctx = buildCtx([
+      agencyRN(),
+      nurse("busy", { fte: 1 }),
+      nurse("fresh", { fte: 1 }),
+    ]);
+    const list = [draft("ag", WEDNESDAY), ...holds("busy", 0, 1, 3)];
+    const out = replaceAgencyShifts(list, ctx, FAIR);
+    expect(whoOn(out, WEDNESDAY)).toEqual(["fresh"]);
+  });
+
   it("keeps the agency nurse when the only free nurse would pass 48 hours that week", () => {
     // r already works Monday, Tuesday, Thursday and Friday of week 1 (48 h).
     const ctx = buildCtx([agencyRN(), nurse("r", { fte: 1 })]);

@@ -18,8 +18,10 @@
  * OVERTIME_BEFORE_AGENCY_MAX_HOURS (one extra shift), passes every hard rule
  * with the booking removed, can be charge when the place is the charge place,
  * and keeps supervision (keepsSupervision), plus the agency nurse herself. The
- * cost order (preferByCost) keeps the cheapest group: a staff nurse with no
- * overtime, then one working an extra shift, both before agency. Inside it the
+ * cost order (preferByCost, in the order of the variant's cost policy) keeps
+ * the cheapest group: under "balanced" a staff nurse with no overtime, then one
+ * working an extra shift, both before agency; under "fairness" agency comes
+ * before the extra shift. Inside it the
  * charge place is narrowed with narrowForCharge, any other with
  * narrowForPlace, and the variant's softPenalty picks; when the pick is not the
  * agency nurse, the shift is hers. Same role only: an agency RN in an LVN or
@@ -110,10 +112,15 @@ export function replaceAgencyShifts(
 
       // The cost order decides between the agency nurse and the free staff;
       // an agency nurse in overtime herself is in its last group.
-      const byCost = preferByCost([...free, agent], shift, state);
+      const byCost = preferByCost(
+        [...free, agent],
+        shift,
+        state,
+        weights.costPolicy,
+      );
       const narrowed = (
         booked.isChargeNurse ? narrowForCharge : narrowForPlace
-      )(byCost, shift, state, context, inputs);
+      )(byCost, shift, state, context, inputs, weights.costPolicy);
       const penalty = (s: StaffInfo) =>
         softPenalty(
           s,

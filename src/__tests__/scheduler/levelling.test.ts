@@ -700,6 +700,7 @@ describe("generateSchedule", () => {
         float: 1,
         chargeClustering: 1,
         agency: 1,
+        costPolicy: "balanced",
       },
       20,
       undefined,

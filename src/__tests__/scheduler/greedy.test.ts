@@ -853,7 +853,6 @@ describe("greedyConstruct: overtime before agency up to 48 hours", () => {
 
   for (const [name, weights] of [
     ["BALANCED", BALANCED],
-    ["FAIR", FAIR],
     ["COST_OPTIMIZED", COST_OPTIMIZED],
   ] as const) {
     it(`${name}: the staff nurse takes Thursday as one extra shift; agency takes Friday`, () => {
@@ -863,4 +862,14 @@ describe("greedyConstruct: overtime before agency up to 48 hours", () => {
       expect(who(result, "d4")).toEqual(["agencyRN"]);
     });
   }
+
+  it("FAIR: agency takes Thursday and Friday; nobody is asked to stay on an extra shift while agency can work", () => {
+    const result = greedyConstruct(makeContext(dayShifts(5), staff), FAIR);
+    expect(who(result, "d0")).toEqual(["staffRN"]);
+    expect(who(result, "d3")).toEqual(["agencyRN"]);
+    expect(who(result, "d4")).toEqual(["agencyRN"]);
+    expect(
+      result.assignments.filter((a) => a.staffId === "staffRN"),
+    ).toHaveLength(3);
+  });
 });

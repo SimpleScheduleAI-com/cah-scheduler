@@ -12,7 +12,7 @@
  */
 import { isWeekend } from "@/lib/date/week";
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
-import type { SchedulerContext } from "./types";
+import type { CostPolicy, SchedulerContext } from "./types";
 import type { SchedulerState } from "./state";
 import {
   buildTargets,
@@ -55,7 +55,11 @@ function tier(list: StaffInfo[], keep: (s: StaffInfo) => boolean): StaffInfo[] {
 export const OVERTIME_BEFORE_AGENCY_MAX_HOURS = 48;
 
 /**
- * Where a candidate stands in the cost order for this shift (lower first):
+ * Where a candidate stands in the cost order for this shift (lower first).
+ * "Staff" is anyone who is not agency: full-time, part-time, float, per-diem.
+ * Hours are read from `state` (other units' shifts included).
+ *
+ * "balanced" (and "cost", which uses the same tiers for now):
  *  0 staff whose week stays at 40 hours or under with it;
  *  1 staff whose week stays at OVERTIME_BEFORE_AGENCY_MAX_HOURS or under (one
  *    extra shift);
@@ -65,20 +69,27 @@ export const OVERTIME_BEFORE_AGENCY_MAX_HOURS = 48;
  *    but still before heavier overtime);
  *  4 everyone else (staff past the limit, agency in overtime, a weekend-exempt
  *    nurse in overtime on a weekend).
- * "Staff" is anyone who is not agency: full-time, part-time, float, per-diem.
- * Hours are read from `state` (other units' shifts included).
+ *
+ * "fairness": agency comes before any staff overtime, so tiers 1 and 2 swap:
+ *  0 staff with no overtime; 1 agency with no overtime; 2 staff up to
+ *  OVERTIME_BEFORE_AGENCY_MAX_HOURS; 3 and 4 as above.
  */
 export function costTier(
   staff: StaffInfo,
   shift: ShiftInfo,
   state: SchedulerState,
+  policy: CostPolicy = "balanced",
 ): number {
   const week = state.getWeeklyHours(staff.id, shift.date) + shift.durationHours;
   const noOvertime = week <= 40;
-  if (staff.employmentType === "agency") return noOvertime ? 2 : 4;
+  const fairness = policy === "fairness";
+  if (staff.employmentType === "agency") {
+    return noOvertime ? (fairness ? 1 : 2) : 4;
+  }
   if (staff.weekendExempt && isWeekend(shift.date)) return noOvertime ? 3 : 4;
   if (noOvertime) return 0;
-  return week <= OVERTIME_BEFORE_AGENCY_MAX_HOURS ? 1 : 4;
+  if (week > OVERTIME_BEFORE_AGENCY_MAX_HOURS) return 4;
+  return fairness ? 2 : 1;
 }
 
 /**
@@ -87,15 +98,17 @@ export function costTier(
  * overtime and agency are used only when nobody cheaper can work). Used for
  * the charge place and the ICU/ER supervisor (construction and repair), the
  * repair back-fills, and the agency pass; a role place uses preferForPlace;
- * the overtime sweep's replacement pass filters and orders by costTier.
+ * the overtime sweep's replacement pass filters and orders by costTier. The
+ * order comes from the weight profile's cost policy (see costTier).
  */
 export function preferByCost(
   candidates: StaffInfo[],
   shift: ShiftInfo,
   state: SchedulerState,
+  policy: CostPolicy = "balanced",
 ): StaffInfo[] {
   if (candidates.length <= 1) return candidates;
-  const tiers = candidates.map((s) => costTier(s, shift, state));
+  const tiers = candidates.map((s) => costTier(s, shift, state, policy));
   const lowest = Math.min(...tiers);
   return candidates.filter((_, i) => tiers[i] === lowest);
 }
@@ -103,23 +116,28 @@ export function preferByCost(
 /**
  * The cost order for a role place (construction and repair's direct fill):
  * the lowest cost group, then the lowest license rank inside it (`rankOf`:
- * overRank, 0 for the exact role). One exception to costTier: a higher
- * license working an extra shift (group 1) comes after an exact-role agency
- * nurse with no overtime. The extra shift is the cheaper choice only against
- * agency of her own role: an RN on overtime in a CNA place costs more than an
- * agency CNA and uses up the RN's hours for RN and charge places.
+ * overRank, 0 for the exact role). One exception to costTier, under "balanced"
+ * and "cost": a higher license working an extra shift (group 1) comes after an
+ * exact-role agency nurse with no overtime. The extra shift is the cheaper
+ * choice only against agency of her own role: an RN on overtime in a CNA place
+ * costs more than an agency CNA and uses up the RN's hours for RN and charge
+ * places. Under "fairness" agency is already before every extra shift (tier 1
+ * before tier 2), so a higher license on an extra shift simply stays in tier 2.
  */
 export function preferForPlace(
   candidates: StaffInfo[],
   shift: ShiftInfo,
   state: SchedulerState,
   rankOf: (s: StaffInfo) => number,
+  policy: CostPolicy = "balanced",
 ): StaffInfo[] {
   if (candidates.length <= 1) return candidates;
   const keyed = candidates.map((s) => {
-    const tier = costTier(s, shift, state);
+    const tier = costTier(s, shift, state, policy);
     const rank = rankOf(s);
-    return { s, rank, group: tier === 1 && rank > 0 ? 2.5 : tier };
+    const higherLicenseOnExtraShift =
+      policy !== "fairness" && tier === 1 && rank > 0;
+    return { s, rank, group: higherLicenseOnExtraShift ? 2.5 : tier };
   });
   const group = Math.min(...keyed.map((k) => k.group));
   const inGroup = keyed.filter((k) => k.group === group);
@@ -170,11 +188,12 @@ export function narrowForCharge(
   state: SchedulerState,
   _context: SchedulerContext,
   inputs: ChoiceInputs,
+  policy: CostPolicy = "balanced",
 ): StaffInfo[] {
   if (candidates.length <= 1) return candidates;
   let list = candidates;
 
-  list = preferByCost(list, shift, state);
+  list = preferByCost(list, shift, state, policy);
   list = tier(list, (s) =>
     withinContract(s, shift, state, inputs.targets, inputs.period),
   );

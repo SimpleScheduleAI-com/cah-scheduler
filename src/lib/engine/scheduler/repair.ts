@@ -1,6 +1,7 @@
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
 import type {
   AssignmentDraft,
+  CostPolicy,
   GenerationResult,
   SchedulerContext,
 } from "./types";
@@ -154,6 +155,7 @@ function tryDirect(
   assignments: AssignmentDraft[],
   context: SchedulerContext,
   inputs: ChoiceInputs,
+  policy: CostPolicy,
 ): AssignmentDraft[] | null {
   const state = buildStateFrom(assignments, context.priorAssignments);
   const onShift = new Set(
@@ -171,9 +173,9 @@ function tryDirect(
 
   // The one order of choice: the cost order, then the charge place's preferences
   // (or a place's, for a supervisor), then the least loaded.
-  const byCost = preferByCost(candidates, shift, state);
+  const byCost = preferByCost(candidates, shift, state, policy);
   const narrowed = asCharge
-    ? narrowForCharge(byCost, shift, state, context, inputs)
+    ? narrowForCharge(byCost, shift, state, context, inputs, policy)
     : narrowForPlace(byCost, shift, state, context, inputs);
   const best = pickLeastLoaded(narrowed, shift.date, state);
   return [...assignments, makeDraft(best.id, shift, asCharge, state, context)];
@@ -206,6 +208,7 @@ function trySwap(
   requireCharge: boolean,
   assignments: AssignmentDraft[],
   context: SchedulerContext,
+  policy: CostPolicy,
 ): AssignmentDraft[] | null {
   const shiftCrit = shiftCriticality(shift);
   const shiftLookup = new Map(context.shifts.map((s) => [s.id, s]));
@@ -290,7 +293,7 @@ function trySwap(
       // The cost order first, so an agency nurse with no hours is not picked
       // for being the least loaded while a staff nurse could work.
       const bf = pickLeastLoaded(
-        preferByCost(backfillCandidates, donorShift, backfillState),
+        preferByCost(backfillCandidates, donorShift, backfillState, policy),
         donorShift.date,
         backfillState,
       );
@@ -319,6 +322,7 @@ function tryDirectPlace(
   assignments: AssignmentDraft[],
   context: SchedulerContext,
   inputs: ChoiceInputs,
+  policy: CostPolicy,
 ): AssignmentDraft[] | null {
   const state = buildStateFrom(assignments, context.priorAssignments);
   const onShift = new Set(
@@ -337,7 +341,13 @@ function tryDirectPlace(
   // The cost order for a place (preferForPlace, as construction uses), then
   // the one order of choice, then the least loaded.
   const narrowed = narrowForPlace(
-    preferForPlace(candidates, shift, state, (s) => overRank(s.role, place)),
+    preferForPlace(
+      candidates,
+      shift,
+      state,
+      (s) => overRank(s.role, place),
+      policy,
+    ),
     shift,
     state,
     context,
@@ -379,6 +389,7 @@ function tryRelease(
   assignments: AssignmentDraft[],
   context: SchedulerContext,
   inputs: ChoiceInputs,
+  policy: CostPolicy,
 ): AssignmentDraft[] | null {
   const state = buildStateFrom(assignments, context.priorAssignments);
   const onShift = new Set(
@@ -468,6 +479,7 @@ function tryRelease(
               fills.filter((f) => f.short === minShort).map((f) => f.staff),
               donorShift,
               state,
+              policy,
             ),
             donorShift,
             state,
@@ -500,6 +512,7 @@ function repairShortfall(
   assignments: AssignmentDraft[],
   context: SchedulerContext,
   inputs: ChoiceInputs,
+  policy: CostPolicy,
 ): { assignments: AssignmentDraft[]; progress: boolean } {
   const need: ShiftNeed = shiftNeed(shift, { unitConfig: context.unitConfig });
   const skip = new Set<PlaceKind>();
@@ -513,9 +526,16 @@ function repairShortfall(
     const place = nextShortPlace(computeCoverage(roles, need).short, skip);
     if (!place) break;
 
-    let next = tryDirectPlace(shift, place, assignments, context, inputs);
+    let next = tryDirectPlace(
+      shift,
+      place,
+      assignments,
+      context,
+      inputs,
+      policy,
+    );
     if (!next && (place === "rn" || place === "lvn")) {
-      next = tryRelease(shift, place, assignments, context, inputs);
+      next = tryRelease(shift, place, assignments, context, inputs, policy);
     }
     if (next) {
       assignments = next;
@@ -563,6 +583,7 @@ function repairShortfall(
 export function repairHardViolations(
   result: GenerationResult,
   context: SchedulerContext,
+  policy: CostPolicy = "balanced",
 ): GenerationResult {
   const MAX_PASSES = 3;
   let assignments = [...result.assignments];
@@ -585,6 +606,7 @@ export function repairHardViolations(
           assignments,
           context,
           inputs,
+          policy,
         );
         if (direct) {
           assignments = direct;
@@ -592,7 +614,14 @@ export function repairHardViolations(
           continue;
         }
 
-        const swapped = trySwap(shift, true, true, assignments, context);
+        const swapped = trySwap(
+          shift,
+          true,
+          true,
+          assignments,
+          context,
+          policy,
+        );
         if (swapped) {
           assignments = swapped;
           madeProgress = true;
@@ -610,6 +639,7 @@ export function repairHardViolations(
           assignments,
           context,
           inputs,
+          policy,
         );
         if (direct) {
           assignments = direct;
@@ -618,7 +648,14 @@ export function repairHardViolations(
         }
 
         // requireCharge=false: any Level 4+ suffices for supervision
-        const swapped = trySwap(shift, false, false, assignments, context);
+        const swapped = trySwap(
+          shift,
+          false,
+          false,
+          assignments,
+          context,
+          policy,
+        );
         if (swapped) {
           assignments = swapped;
           madeProgress = true;
@@ -632,7 +669,13 @@ export function repairHardViolations(
       // back-filled without getting worse. Plain swaps for general staffing
       // would only move the shortage.
       if (shortTotal > 0) {
-        const repaired = repairShortfall(shift, assignments, context, inputs);
+        const repaired = repairShortfall(
+          shift,
+          assignments,
+          context,
+          inputs,
+          policy,
+        );
         assignments = repaired.assignments;
         if (repaired.progress) madeProgress = true;
       }

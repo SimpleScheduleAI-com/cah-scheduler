@@ -7,6 +7,14 @@ import type {
   PublicHolidayInfo,
 } from "@/lib/engine/rules/types";
 
+/**
+ * The order in which the generator prefers who works a place: "balanced"
+ * (staff with no overtime, staff on one extra shift, agency, ...), "fairness"
+ * (agency before any staff overtime) or "cost" (same as balanced for now).
+ * Carried by the weight profile; costTier (choice.ts) is the one place it is read.
+ */
+export type CostPolicy = "balanced" | "fairness" | "cost";
+
 export interface WeightProfile {
   overtime: number;
   preference: number;
@@ -18,6 +26,8 @@ export interface WeightProfile {
   chargeClustering: number;
   /** Flat penalty for using agency nurses (markup cost 2–3× base pay vs OT at 1.5×). */
   agency: number;
+  /** The cost order the generator uses for this profile (see CostPolicy). */
+  costPolicy: CostPolicy;
 }
 
 export interface AssignmentDraft {

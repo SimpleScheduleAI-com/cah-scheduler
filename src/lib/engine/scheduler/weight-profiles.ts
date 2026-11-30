@@ -14,6 +14,7 @@ export const BALANCED: WeightProfile = {
   float: 1.0,
   chargeClustering: 1.0,
   agency: 2.5, // agency markup 2–3× base pay; strong preference for regular/PRN before agency
+  costPolicy: "balanced",
 };
 
 /**
@@ -31,6 +32,7 @@ export const FAIR: WeightProfile = {
   float: 0.5,
   chargeClustering: 1.0,
   agency: 1.5, // lighter than Balanced — equitable distribution accepts agency cost when needed for coverage
+  costPolicy: "fairness", // agency before any staff overtime
 };
 
 /**
@@ -48,4 +50,5 @@ export const COST_OPTIMIZED: WeightProfile = {
   float: 2.0, // lowered from 3.0 — float differentials are a flat add-on, cheaper than OT (1.5× base pay)
   chargeClustering: 0.5,
   agency: 5.0, // highest penalty — agency markup 2–3× base pay; cost profile avoids agency unless no alternative
+  costPolicy: "cost",
 };

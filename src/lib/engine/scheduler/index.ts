@@ -123,14 +123,20 @@ export function generateSchedule(
   // Phase 1: Greedy construction
   // Use greedyWeights if provided — allows the caller to separate the
   // "build a feasible schedule" objective from the "optimise for X" objective.
-  const greedy = greedyConstruct(context, greedyWeights ?? weights);
+  // The soft weights may come from greedyWeights; the cost order is always the
+  // variant's own (weights.costPolicy).
+  const greedy = greedyConstruct(
+    context,
+    greedyWeights ?? weights,
+    weights.costPolicy,
+  );
   const _t1 = Date.now();
 
   // Phase 1.5: Repair hard violations
   // Attempts to fix remaining charge / Level-4+ / understaffing violations by
   // moving specialised staff from lower-priority shifts into critical slots,
   // then back-filling the vacated slots with generalist nurses.
-  const repaired = repairHardViolations(greedy, context);
+  const repaired = repairHardViolations(greedy, context, weights.costPolicy);
   const _t2 = Date.now();
 
   // Phase 2: Local search improvement (Late Acceptance metaheuristic)

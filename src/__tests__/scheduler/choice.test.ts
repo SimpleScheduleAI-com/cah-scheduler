@@ -174,6 +174,51 @@ describe("preferByCost", () => {
     ]);
   });
 
+  it("fairness: agency comes before a staff nurse working an extra shift", () => {
+    const st = state();
+    expect(costTier(fresh, shift, st, "fairness")).toBe(0);
+    expect(costTier(agency, shift, st, "fairness")).toBe(1);
+    expect(costTier(busy, shift, st, "fairness")).toBe(2);
+    expect(costTier(exempt, saturdayShift, st, "fairness")).toBe(3);
+    expect(costTier(heavy, shift, st, "fairness")).toBe(4);
+    expect(ids(preferByCost([busy, agency], shift, st, "fairness"))).toEqual([
+      "agency",
+    ]);
+  });
+
+  it("balanced is the default and is unchanged", () => {
+    const st = state();
+    expect(costTier(busy, shift, st)).toBe(
+      costTier(busy, shift, st, "balanced"),
+    );
+    expect(ids(preferByCost([agency, busy], shift, st))).toEqual(["busy"]);
+  });
+
+  it("cost keeps the balanced tiers for now", () => {
+    const st = state();
+    for (const s of [fresh, busy, agency, heavy]) {
+      expect(costTier(s, shift, st, "cost")).toBe(
+        costTier(s, shift, st, "balanced"),
+      );
+    }
+  });
+
+  it("an 8-hour shift: 40 h before it is one extra shift (tier 1 balanced, tier 2 fairness); 32 h before it is no overtime", () => {
+    const eight = makeShift({ id: "eight", date: thursday, durationHours: 8 });
+    const at40 = makeStaff({ id: "at40" });
+    const at32 = makeStaff({ id: "at32" });
+    const worked = (id: string, offsets: number[]) =>
+      offsets.map((i) => draft(id, addDays(MONDAY, i), { durationHours: 8 }));
+    const st = stateWith(
+      ...worked("at40", [0, 1, 2, 4, 5]),
+      ...worked("at32", [0, 1, 2, 4]),
+    );
+    expect(costTier(at40, eight, st, "balanced")).toBe(1);
+    expect(costTier(at40, eight, st, "fairness")).toBe(2);
+    expect(costTier(at32, eight, st, "balanced")).toBe(0);
+    expect(costTier(at32, eight, st, "fairness")).toBe(0);
+  });
+
   it("keeps everyone in the lowest group present, in input order (coverage wins)", () => {
     const other = makeStaff({ id: "other" });
     const st = state();

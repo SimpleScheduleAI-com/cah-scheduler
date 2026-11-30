@@ -1041,7 +1041,12 @@ export function overtimeReductionSweep(
         const replacedStaff = context.staffMap.get(a.staffId);
         if (!replacedStaff) continue;
         state.removeAssignment(a);
-        const replacedTier = costTier(replacedStaff, shiftA, state);
+        const replacedTier = costTier(
+          replacedStaff,
+          shiftA,
+          state,
+          weights.costPolicy,
+        );
         state.addAssignment(a);
 
         const valid: StaffInfo[] = [];
@@ -1098,7 +1103,11 @@ export function overtimeReductionSweep(
             40
           )
             continue;
-          if (costTier(staffInfo, shiftA, state) >= replacedTier) continue;
+          if (
+            costTier(staffInfo, shiftA, state, weights.costPolicy) >=
+            replacedTier
+          )
+            continue;
 
           // Check hard rules — temporarily remove OT assignment so overlap/rest
           // checks reflect the state after the original is gone.
@@ -1131,7 +1140,10 @@ export function overtimeReductionSweep(
         // narrowed candidates before the ones the narrowing dropped.
         const preferred = new Set(narrowed);
         const tierOf = new Map(
-          valid.map((v) => [v.id, costTier(v, shiftA, state)]),
+          valid.map((v) => [
+            v.id,
+            costTier(v, shiftA, state, weights.costPolicy),
+          ]),
         );
         const tryOrder = [
           ...narrowed,

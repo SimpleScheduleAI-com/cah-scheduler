@@ -654,6 +654,16 @@ describe("repairHardViolations — order of choice", () => {
     expect(onThursday(out)).toEqual(["RN"]);
   });
 
+  it("fairness: a direct fill gives an RN place to the agency RN before a staff RN working an extra shift", () => {
+    const { ctx, assignments } = costSetup(true, "rn");
+    const out = repairHardViolations(
+      { assignments, understaffed: [] },
+      ctx,
+      "fairness",
+    );
+    expect(onThursday(out)).toEqual(["AG"]);
+  });
+
   it("a direct fill gives a CNA place to a staff RN with no overtime before an agency CNA", () => {
     const { ctx, assignments } = costSetup(false, "cna");
     const out = repairHardViolations({ assignments, understaffed: [] }, ctx);

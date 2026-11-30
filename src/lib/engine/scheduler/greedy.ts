@@ -1,6 +1,7 @@
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
 import type {
   AssignmentDraft,
+  CostPolicy,
   GenerationResult,
   SchedulerContext,
   WeightProfile,
@@ -141,6 +142,7 @@ function pickBest(
 export function greedyConstruct(
   context: SchedulerContext,
   weights: WeightProfile,
+  policy: CostPolicy = weights.costPolicy,
 ): GenerationResult {
   const state = new SchedulerState();
   // Seed the prior period's final week so rest-hours, consecutive-days, and
@@ -191,6 +193,7 @@ export function greedyConstruct(
             state,
             context,
             inputs,
+            policy,
           );
           const currentSlotAssignments = state.getShiftAssignments(shift.id);
           const best = pickBest(
@@ -232,7 +235,7 @@ export function greedyConstruct(
           // The supervisor follows the order of choice too: the cost order,
           // then the four preferences of a place.
           const supervisorPool = narrowForPlace(
-            preferByCost(supervisorEligible, shift, state),
+            preferByCost(supervisorEligible, shift, state, policy),
             shift,
             state,
             context,
@@ -360,14 +363,20 @@ export function greedyConstruct(
         continue; // try the next short place
       }
 
-      // The cost order for a place first (preferForPlace: no overtime, one
-      // extra shift up to 48 hours, agency with no overtime, a weekend-exempt
-      // nurse on a weekend, then the rest; a higher license on an extra shift
-      // after exact-role agency), then the exact role before a higher license.
+      // The cost order for a place first (preferForPlace, in the order of the
+      // cost policy: under "balanced" no overtime, one extra shift up to 48
+      // hours, agency with no overtime, a weekend-exempt nurse on a weekend,
+      // then the rest, a higher license on an extra shift after exact-role
+      // agency; under "fairness" agency comes before the extra shift), then the
+      // exact role before a higher license.
       // So a higher license without overtime still beats an exact-role fit that
       // would run into it.
-      const eligible = preferForPlace(candidates, shift, state, (s) =>
-        overRank(s.role, place),
+      const eligible = preferForPlace(
+        candidates,
+        shift,
+        state,
+        (s) => overRank(s.role, place),
+        policy,
       );
 
       // The one order of choice inside the role tier: weekend-exempt last on
