@@ -8,7 +8,7 @@ This file provides context and conventions for Claude Code when working in this 
 
 **CAH Scheduler** is a nurse scheduling application for Critical Access Hospitals (small rural hospitals, ≤25 beds). It automates complex staff scheduling while enforcing hard rules (safety/legal) and soft rules (fairness/preferences).
 
-- **Current version:** 1.21.0
+- **Current version:** 1.22.0
 - **GitHub:** https://github.com/SimpleScheduleAI-com/cah-scheduler
 - **Local path:** D:\Pradeep\Personal\Projects\Nurse-scheduling new
 
@@ -104,9 +104,9 @@ npm start            # Production server
 npm run lint         # ESLint
 
 # Database
-npm run db:generate  # Generate migrations after schema changes
+npm run db:generate  # Do not use: drizzle/ is stale since v1.7 (see docs/KNOWN-TRAPS.md)
 npm run db:push      # Apply schema to database
-npm run db:migrate   # Run pending migrations
+npm run db:migrate   # Do not use: nothing in this project runs drizzle/
 npm run db:studio    # Drizzle Studio (visual DB browser)
 npm run db:seed      # Seed test data (src/db/seed.ts)
 ```
@@ -114,9 +114,10 @@ npm run db:seed      # Seed test data (src/db/seed.ts)
 ### Database Workflow (after schema changes)
 
 1. Edit `src/db/schema.ts`
-2. `npm run db:generate`
-3. `npm run db:push`
-4. Update `src/db/seed.ts` if needed
+2. `npm run db:push` (production runs it at `prestart`; the test harness runs it on its template database)
+3. Update `src/db/seed.ts` if needed
+
+Do not run `db:generate` or commit its output: the `drizzle/` migrations are stale since v1.7 and a generated file re-creates existing tables (see `docs/KNOWN-TRAPS.md`).
 
 ---
 

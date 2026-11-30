@@ -259,6 +259,15 @@ The patient count range and staffing requirements for each tier are configured u
 
 **Overtime or agency?** When nobody can cover a shift without overtime, the scheduler asks a staff nurse to work one extra shift (up to 48 hours that week) before it books an agency nurse, because the extra shift costs less. Past 48 hours, it books agency instead of asking for more. Overtime the schedule suggests still has to be agreed with the nurse: in Texas a hospital generally cannot require it.
 
+This is the Balanced schedule's order. The two other schedules the generator offers (see "The Three Variants" in the Generating Schedules guide) differ only here:
+
+- **Fairness Optimized** books an agency nurse who would not be on overtime before it asks a staff nurse for an extra shift. Nobody is asked to stay while agency can work.
+- **Cost Optimized** first gives every nurse the hours she is hired for. For a shift beyond that, it picks whoever costs least for that shift at her hourly rate, overtime pay included: it may choose an extra shift, a per-diem nurse or agency, whichever is cheaper. It does this only when every nurse who could take the shift has an hourly rate; otherwise it uses the Balanced order.
+
+**Extra shifts are shared out.** When everyone who could take a shift would go over 40 hours, the scheduler picks the nurse who has had the fewest weeks over 40 hours so far, then the one furthest below her own contract that week, so the same nurse is not asked every time. The charge nurse place is the exception: it goes to whoever can lead the shift.
+
+**Overtime a simple move can remove is removed.** After the schedule is built, the scheduler checks every overtime shift. If one of that nurse's shifts that week can go to another nurse of the same role who stays at 40 hours or under, or can go to such a nurse after a third nurse takes one of hers, it makes the move, as long as every hard rule still holds. Agency nurses are never used for this. Overtime that is left is overtime no such move can remove.
+
 **Which shifts get flagged?**
 
 - **Actual overtime (above 40 h/week):** Only the one shift that first pushes the person over 40 hours is flagged — not every shift they worked that week. This pinpoints the single assignment that caused the problem.
@@ -272,7 +281,7 @@ Part-time and extra-hours nurses are always scheduled before a full-time nurse w
 1. **First**, fill the shift from staff whose total hours for the week would stay at or below 40.
 2. **Only if no one in tier 1 is eligible** (on leave, on another shift, at rest, etc.) does the scheduler consider someone who would cross into overtime.
 
-This is a firm rule, not just a preference — a 0.5 FTE nurse working 36 hours (extra hours, but no overtime pay) will always be chosen over a 1.0 FTE nurse who would go to 48 hours, regardless of other scoring factors. If overtime still appears in the final schedule, it means every eligible candidate for that slot would have caused overtime.
+This is a firm rule, not just a preference — a 0.5 FTE nurse working 36 hours (extra hours, but no overtime pay) will always be chosen over a 1.0 FTE nurse who would go to 48 hours, regardless of other scoring factors. If overtime still appears in the final schedule, it means every eligible candidate for that slot would have caused overtime, and no move could hand it to someone else. One exception: in the Cost Optimized schedule, for a nurse beyond her contract, the cheaper shift in dollars wins, so a lower-paid nurse's overtime can be chosen over a higher-paid nurse's straight time.
 
 ### 2. Weekend Shift Target
 
@@ -389,7 +398,8 @@ Christmas Eve and Christmas Day count as ONE "Christmas" holiday:
 
 Since version 1.14 the scheduler also tries to give each nurse the hours she is hired for. These are not new rules, only the order in which the scheduler looks at the people who are allowed to work a shift. The same order is used whenever the scheduler picks someone for a place (including when it repairs a gap):
 
-1. **No overtime first, and the right role first.** Someone who can do the place without going over 40 hours, in the exact role, comes before a higher license, and before anyone who would be on overtime.
+1. **No overtime first, and the right role first.** Someone who can do the place without going over 40 hours, in the exact role, comes before a higher license, and before anyone who would be on overtime. (In the Cost Optimized schedule a nurse within contract comes first, and beyond contract the cheapest person in dollars; see "Overtime or agency?" above.)
+   When everyone left would go over 40 hours, extra shifts are shared out (see above).
 2. **On a weekend, nurses who are not exempt from weekends** come before those who are.
 3. **Nurses within their contract** come before nurses who are already at it. A nurse's contract for a schedule is her FTE over the schedule's dates, less her approved leave. A 0.9 FTE nurse on a six-week schedule has 216 hours (three 12-hour shifts a week for six weeks).
 4. **Nurses who prefer this shift type** (or have no preference) come before nurses who would rather not.
@@ -398,9 +408,9 @@ Since version 1.14 the scheduler also tries to give each nurse the hours she is 
 
 Each step is skipped when it would leave nobody, so a preference or a contract limit never leaves a place empty, adds overtime or brings in an agency nurse.
 
-**Charge nurse.** The charge place follows its own order: no overtime, within contract, shift preference, then a Level 5 before a Level 4. So a Level 4 nurse who prefers nights can be chosen for a night shift before a Level 5 who prefers days.
+**Charge nurse.** The charge place follows its own order: the schedule's order for overtime and agency (no overtime first in Balanced), within contract, shift preference, then a Level 5 before a Level 4. So a Level 4 nurse who prefers nights can be chosen for a night shift before a Level 5 who prefers days.
 
-**Sharing the hours.** When the schedule is finished, one last pass moves shifts from the nurse with the most hours above her fair share to the nurse of the same role with the most below hers, as long as all the hard rules still hold, nobody goes into overtime and nobody goes over her contract. This changes who works a shift, never how many people are on it.
+**Sharing the hours.** When the schedule is finished, one last pass moves shifts from the nurse with the most hours above her fair share to the nurse of the same role with the most below hers, as long as all the hard rules still hold, nobody goes into overtime and nobody goes over her contract. This changes who works a shift, never how many people are on it. Then the overtime check runs again, and if it moves anything the hours are shared out again, until nothing more changes.
 
 **Nurses who work in more than one unit.** A cross-trained nurse's contract belongs to her home unit. In another unit she is used only when that unit's own staff cannot fill a place, and the sharing pass never gives her that unit's shifts. When two units are scheduled for the same dates, each schedule works around the other: the hours a nurse already holds in another unit's schedule are taken off her contract here, and the rest, overlap and 60-hour rules look across both.
 

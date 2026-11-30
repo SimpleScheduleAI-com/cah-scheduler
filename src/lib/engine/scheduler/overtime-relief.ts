@@ -6,7 +6,12 @@
  * with levelling as the last step (levelAndRelieve, level-and-relieve.ts):
  * the agency pass can give a staff nurse an extra shift and levelling frees
  * nurses, so either can leave overtime a move would relieve. The final
- * schedule has none.
+ * schedule has none. On the derived Fairness candidate the first relief pass
+ * is followed by replaceStaffOvertimeWithAgency (agency.ts), which hands the
+ * staff overtime relief could not remove to agency where agency can take it,
+ * and then by the agency pass. Both Cost candidates run it with the hourly
+ * rates on their context, so the order of choice there is in dollars when
+ * every taker has a rate.
  *
  * Why: on short-staffed rosters every overtime shift the generator produced
  * was a charge nurse's fourth shift of the week, made in construction and

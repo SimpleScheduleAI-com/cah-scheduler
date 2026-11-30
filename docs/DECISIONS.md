@@ -840,9 +840,11 @@ nothing else changes). Shapes tried, seed 1, Med-Surg, 2026-11-23 to
   $138,594 / $138,594 / $138,435; weekend-share score 0.24 / 0.19 / 0.21;
   preferences not met 31 / 29 / 44. Fairness offered at $0, Cost offered at
   -$159. Chosen.
-- plus Brian Sanders: per-diem 24 in each, Fairness offered at $0 (score 0.24
-  to 0.13), Cost not offered (no premium).
-- plus Olivia Bennett: neither variant offered.
+- plus Brian Sanders: Balanced $139,578, 24 per-diem shifts, weekend-share
+  score 0.24, 45 preferences not met; Fairness offered at $0 difference,
+  weekend-share score 0.13; Cost not offered (no premium to remove).
+- plus Olivia Bennett: Balanced $139,740, 24 per-diem shifts; Fairness not
+  offered; Cost not offered.
 
 Why Fairness shows no dollar difference here: per-diem nurses absorb the gap.
 Regular RNs work up to three 12-hour shifts a week without passing 40 hours,
@@ -851,10 +853,83 @@ days a week, and per-diem comes before overtime in every variant's order of
 choice, so no overtime is ever asked. Fairness then moves weekend and preferred
 shifts between nurses whose hours stay the same, at the same cost. The founder
 accepted this shape on 2026-11-30 ("Fairness may cost more, it need not"). The
-test (src/**tests**/integration/short-staffed-sample.test.ts) asserts: no
+test (`src/__tests__/integration/short-staffed-sample.test.ts`) asserts: no
 relievable overtime in Balanced; no shift short of a role and no hard-rule
 violation; Fairness offered, kinder on weekend share, preferences or overtime,
 at a dollar difference of 0 or more; Cost offered at least $50 cheaper; the
 three stored schedules pairwise different. If wrong: a shape that forces
 overtime needs fewer per-diem RN days too (Natalie Price, or Naomi Whitaker's
 Med-Surg cross-training), which was not tried.
+
+## 2026-11-30: Variants judged on their own goals (founder's decisions)
+
+Design: `docs/superpowers/specs/2026-11-29-variant-policies-design.md`
+(v1.22.0). The three variants cost the same to the dollar and Cost was almost
+always a copy of Balanced, which the founder said "defeats the whole purpose of
+having 3 variants". He decided, on 2026-11-29 and 30:
+
+1. Direction: small, real trade-offs; staffing levels are not a variant's to
+   change.
+2. Cost stays as a third variant and shows as a one-line check when it finds
+   nothing cheaper.
+3. The demo gets a second, short-staffed sample; the default sample is not
+   changed.
+4. The names stay: Balanced, Fairness Optimized, Cost Optimized.
+5. Cost never takes a nurse's contract hours; for every place beyond contracts
+   it picks the cheapest dollars (2026-11-30).
+6. Fairness is more than weekends: the Fairness variant is judged on overtime
+   asked of staff, weekend share and preferences met (2026-11-30).
+7. "Accept two vacancies" (2026-11-30): the short-staffed sample is the default
+   minus Kevin Turner and Emily Cooper (see the entry above). Fairness may cost
+   more; it need not.
+
+Considered and declined: variants that change staffing levels (Cost at the
+unit minimum, Fairness with a buffer). It changes patient coverage, not the
+schedule. If wrong: the judging is in `variants.ts` (`isCheaper`, `isKinder`,
+`COST_MIN_SAVING_DOLLARS`), the orders in `choice.ts` (`costPolicy`).
+
+## 2026-11-30: The spread rule is not applied to the charge place (R2.1)
+
+`spreadExtraShifts` (among staff who would all pass 40 hours, the one with the
+fewest weeks over 40 so far, then the one closest to her contract) is applied
+when a regular place is filled (`narrowForPlace`), not the charge place
+(`narrowForCharge`). Why: applied to the charge place, at any position, it left
+one place and one charge shift unfilled on the fair-hours test roster (313 of
+314 places, 49 of 50 charge places); coverage wins. So extra charge shifts are
+not spread between charge nurses. If wrong: spread the charge place only with
+a test that the short-roster gate keeps every place.
+
+## 2026-11-30: Dollars decide only when every candidate has a rate (R3.1, R3.2)
+
+Under the Cost policy, dollars rank a choice only when every candidate in it
+has an hourly rate on file (`dollarRatesFor`); otherwise that choice uses the
+Balanced order. This replaces the design's "a candidate with no rate is ranked
+after those with one". Why: ranking an unknown rate as the dearest let Cost
+keep a $1,020 agency shift over a staff nurse with no overtime and no rate on
+file; unknown rates are never guessed. Also (R3.2): a nurse within contract
+qualifies for a place whatever her cost; dollars only rank nurses beyond
+contract, in construction and in the overtime sweep alike. If wrong: a roster
+with a few missing rates gets Balanced's order for those choices; the fix is to
+enter the rates, not to guess them.
+
+## 2026-11-30: Levelling and overtime relief run in turn as the last step (R4.2)
+
+The last step is `levelAndRelieve` (`level-and-relieve.ts`): level, relieve;
+if relief moved anything, level again and relieve again; stop when a relief
+pass changes nothing (cap 20 rounds). Relief also still runs once before the
+agency pass. Why: the agency pass and levelling can leave overtime a move
+would relieve, but one relief pass after levelling could leave the relieved
+nurse short of her fair share, because a relief taker may be a per-diem nurse,
+a nurse of another unit or one past her target. It replaced R4.1 (one relief
+pass after levelling) in review. If wrong: the loop ends because every relief
+move lowers the total hours over 40 and levelling never adds overtime; the cap
+warns if that ever fails.
+
+## 2026-11-30: Schema changes reach a database by push, not migration files (R6.1)
+
+The two new `scenario` columns (`offered`, `not_offered_reason`) reach a
+database through `drizzle-kit push` (`npm run db:push`; it also runs at
+`prestart` and in the test harness). No migration file is kept: the `drizzle/`
+folder is stale since v1.7 and nothing runs it, and the file `db:generate` made
+re-created existing tables, so it was removed. If wrong: bringing `drizzle/`
+back into use needs a fresh baseline of the whole schema first.

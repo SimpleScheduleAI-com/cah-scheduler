@@ -138,9 +138,11 @@ order of choice (`preferByCost` / `preferForPlace`, then `narrowForPlace` or
 `narrowForCharge`). A move that passes this test is taken without the weighted
 penalty having to fall: removing overtime this way outranks the soft scores,
 as the cost order does in construction. The search runs
-after construction's later steps have settled who works where and before
-levelling, with the overtime sweep, and repeats until no relievable overtime
-is left. It must end: each accepted move lowers total hours over 40.
+after the weekend sweep and before the agency pass, and again as the last
+step, in turn with levelling: level, relieve; if relief moved anything, level
+and relieve again; stop when a relief pass changes nothing (cap 20 rounds;
+amendment R4.2). Each relief pass repeats until no relievable overtime is
+left. It must end: each accepted move lowers total hours over 40.
 
 Acceptance: on fixtures built from the two vacancy rosters and the January
 week, no overtime shift in the final schedule passes the one-step or two-step
@@ -149,11 +151,13 @@ rule alone is known not to be enough (section 2).
 
 ### 5.2 Extra shifts are spread (every variant)
 
-Inside the "one extra shift" group of the cost order (staff going from over 40
-up to the limit), prefer, in order: the nurse with the fewest overtime shifts
-so far in the period; then the nurse whose week is closest to her own contract
-(a 0.9 FTE nurse at 36 hours before a 0.6 FTE nurse at 36). Coverage still
-wins: when one nurse is the only candidate she is used.
+When every candidate for a regular place is staff who would pass 40 hours with
+it, prefer, in order: the nurse with the fewest weeks over 40 hours so far in
+the period; then the nurse whose week is closest to her own contract (a 0.9
+FTE nurse at 36 hours before a 0.6 FTE nurse at 36). Coverage still wins: when
+one nurse is the only candidate she is used. The rule is applied when a
+regular place is filled (`narrowForPlace`), not the charge place
+(`narrowForCharge`) (amendment R2.1).
 
 ### 5.3 One policy difference per variant: who takes a place beyond contracts
 
@@ -198,8 +202,11 @@ days) are unchanged.
   part-timer above her contract before a higher-paid one, a per-diem nurse
   before a dearer overtime shift, overtime before agency when it is cheaper.
   Hard rules, the role of the place, charge and supervision still come first,
-  and a weekend-exempt nurse on a weekend stays last. A candidate with no rate
-  is ranked by the Balanced order after those with one.
+  and a weekend-exempt nurse on a weekend stays last. A nurse within contract
+  qualifies for a place whatever her cost; dollars only rank nurses beyond
+  contract (amendment R3.2). Dollars decide a choice only when every candidate
+  in it has an hourly rate on file; otherwise that choice uses the Balanced
+  order (amendment R3.1).
 
 ### 5.4 Each variant is judged on its own goal
 
@@ -228,7 +235,8 @@ Balanced's schedule, as today.
 
 **The verdict is decided once, at generation, and stored** with the variant
 (two new nullable columns on `scenario`: offered yes/no, and the reason when
-not). The page reads them. A row from before this change has neither and is
+not; they reach a database through `drizzle-kit push`, with no migration file,
+amendment R6.1). The page reads them. A row from before this change has neither and is
 judged as today, from its stored scores. A rate typed after generation never
 flips a card; the existing line "It costs more than Balanced at today's rates.
 Generate again to re-check." stays for that case.
@@ -247,8 +255,10 @@ Generate again to re-check." stays for that case.
   - Cost: "No cheaper schedule: every shift is already covered without
     overtime or agency." or "No cheaper schedule: the overtime left is on
     charge shifts only these nurses can lead."
-  - Fairness: "No kinder schedule: nobody works overtime, and weekends are
-    already as even as the rules allow."
+  - Fairness: "No kinder schedule: weekends and preferences are already as
+    even as the rules allow, and no overtime can be spared."
+  - Cost, when there is a premium but no candidate is $50 cheaper: "No cheaper
+    schedule was found."
 - **Cost as a check** (founder's choice): when Cost is not offered it is not
   a full card but one line under the cards, "Cost check: no cheaper schedule
   exists" followed by its reason. When it is offered it is a full card.
@@ -269,9 +279,12 @@ founder chose to **leave the default sample as it is and add a second sample,
 it on the import page. Nothing a prospect has seen changes, and the ICU stays
 in both.
 
-The short-staffed sample must show Fairness offered with a dollar difference
-and no relievable overtime in Balanced; its test asserts those two things. It
-is not required to show Cost offered (see 5.7).
+The short-staffed sample is the default sample minus Kevin Turner and Emily
+Cooper (two RN vacancies; amendment R8.1). Its test asserts: Balanced has no
+relievable overtime; no short shift and no hard violation; Fairness is offered,
+differs from Balanced, is kinder, and costs no less than Balanced; Cost is
+offered and at least $50 cheaper; the three schedules differ pairwise.
+Fairness may cost more; it need not.
 
 ### 5.7 What to expect (honest)
 
@@ -319,6 +332,7 @@ second sample is built from the first.
    are shown as two labelled bars (5.5).
 3. Cost's threshold is $50; Fairness keeps today's 0.005 margin.
 4. A candidate with no hourly rate is ranked after those with one in Cost.
+   (Replaced by amendment R3.1: such a choice uses the Balanced order.)
 5. Balanced keeps the one-extra-shift rule the founder chose on 2026-11-29.
 
 ## 7. Decided by the founder (2026-11-29 and 30)
@@ -334,3 +348,45 @@ second sample is built from the first.
    contracts it picks the cheapest dollars (2026-11-30).
 6. Fairness is more than weekends: the Fairness variant is judged on overtime
    asked of staff, weekend share and preferences met (2026-11-30).
+
+## 8. Amendments after approval (2026-11-30)
+
+Rulings made while building. The text above is amended in place; section 7 is
+unchanged.
+
+- **R2.1 (5.2).** The rule that spreads extra shifts (`spreadExtraShifts`:
+  among nurses beyond 40 hours, the one with fewer weeks already over 40 hours,
+  then the one closest to her contract) is applied when a regular place is
+  filled (`narrowForPlace`), not when the charge place is filled
+  (`narrowForCharge`). Reason: applied to the charge place it left one place
+  unfilled on the fair-hours test roster (313 of 314 places, 49 of 50 charge
+  places). The measure is weeks over 40 hours, not overtime shifts.
+- **R3.1 (5.3, replaces call 6.4).** Dollars decide a choice only when every
+  candidate in that choice has an hourly rate on file. Otherwise that choice
+  uses the Balanced order. Reason: ranking an unknown rate as the dearest let
+  Cost keep a $1,020 agency shift over a staff nurse with no overtime and no
+  rate on file; unknown rates are never guessed.
+- **R3.2 (5.3).** A nurse within contract qualifies for a place whatever her
+  cost; dollars only rank nurses who are beyond contract.
+- **R4.2 (5.1).** Levelling and overtime relief run in turn as the last step
+  (`levelAndRelieve` in `level-and-relieve.ts`): level, relieve; if relief
+  moved anything, level again, relieve again; stop when a relief pass changes
+  nothing (cap 20 rounds). Reason: a single relief pass after levelling could
+  leave the relieved nurse short of her fair share. Relief also still runs
+  once before the agency pass.
+- **R6.1 (5.4).** No migration files. The two new scenario columns (`offered`,
+  `not_offered_reason`) reach a database through `drizzle-kit push`
+  (`npm run db:push`; it also runs at `prestart` and in the test harness). The
+  `drizzle/` folder is stale since v1.7 and nothing runs it.
+- **R8.1 (5.6; founder's decision, 2026-11-30, "Accept two vacancies").** The
+  short-staffed sample is the default sample minus Kevin Turner and Emily
+  Cooper. "Fairness offered with a dollar difference" is replaced by: Fairness
+  may cost more, it need not. Reason: on this roster the per-diem RNs offer more
+  days than the places left to fill, and per-diem comes before overtime in
+  every variant, so no overtime or agency is reached and Fairness is kinder at
+  the same cost.
+- **Wording (5.5, left to the builder by 5.9).** The Fairness reason reads "No
+  kinder schedule: weekends and preferences are already as even as the rules
+  allow, and no overtime can be spared." A third Cost reason, "No cheaper
+  schedule was found.", covers a roster with a premium where no candidate was
+  $50 cheaper.

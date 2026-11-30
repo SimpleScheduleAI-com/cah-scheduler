@@ -64,7 +64,11 @@ rule is in CLAUDE.md and is not optional.
   `census_band` in 1.12.0) reach production through `push` alone.
   Hit again on 2026-11-16 (`staff.hourly_rate`): `db:generate` also emitted the
   `notification`, `open_shift_interest` and `user` tables and the night-number
-  columns, so the generated file and its snapshot were discarded.
+  columns, so the generated file and its snapshot were discarded. Hit a third
+  time on 2026-11-30 (`scenario.offered`, `scenario.not_offered_reason`): the
+  generated migration re-created existing tables and was removed. Do not run
+  `npm run db:migrate` either: nothing in this project runs `drizzle/`, and the
+  stale files would try to create tables that exist.
 
 - **`roleLabel` reads `NEXT_PUBLIC_VOCATIONAL_NURSE_LABEL` at two different
   times.** Client code gets the value fixed at build time; server code reads
@@ -89,8 +93,11 @@ rule is in CLAUDE.md and is not optional.
   The callout and open-shift candidate lists rank all overtime before agency.
   Do not add a third: a new place that picks someone in the generator calls
   `preferForPlace` (a role place) or `preferByCost` (charge, supervisor,
-  back-fill). The cost order only works if variant acceptance agrees with it
-  (`isAcceptable` counts overtime and agency together).
+  back-fill). Since 1.22.0 the order depends on the profile's `costPolicy`
+  and is read only in `choice.ts` (Fairness: agency before a staff extra
+  shift; Cost with rates: within contract first, then dollars). Variant
+  acceptance no longer counts overtime against agency: each variant is judged
+  on its own goal (`isCheaper`, `isKinder` in `variants.ts`).
 - **Agency staff must ALWAYS rank last** in candidate suggestions regardless
   of overtime status — cost order is straight-time → OT → agency. A past sort
   change silently ranked agency #1; the regression test in
@@ -98,9 +105,10 @@ rule is in CLAUDE.md and is not optional.
 - **Agency shifts are looked at again once, before levelling** (1.19.1).
   Swaps and the overtime sweep's replacement pass may move an agency booking;
   `replaceAgencyShifts` (`agency.ts`) then offers each one to a free nurse. A
-  new path that builds a variant must call it before `levelHours`
-  (`integration/agency-pass.test.ts` counts the calls). Levelling runs after it
-  and can free a nurse nobody re-checks; a second pass found nothing on the
+  new path that builds a variant must call `relieveOvertime`, then the agency
+  pass, then `levelAndRelieve` (1.22.0; `integration/agency-pass.test.ts`
+  counts the calls). Levelling runs after the agency pass and can free a nurse
+  nobody re-checks for an agency shift; a second pass found nothing on the
   12-week leave test, but a new step placed after the pass has the same gap.
 - **Three weekend numbers, on purpose** (1.21.0). The fairness score and the
   weekend sweep use weekend _share_ of regular, non-exempt staff
@@ -541,9 +549,10 @@ subagent completes work in the same tree, before building on top of them.
 - **Variant costs are as generated; the Cost check is made at generation.** A card's
   figure costs the variant's stored assignments at today's rates, so it is not what
   the schedule costs now once the schedule has changed (the active card adds that as
-  a second line). The "no dearer than Balanced" check for the Cost variant runs when
-  a schedule is generated: rates typed afterwards, or another unit regenerating,
-  can leave an offered Cost variant dearer; its card says so.
+  a second line). The Cost variant's "at least $50 cheaper than Balanced" test
+  (1.22.0) runs when a schedule is generated, and its verdict is stored: rates typed
+  afterwards, or another unit regenerating, never flip it, and can leave an offered
+  Cost variant dearer; its card says so.
 - **Pay rates are visible to anyone when sign-in is off or `AUTH_SCOPE=nurse_only`.**
   The nurse-portal privacy of rates and dollars relies on full sign-in. In the demo
   setting (and with auth off) every rate shows and the exported workbook carries
@@ -555,13 +564,14 @@ subagent completes work in the same tree, before building on top of them.
 
 ## Variant cards: limits to know (2026-11-23)
 
-- **The weekend spread and the Fairness score can disagree.** The card's "Weekend
-  shifts per regular staff member" covers regular staff (full-time, part-time,
-  float; `isRegularStaff`) who are not weekend-exempt, counting weekend shifts in
-  this schedule's snapshot only. The fairness score also counts per-diem staff
-  and the weekend shifts a nurse holds in other units' schedules. A variant can
-  look the same on the spread and different on the Fairness percentage (or the
-  other way round) for those reasons; it is not a bug.
+- **The weekend spread and the "Weekend fairness" bar can disagree.** The card's
+  "Weekend shifts per regular staff member" covers regular staff (full-time,
+  part-time, float; `isRegularStaff`) who are not weekend-exempt, counting weekend
+  shifts in this schedule's snapshot only. The fairness score (the "Weekend
+  fairness" bar since 1.22.0) is each nurse's weekend share of her own shifts, and
+  also counts the shifts a nurse holds in other units' schedules. A variant can
+  look the same on the spread and different on the percentage (or the other way
+  round) for those reasons; it is not a bug.
 - **Float shifts are shown only when the stored variant records them.** A snapshot
   row stores `isFloat` only from the version that records it; before that the
   float count is null and the card leaves it out. Never turn a missing value into
@@ -578,3 +588,37 @@ subagent completes work in the same tree, before building on top of them.
   assignments) one overtime shift moves it about 0.07 of a point and one agency
   shift about 0.26: a variant with 6 fewer overtime shifts showed the same
   percentage. Do not move the counts back under the scores.
+
+## Variant policies: limits to know (2026-11-30)
+
+- **An existing database needs `npm run db:push` before the two new scenario
+  columns exist.** `scenario.offered` and `scenario.not_offered_reason` (1.22.0)
+  reach a database through `drizzle-kit push` only: production runs it at
+  `prestart` and the test harness runs it on its template, but a local
+  `cah-scheduler.db` made before 1.22.0 has neither column, and the Schedule
+  Variants page fails on a missing column until you run `npm run db:push`.
+- **Do not run `db:generate` or `db:migrate` for these columns.** The `drizzle/`
+  migrations are stale since v1.7; a generated file re-creates tables that exist
+  (see Build / deploy).
+- **The spread rule must not be applied to the charge place.**
+  `spreadExtraShifts` is called by `narrowForPlace` only. Applied in
+  `narrowForCharge`, at any position, it lost one filled place and one charge
+  shift on the fair-hours short-roster gate (`fair-hours.test.ts`: 313 of 314
+  places, 49 of 50 charge places).
+- **Relief must not run alone after levelling.** A relief move's taker can be a
+  per-diem nurse, a nurse of another unit or one past her period target, so a
+  relief pass after levelling can reopen the gaps levelling closed. The last step
+  is `levelAndRelieve` (level, relieve, and again while relief moves anything);
+  do not replace it with one levelling pass and one relief pass.
+- **Dollars rank a choice only when every candidate has a rate.** `dollarRatesFor`
+  is the one place that decides it; a choice with an unrated candidate uses the
+  Balanced order. Do not rank an unknown rate as the dearest: that let Cost keep a
+  $1,020 agency shift over a staff nurse with no overtime and no rate on file.
+- **Stored scores and verdicts keep the rules they were stored under.** A variant
+  generated before 1.22.0 has `offered` null and is judged by the old score test
+  when read; its preference and fairness numbers are what was stored. Generate
+  the schedule again to judge it under the current rules.
+- **The cards do not say when a shift has no charge nurse.** "Full coverage
+  achieved." counts role places only; the schedule page lists "Charge Nurse
+  Required". On the 12-week leave test ten day shifts have no charge nurse in
+  every variant.

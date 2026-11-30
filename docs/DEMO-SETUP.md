@@ -228,8 +228,11 @@ yourself) through it in this order:
 7. Show the dollars. Open a generated schedule: the **Labor cost** card above
    "Hours against contract" gives the total, straight time, overtime premium,
    per-diem, agency and the total by role. On **Schedule Variants** every card
-   says "Estimated cost as generated $X"; the Cost variant is not offered on the
-   sample (it has no overtime or agency to save). The dashboard shows "Estimated cost" for
+   says "Estimated cost as generated $X"; on the default sample the Cost
+   variant is one line under the cards, "Cost check: No cheaper schedule: every
+   shift is already covered without overtime or agency." To show the three
+   variants differ, import the "Short-staffed sample (two RN vacancies)"
+   instead (offered on Import / Export while the hospital has no staff). The dashboard shows "Estimated cost" for
    each unit and **Analytics** the cost by week. Open **Callouts**, log a
    callout for one of the nurses on a shift, and read each replacement
    candidate's "Cost of this shift": a candidate whose shift stays within 40

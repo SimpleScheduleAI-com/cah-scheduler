@@ -6,6 +6,237 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.22.0] - 2026-11-30
+
+Variants judged on their own goals. The three variants cost the same to the
+dollar, and Cost was almost always a copy of Balanced. Two things caused it:
+every variant had to have no more overtime and agency than Balanced, so
+Fairness could not spend and Cost could not be less fair; and on a fully
+staffed roster there is little money to move, because paid hours are fixed by
+the places a unit must fill and by contracts. Now each variant has its own
+order for who takes a place beyond contract, every schedule is cleared of
+overtime that a one- or two-step move can remove, and a variant is offered only
+when it is better on its own goal. When nothing is cheaper or kinder the page
+says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-design.md`
+(with its amendments of 2026-11-30).
+
+### Changed
+
+- **Each variant has its own cost order.** The weight profile carries a
+  `costPolicy` (`"balanced"`, `"fairness"`, `"cost"`); `choice.ts` is the one
+  place it is read. Balanced is unchanged: staff with no overtime, staff on one
+  extra shift (week up to 48 hours), agency with no overtime, a weekend-exempt
+  nurse on a weekend, the rest. Fairness puts agency with no overtime before a
+  staff nurse's extra shift. Cost, when it has hourly rates: a nurse within
+  contract comes first whatever her rate; for a place no nurse within contract
+  can take, the candidate whose shift costs the fewest dollars wins
+  (`cheapestByDollars`, through the one cost rule `shiftCostFor`); a
+  weekend-exempt nurse on a weekend stays last. Dollars decide a choice only
+  when every candidate in it has a rate (`dollarRatesFor`); otherwise that
+  choice uses the Balanced order, so an unknown rate is never treated as the
+  dearest. Only the Cost candidates get rates. Every step of a run uses its
+  own order: construction, repair, the overtime sweep's replacement pass,
+  overtime relief and the agency pass. The cross-role exception (a higher
+  license on an extra shift comes after exact-role agency) applies under the
+  Balanced order only. (`types.ts`, `weight-profiles.ts`, `choice.ts`,
+  `greedy.ts`, `repair.ts`, `local-search.ts`, `agency.ts`, `index.ts`)
+- **Cost in the overtime sweep and the agency pass.** Under Cost with rates the
+  sweep's replacement pass takes a nurse within contract whatever her shift
+  costs, and a nurse beyond contract only when her shift costs less than the
+  overtime shift; it tries them in the cost order's own groups. The agency pass
+  drops its 48-hour filter when the agency nurse and every staff candidate have
+  a rate, so a nurse at 48 hours ($810 at the sample rates) can take an agency
+  shift ($1,020). (`local-search.ts`, `agency.ts`)
+- **Extra shifts are spread.** When every candidate for a regular place is staff
+  who would pass 40 hours with it, the generator keeps those with the fewest
+  weeks over 40 hours so far, then the one whose week is furthest below (or
+  least above) her own weekly contract (`spreadExtraShifts`, called by
+  `narrowForPlace`). The charge place is not spread: there it left one place
+  and one charge shift unfilled on the fair-hours test roster (313 of 314
+  places, 49 of 50 charge places). Why: on the 12-week leave test both extra
+  shifts went to the same 0.6 FTE part-timer in two weeks running.
+- **Overtime relief.** New pass `relieveOvertime` (`overtime-relief.ts`). An
+  overtime shift is removed when one of that nurse's shifts in the week can go
+  to a same-role nurse who stays at 40 hours or under with it (one step), or to
+  a nurse Y who can take it once one of Y's shifts that week has gone to such a
+  nurse Z (two steps). Every move is tested with the real hard rules and
+  `keepsSupervision`, and is taken without a soft-penalty test. Agency nurses
+  and weekend-exempt nurses on a weekend are never takers; a charge place goes
+  only to a nurse who can be charge. It runs after the weekend sweep and before
+  the agency pass, and again as the last step, in turn with levelling
+  (`levelAndRelieve`, `level-and-relieve.ts`): level, relieve; if relief moved
+  anything, level and relieve again; stop when relief changes nothing (cap 20
+  rounds). Why: on short rosters every overtime shift was a charge nurse's
+  fourth shift of the week, made in construction and never changed, while
+  per-diem RNs who had offered earlier days went unused. Relief once after
+  levelling was not enough: its taker can be a per-diem nurse or a nurse past
+  her target, which reopened the gaps levelling closed.
+- **The Fairness candidate built from Balanced hands staff overtime to agency**
+  (`replaceStaffOvertimeWithAgency`, `agency.ts`): each overtime shift of a
+  staff nurse that is not a charge place goes to the first agency nurse of the
+  same role who can take it at 40 hours or under and passes the hard rules and
+  supervision checks, without a soft-penalty test. It runs between relief and
+  the agency pass, on that candidate only. Fairness asks nobody to stay while
+  agency can work.
+- **Each variant is judged on its own goal.** `isAcceptable` is gone
+  (`src/lib/scenarios/variants.ts`). Both variants must cover as well as
+  Balanced (`coversAsWellAs`: no fewer places filled, no fewer shifts with a
+  valid charge nurse, no fewer ICU/ER shifts with an RN supervisor) and change
+  at least one pair. **Cost** is offered when it is at least $50 cheaper than
+  Balanced (`isCheaper`, `COST_MIN_SAVING_DOLLARS`), whatever its overtime or
+  agency; without dollars on both sides it is judged by the old rule (no more
+  agency, no more overtime and agency together, a cost score better by 0.005).
+  **Fairness** is offered when it is kinder to staff on one measure and worse
+  on none (`isKinder`): fewer overtime shifts for staff, a weekend-share score
+  lower by 0.005, a preference score lower by 0.005. It may cost more or use
+  more agency. Of two candidates, Cost keeps the lower dollars; Fairness the
+  one with fewer staff overtime shifts, then the lower sum of the two scores.
+- **The verdict is stored.** Two new nullable columns on `scenario`: `offered`
+  and `not_offered_reason` (`cost_no_premium`, `cost_forced_overtime`,
+  `cost_none_cheaper`, `fairness_nothing_kinder`), written at generation and
+  in the audit entry. A row with a verdict is "same as Balanced" exactly when
+  it is not offered. Rows stored before 1.22.0 have none and are judged as
+  before, from their stored scores. (`schema.ts`, `runner.ts`,
+  `src/app/api/scenarios/route.ts`)
+- **What the page says.** A Cost variant that is not offered is one line under
+  the cards instead of a card: "Cost check: " and its reason. When neither
+  variant is offered, one line above the cards: "This roster covers the
+  schedule one way. There is nothing cheaper or kinder to choose." A card that
+  is not offered ends with its reason instead of "No better schedule was found
+  for this goal." The reasons: "No cheaper schedule: every shift is already
+  covered without overtime or agency.", "No cheaper schedule: the overtime left
+  is on charge shifts only these nurses can lead.", "No cheaper schedule was
+  found.", and "No kinder schedule: weekends and preferences are already as
+  even as the rules allow, and no overtime can be spared." The counts line adds
+  "Preferences not met N", and the comparison sentence ends with "N more
+  preferences met" or "N fewer preferences met". The counts and the preference
+  score share one function (`preferenceChecks`, `preference-misses.ts`); the
+  score is unchanged. In Score details the bars "Fairness" and "Preference" are
+  now "Weekend fairness" and "Preferences met". The line under each title says
+  what the variant does: "Even weekends, preferences met, no overtime asked
+  while per-diem or agency can work" and "Contract hours first, then the
+  cheapest person for every extra shift". (`variant-wording.ts`,
+  `variant-facts.ts`, `src/app/scenarios/page.tsx`)
+- **A short-staffed sample.** The Setup page offers a second download,
+  "Short-staffed sample (two RN vacancies)", while the hospital has no staff:
+  the default sample without Kevin Turner and Emily Cooper, the two full-time
+  Med-Surg RNs who are not charge-qualified (`SHORT_STAFFED_VACANCIES`,
+  `buildSampleWorkbook(today, { shortStaffed: true })`,
+  `GET /api/import?sample=short-staffed`, snapshot
+  `public/sample-hospital-short-staffed.xlsx`). The default sample is not
+  changed. On it the three variants differ (see Measured). Founder's decision,
+  2026-11-30: "Accept two vacancies". (`sample-hospital.ts`,
+  `src/app/api/import/route.ts`, `src/app/setup/page.tsx`,
+  `src/lib/import/sample-links.ts`, `scripts/build-sample-workbook.ts`)
+
+### Not changed
+
+- Balanced's own order (one extra shift before agency), every weight value,
+  fair hours, levelling's rules and the weekend-share measure.
+- Cost never takes a nurse's contract hours. On a fully staffed roster every
+  hour is a contract hour and only overtime and agency premiums can move, so
+  Cost usually has nothing cheaper to offer and shows as its check line.
+- The first sentence of the description stored with each variant ("Maximises
+  weekend equity ..." and "Minimises overtime and float/agency use.") is
+  unchanged; the line under the card's title is new.
+- Scores and verdicts stored with a variant keep the rules they were stored
+  under until the schedule is generated again.
+- The cards do not report shifts without a charge nurse: "Full coverage
+  achieved." counts role places. The schedule page lists "Charge Nurse
+  Required".
+
+### Upgrading
+
+- An existing database needs `npm run db:push` before the two new `scenario`
+  columns exist; the Schedule Variants page fails until then. Production runs
+  it at `prestart`. There is no migration file: `drizzle/` is stale since v1.7
+  and nothing runs it (see `docs/KNOWN-TRAPS.md`).
+
+### Measured
+
+Default sample, Med-Surg, 6 weeks, seed 1 (integration test): Balanced
+$137,226, 0 overtime, 0 agency. Fairness offered at the same cost, weekend-share
+score 0.17 to 0.11 (lower is fairer). Cost not offered: "No cheaper schedule:
+every shift is already covered without overtime or agency." In the app (the
+worktree's test database, a different date range): Balanced $137,142, weekend
+fairness 82%, preferences met 97%; Fairness 86%, "same cost; weekend spread 3–6
+instead of 2–6; 1 fewer preference met."
+
+Short-staffed sample, seed 1 (integration test). No overtime and no agency in
+any of the three. There is no "before": the sample is new.
+
+| Variant  | Offered     | Cost                 | Per-diem shifts | Weekend-share score | Preferences not met |
+| -------- | ----------- | -------------------- | --------------- | ------------------- | ------------------- |
+| Balanced | (reference) | $138,594             | 11              | 0.24                | 31                  |
+| Fairness | yes         | $138,594 (same)      | not recorded    | 0.19                | 29                  |
+| Cost     | yes         | $138,435 ($159 less) | 6               | 0.21                | 44                  |
+
+12-week Med-Surg leave test (four of six charge-qualified RNs on leave 8–21
+March 2027), in the app, one generation each. Percentages are the "Weekend
+fairness" bar.
+
+| Variant  | 1.21.0                               | 1.22.0                                                                |
+| -------- | ------------------------------------ | --------------------------------------------------------------------- |
+| Balanced | $275,156, 7 overtime, 0 agency, 86%  | $274,949, 6 overtime, 0 agency, 87%, 70 preferences not met           |
+| Fairness | same cost, 92%                       | offered, same cost, 6 overtime, 91%, 70 preferences not met           |
+| Cost     | a copy of Balanced (nothing offered) | offered, $66 less ($274,883), 6 overtime, 79 preferences not met, 89% |
+
+The six overtime shifts that remain are charge places only two RNs could fill
+in the leave weeks; no move relieves them and agency cannot be charge.
+12-week ICU, same dates, 1.22.0: Balanced $170,910, 0 overtime, 0 agency, 86%,
+42 preferences not met; Fairness offered at the same cost, 94%, 39 preferences
+not met; Cost not offered (no premium to remove).
+
+12-week Med-Surg leave test, each variant generated in full under its own
+weights (not the candidate derived from Balanced), 8 seeds each, on a scratch
+copy of the same database (1.22.0):
+
+| Variant  | Overtime shifts | Agency shifts | Per-diem shifts | Estimated cost                                   | Weekend fairness |
+| -------- | --------------- | ------------- | --------------- | ------------------------------------------------ | ---------------- |
+| Balanced | 6 on every run  | 0             | 8               | $274,949 on seven runs, $274,955 on one          | 87–91%           |
+| Fairness | 6 on every run  | 0             | 8–10            | $274,880 to $274,964 (from $69 less to $15 more) | 90–92%           |
+| Cost     | 6 on every run  | 0             | 8               | $274,883 on every run ($66 less than Balanced)   | 88–90%           |
+
+Before (1.20.0, 8 seeds, Balanced and Cost): 8 overtime shifts (7 on one run),
+0 agency, $275,171. Ten day shifts between 8 and 21 March have no charge nurse
+in every variant on every run (two charge-qualified RNs cannot cover 28 charge
+places in two weeks). What this shows: on this roster the whole difference
+between the three variants is under $100 in about $275,000.
+
+### Tests
+
+- `scheduler/cost-policy.test.ts` (new, 18): within contract first whatever
+  the rate; beyond contract the cheapest shift (straight time, per-diem,
+  overtime, agency); an unrated candidate makes the choice Balanced's;
+  weekend-exempt last; the cross-role exception only under Balanced; the
+  overtime sweep under dollars; construction gets the run's policy and rates.
+- `scheduler/overtime-relief.test.ts` (new, 14): the January two-step case
+  (a per-diem nurse takes Denise's Friday, so Denise leads Sunday instead of
+  Carol's fourth shift); one step; who is never a taker; other units' hours;
+  8-hour shifts; coverage and charge kept; termination; ICU supervision;
+  `levelAndRelieve` levels again after relief and ends with nothing to
+  relieve; the pipeline order in `generateSchedule`.
+- `scheduler/choice.test.ts` (+12): the Fairness order, `spreadExtraShifts`,
+  the charge place not spread. `scheduler/agency.test.ts` (+13): the agency
+  pass under each policy and under dollars; `replaceStaffOvertimeWithAgency`.
+  `greedy.test.ts`, `repair.test.ts`: the policy reaches construction and repair.
+- `scenarios/variants.test.ts` (+18): `coversAsWellAs`, `isCheaper`, `isKinder`,
+  `chooseCandidate` per goal, the reasons, rows with and without a verdict.
+  `scenarios/variant-wording.test.ts` (+16) and `variant-facts.test.ts` (+13):
+  the Cost check line, the nothing-to-choose line, the reason sentences,
+  preferences not met. `scheduler/score-preference.test.ts` (new, 5): the
+  preference score is unchanged.
+- `integration/variants.test.ts`: on the default sample each variant carries its
+  verdict; an offered one covers as well as Balanced (places, charge, supervisor)
+  and passes its own goal's test; one not offered has a known reason and
+  Balanced's schedule and scores. `integration/agency-pass.test.ts`: the agency
+  pass runs once per path, after a relief pass and before levelling and relief
+  in turn, and the final schedule has no relievable overtime. `integration/short-staffed-sample.test.ts` (new, 2): the
+  vacancies; Balanced has no relievable overtime, no short shift and no hard
+  violation; Fairness offered, different, kinder and no cheaper; Cost offered
+  and at least $50 cheaper; the three schedules differ pairwise.
+  `import/sample-links.test.ts` (new, 4), `integration/sample-workbook.test.ts`.
+
 ## [1.21.0] - 2026-11-29
 
 A fairness score that means something, and a weekend step that chases it. The

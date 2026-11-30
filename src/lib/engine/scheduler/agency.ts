@@ -1,9 +1,20 @@
 /**
- * The agency pass: gives an agency shift to a free nurse when the generator's
- * own order of choice prefers her to the agency nurse. Runs once, after the
- * sweeps and before levelling, in every path that builds a schedule
- * (generateSchedule, and the Fairness and Cost candidates derived from
- * Balanced in the runner).
+ * Two passes that move a shift between a staff nurse and an agency nurse.
+ *
+ * replaceAgencyShifts, the agency pass: gives an agency shift to a free nurse
+ * when the generator's own order of choice prefers her to the agency nurse.
+ * Runs once, after overtime relief and before levelling and relief in turn
+ * (levelAndRelieve), in every path that builds a schedule (generateSchedule,
+ * and the Fairness and Cost candidates derived from Balanced in the runner).
+ *
+ * replaceStaffOvertimeWithAgency, its mirror: gives a staff nurse's overtime
+ * shift (not a charge place) to an agency nurse who can take it at 40 hours or
+ * under, with no soft-penalty test. Called only on the Fairness candidate
+ * derived from Balanced (runner.ts), between overtime relief and the agency
+ * pass: under Fairness nobody is asked to stay while agency can work. Its own
+ * doc comment below has the details.
+ *
+ * The rest of this header is about the agency pass.
  *
  * Why: construction treats agency as a last resort (a heavy soft penalty), but
  * the steps after it change who is free (local search and the sweeps move
