@@ -497,6 +497,34 @@ describe("comparisonSentence: weekend fairness leads for the Fairness goal", () 
     );
   });
 
+  it("fairness goal, weekend percentage down: the weekend clause follows the preferences", () => {
+    expect(
+      comparisonSentence(
+        cmp({
+          dollars: 0,
+          weekendFairness: { from: 90, to: 89 },
+          preferencesNotMet: -2,
+        }),
+        "fairness",
+      ),
+    ).toBe(
+      "Compared with Balanced: 2 more preferences met; weekend fairness 89% instead of 90%; same cost.",
+    );
+    // The cost goal keeps its order.
+    expect(
+      comparisonSentence(
+        cmp({
+          dollars: 0,
+          weekendFairness: { from: 90, to: 89 },
+          preferencesNotMet: -2,
+        }),
+        "cost",
+      ),
+    ).toBe(
+      "Compared with Balanced: same cost; weekend fairness 89% instead of 90%; 2 more preferences met.",
+    );
+  });
+
   it("cost goal (the default): today's order, the percentage in the weekend place", () => {
     const c = cmp({
       dollars: -282,

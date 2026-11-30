@@ -210,7 +210,10 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
         sameAsBalanced: boolean;
         fairnessScore: number | null;
         costScore: number | null;
-        comparison: { preferencesNotMet: number | null } | null;
+        comparison: {
+          preferencesNotMet: number | null;
+          overtimeShifts: number;
+        } | null;
         assignmentSnapshot: Placed[] | null;
       }[];
       const variantLines: string[] = [];
@@ -221,9 +224,12 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
         if (v.sameAsBalanced) continue;
         // An offered Cost variant is better than Balanced on its own goal by
         // at least 0.005 (scores are penalties: lower is better). An offered
-        // Fairness variant is worse than Balanced on neither weekends (by the
-        // same margin) nor preferences (by count; the verdict is in the
-        // runner's own tests and the integration tests of the variants).
+        // Fairness variant is kinder on at least one measure and worse on
+        // neither weekends nor preferences. The verdict compares unrounded
+        // scores; the stored ones are rounded to two decimals, so a raw gap
+        // under 0.005 can read as 0.01 here, hence the 0.01 bound. Overtime
+        // counts all overtime shifts, so it only approximates the staff
+        // overtime the verdict uses.
         const balancedRow = stored.find((x) => x.name === "Balanced")!;
         if (v.name === "Cost Optimized")
           expect
@@ -236,15 +242,23 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
           expect
             .soft(
               v.fairnessScore! - balancedRow.fairnessScore!,
-              `${v.name}: fairnessScore not worse than Balanced's by 0.005`,
+              `${v.name}: fairnessScore not worse than Balanced's`,
             )
-            .toBeLessThan(0.005 - 1e-9);
+            .toBeLessThanOrEqual(0.01 + 1e-9);
           expect
             .soft(
               v.comparison?.preferencesNotMet,
               `${v.name}: preferences not met vs Balanced`,
             )
             .toBeLessThanOrEqual(0);
+          expect
+            .soft(
+              balancedRow.fairnessScore! - v.fairnessScore! >= 0.005 - 1e-9 ||
+                v.comparison!.preferencesNotMet! < 0 ||
+                v.comparison!.overtimeShifts < 0,
+              `${v.name}: kinder on at least one of weekends, preferences, overtime`,
+            )
+            .toBe(true);
         }
         checkBounds(v.name, v.assignmentSnapshot ?? []);
         const res = await scenarioRoute.PUT(

@@ -275,7 +275,18 @@ against 86%, 40 preferences not met against 39; Cost not offered ("No overtime
 or agency to remove, and no schedule at least $50 cheaper was found.").
 That Fairness card (82 preferences not met against Balanced's 75) was the case
 that led to the offer rule above: it is no longer offered on those numbers. The
-leave test was not generated again after that rule.
+leave test was generated again after that rule (below).
+
+In the app after this change (the 12-week leave test generated once more):
+Med-Surg Balanced $274,949, 6 overtime, 0 agency, 74 preferences not met,
+weekend fairness 89%; Fairness not offered ('No kinder schedule was found:
+none had less staff overtime, more even weekends or more preferences met
+without being worse on another.'): the candidate derived from Balanced had
+weekend fairness 93% but 79 preferences not met, the own run 91% and 93; Cost
+offered, $66 less, weekend fairness 90%, 76 preferences not met. ICU: Balanced
+$170,910, 29 preferences not met, weekend fairness 89%; Fairness offered at the
+same cost, 96%, 29 preferences not met ('Compared with Balanced: weekend
+fairness 96% instead of 89%; same cost.'); Cost not offered.
 
 ### Tests
 
@@ -305,7 +316,7 @@ leave test was not generated again after that rule.
   `chooseCandidate` per goal, the reasons, rows with and without a verdict, an
   unknown reason, the coverage sentence and its matcher (round trip), a
   description stored without a lead.
-  `scenarios/variant-wording.test.ts` (+25) and `variant-facts.test.ts` (+16):
+  `scenarios/variant-wording.test.ts` (+26) and `variant-facts.test.ts` (+16):
   the Cost check line, the nothing-to-choose line, the reason sentences,
   preferences not met, the date's own weekday, the weekend fairness percentage
   and the order of the sentence per goal, the offer rule by preference count.

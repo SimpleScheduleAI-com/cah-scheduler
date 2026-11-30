@@ -187,8 +187,8 @@ const lower = (a: number, b: number): number =>
  *  2. One left: it is the winner.
  *  3. Two left. Fairness: fewer overtime shifts for staff, then
  *     fewer preference misses, then the lower weekend score. Cost: the lower
- *     dollars (the lower cost score unless Balanced and both candidates carry dollars: the same test
- *     isCheaper used to keep them). Then the own run.
+ *     dollars (the lower cost score unless Balanced and both candidates carry
+ *     dollars: the same test isCheaper used to keep them). Then the own run.
  * A null result means the runner stores Balanced's schedule and scores under
  * the variant's name.
  */

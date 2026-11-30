@@ -169,6 +169,8 @@ describe("variants: offered when better, Balanced's numbers when not", () => {
         if (name === "Fairness Optimized") {
           // Kinder on at least one measure, worse on none (the weekend margin
           // is 0.005; preferences are the count the card shows, no margin).
+          // The stored scores are rounded to two decimals, so a raw gap under
+          // 0.005 can read as 0.01: "worse" is a stored gap above 0.01.
           const margin = 0.005 - 1e-9;
           const misses = variant!.comparison?.preferencesNotMet;
           expect(misses, `${name}: preferences not met compared`).toEqual(
@@ -180,7 +182,7 @@ describe("variants: offered when better, Balanced's numbers when not", () => {
             misses! < 0;
           const worse =
             v.staffOvertime > base.staffOvertime ||
-            variant!.fairnessScore! - balanced.fairnessScore! >= margin ||
+            variant!.fairnessScore! - balanced.fairnessScore! > 0.01 + 1e-9 ||
             misses! > 0;
           // The card never shows "N fewer preferences met" on a Fairness card.
           expect

@@ -121,15 +121,16 @@ function countPart(diff: number, noun: string): string | null {
  * shifts; weekend fairness 90% instead of 86%." The goal sets the order. Cost
  * (the default): dollars, agency, overtime, float, weekend, preferences.
  * Fairness: weekend, preferences, overtime, agency, float, dollars last, so
- * the sentence leads with what the card was offered for. Preferences read "N
- * more preferences met" when fewer are not met, "N fewer preferences met" when
- * more. Parts that are zero, null or unchanged are left out. Dollars that
+ * the sentence leads with what the card was offered for; when the weekend
+ * percentage went down, the weekend clause follows the preferences.
+ * Preferences read "N more preferences met" when fewer are not met, "N fewer
+ * preferences met" when more. Parts that are zero, null or unchanged are left out. Dollars that
  * round to $0 read "same cost", but only when something else differs.
  * Weekend: when both fairness percentages are known and differ, "weekend
  * fairness 90% instead of 86%" and nothing about the spread. Otherwise the
- * spread: "weekend spread 2-4 instead of 1-5", or, when the ends are unchanged
+ * spread: "weekend spread 2–4 instead of 1–5", or, when the ends are unchanged
  * yet weekend shifts moved between people, "weekend shifts change for 4 people
- * (spread still 1-7)". Nothing different at all gives the no-difference
+ * (spread still 1–7)". Nothing different at all gives the no-difference
  * sentence.
  */
 export function comparisonSentence(
@@ -164,9 +165,17 @@ export function comparisonSentence(
   const preferences = prefs
     ? `${Math.abs(prefs)} ${prefs < 0 ? "more" : "fewer"} preference${Math.abs(prefs) === 1 ? "" : "s"} met`
     : null;
+  // A Fairness card offered on fewer missed preferences can show a weekend
+  // percentage that went down (the unrounded gap is under the margin): the
+  // weekend clause then follows the preferences, so the sentence still leads
+  // with what improved.
+  const weekendDown =
+    !!c.weekendFairness && c.weekendFairness.to < c.weekendFairness.from;
   const ordered =
     goal === "fairness"
-      ? [weekend, preferences, overtime, agency, float, cost]
+      ? weekendDown
+        ? [preferences, weekend, overtime, agency, float, cost]
+        : [weekend, preferences, overtime, agency, float, cost]
       : [cost, agency, overtime, float, weekend, preferences];
   const parts = ordered.filter((p): p is string => p !== null);
   if (parts.length === 0) return NO_DIFFERENCE_SENTENCE;
