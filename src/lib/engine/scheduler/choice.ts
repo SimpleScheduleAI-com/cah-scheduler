@@ -355,10 +355,10 @@ export function spreadExtraShifts(
 
 /**
  * Narrows `candidates` (already hard-rule eligible and already inside one role
- * tier) by the design's preferences, in order: extra shifts spread
- * (spreadExtraShifts), weekend-exempt staff last
- * on weekend shifts, within contract, shift preference fits, and charge-
- * qualified nurses held back only when one is already on the shift.
+ * tier) by the design's preferences, in order: weekend-exempt staff last on
+ * weekend shifts, extra shifts spread among those left (spreadExtraShifts),
+ * within contract, shift preference fits, and charge-qualified nurses held
+ * back only when one is already on the shift.
  */
 export function narrowForPlace(
   candidates: StaffInfo[],
@@ -368,11 +368,12 @@ export function narrowForPlace(
   inputs: ChoiceInputs,
 ): StaffInfo[] {
   if (candidates.length <= 1) return candidates;
-  let list = spreadExtraShifts(candidates, shift, state);
+  let list = candidates;
 
   if (isWeekend(shift.date)) {
     list = tier(list, (s) => !s.weekendExempt);
   }
+  list = spreadExtraShifts(list, shift, state);
   list = tier(list, (s) =>
     withinContract(s, shift, state, inputs.targets, inputs.period),
   );

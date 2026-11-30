@@ -515,6 +515,32 @@ describe("narrowForPlace", () => {
     expect(ids(out)).toEqual(["day"]);
   });
 
+  it("separates weekend-exempt staff before spreading extra shifts: past 48 hours on a Saturday, the non-exempt nurse is chosen", () => {
+    // Both work Monday to Thursday (48 h), so Saturday is a fifth shift for
+    // each. "tired" also worked 48 h the week before: two weeks over 40
+    // against one for "exempt". The spread alone would keep "exempt"; the
+    // weekend-exempt step decides first.
+    const tired = makeStaff({ id: "tired" });
+    const exempt = makeStaff({ id: "exempt", weekendExempt: true });
+    const ctx = buildCtx([tired, exempt]);
+    const lastMonday = addDays(MONDAY, -7);
+    const state = stateWith(
+      ...["tired", "exempt"].flatMap((id) =>
+        [0, 1, 2, 3].map((i) => draft(id, addDays(MONDAY, i))),
+      ),
+      ...[0, 1, 2, 3].map((i) => draft("tired", addDays(lastMonday, i))),
+    );
+    const saturdayShift = makeShift({ id: "sat", date: SATURDAY });
+    const out = narrowForPlace(
+      [exempt, tired],
+      saturdayShift,
+      state,
+      ctx,
+      choiceInputs(ctx),
+    );
+    expect(ids(out)).toEqual(["tired"]);
+  });
+
   describe("charge hold-back", () => {
     const chargeOnShift = draft("lead", thursday, {
       shiftId: "target",
