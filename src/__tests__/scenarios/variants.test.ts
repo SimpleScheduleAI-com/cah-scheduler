@@ -13,9 +13,11 @@ import {
   isKinder,
   isOffered,
   notOfferedReason,
+  notOfferedSentence,
   variantDescription,
   withSameAsBalanced,
   type CandidateMeasure,
+  type NotOfferedReason,
 } from "@/lib/scenarios/variants";
 
 const balanced: CandidateMeasure = {
@@ -493,6 +495,16 @@ describe("the reason a variant is not offered", () => {
         chargeOvertime: 3,
       }),
     ).toBe("cost_none_cheaper");
+  });
+});
+
+describe("notOfferedSentence", () => {
+  it("gives the cost_none_cheaper sentence for a stored reason it does not know", () => {
+    const unknown = "reason_from_a_later_version" as NotOfferedReason;
+    expect(notOfferedSentence(unknown)).toBe(
+      notOfferedSentence("cost_none_cheaper"),
+    );
+    expect(notOfferedSentence(unknown)).toEqual(expect.any(String));
   });
 });
 

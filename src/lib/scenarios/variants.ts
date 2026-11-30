@@ -218,17 +218,22 @@ export type NotOfferedReason =
   | "cost_none_cheaper"
   | "fairness_nothing_kinder";
 
-/** The sentence a card gives for a reason (also the Cost check line). */
+/**
+ * The sentence a card gives for a reason (also the Cost check line). A stored
+ * reason it does not know (the column is plain text) gets the
+ * cost_none_cheaper sentence.
+ */
 export function notOfferedSentence(reason: NotOfferedReason): string {
   switch (reason) {
     case "cost_no_premium":
       return "No cheaper schedule: every shift is already covered without overtime or agency.";
     case "cost_forced_overtime":
       return "No cheaper schedule: the overtime left is on charge shifts only these nurses can lead.";
-    case "cost_none_cheaper":
-      return "No cheaper schedule was found.";
     case "fairness_nothing_kinder":
       return "No kinder schedule: weekends and preferences are already as even as the rules allow, and no overtime can be spared.";
+    case "cost_none_cheaper":
+    default:
+      return "No cheaper schedule was found.";
   }
 }
 

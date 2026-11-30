@@ -77,7 +77,20 @@ interface ScoreBreakdown {
   skillMix: number;
 }
 
+/** The scores stored and shown with a schedule: rawScoreFromDrafts, rounded to two decimals. */
 export function scoreFromDrafts(
+  drafts: AssignmentDraft[],
+  context: SchedulerContext,
+): ScoreBreakdown {
+  return roundScores(rawScoreFromDrafts(drafts, context));
+}
+
+/**
+ * The scores unrounded. The variant verdict compares these (final review
+ * m-c): rounded first, a difference of 0.0002 across a rounding boundary read
+ * as 0.01 and passed SCORE_EPSILON (0.005).
+ */
+export function rawScoreFromDrafts(
   drafts: AssignmentDraft[],
   context: SchedulerContext,
 ): ScoreBreakdown {
@@ -186,14 +199,18 @@ export function scoreFromDrafts(
       skillMix * weights.skillMix) /
     tw;
 
+  return { overall, coverage, fairness, cost, preference, skillMix };
+}
+
+function roundScores(s: ScoreBreakdown): ScoreBreakdown {
   const r = (n: number) => Math.round(n * 100) / 100;
   return {
-    overall: r(overall),
-    coverage: r(coverage),
-    fairness: r(fairness),
-    cost: r(cost),
-    preference: r(preference),
-    skillMix: r(skillMix),
+    overall: r(s.overall),
+    coverage: r(s.coverage),
+    fairness: r(s.fairness),
+    cost: r(s.cost),
+    preference: r(s.preference),
+    skillMix: r(s.skillMix),
   };
 }
 
@@ -230,7 +247,7 @@ function countShortShifts(
 type CandidateSource = ChosenCandidateSource | "balanced";
 
 /** A candidate schedule for Fairness or Cost, measured for the choice. */
-interface VariantCandidate extends ChoosableCandidate {
+export interface VariantCandidate extends ChoosableCandidate {
   source: CandidateSource;
   assignments: AssignmentDraft[];
   understaffed: UnderstaffedShift[];
@@ -302,9 +319,11 @@ function draftsDollars(
 /**
  * `rates` given (the Cost goal only): the candidate also carries its dollars.
  * The Fairness candidates are measured without it, so dollars never take part
- * in the Fairness choice.
+ * in the Fairness choice. The scores the verdict compares (goalScore,
+ * weekendScore, preferenceScore) are unrounded; `score`, what is stored, is
+ * rounded. Balanced itself is measured here too (source "balanced").
  */
-function measureCandidate(
+export function measureCandidate(
   source: CandidateSource,
   assignments: AssignmentDraft[],
   understaffed: UnderstaffedShift[],
@@ -313,7 +332,8 @@ function measureCandidate(
   balancedAssignments: AssignmentDraft[],
   rates?: Map<string, CostStaff>,
 ): VariantCandidate {
-  const score = scoreFromDrafts(assignments, context);
+  const raw = rawScoreFromDrafts(assignments, context);
+  const score = roundScores(raw);
   const short = countShortShifts(assignments, context);
   const cover = countCoverFlags(assignments, context);
   return {
@@ -326,9 +346,9 @@ function measureCandidate(
     ...countOvertimeAndAgency(assignments, context),
     chargeCovered: cover.chargeCovered,
     supervisorCovered: cover.supervisorCovered,
-    goalScore: score[goal],
-    weekendScore: score.fairness,
-    preferenceScore: score.preference,
+    goalScore: raw[goal],
+    weekendScore: raw.fairness,
+    preferenceScore: raw.preference,
     ...(rates ? { dollars: draftsDollars(assignments, context, rates) } : {}),
     // The same count the scenarios API reads from the stored snapshots.
     changedPairs: comparePairs(balancedAssignments, assignments).changed,
@@ -579,8 +599,19 @@ async function runLockedJob(
       .run();
 
     setProgress(jobId, 42, "Scoring Balanced schedule");
-    const balancedScore = scoreFromDrafts(balancedResult.assignments, context);
-    const balancedShort = countShortShifts(balancedResult.assignments, context);
+    // Balanced measured as the variants are: what a variant that is not
+    // offered stores (Balanced's own schedule and scores, so its card shows
+    // Balanced's numbers) and what the Fairness verdict compares against.
+    const balancedAsVariant = measureCandidate(
+      "balanced",
+      balancedResult.assignments,
+      balancedResult.understaffed,
+      "fairness",
+      context,
+      balancedResult.assignments,
+    );
+    const balancedScore = balancedAsVariant.score;
+    const balancedShort = balancedAsVariant.short;
 
     await yieldToEventLoop();
 
@@ -615,28 +646,7 @@ async function runLockedJob(
     // lower weekend plus preference score, wins. If none is, Balanced's own
     // schedule and scores are stored under this variant's name, with the
     // reason. See chooseCandidate in @/lib/scenarios/variants.
-    const balancedCover = countCoverFlags(balancedResult.assignments, context);
-    const balancedMeasure: CandidateMeasure = {
-      placesFilled: balancedShort.placesFilled,
-      chargeCovered: balancedCover.chargeCovered,
-      supervisorCovered: balancedCover.supervisorCovered,
-      ...countOvertimeAndAgency(balancedResult.assignments, context),
-      goalScore: balancedScore.fairness,
-      weekendScore: balancedScore.fairness,
-      preferenceScore: balancedScore.preference,
-    };
-
-    // What a variant that is not offered stores: Balanced's own schedule and
-    // scores, so its card shows Balanced's numbers.
-    const balancedAsVariant: VariantCandidate = {
-      ...balancedMeasure,
-      source: "balanced",
-      assignments: balancedResult.assignments,
-      understaffed: balancedResult.understaffed,
-      score: balancedScore,
-      short: balancedShort,
-      changedPairs: 0,
-    };
+    const balancedMeasure: CandidateMeasure = balancedAsVariant;
 
     setProgress(jobId, 45, "Building Fairness-Optimized schedule (own run)");
     const fairOwnRun = generateSchedule(
@@ -725,11 +735,15 @@ async function runLockedJob(
       [...costRates].map(([id, c]) => [id, c.hourlyRate]),
     );
     const costContext: SchedulerContext = { ...context, hourlyRates };
-    const costMeasureBase: CandidateMeasure = {
-      ...balancedMeasure,
-      goalScore: balancedScore.cost,
-      dollars: draftsDollars(balancedResult.assignments, context, costRates),
-    };
+    const costMeasureBase: CandidateMeasure = measureCandidate(
+      "balanced",
+      balancedResult.assignments,
+      balancedResult.understaffed,
+      "cost",
+      context,
+      balancedResult.assignments,
+      costRates,
+    );
 
     setProgress(jobId, 65, "Building Cost-Optimized schedule (own run)");
     const costOwnRun = generateSchedule(

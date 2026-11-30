@@ -570,6 +570,45 @@ describe("replaceStaffOvertimeWithAgency", () => {
     expect(whoOn(out, addDays(MONDAY, 11))).toEqual(["x"]);
   });
 
+  it("does not hand over a shift that would leave an ICU shift without an RN who can supervise", () => {
+    // ICU, two people a shift. r (Level 4) works Monday to Thursday (48 h,
+    // Thursday is overtime) and is the only one on Thursday who can
+    // supervise; o (Level 3) works Thursday with her.
+    const icuShifts = Array.from({ length: 14 }, (_, i) =>
+      makeShift({
+        id: `sh-${addDays(MONDAY, i)}`,
+        date: addDays(MONDAY, i),
+        unit: "ICU",
+        requiredStaffCount: 2,
+      }),
+    );
+    const icu = (a: AssignmentDraft) => ({ ...a, unit: "ICU" });
+    const start = [...holds("r", 0, 1, 2, 3), draft("o", THURSDAY)].map(icu);
+    const ctxWith = (agencyLevel: number) =>
+      buildCtx(
+        [
+          nurse("r", { fte: 1, homeUnit: "ICU", icuCompetencyLevel: 4 }),
+          nurse("o", { homeUnit: "ICU", icuCompetencyLevel: 3 }),
+          nurse("x", {
+            employmentType: "agency",
+            fte: 0,
+            homeUnit: "ICU",
+            icuCompetencyLevel: agencyLevel,
+          }),
+        ],
+        {
+          shifts: icuShifts,
+          shiftMap: new Map(icuShifts.map((s) => [s.id, s])),
+        },
+      );
+    // The agency nurse at Level 3 cannot supervise: r keeps Thursday.
+    const refused = replaceStaffOvertimeWithAgency(start, ctxWith(3));
+    expect(whoOn(refused, THURSDAY).sort()).toEqual(["o", "r"]);
+    // The control: at Level 4 she can, and takes it.
+    const handed = replaceStaffOvertimeWithAgency(start, ctxWith(4));
+    expect(whoOn(handed, THURSDAY).sort()).toEqual(["o", "x"]);
+  });
+
   it("does nothing when there is no agency nurse", () => {
     const ctx = buildCtx([nurse("r", { fte: 1 })]);
     const out = replaceStaffOvertimeWithAgency(holds("r", 0, 1, 2, 3), ctx);
