@@ -10,8 +10,9 @@ import type {
 /**
  * The order in which the generator prefers who works a place: "balanced"
  * (staff with no overtime, staff on one extra shift, agency, ...), "fairness"
- * (agency before any staff overtime) or "cost" (same as balanced for now).
- * Carried by the weight profile; costTier (choice.ts) is the one place it is read.
+ * (agency before any staff overtime) or "cost" (a nurse within contract first,
+ * then the cheapest shift in dollars; Balanced's tiers when there are no rates).
+ * Carried by the weight profile; choice.ts is the one place it is read.
  */
 export type CostPolicy = "balanced" | "fairness" | "cost";
 
@@ -97,6 +98,11 @@ export interface SchedulerContext {
    *  results) so overlap, rest, consecutive-days, weekly and 60h-window checks
    *  see across the schedule boundary and across units. */
   priorAssignments?: AssignmentDraft[];
+  /** Hourly rate per staff id (null = no rate on file). Present only for a run
+   *  under the "cost" policy that was given rates (generateSchedule's
+   *  `opts.hourlyRates`); absent = the generator has no rates and "cost"
+   *  behaves as "balanced". Never set for Balanced or Fairness. */
+  hourlyRates?: Map<string, number | null>;
 }
 
 // Re-export types from rules for convenience

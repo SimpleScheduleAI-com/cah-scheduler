@@ -684,6 +684,12 @@ async function runLockedJob(
     // The Cost choice also compares dollars (isAcceptable): a candidate that
     // costs more than Balanced is not offered. Read once, for the whole roster.
     const costRates = loadCostStaff(context.staffList.map((s) => s.id));
+    // The generator's rates (staff id -> hourly rate): for the Cost candidates
+    // only. Balanced and Fairness never see them.
+    const hourlyRates = new Map<string, number | null>(
+      [...costRates].map(([id, c]) => [id, c.hourlyRate]),
+    );
+    const costContext: SchedulerContext = { ...context, hourlyRates };
     const costMeasureBase: CandidateMeasure = {
       ...balancedMeasure,
       goalScore: balancedScore.cost,
@@ -697,6 +703,7 @@ async function runLockedJob(
       1500,
       BALANCED,
       costSeed,
+      { hourlyRates },
     );
     const costOwn = measureCandidate(
       "own run",
@@ -716,17 +723,21 @@ async function runLockedJob(
     const costBase = balancedResult.assignments.map((a) => ({ ...a }));
     const afterCostOTSweep = overtimeReductionSweep(
       costBase,
-      context,
+      costContext,
       COST_OPTIMIZED,
     );
     recomputeOvertimeFlags(afterCostOTSweep, context.priorAssignments ?? []);
     const costSwept = weekendRedistributionSweep(
       afterCostOTSweep,
-      context,
+      costContext,
       COST_OPTIMIZED,
     );
     recomputeOvertimeFlags(costSwept, context.priorAssignments ?? []);
-    const costAgency = replaceAgencyShifts(costSwept, context, COST_OPTIMIZED);
+    const costAgency = replaceAgencyShifts(
+      costSwept,
+      costContext,
+      COST_OPTIMIZED,
+    );
     recomputeOvertimeFlags(costAgency, context.priorAssignments ?? []);
     const costLevelled = levelHours(costAgency, context);
     recomputeOvertimeFlags(costLevelled, context.priorAssignments ?? []);

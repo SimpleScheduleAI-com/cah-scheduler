@@ -173,7 +173,10 @@ function tryDirect(
 
   // The one order of choice: the cost order, then the charge place's preferences
   // (or a place's, for a supervisor), then the least loaded.
-  const byCost = preferByCost(candidates, shift, state, policy);
+  const byCost = preferByCost(candidates, shift, state, policy, {
+    context,
+    inputs,
+  });
   const narrowed = asCharge
     ? narrowForCharge(byCost, shift, state, context, inputs, policy)
     : narrowForPlace(byCost, shift, state, context, inputs);
@@ -208,6 +211,7 @@ function trySwap(
   requireCharge: boolean,
   assignments: AssignmentDraft[],
   context: SchedulerContext,
+  inputs: ChoiceInputs,
   policy: CostPolicy,
 ): AssignmentDraft[] | null {
   const shiftCrit = shiftCriticality(shift);
@@ -293,7 +297,10 @@ function trySwap(
       // The cost order first, so an agency nurse with no hours is not picked
       // for being the least loaded while a staff nurse could work.
       const bf = pickLeastLoaded(
-        preferByCost(backfillCandidates, donorShift, backfillState, policy),
+        preferByCost(backfillCandidates, donorShift, backfillState, policy, {
+          context,
+          inputs,
+        }),
         donorShift.date,
         backfillState,
       );
@@ -347,6 +354,7 @@ function tryDirectPlace(
       state,
       (s) => overRank(s.role, place),
       policy,
+      { context, inputs },
     ),
     shift,
     state,
@@ -480,6 +488,7 @@ function tryRelease(
               donorShift,
               state,
               policy,
+              { context, inputs },
             ),
             donorShift,
             state,
@@ -620,6 +629,7 @@ export function repairHardViolations(
           true,
           assignments,
           context,
+          inputs,
           policy,
         );
         if (swapped) {
@@ -654,6 +664,7 @@ export function repairHardViolations(
           false,
           assignments,
           context,
+          inputs,
           policy,
         );
         if (swapped) {

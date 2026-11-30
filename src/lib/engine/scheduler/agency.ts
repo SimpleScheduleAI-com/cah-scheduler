@@ -28,6 +28,12 @@
  * CNA place is not offered to an LVN or CNA. Coverage never changes: one person
  * replaces another on the same shift.
  *
+ * Under "cost" with rates (context.hourlyRates), the 48-hour filter is dropped
+ * for a staff nurse who has a rate when the agency nurse has one too: the cost
+ * order is in dollars (preferByCost), so a nurse within contract still comes
+ * first and otherwise the cheapest shift wins, which is how a nurse at 48 hours
+ * ($810) can take an agency shift ($1,020). Every other guard stays.
+ *
  * Not covered: levelling runs after this pass and can free a nurse who could
  * now take an agency shift. A second pass after levelling found nothing on the
  * 12-week leave test (16 runs), so none is run.
@@ -38,9 +44,11 @@ import { passesHardRules } from "./eligibility";
 import {
   OVERTIME_BEFORE_AGENCY_MAX_HOURS,
   choiceInputs,
+  costRatesFor,
   narrowForCharge,
   narrowForPlace,
   preferByCost,
+  rateOf,
 } from "./choice";
 import { softPenalty } from "./scoring";
 import { buildStateFrom } from "./understaffed";
@@ -76,6 +84,8 @@ export function replaceAgencyShifts(
 
   const state = buildStateFrom(list, context.priorAssignments);
   const inputs = choiceInputs(context);
+  const rates = costRatesFor(weights.costPolicy, context);
+  const rated = (id: string) => !!rates && rateOf(rates, id) !== null;
   const holidays = context.publicHolidays.map((h) => h.date);
   const historical = context.historicalWeekendCounts ?? new Map();
 
@@ -103,8 +113,10 @@ export function replaceAgencyShifts(
           s.role === agent.role &&
           !onShift.has(s.id) &&
           (!booked.isChargeNurse || canBeCharge(s)) &&
-          state.getWeeklyHours(s.id, shift.date) + shift.durationHours <=
-            OVERTIME_BEFORE_AGENCY_MAX_HOURS + EPS &&
+          // Dollars decide when both she and the agency nurse have a rate.
+          ((rated(s.id) && rated(agent.id)) ||
+            state.getWeeklyHours(s.id, shift.date) + shift.durationHours <=
+              OVERTIME_BEFORE_AGENCY_MAX_HOURS + EPS) &&
           keepsSupervision(shift, before, [...peopleNow, s]) &&
           passesHardRules(s, shift, state, context),
       );
@@ -117,10 +129,18 @@ export function replaceAgencyShifts(
         shift,
         state,
         weights.costPolicy,
+        { context, inputs },
       );
-      const narrowed = (
-        booked.isChargeNurse ? narrowForCharge : narrowForPlace
-      )(byCost, shift, state, context, inputs, weights.costPolicy);
+      const narrowed = booked.isChargeNurse
+        ? narrowForCharge(
+            byCost,
+            shift,
+            state,
+            context,
+            inputs,
+            weights.costPolicy,
+          )
+        : narrowForPlace(byCost, shift, state, context, inputs);
       const penalty = (s: StaffInfo) =>
         softPenalty(
           s,

@@ -245,6 +245,54 @@ describe("replaceAgencyShifts", () => {
     expect(whoOn(out, WEDNESDAY)).toEqual(["ag"]);
   });
 
+  it("COST_OPTIMIZED with rates: a staff nurse at 48 hours takes the agency shift when it costs less ($810 < $1,020); without rates she does not", () => {
+    // r already works Monday, Tuesday, Thursday and Friday of week 1 (48 h).
+    const staff = [agencyRN(), nurse("r", { fte: 1 })];
+    const list = [draft("ag", WEDNESDAY), ...holds("r", 0, 1, 3, 4)];
+    const rates = new Map<string, number | null>([
+      ["r", 45],
+      ["ag", 85],
+    ]);
+    const withRates = replaceAgencyShifts(
+      list,
+      buildCtx(staff, { hourlyRates: rates }),
+      COST_OPTIMIZED,
+    );
+    expect(whoOn(withRates, WEDNESDAY)).toEqual(["r"]);
+    const without = replaceAgencyShifts(list, buildCtx(staff), COST_OPTIMIZED);
+    expect(whoOn(without, WEDNESDAY)).toEqual(["ag"]);
+    // Balanced never reads the rates.
+    const balanced = replaceAgencyShifts(
+      list,
+      buildCtx(staff, { hourlyRates: rates }),
+      BALANCED,
+    );
+    expect(whoOn(balanced, WEDNESDAY)).toEqual(["ag"]);
+  });
+
+  it("COST_OPTIMIZED with rates: the agency nurse stays when she is the cheaper shift, and a nurse within contract still comes first", () => {
+    const rates = new Map<string, number | null>([
+      ["r", 120], // 12 h at 1.5 x $120 = $2,160 > agency $1,020
+      ["ag", 85],
+      ["fresh", 200],
+    ]);
+    const tight = replaceAgencyShifts(
+      [draft("ag", WEDNESDAY), ...holds("r", 0, 1, 3, 4)],
+      buildCtx([agencyRN(), nurse("r", { fte: 1 })], { hourlyRates: rates }),
+      COST_OPTIMIZED,
+    );
+    expect(whoOn(tight, WEDNESDAY)).toEqual(["ag"]);
+    // fresh is within contract (no hours yet): she comes first at any rate.
+    const first = replaceAgencyShifts(
+      [draft("ag", WEDNESDAY)],
+      buildCtx([agencyRN(), nurse("fresh", { fte: 1 })], {
+        hourlyRates: rates,
+      }),
+      COST_OPTIMIZED,
+    );
+    expect(whoOn(first, WEDNESDAY)).toEqual(["fresh"]);
+  });
+
   it("prefers a staff nurse with no overtime to one working an extra shift", () => {
     const ctx = buildCtx([
       agencyRN(),

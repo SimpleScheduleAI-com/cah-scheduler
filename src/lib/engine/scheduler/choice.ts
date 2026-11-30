@@ -12,6 +12,7 @@
  */
 import { getWeekStart, isWeekend } from "@/lib/date/week";
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
+import { shiftCostFor } from "@/lib/cost/labor-cost";
 import type { CostPolicy, SchedulerContext } from "./types";
 import type { SchedulerState } from "./state";
 import {
@@ -30,6 +31,115 @@ export interface ChoiceInputs {
 
 export function choiceInputs(context: SchedulerContext): ChoiceInputs {
   return { targets: buildTargets(context), period: periodInfo(context) };
+}
+
+/**
+ * What the "cost" policy needs to rank candidates in dollars: the context (its
+ * hourlyRates) and the contract inputs. Passed as the last argument of
+ * preferByCost and preferForPlace; without it, or without rates, "cost" is
+ * "balanced".
+ */
+export interface CostChoice {
+  context: SchedulerContext;
+  inputs: ChoiceInputs;
+}
+
+/**
+ * The rates the dollar order reads: the context's hourlyRates under the "cost"
+ * policy, otherwise null (every other policy, and a run without rates).
+ */
+export function costRatesFor(
+  policy: CostPolicy,
+  context: SchedulerContext,
+): Map<string, number | null> | null {
+  return policy === "cost" ? (context.hourlyRates ?? null) : null;
+}
+
+/** The rate on file as a usable number, null when there is none (or it is not finite). */
+export function rateOf(
+  rates: Map<string, number | null>,
+  staffId: string,
+): number | null {
+  const rate = rates.get(staffId);
+  return typeof rate === "number" && Number.isFinite(rate) ? rate : null;
+}
+
+/**
+ * What this shift costs if `staff` works it: her rate, the shift's hours and
+ * her hours already in the shift's week (`state`, other units included) through
+ * the one cost rule (shiftCostFor). Null when she has no rate.
+ */
+export function shiftCostOf(
+  staff: StaffInfo,
+  shift: ShiftInfo,
+  state: SchedulerState,
+  rates: Map<string, number | null>,
+): number | null {
+  const cost = shiftCostFor(
+    rateOf(rates, staff.id),
+    shift.durationHours,
+    state.getWeeklyHours(staff.id, shift.date),
+  );
+  return cost && Number.isFinite(cost.cost) ? cost.cost : null;
+}
+
+/**
+ * The candidates whose shift costs the fewest dollars (within 1 cent, so a tie
+ * keeps everyone in it), in input order. Candidates with no rate are dropped
+ * when at least one has a rate; when none has one the list is returned
+ * unchanged. Never narrows a non-empty list to nothing.
+ */
+export function cheapestByDollars(
+  candidates: StaffInfo[],
+  shift: ShiftInfo,
+  state: SchedulerState,
+  rates: Map<string, number | null>,
+): StaffInfo[] {
+  const priced = candidates
+    .map((s) => ({ s, cost: shiftCostOf(s, shift, state, rates) }))
+    .filter((p): p is { s: StaffInfo; cost: number } => p.cost !== null);
+  if (priced.length === 0) return candidates;
+  const lowest = Math.min(...priced.map((p) => p.cost));
+  return priced.filter((p) => p.cost <= lowest + 0.01 + 1e-9).map((p) => p.s);
+}
+
+/**
+ * The "cost" policy's choice for a place, in dollars: candidates that are not a
+ * weekend-exempt nurse on a weekend (all of them when only such are left); then
+ * those within contract when there are any, otherwise the cheapest shift
+ * (cheapestByDollars). `rankOf`, for a role place, keeps the lowest license
+ * rank of what is left.
+ */
+function dollarChoice(
+  candidates: StaffInfo[],
+  shift: ShiftInfo,
+  state: SchedulerState,
+  rates: Map<string, number | null>,
+  cost: CostChoice,
+  rankOf?: (s: StaffInfo) => number,
+): StaffInfo[] {
+  const weekend = isWeekend(shift.date);
+  let list = tier(candidates, (s) => !(s.weekendExempt && weekend));
+  const within = list.filter((s) =>
+    withinContract(s, shift, state, cost.inputs.targets, cost.inputs.period),
+  );
+  list =
+    within.length > 0 ? within : cheapestByDollars(list, shift, state, rates);
+  if (rankOf) {
+    const lowest = Math.min(...list.map(rankOf));
+    list = list.filter((s) => rankOf(s) === lowest);
+  }
+  return list;
+}
+
+/** True when the dollar order applies: "cost", rates given, and someone in the choice has one. */
+function usesDollars(
+  candidates: StaffInfo[],
+  policy: CostPolicy,
+  cost: CostChoice | undefined,
+): cost is CostChoice {
+  const rates = cost ? costRatesFor(policy, cost.context) : null;
+  return !!rates && candidates.some((s) => rateOf(rates, s.id) !== null);
 }
 
 /** True when the nurse prefers this shift type or has no preference ("any" or none). */
@@ -60,7 +170,7 @@ export const OVERTIME_BEFORE_AGENCY_MAX_HOURS = 48;
  * "Staff" is anyone who is not agency: full-time, part-time, float, per-diem.
  * Hours are read from `state` (other units' shifts included).
  *
- * "balanced" (and "cost", which uses the same tiers for now):
+ * "balanced" (and "cost" where it has no rates to rank by, see preferByCost):
  *  0 staff whose week stays at 40 hours or under with it;
  *  1 staff whose week stays at OVERTIME_BEFORE_AGENCY_MAX_HOURS or under (one
  *    extra shift);
@@ -101,14 +211,29 @@ export function costTier(
  * repair back-fills, and the agency pass; a role place uses preferForPlace;
  * the overtime sweep's replacement pass filters and orders by costTier. The
  * order comes from the weight profile's cost policy (see costTier).
+ *
+ * Under "cost", with `cost` given, `cost.context.hourlyRates` present and at
+ * least one candidate with a rate, the order is in dollars instead (a nurse
+ * within contract first, otherwise the cheapest shift; dollarChoice). Otherwise
+ * "cost" is "balanced".
  */
 export function preferByCost(
   candidates: StaffInfo[],
   shift: ShiftInfo,
   state: SchedulerState,
   policy: CostPolicy = "balanced",
+  cost?: CostChoice,
 ): StaffInfo[] {
   if (candidates.length <= 1) return candidates;
+  if (usesDollars(candidates, policy, cost)) {
+    return dollarChoice(
+      candidates,
+      shift,
+      state,
+      costRatesFor(policy, cost.context)!,
+      cost,
+    );
+  }
   const tiers = candidates.map((s) => costTier(s, shift, state, policy));
   const lowest = Math.min(...tiers);
   return candidates.filter((_, i) => tiers[i] === lowest);
@@ -118,12 +243,18 @@ export function preferByCost(
  * The cost order for a role place (construction and repair's direct fill):
  * the lowest cost group, then the lowest license rank inside it (`rankOf`:
  * overRank, 0 for the exact role). One exception to costTier, under "balanced"
- * and "cost": a higher license working an extra shift (group 1) comes after an
- * exact-role agency nurse with no overtime. The extra shift is the cheaper
- * choice only against agency of her own role: an RN on overtime in a CNA place
- * costs more than an agency CNA and uses up the RN's hours for RN and charge
- * places. Under "fairness" agency is already before every extra shift (tier 1
- * before tier 2), so a higher license on an extra shift simply stays in tier 2.
+ * (and "cost" where it ranks by tiers): a higher license working an extra shift
+ * (not agency, week over 40 hours and at most OVERTIME_BEFORE_AGENCY_MAX_HOURS)
+ * comes after an exact-role agency nurse with no overtime. The extra shift is
+ * the cheaper choice only against agency of her own role: an RN on overtime in
+ * a CNA place costs more than an agency CNA and uses up the RN's hours for RN
+ * and charge places. Under "fairness" agency is already before every extra
+ * shift (tier 1 before tier 2), so a higher license on an extra shift simply
+ * stays in tier 2.
+ *
+ * Under "cost" with rates (see preferByCost) the order is in dollars and the
+ * exception does not apply: dollars already rank an RN on overtime in a CNA
+ * place against an agency CNA. The lowest license rank still breaks a tie.
  */
 export function preferForPlace(
   candidates: StaffInfo[],
@@ -131,13 +262,30 @@ export function preferForPlace(
   state: SchedulerState,
   rankOf: (s: StaffInfo) => number,
   policy: CostPolicy = "balanced",
+  cost?: CostChoice,
 ): StaffInfo[] {
   if (candidates.length <= 1) return candidates;
+  if (usesDollars(candidates, policy, cost)) {
+    return dollarChoice(
+      candidates,
+      shift,
+      state,
+      costRatesFor(policy, cost.context)!,
+      cost,
+      rankOf,
+    );
+  }
   const keyed = candidates.map((s) => {
     const tier = costTier(s, shift, state, policy);
     const rank = rankOf(s);
+    const week = state.getWeeklyHours(s.id, shift.date) + shift.durationHours;
     const higherLicenseOnExtraShift =
-      policy !== "fairness" && tier === 1 && rank > 0;
+      policy !== "fairness" &&
+      rank > 0 &&
+      s.employmentType !== "agency" &&
+      !(s.weekendExempt && isWeekend(shift.date)) &&
+      week > 40 &&
+      week <= OVERTIME_BEFORE_AGENCY_MAX_HOURS;
     return { s, rank, group: higherLicenseOnExtraShift ? 2.5 : tier };
   });
   const group = Math.min(...keyed.map((k) => k.group));
@@ -229,23 +377,23 @@ export function narrowForPlace(
  * The same for the charge place: the cost order (preferByCost), within
  * contract, shift preference fits, Level 5 before Level 4.
  *
- * The charge place is not spread (spreadExtraShifts is not called here): on the
- * short-roster gate (fair-hours.test.ts, seeds 1-3) spreading it lost one
- * filled place and one charge shift, because charge-capable nurses are scarce
- * and which of them takes the extra shift decides later charge coverage.
+ * The charge place is not spread (spreadExtraShifts is not called here). What
+ * was observed: on the short-roster gate (fair-hours.test.ts, seeds 1-3)
+ * spreading the charge place, at any position, lost one filled place and one
+ * charge shift.
  */
 export function narrowForCharge(
   candidates: StaffInfo[],
   shift: ShiftInfo,
   state: SchedulerState,
-  _context: SchedulerContext,
+  context: SchedulerContext,
   inputs: ChoiceInputs,
   policy: CostPolicy = "balanced",
 ): StaffInfo[] {
   if (candidates.length <= 1) return candidates;
   let list = candidates;
 
-  list = preferByCost(list, shift, state, policy);
+  list = preferByCost(list, shift, state, policy, { context, inputs });
   list = tier(list, (s) =>
     withinContract(s, shift, state, inputs.targets, inputs.period),
   );

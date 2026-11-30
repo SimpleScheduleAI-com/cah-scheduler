@@ -235,7 +235,10 @@ export function greedyConstruct(
           // The supervisor follows the order of choice too: the cost order,
           // then the four preferences of a place.
           const supervisorPool = narrowForPlace(
-            preferByCost(supervisorEligible, shift, state, policy),
+            preferByCost(supervisorEligible, shift, state, policy, {
+              context,
+              inputs,
+            }),
             shift,
             state,
             context,
@@ -367,8 +370,9 @@ export function greedyConstruct(
       // cost policy: under "balanced" no overtime, one extra shift up to 48
       // hours, agency with no overtime, a weekend-exempt nurse on a weekend,
       // then the rest, a higher license on an extra shift after exact-role
-      // agency; under "fairness" agency comes before the extra shift), then the
-      // exact role before a higher license.
+      // agency; under "fairness" agency comes before the extra shift; under
+      // "cost" with rates a nurse within contract, then the cheapest shift),
+      // then the exact role before a higher license.
       // So a higher license without overtime still beats an exact-role fit that
       // would run into it.
       const eligible = preferForPlace(
@@ -377,6 +381,7 @@ export function greedyConstruct(
         state,
         (s) => overRank(s.role, place),
         policy,
+        { context, inputs },
       );
 
       // The one order of choice inside the role tier: weekend-exempt last on

@@ -91,19 +91,26 @@ export function buildSchedulerContext(scheduleId: string): SchedulerContext {
  * @param scheduleId           The schedule to generate for
  * @param weights              Penalty weights for local search, OT sweep, and scoring
  * @param localSearchIterations  Number of swap attempts in the improvement phase
- * @param greedyWeights        Weights to use specifically for greedy construction.
+ * @param greedyWeights        Soft weights to use specifically for greedy construction.
  *                             Defaults to `weights` when omitted. Pass BALANCED here
  *                             when `weights` is COST_OPTIMIZED — the greedy's job is
  *                             to build a well-distributed feasible schedule; a high OT
  *                             weight at this stage depletes low-hour staff early and
  *                             paradoxically creates more structural OT. The variant's
  *                             cost-focused personality is then applied fully in the
- *                             local search and OT sweep phases.
+ *                             local search and OT sweep phases. Only the soft weights
+ *                             come from here: the cost policy (weights.costPolicy)
+ *                             and the rates (opts.hourlyRates) are always the run's
+ *                             own, in construction and everywhere after it.
  * @param seed                 32-bit integer seed for the local search PRNG.
  *                             The same seed + same weights always produces the same
  *                             schedule. Defaults to a time-based value when omitted;
  *                             pass an explicit seed from the runner to record it in
  *                             the audit log and enable later reproduction.
+ * @param opts                 `hourlyRates`: staff id to hourly rate (null = none on
+ *                             file), set on the context. Read only under the "cost"
+ *                             policy; without it "cost" behaves as "balanced". The
+ *                             runner passes it for the Cost variant only.
  */
 export function generateSchedule(
   scheduleId: string,
@@ -111,12 +118,14 @@ export function generateSchedule(
   localSearchIterations = 500,
   greedyWeights?: WeightProfile,
   seed?: number,
+  opts?: { hourlyRates?: Map<string, number | null> },
 ): GenerationResult {
   // Generate a seed if not provided (time-based — not reproducible, but fine for
   // ad-hoc use; runner.ts always passes an explicit seed that it records).
   const resolvedSeed = seed ?? Date.now() & 0x7fffffff;
 
   const context = buildSchedulerContext(scheduleId);
+  if (opts?.hourlyRates) context.hourlyRates = opts.hourlyRates;
 
   const _t0 = Date.now();
 
