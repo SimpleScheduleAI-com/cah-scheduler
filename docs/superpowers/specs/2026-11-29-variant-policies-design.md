@@ -443,3 +443,18 @@ code and accepted them (they still need the founder's nod).
   overtime, agency and float, and gives the cost last; the Cost sentence keeps
   cost first and prints the percentage in the place of the spread. Equal
   percentages print the spread clauses as before.
+- **Founder's decision, 2026-11-30 ("Yes, build it"): the derived Fairness
+  sweep adds no missed preference (5.4).** Since a Fairness card is offered
+  only when it misses no more preferences than Balanced, the weekend sweep that
+  builds the candidate derived from Balanced must not buy weekend fairness
+  with a preference: on Med-Surg that candidate passed in only 2 of 15
+  measured runs, and a spike with the guard passed in 25 of 25, never with more
+  misses than Balanced and with weekend fairness 2 to 6 points better. The
+  sweep skips any exchange that adds a missed preference, in both phases; the
+  runner sets `protectPreferences` on that one sweep and no profile carries it,
+  so the Fairness own run is unchanged (with the guard its weekend score went
+  from 0.15 to 0.27 on the default sample at seed 1, worse than Balanced's
+  0.17). Not decided: whether weekend day-off wishes should give way to weekend
+  fairness (measured: about twice the gain on a short-staffed roster, at about
+  two more weekend shifts on a wished day off), and whether Balanced should
+  take the same free exchanges.

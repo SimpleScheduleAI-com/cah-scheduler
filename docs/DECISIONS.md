@@ -997,3 +997,35 @@ bar). Now:
 
 If wrong: the test is `isKinder` and the order is `comparisonSentence(c, goal)`
 (`variants.ts`, `variant-wording.ts`).
+
+## 2026-11-30: The weekend sweep of the derived Fairness candidate adds no missed preference
+
+The founder decided: "Yes, build it." Since the offer rule above, a Fairness
+card is offered only when it misses no more preferences than Balanced. The
+weekend sweep that builds the candidate derived from Balanced still took
+exchanges that evened weekends at the price of a missed preference, so the
+whole schedule was then withheld: on Med-Surg that candidate passed in only 2
+of 15 measured runs. A throwaway spike in which the sweep refused such
+exchanges passed in 25 of 25 runs, never with more missed preferences than
+Balanced, with weekend fairness 2 to 6 points better on Med-Surg.
+
+The sweep now skips any exchange that adds a missed preference, in both phases
+(`wouldAddPreferenceMiss`, counted by `preferenceChecks`). An exchange that
+keeps the count equal or lowers it is judged as before. The runner passes
+`{ ...FAIR, protectPreferences: true }` to that one sweep; no profile carries
+the flag.
+
+The Fairness own run is left alone. With the guard its weekend score went from
+0.15 to 0.27 on the default sample at seed 1, worse than Balanced's 0.17,
+because that run's weekends are only repaired by exchanges that cost
+preferences. It never wins on these samples, but the integration test that
+holds it within 0.05 of Balanced would have failed.
+
+Not decided: (1) whether weekend day-off wishes should give way to weekend
+fairness (measured: about twice the gain on a short-staffed roster, at about
+two more weekend shifts on a wished day off); (2) whether Balanced should take
+the same free exchanges (exchanges that add no missed preference).
+
+If wrong: the guard is `weights.protectPreferences` in
+`weekendRedistributionSweep` (`local-search.ts`) and the weights are built in
+`runner.ts` just above the derived Fairness path.

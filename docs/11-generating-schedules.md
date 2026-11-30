@@ -92,6 +92,8 @@ In every variant a nurse who is still within her contract hours comes first. The
 
 In all three, a nurse who is exempt from weekends is the last choice for a weekend shift.
 
+The Fairness Optimized schedule evens out weekends only through exchanges that cost nobody a preference.
+
 **Extra shifts are shared out.** When every nurse who could take a shift would go over 40 hours with it, the generator picks the one who has had the fewest weeks over 40 hours so far, then the one furthest below her own contract that week. So the same part-timer is not asked week after week. The charge nurse place is the exception: it goes to whoever can lead the shift, because spreading it left a shift without a charge nurse in testing.
 
 **Overtime that a simple move removes is removed.** After the schedule is built, the generator looks at every overtime shift. If one of that nurse's shifts that week can go to another nurse of the same role who stays at 40 hours or under, it moves it. If that nurse is not free, it also tries a two-step move: a third nurse takes one of the second nurse's shifts, so the second nurse can take the overtime nurse's shift. Every move keeps every rule (rest, leave, availability, the 60-hour limit, charge and ICU supervision). Agency nurses are never used for this, and nobody exempt from weekends is put on a weekend. This check runs again at the very end, after the hours are shared out, until nothing more can be moved. Overtime that is left is overtime no such move can remove, for example a charge shift only one or two nurses can lead.

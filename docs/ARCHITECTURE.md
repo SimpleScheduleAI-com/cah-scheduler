@@ -132,7 +132,9 @@ pipeline above), then gives FAIR and COST two candidates each: an own full
 `generateSchedule` run under their weights, cost policy and their own seed
 (drawn after Balanced's, so Balanced for a seed is unchanged; COST constructs
 with BALANCED soft weights and gets `opts.hourlyRates`), and a derived one, a
-copy of Balanced. Derived FAIR: `weekendRedistributionSweep()`,
+copy of Balanced. Derived FAIR: `weekendRedistributionSweep()` (under
+`{ ...FAIR, protectPreferences: true }`, so it takes no exchange that adds a
+missed preference; the own run and `FAIR` itself are unchanged),
 `relieveOvertime()`, `replaceStaffOvertimeWithAgency()`,
 `replaceAgencyShifts()`, `levelAndRelieve()`, all under FAIR weights. Derived
 COST: `overtimeReductionSweep()`, `weekendRedistributionSweep()`,
@@ -186,6 +188,12 @@ count is in the same `[scheduler]` log line. `isSwapValid` and the weekend
 sweep share one 40-hour check, `wouldAddOvertime` (`local-search.ts`).
 `buildContext` resolves each nurse's home and cross-trained units against the
 stored unit names (`matchUnitName`) so nothing downstream compares raw text.
+
+`weekendRedistributionSweep` skips an exchange that adds a missed preference
+when its weights carry `protectPreferences` (`wouldAddPreferenceMiss`, counted
+by `preferenceChecks`, checked in both phases beside `wouldAddOvertime`). The
+runner sets it for the derived Fairness candidate's sweep only; no profile
+carries it. The guard only skips exchanges, so the sweep still ends.
 
 `weekendRedistributionSweep` ends because each accepted swap lowers a count
 (phase 1: the weekend-share spread, `shareSpread`; phase 2: the

@@ -116,6 +116,27 @@ says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-des
   Founder's decision, 2026-11-30: "Yes, fix it". (`variants.ts`, `runner.ts`,
   `variant-facts.ts`, `variant-wording.ts`, `src/app/api/scenarios/route.ts`,
   `src/app/scenarios/page.tsx`)
+- **The Fairness candidate built from Balanced no longer trades a preference
+  for weekend fairness.** Since the offer rule above, a Fairness card is offered
+  only when it misses no more preferences than Balanced. The weekend sweep that
+  builds that candidate still took exchanges that evened weekends at the price
+  of a missed preference, so the whole schedule was then withheld: on Med-Surg
+  the candidate derived from Balanced passed in only 2 of 15 runs (measured
+  before this change, on five schedules, five runs each). Now the sweep of that
+  candidate, and only that one, takes no exchange that adds a missed
+  preference, in either phase (`wouldAddPreferenceMiss`, counted by
+  `preferenceChecks`, the count behind the card and the stored score). An
+  exchange that keeps the count equal or lowers it is judged as before. The
+  runner gives that one sweep the weights `{ ...FAIR, protectPreferences: true
+}`; no profile carries the flag, so Balanced, Cost and the Fairness own run
+  are unchanged. A throwaway spike in which the sweep refused such exchanges
+  passed in 25 of 25 runs, never with more missed preferences than Balanced,
+  with weekend fairness 2 to 6 points better on Med-Surg. The own run is left
+  alone: with the guard its weekend score went from 0.15 to 0.27 on the default
+  sample at seed 1, worse than Balanced's 0.17. Relief and levelling run after
+  the sweep and do not look at preferences, so the guard does not promise the
+  offer. Founder's decision, 2026-11-30: "Yes, build it". (`types.ts`,
+  `local-search.ts`, `runner.ts`)
 - **The verdict is stored.** Two new nullable columns on `scenario`: `offered`
   and `not_offered_reason` (`cost_no_premium`, `cost_forced_overtime`,
   `cost_none_cheaper`, `fairness_nothing_kinder`), written at generation and
@@ -185,6 +206,9 @@ says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-des
 
 ### Not changed
 
+- The preference guard touches only the sweep of the Fairness candidate built
+  from Balanced: no weight, no profile, not the Fairness own run, Balanced,
+  Cost, the overtime sweep, relief, levelling or the agency pass.
 - Balanced's own order (one extra shift before agency), every weight value,
   fair hours, levelling's rules and the weekend-share measure.
 - Cost never takes a nurse's contract hours. On a fully staffed roster every
@@ -205,7 +229,7 @@ says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-des
 
 Default sample, Med-Surg, 6 weeks, seed 1 (integration test): Balanced
 $137,226, 0 overtime, 0 agency. Fairness offered at the same cost, weekend-share
-score 0.17 to 0.11 (lower is fairer). Cost not offered: "No overtime or agency to
+score 0.17 to 0.14 (lower is fairer; 0.11 before the preference guard below). Cost not offered: "No overtime or agency to
 remove, and no schedule at least $50 cheaper was found." In the app (the
 worktree's test database, a different date range): Balanced $137,142, weekend
 fairness 82%, preferences met 97%; Fairness 86%, "same cost; weekend spread 3–6
@@ -217,11 +241,11 @@ the sample is new. Cost moved with the first two review fixes (the Cost order
 and the spread order): before them it was $138,435 ($159 less), 44
 preferences not met. The default sample's numbers did not move.
 
-| Variant  | Offered     | Cost                 | Per-diem shifts | Weekend-share score | Preferences not met |
-| -------- | ----------- | -------------------- | --------------- | ------------------- | ------------------- |
-| Balanced | (reference) | $138,594             | 11              | 0.24                | 31                  |
-| Fairness | yes         | $138,594 (same)      | not recorded    | 0.19                | 29                  |
-| Cost     | yes         | $138,312 ($282 less) | 6               | 0.21                | 45                  |
+| Variant  | Offered     | Cost                 | Per-diem shifts | Weekend-share score | Preferences not met      |
+| -------- | ----------- | -------------------- | --------------- | ------------------- | ------------------------ |
+| Balanced | (reference) | $138,594             | 11              | 0.24                | 31                       |
+| Fairness | yes         | $138,594 (same)      | not recorded    | 0.19                | 28 (29 before the guard) |
+| Cost     | yes         | $138,312 ($282 less) | 6               | 0.21                | 45                       |
 
 12-week Med-Surg leave test (four of six charge-qualified RNs on leave 8–21
 March 2027), in the app, one generation each. Percentages are the "Weekend
@@ -288,6 +312,16 @@ $170,910, 29 preferences not met, weekend fairness 89%; Fairness offered at the
 same cost, 96%, 29 preferences not met ('Compared with Balanced: weekend
 fairness 96% instead of 89%; same cost.'); Cost not offered.
 
+After the preference guard (integration tests, seed 1, Med-Surg; the candidate
+derived from Balanced is the one stored, before and after). Default sample:
+Balanced weekend fairness 83%, 23 preferences not met; Fairness offered, 86% and
+20 not met (before the guard: 89% and 22). Short-staffed sample: Balanced 76%
+and 31 not met; Fairness offered, 81% and 28 not met (before: 81% and 29). The
+Fairness own run is unchanged: weekend score 0.15 and 33 not met on the default
+sample, 0.27 and 41 on the short-staffed one. The guard buys 1 to 2 more
+preferences met against 3 points of weekend fairness on the default sample.
+Re-measured numbers after the change follow.
+
 ### Tests
 
 - `scheduler/cost-policy.test.ts` (new, 20): within contract first whatever
@@ -328,6 +362,15 @@ fairness 96% instead of 89%; same cost.'); Cost not offered.
   (+1): `countCoverFlags` counts the missing charge nurses and supervisors.
   Counts are tests as the test runner reports them (an `it.each` case counts
   once per case).
+- `scheduler/weekend-sweep-share.test.ts` (+7, to 10): `wouldAddPreferenceMiss`
+  (a preferred day off, an exchange that removes as many misses as it adds, no
+  preferences, the shift type); the sweep with the guard takes no exchange that
+  puts a nurse on a preferred day off in Phase 1 and none in Phase 2 (streak
+  repair), and takes it under plain `FAIR`; with two partners it takes the one
+  whose exchange adds no miss and ends with no more misses than it began with.
+- `integration/variants.test.ts` (+1, to 2): on the default sample at seed 1,
+  the Fairness candidate derived from Balanced misses no more preferences than
+  Balanced (a check on that sample, not a guarantee).
 - `integration/variants.test.ts`: on the default sample each variant carries its
   verdict; an offered one covers as well as Balanced (places, charge, supervisor)
   and passes its own goal's test (a Fairness card never says "N fewer
