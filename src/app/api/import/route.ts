@@ -587,18 +587,24 @@ export async function POST(request: Request) {
 // serve the demo hospital's sample workbook instead (built from code, with
 // leave dates relative to today) — this also unblocks the demo,
 // which now resets to an empty hospital and needs something importable.
-export async function GET() {
+// `?sample=short-staffed` asks for the short-staffed sample instead (the
+// default one minus SHORT_STAFFED_VACANCIES); it too is served only on an
+// empty hospital, and any other value of `sample` is ignored.
+export async function GET(request: Request) {
   const staffCount = db.select().from(schema.staff).all().length;
 
   if (staffCount === 0) {
-    const buffer = buildSampleWorkbook(new Date());
+    const shortStaffed =
+      new URL(request.url).searchParams.get("sample") === "short-staffed";
+    const buffer = buildSampleWorkbook(new Date(), { shortStaffed });
     return new NextResponse(buffer, {
       status: 200,
       headers: {
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition":
-          "attachment; filename=cah-scheduler-sample-data.xlsx",
+        "Content-Disposition": shortStaffed
+          ? "attachment; filename=cah-scheduler-sample-short-staffed.xlsx"
+          : "attachment; filename=cah-scheduler-sample-data.xlsx",
       },
     });
   }

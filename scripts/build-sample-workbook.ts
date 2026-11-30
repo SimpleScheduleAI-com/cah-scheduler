@@ -1,9 +1,12 @@
 /**
- * Regenerates public/sample-hospital-data.xlsx from the code in
- * src/lib/demo/sample-hospital.ts, with leave dates placed relative to today.
+ * Regenerates public/sample-hospital-data.xlsx and
+ * public/sample-hospital-short-staffed.xlsx (the same hospital minus
+ * SHORT_STAFFED_VACANCIES) from the code in src/lib/demo/sample-hospital.ts,
+ * with leave dates placed relative to today.
  *
- * The committed file is a reviewable snapshot only: GET /api/import builds a
- * fresh workbook on every download. Run after changing the roster:
+ * The committed files are reviewable snapshots only: GET /api/import (and
+ * GET /api/import?sample=short-staffed) builds a fresh workbook on every
+ * download. Run after changing the roster:
  *
  *   npx tsx scripts/build-sample-workbook.ts
  *
@@ -18,6 +21,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { buildSampleWorkbook } from "../src/lib/demo/sample-hospital";
 
-const target = path.join(process.cwd(), "public", "sample-hospital-data.xlsx");
-fs.writeFileSync(target, buildSampleWorkbook(new Date()));
-console.log(`Wrote ${target}`);
+const today = new Date();
+for (const [file, shortStaffed] of [
+  ["sample-hospital-data.xlsx", false],
+  ["sample-hospital-short-staffed.xlsx", true],
+] as const) {
+  const target = path.join(process.cwd(), "public", file);
+  fs.writeFileSync(target, buildSampleWorkbook(today, { shortStaffed }));
+  console.log(`Wrote ${target}`);
+}

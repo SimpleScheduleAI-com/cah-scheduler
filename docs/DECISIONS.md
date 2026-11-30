@@ -823,3 +823,38 @@ about 40% to about 31% against full-timers' 30% on the same seed. If wrong:
 by the same measure through `shareSpread` (a stand-in, Σ w² / t, was tried and
 dropped in review: it disagrees with the score when nurses hold different
 numbers of shifts).
+
+## 2026-11-30 — A short-staffed sample, on which the variants differ
+
+The default demo sample holds about 10% more RN contract hours than Med-Surg
+needs, so it never needs overtime, per-diem or agency and the three variants
+come out the same. A second sample, `buildSampleWorkbook(today, { shortStaffed:
+true })` (GET /api/import?sample=short-staffed on an empty hospital; snapshot
+public/sample-hospital-short-staffed.xlsx), is the default one minus
+`SHORT_STAFFED_VACANCIES`: Kevin Turner and Emily Cooper, the two full-time
+Med-Surg RNs who are not charge-qualified (their Staff and Staff Leave rows;
+nothing else changes). Shapes tried, seed 1, Med-Surg, 2026-11-23 to
+2027-01-03 (Balanced / Fairness / Cost):
+
+- Turner, Cooper: no overtime or agency in any; per-diem shifts 11 / 11 / 6;
+  $138,594 / $138,594 / $138,435; weekend-share score 0.24 / 0.19 / 0.21;
+  preferences not met 31 / 29 / 44. Fairness offered at $0, Cost offered at
+  -$159. Chosen.
+- plus Brian Sanders: per-diem 24 in each, Fairness offered at $0 (score 0.24
+  to 0.13), Cost not offered (no premium).
+- plus Olivia Bennett: neither variant offered.
+
+Why Fairness shows no dollar difference here: per-diem nurses absorb the gap.
+Regular RNs work up to three 12-hour shifts a week without passing 40 hours,
+which leaves about four places a week; the per-diem RNs still offer six to nine
+days a week, and per-diem comes before overtime in every variant's order of
+choice, so no overtime is ever asked. Fairness then moves weekend and preferred
+shifts between nurses whose hours stay the same, at the same cost. The founder
+accepted this shape on 2026-11-30 ("Fairness may cost more, it need not"). The
+test (src/**tests**/integration/short-staffed-sample.test.ts) asserts: no
+relievable overtime in Balanced; no shift short of a role and no hard-rule
+violation; Fairness offered, kinder on weekend share, preferences or overtime,
+at a dollar difference of 0 or more; Cost offered at least $50 cheaper; the
+three stored schedules pairwise different. If wrong: a shape that forces
+overtime needs fewer per-diem RN days too (Natalie Price, or Naomi Whitaker's
+Med-Surg cross-training), which was not tried.

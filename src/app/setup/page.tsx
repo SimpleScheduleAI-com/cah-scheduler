@@ -21,6 +21,10 @@ import {
 } from "@/components/ui/dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { shouldWarnDataReset } from "@/lib/import/reset-warning";
+import {
+  SHORT_STAFFED_SAMPLE_URL,
+  shouldOfferShortStaffedSample,
+} from "@/lib/import/sample-links";
 
 interface ValidationError {
   sheet: string;
@@ -68,6 +72,7 @@ export default function SetupPage() {
   // Rows GET /api/staff returns (null = not known yet); drives the data-reset warning.
   const [staffRows, setStaffRows] = useState<number | null>(null);
   const warnReset = shouldWarnDataReset(staffRows);
+  const offerShortStaffed = shouldOfferShortStaffedSample(staffRows);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   async function loadStaffRows() {
@@ -221,9 +226,18 @@ export default function SetupPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <Button onClick={downloadTemplate} variant="outline">
-            Download Template (.xlsx)
-          </Button>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button onClick={downloadTemplate} variant="outline">
+              Download Template (.xlsx)
+            </Button>
+            {offerShortStaffed && (
+              <Button asChild variant="link">
+                <a href={SHORT_STAFFED_SAMPLE_URL}>
+                  Short-staffed sample (two RN vacancies)
+                </a>
+              </Button>
+            )}
+          </div>
           <p className="mt-3 text-sm text-muted-foreground">
             The template contains 5 sheets: <strong>Staff</strong>,{" "}
             <strong>Units</strong>, <strong>Holidays</strong>,{" "}

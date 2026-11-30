@@ -261,7 +261,7 @@ describe("import route: stores the rate, and the export carries it", () => {
       Object.fromEntries(stored.map((s) => [s.firstName, s.hourlyRate])),
     ).toEqual({ Ana: 42.5, Bo: null, Cy: null });
 
-    const res = await m.route.GET();
+    const res = await m.route.GET(new Request("http://localhost/api/import"));
     const wb = XLSX.read(Buffer.from(await res.arrayBuffer()), {
       type: "buffer",
     });

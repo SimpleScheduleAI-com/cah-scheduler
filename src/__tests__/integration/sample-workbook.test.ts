@@ -29,6 +29,7 @@ import {
   addIsoDays,
   importAndGenerate,
   importAndGenerateUnits,
+  importWorkbook,
   trackHandle,
   useScratchDatabase,
 } from "./sample-harness";
@@ -42,6 +43,24 @@ const SNAPSHOT_PATH = path.join(
   "public",
   "sample-hospital-data.xlsx",
 );
+const SHORT_STAFFED_SNAPSHOT_PATH = path.join(
+  process.cwd(),
+  "public",
+  "sample-hospital-short-staffed.xlsx",
+);
+/** The committed snapshots, each with the call that builds it. */
+const SNAPSHOTS = [
+  {
+    label: "default",
+    file: SNAPSHOT_PATH,
+    build: () => buildSampleWorkbook(TODAY),
+  },
+  {
+    label: "short-staffed",
+    file: SHORT_STAFFED_SNAPSHOT_PATH,
+    build: () => buildSampleWorkbook(TODAY, { shortStaffed: true }),
+  },
+];
 const ICU_FIXTURE_PATH = path.join(
   process.cwd(),
   "src",
@@ -468,50 +487,106 @@ describe("the demo workbook", () => {
     );
   });
 
-  it("the committed snapshot's Staff sheet equals the code's, row for row", () => {
-    const committed = fs.readFileSync(SNAPSHOT_PATH);
-    expect(staffSheetRows(committed)).toEqual(
-      staffSheetRows(buildSampleWorkbook(TODAY)),
-    );
-  });
+  it.each(SNAPSHOTS)(
+    "the committed $label snapshot's Staff sheet equals the code's, row for row",
+    ({ file, build }) => {
+      const committed = fs.readFileSync(file);
+      expect(staffSheetRows(committed)).toEqual(staffSheetRows(build()));
+    },
+  );
 
-  it("the committed snapshot's Units, Census Bands and Staff Leave sheets equal the code's", () => {
-    const committed = fs.readFileSync(SNAPSHOT_PATH);
-    const built = buildSampleWorkbook(TODAY);
-    expect(sheetRows(committed, "Units")).toEqual(sheetRows(built, "Units"));
-    expect(sheetRows(committed, "Census Bands")).toEqual(
-      sheetRows(built, "Census Bands"),
-    );
-    // Leave dates are relative to the day the workbook was built, so the
-    // Start Date and End Date columns are left out of the comparison.
-    const withoutDates = (rows: unknown[][]) =>
-      rows.map((row, i) => {
-        if (i === 0) return row;
-        const copy = [...row];
-        copy[3] = "(date)";
-        copy[4] = "(date)";
-        return copy;
-      });
-    const leaveHeader = sheetRows(built, "Staff Leave")[0];
-    expect(leaveHeader[3]).toBe("Start Date");
-    expect(leaveHeader[4]).toBe("End Date");
-    expect(withoutDates(sheetRows(committed, "Staff Leave"))).toEqual(
-      withoutDates(sheetRows(built, "Staff Leave")),
-    );
-  });
+  it.each(SNAPSHOTS)(
+    "the committed $label snapshot's Units, Census Bands and Staff Leave sheets equal the code's",
+    ({ file, build }) => {
+      const committed = fs.readFileSync(file);
+      const built = build();
+      expect(sheetRows(committed, "Units")).toEqual(sheetRows(built, "Units"));
+      expect(sheetRows(committed, "Census Bands")).toEqual(
+        sheetRows(built, "Census Bands"),
+      );
+      // Leave dates are relative to the day the workbook was built, so the
+      // Start Date and End Date columns are left out of the comparison.
+      const withoutDates = (rows: unknown[][]) =>
+        rows.map((row, i) => {
+          if (i === 0) return row;
+          const copy = [...row];
+          copy[3] = "(date)";
+          copy[4] = "(date)";
+          return copy;
+        });
+      const leaveHeader = sheetRows(built, "Staff Leave")[0];
+      expect(leaveHeader[3]).toBe("Start Date");
+      expect(leaveHeader[4]).toBe("End Date");
+      expect(withoutDates(sheetRows(committed, "Staff Leave"))).toEqual(
+        withoutDates(sheetRows(built, "Staff Leave")),
+      );
+    },
+  );
 
   it("GET /api/import on an empty database serves a freshly built workbook", async () => {
     vi.resetModules();
     const dbMod = await import("@/db");
     trackHandle(dbMod.sqlite);
     const route = await import("@/app/api/import/route");
-    const res = await route.GET();
+    const res = await route.GET(new Request("http://localhost/api/import"));
     expect(res.headers.get("Content-Disposition")).toBe(
       "attachment; filename=cah-scheduler-sample-data.xlsx",
     );
     const served = Buffer.from(await res.arrayBuffer());
     // The fake clock is pinned to TODAY, so the served leave dates match it.
     expect(served.equals(buildSampleWorkbook(TODAY))).toBe(true);
+  });
+
+  it("GET /api/import?sample=short-staffed on an empty database serves the short-staffed workbook; any other value serves the default one", async () => {
+    vi.resetModules();
+    const dbMod = await import("@/db");
+    trackHandle(dbMod.sqlite);
+    const route = await import("@/app/api/import/route");
+    const res = await route.GET(
+      new Request("http://localhost/api/import?sample=short-staffed"),
+    );
+    expect(res.headers.get("Content-Disposition")).toBe(
+      "attachment; filename=cah-scheduler-sample-short-staffed.xlsx",
+    );
+    const served = Buffer.from(await res.arrayBuffer());
+    expect(
+      served.equals(buildSampleWorkbook(TODAY, { shortStaffed: true })),
+    ).toBe(true);
+
+    for (const query of [
+      "?sample=other",
+      "?sample=",
+      "?sample=SHORT-STAFFED",
+    ]) {
+      const other = await route.GET(
+        new Request(`http://localhost/api/import${query}`),
+      );
+      expect(other.headers.get("Content-Disposition"), query).toBe(
+        "attachment; filename=cah-scheduler-sample-data.xlsx",
+      );
+      expect(
+        Buffer.from(await other.arrayBuffer()).equals(
+          buildSampleWorkbook(TODAY),
+        ),
+        query,
+      ).toBe(true);
+    }
+  });
+
+  it("GET /api/import?sample=short-staffed exports the current data once the hospital has staff", async () => {
+    await importWorkbook(buildSampleWorkbook(TODAY));
+    const route = await import("@/app/api/import/route");
+    const res = await route.GET(
+      new Request("http://localhost/api/import?sample=short-staffed"),
+    );
+    expect(res.headers.get("Content-Disposition")).toBe(
+      "attachment; filename=cah-scheduler-data.xlsx",
+    );
+    // The export holds the imported staff, Kevin Turner among them.
+    const names = staffSheetRows(Buffer.from(await res.arrayBuffer()))
+      .slice(1)
+      .map((r) => `${r[0]} ${r[1]}`);
+    expect(names).toContain("Kevin Turner");
   });
 });
 

@@ -497,15 +497,42 @@ function dateOffset(today: Date, days: number): string {
 }
 
 /**
+ * The staff left out of the short-staffed sample (`buildSampleWorkbook` with
+ * `shortStaffed`), by full name: posts the hospital has not filled. Kevin
+ * Turner and Emily Cooper are the two full-time Med-Surg RNs who are not
+ * charge-qualified, so Med-Surg runs 72 h a week short of RN contract hours
+ * (300 h against a need of 336 h). Per-diem RNs fill the gap with no overtime,
+ * and who works which of those shifts is where the three variants differ
+ * (docs/DECISIONS.md, 2026-11-30).
+ */
+export const SHORT_STAFFED_VACANCIES: readonly string[] = [
+  "Kevin Turner",
+  "Emily Cooper",
+];
+
+/**
  * The demo hospital as an .xlsx buffer in the import template's layout, with
  * leave and holiday dates placed relative to `today`.
+ *
+ * `shortStaffed` leaves out the people named in SHORT_STAFFED_VACANCIES (their
+ * Staff rows and their own Staff Leave rows); everything else, every other
+ * person's row included (phone numbers and rates too), is the default sample.
  */
-export function buildSampleWorkbook(today: Date): Buffer<ArrayBuffer> {
+export function buildSampleWorkbook(
+  today: Date,
+  opts: { shortStaffed?: boolean } = {},
+): Buffer<ArrayBuffer> {
   const workbook = XLSX.utils.book_new();
+  const isPresent = (first: string, last: string) =>
+    !opts.shortStaffed || !SHORT_STAFFED_VACANCIES.includes(`${first} ${last}`);
 
   const staffSheet = XLSX.utils.aoa_to_sheet([
     STAFF_HEADERS,
-    ...ALL_STAFF.map((person, i) => staffRow(person, i, today)),
+    // The row index is the person's place in the full roster, so a vacancy
+    // does not change anyone else's phone number.
+    ...ALL_STAFF.flatMap((person, i) =>
+      isPresent(person.first, person.last) ? [staffRow(person, i, today)] : [],
+    ),
   ]);
   XLSX.utils.book_append_sheet(workbook, staffSheet, "Staff");
 
@@ -568,16 +595,7 @@ export function buildSampleWorkbook(today: Date): Buffer<ArrayBuffer> {
   ]);
   XLSX.utils.book_append_sheet(workbook, bandsSheet, "Census Bands");
 
-  const leaveSheet = XLSX.utils.aoa_to_sheet([
-    [
-      "First Name",
-      "Last Name",
-      "Leave Type",
-      "Start Date",
-      "End Date",
-      "Status",
-      "Reason",
-    ],
+  const leaveRows: string[][] = [
     [
       "Kevin",
       "Turner",
@@ -623,6 +641,18 @@ export function buildSampleWorkbook(today: Date): Buffer<ArrayBuffer> {
       "approved",
       "Family visit",
     ],
+  ];
+  const leaveSheet = XLSX.utils.aoa_to_sheet([
+    [
+      "First Name",
+      "Last Name",
+      "Leave Type",
+      "Start Date",
+      "End Date",
+      "Status",
+      "Reason",
+    ],
+    ...leaveRows.filter(([first, last]) => isPresent(first, last)),
   ]);
   XLSX.utils.book_append_sheet(workbook, leaveSheet, "Staff Leave");
 
