@@ -229,8 +229,8 @@ yourself) through it in this order:
    "Hours against contract" gives the total, straight time, overtime premium,
    per-diem, agency and the total by role. On **Schedule Variants** every card
    says "Estimated cost as generated $X"; on the default sample the Cost
-   variant is one line under the cards, "Cost check: No cheaper schedule: every
-   shift is already covered without overtime or agency." To show the three
+   variant is one line under the cards, "Cost check: No overtime or agency to
+   remove, and no schedule at least $50 cheaper was found." To show the three
    variants differ, import the "Short-staffed sample (two RN vacancies)"
    instead (offered on Import / Export while the hospital has no staff). The dashboard shows "Estimated cost" for
    each unit and **Analytics** the cost by week. Open **Callouts**, log a

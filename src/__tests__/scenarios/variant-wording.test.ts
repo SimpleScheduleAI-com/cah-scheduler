@@ -324,16 +324,16 @@ describe("notOfferedSentence", () => {
   const cases: [NotOfferedReason, string][] = [
     [
       "cost_no_premium",
-      "No cheaper schedule: every shift is already covered without overtime or agency.",
+      "No overtime or agency to remove, and no schedule at least $50 cheaper was found.",
     ],
     [
       "cost_forced_overtime",
-      "No cheaper schedule: the overtime left is on charge shifts only these nurses can lead.",
+      "The only overtime left is on charge shifts, and no schedule at least $50 cheaper was found.",
     ],
-    ["cost_none_cheaper", "No cheaper schedule was found."],
+    ["cost_none_cheaper", "No schedule at least $50 cheaper was found."],
     [
       "fairness_nothing_kinder",
-      "No kinder schedule: weekends and preferences are already as even as the rules allow, and no overtime can be spared.",
+      "No kinder schedule was found: none had less staff overtime, more even weekends or more preferences met without being worse on another.",
     ],
   ];
   it.each(cases)("%s", (reason, sentence) => {
@@ -381,11 +381,11 @@ describe("the Cost check line and the page's layout decisions", () => {
 
   it("costCheckLine is 'Cost check: ' + the reason sentence, capital letter kept; null when not a Cost check", () => {
     expect(costCheckLine(costOff)).toBe(
-      "Cost check: No cheaper schedule: every shift is already covered without overtime or agency.",
+      "Cost check: No overtime or agency to remove, and no schedule at least $50 cheaper was found.",
     );
     expect(
       costCheckLine(row("Cost Optimized", false, "cost_none_cheaper")),
-    ).toBe("Cost check: No cheaper schedule was found.");
+    ).toBe("Cost check: No schedule at least $50 cheaper was found.");
     expect(costCheckLine(costOn)).toBeNull();
     expect(costCheckLine(fairOff)).toBeNull();
     expect(costCheckLine(costOld)).toBeNull();

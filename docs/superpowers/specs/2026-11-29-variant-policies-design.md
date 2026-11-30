@@ -251,14 +251,16 @@ Generate again to re-check." stays for that case.
   labelled for what they measure: "Weekend fairness" (weekend share) and
   "Preferences met". The numbers are unchanged.
 - A card that is not offered names the reason instead of "No better schedule
-  was found for this goal":
-  - Cost: "No cheaper schedule: every shift is already covered without
-    overtime or agency." or "No cheaper schedule: the overtime left is on
-    charge shifts only these nurses can lead."
-  - Fairness: "No kinder schedule: weekends and preferences are already as
-    even as the rules allow, and no overtime can be spared."
-  - Cost, when there is a premium but no candidate is $50 cheaper: "No cheaper
-    schedule was found."
+  was found for this goal" (the sentences as replaced in the final review,
+  see the Wording amendment; each says only what was tested):
+  - Cost: "No overtime or agency to remove, and no schedule at least $50
+    cheaper was found." or "The only overtime left is on charge shifts, and
+    no schedule at least $50 cheaper was found."
+  - Fairness: "No kinder schedule was found: none had less staff overtime,
+    more even weekends or more preferences met without being worse on
+    another."
+  - Cost, when there is a premium but no candidate is $50 cheaper: "No
+    schedule at least $50 cheaper was found."
 - **Cost as a check** (founder's choice): when Cost is not offered it is not
   a full card but one line under the cards, "Cost check: no cheaper schedule
   exists" followed by its reason. When it is offered it is a full card.
@@ -389,4 +391,15 @@ unchanged.
   kinder schedule: weekends and preferences are already as even as the rules
   allow, and no overtime can be spared." A third Cost reason, "No cheaper
   schedule was found.", covers a roster with a premium where no candidate was
-  $50 cheaper.
+  $50 cheaper. Replaced in the final review (I3): all four sentences claimed
+  more than their rule tests ("every shift is already covered" is chosen from
+  no overtime and no agency alone and is false on a roster with short shifts;
+  "no cheaper schedule" is false when the Fairness card is cheaper or when
+  Cost saves less than $50; "no overtime can be spared" is false when a
+  candidate with less overtime was refused for being worse on another
+  measure). Now: "No overtime or agency to remove, and no schedule at least
+  $50 cheaper was found.", "The only overtime left is on charge shifts, and no
+  schedule at least $50 cheaper was found.", "No schedule at least $50 cheaper
+  was found." and "No kinder schedule was found: none had less staff
+  overtime, more even weekends or more preferences met without being worse on
+  another."

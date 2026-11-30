@@ -103,11 +103,12 @@ says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-des
   variant is offered, one line above the cards: "This roster covers the
   schedule one way. There is nothing cheaper or kinder to choose." A card that
   is not offered ends with its reason instead of "No better schedule was found
-  for this goal." The reasons: "No cheaper schedule: every shift is already
-  covered without overtime or agency.", "No cheaper schedule: the overtime left
-  is on charge shifts only these nurses can lead.", "No cheaper schedule was
-  found.", and "No kinder schedule: weekends and preferences are already as
-  even as the rules allow, and no overtime can be spared." The counts line adds
+  for this goal." The reasons, each saying only what was tested: "No overtime
+  or agency to remove, and no schedule at least $50 cheaper was found.", "The
+  only overtime left is on charge shifts, and no schedule at least $50
+  cheaper was found.", "No schedule at least $50 cheaper was found.", and "No
+  kinder schedule was found: none had less staff overtime, more even weekends
+  or more preferences met without being worse on another." The counts line adds
   "Preferences not met N", and the comparison sentence ends with "N more
   preferences met" or "N fewer preferences met". The counts and the preference
   score share one function (`preferenceChecks`, `preference-misses.ts`); the
@@ -156,8 +157,8 @@ says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-des
 
 Default sample, Med-Surg, 6 weeks, seed 1 (integration test): Balanced
 $137,226, 0 overtime, 0 agency. Fairness offered at the same cost, weekend-share
-score 0.17 to 0.11 (lower is fairer). Cost not offered: "No cheaper schedule:
-every shift is already covered without overtime or agency." In the app (the
+score 0.17 to 0.11 (lower is fairer). Cost not offered: "No overtime or agency to
+remove, and no schedule at least $50 cheaper was found." In the app (the
 worktree's test database, a different date range): Balanced $137,142, weekend
 fairness 82%, preferences met 97%; Fairness 86%, "same cost; weekend spread 3–6
 instead of 2–6; 1 fewer preference met."

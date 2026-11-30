@@ -795,7 +795,7 @@ describe("the text a card shows", () => {
         "fairness_nothing_kinder",
       ),
     ).toBe(
-      "Maximises weekend equity. No kinder schedule: weekends and preferences are already as even as the rules allow, and no overtime can be spared.",
+      "Maximises weekend equity. No kinder schedule was found: none had less staff overtime, more even weekends or more preferences met without being worse on another.",
     );
     expect(
       variantDescription(
@@ -804,13 +804,13 @@ describe("the text a card shows", () => {
         "cost_none_cheaper",
       ),
     ).toBe(
-      "Minimises overtime and float/agency use. No cheaper schedule was found.",
+      "Minimises overtime and float/agency use. No schedule at least $50 cheaper was found.",
     );
   });
 
   it("with a reason but no lead, the reason's sentence alone", () => {
     expect(variantDescription(null, true, "cost_none_cheaper")).toBe(
-      "No cheaper schedule was found.",
+      "No schedule at least $50 cheaper was found.",
     );
   });
 

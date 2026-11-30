@@ -61,7 +61,7 @@ export function showsAsCostCheck(row: VerdictRow): boolean {
   return row.name === SCENARIO_NAMES.cost && judgedNotOffered(row);
 }
 
-/** "Cost check: No cheaper schedule was found."; null when the row is not a Cost check. */
+/** "Cost check: No schedule at least $50 cheaper was found."; null when the row is not a Cost check. */
 export function costCheckLine(row: VerdictRow): string | null {
   return showsAsCostCheck(row)
     ? `${COST_CHECK_PREFIX} ${notOfferedSentence(row.notOfferedReason!)}`

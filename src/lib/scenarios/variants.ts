@@ -219,21 +219,25 @@ export type NotOfferedReason =
   | "fairness_nothing_kinder";
 
 /**
- * The sentence a card gives for a reason (also the Cost check line). A stored
- * reason it does not know (the column is plain text) gets the
- * cost_none_cheaper sentence.
+ * The sentence a card gives for a reason (also the Cost check line). Each says
+ * only what was tested (final review I3): the Cost test is a saving of at
+ * least COST_MIN_SAVING_DOLLARS against Balanced; the Fairness test is less
+ * staff overtime, a more even weekend share or more preferences met, without
+ * being worse on another. A stored reason it does not know (the column is
+ * plain text) gets the cost_none_cheaper sentence.
  */
 export function notOfferedSentence(reason: NotOfferedReason): string {
+  const noneCheaper = `no schedule at least $${COST_MIN_SAVING_DOLLARS} cheaper was found.`;
   switch (reason) {
     case "cost_no_premium":
-      return "No cheaper schedule: every shift is already covered without overtime or agency.";
+      return `No overtime or agency to remove, and ${noneCheaper}`;
     case "cost_forced_overtime":
-      return "No cheaper schedule: the overtime left is on charge shifts only these nurses can lead.";
+      return `The only overtime left is on charge shifts, and ${noneCheaper}`;
     case "fairness_nothing_kinder":
-      return "No kinder schedule: weekends and preferences are already as even as the rules allow, and no overtime can be spared.";
+      return "No kinder schedule was found: none had less staff overtime, more even weekends or more preferences met without being worse on another.";
     case "cost_none_cheaper":
     default:
-      return "No cheaper schedule was found.";
+      return `No schedule at least $${COST_MIN_SAVING_DOLLARS} cheaper was found.`;
   }
 }
 
