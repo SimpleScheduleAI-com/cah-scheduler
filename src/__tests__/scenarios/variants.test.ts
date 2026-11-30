@@ -1,14 +1,18 @@
 import { describe, it, expect } from "vitest";
 import {
+  COST_MIN_SAVING_DOLLARS,
   SAME_AS_BALANCED_SENTENCE,
   SCORE_EPSILON,
   appliedIssuesSentence,
   changesSentence,
   chooseCandidate,
   comparePairs,
-  isAcceptable,
+  coversAsWellAs,
   isBetterScore,
+  isCheaper,
+  isKinder,
   isOffered,
+  notOfferedReason,
   variantDescription,
   withSameAsBalanced,
   type CandidateMeasure,
@@ -17,64 +21,426 @@ import {
 const balanced: CandidateMeasure = {
   placesFilled: 100,
   overtime: 2,
+  staffOvertime: 2,
+  chargeOvertime: 0,
   agency: 0,
   chargeCovered: 20,
   supervisorCovered: 10,
   goalScore: 0.5,
+  weekendScore: 0.2,
+  preferenceScore: 0.03,
+  dollars: 100_000,
 };
-// A candidate is better than Balanced and differs in 40 pairs unless a test says otherwise.
+// A candidate equal to Balanced on every measure and differing in 40 pairs
+// unless a test says otherwise.
 const cand = (
   over: Partial<CandidateMeasure & { changedPairs: number }>,
   tag = "c",
 ) => ({
   ...balanced,
-  goalScore: 0.4,
   changedPairs: 40,
   ...over,
   tag,
 });
+const noDollars = { ...balanced, dollars: null };
 
-describe("choosing the stored candidate", () => {
-  it("a candidate is acceptable when it fills no fewer places, has no more overtime or agency, and covers no fewer charge and supervisor shifts", () => {
-    expect(isAcceptable(cand({}), balanced)).toBe(true);
-    expect(isAcceptable(cand({ placesFilled: 99 }), balanced)).toBe(false);
-    expect(isAcceptable(cand({ overtime: 3 }), balanced)).toBe(false);
-    expect(isAcceptable(cand({ agency: 1 }), balanced)).toBe(false);
-    expect(isAcceptable(cand({ chargeCovered: 19 }), balanced)).toBe(false);
-    expect(isAcceptable(cand({ supervisorCovered: 9 }), balanced)).toBe(false);
+describe("covering as well as Balanced", () => {
+  it("fills no fewer places and covers no fewer charge and supervisor shifts", () => {
+    expect(coversAsWellAs(cand({}), balanced)).toBe(true);
+    expect(coversAsWellAs(cand({ placesFilled: 99 }), balanced)).toBe(false);
+    expect(coversAsWellAs(cand({ chargeCovered: 19 }), balanced)).toBe(false);
+    expect(coversAsWellAs(cand({ supervisorCovered: 9 }), balanced)).toBe(
+      false,
+    );
     expect(
-      isAcceptable(
-        cand({
-          placesFilled: 101,
-          overtime: 1,
-          chargeCovered: 21,
-          supervisorCovered: 11,
-        }),
+      coversAsWellAs(
+        cand({ placesFilled: 101, chargeCovered: 21, supervisorCovered: 11 }),
         balanced,
       ),
     ).toBe(true);
   });
 
-  it("an agency shift replaced by one extra staff shift is not worse (overtime before agency, 1.20.0)", () => {
-    const withAgency = { ...balanced, overtime: 2, agency: 1 };
-    // One agency shift traded for one overtime shift: acceptable.
-    expect(isAcceptable(cand({ overtime: 3, agency: 0 }), withAgency)).toBe(
+  it("says nothing about overtime or agency", () => {
+    expect(coversAsWellAs(cand({ overtime: 9, agency: 4 }), balanced)).toBe(
       true,
     );
+  });
+});
+
+describe("Cost: cheaper by at least $50", () => {
+  it("cost: offered at $50 less, not at $49.99, never with fewer places", () => {
+    expect(COST_MIN_SAVING_DOLLARS).toBe(50);
+    expect(isCheaper(cand({ dollars: 99_950 }), balanced)).toBe(true);
+    expect(isCheaper(cand({ dollars: 99_950.01 }), balanced)).toBe(false);
+    expect(
+      chooseCandidate(
+        cand({ dollars: 99_000, placesFilled: 99 }),
+        cand({ dollars: 100_000 }),
+        balanced,
+        "cost",
+      ),
+    ).toBeNull();
+  });
+
+  it("compares dollars in whole cents (float noise is not a difference)", () => {
+    expect(isCheaper(cand({ dollars: 100_000 - 50 + 1e-9 }), balanced)).toBe(
+      true,
+    );
+    expect(
+      isCheaper(cand({ dollars: 0.1 + 0.2 }), { ...balanced, dollars: 50.3 }),
+    ).toBe(true);
+  });
+
+  it("cost may hold more overtime when it is cheaper", () => {
+    expect(
+      chooseCandidate(
+        cand({ dollars: 99_000, overtime: 5, staffOvertime: 5 }),
+        cand({}),
+        balanced,
+        "cost",
+      ),
+    ).not.toBeNull();
+    expect(
+      chooseCandidate(
+        cand({ dollars: 99_000, agency: 3 }),
+        cand({}),
+        balanced,
+        "cost",
+      ),
+    ).not.toBeNull();
+  });
+
+  it("without dollars on either side the old rule holds: no more agency, no more overtime and agency together, a better score", () => {
+    const better = { goalScore: 0.4 };
+    expect(isCheaper(cand({ ...better, dollars: null }), balanced)).toBe(true);
+    expect(isCheaper(cand(better), noDollars)).toBe(true);
+    expect(isCheaper(cand({ ...better, goalScore: 0.497 }), noDollars)).toBe(
+      false,
+    );
+    expect(isCheaper(cand({ ...better, overtime: 3 }), noDollars)).toBe(false);
+    expect(isCheaper(cand({ ...better, agency: 1 }), noDollars)).toBe(false);
+  });
+
+  it("an agency shift replaced by one extra staff shift is not worse (overtime before agency, 1.20.0)", () => {
+    const withAgency = { ...noDollars, overtime: 2, agency: 1 };
+    const better = { goalScore: 0.4 };
+    // One agency shift traded for one overtime shift: cheaper.
+    expect(
+      isCheaper(cand({ ...better, overtime: 3, agency: 0 }), withAgency),
+    ).toBe(true);
     // Two overtime shifts for one agency shift: more overtime than it saves.
-    expect(isAcceptable(cand({ overtime: 4, agency: 0 }), withAgency)).toBe(
-      false,
-    );
+    expect(
+      isCheaper(cand({ ...better, overtime: 4, agency: 0 }), withAgency),
+    ).toBe(false);
     // More overtime with the agency shift still there: worse.
-    expect(isAcceptable(cand({ overtime: 3, agency: 1 }), withAgency)).toBe(
-      false,
-    );
-    // More agency is never acceptable, even with less overtime.
-    expect(isAcceptable(cand({ overtime: 0, agency: 2 }), withAgency)).toBe(
-      false,
+    expect(
+      isCheaper(cand({ ...better, overtime: 3, agency: 1 }), withAgency),
+    ).toBe(false);
+    // More agency is never cheaper, even with less overtime.
+    expect(
+      isCheaper(cand({ ...better, overtime: 0, agency: 2 }), withAgency),
+    ).toBe(false);
+  });
+
+  it("when only one side carries dollars the dollars are skipped", () => {
+    const better = { goalScore: 0.4 };
+    expect(isCheaper(cand({ ...better, dollars: 1 }), noDollars)).toBe(true);
+    expect(isCheaper(cand({ ...better, dollars: null }), balanced)).toBe(true);
+    expect(
+      isCheaper(cand({ ...better, dollars: null, goalScore: 0.5 }), balanced),
+    ).toBe(false);
+  });
+
+  it("two cheaper candidates: the lower dollars, then the own run", () => {
+    expect(
+      chooseCandidate(
+        cand({ dollars: 99_000 }, "d"),
+        cand({ dollars: 98_000 }, "o"),
+        balanced,
+        "cost",
+      )?.tag,
+    ).toBe("o");
+    expect(
+      chooseCandidate(
+        cand({ dollars: 98_000 }, "d"),
+        cand({ dollars: 99_000 }, "o"),
+        balanced,
+        "cost",
+      )?.tag,
+    ).toBe("d");
+    expect(
+      chooseCandidate(
+        cand({ dollars: 99_000 }, "d"),
+        cand({ dollars: 99_000 }, "o"),
+        balanced,
+        "cost",
+      )?.tag,
+    ).toBe("o");
+  });
+
+  it("two candidates without dollars: the lower cost score, then the own run", () => {
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.4, dollars: null }, "d"),
+        cand({ goalScore: 0.3, dollars: null }, "o"),
+        noDollars,
+        "cost",
+      )?.tag,
+    ).toBe("o");
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.3, dollars: null }, "d"),
+        cand({ goalScore: 0.4, dollars: null }, "o"),
+        noDollars,
+        "cost",
+      )?.tag,
+    ).toBe("d");
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.4, dollars: null }, "d"),
+        cand({ goalScore: 0.4, dollars: null }, "o"),
+        noDollars,
+        "cost",
+      )?.tag,
+    ).toBe("o");
+  });
+
+  it("a dearer candidate does not compete: the cheaper one is stored, and none left gives null", () => {
+    const dear = cand({ dollars: 101_000 }, "d");
+    const cheap = cand({ dollars: 90_000 }, "o");
+    expect(chooseCandidate(dear, cheap, balanced, "cost")?.tag).toBe("o");
+    expect(chooseCandidate(cheap, dear, balanced, "cost")?.tag).toBe("o");
+    expect(
+      chooseCandidate(dear, cand({ dollars: 99_960 }), balanced, "cost"),
+    ).toBeNull();
+  });
+
+  it("a candidate that changes no pair is not offered", () => {
+    expect(
+      chooseCandidate(
+        cand({ dollars: 90_000, changedPairs: 0 }),
+        cand({ dollars: 80_000, changedPairs: 0 }),
+        balanced,
+        "cost",
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("Fairness: kinder to staff", () => {
+  it("fairness: kinder on one measure and worse on none; it may cost more or use more agency", () => {
+    expect(isKinder(cand({ staffOvertime: 1 }), balanced)).toBe(true);
+    expect(isKinder(cand({ weekendScore: 0.19 }), balanced)).toBe(true);
+    expect(isKinder(cand({ weekendScore: 0.196 }), balanced)).toBe(false); // under the margin
+    expect(isKinder(cand({ preferenceScore: 0.02 }), balanced)).toBe(true);
+    expect(
+      isKinder(cand({ staffOvertime: 1, preferenceScore: 0.04 }), balanced),
+    ).toBe(false); // worse on preferences
+    expect(
+      isKinder(cand({ staffOvertime: 1, weekendScore: 0.21 }), balanced),
+    ).toBe(false); // worse on weekends
+    expect(
+      isKinder(cand({ staffOvertime: 3, weekendScore: 0.1 }), balanced),
+    ).toBe(false); // more staff overtime
+    expect(isKinder(cand({}), balanced)).toBe(false); // equal on everything
+    // A margin-sized worsening on one measure is worse.
+    expect(
+      isKinder(cand({ staffOvertime: 1, weekendScore: 0.205 }), balanced),
+    ).toBe(false);
+    // Under the margin is not worse.
+    expect(
+      isKinder(cand({ staffOvertime: 1, weekendScore: 0.203 }), balanced),
+    ).toBe(true);
+    expect(SCORE_EPSILON).toBe(0.005);
+    expect(
+      chooseCandidate(
+        cand({ staffOvertime: 0, agency: 2, dollars: 100_800 }),
+        cand({}),
+        balanced,
+        "fairness",
+      ),
+    ).not.toBeNull();
+  });
+
+  it("agency overtime is not staff overtime: more overtime that agency holds does not make a candidate less kind", () => {
+    expect(isKinder(cand({ overtime: 6, staffOvertime: 1 }), balanced)).toBe(
+      true,
     );
   });
 
+  it("two kinder candidates: fewer staff overtime shifts, then the lower weekend and preference scores, then the own run", () => {
+    expect(
+      chooseCandidate(
+        cand({ staffOvertime: 1 }, "d"),
+        cand({ staffOvertime: 0, weekendScore: 0.19 }, "o"),
+        balanced,
+        "fairness",
+      )?.tag,
+    ).toBe("o");
+    expect(
+      chooseCandidate(
+        cand({ staffOvertime: 0, weekendScore: 0.19 }, "d"),
+        cand({ staffOvertime: 1 }, "o"),
+        balanced,
+        "fairness",
+      )?.tag,
+    ).toBe("d");
+    // Same staff overtime: weekend + preference decides, however few pairs change.
+    expect(
+      chooseCandidate(
+        cand({ staffOvertime: 1, weekendScore: 0.15, changedPairs: 3 }, "d"),
+        cand({ staffOvertime: 1, weekendScore: 0.18, changedPairs: 300 }, "o"),
+        balanced,
+        "fairness",
+      )?.tag,
+    ).toBe("d");
+    expect(
+      chooseCandidate(
+        cand(
+          { staffOvertime: 1, weekendScore: 0.19, preferenceScore: 0.01 },
+          "d",
+        ),
+        cand(
+          { staffOvertime: 1, weekendScore: 0.19, preferenceScore: 0.02 },
+          "o",
+        ),
+        balanced,
+        "fairness",
+      )?.tag,
+    ).toBe("d");
+    // A full tie: the own run.
+    expect(
+      chooseCandidate(
+        cand({ staffOvertime: 1 }, "d"),
+        cand({ staffOvertime: 1 }, "o"),
+        balanced,
+        "fairness",
+      )?.tag,
+    ).toBe("o");
+  });
+
+  it("only a kinder candidate competes: the other one is stored when only it is kinder", () => {
+    expect(
+      chooseCandidate(
+        cand(
+          { staffOvertime: 0, weekendScore: 0.1, preferenceScore: 0.2 },
+          "d",
+        ),
+        cand({ staffOvertime: 1 }, "o"),
+        balanced,
+        "fairness",
+      )?.tag,
+    ).toBe("o");
+    expect(
+      chooseCandidate(
+        cand({ staffOvertime: 1 }, "d"),
+        cand(
+          { staffOvertime: 0, weekendScore: 0.1, preferenceScore: 0.2 },
+          "o",
+        ),
+        balanced,
+        "fairness",
+      )?.tag,
+    ).toBe("d");
+  });
+
+  it("is null when neither candidate is kinder, or the kinder one changes no pair", () => {
+    expect(
+      chooseCandidate(cand({}, "d"), cand({}, "o"), balanced, "fairness"),
+    ).toBeNull();
+    expect(
+      chooseCandidate(
+        cand({ staffOvertime: 0, changedPairs: 0 }, "d"),
+        cand({ staffOvertime: 1, changedPairs: 0 }, "o"),
+        balanced,
+        "fairness",
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("a candidate that covers less is never stored, whatever it gains", () => {
+  it("for either goal", () => {
+    for (const bad of [
+      { placesFilled: 90 },
+      { chargeCovered: 19 },
+      { supervisorCovered: 9 },
+    ] as const) {
+      expect(
+        chooseCandidate(
+          cand({ staffOvertime: 0, ...bad }, "d"),
+          cand({ staffOvertime: 1 }, "o"),
+          balanced,
+          "fairness",
+        )?.tag,
+      ).toBe("o");
+      expect(
+        chooseCandidate(
+          cand({ dollars: 50_000, ...bad }, "d"),
+          cand({ dollars: 90_000 }, "o"),
+          balanced,
+          "cost",
+        )?.tag,
+      ).toBe("o");
+      expect(
+        chooseCandidate(
+          cand({ staffOvertime: 0, ...bad }, "d"),
+          cand({ staffOvertime: 0, ...bad }, "o"),
+          balanced,
+          "fairness",
+        ),
+      ).toBeNull();
+    }
+  });
+});
+
+describe("the reason a variant is not offered", () => {
+  it("the reason a variant is not offered", () => {
+    expect(
+      notOfferedReason("cost", { ...balanced, overtime: 0, agency: 0 }),
+    ).toBe("cost_no_premium");
+    expect(
+      notOfferedReason("cost", {
+        ...balanced,
+        overtime: 3,
+        chargeOvertime: 3,
+        agency: 0,
+      }),
+    ).toBe("cost_forced_overtime");
+    expect(
+      notOfferedReason("cost", {
+        ...balanced,
+        overtime: 3,
+        chargeOvertime: 1,
+        agency: 0,
+      }),
+    ).toBe("cost_none_cheaper");
+    expect(notOfferedReason("fairness", balanced)).toBe(
+      "fairness_nothing_kinder",
+    );
+  });
+
+  it("agency in Balanced is never 'no premium' or 'forced overtime'", () => {
+    expect(
+      notOfferedReason("cost", {
+        ...balanced,
+        overtime: 0,
+        agency: 2,
+        chargeOvertime: 0,
+      }),
+    ).toBe("cost_none_cheaper");
+    expect(
+      notOfferedReason("cost", {
+        ...balanced,
+        overtime: 3,
+        agency: 1,
+        chargeOvertime: 3,
+      }),
+    ).toBe("cost_none_cheaper");
+  });
+});
+
+describe("scores", () => {
   it("a score is better only by at least 0.005, lower being better", () => {
     expect(SCORE_EPSILON).toBe(0.005);
     expect(isBetterScore(0.49, 0.5)).toBe(true);
@@ -83,176 +449,7 @@ describe("choosing the stored candidate", () => {
     expect(isBetterScore(0.51, 0.5)).toBe(false);
   });
 
-  it("stores the better acceptable candidate (the lower penalty)", () => {
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.4 }, "derived"),
-        cand({ goalScore: 0.3 }, "own"),
-        balanced,
-      )?.tag,
-    ).toBe("own");
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.3 }, "derived"),
-        cand({ goalScore: 0.4 }, "own"),
-        balanced,
-      )?.tag,
-    ).toBe("derived");
-  });
-
-  it("when the two are within 0.005, the one that differs from Balanced in more pairs wins; the own run on a tie", () => {
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.4, changedPairs: 6 }, "d"),
-        cand({ goalScore: 0.397, changedPairs: 30 }, "o"),
-        balanced,
-      )?.tag,
-    ).toBe("o");
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.397, changedPairs: 30 }, "d"),
-        cand({ goalScore: 0.4, changedPairs: 6 }, "o"),
-        balanced,
-      )?.tag,
-    ).toBe("d");
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.4, changedPairs: 6 }, "d"),
-        cand({ goalScore: 0.4, changedPairs: 6 }, "o"),
-        balanced,
-      )?.tag,
-    ).toBe("o");
-    // 0.005 or more apart: the lower penalty, however few pairs it changes.
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.39, changedPairs: 6 }, "d"),
-        cand({ goalScore: 0.4, changedPairs: 300 }, "o"),
-        balanced,
-      )?.tag,
-    ).toBe("d");
-  });
-
-  it("only a candidate that beats Balanced competes: the less different one is stored when only it does", () => {
-    // Within 0.005 of each other; the own run changes far more pairs but is
-    // not better than Balanced by 0.005, the derived one is.
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.495, changedPairs: 6 }, "d"),
-        cand({ goalScore: 0.497, changedPairs: 200 }, "o"),
-        balanced,
-      )?.tag,
-    ).toBe("d");
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.497, changedPairs: 200 }, "d"),
-        cand({ goalScore: 0.495, changedPairs: 6 }, "o"),
-        balanced,
-      )?.tag,
-    ).toBe("o");
-    // An unacceptable candidate that beats Balanced does not compete either.
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.3, changedPairs: 6, chargeCovered: 19 }, "d"),
-        cand({ goalScore: 0.49, changedPairs: 1 }, "o"),
-        balanced,
-      )?.tag,
-    ).toBe("o");
-  });
-
-  it("when both beat Balanced within 0.005 of each other, the more different one is stored", () => {
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.4, changedPairs: 6 }, "d"),
-        cand({ goalScore: 0.402, changedPairs: 30 }, "o"),
-        balanced,
-      )?.tag,
-    ).toBe("o");
-  });
-
-  it("when neither beats Balanced the variant is not offered", () => {
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.497, changedPairs: 6 }, "d"),
-        cand({ goalScore: 0.5, changedPairs: 200 }, "o"),
-        balanced,
-      ),
-    ).toBeNull();
-  });
-
-  it("a better candidate is offered however few pairs it changes", () => {
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.4, changedPairs: 6 }, "d"),
-        cand({ goalScore: 0.45, changedPairs: 1 }, "o"),
-        balanced,
-      )?.tag,
-    ).toBe("d");
-  });
-
-  it("is null when neither candidate is acceptable", () => {
-    const bad = (tag: string) => cand({ placesFilled: 90 }, tag);
-    expect(chooseCandidate(bad("d"), bad("o"), balanced)).toBeNull();
-  });
-
-  it("is null when the winner is not better than Balanced by 0.005, or changes no pair", () => {
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.52 }, "d"),
-        cand({ goalScore: 0.517 }, "o"),
-        balanced,
-      ),
-    ).toBeNull();
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.497 }, "d"),
-        cand({ goalScore: 0.5 }, "o"),
-        balanced,
-      ),
-    ).toBeNull();
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.2, changedPairs: 0 }, "d"),
-        cand({ goalScore: 0.3, changedPairs: 0 }, "o"),
-        balanced,
-      ),
-    ).toBeNull();
-  });
-
-  it("an unacceptable candidate is never stored, even when it scores far better", () => {
-    for (const bad of [
-      { placesFilled: 90 },
-      { overtime: 5 },
-      { agency: 2 },
-      { chargeCovered: 19 },
-      { supervisorCovered: 9 },
-    ] as const) {
-      expect(
-        chooseCandidate(
-          cand({ goalScore: 0.45, changedPairs: 6 }, "d"),
-          cand({ goalScore: 0.1, ...bad }, "o"),
-          balanced,
-        )?.tag,
-      ).toBe("d");
-      expect(
-        chooseCandidate(
-          cand({ goalScore: 0.1, ...bad }, "d"),
-          cand({ goalScore: 0.45, changedPairs: 6 }, "o"),
-          balanced,
-        )?.tag,
-      ).toBe("o");
-    }
-  });
-
-  it("a candidate with one fewer charge shift than Balanced is not acceptable, so the variant is not offered", () => {
-    const fewerCharge = (tag: string) =>
-      cand({ goalScore: 0.1, chargeCovered: 19 }, tag);
-    expect(isAcceptable(fewerCharge("c"), balanced)).toBe(false);
-    expect(chooseCandidate(fewerCharge("d"), fewerCharge("o"), balanced)).toBe(
-      null,
-    );
-  });
-
-  it("offered is the test the scenarios API applies: better by 0.005 and not the same pairs", () => {
+  it("offered (for a row with no stored verdict) is better by 0.005 and not the same pairs", () => {
     expect(isOffered(0.4, 0.5, 6)).toBe(true);
     expect(isOffered(0.4, 0.5, 0)).toBe(false);
     expect(isOffered(0.497, 0.5, 50)).toBe(false);
@@ -416,6 +613,71 @@ describe("withSameAsBalanced", () => {
       }),
     ]);
     expect(out.map((r) => r.sameAsBalanced)).toEqual([false, true]);
+  });
+
+  describe("a stored verdict", () => {
+    const withVerdict = (
+      offered: boolean | null | undefined,
+      snap: ReturnType<typeof pairs>,
+      scores: { fairnessScore: number | null; costScore: number | null },
+      name = "Cost Optimized",
+    ) => ({
+      ...row("2", "A", name, snap, scores),
+      ...(offered === undefined ? {} : { offered }),
+    });
+    const balancedRow = row("1", "A", "Balanced", b, {
+      fairnessScore: 0.5,
+      costScore: 0.5,
+    });
+
+    it("offered: true is offered even when its stored score is not better (Cost with more overtime but fewer dollars)", () => {
+      const out = withSameAsBalanced([
+        balancedRow,
+        withVerdict(true, sixChanged, { fairnessScore: 0.5, costScore: 0.6 }),
+      ]);
+      expect(out[1].sameAsBalanced).toBe(false);
+      expect(out[1].changedAssignments).toBe(6);
+    });
+
+    it("offered: false is the same as Balanced even when its stored score is far better", () => {
+      const out = withSameAsBalanced([
+        balancedRow,
+        withVerdict(false, sixChanged, { fairnessScore: 0.5, costScore: 0.1 }),
+      ]);
+      expect(out[1].sameAsBalanced).toBe(true);
+    });
+
+    it("Balanced itself is never the same, whatever it stores", () => {
+      const out = withSameAsBalanced([
+        { ...balancedRow, offered: false },
+        withVerdict(true, sixChanged, { fairnessScore: 0.5, costScore: 0.4 }),
+      ]);
+      expect(out[0].sameAsBalanced).toBe(false);
+    });
+
+    it("a row generated before the verdict was stored (field missing or null) is judged exactly as before", () => {
+      const scores = { fairnessScore: 0.5, costScore: 0.4 };
+      for (const offered of [undefined, null] as const) {
+        const better = withSameAsBalanced([
+          balancedRow,
+          withVerdict(offered, sixChanged, scores),
+        ]);
+        expect(better[1].sameAsBalanced, `better, ${offered}`).toBe(false);
+        const worse = withSameAsBalanced([
+          balancedRow,
+          withVerdict(offered, sixChanged, {
+            fairnessScore: 0.5,
+            costScore: 0.6,
+          }),
+        ]);
+        expect(worse[1].sameAsBalanced, `worse, ${offered}`).toBe(true);
+        const copy = withSameAsBalanced([
+          balancedRow,
+          withVerdict(offered, b, { fairnessScore: 0.5, costScore: 0.1 }),
+        ]);
+        expect(copy[1].sameAsBalanced, `copy, ${offered}`).toBe(true);
+      }
+    });
   });
 });
 

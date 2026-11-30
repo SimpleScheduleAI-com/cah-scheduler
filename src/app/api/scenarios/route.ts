@@ -117,6 +117,8 @@ export async function GET(request: Request) {
       const balanced = balancedFacts.get(row.scheduleId);
       const offered =
         row.name !== SCENARIO_NAMES.balanced && !row.sameAsBalanced;
+      // `...row` carries the stored verdict: `offered` and `notOfferedReason`
+      // (null on Balanced and on rows stored before the verdict was written).
       return {
         ...row,
         estimatedCost: {

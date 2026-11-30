@@ -1,13 +1,18 @@
 /**
- * Variants (Task 5 of Fair Hours, design section 7.5), on the demo sample with
- * the real generation job and the real scenarios API:
- *  - the stored Fairness and Cost schedules fill as many places as Balanced,
- *    with no more overtime or agency, and are no worse on their own goal
- *    (scores are penalties: lower is better);
- *  - a variant is offered when it is better than Balanced on its own goal by
- *    at least 0.005, however few assignments it changes (the API says how many
- *    it changes of Balanced's); one that is not better is stored as Balanced's
- *    own schedule and scores, and the API marks it `sameAsBalanced`.
+ * Variants (Task 5 of Fair Hours, design section 7.5; Task 6 of the variant
+ * policies), on the demo sample with the real generation job and the real
+ * scenarios API:
+ *  - every stored Fairness and Cost row carries its verdict (`offered`, and
+ *    when it is false the `notOfferedReason`); the API's `sameAsBalanced` is the
+ *    opposite of `offered`;
+ *  - an offered variant fills as many places as Balanced and covers charge and
+ *    supervisor as well; Fairness is kinder to staff on at least one measure
+ *    and worse on none, Cost is at least $50 cheaper (its overtime and agency
+ *    are not compared);
+ *  - one that is not offered is stored as Balanced's own schedule and scores;
+ *  - a row stored before the verdict existed (`offered` null) is judged from its
+ *    stored scores and pairs, and the API says how many pairs an offered one
+ *    changes of Balanced's.
  *
  * Scratch-database hooks and `importAndGenerate` come from ./sample-harness.
  */
@@ -25,6 +30,10 @@ interface ScenarioRow {
   status: string;
   fairnessScore: number | null;
   costScore: number | null;
+  preferenceScore: number | null;
+  offered: boolean | null;
+  notOfferedReason: string | null;
+  estimatedCost: { total: number };
   sameAsBalanced: boolean;
   changedAssignments: number | null;
   balancedAssignments: number | null;
@@ -49,7 +58,7 @@ async function getScenarios(scheduleId: string): Promise<ScenarioRow[]> {
 }
 
 describe("variants: offered when better, Balanced's numbers when not", () => {
-  it("stored Fairness and Cost are no worse than Balanced on places, overtime, agency and own goal; an offered one is better by 0.005, one that is not shows Balanced's schedule and scores (seed 1)", async () => {
+  it("each variant carries its verdict: an offered one passes its own goal's test, one that is not offered shows Balanced's schedule and scores and says why (seed 1)", async () => {
     const warn = vi.spyOn(console, "warn");
     const g = await importAndGenerate(
       buildSampleWorkbook(TODAY),
@@ -82,82 +91,114 @@ describe("variants: offered when better, Balanced's numbers when not", () => {
           .map((a) => g.staffById.get(a.staffId)?.role ?? "");
         placesFilled += need.total - computeCoverage(roles, need).shortTotal;
       }
+      const agencyOf = (staffId: string) =>
+        g.staffById.get(staffId)?.employmentType === "agency";
       return {
         placesFilled,
         overtime: snap.filter((a) => a.isOvertime).length,
-        agency: snap.filter(
-          (a) => g.staffById.get(a.staffId)?.employmentType === "agency",
-        ).length,
+        staffOvertime: snap.filter((a) => a.isOvertime && !agencyOf(a.staffId))
+          .length,
+        chargeOvertime: snap.filter((a) => a.isOvertime && a.isChargeNurse)
+          .length,
+        agency: snap.filter((a) => agencyOf(a.staffId)).length,
       };
     };
 
     const base = measure(balanced);
     expect(base.placesFilled).toBeGreaterThan(0);
-    for (const [name, goal] of [
-      ["Fairness Optimized", "fairnessScore"],
-      ["Cost Optimized", "costScore"],
-    ] as const) {
-      const variant = byName.get(name);
-      expect(variant, `${name} scenario is stored`).toBeDefined();
-      const v = measure(variant!);
-      expect
-        .soft(v.placesFilled, `${name}: places filled`)
-        .toBeGreaterThanOrEqual(base.placesFilled);
-      expect
-        .soft(v.overtime, `${name}: overtime assignments`)
-        .toBeLessThanOrEqual(base.overtime);
-      expect
-        .soft(v.agency, `${name}: agency assignments`)
-        .toBeLessThanOrEqual(base.agency);
-      // Scores are penalties (the page shows 1 - score): lower is better, so
-      // "score at least as good as Balanced's" is "not above it".
-      expect
-        .soft(variant![goal]!, `${name}: ${goal} (lower is better)`)
-        .toBeLessThanOrEqual(balanced[goal]!);
-    }
-
-    // An offered variant is better than Balanced on its own goal by at least
-    // 0.005; one that is not offered IS Balanced's schedule and scores.
     const pairKey = (r: ScenarioRow) =>
       (r.assignmentSnapshot ?? [])
         .map((a) => `${a.shiftId}|${a.staffId}`)
         .sort();
-    for (const [name, goal] of [
-      ["Fairness Optimized", "fairnessScore"],
-      ["Cost Optimized", "costScore"],
-    ] as const) {
-      const variant = byName.get(name)!;
-      if (variant.sameAsBalanced) {
+    const report: string[] = [
+      `Balanced: $${balanced.estimatedCost.total} overtime ${base.overtime} (staff ${base.staffOvertime}, charge ${base.chargeOvertime}) agency ${base.agency} weekend ${balanced.fairnessScore} preference ${balanced.preferenceScore}`,
+    ];
+    for (const name of ["Fairness Optimized", "Cost Optimized"] as const) {
+      const variant = byName.get(name);
+      expect(variant, `${name} scenario is stored`).toBeDefined();
+      const v = measure(variant!);
+      report.push(
+        `${name}: offered=${variant!.offered} reason=${variant!.notOfferedReason} $${variant!.estimatedCost.total} overtime ${v.overtime} (staff ${v.staffOvertime}) agency ${v.agency} weekend ${variant!.fairnessScore} preference ${variant!.preferenceScore}`,
+      );
+      // The verdict is stored, and the API's flag is its opposite.
+      expect(typeof variant!.offered, `${name}: offered is stored`).toBe(
+        "boolean",
+      );
+      expect(variant!.sameAsBalanced, `${name}: sameAsBalanced`).toBe(
+        !variant!.offered,
+      );
+      if (variant!.offered) {
+        expect(variant!.notOfferedReason, `${name}: no reason`).toBeNull();
         expect
-          .soft(pairKey(variant), `${name} not offered: same pairs`)
+          .soft(v.placesFilled, `${name}: places filled`)
+          .toBeGreaterThanOrEqual(base.placesFilled);
+        expect
+          .soft(variant!.changedAssignments, `${name} offered: changed pairs`)
+          .toBeGreaterThan(0);
+        expect(variant!.balancedAssignments).toBe(
+          (balanced.assignmentSnapshot ?? []).length,
+        );
+        if (name === "Fairness Optimized") {
+          // Kinder on at least one measure, worse on none (the margin is 0.005).
+          const margin = 0.005 - 1e-9;
+          const kinder =
+            v.staffOvertime < base.staffOvertime ||
+            balanced.fairnessScore! - variant!.fairnessScore! >= margin ||
+            balanced.preferenceScore! - variant!.preferenceScore! >= margin;
+          const worse =
+            v.staffOvertime > base.staffOvertime ||
+            variant!.fairnessScore! - balanced.fairnessScore! >= margin ||
+            variant!.preferenceScore! - balanced.preferenceScore! >= margin;
+          expect.soft(kinder, `${name}: kinder on one measure`).toBe(true);
+          expect.soft(worse, `${name}: worse on none`).toBe(false);
+        } else {
+          expect
+            .soft(
+              balanced.estimatedCost.total - variant!.estimatedCost.total,
+              `${name}: at least $50 cheaper`,
+            )
+            .toBeGreaterThanOrEqual(50);
+        }
+      } else {
+        // Not offered: a known reason, and Balanced's own schedule and scores.
+        expect(
+          [
+            "cost_no_premium",
+            "cost_forced_overtime",
+            "cost_none_cheaper",
+            "fairness_nothing_kinder",
+          ],
+          `${name}: reason is one of the known ones`,
+        ).toContain(variant!.notOfferedReason);
+        expect
+          .soft(pairKey(variant!), `${name} not offered: same pairs`)
           .toEqual(pairKey(balanced));
         for (const score of ["fairnessScore", "costScore"] as const)
           expect
-            .soft(variant[score], `${name} not offered: ${score}`)
+            .soft(variant![score], `${name} not offered: ${score}`)
             .toBe(balanced[score]);
         expect
           .soft(
-            variant.description?.endsWith(
+            variant!.description?.endsWith(
               "No better schedule was found for this goal.",
             ),
             `${name} not offered: description`,
           )
           .toBe(true);
-      } else {
-        expect
-          .soft(
-            balanced[goal]! - variant[goal]!,
-            `${name} offered: ${goal} better than Balanced by at least 0.005`,
-          )
-          .toBeGreaterThanOrEqual(0.005 - 1e-9);
-        expect
-          .soft(variant.changedAssignments, `${name} offered: changed pairs`)
-          .toBeGreaterThan(0);
-        expect(variant.balancedAssignments).toBe(
-          (balanced.assignmentSnapshot ?? []).length,
-        );
       }
     }
+    console.log(`variants on the sample (seed 1):\n${report.join("\n")}`);
+
+    // The sample's Balanced schedule has no overtime and no agency, so there
+    // is no premium for Cost to save: it is not offered, and says so.
+    expect(base.overtime + base.agency).toBe(0);
+    const costRow = byName.get("Cost Optimized")!;
+    expect(costRow.offered).toBe(false);
+    expect(costRow.notOfferedReason).toBe("cost_no_premium");
+
+    // The Balanced row carries no verdict.
+    expect(balanced.offered).toBeNull();
+    expect(balanced.notOfferedReason).toBeNull();
 
     // The audit entry of each variant records its own seed and the candidate
     // that was stored.
@@ -175,6 +216,8 @@ describe("variants: offered when better, Balanced's numbers when not", () => {
       )?.newState as {
         variantSeed?: number;
         storedCandidate?: string;
+        offered?: boolean;
+        notOfferedReason?: string | null;
         candidates?: { ownRun?: { goalScore?: number } };
       } | null;
       expect(state?.variantSeed, `${variantKey} variantSeed`).toEqual(
@@ -188,6 +231,11 @@ describe("variants: offered when better, Balanced's numbers when not", () => {
         variantKey === "fair" ? "Fairness Optimized" : "Cost Optimized",
       )!;
       expect(state?.storedCandidate === "balanced").toBe(row.sameAsBalanced);
+      // The audit entry carries the same verdict as the row.
+      expect(state?.offered, `${variantKey} audit offered`).toBe(row.offered);
+      expect(state?.notOfferedReason, `${variantKey} audit reason`).toBe(
+        row.notOfferedReason,
+      );
       // The own run is always built and recorded, so it cannot silently stop
       // being one of the two candidates.
       expect(
@@ -224,13 +272,21 @@ describe("variants: offered when better, Balanced's numbers when not", () => {
       snapshot.map((a, i) =>
         i < k ? { ...a, staffId: `someone-else-${i}` } : { ...a },
       );
+    // These rows play variants stored before the verdict existed (`offered`
+    // null), which the API judges from their scores and pairs; a stored verdict
+    // is tried at the end.
     const store = (
       name: string,
       snap: typeof snapshot,
       scores: { fairnessScore: number; costScore: number },
     ) => {
       db.update(scenario)
-        .set({ assignmentSnapshot: snap, ...scores })
+        .set({
+          assignmentSnapshot: snap,
+          offered: null,
+          notOfferedReason: null,
+          ...scores,
+        })
         .where(eq(scenario.id, rows.find((r) => r.name === name)!.id))
         .run();
     };
@@ -294,5 +350,31 @@ describe("variants: offered when better, Balanced's numbers when not", () => {
 
     // Balanced itself is never the same.
     expect(await flagOf("Balanced")).toBe(false);
+
+    // A stored verdict wins over the stored scores: a Cost variant with a worse
+    // cost score is offered when its verdict says so, and one with a far better
+    // score is not when its verdict says not.
+    const costId = rows.find((r) => r.name === "Cost Optimized")!.id;
+    const setVerdict = (offered: boolean, reason: string | null) =>
+      db
+        .update(scenario)
+        .set({
+          assignmentSnapshot: withDifferent(6),
+          costScore: offered ? 0.6 : 0.1,
+          offered,
+          notOfferedReason: reason,
+        })
+        .where(eq(scenario.id, costId))
+        .run();
+    setVerdict(true, null);
+    const verdictTrue = await rowOf("Cost Optimized");
+    expect(verdictTrue.sameAsBalanced).toBe(false);
+    expect(verdictTrue.offered).toBe(true);
+    expect(verdictTrue.notOfferedReason).toBeNull();
+    setVerdict(false, "cost_none_cheaper");
+    const verdictFalse = await rowOf("Cost Optimized");
+    expect(verdictFalse.sameAsBalanced).toBe(true);
+    expect(verdictFalse.offered).toBe(false);
+    expect(verdictFalse.notOfferedReason).toBe("cost_none_cheaper");
   });
 });

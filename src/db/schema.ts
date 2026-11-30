@@ -686,6 +686,12 @@ export const scenario = sqliteTable(
         isOvertime: boolean;
       }[]
     >(),
+    // The generator's verdict on a Fairness or Cost variant: true when it is
+    // offered, false when the row holds Balanced's schedule because nothing
+    // better was found (and why). Null on Balanced and on rows stored before
+    // the verdict was written.
+    offered: integer("offered", { mode: "boolean" }),
+    notOfferedReason: text("not_offered_reason"),
     hardViolations: text("hard_violations", { mode: "json" })
       .$type<
         {

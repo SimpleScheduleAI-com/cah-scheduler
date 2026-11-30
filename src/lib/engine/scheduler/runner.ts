@@ -53,7 +53,9 @@ import {
   SAME_AS_BALANCED_SENTENCE,
   chooseCandidate,
   comparePairs,
+  notOfferedReason,
   type CandidateMeasure,
+  type NotOfferedReason,
   type ChoosableCandidate,
   type CandidateSource as ChosenCandidateSource,
 } from "@/lib/scenarios/variants";
@@ -249,6 +251,31 @@ interface VariantCandidate extends ChoosableCandidate {
 }
 
 /**
+ * The overtime and agency counts a candidate is judged on: all overtime, the
+ * overtime of staff who are not agency, the overtime on charge places, and the
+ * assignments held by agency staff.
+ */
+function countOvertimeAndAgency(
+  drafts: AssignmentDraft[],
+  context: SchedulerContext,
+) {
+  const isAgency = (d: AssignmentDraft) =>
+    context.staffMap.get(d.staffId)?.employmentType === "agency";
+  const overtime = drafts.filter((d) => d.isOvertime);
+  return {
+    overtime: overtime.length,
+    staffOvertime: overtime.filter((d) => !isAgency(d)).length,
+    chargeOvertime: overtime.filter((d) => d.isChargeNurse).length,
+    agency: drafts.filter(isAgency).length,
+  };
+}
+
+/** The verdict stored with a variant: offered, or not and why. */
+function verdict(offered: boolean, reason: NotOfferedReason) {
+  return { offered, notOfferedReason: offered ? null : reason };
+}
+
+/**
  * Estimated labour dollars of a candidate, by the one cost rule: its drafts as
  * own shifts (an on-call draft walks the week but costs nothing) and the
  * context's outside rows as hours in other schedules, filtered as
@@ -308,13 +335,12 @@ function measureCandidate(
     score,
     short,
     placesFilled: short.placesFilled,
-    overtime: assignments.filter((d) => d.isOvertime).length,
-    agency: assignments.filter(
-      (d) => context.staffMap.get(d.staffId)?.employmentType === "agency",
-    ).length,
+    ...countOvertimeAndAgency(assignments, context),
     chargeCovered: cover.chargeCovered,
     supervisorCovered: cover.supervisorCovered,
     goalScore: score[goal],
+    weekendScore: score.fairness,
+    preferenceScore: score.preference,
     ...(rates ? { dollars: draftsDollars(assignments, context, rates) } : {}),
     // The same count the scenarios API reads from the stored snapshots.
     changedPairs: comparePairs(balancedAssignments, assignments).changed,
@@ -328,7 +354,10 @@ function candidateSummary(c: VariantCandidate) {
     changedPairs: c.changedPairs,
     placesFilled: c.placesFilled,
     overtime: c.overtime,
+    staffOvertime: c.staffOvertime,
     agency: c.agency,
+    weekendScore: c.weekendScore,
+    preferenceScore: c.preferenceScore,
     chargeCovered: c.chargeCovered,
     supervisorCovered: c.supervisorCovered,
     dollars: c.dollars ?? null,
@@ -567,7 +596,7 @@ async function runLockedJob(
 
     await yieldToEventLoop();
 
-    // ── 3. Generate FAIR variant: two candidates, the chosen acceptable one stored ──
+    // ── 3. Generate FAIR variant: two candidates, the chosen one stored ──
     // Own run: the full pipeline (construction, repair, local search, sweeps,
     // levelling) under FAIR weights and its own seed.
     // Derived: Balanced's assignments plus weekendRedistributionSweep under
@@ -591,22 +620,22 @@ async function runLockedJob(
     // weight is handled by the sweep directly.
     //
     // A candidate is considered only if it fills no fewer places than Balanced,
-    // has no more overtime or agency assignments, and covers no fewer shifts
-    // with a valid charge nurse or an RN supervisor; the lower fairness score
-    // wins (the one that differs in more pairs when they are within 0.005), and
-    // it is offered only if it is better than Balanced by at least 0.005. If
-    // none is, Balanced's own schedule and scores are stored under this
-    // variant's name. See chooseCandidate in @/lib/scenarios/variants.
+    // covers no fewer shifts with a valid charge nurse or an RN supervisor, and
+    // is kinder to staff (isKinder: fewer overtime shifts for staff, a lower
+    // weekend or preference score, and worse on none); it may cost more or use
+    // more agency. Of two, the one with fewer staff overtime shifts, then the
+    // lower weekend plus preference score, wins. If none is, Balanced's own
+    // schedule and scores are stored under this variant's name, with the
+    // reason. See chooseCandidate in @/lib/scenarios/variants.
     const balancedCover = countCoverFlags(balancedResult.assignments, context);
     const balancedMeasure: CandidateMeasure = {
       placesFilled: balancedShort.placesFilled,
       chargeCovered: balancedCover.chargeCovered,
       supervisorCovered: balancedCover.supervisorCovered,
-      overtime: balancedResult.assignments.filter((d) => d.isOvertime).length,
-      agency: balancedResult.assignments.filter(
-        (d) => context.staffMap.get(d.staffId)?.employmentType === "agency",
-      ).length,
+      ...countOvertimeAndAgency(balancedResult.assignments, context),
       goalScore: balancedScore.fairness,
+      weekendScore: balancedScore.fairness,
+      preferenceScore: balancedScore.preference,
     };
 
     // What a variant that is not offered stores: Balanced's own schedule and
@@ -667,16 +696,24 @@ async function runLockedJob(
     );
 
     setProgress(jobId, 62, "Scoring Fairness-Optimized schedule");
-    const fairChosen =
-      chooseCandidate(fairDerived, fairOwn, balancedMeasure) ??
-      balancedAsVariant;
+    const fairPick = chooseCandidate(
+      fairDerived,
+      fairOwn,
+      balancedMeasure,
+      "fairness",
+    );
+    const fairChosen = fairPick ?? balancedAsVariant;
+    const fairVerdict = verdict(
+      fairPick !== null,
+      notOfferedReason("fairness", balancedMeasure),
+    );
     const fairFinalResult = fairChosen;
     const fairScore = fairChosen.score;
     const fairShort = fairChosen.short;
 
     await yieldToEventLoop();
 
-    // ── 4. Generate COST variant: two candidates, the chosen acceptable one stored ──
+    // ── 4. Generate COST variant: two candidates, the chosen one stored ──
     // Own run: the full pipeline under COST_OPTIMIZED weights and its own seed,
     // constructed with BALANCED weights (the greedy's job is a well-distributed
     // feasible schedule; a high OT weight at that stage depletes low-hour staff
@@ -689,9 +726,10 @@ async function runLockedJob(
     // assignments guarantees Cost ≤ Balanced on OT count: the sweeps can only
     // reduce OT/agency/float further — the high OT penalty outweighs any
     // weekend or preference benefit.
-    // The choice is the same as for FAIR, on the cost score.
-    // The Cost choice also compares dollars (isAcceptable): a candidate that
-    // costs more than Balanced is not offered. Read once, for the whole roster.
+    // The Cost choice is judged on estimated dollars (isCheaper): a candidate
+    // is offered only when it covers as well as Balanced and costs at least
+    // $50 less, whatever its overtime or agency; the cheaper of two wins. Rates
+    // are read once, for the whole roster.
     const costRates = loadCostStaff(context.staffList.map((s) => s.id));
     // The generator's rates (staff id -> hourly rate): for the Cost candidates
     // only. Balanced and Fairness never see them.
@@ -766,9 +804,17 @@ async function runLockedJob(
     );
 
     setProgress(jobId, 82, "Scoring Cost-Optimized schedule");
-    const costChosen =
-      chooseCandidate(costDerived, costOwn, costMeasureBase) ??
-      balancedAsVariant;
+    const costPick = chooseCandidate(
+      costDerived,
+      costOwn,
+      costMeasureBase,
+      "cost",
+    );
+    const costChosen = costPick ?? balancedAsVariant;
+    const costVerdict = verdict(
+      costPick !== null,
+      notOfferedReason("cost", costMeasureBase),
+    );
     const costResult = costChosen;
     const costScore = costChosen.score;
     const costShort = costChosen.short;
@@ -825,6 +871,7 @@ async function runLockedJob(
           isChargeNurse: a.isChargeNurse,
           isOvertime: a.isOvertime,
         })),
+        ...fairVerdict,
         hardViolations: [],
         softViolations: [],
         status: "draft",
@@ -851,6 +898,7 @@ async function runLockedJob(
           isChargeNurse: a.isChargeNurse,
           isOvertime: a.isOvertime,
         })),
+        ...costVerdict,
         hardViolations: [],
         softViolations: [],
         status: "draft",
@@ -919,6 +967,7 @@ async function runLockedJob(
           seed: balancedSeed,
           variantSeed: fairSeed,
           storedCandidate: fairChosen.source,
+          ...fairVerdict,
           candidates: {
             ownRun: candidateSummary(fairOwn),
             derivedFromBalanced: candidateSummary(fairDerived),
@@ -947,6 +996,7 @@ async function runLockedJob(
           seed: balancedSeed,
           variantSeed: costSeed,
           storedCandidate: costChosen.source,
+          ...costVerdict,
           balancedDollars: costMeasureBase.dollars ?? null,
           candidates: {
             ownRun: candidateSummary(costOwn),

@@ -2,10 +2,11 @@
  * Which schedule variant is stored, and which ones the manager is offered.
  * Pure functions, no database: the runner uses the first group while it
  * generates, the scenarios API and page use the second when they read what was
- * stored (nothing about "same as Balanced" is stored; it is worked out from the
- * stored schedules every time). A variant is offered when it is better than
- * Balanced on its own goal; one that is not better is stored as Balanced's own
- * schedule and scores.
+ * stored. Each variant is judged on its own goal: Cost on estimated dollars,
+ * Fairness on the burden it puts on staff. The runner stores the verdict
+ * (`offered` and its reason) with the variant; a row stored before that is
+ * judged from its stored scores and pairs, as it always was. A variant that is
+ * not offered is stored as Balanced's own schedule and scores.
  *
  * Scores are 0-1 penalties: lower is better (the page shows 1 - score).
  */
@@ -36,14 +37,25 @@ export interface CandidateMeasure {
   placesFilled: number;
   /** Assignments flagged as overtime. */
   overtime: number;
+  /** Overtime assignments held by staff who are not agency. */
+  staffOvertime: number;
+  /** Overtime assignments on a charge place. */
+  chargeOvertime: number;
   /** Assignments held by agency staff. */
   agency: number;
   /** Shifts that require a charge nurse and hold a flagged nurse who can be charge. */
   chargeCovered: number;
   /** ICU/ER shifts with staff that hold an RN who can supervise. */
   supervisorCovered: number;
-  /** The score on the variant's own goal (fairness or cost), lower is better. */
+  /**
+   * The score on the variant's own goal (fairness or cost), lower is better.
+   * Used when a candidate carries no dollars.
+   */
   goalScore: number;
+  /** The weekend-share fairness score (`fairness` of the score breakdown), lower is better. */
+  weekendScore: number;
+  /** The preference-mismatch score (`preference` of the score breakdown), lower is better. */
+  preferenceScore: number;
   /**
    * Estimated labour cost in dollars. Set only on the Cost candidates and on the
    * Balanced measure the Cost choice uses, and only when nothing is uncosted;
@@ -51,6 +63,9 @@ export interface CandidateMeasure {
    */
   dollars?: number | null;
 }
+
+/** The least a Cost variant must save, in dollars, to be offered. */
+export const COST_MIN_SAVING_DOLLARS = 50;
 
 /** Dollars as whole cents, so float noise is never a difference. */
 const cents = (dollars: number): number => Math.round(dollars * 100);
@@ -61,30 +76,75 @@ export function isBetterScore(score: number, reference: number): boolean {
 }
 
 /**
- * Fills no fewer places, has no more agency, no more overtime and agency
- * together (an agency shift replaced by one extra staff shift is not worse:
- * overtime comes before agency, 1.20.0), and covers no fewer shifts with a
- * valid charge nurse or an RN supervisor than Balanced. When both
- * sides carry dollars (the Cost choice, nothing uncosted) the candidate also
- * costs no more than Balanced, compared in whole cents.
+ * Fills no fewer places and covers no fewer shifts with a valid charge nurse or
+ * an RN supervisor than Balanced. Both variants must pass it.
  */
-export function isAcceptable(
+export function coversAsWellAs(
   candidate: CandidateMeasure,
   balanced: CandidateMeasure,
 ): boolean {
   return (
     candidate.placesFilled >= balanced.placesFilled &&
+    candidate.chargeCovered >= balanced.chargeCovered &&
+    candidate.supervisorCovered >= balanced.supervisorCovered
+  );
+}
+
+/** Both measures carry dollars (known, nothing uncosted). */
+function bothHaveDollars(
+  candidate: CandidateMeasure,
+  balanced: CandidateMeasure,
+): boolean {
+  return (
+    typeof candidate.dollars === "number" &&
+    typeof balanced.dollars === "number"
+  );
+}
+
+/**
+ * The Cost variant's test. With dollars on both sides: it costs at least
+ * COST_MIN_SAVING_DOLLARS less than Balanced, in whole cents, whatever its
+ * overtime or agency. Without dollars on either side, the old rule: no more
+ * agency, no more overtime and agency together (an agency shift replaced by
+ * one extra staff shift is not worse: overtime comes before agency, 1.20.0),
+ * and a better cost score by at least SCORE_EPSILON.
+ */
+export function isCheaper(
+  candidate: CandidateMeasure,
+  balanced: CandidateMeasure,
+): boolean {
+  if (bothHaveDollars(candidate, balanced))
+    return (
+      cents(balanced.dollars!) - cents(candidate.dollars!) >=
+      COST_MIN_SAVING_DOLLARS * 100
+    );
+  return (
     candidate.agency <= balanced.agency &&
     candidate.overtime + candidate.agency <=
       balanced.overtime + balanced.agency &&
-    candidate.chargeCovered >= balanced.chargeCovered &&
-    candidate.supervisorCovered >= balanced.supervisorCovered &&
-    !(
-      typeof candidate.dollars === "number" &&
-      typeof balanced.dollars === "number" &&
-      cents(candidate.dollars) > cents(balanced.dollars)
-    )
+    isBetterScore(candidate.goalScore, balanced.goalScore)
   );
+}
+
+/**
+ * The Fairness variant's test: kinder to staff on at least one measure (fewer
+ * overtime shifts for staff who are not agency, a weekend-share score lower by
+ * SCORE_EPSILON, a preference score lower by SCORE_EPSILON) and worse on none.
+ * Dollars and agency do not take part.
+ */
+export function isKinder(
+  candidate: CandidateMeasure,
+  balanced: CandidateMeasure,
+): boolean {
+  const kinder =
+    candidate.staffOvertime < balanced.staffOvertime ||
+    isBetterScore(candidate.weekendScore, balanced.weekendScore) ||
+    isBetterScore(candidate.preferenceScore, balanced.preferenceScore);
+  const worse =
+    candidate.staffOvertime > balanced.staffOvertime ||
+    isBetterScore(balanced.weekendScore, candidate.weekendScore) ||
+    isBetterScore(balanced.preferenceScore, candidate.preferenceScore);
+  return kinder && !worse;
 }
 
 /** A candidate measured for the choice: how many (shift, nurse) pairs it has that Balanced does not. */
@@ -93,10 +153,10 @@ export interface ChoosableCandidate extends CandidateMeasure {
 }
 
 /**
- * Offered to the manager: better than Balanced on the variant's own goal by at
- * least SCORE_EPSILON, and not the same pairs as Balanced. One function serves
- * the runner's choice and the read-time `sameAsBalanced`, so "chosen" and
- * "offered" cannot disagree. A missing score cannot show an improvement.
+ * Offered to the manager, for a row with no stored verdict (stored before the
+ * runner wrote one): better than Balanced on the variant's own goal by at least
+ * SCORE_EPSILON, and not the same pairs as Balanced. A missing score cannot show
+ * an improvement.
  */
 export function isOffered(
   goalScore: number | null,
@@ -107,34 +167,76 @@ export function isOffered(
   return changedPairs > 0 && isBetterScore(goalScore, balancedGoalScore);
 }
 
+/** Lower first: negative when `a` is lower, positive when `b` is. */
+const lower = (a: number, b: number): number =>
+  Math.abs(a - b) < 1e-9 ? 0 : a - b;
+
 /**
  * The candidate to store and offer, or null when the variant is not offered:
- *  1. Only candidates that compete are kept: acceptable (isAcceptable) and
- *     offered (isOffered: better than Balanced on the variant's own goal by at
- *     least SCORE_EPSILON, and changing at least one pair). None left: null.
+ *  1. A candidate competes when it changes at least one pair, covers as well as
+ *     Balanced (coversAsWellAs) and passes the goal's test: isKinder for
+ *     "fairness", isCheaper for "cost". None left: null.
  *  2. One left: it is the winner.
- *  3. Two left: the lower own-goal penalty wins; when the two are within
- *     SCORE_EPSILON the one that differs from Balanced in more (shift, nurse)
- *     pairs wins, and the own run (the independently generated one) on a tie.
+ *  3. Two left. Fairness: fewer overtime shifts for staff, then the lower
+ *     weekend plus preference score. Cost: the lower dollars (the lower cost
+ *     score when either has no dollars). Then the own run.
  * A null result means the runner stores Balanced's schedule and scores under
- * the variant's name. A candidate that does not beat Balanced never takes the
- * place of one that does.
+ * the variant's name.
  */
 export function chooseCandidate<T extends ChoosableCandidate>(
   derived: T,
   own: T,
   balanced: CandidateMeasure,
+  goal: "fairness" | "cost",
 ): T | null {
   const competing = [derived, own].filter(
     (c) =>
-      isAcceptable(c, balanced) &&
-      isOffered(c.goalScore, balanced.goalScore, c.changedPairs),
+      c.changedPairs > 0 &&
+      coversAsWellAs(c, balanced) &&
+      (goal === "fairness" ? isKinder(c, balanced) : isCheaper(c, balanced)),
   );
   if (competing.length === 0) return null;
   if (competing.length === 1) return competing[0];
-  if (isBetterScore(derived.goalScore, own.goalScore)) return derived;
-  if (isBetterScore(own.goalScore, derived.goalScore)) return own;
-  return derived.changedPairs > own.changedPairs ? derived : own;
+  const byGoal =
+    goal === "fairness"
+      ? lower(derived.staffOvertime, own.staffOvertime) ||
+        lower(
+          derived.weekendScore + derived.preferenceScore,
+          own.weekendScore + own.preferenceScore,
+        )
+      : bothHaveDollars(derived, own)
+        ? cents(derived.dollars!) - cents(own.dollars!)
+        : lower(derived.goalScore, own.goalScore);
+  return byGoal < 0 ? derived : own;
+}
+
+/** Why a variant is not offered, for the card and the audit entry. */
+export type NotOfferedReason =
+  | "cost_no_premium"
+  | "cost_forced_overtime"
+  | "cost_none_cheaper"
+  | "fairness_nothing_kinder";
+
+/**
+ * The reason a variant is not offered, from Balanced's own measure. Cost: there
+ * is no overtime or agency premium to save; or the only premium is overtime on
+ * charge places, which cannot move; or no candidate was $50 cheaper. Fairness:
+ * nothing was kinder.
+ */
+export function notOfferedReason(
+  goal: "fairness" | "cost",
+  balanced: CandidateMeasure,
+): NotOfferedReason {
+  if (goal === "fairness") return "fairness_nothing_kinder";
+  if (balanced.overtime === 0 && balanced.agency === 0)
+    return "cost_no_premium";
+  if (
+    balanced.agency === 0 &&
+    balanced.overtime > 0 &&
+    balanced.chargeOvertime === balanced.overtime
+  )
+    return "cost_forced_overtime";
+  return "cost_none_cheaper";
 }
 
 // ─── Reading what was stored (API, page) ────────────────────────────────────
@@ -171,18 +273,21 @@ export interface ScenarioLike {
   fairnessScore: number | null;
   costScore: number | null;
   assignmentSnapshot: SnapshotPair[] | null;
+  /** The runner's stored verdict; null or missing on rows stored before it. */
+  offered?: boolean | null;
 }
 
 /**
- * Adds `sameAsBalanced` to each scenario row: true when the variant's own-goal
- * score (fairness for Fairness Optimized, cost for Cost Optimized) is not
- * better than Balanced's by at least SCORE_EPSILON, or its pairs are identical
- * to Balanced's. Also adds `changedAssignments` (pairs the variant has that
+ * Adds `sameAsBalanced` to each scenario row. A row with a stored verdict
+ * (`offered` true or false) is `sameAsBalanced` when it is not offered, what its
+ * stored scores say notwithstanding. A row without one (null or missing) is
+ * `sameAsBalanced` when the variant's own-goal score (fairness for Fairness
+ * Optimized, cost for Cost Optimized) is not better than Balanced's by at least
+ * SCORE_EPSILON, or its pairs are identical to Balanced's. Also adds `changedAssignments` (pairs the variant has that
  * Balanced does not) and `balancedAssignments` (Balanced's pairs), for the
  * card's "Changes N of M assignments" line; both are null for Balanced, a
  * schedule with no Balanced scenario, and any other scenario name. Those, and
- * Balanced itself, are never `sameAsBalanced`. Rows stored before a change in
- * how variants are chosen go through the same test.
+ * Balanced itself, are never `sameAsBalanced`.
  */
 export function withSameAsBalanced<T extends ScenarioLike>(
   rows: T[],
@@ -220,7 +325,9 @@ export function withSameAsBalanced<T extends ScenarioLike>(
     return {
       ...r,
       sameAsBalanced:
-        pairs.identical || !isOffered(own, reference, pairs.changed),
+        typeof r.offered === "boolean"
+          ? !r.offered
+          : pairs.identical || !isOffered(own, reference, pairs.changed),
       changedAssignments: pairs.changed,
       balancedAssignments: pairs.total,
     };

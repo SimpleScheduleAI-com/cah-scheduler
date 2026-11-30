@@ -3,7 +3,7 @@
  * cost, and the Cost variant is never offered when it costs more dollars than
  * Balanced.
  *
- *  - pure: the dollar condition in isAcceptable / chooseCandidate, the wording
+ *  - pure: the dollar condition in isCheaper / chooseCandidate, the wording
  *    of the card's cost lines, the difference from Balanced;
  *  - the list route on the generated two-unit sample (seed 1): estimatedCost is
  *    scheduleCost of the stored snapshot, the difference is this total minus
@@ -19,7 +19,7 @@ import { buildSampleWorkbook } from "@/lib/demo/sample-hospital";
 import {
   chooseCandidate,
   costDifferenceFromBalanced,
-  isAcceptable,
+  isCheaper,
   type CandidateMeasure,
   type ChoosableCandidate,
 } from "@/lib/scenarios/variants";
@@ -47,46 +47,47 @@ useScratchDatabase();
 const base: CandidateMeasure = {
   placesFilled: 100,
   overtime: 4,
+  staffOvertime: 4,
+  chargeOvertime: 0,
   agency: 0,
   chargeCovered: 20,
   supervisorCovered: 10,
   goalScore: 0.4,
+  weekendScore: 0.2,
+  preferenceScore: 0.03,
 };
 
-describe("isAcceptable: the dollar condition", () => {
+describe("isCheaper: the dollar condition", () => {
   it("refuses a cost candidate that is better on the cost score and $1 dearer", () => {
     const candidate = { ...base, goalScore: 0.3, dollars: 100_001 };
-    expect(isAcceptable(candidate, { ...base, dollars: 100_000 })).toBe(false);
+    expect(isCheaper(candidate, { ...base, dollars: 100_000 })).toBe(false);
   });
-  it("refuses one a single cent dearer, accepts equal dollars and cheaper ones", () => {
+  it("refuses one a single cent dearer, equal dollars and one under $50 cheaper; accepts $50 cheaper", () => {
     const balanced = { ...base, dollars: 100_000 };
-    expect(isAcceptable({ ...base, dollars: 100_000.01 }, balanced)).toBe(
-      false,
-    );
-    expect(isAcceptable({ ...base, dollars: 100_000 }, balanced)).toBe(true);
-    expect(isAcceptable({ ...base, dollars: 99_999.99 }, balanced)).toBe(true);
+    expect(isCheaper({ ...base, dollars: 100_000.01 }, balanced)).toBe(false);
+    expect(isCheaper({ ...base, dollars: 100_000 }, balanced)).toBe(false);
+    expect(isCheaper({ ...base, dollars: 99_950.01 }, balanced)).toBe(false);
+    expect(isCheaper({ ...base, dollars: 99_950 }, balanced)).toBe(true);
+    expect(isCheaper({ ...base, dollars: 90_000 }, balanced)).toBe(true);
   });
   it("compares in whole cents (float noise is not a difference)", () => {
-    const balanced = { ...base, dollars: 0.3 };
-    expect(isAcceptable({ ...base, dollars: 0.1 + 0.2 }, balanced)).toBe(true);
+    const balanced = { ...base, dollars: 100_000 };
+    expect(isCheaper({ ...base, dollars: 99_950.00000000001 }, balanced)).toBe(
+      true,
+    );
   });
-  it("ignores dollars when either side is null or missing", () => {
-    expect(isAcceptable({ ...base, dollars: 5 }, { ...base })).toBe(true);
+  it("skips the dollars when either side is null or missing: the old rule on the cost score", () => {
+    const better = { ...base, goalScore: 0.3 };
+    expect(isCheaper({ ...better, dollars: 5 }, { ...base })).toBe(true);
     expect(
-      isAcceptable({ ...base, dollars: 5 }, { ...base, dollars: null }),
+      isCheaper({ ...better, dollars: 5 }, { ...base, dollars: null }),
     ).toBe(true);
     expect(
-      isAcceptable({ ...base, dollars: null }, { ...base, dollars: 1 }),
+      isCheaper({ ...better, dollars: null }, { ...base, dollars: 1 }),
     ).toBe(true);
-    expect(isAcceptable({ ...base }, { ...base, dollars: 1 })).toBe(true);
-  });
-  it("keeps the other conditions", () => {
-    expect(
-      isAcceptable(
-        { ...base, overtime: 5, dollars: 1 },
-        { ...base, dollars: 100 },
-      ),
-    ).toBe(false);
+    expect(isCheaper({ ...better }, { ...base, dollars: 1 })).toBe(true);
+    // Not a better score: not cheaper.
+    expect(isCheaper({ ...base, dollars: 5 }, { ...base })).toBe(false);
   });
 });
 
@@ -103,13 +104,27 @@ describe("chooseCandidate with dollars", () => {
     const balanced = { ...base, dollars: 1000 };
     const dear = cand({ dollars: 1200, goalScore: 0.1 });
     const fine = cand({ dollars: 900, goalScore: 0.3 });
-    expect(chooseCandidate(dear, fine, balanced)).toBe(fine);
-    expect(chooseCandidate(dear, cand({ dollars: 1001 }), balanced)).toBeNull();
+    expect(chooseCandidate(dear, fine, balanced, "cost")).toBe(fine);
+    expect(
+      chooseCandidate(dear, cand({ dollars: 1001 }), balanced, "cost"),
+    ).toBeNull();
   });
-  it("without dollars the choice is what it was", () => {
+  it("a cheaper candidate is offered even with more overtime and agency, never with fewer places", () => {
+    const balanced = { ...base, dollars: 1000 };
+    const cheaper = cand({
+      dollars: 900,
+      overtime: 9,
+      staffOvertime: 9,
+      agency: 2,
+    });
+    expect(chooseCandidate(cheaper, cheaper, balanced, "cost")).toBe(cheaper);
+    const fewer = cand({ dollars: 900, placesFilled: 99 });
+    expect(chooseCandidate(fewer, fewer, balanced, "cost")).toBeNull();
+  });
+  it("without dollars the choice is the lower cost score", () => {
     const a = cand({ goalScore: 0.1 });
     const b = cand({ goalScore: 0.3 });
-    expect(chooseCandidate(a, b, base)).toBe(a);
+    expect(chooseCandidate(a, b, base, "cost")).toBe(a);
   });
 });
 
@@ -551,6 +566,11 @@ describe("dollars decide which Cost candidate is offered, on two real generated 
     const agencyOf = (rows: Rows) =>
       rows.filter((r) => staffRows.get(r.staffId)?.employmentType === "agency")
         .length;
+    const agencyOvertimeOf = (rows: Rows) =>
+      rows.filter(
+        (r) =>
+          r.isOvertime && staffRows.get(r.staffId)?.employmentType === "agency",
+      ).length;
     const hoursOf = (rows: Rows) => {
       const m = new Map<string, number>();
       for (const r of rows)
@@ -598,7 +618,7 @@ describe("dollars decide which Cost candidate is offered, on two real generated 
       r.staffId === from && moved++ < 2 ? { ...r, staffId: to } : r,
     );
     const balancedRows = runA;
-    // isAcceptable's other conditions hold: the real overtime and agency counts
+    // The no-dollars rule of isCheaper holds: the real overtime and agency counts
     // of the candidate are no higher than Balanced's.
     expect(overtimeOf(candidateRows)).toBeLessThanOrEqual(
       overtimeOf(balancedRows),
@@ -623,7 +643,11 @@ describe("dollars decide which Cost candidate is offered, on two real generated 
       chargeCovered: 20,
       supervisorCovered: 10,
       overtime: overtimeOf(rows),
+      staffOvertime: overtimeOf(rows) - agencyOvertimeOf(rows),
+      chargeOvertime: 0,
       agency: agencyOf(rows),
+      weekendScore: 0.2,
+      preferenceScore: 0.03,
       goalScore,
       changedPairs: 10,
       dollars: dollarsOf(rows, rate),
@@ -634,7 +658,7 @@ describe("dollars decide which Cost candidate is offered, on two real generated 
     const candidateX = measure(candidateRows, dearerCandidate, 0.2);
     expect(candidateX.dollars).toBeGreaterThan(balancedX.dollars);
     expect(
-      chooseCandidate(candidateX, { ...candidateX }, balancedX),
+      chooseCandidate(candidateX, { ...candidateX }, balancedX, "cost"),
     ).toBeNull();
     // The dollars are what refuses it: take them away and it is offered.
     expect(
@@ -642,6 +666,7 @@ describe("dollars decide which Cost candidate is offered, on two real generated 
         { ...candidateX, dollars: null },
         { ...candidateX, dollars: null },
         { ...balancedX, dollars: null },
+        "cost",
       ),
     ).not.toBeNull();
 
@@ -649,8 +674,8 @@ describe("dollars decide which Cost candidate is offered, on two real generated 
     const balancedY = measure(balancedRows, cheaperCandidate, 0.4);
     const candidateY = measure(candidateRows, cheaperCandidate, 0.2);
     expect(candidateY.dollars).toBeLessThan(balancedY.dollars);
-    expect(chooseCandidate(candidateY, { ...candidateY }, balancedY)).toEqual(
-      candidateY,
-    );
+    expect(
+      chooseCandidate(candidateY, { ...candidateY }, balancedY, "cost"),
+    ).toEqual(candidateY);
   });
 });
