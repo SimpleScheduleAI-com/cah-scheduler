@@ -382,14 +382,15 @@ function candidateSummary(c: VariantCandidate) {
 }
 
 /**
- * The description a stored variant carries. A variant that was offered ends
- * with its coverage sentence; one that was not (it holds Balanced's schedule)
- * ends with the sentence that says no better schedule was found.
+ * The description a stored Fairness or Cost variant carries: no lead (the card
+ * prints the variant's focus line above it), only the coverage sentence when
+ * it was offered, or, when it was not (it holds Balanced's schedule), the
+ * sentence that says no better schedule was found.
  */
-function variantText(lead: string, c: VariantCandidate): string {
+function variantText(c: VariantCandidate): string {
   return c.source === "balanced"
-    ? `${lead} ${SAME_AS_BALANCED_SENTENCE}`
-    : `${lead} ${coverageSentence(c.coverGaps)}`;
+    ? SAME_AS_BALANCED_SENTENCE
+    : coverageSentence(c.coverGaps);
 }
 
 // ─── Progress helpers ─────────────────────────────────────────────────────────
@@ -723,10 +724,12 @@ async function runLockedJob(
     // Derived: Balanced's assignments, then overtimeReductionSweep and
     // weekendRedistributionSweep under COST_OPTIMIZED weights (OT=3.0,
     // agency=5.0, float=2.0), then overtime relief, the agency pass, and
-    // levelling and relief in turn (levelAndRelieve). Starting from Balanced's
-    // assignments guarantees Cost ≤ Balanced on OT count: the sweeps can only
-    // reduce OT/agency/float further — the high OT penalty outweighs any
-    // weekend or preference benefit.
+    // levelling and relief in turn (levelAndRelieve). Nothing here keeps
+    // Cost's overtime at or below Balanced's: under dollars the agency pass
+    // may give an agency shift to a staff nurse as an extra shift (up to the
+    // 60-hour rule) when that is cheaper, so Cost may hold one more overtime
+    // shift than Balanced. What protects the manager is the choice below:
+    // coversAsWellAs, and a saving of at least $50 (isCheaper).
     // The Cost choice is judged on estimated dollars (isCheaper): a candidate
     // is offered only when it covers as well as Balanced and costs at least
     // $50 less, whatever its overtime or agency; the cheaper of two wins. Rates
@@ -860,10 +863,7 @@ async function runLockedJob(
       .values({
         scheduleId,
         name: SCENARIO_NAMES.fair,
-        description: variantText(
-          "Maximises weekend equity by redistributing shifts for balanced staff coverage.",
-          fairChosen,
-        ),
+        description: variantText(fairChosen),
         overallScore: fairScore.overall,
         coverageScore: fairScore.coverage,
         fairnessScore: fairScore.fairness,
@@ -887,10 +887,7 @@ async function runLockedJob(
       .values({
         scheduleId,
         name: SCENARIO_NAMES.cost,
-        description: variantText(
-          "Minimises overtime and float/agency use.",
-          costChosen,
-        ),
+        description: variantText(costChosen),
         overallScore: costScore.overall,
         coverageScore: costScore.coverage,
         fairnessScore: costScore.fairness,

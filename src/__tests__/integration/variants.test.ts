@@ -203,14 +203,21 @@ describe("variants: offered when better, Balanced's numbers when not", () => {
           expect
             .soft(variant![score], `${name} not offered: ${score}`)
             .toBe(balanced[score]);
+        // No lead: the card prints the focus line above the description.
+        expect
+          .soft(variant!.description, `${name} not offered: description`)
+          .toBe("No better schedule was found for this goal.");
+      }
+      if (variant!.offered) {
+        // The coverage sentence alone, no lead.
+        const { withoutCoverageSentence } =
+          await import("@/lib/scenarios/variants");
         expect
           .soft(
-            variant!.description?.endsWith(
-              "No better schedule was found for this goal.",
-            ),
-            `${name} not offered: description`,
+            withoutCoverageSentence(variant!.description ?? "x"),
+            `${name} offered: description is the coverage sentence alone`,
           )
-          .toBe(true);
+          .toBe("");
       }
     }
 

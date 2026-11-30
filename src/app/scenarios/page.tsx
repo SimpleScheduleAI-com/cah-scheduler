@@ -648,8 +648,13 @@ function ScenariosPageContent() {
           <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
             {[
               { label: "Balanced", sub: "All priorities", start: 10, done: 45 },
-              { label: "Fairness", sub: "Weekend equity", start: 45, done: 65 },
-              { label: "Cost", sub: "Min. overtime", start: 65, done: 85 },
+              {
+                label: "Fairness",
+                sub: "Weekends and preferences",
+                start: 45,
+                done: 65,
+              },
+              { label: "Cost", sub: "Lowest cost", start: 65, done: 85 },
             ].map(({ label, sub, start, done }) => {
               const active =
                 jobStatus.progress >= start && jobStatus.progress < done;

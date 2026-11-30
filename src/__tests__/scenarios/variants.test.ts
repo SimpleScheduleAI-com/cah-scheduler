@@ -810,6 +810,29 @@ describe("the text a card shows", () => {
     );
   });
 
+  it("a description stored without a lead (1.22.0 Fairness and Cost rows) gives the sentence alone", () => {
+    expect(variantDescription(SAME_AS_BALANCED_SENTENCE, true)).toBe(
+      SAME_AS_BALANCED_SENTENCE,
+    );
+    expect(
+      variantDescription(
+        SAME_AS_BALANCED_SENTENCE,
+        true,
+        "fairness_nothing_kinder",
+      ),
+    ).toBe(notOfferedSentence("fairness_nothing_kinder"));
+    expect(
+      variantDescription(
+        "10 shift(s) without a charge nurse.",
+        true,
+        "cost_none_cheaper",
+      ),
+    ).toBe(notOfferedSentence("cost_none_cheaper"));
+    expect(
+      variantDescription("10 shift(s) without a charge nurse.", false),
+    ).toBe("10 shift(s) without a charge nurse.");
+  });
+
   it("with a reason but no lead, the reason's sentence alone", () => {
     expect(variantDescription(null, true, "cost_none_cheaper")).toBe(
       "No schedule at least $50 cheaper was found.",
