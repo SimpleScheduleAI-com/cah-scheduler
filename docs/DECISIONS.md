@@ -933,3 +933,39 @@ database through `drizzle-kit push` (`npm run db:push`; it also runs at
 folder is stale since v1.7 and nothing runs it, and the file `db:generate` made
 re-created existing tables, so it was removed. If wrong: bringing `drizzle/`
 back into use needs a fresh baseline of the whole schema first.
+
+## 2026-11-30: Final review of variant policies
+
+The final whole-branch review of the variant policies (1.22.0) found six
+things on or behind the cards that were not true; each was fixed as follows.
+
+- **An agency booking gets the same one-step and two-step search as overtime,
+  under every variant (I1).** Why: Fairness booked agency on a Sunday a
+  part-timer could take once a per-diem nurse took one of her weekdays, and
+  nothing searched that move for an agency booking because it is not overtime.
+- **Under Cost the order among nurses with no overtime is Balanced's, right
+  role first (I2).** Why: "within contract" was taken across every license
+  rank, so an RN within contract took a CNA place ahead of a CNA with no
+  overtime, spending RN hours on aide work at a higher cost.
+- **The four reason sentences state only what was tested, with the $50 from
+  `COST_MIN_SAVING_DOLLARS` (I3).** This replaces the sentences approved in
+  the spec. Why: "every shift is already covered", "no cheaper schedule" and
+  "no overtime can be spared" were each false on rosters the rules allow.
+- **The coverage sentence names shifts without a charge nurse and ICU/ER
+  shifts without an RN supervisor; the sentence and its matcher live in one
+  file, `variants.ts` (I4).** Why: cards said "Full coverage achieved." on a
+  schedule with ten shifts and no charge nurse, while the Coverage bar and the
+  schedule page said otherwise.
+- **Fairness and Cost store no lead sentence (I5).** Why: "Minimises overtime
+  and float/agency use." sat above a comparison that can say "1 more overtime
+  shift", and the card already prints each variant's focus line.
+- **The weekday of a date is read in UTC for the preference measure (I6).**
+  Why: on a server west of UTC a Saturday read as Friday, and preferences now
+  decide whether Fairness is offered. The weekend, overtime-week and on-call
+  evaluators still read local time and are to follow (`docs/KNOWN-TRAPS.md`).
+- **The verdict compares unrounded scores (m-c).** Why: rounded first, a
+  difference of 0.0002 across a rounding boundary read as 0.01 and passed the
+  0.005 margin.
+- **`drizzle/meta/_journal.json` keeps the final newline prettier added.**
+  Why: the folder is stale and nothing reads it, and restoring the file byte
+  for byte fails the commit gate's prettier check.

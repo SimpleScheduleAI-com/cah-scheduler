@@ -173,6 +173,15 @@ says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-des
 - Scores and verdicts stored with a variant keep the rules they were stored
   under until the schedule is generated again.
 
+### Known limits
+
+- A Fairness card can be offered while its comparison sentence lists only what
+  got worse (for example "$15 more; weekend spread 7–12 instead of 7–11; 7
+  fewer preferences met"): the gain that earned the offer (weekend share
+  against hours worked, the "Weekend fairness" bar) is not in the sentence,
+  and the "worse on none" test allows 0.005 on the preference score, which was
+  7 preferences on that 12-week schedule.
+
 ### Upgrading
 
 - An existing database needs `npm run db:push` before the two new `scenario`
@@ -235,6 +244,23 @@ places in two weeks). What this shows: on this roster the whole difference
 between the three variants is under $100 in about $275,000.
 
 Measured before the review fixes; re-measured numbers follow.
+
+After the review fixes, 12-week Med-Surg leave test, 8 seeds, each variant's
+own full run, on the same scratch copy: Balanced $274,949 on seven runs and
+$274,955 on one, 6 overtime shifts, 0 agency; Fairness $274,880 to $274,964, 6
+overtime, 0 agency; Cost $274,883 on every run, 6 overtime, 0 agency.
+Unchanged by the fixes. On the older scratch copy of the same schedule, where
+Fairness's own run had booked one agency shift on every seed ($275,399 to
+$275,483): 0 agency shifts on 3 seeds after the fix, $274,889 to $274,973.
+
+In the app, the same schedule generated once after the fixes: Balanced
+$274,949, 6 overtime, 0 agency, 75 preferences not met, and its description
+now ends "10 shift(s) without a charge nurse."; Fairness offered, $15 more
+($274,964), weekend fairness 90% against 86%, 82 preferences not met; Cost
+offered, $66 less ($274,883), 78 preferences not met. ICU, same dates:
+Balanced $170,910; Fairness offered at the same cost, weekend fairness 96%
+against 86%, 40 preferences not met against 39; Cost not offered ("No overtime
+or agency to remove, and no schedule at least $50 cheaper was found.").
 
 ### Tests
 

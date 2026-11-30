@@ -131,11 +131,11 @@ CHANGELOG.md             # Version history
 
 Click **Generate Schedule** on any schedule page. The system runs three variants in the background:
 
-| Variant                | Priority                                                                            |
-| ---------------------- | ----------------------------------------------------------------------------------- |
-| **Balanced**           | Equal weight across all objectives — applied automatically                          |
-| **Fairness-Optimized** | Even weekends, preferences met, no overtime asked while per-diem or agency can work |
-| **Cost-Optimized**     | Contract hours first, then the cheapest person for every extra shift (hourly rates) |
+| Variant                | Priority                                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------------------ |
+| **Balanced**           | Equal weight across all objectives — applied automatically                                             |
+| **Fairness-Optimized** | Even weekends, preferences met, no overtime asked while per-diem or agency can work                    |
+| **Cost-Optimized**     | The right role and contract hours first, then the cheapest person for every extra shift (hourly rates) |
 
 Each variant uses a **greedy construction + local search** algorithm that:
 
