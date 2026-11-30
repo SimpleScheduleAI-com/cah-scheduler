@@ -262,8 +262,9 @@ Generate again to re-check." stays for that case.
   - Cost, when there is a premium but no candidate is $50 cheaper: "No
     schedule at least $50 cheaper was found."
 - **Cost as a check** (founder's choice): when Cost is not offered it is not
-  a full card but one line under the cards, "Cost check: no cheaper schedule
-  exists" followed by its reason. When it is offered it is a full card.
+  a full card but one line under the cards: "Cost check: " followed by its
+  reason sentence, for example "Cost check: No schedule at least $50 cheaper
+  was found." When it is offered it is a full card.
 - When neither is offered, one line above the cards: "This roster covers the
   schedule one way. There is nothing cheaper or kinder to choose."
 - **The names stay** (founder's choice): Balanced, Fairness Optimized, Cost
@@ -354,7 +355,9 @@ second sample is built from the first.
 ## 8. Amendments after approval (2026-11-30)
 
 Rulings made while building. The text above is amended in place; section 7 is
-unchanged.
+unchanged. Entries marked "Difference found in the code, accepted in the final
+review" were not rulings of the controller: the final review found them in the
+code and accepted them (they still need the founder's nod).
 
 - **R2.1 (5.2).** The rule that spreads extra shifts (`spreadExtraShifts`:
   among nurses beyond 40 hours, the one with fewer weeks already over 40 hours,
@@ -362,7 +365,18 @@ unchanged.
   filled (`narrowForPlace`), not when the charge place is filled
   (`narrowForCharge`). Reason: applied to the charge place it left one place
   unfilled on the fair-hours test roster (313 of 314 places, 49 of 50 charge
-  places). The measure is weeks over 40 hours, not overtime shifts.
+  places).
+- **Weeks over 40 hours (5.2). Difference found in the code, accepted in the
+  final review.** The spread rule counts the weeks a nurse is already over 40
+  hours, not her overtime shifts. With 12-hour shifts the two differ only for
+  a nurse with two extra shifts in one week; "weeks she was asked to stay" is
+  a fair measure of the burden.
+- **Spread whenever everyone would pass 40 hours (5.2). Difference found in
+  the code, accepted in the final review.** The rule applies whenever every
+  candidate for a regular place is staff who would pass 40 hours with it,
+  heavy overtime included (it needs spreading most). Since the final review it
+  runs after the step that sets weekend-exempt nurses aside on a weekend, so an
+  exempt nurse with fewer weeks over 40 no longer beats a non-exempt one.
 - **R3.1 (5.3, replaces call 6.4).** Dollars decide a choice only when every
   candidate in that choice has an hourly rate on file. Otherwise that choice
   uses the Balanced order. Reason: ranking an unknown rate as the dearest let
@@ -389,10 +403,15 @@ unchanged.
   the same cost.
 - **Wording (5.5, left to the builder by 5.9).** The Fairness reason reads "No
   kinder schedule: weekends and preferences are already as even as the rules
-  allow, and no overtime can be spared." A third Cost reason, "No cheaper
-  schedule was found.", covers a roster with a premium where no candidate was
-  $50 cheaper. Replaced in the final review (I3): all four sentences claimed
-  more than their rule tests ("every shift is already covered" is chosen from
+  allow, and no overtime can be spared." (not accepted in the final review; see
+  below).
+- **A further Cost reason (5.5). Difference found in the code, accepted in the
+  final review.** A third Cost reason, "No cheaper schedule was found.", covers
+  a roster with a premium where no candidate was $50 cheaper: the two approved
+  reasons do not cover it.
+- **The reason sentences (5.5), final review.** All four were replaced (I3)
+  because each claimed more than its rule tests ("every shift is already
+  covered" is chosen from
   no overtime and no agency alone and is false on a roster with short shifts;
   "no cheaper schedule" is false when the Fairness card is cheaper or when
   Cost saves less than $50; "no overtime can be spared" is false when a
@@ -403,3 +422,10 @@ unchanged.
   was found." and "No kinder schedule was found: none had less staff
   overtime, more even weekends or more preferences met without being worse on
   another."
+- **The Cost order among nurses with no overtime (5.3), final review (I2).**
+  The code took "within contract" across every license rank before the role of
+  the place, so an RN within contract took a CNA place ahead of a CNA with no
+  overtime, against this section's "the role of the place still comes first".
+  Now, among staff with no overtime, the order is Balanced's (the exact role,
+  then within contract, then the cheapest shift); dollars come first only
+  when every candidate is overtime or agency.

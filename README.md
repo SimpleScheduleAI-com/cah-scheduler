@@ -8,15 +8,15 @@ A nurse scheduling application for Critical Access Hospitals (small rural hospit
 
 ## Tech Stack
 
-| Layer | Technology |
-|---|---|
-| Framework | Next.js (App Router) |
-| Language | TypeScript (strict) |
-| UI | React, Radix UI, Tailwind CSS |
-| Database | SQLite via `better-sqlite3` (local file, no server required) |
-| ORM | Drizzle ORM |
-| Excel | xlsx |
-| Testing | Vitest (202 tests) |
+| Layer     | Technology                                                   |
+| --------- | ------------------------------------------------------------ |
+| Framework | Next.js (App Router)                                         |
+| Language  | TypeScript (strict)                                          |
+| UI        | React, Radix UI, Tailwind CSS                                |
+| Database  | SQLite via `better-sqlite3` (local file, no server required) |
+| ORM       | Drizzle ORM                                                  |
+| Excel     | xlsx                                                         |
+| Testing   | Vitest (202 tests)                                           |
 
 ---
 
@@ -131,18 +131,19 @@ CHANGELOG.md             # Version history
 
 Click **Generate Schedule** on any schedule page. The system runs three variants in the background:
 
-| Variant | Priority |
-|---------|----------|
-| **Balanced** | Equal weight across all objectives — applied automatically |
-| **Fairness-Optimized** | Weekend/holiday equity, preference matching |
-| **Cost-Optimized** | Minimise overtime and float/agency use |
+| Variant                | Priority                                                                            |
+| ---------------------- | ----------------------------------------------------------------------------------- |
+| **Balanced**           | Equal weight across all objectives — applied automatically                          |
+| **Fairness-Optimized** | Even weekends, preferences met, no overtime asked while per-diem or agency can work |
+| **Cost-Optimized**     | Contract hours first, then the cheapest person for every extra shift (hourly rates) |
 
 Each variant uses a **greedy construction + local search** algorithm that:
+
 - Never violates hard rules (rest hours, competency requirements, approved leave, etc.)
 - Scores candidates using soft rule penalties with different weight profiles
 - Documents every understaffed shift with rejection reasons for manager review
 
-After generation, compare the three variants on the **Scenarios** page and click **Apply** to switch the active schedule.
+After generation, compare the variants on the **Scenarios** page and click **Apply** to switch the active schedule. Fairness and Cost are offered only when they are better than Balanced on their own goal (kinder to staff; at least $50 cheaper); otherwise the page says why and there is nothing to apply.
 
 ### Hard Rules (Never Violated)
 
@@ -161,6 +162,7 @@ See [`RULES_SPECIFICATION.md`](./RULES_SPECIFICATION.md) for the full specificat
 The app uses a **local SQLite file** (`cah-scheduler.db` in the project root). No database server, no environment variables needed.
 
 After any schema change:
+
 1. Edit `src/db/schema.ts`
 2. Run `npm run db:push`
 
@@ -173,6 +175,7 @@ npm test
 ```
 
 202 tests, all pure-function (no database required for tests):
+
 - `src/__tests__/rules/` — 108 tests for all 21 scheduling rules
 - `src/__tests__/scheduler/` — 94 tests for the scheduling algorithm (state, eligibility, scoring, greedy, local search)
 
@@ -180,9 +183,9 @@ npm test
 
 ## Documentation
 
-| Document | Audience |
-|----------|----------|
-| `docs/` (01–10) | Non-technical users (nurse managers, staff) |
-| `RULES_SPECIFICATION.md` | Business stakeholders, technical reference |
-| `CHANGELOG.md` | Developers, version history |
-| `CLAUDE.md` | AI development assistant context |
+| Document                 | Audience                                    |
+| ------------------------ | ------------------------------------------- |
+| `docs/` (01–10)          | Non-technical users (nurse managers, staff) |
+| `RULES_SPECIFICATION.md` | Business stakeholders, technical reference  |
+| `CHANGELOG.md`           | Developers, version history                 |
+| `CLAUDE.md`              | AI development assistant context            |

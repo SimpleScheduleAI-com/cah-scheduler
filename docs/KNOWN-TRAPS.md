@@ -95,7 +95,8 @@ rule is in CLAUDE.md and is not optional.
   `preferForPlace` (a role place) or `preferByCost` (charge, supervisor,
   back-fill). Since 1.22.0 the order depends on the profile's `costPolicy`
   and is read only in `choice.ts` (Fairness: agency before a staff extra
-  shift; Cost with rates: within contract first, then dollars). Variant
+  shift; Cost with rates: Balanced's shape among staff with no overtime, then
+  dollars; dollars first only when everyone is overtime or agency). Variant
   acceptance no longer counts overtime against agency: each variant is judged
   on its own goal (`isCheaper`, `isKinder` in `variants.ts`).
 - **Agency staff must ALWAYS rank last** in candidate suggestions regardless
@@ -107,9 +108,11 @@ rule is in CLAUDE.md and is not optional.
   `replaceAgencyShifts` (`agency.ts`) then offers each one to a free nurse. A
   new path that builds a variant must call `relieveOvertime`, then the agency
   pass, then `levelAndRelieve` (1.22.0; `integration/agency-pass.test.ts`
-  counts the calls). Levelling runs after the agency pass and can free a nurse
-  nobody re-checks for an agency shift; a second pass found nothing on the
-  12-week leave test, but a new step placed after the pass has the same gap.
+  counts the calls). Levelling runs after the agency pass and can free a
+  nurse; the pass is not run again, but `relieveOvertime` (in turn with
+  levelling) searches every agency booking for a move to a nurse who stays at
+  40 hours or under. A new step placed after the last relief pass has the gap
+  again.
 - **Three weekend numbers, on purpose** (1.21.0). The fairness score and the
   weekend sweep use weekend _share_ of regular, non-exempt staff
   (`weekend-share.ts`). The weekend quota (`weekendShiftsRequired`, the soft
@@ -618,10 +621,13 @@ subagent completes work in the same tree, before building on top of them.
   generated before 1.22.0 has `offered` null and is judged by the old score test
   when read; its preference and fairness numbers are what was stored. Generate
   the schedule again to judge it under the current rules.
-- **The cards do not say when a shift has no charge nurse.** "Full coverage
-  achieved." counts role places only; the schedule page lists "Charge Nurse
-  Required". On the 12-week leave test ten day shifts have no charge nurse in
-  every variant.
+- **The coverage sentence and its matcher live together.** `coverageSentence`
+  and the pattern `variantDescription` strips (`variants.ts`) must change
+  together; the round-trip test in `scenarios/variants.test.ts` fails when a
+  form is written that the matcher does not accept. "Full coverage achieved."
+  means role places, charge nurses and ICU/ER supervisors are all complete
+  (since the 1.22.0 review fixes; rows stored before then counted role places
+  only).
 - **Some rule evaluators still read a date's weekday in the server's time
   zone.** `new Date("2027-01-02")` is UTC midnight; `getDay()` or
   `toLocaleDateString` read it locally, which on a server west of UTC is the
