@@ -85,9 +85,10 @@ export function shiftCostOf(
 
 /**
  * The candidates whose shift costs the fewest dollars (within 1 cent, so a tie
- * keeps everyone in it), in input order. Candidates with no rate are dropped
- * when at least one has a rate; when none has one the list is returned
- * unchanged. Never narrows a non-empty list to nothing.
+ * keeps everyone in it), in input order. When any candidate has no rate the
+ * list is returned unchanged: an unknown rate is not a dear one, so no one is
+ * dropped for it (dollarRatesFor is how the callers keep this case on the
+ * Balanced order). Never narrows a non-empty list to nothing.
  */
 export function cheapestByDollars(
   candidates: StaffInfo[],
@@ -95,12 +96,13 @@ export function cheapestByDollars(
   state: SchedulerState,
   rates: Map<string, number | null>,
 ): StaffInfo[] {
-  const priced = candidates
-    .map((s) => ({ s, cost: shiftCostOf(s, shift, state, rates) }))
-    .filter((p): p is { s: StaffInfo; cost: number } => p.cost !== null);
-  if (priced.length === 0) return candidates;
-  const lowest = Math.min(...priced.map((p) => p.cost));
-  return priced.filter((p) => p.cost <= lowest + 0.01 + 1e-9).map((p) => p.s);
+  const priced = candidates.map((s) => ({
+    s,
+    cost: shiftCostOf(s, shift, state, rates),
+  }));
+  if (priced.some((p) => p.cost === null)) return candidates;
+  const lowest = Math.min(...priced.map((p) => p.cost!));
+  return priced.filter((p) => p.cost! <= lowest + 0.01 + 1e-9).map((p) => p.s);
 }
 
 /**
@@ -132,14 +134,21 @@ function dollarChoice(
   return list;
 }
 
-/** True when the dollar order applies: "cost", rates given, and someone in the choice has one. */
-function usesDollars(
+/**
+ * The rates when the dollar order decides a choice among `candidates`: the
+ * "cost" policy, rates on the context, and EVERY candidate with a (finite)
+ * rate. Otherwise null, and the choice uses the Balanced order (an unrated
+ * candidate is not treated as the dearest). The one place that decides this.
+ */
+export function dollarRatesFor(
   candidates: StaffInfo[],
   policy: CostPolicy,
-  cost: CostChoice | undefined,
-): cost is CostChoice {
-  const rates = cost ? costRatesFor(policy, cost.context) : null;
-  return !!rates && candidates.some((s) => rateOf(rates, s.id) !== null);
+  context: SchedulerContext,
+): Map<string, number | null> | null {
+  const rates = costRatesFor(policy, context);
+  return rates && candidates.every((s) => rateOf(rates, s.id) !== null)
+    ? rates
+    : null;
 }
 
 /** True when the nurse prefers this shift type or has no preference ("any" or none). */
@@ -212,9 +221,9 @@ export function costTier(
  * the overtime sweep's replacement pass filters and orders by costTier. The
  * order comes from the weight profile's cost policy (see costTier).
  *
- * Under "cost", with `cost` given, `cost.context.hourlyRates` present and at
- * least one candidate with a rate, the order is in dollars instead (a nurse
- * within contract first, otherwise the cheapest shift; dollarChoice). Otherwise
+ * Under "cost", with `cost` given, `cost.context.hourlyRates` present and every
+ * candidate with a rate, the order is in dollars instead (a nurse within
+ * contract first, otherwise the cheapest shift; dollarChoice). Otherwise
  * "cost" is "balanced".
  */
 export function preferByCost(
@@ -225,15 +234,8 @@ export function preferByCost(
   cost?: CostChoice,
 ): StaffInfo[] {
   if (candidates.length <= 1) return candidates;
-  if (usesDollars(candidates, policy, cost)) {
-    return dollarChoice(
-      candidates,
-      shift,
-      state,
-      costRatesFor(policy, cost.context)!,
-      cost,
-    );
-  }
+  const rates = cost && dollarRatesFor(candidates, policy, cost.context);
+  if (cost && rates) return dollarChoice(candidates, shift, state, rates, cost);
   const tiers = candidates.map((s) => costTier(s, shift, state, policy));
   const lowest = Math.min(...tiers);
   return candidates.filter((_, i) => tiers[i] === lowest);
@@ -265,15 +267,9 @@ export function preferForPlace(
   cost?: CostChoice,
 ): StaffInfo[] {
   if (candidates.length <= 1) return candidates;
-  if (usesDollars(candidates, policy, cost)) {
-    return dollarChoice(
-      candidates,
-      shift,
-      state,
-      costRatesFor(policy, cost.context)!,
-      cost,
-      rankOf,
-    );
+  const rates = cost && dollarRatesFor(candidates, policy, cost.context);
+  if (cost && rates) {
+    return dollarChoice(candidates, shift, state, rates, cost, rankOf);
   }
   const keyed = candidates.map((s) => {
     const tier = costTier(s, shift, state, policy);

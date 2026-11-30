@@ -198,9 +198,16 @@ describe("cheapestByDollars and the Cost order", () => {
     ]);
   });
 
-  it("a candidate with no rate comes after those with one; with no rates at all the Balanced order is used", () => {
+  it("when any candidate has no rate the choice uses the Balanced order; so does a choice where nobody has one", () => {
+    // unrated and perDiem are both staff with no overtime: Balanced keeps both.
     expect(ids(pick([unrated, perDiem], thursdayShift, st()))).toEqual([
+      "unrated",
       "perDiem",
+    ]);
+    // An unrated staff nurse with no overtime beats a rated agency nurse (an
+    // unknown rate is not the dearest).
+    expect(ids(pick([agency, unrated], thursdayShift, st()))).toEqual([
+      "unrated",
     ]);
     // No rate for anyone: Balanced order. juniorAt36 is one extra shift
     // (tier 1), agency with no overtime tier 2.
@@ -313,7 +320,7 @@ describe("cheapestByDollars and the Cost order", () => {
       ).toEqual(["a", "b"]);
     });
 
-    it("drops candidates with no rate when one has a rate, and returns the list unchanged when none has", () => {
+    it("returns the list unchanged when any candidate has no rate, or none has", () => {
       const a = makeStaff({ id: "a" });
       const b = makeStaff({ id: "b" });
       const rates = new Map<string, number | null>([
@@ -322,7 +329,7 @@ describe("cheapestByDollars and the Cost order", () => {
       ]);
       expect(
         ids(cheapestByDollars([a, b], thursdayShift, st(), rates)),
-      ).toEqual(["b"]);
+      ).toEqual(["a", "b"]);
       expect(
         ids(cheapestByDollars([a, b], thursdayShift, st(), new Map())),
       ).toEqual(["a", "b"]);
@@ -337,11 +344,17 @@ describe("cheapestByDollars and the Cost order", () => {
         ["b", 0],
         ["c", 12.34],
       ]);
-      const out = cheapestByDollars([a, b, c], thursdayShift, st(), rates);
-      expect(ids(out)).toEqual(["b"]);
-      expect(ids(cheapestByDollars([a], thursdayShift, st(), rates))).toEqual([
-        "a",
+      // a's rate is not finite: no rate, so the list is unchanged (no NaN).
+      expect(
+        ids(cheapestByDollars([a, b, c], thursdayShift, st(), rates)),
+      ).toEqual(["a", "b", "c"]);
+      const finite = new Map<string, number | null>([
+        ["b", 0],
+        ["c", 12.34],
       ]);
+      expect(
+        ids(cheapestByDollars([b, c], thursdayShift, st(), finite)),
+      ).toEqual(["b"]);
     });
   });
 });
@@ -410,7 +423,7 @@ describe("overtimeReductionSweep under Cost with rates", () => {
     ).toEqual(["r"]);
   });
 
-  it("does not hand it to a nurse with no rate", () => {
+  it("a candidate with no rate makes the choice use the tier comparison (the per-diem nurse is a lower tier)", () => {
     const ctx = withPrn(
       buildCtx(
         staff,
@@ -423,7 +436,31 @@ describe("overtimeReductionSweep under Cost with rates", () => {
     const out = overtimeReductionSweep(start(), ctx, COST_OPTIMIZED);
     expect(
       out.filter((a) => a.date === THURSDAY).map((a) => a.staffId),
-    ).toEqual(["r"]);
+    ).toEqual(["perDiem"]);
+  });
+
+  it("a nurse within contract is tried before a cheaper per-diem nurse", () => {
+    // ft ($45, $540) is within contract; perDiem ($42, $504) is cheaper. Both
+    // are free, both are under the replaced shift's $810: ft must get it.
+    const withFt = [
+      ...staff,
+      makeStaff({ id: "ft", fte: 1, icuCompetencyLevel: 4 }),
+    ];
+    const ctx = withPrn(
+      buildCtx(
+        withFt,
+        new Map([
+          ["r", 45],
+          ["ft", 45],
+          ["perDiem", 42],
+          ["agency", 85],
+        ]),
+      ),
+    );
+    const out = overtimeReductionSweep(start(), ctx, COST_OPTIMIZED);
+    expect(
+      out.filter((a) => a.date === THURSDAY).map((a) => a.staffId),
+    ).toEqual(["ft"]);
   });
 
   it("without rates keeps the tier comparison (the per-diem nurse is a lower tier)", () => {

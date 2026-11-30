@@ -270,6 +270,21 @@ describe("replaceAgencyShifts", () => {
     expect(whoOn(balanced, WEDNESDAY)).toEqual(["ag"]);
   });
 
+  it("COST_OPTIMIZED: the 48-hour rule stays when any staff candidate has no rate", () => {
+    const list = [draft("ag", WEDNESDAY), ...holds("r", 0, 1, 3, 4)];
+    const out = replaceAgencyShifts(
+      list,
+      buildCtx([agencyRN(), nurse("r", { fte: 1 })], {
+        hourlyRates: new Map<string, number | null>([
+          ["r", null],
+          ["ag", 85],
+        ]),
+      }),
+      COST_OPTIMIZED,
+    );
+    expect(whoOn(out, WEDNESDAY)).toEqual(["ag"]);
+  });
+
   it("COST_OPTIMIZED with rates: the agency nurse stays when she is the cheaper shift, and a nurse within contract still comes first", () => {
     const rates = new Map<string, number | null>([
       ["r", 120], // 12 h at 1.5 x $120 = $2,160 > agency $1,020

@@ -14,11 +14,12 @@ import {
   choiceInputs,
   costRatesFor,
   costTier,
+  dollarRatesFor,
   narrowForPlace,
   shiftCostOf,
   shiftPreferenceFits,
 } from "./choice";
-import { periodInfo } from "./contract";
+import { periodInfo, withinContract } from "./contract";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import { shiftNeed } from "@/lib/staffing/need";
 import { worsensShortfall } from "@/lib/staffing/places";
@@ -1043,9 +1044,10 @@ export function overtimeReductionSweep(
         // replaces (costTier). Under "balanced" a staff nurse's one extra shift
         // is never handed to agency, or to a weekend-exempt nurse on a weekend;
         // under "fairness" agency comes before that extra shift, so it may be.
-        // Under "cost" with rates the replacement must cost fewer dollars for
-        // the shift than the nurse she replaces (her rate, her week counted
-        // without this shift); a candidate with no rate does not qualify.
+        // Under "cost" with rates, when the replaced nurse and every candidate
+        // have a rate (dollarRatesFor), the replacement must cost fewer dollars
+        // for the shift than the nurse she replaces (her rate, her week counted
+        // without this shift); otherwise the tier comparison decides.
         const replacedStaff = context.staffMap.get(a.staffId);
         if (!replacedStaff) continue;
         state.removeAssignment(a);
@@ -1059,11 +1061,10 @@ export function overtimeReductionSweep(
           ? shiftCostOf(replacedStaff, shiftA, state, rates)
           : null;
         state.addAssignment(a);
-        // Dollars decide only when the replaced nurse has a rate to compare to.
-        const dollars =
-          rates && replacedCost !== null ? { rates, replacedCost } : null;
 
-        const valid: StaffInfo[] = [];
+        // Everyone who passes the guards and the hard rules; the cost test
+        // (dollars or tier) comes after, once we know which one applies.
+        const eligible: StaffInfo[] = [];
         for (const staffInfo of context.staffList) {
           if (!staffInfo.isActive) continue;
           if (staffOnShift.has(staffInfo.id)) continue;
@@ -1117,14 +1118,6 @@ export function overtimeReductionSweep(
             40
           )
             continue;
-          if (dollars) {
-            const cost = shiftCostOf(staffInfo, shiftA, state, dollars.rates);
-            if (cost === null || cost >= dollars.replacedCost) continue;
-          } else if (
-            costTier(staffInfo, shiftA, state, weights.costPolicy) >=
-            replacedTier
-          )
-            continue;
 
           // Check hard rules — temporarily remove OT assignment so overlap/rest
           // checks reflect the state after the original is gone.
@@ -1136,8 +1129,28 @@ export function overtimeReductionSweep(
             state.addAssignment(a);
           }
           if (!hardOk) continue;
-          valid.push(staffInfo);
+          eligible.push(staffInfo);
         }
+        if (eligible.length === 0) continue;
+
+        // Dollars decide only when the replaced nurse and every candidate have
+        // a rate to compare; otherwise the tier comparison.
+        const dollars =
+          rates &&
+          replacedCost !== null &&
+          dollarRatesFor(eligible, weights.costPolicy, context)
+            ? { rates, replacedCost }
+            : null;
+        const valid = eligible.filter((staffInfo) => {
+          if (dollars) {
+            const cost = shiftCostOf(staffInfo, shiftA, state, dollars.rates);
+            return cost !== null && cost < dollars.replacedCost;
+          }
+          return (
+            costTier(staffInfo, shiftA, state, weights.costPolicy) <
+            replacedTier
+          );
+        });
         if (valid.length === 0) continue;
 
         // Narrow with the replaced nurse out of the state, so "a charge-qualified
@@ -1153,22 +1166,44 @@ export function overtimeReductionSweep(
         // The preference decides WHO is tried first, never whether an overtime
         // assignment can be removed: the narrowed candidates in order, then the
         // valid ones the narrowing dropped, each with the same `delta < 0` test.
-        // Cheapest cost group first (costTier; the cheaper shift under "cost"
-        // with rates), and inside a group the narrowed candidates before the
-        // ones the narrowing dropped.
+        // Cheapest cost group first (costTier), and inside a group the
+        // narrowed candidates before the ones the narrowing dropped. Under
+        // dollars a nurse within contract comes first (judged with the replaced
+        // assignment out of the state), then the cheaper shift.
         const preferred = new Set(narrowed);
-        const tierOf = new Map(
-          valid.map((v) => [
-            v.id,
-            dollars
-              ? (shiftCostOf(v, shiftA, state, dollars.rates) ?? Infinity)
-              : costTier(v, shiftA, state, weights.costPolicy),
-          ]),
-        );
+        const triedRank = new Map<string, [number, number]>();
+        state.removeAssignment(a);
+        try {
+          for (const v of valid) {
+            triedRank.set(
+              v.id,
+              dollars
+                ? [
+                    withinContract(
+                      v,
+                      shiftA,
+                      state,
+                      choice.targets,
+                      choice.period,
+                    )
+                      ? 0
+                      : 1,
+                    shiftCostOf(v, shiftA, state, dollars.rates) ?? Infinity,
+                  ]
+                : [costTier(v, shiftA, state, weights.costPolicy), 0],
+            );
+          }
+        } finally {
+          state.addAssignment(a);
+        }
         const tryOrder = [
           ...narrowed,
           ...valid.filter((staffInfo) => !preferred.has(staffInfo)),
-        ].sort((x, y) => tierOf.get(x.id)! - tierOf.get(y.id)!);
+        ].sort((x, y) => {
+          const rx = triedRank.get(x.id)!;
+          const ry = triedRank.get(y.id)!;
+          return rx[0] - ry[0] || rx[1] - ry[1];
+        });
         for (const staffInfo of tryOrder) {
           const replacement: AssignmentDraft = {
             ...a,

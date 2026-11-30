@@ -29,10 +29,11 @@
  * replaces another on the same shift.
  *
  * Under "cost" with rates (context.hourlyRates), the 48-hour filter is dropped
- * for a staff nurse who has a rate when the agency nurse has one too: the cost
- * order is in dollars (preferByCost), so a nurse within contract still comes
- * first and otherwise the cheapest shift wins, which is how a nurse at 48 hours
- * ($810) can take an agency shift ($1,020). Every other guard stays.
+ * when the agency nurse and every staff candidate have a rate (dollarRatesFor):
+ * the cost order is then in dollars (preferByCost), so a nurse within contract
+ * still comes first and otherwise the cheapest shift wins, which is how a nurse
+ * at 48 hours ($810) can take an agency shift ($1,020). Every other guard
+ * stays.
  *
  * Not covered: levelling runs after this pass and can free a nurse who could
  * now take an agency shift. A second pass after levelling found nothing on the
@@ -44,11 +45,10 @@ import { passesHardRules } from "./eligibility";
 import {
   OVERTIME_BEFORE_AGENCY_MAX_HOURS,
   choiceInputs,
-  costRatesFor,
+  dollarRatesFor,
   narrowForCharge,
   narrowForPlace,
   preferByCost,
-  rateOf,
 } from "./choice";
 import { softPenalty } from "./scoring";
 import { buildStateFrom } from "./understaffed";
@@ -84,8 +84,6 @@ export function replaceAgencyShifts(
 
   const state = buildStateFrom(list, context.priorAssignments);
   const inputs = choiceInputs(context);
-  const rates = costRatesFor(weights.costPolicy, context);
-  const rated = (id: string) => !!rates && rateOf(rates, id) !== null;
   const holidays = context.publicHolidays.map((h) => h.date);
   const historical = context.historicalWeekendCounts ?? new Map();
 
@@ -106,20 +104,30 @@ export function replaceAgencyShifts(
       const before = [...peopleNow, agent];
       const onShift = new Set(others.map((x) => x.staffId));
 
-      const free = context.staffList.filter(
+      const candidates = context.staffList.filter(
         (s) =>
           s.isActive &&
           s.employmentType !== "agency" &&
           s.role === agent.role &&
           !onShift.has(s.id) &&
           (!booked.isChargeNurse || canBeCharge(s)) &&
-          // Dollars decide when both she and the agency nurse have a rate.
-          ((rated(s.id) && rated(agent.id)) ||
-            state.getWeeklyHours(s.id, shift.date) + shift.durationHours <=
-              OVERTIME_BEFORE_AGENCY_MAX_HOURS + EPS) &&
           keepsSupervision(shift, before, [...peopleNow, s]) &&
           passesHardRules(s, shift, state, context),
       );
+      // One extra shift at most, unless dollars decide: the agency nurse and
+      // every staff candidate have a rate (the same test preferByCost makes).
+      const byDollars = dollarRatesFor(
+        [...candidates, agent],
+        weights.costPolicy,
+        context,
+      );
+      const free = byDollars
+        ? candidates
+        : candidates.filter(
+            (s) =>
+              state.getWeeklyHours(s.id, shift.date) + shift.durationHours <=
+              OVERTIME_BEFORE_AGENCY_MAX_HOURS + EPS,
+          );
       if (free.length === 0) continue;
 
       // The cost order decides between the agency nurse and the free staff;
