@@ -201,10 +201,10 @@ export function generateSchedule(
   recomputeOvertimeFlags(relieved, context.priorAssignments ?? []);
   const _t5r = Date.now();
 
-  // Phase 6: Levelling pass. Last, so its result is what the manager gets:
-  // moves shifts from the most over-scheduled nurse of a role to the most
-  // under-scheduled one wherever every rule still holds. Coverage is
-  // unchanged (same-role swaps of one person for another, no overtime added).
+  // Phase 6: Levelling pass. Moves shifts from the most over-scheduled nurse
+  // of a role to the most under-scheduled one wherever every rule still holds.
+  // Coverage is unchanged (same-role swaps of one person for another, no
+  // overtime added).
   // Agency bookings construction made may no longer be needed: the sweeps
   // have changed who is free. Before levelling, so a regular nurse under
   // contract is offered the shift before levelling hands her someone else's.
@@ -216,16 +216,23 @@ export function generateSchedule(
   recomputeOvertimeFlags(levelled, context.priorAssignments ?? []);
   const _t6 = Date.now();
 
+  // Phase 7: Overtime relief again, last, so its result is what the manager
+  // gets: the agency pass may have given a staff nurse an extra shift and
+  // levelling frees nurses, so either can leave overtime a move relieves.
+  const finalList = relieveOvertime(levelled, context, weights);
+  recomputeOvertimeFlags(finalList, context.priorAssignments ?? []);
+  const _t7 = Date.now();
+
   console.log(
     `[scheduler] ${context.shifts.length} shifts / ${context.staffList.filter((s) => s.isActive).length} active staff` +
       ` | greedy: ${_t1 - _t0}ms, repair: ${_t2 - _t1}ms, localSearch(${localSearchIterations}): ${_t3 - _t2}ms` +
-      `, OTsweep: ${_t4 - _t3}ms, weekendSweep: ${_t5 - _t4}ms, relief: ${_t5r - _t5}ms, agency: ${_t55 - _t5r}ms, levelling: ${_t6 - _t55}ms, total: ${_t6 - _t0}ms`,
+      `, OTsweep: ${_t4 - _t3}ms, weekendSweep: ${_t5 - _t4}ms, relief: ${_t5r - _t5}ms, agency: ${_t55 - _t5r}ms, levelling: ${_t6 - _t55}ms, lastRelief: ${_t7 - _t6}ms, total: ${_t7 - _t0}ms`,
   );
 
   // The list describes the schedule being returned, not the post-repair one.
   return {
-    assignments: levelled,
-    understaffed: describeUnderstaffed(levelled, context),
+    assignments: finalList,
+    understaffed: describeUnderstaffed(finalList, context),
   };
 }
 

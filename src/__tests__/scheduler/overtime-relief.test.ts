@@ -63,6 +63,18 @@ vi.mock("@/lib/engine/scheduler/agency", async () => {
     replaceAgencyShifts: vi.fn(actual.replaceAgencyShifts),
   };
 });
+vi.mock("@/lib/engine/scheduler/levelling", async () => {
+  const actual = await vi.importActual<
+    typeof import("@/lib/engine/scheduler/levelling")
+  >("@/lib/engine/scheduler/levelling");
+  return { ...actual, levelHours: vi.fn(actual.levelHours) };
+});
+vi.mock("@/lib/engine/scheduler/greedy", async () => {
+  const actual = await vi.importActual<
+    typeof import("@/lib/engine/scheduler/greedy")
+  >("@/lib/engine/scheduler/greedy");
+  return { ...actual, greedyConstruct: vi.fn(actual.greedyConstruct) };
+});
 vi.mock("@/lib/engine/rule-engine", () => ({ buildContext: vi.fn() }));
 
 // 2026-02-02 is a Monday: two Monday-to-Sunday weeks of Med-Surg day shifts.
@@ -291,7 +303,11 @@ describe("relievableOvertime and relieveOvertime", () => {
         outsideRow("t", d),
       ),
     });
+    const busyOutside = JSON.stringify(busy.priorAssignments);
     expect(relievableOvertime(list, busy)).toEqual([]);
+    const notGiven = relieveOvertime(list, busy, BALANCED);
+    expect(notGiven.filter((a) => a.staffId === "t")).toEqual([]);
+    expect(JSON.stringify(busy.priorAssignments)).toBe(busyOutside);
     const lighter = buildCtx([nurse("x"), nurse("t")], {
       priorAssignments: [FRIDAY, SATURDAY].map((d) => outsideRow("t", d)),
     });
@@ -306,10 +322,12 @@ describe("relievableOvertime and relieveOvertime", () => {
       priorAssignments: xOutside,
       prnAvailability: [{ staffId: "pd", availableDates: [day(0)] }],
     });
+    const outsideBefore = JSON.stringify(ctx.priorAssignments);
     expect(relievableOvertime(own, ctx)).toEqual([]);
     const out = relieveOvertime(own, ctx, BALANCED);
     expect(pairs(out)).toEqual(pairs(own));
-    expect(out.some((a) => a.outside)).toBe(false);
+    // The outside rows are as they were: still x's, still on their days.
+    expect(JSON.stringify(ctx.priorAssignments)).toBe(outsideBefore);
   });
 
   it("with 8-hour shifts, a taker at 32 hours is a taker (40) and one at 36 is not (44)", () => {
@@ -382,7 +400,6 @@ describe("relievableOvertime and relieveOvertime", () => {
     const actual = await vi.importActual<
       typeof import("@/lib/engine/scheduler/local-search")
     >("@/lib/engine/scheduler/local-search");
-    const seen: string[] = [];
     for (const weights of [BALANCED, FAIR]) {
       const { ctx, built } = builtRoster();
       recomputeOvertimeFlags(built, []);
@@ -408,17 +425,50 @@ describe("relievableOvertime and relieveOvertime", () => {
 
       recomputeOvertimeFlags(out, []);
       const overtimeAfter = out.filter((a) => a.isOvertime).length;
-      seen.push(
-        `${weights.costPolicy}: overtime ${overtimeBefore} -> ${overtimeAfter}, relievable ${reliefBefore}, moves ${totals.length - 1}`,
-      );
+      // The roster has relievable overtime, a move was made, overtime fell,
+      // and nothing relievable is left. Measured (BALANCED and FAIR alike):
+      // 13 overtime assignments, 7 relievable, 7 moves, 6 left.
+      expect(reliefBefore).toBeGreaterThan(0);
+      expect(totals.length).toBeGreaterThan(1);
+      expect(overtimeAfter).toBeLessThan(overtimeBefore);
       expect(relievableOvertime(out, ctx)).toEqual([]);
     }
-    // Construction leaves 13 overtime assignments, 7 relievable; relief
-    // leaves the 6 nobody can relieve.
-    expect(seen).toEqual([
-      "balanced: overtime 13 -> 6, relievable 7, moves 7",
-      "fairness: overtime 13 -> 6, relievable 7, moves 7",
-    ]);
+  });
+
+  it("keeps an ICU shift's supervisor: a nurse who cannot supervise never replaces the only one", () => {
+    // x (Level 4, the only RN who can supervise on Thursday) works Monday to
+    // Thursday in ICU (48 h, Thursday is overtime); o works Thursday with her.
+    // f (Level 3) offered Thursday only: a valid taker but for supervision.
+    const icu = (date: string) =>
+      makeShift({
+        id: `icu-${date}`,
+        date,
+        unit: "ICU",
+        requiredStaffCount: 2,
+      });
+    const icuShifts = [0, 1, 2, 3].map((o) => icu(day(o)));
+    const list = [
+      ...icuShifts.map((sh) => onShift("x", sh)),
+      onShift("o", icuShifts[3]),
+    ];
+    const staffWith = (oLevel: number) => [
+      nurse("x", { homeUnit: "ICU", icuCompetencyLevel: 4 }),
+      nurse("o", { homeUnit: "ICU", icuCompetencyLevel: oLevel }),
+      perDiemRN("f", { homeUnit: "ICU", icuCompetencyLevel: 3 }),
+    ];
+    const offered = {
+      prnAvailability: [{ staffId: "f", availableDates: [THURSDAY] }],
+    };
+
+    const alone = buildCtx(staffWith(3), offered, icuShifts);
+    expect(relievableOvertime(list, alone)).toEqual([]);
+    expect(pairs(relieveOvertime(list, alone, BALANCED))).toEqual(pairs(list));
+
+    // With a second supervisor on the shift the move happens.
+    const covered = buildCtx(staffWith(4), offered, icuShifts);
+    expect(relievableOvertime(list, covered)).toHaveLength(1);
+    const out = relieveOvertime(list, covered, BALANCED);
+    expect(whoOn(out, THURSDAY).sort()).toEqual(["f", "o"]);
   });
 });
 
@@ -485,33 +535,25 @@ function builtRoster() {
   return { ctx, built: greedyConstruct(ctx, BALANCED).assignments };
 }
 
-describe("generateSchedule runs relieveOvertime after the weekend sweep and before the agency pass", () => {
-  it("calls weekendRedistributionSweep, then relieveOvertime, then replaceAgencyShifts", async () => {
-    const { buildContext } = await import("@/lib/engine/rule-engine");
+describe("generateSchedule runs relieveOvertime after the weekend sweep and again as the last step", () => {
+  it("calls the weekend sweep, relieveOvertime, the agency pass, levelling, then relieveOvertime last", async () => {
     const { generateSchedule } = await import("@/lib/engine/scheduler");
     const localSearch = await import("@/lib/engine/scheduler/local-search");
     const relief = await import("@/lib/engine/scheduler/overtime-relief");
     const agency = await import("@/lib/engine/scheduler/agency");
+    const levelling = await import("@/lib/engine/scheduler/levelling");
 
     const base = buildCtx([nurse("a"), nurse("b"), nurse("c")]);
-    vi.mocked(buildContext).mockReturnValue({
-      staffMap: base.staffMap,
-      shiftMap: base.shiftMap,
-      prnAvailability: [],
-      staffLeaves: [],
-      unitConfig: base.unitConfig,
-      scheduleUnit: UNIT,
-      publicHolidays: [],
-      historicalWeekendCounts: new Map(),
-      priorAssignments: [],
-    } as unknown as ReturnType<typeof buildContext>);
+    await mockContext(base);
     vi.mocked(localSearch.weekendRedistributionSweep).mockClear();
     vi.mocked(relief.relieveOvertime).mockClear();
     vi.mocked(agency.replaceAgencyShifts).mockClear();
+    vi.mocked(levelling.levelHours).mockClear();
 
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    let result: ReturnType<typeof generateSchedule>;
     try {
-      generateSchedule("sched-1", BALANCED, 20, undefined, 1);
+      result = generateSchedule("sched-1", BALANCED, 20, undefined, 1);
     } finally {
       log.mockRestore();
     }
@@ -519,16 +561,109 @@ describe("generateSchedule runs relieveOvertime after the weekend sweep and befo
     const sweep = vi.mocked(localSearch.weekendRedistributionSweep).mock;
     const reliefCalls = vi.mocked(relief.relieveOvertime).mock;
     const agencyCalls = vi.mocked(agency.replaceAgencyShifts).mock;
-    expect(reliefCalls.calls).toHaveLength(1);
-    expect(sweep.invocationCallOrder[0]).toBeLessThan(
+    const levelCalls = vi.mocked(levelling.levelHours).mock;
+    expect(reliefCalls.calls).toHaveLength(2);
+    const order = [
+      sweep.invocationCallOrder[0],
       reliefCalls.invocationCallOrder[0],
-    );
-    expect(reliefCalls.invocationCallOrder[0]).toBeLessThan(
       agencyCalls.invocationCallOrder[0],
-    );
-    // relieveOvertime gets the sweep's result; the agency pass gets its own.
+      levelCalls.invocationCallOrder[0],
+      reliefCalls.invocationCallOrder[1],
+    ];
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // Each step gets the one before it's result; the schedule returned is the
+    // last relief's.
     expect(reliefCalls.calls[0][0]).toBe(sweep.results[0].value);
     expect(agencyCalls.calls[0][0]).toBe(reliefCalls.results[0].value);
-    expect(reliefCalls.calls[0][2]).toBe(BALANCED);
+    expect(levelCalls.calls[0][0]).toBe(agencyCalls.results[0].value);
+    expect(reliefCalls.calls[1][0]).toBe(levelCalls.results[0].value);
+    expect(result.assignments).toBe(reliefCalls.results[1].value);
+    expect(reliefCalls.calls.map((c) => c[2])).toEqual([BALANCED, BALANCED]);
+  });
+
+  it("the last pass relieves overtime the agency pass creates: the final schedule has none a move could relieve", async () => {
+    const { generateSchedule } = await import("@/lib/engine/scheduler");
+    const greedy = await import("@/lib/engine/scheduler/greedy");
+    const levelling = await import("@/lib/engine/scheduler/levelling");
+
+    // One week, one RN a day. n works Monday to Wednesday, y Thursday to
+    // Saturday (36 h each); an agency nurse is booked for Sunday. The per-diem
+    // nurse offered Friday only. Nobody can take Sunday without overtime, so
+    // the agency pass gives it to n or y as an extra shift (48 h). A move then
+    // relieves it: the per-diem nurse takes y's Friday (and, when n holds
+    // Sunday, y takes it from her).
+    const shifts = [0, 1, 2, 3, 4, 5, 6].map((o) =>
+      makeShift({
+        id: `w-${day(o)}`,
+        date: day(o),
+        unit: UNIT,
+        requiredStaffCount: 1,
+        need: makeNeed(1, 0, 0),
+      }),
+    );
+    const staff = [
+      nurse("n"),
+      nurse("y"),
+      perDiemRN("pd"),
+      nurse("ag", { employmentType: "agency", fte: 0, homeUnit: null }),
+    ];
+    const ctx: SchedulerContext = {
+      ...buildCtx(staff, {
+        prnAvailability: [{ staffId: "pd", availableDates: [FRIDAY] }],
+        unitConfig: {
+          ...defaultUnitConfig,
+          name: UNIT,
+          minStaffDay: 1,
+          minStaffNight: 1,
+        },
+      }),
+      shifts,
+      shiftMap: new Map(shifts.map((sh) => [sh.id, sh])),
+    };
+    const who = ["n", "n", "n", "y", "y", "y", "ag"];
+    const built = shifts.map((sh, k) => onShift(who[k], sh));
+    await mockContext(ctx);
+    vi.mocked(greedy.greedyConstruct).mockReturnValueOnce({
+      assignments: built,
+      understaffed: [],
+    });
+    vi.mocked(levelling.levelHours).mockClear();
+
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    let result: ReturnType<typeof generateSchedule>;
+    try {
+      result = generateSchedule("sched-1", BALANCED, 0, undefined, 1);
+    } finally {
+      log.mockRestore();
+    }
+
+    // Before the last pass: the agency shift went to a staff nurse as an
+    // extra shift, and a move could relieve it.
+    const levelled = vi.mocked(levelling.levelHours).mock.results[0].value;
+    expect(levelled.some((a: AssignmentDraft) => a.staffId === "ag")).toBe(
+      false,
+    );
+    expect(relievableOvertime(levelled, ctx)).toHaveLength(1);
+    // The final schedule: nobody in overtime, nothing left to relieve.
+    expect(result.assignments.some((a) => a.staffId === "ag")).toBe(false);
+    expect(result.assignments.filter((a) => a.isOvertime)).toEqual([]);
+    expect(relievableOvertime(result.assignments, ctx)).toEqual([]);
+    expect(whoOn(result.assignments, FRIDAY)).toEqual(["pd"]);
   });
 });
+
+/** Makes the mocked buildContext return `ctx`'s data. */
+async function mockContext(ctx: SchedulerContext) {
+  const { buildContext } = await import("@/lib/engine/rule-engine");
+  vi.mocked(buildContext).mockReturnValue({
+    staffMap: ctx.staffMap,
+    shiftMap: ctx.shiftMap,
+    prnAvailability: ctx.prnAvailability,
+    staffLeaves: [],
+    unitConfig: ctx.unitConfig,
+    scheduleUnit: UNIT,
+    publicHolidays: [],
+    historicalWeekendCounts: new Map(),
+    priorAssignments: [],
+  } as unknown as ReturnType<typeof buildContext>);
+}

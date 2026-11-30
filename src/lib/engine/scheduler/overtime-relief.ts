@@ -1,8 +1,11 @@
 /**
  * Overtime relief (spec 5.1): removes overtime that a one-step or two-step
- * move can relieve. Runs once, after the weekend sweep and before the agency
- * pass, in every path that builds a schedule (generateSchedule, and the
- * Fairness and Cost candidates derived from Balanced in the runner).
+ * move can relieve. Runs twice in every path that builds a schedule
+ * (generateSchedule, and the Fairness and Cost candidates derived from
+ * Balanced in the runner): after the weekend sweep, before the agency pass;
+ * and as the last step, after levelling, because the agency pass can give a
+ * staff nurse an extra shift and levelling frees nurses, so either can leave
+ * overtime a move would relieve. The final schedule has none.
  *
  * Why: on short-staffed rosters every overtime shift the generator produced
  * was a charge nurse's fourth shift of the week, made in construction and
@@ -34,8 +37,9 @@
  * (preferByCost with the run's policy, then narrowForCharge on the charge
  * place or narrowForPlace, then the first in staff-list order). In a two-step
  * move, Y is chosen that way among the nurses for whom a move exists (judged
- * on the state before either step), her assignments are tried in date order,
- * and Z is chosen among the takers that leave Y a taker.
+ * on the hours she will hold: the assignment and the one she gives up out of
+ * the state), her assignments are tried in date order, and Z is chosen among
+ * the takers that leave Y a taker.
  *
  * It ends: every move strictly lowers the total hours over 40 across all
  * nurses. The overtime nurse loses a shift of a week in which she is over 40;
@@ -264,8 +268,14 @@ function twoSteps(
   }
   if (options.length === 0) return null;
   if (!pick) return options[0].move;
-  state.removeAssignment(placed);
+  // Each Y is ranked on the hours she will hold: the assignment and every
+  // option's given assignment (Y's own, the first hand-over) out of the state.
+  const out: AssignmentDraft[] = [];
   try {
+    for (const a of [placed, ...options.map((o) => list[o.move[0].index])]) {
+      state.removeAssignment(a);
+      out.push(a);
+    }
     const y = pick(
       options.map((o) => o.y),
       placed,
@@ -274,7 +284,7 @@ function twoSteps(
     );
     return options.find((o) => o.y === y)!.move;
   } finally {
-    state.addAssignment(placed);
+    for (const a of out) state.addAssignment(a);
   }
 }
 
@@ -304,11 +314,15 @@ function freeAndTake(
     // When the two shifts differ, Z's move does not touch anything y's test
     // reads, so y is tested once, before looking for Z.
     if (given.shiftId !== placed.shiftId) {
+      let yCan: boolean;
       state.removeAssignment(given);
       state.removeAssignment(placed);
-      const yCan = isTaker(y, placed, shift, state, context);
-      state.addAssignment(placed);
-      state.addAssignment(given);
+      try {
+        yCan = isTaker(y, placed, shift, state, context);
+      } finally {
+        state.addAssignment(placed);
+        state.addAssignment(given);
+      }
       if (!yCan) continue;
     }
 
