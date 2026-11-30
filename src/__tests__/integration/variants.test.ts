@@ -75,6 +75,10 @@ describe("variants: offered when better, Balanced's numbers when not", () => {
     warn.mockRestore();
     const { shiftNeed } = await import("@/lib/staffing/need");
     const { computeCoverage } = await import("@/lib/staffing/coverage");
+    const { countCoverFlags } =
+      await import("@/lib/engine/scheduler/understaffed");
+    const { buildSchedulerContext } = await import("@/lib/engine/scheduler");
+    const schedulerContext = buildSchedulerContext(g.scheduleId);
     const rows = await getScenarios(g.scheduleId);
     const byName = new Map(rows.map((r) => [r.name, r]));
     const balanced = byName.get("Balanced")!;
@@ -91,10 +95,32 @@ describe("variants: offered when better, Balanced's numbers when not", () => {
           .map((a) => g.staffById.get(a.staffId)?.role ?? "");
         placesFilled += need.total - computeCoverage(roles, need).shortTotal;
       }
+      // The shifts with a valid charge nurse and an RN supervisor, counted by
+      // the runner's own test from the stored pairs.
+      const drafts = snap.map((a) => {
+        const sh = g.ctx.shiftMap.get(a.shiftId)!;
+        return {
+          shiftId: a.shiftId,
+          staffId: a.staffId,
+          date: sh.date,
+          shiftType: sh.shiftType,
+          startTime: sh.startTime,
+          endTime: sh.endTime,
+          durationHours: sh.durationHours,
+          unit: sh.unit,
+          isChargeNurse: a.isChargeNurse,
+          isOvertime: a.isOvertime,
+          isFloat: false,
+          floatFromUnit: null,
+        };
+      });
+      const cover = countCoverFlags(drafts, schedulerContext);
       const agencyOf = (staffId: string) =>
         g.staffById.get(staffId)?.employmentType === "agency";
       return {
         placesFilled,
+        chargeCovered: cover.chargeCovered,
+        supervisorCovered: cover.supervisorCovered,
         overtime: snap.filter((a) => a.isOvertime).length,
         staffOvertime: snap.filter((a) => a.isOvertime && !agencyOf(a.staffId))
           .length,
@@ -110,16 +136,10 @@ describe("variants: offered when better, Balanced's numbers when not", () => {
       (r.assignmentSnapshot ?? [])
         .map((a) => `${a.shiftId}|${a.staffId}`)
         .sort();
-    const report: string[] = [
-      `Balanced: $${balanced.estimatedCost.total} overtime ${base.overtime} (staff ${base.staffOvertime}, charge ${base.chargeOvertime}) agency ${base.agency} weekend ${balanced.fairnessScore} preference ${balanced.preferenceScore}`,
-    ];
     for (const name of ["Fairness Optimized", "Cost Optimized"] as const) {
       const variant = byName.get(name);
       expect(variant, `${name} scenario is stored`).toBeDefined();
       const v = measure(variant!);
-      report.push(
-        `${name}: offered=${variant!.offered} reason=${variant!.notOfferedReason} $${variant!.estimatedCost.total} overtime ${v.overtime} (staff ${v.staffOvertime}) agency ${v.agency} weekend ${variant!.fairnessScore} preference ${variant!.preferenceScore}`,
-      );
       // The verdict is stored, and the API's flag is its opposite.
       expect(typeof variant!.offered, `${name}: offered is stored`).toBe(
         "boolean",
@@ -132,6 +152,12 @@ describe("variants: offered when better, Balanced's numbers when not", () => {
         expect
           .soft(v.placesFilled, `${name}: places filled`)
           .toBeGreaterThanOrEqual(base.placesFilled);
+        expect
+          .soft(v.chargeCovered, `${name}: charge-covered shifts`)
+          .toBeGreaterThanOrEqual(base.chargeCovered);
+        expect
+          .soft(v.supervisorCovered, `${name}: supervisor-covered shifts`)
+          .toBeGreaterThanOrEqual(base.supervisorCovered);
         expect
           .soft(variant!.changedAssignments, `${name} offered: changed pairs`)
           .toBeGreaterThan(0);
@@ -187,7 +213,6 @@ describe("variants: offered when better, Balanced's numbers when not", () => {
           .toBe(true);
       }
     }
-    console.log(`variants on the sample (seed 1):\n${report.join("\n")}`);
 
     // The sample's Balanced schedule has no overtime and no agency, so there
     // is no premium for Cost to save: it is not offered, and says so.

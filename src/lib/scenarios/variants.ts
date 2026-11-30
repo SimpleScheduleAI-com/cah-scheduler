@@ -179,7 +179,8 @@ const lower = (a: number, b: number): number =>
  *  2. One left: it is the winner.
  *  3. Two left. Fairness: fewer overtime shifts for staff, then the lower
  *     weekend plus preference score. Cost: the lower dollars (the lower cost
- *     score when either has no dollars). Then the own run.
+ *     score unless Balanced and both candidates carry dollars: the same test
+ *     isCheaper used to keep them). Then the own run.
  * A null result means the runner stores Balanced's schedule and scores under
  * the variant's name.
  */
@@ -204,7 +205,7 @@ export function chooseCandidate<T extends ChoosableCandidate>(
           derived.weekendScore + derived.preferenceScore,
           own.weekendScore + own.preferenceScore,
         )
-      : bothHaveDollars(derived, own)
+      : bothHaveDollars(derived, balanced) && bothHaveDollars(own, balanced)
         ? cents(derived.dollars!) - cents(own.dollars!)
         : lower(derived.goalScore, own.goalScore);
   return byGoal < 0 ? derived : own;

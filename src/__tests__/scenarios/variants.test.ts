@@ -205,6 +205,41 @@ describe("Cost: cheaper by at least $50", () => {
     ).toBe("o");
   });
 
+  it("the tie-break uses dollars only when Balanced and both candidates carry them", () => {
+    // Balanced has no dollars: both pass on the cost score, and the lower cost
+    // score wins even though the other one's dollars are lower.
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.4, dollars: 50_000 }, "d"),
+        cand({ goalScore: 0.3, dollars: 90_000 }, "o"),
+        noDollars,
+        "cost",
+      )?.tag,
+    ).toBe("o");
+    // A candidate without dollars: the cost score as well.
+    expect(
+      chooseCandidate(
+        cand({ goalScore: 0.3, dollars: null }, "d"),
+        cand({ goalScore: 0.4, dollars: 90_000 }, "o"),
+        balanced,
+        "cost",
+      )?.tag,
+    ).toBe("d");
+  });
+
+  it("without dollars a candidate with more overtime or more agency than Balanced is not stored", () => {
+    const worse = (over: Partial<CandidateMeasure>) =>
+      chooseCandidate(
+        cand({ goalScore: 0.3, dollars: null, ...over }, "d"),
+        cand({ goalScore: 0.3, dollars: null, ...over }, "o"),
+        noDollars,
+        "cost",
+      );
+    expect(worse({ overtime: 3, staffOvertime: 3 })).toBeNull();
+    expect(worse({ agency: 1 })).toBeNull();
+    expect(worse({})).not.toBeNull();
+  });
+
   it("a dearer candidate does not compete: the cheaper one is stored, and none left gives null", () => {
     const dear = cand({ dollars: 101_000 }, "d");
     const cheap = cand({ dollars: 90_000 }, "o");
@@ -356,6 +391,27 @@ describe("Fairness: kinder to staff", () => {
         "fairness",
       ),
     ).toBeNull();
+  });
+});
+
+describe("a candidate that differs from Balanced in a single pair", () => {
+  it("is offered when it qualifies on its goal, for both goals", () => {
+    expect(
+      chooseCandidate(
+        cand({ staffOvertime: 1, changedPairs: 1 }, "d"),
+        cand({ changedPairs: 1 }, "o"),
+        balanced,
+        "fairness",
+      )?.tag,
+    ).toBe("d");
+    expect(
+      chooseCandidate(
+        cand({ dollars: 99_000, changedPairs: 1 }, "d"),
+        cand({ changedPairs: 1 }, "o"),
+        balanced,
+        "cost",
+      )?.tag,
+    ).toBe("d");
   });
 });
 
