@@ -54,8 +54,13 @@ export interface CandidateMeasure {
   goalScore: number;
   /** The weekend-share fairness score (`fairness` of the score breakdown), lower is better. */
   weekendScore: number;
-  /** The preference-mismatch score (`preference` of the score breakdown), lower is better. */
+  /** The preference-mismatch score (`preference` of the score breakdown), lower is better. Stored and shown; the Fairness choice does not read it. */
   preferenceScore: number;
+  /**
+   * Preferences not met: the number of preference checks an assignment fails,
+   * the count the card prints. Lower is better.
+   */
+  preferenceMisses: number;
   /**
    * Estimated labour cost in dollars. Set only on the Cost candidates and on the
    * Balanced measure the Cost choice uses, and only when nothing is uncosted;
@@ -127,10 +132,13 @@ export function isCheaper(
 }
 
 /**
- * The Fairness variant's test: kinder to staff on at least one measure (fewer
- * overtime shifts for staff who are not agency, a weekend-share score lower by
- * SCORE_EPSILON, a preference score lower by SCORE_EPSILON) and worse on none.
- * Dollars and agency do not take part.
+ * The Fairness variant's test: kinder to staff on at least one measure and
+ * worse on none. The measures: staff overtime shifts (shifts staff who are not
+ * agency work as overtime), the weekend-share score (lower by SCORE_EPSILON is
+ * kinder, higher by it is worse) and the preferences not met, by count, with
+ * no tolerance (one fewer is kinder, one more is worse): the number the card
+ * prints. The preference score takes no part. Dollars and agency do not take
+ * part either.
  */
 export function isKinder(
   candidate: CandidateMeasure,
@@ -139,11 +147,11 @@ export function isKinder(
   const kinder =
     candidate.staffOvertime < balanced.staffOvertime ||
     isBetterScore(candidate.weekendScore, balanced.weekendScore) ||
-    isBetterScore(candidate.preferenceScore, balanced.preferenceScore);
+    candidate.preferenceMisses < balanced.preferenceMisses;
   const worse =
     candidate.staffOvertime > balanced.staffOvertime ||
     isBetterScore(balanced.weekendScore, candidate.weekendScore) ||
-    isBetterScore(balanced.preferenceScore, candidate.preferenceScore);
+    candidate.preferenceMisses > balanced.preferenceMisses;
   return kinder && !worse;
 }
 
@@ -177,9 +185,9 @@ const lower = (a: number, b: number): number =>
  *     Balanced (coversAsWellAs) and passes the goal's test: isKinder for
  *     "fairness", isCheaper for "cost". None left: null.
  *  2. One left: it is the winner.
- *  3. Two left. Fairness: fewer overtime shifts for staff, then the lower
- *     weekend plus preference score. Cost: the lower dollars (the lower cost
- *     score unless Balanced and both candidates carry dollars: the same test
+ *  3. Two left. Fairness: fewer overtime shifts for staff, then
+ *     fewer preference misses, then the lower weekend score. Cost: the lower
+ *     dollars (the lower cost score unless Balanced and both candidates carry dollars: the same test
  *     isCheaper used to keep them). Then the own run.
  * A null result means the runner stores Balanced's schedule and scores under
  * the variant's name.
@@ -201,10 +209,8 @@ export function chooseCandidate<T extends ChoosableCandidate>(
   const byGoal =
     goal === "fairness"
       ? lower(derived.staffOvertime, own.staffOvertime) ||
-        lower(
-          derived.weekendScore + derived.preferenceScore,
-          own.weekendScore + own.preferenceScore,
-        )
+        lower(derived.preferenceMisses, own.preferenceMisses) ||
+        lower(derived.weekendScore, own.weekendScore)
       : bothHaveDollars(derived, balanced) && bothHaveDollars(own, balanced)
         ? cents(derived.dollars!) - cents(own.dollars!)
         : lower(derived.goalScore, own.goalScore);

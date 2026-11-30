@@ -210,6 +210,7 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
         sameAsBalanced: boolean;
         fairnessScore: number | null;
         costScore: number | null;
+        comparison: { preferencesNotMet: number | null } | null;
         assignmentSnapshot: Placed[] | null;
       }[];
       const variantLines: string[] = [];
@@ -218,17 +219,33 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
           `${v.name} ${v.sameAsBalanced ? "same as Balanced (not offered)" : "offered"}`,
         );
         if (v.sameAsBalanced) continue;
-        // An offered variant is better than Balanced on its own goal by at
-        // least 0.005 (scores are penalties: lower is better).
+        // An offered Cost variant is better than Balanced on its own goal by
+        // at least 0.005 (scores are penalties: lower is better). An offered
+        // Fairness variant is worse than Balanced on neither weekends (by the
+        // same margin) nor preferences (by count; the verdict is in the
+        // runner's own tests and the integration tests of the variants).
         const balancedRow = stored.find((x) => x.name === "Balanced")!;
-        const goal =
-          v.name === "Cost Optimized" ? "costScore" : "fairnessScore";
-        expect
-          .soft(
-            balancedRow[goal]! - v[goal]!,
-            `${v.name}: ${goal} better than Balanced's by at least 0.005`,
-          )
-          .toBeGreaterThanOrEqual(0.005 - 1e-9);
+        if (v.name === "Cost Optimized")
+          expect
+            .soft(
+              balancedRow.costScore! - v.costScore!,
+              `${v.name}: costScore better than Balanced's by at least 0.005`,
+            )
+            .toBeGreaterThanOrEqual(0.005 - 1e-9);
+        else {
+          expect
+            .soft(
+              v.fairnessScore! - balancedRow.fairnessScore!,
+              `${v.name}: fairnessScore not worse than Balanced's by 0.005`,
+            )
+            .toBeLessThan(0.005 - 1e-9);
+          expect
+            .soft(
+              v.comparison?.preferencesNotMet,
+              `${v.name}: preferences not met vs Balanced`,
+            )
+            .toBeLessThanOrEqual(0);
+        }
         checkBounds(v.name, v.assignmentSnapshot ?? []);
         const res = await scenarioRoute.PUT(
           new Request(`http://localhost/api/scenarios/${v.id}`, {

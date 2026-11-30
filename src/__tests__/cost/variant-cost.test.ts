@@ -55,6 +55,7 @@ const base: CandidateMeasure = {
   goalScore: 0.4,
   weekendScore: 0.2,
   preferenceScore: 0.03,
+  preferenceMisses: 75,
 };
 
 describe("isCheaper: the dollar condition", () => {
@@ -648,6 +649,7 @@ describe("dollars decide which Cost candidate is offered, on two real generated 
       agency: agencyOf(rows),
       weekendScore: 0.2,
       preferenceScore: 0.03,
+      preferenceMisses: 75,
       goalScore,
       changedPairs: 10,
       dollars: dollarsOf(rows, rate),

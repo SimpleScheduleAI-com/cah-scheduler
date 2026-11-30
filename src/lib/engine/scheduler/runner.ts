@@ -79,6 +79,12 @@ interface ScoreBreakdown {
   skillMix: number;
 }
 
+/** The unrounded scores, with the preference misses their `preference` is made of. */
+interface RawScoreBreakdown extends ScoreBreakdown {
+  /** Preference checks the assignments fail (the numerator of `preference`). */
+  preferenceMisses: number;
+}
+
 /** The scores stored and shown with a schedule: rawScoreFromDrafts, rounded to two decimals. */
 export function scoreFromDrafts(
   drafts: AssignmentDraft[],
@@ -95,7 +101,7 @@ export function scoreFromDrafts(
 export function rawScoreFromDrafts(
   drafts: AssignmentDraft[],
   context: SchedulerContext,
-): ScoreBreakdown {
+): RawScoreBreakdown {
   // Coverage: places filled by the right kind of person / places needed.
   // The need comes from the one shared calculation (shifts carry it from buildContext).
   let totalSlots = 0;
@@ -201,7 +207,15 @@ export function rawScoreFromDrafts(
       skillMix * weights.skillMix) /
     tw;
 
-  return { overall, coverage, fairness, cost, preference, skillMix };
+  return {
+    overall,
+    coverage,
+    fairness,
+    cost,
+    preference,
+    skillMix,
+    preferenceMisses: mismatches,
+  };
 }
 
 function roundScores(s: ScoreBreakdown): ScoreBreakdown {
@@ -358,6 +372,7 @@ export function measureCandidate(
     goalScore: raw[goal],
     weekendScore: raw.fairness,
     preferenceScore: raw.preference,
+    preferenceMisses: raw.preferenceMisses,
     ...(rates ? { dollars: draftsDollars(assignments, context, rates) } : {}),
     // The same count the scenarios API reads from the stored snapshots.
     changedPairs: comparePairs(balancedAssignments, assignments).changed,
@@ -375,6 +390,7 @@ function candidateSummary(c: VariantCandidate) {
     agency: c.agency,
     weekendScore: c.weekendScore,
     preferenceScore: c.preferenceScore,
+    preferenceMisses: c.preferenceMisses,
     chargeCovered: c.chargeCovered,
     supervisorCovered: c.supervisorCovered,
     dollars: c.dollars ?? null,

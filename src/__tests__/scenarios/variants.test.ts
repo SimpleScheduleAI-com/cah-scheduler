@@ -33,6 +33,7 @@ const balanced: CandidateMeasure = {
   goalScore: 0.5,
   weekendScore: 0.2,
   preferenceScore: 0.03,
+  preferenceMisses: 75,
   dollars: 100_000,
 };
 // A candidate equal to Balanced on every measure and differing in 40 pairs
@@ -271,9 +272,9 @@ describe("Fairness: kinder to staff", () => {
     expect(isKinder(cand({ staffOvertime: 1 }), balanced)).toBe(true);
     expect(isKinder(cand({ weekendScore: 0.19 }), balanced)).toBe(true);
     expect(isKinder(cand({ weekendScore: 0.196 }), balanced)).toBe(false); // under the margin
-    expect(isKinder(cand({ preferenceScore: 0.02 }), balanced)).toBe(true);
+    expect(isKinder(cand({ preferenceMisses: 74 }), balanced)).toBe(true);
     expect(
-      isKinder(cand({ staffOvertime: 1, preferenceScore: 0.04 }), balanced),
+      isKinder(cand({ staffOvertime: 1, preferenceMisses: 76 }), balanced),
     ).toBe(false); // worse on preferences
     expect(
       isKinder(cand({ staffOvertime: 1, weekendScore: 0.21 }), balanced),
@@ -301,13 +302,40 @@ describe("Fairness: kinder to staff", () => {
     ).not.toBeNull();
   });
 
+  it("preferences are judged by the count the card shows, with no tolerance: one more miss is not kinder, even when the score barely moves", () => {
+    const measure = { ...balanced, preferenceScore: 0.0499 };
+    // Better weekend score, one more miss, scores under 0.005 apart.
+    expect(
+      isKinder(
+        cand({
+          weekendScore: 0.1,
+          preferenceScore: 0.0545,
+          preferenceMisses: 82,
+        }),
+        { ...measure, preferenceMisses: 75 },
+      ),
+    ).toBe(false);
+    expect(
+      isKinder(cand({ weekendScore: 0.1, preferenceMisses: 76 }), balanced),
+    ).toBe(false);
+    // One fewer miss and nothing worse.
+    expect(isKinder(cand({ preferenceMisses: 74 }), balanced)).toBe(true);
+    // Equal misses, better weekend score.
+    expect(isKinder(cand({ weekendScore: 0.1 }), balanced)).toBe(true);
+    // The preference score no longer takes part.
+    expect(isKinder(cand({ preferenceScore: 0.01 }), balanced)).toBe(false);
+    expect(
+      isKinder(cand({ staffOvertime: 1, preferenceScore: 0.9 }), balanced),
+    ).toBe(true);
+  });
+
   it("agency overtime is not staff overtime: more overtime that agency holds does not make a candidate less kind", () => {
     expect(isKinder(cand({ overtime: 6, staffOvertime: 1 }), balanced)).toBe(
       true,
     );
   });
 
-  it("two kinder candidates: fewer staff overtime shifts, then the lower weekend and preference scores, then the own run", () => {
+  it("two kinder candidates: fewer staff overtime shifts, then fewer preference misses, then the lower weekend score, then the own run", () => {
     expect(
       chooseCandidate(
         cand({ staffOvertime: 1 }, "d"),
@@ -324,7 +352,8 @@ describe("Fairness: kinder to staff", () => {
         "fairness",
       )?.tag,
     ).toBe("d");
-    // Same staff overtime: weekend + preference decides, however few pairs change.
+    // Same staff overtime and equal misses: the lower weekend score decides,
+    // however few pairs change.
     expect(
       chooseCandidate(
         cand({ staffOvertime: 1, weekendScore: 0.15, changedPairs: 3 }, "d"),
@@ -333,20 +362,35 @@ describe("Fairness: kinder to staff", () => {
         "fairness",
       )?.tag,
     ).toBe("d");
+    // Same staff overtime: fewer misses win, whatever the weekend scores.
     expect(
       chooseCandidate(
         cand(
-          { staffOvertime: 1, weekendScore: 0.19, preferenceScore: 0.01 },
+          { staffOvertime: 1, weekendScore: 0.19, preferenceMisses: 70 },
           "d",
         ),
         cand(
-          { staffOvertime: 1, weekendScore: 0.19, preferenceScore: 0.02 },
+          { staffOvertime: 1, weekendScore: 0.1, preferenceMisses: 74 },
           "o",
         ),
         balanced,
         "fairness",
       )?.tag,
     ).toBe("d");
+    expect(
+      chooseCandidate(
+        cand(
+          { staffOvertime: 1, weekendScore: 0.1, preferenceMisses: 74 },
+          "d",
+        ),
+        cand(
+          { staffOvertime: 1, weekendScore: 0.19, preferenceMisses: 70 },
+          "o",
+        ),
+        balanced,
+        "fairness",
+      )?.tag,
+    ).toBe("o");
     // A full tie: the own run.
     expect(
       chooseCandidate(
@@ -362,7 +406,7 @@ describe("Fairness: kinder to staff", () => {
     expect(
       chooseCandidate(
         cand(
-          { staffOvertime: 0, weekendScore: 0.1, preferenceScore: 0.2 },
+          { staffOvertime: 0, weekendScore: 0.1, preferenceMisses: 150 },
           "d",
         ),
         cand({ staffOvertime: 1 }, "o"),
@@ -374,7 +418,7 @@ describe("Fairness: kinder to staff", () => {
       chooseCandidate(
         cand({ staffOvertime: 1 }, "d"),
         cand(
-          { staffOvertime: 0, weekendScore: 0.1, preferenceScore: 0.2 },
+          { staffOvertime: 0, weekendScore: 0.1, preferenceMisses: 150 },
           "o",
         ),
         balanced,

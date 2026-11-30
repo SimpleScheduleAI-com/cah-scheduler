@@ -36,7 +36,10 @@ interface ScenarioRow {
   fairnessScore: number | null;
   assignmentSnapshot: { shiftId: string; staffId: string }[] | null;
   facts: { overtimeShifts: number; preferencesNotMet: number | null };
-  comparison: { dollars: number | null } | null;
+  comparison: {
+    dollars: number | null;
+    preferencesNotMet: number | null;
+  } | null;
 }
 
 /** A stored schedule's (shift, staff) pairs, sorted. */
@@ -145,6 +148,8 @@ describe("the short-staffed sample", () => {
     );
     expect(fair.comparison?.dollars).toEqual(expect.any(Number));
     expect(fair.comparison!.dollars!).toBeGreaterThanOrEqual(0);
+    // The card never shows "N fewer preferences met" on an offered Fairness card.
+    expect(fair.comparison!.preferencesNotMet!).toBeLessThanOrEqual(0);
 
     // (d) Cost is offered, at least $50 cheaper.
     expect(cost.offered, `Cost: ${cost.notOfferedReason}`).toBe(true);
