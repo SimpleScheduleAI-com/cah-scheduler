@@ -31,6 +31,12 @@ export interface WeightProfile {
   agency: number;
   /** The cost order the generator uses for this profile (see CostPolicy). */
   costPolicy: CostPolicy;
+  /**
+   * When true, the weekend sweep takes no exchange that adds a missed
+   * preference (the count of `preferenceChecks`). The runner sets it for the
+   * sweep of the Fairness candidate it derives from Balanced; no profile sets it.
+   */
+  protectPreferences?: boolean;
 }
 
 export interface AssignmentDraft {

@@ -422,4 +422,40 @@ describe("variants: offered when better, Balanced's numbers when not", () => {
     expect(verdictFalse.offered).toBe(false);
     expect(verdictFalse.notOfferedReason).toBe("cost_none_cheaper");
   });
+
+  it("on this sample at seed 1, the Fairness candidate derived from Balanced misses no more preferences than Balanced (a check on this sample, not a guarantee: relief and levelling run after the sweep and do not look at preferences)", async () => {
+    const g = await importAndGenerate(
+      buildSampleWorkbook(TODAY),
+      "Med-Surg",
+      1,
+    );
+    const rows = (await getScenarios(g.scheduleId)) as (ScenarioRow & {
+      facts: { preferencesNotMet: number | null };
+    })[];
+    const balancedMisses = rows.find((r) => r.name === "Balanced")!.facts
+      .preferencesNotMet!;
+    const { db } = await import("@/db");
+    const { exceptionLog } = await import("@/db/schema");
+    const fairEntry = db
+      .select()
+      .from(exceptionLog)
+      .all()
+      .filter((e) => e.action === "schedule_auto_generated")
+      .map(
+        (e) =>
+          e.newState as {
+            variant?: string;
+            candidates?: {
+              derivedFromBalanced?: { preferenceMisses?: number };
+            };
+          } | null,
+      )
+      .find((state) => state?.variant === "fair");
+    const derivedMisses =
+      fairEntry?.candidates?.derivedFromBalanced?.preferenceMisses;
+    expect(derivedMisses, "derived Fairness candidate's misses").toEqual(
+      expect.any(Number),
+    );
+    expect(derivedMisses!).toBeLessThanOrEqual(balancedMisses);
+  });
 });

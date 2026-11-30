@@ -10,6 +10,7 @@ import { passesHardRules, isICUUnit } from "./eligibility";
 import { softPenalty } from "./scoring";
 import { addDays, getWeekendId, isWeekend } from "@/lib/date/week";
 import { shareSpread, weekendTallies } from "./weekend-share";
+import { preferenceChecks } from "@/lib/scenarios/preference-misses";
 import {
   choiceInputs,
   costRatesFor,
@@ -537,6 +538,29 @@ export function wouldAddOvertime(
   b: AssignmentDraft,
 ): boolean {
   return swapOvertimeChanges(state, a, b).some((c) => c > SWEEP_EPS);
+}
+
+/**
+ * True when the two nurses together miss more preferences after exchanging the
+ * two shifts than before. Counted by `preferenceChecks`, the one count behind
+ * the variant card's "preferences not met" and the stored preference score; a
+ * nurse with no preferences counts 0. The weekend sweep asks it under weights
+ * with `protectPreferences`.
+ */
+export function wouldAddPreferenceMiss(
+  a: AssignmentDraft,
+  b: AssignmentDraft,
+  context: SchedulerContext,
+): boolean {
+  const missesOf = (staffId: string, d: AssignmentDraft) =>
+    preferenceChecks(
+      context.staffMap.get(staffId)?.preferences,
+      d.date,
+      d.shiftType,
+    ).misses;
+  const before = missesOf(a.staffId, a) + missesOf(b.staffId, b);
+  const after = missesOf(b.staffId, a) + missesOf(a.staffId, b);
+  return after > before;
 }
 
 /**
@@ -1274,7 +1298,11 @@ const SWEEP_EPS = 1e-9;
  * The swap is only accepted when it reduces total weighted penalty, so FAIR
  * (weekend equity weight 3.0) will aggressively redistribute while BALANCED
  * accepts only when the improvement outweighs other costs, and COST_OPTIMIZED
- * will skip swaps that would increase overtime cost.
+ * will skip swaps that would increase overtime cost. Under weights with
+ * `protectPreferences` (the runner sets it for the Fairness candidate derived
+ * from Balanced) it also skips any swap, in either phase,
+ * that adds a missed preference (`wouldAddPreferenceMiss`); a swap that keeps
+ * the count equal or lowers it is judged as before.
  *
  * Deterministically exhausts the excess-weekend × deficit-staff pairing space
  * rather than sampling randomly. Converges when no improving swap exists.
@@ -1417,6 +1445,9 @@ export function weekendRedistributionSweep(
         // guard, weekendRedistributionSweep undoes OT gains from overtimeReductionSweep,
         // causing all three variants to converge to the same OT count.
         if (wouldAddOvertime(state, a, b)) continue;
+        // Preference guard (the derived Fairness candidate): no exchange that adds a missed preference.
+        if (weights.protectPreferences && wouldAddPreferenceMiss(a, b, context))
+          continue;
 
         const newA: AssignmentDraft = {
           ...a,
@@ -1545,6 +1576,12 @@ export function weekendRedistributionSweep(
 
           // OT guard (same as Phase 1)
           if (wouldAddOvertime(state, a, b)) continue;
+          // Preference guard (same as Phase 1)
+          if (
+            weights.protectPreferences &&
+            wouldAddPreferenceMiss(a, b, context)
+          )
+            continue;
 
           const newA: AssignmentDraft = {
             ...a,

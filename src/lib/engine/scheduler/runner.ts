@@ -645,7 +645,10 @@ async function runLockedJob(
     // independent FAIR run can produce a worse weekend distribution, because
     // its high preference weight (2.0) honours avoidWeekends flags and
     // concentrates weekends on fewer staff. Starting from Balanced avoids that
-    // failure mode.
+    // failure mode. The sweep here takes no exchange that adds a missed
+    // preference (protectPreferences): a Fairness candidate that misses more
+    // preferences than Balanced is not offered (isKinder), so without the guard
+    // the sweep could cost the whole schedule. The own run keeps plain FAIR.
     //
     // No local-search pass is run for the derived FAIR candidate (v1.7.10). The
     // 300-iteration pass with FAIR weights (added v1.7.5) was harmful after
@@ -691,7 +694,12 @@ async function runLockedJob(
       "Building Fairness-Optimized schedule (adjusting Balanced)",
     );
     const fairBase = balancedResult.assignments.map((a) => ({ ...a }));
-    const fairSwept = weekendRedistributionSweep(fairBase, context, FAIR);
+    const fairSweepWeights = { ...FAIR, protectPreferences: true };
+    const fairSwept = weekendRedistributionSweep(
+      fairBase,
+      context,
+      fairSweepWeights,
+    );
     recomputeOvertimeFlags(fairSwept, context.priorAssignments ?? []);
     // Same steps as a full run (generateSchedule): overtime relief, the agency
     // pass, then levelling and relief in turn; and, only here, the step that

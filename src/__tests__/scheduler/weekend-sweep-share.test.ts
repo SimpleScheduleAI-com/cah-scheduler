@@ -7,7 +7,12 @@
  * (found in review).
  */
 import { describe, it, expect } from "vitest";
-import { weekendRedistributionSweep } from "@/lib/engine/scheduler/local-search";
+import {
+  weekendRedistributionSweep,
+  wouldAddPreferenceMiss,
+} from "@/lib/engine/scheduler/local-search";
+import { preferenceChecks } from "@/lib/scenarios/preference-misses";
+import { isWeekend } from "@/lib/date/week";
 import {
   BALANCED,
   COST_OPTIMIZED,
@@ -185,5 +190,197 @@ describe("weekendRedistributionSweep and the fairness score", () => {
         iso(day(3, 2)),
       ]);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The preference guard (1.22.0): with `protectPreferences` the sweep takes no
+// exchange that adds a missed preference; plain FAIR (the own run) still does. day(w, 5) is a Saturday, day(w, 6) a Sunday.
+// ---------------------------------------------------------------------------
+const wishes = (o: Partial<NonNullable<StaffInfo["preferences"]>>) => ({
+  preferredShift: "any",
+  maxHoursPerWeek: 40,
+  maxConsecutiveDays: 5,
+  preferredDaysOff: [] as string[],
+  avoidWeekends: false,
+  ...o,
+});
+/** Missed preferences over a whole schedule, by the one count (preferenceChecks). */
+const misses = (list: AssignmentDraft[], ctx: SchedulerContext) =>
+  list.reduce(
+    (sum, a) =>
+      sum +
+      preferenceChecks(
+        ctx.staffMap.get(a.staffId)?.preferences,
+        a.date,
+        a.shiftType,
+      ).misses,
+    0,
+  );
+const night = (a: AssignmentDraft): AssignmentDraft => ({
+  ...a,
+  shiftType: "night",
+});
+/** The weights the runner gives the sweep of the Fairness candidate derived from Balanced. */
+const protect = { ...FAIR, protectPreferences: true };
+
+describe("wouldAddPreferenceMiss", () => {
+  const ctxOf = (...staff: StaffInfo[]) => ctxFor(staff);
+
+  it("is true when the exchange puts a nurse on her preferred day off and removes no miss", () => {
+    const x = nurse("X");
+    const y = nurse("Y", {
+      preferences: wishes({ preferredDaysOff: ["Saturday"] }),
+    });
+    // X holds a Saturday, Y a Monday; Y would take the Saturday.
+    expect(
+      wouldAddPreferenceMiss(
+        draft("X", day(0, 5)),
+        draft("Y", day(0, 0)),
+        ctxOf(x, y),
+      ),
+    ).toBe(true);
+  });
+
+  it("is false when the exchange removes as many misses as it adds, and when it removes more", () => {
+    const y = nurse("Y", {
+      preferences: wishes({ preferredDaysOff: ["Saturday"] }),
+    });
+    const z = nurse("Z", {
+      preferences: wishes({ preferredDaysOff: ["Saturday"] }),
+    });
+    // Y holds a Saturday (one miss) and Z a Sunday (none): after, Y has the
+    // Sunday and Z the Saturday. One miss before, one after.
+    expect(
+      wouldAddPreferenceMiss(
+        draft("Y", day(0, 5)),
+        draft("Z", day(0, 6)),
+        ctxOf(y, z),
+      ),
+    ).toBe(false);
+    // Y holds the Saturday she wished off, W a Monday: Y's miss goes, none added.
+    const w = nurse("W");
+    expect(
+      wouldAddPreferenceMiss(
+        draft("Y", day(0, 5)),
+        draft("W", day(0, 0)),
+        ctxOf(y, w),
+      ),
+    ).toBe(false);
+  });
+
+  it("is false when neither nurse has preferences", () => {
+    expect(
+      wouldAddPreferenceMiss(
+        draft("X", day(0, 5)),
+        draft("Y", day(0, 0)),
+        ctxOf(nurse("X"), nurse("Y")),
+      ),
+    ).toBe(false);
+  });
+
+  it("counts the shift type: a day-preferring nurse moved to a night shift", () => {
+    const x = nurse("X");
+    const y = nurse("Y", { preferences: wishes({ preferredShift: "day" }) });
+    // Y holds a day shift and X a night shift; the exchange puts Y on nights.
+    expect(
+      wouldAddPreferenceMiss(
+        draft("Y", day(0, 0)),
+        night(draft("X", day(0, 1))),
+        ctxOf(x, y),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("weekendRedistributionSweep with the preference guard", () => {
+  // R holds a Saturday in each of weeks 0 to 4 and a Monday and Tuesday in
+  // each of weeks 0 to 5; the others hold only weekdays.
+  const rosterOf = (...others: [string, number[]][]) => {
+    const list: AssignmentDraft[] = [];
+    for (let w = 0; w < 5; w++) list.push(draft("R", day(w, 5)));
+    for (let w = 0; w < 6; w++)
+      for (const d of [0, 1]) list.push(draft("R", day(w, d)));
+    for (const [id, days] of others)
+      for (let w = 0; w < 6; w++)
+        for (const d of days) list.push(draft(id, day(w, d)));
+    return list;
+  };
+
+  it("Phase 1: takes no exchange that puts a nurse on her preferred day off, and takes it under plain FAIR", () => {
+    // Every Saturday R holds would go to T, who wishes Saturdays off; R's
+    // Sundays are not hers, so there is no free exchange.
+    const staff = [
+      nurse("R"),
+      nurse("T", { preferences: wishes({ preferredDaysOff: ["Saturday"] }) }),
+    ];
+    const ctx = ctxFor(staff);
+    const list = rosterOf(["T", [2, 3]]);
+
+    const guarded = weekendRedistributionSweep(list, ctx, protect);
+    expect(guarded).toEqual(list);
+
+    const open = weekendRedistributionSweep(list, ctx, FAIR);
+    expect(open).not.toEqual(list);
+    expect(misses(open, ctx)).toBeGreaterThan(misses(list, ctx));
+  });
+
+  it("Phase 1: takes the partner whose exchange adds no miss, and ends with no more misses than it began with", () => {
+    // T1 is tried first and wishes Saturdays off; T2 has no wishes.
+    const staff = [
+      nurse("R"),
+      nurse("T1", { preferences: wishes({ preferredDaysOff: ["Saturday"] }) }),
+      nurse("T2"),
+    ];
+    const ctx = ctxFor(staff);
+    const list = rosterOf(["T1", [2, 3]], ["T2", [2, 3]]);
+
+    const out = weekendRedistributionSweep(list, ctx, protect);
+    const weekendsOf = (id: string) =>
+      out.filter((a) => a.staffId === id && isWeekend(a.date)).length;
+    expect(weekendsOf("T1")).toBe(0);
+    expect(weekendsOf("T2")).toBeGreaterThan(0);
+    expect(misses(out, ctx)).toBeLessThanOrEqual(misses(list, ctx));
+
+    // With plain FAIR T1, tried first, takes a Saturday and a miss.
+    const open = weekendRedistributionSweep(list, ctx, FAIR);
+    expect(
+      open.filter((a) => a.staffId === "T1" && isWeekend(a.date)).length,
+    ).toBeGreaterThan(0);
+    expect(misses(open, ctx)).toBeGreaterThan(misses(list, ctx));
+  });
+
+  it("Phase 2 (streak repair): takes no repair exchange that adds a miss, and takes it under plain FAIR", () => {
+    // R and S each hold three weekend shifts of six, so no weekday exchange
+    // lowers the score and Phase 1 has nothing to do. R works the Saturdays
+    // of weeks 0, 1 and 2 (a streak of three). Moving R's week-1 Saturday to S
+    // for S's week-3 Sunday breaks it; S wishes Saturdays off, so she would
+    // gain a miss.
+    const staff = [
+      nurse("R"),
+      nurse("S", { preferences: wishes({ preferredDaysOff: ["Saturday"] }) }),
+    ];
+    const ctx = ctxFor(staff);
+    const list = [
+      draft("R", day(0, 5)),
+      draft("R", day(1, 5)),
+      draft("R", day(2, 5)),
+      draft("R", day(0, 1)),
+      draft("R", day(3, 1)),
+      draft("R", day(5, 1)),
+      draft("S", day(0, 6)),
+      draft("S", day(3, 6)),
+      draft("S", day(5, 6)),
+      draft("S", day(1, 2)),
+      draft("S", day(2, 2)),
+      draft("S", day(4, 2)),
+    ];
+
+    const guarded = weekendRedistributionSweep(list, ctx, protect);
+    expect(guarded).toEqual(list);
+
+    const open = weekendRedistributionSweep(list, ctx, FAIR);
+    expect(open).not.toEqual(list);
+    expect(misses(open, ctx)).toBeGreaterThan(misses(list, ctx));
   });
 });
