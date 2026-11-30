@@ -463,6 +463,60 @@ describe("overtimeReductionSweep under Cost with rates", () => {
     ).toEqual(["ft"]);
   });
 
+  it("a nurse within contract qualifies even when her shift costs more than the overtime shift", () => {
+    // r at $30: Thursday costs $480 (4 h straight, 8 h at time and a half).
+    // ft at $45 is within contract: $540, dearer, but she has the hours.
+    const withFt = [
+      ...staff,
+      makeStaff({ id: "ft", fte: 1, icuCompetencyLevel: 4 }),
+    ];
+    const ctx = buildCtx(
+      withFt,
+      new Map([
+        ["r", 30],
+        ["ft", 45],
+        ["perDiem", 42],
+        ["agency", 85],
+      ]),
+    );
+    const out = overtimeReductionSweep(start(), ctx, COST_OPTIMIZED);
+    expect(
+      out.filter((a) => a.date === THURSDAY).map((a) => a.staffId),
+    ).toEqual(["ft"]);
+  });
+
+  it("a weekend-exempt nurse within contract comes after a non-exempt nurse on a weekend shift", () => {
+    // r works Thursday to Sunday of week 1 (Sunday is overtime, $810). The
+    // exempt nurse ($37.5, within contract) and the per-diem nurse ($42,
+    // offered Sunday) are both cheaper; the exempt nurse is the last resort.
+    const SUNDAY = addDays(MONDAY, 6);
+    const withExempt = [
+      ...staff,
+      makeStaff({
+        id: "exempt",
+        fte: 1,
+        icuCompetencyLevel: 4,
+        weekendExempt: true,
+      }),
+    ];
+    const ctx = buildCtx(
+      withExempt,
+      new Map([
+        ["r", 45],
+        ["exempt", 37.5],
+        ["perDiem", 42],
+        ["agency", 85],
+      ]),
+    );
+    ctx.prnAvailability = [{ staffId: "perDiem", availableDates: [SUNDAY] }];
+    const list = worked("r", 3, 4, 5, 6);
+    recomputeOvertimeFlags(list, []);
+    const out = overtimeReductionSweep(list, ctx, COST_OPTIMIZED);
+    expect(out.filter((a) => a.date === SUNDAY).map((a) => a.staffId)).toEqual([
+      "perDiem",
+    ]);
+  });
+
   it("without rates keeps the tier comparison (the per-diem nurse is a lower tier)", () => {
     const ctx = withPrn(buildCtx(staff));
     const out = overtimeReductionSweep(start(), ctx, COST_OPTIMIZED);

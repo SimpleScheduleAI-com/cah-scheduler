@@ -16,6 +16,7 @@ import {
   costTier,
   dollarRatesFor,
   narrowForPlace,
+  preferByCost,
   shiftCostOf,
   shiftPreferenceFits,
 } from "./choice";
@@ -1045,9 +1046,11 @@ export function overtimeReductionSweep(
         // is never handed to agency, or to a weekend-exempt nurse on a weekend;
         // under "fairness" agency comes before that extra shift, so it may be.
         // Under "cost" with rates, when the replaced nurse and every candidate
-        // have a rate (dollarRatesFor), the replacement must cost fewer dollars
-        // for the shift than the nurse she replaces (her rate, her week counted
-        // without this shift); otherwise the tier comparison decides.
+        // have a rate (dollarRatesFor), a replacement within contract (judged
+        // with the replaced assignment out of the state) qualifies whatever her
+        // cost; one beyond contract must cost fewer dollars for the shift than
+        // the nurse she replaces (her rate, her week counted without this
+        // shift). Otherwise the tier comparison decides.
         const replacedStaff = context.staffMap.get(a.staffId);
         if (!replacedStaff) continue;
         state.removeAssignment(a);
@@ -1141,16 +1144,32 @@ export function overtimeReductionSweep(
           dollarRatesFor(eligible, weights.costPolicy, context)
             ? { rates, replacedCost }
             : null;
-        const valid = eligible.filter((staffInfo) => {
-          if (dollars) {
-            const cost = shiftCostOf(staffInfo, shiftA, state, dollars.rates);
-            return cost !== null && cost < dollars.replacedCost;
-          }
-          return (
-            costTier(staffInfo, shiftA, state, weights.costPolicy) <
-            replacedTier
-          );
-        });
+        let valid: StaffInfo[];
+        state.removeAssignment(a);
+        try {
+          valid = eligible.filter((staffInfo) => {
+            if (dollars) {
+              if (
+                withinContract(
+                  staffInfo,
+                  shiftA,
+                  state,
+                  choice.targets,
+                  choice.period,
+                )
+              )
+                return true;
+              const cost = shiftCostOf(staffInfo, shiftA, state, dollars.rates);
+              return cost !== null && cost < dollars.replacedCost;
+            }
+            return (
+              costTier(staffInfo, shiftA, state, weights.costPolicy) <
+              replacedTier
+            );
+          });
+        } finally {
+          state.addAssignment(a);
+        }
         if (valid.length === 0) continue;
 
         // Narrow with the replaced nurse out of the state, so "a charge-qualified
@@ -1166,32 +1185,35 @@ export function overtimeReductionSweep(
         // The preference decides WHO is tried first, never whether an overtime
         // assignment can be removed: the narrowed candidates in order, then the
         // valid ones the narrowing dropped, each with the same `delta < 0` test.
-        // Cheapest cost group first (costTier), and inside a group the
-        // narrowed candidates before the ones the narrowing dropped. Under
-        // dollars a nurse within contract comes first (judged with the replaced
-        // assignment out of the state), then the cheaper shift.
+        // Cheapest cost group first, and inside a group the narrowed
+        // candidates before the ones the narrowing dropped. The groups are
+        // costTier's; under dollars they are the cost order's own (preferByCost,
+        // judged with the replaced assignment out of the state): its first
+        // group, then its first group of the rest, and so on, so a nurse within
+        // contract comes first, then the cheaper shift, and a weekend-exempt
+        // nurse on a weekend shift last.
         const preferred = new Set(narrowed);
-        const triedRank = new Map<string, [number, number]>();
+        const triedRank = new Map<string, number>();
         state.removeAssignment(a);
         try {
-          for (const v of valid) {
-            triedRank.set(
-              v.id,
-              dollars
-                ? [
-                    withinContract(
-                      v,
-                      shiftA,
-                      state,
-                      choice.targets,
-                      choice.period,
-                    )
-                      ? 0
-                      : 1,
-                    shiftCostOf(v, shiftA, state, dollars.rates) ?? Infinity,
-                  ]
-                : [costTier(v, shiftA, state, weights.costPolicy), 0],
-            );
+          if (dollars) {
+            let left = valid;
+            for (let group = 0; left.length > 0; group++) {
+              const first = new Set(
+                preferByCost(left, shiftA, state, weights.costPolicy, {
+                  context,
+                  inputs: choice,
+                }),
+              );
+              for (const v of first) triedRank.set(v.id, group);
+              left = left.filter((v) => !first.has(v));
+            }
+          } else {
+            for (const v of valid)
+              triedRank.set(
+                v.id,
+                costTier(v, shiftA, state, weights.costPolicy),
+              );
           }
         } finally {
           state.addAssignment(a);
@@ -1199,11 +1221,7 @@ export function overtimeReductionSweep(
         const tryOrder = [
           ...narrowed,
           ...valid.filter((staffInfo) => !preferred.has(staffInfo)),
-        ].sort((x, y) => {
-          const rx = triedRank.get(x.id)!;
-          const ry = triedRank.get(y.id)!;
-          return rx[0] - ry[0] || rx[1] - ry[1];
-        });
+        ].sort((x, y) => triedRank.get(x.id)! - triedRank.get(y.id)!);
         for (const staffInfo of tryOrder) {
           const replacement: AssignmentDraft = {
             ...a,

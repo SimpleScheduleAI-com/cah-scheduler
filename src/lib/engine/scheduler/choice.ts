@@ -217,9 +217,10 @@ export function costTier(
  * in input order. A non-empty input never narrows to nothing (coverage wins:
  * overtime and agency are used only when nobody cheaper can work). Used for
  * the charge place and the ICU/ER supervisor (construction and repair), the
- * repair back-fills, and the agency pass; a role place uses preferForPlace;
- * the overtime sweep's replacement pass filters and orders by costTier. The
- * order comes from the weight profile's cost policy (see costTier).
+ * repair back-fills, the agency pass and overtime relief; a role place uses
+ * preferForPlace; the overtime sweep's replacement pass filters and orders by
+ * costTier, or under dollars orders by this function's groups. The order
+ * comes from the weight profile's cost policy (see costTier).
  *
  * Under "cost", with `cost` given, `cost.context.hourlyRates` present and every
  * candidate with a rate, the order is in dollars instead (a nurse within
