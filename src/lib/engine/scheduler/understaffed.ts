@@ -114,30 +114,37 @@ export function isSupervisorMissing(
 }
 
 /**
- * How many shifts that require a charge nurse hold a valid one, and how many
- * ICU/ER shifts with staff hold an RN who can supervise, in `assignments`.
- * The same tests describeUnderstaffed reports its missing charge and
- * supervisor with.
+ * In `assignments`: how many shifts that require a charge nurse hold a valid
+ * one and how many do not, and how many ICU/ER shifts with staff hold an RN
+ * who can supervise and how many do not. The same tests describeUnderstaffed
+ * reports its missing charge and supervisor with.
  */
 export function countCoverFlags(
   assignments: AssignmentDraft[],
   context: SchedulerContext,
-): { chargeCovered: number; supervisorCovered: number } {
+): {
+  chargeCovered: number;
+  chargeMissing: number;
+  supervisorCovered: number;
+  supervisorMissing: number;
+} {
   const state = buildStateFrom(assignments, context.priorAssignments);
   let chargeCovered = 0;
+  let chargeMissing = 0;
   let supervisorCovered = 0;
+  let supervisorMissing = 0;
   for (const shift of context.shifts) {
     const onShift = state.getShiftAssignments(shift.id);
-    if (shift.requiresChargeNurse && !isChargeMissing(shift, onShift, context))
-      chargeCovered++;
-    if (
-      isICUUnit(shift.unit) &&
-      onShift.length > 0 &&
-      !isSupervisorMissing(shift, onShift, context)
-    )
-      supervisorCovered++;
+    if (shift.requiresChargeNurse) {
+      if (isChargeMissing(shift, onShift, context)) chargeMissing++;
+      else chargeCovered++;
+    }
+    if (isICUUnit(shift.unit) && onShift.length > 0) {
+      if (isSupervisorMissing(shift, onShift, context)) supervisorMissing++;
+      else supervisorCovered++;
+    }
   }
-  return { chargeCovered, supervisorCovered };
+  return { chargeCovered, chargeMissing, supervisorCovered, supervisorMissing };
 }
 
 /** Every shift that is short of a place, or misses a required charge nurse or an ICU/ER

@@ -365,19 +365,45 @@ async function expectTruthfulReaders(g: Generated) {
   }
 
   // The Balanced card says "Full coverage achieved." only when the checker
-  // agrees; otherwise it counts the short shifts.
+  // finds no short role place, every shift that requires a charge nurse has
+  // one, and every ICU/ER shift with staff has an RN who can supervise;
+  // otherwise it counts each part that is not complete.
+  const { isICUUnit } = await import("@/lib/engine/unit-utils");
+  const { canSupervise } = await import("@/lib/staffing/qualifications");
+  const chargeMissing = [...g.ctx.shiftMap.values()].filter(
+    (shift) =>
+      shift.requiresChargeNurse &&
+      !g
+        .peopleOn(shift.id)
+        .some((p) => p.isCharge && canBeCharge(g.staffById.get(p.id))),
+  ).length;
+  const supervisorMissing = [...g.ctx.shiftMap.values()].filter(
+    (shift) =>
+      isICUUnit(shift.unit) &&
+      g.peopleOn(shift.id).length > 0 &&
+      !g.peopleOn(shift.id).some((p) => canSupervise(g.staffById.get(p.id))),
+  ).length;
   expect(g.balanced).toBeDefined();
   const description = g.balanced!.description ?? "";
-  if (minStaff.length === 0) {
+  const counted = (pattern: RegExp) => {
+    const n = description.match(pattern);
+    return n ? Number(n[1]) : 0;
+  };
+  if (minStaff.length === 0 && chargeMissing === 0 && supervisorMissing === 0) {
     expect(description).toContain("Full coverage achieved.");
     expect(description).not.toContain("short of a required role");
   } else {
     expect(description).not.toContain("Full coverage achieved.");
-    expect(description).toContain("short of a required role");
-    const n = description.match(/(\d+) shift\(s\) short of a required role/);
-    expect(n).not.toBeNull();
-    expect(Number(n![1])).toBe(minStaff.length);
   }
+  expect(counted(/(\d+) shift\(s\) short of a required role/)).toBe(
+    minStaff.length,
+  );
+  expect(counted(/(\d+) shift\(s\) without a charge nurse/)).toBe(
+    chargeMissing,
+  );
+  expect(counted(/(\d+) ICU\/ER shift\(s\) without an RN supervisor/)).toBe(
+    supervisorMissing,
+  );
 
   // Nobody who fails canBeCharge is stored as charge.
   for (const a of g.assignments.filter((x) => x.isChargeNurse)) {

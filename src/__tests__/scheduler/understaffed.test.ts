@@ -13,6 +13,7 @@ import fs from "fs";
 import path from "path";
 import os from "os";
 import {
+  countCoverFlags,
   describeUnderstaffed,
   placeShortReasons,
   buildStateFrom,
@@ -231,6 +232,46 @@ describe("describeUnderstaffed", () => {
     const ctx = buildCtx([shift], [person("rn1")]);
     const out = describeUnderstaffed([draft("rn1", "A")], ctx);
     expect(out.flatMap((u) => u.reasons)).not.toContain(NO_GENUINE);
+  });
+});
+
+describe("countCoverFlags", () => {
+  it("counts the shifts with and without a charge nurse, and the ICU/ER shifts with and without an RN supervisor", () => {
+    // A and B need a charge nurse: A has one, B does not. ICU-1 and ICU-2 hold
+    // staff: ICU-1 a Level 4 RN, ICU-2 only a Level 3. ICU-3 is empty: not
+    // counted either way.
+    const a = msShift("A", makeNeed(1, 0, 0), { requiresChargeNurse: true });
+    const b = msShift("B", makeNeed(1, 0, 0), { requiresChargeNurse: true });
+    const icu = (id: string) =>
+      makeShift({ id, date: DAY, unit: "ICU", need: makeNeed(1, 0, 0) });
+    const shifts = [a, b, icu("ICU-1"), icu("ICU-2"), icu("ICU-3")];
+    const staff = [
+      person("lead", { isChargeNurseQualified: true, icuCompetencyLevel: 4 }),
+      person("plain"),
+      person("sup", { homeUnit: "ICU", icuCompetencyLevel: 4 }),
+      person("junior", { homeUnit: "ICU", icuCompetencyLevel: 3 }),
+    ];
+    const ctx = buildCtx(shifts, staff);
+    const icuDraft = (staffId: string, shiftId: string) => ({
+      ...draft(staffId, shiftId),
+      unit: "ICU",
+    });
+    expect(
+      countCoverFlags(
+        [
+          draft("lead", "A", true),
+          draft("plain", "B"),
+          icuDraft("sup", "ICU-1"),
+          icuDraft("junior", "ICU-2"),
+        ],
+        ctx,
+      ),
+    ).toEqual({
+      chargeCovered: 1,
+      chargeMissing: 1,
+      supervisorCovered: 1,
+      supervisorMissing: 1,
+    });
   });
 });
 

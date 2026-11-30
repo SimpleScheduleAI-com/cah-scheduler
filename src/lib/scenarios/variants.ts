@@ -380,8 +380,70 @@ export function costDifferenceFromBalanced(
   return (cents(own.total) - cents(balanced.total)) / 100;
 }
 
-const COVERAGE_SENTENCE =
-  /\s*(Full coverage achieved\.|\d+ shift\(s\) short of a required role\.)\s*$/;
+/** What a schedule leaves uncovered, for the coverage sentence. */
+export interface CoverageGaps {
+  /** Shifts short of a required role place. */
+  shortShifts: number;
+  /** Shifts that require a charge nurse and hold no valid one. */
+  chargeMissing: number;
+  /** ICU/ER shifts with staff but no RN who can supervise. */
+  supervisorMissing: number;
+}
+
+const FULL_COVERAGE_SENTENCE = "Full coverage achieved.";
+
+/** The parts of the coverage sentence, in order, each with the pattern that matches it. */
+const COVERAGE_PARTS: {
+  count: (g: CoverageGaps) => number;
+  text: (n: number) => string;
+  pattern: string;
+}[] = [
+  {
+    count: (g) => g.shortShifts,
+    text: (n) => `${n} shift(s) short of a required role`,
+    pattern: String.raw`\d+ shift\(s\) short of a required role`,
+  },
+  {
+    count: (g) => g.chargeMissing,
+    text: (n) => `${n} shift(s) without a charge nurse`,
+    pattern: String.raw`\d+ shift\(s\) without a charge nurse`,
+  },
+  {
+    count: (g) => g.supervisorMissing,
+    text: (n) => `${n} ICU/ER shift(s) without an RN supervisor`,
+    pattern: String.raw`\d+ ICU\/ER shift\(s\) without an RN supervisor`,
+  },
+];
+
+/**
+ * The sentence that ends the description stored with a schedule:
+ * "Full coverage achieved." only when no role place is short, every shift that
+ * requires a charge nurse has one and every ICU/ER shift with staff has an RN
+ * who can supervise; otherwise the parts that are not zero, in order, joined
+ * by "; ", for example "10 shift(s) without a charge nurse."
+ */
+export function coverageSentence(gaps: CoverageGaps): string {
+  const parts = COVERAGE_PARTS.filter((p) => p.count(gaps) > 0).map((p) =>
+    p.text(p.count(gaps)),
+  );
+  return parts.length === 0 ? FULL_COVERAGE_SENTENCE : `${parts.join("; ")}.`;
+}
+
+/**
+ * Matches the coverage sentence at the end of a description: every form
+ * coverageSentence writes, and the two older forms ("Full coverage
+ * achieved." and "N shift(s) short of a required role.", which the first part
+ * alone also writes).
+ */
+const COVERAGE_PART = `(?:${COVERAGE_PARTS.map((p) => p.pattern).join("|")})`;
+const COVERAGE_SENTENCE = new RegExp(
+  String.raw`\s*(${FULL_COVERAGE_SENTENCE.replace(".", "\\.")}|${COVERAGE_PART}(?:; ${COVERAGE_PART})*\.)\s*$`,
+);
+
+/** The description without its final coverage sentence, trimmed. */
+export function withoutCoverageSentence(description: string): string {
+  return description.replace(COVERAGE_SENTENCE, "").trim();
+}
 
 /**
  * The description a card shows. For a variant that is not offered the final
@@ -407,7 +469,7 @@ export function variantDescription(
     const lead = stored.slice(0, -SAME_AS_BALANCED_SENTENCE.length).trim();
     return lead ? `${lead} ${ending}` : ending;
   }
-  const lead = (description ?? "").replace(COVERAGE_SENTENCE, "").trim();
+  const lead = withoutCoverageSentence(description ?? "");
   return lead ? `${lead} ${ending}` : ending;
 }
 

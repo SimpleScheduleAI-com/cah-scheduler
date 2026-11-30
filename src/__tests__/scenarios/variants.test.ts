@@ -7,6 +7,7 @@ import {
   changesSentence,
   chooseCandidate,
   comparePairs,
+  coverageSentence,
   coversAsWellAs,
   isBetterScore,
   isCheaper,
@@ -15,6 +16,7 @@ import {
   notOfferedReason,
   notOfferedSentence,
   variantDescription,
+  withoutCoverageSentence,
   withSameAsBalanced,
   type CandidateMeasure,
   type NotOfferedReason,
@@ -829,6 +831,62 @@ describe("the text a card shows", () => {
     expect(variantDescription(null, true)).toBe(SAME_AS_BALANCED_SENTENCE);
     expect(variantDescription("Some text.", true)).toBe(
       `Some text. ${SAME_AS_BALANCED_SENTENCE}`,
+    );
+  });
+});
+
+describe("the coverage sentence and its matcher", () => {
+  const gaps = (
+    shortShifts: number,
+    chargeMissing: number,
+    supervisorMissing: number,
+  ) => ({
+    shortShifts,
+    chargeMissing,
+    supervisorMissing,
+  });
+
+  it("says full coverage only when no role place is short, no charge nurse and no supervisor is missing", () => {
+    expect(coverageSentence(gaps(0, 0, 0))).toBe("Full coverage achieved.");
+    expect(coverageSentence(gaps(0, 10, 0))).toBe(
+      "10 shift(s) without a charge nurse.",
+    );
+    expect(coverageSentence(gaps(3, 0, 0))).toBe(
+      "3 shift(s) short of a required role.",
+    );
+    expect(coverageSentence(gaps(0, 0, 2))).toBe(
+      "2 ICU/ER shift(s) without an RN supervisor.",
+    );
+    expect(coverageSentence(gaps(3, 10, 2))).toBe(
+      "3 shift(s) short of a required role; 10 shift(s) without a charge nurse; 2 ICU/ER shift(s) without an RN supervisor.",
+    );
+    expect(coverageSentence(gaps(1, 0, 4))).toBe(
+      "1 shift(s) short of a required role; 4 ICU/ER shift(s) without an RN supervisor.",
+    );
+  });
+
+  it("every form the function writes is matched and stripped, and so are the two old forms", () => {
+    const written: string[] = [];
+    for (const s of [0, 3])
+      for (const c of [0, 10])
+        for (const v of [0, 2]) written.push(coverageSentence(gaps(s, c, v)));
+    expect(new Set(written).size).toBe(8);
+    const old = [
+      "Full coverage achieved.",
+      "5 shift(s) short of a required role.",
+    ];
+    for (const sentence of [...written, ...old]) {
+      expect(withoutCoverageSentence(`Some lead. ${sentence}`)).toBe(
+        "Some lead.",
+      );
+      expect(withoutCoverageSentence(sentence)).toBe("");
+      expect(variantDescription(`Some lead. ${sentence}`, true)).toBe(
+        `Some lead. ${SAME_AS_BALANCED_SENTENCE}`,
+      );
+    }
+    // A sentence in the middle, or another text, is left alone.
+    expect(withoutCoverageSentence("Full coverage achieved. More.")).toBe(
+      "Full coverage achieved. More.",
     );
   });
 });

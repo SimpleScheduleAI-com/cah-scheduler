@@ -54,8 +54,10 @@ import {
   SAME_AS_BALANCED_SENTENCE,
   chooseCandidate,
   comparePairs,
+  coverageSentence,
   notOfferedReason,
   type CandidateMeasure,
+  type CoverageGaps,
   type NotOfferedReason,
   type ChoosableCandidate,
   type CandidateSource as ChosenCandidateSource,
@@ -253,6 +255,8 @@ export interface VariantCandidate extends ChoosableCandidate {
   understaffed: UnderstaffedShift[];
   score: ScoreBreakdown;
   short: { shortShifts: number; shortPlaces: number; placesFilled: number };
+  /** What the coverage sentence counts: short shifts, missing charge nurses and supervisors. */
+  coverGaps: CoverageGaps;
 }
 
 /**
@@ -346,6 +350,11 @@ export function measureCandidate(
     ...countOvertimeAndAgency(assignments, context),
     chargeCovered: cover.chargeCovered,
     supervisorCovered: cover.supervisorCovered,
+    coverGaps: {
+      shortShifts: short.shortShifts,
+      chargeMissing: cover.chargeMissing,
+      supervisorMissing: cover.supervisorMissing,
+    },
     goalScore: raw[goal],
     weekendScore: raw.fairness,
     preferenceScore: raw.preference,
@@ -380,13 +389,7 @@ function candidateSummary(c: VariantCandidate) {
 function variantText(lead: string, c: VariantCandidate): string {
   return c.source === "balanced"
     ? `${lead} ${SAME_AS_BALANCED_SENTENCE}`
-    : `${lead} ${coverageSentence(c.short.shortShifts)}`;
-}
-
-function coverageSentence(shortShifts: number): string {
-  return shortShifts > 0
-    ? `${shortShifts} shift(s) short of a required role.`
-    : "Full coverage achieved.";
+    : `${lead} ${coverageSentence(c.coverGaps)}`;
 }
 
 // ─── Progress helpers ─────────────────────────────────────────────────────────
@@ -834,7 +837,7 @@ async function runLockedJob(
         name: SCENARIO_NAMES.balanced,
         description:
           "Optimised across all dimensions (coverage, fairness, cost, preferences). " +
-          coverageSentence(balancedShort.shortShifts),
+          coverageSentence(balancedAsVariant.coverGaps),
         overallScore: balancedScore.overall,
         coverageScore: balancedScore.coverage,
         fairnessScore: balancedScore.fairness,
@@ -927,7 +930,9 @@ async function runLockedJob(
         action: "schedule_auto_generated",
         description:
           `Balanced schedule auto-generated: ${balancedResult.assignments.length} assignments, ` +
-          `${balancedShort.shortShifts} shifts short of a required role` +
+          `${balancedShort.shortShifts} shifts short of a required role, ` +
+          `${balancedAsVariant.coverGaps.chargeMissing} shifts without a charge nurse, ` +
+          `${balancedAsVariant.coverGaps.supervisorMissing} ICU/ER shifts without an RN supervisor` +
           (suspicious.length > 0
             ? `, ${suspicious.length} SUSPICIOUS understaffed (possible scheduler bug — check suspiciousUnderstaffing in newState)`
             : ""),
@@ -937,6 +942,8 @@ async function runLockedJob(
           understaffedCount: balancedResult.understaffed.length,
           shortShifts: balancedShort.shortShifts,
           shortPlaces: balancedShort.shortPlaces,
+          chargeMissing: balancedAsVariant.coverGaps.chargeMissing,
+          supervisorMissing: balancedAsVariant.coverGaps.supervisorMissing,
           scores: balancedScore,
           baseSeed,
           seed: balancedSeed,
