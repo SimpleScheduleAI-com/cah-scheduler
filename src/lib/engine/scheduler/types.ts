@@ -10,8 +10,10 @@ import type {
 /**
  * The order in which the generator prefers who works a place: "balanced"
  * (staff with no overtime, staff on one extra shift, agency, ...), "fairness"
- * (agency before any staff overtime) or "cost" (a nurse within contract first,
- * then the cheapest shift in dollars; Balanced's tiers when there are no rates).
+ * (agency before any staff overtime) or "cost" (among staff with no overtime
+ * Balanced's shape, the exact role and then within contract, before the
+ * cheapest shift in dollars; dollars first only when everyone is overtime or
+ * agency; Balanced's tiers when there are no rates).
  * Carried by the weight profile; choice.ts is the one place it is read.
  */
 export type CostPolicy = "balanced" | "fairness" | "cost";

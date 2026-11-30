@@ -371,8 +371,10 @@ export function greedyConstruct(
       // hours, agency with no overtime, a weekend-exempt nurse on a weekend,
       // then the rest, a higher license on an extra shift after exact-role
       // agency; under "fairness" agency comes before the extra shift; under
-      // "cost" with rates a nurse within contract, then the cheapest shift),
-      // then the exact role before a higher license.
+      // "cost" with rates, among staff with no overtime the exact role, then
+      // within contract, then the cheapest shift; dollars first only when
+      // everyone is overtime or agency), then the exact role before a higher
+      // license.
       // So a higher license without overtime still beats an exact-role fit that
       // would run into it.
       const eligible = preferForPlace(
@@ -385,8 +387,8 @@ export function greedyConstruct(
       );
 
       // The one order of choice inside the role tier: weekend-exempt last on
-      // weekends, within contract, shift preference fits, charge-qualified
-      // held back only while one is already on the shift.
+      // weekends, extra shifts spread, within contract, shift preference fits,
+      // charge-qualified held back only while one is already on the shift.
       const narrowed = narrowForPlace(eligible, shift, state, context, inputs);
 
       const best = pickBest(
