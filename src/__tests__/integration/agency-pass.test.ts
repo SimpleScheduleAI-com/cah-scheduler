@@ -48,7 +48,7 @@ vi.setConfig({ testTimeout: 180_000 });
 useScratchDatabase();
 
 describe("the agency pass runs in every variant path", () => {
-  it("is called once per levelling, under each variant's own weights, between two overtime-relief passes (own runs and derived candidates)", async () => {
+  it("runs once per path under the variant's own weights, after an overtime-relief pass and before levelling and relief in turn (own runs and derived candidates)", async () => {
     const agency = await import("@/lib/engine/scheduler/agency");
     const levelling = await import("@/lib/engine/scheduler/levelling");
     const relief = await import("@/lib/engine/scheduler/overtime-relief");
@@ -63,11 +63,8 @@ describe("the agency pass runs in every variant path", () => {
     const agencyCalls = vi.mocked(agency.replaceAgencyShifts).mock;
     const levelCalls = vi.mocked(levelling.levelHours).mock;
     const reliefCalls = vi.mocked(relief.relieveOvertime).mock;
-    // Balanced, Fairness own run, Fairness derived, Cost own run, Cost derived;
-    // two overtime-relief passes in each.
+    // Balanced, Fairness own run, Fairness derived, Cost own run, Cost derived.
     expect(agencyCalls.calls).toHaveLength(5);
-    expect(levelCalls.calls).toHaveLength(5);
-    expect(reliefCalls.calls).toHaveLength(10);
 
     // Compared by value: the job may hold its own copies of the profiles.
     const weightsUsed = agencyCalls.calls.map((c) => c[2]);
@@ -78,51 +75,73 @@ describe("the agency pass runs in every variant path", () => {
     expect(count(FAIR)).toBe(2);
     expect(count(COST_OPTIMIZED)).toBe(2);
 
-    // Both overtime-relief passes of a path run under its agency pass's weights.
-    expect(reliefCalls.calls.map((c) => c[2])).toEqual(
-      weightsUsed.flatMap((w) => [w, w]),
-    );
+    // Every call of the three passes in the order they ran.
+    type Step = { kind: "R" | "A" | "L"; i: number; order: number };
+    const steps: Step[] = [
+      ...reliefCalls.invocationCallOrder.map((order, i) => ({
+        kind: "R" as const,
+        i,
+        order,
+      })),
+      ...agencyCalls.invocationCallOrder.map((order, i) => ({
+        kind: "A" as const,
+        i,
+        order,
+      })),
+      ...levelCalls.invocationCallOrder.map((order, i) => ({
+        kind: "L" as const,
+        i,
+        order,
+      })),
+    ].sort((a, b) => a.order - b.order);
+    const input = (s: Step) =>
+      (s.kind === "R" ? reliefCalls : s.kind === "A" ? agencyCalls : levelCalls)
+        .calls[s.i][0];
+    const output = (s: Step) =>
+      (s.kind === "R" ? reliefCalls : s.kind === "A" ? agencyCalls : levelCalls)
+        .results[s.i].value;
+    const key = (list: { shiftId: string; staffId: string }[]) =>
+      list.map((a) => `${a.shiftId}:${a.staffId}`).sort();
 
-    // In each path: relief, the agency pass, levelling, relief again, each
-    // getting exactly what the step before it returned.
+    // Each path: relief, the agency pass, then levelling and relief in turn,
+    // each step getting what the one before returned. Its last call is a
+    // relief that changed nothing; the path's final list (that relief's input,
+    // levelling's output) has no relievable overtime.
+    const finals: unknown[] = [];
+    let p = 0;
     for (let k = 0; k < 5; k++) {
-      const first = 2 * k;
-      const last = 2 * k + 1;
-      expect(reliefCalls.invocationCallOrder[first]).toBeLessThan(
-        agencyCalls.invocationCallOrder[k],
-      );
-      expect(agencyCalls.calls[k][0]).toBe(reliefCalls.results[first].value);
-      expect(agencyCalls.invocationCallOrder[k]).toBeLessThan(
-        levelCalls.invocationCallOrder[k],
-      );
-      expect(levelCalls.calls[k][0]).toBe(agencyCalls.results[k].value);
-      expect(levelCalls.invocationCallOrder[k]).toBeLessThan(
-        reliefCalls.invocationCallOrder[last],
-      );
-      expect(reliefCalls.calls[last][0]).toBe(levelCalls.results[k].value);
-      // The final schedule of the path has no overtime a move could relieve.
+      const weights = JSON.stringify(weightsUsed[k]);
+      expect(steps[p].kind).toBe("R");
+      expect(JSON.stringify(reliefCalls.calls[steps[p].i][2])).toBe(weights);
+      expect(steps[p + 1]).toMatchObject({ kind: "A", i: k });
+      expect(input(steps[p + 1])).toBe(output(steps[p]));
+      p += 2;
+      let previous = steps[p - 1];
+      let lastRelief: Step | null = null;
+      while (p < steps.length && steps[p].kind === "L") {
+        const level = steps[p];
+        const after = steps[p + 1];
+        expect(input(level)).toBe(output(previous));
+        expect(after.kind).toBe("R");
+        expect(input(after)).toBe(output(level));
+        expect(JSON.stringify(reliefCalls.calls[after.i][2])).toBe(weights);
+        previous = after;
+        lastRelief = after;
+        p += 2;
+      }
+      expect(lastRelief).not.toBeNull();
+      expect(key(output(lastRelief!))).toEqual(key(input(lastRelief!)));
+      const final = input(lastRelief!);
+      finals.push(final);
       expect(
-        relief.relievableOvertime(
-          reliefCalls.results[last].value,
-          reliefCalls.calls[last][1],
-        ),
+        relief.relievableOvertime(final, reliefCalls.calls[lastRelief!.i][1]),
       ).toEqual([]);
     }
+    expect(p).toBe(steps.length);
 
-    // What each full run (generateSchedule) returned is its last relief's
-    // result, with nothing relievable left.
+    // What each full run (generateSchedule) returned is its path's final list.
     const runs = vi.mocked(scheduler.generateSchedule).mock.results;
     expect(runs).toHaveLength(3);
-    const finals = [0, 1, 2, 3, 4].map((k) => reliefCalls.results[2 * k + 1]);
-    for (const run of runs) {
-      const k = finals.findIndex((f) => f.value === run.value.assignments);
-      expect(k).toBeGreaterThanOrEqual(0);
-      expect(
-        relief.relievableOvertime(
-          run.value.assignments,
-          reliefCalls.calls[2 * k + 1][1],
-        ),
-      ).toEqual([]);
-    }
+    for (const run of runs) expect(finals).toContain(run.value.assignments);
   });
 });

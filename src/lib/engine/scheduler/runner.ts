@@ -22,9 +22,9 @@ import {
   weekendRedistributionSweep,
   recomputeOvertimeFlags,
 } from "./local-search";
-import { levelHours } from "./levelling";
 import { replaceAgencyShifts } from "./agency";
 import { relieveOvertime } from "./overtime-relief";
+import { levelAndRelieve } from "./level-and-relieve";
 import {
   laborCost,
   type CostShift,
@@ -572,12 +572,12 @@ async function runLockedJob(
     // levelling) under FAIR weights and its own seed.
     // Derived: Balanced's assignments plus weekendRedistributionSweep under
     // FAIR weights (weekendCount=3.0), then overtime relief, the agency pass,
-    // levelling and overtime relief again. Kept as the second candidate
-    // because independent FAIR runs have lost to it before: an independent
-    // FAIR run can produce a worse weekend distribution, because its high
-    // preference weight (2.0) honours avoidWeekends flags and concentrates
-    // weekends on fewer staff. Starting from Balanced avoids that failure
-    // mode.
+    // and levelling and relief in turn (levelAndRelieve). Kept as the second
+    // candidate because independent FAIR runs have lost to it before: an
+    // independent FAIR run can produce a worse weekend distribution, because
+    // its high preference weight (2.0) honours avoidWeekends flags and
+    // concentrates weekends on fewer staff. Starting from Balanced avoids that
+    // failure mode.
     //
     // No local-search pass is run for the derived FAIR candidate (v1.7.10). The
     // 300-iteration pass with FAIR weights (added v1.7.5) was harmful after
@@ -647,16 +647,12 @@ async function runLockedJob(
     const fairSwept = weekendRedistributionSweep(fairBase, context, FAIR);
     recomputeOvertimeFlags(fairSwept, context.priorAssignments ?? []);
     // Same steps as a full run (generateSchedule): overtime relief, the agency
-    // pass, then levelling.
+    // pass, then levelling and relief in turn.
     const fairRelieved = relieveOvertime(fairSwept, context, FAIR);
     recomputeOvertimeFlags(fairRelieved, context.priorAssignments ?? []);
     const fairAgency = replaceAgencyShifts(fairRelieved, context, FAIR);
     recomputeOvertimeFlags(fairAgency, context.priorAssignments ?? []);
-    const fairLevelled = levelHours(fairAgency, context);
-    recomputeOvertimeFlags(fairLevelled, context.priorAssignments ?? []);
-    // Overtime relief again as the last step, as in a full run.
-    const fairFinal = relieveOvertime(fairLevelled, context, FAIR);
-    recomputeOvertimeFlags(fairFinal, context.priorAssignments ?? []);
+    const fairFinal = levelAndRelieve(fairAgency, context, FAIR);
     const fairDerived = measureCandidate(
       "derived from Balanced",
       fairFinal,
@@ -684,8 +680,8 @@ async function runLockedJob(
     // is applied in the local search and sweeps).
     // Derived: Balanced's assignments, then overtimeReductionSweep and
     // weekendRedistributionSweep under COST_OPTIMIZED weights (OT=3.0,
-    // agency=5.0, float=2.0), then overtime relief, the agency pass,
-    // levelling and overtime relief again. Starting from Balanced's
+    // agency=5.0, float=2.0), then overtime relief, the agency pass, and
+    // levelling and relief in turn (levelAndRelieve). Starting from Balanced's
     // assignments guarantees Cost ≤ Balanced on OT count: the sweeps can only
     // reduce OT/agency/float further — the high OT penalty outweighs any
     // weekend or preference benefit.
@@ -754,14 +750,7 @@ async function runLockedJob(
       COST_OPTIMIZED,
     );
     recomputeOvertimeFlags(costAgency, context.priorAssignments ?? []);
-    const costLevelled = levelHours(costAgency, context);
-    recomputeOvertimeFlags(costLevelled, context.priorAssignments ?? []);
-    const costFinal = relieveOvertime(
-      costLevelled,
-      costContext,
-      COST_OPTIMIZED,
-    );
-    recomputeOvertimeFlags(costFinal, context.priorAssignments ?? []);
+    const costFinal = levelAndRelieve(costAgency, costContext, COST_OPTIMIZED);
     const costDerived = measureCandidate(
       "derived from Balanced",
       costFinal,

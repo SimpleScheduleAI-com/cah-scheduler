@@ -7,9 +7,9 @@ import type {
 import { greedyConstruct } from "./greedy";
 import { repairHardViolations } from "./repair";
 import { describeUnderstaffed } from "./understaffed";
-import { levelHours } from "./levelling";
 import { replaceAgencyShifts } from "./agency";
 import { relieveOvertime } from "./overtime-relief";
+import { levelAndRelieve } from "./level-and-relieve";
 import { outsideAssignmentDrafts } from "@/lib/staffing/outside-assignments";
 import {
   localSearch,
@@ -201,10 +201,6 @@ export function generateSchedule(
   recomputeOvertimeFlags(relieved, context.priorAssignments ?? []);
   const _t5r = Date.now();
 
-  // Phase 6: Levelling pass. Moves shifts from the most over-scheduled nurse
-  // of a role to the most under-scheduled one wherever every rule still holds.
-  // Coverage is unchanged (same-role swaps of one person for another, no
-  // overtime added).
   // Agency bookings construction made may no longer be needed: the sweeps
   // have changed who is free. Before levelling, so a regular nurse under
   // contract is offered the shift before levelling hands her someone else's.
@@ -212,21 +208,19 @@ export function generateSchedule(
   recomputeOvertimeFlags(withoutSpareAgency, context.priorAssignments ?? []);
   const _t55 = Date.now();
 
-  const levelled = levelHours(withoutSpareAgency, context);
-  recomputeOvertimeFlags(levelled, context.priorAssignments ?? []);
+  // Phase 6: Levelling and overtime relief in turn, last, so the result is
+  // what the manager gets. Levelling moves shifts from the most over-scheduled
+  // nurse of a role to the most under-scheduled one wherever every rule still
+  // holds (coverage unchanged, no overtime added); relief removes overtime the
+  // agency pass or levelling left that a move can relieve; levelling runs again
+  // after any relief move. Ends on a levelled list with nothing to relieve.
+  const finalList = levelAndRelieve(withoutSpareAgency, context, weights);
   const _t6 = Date.now();
-
-  // Phase 7: Overtime relief again, last, so its result is what the manager
-  // gets: the agency pass may have given a staff nurse an extra shift and
-  // levelling frees nurses, so either can leave overtime a move relieves.
-  const finalList = relieveOvertime(levelled, context, weights);
-  recomputeOvertimeFlags(finalList, context.priorAssignments ?? []);
-  const _t7 = Date.now();
 
   console.log(
     `[scheduler] ${context.shifts.length} shifts / ${context.staffList.filter((s) => s.isActive).length} active staff` +
       ` | greedy: ${_t1 - _t0}ms, repair: ${_t2 - _t1}ms, localSearch(${localSearchIterations}): ${_t3 - _t2}ms` +
-      `, OTsweep: ${_t4 - _t3}ms, weekendSweep: ${_t5 - _t4}ms, relief: ${_t5r - _t5}ms, agency: ${_t55 - _t5r}ms, levelling: ${_t6 - _t55}ms, lastRelief: ${_t7 - _t6}ms, total: ${_t7 - _t0}ms`,
+      `, OTsweep: ${_t4 - _t3}ms, weekendSweep: ${_t5 - _t4}ms, relief: ${_t5r - _t5}ms, agency: ${_t55 - _t5r}ms, levelAndRelieve: ${_t6 - _t55}ms, total: ${_t6 - _t0}ms`,
   );
 
   // The list describes the schedule being returned, not the post-repair one.

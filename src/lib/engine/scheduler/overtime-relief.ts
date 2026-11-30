@@ -1,11 +1,12 @@
 /**
  * Overtime relief (spec 5.1): removes overtime that a one-step or two-step
- * move can relieve. Runs twice in every path that builds a schedule
- * (generateSchedule, and the Fairness and Cost candidates derived from
- * Balanced in the runner): after the weekend sweep, before the agency pass;
- * and as the last step, after levelling, because the agency pass can give a
- * staff nurse an extra shift and levelling frees nurses, so either can leave
- * overtime a move would relieve. The final schedule has none.
+ * move can relieve. In every path that builds a schedule (generateSchedule,
+ * and the Fairness and Cost candidates derived from Balanced in the runner)
+ * it runs after the weekend sweep, before the agency pass, and then in turn
+ * with levelling as the last step (levelAndRelieve, level-and-relieve.ts):
+ * the agency pass can give a staff nurse an extra shift and levelling frees
+ * nurses, so either can leave overtime a move would relieve. The final
+ * schedule has none.
  *
  * Why: on short-staffed rosters every overtime shift the generator produced
  * was a charge nurse's fourth shift of the week, made in construction and

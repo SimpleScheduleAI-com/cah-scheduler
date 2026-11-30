@@ -20,6 +20,8 @@ import {
   relieveOvertime,
 } from "@/lib/engine/scheduler/overtime-relief";
 import { recomputeOvertimeFlags } from "@/lib/engine/scheduler/local-search";
+import { levelAndRelieve } from "@/lib/engine/scheduler/level-and-relieve";
+import { levelHours } from "@/lib/engine/scheduler/levelling";
 import { greedyConstruct } from "@/lib/engine/scheduler/greedy";
 import { BALANCED, FAIR } from "@/lib/engine/scheduler/weight-profiles";
 import type {
@@ -472,6 +474,73 @@ describe("relievableOvertime and relieveOvertime", () => {
   });
 });
 
+describe("levelAndRelieve: levelling and relief in turn until relief finds nothing", () => {
+  it("levels again after a relief move: the relieved nurse gets a per-diem shift back and ends at her share", () => {
+    // x (0.9 FTE, share 72 h over the two weeks) works Monday to Thursday of
+    // week 1 (48 h, Thursday is overtime) and Monday and Tuesday of week 2:
+    // 72 h, at her share. pd (per diem, share 0) works Wednesday of week 2 and
+    // also offered Monday of week 1. Levelling first moves nothing (the gap is
+    // one shift). Relief gives x's Monday to pd: x is 12 h below her share
+    // while pd holds 24 h. Levelling then hands pd's Wednesday to x.
+    const list = [...holds("x", 0, 1, 2, 3, 7, 8), draft("pd", day(9))];
+    const ctx = buildCtx([nurse("x"), perDiemRN("pd")], {
+      prnAvailability: [{ staffId: "pd", availableDates: [day(0), day(9)] }],
+    });
+    const hoursOf = (out: AssignmentDraft[], id: string) =>
+      out
+        .filter((a) => a.staffId === id)
+        .reduce((h, a) => h + a.durationHours, 0);
+
+    // Round-1 order (levelling, then relief last): not stable under levelling.
+    const reliefLast = relieveOvertime(levelHours(list, ctx), ctx, BALANCED);
+    expect(pairs(levelHours(reliefLast, ctx))).not.toEqual(pairs(reliefLast));
+    expect(hoursOf(reliefLast, "x")).toBe(60);
+
+    const final = levelAndRelieve(list, ctx, BALANCED);
+    expect(pairs(levelHours(final, ctx))).toEqual(pairs(final));
+    expect(relievableOvertime(final, ctx)).toEqual([]);
+    expect(final.filter((a) => a.isOvertime)).toEqual([]);
+    expect(hoursOf(final, "x")).toBe(72);
+    expect(whoOn(final, day(0))).toEqual(["pd"]);
+    expect(whoOn(final, day(9))).toEqual(["x"]);
+  });
+
+  it("with no overtime calls levelling once and relief once, and returns levelling's list", async () => {
+    const relief = vi.mocked(
+      await import("@/lib/engine/scheduler/overtime-relief"),
+    );
+    const levelling = vi.mocked(
+      await import("@/lib/engine/scheduler/levelling"),
+    );
+    relief.relieveOvertime.mockClear();
+    levelling.levelHours.mockClear();
+    const list = [...holds("a", 0, 1, 2), ...holds("b", 3, 4, 5)];
+    const ctx = buildCtx([nurse("a"), nurse("b")]);
+
+    const out = levelAndRelieve(list, ctx, BALANCED);
+    expect(levelling.levelHours.mock.calls).toHaveLength(1);
+    expect(relief.relieveOvertime.mock.calls).toHaveLength(1);
+    expect(out).toBe(levelling.levelHours.mock.results[0].value);
+  });
+
+  it("on a generated roster with overtime: a further levelling changes nothing and nothing is relievable", async () => {
+    const levelling = vi.mocked(
+      await import("@/lib/engine/scheduler/levelling"),
+    );
+    for (const weights of [BALANCED, FAIR]) {
+      const { ctx, built } = builtRoster();
+      recomputeOvertimeFlags(built, []);
+      expect(relievableOvertime(built, ctx).length).toBeGreaterThan(0);
+      levelling.levelHours.mockClear();
+      const final = levelAndRelieve(built, ctx, weights);
+      // Measured: 2 rounds (levelling twice) under both weights.
+      expect(levelling.levelHours.mock.calls.length).toBeGreaterThan(1);
+      expect(pairs(levelHours(final, ctx))).toEqual(pairs(final));
+      expect(relievableOvertime(final, ctx)).toEqual([]);
+    }
+  });
+});
+
 /** The Denise fixture, as a roster. */
 function denise() {
   const ctx = buildCtx(
@@ -535,8 +604,8 @@ function builtRoster() {
   return { ctx, built: greedyConstruct(ctx, BALANCED).assignments };
 }
 
-describe("generateSchedule runs relieveOvertime after the weekend sweep and again as the last step", () => {
-  it("calls the weekend sweep, relieveOvertime, the agency pass, levelling, then relieveOvertime last", async () => {
+describe("generateSchedule runs relieveOvertime after the weekend sweep and in turn with levelling as the last step", () => {
+  it("calls the weekend sweep, relieveOvertime, the agency pass, then levelAndRelieve (levelling, relief)", async () => {
     const { generateSchedule } = await import("@/lib/engine/scheduler");
     const localSearch = await import("@/lib/engine/scheduler/local-search");
     const relief = await import("@/lib/engine/scheduler/overtime-relief");
@@ -571,13 +640,18 @@ describe("generateSchedule runs relieveOvertime after the weekend sweep and agai
       reliefCalls.invocationCallOrder[1],
     ];
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    // Each step gets the one before it's result; the schedule returned is the
-    // last relief's.
+    // Each step gets the one before it's result. No overtime here, so the
+    // relief after levelling changes nothing and the schedule returned is
+    // levelling's.
+    expect(levelCalls.calls).toHaveLength(1);
     expect(reliefCalls.calls[0][0]).toBe(sweep.results[0].value);
     expect(agencyCalls.calls[0][0]).toBe(reliefCalls.results[0].value);
     expect(levelCalls.calls[0][0]).toBe(agencyCalls.results[0].value);
     expect(reliefCalls.calls[1][0]).toBe(levelCalls.results[0].value);
-    expect(result.assignments).toBe(reliefCalls.results[1].value);
+    expect(pairs(reliefCalls.results[1].value)).toEqual(
+      pairs(reliefCalls.calls[1][0]),
+    );
+    expect(result.assignments).toBe(levelCalls.results[0].value);
     expect(reliefCalls.calls.map((c) => c[2])).toEqual([BALANCED, BALANCED]);
   });
 
