@@ -38,6 +38,17 @@
  * move is tested first, against the state as it is; Y's against the state
  * after it.
  *
+ * An agency booking (an agency nurse's assignment not flagged overtime) gets
+ * the same search on the booking itself, with the same takers, once no
+ * overtime assignment has a move (final review I1): on a short roster
+ * Fairness booked agency on a Sunday that a part-timer could take only as an
+ * extra shift, while a per-diem nurse could have taken one of her weekdays.
+ * Balanced reached that schedule only because its extra shift was overtime,
+ * which this pass then relieved. Takers are never agency and end the week at
+ * 40 hours or under, so such a move removes one agency row and adds no
+ * overtime. It also covers a nurse freed by levelling, since the pass runs in
+ * turn with levelling.
+ *
  * A move is applied without any soft-penalty test: relieving overtime
  * outranks the soft scores. Among several takers the order of choice decides
  * (preferByCost with the run's policy, then narrowForCharge on the charge
@@ -47,10 +58,12 @@
  * the state), her assignments are tried in date order, and Z is chosen among
  * the takers that leave Y a taker.
  *
- * It ends: every move strictly lowers the total hours over 40 across all
- * nurses. The overtime nurse loses a shift of a week in which she is over 40;
- * Y and Z end that week at 40 or under (Z is tested before the overtime nurse
- * gives anything up, so she can never be Z).
+ * It ends: every overtime move strictly lowers the total hours over 40 across
+ * all nurses. The overtime nurse loses a shift of a week in which she is over
+ * 40; Y and Z end that week at 40 or under (Z is tested before the overtime
+ * nurse gives anything up, so she can never be Z). Every agency move removes
+ * one agency row and does not raise the hours over 40 (the agency nurse only
+ * loses hours; Y and Z end at 40 or under), and no move adds an agency row.
  */
 import { isWeekend } from "@/lib/date/week";
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
@@ -111,7 +124,8 @@ export function relievableOvertime(
 
 /**
  * Applies one-step and two-step moves, one at a time, until no overtime
- * assignment has one (relievableOvertime would return nothing). Returns a new
+ * assignment has one (relievableOvertime would return nothing) and no agency
+ * booking has one either (overtime first, then agency). Returns a new
  * list; the input list and its assignments are not changed. isOvertime flags
  * are refreshed after each move; the caller recomputes them as after every
  * pass.
@@ -150,6 +164,15 @@ export function relieveOvertime(
       move = findMove(list, i, state, context, pick);
       if (move) break;
     }
+    // Then the agency bookings (those not in overtime: an agency row in
+    // overtime was tried above): the same one-step and two-step moves on the
+    // booking itself.
+    if (!move) {
+      for (const i of agencyIndices(list, context)) {
+        move = movesFor(list, i, state, context, pick);
+        if (move) break;
+      }
+    }
     if (!move) return list;
     for (const { index, staffId } of move) {
       const old = list[index];
@@ -173,6 +196,26 @@ function overtimeIndices(list: AssignmentDraft[]): number[] {
   return list
     .map((_, i) => i)
     .filter((i) => list[i].isOvertime)
+    .sort(
+      (i, j) =>
+        list[i].date.localeCompare(list[j].date) ||
+        list[i].startTime.localeCompare(list[j].startTime),
+    );
+}
+
+/** Indices of the agency nurses' assignments not flagged overtime, in date and start-time order. */
+function agencyIndices(
+  list: AssignmentDraft[],
+  context: SchedulerContext,
+): number[] {
+  return list
+    .map((_, i) => i)
+    .filter(
+      (i) =>
+        !list[i].isOvertime &&
+        !list[i].outside &&
+        context.staffMap.get(list[i].staffId)?.employmentType === "agency",
+    )
     .sort(
       (i, j) =>
         list[i].date.localeCompare(list[j].date) ||
@@ -220,12 +263,27 @@ function findMove(
     ...ownInWeek(list, flagged.staffId, week).filter((i) => i !== index),
   ];
   for (const i of order) {
-    const move =
-      oneStep(list, i, state, context, pick) ??
-      twoSteps(list, i, week, state, context, pick);
+    const move = movesFor(list, i, state, context, pick);
     if (move) return move;
   }
   return null;
+}
+
+/**
+ * The move that hands the assignment at `i` to someone else: one step, else
+ * two steps in its week. Null when neither exists. `state` is unchanged.
+ */
+function movesFor(
+  list: AssignmentDraft[],
+  i: number,
+  state: SchedulerState,
+  context: SchedulerContext,
+  pick: Pick,
+): Step[] | null {
+  return (
+    oneStep(list, i, state, context, pick) ??
+    twoSteps(list, i, getWeekStart(list[i].date), state, context, pick)
+  );
 }
 
 /** A taker takes the assignment at `i`. */

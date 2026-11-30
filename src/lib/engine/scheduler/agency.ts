@@ -46,9 +46,11 @@
  * at 48 hours ($810) can take an agency shift ($1,020). Every other guard
  * stays.
  *
- * Not covered: levelling runs after this pass and can free a nurse who could
- * now take an agency shift. A second pass after levelling found nothing on the
- * 12-week leave test (16 runs), so none is run.
+ * After levelling: levelling runs after this pass and can free a nurse who
+ * could now take an agency shift. This pass is not run again; relieveOvertime,
+ * which runs in turn with levelling (levelAndRelieve), searches every agency
+ * booking for a one-step or two-step move to nurses who stay at 40 hours or
+ * under, so a freed nurse is found there.
  */
 import type { StaffInfo } from "@/lib/engine/rules/types";
 import type { AssignmentDraft, SchedulerContext, WeightProfile } from "./types";

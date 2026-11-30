@@ -11,9 +11,10 @@
  * output of a levelling pass on which relief found nothing: a levelled
  * schedule with no relievable overtime.
  *
- * It ends: every relief move strictly lowers the total hours over 40 and
- * levelling never adds overtime, so a round in which relief moves something
- * can not repeat for ever. A cap of LEVEL_AND_RELIEVE_MAX_ROUNDS rounds guards
+ * It ends: every relief move strictly lowers the total hours over 40, or
+ * leaves it and removes one agency booking; levelling never adds overtime and
+ * never moves an agency booking (agency nurses are not givers or receivers),
+ * so a round in which relief moves something can not repeat for ever. A cap of LEVEL_AND_RELIEVE_MAX_ROUNDS rounds guards
  * it anyway, with a warning, as the sweeps do.
  */
 import type { AssignmentDraft, SchedulerContext, WeightProfile } from "./types";
