@@ -23,9 +23,11 @@ The scheduler works with two fundamentally different types of rules:
 
 ### Hard Rules (Must NEVER Be Broken)
 
-These are **absolute constraints**. The scheduler will not create a schedule that violates these. (One case to know about: if your roster does not have enough people of a role, for example too few RNs, a generated shift can still come out short of that role. The schedule names the role and Publish stays locked until you fix it. See rule 1 below.)
+These are **absolute constraints**. The scheduler will not create a schedule that violates these. (One case to know about: if your roster does not have enough people of a role, for example too few RNs, a generated shift can still come out short of that role. The schedule names the role and you fix it by hand, or publish with a recorded reason. See rule 1 below.)
 
 **Think of them as:** Laws. Non-negotiable. Safety-critical.
+
+**Publishing:** a schedule can be published with open staffing gaps (a shift short of people, no charge nurse, no supervisor for a Level 2 nurse, over the patient-to-nurse ratio) only with a recorded reason. A rule that protects a nurse (rest, 60 hours, overlapping shifts, leave, competency, days in a row, per-diem availability, unit training, on-call limits) always has to be fixed first.
 
 **Examples:**
 
@@ -70,7 +72,7 @@ These are **preferences**. The scheduler tries to satisfy them but can break the
 
 **A higher license can cover a lower place.** An RN can fill a place meant for an LVN or a CNA, and an LVN can fill a place meant for a CNA. It never works the other way: a CNA cannot fill an LVN place, and an LVN cannot fill an RN place. When a higher license fills a lower place, the schedule shows a small grey note. It is not a problem, just good to know.
 
-**Publishing:** a shift that is short in any role blocks Publish until it is fixed.
+**Publishing:** a shift that is short in any role is an open staffing gap. You can fix it, or publish the schedule as it is with a recorded reason (the button reads "Publish with N open gaps"; the reason is kept in the audit trail). The same goes for a shift with no charge nurse, a Level 2 nurse with no supervisor and a shift over its patient-to-nurse ratio.
 
 **Note on automatic generation:** the generator fills each shift by role. It fills the RN places first, then the LVN places, then the CNA places, and it never puts a lower license in a higher place. If it uses a higher license in a lower place, the shift shows the small grey note. If nobody on your roster can fill a place, the shift shows "Short 1 RN" (or the role that is missing) and you fix it by hand. See [Generating Schedules](./11-generating-schedules.md).
 
@@ -409,7 +411,7 @@ Each step is skipped when it would leave nobody, so a preference or a contract l
 
 **Charge nurse.** The charge place follows its own order: the schedule's order for overtime and agency (no overtime first in Balanced), within contract, shift preference, then a Level 5 before a Level 4. So a Level 4 nurse who prefers nights can be chosen for a night shift before a Level 5 who prefers days.
 
-**Agency charge nurses.** An agency nurse can hold the charge place only if your staff list marks her as charge-qualified (an RN at Level 4 or 5). The scheduler books her for it last, after your own charge nurses in the order above, so on a normally staffed period she is not used. She matters in a week when your own charge nurses cannot cover every shift, for example when several are on leave together: without one, those shifts are left without a charge nurse and the schedule cannot be published until you fix them. If your agency can send nurses you would trust in charge, list them in your Excel file with "Charge Nurse Qualified" set to Yes. The sample hospital has three (two for Med-Surg, one for the ICU).
+**Agency charge nurses.** An agency nurse can hold the charge place only if your staff list marks her as charge-qualified (an RN at Level 4 or 5). The scheduler books her for it last, after your own charge nurses in the order above, so on a normally staffed period she is not used. She matters in a week when your own charge nurses cannot cover every shift, for example when several are on leave together: without one, those shifts are left without a charge nurse and the schedule can be published only with a recorded reason (see Publishing under Hard Rules). If your agency can send nurses you would trust in charge, list them in your Excel file with "Charge Nurse Qualified" set to Yes. The sample hospital has three (two for Med-Surg, one for the ICU).
 
 **Sharing the hours.** When the schedule is finished, one last pass moves shifts from the nurse with the most hours above her fair share to the nurse of the same role with the most below hers, as long as all the hard rules still hold, nobody goes into overtime and nobody goes over her contract. This changes who works a shift, never how many people are on it. Then the overtime check runs again, and if it moves anything the hours are shared out again, until nothing more changes.
 

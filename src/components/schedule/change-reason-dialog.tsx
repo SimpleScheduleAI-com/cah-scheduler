@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Dialog,
   DialogContent,
@@ -21,8 +21,11 @@ import { Textarea } from "@/components/ui/textarea";
  * reason goes into the audit trail and, for assign/remove, is shown to the
  * affected nurse in their notification. Unpublish is the wholesale-rework path
  * and withdraws the schedule from everyone, so it needs a reason too.
+ * Publishing a schedule that still has open staffing gaps is the fourth case:
+ * the gaps are listed (children) and the reason is recorded with them.
  */
-export type ChangeReasonMode = "assign" | "remove" | "unpublish";
+export type ChangeReasonMode =
+  "assign" | "remove" | "unpublish" | "publish_with_gaps";
 
 const COPY: Record<
   ChangeReasonMode,
@@ -50,6 +53,14 @@ const COPY: Record<
     confirm: "Unpublish",
     placeholder: "e.g. Regenerating after three new hires start on the 21st",
   },
+  publish_with_gaps: {
+    title: "Publish with open gaps",
+    description:
+      "These shifts will be posted as they are. Say why they cannot be filled; the reason is recorded in the audit trail.",
+    confirm: "Publish",
+    placeholder:
+      "e.g. Four charge nurses on approved leave; no agency charge nurse available",
+  },
 };
 
 interface ChangeReasonDialogProps {
@@ -57,6 +68,8 @@ interface ChangeReasonDialogProps {
   mode: ChangeReasonMode;
   onCancel: () => void;
   onConfirm: (reason: string) => void | Promise<void>;
+  /** Shown between the description and the reason field (e.g. the list of open gaps). */
+  children?: ReactNode;
 }
 
 export function ChangeReasonDialog({
@@ -64,6 +77,7 @@ export function ChangeReasonDialog({
   mode,
   onCancel,
   onConfirm,
+  children,
 }: ChangeReasonDialogProps) {
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -96,6 +110,7 @@ export function ChangeReasonDialog({
           <DialogTitle>{copy.title}</DialogTitle>
           <DialogDescription>{copy.description}</DialogDescription>
         </DialogHeader>
+        {children}
         <div className="space-y-2">
           <Label htmlFor="change-reason">Reason</Label>
           <Textarea

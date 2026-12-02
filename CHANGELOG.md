@@ -204,6 +204,42 @@ says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-des
   west of UTC a Saturday read as Friday. Other rule evaluators still read
   local time (see `docs/KNOWN-TRAPS.md`).
 
+- **Publishing with open gaps (founder, 2026-12-02).** Publish used to be
+  locked whenever the schedule broke any hard rule, with no way round: when a
+  gap cannot be fixed (four of six charge nurses on approved leave in the same
+  week leave four shifts without a charge nurse whatever anyone does) the manager
+  could post no schedule at all, and "a manager has to post something". Now a
+  schedule whose only hard violations are open staffing gaps can be published
+  with a recorded reason. The four gap rules are `min-staff`, `charge-nurse`,
+  `level2-supervision` and `patient-ratio` (`GAP_RULE_IDS`). Every other hard
+  rule still blocks, because it protects a person (rest, 60 hours, overlapping
+  shifts, leave, competency, days in a row, per-diem availability, unit
+  qualification, on-call limits) and can always be fixed by removing that
+  assignment; a reason does not help. One pure function, `publishGate`
+  (`src/lib/schedules/publish-gate.ts`), answers `clear`, `needs_reason` or
+  `blocked`, and `summariseGaps` counts the gaps by rule. The server now
+  enforces it (before, only the page did): on draft to published,
+  `PUT /api/schedules/[id]` evaluates the schedule and answers 422 naming the
+  broken rules when blocked, 400 when there are gaps and no reason, and
+  otherwise publishes. The reason is in the audit trail: the `published` entry
+  carries it as its justification, with `openGaps` (count per rule) and
+  `openGapCount` in its new state. A schedule with no gaps publishes as before.
+  The schedule page shows "Publish with N open gaps" and asks for the reason in
+  the same dialog used for unpublishing (`ChangeReasonDialog`, new mode
+  `publish_with_gaps`), listing the gaps by rule; the helper line reads "N open
+  staffing gaps — fix them, or publish with a recorded reason" or, when a rule
+  that protects a nurse is broken, "N issues must be fixed first" (blocking
+  violations only). The success toast adds "N open gaps recorded with your
+  reason." A schedule with no assignments yet no longer shouts "56 compliance
+  issues — fix first": Publish stays disabled with "Nothing to publish yet —
+  generate the schedule first", and the "Compliance Rules Broken" card shows
+  a dash with "Generate the schedule to check the rules" and the red list is not
+  shown. With gaps the card says "Fix, or publish with a recorded reason" and
+  the red list says "(fix, or publish with a reason)". The wording lives in
+  `src/lib/schedules/publish-wording.ts`. (`publish-gate.ts`,
+  `publish-wording.ts`, `schedules/[id]/route.ts`, `schedule/[id]/page.tsx`,
+  `change-reason-dialog.tsx`)
+
 ### Sample hospital
 
 - **Agency charge nurses (founder, 2026-12-02).** The sample workbook gains
@@ -449,6 +485,20 @@ is on charge shifts, and no schedule at least $50 cheaper was found.').
   shifts have no charge nurse; with them every shift has one, the agency charge
   nurses hold charge places only in those two weeks, and no hard rule is
   broken.
+- `schedules/publish-gate.test.ts` (new, 9): the four gap rules, each mode,
+  gaps and blocking violations mixed (blocked, both lists filled), an unknown
+  rule id is blocking, `summariseGaps` counts and order.
+  `schedules/publish-wording.test.ts` (new, 9): the button, helper line and card
+  wording for no assignments, clear, not yet evaluated, one and four gaps, two
+  blocking with three gaps, one blocking, a published schedule, and the toast
+  sentence. `schedules/publish-gate-route.test.ts` (new, 8, scratch database):
+  only gaps without a reason is 400 and stays a draft (also a blank reason);
+  with a reason it publishes and the audit row holds the reason and the gap
+  summary; a nurse on approved leave and two overlapping shifts are 422 even
+  with a reason; several blocking violations are counted and each rule named
+  once; no violation publishes without a reason and ignores one; unpublish and
+  rename skip the gate. `schedules/publish-empty-guard.test.ts`: mocks the rule
+  engine (that file runs on a mocked database); no test changed otherwise.
 
 ## [1.21.0] - 2026-11-29
 

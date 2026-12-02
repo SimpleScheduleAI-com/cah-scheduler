@@ -279,6 +279,11 @@ Three small pieces carry this; each is the only place its job is done.
 - **One published schedule per unit and date.** Publishing in
   `PUT /api/schedules/[id]` answers HTTP 409 when another published schedule of
   the same unit overlaps the dates.
+- **Publish gate.** The same route then evaluates the schedule and applies
+  `publishGate` (`src/lib/schedules/publish-gate.ts`, also used by the schedule
+  page; wording in `publish-wording.ts`): HTTP 422 when a rule that protects a
+  person is broken, HTTP 400 when only staffing gaps remain and no reason is
+  sent, otherwise it publishes and records the reason and gaps in the audit entry.
 
 The Unit Qualification rule row is written at import (`UNIT_QUALIFICATION_RULE`,
 `src/app/api/import/route.ts`) and inserted at start-up by `ensureUnitQualificationRule` (`src/lib/units/setup.ts`)

@@ -29,6 +29,18 @@ vi.mock("@/lib/schedules/generation-status", () => ({
   generationInProgress: () => false,
 }));
 
+// The publish gate evaluates the schedule with the rule engine, which reads a
+// real database; this file runs on a mocked one, so the schedule is "clear".
+// The gate itself is covered in publish-gate-route.test.ts.
+vi.mock("@/lib/engine/rule-engine", () => ({
+  evaluateSchedule: () => ({
+    isValid: true,
+    hardViolations: [],
+    softViolations: [],
+    totalPenalty: 0,
+  }),
+}));
+
 vi.mock("next/server", () => ({
   NextResponse: {
     json: (data: unknown, init?: { status?: number }) => ({

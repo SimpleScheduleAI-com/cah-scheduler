@@ -1059,3 +1059,34 @@ gap that cannot be fixed may be published with a recorded reason.
 If wrong: remove the three rows at the end of `ROSTER` and `ICU_ROSTER` in
 `src/lib/demo/sample-hospital.ts` and rebuild the snapshots
 (`npx tsx scripts/build-sample-workbook.ts`).
+
+## 2026-12-02 — A schedule can be published with open gaps and a recorded reason
+
+What: Publish is no longer locked when the only hard violations are open
+staffing gaps. The button reads "Publish with N open gaps", the manager gives a
+reason, and the schedule is posted as it is. The reason is in the audit trail
+with a count of the gaps per rule. The server enforces this too (before, only
+the page disabled the button, and the server published anything).
+
+Why: the founder, in his words, "a manager has to post something". A gap that
+cannot be fixed (four of six charge nurses on approved leave in the same week
+leave four shifts without a charge nurse whatever anyone does) used to make the
+whole schedule unpublishable, so the nurses saw nothing. This settles item (2)
+of "Not decided" in the entry above.
+
+Which rules count as gaps: `min-staff`, `charge-nurse`, `level2-supervision`
+and `patient-ratio`. Each is a shift missing people the roster may not have.
+No other hard rule ever does: rest, 60 hours, overlapping shifts, leave,
+competency, days in a row, per-diem availability, unit qualification and
+on-call limits protect a person, and each can always be fixed by removing that
+assignment, so a reason is never a reason to break one. An unknown rule id
+counts as blocking, so a new hard rule protects people until someone decides it
+is a gap.
+
+Also changed with it: a schedule with no assignments no longer says "56
+compliance issues — fix first" (Publish stays disabled with "Nothing to publish
+yet — generate the schedule first").
+
+If wrong: `src/lib/schedules/publish-gate.ts` (`GAP_RULE_IDS`, `publishGate`).
+Emptying `GAP_RULE_IDS` makes every hard violation blocking again, on the page
+and on the server.

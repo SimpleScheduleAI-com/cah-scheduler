@@ -26,6 +26,11 @@ import { errorTextFrom } from "@/lib/api-error";
 import type { Coverage } from "@/lib/staffing/coverage";
 import type { ShiftNeed } from "@/lib/staffing/need";
 import { roleLabel } from "@/lib/staffing/labels";
+import { publishGate, summariseGaps } from "@/lib/schedules/publish-gate";
+import {
+  publishWording,
+  gapsRecordedMessage,
+} from "@/lib/schedules/publish-wording";
 import { LaborCostCard } from "@/components/cost/labor-cost-card";
 import type { LaborCostJson } from "@/lib/cost/labor-cost";
 
@@ -90,7 +95,8 @@ interface ScheduleData {
 type PendingChange =
   | { kind: "assign"; shiftId: string; staffId: string; isChargeNurse: boolean }
   | { kind: "remove"; assignmentId: string }
-  | { kind: "unpublish" };
+  | { kind: "unpublish" }
+  | { kind: "publish_with_gaps" };
 
 interface RuleViolation {
   ruleId: string;
@@ -325,6 +331,18 @@ export default function ScheduleBuilderPage() {
   }
 
   const isPublished = schedule?.status === "published";
+  // What publishing needs: nothing, a recorded reason (open staffing gaps
+  // only), or a fix (publish-gate.ts; the server applies the same gate).
+  const gate = evaluation ? publishGate(evaluation.hardViolations) : null;
+  const assignmentCount = (schedule?.shifts ?? []).reduce(
+    (n, sh) => n + sh.assignments.length,
+    0,
+  );
+  const wording = publishWording({
+    assignmentCount,
+    gate,
+    published: isPublished,
+  });
 
   async function submitAssign(
     shiftId: string,
@@ -423,6 +441,8 @@ export default function ScheduleBuilderPage() {
       );
     } else if (change.kind === "remove") {
       await submitRemove(change.assignmentId, reason);
+    } else if (change.kind === "publish_with_gaps") {
+      await submitStatus("published", reason);
     } else {
       await submitStatus("draft", reason);
     }
@@ -437,6 +457,11 @@ export default function ScheduleBuilderPage() {
     if (schedule?.status === "published") {
       // Unpublish withdraws the schedule from every nurse — needs a reason.
       setPendingChange({ kind: "unpublish" });
+      return;
+    }
+    if (gate?.mode === "needs_reason") {
+      // Open staffing gaps publish only with a recorded reason.
+      setPendingChange({ kind: "publish_with_gaps" });
       return;
     }
     void submitStatus("published");
@@ -467,6 +492,10 @@ export default function ScheduleBuilderPage() {
     if (newStatus === "published") {
       addToast({
         title: "Schedule published — nurses can now see it",
+        description:
+          reason && gate?.mode === "needs_reason"
+            ? gapsRecordedMessage(gate.gaps.length)
+            : undefined,
         variant: "success",
       });
     } else {
@@ -706,79 +735,61 @@ export default function ScheduleBuilderPage() {
           </Button>
           {schedule.status !== "published" ? (
             <div className="flex flex-col items-center">
-              {(() => {
-                const disabledByViolations =
-                  evaluation !== null && evaluation.hardViolations.length > 0;
-                return (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handlePublish}
+                disabled={publishing || !wording.canPublish}
+                title={wording.title}
+                className="relative bg-white/90 text-primary hover:bg-white font-medium shadow-sm disabled:cursor-not-allowed disabled:bg-white/40 disabled:text-primary/40 disabled:shadow-none"
+              >
+                <GuideDot
+                  show={guide?.dot === "publish"}
+                  label="Suggested next step"
+                />
+                {publishing ? (
+                  "Publishing…"
+                ) : (
                   <>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={handlePublish}
-                      disabled={publishing || disabledByViolations}
-                      title={
-                        disabledByViolations
-                          ? `Fix ${evaluation.hardViolations.length} compliance issue${evaluation.hardViolations.length !== 1 ? "s" : ""} before publishing`
-                          : undefined
-                      }
-                      className="relative bg-white/90 text-primary hover:bg-white font-medium shadow-sm disabled:cursor-not-allowed disabled:bg-white/40 disabled:text-primary/40 disabled:shadow-none"
-                    >
-                      <GuideDot
-                        show={guide?.dot === "publish"}
-                        label="Suggested next step"
-                      />
-                      {publishing ? (
-                        "Publishing…"
-                      ) : (
-                        <>
-                          {disabledByViolations && (
-                            <svg
-                              xmlns="http://www.w3.org/2000/svg"
-                              width="14"
-                              height="14"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              className="mr-1 opacity-60"
-                            >
-                              <rect
-                                width="18"
-                                height="11"
-                                x="3"
-                                y="11"
-                                rx="2"
-                                ry="2"
-                              />
-                              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                            </svg>
-                          )}
-                          Publish
-                        </>
-                      )}
-                    </Button>
-                    {disabledByViolations && (
-                      <p className="text-[11px] text-white/70 text-center mt-0.5 leading-tight">
-                        {evaluation.hardViolations.length} compliance issue
-                        {evaluation.hardViolations.length !== 1 ? "s" : ""} —
-                        fix first
-                      </p>
+                    {wording.showLock && (
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="mr-1 opacity-60"
+                      >
+                        <rect
+                          width="18"
+                          height="11"
+                          x="3"
+                          y="11"
+                          rx="2"
+                          ry="2"
+                        />
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                      </svg>
                     )}
-                    {disabledByViolations &&
-                      evaluation.hardViolations.some(
-                        (v) => v.ruleId === "min-staff",
-                      ) && (
-                        <p className="text-[11px] text-white/70 text-center mt-0.5 leading-tight">
-                          Short of a role? Assign a nurse of that role, a
-                          per-diem or agency nurse, or a higher license to
-                          cover.
-                        </p>
-                      )}
+                    {wording.label}
                   </>
-                );
-              })()}
+                )}
+              </Button>
+              {wording.helper && (
+                <p className="text-[11px] text-white/70 text-center mt-0.5 leading-tight">
+                  {wording.helper}
+                </p>
+              )}
+              {wording.showShortRoleHint && (
+                <p className="text-[11px] text-white/70 text-center mt-0.5 leading-tight">
+                  Short of a role? Assign a nurse of that role, a per-diem or
+                  agency nurse, or a higher license to cover.
+                </p>
+              )}
             </div>
           ) : (
             <Button
@@ -814,17 +825,19 @@ export default function ScheduleBuilderPage() {
             </p>
             <p
               className={`text-2xl font-bold ${
-                evaluation && evaluation.hardViolations.length > 0
-                  ? "text-red-600"
-                  : "text-green-600"
+                !wording.card.showCount
+                  ? "text-muted-foreground"
+                  : evaluation && evaluation.hardViolations.length > 0
+                    ? "text-red-600"
+                    : "text-green-600"
               }`}
             >
-              {evaluation?.hardViolations.length ?? "-"}
+              {wording.card.showCount
+                ? (evaluation?.hardViolations.length ?? "-")
+                : "—"}
             </p>
             <p className="text-xs text-muted-foreground">
-              {isPublished
-                ? "Needs cover or a fix"
-                : "Must fix before publishing"}
+              {wording.card.subline}
             </p>
           </CardContent>
         </Card>
@@ -843,7 +856,7 @@ export default function ScheduleBuilderPage() {
 
       {/* Violations summary — grouped by rule so 60 violations don't look like 60 separate crises */}
       {evaluation &&
-        (evaluation.hardViolations.length > 0 ||
+        ((wording.showViolationList && evaluation.hardViolations.length > 0) ||
           evaluation.softViolations.length > 0) &&
         (() => {
           // Group violations by rule name
@@ -897,42 +910,44 @@ export default function ScheduleBuilderPage() {
 
           return (
             <div className="mb-6 grid gap-4 md:grid-cols-2">
-              {evaluation.hardViolations.length > 0 && (
-                <Card className="border-red-200">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-sm text-red-600">
-                      Compliance Rules Broken —{" "}
-                      {evaluation.hardViolations.length} total (must fix)
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <ul className="space-y-1">
-                      {[...hardGroups.entries()]
-                        .sort((a, b) => b[1] - a[1])
-                        .map(([rule, count]) => (
-                          <li
-                            key={rule}
-                            className="flex items-center justify-between text-sm"
-                          >
-                            <span className="text-muted-foreground">
-                              {rule}
-                            </span>
-                            <Badge
-                              variant="destructive"
-                              className="ml-2 text-xs"
+              {evaluation.hardViolations.length > 0 &&
+                wording.showViolationList && (
+                  <Card className="border-red-200">
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-sm text-red-600">
+                        Compliance Rules Broken —{" "}
+                        {evaluation.hardViolations.length} total{" "}
+                        {wording.listSuffix}
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <ul className="space-y-1">
+                        {[...hardGroups.entries()]
+                          .sort((a, b) => b[1] - a[1])
+                          .map(([rule, count]) => (
+                            <li
+                              key={rule}
+                              className="flex items-center justify-between text-sm"
                             >
-                              {count}
-                            </Badge>
-                          </li>
-                        ))}
-                    </ul>
-                    <p className="mt-3 text-xs text-muted-foreground">
-                      Click any highlighted shift in the grid below for details
-                      and to manually fix it.
-                    </p>
-                  </CardContent>
-                </Card>
-              )}
+                              <span className="text-muted-foreground">
+                                {rule}
+                              </span>
+                              <Badge
+                                variant="destructive"
+                                className="ml-2 text-xs"
+                              >
+                                {count}
+                              </Badge>
+                            </li>
+                          ))}
+                      </ul>
+                      <p className="mt-3 text-xs text-muted-foreground">
+                        Click any highlighted shift in the grid below for
+                        details and to manually fix it.
+                      </p>
+                    </CardContent>
+                  </Card>
+                )}
 
               {evaluation.softViolations.length > 0 && (
                 <Card className="border-yellow-200">
@@ -1117,7 +1132,20 @@ export default function ScheduleBuilderPage() {
         mode={pendingChange?.kind ?? "assign"}
         onCancel={() => setPendingChange(null)}
         onConfirm={handleReasonConfirm}
-      />
+      >
+        {pendingChange?.kind === "publish_with_gaps" && gate && (
+          <ul className="space-y-1 rounded-md border bg-muted/40 p-3 text-sm">
+            {summariseGaps(gate.gaps).map((g) => (
+              <li key={g.ruleId} className="flex justify-between gap-2">
+                <span>{g.ruleName}</span>
+                <span className="text-muted-foreground">
+                  {g.count} {g.count === 1 ? "shift" : "shifts"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </ChangeReasonDialog>
 
       {/* Assignment dialog */}
       <AssignmentDialog

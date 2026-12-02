@@ -19,7 +19,7 @@ The scheduler counts staffing **by role**, and since version 1.13 the generator 
 - **A lower license never fills a higher place.** The generator will not put a CNA in an RN place or an LVN in an RN place.
 - **"Covered by a higher license" is normal.** An RN can fill an LVN or CNA place, and an LVN can fill a CNA place. The generator does this when it avoids an empty place, or when it avoids overtime. For example, a CNA place may go to an RN who has hours left, instead of a CNA who would run into overtime. The shift shows a small grey note, not a problem.
 - **"Short 1 RN" means nobody could fill that place.** The warning after generating names the shift and the role, for example "2026-11-16 night (ICU): short 2 RN". It means no one on your roster who is allowed to work that shift could take the RN place without breaking a hard rule (leave, rest hours, hour limits and so on). The Schedule page shows the same shift as short.
-- **What to do about a named shortfall:** assign a nurse of that role by hand, bring in a per-diem or agency nurse, or cover the place with a higher license. **Publish stays locked** until every short shift is fixed.
+- **What to do about a named shortfall:** assign a nurse of that role by hand, bring in a per-diem or agency nurse, or cover the place with a higher license. Until every short shift is fixed, Publish reads **"Publish with N open gaps"** and asks for a reason; the reason is recorded in the audit trail.
 - **An LVN or CNA can never be the charge nurse**, and the supervisor for a Level 2 nurse in ICU or ER must be an RN. The generator follows both rules.
 - **Not changed in 1.13 (changed in 1.14, see below):** the three variants were built the same way and were often identical, and the generator did not aim a nurse's hours at her contract. It still does not build shift blocks.
 
@@ -166,9 +166,9 @@ After generation (or after any manual edits), the schedule page shows a summary 
 
 ### Hard Violations — Must Fix
 
-Shown in **red**. These represent situations that are unsafe or non-compliant — for example, a shift with too few staff, or a charge nurse requirement that could not be met. The schedule should not be published with any hard violations outstanding.
+Shown in **red**. These represent situations that are unsafe or non-compliant — for example, a shift with too few staff, or a charge nurse requirement that could not be met. A rule that protects a nurse must be fixed before the schedule is published; open staffing gaps can be published with a recorded reason.
 
-> **Publish is blocked until violations are resolved.** If the schedule has any hard violations, the Publish button shows a lock icon and displays the violation count below it. All hard violations must be fixed before the schedule can be published.
+> **Publish is blocked while a rule that protects a nurse is broken.** If the schedule breaks one (rest between shifts, 60 hours, overlapping shifts, approved leave, competency, days in a row, per-diem availability, unit training, on-call limits), the Publish button shows a lock icon and displays how many issues must be fixed first. If the only problems are open staffing gaps (too few staff, no charge nurse, no supervisor for a Level 2 nurse, over the patient-to-nurse ratio), the button reads "Publish with N open gaps" and asks for a reason, which is recorded in the audit trail.
 
 - Each red entry shows the rule that was broken and how many shifts are affected.
 - Click any **red-bordered shift** in the grid to open the assignment dialog and fix it manually.
@@ -201,7 +201,7 @@ A small number of soft violations is normal and unavoidable — especially prefe
 
 Click any shift cell in the grid to open the violations detail panel for that shift. Violations are grouped into two sections:
 
-- **Hard Rule Violations (red)** — issues that must be resolved before the schedule is safe to publish, such as too few staff or a missing charge nurse.
+- **Hard Rule Violations (red)** — issues to resolve before publishing: a rule that protects a nurse must be fixed; an open staffing gap (too few staff, a missing charge nurse) can be published with a recorded reason.
 - **Soft Rule Violations (yellow)** — preference and fairness penalties for this shift. This includes both shift-specific issues (such as a nurse assigned to a shift type they prefer to avoid) and schedule-wide patterns (such as overtime or consecutive weekends). Schedule-wide items are marked with a **Schedule-wide** badge so you know the issue spans more than just this shift.
 
 ---

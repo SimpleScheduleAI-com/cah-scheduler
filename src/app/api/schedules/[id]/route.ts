@@ -26,6 +26,8 @@ import {
 import { computeCoverage, formatCoverageLine } from "@/lib/staffing/coverage";
 import { buildSchedulerContext } from "@/lib/engine/scheduler";
 import { hoursAgainstContract } from "@/lib/staffing/hours-against-contract";
+import { evaluateSchedule } from "@/lib/engine/rule-engine";
+import { publishGate, summariseGaps } from "@/lib/schedules/publish-gate";
 
 export async function GET(
   _request: Request,
@@ -263,6 +265,45 @@ export async function PUT(
     }
   }
 
+  // The publish gate (founder, 2026-12-02: "a manager has to post something").
+  // Open staffing gaps publish only with a recorded reason; a hard rule that
+  // protects a person blocks whatever the reason, because removing that
+  // assignment always fixes it. Enforced here, not only on the page.
+  const publishReason =
+    typeof body.reason === "string" ? body.reason.trim() : "";
+  let openGaps: ReturnType<typeof summariseGaps> = [];
+  let openGapCount = 0;
+  if (
+    existing &&
+    body.status === "published" &&
+    existing.status !== "published"
+  ) {
+    const gate = publishGate(evaluateSchedule(id).hardViolations);
+    if (gate.mode === "blocked") {
+      const n = gate.blocking.length;
+      const names = [...new Set(gate.blocking.map((v) => v.ruleName))];
+      return NextResponse.json(
+        {
+          error: `This schedule breaks ${n} ${n === 1 ? "rule" : "rules"} that must be fixed before publishing: ${names.join(", ")}.`,
+        },
+        { status: 422 },
+      );
+    }
+    if (gate.mode === "needs_reason") {
+      const n = gate.gaps.length;
+      if (publishReason.length === 0) {
+        return NextResponse.json(
+          {
+            error: `This schedule has ${n} open staffing ${n === 1 ? "gap" : "gaps"}. Give a reason to publish it as it is; the reason is recorded in the audit trail.`,
+          },
+          { status: 400 },
+        );
+      }
+      openGaps = summariseGaps(gate.gaps);
+      openGapCount = n;
+    }
+  }
+
   // Unpublishing withdraws the version of record from every nurse. It is the
   // wholesale-rework path (a one-person change is an amendment instead), so
   // it must be explained: the reason lands in the audit trail.
@@ -309,10 +350,19 @@ export async function PUT(
         action: scheduleAction,
         description: isUnpublish
           ? `Schedule unpublished: ${updated.name} — ${unpublishReason}`
-          : `Schedule ${scheduleAction}: ${updated.name}`,
-        justification: isUnpublish ? unpublishReason : undefined,
+          : openGapCount > 0
+            ? `Schedule published with ${openGapCount} open ${openGapCount === 1 ? "gap" : "gaps"}: ${updated.name} — ${publishReason}`
+            : `Schedule ${scheduleAction}: ${updated.name}`,
+        justification: isUnpublish
+          ? unpublishReason
+          : openGapCount > 0
+            ? publishReason
+            : undefined,
         previousState: existing ? { status: existing.status } : undefined,
-        newState: { status: updated.status },
+        newState:
+          openGapCount > 0
+            ? { status: updated.status, openGaps, openGapCount }
+            : { status: updated.status },
         performedBy: "nurse_manager",
       })
       .run();
