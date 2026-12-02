@@ -136,6 +136,8 @@ The patient count range and staffing requirements for each tier are configured u
 
 **Why it matters:** Everyone needs rest. Burnout hurts retention and safety.
 
+**A nurse's own limit.** Each nurse can also have a lower limit of her own ("Max Consecutive Days" on the staff list; the sample uses 3). That one is a preference, not this rule. The scheduler keeps to it, with one exception: when a shift would otherwise have no charge nurse (or, in the ICU or ER, no experienced RN to supervise), it may ask a qualified nurse to work past her own limit, never past the 5 days above, and only when nobody else can take the shift, an agency charge nurse included. The schedule then shows a flag such as "Samuel Okafor works 4 days in a row (2026-12-25 to 2026-12-28); own limit is 3" under Staff Preference Match, so you can see it and agree it with the nurse.
+
 ### 6. ICU/ER Competency Requirement
 
 **What it means:** Only staff with competency level 2 or higher can be assigned to **ICU or ER shifts**. Level 1 orientees are blocked from ICU/ER entirely.
@@ -357,7 +359,7 @@ Christmas Eve and Christmas Day count as ONE "Christmas" holiday:
 
 - Preferred shift type (day vs. night)
 - Preferred days off
-- Maximum consecutive days preferred
+- Maximum consecutive days preferred (a nurse working more days in a row than her own limit is flagged here; see rule 5 of the hard rules for the one case where the scheduler does it itself)
 - Preferred schedule pattern
 
 **Why it's soft:** We can't always honor preferences, but we try.

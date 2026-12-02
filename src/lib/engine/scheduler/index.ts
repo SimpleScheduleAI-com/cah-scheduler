@@ -83,6 +83,7 @@ export function buildSchedulerContext(scheduleId: string): SchedulerContext {
     publicHolidays: ruleContext.publicHolidays,
     historicalWeekendCounts: ruleContext.historicalWeekendCounts,
     priorAssignments,
+    hospitalMaxConsecutiveDays: ruleContext.hospitalMaxConsecutiveDays,
   };
 }
 

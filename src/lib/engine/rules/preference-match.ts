@@ -1,5 +1,6 @@
 import type { RuleEvaluator, RuleContext, RuleViolation } from "./types";
 import { utcDayOfWeek, weekdayName } from "@/lib/date/week";
+import { runDays } from "./consecutive-runs";
 
 export const preferenceMatchRule: RuleEvaluator = {
   id: "preference-match",
@@ -61,6 +62,26 @@ export const preferenceMatchRule: RuleEvaluator = {
           });
         }
       }
+    }
+
+    // Days in a row above her own limit. Her own limit is a preference (the
+    // hospital's limit is the hard rule, max-consecutive): the generator keeps
+    // to it except as a last resort for a shift with no charge nurse or
+    // supervisor (repair's `tryPastOwnLimit`), and a manager may go past it by
+    // hand. Every day past the limit is flagged, on that day's shift.
+    for (const day of runDays(context)) {
+      const staff = context.staffMap.get(day.staffId);
+      const limit = staff?.preferences?.maxConsecutiveDays;
+      if (!staff || limit == null || day.length <= limit) continue;
+      violations.push({
+        ruleId: "preference-match",
+        ruleName: "Staff Preference Match",
+        ruleType: "soft",
+        shiftId: day.shiftId,
+        staffId: day.staffId,
+        description: `${staff.firstName} ${staff.lastName} works ${day.length} days in a row (${day.start} to ${day.date}); own limit is ${limit}`,
+        penaltyScore: 0.7,
+      });
     }
 
     return violations;

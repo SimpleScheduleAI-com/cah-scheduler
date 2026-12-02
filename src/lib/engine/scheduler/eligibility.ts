@@ -14,6 +14,24 @@ import { isICUUnit } from "@/lib/engine/unit-utils";
 // in unit-utils.ts and is shared with the rule evaluators.
 export { isICUUnit };
 
+/** The hospital's limit on days worked in a row: the hard rule's default, and
+ *  the most the generator ever schedules. */
+export const HOSPITAL_MAX_CONSECUTIVE_DAYS = 5;
+
+export interface HardRuleOptions {
+  /**
+   * The nurse's own days-in-a-row limit (a staff preference, 3 by default)
+   * gives way to the hospital's limit: 5, or the lower number the Rules page
+   * stores (`context.hospitalMaxConsecutiveDays`), so the run can never be one
+   * the checker reports as a compliance issue. Her own limit is a preference,
+   * the hospital's is the hard rule. Set by one caller only: repair's last resort
+   * for a shift that would otherwise have no charge nurse, or no RN supervisor
+   * in the ICU/ER (`tryPastOwnLimit`; founder, 2026-12-02). Everything else,
+   * and every manual list of who can work a shift, keeps her own limit.
+   */
+  personalConsecutiveGivesWay?: boolean;
+}
+
 /**
  * Returns true if assigning `staffInfo` to `shiftInfo` passes every hard rule.
  * Checks are ordered by cost — cheapest first, most expensive last.
@@ -23,6 +41,7 @@ export function passesHardRules(
   shiftInfo: ShiftInfo,
   state: SchedulerState,
   context: SchedulerContext,
+  options: HardRuleOptions = {},
 ): boolean {
   const newStart = toDateTime(shiftInfo.date, shiftInfo.startTime);
   const newEnd = shiftEndDateTime(
@@ -102,8 +121,19 @@ export function passesHardRules(
     if (restHoursAfter < 10) return false;
   }
 
-  // 6. Max consecutive days (cap at 5; staff preference may be lower)
-  const maxConsec = Math.min(staffInfo.preferences?.maxConsecutiveDays ?? 5, 5);
+  // 6. Max consecutive days: the hospital's 5, or her own limit when it is
+  //    lower (her own limit gives way only when the caller asks, see
+  //    HardRuleOptions)
+  const maxConsec = options.personalConsecutiveGivesWay
+    ? Math.min(
+        context.hospitalMaxConsecutiveDays ?? HOSPITAL_MAX_CONSECUTIVE_DAYS,
+        HOSPITAL_MAX_CONSECUTIVE_DAYS,
+      )
+    : Math.min(
+        staffInfo.preferences?.maxConsecutiveDays ??
+          HOSPITAL_MAX_CONSECUTIVE_DAYS,
+        HOSPITAL_MAX_CONSECUTIVE_DAYS,
+      );
   if (state.wouldExceedConsecutiveDays(staffInfo.id, shiftInfo.date, maxConsec))
     return false;
 

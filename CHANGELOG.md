@@ -240,6 +240,38 @@ says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-des
   `publish-wording.ts`, `schedules/[id]/route.ts`, `schedule/[id]/page.tsx`,
   `change-reason-dialog.tsx`)
 
+- **A nurse's own days-in-a-row limit gives way for a charge nurse or
+  supervisor (founder, 2026-12-02).** The hospital's limit (5 days in a row) is
+  the hard rule; a nurse's own, lower limit (3 in the sample) is her preference.
+  The generator treated her own limit as absolute, so a short-staffed ICU could
+  end with a shift that had no charge nurse and no supervisor (Christmas night
+  in one run) while a charge nurse was free and inside every hospital limit.
+  Now repair has a last resort, after everything else: such a shift may take a
+  qualified nurse past her own limit, never past the hospital's (5 days, or the
+  lower number stored on the Rules page), and only when nobody can take the
+  place within every limit (an agency charge nurse comes first). The nurse
+  whose run of days would be shortest is taken. If the shift already had
+  everyone it needs she takes the place of one of them: an RN leaves when an RN
+  joins, so the mix of roles stays (then an agency nurse first, one on
+  overtime, per-diem, floated, the most hours), and no shift gains an extra
+  person. Ordinary RN, LVN and CNA places never use it. Each day past her limit
+  shows on the schedule as a Staff Preference Match flag, for example "Samuel
+  Okafor works 4 days in a row (2027-01-20 to 2027-01-23); own limit is 3"; it
+  is never a compliance issue. Measured on short-staffed rosters with long
+  leave and no agency charge nurse (12 weeks, two runs each): ICU shifts
+  without a charge nurse or supervisor 1 or 2 per schedule before, 0 after, one
+  nurse flagged for a run of 4 or 5 days, no hard rule broken. With the
+  sample's agency charge nurses the exception is not needed. The lists of who
+  can take a shift by hand are unchanged. An independent review of this change
+  found three defects before it was committed, each fixed and tested: the last
+  resort could pass over a nurse it had itself just freed and who was within
+  every limit; it ignored a hospital limit set below 5; and it could take the
+  CNA off a shift so that an RN held her place. (`scheduler/repair.ts`,
+  `scheduler/eligibility.ts`, `scheduler/state.ts`, `scheduler/types.ts`,
+  `scheduler/index.ts`, `rule-engine.ts`, `rules/types.ts`,
+  `rules/preference-match.ts`, `rules/consecutive-runs.ts` (new),
+  `rules/max-consecutive.ts`)
+
 ### Sample hospital
 
 - **Agency charge nurses (founder, 2026-12-02).** The sample workbook gains
@@ -480,6 +512,21 @@ is on charge shifts, and no schedule at least $50 cheaper was found.').
   and at least $50 cheaper; the three schedules differ pairwise.
   `import/sample-links.test.ts` (new, 4), `integration/sample-workbook.test.ts`
   (the sample's size and make-up, now with the three agency charge RNs).
+- `scheduler/personal-consecutive.test.ts` (new, 18): the option on
+  `passesHardRules` (kept by default; a fourth and fifth day pass when asked; a
+  sixth never; rest still refuses); `consecutiveRunWith`; repair's last resort
+  (the only charge nurse works a fourth day and replaces the nurse on a full
+  shift; fills an open place without taking anyone off; an agency charge nurse
+  comes first; never past 5 days; not for an ordinary place; the shorter run
+  wins over the usual pick; the ICU supervisor case; a nurse within every limit
+  before one past hers; the stored hospital limit as the ceiling; an RN leaves,
+  not the CNA; a supervisor alone when no charge nurse can come; a Level 1 with
+  no Level 5 already there does not stop someone leaving).
+- `rules/personal-consecutive-flag.test.ts` (new, 8): no flag at her limit;
+  the fourth day flagged on its shift; the fourth and fifth both; a day off
+  resets; no preferences or a limit of 5, no flag; days in another schedule
+  extend the run; never a compliance issue; the hard rule never flags the first
+  day of a run whatever limit is stored.
 - `integration/agency-charge.test.ts` (new, 2): four Med-Surg charge nurses on
   leave for the same two weeks; without the agency charge nurses at least 8
   shifts have no charge nurse; with them every shift has one, the agency charge

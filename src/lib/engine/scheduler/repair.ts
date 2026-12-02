@@ -185,6 +185,149 @@ function tryDirect(
 }
 
 /**
+ * Who gives up her place when a charge nurse or supervisor joins a shift that
+ * already had everyone it needs. First, someone whose leaving keeps the
+ * shift's mix of roles (an RN leaves when an RN joins: the CNA or LVN is not
+ * taken off so that an RN holds her place). Then: an agency nurse first, then
+ * a nurse who is on overtime that week, then a per-diem nurse, then a nurse
+ * floated from another unit, then whoever has the most hours that week. Never
+ * the shift's charge nurse, and never someone whose leaving would put the
+ * shift short of a role place or leave a Level 1 with no Level 5 when it had
+ * one. Null when nobody can leave.
+ */
+function pickLeaver(
+  onShift: AssignmentDraft[],
+  joining: StaffInfo,
+  shift: ShiftInfo,
+  state: SchedulerState,
+  context: SchedulerContext,
+): AssignmentDraft | null {
+  const need = shiftNeed(shift, { unitConfig: context.unitConfig });
+  const before = computeCoverage(
+    onShift.map((a) => roleOf(a, context)),
+    need,
+  );
+  const levelOf = (a: AssignmentDraft) =>
+    context.staffMap.get(a.staffId)?.icuCompetencyLevel ?? 0;
+  const orphanedLevel1 = (levels: number[]) =>
+    levels.includes(1) && !levels.includes(5);
+  const hadOrphan = orphanedLevel1(onShift.map(levelOf));
+  /** The shift's coverage with `a` gone and the joiner on it. */
+  const without = (a: AssignmentDraft) =>
+    computeCoverage(
+      [
+        ...onShift.filter((x) => x !== a).map((x) => roleOf(x, context)),
+        joining.role,
+      ],
+      need,
+    );
+  const canLeave = onShift.filter((a) => {
+    if (a.isChargeNurse) return false;
+    if (without(a).shortTotal > before.shortTotal) return false;
+    const levels = [
+      ...onShift.filter((x) => x !== a).map(levelOf),
+      joining.icuCompetencyLevel,
+    ];
+    return hadOrphan || !orphanedLevel1(levels);
+  });
+  if (canLeave.length === 0) return null;
+  // Keep the mix of roles when someone's leaving allows it.
+  const keepsMix = canLeave.filter(
+    (a) => without(a).overQualified <= before.overQualified,
+  );
+  const pool = keepsMix.length > 0 ? keepsMix : canLeave;
+
+  const weekHours = (a: AssignmentDraft) =>
+    state.getWeeklyHours(a.staffId, shift.date);
+  const rank = (a: AssignmentDraft) => {
+    const s = context.staffMap.get(a.staffId);
+    if (s?.employmentType === "agency") return 0;
+    if (weekHours(a) > 40) return 1;
+    if (s?.employmentType === "per_diem") return 2;
+    if (s?.homeUnit && s.homeUnit !== shift.unit) return 3;
+    return 4;
+  };
+  return [...pool].sort(
+    (x, y) => rank(x) - rank(y) || weekHours(y) - weekHours(x),
+  )[0];
+}
+
+/**
+ * Last resort for a shift with no charge nurse (`asCharge`) or, in the ICU/ER,
+ * no RN Level 4+ (`asLevel4`): a nurse's own days-in-a-row limit gives way, up
+ * to the hospital's 5 days (founder, 2026-12-02: her own limit is a
+ * preference; a shift without a charge nurse or supervisor breaks a hard
+ * rule). The caller tries this only after tryDirect and trySwap found nobody
+ * within every limit, so any other nurse who can take the place, an agency
+ * charge nurse included, comes first. Every other hard rule still holds (rest,
+ * 60 hours in 7 days, leave, unit, the hospital's 5 days).
+ *
+ * Of several nurses the one whose run of days would be shortest is taken, then
+ * the usual order of choice. When the shift already had everyone it needs, she
+ * takes the place of one of them (`pickLeaver`) so the shift does not end with
+ * one nurse too many; when it was short, she fills the open place. The
+ * schedule shows the exception as a Staff Preference Match flag
+ * (rules/preference-match.ts).
+ */
+function tryPastOwnLimit(
+  shift: ShiftInfo,
+  asCharge: boolean,
+  asLevel4: boolean,
+  assignments: AssignmentDraft[],
+  context: SchedulerContext,
+  inputs: ChoiceInputs,
+  policy: CostPolicy,
+): AssignmentDraft[] | null {
+  const state = buildStateFrom(assignments, context.priorAssignments);
+  const onShift = state.getShiftAssignments(shift.id);
+  const onShiftIds = new Set(onShift.map((a) => a.staffId));
+
+  const candidates = context.staffList.filter((s) => {
+    if (!s.isActive || onShiftIds.has(s.id)) return false;
+    if (asCharge && !canBeCharge(s)) return false;
+    if (asLevel4 && !canSupervise(s)) return false;
+    return passesHardRules(s, shift, state, context, {
+      personalConsecutiveGivesWay: true,
+    });
+  });
+  if (candidates.length === 0) return null;
+
+  // A nurse within every limit, her own included, always comes first. The
+  // passes found none, but this loop's own moves can free one (a nurse who
+  // left a full shift), and nobody's limit is spent while she can work.
+  const withinOwnLimit = candidates.filter((s) =>
+    passesHardRules(s, shift, state, context),
+  );
+  // Otherwise the shortest run of days first: the exception is kept as small
+  // as it can be.
+  const runOf = (s: StaffInfo) => state.consecutiveRunWith(s.id, shift.date);
+  const shortestRun = Math.min(...candidates.map(runOf));
+  const fewestDays =
+    withinOwnLimit.length > 0
+      ? withinOwnLimit
+      : candidates.filter((s) => runOf(s) === shortestRun);
+  const byCost = preferByCost(fewestDays, shift, state, policy, {
+    context,
+    inputs,
+  });
+  const narrowed = asCharge
+    ? narrowForCharge(byCost, shift, state, context, inputs, policy)
+    : narrowForPlace(byCost, shift, state, context, inputs);
+  const best = pickLeastLoaded(narrowed, shift.date, state);
+  const joined = makeDraft(best.id, shift, asCharge, state, context);
+
+  const wasShort =
+    computeCoverage(
+      onShift.map((a) => roleOf(a, context)),
+      shiftNeed(shift, { unitConfig: context.unitConfig }),
+    ).shortTotal > 0;
+  const leaver = wasShort
+    ? null
+    : pickLeaver(onShift, best, shift, state, context);
+  return [...assignments.filter((a) => a !== leaver), joined];
+}
+
+/**
  * Try to fix a Level 4+ requirement (charge or supervisor) by moving a Level 4+
  * nurse from a lower-criticality shift to `shift`.
  *
@@ -693,6 +836,32 @@ export function repairHardViolations(
     }
 
     if (!madeProgress) break;
+  }
+
+  // Last resort, after every pass above has done what it can: a shift still
+  // without a charge nurse or (ICU/ER) an RN Level 4+ may take a nurse past
+  // her own days-in-a-row limit, never past the hospital's (tryPastOwnLimit).
+  for (const { shift, needsCharge, needsLevel4 } of findViolations(
+    assignments,
+    context,
+  )) {
+    if (!needsCharge && !needsLevel4) continue;
+    const attempt = (asCharge: boolean) =>
+      tryPastOwnLimit(
+        shift,
+        asCharge,
+        !asCharge,
+        assignments,
+        context,
+        inputs,
+        policy,
+      );
+    // A charge nurse also supervises. When the shift needs one and none can
+    // come, a supervisor alone is still tried, so a Level 2 is not left alone.
+    const pastOwnLimit =
+      (needsCharge ? attempt(true) : null) ??
+      (needsLevel4 ? attempt(false) : null);
+    if (pastOwnLimit) assignments = pastOwnLimit;
   }
 
   // Describe what is still short, from the final assignments, with the real reasons

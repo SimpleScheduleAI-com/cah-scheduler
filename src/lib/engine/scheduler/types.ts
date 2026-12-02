@@ -111,6 +111,12 @@ export interface SchedulerContext {
    *  `opts.hourlyRates`); absent = the generator has no rates and "cost"
    *  behaves as "balanced". Never set for Balanced or Fairness. */
   hourlyRates?: Map<string, number | null>;
+  /** The hospital's limit on days in a row as the Rules page stores it (the
+   *  active Maximum Consecutive Days rule's `maxConsecutiveDays`), when it is
+   *  a whole number of 1 or more. The ceiling of repair's last resort
+   *  (`tryPastOwnLimit`), so the generator cannot make a run the checker then
+   *  reports as a compliance issue. Absent = 5. */
+  hospitalMaxConsecutiveDays?: number;
 }
 
 // Re-export types from rules for convenience

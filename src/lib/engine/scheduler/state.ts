@@ -161,6 +161,19 @@ export class SchedulerState {
     return count > maxConsecutive;
   }
 
+  /**
+   * Days in the run of consecutive worked days that `date` would belong to if
+   * she worked it (the day itself counts; her days in other schedules count,
+   * as in `wouldExceedConsecutiveDays`).
+   */
+  consecutiveRunWith(staffId: string, date: string): number {
+    const dates = this.workedDatesByStaff.get(staffId) ?? new Set<string>();
+    let count = 1;
+    for (let i = 1; dates.has(addDays(date, -i)); i++) count++;
+    for (let i = 1; dates.has(addDays(date, i)); i++) count++;
+    return count;
+  }
+
   /** Hours already worked during the calendar week (Mon–Sun) containing `date`. */
   getWeeklyHours(staffId: string, date: string): number {
     const weekStart = getWeekStart(date);

@@ -51,7 +51,11 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    Direct (add an eligible person) then Release (move a person from another
    shift and back-fill it; never opens a new hole; RN and LVN places only, a
    CNA or any-role place gets Direct only). A charge nurse is never
-   released. The older `trySwap` step is unchanged.
+   released. The older `trySwap` step is unchanged. Last, a shift still
+   without a charge nurse or ICU/ER supervisor may take a qualified nurse
+   past her own days-in-a-row limit, never past the hospital's 5
+   (`tryPastOwnLimit`; `passesHardRules` with `personalConsecutiveGivesWay`
+   is used nowhere else).
 3. **Improvement** — `localSearch()` (`local-search.ts`) runs randomized swap
    improvement. A swap between different roles is refused when it worsens
    either shift's shortfall (`worsensShortfall` in `isSwapValid`); the overtime

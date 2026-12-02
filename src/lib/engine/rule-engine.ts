@@ -382,7 +382,27 @@ export function buildContext(scheduleId: string): RuleContext {
     ruleParameters: {},
     historicalWeekendCounts,
     priorAssignments,
+    hospitalMaxConsecutiveDays: hospitalMaxConsecutiveDays(),
   };
+}
+
+/**
+ * The hospital's limit on days in a row as the Rules page stores it: the
+ * `maxConsecutiveDays` of the active rule whose evaluator is
+ * "max-consecutive", when it is a whole number of 1 or more. Undefined when
+ * the rule is switched off or the value is unusable (the generator then keeps
+ * its own ceiling of 5).
+ */
+export function hospitalMaxConsecutiveDays(): number | undefined {
+  for (const r of db.select().from(rule).where(eq(rule.isActive, true)).all()) {
+    const params = (r.parameters ?? {}) as Record<string, unknown>;
+    if (params.evaluator !== "max-consecutive") continue;
+    const n = params.maxConsecutiveDays;
+    return typeof n === "number" && Number.isInteger(n) && n >= 1
+      ? n
+      : undefined;
+  }
+  return undefined;
 }
 
 export function evaluateSchedule(scheduleId: string): EvaluationResult {

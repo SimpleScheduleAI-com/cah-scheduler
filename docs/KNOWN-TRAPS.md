@@ -642,3 +642,22 @@ subagent completes work in the same tree, before building on top of them.
   on a UTC server (Railway's default; check no `TZ` is set there) and wrong
   west of it: under `TZ=America/Chicago` two tests of
   `rules/soft-rules.test.ts` fail.
+- **A nurse's own days-in-a-row limit has two readers that differ on purpose.**
+  `passesHardRules` treats it as absolute everywhere except repair's last
+  resort (`tryPastOwnLimit`, option `personalConsecutiveGivesWay`), and the
+  hand lists (`getRejectionReasons`: the Assign dialog, callout and coverage
+  candidates) always show "would exceed N consecutive days". The checker
+  never treats it as a compliance issue: `max-consecutive` reads the
+  hospital's limit only, and `preference-match` flags her own. Do not pass
+  the option from any other caller (a sweep or local search that used it
+  would spend the exception on ordinary places), and do not make
+  `max-consecutive` read the personal limit (the generator's own last resort
+  would then block publishing).
+- **The generator's own ceilings are not the Rules page's.** `passesHardRules`
+  hard-codes 10 hours' rest, 60 hours in 7 days and 5 days in a row, while the
+  checker reads each rule's stored parameters. Only repair's last resort reads
+  the stored days-in-a-row limit (`context.hospitalMaxConsecutiveDays`). A
+  hospital that lowers a limit on the Rules page gets schedules generated to
+  the old number and flagged by the checker. Also: if Staff Preference Match is
+  switched off, a run past a nurse's own limit made by the last resort is not
+  flagged anywhere.

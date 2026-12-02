@@ -1090,3 +1090,38 @@ yet — generate the schedule first").
 If wrong: `src/lib/schedules/publish-gate.ts` (`GAP_RULE_IDS`, `publishGate`).
 Emptying `GAP_RULE_IDS` makes every hard violation blocking again, on the page
 and on the server.
+
+## 2026-12-02 — A nurse's own days-in-a-row limit gives way for a charge nurse or supervisor
+
+Founder's decision ("makes sense, breaking a staff preference, not hard
+rule"): when a shift would otherwise have no charge nurse, or no RN Level 4+
+in the ICU/ER, the generator may take a qualified nurse past her own
+days-in-a-row limit (3 in the sample), up to the hospital's limit (5 days, or the lower number stored on the Rules page) and never past it, and the schedule flags it.
+
+Why: the stress run of 2026-12-02 found short-staffed ICU schedules with one or
+two shifts that had no charge nurse and no supervisor, Christmas night among
+them, while a charge nurse was free and within every hospital limit; only her
+own 3-day limit stood in the way. A shift without a charge nurse breaks a hard
+rule and blocks publishing; a fourth day in a row is something a manager asks
+of a charge nurse.
+
+How narrow it is: only repair's last resort (`tryPastOwnLimit`), only for the
+charge place and the ICU/ER supervisor, only after every nurse who can take
+the place within all limits has been tried (an agency charge nurse comes
+first), the shortest run first. An ordinary RN, LVN or CNA place never uses it.
+Every other hard rule holds. On a full shift she takes the place of one of the people on it (an RN leaves when an RN joins), so staffing levels and the mix of roles do not change. My call, not the founder's: among nurses past their own limit the shortest resulting run is taken, not the fewest days past her own limit. Each day past her limit shows
+as a Staff Preference Match flag.
+
+Measured (short-staffed rosters with long leave and no agency charge nurse,
+12 weeks, two runs each): ICU shifts without a charge nurse or supervisor went
+from 1 or 2 per schedule to 0, with one nurse flagged for a run of 4 or 5 days;
+no hard rule broken by an independent check. On the sample as shipped (with
+agency charge nurses) the exception is not needed and no run is flagged.
+
+Not changed: the lists of who can take a shift by hand still show her own
+limit as a reason she is unavailable, and the cards' "Preferences not met"
+count does not include days in a row.
+
+If wrong: remove the last-resort loop at the end of `repairHardViolations`
+(`src/lib/engine/scheduler/repair.ts`); the flag in
+`src/lib/engine/rules/preference-match.ts` can stay.

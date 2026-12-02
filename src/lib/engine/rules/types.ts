@@ -168,6 +168,11 @@ export interface RuleContext {
    *  assignments the person already holds. The name is kept from when it held
    *  only the 7 days before the schedule. Optional — absent in legacy callers/tests. */
   priorAssignments?: PriorAssignmentInfo[];
+  /** The hospital's limit on days in a row as the Rules page stores it (see
+   *  `hospitalMaxConsecutiveDays` in rule-engine.ts). Not read by any rule
+   *  evaluator (each reads its own `ruleParameters`); carried here so the
+   *  schedule generator, which builds its context from this one, has it. */
+  hospitalMaxConsecutiveDays?: number;
 }
 
 export interface RuleEvaluator {
