@@ -1031,3 +1031,31 @@ preference) rather than on the pair's total.
 If wrong: the guard is `weights.protectPreferences` in
 `weekendRedistributionSweep` (`local-search.ts`) and the weights are built in
 `runner.ts` just above the derived Fairness path.
+
+## 2026-12-02 — The sample hospital lists agency charge nurses
+
+Founder's instruction after testing: "Shifts without a charge nurse: add agency
+charge nurses in the excel for cases like these." The sample workbook now has
+three agency RNs at Level 4 marked charge-qualified (two for Med-Surg, one for
+the ICU).
+
+Why data and not a rule: whether an agency nurse may be in charge is each
+hospital's call, and the staff list already carries it ("Charge Nurse
+Qualified"). The generator always allowed a charge-qualified agency RN in the
+charge place, last in the order of choice; the sample had none, so a week with
+most charge nurses on leave ended with shifts that had no charge nurse and a
+schedule that could not be published.
+
+Measured (12 weeks, four of six Med-Surg charge nurses on leave for two weeks):
+9 shifts without a charge nurse before, 0 after; a fully staffed period books
+no agency and is unchanged.
+
+Not decided: (1) whether a nurse's own days-in-a-row limit (3 in the sample)
+should give way, up to the hospital's 5, when the alternative is a shift with
+no charge nurse (an agency charge nurse now covers the cases measured, so this
+matters only for a hospital that lists none); (2) whether a schedule with a
+gap that cannot be fixed may be published with a recorded reason.
+
+If wrong: remove the three rows at the end of `ROSTER` and `ICU_ROSTER` in
+`src/lib/demo/sample-hospital.ts` and rebuild the snapshots
+(`npx tsx scripts/build-sample-workbook.ts`).

@@ -204,6 +204,27 @@ says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-des
   west of UTC a Saturday read as Friday. Other rule evaluators still read
   local time (see `docs/KNOWN-TRAPS.md`).
 
+### Sample hospital
+
+- **Agency charge nurses (founder, 2026-12-02).** The sample workbook gains
+  three agency RNs at Level 4 who are charge-qualified: Yvonne Marsh and Zachary
+  Nolan (Med-Surg) and Abigail Owens (ICU). Why: with four of the six Med-Surg
+  charge nurses on approved leave in the same weeks, the two who remain can hold
+  at most ten of a week's fourteen charge places (60 hours in 7 days), so the
+  generator had to leave shifts without a charge nurse, and such a schedule
+  cannot be published. No rule changed: an agency nurse marked charge-qualified
+  could always hold the charge place, last in the order of choice; the sample
+  simply had none. Measured on that case (default sample, 12 weeks, the four on
+  leave for two of them, seed 1): 9 shifts without a charge nurse before, 0
+  after, with 12 agency shifts in Balanced; on three short-staffed rosters
+  with long leave (8 vacancies, 12 weeks, two runs each) the ICU had 1 or 2
+  shifts without a charge nurse or supervisor before, 0 after. A fully staffed
+  period is unchanged (no agency shift in the 12-week control run of either
+  unit). The sample now has 46 staff (Med-Surg 33, ICU 13); they are last on
+  each unit's rows, so nobody else's row moved. The two committed snapshot
+  workbooks in `public/` are rebuilt. (`demo/sample-hospital.ts`,
+  `docs/DEMO-SETUP.md`, `docs/05-scheduling-rules.md`, `docs/09-using-the-app.md`)
+
 ### Fixed
 
 - **A schedule period must end after it starts.** In "New Schedule Period" the
@@ -421,7 +442,13 @@ is on charge shifts, and no schedule at least $50 cheaper was found.').
   vacancies; Balanced has no relievable overtime, no short shift and no hard
   violation; Fairness offered, different, kinder, misses no more preferences and no cheaper; Cost offered
   and at least $50 cheaper; the three schedules differ pairwise.
-  `import/sample-links.test.ts` (new, 4), `integration/sample-workbook.test.ts`.
+  `import/sample-links.test.ts` (new, 4), `integration/sample-workbook.test.ts`
+  (the sample's size and make-up, now with the three agency charge RNs).
+- `integration/agency-charge.test.ts` (new, 2): four Med-Surg charge nurses on
+  leave for the same two weeks; without the agency charge nurses at least 8
+  shifts have no charge nurse; with them every shift has one, the agency charge
+  nurses hold charge places only in those two weeks, and no hard rule is
+  broken.
 
 ## [1.21.0] - 2026-11-29
 

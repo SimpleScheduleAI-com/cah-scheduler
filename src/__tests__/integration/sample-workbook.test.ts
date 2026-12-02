@@ -94,15 +94,15 @@ describe("the demo workbook", () => {
     expect(parsed.errors).toEqual([]);
     expect(parsed.warnings).toEqual([]);
 
-    // two units, each with its own people: 31 in Med-Surg, 12 in the ICU
-    expect(parsed.staff).toHaveLength(43);
+    // two units, each with its own people: 33 in Med-Surg, 13 in the ICU
+    expect(parsed.staff).toHaveLength(46);
     const medSurg = parsed.staff.filter((s) => s.homeUnit === "Med-Surg");
     const icu = parsed.staff.filter((s) => s.homeUnit === "ICU");
-    expect(medSurg).toHaveLength(31);
-    expect(icu).toHaveLength(12);
+    expect(medSurg).toHaveLength(33);
+    expect(icu).toHaveLength(13);
     const count = (pred: (s: (typeof parsed.staff)[number]) => boolean) =>
       medSurg.filter(pred).length;
-    expect(count((s) => s.role === "RN")).toBe(14);
+    expect(count((s) => s.role === "RN")).toBe(16);
     expect(count((s) => s.role === "LPN")).toBe(7);
     expect(count((s) => s.role === "CNA")).toBe(10);
 
@@ -117,7 +117,7 @@ describe("the demo workbook", () => {
       "RN/part_time": 2,
       "RN/float": 1,
       "RN/per_diem": 2,
-      "RN/agency": 1,
+      "RN/agency": 3,
       "LPN/full_time": 4,
       "LPN/part_time": 2,
       "LPN/per_diem": 1,
@@ -149,8 +149,8 @@ describe("the demo workbook", () => {
     expect(parsed.staff.every((s) => s.maxConsecutiveDays === 3)).toBe(true);
     expect(
       new Set(parsed.staff.map((s) => `${s.firstName} ${s.lastName}`)).size,
-    ).toBe(43);
-    expect(new Set(parsed.staff.map((s) => s.email)).size).toBe(43);
+    ).toBe(46);
+    expect(new Set(parsed.staff.map((s) => s.email)).size).toBe(46);
     expect(
       parsed.staff.every(
         (s) =>
@@ -198,6 +198,26 @@ describe("the demo workbook", () => {
     expect(fullTimeRNs.filter((s) => s.icuCompetencyLevel === 3)).toHaveLength(
       2,
     );
+    // agency charge RNs, the reserve for a week when the unit's own charge
+    // nurses are away: two in Med-Surg, one in the ICU, each an RN, Level 4,
+    // charge-qualified; the other agency staff are not charge-qualified
+    const agencyCharge = parsed.staff
+      .filter((s) => s.employmentType === "agency" && s.isChargeNurseQualified)
+      .map(
+        (s) =>
+          `${s.firstName} ${s.lastName}: ${s.role} L${s.icuCompetencyLevel} ${s.homeUnit}`,
+      )
+      .sort();
+    expect(agencyCharge).toEqual([
+      "Abigail Owens: RN L4 ICU",
+      "Yvonne Marsh: RN L4 Med-Surg",
+      "Zachary Nolan: RN L4 Med-Surg",
+    ]);
+    expect(
+      parsed.staff.filter(
+        (s) => s.employmentType === "agency" && !s.isChargeNurseQualified,
+      ),
+    ).toHaveLength(2);
     expect(fullTimeRNs.filter((s) => s.weekendExempt)).toHaveLength(1);
     expect(parsed.staff.filter((s) => s.weekendExempt)).toHaveLength(1);
 
@@ -223,17 +243,24 @@ describe("the demo workbook", () => {
     for (const s of perDiem) expect(s.prnAvailableDays).toHaveLength(3);
     expect(new Set(perDiem.flatMap((s) => s.prnAvailableDays)).size).toBe(7);
 
-    // the ICU's people: 12 RNs (no LVN, no CNA), each on her own unit's roster
+    // the ICU's people: 13 RNs (no LVN, no CNA), each on her own unit's roster
     expect(icu.every((s) => s.role === "RN")).toBe(true);
     const icuTable: Record<string, number> = {};
     for (const s of icu)
       icuTable[s.employmentType] = (icuTable[s.employmentType] ?? 0) + 1;
-    expect(icuTable).toEqual({ full_time: 9, part_time: 2, per_diem: 1 });
+    expect(icuTable).toEqual({
+      full_time: 9,
+      part_time: 2,
+      per_diem: 1,
+      agency: 1,
+    });
     expect(
       icu.find((s) => s.employmentType === "per_diem")?.prnAvailableDays,
     ).toHaveLength(3);
     // 9 x 36 h + 2 x 24 h = 372 h, 111% of the 336 h weekly need
-    const icuRegular = icu.filter((s) => s.employmentType !== "per_diem");
+    const icuRegular = icu.filter(
+      (s) => !["per_diem", "agency"].includes(s.employmentType),
+    );
     const contractHours = (s: (typeof icu)[number]) => s.fte * 40;
     const icuContract = icuRegular.reduce((n, s) => n + contractHours(s), 0);
     expect(icuContract).toBe(372);
@@ -248,7 +275,8 @@ describe("the demo workbook", () => {
     expect(level(3)).toHaveLength(3);
     expect(level(2)).toHaveLength(2);
     expect(icu.filter((s) => s.icuCompetencyLevel < 2)).toHaveLength(0);
-    expect(icu.filter((s) => s.isChargeNurseQualified)).toHaveLength(6);
+    // six of the ICU's own nurses, and the agency charge RN
+    expect(icu.filter((s) => s.isChargeNurseQualified)).toHaveLength(7);
     // shift preferences are satisfiable: those who prefer a shift type or have
     // none hold at least the 168 contract hours of its places (7 x 2 RN x 12 h)
     const holds = (types: string[]) =>
@@ -413,9 +441,9 @@ describe("the demo workbook", () => {
     ]);
   });
 
-  it("every one of the 43 staff has an hourly rate set by the rule, inside the ranges of her role and employment type", () => {
+  it("every one of the 46 staff has an hourly rate set by the rule, inside the ranges of her role and employment type", () => {
     const parsed = parseExcelFile(toArrayBuffer(buildSampleWorkbook(TODAY)));
-    expect(parsed.staff).toHaveLength(43);
+    expect(parsed.staff).toHaveLength(46);
     expect(parsed.warnings).toEqual([]);
     // [lowest, highest] by stored role and employment type, before the
     // rounding to $0.25 (so a quarter of a dollar of slack on each side).

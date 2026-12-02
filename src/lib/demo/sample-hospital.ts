@@ -144,8 +144,8 @@ function p(
 }
 
 /**
- * The 31 Med-Surg people, in the order they appear on the Staff sheet (the
- * ICU's 12 follow them, below).
+ * The 33 Med-Surg people, in the order they appear on the Staff sheet (the
+ * ICU's 13 follow them, below).
  *
  * Sized to the grid (day 2 RN + 1 LVN + 2 CNA, night 2 RN + 1 LVN + 1 CNA;
  * 7 shifts of 12 hours a week, so the weekly need is RN 336 h, LVN 168 h, CNA
@@ -233,7 +233,7 @@ const ROSTER: SamplePerson[] = [
     prnDays: ["Tue", "Fri", "Sun"],
     notes: "Per diem",
   }),
-  // Agency RN (1): a safety net for the manager, never used by the generator
+  // Agency RN (1): booked by the generator only when no staff nurse can cover
   p("Gregory", "Foster", "RN", "agency", 0, 3, 3, "2025-01-06", "any", {
     notes: "Agency nurse",
   }),
@@ -306,6 +306,18 @@ const ROSTER: SamplePerson[] = [
   p("Renee", "Foster", "CNA", "full_time", 0.9, 2, 4, "2020-09-14", "day", {
     daysOff: ["Tuesday"],
   }),
+  // Agency charge RNs (2, Level 4, charge-qualified): the reserve for a week
+  // when the unit's own charge nurses are away (founder, 2026-12-02). Two, so
+  // a day and a night charge place can be covered in the same week. Last on
+  // the roster so nobody else's row moves. Never booked while staff can cover.
+  p("Yvonne", "Marsh", "RN", "agency", 0, 4, 4, "2025-03-03", "any", {
+    charge: true,
+    notes: "Agency charge nurse",
+  }),
+  p("Zachary", "Nolan", "RN", "agency", 0, 4, 4, "2025-04-07", "any", {
+    charge: true,
+    notes: "Agency charge nurse",
+  }),
 ];
 
 /** An ICU RN: `p` with the ICU as home unit. */
@@ -338,7 +350,7 @@ function icuRn(
 }
 
 /**
- * The 12 ICU people, after the Med-Surg ones on the Staff sheet. The ICU is
+ * The 13 ICU people, after the Med-Surg ones on the Staff sheet. The ICU is
  * 4 beds with a usual census of 2 to 3; its Normal Census band needs 2 RN on
  * every shift, day and night, and no LVN or CNA (7 shifts of 12 hours a week,
  * so the weekly need is RN 336 h). Only RNs work here, and each has the ICU as
@@ -414,6 +426,12 @@ const ICU_ROSTER: SamplePerson[] = [
     prnDays: ["Mon", "Wed", "Sat"],
     crossTrained: [SAMPLE_UNIT],
     notes: "Per diem, cross-trained for Med-Surg",
+  }),
+  // Agency charge RN (1, Level 4, charge-qualified): the ICU's reserve for a
+  // shift with no charge nurse or supervisor of its own (founder, 2026-12-02).
+  icuRn("Abigail", "Owens", "agency", 0, 4, 4, "2025-03-17", "any", {
+    charge: true,
+    notes: "Agency charge nurse",
   }),
 ];
 

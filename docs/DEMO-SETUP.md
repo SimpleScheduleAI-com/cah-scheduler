@@ -67,7 +67,7 @@ real first-time user would.
 ### What the sample hospital contains
 
 A Texas-style critical access hospital with two units, **Med-Surg** (21-bed
-Medical-Surgical and Swing Bed) and **ICU** (4 beds), 43 staff in all, each
+Medical-Surgical and Swing Bed) and **ICU** (4 beds), 46 staff in all, each
 unit with its own people, built so the schedule generator can staff every
 shift of either unit. Three nurses are cross-trained for the other unit (see
 below); everyone else works only in her home unit. Both units get their Day
@@ -75,10 +75,11 @@ and Night shifts when the workbook is imported.
 
 **Med-Surg**
 
-- **31 staff** (all fictional except the two demo logins, James Wilson and
-  Olivia Bennett): 14 RNs, 7 LVNs and 10 CNAs. By employment type: 8 full-time
+- **33 staff** (all fictional except the two demo logins, James Wilson and
+  Olivia Bennett): 16 RNs, 7 LVNs and 10 CNAs. By employment type: 8 full-time
   RNs (2 at Level 5 and 4 at Level 4, all charge-qualified), 2 part-time RNs,
-  1 float RN, 2 per-diem RNs and 1 agency RN; 4 full-time LVNs, 2 part-time
+  1 float RN, 2 per-diem RNs and 3 agency RNs (two of them agency charge
+  nurses, below); 4 full-time LVNs, 2 part-time
   LVNs and 1 per-diem LVN; 6 full-time CNAs, 1 part-time CNA, 1 float CNA,
   1 per-diem CNA and 1 agency CNA. Per-diem staff each list three available
   weekdays, and between them every day of the week is covered.
@@ -90,8 +91,16 @@ and Night shifts when the workbook is imported.
   preferences can all be met: for each role, the nurses who prefer nights or
   have no preference hold enough hours for the night shifts, and the same for
   days. One RN is weekend exempt and works no weekends. The float RN (Laura
-  Peterson) is Level 3 and not charge-qualified, so six RNs can be charge:
-  James Wilson and Carol Ramirez (Level 5) and four at Level 4.
+  Peterson) is Level 3 and not charge-qualified, so six of the unit's own RNs
+  can be charge: James Wilson and Carol Ramirez (Level 5) and four at Level 4.
+- **Two agency charge nurses** (Yvonne Marsh and Zachary Nolan, agency RNs at
+  Level 4, marked charge-qualified). They are the reserve for a week when the
+  unit's own charge nurses cannot cover every shift, for example when several
+  are on leave together: the generator then books one of them for the charge
+  place instead of leaving the shift without a charge nurse. On a fully staffed
+  period they are never booked. Two, so a day and a night shift can both be
+  covered in the same week (one nurse cannot work more than 60 hours in 7
+  days).
 - **Four census bands** (Low, Normal, High, Critical Census) with the number
   of RNs, LVNs and CNAs each one needs, one set of numbers for days and one
   for nights. The unit is described as "usual census 8 to 12", so Normal
@@ -109,9 +118,11 @@ and Night shifts when the workbook is imported.
 
 **ICU**
 
-- **12 staff**, all RNs (no LVNs or CNAs work in the ICU): 9 full-time RNs
-  (36 hours a week), 2 part-time RNs (24 hours) and 1 per-diem RN. Two are
-  Level 5 and four are Level 4, all six charge-qualified (one Level 5 prefers
+- **13 staff**, all RNs (no LVNs or CNAs work in the ICU): 9 full-time RNs
+  (36 hours a week), 2 part-time RNs (24 hours), 1 per-diem RN and 1 agency
+  charge nurse (Abigail Owens, Level 4, charge-qualified: booked only for a
+  shift none of the ICU's own charge nurses can cover). Of the ICU's own
+  nurses two are Level 5 and four are Level 4, all six charge-qualified (one Level 5 prefers
   days and one nights); four are Level 3 (three full-time and the per-diem RN)
   and two (the part-time RNs) are Level 2, who work the ICU only with a Level 4 or 5 RN on the shift, which
   the charge nurse provides. Nobody is Level 1.
@@ -139,7 +150,7 @@ also checked together, for nurses who work in both
 
 **Hourly rates (since 1.18.0)**
 
-- **All 43 staff carry a sample hourly rate**, set by one rule in
+- **All 46 staff carry a sample hourly rate**, set by one rule in
   `src/lib/demo/sample-hospital.ts` (`sampleHourlyRate`), so labor cost shows in
   dollars from the first schedule. RNs start at $36, plus $2 for each
   competency level above 3 and $0.50 for each full year of service, up to $45
