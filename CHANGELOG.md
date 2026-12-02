@@ -204,6 +204,22 @@ says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-des
   west of UTC a Saturday read as Friday. Other rule evaluators still read
   local time (see `docs/KNOWN-TRAPS.md`).
 
+### Fixed
+
+- **A schedule period must end after it starts.** In "New Schedule Period" the
+  End Date calendar now greys out every day up to and including the start date,
+  changing the start date to a day on or after the chosen end date clears the
+  end date, and Create Schedule stays off (with a plain message) while the end
+  is not after the start. The server refuses the same dates with "The end date
+  must be after the start date." The same lock is on the leave forms (end on or
+  after start, since a leave can be one day) and the Audit Trail date filter.
+  (`schedule/page.tsx`, `leave/page.tsx`, `my/leave/page.tsx`, `audit/page.tsx`,
+  `api/schedules/route.ts`, `date/period.ts`)
+- **Guidance pointed to the wrong place.** The yellow "Next step" banners said
+  Generate Schedule and Publish are at the top right; both buttons are at the
+  top of the schedule page, under the schedule name. They now say "at the top of
+  this page", and `docs/11-generating-schedules.md` matches.
+
 ### Not changed
 
 - The preference guard touches only the sweep of the Fairness candidate built

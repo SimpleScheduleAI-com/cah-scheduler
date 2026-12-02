@@ -384,6 +384,38 @@ describe("units and schedules routes", () => {
     expect(m.db.select().from(m.schema.schedule).all()).toHaveLength(0);
   });
 
+  it("refuses an end date on or before the start date and creates nothing", async () => {
+    const m = await load();
+    m.db.insert(m.schema.unit).values({ name: "ICU" }).run();
+    m.ensureUnitDefaults("ICU");
+    const s = await schedulesRoute();
+    const message = { error: "The end date must be after the start date." };
+
+    for (const endDate of ["2026-12-07", "2026-12-01"]) {
+      const same = await s.POST(
+        post("/api/schedules", {
+          ...PERIOD,
+          unit: "ICU",
+          startDate: "2026-12-07",
+          endDate,
+        }),
+      );
+      expect(same.status).toBe(400);
+      expect(await same.json()).toEqual(message);
+    }
+    const all = await s.POST(
+      post("/api/schedules", {
+        ...PERIOD,
+        allUnits: true,
+        startDate: "2026-12-07",
+        endDate: "2026-12-06",
+      }),
+    );
+    expect(all.status).toBe(400);
+    expect(await all.json()).toEqual(message);
+    expect(m.db.select().from(m.schema.schedule).all()).toHaveLength(0);
+  });
+
   it("a request with no unit uses the only unit, or is refused when there are several", async () => {
     const m = await load();
     m.db.insert(m.schema.unit).values({ name: "Med-Surg" }).run();

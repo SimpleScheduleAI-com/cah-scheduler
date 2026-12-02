@@ -3,6 +3,7 @@ import { schedule, unit as unitTable } from "@/db/schema";
 import { ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { matchUnitName } from "@/lib/units/names";
+import { periodEndError } from "@/lib/date/period";
 import {
   activeDefinitionsFor,
   createScheduleForUnit,
@@ -26,6 +27,13 @@ export async function POST(request: Request) {
       { error: "Give the schedule a name." },
       { status: 400 },
     );
+  }
+  const dateError =
+    typeof body.startDate === "string" && typeof body.endDate === "string"
+      ? periodEndError(body.startDate, body.endDate)
+      : null;
+  if (dateError) {
+    return NextResponse.json({ error: dateError }, { status: 400 });
   }
   const storedUnits = db.select().from(unitTable).all();
 

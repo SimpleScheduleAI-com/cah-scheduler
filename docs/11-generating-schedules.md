@@ -59,7 +59,7 @@ The list is sorted with the biggest difference first. A difference of one shift 
 ## How to Generate a Schedule
 
 1. Open any schedule (or create one via the Excel import flow). With several units, **New Schedule → All units** creates one for each; to generate them together see "Generating every unit for the same dates" below.
-2. Click the **Generate Schedule** button in the top-right corner of the schedule page.
+2. Click the **Generate Schedule** button at the top of the schedule page, under the schedule name.
 3. You will be taken to the **Scenarios** page, which shows a progress bar and a three-step tracker — **Balanced → Fairness → Cost** — highlighting each variant as it is built. During the initial "Starting…" phase, the bar shows a continuous sweeping animation so you can see that generation has begun even before the first percentage appears.
 4. Generation typically takes a few seconds for a 6-week schedule.
 5. When complete, the schedule is immediately updated with the Balanced variant. The Scenarios page shows the two alternatives. Each one is either offered (with an Apply button) or says why it is not (see below).

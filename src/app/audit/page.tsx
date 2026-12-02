@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { endBeforeStart } from "@/lib/date/period";
 import {
   Select,
   SelectContent,
@@ -226,7 +227,11 @@ export default function AuditPage() {
           <Input
             type="date"
             value={filterFrom}
-            onChange={(e) => setFilterFrom(e.target.value)}
+            onChange={(e) => {
+              const from = e.target.value;
+              setFilterFrom(from);
+              if (endBeforeStart(from, filterTo)) setFilterTo("");
+            }}
             className="w-36"
             placeholder="From"
           />
@@ -234,6 +239,7 @@ export default function AuditPage() {
           <Input
             type="date"
             value={filterTo}
+            min={filterFrom || undefined}
             onChange={(e) => setFilterTo(e.target.value)}
             className="w-36"
             placeholder="To"

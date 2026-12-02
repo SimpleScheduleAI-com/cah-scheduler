@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/select";
 import { SignedOutCard } from "@/components/nurse/signed-out-card";
 import { parseDbTime } from "@/lib/date/db-time";
+import { endBeforeStart } from "@/lib/date/period";
 
 // Leave types — matches the staff_leave.leaveType schema enum.
 const LEAVE_TYPES: { value: string; label: string }[] = [
@@ -316,7 +317,13 @@ export default function LeavePage() {
                   id="leave-start"
                   type="date"
                   value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
+                  onChange={(e) => {
+                    const newStart = e.target.value;
+                    setStartDate(newStart);
+                    // A leave can be one day (end = start); an end before the
+                    // new start is cleared.
+                    if (endBeforeStart(newStart, endDate)) setEndDate("");
+                  }}
                 />
               </div>
               <div className="space-y-1.5">

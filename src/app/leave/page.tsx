@@ -40,6 +40,7 @@ import {
 import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dialog";
 import { fetchJson } from "@/lib/fetch-json";
 import { parseDbTime } from "@/lib/date/db-time";
+import { endBeforeStart } from "@/lib/date/period";
 
 interface LeaveRequest {
   id: string;
@@ -707,7 +708,16 @@ export default function LeavePage() {
                   type="date"
                   value={form.startDate}
                   onChange={(e) => {
-                    setForm({ ...form, startDate: e.target.value });
+                    const newStart = e.target.value;
+                    // A leave can be one day, so the end may equal the start;
+                    // an end before the new start is cleared.
+                    setForm({
+                      ...form,
+                      startDate: newStart,
+                      endDate: endBeforeStart(newStart, form.endDate)
+                        ? ""
+                        : form.endDate,
+                    });
                     setFormError("");
                   }}
                   required
@@ -718,6 +728,7 @@ export default function LeavePage() {
                 <Input
                   type="date"
                   value={form.endDate}
+                  min={form.startDate || undefined}
                   onChange={(e) => {
                     setForm({ ...form, endDate: e.target.value });
                     setFormError("");

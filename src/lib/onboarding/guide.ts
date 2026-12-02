@@ -646,7 +646,7 @@ export function getNudge(
       if (isScheduleDetail(pathname)) {
         return {
           message:
-            "Click Generate Schedule (top right) — the AI fills the grid in about a minute.",
+            "Click Generate Schedule (at the top of this page) — the AI fills the grid in about a minute.",
         };
       }
       if (pathname.startsWith("/scenarios")) {
@@ -668,7 +668,7 @@ export function getNudge(
       if (isScheduleDetail(pathname)) {
         return {
           message:
-            "Review the grid, then hit Publish (top right) to make it official.",
+            "Review the grid, then hit Publish (at the top of this page) to make it official.",
         };
       }
       if (isScheduleList(pathname) || pathname.startsWith("/scenarios")) {

@@ -27,6 +27,7 @@ import { format, parseISO } from "date-fns";
 import { SkeletonCard } from "@/components/ui/skeleton";
 import { fetchJson } from "@/lib/fetch-json";
 import { errorTextFrom } from "@/lib/api-error";
+import { earliestPeriodEnd, periodEndError } from "@/lib/date/period";
 
 interface Schedule {
   id: string;
@@ -129,8 +130,9 @@ export default function SchedulePage() {
       setError("All fields are required.");
       return;
     }
-    if (endDate < startDate) {
-      setError("End date must be on or after start date.");
+    const dateError = periodEndError(startDate, endDate);
+    if (dateError) {
+      setError(dateError);
       return;
     }
 
@@ -366,7 +368,11 @@ export default function SchedulePage() {
                     type="date"
                     value={startDate}
                     onChange={(e) => {
-                      setStartDate(e.target.value);
+                      const newStart = e.target.value;
+                      setStartDate(newStart);
+                      // An end date that is no longer after the new start
+                      // would be invalid: make the manager pick it again.
+                      if (periodEndError(newStart, endDate)) setEndDate("");
                       setError(null);
                     }}
                   />
@@ -377,6 +383,7 @@ export default function SchedulePage() {
                     id="sched-end"
                     type="date"
                     value={endDate}
+                    min={earliestPeriodEnd(startDate)}
                     onChange={(e) => {
                       setEndDate(e.target.value);
                       setError(null);
@@ -454,7 +461,15 @@ export default function SchedulePage() {
                 })()}
               </div>
 
-              {error && <p className="text-sm text-destructive">{error}</p>}
+              {error ? (
+                <p className="text-sm text-destructive">{error}</p>
+              ) : (
+                periodEndError(startDate, endDate) && (
+                  <p className="text-sm text-destructive">
+                    {periodEndError(startDate, endDate)}
+                  </p>
+                )
+              )}
             </div>
           )}
 
@@ -489,6 +504,7 @@ export default function SchedulePage() {
                   onClick={handleCreate}
                   disabled={
                     creating ||
+                    periodEndError(startDate, endDate) !== null ||
                     units.length === 0 ||
                     (units.find((u) => u.name === selectedUnit)?.staffCount ??
                       1) === 0
