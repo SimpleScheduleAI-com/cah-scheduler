@@ -23,6 +23,7 @@ import {
 import { format, parseISO } from "date-fns";
 import { isWeekend as isWeekendDate } from "@/lib/date/week";
 import { fetchJson, FetchJsonError } from "@/lib/fetch-json";
+import { staffNameFor, staffNamesOf } from "@/lib/schedules/staff-names";
 import { errorTextFrom } from "@/lib/api-error";
 import type { Coverage } from "@/lib/staffing/coverage";
 import type { ShiftNeed } from "@/lib/staffing/need";
@@ -876,17 +877,7 @@ export default function ScheduleBuilderPage() {
           ).length;
 
           // Build staff name lookup from all assignments
-          const staffNames = new Map<string, string>();
-          for (const shift of schedule.shifts) {
-            for (const a of shift.assignments) {
-              if (!staffNames.has(a.staffId)) {
-                staffNames.set(
-                  a.staffId,
-                  `${a.staffFirstName} ${a.staffLastName}`,
-                );
-              }
-            }
-          }
+          const staffNames = staffNamesOf(schedule.shifts);
 
           // Group soft violations by staff member
           const staffViolationMap = new Map<
@@ -896,7 +887,7 @@ export default function ScheduleBuilderPage() {
           for (const v of evaluation.softViolations) {
             if (v.staffId) {
               const entry = staffViolationMap.get(v.staffId) ?? {
-                name: staffNames.get(v.staffId) ?? v.staffId,
+                name: staffNameFor(staffNames, v.staffId),
                 count: 0,
                 rules: new Set<string>(),
               };
