@@ -21,6 +21,8 @@ import { evaluateSchedule } from "@/lib/engine/rule-engine";
 import { loadCurrentSchedule } from "@/lib/schedules/current-db";
 import { matchUnitName } from "@/lib/units/names";
 import { scheduleCost } from "@/lib/cost/schedule-cost";
+import { getWeekStart } from "@/lib/date/week";
+import { formatDateOnly } from "@/lib/date/display";
 
 /** The default schedule: a unit's current schedule, else the first unit's that has one. */
 function defaultSchedule(unitParam: string | null) {
@@ -188,11 +190,7 @@ export async function GET(request: Request) {
     const weeklyFillRate: { [key: string]: { total: number; filled: number } } =
       {};
     for (const s of shiftCoverage) {
-      const date = new Date(s.date);
-      const weekStart = new Date(date);
-      const dow = date.getDay(); // 0=Sun
-      weekStart.setDate(date.getDate() - (dow === 0 ? 6 : dow - 1));
-      const weekKey = weekStart.toISOString().split("T")[0];
+      const weekKey = getWeekStart(s.date);
 
       if (!weeklyFillRate[weekKey])
         weeklyFillRate[weekKey] = { total: 0, filled: 0 };
@@ -203,10 +201,7 @@ export async function GET(request: Request) {
     const fillRateTrend = Object.entries(weeklyFillRate)
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([week, data]) => ({
-        label: new Date(week).toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-        }),
+        label: formatDateOnly(week),
         value:
           data.total > 0 ? Math.round((data.filled / data.total) * 100) : 0,
       }))
@@ -266,21 +261,14 @@ export async function GET(request: Request) {
 
     const weeklyCallouts: { [key: string]: number } = {};
     for (const c of callouts) {
-      const date = new Date(c.date);
-      const weekStart = new Date(date);
-      const cdow = date.getDay(); // 0=Sun
-      weekStart.setDate(date.getDate() - (cdow === 0 ? 6 : cdow - 1));
-      const weekKey = weekStart.toISOString().split("T")[0];
+      const weekKey = getWeekStart(c.date);
       weeklyCallouts[weekKey] = (weeklyCallouts[weekKey] || 0) + 1;
     }
 
     const calloutTrend = Object.entries(weeklyCallouts)
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([week, count]) => ({
-        label: new Date(week).toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-        }),
+        label: formatDateOnly(week),
         value: count,
       }))
       .slice(-4);

@@ -7,6 +7,11 @@ import type {
 import { db } from "@/db";
 import { staffHolidayAssignment } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
+import {
+  getWeekendId as saturdayOfWeekend,
+  isWeekend,
+  parseUTC,
+} from "@/lib/date/week";
 
 /**
  * Holiday groups - maps individual holiday names to logical holiday groups.
@@ -42,12 +47,6 @@ export const weekendCountRule: RuleEvaluator = {
     const violations: RuleViolation[] = [];
 
     const requiredCount = context.unitConfig?.weekendShiftsRequired ?? 3;
-
-    const isWeekend = (dateStr: string): boolean => {
-      const date = new Date(dateStr);
-      const day = date.getDay();
-      return day === 0 || day === 6;
-    };
 
     // Collect all weekend assignments per staff
     const staffWeekendAssignments = new Map<string, AssignmentInfo[]>();
@@ -143,25 +142,16 @@ export const consecutiveWeekendRule: RuleEvaluator = {
     // Maps both Saturday AND Sunday to the same identifier by anchoring on Saturday.
     // Without this, Saturday (end of one ISO week) and Sunday (start of next ISO week)
     // would produce different week numbers, incorrectly treating them as separate weekends.
+    // Read in UTC (date/week.ts): the same weekend on a server in any time zone.
     const getWeekendId = (dateStr: string): string => {
-      const date = new Date(dateStr);
-      // If Sunday (day 0), shift back to the preceding Saturday so it shares the same week ID
-      if (date.getDay() === 0) {
-        date.setDate(date.getDate() - 1);
-      }
-      const startOfYear = new Date(date.getFullYear(), 0, 1);
+      const saturday = parseUTC(saturdayOfWeekend(dateStr));
+      const year = saturday.getUTCFullYear();
+      const startOfYear = new Date(Date.UTC(year, 0, 1));
       const days = Math.floor(
-        (date.getTime() - startOfYear.getTime()) / (24 * 60 * 60 * 1000),
+        (saturday.getTime() - startOfYear.getTime()) / (24 * 60 * 60 * 1000),
       );
-      const weekNum = Math.ceil((days + startOfYear.getDay() + 1) / 7);
-      return `${date.getFullYear()}-W${weekNum}`;
-    };
-
-    // Helper to check if date is weekend
-    const isWeekend = (dateStr: string): boolean => {
-      const date = new Date(dateStr);
-      const day = date.getDay();
-      return day === 0 || day === 6;
+      const weekNum = Math.ceil((days + startOfYear.getUTCDay() + 1) / 7);
+      return `${year}-W${weekNum}`;
     };
 
     // Group weekend shifts by staff: the weekends she works in THIS schedule,

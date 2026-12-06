@@ -8,44 +8,14 @@ import {
   type ImportResult,
 } from "@/lib/import/parse-excel";
 import { provisionAuthUsers } from "@/lib/auth/provision-users";
-import { PRN_TEMPLATE_SCHEDULE_ID } from "@/lib/prn-availability";
+import {
+  PRN_TEMPLATE_SCHEDULE_ID,
+  expandWeekdayNamesToDates,
+} from "@/lib/prn-availability";
 import { roleLabel } from "@/lib/staffing/labels";
 import * as XLSX from "xlsx";
 import { buildSampleWorkbook } from "@/lib/demo/sample-hospital";
 import { ensureUnitDefaults, UNIT_QUALIFICATION_RULE } from "@/lib/units/setup";
-
-const DAY_NAME_TO_INDEX: Record<string, number> = {
-  Sunday: 0,
-  Monday: 1,
-  Tuesday: 2,
-  Wednesday: 3,
-  Thursday: 4,
-  Friday: 5,
-  Saturday: 6,
-};
-
-/**
- * Expands an array of full day names (e.g. ["Monday", "Wednesday", "Friday"])
- * into a list of specific YYYY-MM-DD date strings for the next 12 months.
- */
-function expandPRNDatesToNextYear(dayNames: string[]): string[] {
-  if (dayNames.length === 0) return [];
-  const allowedDays = new Set(
-    dayNames.map((d) => DAY_NAME_TO_INDEX[d]).filter((i) => i !== undefined),
-  );
-  const dates: string[] = [];
-  const today = new Date();
-  const end = new Date(today);
-  end.setFullYear(end.getFullYear() + 1);
-  const cur = new Date(today);
-  while (cur <= end) {
-    if (allowedDays.has(cur.getDay())) {
-      dates.push(cur.toISOString().slice(0, 10));
-    }
-    cur.setDate(cur.getDate() + 1);
-  }
-  return dates;
-}
 
 // DELETE all existing data in correct order for FK constraints
 function deleteAllData() {
@@ -367,7 +337,7 @@ function importData(data: ImportResult) {
     for (const s of prnStaff) {
       const staffId = staffIdByFullName.get(`${s.firstName} ${s.lastName}`);
       if (!staffId) continue;
-      const availableDates = expandPRNDatesToNextYear(s.prnAvailableDays);
+      const availableDates = expandWeekdayNamesToDates(s.prnAvailableDays);
       if (availableDates.length === 0) continue;
       db.insert(schema.prnAvailability)
         .values({

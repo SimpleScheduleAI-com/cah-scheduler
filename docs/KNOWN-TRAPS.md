@@ -628,20 +628,39 @@ subagent completes work in the same tree, before building on top of them.
   means role places, charge nurses and ICU/ER supervisors are all complete
   (since the 1.22.0 review fixes; rows stored before then counted role places
   only).
-- **Some rule evaluators still read a date's weekday in the server's time
-  zone.** `new Date("2027-01-02")` is UTC midnight; `getDay()` or
-  `toLocaleDateString` read it locally, which on a server west of UTC is the
-  evening before (Saturday reads as Friday). The preference measure reads it in
-  UTC since the 1.22.0 review fixes (`weekdayName`, `utcDayOfWeek` in
-  `src/lib/date/week.ts`: `preference-misses.ts`, `softPenalty` in
-  `scoring.ts`, `rules/preference-match.ts`, `scoring/scorer.ts`). Still local,
-  to be fixed next: `rules/weekend-fairness.ts`,
-  `rules/weekend-holiday-fairness.ts` (Weekend Shifts Required, consecutive
-  weekends), `rules/overtime-cost.ts` (its week key), the on-call weekend limit
-  in `scheduler/eligibility.ts` and the order in `greedy.ts`. They are correct
-  on a UTC server (Railway's default; check no `TZ` is set there) and wrong
-  west of it: under `TZ=America/Chicago` two tests of
-  `rules/soft-rules.test.ts` fail.
+- **A date's weekday and its display must not depend on the time zone.**
+  `new Date("2027-01-02")` is UTC midnight; `getDay()`, `getDate()` or
+  `toLocaleDateString` read it locally, which west of UTC (every Texas server
+  and browser) is the evening before: Saturday reads as Friday 1 January. Since
+  1.22.0 every weekday read of a stored date goes through `src/lib/date/week.ts`
+  (`utcDayOfWeek`, `weekdayName`, `isWeekend`, `getWeekStart`, `getWeekendId`,
+  `addDays`) and every display of a date-only string through
+  `src/lib/date/display.ts` (`formatDateOnly`, `formatDateAs`). The rule for new
+  code: a `YYYY-MM-DD` string is never read or shown through `new Date(str)`
+  with local getters; use the helpers, or `parseISO(str)` with date-fns (it
+  reads a date-only string as LOCAL midnight, so `parseISO(str).getDay()` and
+  `format(parseISO(str), ...)` are right), or `new Date(str + "T00:00:00")`
+  with local getters. A date-only walk that stores strings back must be all UTC
+  or all local: the Excel import tested a local weekday and stored a UTC date,
+  so an evening import in Texas stored every per-diem day one day late.
+  `texas-time.test.ts` runs the pure readers under `America/Chicago`; new
+  weekday code should add a case there. Left on purpose (correct as written, or
+  not a date-only reading): `datesForWeekdays` and `toIsoDate`
+  (`prn-availability.ts`) work on the calendar pickers' own local `Date`
+  objects and write them back in local time; the Holidays page and the two
+  schedule export sheets build `new Date(str + "T00:00:00")` (local midnight)
+  and read it locally; `calcDays` in the Leave page and the schedule-length
+  line in `analytics/route.ts` subtract two UTC parses (an exact number of
+  days); timestamps with a time (`createdAt`, `submittedAt`) are real instants;
+  `src/db/seed-core.ts` (development seed). Still local and known: day counts
+  made from two local midnights with `Math.ceil` (`staff-leave/[id]/route.ts`,
+  `dashboard/route.ts`, `practice-examples/route.ts`) are an hour off across a
+  clock change; `greedy.ts` builds its look-ahead cutoff with a local
+  `setDate` on a UTC date (off by a day across a clock change; generator, not
+  touched in this fix); the Audit Trail's from/to filter compares dates with
+  UTC-and-zoneless timestamps, and its CSV file name uses the UTC day; the
+  Excel import's `formatDate` parses a non-ISO text date locally and prints it
+  in UTC (right west of UTC, a day early east of it).
 - **A nurse's own days-in-a-row limit has two readers that differ on purpose.**
   `passesHardRules` treats it as absolute everywhere except repair's last
   resort (`tryPastOwnLimit`, option `personalConsecutiveGivesWay`), and the

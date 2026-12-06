@@ -1,4 +1,5 @@
 import type { RuleEvaluator, RuleContext, RuleViolation } from "./types";
+import { addDays } from "@/lib/date/week";
 
 function parseTime(date: string, time: string): number {
   const [h, m] = time.split(":").map(Number);
@@ -67,12 +68,7 @@ export const restHoursRule: RuleEvaluator = {
         let endTime: number;
         if (current.endTime < current.startTime) {
           // Night shift crossing midnight
-          const nextDay = new Date(current.date);
-          nextDay.setDate(nextDay.getDate() + 1);
-          endTime = parseTime(
-            nextDay.toISOString().split("T")[0],
-            current.endTime,
-          );
+          endTime = parseTime(addDays(current.date, 1), current.endTime);
         } else {
           endTime = parseTime(current.date, current.endTime);
         }

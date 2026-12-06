@@ -39,6 +39,7 @@ import {
 import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dialog";
 import { fetchJson } from "@/lib/fetch-json";
 import { parseDbTime } from "@/lib/date/db-time";
+import { formatDateAs } from "@/lib/date/display";
 import { candidateCostLabel } from "@/lib/cost/format";
 
 interface EscalationStep {
@@ -430,7 +431,7 @@ export default function CalloutsPage() {
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
                         {c.shiftDate
-                          ? new Date(c.shiftDate).toLocaleDateString()
+                          ? formatDateAs(c.shiftDate, "M/d/yyyy")
                           : "—"}
                         {c.shiftName ? ` · ${c.shiftName}` : ""}
                       </TableCell>
@@ -530,7 +531,7 @@ export default function CalloutsPage() {
                 <span className="font-medium text-muted-foreground">Shift</span>
                 <span>
                   {detailCallout.shiftDate
-                    ? new Date(detailCallout.shiftDate).toLocaleDateString()
+                    ? formatDateAs(detailCallout.shiftDate, "M/d/yyyy")
                     : "—"}
                   {detailCallout.shiftName
                     ? ` — ${detailCallout.shiftName}`

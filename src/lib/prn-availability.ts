@@ -20,8 +20,7 @@
  * A matching schedule row ("PRN Import Template") is created by the seed and by
  * the import route; do not remove it.
  */
-export const PRN_TEMPLATE_SCHEDULE_ID =
-  "00000000-0000-0000-0000-000000000001";
+export const PRN_TEMPLATE_SCHEDULE_ID = "00000000-0000-0000-0000-000000000001";
 
 /** Matches a YYYY-MM-DD calendar date. */
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -43,6 +42,49 @@ export function serializeAvailableDates(dates: readonly string[]): string[] {
   return Array.from(seen).sort();
 }
 
+const DAY_NAME_TO_INDEX: Record<string, number> = {
+  Sunday: 0,
+  Monday: 1,
+  Tuesday: 2,
+  Wednesday: 3,
+  Thursday: 4,
+  Friday: 5,
+  Saturday: 6,
+};
+
+/**
+ * Expands full day names (["Monday", "Wednesday"]) into every matching
+ * YYYY-MM-DD date from today through the same date next year: what a per-diem
+ * nurse's "available days" column in the Excel import becomes.
+ *
+ * "Today" is the calendar day on the server's clock (the day a manager doing the
+ * import sees), and the walk is UTC from there, so the day tested is the day
+ * stored in every time zone. A local `getDay()` tested together with a UTC
+ * `toISOString()` stored every day one day late on an evening import in Texas.
+ */
+export function expandWeekdayNamesToDates(
+  dayNames: readonly string[],
+  now: Date = new Date(),
+): string[] {
+  const allowed = new Set(
+    dayNames.map((d) => DAY_NAME_TO_INDEX[d]).filter((i) => i !== undefined),
+  );
+  if (allowed.size === 0) return [];
+  const start = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const end = new Date(start);
+  end.setUTCFullYear(end.getUTCFullYear() + 1);
+  const dates: string[] = [];
+  for (
+    const cur = new Date(start);
+    cur.getTime() <= end.getTime();
+    cur.setUTCDate(cur.getUTCDate() + 1)
+  ) {
+    if (allowed.has(cur.getUTCDay()))
+      dates.push(cur.toISOString().slice(0, 10));
+  }
+  return dates;
+}
+
 /** Format a Date as a local (not UTC) YYYY-MM-DD string. */
 export function toIsoDate(date: Date): string {
   const y = date.getFullYear();
@@ -55,12 +97,14 @@ export function toIsoDate(date: Date): string {
  * Every local-time date in the inclusive [from, to] window whose `getDay()`
  * (0=Sun..6=Sat) is one of `weekdays`. Used to power the mass-select preset
  * chips ("Weekdays", "Weekends", "Mon", etc.) on the PRN availability
- * pickers. Comparisons stay in local time to match `toIsoDate`.
+ * pickers. These are the calendar pickers' own local Date objects (not
+ * date-only strings parsed as UTC), and the day is read and written back in
+ * local time with `toIsoDate`, so the day tested is the day stored.
  */
 export function datesForWeekdays(
   weekdays: readonly number[],
   from: Date,
-  to: Date
+  to: Date,
 ): Date[] {
   const wanted = new Set(weekdays);
   const start = new Date(from.getFullYear(), from.getMonth(), from.getDate());

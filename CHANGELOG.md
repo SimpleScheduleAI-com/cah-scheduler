@@ -308,6 +308,30 @@ says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-des
   Generate Schedule and Publish are at the top right; both buttons are at the
   top of the schedule page, under the schedule name. They now say "at the top of
   this page", and `docs/11-generating-schedules.md` matches.
+- **Weekdays and dates no longer depend on the time zone.** A date is stored as
+  `YYYY-MM-DD`; reading it through `new Date("2027-01-02")` and then asking for
+  the weekday or the day to print gives the evening before in Texas: Saturday
+  2 January 2027 read as Friday 1 January. Everything that reads a weekday of a
+  stored date now goes through `date/week.ts` (UTC), and every date-only string
+  shown on a page goes through `date/display.ts`, so a Saturday is a Saturday on
+  a Texas server and in a Texas browser. Fixed: the Weekend Shifts Required and
+  Consecutive Weekends rules (a Saturday was not a weekend, a weekend's id was
+  off), the overtime week (`overtime-cost`, not registered), the unregistered
+  Weekend Fairness rule, the rest-between-shifts rule's next-day date, the
+  generator's on-call weekend limit and the order of weekend ICU/ER charge
+  shifts, the weekend shading of a shift on the schedule page, the Analytics
+  weekly fill-rate and callout trend (week starts and labels), the Callouts page
+  shift date, the PRN Availability page (weekend badges and day names), and the
+  day-by-day staff schedule (a day skipped and another repeated across a clock
+  change). The Excel import expanded each per-diem nurse's available days with a
+  local weekday test and a UTC date, so an import run in the evening in Texas
+  stored every day one day late (a nurse who offered Mondays got Tuesdays); it
+  now walks the days in UTC from the manager's own date. (`rules/weekend-holiday-fairness.ts`,
+  `rules/overtime-cost.ts`, `rules/weekend-fairness.ts`, `rules/rest-hours.ts`,
+  `scheduler/eligibility.ts`, `scheduler/greedy.ts` (two lines), `prn-availability.ts`,
+  `api/import/route.ts`, `api/analytics/route.ts`, `api/staff/[id]/schedule/route.ts`,
+  `schedule/[id]/page.tsx`, `availability/page.tsx`, `callouts/page.tsx`,
+  `date/display.ts`)
 
 ### Not changed
 
@@ -546,6 +570,16 @@ is on charge shifts, and no schedule at least $50 cheaper was found.').
   once; no violation publishes without a reason and ignores one; unpublish and
   rename skip the gate. `schedules/publish-empty-guard.test.ts`: mocks the rule
   engine (that file runs on a mocked database); no test changed otherwise.
+- `date/texas-time.test.ts` (new, 16; runs under `America/Chicago`): Saturday
+  2027-01-02 is a weekend and Monday 2027-01-04 is not, in Weekend Shifts
+  Required, Consecutive Weekends (also Saturday with its Sunday as one weekend,
+  and two Saturdays across New Year as two in a row), the unregistered Weekend
+  Fairness rule, the overtime week key (Saturday and Sunday belong to the Monday
+  before), the on-call weekend limit in `passesHardRules`, and the weekend ICU
+  charge order; a per-diem "Monday" gives only Mondays when it is 8 pm on a
+  Monday in Texas; `formatDateAs` shows a date-only string as the day it holds.
+  Before the fix `TZ=America/Chicago npx vitest run src/__tests__/rules` failed 7
+  tests (two files); after it, all 181 pass.
 
 ## [1.21.0] - 2026-11-29
 

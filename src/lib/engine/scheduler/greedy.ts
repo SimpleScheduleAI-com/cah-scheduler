@@ -19,6 +19,7 @@ import {
 } from "./choice";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import { shiftNeed } from "@/lib/staffing/need";
+import { isWeekend } from "@/lib/date/week";
 import { computeCoverage, formatCounts } from "@/lib/staffing/coverage";
 import {
   canFillPlace,
@@ -29,7 +30,7 @@ import {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-function getShiftPriority(shift: ShiftInfo): number {
+export function getShiftPriority(shift: ShiftInfo): number {
   // Most constrained first:
   //   1. Weekend ICU/ER charge  — these come at the END of the week in date order, so charge
   //      nurses accumulate too many hours Mon–Fri before the slot is reached.  Processing them
@@ -41,8 +42,7 @@ function getShiftPriority(shift: ShiftInfo): number {
   //   6. On-call
   const icu = isICUUnit(shift.unit);
   if (icu && shift.requiresChargeNurse) {
-    const dayOfWeek = new Date(shift.date).getDay(); // 0 = Sunday, 6 = Saturday
-    if (dayOfWeek === 0 || dayOfWeek === 6) return 1; // weekend ICU charge
+    if (isWeekend(shift.date)) return 1; // weekend ICU charge
     return 2; // weekday ICU charge
   }
   if (icu) return 3;

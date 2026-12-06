@@ -9,6 +9,7 @@ import {
 import { SchedulerState, toDateTime, shiftEndDateTime } from "./state";
 
 import { isICUUnit } from "@/lib/engine/unit-utils";
+import { isWeekend } from "@/lib/date/week";
 
 // Re-exported so existing imports keep working; the implementation now lives
 // in unit-utils.ts and is shared with the rule evaluators.
@@ -159,8 +160,7 @@ export function passesHardRules(
     )
       return false;
 
-    const dayOfWeek = new Date(shiftInfo.date).getDay();
-    if (dayOfWeek === 0 || dayOfWeek === 6) {
+    if (isWeekend(shiftInfo.date)) {
       const maxWeekendsPerMonth =
         context.unitConfig?.maxOnCallWeekendsPerMonth ?? 1;
       if (

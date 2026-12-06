@@ -21,6 +21,7 @@ import {
   type ConfirmMember,
 } from "@/lib/scenarios/generate-all-confirm";
 import { format, parseISO } from "date-fns";
+import { isWeekend as isWeekendDate } from "@/lib/date/week";
 import { fetchJson, FetchJsonError } from "@/lib/fetch-json";
 import { errorTextFrom } from "@/lib/api-error";
 import type { Coverage } from "@/lib/staffing/coverage";
@@ -616,7 +617,7 @@ export default function ScheduleBuilderPage() {
       "weekend-fairness",
     ]);
     for (const shift of schedule.shifts) {
-      const isWeekendShift = [0, 6].includes(new Date(shift.date).getDay());
+      const isWeekendShift = isWeekendDate(shift.date);
       for (const assignment of shift.assignments) {
         const staffViolations = staffViolationMap.get(assignment.staffId);
         if (!staffViolations?.length) continue;

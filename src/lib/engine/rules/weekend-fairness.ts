@@ -1,4 +1,5 @@
 import type { RuleEvaluator, RuleContext, RuleViolation } from "./types";
+import { isWeekend } from "@/lib/date/week";
 
 export const weekendFairnessRule: RuleEvaluator = {
   id: "weekend-fairness",
@@ -14,8 +15,7 @@ export const weekendFairnessRule: RuleEvaluator = {
 
     for (const a of context.assignments) {
       activeStaff.add(a.staffId);
-      const day = new Date(a.date).getDay();
-      if (day === 0 || day === 6) {
+      if (isWeekend(a.date)) {
         weekendCounts.set(a.staffId, (weekendCounts.get(a.staffId) ?? 0) + 1);
       }
     }

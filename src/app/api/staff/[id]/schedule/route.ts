@@ -1,11 +1,19 @@
 import { db } from "@/db";
-import { staff, assignment, shift, shiftDefinition, staffLeave, schedule } from "@/db/schema";
+import {
+  staff,
+  assignment,
+  shift,
+  shiftDefinition,
+  staffLeave,
+  schedule,
+} from "@/db/schema";
 import { eq, and, gte, lte } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { addDays, parseUTC } from "@/lib/date/week";
 
 export async function GET(
   request: Request,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   const { id: staffId } = await params;
 
@@ -25,12 +33,25 @@ export async function GET(
   if (!startDate || !endDate) {
     return NextResponse.json(
       { error: "startDate and endDate query parameters are required" },
-      { status: 400 }
+      { status: 400 },
+    );
+  }
+
+  const isDate = (v: string) =>
+    /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(parseUTC(v).getTime());
+  if (!isDate(startDate) || !isDate(endDate)) {
+    return NextResponse.json(
+      { error: "startDate and endDate must be YYYY-MM-DD dates" },
+      { status: 400 },
     );
   }
 
   // Verify staff exists
-  const staffRecord = db.select().from(staff).where(eq(staff.id, staffId)).get();
+  const staffRecord = db
+    .select()
+    .from(staff)
+    .where(eq(staff.id, staffId))
+    .get();
   if (!staffRecord) {
     return NextResponse.json({ error: "Staff not found" }, { status: 404 });
   }
@@ -83,25 +104,28 @@ export async function GET(
         eq(staffLeave.staffId, staffId),
         eq(staffLeave.status, "approved"),
         lte(staffLeave.startDate, endDate),
-        gte(staffLeave.endDate, startDate)
-      )
+        gte(staffLeave.endDate, startDate),
+      ),
     )
     .all();
 
   // Build a day-by-day map
-  const dayData: Record<string, {
-    date: string;
-    shifts: typeof assignments;
-    leave: typeof leaves[0] | null;
-  }> = {};
+  const dayData: Record<
+    string,
+    {
+      date: string;
+      shifts: typeof assignments;
+      leave: (typeof leaves)[0] | null;
+    }
+  > = {};
 
   // Initialize all days in range
-  const current = new Date(startDate);
-  const end = new Date(endDate);
-  while (current <= end) {
-    const dateStr = current.toISOString().split("T")[0];
+  for (
+    let dateStr = startDate;
+    dateStr <= endDate;
+    dateStr = addDays(dateStr, 1)
+  ) {
     dayData[dateStr] = { date: dateStr, shifts: [], leave: null };
-    current.setDate(current.getDate() + 1);
   }
 
   // Add assignments
@@ -113,21 +137,17 @@ export async function GET(
 
   // Add leaves (check date range for multi-day leaves)
   for (const l of leaves) {
-    const leaveStart = new Date(l.startDate);
-    const leaveEnd = new Date(l.endDate);
-    const rangeStart = new Date(startDate);
-    const rangeEnd = new Date(endDate);
+    const effectiveStart = l.startDate > startDate ? l.startDate : startDate;
+    const effectiveEnd = l.endDate < endDate ? l.endDate : endDate;
 
-    const effectiveStart = leaveStart > rangeStart ? leaveStart : rangeStart;
-    const effectiveEnd = leaveEnd < rangeEnd ? leaveEnd : rangeEnd;
-
-    const d = new Date(effectiveStart);
-    while (d <= effectiveEnd) {
-      const dateStr = d.toISOString().split("T")[0];
+    for (
+      let dateStr = effectiveStart;
+      dateStr <= effectiveEnd;
+      dateStr = addDays(dateStr, 1)
+    ) {
       if (dayData[dateStr]) {
         dayData[dateStr].leave = l;
       }
-      d.setDate(d.getDate() + 1);
     }
   }
 

@@ -23,6 +23,8 @@ import {
 } from "@/components/ui/table";
 import { fetchJson } from "@/lib/fetch-json";
 import { parseDbTime } from "@/lib/date/db-time";
+import { formatDateAs } from "@/lib/date/display";
+import { isWeekend as isWeekendDate } from "@/lib/date/week";
 
 interface PRNAvailability {
   id: string;
@@ -213,19 +215,14 @@ export default function AvailabilityPage() {
                 </h4>
                 <div className="flex flex-wrap gap-1">
                   {avail.availableDates.map((date) => {
-                    const d = new Date(date);
-                    const isWeekend = d.getDay() === 0 || d.getDay() === 6;
+                    const isWeekend = isWeekendDate(date);
                     return (
                       <Badge
                         key={date}
                         variant={isWeekend ? "default" : "outline"}
                         className="text-xs"
                       >
-                        {d.toLocaleDateString("en-US", {
-                          month: "short",
-                          day: "numeric",
-                          weekday: "short",
-                        })}
+                        {formatDateAs(date, "EEE, MMM d")}
                       </Badge>
                     );
                   })}

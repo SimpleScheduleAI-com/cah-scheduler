@@ -9,3 +9,15 @@ import { format, parseISO } from "date-fns";
 export function formatDateOnly(iso: string, withYear = false): string {
   return format(parseISO(iso), withYear ? "MMM d, yyyy" : "MMM d");
 }
+
+/**
+ * A date-only string (YYYY-MM-DD) in any date-fns pattern: "EEE, MMM d" gives
+ * "Sat, Jan 2", "M/d/yyyy" gives "1/2/2027". The same `parseISO` reading as
+ * `formatDateOnly`: the day printed is the day stored, in every time zone.
+ * Never `new Date(str).toLocaleDateString()`, which is the day before west of
+ * UTC. Text that is not a date comes back as it was given.
+ */
+export function formatDateAs(iso: string, pattern: string): string {
+  const date = parseISO(iso);
+  return Number.isNaN(date.getTime()) ? iso : format(date, pattern);
+}

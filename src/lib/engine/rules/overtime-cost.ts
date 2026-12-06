@@ -1,4 +1,5 @@
 import type { RuleEvaluator, RuleContext, RuleViolation } from "./types";
+import { getWeekStart } from "@/lib/date/week";
 
 export const overtimeCostRule: RuleEvaluator = {
   id: "overtime-cost",
@@ -45,10 +46,7 @@ export const overtimeCostRule: RuleEvaluator = {
   },
 };
 
+/** Monday (YYYY-MM-DD) of the week the date falls in, read in UTC. */
 function getWeekKey(dateStr: string): string {
-  const date = new Date(dateStr);
-  const day = date.getDay();
-  const monday = new Date(date);
-  monday.setDate(date.getDate() - ((day + 6) % 7));
-  return monday.toISOString().split("T")[0];
+  return getWeekStart(dateStr);
 }
