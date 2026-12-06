@@ -691,3 +691,19 @@ subagent completes work in the same tree, before building on top of them.
   the old number and flagged by the checker. Also: if Staff Preference Match is
   switched off, a run past a nurse's own limit made by the last resort is not
   flagged anywhere.
+- **"Weekend fairness" is evenness among regular staff, not how many weekends
+  they work.** The score is the spread of each regular nurse's weekend share;
+  per-diem and agency nurses are not in it. A Cost schedule that gives per-diem
+  weekend shifts to regular staff can therefore read "weekend fairness 85%
+  instead of 82%" while regular staff work more weekend shifts (measured
+  2026-12-06 on a short-staffed Med-Surg roster: 171 instead of 154). The card
+  does not say so. Do not read the percentage as "better for staff" without the
+  count.
+- **Balanced's free exchanges live in the generation job, not in
+  `generateSchedule`.** `takeFreeFairnessExchanges` runs in `runGenerationJob`
+  only; `scripts/verify-scores.ts`, `scripts/variant-sanity-probe.ts` and any
+  test that calls `generateSchedule(BALANCED)` directly see Balanced without
+  them. Its gate reads paid hours through `laborCost` (on-call is not paid;
+  hours in other units count toward 40): do not replace it with a sum of
+  `durationHours` or with `getWeeklyHours`, both of which let a costlier
+  schedule through (found in review).

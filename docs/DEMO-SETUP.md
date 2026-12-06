@@ -241,13 +241,17 @@ yourself) through it in this order:
    per-diem, agency and the total by role. On **Schedule Variants** every card
    says "Estimated cost as generated $X"; on the default sample the Cost
    variant is one line under the cards, "Cost check: No overtime or agency to
-   remove, and no schedule at least $50 cheaper was found." To show the three
-   variants differ, import the "Short-staffed sample (two RN vacancies)"
-   instead (offered on Import / Export while the hospital has no staff). There
-   the Fairness card is offered and starts with what it gained: "Compared with
-   Balanced: weekend fairness 81% instead of 76%; 2 more preferences met; same
-   cost." A Fairness card is offered only when it misses no more preferences
-   than Balanced. The dashboard shows "Estimated cost" for
+   remove, and no schedule at least $50 cheaper was found." On the default sample the Fairness variant is one line too ("Fairness
+   check: No kinder schedule was found: ..."): since 6 December 2026 Balanced
+   itself takes the weekend exchanges that cost nothing, so nothing kinder is
+   left to offer. To show a variant that differs, import the "Short-staffed
+   sample (two RN vacancies)" instead (offered on Import / Export while the
+   hospital has no staff). There the Cost card is offered: "Compared with
+   Balanced: $282 less; weekend fairness 79% instead of 81%; 15 fewer
+   preferences met." Open "See the N changes" on it to show who works which
+   shift instead of whom. A Fairness card is offered only when it is kinder
+   than Balanced at a price (for example an agency nurse instead of a staff
+   nurse's overtime). The dashboard shows "Estimated cost" for
    each unit and **Analytics** the cost by week. Open **Callouts**, log a
    callout for one of the nurses on a shift, and read each replacement
    candidate's "Cost of this shift": a candidate whose shift stays within 40

@@ -104,6 +104,33 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
         )
         .toEqual([]);
 
+      // ── Bound 9 (2026-12-06): Balanced holds every weekend exchange that
+      // costs nothing. Run again on the stored schedule, the guarded Fairness
+      // sweep finds nothing free left to take. ──
+      const { takeFreeFairnessExchanges } =
+        await import("@/lib/engine/scheduler/runner");
+      // "nothing_found" and not merely "not taken": a batch the check refused
+      // would also be not taken, and would leave exchanges the Fairness card
+      // could then offer at the same cost.
+      expect
+        .soft(
+          takeFreeFairnessExchanges(
+            { assignments: drafts, understaffed: [] },
+            ctx,
+          ).reason,
+          "bound 9: the free sweep still finds an exchange in Balanced",
+        )
+        .toBe("nothing_found");
+      // And the exchanges did not bring back overtime a move can relieve.
+      const { relievableOvertime } =
+        await import("@/lib/engine/scheduler/overtime-relief");
+      expect
+        .soft(
+          relievableOvertime(drafts, ctx).length,
+          "bound 9: relievable overtime in Balanced",
+        )
+        .toBe(0);
+
       // ── The ICU schedule, generated after Med-Surg's: bounds 1 to 6 with the
       // ICU's mix (2 RN, no LVN, no CNA), its hard violations, and nobody from
       // the other unit ──
@@ -287,12 +314,21 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
     });
   });
 
-  // Without this, "bounds 1 to 6 hold for each offered variant" would pass
-  // with nothing checked if no run ever offered a variant. (Only when every
-  // sample run was part of this invocation, so a -t filter does not fail it.)
-  it("a variant is offered on at least one of the sample runs", () => {
-    if (sampleRuns.checked < SAMPLE_RUN_COUNT) return;
-    expect(sampleRuns.withOfferedVariant).toBeGreaterThanOrEqual(1);
+  // Since 2026-12-06 Balanced takes the weekend exchanges that cost nothing
+  // (bound 9), so on this fully staffed sample the Fairness card usually has
+  // nothing kinder to offer, and Cost has no premium to remove: a run may
+  // offer no variant at all, and "bounds 1 to 6 hold for each offered
+  // variant" then checks nothing here. Offered variants are checked on the
+  // rosters that produce them (short-staffed-sample.test.ts applies an
+  // offered Cost variant through the route and checks its hard rules). What must hold here is that
+  // every run was checked and that an offered Fairness variant is never a
+  // free one: it would mean bound 9 failed.
+  it("every sample run was checked", () => {
+    if (sampleRuns.checked === 0) return; // a -t filter left them out
+    expect(sampleRuns.checked).toBe(SAMPLE_RUN_COUNT);
+    console.log(
+      `[fair-hours] sample runs with a variant offered: ${sampleRuns.withOfferedVariant} of ${sampleRuns.checked}`,
+    );
   });
 
   describe.each([1, 2, 3] as const)("short roster, seed %i", (seed) => {

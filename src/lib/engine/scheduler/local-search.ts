@@ -547,6 +547,22 @@ export function wouldAddOvertime(
  * nurse with no preferences counts 0. The weekend sweep asks it under weights
  * with `protectPreferences`.
  */
+/**
+ * Would exchanging the two shifts change how many paid hours either nurse
+ * works? True when the shifts differ in length, or when exactly one of them is
+ * on call (on-call hours are not paid hours: labor-cost.ts). The weekend sweep
+ * asks it under weights with `equalHoursOnly`.
+ */
+export function changesPaidHours(
+  a: AssignmentDraft,
+  b: AssignmentDraft,
+): boolean {
+  return (
+    a.durationHours !== b.durationHours ||
+    (a.shiftType === "on_call") !== (b.shiftType === "on_call")
+  );
+}
+
 export function wouldAddPreferenceMiss(
   a: AssignmentDraft,
   b: AssignmentDraft,
@@ -1448,6 +1464,8 @@ export function weekendRedistributionSweep(
         // Preference guard (the derived Fairness candidate): no exchange that adds a missed preference.
         if (weights.protectPreferences && wouldAddPreferenceMiss(a, b, context))
           continue;
+        // Paid-hours guard (Balanced's free exchanges): same length, same kind.
+        if (weights.equalHoursOnly && changesPaidHours(a, b)) continue;
 
         const newA: AssignmentDraft = {
           ...a,
@@ -1582,6 +1600,8 @@ export function weekendRedistributionSweep(
             wouldAddPreferenceMiss(a, b, context)
           )
             continue;
+          // Paid-hours guard (same as Phase 1)
+          if (weights.equalHoursOnly && changesPaidHours(a, b)) continue;
 
           const newA: AssignmentDraft = {
             ...a,

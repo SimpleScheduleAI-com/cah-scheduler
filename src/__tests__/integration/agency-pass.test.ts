@@ -95,7 +95,8 @@ describe("the agency pass runs in every variant path", () => {
     // The hand-over step runs once, on the derived Fairness candidate.
     expect(handCalls.calls).toHaveLength(1);
 
-    // The preference guard is on exactly one weekend sweep: the one of the
+    // The preference guard is on exactly two weekend sweeps (one definition,
+    // guardedFairnessSweep): Balanced's free exchanges (2026-12-06) and the
     // Fairness candidate derived from Balanced. If the runner stops setting
     // the flag, or sets it on another sweep, this fails.
     const sweepWeights = vi
@@ -103,9 +104,9 @@ describe("the agency pass runs in every variant path", () => {
       .mock.calls.map((c) => c[2]);
     expect(
       sweepWeights.filter((w) => w.protectPreferences === true),
-    ).toHaveLength(1);
+    ).toHaveLength(2);
     expect(sweepWeights.filter((w) => !w.protectPreferences).length).toBe(
-      sweepWeights.length - 1,
+      sweepWeights.length - 2,
     );
     expect(sweepWeights.length).toBeGreaterThan(1);
 
@@ -186,6 +187,18 @@ describe("the agency pass runs in every variant path", () => {
       expect(
         relief.relievableOvertime(final, reliefCalls.calls[lastRelief!.i][1]),
       ).toEqual([]);
+      // After Balanced's own path (2026-12-06): the check of its free weekend
+      // exchanges, one more relief call under Balanced's weights on the
+      // exchanged schedule, made only when the sweep changed something. The
+      // next path's first relief runs under FAIR weights, so the two cannot
+      // be confused.
+      if (
+        k === 0 &&
+        p < steps.length &&
+        steps[p].kind === "R" &&
+        JSON.stringify(reliefCalls.calls[steps[p].i][2]) === weights
+      )
+        p += 1;
     }
     expect(p).toBe(steps.length);
 

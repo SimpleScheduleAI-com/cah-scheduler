@@ -7,6 +7,17 @@ Nurse portal · PRN availability · Notifications · Env flags · Deploy (Railwa
 
 ## Scheduling engine
 
+> **Balanced takes the free weekend exchanges (2026-12-06).** In
+> `runGenerationJob` (`scheduler/runner.ts`) the Balanced schedule from
+> `generateSchedule` goes through `takeFreeFairnessExchanges` before it is
+> written: the guarded Fairness sweep restricted to shifts of the same length
+> and kind, kept all or nothing only when everybody's paid hours and overtime
+> premium are unchanged by the cost rule, coverage and preceptors hold,
+> overtime relief still finds nothing, and the result is kinder (`isKinder`).
+> Both variants are derived from, and compared with, that schedule. Callers
+> of `generateSchedule(BALANCED)` outside the job (scripts, tests) get the
+> schedule without this step.
+
 Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims hours at each nurse's contract (1.14.0):
 
 1. **Construction** — `greedyConstruct()` (`greedy.ts`). Per shift: charge

@@ -37,6 +37,13 @@ export interface WeightProfile {
    * sweep of the Fairness candidate it derives from Balanced; no profile sets it.
    */
   protectPreferences?: boolean;
+  /**
+   * When true, the weekend sweep exchanges only two shifts of the same length
+   * that are both on call or both not, so each nurse's paid hours stay exactly
+   * what they were. The runner sets it for Balanced's free exchanges
+   * (`takeFreeFairnessExchanges`); no profile sets it.
+   */
+  equalHoursOnly?: boolean;
 }
 
 export interface AssignmentDraft {

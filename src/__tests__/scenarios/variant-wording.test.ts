@@ -6,6 +6,8 @@ import { describe, it, expect } from "vitest";
 import {
   COPY_OF_BALANCED_SENTENCE,
   COST_CHECK_PREFIX,
+  FAIRNESS_CHECK_PREFIX,
+  checkLine,
   NOTHING_TO_CHOOSE_SENTENCE,
   comparisonSentence,
   costCheckLine,
@@ -396,9 +398,26 @@ describe("the Cost check line and the page's layout decisions", () => {
     expect(showsAsCostCheck(row("Cost Optimized", false, null))).toBe(false);
   });
 
-  it("visibleCards leaves out the Cost check row and keeps order; the Fairness row keeps its card", () => {
-    expect(visibleCards([bal, fairOff, costOff])).toEqual([bal, fairOff]);
+  it("visibleCards leaves out both check rows and keeps order (2026-12-06: a Fairness variant not offered is a line too, not a second card that copies Balanced)", () => {
+    expect(visibleCards([bal, fairOff, costOff])).toEqual([bal]);
+    expect(visibleCards([bal, fairOff, costOn])).toEqual([bal, costOn]);
+    expect(visibleCards([bal, fairOn, costOff])).toEqual([bal, fairOn]);
     expect(visibleCards([bal, fairOn, costOn])).toEqual([bal, fairOn, costOn]);
+    // A Fairness row from before the verdict was stored keeps its card.
+    expect(visibleCards([bal, fairOld, costOff])).toEqual([bal, fairOld]);
+  });
+
+  it("checkLine: 'Fairness check: ' or 'Cost check: ' + the reason sentence; null for a card", () => {
+    expect(FAIRNESS_CHECK_PREFIX).toBe("Fairness check:");
+    expect(checkLine(fairOff)).toBe(
+      "Fairness check: No kinder schedule was found: none had less staff overtime, more even weekends or more preferences met without being worse on another.",
+    );
+    expect(checkLine(costOff)).toBe(costCheckLine(costOff));
+    expect(checkLine(fairOn)).toBeNull();
+    expect(checkLine(costOn)).toBeNull();
+    expect(checkLine(fairOld)).toBeNull();
+    expect(checkLine(bal)).toBeNull();
+    expect(checkLine(row("Fairness Optimized", false, null))).toBeNull();
   });
 
   it("nothingToChoose only when both variants were judged not offered", () => {

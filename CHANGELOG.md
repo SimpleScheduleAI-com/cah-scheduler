@@ -22,6 +22,38 @@ says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-des
 
 ### Changed
 
+- **Balanced takes the weekend exchanges that cost nothing (founder,
+  2026-12-06).** The Fairness card kept offering "weekend fairness 78% instead
+  of 66%; same cost", and a Cost schedule could come out more even on weekends
+  than Balanced; the founder asked what kept Balanced from being that schedule.
+  Nothing a manager can see did: Balanced's weekend step accepts an exchange
+  only when its weighted penalty falls, and weekend evenness counts for little
+  there. Now, when the Balanced schedule is finished, the generation job looks
+  for exchanges of a weekend and a weekday shift between regular nurses (same
+  length, both paid or both on call) and keeps them, all or nothing, only when
+  they are free: everybody has the paid hours and overtime premium she had, by
+  the app's own cost rule; staffing, charge nurses, supervisors and preceptors
+  are kept; overtime relief still finds nothing to do; and the schedule is
+  kinder (weekends more even or fewer preferences missed in total, nothing
+  worse). Both variants start from, and are compared with, that schedule.
+  Consequence: the Fairness card is offered only when it is kinder than this at
+  a price; when it is not, it is one line under the cards ("Fairness check: No
+  kinder schedule was found: ..."), like the Cost check, instead of a second
+  card that repeats Balanced (`scenarios/variant-wording.ts`,
+  `scenarios/page.tsx`). Measured on 28 schedules (both samples and five stress rosters, two
+  runs each): no hard rule broken; Fairness offered on none; Cost on 18. On the
+  short-staffed sample Balanced reads weekend fairness 81% (76% before, with
+  Fairness offered at 81%) and Cost "$282 less; weekend fairness 79% instead of
+  81%". On the default sample both variants are check lines. An independent
+  review found four defects before the commit, each fixed with a test (an
+  exchange could bring back relievable overtime; one unequal exchange lost the
+  whole batch; the cost check summed hours and missed on-call and other-unit
+  hours; a Level 1 nurse could lose her preceptor). Known limit: a Cost card
+  can still read a higher weekend-fairness percentage on a short-staffed
+  roster, because the percentage is evenness among regular staff; in those
+  runs regular staff worked 10 to 18 more weekend shifts (see
+  `docs/KNOWN-TRAPS.md`). (`scheduler/runner.ts`, `scheduler/local-search.ts`,
+  `scheduler/types.ts`)
 - **Each variant has its own cost order.** The weight profile carries a
   `costPolicy` (`"balanced"`, `"fairness"`, `"cost"`); `choice.ts` is the one
   place it is read. Balanced is unchanged: staff with no overtime, staff on one
@@ -537,6 +569,22 @@ is on charge shifts, and no schedule at least $50 cheaper was found.').
 
 ### Tests
 
+- `scenarios/variant-wording.test.ts` (+2): a Fairness variant not offered is
+  a check line and gets no card; `checkLine` for both variants.
+- `scheduler/free-exchanges.test.ts` (new, 13): an exchange that evens
+  weekends and costs nothing is taken; nothing found, a lost preference,
+  changed hours, more overtime premium, a lost charge nurse, overtime pay moved
+  from another unit's hours, relievable overtime brought back, and a Level 1
+  without her Level 5 are each refused with their reason; shifts of different
+  lengths and on-call for paid are never exchanged, and do not cost Balanced
+  the free ones; the real sweep shares a nurse's Saturdays.
+  `integration/short-staffed-sample.test.ts`: Balanced holds every free
+  exchange (the sweep finds nothing more); a Fairness card, if offered, changes
+  somebody's hours; the offered Cost variant is applied through the route and
+  breaks no hard rule. `integration/fair-hours.test.ts`: bound 9, on every
+  sample run the free sweep finds nothing more in Balanced and Balanced has no
+  relievable overtime. `integration/agency-pass.test.ts`: the preference guard
+  is on two sweeps, and one relief check follows Balanced's path.
 - `scheduler/cost-policy.test.ts` (new, 20): within contract first whatever
   the rate; beyond contract the cheapest shift (straight time, per-diem,
   overtime, agency); among nurses with no overtime the exact role first (a CNA

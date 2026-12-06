@@ -30,6 +30,7 @@ vi.setConfig({ testTimeout: 180_000 });
 useScratchDatabase();
 
 interface ScenarioRow {
+  id: string;
   name: string;
   offered: boolean | null;
   notOfferedReason: string | null;
@@ -65,7 +66,7 @@ describe("the short-staffed sample", () => {
     );
   });
 
-  it("Balanced has no relievable overtime and covers every place; Fairness is offered kinder at no saving, Cost at least $50 cheaper, and the three schedules differ", async () => {
+  it("Balanced has no relievable overtime, covers every place and holds every free weekend exchange; Fairness then finds nothing kinder; Cost is offered at least $50 cheaper", async () => {
     const g = await importAndGenerate(
       buildSampleWorkbook(TODAY, { shortStaffed: true }),
       "Med-Surg",
@@ -122,8 +123,38 @@ describe("the short-staffed sample", () => {
       g.result.hardViolations.map((v) => `[${v.ruleId}] ${v.description}`),
     ).toEqual([]);
 
-    // (c) Through GET /api/scenarios: Fairness is offered, changes Balanced's
-    // schedule, is kinder on one measure, and saves nothing.
+    // (c) Balanced holds the weekend exchanges that cost nothing (founder,
+    // 2026-12-06): it took some on this roster (the audit entry counts them),
+    // and run again on the stored schedule the guarded Fairness sweep finds
+    // nothing free left to take.
+    const { takeFreeFairnessExchanges } =
+      await import("@/lib/engine/scheduler/runner");
+    // ("nothing_found", not merely "not taken": a refused batch would also be
+    // not taken.)
+    expect(
+      takeFreeFairnessExchanges(
+        { assignments: balancedDrafts, understaffed: [] },
+        context,
+      ).reason,
+      "the free sweep still finds an exchange in Balanced",
+    ).toBe("nothing_found");
+    const generated = db
+      .select()
+      .from(schema.exceptionLog)
+      .where(eq(schema.exceptionLog.entityId, g.scheduleId))
+      .all()
+      .find((e) => e.action === "schedule_auto_generated");
+    expect(
+      (generated?.newState as { freeExchangeAssignments?: number })
+        .freeExchangeAssignments,
+    ).toBeGreaterThan(0);
+
+    // Through GET /api/scenarios: Fairness is therefore no longer offered
+    // "at the same cost". Until 2026-12-06 it was offered here with exactly
+    // these exchanges (per-diem nurses absorb the vacancies, so no overtime is
+    // asked and all Fairness could do was move shifts between people whose
+    // hours stay the same); now nothing kinder than Balanced is found, the
+    // card says so, and its row stores Balanced's own schedule.
     const route = await import("@/app/api/scenarios/route");
     const res = await route.GET(
       new Request(`http://localhost/api/scenarios?scheduleId=${g.scheduleId}`),
@@ -134,30 +165,53 @@ describe("the short-staffed sample", () => {
     const balanced = byName.get("Balanced")!;
     const fair = byName.get("Fairness Optimized")!;
     const cost = byName.get("Cost Optimized")!;
-    expect(fair.offered, `Fairness: ${fair.notOfferedReason}`).toBe(true);
-    expect(pairsOf(fair)).not.toEqual(pairsOf(balanced));
-    const kinder =
-      balanced.fairnessScore! - fair.fairnessScore! >= 0.005 ||
-      fair.facts.preferencesNotMet! < balanced.facts.preferencesNotMet! ||
-      fair.facts.overtimeShifts < balanced.facts.overtimeShifts;
-    expect(kinder, "Fairness: kinder on one measure").toBe(true);
-    // The two measures it is kinder on today, so a regression shows.
-    expect(fair.fairnessScore!).toBeLessThan(balanced.fairnessScore!);
-    expect(fair.facts.preferencesNotMet!).toBeLessThan(
-      balanced.facts.preferencesNotMet!,
-    );
-    expect(fair.comparison?.dollars).toEqual(expect.any(Number));
-    expect(fair.comparison!.dollars!).toBeGreaterThanOrEqual(0);
-    // The card never shows "N fewer preferences met" on an offered Fairness card.
-    expect(fair.comparison!.preferencesNotMet!).toBeLessThanOrEqual(0);
+    // The decision itself: a Fairness card is never "the same hours for
+    // everyone, only shared more evenly". If one is offered, somebody's hours
+    // differ from Balanced's (it asks something of someone); if none is, the
+    // card says nothing kinder was found and stores Balanced's schedule.
+    const hoursOf = (row: ScenarioRow) => {
+      const hours = new Map<string, number>();
+      for (const a of row.assignmentSnapshot ?? [])
+        hours.set(
+          a.staffId,
+          (hours.get(a.staffId) ?? 0) +
+            (g.ctx.shiftMap.get(a.shiftId)?.durationHours ?? 0),
+        );
+      return [...hours].sort(([x], [y]) => x.localeCompare(y));
+    };
+    if (fair.offered) {
+      expect(hoursOf(fair)).not.toEqual(hoursOf(balanced));
+    } else {
+      expect(fair.notOfferedReason).toBe("fairness_nothing_kinder");
+      expect(pairsOf(fair)).toEqual(pairsOf(balanced));
+    }
+    // What this roster gives today, so a change shows.
+    expect(fair.offered).toBe(false);
 
     // (d) Cost is offered, at least $50 cheaper.
     expect(cost.offered, `Cost: ${cost.notOfferedReason}`).toBe(true);
     expect(cost.comparison?.dollars).toEqual(expect.any(Number));
     expect(cost.comparison!.dollars!).toBeLessThanOrEqual(-50);
 
-    // (e) The three stored schedules are pairwise different.
+    // (e) The Cost schedule is a different schedule from Balanced's, and it
+    // can be applied: through the real route, and the applied schedule breaks
+    // no hard rule. (This is the offered variant the suite applies; the fully
+    // staffed sample of fair-hours.test.ts usually offers none any more.)
     expect(pairsOf(cost)).not.toEqual(pairsOf(balanced));
-    expect(pairsOf(fair)).not.toEqual(pairsOf(cost));
+    const scenarioRoute = await import("@/app/api/scenarios/[id]/route");
+    const applied = await scenarioRoute.PUT(
+      new Request(`http://localhost/api/scenarios/${cost.id}`, {
+        method: "PUT",
+        body: JSON.stringify({ action: "apply" }),
+      }),
+      { params: Promise.resolve({ id: cost.id }) },
+    );
+    expect(applied.status).toBe(200);
+    const { evaluateSchedule } = await import("@/lib/engine/rule-engine");
+    expect(
+      evaluateSchedule(g.scheduleId).hardViolations.map(
+        (v) => `[${v.ruleId}] ${v.description}`,
+      ),
+    ).toEqual([]);
   });
 });

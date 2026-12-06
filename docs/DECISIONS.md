@@ -1125,3 +1125,59 @@ count does not include days in a row.
 If wrong: remove the last-resort loop at the end of `repairHardViolations`
 (`src/lib/engine/scheduler/repair.ts`); the flag in
 `src/lib/engine/rules/preference-match.ts` can stay.
+
+## 2026-12-06 — Balanced takes the weekend exchanges that cost nothing
+
+Founder's decision ("Yes, build it"), after asking three times in his own
+words: "what is holding the balanced variant from showing a fair schedule also
+at the same cost?" and "cost optimized should save cost at the cost of
+fairness". The Fairness card kept offering "weekend fairness 78% instead of
+66%; same cost", and a Cost schedule could come out more even than Balanced.
+
+What: in the generation job the finished Balanced schedule goes through
+`takeFreeFairnessExchanges` (`scheduler/runner.ts`): the guarded Fairness sweep,
+restricted to shifts of the same length and kind, kept all or nothing only when
+it is free. Free means: everybody's paid hours and overtime premium unchanged
+by the app's own cost rule; coverage, charge nurses, supervisors and preceptors
+kept; overtime relief still finds nothing to do; kinder by the Fairness test
+with no more overtime or agency shifts. Preferences are counted in total, as on
+the card.
+
+Consequences, measured on 28 schedules (both samples and five stress rosters,
+two runs each; no hard rule broken):
+
+- The Fairness card was offered on none of them. What it used to offer is now
+  in Balanced. It can still be offered when its own run is kinder, or when
+  agency replaces staff overtime at a price, but neither happened in these
+  runs.
+- On the short-staffed sample Balanced reads weekend fairness 81% (76% before,
+  with Fairness offered at 81%), and the Cost card reads "$282 less; weekend
+  fairness 79% instead of 81%".
+- A Cost card can still show a higher weekend-fairness percentage than
+  Balanced on a short-staffed Med-Surg roster (8 of 28 schedules, six of them Med-Surg: for example 85% against
+  82%). The percentage measures evenness among regular staff; in the six
+  Med-Surg runs Cost gave per-diem weekend shifts to regular staff, who worked
+  10 to 18 more weekend shifts. See KNOWN-TRAPS.
+
+An independent review before the commit found, and the commit fixes with tests:
+an accepted exchange could bring back overtime that relief removes; one
+exchange of shifts of different lengths made the whole batch be refused; the
+"costs nothing" check summed hours instead of using the cost rule (on-call, and
+hours in another unit, slipped through); a Level 1 nurse could lose her
+preceptor.
+
+Not decided (for the founder):
+
+1. What the Fairness variant should be now that Balanced holds the free
+   exchanges. Candidates already measured: weekend day-off wishes give way to
+   weekend evenness (2026-11-30 spike); or retire the card.
+2. Whether the Cost card should say how many more weekend shifts regular staff
+   work, and whether the weekend sweep should be taken out of the Cost
+   candidate derived from Balanced (the reviewer's suggestion; it is the only
+   step there whose test is fairness).
+3. Still open from 2026-11-30: preferences per nurse or in total. Today one
+   nurse can lose a wish that another gains, in Balanced too.
+
+If wrong: remove the call to `takeFreeFairnessExchanges` in `runGenerationJob`
+(two lines); the tests that pinned the old offers are in git history
+(`short-staffed-sample.test.ts`, `fair-hours.test.ts` before this commit).

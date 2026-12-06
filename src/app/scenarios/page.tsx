@@ -46,7 +46,7 @@ import {
   COPY_OF_BALANCED_SENTENCE,
   NOTHING_TO_CHOOSE_SENTENCE,
   comparisonSentence,
-  costCheckLine,
+  checkLine,
   factsLine,
   isCopyOfBalanced,
   nothingToChoose,
@@ -1036,9 +1036,9 @@ function ScenariosPageContent() {
               );
             })}
           </div>
-          {/* The Cost variant, when it found nothing cheaper: one line, not a card. */}
+          {/* A variant that found nothing kinder or cheaper: one line, not a card. */}
           {scenarios.map((s) => {
-            const line = costCheckLine(s);
+            const line = checkLine(s);
             return (
               line && (
                 <p key={s.id} className="mt-3 text-sm text-muted-foreground">

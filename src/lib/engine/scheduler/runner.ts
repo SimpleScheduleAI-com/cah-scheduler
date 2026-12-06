@@ -55,6 +55,8 @@ import {
   chooseCandidate,
   comparePairs,
   coverageSentence,
+  coversAsWellAs,
+  isKinder,
   notOfferedReason,
   type CandidateMeasure,
   type CoverageGaps,
@@ -64,6 +66,7 @@ import {
 } from "@/lib/scenarios/variants";
 import type {
   AssignmentDraft,
+  GenerationResult,
   UnderstaffedShift,
   SchedulerContext,
 } from "./types";
@@ -379,6 +382,226 @@ export function measureCandidate(
   };
 }
 
+/**
+ * The guarded Fairness weekend sweep: the weekend sweep under FAIR weights
+ * with `protectPreferences` (no exchange after which the two nurses together
+ * miss more preferences; it also never adds overtime, `wouldAddOvertime`).
+ * One definition for its two users: the Fairness candidate derived from
+ * Balanced, and, with `equalHoursOnly` (only shifts of the same length and
+ * kind, so everybody's paid hours stay the same), Balanced's free exchanges
+ * (`takeFreeFairnessExchanges`). Works on a copy.
+ */
+export function guardedFairnessSweep(
+  assignments: AssignmentDraft[],
+  context: SchedulerContext,
+  opts: { equalHoursOnly?: boolean } = {},
+): AssignmentDraft[] {
+  return weekendRedistributionSweep(
+    assignments.map((a) => ({ ...a })),
+    context,
+    { ...FAIR, protectPreferences: true, ...opts },
+  );
+}
+
+/** The sweep Balanced's free exchanges use. */
+function freeExchangeSweep(
+  assignments: AssignmentDraft[],
+  context: SchedulerContext,
+): AssignmentDraft[] {
+  return guardedFairnessSweep(assignments, context, { equalHoursOnly: true });
+}
+
+/**
+ * Each nurse's paid hours and overtime premium on this schedule, by the app's
+ * own cost rule (`laborCost`, with the shifts built exactly as `draftsDollars`
+ * builds them: on-call not costed, her hours in other schedules counted toward
+ * 40 and never costed) at a rate of 1 for everybody. Two schedules that agree
+ * on both for every nurse cost the same at any rates.
+ */
+function paidHoursAndPremium(
+  assignments: AssignmentDraft[],
+  context: SchedulerContext,
+): Map<string, { paid: number; premium: number }> {
+  const byStaff = new Map<string, CostShift[]>();
+  const push = (staffId: string, s: CostShift) => {
+    const list = byStaff.get(staffId) ?? [];
+    list.push(s);
+    byStaff.set(staffId, list);
+  };
+  for (const d of assignments)
+    push(d.staffId, {
+      staffId: d.staffId,
+      date: d.date,
+      startTime: d.startTime,
+      durationHours: d.durationHours,
+      own: true,
+      costed: d.shiftType !== "on_call",
+    });
+  const holders = new Set(assignments.map((a) => a.staffId));
+  for (const p of context.priorAssignments ?? []) {
+    if (p.countsTowardStaffing === false || !holders.has(p.staffId)) continue;
+    push(p.staffId, {
+      staffId: p.staffId,
+      date: p.date,
+      startTime: p.startTime,
+      durationHours: p.durationHours,
+      own: false,
+    });
+  }
+  const out = new Map<string, { paid: number; premium: number }>();
+  for (const [staffId, shifts] of byStaff) {
+    const cost = laborCost(
+      shifts,
+      new Map([
+        [staffId, { hourlyRate: 1, role: "RN", employmentType: "full_time" }],
+      ]),
+    );
+    out.set(staffId, {
+      paid: cost.straightTime,
+      premium: cost.overtimePremium,
+    });
+  }
+  return out;
+}
+
+/** Shifts that hold a Level 1 nurse and no Level 5 to precept her. */
+function orphanedLevel1Shifts(
+  assignments: AssignmentDraft[],
+  context: SchedulerContext,
+): number {
+  const levels = new Map<string, number[]>();
+  for (const a of assignments) {
+    const list = levels.get(a.shiftId) ?? [];
+    list.push(context.staffMap.get(a.staffId)?.icuCompetencyLevel ?? 0);
+    levels.set(a.shiftId, list);
+  }
+  let n = 0;
+  for (const list of levels.values())
+    if (list.includes(1) && !list.includes(5)) n++;
+  return n;
+}
+
+/** What `takeFreeFairnessExchanges` decided. */
+export interface FreeExchangeOutcome {
+  /** The schedule to use as Balanced: the exchanged one when taken, else the input itself. */
+  result: GenerationResult;
+  taken: boolean;
+  /** (shift, nurse) pairs of the result that Balanced did not have (two per exchange); 0 when not taken. */
+  changed: number;
+  /** Why nothing was taken; null when taken. For the audit entry and the tests. */
+  reason: FreeExchangeRefusal | null;
+}
+
+/** Why Balanced kept its schedule as generated. */
+export type FreeExchangeRefusal =
+  | "nothing_found" // the sweep changed nothing
+  | "paid_hours" // somebody's paid hours or overtime premium would change
+  | "preceptor" // a Level 1 nurse would lose her Level 5
+  | "relievable_overtime" // overtime relief would find a move again
+  | "coverage" // fewer places, charge nurses or supervisors
+  | "not_kinder"; // not better for staff, or more overtime or agency shifts
+
+/**
+ * Balanced takes the weekend exchanges that cost nothing (founder,
+ * 2026-12-06). Balanced's own weekend sweep judges an exchange by its weighted
+ * penalty, in which weekend evenness counts for little, so it left undone
+ * exchanges that made weekends more even at no price a manager can see; the
+ * Fairness card then offered them "at the same cost", and a Cost schedule
+ * could come out more even than Balanced. Now the generation job runs the
+ * guarded Fairness sweep on the finished Balanced schedule, restricted to
+ * shifts of the same length and kind (`equalHoursOnly`, so one exchange that
+ * would change somebody's hours does not cost Balanced the others), and keeps
+ * the result, all or nothing, only when it is free:
+ *  - every nurse has exactly the paid hours she had and no more overtime
+ *    premium, by the app's own cost rule (`paidHoursAndPremium`), so the
+ *    estimated cost cannot rise whatever anybody's rate;
+ *  - it covers as well as before (places filled, charge nurse, supervisor),
+ *    and no more shifts hold a Level 1 nurse without a Level 5;
+ *  - overtime relief still finds nothing to do on it (an exchange changes who
+ *    is free when; Balanced must keep "no overtime a move could relieve");
+ *  - it is kinder by the Fairness test (`isKinder`: better on staff overtime,
+ *    weekends or preferences, worse on none), with no more overtime or agency
+ *    shifts. Preferences are counted in total, as on the card: one nurse can
+ *    lose a wish that another gains.
+ * Otherwise Balanced stays exactly as generated. `sweep` is a parameter for
+ * the tests; the job uses `freeExchangeSweep`.
+ */
+export function takeFreeFairnessExchanges(
+  balanced: GenerationResult,
+  context: SchedulerContext,
+  sweep: (
+    assignments: AssignmentDraft[],
+    context: SchedulerContext,
+  ) => AssignmentDraft[] = freeExchangeSweep,
+): FreeExchangeOutcome {
+  const kept = (reason: FreeExchangeRefusal): FreeExchangeOutcome => ({
+    result: balanced,
+    taken: false,
+    changed: 0,
+    reason,
+  });
+  const prior = context.priorAssignments ?? [];
+  const swept = sweep(balanced.assignments, context).map((a) => ({ ...a }));
+  const changed = comparePairs(balanced.assignments, swept);
+  if (changed.identical) return kept("nothing_found");
+  recomputeOvertimeFlags(swept, prior);
+  // Balanced as given, with its overtime flags read the same way.
+  const given = balanced.assignments.map((a) => ({ ...a }));
+  recomputeOvertimeFlags(given, prior);
+
+  // Free in money: the same paid hours for everyone, and no more premium.
+  const before = paidHoursAndPremium(given, context);
+  const after = paidHoursAndPremium(swept, context);
+  if (before.size !== after.size) return kept("paid_hours");
+  const EPS = 1e-6;
+  for (const [staffId, b] of before) {
+    const a = after.get(staffId);
+    if (!a || Math.abs(a.paid - b.paid) > EPS || a.premium > b.premium + EPS)
+      return kept("paid_hours");
+  }
+
+  if (
+    orphanedLevel1Shifts(swept, context) > orphanedLevel1Shifts(given, context)
+  )
+    return kept("preceptor");
+
+  // Overtime relief must still have nothing to do.
+  if (!comparePairs(swept, relieveOvertime(swept, context, BALANCED)).identical)
+    return kept("relievable_overtime");
+
+  const understaffed = describeUnderstaffed(swept, context);
+  const was = measureCandidate(
+    "balanced",
+    given,
+    balanced.understaffed,
+    "fairness",
+    context,
+    given,
+  );
+  const now = measureCandidate(
+    "balanced",
+    swept,
+    understaffed,
+    "fairness",
+    context,
+    given,
+  );
+  if (!coversAsWellAs(now, was)) return kept("coverage");
+  if (
+    !isKinder(now, was) ||
+    now.overtime > was.overtime ||
+    now.agency > was.agency
+  )
+    return kept("not_kinder");
+
+  return {
+    result: { assignments: swept, understaffed },
+    taken: true,
+    changed: changed.changed,
+    reason: null,
+  };
+}
+
 /** The numbers of a candidate that go in the audit entry. */
 function candidateSummary(c: VariantCandidate) {
   return {
@@ -601,13 +824,19 @@ async function runLockedJob(
 
     // ── 2. Generate BALANCED variant ──────────────────────────────────────
     setProgress(jobId, 10, "Building Balanced schedule");
-    const balancedResult = generateSchedule(
+    const balancedGenerated = generateSchedule(
       scheduleId,
       BALANCED,
       1500,
       undefined,
       balancedSeed,
     );
+    // Balanced takes the weekend exchanges that cost nothing (same hours and
+    // no more overtime for everyone, coverage kept, no preference lost): see
+    // takeFreeFairnessExchanges. What is written, scored and compared below is
+    // the result.
+    const freeExchanges = takeFreeFairnessExchanges(balancedGenerated, context);
+    const balancedResult = freeExchanges.result;
 
     setProgress(jobId, 38, "Writing Balanced schedule to database");
     writeAssignments(balancedResult.assignments, scheduleId);
@@ -638,9 +867,12 @@ async function runLockedJob(
     // ── 3. Generate FAIR variant: two candidates, the chosen one stored ──
     // Own run: the full pipeline (construction, repair, local search, sweeps,
     // levelling) under FAIR weights and its own seed.
-    // Derived: Balanced's assignments plus weekendRedistributionSweep under
-    // FAIR weights (weekendCount=3.0), then overtime relief, the agency pass,
-    // and levelling and relief in turn (levelAndRelieve). Kept as the second
+    // Derived: Balanced's assignments plus the guarded Fairness sweep
+    // (guardedFairnessSweep; since Balanced takes the free exchanges itself,
+    // this usually finds nothing more), then overtime relief, the step that
+    // gives staff overtime to agency, the agency pass, and levelling and
+    // relief in turn (levelAndRelieve): what is left for the Fairness card is
+    // what costs something. Kept as the second
     // candidate because independent FAIR runs have lost to it before: an
     // independent FAIR run can produce a worse weekend distribution, because
     // its high preference weight (2.0) honours avoidWeekends flags and
@@ -693,13 +925,7 @@ async function runLockedJob(
       53,
       "Building Fairness-Optimized schedule (adjusting Balanced)",
     );
-    const fairBase = balancedResult.assignments.map((a) => ({ ...a }));
-    const fairSweepWeights = { ...FAIR, protectPreferences: true };
-    const fairSwept = weekendRedistributionSweep(
-      fairBase,
-      context,
-      fairSweepWeights,
-    );
+    const fairSwept = guardedFairnessSweep(balancedResult.assignments, context);
     recomputeOvertimeFlags(fairSwept, context.priorAssignments ?? []);
     // Same steps as a full run (generateSchedule): overtime relief, the agency
     // pass, then levelling and relief in turn; and, only here, the step that
@@ -968,6 +1194,11 @@ async function runLockedJob(
           scores: balancedScore,
           baseSeed,
           seed: balancedSeed,
+          // Assignments Balanced holds through the weekend exchanges that
+          // cost nothing (takeFreeFairnessExchanges; two per exchange);
+          // 0 = none were taken.
+          freeExchangeAssignments: freeExchanges.changed,
+          freeExchangeRefusal: freeExchanges.reason,
           // Empty array = scheduler is working correctly.
           // Non-empty = shifts were under-filled without a documented reason despite
           // having enough staff — investigate validate-output.ts for the root cause.

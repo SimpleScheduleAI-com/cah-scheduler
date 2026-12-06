@@ -68,9 +68,36 @@ export function costCheckLine(row: VerdictRow): string | null {
     : null;
 }
 
-/** The rows that get a card, in order: all but the Cost check. */
+/** What the Fairness check line starts with; the reason sentence follows. */
+export const FAIRNESS_CHECK_PREFIX = "Fairness check:";
+
+/**
+ * True for a Fairness or Cost variant judged not offered: it is shown as one
+ * line under the cards, not as a card (a card would only repeat Balanced's
+ * numbers). Since 2026-12-06 Balanced takes the weekend exchanges that cost
+ * nothing, so the Fairness variant is usually such a line. A row from before
+ * the verdict was stored (`offered` null) keeps its card.
+ */
+export function showsAsCheck(row: VerdictRow): boolean {
+  return (
+    (row.name === SCENARIO_NAMES.cost || row.name === SCENARIO_NAMES.fair) &&
+    judgedNotOffered(row)
+  );
+}
+
+/** "Fairness check: ..." or "Cost check: ..." with the reason sentence; null when the row gets a card. */
+export function checkLine(row: VerdictRow): string | null {
+  if (!showsAsCheck(row)) return null;
+  const prefix =
+    row.name === SCENARIO_NAMES.cost
+      ? COST_CHECK_PREFIX
+      : FAIRNESS_CHECK_PREFIX;
+  return `${prefix} ${notOfferedSentence(row.notOfferedReason!)}`;
+}
+
+/** The rows that get a card, in order: all but the check lines. */
 export function visibleCards<T extends VerdictRow>(rows: T[]): T[] {
-  return rows.filter((r) => !showsAsCostCheck(r));
+  return rows.filter((r) => !showsAsCheck(r));
 }
 
 /** True when both the Cost and the Fairness variant were judged not offered. */
