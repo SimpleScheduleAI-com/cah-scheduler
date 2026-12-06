@@ -307,6 +307,7 @@ Staff at or below the target have no violation. Shortfall is handled by the sche
 
 - Some people may end up with 2, some with 4 — close enough
 - Weekend-exempt staff are excluded entirely
+- Per-diem and agency nurses are not flagged: they choose the days they offer, so a weekend count tells you nothing about them. This flag is about your regular staff (full-time, part-time and float)
 
 ### 3. Consecutive Weekends Penalty
 
@@ -324,6 +325,8 @@ Staff at or below the target have no violation. Shortfall is handled by the sche
 
 **Across units:** weekends a nurse works in another unit's schedule count toward her streak. A unit only reports a streak that includes one of its own weekends, and the message says how many of the weekends are in other schedules.
 
+**Who is flagged:** your regular staff (full-time, part-time and float). Per-diem and agency nurses choose the days they offer, so a nurse who offered every weekend is not flagged for working them.
+
 **Why it's soft:** Sometimes unavoidable with small staff, but we try.
 
 ### 4. Holiday Fairness
@@ -335,7 +338,8 @@ Staff at or below the target have no violation. Shortfall is handled by the sche
 - System tracks holiday assignments in the `staff_holiday_assignment` table
 - The count always follows the schedule you actually chose: if you regenerate a schedule or switch to the Fairness or Cost draft, the holiday counts are updated to match
 - The count also follows day-to-day changes: when a holiday shift changes hands through a swap, a callout, a coverage pickup or approved leave, the credit moves to the nurse who actually works it
-- Compares each person's yearly total against the average
+- Compares each person's yearly total against the average of your regular staff (full-time, part-time and float). Per-diem and agency nurses choose their days, so they are not flagged and are not counted in the average
+- Only a regular nurse who works in the schedule you are looking at can be flagged; a nurse with no shifts in it is not listed
 - Staff below average get priority for non-holiday assignments
 - Staff above average may be assigned holidays to balance out
 

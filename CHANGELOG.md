@@ -271,6 +271,25 @@ says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-des
   `scheduler/index.ts`, `rule-engine.ts`, `rules/types.ts`,
   `rules/preference-match.ts`, `rules/consecutive-runs.ts` (new),
   `rules/max-consecutive.ts`)
+- **Fairness flags are about regular staff (founder, 2026-12-06).** Weekend
+  Shifts Required, Consecutive Weekends Penalty and Holiday Fairness (Annual)
+  flagged every active person, per-diem and agency nurses included. A per-diem
+  nurse who offered every weekend was shown as "scheduled for 5 consecutive
+  weekends, exceeding max of 2" and "already has 3 required weekend shifts —
+  this is extra weekend shift 5 of 5", though she chose those days. Now the
+  first two flags are raised for regular staff only (full-time, part-time,
+  float: the one `isRegularStaff` the weekend share already uses). Holiday
+  Fairness flags only a regular nurse who has at least one assignment in the
+  schedule being checked (on the ICU schedule it used to list six Med-Surg
+  nurses, shown on the page as a raw staff ID), and its yearly average is taken
+  over active regular staff: per-diem and agency nurses are neither flagged nor
+  counted, so they no longer pull the average down and make a regular nurse
+  look above it. Weekend-exempt staff, the annual tracking and the thresholds
+  are unchanged. The unregistered Weekend Fairness rule is left as it is (it is
+  not run). The generator's own scoring is unchanged: it still applies its
+  weekend terms to per-diem and agency nurses (`docs/KNOWN-TRAPS.md`).
+  (`rules/weekend-holiday-fairness.ts`, `RULES_SPECIFICATION.md` 1.17.6,
+  `docs/05-scheduling-rules.md`)
 
 ### Sample hospital
 
@@ -580,6 +599,17 @@ is on charge shifts, and no schedule at least $50 cheaper was found.').
   Monday in Texas; `formatDateAs` shows a date-only string as the day it holds.
   Before the fix `TZ=America/Chicago npx vitest run src/__tests__/rules` failed 7
   tests (two files); after it, all 181 pass.
+- `rules/fairness-regular-staff.test.ts` (new, 13; `@/db` mocked): Weekend
+  Shifts Required (a full-time, part-time or float nurse with five weekend
+  shifts is flagged twice; per-diem and agency not at all), Consecutive Weekends
+  (five in a row flags a full-time nurse, not a per-diem or agency nurse),
+  Holiday Fairness (a full-time nurse above the average is still flagged, with
+  "above average of 1.0"; per-diem and agency who worked every holiday are not;
+  two regular nurses with three holidays and two per-diem nurses with none are
+  no longer flagged, the average being 3.0 over regular staff and not 1.5 over
+  everybody; yearly history counts for regular staff only; a regular nurse with
+  no assignment in the schedule is not flagged and one with an assignment still
+  is; a weekend-exempt nurse is still skipped). No existing test changed.
 
 ## [1.21.0] - 2026-11-29
 

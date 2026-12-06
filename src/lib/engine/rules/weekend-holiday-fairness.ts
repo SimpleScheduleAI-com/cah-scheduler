@@ -7,6 +7,7 @@ import type {
 import { db } from "@/db";
 import { staffHolidayAssignment } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
+import { isRegularStaff } from "@/lib/engine/scheduler/contract";
 import {
   getWeekendId as saturdayOfWeekend,
   isWeekend,
@@ -36,7 +37,8 @@ function getLogicalHolidayName(holidayName: string): string {
  * Once a staff member has worked the required number of weekends, any additional
  * weekend assignment is flagged on that specific shift — the manager can swap it
  * for a non-weekend shift to reduce the penalty.
- * Staff marked as weekend_exempt are excluded.
+ * Staff marked as weekend_exempt are excluded. So are per-diem and agency staff
+ * (not regular staff: they choose the days they offer).
  */
 export const weekendCountRule: RuleEvaluator = {
   id: "weekend-count",
@@ -94,6 +96,7 @@ export const weekendCountRule: RuleEvaluator = {
     for (const [staffId, assignments] of staffWeekendAssignments) {
       const staffInfo = context.staffMap.get(staffId);
       if (!staffInfo?.isActive || staffInfo.weekendExempt) continue;
+      if (!isRegularStaff(staffInfo)) continue;
 
       const totalWeekendShifts = assignments.length;
       if (totalWeekendShifts <= requiredCount) continue;
@@ -126,7 +129,8 @@ export const weekendCountRule: RuleEvaluator = {
 /**
  * Consecutive Weekend Rule (Soft)
  * Penalize staff who work more than the allowed consecutive weekends.
- * Default max is 2 consecutive weekends.
+ * Default max is 2 consecutive weekends. Regular staff only: per-diem and agency
+ * staff choose the days they offer and are never flagged.
  */
 export const consecutiveWeekendRule: RuleEvaluator = {
   id: "consecutive-weekends",
@@ -184,7 +188,7 @@ export const consecutiveWeekendRule: RuleEvaluator = {
     // Check consecutive weekends for each staff
     for (const [staffId, ownIds] of staffWeekends) {
       const staffInfo = context.staffMap.get(staffId);
-      if (!staffInfo) continue;
+      if (!staffInfo || !isRegularStaff(staffInfo)) continue;
 
       const all = new Set([...ownIds, ...(outsideWeekends.get(staffId) ?? [])]);
       const sorted = [...all].sort((x, y) => {
@@ -243,6 +247,10 @@ export const consecutiveWeekendRule: RuleEvaluator = {
  * Tracks holiday fairness ANNUALLY (not per schedule period).
  * Christmas Eve and Christmas Day are merged as a single "Christmas" holiday.
  * Staff should work a fair distribution of holidays throughout the year.
+ * Only regular staff (full-time, part-time, float) who have at least one
+ * assignment in the schedule being checked are flagged, and the average is taken
+ * over regular staff only: per-diem and agency staff are neither flagged nor
+ * counted.
  */
 export const holidayFairnessRule: RuleEvaluator = {
   id: "holiday-fairness",
@@ -299,17 +307,24 @@ export const holidayFairnessRule: RuleEvaluator = {
       staffHolidayCounts.set(staffId, holidays.size);
     }
 
-    // Calculate average across all active staff
+    // Calculate average across active regular staff (per-diem and agency staff
+    // choose their days: they are not part of the comparison)
     const activeStaffCount = [...context.staffMap.values()].filter(
-      (s) => s.isActive,
+      (s) => s.isActive && isRegularStaff(s),
     ).length;
     if (activeStaffCount === 0) return violations;
 
-    const totalHolidayCount = [...staffHolidayCounts.values()].reduce(
-      (a, b) => a + b,
-      0,
-    );
+    let totalHolidayCount = 0;
+    for (const [staffId, count] of staffHolidayCounts) {
+      const person = context.staffMap.get(staffId);
+      if (person && isRegularStaff(person)) totalHolidayCount += count;
+    }
     const average = totalHolidayCount / activeStaffCount;
+
+    // Staff with at least one assignment in the schedule being checked
+    const staffOnThisSchedule = new Set(
+      context.assignments.map((a) => a.staffId),
+    );
 
     // Get unique logical holidays in the current schedule
     const uniqueHolidaysInSchedule = new Set([...holidayDateToName.values()]);
@@ -318,6 +333,8 @@ export const holidayFairnessRule: RuleEvaluator = {
     for (const [staffId, staffInfo] of context.staffMap) {
       if (!staffInfo.isActive) continue;
       if (staffInfo.weekendExempt) continue; // Use same exemption for holidays
+      if (!isRegularStaff(staffInfo)) continue;
+      if (!staffOnThisSchedule.has(staffId)) continue;
 
       const count = staffHolidayCounts.get(staffId) ?? 0;
 

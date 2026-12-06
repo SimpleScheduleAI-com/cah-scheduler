@@ -661,6 +661,17 @@ subagent completes work in the same tree, before building on top of them.
   UTC-and-zoneless timestamps, and its CSV file name uses the UTC day; the
   Excel import's `formatDate` parses a non-ISO text date locally and prints it
   in UTC (right west of UTC, a day early east of it).
+- **The weekend flags and the generator's weekend scoring differ for per-diem
+  and agency nurses (2026-12-06).** Weekend Shifts Required, Consecutive
+  Weekends and Holiday Fairness are about regular staff only (full-time,
+  part-time, float: `isRegularStaff`), and Holiday Fairness also needs an
+  assignment in the schedule checked and averages over regular staff. The
+  generator's own `softPenalty` (`scoring.ts`) still applies its weekend terms
+  to per-diem and agency nurses, so it may avoid a weekend for a per-diem nurse
+  that no flag would have shown, or the reverse. Do not "align" them by editing
+  the scoring: it changes which schedules are generated. Measure first (the
+  weekend spread and the preference counts on the stress harness) and decide
+  with the founder.
 - **A nurse's own days-in-a-row limit has two readers that differ on purpose.**
   `passesHardRules` treats it as absolute everywhere except repair's last
   resort (`tryPastOwnLimit`, option `personalConsecutiveGivesWay`), and the
