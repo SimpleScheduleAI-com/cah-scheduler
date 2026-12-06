@@ -16,6 +16,10 @@ import {
 import { scheduleCost } from "@/lib/cost/schedule-cost";
 import type { Preferences } from "@/lib/scenarios/preference-misses";
 import {
+  variantChanges,
+  type ShiftChange,
+} from "@/lib/scenarios/variant-changes";
+import {
   compareWithBalanced,
   variantFacts,
   type SnapshotRow,
@@ -68,13 +72,17 @@ export async function GET(request: Request) {
   // result and the staff, with their preferences, in any snapshot, each read
   // once for the whole request.
   const scheduleIds = [...new Set(rows.map((r) => r.scheduleId))];
-  const shiftInfo = new Map<string, { date: string; shiftType: string }>();
+  const shiftInfo = new Map<
+    string,
+    { date: string; shiftType: string; shiftName: string }
+  >();
   if (scheduleIds.length > 0)
     for (const s of db
       .select({
         id: shift.id,
         date: shift.date,
         shiftType: shiftDefinition.shiftType,
+        shiftName: shiftDefinition.name,
       })
       .from(shift)
       .innerJoin(
@@ -83,12 +91,17 @@ export async function GET(request: Request) {
       )
       .where(inArray(shift.scheduleId, scheduleIds))
       .all())
-      shiftInfo.set(s.id, { date: s.date, shiftType: s.shiftType });
+      shiftInfo.set(s.id, {
+        date: s.date,
+        shiftType: s.shiftType,
+        shiftName: s.shiftName,
+      });
   const staffIds = [
     ...new Set(
       rows.flatMap((r) => (r.assignmentSnapshot ?? []).map((p) => p.staffId)),
     ),
   ];
+  const staffNames = new Map<string, string>();
   const staffFacts = new Map<
     string,
     {
@@ -109,6 +122,8 @@ export async function GET(request: Request) {
     for (const s of db
       .select({
         id: staff.id,
+        firstName: staff.firstName,
+        lastName: staff.lastName,
         employmentType: staff.employmentType,
         weekendExempt: staff.weekendExempt,
       })
@@ -116,6 +131,7 @@ export async function GET(request: Request) {
       .where(inArray(staff.id, staffIds))
       .all()) {
       const pref = prefsOf.get(s.id);
+      staffNames.set(s.id, `${s.firstName} ${s.lastName}`);
       staffFacts.set(s.id, {
         employmentType: s.employmentType,
         weekendExempt: s.weekendExempt,
@@ -145,6 +161,11 @@ export async function GET(request: Request) {
       .filter((r) => r.name === SCENARIO_NAMES.balanced)
       .map((r) => [r.scheduleId, factsOf.get(r.id)!]),
   );
+  const balancedRows = new Map(
+    rows
+      .filter((r) => r.name === SCENARIO_NAMES.balanced)
+      .map((r) => [r.scheduleId, r.assignmentSnapshot ?? []]),
+  );
   const balancedFairness = new Map(
     rows
       .filter((r) => r.name === SCENARIO_NAMES.balanced)
@@ -166,6 +187,15 @@ export async function GET(request: Request) {
         row.name !== SCENARIO_NAMES.balanced && !row.sameAsBalanced;
       // `...row` carries the stored verdict: `offered` and `notOfferedReason`
       // (null on Balanced and on rows stored before the verdict was written).
+      const changes: ShiftChange[] | null =
+        offered && balancedRows.has(row.scheduleId)
+          ? variantChanges(
+              balancedRows.get(row.scheduleId)!,
+              row.assignmentSnapshot ?? [],
+              shiftInfo,
+              (id) => staffNames.get(id) ?? "A nurse no longer on the roster",
+            )
+          : null;
       return {
         ...row,
         estimatedCost: {
@@ -176,6 +206,7 @@ export async function GET(request: Request) {
         scheduleCostNow: costNow(row.scheduleId),
         costDifferenceFromBalanced: costDifference,
         facts: factsOf.get(row.id)!,
+        changes,
         comparison:
           offered && balanced
             ? compareWithBalanced(

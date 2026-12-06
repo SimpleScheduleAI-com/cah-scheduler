@@ -575,6 +575,17 @@ interface RouteRow {
   sameAsBalanced: boolean;
   costDifferenceFromBalanced: number | null;
   facts: VariantFacts;
+  changedAssignments: number | null;
+  changes:
+    | {
+        shiftId: string;
+        date: string;
+        shiftType: string;
+        shiftName: string;
+        joins: string[];
+        leaves: string[];
+      }[]
+    | null;
   comparison: {
     dollars: number | null;
     overtimeShifts: number;
@@ -762,6 +773,42 @@ describe("the list route carries facts and comparison", () => {
     });
     console.log(
       `route sample, Balanced:\n${JSON.stringify({ facts: bal.facts, comparison: bal.comparison }, null, 2)}\nCost Optimized (offered):\n${JSON.stringify({ facts: cost.facts, comparison: cost.comparison }, null, 2)}`,
+    );
+  });
+
+  it("an offered variant carries its changes, Balanced and a not-offered variant carry null", async () => {
+    await seed();
+    const rows = await list();
+    const by = new Map(rows.map((r) => [r.name, r]));
+    expect(by.get("Balanced")!.changes).toBeNull();
+    expect(by.get("Fairness Optimized")!.changes).toBeNull();
+    const cost = by.get("Cost Optimized")!;
+    expect(Array.isArray(cost.changes)).toBe(true);
+    // The joins add up to the number the card prints.
+    expect(cost.changes!.reduce((n, c) => n + c.joins.length, 0)).toBe(
+      cost.changedAssignments,
+    );
+    expect(cost.changedAssignments).toBe(2);
+    expect(cost.changes).toEqual([
+      {
+        shiftId: "mon",
+        date: DATES.get("mon")!,
+        shiftType: "day",
+        shiftName: "Day",
+        joins: ["n2 Test"],
+        leaves: ["n1 Test"],
+      },
+      {
+        shiftId: "sun",
+        date: DATES.get("sun")!,
+        shiftType: "day",
+        shiftName: "Day",
+        joins: ["n1 Test"],
+        leaves: ["n2 Test"],
+      },
+    ]);
+    console.log(
+      `route sample, changes:\n${JSON.stringify(cost.changes, null, 2)}`,
     );
   });
 

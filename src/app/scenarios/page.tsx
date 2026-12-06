@@ -30,6 +30,14 @@ import {
   type NotOfferedReason,
 } from "@/lib/scenarios/variants";
 import {
+  CHANGES_SHOWN,
+  changeSentence,
+  changeShiftLabel,
+  changesSummary,
+  moreChangesLine,
+  type ShiftChange,
+} from "@/lib/scenarios/variant-changes";
+import {
   scorePercent,
   type VariantComparison,
   type VariantFacts,
@@ -96,6 +104,8 @@ interface Scenario {
   costDifferenceFromBalanced: number | null;
   /** Plain counts of the stored schedule (overtime, agency, float, weekend spread). */
   facts: VariantFacts;
+  /** The shifts an offered variant changes compared with Balanced, and who works them; null for Balanced and a variant that is not offered. */
+  changes?: ShiftChange[] | null;
   /** What an offered variant changes compared with Balanced; null for Balanced and a variant that is not offered. */
   comparison: VariantComparison | null;
   hardViolations: unknown[];
@@ -868,6 +878,33 @@ function ScenariosPageContent() {
                           )}
                         </p>
                       )}
+                    {!s.sameAsBalanced && s.changes && s.changes.length > 0 && (
+                      <details className="text-xs">
+                        <summary className="cursor-pointer font-medium text-foreground">
+                          {changesSummary(s.changes.length)}
+                        </summary>
+                        <ul className="mt-2 space-y-1.5">
+                          {s.changes.slice(0, CHANGES_SHOWN).map((c) => (
+                            <li
+                              key={c.shiftId}
+                              className="flex flex-wrap gap-x-2"
+                            >
+                              <span className="whitespace-nowrap font-medium text-foreground">
+                                {changeShiftLabel(c)}
+                              </span>
+                              <span className="min-w-0 break-words text-muted-foreground">
+                                {changeSentence(c)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                        {moreChangesLine(s.changes.length) && (
+                          <p className="mt-1.5 text-muted-foreground">
+                            {moreChangesLine(s.changes.length)}
+                          </p>
+                        )}
+                      </details>
+                    )}
                   </CardHeader>
                   <CardContent className="space-y-3">
                     {copy && (
