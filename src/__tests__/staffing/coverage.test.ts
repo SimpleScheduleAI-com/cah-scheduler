@@ -7,6 +7,8 @@ import {
   computeCoverage,
   formatCounts,
   formatCoverageLine,
+  overQualifiedLine,
+  type Coverage,
 } from "@/lib/staffing/coverage";
 import { roleLabel } from "@/lib/staffing/labels";
 import type { ShiftNeed } from "@/lib/staffing/need";
@@ -98,6 +100,119 @@ describe("computeCoverage", () => {
 
   it("empty shift", () => {
     expect(computeCoverage([], need(2, 1, 1)).shortTotal).toBe(4);
+  });
+});
+
+describe("overQualifiedBy", () => {
+  const sum = (c: Coverage) =>
+    c.overQualifiedBy.reduce((n, e) => n + e.count, 0);
+
+  it("is empty when no place is covered by a higher license", () => {
+    const c = computeCoverage(["RN", "RN", "LPN", "CNA"], need(2, 1, 1));
+    expect(c.overQualifiedBy).toEqual([]);
+    expect(sum(c)).toBe(c.overQualified);
+  });
+
+  it("an RN on the LVN place", () => {
+    const c = computeCoverage(["RN", "RN", "RN", "CNA"], need(2, 1, 1));
+    expect(c.overQualifiedBy).toEqual([{ place: "LVN", by: "RN", count: 1 }]);
+    expect(sum(c)).toBe(c.overQualified);
+  });
+
+  it("an LVN on the CNA place", () => {
+    const c = computeCoverage(["RN", "RN", "LPN", "LPN"], need(2, 1, 1));
+    expect(c.overQualifiedBy).toEqual([{ place: "CNA", by: "LVN", count: 1 }]);
+    expect(sum(c)).toBe(c.overQualified);
+  });
+
+  it("an RN and an LVN on CNA places are two kinds", () => {
+    const c = computeCoverage(["RN", "LPN"], need(0, 0, 2));
+    expect(c.overQualifiedBy).toEqual([
+      { place: "CNA", by: "LVN", count: 1 },
+      { place: "CNA", by: "RN", count: 1 },
+    ]);
+    expect(sum(c)).toBe(c.overQualified);
+    expect(c.overQualified).toBe(2);
+  });
+
+  it("several kinds on one shift add up to overQualified", () => {
+    const c = computeCoverage(["RN", "RN", "RN", "LPN"], need(1, 2, 1));
+    expect(c.overQualifiedBy).toEqual([
+      { place: "LVN", by: "RN", count: 1 },
+      { place: "CNA", by: "RN", count: 1 },
+    ]);
+    expect(sum(c)).toBe(c.overQualified);
+    expect(c.overQualified).toBe(2);
+  });
+});
+
+describe("overQualifiedLine", () => {
+  const by = (place: "LVN" | "CNA" | "any", who: "RN" | "LVN", count: number) =>
+    ({ place, by: who, count }) as const;
+
+  it("one CNA place filled by an LVN", () => {
+    expect(
+      overQualifiedLine({
+        overQualified: 1,
+        overQualifiedBy: [by("CNA", "LVN", 1)],
+      }),
+    ).toBe("1 CNA place filled by an LVN");
+  });
+  it("plural places and plural licenses", () => {
+    expect(
+      overQualifiedLine({
+        overQualified: 2,
+        overQualifiedBy: [by("LVN", "RN", 2)],
+      }),
+    ).toBe("2 LVN places filled by RNs");
+    expect(
+      overQualifiedLine({
+        overQualified: 2,
+        overQualifiedBy: [by("CNA", "LVN", 2)],
+      }),
+    ).toBe("2 CNA places filled by LVNs");
+  });
+  it("an RN uses an RN, an LVN uses an LVN", () => {
+    expect(
+      overQualifiedLine({
+        overQualified: 1,
+        overQualifiedBy: [by("CNA", "RN", 1)],
+      }),
+    ).toBe("1 CNA place filled by an RN");
+  });
+  it("several kinds are joined with a semicolon", () => {
+    expect(
+      overQualifiedLine({
+        overQualified: 3,
+        overQualifiedBy: [by("LVN", "RN", 1), by("CNA", "LVN", 2)],
+      }),
+    ).toBe("1 LVN place filled by an RN; 2 CNA places filled by LVNs");
+  });
+  it("an any-role place has no role in front", () => {
+    expect(
+      overQualifiedLine({
+        overQualified: 1,
+        overQualifiedBy: [by("any", "RN", 1)],
+      }),
+    ).toBe("1 place filled by an RN");
+    expect(
+      overQualifiedLine({
+        overQualified: 2,
+        overQualifiedBy: [by("any", "RN", 2)],
+      }),
+    ).toBe("2 places filled by RNs");
+  });
+  it("falls back to the old sentence when the detail is absent (older payload)", () => {
+    expect(overQualifiedLine({ overQualified: 1 })).toBe(
+      "1 place covered by a higher license",
+    );
+    expect(overQualifiedLine({ overQualified: 3, overQualifiedBy: [] })).toBe(
+      "3 places covered by a higher license",
+    );
+  });
+  it("is null when no place is covered by a higher license", () => {
+    expect(overQualifiedLine({ overQualified: 0 })).toBeNull();
+    expect(overQualifiedLine({})).toBeNull();
   });
 });
 

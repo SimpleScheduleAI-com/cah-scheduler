@@ -3,7 +3,8 @@
 import { Badge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
 import { format, parseISO } from "date-fns";
-import { formatCounts } from "@/lib/staffing/coverage";
+import { formatCounts, overQualifiedLine } from "@/lib/staffing/coverage";
+import { roleLabel } from "@/lib/staffing/labels";
 import type { Coverage } from "@/lib/staffing/coverage";
 import type { ShiftNeed } from "@/lib/staffing/need";
 import { gridHeaders } from "@/lib/schedules/grid-headers";
@@ -177,8 +178,8 @@ function ShiftCell({
   const surplus = coverage?.surplus ?? 0;
   const isOverstaffed = !isShort && surplus > 0;
   const excessCount = isOverstaffed ? surplus : 0;
-  const overQualified = coverage?.overQualified ?? 0;
-  const showOverQualified = !isShort && overQualified > 0;
+  const overQualifiedText =
+    !isShort && coverage ? overQualifiedLine(coverage) : null;
   const hasCharge = activeAssignments.some((a) => a.isChargeNurse);
   const hasHardViolations = violations.length > 0;
   const hasSoftViolations = softViolationCount > 0;
@@ -298,21 +299,32 @@ function ShiftCell({
               <span className="truncate font-medium">
                 {a.staffFirstName} {a.staffLastName[0]}.
               </span>
+              <span className="shrink-0 text-[10px] text-muted-foreground">
+                {roleLabel(a.staffRole)}
+              </span>
               {a.isChargeNurse && (
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="12"
-                  height="12"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="text-blue-500 shrink-0"
+                <span
+                  title="Charge nurse"
+                  aria-label="Charge nurse"
+                  role="img"
+                  className="shrink-0"
                 >
-                  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
-                </svg>
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="text-blue-500"
+                    aria-hidden="true"
+                  >
+                    <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+                  </svg>
+                </span>
               )}
               {a.isOvertime && (
                 <Badge
@@ -350,11 +362,9 @@ function ShiftCell({
           Census: {shift.actualCensus}
         </div>
       )}
-      {showOverQualified && (
+      {overQualifiedText && (
         <div className="mt-1 text-[10px] text-muted-foreground">
-          {overQualified === 1
-            ? `${overQualified} place covered by a higher license`
-            : `${overQualified} places covered by a higher license`}
+          {overQualifiedText}
         </div>
       )}
       {isOverstaffed && (

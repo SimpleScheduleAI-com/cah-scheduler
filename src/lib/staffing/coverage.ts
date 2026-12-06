@@ -25,8 +25,22 @@ export interface Coverage {
   shortTotal: number;
   /** places held by a higher license than the place needs */
   overQualified: number;
+  /**
+   * The same places by kind: which place was filled by which license. The
+   * counts add up to `overQualified`. Absent from a payload built before it
+   * existed; `overQualifiedLine` then falls back to the plain count.
+   */
+  overQualifiedBy: OverQualifiedBy[];
   /** people left over after every place is filled or cannot be filled */
   surplus: number;
+}
+
+/** One kind of higher-license cover: `count` places of `place` held by `by`. */
+export interface OverQualifiedBy {
+  /** The place's role ("any" for an any-role place; the walk never produces it today). */
+  place: "LVN" | "CNA" | "any";
+  by: "RN" | "LVN";
+  count: number;
 }
 
 export function computeCoverage(
@@ -56,6 +70,9 @@ export function computeCoverage(
   const lvnByRn = Math.min(spareRn, need.lvn - lvnByLvn);
   spareRn -= lvnByRn;
   overQualified += lvnByRn;
+  const overQualifiedBy: OverQualifiedBy[] = [];
+  if (lvnByRn > 0)
+    overQualifiedBy.push({ place: "LVN", by: "RN", count: lvnByRn });
 
   // CNA places: CNAs first, then spare LVNs, then spare RNs.
   const cnaByCna = Math.min(spareCna, need.cna);
@@ -65,6 +82,10 @@ export function computeCoverage(
   const cnaByRn = Math.min(spareRn, need.cna - cnaByCna - cnaByLvn);
   spareRn -= cnaByRn;
   overQualified += cnaByLvn + cnaByRn;
+  if (cnaByLvn > 0)
+    overQualifiedBy.push({ place: "CNA", by: "LVN", count: cnaByLvn });
+  if (cnaByRn > 0)
+    overQualifiedBy.push({ place: "CNA", by: "RN", count: cnaByRn });
 
   // Any-role places: whoever is left, unknown roles included.
   const left = spareRn + spareLvn + spareCna + have.other;
@@ -89,6 +110,7 @@ export function computeCoverage(
     short,
     shortTotal: short.rn + short.lvn + short.cna + short.anyRole,
     overQualified,
+    overQualifiedBy,
     surplus: left - filledAny,
   };
 }
@@ -126,4 +148,32 @@ export function formatCoverageLine(
   if (need.cna > 0) parts.push(`CNA ${f.cna}/${need.cna}`);
   if (need.anyRole > 0) parts.push(`Any ${f.anyRole}/${need.anyRole}`);
   return parts.join(" · ");
+}
+
+/**
+ * The line a shift card shows for places held by a higher license, in plain
+ * words: "1 CNA place filled by an LVN", "2 LVN places filled by RNs"; several
+ * kinds joined with "; ". Falls back to "N place(s) covered by a higher
+ * license" when the detail is missing (an older payload). Null when none.
+ */
+export function overQualifiedLine(c: {
+  overQualified?: number;
+  overQualifiedBy?: OverQualifiedBy[];
+}): string | null {
+  const total = c.overQualified ?? 0;
+  if (total <= 0) return null;
+  const kinds = (c.overQualifiedBy ?? []).filter((k) => k.count > 0);
+  if (kinds.length === 0)
+    return total === 1
+      ? `${total} place covered by a higher license`
+      : `${total} places covered by a higher license`;
+  const label = (r: string) => roleLabel(r === "LVN" ? "LPN" : r);
+  return kinds
+    .map((k) => {
+      const places = k.count === 1 ? "place" : "places";
+      const where = k.place === "any" ? places : `${label(k.place)} ${places}`;
+      const who = k.count === 1 ? `an ${label(k.by)}` : `${label(k.by)}s`;
+      return `${k.count} ${where} filled by ${who}`;
+    })
+    .join("; ");
 }

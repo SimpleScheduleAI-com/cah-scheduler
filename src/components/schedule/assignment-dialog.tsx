@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { format, parseISO } from "date-fns";
 import { canSupervise } from "@/lib/staffing/qualifications";
-import { formatCounts } from "@/lib/staffing/coverage";
+import { formatCounts, overQualifiedLine } from "@/lib/staffing/coverage";
 import type { Coverage } from "@/lib/staffing/coverage";
 import type { ShiftNeed } from "@/lib/staffing/need";
 
@@ -111,8 +111,8 @@ export function AssignmentDialog({
   const isShort = (coverage?.shortTotal ?? 0) > 0;
   const excessCount = coverage?.surplus ?? 0;
   const isOverstaffed = !isShort && excessCount > 0;
-  const overQualified = coverage?.overQualified ?? 0;
-  const showOverQualified = !isShort && overQualified > 0;
+  const overQualifiedText =
+    !isShort && coverage ? overQualifiedLine(coverage) : null;
 
   /**
    * Build a ranked flex-home recommendation list.
@@ -223,12 +223,8 @@ export function AssignmentDialog({
               <Badge variant="destructive">Needs charge nurse</Badge>
             )}
           </div>
-          {showOverQualified && (
-            <p className="text-xs text-muted-foreground">
-              {overQualified === 1
-                ? `${overQualified} place covered by a higher license`
-                : `${overQualified} places covered by a higher license`}
-            </p>
+          {overQualifiedText && (
+            <p className="text-xs text-muted-foreground">{overQualifiedText}</p>
           )}
 
           {/* Census tier (read-only — set on the Census page) */}
