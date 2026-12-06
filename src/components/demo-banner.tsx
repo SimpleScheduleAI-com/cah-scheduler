@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { hasManagerChrome } from "@/lib/layout/chrome";
 import {
   Dialog,
   DialogContent,
@@ -27,6 +29,7 @@ export function DemoBanner() {
   const [demo, setDemo] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [resetState, setResetState] = useState<ResetState>("idle");
+  const pathname = usePathname();
 
   useEffect(() => {
     let cancelled = false;
@@ -77,7 +80,14 @@ export function DemoBanner() {
   }
 
   return (
-    <div className="mb-4 flex items-center gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/20 dark:text-amber-200">
+    <div
+      className={`mb-4 flex items-center gap-2.5 rounded-lg border border-amber-300 bg-amber-50 py-2.5 pr-3.5 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/20 dark:text-amber-200 ${
+        // On a narrow screen the round menu button (fixed, top left, 56px wide
+        // with its margin) sits over the banner's first words; leave room for
+        // it. Pages without the manager chrome have no such button.
+        hasManagerChrome(pathname) ? "pl-16 md:pl-3.5" : "pl-3.5"
+      }`}
+    >
       <span>
         Demo environment — start by importing the sample roster; Reset wipes
         everything.

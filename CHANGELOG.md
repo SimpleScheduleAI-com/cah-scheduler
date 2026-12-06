@@ -291,6 +291,30 @@ says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-des
   (`rules/weekend-holiday-fairness.ts`, `RULES_SPECIFICATION.md` 1.17.6,
   `docs/05-scheduling-rules.md`)
 
+- **The variant cards list their changes (founder, 2026-12-06).** A card said
+  "Changes 6 of 378 assignments compared with Balanced" and the founder asked
+  where the 6 were. Under that line an offered Fairness or Cost card now has a
+  folded "See the 6 changes" (singular "See the 1 change"): one row per changed
+  shift, with the date and shift ("Mon, Feb 8 · Night") and who works it
+  instead of whom ("Carol Ramirez instead of Angela Torres"; "added" or "taken
+  off" when only one side changes). It lists the first 40 shifts and then says
+  "and K more shifts". The list is `variantChanges` over the stored snapshots;
+  the number of people who join adds up to the number the card prints
+  (`comparePairs`), and a shift that no longer exists is left out. The scenarios
+  route sends `changes` on each row (null for Balanced and a variant that is not
+  offered). (`lib/scenarios/variant-changes.ts`, `api/scenarios/route.ts`,
+  `scenarios/page.tsx`)
+- **The shift card names roles and the charge nurse (founder, 2026-12-06).** On
+  the schedule grid each name now has a small role tag (RN, LVN, CNA); the
+  shield beside a name says "Charge nurse" on hover and to a screen reader; and
+  the line "1 place covered by a higher license" now names the places and who
+  fills them: "1 CNA place filled by an LVN", "2 LVN places filled by RNs",
+  several kinds joined with "; ". `computeCoverage` gains `overQualifiedBy`
+  (which place, which license, how many; the counts add up to `overQualified`,
+  which is unchanged); `overQualifiedLine` writes the sentence and falls back to
+  the old one when a payload has no detail. The assignment dialog says the same.
+  (`lib/staffing/coverage.ts`, `schedule-grid.tsx`, `assignment-dialog.tsx`)
+
 ### Sample hospital
 
 - **Agency charge nurses (founder, 2026-12-02).** The sample workbook gains
@@ -351,6 +375,21 @@ says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-des
   `api/import/route.ts`, `api/analytics/route.ts`, `api/staff/[id]/schedule/route.ts`,
   `schedule/[id]/page.tsx`, `availability/page.tsx`, `callouts/page.tsx`,
   `date/display.ts`)
+
+- **A raw staff id is never shown (founder, 2026-12-06).** The "Affected staff"
+  list on the schedule page printed a nurse's id when the flag named someone
+  with no assignment on that schedule. It now says "A nurse not on this
+  schedule". (`lib/schedules/staff-names.ts`, `schedule/[id]/page.tsx`)
+- **The demo banner on a phone.** On a narrow screen the round menu button sat
+  over the first words of the yellow demo banner. The banner now leaves room for
+  it below the `md` width; desktop is unchanged. (`demo-banner.tsx`)
+- **The first-schedule pop-up on the nurse login.** "Your first schedule is
+  live." appeared on `/login` and covered the Log in button when a schedule had
+  just been published in the same browser. It no longer shows on `/login` or
+  under `/my`; it waits for a manager page. The one rule for which routes get
+  the manager chrome is now `hasManagerChrome`, used by the app shell, the
+  pop-up and the banner. (`lib/layout/chrome.ts`, `app-shell.tsx`,
+  `celebration-modal.tsx`)
 
 ### Not changed
 
@@ -610,6 +649,23 @@ is on charge shifts, and no schedule at least $50 cheaper was found.').
   everybody; yearly history counts for regular staff only; a regular nurse with
   no assignment in the schedule is not flagged and one with an assignment still
   is; a weekend-exempt nurse is still skipped). No existing test changed.
+- `scenarios/variant-changes.test.ts` (new, 15): one entry per differing shift,
+  names sorted, order by date and shift type, a shift missing from the shift
+  info left out, joins only, the joins total equal to `comparePairs(...).changed`,
+  the sentences (one for one, two for two, three names, added, taken off), the
+  row label, the summary's singular and plural, and the cut at 40.
+  `scenarios/variant-facts.test.ts` (+1, to 35): the route carries `changes` on
+  an offered variant (joins add up to `changedAssignments`) and null on Balanced
+  and on a variant that is not offered.
+- `staffing/coverage.test.ts` (+12, to 27): `overQualifiedBy` (none, an RN on an
+  LVN place, an LVN on a CNA place, two kinds, several places; the counts add up
+  to `overQualified`) and `overQualifiedLine` (singular and plural, "an LVN" and
+  "an RN", several kinds, an any-role place, the fallback to the old sentence
+  for a payload without the detail, nothing when none).
+- `schedules/staff-names.test.ts` (new, 3): a person on the schedule gets her
+  name, anyone else gets "A nurse not on this schedule", never the id.
+  `lib/chrome.test.ts` (new, 5): `hasManagerChrome` is false on `/login` and
+  `/my` and below them, true elsewhere, and does not take `/myth` for `/my`.
 
 ## [1.21.0] - 2026-11-29
 

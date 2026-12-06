@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
+import { hasManagerChrome } from "@/lib/layout/chrome";
 
 /**
  * First-schedule-published celebration. Rendered by the provider layer whenever
@@ -17,9 +18,13 @@ import { useOnboarding } from "@/lib/onboarding/use-onboarding";
 export function CelebrationModal() {
   const { guide, markCelebrated } = useOnboarding();
   const router = useRouter();
+  const pathname = usePathname();
   const [visible, setVisible] = useState(false);
 
-  const shouldShow = guide?.showCelebration ?? false;
+  // The pop-up is for the manager. It never shows on the login page or in the
+  // nurse portal (it would cover the Log in button); it waits for a manager page.
+  const shouldShow =
+    (guide?.showCelebration ?? false) && hasManagerChrome(pathname);
 
   useEffect(() => {
     if (shouldShow) {

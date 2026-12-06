@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { Sidebar } from "@/components/layout/sidebar";
+import { hasManagerChrome } from "@/lib/layout/chrome";
 
 /**
  * Chrome wrapper. Every app route gets the manager Sidebar + scrolling main.
@@ -15,10 +16,8 @@ import { Sidebar } from "@/components/layout/sidebar";
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isLogin = pathname === "/login" || pathname.startsWith("/login/");
-  const isNursePortal = pathname === "/my" || pathname.startsWith("/my/");
 
-  if (isLogin || isNursePortal) {
+  if (!hasManagerChrome(pathname)) {
     return <>{children}</>;
   }
 
