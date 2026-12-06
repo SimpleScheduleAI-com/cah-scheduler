@@ -338,6 +338,12 @@ says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-des
 
 ### Fixed
 
+- **The changes list uses the card's own number.** Its summary reads "See the
+  6 changes" for a card that says "Changes 6 of 378 assignments", and "See the 6
+  changes, on 5 shifts" when two people change on one shift, so the two lines
+  never disagree. On a phone the schedule picker and the Generate buttons of
+  the Schedule Variants page now wrap onto a second line instead of running off
+  the screen. (`scenarios/variant-changes.ts`, `scenarios/page.tsx`)
 - **A schedule period must end after it starts.** In "New Schedule Period" the
   End Date calendar now greys out every day up to and including the start date,
   changing the start date to a day on or after the chosen end date clears the

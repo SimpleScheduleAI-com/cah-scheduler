@@ -198,8 +198,13 @@ describe("the card's wording around the list", () => {
   });
 
   it("summarises the count, singular and plural", () => {
-    expect(changesSummary(1)).toBe("See the 1 change");
-    expect(changesSummary(6)).toBe("See the 6 changes");
+    expect(changesSummary(1, 1)).toBe("See the 1 change");
+    expect(changesSummary(6, 6)).toBe("See the 6 changes");
+    // The number is the card's own ("Changes 6 of 378 assignments"): when two
+    // people change on one shift there are fewer rows than changes, and the
+    // summary says so.
+    expect(changesSummary(6, 5)).toBe("See the 6 changes, on 5 shifts");
+    expect(changesSummary(2, 1)).toBe("See the 2 changes, on 1 shift");
   });
 
   it("shows the first 40 and says how many shifts more", () => {

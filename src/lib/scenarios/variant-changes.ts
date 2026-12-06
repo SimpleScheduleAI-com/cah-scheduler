@@ -102,9 +102,17 @@ export function changeShiftLabel(c: ShiftChange): string {
   return `${formatDateAs(c.date, "EEE, MMM d")} · ${type}`;
 }
 
-/** The summary of the collapsed list. */
-export function changesSummary(count: number): string {
-  return `See the ${count} ${count === 1 ? "change" : "changes"}`;
+/**
+ * The summary of the collapsed list. `assignments` is the card's own number
+ * ("Changes N of M assignments": people who work a shift in the variant and
+ * not in Balanced), so the two lines never disagree; `shifts` is the number of
+ * rows, named only when it differs (two people changing on one shift).
+ */
+export function changesSummary(assignments: number, shifts: number): string {
+  const what = `See the ${assignments} ${assignments === 1 ? "change" : "changes"}`;
+  return assignments === shifts
+    ? what
+    : `${what}, on ${shifts} ${shifts === 1 ? "shift" : "shifts"}`;
 }
 
 /** The last line when the list is cut at CHANGES_SHOWN; null when all are shown. */

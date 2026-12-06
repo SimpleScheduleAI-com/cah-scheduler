@@ -487,7 +487,7 @@ function ScenariosPageContent() {
 
       <GuideNudge />
 
-      <div className="mb-6 flex items-center gap-4">
+      <div className="mb-6 flex flex-wrap items-center gap-3 sm:gap-4">
         <Select
           value={selectedScheduleId}
           onValueChange={(id) => {
@@ -881,7 +881,10 @@ function ScenariosPageContent() {
                     {!s.sameAsBalanced && s.changes && s.changes.length > 0 && (
                       <details className="text-xs">
                         <summary className="cursor-pointer font-medium text-foreground">
-                          {changesSummary(s.changes.length)}
+                          {changesSummary(
+                            s.changes.reduce((n, c) => n + c.joins.length, 0),
+                            s.changes.length,
+                          )}
                         </summary>
                         <ul className="mt-2 space-y-1.5">
                           {s.changes.slice(0, CHANGES_SHOWN).map((c) => (
