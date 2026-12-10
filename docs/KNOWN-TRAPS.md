@@ -1,22 +1,21 @@
 # Known Traps
 
-Landmines this repo has already stepped on. Read before your first edit of a
-session. When you discover a new one, add it HERE in the same session — that
-rule is in CLAUDE.md and is not optional.
+Landmines this repo has already stepped on, by area. Read the section for
+the area you are working in before debugging, deploying, or touching the DB,
+import, or build. When you discover a new one, add it HERE in the same
+session — that rule is in CLAUDE.md and is not optional.
 
-## Windows / tooling
+## Tooling
 
-- **`prn` is a reserved DOS device name.** Git cannot open files or dirs named
+- **`prn` is a reserved Windows device name** (matters if the repo is ever
+  checked out on Windows again). Git cannot open files or dirs named
   exactly `prn` ("No such file or directory" while the file visibly exists).
   Use `prn-availability` style names. Same family: `con`, `aux`, `nul`.
-- **PowerShell file writes add BOM / cause mojibake.** `WriteAllText` and
-  `Out-File` default to BOM'd encodings that break tooling. Prefer the Edit
-  tool; if scripting, use `New-Object System.Text.UTF8Encoding($false)` and
-  verify the bytes afterward.
 - **Turbopack serves stale CSS across restarts.** If a style edit refuses to
   appear: kill the dev server AND `rm -rf .next`, then restart.
 - **Prettier repo-wide is forbidden.** It churns unrelated files and the
-  founder reverts it. Only ever format the files you changed.
+  founder reverts it. Only ever format the files you changed. (Also blocked
+  by the global guard hook `~/.claude/hooks/guard-destructive.py`.)
 - **The rtk shell hook rewrites command output.** `git diff`, `grep` and
   `npx prettier` run through it come back filtered or summarized (an agent
   stalled on 2026-10-16 because prettier's real file list was hidden). Use

@@ -64,6 +64,18 @@ decisions get appended in the same session they are made (CLAUDE.md rule).
   agent instead of grinding) and effort pinning (judgment high/xhigh
   sparingly). Gates never scale down with model quality — they are
   tier-insurance.
+- **2026-12-10 — Leaner agent instructions; rules move into checks.** Per
+  Anthropic's harness guidance that current models do as well with far less
+  prompt structure, CLAUDE.md drops what the repo already states (tree,
+  stack, commands, naming) and the tier ladder lives only in
+  `~/.claude/CLAUDE.md`. The read-everything boot ritual is replaced by
+  task-scoped pointers. Subagent claims are always checked with
+  `npm run ground-truth` + the diff; a `verifier` agent pass is reserved for
+  high-stakes work or a mismatch (an LLM review on every task roughly doubled
+  cost without catching more). Destructive git commands and repo-wide
+  Prettier are blocked by a global PreToolUse hook
+  (`~/.claude/hooks/guard-destructive.py`) instead of prose rules. Gates still
+  never scale down: the deterministic checks are the gates.
 
 ## 2026-08-15 — Reliability rating stays static; feature itself under question
 
