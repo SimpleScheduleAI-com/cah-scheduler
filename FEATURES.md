@@ -7,9 +7,11 @@
 ## 1️⃣ **Command Palette (⌘K)**
 
 ### What it does:
+
 Quick navigation and search across your entire app
 
 ### How to use:
+
 - Press **⌘K** (Mac) or **Ctrl+K** (Windows)
 - Type to search commands
 - Use **↑↓** arrows to navigate
@@ -17,6 +19,7 @@ Quick navigation and search across your entire app
 - Press **Esc** to close
 
 ### Available commands:
+
 - Dashboard
 - Schedules
 - Staff Management
@@ -29,14 +32,17 @@ Quick navigation and search across your entire app
 ## 2️⃣ **Keyboard Shortcuts Panel**
 
 ### What it does:
+
 Visual guide to all keyboard shortcuts
 
 ### How to use:
+
 - Press **?** (question mark) anywhere in the app
 - Review categorized shortcuts
 - Press **?** again or **Esc** to close
 
 ### Shortcuts available:
+
 - **⌘K** - Open command palette
 - **?** - Toggle shortcuts panel
 - **Esc** - Close dialogs/modals
@@ -51,38 +57,41 @@ Visual guide to all keyboard shortcuts
 ## 3️⃣ **Toast Notifications**
 
 ### What it does:
+
 Beautiful, animated notifications for actions
 
 ### How to use in code:
-```tsx
-import { useToast } from "@/components/ui/toast"
 
-const { addToast } = useToast()
+```tsx
+import { useToast } from "@/components/ui/toast";
+
+const { addToast } = useToast();
 
 // Success notification
 addToast({
   title: "Schedule Published!",
   description: "All staff have been notified",
   variant: "success",
-  duration: 3000 // optional
-})
+  duration: 3000, // optional
+});
 
 // Error notification
 addToast({
   title: "Error",
   description: "Could not save changes",
-  variant: "error"
-})
+  variant: "error",
+});
 
 // Warning
 addToast({
   title: "Warning",
   description: "Some shifts are understaffed",
-  variant: "warning"
-})
+  variant: "warning",
+});
 ```
 
 ### Variants:
+
 - `success` - Green with checkmark
 - `error` - Red with X icon
 - `warning` - Yellow with warning icon
@@ -93,29 +102,32 @@ addToast({
 ## 4️⃣ **Confetti Animation**
 
 ### What it does:
+
 Celebration animation for major achievements
 
 ### How to use:
-```tsx
-import { useConfetti } from "@/components/ui/confetti"
 
-const { fire, ConfettiComponent } = useConfetti()
+```tsx
+import { useConfetti } from "@/components/ui/confetti";
+
+const { fire, ConfettiComponent } = useConfetti();
 
 // When publishing schedule:
 const handlePublish = () => {
   // ... save logic
-  fire() // 🎉
-}
+  fire(); // 🎉
+};
 
 return (
   <>
     {/* Your content */}
     <ConfettiComponent />
   </>
-)
+);
 ```
 
 ### Use cases:
+
 - Publishing a schedule
 - Completing onboarding
 - Resolving all violations
@@ -126,15 +138,18 @@ return (
 ## 5️⃣ **Schedule Grid Filters**
 
 ### What it does:
+
 Filter and customize schedule view
 
 ### Features:
+
 - **Violations Only** - Show shifts with rule violations
 - **Overtime Only** - Filter overtime assignments
 - **Weekends Only** - Show weekend shifts
 - **View Density** - Toggle Compact/Comfortable
 
 ### How to use:
+
 ```tsx
 import { ScheduleFiltersBar } from "@/components/schedule/schedule-filters"
 
@@ -158,11 +173,13 @@ const [filters, setFilters] = useState({
 ## 6️⃣ **Rich Tooltips**
 
 ### What it does:
+
 Detailed hover information with context
 
 ### How to use:
+
 ```tsx
-import { RichTooltip } from "@/components/ui/tooltip"
+import { RichTooltip } from "@/components/ui/tooltip";
 
 <RichTooltip
   title="Sarah Johnson"
@@ -171,14 +188,15 @@ import { RichTooltip } from "@/components/ui/tooltip"
     { label: "Competency", value: "Level 5" },
     { label: "Weekends (6-week)", value: "3/6" },
     { label: "Overtime this week", value: "4.5 hrs" },
-    { label: "Preference match", value: "85%" }
+    { label: "Preference match", value: "85%" },
   ]}
 >
   <Avatar firstName="Sarah" lastName="Johnson" />
-</RichTooltip>
+</RichTooltip>;
 ```
 
 ### Use cases:
+
 - Staff member details in schedule grid
 - Shift information on hover
 - Violation explanations
@@ -189,11 +207,13 @@ import { RichTooltip } from "@/components/ui/tooltip"
 ## 7️⃣ **Sparkline Charts**
 
 ### What it does:
+
 Mini trend visualizations for metrics
 
 ### How to use:
+
 ```tsx
-import { Sparkline } from "@/components/ui/sparkline"
+import { Sparkline } from "@/components/ui/sparkline";
 
 <Sparkline
   data={[45, 52, 48, 55, 60, 58, 62]}
@@ -202,10 +222,11 @@ import { Sparkline } from "@/components/ui/sparkline"
   color="#14b8a6"
   showArea
   fillColor="#14b8a6"
-/>
+/>;
 ```
 
 ### Where they appear:
+
 - Dashboard metric cards
 - Staff performance indicators
 - Fill rate trends
@@ -217,27 +238,26 @@ import { Sparkline } from "@/components/ui/sparkline"
 ## 8️⃣ **Doughnut Chart**
 
 ### What it does:
+
 Visual circular progress indicator
 
 ### How to use:
-```tsx
-import { DoughnutChart } from "@/components/ui/doughnut-chart"
 
-<DoughnutChart
-  percentage={85}
-  size={120}
-  strokeWidth={12}
-  showLabel={true}
-/>
+```tsx
+import { DoughnutChart } from "@/components/ui/doughnut-chart";
+
+<DoughnutChart percentage={85} size={120} strokeWidth={12} showLabel={true} />;
 ```
 
 ### Features:
+
 - Auto-colors based on percentage (green/yellow/red)
 - Smooth animations
 - Center label with value
 - Gradient fills
 
 ### Where it appears:
+
 - Dashboard fill rate metric
 - Schedule completion indicators
 - Compliance scores
@@ -247,9 +267,11 @@ import { DoughnutChart } from "@/components/ui/doughnut-chart"
 ## 9️⃣ **Split View Comparison**
 
 ### What it does:
+
 Side-by-side schedule/scenario comparison
 
 ### How to use:
+
 ```tsx
 import { SplitView, useSplitView } from "@/components/schedule/split-view"
 
@@ -258,13 +280,14 @@ const { isOpen, open, close } = useSplitView()
 <SplitView
   leftContent={<ScheduleGrid schedule={scheduleA} />}
   rightContent={<ScheduleGrid schedule={scheduleB} />}
-  leftTitle="Balanced Variant"
+  leftTitle="Fairness Optimized"
   rightTitle="Cost Optimized"
   onClose={close}
 />
 ```
 
 ### Features:
+
 - Draggable divider (20-80% range)
 - Color-coded panels (blue vs purple)
 - Smooth resizing
@@ -272,6 +295,7 @@ const { isOpen, open, close } = useSplitView()
 - Full-screen mode
 
 ### Use cases:
+
 - Compare schedule scenarios
 - Before/after schedule changes
 - Multi-week comparisons
@@ -281,40 +305,49 @@ const { isOpen, open, close } = useSplitView()
 ## 🔟 **Onboarding Tour**
 
 ### What it does:
+
 Interactive guided tour with spotlight
 
 ### How to use:
-```tsx
-import { OnboardingTour, useOnboardingTour } from "@/components/ui/onboarding-tour"
 
-const { isActive, startTour, completeTour, skipTour } = useOnboardingTour()
+```tsx
+import {
+  OnboardingTour,
+  useOnboardingTour,
+} from "@/components/ui/onboarding-tour";
+
+const { isActive, startTour, completeTour, skipTour } = useOnboardingTour();
 
 const tourSteps = [
   {
     target: "#dashboard-header",
     title: "Welcome to CAH Scheduler!",
-    description: "This is your main dashboard where you can see an overview of your scheduling operations.",
-    placement: "bottom"
+    description:
+      "This is your main dashboard where you can see an overview of your scheduling operations.",
+    placement: "bottom",
   },
   {
     target: "#schedule-builder",
     title: "Schedule Builder",
     description: "Create and manage your 6-week scheduling periods here.",
-    placement: "right"
+    placement: "right",
   },
   // ... more steps
-]
+];
 
-{isActive && (
-  <OnboardingTour
-    steps={tourSteps}
-    onComplete={completeTour}
-    onSkip={skipTour}
-  />
-)}
+{
+  isActive && (
+    <OnboardingTour
+      steps={tourSteps}
+      onComplete={completeTour}
+      onSkip={skipTour}
+    />
+  );
+}
 ```
 
 ### Features:
+
 - Spotlight effect on target element
 - Animated ring highlight
 - Progress dots
@@ -326,18 +359,19 @@ const tourSteps = [
 ## 1️⃣1️⃣ **Ripple Button Effects**
 
 ### What it does:
+
 Material Design touch feedback
 
 ### How to use:
-```tsx
-import { RippleButton } from "@/components/ui/ripple-button"
 
-<RippleButton onClick={handleClick}>
-  Publish Schedule
-</RippleButton>
+```tsx
+import { RippleButton } from "@/components/ui/ripple-button";
+
+<RippleButton onClick={handleClick}>Publish Schedule</RippleButton>;
 ```
 
 ### Features:
+
 - Click position tracking
 - Smooth ripple animation
 - Works with all button variants
@@ -348,9 +382,11 @@ import { RippleButton } from "@/components/ui/ripple-button"
 ## 1️⃣2️⃣ **Auto-Save Indicator**
 
 ### What it does:
+
 Visual feedback for save operations
 
 ### How to use:
+
 ```tsx
 import { SaveIndicator, useSaveIndicator } from "@/components/ui/save-indicator"
 
@@ -366,12 +402,14 @@ const handleSave = async () => {
 ```
 
 ### States:
+
 - `idle` - Hidden
 - `saving` - Blue with spinner
 - `saved` - Green with checkmark
 - `error` - Red with X icon
 
 ### Auto-behavior:
+
 - Shows for 2 seconds after "saved"
 - Shows for 3 seconds after "error"
 - Animated transitions
@@ -381,9 +419,11 @@ const handleSave = async () => {
 ## 1️⃣3️⃣ **Mobile Responsive Sidebar**
 
 ### What it does:
+
 Touch-friendly navigation on mobile
 
 ### Features:
+
 - Hamburger menu button
 - Slide-out drawer
 - Backdrop overlay
@@ -391,6 +431,7 @@ Touch-friendly navigation on mobile
 - Auto-hides on desktop
 
 ### How it works:
+
 - Automatically responsive
 - Touch-optimized tap targets
 - Swipe to open (planned)
@@ -400,15 +441,18 @@ Touch-friendly navigation on mobile
 ## 1️⃣4️⃣ **Loading Skeletons**
 
 ### What it does:
+
 Professional loading states
 
 ### Where they appear:
+
 - Dashboard (replacing "Loading...")
 - Schedule list
 - Staff table
 - Any async data
 
 ### Components:
+
 - `<SkeletonCard />` - Card placeholder
 - `<SkeletonTable />` - Table placeholder
 - `<Skeleton className="h-4 w-[200px]" />` - Custom
@@ -418,23 +462,22 @@ Professional loading states
 ## 1️⃣5️⃣ **Staff Avatars**
 
 ### What it does:
+
 Colored circles with initials
 
 ### Features:
+
 - Hash-based consistent colors
 - 8 color variants
 - 4 sizes (xs, sm, md, lg)
 - Automatic initials generation
 
 ### How to use:
-```tsx
-import { Avatar } from "@/components/ui/avatar"
 
-<Avatar
-  firstName="Sarah"
-  lastName="Johnson"
-  size="md"
-/>
+```tsx
+import { Avatar } from "@/components/ui/avatar";
+
+<Avatar firstName="Sarah" lastName="Johnson" size="md" />;
 ```
 
 ---
@@ -454,18 +497,21 @@ import { Avatar } from "@/components/ui/avatar"
 ## 🎨 **Design System**
 
 ### Colors:
+
 - **Primary**: Teal gradient
 - **Success**: Green gradient
 - **Warning**: Yellow gradient
 - **Danger**: Red gradient
 
 ### Animations:
+
 - **Fade-in**: 0.5s ease
 - **Slide-up**: 0.5s ease-out
 - **Scale-in**: 0.3s ease-out
 - **Pulse**: 3s infinite
 
 ### Shadows:
+
 - **sm**: Subtle
 - **md**: Default cards
 - **lg**: Hover states

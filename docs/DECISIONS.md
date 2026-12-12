@@ -259,6 +259,8 @@ because a run-time check would hide variants on rosters that cannot meet a
 bound for reasons unrelated to the variant. Scores are penalties (lower is
 better).
 
+Superseded 2026-12-12, see "Two cards, Fairness Optimized and Cost Optimized, picked from one pool" (2026-12-12).
+
 ## 2026-11-15 — Bound 7 counts charge duty as coverage
 
 Design section 8 item 7 said a short roster must fill at least as many places
@@ -352,6 +354,8 @@ sample and is never offered. The phase 2 weekday tests in the weekend sweep now
 use the UTC-safe helpers of `lib/date/week.ts` (local-time `getDay()` read a
 Saturday as Friday west of UTC).
 
+Superseded 2026-12-12, see "Two cards, Fairness Optimized and Cost Optimized, picked from one pool" (2026-12-12).
+
 ## 2026-11-16 — The sample's second unit is an ICU, not the ER
 
 The Stage 1 design named an ER as the second unit. The founder asked on
@@ -434,6 +438,8 @@ own (better or worse) numbers under a sentence that said it was the same.
 Supersedes the 5% parts of the two 2026-11-15 variants entries above. Measured on
 the sample after the change: Fairness offered on 4 of the 5 runs, the small
 changes (6, 8 and 13 of 378) included; Cost never offered.
+
+Superseded 2026-12-12, see "Two cards, Fairness Optimized and Cost Optimized, picked from one pool" (2026-12-12).
 
 ## 2026-11-16 — The overtime sweep's swap rule
 
@@ -740,6 +746,8 @@ costs more than Balanced at today's rates. Generate again to re-check." If
 wrong: a dollar-aware generator is a later decision (weights, a cost term in the
 score) and would change what Cost means.
 
+Superseded 2026-12-12, see "Two cards, Fairness Optimized and Cost Optimized, picked from one pool" (2026-12-12): Cost Optimized is the cheapest build in dollars, offered when at least $50 cheaper than Fairness Optimized.
+
 ## 2026-11-16 — Demo sample rates come from one rule and are illustrative
 
 All 43 sample staff carry a rate from `sampleHourlyRate`
@@ -762,6 +770,8 @@ vanished in rounding and a variant with 6 fewer overtime shifts showed the same
 percentage. Nothing about generation, the choice of variant or any stored score
 changed; the facts are worked out on every read. If wrong: the scores can lead
 again by moving the details block back; the API fields stay.
+
+Superseded in part 2026-12-12: the cards show counts from the stored fairness figures and no longer say "Compared with Balanced"; see "Two cards, Fairness Optimized and Cost Optimized, picked from one pool" (2026-12-12) and "The cards' fairness figures are stored at generation".
 
 ## 2026-11-29 — One pass looks at agency shifts again before levelling
 
@@ -805,6 +815,8 @@ comes after an exact-role agency nurse (an RN on overtime in a CNA place costs
 more than an agency CNA and uses up RN hours); (2) a variant may trade an agency
 shift for an overtime shift and still count as no worse than Balanced.
 
+Superseded in part 2026-12-12: this rule now describes the baseline build, one of five, not a card; see "No cost limit on Fairness Optimized (founder's call)" (2026-12-12).
+
 ## 2026-11-29 — Weekend fairness is weekend share, among regular staff
 
 The fairness score and the weekend sweep use one measure: each regular,
@@ -823,6 +835,8 @@ about 40% to about 31% against full-timers' 30% on the same seed. If wrong:
 by the same measure through `shareSpread` (a stand-in, Σ w² / t, was tried and
 dropped in review: it disagrees with the score when nurses hold different
 numbers of shifts).
+
+Superseded in part 2026-12-12: the cards no longer show the weekend-fairness percentage and the picks do not use it; the generator still does. See "Two cards, Fairness Optimized and Cost Optimized, picked from one pool" (2026-12-12).
 
 ## 2026-11-30 — A short-staffed sample, on which the variants differ
 
@@ -887,6 +901,8 @@ Considered and declined: variants that change staffing levels (Cost at the
 unit minimum, Fairness with a buffer). It changes patient coverage, not the
 schedule. If wrong: the judging is in `variants.ts` (`isCheaper`, `isKinder`,
 `COST_MIN_SAVING_DOLLARS`), the orders in `choice.ts` (`costPolicy`).
+
+Superseded 2026-12-12, see "Two cards, Fairness Optimized and Cost Optimized, picked from one pool" (2026-12-12) and "The fairness order: staff overtime, then preferences, then weekends".
 
 ## 2026-11-30: The spread rule is not applied to the charge place (R2.1)
 
@@ -997,6 +1013,8 @@ bar). Now:
 
 If wrong: the test is `isKinder` and the order is `comparisonSentence(c, goal)`
 (`variants.ts`, `variant-wording.ts`).
+
+Superseded 2026-12-12, see "Two cards, Fairness Optimized and Cost Optimized, picked from one pool" (2026-12-12).
 
 ## 2026-11-30: The weekend sweep of the derived Fairness candidate adds no missed preference
 
@@ -1182,6 +1200,8 @@ If wrong: remove the call to `takeFreeFairnessExchanges` in `runGenerationJob`
 (two lines); the tests that pinned the old offers are in git history
 (`short-staffed-sample.test.ts`, `fair-hours.test.ts` before this commit).
 
+Superseded in part 2026-12-12: what it says about when a Fairness card is offered no longer applies (see "Two cards, Fairness Optimized and Cost Optimized, picked from one pool" (2026-12-12)); the exchanges still run on the baseline build only (see "Only the baseline build takes the weekend exchanges that cost nothing").
+
 ## 2026-12-12 — The callout list sorts agency last, with the same function as the open-shift list
 
 Founder's word, after the website fact audit found that the product video says
@@ -1238,3 +1258,125 @@ shift), the not-eligible group, scores and reasons.
 If wrong: `assignableFirst` in `getEscalationOptions` is the one comparator;
 sorting the eligible group with `inCostOrder` again restores the old order.
 Tests: `callouts/escalation-candidates.test.ts` ("already working that day").
+
+## 2026-12-12 — Two cards, Fairness Optimized and Cost Optimized, picked from one pool
+
+Founder's word: three cards were confusing; "Fairness Optimized should have
+more equally distributed shifts, and Cost Optimized should only focus on
+optimizing the cost. It should not be that Cost Optimized is also getting more
+score on the fairness scale." Measured on 28 schedules at 4728e61: Fairness was
+offered on none, Cost on 22, and on 10 of those the Cost card showed a higher
+weekend-fairness percentage than Balanced. Causes: the percentage rewards more
+weekend work by regular staff; the Cost card was a separately built schedule
+whose fairness figures differed by chance; fairness was three measures with no
+order, so no schedule was ever "kinder".
+
+Decision: a run makes the same five builds as before (baseline, Fairness own
+run and derived, Cost own run and derived). The builds that cover as well as
+the baseline form one pool. Fairness Optimized is the pool's first on one
+fairness order (`compareFairness`); Cost Optimized is the pool's cheapest,
+offered when at least $50 cheaper. Both picks come from the same pool and the
+same order, so "Cost is never fairer" follows from the choice and is a gate
+test (`two-cards-bounds.test.ts`), not a hope. The name Balanced is gone from
+the product; the weight profile keeps it in code. The draft after generating is
+Fairness Optimized: the design's recommendation, built while the founder's
+answer is open (design section 8, question 2). Design:
+`docs/superpowers/specs/2026-12-12-two-cards-design.md`.
+
+Considered and declined: keep three cards with new wording (the founder asked
+for two); make the builds themselves fairer (separate engine work, non-goal).
+
+If wrong: the picks are `eligiblePool`, `pickFairest` and `pickCheapest` in
+`scenarios/variants.ts`, called once in `runGenerationJob`.
+
+## 2026-12-12 — The fairness order: staff overtime, then preferences, then weekends (founder's call)
+
+The six steps, first difference decides, lower is fairer: staff overtime
+shifts; the most on one nurse; the most unmet preferences on one nurse; unmet
+preferences in total; the most weekend shifts on one regular, non-exempt
+nurse; their weekend shifts in total. Within preferences and within weekends
+the worst-off nurse comes before the total; for overtime the total comes
+first. Figures are counts a manager can check on
+the schedule, not shares; they do not adjust for part-time hours (a call made
+without the founder, design section 6).
+
+The founder was shown that putting weekends second would protect one more
+nurse: on the short-staffed sample, in 2 of 3 runs, the first card has Angela
+Torres on 9 weekend shifts of 18 while a schedule at the same cost puts nobody
+above 6, with 3 to 4 more unmet preferences in total. He kept his order
+("Keep my order").
+
+If wrong: the order lives in `compareFairness` (`scenarios/fairness-order.ts`)
+only; moving a step is a change to `FAIRNESS_STEPS`, which it walks. The stored figures stay valid (they
+are the six counts, not their order).
+
+## 2026-12-12 — No cost limit on Fairness Optimized (founder's call)
+
+With staff overtime first in the order, the fairest build on a roster that
+carries staff overtime is the one that books agency before staff overtime: on
+the stress rosters measured, $6,200 to $6,850 more over twelve weeks (about
+2.3%). The alternative was a limit (Fairness may not cost more than the
+baseline build), which would put back the 17-overtime schedule and hide the
+no-overtime one. Founder: no limit. His earlier rule that the first card uses
+overtime before agency up to 48 hours (2026-11-29) now describes the baseline
+build, one of five, not a card.
+
+If wrong: a limit is a filter on the pool before `pickFairest`; the Cost pick
+and its $50 test are unaffected.
+
+## 2026-12-12 — The cards' fairness figures are stored at generation
+
+Each option row stores its six figures as measured when the picks were made
+(`scenario.fairness_figures`, JSON, nullable). The cards and the "Less fair
+because" line read them. Why: the figures depend on today's staff records
+(preferences, employment type, weekend exemption); recomputed on read, a card
+could contradict the choice that was made (Cost shown as fairer) after a
+nurse's record changed. A call made without the founder (design section 6).
+What still recomputes: `variantFacts` (agency, float, the fewest weekend
+shifts on the weekend line), so it can differ from the stored figures after an
+edit; the weekend line caps the fewest at the stored most.
+
+If wrong: drop the column and read `fairnessFigures` on the snapshot; the
+stress harness already recounts and compares.
+
+## 2026-12-12 — Options generated before 1.23.0 are not shown
+
+A schedule with a row named "Balanced", no Fairness row, or a Fairness row
+without stored figures shows "These options were generated by an earlier
+version. Generate again to compare Fairness Optimized and Cost Optimized."
+instead of cards. Its assignments are untouched. Why: the old rows have no
+figures, and the old Balanced row is not either of the new options; showing
+them beside new wording would mislead. A call made without the founder
+(design section 6). The live demo is regenerated at release.
+
+If wrong: `isLegacySchedule` and `withReference` (`scenarios/variants.ts`).
+
+## 2026-12-12 — Without dollars, Cost Optimized must be strictly less fair
+
+When some pool member has uncosted hours no total is compared, and Cost is
+chosen by the earlier rule without dollars (no more agency, no more overtime
+and agency together, a cost score lower by 0.005). Found in review of the
+build (07aff37): a member equal to the Fairness pick on all six steps with a
+lower cost score could be offered, and would then look as fair as the
+Fairness card at a lower cost, which is what the founder said must not
+happen. Decision: only members strictly behind the Fairness pick on the order
+are candidates. With dollars the same holds without a filter, because the
+Fairness pick wins a tie on all six steps by its dollars.
+
+If wrong: the filter is one condition in `pickCheapest`.
+
+## 2026-12-12 — Only the baseline build takes the weekend exchanges that cost nothing
+
+The 2026-12-06 decision gave Balanced the free weekend exchanges
+(`takeFreeFairnessExchanges`). The function still runs on the baseline build
+only; the other four builds are measured as built. So when Fairness Optimized
+is the Fairness own run or a Cost build (48 of 60 schedules in the stress
+measurement of 2026-12-12), exchanges that would even weekends at no cost may
+remain in it. Deliberately not changed here: this work changes which build
+goes on which card, not the builds (design section 3), and running the
+exchanges on every build changes the measurements the design was approved on.
+Recorded as a known limit in `docs/KNOWN-TRAPS.md`.
+
+If wrong: call `takeFreeFairnessExchanges` on each build in `runGenerationJob`
+before `measureCandidate`, then re-measure on the stress harness (the pick can
+change).

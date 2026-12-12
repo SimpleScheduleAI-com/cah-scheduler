@@ -261,12 +261,14 @@ The patient count range and staffing requirements for each tier are configured u
 - Applies large penalty for overtime
 - But if coverage requires it, overtime happens
 
-**Overtime or agency?** When nobody can cover a shift without overtime, the scheduler asks a staff nurse to work one extra shift (up to 48 hours that week) before it books an agency nurse, because the extra shift costs less. Past 48 hours, it books agency instead of asking for more. Overtime the schedule suggests still has to be agreed with the nurse: in Texas a hospital generally cannot require it.
+**Overtime or agency?** When nobody can cover a shift without overtime, the app's usual way is to ask a staff nurse to work one extra shift (up to 48 hours that week) before it books an agency nurse, because the extra shift costs less. Past 48 hours, it books agency instead of asking for more. Overtime the schedule suggests still has to be agreed with the nurse: in Texas a hospital generally cannot require it.
 
-This is the Balanced schedule's order. The two other schedules the generator offers (see "The Three Variants" in the Generating Schedules guide) differ only here:
+Each time you generate, the app makes five schedules, and not all of them use that order (see "The Two Options" in the Generating Schedules guide):
 
-- **Fairness Optimized** books an agency nurse who would not be on overtime before it asks a staff nurse for an extra shift. Nobody is asked to stay while agency can work. When the Fairness Optimized schedule is built from the Balanced one, weekend exchanges that would add to the number of preferences not met are left out. The Balanced schedule itself already takes every such exchange that costs nothing (the same paid hours and no more overtime for everybody, the same coverage), so a Fairness Optimized schedule is offered only when it is kinder to staff at some price, for example more agency.
-- **Cost Optimized** keeps the Balanced order among nurses who would not be on overtime: the right role first, then a nurse within the hours she is hired for, and only then whoever costs least at her hourly rate (for example a part-time nurse at her own rate before a dearer per-diem nurse). When everyone who could take the shift would be on overtime or is agency, it picks whoever costs least for that shift, overtime pay included: an extra shift or agency, whichever is cheaper. It uses dollars only when every nurse who could take the shift has an hourly rate; otherwise it uses the Balanced order.
+- **The fairness way** books an agency nurse who would not be on overtime before it asks a staff nurse for an extra shift. Nobody is asked to stay while agency can work.
+- **The cost way** keeps the usual order among nurses who would not be on overtime: the right role first, then a nurse within the hours she is hired for, and only then whoever costs least at her hourly rate (for example a part-time nurse at her own rate before a dearer per-diem nurse). When everyone who could take the shift would be on overtime or is agency, it picks whoever costs least for that shift, overtime pay included: an extra shift or agency, whichever is cheaper. It uses dollars only when every nurse who could take the shift has an hourly rate; otherwise it uses the usual order.
+
+**Which one you get first.** Fairness is judged with overtime worked by staff first. So when a schedule that books agency instead of asking staff for overtime covers the shifts just as well, it is usually the fairest. It becomes **Fairness Optimized**, the option the app puts on the schedule as the draft, and it costs more because agency costs more. The cheapest schedule, often one that asks staff for the extra shifts, is shown beside it as **Cost Optimized** when it saves at least $50. You choose which to keep.
 
 **Extra shifts are shared out.** When everyone who could take a shift would go over 40 hours (on a weekend, after nurses exempt from weekends have been set aside), the scheduler picks the nurse who has had the fewest weeks over 40 hours so far, then the one furthest below her own contract that week, so the same nurse is not asked every time. The charge nurse place is the exception: it goes to whoever can lead the shift.
 
@@ -285,7 +287,7 @@ Part-time and extra-hours nurses are always scheduled before a full-time nurse w
 1. **First**, fill the shift from staff whose total hours for the week would stay at or below 40.
 2. **Only if no one in tier 1 is eligible** (on leave, on another shift, at rest, etc.) does the scheduler consider someone who would cross into overtime.
 
-This is a firm rule, not just a preference — a 0.5 FTE nurse working 36 hours (extra hours, but no overtime pay) will always be chosen over a 1.0 FTE nurse who would go to 48 hours, regardless of other scoring factors. If overtime still appears in the final schedule, it means every eligible candidate for that slot would have caused overtime, and no move could hand it to someone else. The Cost Optimized schedule keeps this rule too; only when everyone who could take the shift would be on overtime or is agency does the cheaper shift in dollars decide, so a staff nurse's extra shift can be chosen over an agency nurse when it costs less.
+This is a firm rule, not just a preference — a 0.5 FTE nurse working 36 hours (extra hours, but no overtime pay) will always be chosen over a 1.0 FTE nurse who would go to 48 hours, regardless of other scoring factors. If overtime still appears in the final schedule, it means every eligible candidate for that slot would have caused overtime, and no move could hand it to someone else. The schedules made the cost way keep this rule too; only when everyone who could take the shift would be on overtime or is agency does the cheaper shift in dollars decide, so a staff nurse's extra shift can be chosen over an agency nurse when it costs less.
 
 ### 2. Weekend Shift Target
 
@@ -406,7 +408,7 @@ Christmas Eve and Christmas Day count as ONE "Christmas" holiday:
 
 Since version 1.14 the scheduler also tries to give each nurse the hours she is hired for. These are not new rules, only the order in which the scheduler looks at the people who are allowed to work a shift. The same order is used whenever the scheduler picks someone for a place (including when it repairs a gap):
 
-1. **No overtime first, and the right role first.** Someone who can do the place without going over 40 hours, in the exact role, comes before a higher license, and before anyone who would be on overtime. (The Cost Optimized schedule keeps this order and uses dollars after it: see "Overtime or agency?" above.)
+1. **No overtime first, and the right role first.** Someone who can do the place without going over 40 hours, in the exact role, comes before a higher license, and before anyone who would be on overtime. (The schedules made the cost way keep this order and use dollars after it: see "Overtime or agency?" above.)
 2. **On a weekend, nurses who are not exempt from weekends** come before those who are. Then, when everyone left would go over 40 hours, extra shifts are shared out (see above).
 3. **Nurses within their contract** come before nurses who are already at it. A nurse's contract for a schedule is her FTE over the schedule's dates, less her approved leave. A 0.9 FTE nurse on a six-week schedule has 216 hours (three 12-hour shifts a week for six weeks).
 4. **Nurses who prefer this shift type** (or have no preference) come before nurses who would rather not.
@@ -415,7 +417,7 @@ Since version 1.14 the scheduler also tries to give each nurse the hours she is 
 
 Each step is skipped when it would leave nobody, so a preference or a contract limit never leaves a place empty, adds overtime or brings in an agency nurse.
 
-**Charge nurse.** The charge place follows its own order: the schedule's order for overtime and agency (no overtime first in Balanced), within contract, shift preference, then a Level 5 before a Level 4. So a Level 4 nurse who prefers nights can be chosen for a night shift before a Level 5 who prefers days.
+**Charge nurse.** The charge place follows its own order: the order for overtime and agency of the way the schedule is made (no overtime first, in the usual way), within contract, shift preference, then a Level 5 before a Level 4. So a Level 4 nurse who prefers nights can be chosen for a night shift before a Level 5 who prefers days.
 
 **Agency charge nurses.** An agency nurse can hold the charge place only if your staff list marks her as charge-qualified (an RN at Level 4 or 5). The scheduler books her for it last, after your own charge nurses in the order above, so on a normally staffed period she is not used. She matters in a week when your own charge nurses cannot cover every shift, for example when several are on leave together: without one, those shifts are left without a charge nurse and the schedule can be published only with a recorded reason (see Publishing under Hard Rules). If your agency can send nurses you would trust in charge, list them in your Excel file with "Charge Nurse Qualified" set to Yes. The sample hospital has three (two for Med-Surg, one for the ICU).
 

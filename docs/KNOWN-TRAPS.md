@@ -95,10 +95,11 @@ rule is in CLAUDE.md and is not optional.
   `preferForPlace` (a role place) or `preferByCost` (charge, supervisor,
   back-fill). Since 1.22.0 the order depends on the profile's `costPolicy`
   and is read only in `choice.ts` (Fairness: agency before a staff extra
-  shift; Cost with rates: Balanced's shape among staff with no overtime, then
-  dollars; dollars first only when everyone is overtime or agency). Variant
-  acceptance no longer counts overtime against agency: each variant is judged
-  on its own goal (`isCheaper`, `isKinder` in `variants.ts`).
+  shift; Cost with rates: the `balanced` shape among staff with no overtime,
+  then dollars; dollars first only when everyone is overtime or agency). What
+  is offered does not count overtime against agency: since 1.23.0 the two
+  options are picked from the builds by the fairness order and dollars
+  (`compareFairness`, `pickFairest`, `pickCheapest`).
 - **Agency staff must ALWAYS rank last** in candidate suggestions regardless
   of overtime status — cost order is straight-time → OT → agency. A past sort
   change silently ranked agency #1; the regression test in
@@ -378,10 +379,10 @@ subagent completes work in the same tree, before building on top of them.
 - **Bound 4 is vacuous on the sample** (no per-diem shift is used there), so
   "no per-diem shift a short regular nurse could take" is exercised by its
   predicate in `levelling.test.ts`, not by the sample.
-- **An offered variant is held to the fair-hours bounds by tests on the
-  sample, not by a run-time check.** On another roster an offered variant could
-  be fairer on weekends and less even on hours than Balanced; the manager sees
-  both score bars (collapsed under "Score details" on each card) before applying.
+- **An offered option is held to the fair-hours bounds by tests on the
+  samples, not by a run-time check.** On another roster Cost Optimized could be
+  less even on hours than Fairness Optimized; the manager sees both cards'
+  figures and score details before applying.
 - **The Hours against contract list is period totals for regular home staff
   only.** It is not a weekly view, and per-diem, agency and other-unit nurses
   are not in it. It is built from the generator's own context, `buildTargets`
@@ -485,10 +486,10 @@ subagent completes work in the same tree, before building on top of them.
   these dates" shows only when the group has two or more members, and asks first
   when a member already has assignments.
 - **A job rebuilds its context for the Fairness and Cost runs after yielding.**
-  The context is built again for each of the three variants, and the job yields
-  to the event loop between phases. An input changed in between by a route that
-  is not guarded (a staff edit, a census change) gives the Fairness and Cost
-  variants different facts from Balanced. Applying a variant re-checks it
+  The context is built again for the fairness and cost builds, and the job
+  yields to the event loop between phases. An input changed in between by a
+  route that is not guarded (a staff edit, a census change) gives those builds
+  different facts from the baseline build. Applying an option re-checks it
   (`complianceIssues`, or "could not be re-checked" when the checker itself
   throws).
 - **The onboarding guide picks the newest schedule by creation.** With one unit
@@ -554,13 +555,13 @@ subagent completes work in the same tree, before building on top of them.
   whose ICU shifts change keeps her Med-Surg flags) until the next change here or
   a generation. The dollars are computed fresh by `scheduleCost` and are right;
   only a badge can lag.
-- **Variant costs are as generated; the Cost check is made at generation.** A card's
-  figure costs the variant's stored assignments at today's rates, so it is not what
+- **Option costs are as generated; the Cost check is made at generation.** A card's
+  figure costs the option's stored assignments at today's rates, so it is not what
   the schedule costs now once the schedule has changed (the active card adds that as
-  a second line). The Cost variant's "at least $50 cheaper than Balanced" test
-  (1.22.0) runs when a schedule is generated, and its verdict is stored: rates typed
-  afterwards, or another unit regenerating, never flip it, and can leave an offered
-  Cost variant dearer; its card says so.
+  a second line). The "at least $50 cheaper than Fairness Optimized" test (1.23.0;
+  "than Balanced" in 1.22.0) runs when a schedule is generated, and its verdict is
+  stored: rates typed afterwards, or another unit regenerating, never flip it, and
+  can leave an offered Cost Optimized dearer; its card says so.
 - **Pay rates are visible to anyone when sign-in is off or `AUTH_SCOPE=nurse_only`.**
   The nurse-portal privacy of rates and dollars relies on full sign-in. In the demo
   setting (and with auth off) every rate shows and the exported workbook carries
@@ -579,7 +580,8 @@ subagent completes work in the same tree, before building on top of them.
   fairness" bar since 1.22.0) is each nurse's weekend share of her own shifts, and
   also counts the shifts a nurse holds in other units' schedules. A variant can
   look the same on the spread and different on the percentage (or the other way
-  round) for those reasons; it is not a bug.
+  round) for those reasons; it is not a bug. Since 1.23.0 the bar is not on the
+  cards (the score is still stored and the generator still uses it).
 - **Float shifts are shown only when the stored variant records them.** A snapshot
   row stores `isFloat` only from the version that records it; before that the
   float count is null and the card leaves it out. Never turn a missing value into
@@ -620,12 +622,13 @@ subagent completes work in the same tree, before building on top of them.
   do not replace it with one levelling pass and one relief pass.
 - **Dollars rank a choice only when every candidate has a rate.** `dollarRatesFor`
   is the one place that decides it; a choice with an unrated candidate uses the
-  Balanced order. Do not rank an unknown rate as the dearest: that let Cost keep a
+  `balanced` cost order. Do not rank an unknown rate as the dearest: that let Cost keep a
   $1,020 agency shift over a staff nurse with no overtime and no rate on file.
-- **Stored scores and verdicts keep the rules they were stored under.** A variant
-  generated before 1.22.0 has `offered` null and is judged by the old score test
-  when read; its preference and fairness numbers are what was stored. Generate
-  the schedule again to judge it under the current rules.
+- **Stored scores and verdicts keep the rules they were stored under.** Since
+  1.23.0 a schedule whose options were generated earlier (a row named Balanced,
+  or no stored fairness figures) shows no cards, only a notice to generate
+  again (`isLegacySchedule`); nothing re-judges old rows. Its assignments are
+  untouched.
 - **The coverage sentence and its matcher live together.** `coverageSentence`
   and the pattern `variantDescription` strips (`variants.ts`) must change
   together; the round-trip test in `scenarios/variants.test.ts` fails when a
@@ -701,14 +704,47 @@ subagent completes work in the same tree, before building on top of them.
   per-diem and agency nurses are not in it. A Cost schedule that gives per-diem
   weekend shifts to regular staff can therefore read "weekend fairness 85%
   instead of 82%" while regular staff work more weekend shifts (measured
-  2026-12-06 on a short-staffed Med-Surg roster: 171 instead of 154). The card
-  does not say so. Do not read the percentage as "better for staff" without the
-  count.
-- **Balanced's free exchanges live in the generation job, not in
+  2026-12-06 on a short-staffed Med-Surg roster: 171 instead of 154). Do not
+  read the percentage as "better for staff" without the count. Since 1.23.0 the
+  cards show counts instead and the picks do not use the percentage; the
+  generator still does.
+- **The baseline build's free exchanges live in the generation job, not in
   `generateSchedule`.** `takeFreeFairnessExchanges` runs in `runGenerationJob`
-  only; `scripts/verify-scores.ts`, `scripts/variant-sanity-probe.ts` and any
-  test that calls `generateSchedule(BALANCED)` directly see Balanced without
-  them. Its gate reads paid hours through `laborCost` (on-call is not paid;
+  only, on the baseline build only; `scripts/verify-scores.ts`,
+  `scripts/variant-sanity-probe.ts` and any test that calls
+  `generateSchedule(BALANCED)` directly see the BALANCED profile's schedule
+  without them, and the other four builds of a job never take them (see Two
+  cards below). Its gate reads paid hours through `laborCost` (on-call is not paid;
   hours in other units count toward 40): do not replace it with a sum of
   `durationHours` or with `getWeeklyHours`, both of which let a costlier
   schedule through (found in review).
+
+## Two cards: limits to know (2026-12-12)
+
+- **The fairness order lives in `compareFairness` only; do not compare figures
+  anywhere else.** `pickFairest`, `pickCheapest`, `decidingStep` and the gate
+  tests all go through it (`scenarios/fairness-order.ts`, which walks
+  `FAIRNESS_STEPS`). A second comparison (in a route, the page or a test helper)
+  would drift from it, and the guarantee that an offered Cost Optimized is
+  never fairer than Fairness Optimized would hold in one place and not the
+  other.
+- **The card's figures are the stored ones; `variantFacts` recomputes and can
+  differ after a roster edit.** `scenario.fairness_figures` holds the six
+  figures as measured when the picks were made; the cards, "Less fair
+  because" and the deciding step read them. `variantFacts` counts from the
+  snapshot with today's staff records (agency, float, the fewest weekend
+  shifts), so after a change to a nurse's employment type, preferences or
+  weekend exemption the two can disagree. The weekend line caps the fewest at
+  the stored most. Do not "fix" a card by recomputing its figures on read: it
+  could then show Cost as fairer than the choice that was made.
+- **Only the baseline build takes the weekend exchanges that cost nothing.**
+  `takeFreeFairnessExchanges` runs on the baseline build only. When Fairness
+  Optimized is another build (the Fairness own run or a Cost build: 48 of 60
+  schedules in the stress measurement of 2026-12-12), exchanges of two
+  equal-length weekend shifts that cost nothing and even out weekends may
+  remain in it. Deliberately not changed (the builds were out of scope;
+  `docs/DECISIONS.md`, 2026-12-12). Running it on every build changes which
+  build wins: re-measure on the stress harness first.
+- **An existing database needs `npm run db:push` for `scenario.fairness_figures`
+  (1.23.0).** Without the column the Schedule Variants page and generation fail
+  on a missing column.

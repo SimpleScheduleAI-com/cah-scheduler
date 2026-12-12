@@ -1,6 +1,6 @@
 # CAH Scheduler
 
-A nurse scheduling application for Critical Access Hospitals (small rural hospitals, ≤25 beds). Automates staff schedule generation, enforces hard rules (safety/legal), and optimises for fairness and cost across three schedule variants.
+A nurse scheduling application for Critical Access Hospitals (small rural hospitals, ≤25 beds). Automates staff schedule generation, enforces hard rules (safety/legal), and offers two schedule options: the fairest (Fairness Optimized) and the cheapest (Cost Optimized).
 
 **GitHub:** https://github.com/GrowthToDo/cah-scheduler
 
@@ -77,7 +77,7 @@ src/
 ├── app/
 │   ├── api/                # REST API routes
 │   ├── schedule/[id]/      # Schedule grid + Generate Schedule button
-│   ├── scenarios/          # Generate & compare 3 schedule variants
+│   ├── scenarios/          # Generate & compare the two options
 │   ├── staff/              # Staff management
 │   ├── callouts/           # Callout logging & escalation
 │   ├── leave/              # Leave approval workflow
@@ -129,21 +129,20 @@ CHANGELOG.md             # Version history
 
 ### Automated Schedule Generation
 
-Click **Generate Schedule** on any schedule page. The system runs three variants in the background:
+Click **Generate Schedule** on any schedule page. The system makes five schedules in slightly different ways in the background and offers two:
 
-| Variant                | Priority                                                                                               |
-| ---------------------- | ------------------------------------------------------------------------------------------------------ |
-| **Balanced**           | Equal weight across all objectives — applied automatically                                             |
-| **Fairness-Optimized** | Even weekends, preferences met, no overtime asked while per-diem or agency can work                    |
-| **Cost-Optimized**     | The right role and contract hours first, then the cheapest person for every extra shift (hourly rates) |
+| Option                 | What it is                                                                                                                                                                                           |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Fairness Optimized** | The fairest schedule, judged in one order: staff overtime, then the most unmet preferences on one nurse and in total, then the most weekend shifts on one nurse and in total. Applied automatically. |
+| **Cost Optimized**     | The cheapest schedule, offered only when it is at least $50 cheaper. It is always less fair than Fairness Optimized, and its card says why.                                                          |
 
-Each variant uses a **greedy construction + local search** algorithm that:
+Each schedule is made with a **greedy construction + local search** algorithm that:
 
 - Never violates hard rules (rest hours, competency requirements, approved leave, etc.)
 - Scores candidates using soft rule penalties with different weight profiles
 - Documents every understaffed shift with rejection reasons for manager review
 
-After generation, compare the variants on the **Scenarios** page and click **Apply** to switch the active schedule. Fairness and Cost are offered only when they are better than Balanced on their own goal (kinder to staff; at least $50 cheaper); otherwise the page says why and there is nothing to apply.
+Only schedules that cover the shifts at least as well as the usual one take part. After generation, compare the two options on the **Schedule Variants** page and click **Apply** to switch the active schedule. When nothing at least $50 cheaper was found there is one card and a "Cost check:" line that says why. Options generated before v1.23.0 are not shown; generate again.
 
 ### Hard Rules (Never Violated)
 

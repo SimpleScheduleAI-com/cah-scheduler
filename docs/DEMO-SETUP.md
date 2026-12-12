@@ -229,9 +229,11 @@ yourself) through it in this order:
 5. Open either schedule and click **Generate all units for these dates**. You
    land on the Schedule Variants page, which lists both units, Med-Surg first
    (it is the tighter one), each with its progress. Both finish in a few
-   seconds. Click **View ICU variants** (or Med-Surg) to compare that unit's
-   variants, and **Apply** one if you like. Note the line under Med-Surg: its
-   other variants were made before ICU was generated.
+   seconds. Click **View ICU variants** (or Med-Surg) to see that unit's
+   two options, Fairness Optimized (already on the schedule) and Cost
+   Optimized when one was found, and **Apply** Cost Optimized if you like.
+   Note the line under Med-Surg: its other option was made before ICU was
+   generated.
 6. Open the **Dashboard**. With two units it has a unit switcher at the top:
    **All units** shows a card for Med-Surg and one for ICU plus hospital
    totals; click a unit to see only its schedule. Publish both schedules to
@@ -239,18 +241,22 @@ yourself) through it in this order:
 7. Show the dollars. Open a generated schedule: the **Labor cost** card above
    "Hours against contract" gives the total, straight time, overtime premium,
    per-diem, agency and the total by role. On **Schedule Variants** every card
-   says "Estimated cost as generated $X"; on the default sample the Cost
-   variant is one line under the cards, "Cost check: No overtime or agency to
-   remove, and no schedule at least $50 cheaper was found." On the default sample the Fairness variant is one line too ("Fairness
-   check: No kinder schedule was found: ..."): since 6 December 2026 Balanced
-   itself takes the weekend exchanges that cost nothing, so nothing kinder is
-   left to offer. To show a variant that differs, import the "Short-staffed
+   says "Estimated cost as generated $X", then its staff overtime, unmet
+   preferences, weekend shifts and agency. On the default sample the two
+   options are close: in testing (12 December 2026) the Cost Optimized card
+   was $90 less on Med-Surg in one run of two (the other run showed one card
+   and the line "Cost check: No overtime or agency to remove, and no schedule
+   at least $50 cheaper was found.") and $60 less on ICU in both. Its last
+   line says what the saving costs the nurses, for example "Less fair
+   because: one nurse has 5 unmet preferences where the most in Fairness
+   Optimized is 3." To show a bigger difference, import the "Short-staffed
    sample (two RN vacancies)" instead (offered on Import / Export while the
-   hospital has no staff). There the Cost card is offered: "Compared with
-   Balanced: $282 less; weekend fairness 79% instead of 81%; 15 fewer
-   preferences met." Open "See the N changes" on it to show who works which
-   shift instead of whom. A Fairness card is offered only when it is kinder
-   than Balanced at a price (for example an agency nurse instead of a staff
+   hospital has no staff). There the Med-Surg Cost card was $282 to $492
+   less, with "Less fair because: one nurse has 11 unmet preferences where
+   the most in Fairness Optimized is 4." Open "See the N changes" on it to
+   show who works which shift instead of whom. On a roster that needs
+   overtime, Fairness Optimized books agency before asking a staff nurse for
+   overtime and costs more (for example an agency nurse instead of a staff
    nurse's overtime). The dashboard shows "Estimated cost" for
    each unit and **Analytics** the cost by week. Open **Callouts**, log a
    callout for one of the nurses on a shift, and read each replacement
@@ -272,12 +278,13 @@ to empty if a previous visitor left a mess, ready for the next walkthrough.
 
 ## 5. Troubleshooting
 
-| Symptom                                          | Cause / fix                                                                                                                                                                                                         |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No banner, reset returns 404                     | `DEMO_MODE` is not `true` on the service.                                                                                                                                                                           |
-| Reset returns 401                                | Wrong/missing `DEMO_RESET_SECRET` bearer header (or the call is cross-origin without the secret).                                                                                                                   |
-| Reset returns 429                                | Successful reset within the last 60s — wait a minute. (This limit is enforced reliably in the deployed single-process server; under local `next dev` it may not trigger — dev recompiles don't share module state.) |
-| Nurse login says invalid/not found after a reset | Reset wipes staff, which cascade-deletes any nurse login bound to it — import the sample workbook again before trying James/Olivia.                                                                                 |
+| Symptom                                                                                         | Cause / fix                                                                                                                                                                                                                        |
+| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No banner, reset returns 404                                                                    | `DEMO_MODE` is not `true` on the service.                                                                                                                                                                                          |
+| Reset returns 401                                                                               | Wrong/missing `DEMO_RESET_SECRET` bearer header (or the call is cross-origin without the secret).                                                                                                                                  |
+| Reset returns 429                                                                               | Successful reset within the last 60s — wait a minute. (This limit is enforced reliably in the deployed single-process server; under local `next dev` it may not trigger — dev recompiles don't share module state.)                |
+| Nurse login says invalid/not found after a reset                                                | Reset wipes staff, which cascade-deletes any nurse login bound to it — import the sample workbook again before trying James/Olivia.                                                                                                |
+| Schedule Variants shows no cards and says "These options were generated by an earlier version." | The schedule was generated before version 1.23, which had three options. Click **Generate Schedule** (or **Generate all units for these dates**) to make the two options. The schedule's assignments are not changed until you do. |
 
 ## 6. Relationship to production
 

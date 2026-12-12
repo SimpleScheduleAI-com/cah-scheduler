@@ -8,7 +8,7 @@ This file provides context and conventions for Claude Code when working in this 
 
 **CAH Scheduler** is a nurse scheduling application for Critical Access Hospitals (small rural hospitals, ≤25 beds). It automates complex staff scheduling while enforcing hard rules (safety/legal) and soft rules (fairness/preferences).
 
-- **Current version:** 1.22.0
+- **Current version:** 1.23.0
 - **GitHub:** https://github.com/SimpleScheduleAI-com/cah-scheduler
 - **Local path:** D:\Pradeep\Personal\Projects\Nurse-scheduling new
 
@@ -72,11 +72,11 @@ src/
     │       ├── state.ts         # SchedulerState (O(1) mutable tracking)
     │       ├── eligibility.ts   # passesHardRules + getRejectionReasons
     │       ├── scoring.ts       # softPenalty (7-component)
-    │       ├── weight-profiles.ts # BALANCED, FAIR, COST_OPTIMIZED
+    │       ├── weight-profiles.ts # BALANCED, FAIR, COST_OPTIMIZED (build profiles, not the options)
     │       ├── greedy.ts        # greedyConstruct (phase 1)
     │       ├── local-search.ts  # localSearch (phase 2, swap improvement)
     │       ├── index.ts         # buildSchedulerContext + generateSchedule
-    │       └── runner.ts        # runGenerationJob (3 variants, writes DB)
+    │       └── runner.ts        # runGenerationJob (5 builds, 2 options: Fairness Optimized + Cost Optimized, writes DB)
     ├── auth/                # Session, password hashing, roles, user provisioning (flag-gated)
     ├── onboarding/          # First-run product tour + practice-marker state
     ├── staffing/            # Staffing need by role, coverage, charge/supervisor rules (need, coverage, qualifications)
@@ -217,7 +217,7 @@ Full specification: `RULES_SPECIFICATION.md`
 | `shift_swap_request`       | Staff swap requests                                                   |
 | `callout`                  | Absence + escalation tracking                                         |
 | `open_shift`               | Coverage requests (auto-recommended)                                  |
-| `scenario`                 | Schedule scenarios for comparison (Balanced/Fair/Cost variants)       |
+| `scenario`                 | Schedule options (Fairness Optimized / Cost Optimized)                |
 | `generation_job`           | Background generation job tracking (pending/running/completed/failed) |
 | `staff_holiday_assignment` | Annual holiday fairness tracking                                      |
 | `exception_log`            | Full audit trail of all changes                                       |

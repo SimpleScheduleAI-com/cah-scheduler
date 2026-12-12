@@ -73,7 +73,7 @@ To add a unit or a nurse once you are using the app, use the **Units** page and 
 
 **First-time setup:** If the database is empty, "Download Template (.xlsx)" gives you a sample hospital instead of a blank file. It is a small Texas-style critical access hospital with two units and 46 staff. Med-Surg (Medical-Surgical and Swing Bed) has 33 staff: 16 RNs, 7 LVNs and 10 CNAs, including full-time, part-time, float, per-diem and agency staff. The ICU (4 beds) has 13 staff of its own, all RNs: 9 full-time, 2 part-time, 1 per-diem and 1 agency, six of its own nurses charge-qualified. Three of the agency RNs are agency charge nurses (two for Med-Surg, one for the ICU): the schedule generator books one only for a shift that none of the unit's own charge nurses can cover, for example when several of them are on leave in the same week, so the shift is not left without a charge nurse. Each nurse belongs to one unit, except three who are also trained for the other one (Tiffany Ross and Kevin Turner of Med-Surg for the ICU, Naomi Whitaker of the ICU for Med-Surg), so you can create a schedule for either unit and it is staffed from the nurses trained for that unit. To see the rule at work, open an ICU shift and click Assign: a nurse who works only in Med-Surg is listed under Unavailable as "not trained for ICU". Assign Tiffany or Kevin to an ICU shift, then open the Med-Surg shift of the same day: she or he shows there as "working ICU Day Shift" (or Night Shift). The regular staff (full-time, part-time and float) have a little more contract time than the shifts need, so a schedule generated from the sample gives each of them hours close to their contract, with per-diem and agency staff held in reserve. Med-Surg has four census bands (at Normal Census a day shift needs 5 people and a night shift 4) and the ICU three (at Normal Census every shift needs 2 RNs); both units come with their Day and Night shifts, which the Units page shows next to each unit's staffing grid. The file also has the standard holidays for this year and next and five leave rows: three approved (one of them an ICU RN's) and two waiting for your approval. The leave dates are set relative to the day you download the file, so they always fall in the next few weeks. Every one of the 46 staff also has a sample hourly rate, so labor cost shows in dollars from your first schedule (the rates are illustrative, not a survey of what hospitals pay). Upload the file to try the app, or use it as a model and replace the rows with your own hospital's data.
 
-**The short-staffed sample.** While the database is empty, a second link next to the button, **"Short-staffed sample (two RN vacancies)"**, downloads the same hospital without Kevin Turner and Emily Cooper, two full-time Med-Surg RNs. Med-Surg then has fewer contract hours than its shifts need, and per-diem nurses fill the gap. Use it to see the three schedule variants differ: on the default sample there is no overtime, per-diem or agency to save, so the Cost variant has nothing cheaper to offer (see "Schedule Variants" below).
+**The short-staffed sample.** While the database is empty, a second link next to the button, **"Short-staffed sample (two RN vacancies)"**, downloads the same hospital without Kevin Turner and Emily Cooper, two full-time Med-Surg RNs. Med-Surg then has fewer contract hours than its shifts need, and per-diem nurses fill the gap. Use it to see the two options differ more: on the default sample there is no overtime, per-diem or agency to save, so Cost Optimized has little or nothing cheaper to offer (see "Schedule Variants" below).
 
 ### Excel Template Sheets
 
@@ -315,10 +315,11 @@ Every unit can be scheduled once it has an active shift. If the app refuses, the
 ```
 1. Create new schedule (set date range and unit, or All units)
         ↓
-2. Click "Generate Schedule" → system builds 3 variants automatically
+2. Click "Generate Schedule" → system makes Fairness Optimized the draft
+   and offers Cost Optimized when it is at least $50 cheaper
    (with several units: "Generate all units for these dates")
         ↓
-3. Go to Schedule Variants page, compare variants and Apply your preferred one
+3. Go to Schedule Variants page, compare the two cards and Apply the one you prefer
         ↓
 4. Return here and review the applied schedule
         ↓
@@ -437,38 +438,48 @@ Once you save a census tier for a shift:
 
 ### What Is a Scenario?
 
-Every time you click **"Generate Schedule"**, the system automatically creates **three** complete schedule variants at once — each with a different priority:
+Every time you click **"Generate Schedule"**, the app makes five complete schedules in slightly different ways and offers you two of them:
 
-| Variant                | Priority                                                                                                         | Auto-applied?                                    |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| **Balanced**           | Equal weight across all goals; one extra staff shift before agency                                               | ✅ Yes — becomes the active draft immediately    |
-| **Fairness Optimized** | Even weekends, more preferences met, no overtime asked of staff while a per-diem or agency nurse can work        | No: offered only when it is kinder to staff      |
-| **Cost Optimized**     | Every nurse's contract hours first, then the cheapest person for each extra shift, in dollars at her hourly rate | No: offered only when it is at least $50 cheaper |
+| Option                 | What it is                                                                       | Put on the schedule?                                             |
+| ---------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| **Fairness Optimized** | The fairest of the schedules, judged in a fixed order (below). It may cost more. | Yes, at once, as the draft                                       |
+| **Cost Optimized**     | The cheapest of the schedules. Always less fair than Fairness Optimized.         | No: shown only when it costs at least $50 less, and you apply it |
 
-The Balanced variant is applied to the schedule automatically. You can review the other two and **Apply** one if you prefer it. Each of the other two is offered only when it is better than Balanced on its own goal and covers the schedule as well (as many places filled, as many shifts with a charge nurse, as many ICU or ER shifts with an RN supervisor). Fairness is offered only when it misses no more preferences than Balanced. Fairness may cost more; Cost may use more overtime when that is cheaper. The Balanced schedule already takes every weekend exchange that costs nothing (the same paid hours and no more overtime for everybody, the same coverage, no more preferences missed in total), so Fairness is offered only when it is kinder at some price. When Fairness finds nothing kinder it is not a card but one line under the cards: "Fairness check: No kinder schedule was found: none had less staff overtime, more even weekends or more preferences met without being worse on another." When Cost finds nothing at least $50 cheaper it is a line too, for example "Cost check: No overtime or agency to remove, and no schedule at least $50 cheaper was found." When neither is offered, a line above the cards says "This roster covers the schedule one way. There is nothing cheaper or kinder to choose." On a fully staffed roster this is normal: paid hours are fixed by the shifts and the contracts, Cost never cuts anyone's contract hours, and with no overtime or agency there is nothing to save. See the Generating Schedules guide for all the wording. A variant is a snapshot: if another unit's schedule has changed since it was generated, applying it can put a nurse on a shift that now clashes with her shifts there. The app still applies it, and then shows a yellow note, "Applied. This schedule now has N compliance issues: open it to review." Open the schedule and fix them before publishing.
+Both cover the shifts at least as well as the app's usual way of scheduling (as many places filled, as many shifts with a charge nurse, as many ICU or ER shifts with an RN supervisor), and both obey the same hard rules.
+
+**How fairness is judged.** Two schedules are compared step by step, and the first step where they differ decides (lower is fairer): (1) overtime shifts worked by staff (agency overtime does not count); (2) the most overtime shifts on one nurse; (3) the most unmet preferences on one nurse; (4) unmet preferences in total; (5) the most weekend shifts on one regular nurse; (6) weekend shifts worked by regular staff in total. So overtime comes first, then preferences, then weekends, and for preferences and weekends the nurse who is worst off is looked at before the total. When two schedules are equal on all six, the cheaper one counts as fairer. The Generating Schedules guide says who is counted at each step.
+
+**Why Fairness Optimized can cost more.** Because staff overtime is judged first, the fairest schedule usually books an agency nurse before it asks a staff nurse for an overtime shift. Agency costs more, and there is no cost limit on Fairness Optimized. On a roster short of staff it can cost thousands of dollars more than Cost Optimized over twelve weeks. If cost matters more, apply Cost Optimized.
+
+**"Less fair because".** The Cost Optimized card ends with a line that names the first step of the order on which it is worse than Fairness Optimized, with both numbers, for example "Less fair because: 17 staff overtime shifts where Fairness Optimized has none." or "Less fair because: one nurse has 11 unmet preferences where the most in Fairness Optimized is 4." Cost Optimized can still be better on a later step (for example fewer unmet preferences in total); both cards show every figure so you can see it.
+
+**One card.** When nothing at least $50 cheaper was found, only the Fairness Optimized card is shown, with one line under it that starts "Cost check:" and says why, for example "Cost check: No overtime or agency to remove, and no schedule at least $50 cheaper was found." On a well-staffed roster this is normal: paid hours are fixed by the shifts and the contracts, the app never cuts anyone's contract hours, and with no overtime or agency there is little to save.
+
+**Options made before version 1.23.** A schedule generated earlier had three options (Balanced, Fairness Optimized and Cost Optimized). They are not shown. The page says "These options were generated by an earlier version. Generate again to compare Fairness Optimized and Cost Optimized." The schedule itself is not changed.
+
+An option is saved as it was when generated: if another unit's schedule has changed since, applying it can put a nurse on a shift that now clashes with her shifts there. The app still applies it, and then shows a yellow note, "Applied. This schedule now has N compliance issues: open it to review." Open the schedule and fix them before publishing.
 
 ### What You'll See
 
-- **Schedule dropdown** - Select which schedule to view scenarios for (auto-filled when you arrive from the Schedule page)
+- **Schedule dropdown** - Select which schedule to view options for (auto-filled when you arrive from the Schedule page)
 - **Generate all units for these dates button** - Appears beside Generate Schedule when drafts of two or more units have exactly the same start and end dates (see "Generating every unit at once" below)
-- **Generate Schedule button** - Starts generation; shows a live progress bar and a three-step tracker (Balanced → Fairness → Cost) that highlights each variant as it is built
-- **Scenario cards** - One per variant (a Fairness or Cost variant that is not offered is a "Fairness check:" or "Cost check:" line under the cards instead), top to bottom: plain counts ("Overtime shifts 10 · Agency shifts 2", plus "· Float shifts N" when the variant records float use, then "· Preferences not met N", then "Weekend shifts per regular staff member: 2–5"); for an offered variant one sentence, "Compared with Balanced: ...", with what changes (on a Cost card: dollars, agency shifts, overtime shifts, float shifts, weekend, preferences; on a Fairness card: weekend, preferences, overtime shifts, agency shifts, float shifts, then dollars last. The weekend part reads "weekend fairness 90% instead of 86%", the percentage of the Weekend fairness bar, or "weekend spread 2–4 instead of 1–5" when the two percentages are equal. For example "3 more preferences met"; "same cost" when the dollars round to $0; "weekend shifts change for 4 people (spread still 1–7)" when weekend shifts moved between people without changing the ends), or "Same overtime, agency and weekend shifts as Balanced." when nothing differs; the estimated cost; a collapsed **Score details** (the bars for Coverage, Weekend fairness, Cost, Preferences met and Skill Mix, and the Overall percentage); and the Apply / Reject buttons. An offered card also has a line that says either "Full coverage achieved." or what is not covered: shifts short of a required role, shifts without a charge nurse, ICU or ER shifts without an RN supervisor (for example "5 shift(s) short of a required role; 10 shift(s) without a charge nurse."). A Fairness card that is not offered says why instead: "No kinder schedule was found: none had less staff overtime, more even weekends or more preferences met without being worse on another." and "Same schedule as Balanced."
-- **See the N changes** - On an offered card, under "Changes N of M assignments compared with Balanced.", a folded line **"See the 6 changes"** (the same number as the line above it; **"See the 6 changes, on 5 shifts"** when two people change on one shift). Open it to see each changed shift, for example **Mon, Feb 8 · Night** with **"Carol Ramirez instead of Angela Torres"** beside it: who works that shift in this variant instead of whom in Balanced. When one side only changes it reads "Carol Ramirez added" or "Angela Torres taken off". The list shows the first 40 shifts and then "and K more shifts"
-- **Estimated cost** - Under the comparison sentence of each card (above Score details), what that variant would cost in dollars, for example **Estimated cost as generated $12,480** (see "Cost on the variant cards" below)
-- **Overall score** - A single percentage summarising the variant's quality (inside "Score details")
-- **Status badge** - Draft (available), Active Schedule (currently applied), or Rejected
+- **Generate Schedule button** - Starts generation; shows a live progress bar and two steps, **Building schedules** (the text counts "1 of 5" to "5 of 5") and **Choosing the fairest and the cheapest**
+- **The cards** - One for Fairness Optimized and, when it was found, one for Cost Optimized. Each shows its name and status (the one on the schedule is "active"), one sentence about it with "Full coverage achieved." or what is not covered (for example "5 shift(s) short of a required role; 10 shift(s) without a charge nurse."), then **Estimated cost as generated $286,890**, **Staff overtime** ("none" or "17 shifts · most for one nurse 5 (Denise Walker)"), **Unmet preferences** ("143 in total · most for one nurse 28 (Carol Ramirez)"), **Weekend shifts** ("4 to 11 per nurse · 131 by regular staff") and **Agency** ("none" or "19 shifts"). When several nurses share the most, the line says how many instead of a name: "most for one nurse 4 (2 nurses)". The Cost Optimized card then adds the difference ("$7,549 less than Fairness Optimized"), the "Less fair because" line and "Changes N of M assignments compared with Fairness Optimized."
+- **See the N changes** - On the Cost Optimized card, a folded line **"See the 6 changes"** (**"See the 6 changes, on 5 shifts"** when two people change on one shift). Open it to see each changed shift, for example **Mon, Feb 8 · Night** with **"Carol Ramirez instead of Angela Torres"** beside it: who works that shift in Cost Optimized instead of whom in Fairness Optimized. When one side only changes it reads "Carol Ramirez added" or "Angela Torres taken off". The list shows the first 40 shifts and then "and K more shifts"
+- **Score details** - Folded on each card, below the figures (on the Cost Optimized card, below the list of changes): bars for Coverage, Cost, Preferences met and Skill Mix, and an Overall percentage
+- **Status badge** - draft (available), active (currently applied), or rejected
 - **Understaffing warnings** - If any shifts couldn't be fully staffed (shown after generation)
 
 ### Common Tasks
 
-| Task                             | How To                                                                                                                              |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Generate all three variants      | Select a schedule, click "Generate Schedule"                                                                                        |
-| Watch generation progress        | Progress bar and three-step tracker (Balanced → Fairness → Cost) appear automatically; each step highlights as its variant finishes |
-| Compare variants                 | Read the counts and the "Compared with Balanced" sentence on each card; open "Score details" for the score bars                     |
-| Switch to a different variant    | Click **"Apply"** on the card you prefer (available on any non-active variant, including previously rejected ones)                  |
-| Dismiss a variant you don't want | Click **"Reject"** (only available while the variant is in Draft status)                                                            |
-| See understaffed shifts          | Check the yellow warning panel after generation                                                                                     |
+| Task                             | How To                                                                                                  |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Generate the two options         | Select a schedule, click "Generate Schedule"                                                            |
+| Watch generation progress        | The progress bar and the two steps appear automatically                                                 |
+| Compare the options              | Read the figures on each card and the "Less fair because" line; open "Score details" for the score bars |
+| Switch to the other option       | Click **"Apply"** on its card (available on any option that is not active, including a rejected one)    |
+| Dismiss an option you don't want | Click **"Reject"** (only available while the option is in draft status)                                 |
+| See understaffed shifts          | Check the yellow warning panel after generation                                                         |
 
 ### Generating every unit at once
 
@@ -480,7 +491,7 @@ When drafts of two or more units have exactly the same start and end dates (for 
 
 - **One after the other, the tightest unit first.** A unit is tight when its shifts need a lot of hours compared with the contract hours of the regular staff trained for it. Each later unit works around the nurses the earlier ones already hold. A nurse who works in two units gets most of her hours from the unit generated first.
 - **The page lists each unit** with its progress and result, and a **View ... variants** link for each one that finished. If a unit fails, the list says which and why; the others still finish. If the server was restarted during a run, the unit shows "Not finished: the server restarted during generation. Generate again." and Generate works again.
-- **Variants made earlier.** A unit that finished before the last unit did gets the line: "Its other variants were made before the later units were generated; applying one re-checks it against them."
+- **Options made earlier.** A unit that finished before the last unit did gets the line: "Its other variants were made before the later units were generated; applying one re-checks it against them."
 - **Published schedules are never regenerated.** Their shifts count as fixed for the drafts. A draft with other dates is not touched.
 - **One generation at a time.** If another generation is already running, yours reads "Waiting for another generation to finish" and starts when it is done. A unit that already has a generation queued or running is not started a second time.
 - With one unit there is no extra button or list; its schedule is still paused while it is generated, as above.
@@ -500,16 +511,17 @@ Review these with your team and assign the remaining slots manually from the Sch
 Each score bar shows 0–100% where **higher is better**:
 
 - **Coverage** — How many required places were filled by the right kind of staff (an RN place needs an RN, an LVN place needs an LVN or an RN, and so on)
-- **Weekend fairness**: how evenly weekends are shared among regular staff, as a share of the shifts each one works
 - **Cost** — How little overtime and float/agency use is required. This bar counts overtime, agency and float shifts; it is not dollars. The dollar figure is the **Estimated cost** line on the card
 - **Preferences met**: how well staff preferences are honoured (shift type, preferred days off, weekends to avoid)
 - **Skill Mix** — How well competency levels are balanced across shifts
 
-### Cost on the variant cards
+### Cost on the option cards
 
-Each card says what its schedule would cost: **Estimated cost as generated $12,480**. "As generated" means the schedule as the variant was built; the figure is worked out from the variant's assignments at today's hourly rates, the same way as the Labor cost card on the schedule page (see "Labor Cost" under Schedule), so you can compare variants in dollars. If the schedule has changed since it was generated (for example a call-out was filled by agency), the card marked "active" adds a second line: **"The schedule now costs $12,960 (it has changed since it was generated)."** A card with nothing costed (an empty or very old variant) shows a dash instead of $0. A variant you can apply gives the dollar difference from Balanced inside its "Compared with Balanced" sentence: **"$1,240 less"**, **"$1,240 more"** or **"same cost"** (a difference that rounds to $0). It appears only when every nurse on both schedules has a rate. A Fairness variant that is not offered (it says "No kinder schedule was found: ...", or "No better schedule was found for this goal." if it was generated before version 1.22) is Balanced's own schedule, so it says "Same schedule as Balanced." and shows no counts, cost or Score details. Counts on the card follow the same idea: The overtime count is the flag stored with the variant when it was generated. The agency count and who is exempt from weekends come from today's staff records (a nurse whose employment type or exemption changed since then counts by her record now). Dollars are at today's hourly rates. Nothing is re-planned: a hand change made since generation is in none of the counts. When some staff have no hourly rate the card adds "N staff have no hourly rate: H h not costed.", and when nobody on the schedule has a rate it says "Estimated cost: add hourly rates on the Staff page". One line under the cards says "Estimate: base pay, with overtime at 1.5× over 40 hours in a Monday–Sunday week. Shift differentials and benefits are not included."
+Each card says what its schedule would cost: **Estimated cost as generated $12,480**. "As generated" means the schedule as the option was made; the figure is worked out from its assignments at today's hourly rates, the same way as the Labor cost card on the schedule page (see "Labor Cost" under Schedule), so you can compare the options in dollars. If the schedule has changed since it was generated (for example a call-out was filled by agency), the card marked "active" adds a second line: **"The schedule now costs $12,960 (it has changed since it was generated)."** A card with nothing costed shows a dash instead of $0. The Cost Optimized card gives the difference: **"$1,240 less than Fairness Optimized"** (or **"Same cost as Fairness Optimized"** when it rounds to $0). It appears only when every nurse on both schedules has a rate. When some staff have no hourly rate the card adds "N staff have no hourly rate: H h not costed.", and when nobody on the schedule has a rate it says "Estimated cost: add hourly rates on the Staff page". One line under the cards says "Estimate: base pay, with overtime at 1.5× over 40 hours in a Monday–Sunday week. Shift differentials and benefits are not included."
 
-The **Cost Optimized** variant is offered only when it costs at least $50 less than Balanced (when every nurse on both schedules has a rate; without rates it is judged on overtime and agency shifts). The check is made when the schedule is generated, at the rates of that moment; if you type rates afterwards, or another unit is generated, an offered Cost variant can turn out dearer, and its card says **"It costs more than Balanced at today's rates. Generate again to re-check."** Hourly rates change only the Cost schedule: it gives each extra shift to whoever costs least, when every nurse who could take it has a rate. The Balanced and Fairness Optimized schedules are the same with or without rates.
+**Which figures are "as generated".** The staff overtime, unmet preference and weekend figures, and the names on a card, are saved when the schedule is generated, so a card always agrees with the choice that was made, even after you change a nurse's preferences or employment type. The fewest weekend shifts per nurse and the agency count come from today's staff records, and dollars are at today's hourly rates. A hand change made since generation is in none of the figures.
+
+**Cost Optimized** is offered only when it costs at least $50 less than Fairness Optimized (when every nurse on every schedule the app made has a rate). Without rates for everyone, dollars are not compared: it is offered only when it has no more agency shifts, no more overtime and agency shifts together, a better Cost score, and is less fair. The check is made when the schedule is generated, at the rates of that moment; if you type rates afterwards, or another unit is generated, an offered Cost Optimized can turn out dearer, and its card says **"It costs more than Fairness Optimized at today's rates. Generate again to re-check."** Hourly rates can change both cards: some of the schedules the app makes use them, and the cheaper of two equally fair schedules goes on the Fairness card.
 
 ### Staff Calendar View
 
@@ -892,7 +904,7 @@ Every change is logged automatically — you do not need to do anything:
 | Census tier changed     | "Census tier changed from green to blue for Day Shift (ICU) on 2026-03-06" |
 | Leave approved/denied   | Staff name, dates, and decision                                            |
 | Callout logged          | Staff name, shift, reason                                                  |
-| Schedule generated      | Variant names and job ID                                                   |
+| Schedule generated      | Option names and job ID                                                    |
 | Rule override           | Which rule was overridden and why                                          |
 
 You can filter by **Entity** (Assignments, Shifts / Census, Leave, Callouts, etc.) or **Action** (Manual Assignment, Census Tier Changed, Leave Approved, etc.) to find specific events quickly.
@@ -916,9 +928,9 @@ When a change leaves a shift with a role missing, the note at the end of the ent
 ```
 1. Go to Schedule page
 2. Create new schedule (set dates and unit — dropdown shows staff count; choose All units to create one for every unit)
-3. Click "Generate Schedule" — system builds 3 variants in background (several units: "Generate all units for these dates" does every unit in turn)
+3. Click "Generate Schedule": the system makes the two options in the background (several units: "Generate all units for these dates" does every unit in turn)
 4. Go to Schedule Variants page when generation completes
-5. Review score cards; click "Apply" on your preferred variant
+5. Compare the two cards; click "Apply" on Cost Optimized if you prefer it
 6. Return to Schedule, make any manual adjustments
 7. Click "Publish" — if a rule that protects a nurse is still broken, the Publish button shows a lock icon and says how many issues must be fixed first; if the only problems are open staffing gaps, the button reads "Publish with N open gaps" and asks for a reason (see "Publishing with open gaps")
 8. Click "Export" to download the schedule as an Excel file for distribution
@@ -1017,7 +1029,7 @@ The application is organized around your workflow:
 2. **Dashboard** - Your starting point; follow the Getting Started checklist on first use
 3. **Schedule** - The main event; use "Generate Schedule" to auto-build, click issue badges for details
 4. **Census** - Set daily patient census tier (Blue/Green/Yellow/Red) per shift — drives staffing requirements
-5. **Schedule Variants** - Generate 3 variants, compare scores, Apply your preferred one
+5. **Schedule Variants** - Generate, compare Fairness Optimized and Cost Optimized, Apply the one you prefer
 
 **Daily Management** 6. **Callouts** - Handle same-day absences 7. **Open Shifts** - Review and approve replacement candidates 8. **Leave** - Time-off requests (cancels assignments and shows Leave badge in grid when approved) 9. **Shift Swaps** - Shift trades 10. **PRN Availability** - PRN scheduling
 

@@ -520,8 +520,8 @@ function dateOffset(today: Date, days: number): string {
  * Turner and Emily Cooper are the two full-time Med-Surg RNs who are not
  * charge-qualified, so Med-Surg runs 72 h a week short of RN contract hours
  * (300 h against a need of 336 h). Per-diem RNs fill the gap with no overtime,
- * and who works which of those shifts is where the three variants differ
- * (docs/DECISIONS.md, 2026-11-30).
+ * and who works which of those shifts is where Fairness Optimized and Cost
+ * Optimized differ (docs/DECISIONS.md, 2026-11-30 and 2026-12-12).
  */
 export const SHORT_STAFFED_VACANCIES: readonly string[] = [
   "Kevin Turner",

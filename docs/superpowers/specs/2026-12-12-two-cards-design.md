@@ -10,6 +10,10 @@ Status: for the founder's approval. Nothing is built. Of the two decisions in
 section 8, the first is made (no cost limit on Fairness Optimized); the second
 is open and the design follows the recommendation until he says otherwise.
 
+_Amended 2026-12-12 during the build:_ built on branch `variant-cards`
+(14e06d7..5e3a1cf, documents in v1.23.0). Where the build differs from the
+text below, a dated note at that place says so (sections 5.3, 5.5, 5.9).
+
 ## 1. Why
 
 A nurse manager is offered three schedules today: Balanced, Fairness Optimized
@@ -196,6 +200,18 @@ comparison the API returns and the sentence on the card all call it.
   rule without dollars against the Fairness pick (`isCheaper`, second
   branch), and the cost step of the fairness tie rule is skipped. All five
   builds are measured with the rates and carry their cost score.
+- _Amended 2026-12-12 during the build:_ without dollars, Cost Optimized is
+  the member with the lowest cost score among those that pass the rule without
+  dollars against the Fairness pick (`isCheaperByScore`) **and are strictly
+  behind it on the order** (`compareFairness` above 0); a member as fair as the
+  Fairness pick on all six steps is never offered, even when its cost score is
+  lower (ties: the fairer, then pool order). So in every case an offered Cost
+  Optimized is strictly behind Fairness Optimized on the order, not only
+  "never ahead" (`pickCheapest`, commit 07aff37).
+- _Amended 2026-12-12 during the build:_ the Fairness pick can be any of the
+  five builds, the Cost own run or the Cost derived build included, when that
+  build is the fairest on the order. Measured: on the default sample at 12
+  weeks the Cost own run was the Fairness card on 2 of 4 schedules.
 - When Cost is not offered the page shows one card and one line with the
   reason. The reasons are today's three Cost reasons, worked out from the
   Fairness pick: no overtime or agency to remove; the only overtime is on
@@ -241,6 +257,46 @@ Agency               none
 Less fair because: 18 staff overtime shifts where Fairness Optimized has none.
 ```
 
+_Amended 2026-12-12 during the build:_ the cards as built, with the figures
+of the stress harness's Stress B, Med-Surg, seed 1 run:
+
+```
+Fairness Optimized                                   active
+The fairest of the schedules built: staff overtime first, then preferences,
+then weekends. Full coverage achieved.
+Estimated cost as generated $286,890
+Staff overtime: none
+Unmet preferences: 143 in total · most for one nurse 28 (Carol Ramirez)
+Weekend shifts: 4 to 11 per nurse · 131 by regular staff
+Agency: 19 shifts
+Score details (folded)
+Active schedule
+
+Cost Optimized                                       draft
+The cheapest of the schedules built. Full coverage achieved.
+Estimated cost as generated $279,341
+Staff overtime: 17 shifts · most for one nurse 5 (Denise Walker)
+Unmet preferences: 132 in total · most for one nurse 29 (Carol Ramirez)
+Weekend shifts: 5 to 13 per nurse · 158 by regular staff
+Agency: 1 shift
+$7,549 less than Fairness Optimized
+Less fair because: 17 staff overtime shifts where Fairness Optimized has none.
+Changes 398 of 756 assignments compared with Fairness Optimized.
+See the 398 changes, on 158 shifts (folded)
+Score details (folded)
+[ Apply ] [ Reject ]
+```
+
+- The cards have no tagline under the name: the name and the status badge,
+  then the description the runner stored.
+- On the Cost card "Score details" comes after the list of changes.
+- When several nurses tie for the most, the line reads "most for one nurse 4
+  (2 nurses)" (not "4, 2 nurses" as below).
+- On the three "most" steps, a Fairness figure of 0 reads "... where Fairness
+  Optimized has none." (for example "Less fair because: one nurse works 2
+  overtime shifts where Fairness Optimized has none."); otherwise "... where
+  the most in Fairness Optimized is 5.".
+
 - The Cost card's last line names the first step of the order on which it is
   behind, with both figures.
 - Every figure that differs is shown on both cards, including one where Cost
@@ -252,7 +308,8 @@ Less fair because: 18 staff overtime shifts where Fairness Optimized has none.
   options.
 - "Staff overtime" on a card is the figure of step 1 (agency overtime is not
   in it). When one nurse has the most, the card names her; when several tie,
-  it says how many ("most for one nurse 6, 2 nurses").
+  it says how many ("most for one nurse 6, 2 nurses"; _amended 2026-12-12
+  during the build: it reads "most for one nurse 6 (2 nurses)"_).
 - The six figures and the names come from what the runner stored (5.6), so a
   card always agrees with the choice that was made. Dollars, agency and
   per-diem counts are read from the stored schedule as today.
@@ -320,6 +377,17 @@ they no longer decide what is offered.
   agency up to 48 hours" described the first card. The first card is now the
   fairest build, which on an overtime roster uses agency before staff
   overtime. See decision 1.
+- _Amended 2026-12-12 during the build:_ a known limit. The baseline build
+  takes the weekend exchanges that cost nothing (`takeFreeFairnessExchanges`);
+  the other four builds do not. When the Fairness pick is not the baseline
+  build, such free exchanges may remain in it. The builds were deliberately
+  not changed in this work (non-goal of section 3); see `docs/DECISIONS.md`
+  and `docs/KNOWN-TRAPS.md`, 2026-12-12.
+- _Amended 2026-12-12 during the build:_ the two audit entries read
+  "Fairness Optimized schedule auto-generated: N assignments, ..." and "Cost
+  Optimized offered: N assignments" (or "Cost Optimized not offered
+  (reason): it holds the Fairness Optimized schedule"). The build each came
+  from is in the entry's details (`storedCandidate`), not in the sentence.
 - Bounds as gate tests: the Fairness pick is first in the order among pool
   members; an offered Cost pick is strictly behind it and at least $50
   cheaper; both cover as well as the baseline; no hard rule is broken by

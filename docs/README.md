@@ -33,7 +33,7 @@ This documentation is written for **complete beginners**. You don't need to know
 
 ### Generating Schedules
 
-11. **[Generating Schedules](./11-generating-schedules.md)** - How to auto-generate a full schedule, understand the three variants, and read the violations report
+11. **[Generating Schedules](./11-generating-schedules.md)** - How to auto-generate a full schedule, understand the two options (Fairness Optimized and Cost Optimized), and read the violations report
 
 ### Reference
 
@@ -73,12 +73,12 @@ This application helps nurse managers create fair, compliant, and cost-effective
 
 ### Key Features
 
-- **Auto-generate schedules** — Click "Generate Schedule" on any schedule and the system builds a full roster from scratch in seconds. Three variants are produced automatically: Balanced, Fairness-Optimized, and Cost-Optimized.
+- **Auto-generate schedules** — Click "Generate Schedule" on any schedule and the system builds a full roster from scratch in seconds. It makes five schedules and offers two: Fairness Optimized, the fairest (put on the schedule as the draft), and Cost Optimized, the cheapest, when it is at least $50 cheaper.
 - **Hard rule enforcement** — Constraints like rest hours, 60-hour weekly limits, competency requirements, and approved leave are _never_ violated. If a shift can't be filled, it is flagged as understaffed rather than silently breaking a rule.
 - **Automatic hard-violation repair** — After the initial schedule is built, a repair pass automatically resolves remaining hard violations (missing charge nurse, missing Level 4+ ICU supervisor, understaffed slots) using direct assignment and staff-swap strategies. Only genuine staffing shortages reach the manager.
 - **Charge nurse rules** — Only Level 5 nurses (or Level 4 as a stand-in when no Level 5 is available) can be assigned as charge nurse. A Level 2 or Level 3 nurse cannot hold a charge role regardless of how their record is configured.
 - **Violations dashboard** — After generating or editing a schedule, the page shows a full breakdown of hard violations (must fix) and soft violations (schedule quality), with a per-staff view so you know exactly who is affected and why.
-- **Scenario comparison** — The Fairness and Cost variants are offered as alternatives you can review and apply without regenerating, each only when it is better than Balanced on its own goal (kinder to staff; at least $50 cheaper). When one is not, the page says why.
+- **Scenario comparison** — Each card shows plain figures: staff overtime, unmet preferences, weekend shifts (each with the nurse who has the most) and agency shifts, with the estimated cost. Cost Optimized is always less fair than Fairness Optimized, and its card says why ("Less fair because: ...") and how much it saves. When nothing at least $50 cheaper was found, one line says so. You can apply either without regenerating.
 - **Informed manual assignment** — The assignment dialog shows each eligible nurse's current weekly hours, FTE target, whether assigning them would cause overtime, and any preference mismatches — so you can make the right call when adjusting a shift manually.
 
 ---
@@ -90,4 +90,4 @@ This application helps nurse managers create fair, compliant, and cost-effective
 
 ---
 
-_Last Updated: March 2026 — v1.7.11_
+_Last Updated: December 2026, v1.23.0_

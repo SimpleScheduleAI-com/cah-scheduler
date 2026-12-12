@@ -6,6 +6,166 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.23.0] - 2026-12-12
+
+Two cards: Fairness Optimized and Cost Optimized. The founder said three cards
+were confusing and asked for two: "Fairness Optimized should have more equally
+distributed shifts, and Cost Optimized should only focus on optimizing the
+cost. It should not be that Cost Optimized is also getting more score on the
+fairness scale." Measured on 28 schedules at 4728e61, Fairness was offered on
+none, and Cost on 22, ten of them with a higher weekend-fairness percentage
+than Balanced. Three causes: the weekend percentage rises when regular staff
+simply work more weekends; the Cost card was a separately built schedule whose
+fairness figures differed by chance; and fairness was three measures with no
+order, so a schedule with no staff overtime and more unmet preferences was
+never "kinder". Now one pool, one fairness order, two picks: the guarantee that
+Cost is never fairer follows from the choice itself. Design:
+`docs/superpowers/specs/2026-12-12-two-cards-design.md` (with its amendments of
+2026-12-12); plan: `docs/superpowers/plans/2026-12-12-two-cards.md`.
+
+### Changed
+
+- **One fairness order (founder, 2026-12-12).** `compareFairness`
+  (`scenarios/fairness-order.ts`) is the only place it lives; the first step
+  that differs decides and lower is fairer: (1) staff overtime shifts (everyone
+  but agency, per-diem included); (2) the most staff overtime shifts on one
+  nurse; (3) the most unmet preferences on one nurse; (4) unmet preferences in
+  total (every row, every employment type; `preferenceChecks`); (5) the most
+  weekend shifts on one regular, non-exempt nurse; (6) weekend shifts of those
+  nurses in total. `fairnessFigures` counts the six from a schedule's rows;
+  each "most" keeps every nurse tied at it. The founder was shown that putting
+  weekends before preferences would protect one more nurse on the
+  short-staffed sample (Angela Torres, 9 weekend shifts of 18) and kept his
+  order: overtime, preferences, weekends.
+- **One pool, two picks.** A run makes the same five builds as before, by the
+  same steps, seeds and order (baseline, Fairness own run and derived, Cost
+  own run and derived), and measures every one of them, dollars included
+  (`measureCandidate`). The builds that cover as well as the baseline form the
+  pool, one per set of (shift, nurse) pairs (`eligiblePool`). **Fairness
+  Optimized** is the pool's fairest (`pickFairest`; ties: fewer whole cents
+  when every member has dollars, then the baseline, then pool order); it can
+  be any of the five builds. It is written to the schedule as the draft and its
+  row is selected. **There is no cost limit on it (founder, 2026-12-12):** on a
+  roster that carries staff overtime it is usually the build that books agency
+  before staff overtime. **Cost Optimized** is the pool's cheapest in whole
+  cents (`pickCheapest`; ties: the fairer, then pool order), offered when it
+  costs at least $50 less than Fairness Optimized. Without dollars for every
+  member it is the lowest cost score among the members that pass the rule
+  without dollars (`isCheaperByScore`) and are strictly behind on the order
+  (07aff37). So an offered Cost Optimized is always strictly behind Fairness
+  Optimized on the order. (`scenarios/variants.ts`, `scheduler/runner.ts`)
+- **Two stored rows, with their figures.** "Fairness Optimized" (selected) and
+  "Cost Optimized" (offered or not, with the reason; when not offered it holds
+  the Fairness schedule). Each row stores the six figures as measured when the
+  picks were made, in a new nullable JSON column `scenario.fairness_figures`,
+  and the cards read them, so a card always agrees with the choice even after
+  a nurse's preferences or employment type change. The not-offered reasons are
+  the three Cost reasons, worked out from the Fairness pick (`notOfferedReason`).
+  The audit entries read "Fairness Optimized schedule auto-generated: N
+  assignments, ..." (its details list every build, its figures, dollars and
+  whether it was in the pool) and "Cost Optimized offered: N assignments" or
+  "Cost Optimized not offered (reason): ..."; the build each came from is in
+  the details (`storedCandidate`). (`db/schema.ts`, `scheduler/runner.ts`)
+- **The cards show counts, not a percentage.** Each card: name and status (no
+  line under the name), the stored description, "Estimated cost as generated
+  $X", "Staff overtime: none" or "17 shifts · most for one nurse 5 (Denise
+  Walker)", "Unmet preferences: 143 in total · most for one nurse 28 (Carol
+  Ramirez)", "Weekend shifts: 4 to 11 per nurse · 131 by regular staff",
+  "Agency: 19 shifts". A tie reads "most for one nurse 4 (2 nurses)". The Cost
+  card adds "$7,549 less than Fairness Optimized", "Less fair because: ..."
+  (the deciding step with both figures; on the three "most" steps a Fairness 0
+  reads "where Fairness Optimized has none."), "Changes N of M assignments
+  compared with Fairness Optimized.", the list of changes, then "Score
+  details". When Cost is not offered the page shows one card and "Cost check:
+  ..." under it. The weekend-fairness bar and the "Compared with Balanced"
+  sentence are gone. The page heading, the progress steps ("Building
+  schedules", "Choosing the fairest and the cheapest") and the schedule page's
+  preference note name two options. (`scenarios/variant-wording.ts`,
+  `scenarios/variant-facts.ts`, `scenarios/variant-changes.ts`,
+  `cost/format.ts`, `app/api/scenarios/route.ts`, `app/scenarios/page.tsx`,
+  `app/schedule/[id]/page.tsx`)
+- **Options generated before this version are not shown.** A schedule with a
+  row named "Balanced", or no Fairness row with stored figures, shows "These
+  options were generated by an earlier version. Generate again to compare
+  Fairness Optimized and Cost Optimized." Its assignments are untouched.
+  (`withReference`, `isLegacySchedule`)
+- Gone: `isKinder` as the offer test (it remains only as the guard of the
+  baseline's free exchanges), `isCheaper`, `chooseCandidate`,
+  `fairness_nothing_kinder`, `sameAsBalanced`, `costDifferenceFromBalanced`,
+  the "Fairness check" line and the "nothing to choose" line.
+
+### Not changed
+
+- The five builds: their steps, weights, cost policies, seeds and order. The
+  generator's own scoring and its weekend-share measure (`fairnessScore` is
+  still stored). Swap and callout logic.
+- Staffing levels: both options cover at least as well as the baseline build;
+  neither cuts a nurse below contract.
+
+### Known limits
+
+- Only the baseline build takes the weekend exchanges that cost nothing
+  (`takeFreeFairnessExchanges`); the other four do not. When Fairness
+  Optimized is another build, such free exchanges may remain in it. The builds
+  were deliberately not changed in this work (`docs/KNOWN-TRAPS.md`).
+- Fairness Optimized is the fairest of five builds, not the fairest schedule
+  that exists, and which build wins can turn on one unmet preference, so two
+  runs of the same roster can put different builds on the cards.
+- The worst-off figures are counts, not shares: they do not adjust for
+  part-time hours.
+
+### Upgrading
+
+- An existing database needs `npm run db:push` for `scenario.fairness_figures`;
+  production runs it at `prestart`. Schedules generated before 1.23.0 show the
+  notice above until generated again; the live demo's schedules are
+  regenerated at release.
+
+### Measured
+
+Stress harness (git-ignored), 2026-12-12, seeds 1 and 2, 60 schedules: the
+default and short-staffed samples at 6 weeks, the default sample and nine
+stress rosters at 12 weeks or two 6-week periods, both units. No defect line:
+no hard rule broken, every offered Cost card strictly behind on the order, at
+least $50 cheaper and covering as well as the Fairness card, every stored
+figure equal to a recount on the snapshot, and the written schedule equal to
+the Fairness row's snapshot.
+
+- Default sample, 6 weeks: Med-Surg Cost at $90 less (seed 1) or one card
+  (seed 2: the Fairness pick, $137,136, is the cheapest); ICU Cost at $60 less
+  on both seeds; deciding step the most unmet preferences on one nurse.
+- Short-staffed sample, Med-Surg: Cost at $282 and $492 less; Fairness most
+  unmet on one nurse 4, 30 and 39 in total; Cost 11 (Brian Sanders), 45.
+- Stress B (12 weeks, vacancies and long leave): Fairness with no staff
+  overtime and 19 to 21 agency shifts; Cost $7,549 and $7,921 cheaper on
+  Med-Surg, $6,985 and $6,261 on ICU, 17 to 18 staff overtime shifts. Stress E
+  (no extra reserve): Cost $10,809 and $10,487 cheaper on Med-Surg, $10,153 and
+  $9,537 on ICU, 21 to 24 staff overtime shifts.
+- The Fairness pick was the baseline build on 12 of 60 schedules, the Fairness
+  own run on 35 and the Cost own run on 13; Cost Optimized was offered on 40.
+
+### Tests
+
+- `scenarios/fairness-order.test.ts` (new): the six figures and their
+  populations, ties in a worst-off, the order step by step, `decidingStep`.
+- `scenarios/variants.test.ts`: the pool (coverage, duplicates, baseline
+  first), `pickFairest` and its tie rules, `pickCheapest` with and without
+  dollars (never as fair as the Fairness pick), the reasons, `withReference`
+  and legacy schedules.
+- `scenarios/variant-wording.test.ts`, `scenarios/variant-facts.test.ts`,
+  `cost/variant-cost.test.ts`: the card lines, the "Less fair because" line on
+  every step, the Cost check line, the dollar difference with Fairness.
+- `integration/two-cards-bounds.test.ts` (new): on the default sample (both
+  units) and the short-staffed sample, seeds 1 and 2, through the real import
+  and generation job: two rows, the Fairness snapshot is the schedule, it is
+  first on the order among the pool, an offered Cost row is strictly behind and
+  at least $50 cheaper, both cover as well as the baseline, neither breaks a
+  hard rule (the Cost row applied through the route).
+- `integration/variants.test.ts`, `fair-hours.test.ts`,
+  `short-staffed-sample.test.ts`, `generate-all-units.test.ts`,
+  `mixed-roster-generation.test.ts`, `scheduler/runner-measure.test.ts`,
+  `holidays/holiday-ledger.test.ts`: moved to the two rows.
+
 ## [1.22.0] - 2026-11-30
 
 Variants judged on their own goals. The three variants cost the same to the

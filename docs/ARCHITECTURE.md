@@ -7,16 +7,24 @@ Nurse portal · PRN availability · Notifications · Env flags · Deploy (Railwa
 
 ## Scheduling engine
 
-> **Balanced takes the free weekend exchanges (2026-12-06).** In
-> `runGenerationJob` (`scheduler/runner.ts`) the Balanced schedule from
-> `generateSchedule` goes through `takeFreeFairnessExchanges` before it is
-> written: the guarded Fairness sweep restricted to shifts of the same length
-> and kind, kept all or nothing only when everybody's paid hours and overtime
-> premium are unchanged by the cost rule, coverage and preceptors hold,
-> overtime relief still finds nothing, and the result is kinder (`isKinder`).
-> Both variants are derived from, and compared with, that schedule. Callers
-> of `generateSchedule(BALANCED)` outside the job (scripts, tests) get the
-> schedule without this step.
+> **Two options from five builds (1.23.0, 2026-12-12).** A generation job
+> makes five builds and offers two: **Fairness Optimized** (the fairest build
+> on one order, written as the draft) and **Cost Optimized** (the cheapest,
+> offered when at least $50 cheaper). Nothing a manager sees is named
+> Balanced; the BALANCED weight profile keeps its name. See "Builds, pool and
+> picks" below.
+>
+> **The baseline build takes the free weekend exchanges (2026-12-06).** In
+> `runGenerationJob` (`scheduler/runner.ts`) the schedule from
+> `generateSchedule(BALANCED)` goes through `takeFreeFairnessExchanges` before
+> it is measured: the guarded Fairness sweep restricted to shifts of the same
+> length and kind, kept all or nothing only when everybody's paid hours and
+> overtime premium are unchanged by the cost rule, coverage and preceptors
+> hold, overtime relief still finds nothing, and the result is kinder
+> (`isKinder`, used only here). Both derived builds start from that schedule.
+> The other four builds do not take these exchanges (KNOWN-TRAPS, "Two
+> cards"). Callers of `generateSchedule(BALANCED)` outside the job (scripts,
+> tests) get the schedule without this step.
 
 Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims hours at each nurse's contract (1.14.0):
 
@@ -28,18 +36,18 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    cost group first (`costTier`: staff with no overtime, staff up to 48 hours,
    agency with no overtime, a weekend-exempt nurse on a weekend, the rest; a
    higher license on an extra shift after exact-role agency), then the exact
-   role before a higher license (smallest step first). That is the Balanced
-   order. The weight profile's `costPolicy` (1.22.0, `types.ts`) changes it,
+   role before a higher license (smallest step first). That is the `balanced`
+   cost order. The weight profile's `costPolicy` (1.22.0, `types.ts`) changes it,
    and `choice.ts` is the one place that reads it: `"fairness"` swaps the two
    middle groups (agency with no overtime before a staff extra shift, and no
    cross-role exception); `"cost"`, when the context has `hourlyRates` and
    every candidate in the choice has a rate (`dollarRatesFor`), keeps
-   Balanced's shape among staff with no overtime (the lowest license rank,
+   the `balanced` shape among staff with no overtime (the lowest license rank,
    then within contract, then the cheapest shift) and puts dollars first only
    when every candidate is overtime or agency (`dollarChoice`,
    `cheapestByDollars`, through `shiftCostFor`), a weekend-exempt nurse on a
-   weekend last; any choice with an unrated candidate uses the Balanced
-   order. Only the runner's Cost candidates get rates. Repair's direct fill
+   weekend last; any choice with an unrated candidate uses the `balanced`
+   order. Only the runner's two cost builds get rates. Repair's direct fill
    uses the same function; charge, supervisor and back-fills use
    `preferByCost`. Role preference is a tier, not
    a scoring weight; inside the tier `narrowForPlace` (`choice.ts`, 1.14.0)
@@ -76,7 +84,7 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    purpose.
 4. **Overtime relief**: `relieveOvertime()` (`overtime-relief.ts`, 1.22.0),
    after the weekend sweep and before the agency pass, in `generateSchedule`
-   and on both derived candidates. For each overtime assignment it tries the
+   and on both derived builds. For each overtime assignment it tries the
    nurse's own shifts that week (the flagged one first): a free same-role
    nurse who stays at 40 hours or under takes one (one step), or nurse Y takes
    it once one of Y's shifts that week has gone to such a nurse Z (two steps).
@@ -90,7 +98,7 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    `relievableOvertime()` reports which overtime assignments still have a move.
 5. **Agency pass**: `replaceAgencyShifts()` (`agency.ts`, 1.19.1), after
    overtime relief and before levelling, in `generateSchedule` and on both
-   derived candidates in `runner.ts`: each agency shift goes to the nurse the order of
+   derived builds in `runner.ts`: each agency shift goes to the nurse the order of
    choice prefers (`preferByCost`, then `narrowForCharge` for the charge place
    or `narrowForPlace`, then `softPenalty`) among same-role nurses who take it
    at 48 hours a week or under, pass the hard rules and keep supervision
@@ -98,20 +106,19 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    replacement pass may still move agency shifts; this pass looks at them
    again afterwards. Under Cost with every candidate rated the 48-hour filter
    is dropped and dollars decide. Its mirror, `replaceStaffOvertimeWithAgency()`
-   (same file, 1.22.0), runs only on the Fairness candidate derived from
-   Balanced, between relief and the agency pass: a staff nurse's overtime
+   (same file, 1.22.0), runs only on the fairness derived build, between relief and the agency pass: a staff nurse's overtime
    shift that is not a charge place goes to the first agency nurse who can
    take it at 40 hours or under, with no penalty gate.
    Weekend fairness (1.21.0) is one measure, `weekend-share.ts`: each
    regular, non-exempt nurse's weekend shifts over all her shifts
    (`weekendTallies`) and the coefficient of variation of those shares
-   (`weekendShareFairness`). The variant score, the older scorer and the
+   (`weekendShareFairness`). The stored fairness score, the older scorer and the
    weekend sweep (excess/deficit by share; a swap only when the score, via
    `shareSpread`, falls) all
    read it.
 6. **Levelling and relief in turn**: `levelAndRelieve()`
    (`level-and-relieve.ts`, 1.22.0), last in `generateSchedule` and on both
-   derived candidates: `levelHours()`, then `relieveOvertime()`; if relief
+   derived builds: `levelHours()`, then `relieveOvertime()`; if relief
    moved anything (compared as (shiftId, staffId) pairs), again; it returns
    the last levelling pass's list, on which relief found nothing (cap 20
    rounds, with a warning). Relief alone after levelling is not enough: its
@@ -127,7 +134,7 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
 7. **Description**: `understaffed.ts`. `describeUnderstaffed()` is the one
    place the "unfilled" list is made: it runs on the final assignments in
    `generateSchedule` (after levelling and relief in turn), is what
-   repair returns, and is recomputed in `runner.ts` for the Fair and Cost variants.
+   repair returns, and is recomputed in `runner.ts` for each build.
    `placeShortReasons()` gives the role-prefixed reasons for one short place
    (greedy uses it too, so the three texts exist once). `buildStateFrom()`
    (state plus prior-period seed) lives there as well.
@@ -142,59 +149,74 @@ preference, weekendCount, consecutiveWeekends, holidayFairness, skillMix,
 float, chargeClustering, agency) plus the `costPolicy` each one runs under
 (`"balanced"`, `"fairness"`, `"cost"`).
 
-`runner.ts` (1.14.0) generates BALANCED first (the full `generateSchedule`
-pipeline above), then gives FAIR and COST two candidates each: an own full
-`generateSchedule` run under their weights, cost policy and their own seed
-(drawn after Balanced's, so Balanced for a seed is unchanged; COST constructs
-with BALANCED soft weights and gets `opts.hourlyRates`), and a derived one, a
-copy of Balanced. Derived FAIR: `weekendRedistributionSweep()` (under
-`{ ...FAIR, protectPreferences: true }`, so it takes no exchange that adds a
-missed preference; the own run and `FAIR` itself are unchanged),
-`relieveOvertime()`, `replaceStaffOvertimeWithAgency()`,
-`replaceAgencyShifts()`, `levelAndRelieve()`, all under FAIR weights. Derived
-COST: `overtimeReductionSweep()`, `weekendRedistributionSweep()`,
+### Builds, pool and picks (1.23.0)
+
+`runner.ts` makes five builds, in this order and with the seeds of 1.22.0
+(the baseline's seed first, the others drawn after it, so the baseline for a
+seed is unchanged): (1) **baseline**, `generateSchedule` under BALANCED, then
+the free exchanges above; (2) **fairness own run**, `generateSchedule` under
+FAIR with its own seed; (3) **fairness derived**, a copy of the baseline, then
+`weekendRedistributionSweep()` (under `{ ...FAIR, protectPreferences: true }`,
+so it takes no exchange that adds a missed preference), `relieveOvertime()`,
+`replaceStaffOvertimeWithAgency()`, `replaceAgencyShifts()`,
+`levelAndRelieve()`, all under FAIR weights; (4) **cost own run**,
+`generateSchedule` under COST_OPTIMIZED (constructed with BALANCED soft
+weights) with `opts.hourlyRates`; (5) **cost derived**, a copy of the baseline,
+then `overtimeReductionSweep()`, `weekendRedistributionSweep()`,
 `relieveOvertime()`, `replaceAgencyShifts()`, `levelAndRelieve()`, all under
-COST_OPTIMIZED weights on a context with `hourlyRates`. The derived candidate
-stays because independent FAIR runs have lost to it before (a prior version's
+COST_OPTIMIZED weights on a context with `hourlyRates`. The derived builds stay
+because independent FAIR runs have lost to them before (a prior version's
 local-search pass under FAIR weights interacted badly with
 `staffConsecWeekendDelta` and was removed in v1.7.10).
 
-`chooseCandidate` (`src/lib/scenarios/variants.ts`, 1.22.0) judges each
-variant on its own goal. A candidate competes when it changes a pair
-(`changedPairs`), covers as well as Balanced (`coversAsWellAs`: places filled,
-charge and supervisor cover, the last two counted by `countCoverFlags` in
-`understaffed.ts`) and passes its goal's test: `isCheaper` for Cost (at least
-`COST_MIN_SAVING_DOLLARS`, $50, cheaper when both sides carry dollars,
-`draftsDollars` in `runner.ts`; otherwise the old overtime, agency and score
-rule) or `isKinder` for Fairness (fewer staff overtime shifts, a weekend score
-lower by `SCORE_EPSILON`, or fewer `preferenceMisses`, and worse on none;
-preferences are counted, with no margin; dollars and agency do not count). The scores compared are unrounded
-(`measureCandidate`, `rawScoreFromDrafts` in `runner.ts`); only the stored
-ones are rounded. Of two, Cost keeps the lower dollars, Fairness fewer
-staff overtime shifts, then fewer preference misses, then the lower weekend
-score; ties go to the own run. Null means not offered: the runner stores Balanced's own
-assignments and scores under the variant's name (description "No better
-schedule was found for this goal.", audit `storedCandidate: "balanced"`; an
-offered Fairness or Cost row stores the coverage sentence alone,
-`coverageSentence` in `variants.ts`, next to the matcher that strips it) with the verdict in two columns, `offered` and
-`not_offered_reason` (`notOfferedReason`: `cost_no_premium`,
-`cost_forced_overtime`, `cost_none_cheaper`, `fairness_nothing_kinder`;
-`notOfferedSentence` gives each its sentence). `GET /api/scenarios` returns the
-verdict and adds `sameAsBalanced` (`!offered` for a row with a verdict; a row
-from before 1.22.0, `offered` null, goes through the old `isOffered` score
-test), `changedAssignments` and `balancedAssignments`. The page
-(`variant-wording.ts`) shows a Cost variant judged not offered as one "Cost
-check:" line under the cards (`costCheckLine`, `visibleCards`), a line above
-the cards when neither variant is offered (`nothingToChoose`), and the
-reason's sentence at the end of a card that is not offered
-(`variantDescription`). The card's "Preferences not met" count and the
-preference score share one count (`preferenceChecks`,
-`src/lib/scenarios/preference-misses.ts`), which reads the weekday in UTC
-(`weekdayName`, `utcDayOfWeek`), as `softPenalty` and the preference-match
-rule do. Whatever "reverted guard" question
-comes up about FAIR/COST regressions, start by reading the comments at
-`runner.ts` around the BALANCED → FAIR → COST generation, not the weight
-tables themselves.
+Each build is measured once by `measureCandidate` (`runner.ts`) with the rates
+of every nurse: coverage (`countCoverFlags` in `understaffed.ts`), overtime,
+staff overtime, agency, unrounded scores (`rawScoreFromDrafts`; `costScore`),
+`preferenceMisses`, a `pairsKey`, dollars (`draftsDollars`, null when any hour
+is uncosted) and the six **fairness figures** (`fairnessFigures`,
+`src/lib/scenarios/fairness-order.ts`). Then, in `src/lib/scenarios/variants.ts`:
+
+- `eligiblePool(builds, baseline)`: the baseline first, then each build that
+  `coversAsWellAs` the baseline (places filled, charge and supervisor cover)
+  and is not a duplicate by `pairsKey`.
+- `pickFairest(pool)`: first by `compareFairness` (fairness-order.ts, the one
+  place the order lives: staff overtime, the most on one nurse, the most unmet
+  preferences on one nurse, unmet preferences in total, the most weekend shifts
+  on one regular non-exempt nurse, their weekend shifts in total; first
+  difference decides); ties to fewer whole cents when `poolHasDollars`, then
+  the baseline, then pool order. Any build can win.
+- `pickCheapest(pool, fairest)`: with dollars for every member, fewest cents
+  (ties to the fairer, then pool order), offered when it is not the Fairness
+  pick and saves at least `COST_MIN_SAVING_DOLLARS` ($50) in whole cents;
+  without, the lowest cost score among members strictly behind on the order
+  that pass `isCheaperByScore`. Null means not offered; `notOfferedReason`
+  (`cost_no_premium`, `cost_forced_overtime`, `cost_none_cheaper`) reads the
+  Fairness pick.
+
+The runner writes the Fairness pick to the live `assignment` table and stores
+two `scenario` rows, "Fairness Optimized" (selected) and "Cost Optimized"
+(offered true or false; when false it holds the Fairness pick), each with its
+rounded scores, snapshot, coverage sentence (`coverageSentence`, next to the
+matcher that strips it) and its figures in `scenario.fairness_figures` (JSON).
+Two audit entries: the Fairness one lists every build (`candidates`, with
+`inPool`, figures and dollars) and `storedCandidate`; the Cost one has
+`offered`, `notOfferedReason`, `dollars`, `fairnessDollars`.
+
+`GET /api/scenarios` reads rows through `withReference` (the reference is the
+schedule's Fairness row; a schedule with a row named Balanced or without
+stored figures is legacy, `isLegacySchedule`, and shows `LEGACY_SENTENCE`
+instead of cards) and adds `facts` (`variantFacts`, recomputed from today's
+records), `figureNames`, and for an offered Cost row `changes`,
+`changedAssignments`, `fairnessAssignments`, `costDifferenceFromFairness` and
+`comparison` (`compareWithFairness`: `decidingStep` and `figures` from the
+**stored** figures). The page's card lines are in `variant-wording.ts`
+(`overtimeLine`, `preferencesLine`, `weekendLine`, `agencyLine`, `lessFairLine`, `costCheckLine`, `visibleCards`). The unmet
+preference count and the preference score share one count
+(`preferenceChecks`, `src/lib/scenarios/preference-misses.ts`), which reads
+the weekday in UTC (`weekdayName`, `utcDayOfWeek`), as `softPenalty` and the
+preference-match rule do. Whatever "reverted guard" question comes up about
+FAIR/COST regressions, start by reading the comments at `runner.ts` around the
+five builds, not the weight tables themselves.
 
 `overtimeReductionSweep` ends because every swap it takes lowers the two
 nurses' combined hours over 40 (and `isSwapValid` refuses a nurse's own two
@@ -207,7 +229,7 @@ stored unit names (`matchUnitName`) so nothing downstream compares raw text.
 `weekendRedistributionSweep` skips an exchange that adds a missed preference
 when its weights carry `protectPreferences` (`wouldAddPreferenceMiss`, counted
 by `preferenceChecks`, checked in both phases beside `wouldAddOvertime`). The
-runner sets it for the derived Fairness candidate's sweep only; no profile
+runner sets it for the fairness derived build's sweep only; no profile
 carries it. The guard only skips exchanges, so the sweep still ends.
 
 `weekendRedistributionSweep` ends because each accepted swap lowers a count
@@ -217,9 +239,10 @@ iteration count is in the `[scheduler]` log line. `scoreFromDrafts` measures
 fairness as weekend share (`weekendShareFairness`, see above) and preference
 through `preferenceChecks`.
 
-All three variants are scored (`scoreFromDrafts`) and written: BALANCED to
-the live `assignment` table, FAIR/COST as `scenario` rows. Each generation
-run is tracked in a `generation_job` row (progress, status).
+Both options are scored and written: Fairness Optimized to the live
+`assignment` table and as a `scenario` row, Cost Optimized as a `scenario`
+row. Each generation run is tracked in a `generation_job` row (progress,
+status).
 
 `runGenerationJob(jobId, scheduleId, opts?: { seed })` takes a seed so tests
 repeat; production does not pass it and the seed comes from the clock.
@@ -229,6 +252,7 @@ Key files: `src/lib/engine/scheduler/greedy.ts`,
 `src/lib/engine/scheduler/local-search.ts`,
 `src/lib/engine/scheduler/choice.ts`, `src/lib/engine/scheduler/contract.ts`,
 `src/lib/engine/scheduler/levelling.ts`, `src/lib/scenarios/variants.ts`,
+`src/lib/scenarios/fairness-order.ts`, `src/lib/scenarios/variant-facts.ts`,
 `src/lib/engine/scheduler/overtime-relief.ts`,
 `src/lib/engine/scheduler/level-and-relieve.ts`,
 `src/lib/engine/scheduler/agency.ts`,
@@ -381,7 +405,8 @@ Key files: `src/lib/engine/scheduler/group.ts`, `src/lib/schedules/generation-st
 ## Labor cost (1.18.0)
 
 Dollars are computed in one place, `src/lib/cost/`, and only when a screen is
-read; nothing is stored per schedule or variant. Pointers, not logic (the rule
+read; nothing is stored per schedule or option (the dollars a build was
+picked on are in the audit entry only). Pointers, not logic (the rule
 is `RULES_SPECIFICATION.md` §12.14):
 
 - `rate.ts` — `parseHourlyRate`: the one parser for `staff.hourlyRate` (null for
@@ -410,21 +435,23 @@ is `RULES_SPECIFICATION.md` §12.14):
   the badge always agrees with `laborCost`. Swap approval is not re-flagged.
 - Readers: the manager-only `GET /api/schedules/[id]/cost` (schedule page card,
   `src/components/cost/labor-cost-card.tsx`), `GET /api/scenarios` (each
-  scenario's `estimatedCost`, as generated, `costDifferenceFromBalanced` and
+  scenario's `estimatedCost`, as generated, `costDifferenceFromFairness` and
   `scheduleCostNow`, what the live schedule costs),
   `GET /api/dashboard` (`laborCost` per unit card and in total),
   `GET /api/analytics` (`costAnalysis`), and the candidate lists
   (`find-candidates.ts` → `estimatedCost`, `overtimeHours`; read from
   `GET /api/callouts/[id]` and `GET /api/open-shifts`).
-- The generator reads rates only in the Cost candidates' runs (1.22.0): the
-  runner passes `hourlyRates` (from `loadCostStaff`) to the Cost own run and
-  puts them on the context of the Cost derived candidate, and `choice.ts`
+- The generator reads rates only in the two cost builds (1.22.0): the
+  runner passes `hourlyRates` (from `loadCostStaff`) to the cost own run and
+  puts them on the context of the cost derived build, and `choice.ts`
   ranks by dollars beyond contract when every candidate in a choice has a
-  rate. Balanced and Fairness never see them, and scoring never reads them.
-  The Cost choice is judged in dollars through `isCheaper`
-  (`src/lib/scenarios/variants.ts`): at least $50 cheaper than Balanced when
-  both sides' dollars are known (`draftsDollars` in `runner.ts`). The check is
-  made at generation, so a card re-states it at today's rates.
+  rate. The other builds never see them, and scoring never reads them.
+  Since 1.23.0 every build is measured in dollars (`draftsDollars` in
+  `runner.ts`), and the picks use them (`pickFairest` breaks a full tie on
+  the fairness order by cents; `pickCheapest` offers Cost Optimized when at
+  least $50 cheaper than Fairness Optimized in whole cents), when every pool
+  member's dollars are known. The check is made at generation, so a card
+  re-states it at today's rates.
 - Privacy: rates and dollars are manager-only. `GET /api/schedules/[id]` is
   nurse-reachable, so cost has its own route; `NURSE_RULES`
   (`src/lib/auth/roles.ts`) is the nurse allow-list, and
@@ -437,8 +464,8 @@ is `RULES_SPECIFICATION.md` §12.14):
   are open, so every rate shows and the exported workbook carries pay rates.
 - Schema: `staff.hourly_rate` (nullable real) reaches a database through
   `drizzle-kit push`, not a migration file (see KNOWN-TRAPS). So do the
-  variant verdict columns `scenario.offered` and `scenario.not_offered_reason`
-  (1.22.0).
+  verdict columns `scenario.offered` and `scenario.not_offered_reason`
+  (1.22.0) and the stored figures `scenario.fairness_figures` (1.23.0).
 
 Key files: `src/lib/cost/*.ts`, `src/lib/engine/scheduler/runner.ts`,
 `src/lib/scenarios/variants.ts`, `src/lib/coverage/find-candidates.ts`.
@@ -758,7 +785,7 @@ back to pristine (bearer `DEMO_RESET_SECRET` or same-origin; 60s limit;
 follow the day of download. `public/sample-hospital-data.xlsx` is a committed
 snapshot (`scripts/build-sample-workbook.ts`), frozen at the day it was made.
 A second sample (1.22.0), `buildSampleWorkbook(today, { shortStaffed: true })`,
-leaves out `SHORT_STAFFED_VACANCIES` (two Med-Surg RNs) so the variants
+leaves out `SHORT_STAFFED_VACANCIES` (two Med-Surg RNs) so the two options
 differ; `GET /api/import?sample=short-staffed` serves it on an empty database
 and the Setup page links it only while there are no staff
 (`src/lib/import/sample-links.ts`); its snapshot is
