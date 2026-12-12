@@ -39,6 +39,34 @@ export const SOURCE_BONUS: Record<string, number> = {
   agency: 0,
 };
 
+/** What the ordering rule reads from a candidate, in either list. */
+export interface CostOrderKey {
+  agency: boolean;
+  overtime: boolean;
+  score: number;
+}
+
+/**
+ * The one ordering rule for both candidate lists (callout and open shift):
+ * cheapest labor first.
+ *
+ * 1. Agency is always last. It costs two to three times base pay, more than
+ *    overtime (1.5 times), so an agency nurse never ranks above a staff nurse,
+ *    even one who would go into overtime.
+ * 2. Among the rest, a candidate with no overtime ranks above one who would
+ *    go into overtime.
+ * 3. Inside one group the score decides, higher first.
+ *
+ * The callout list used its own comparator until 1.22.0, which had rule 2
+ * and 3 only, so an agency nurse with no hours this week was listed above
+ * every staff nurse on overtime (docs/KNOWN-TRAPS.md).
+ */
+export function byCostOrder(a: CostOrderKey, b: CostOrderKey): number {
+  if (a.agency !== b.agency) return a.agency ? 1 : -1;
+  if (a.overtime !== b.overtime) return a.overtime ? 1 : -1;
+  return b.score - a.score;
+}
+
 /**
  * Tie-breaker for "same license first": when the place left open belongs to a
  * role, a candidate of that same role gets this bonus. Six points is below one

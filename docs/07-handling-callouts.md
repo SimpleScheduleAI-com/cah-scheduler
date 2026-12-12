@@ -9,6 +9,7 @@
 A **callout** is when a scheduled staff member cannot come to work.
 
 **Common scenarios:**
+
 - "I woke up sick and can't come in"
 - "My car broke down"
 - "I have a family emergency"
@@ -35,15 +36,16 @@ When someone calls out:
 
 The system tracks why people call out:
 
-| Reason | Description |
-|--------|-------------|
-| **Sick** | Illness - the most common reason |
-| **Family Emergency** | Family member needs help |
-| **Personal** | Personal matter (moving, car trouble, etc.) |
-| **No-Show** | Staff simply didn't appear and didn't call |
-| **Other** | Anything else |
+| Reason               | Description                                 |
+| -------------------- | ------------------------------------------- |
+| **Sick**             | Illness - the most common reason            |
+| **Family Emergency** | Family member needs help                    |
+| **Personal**         | Personal matter (moving, car trouble, etc.) |
+| **No-Show**          | Staff simply didn't appear and didn't call  |
+| **Other**            | Anything else                               |
 
 **Why track reasons?**
+
 - Pattern detection (someone always "sick" on Mondays?)
 - Absence management
 - HR documentation
@@ -68,12 +70,12 @@ When a callout happens, the manager follows an **escalation sequence** to find a
 
 ### Why This Order?
 
-| Step | Who | Why First/Last |
-|------|-----|----------------|
-| 1. Float | Float pool nurses | Already available, designed for this |
-| 2. PRN | Per diem nurses | Available on-demand, lower cost than OT |
-| 3. Overtime | Regular staff extra shift | More expensive, but reliable |
-| 4. Agency | External contract nurses | Most expensive, last resort |
+| Step        | Who                       | Why First/Last                          |
+| ----------- | ------------------------- | --------------------------------------- |
+| 1. Float    | Float pool nurses         | Already available, designed for this    |
+| 2. PRN      | Per diem nurses           | Available on-demand, lower cost than OT |
+| 3. Overtime | Regular staff extra shift | More expensive, but reliable            |
+| 4. Agency   | External contract nurses  | Most expensive, last resort             |
 
 **The goal:** Find coverage at the lowest cost while ensuring patient safety.
 
@@ -147,11 +149,11 @@ Request available nurse
 
 Every callout ends in one of these states:
 
-| Status | Meaning |
-|--------|---------|
-| **Filled** | Replacement found! Shift is covered. |
+| Status                  | Meaning                                                      |
+| ----------------------- | ------------------------------------------------------------ |
+| **Filled**              | Replacement found! Shift is covered.                         |
 | **Unfilled (Approved)** | No replacement found, but leadership approved running short. |
-| **Open** | Still looking for coverage |
+| **Open**                | Still looking for coverage                                   |
 
 ---
 
@@ -177,6 +179,7 @@ The system tracks each step of the escalation:
 ```
 
 **Why track this?**
+
 - Audit trail (we tried everything)
 - Process improvement (how long did it take?)
 - Pattern analysis (always short on Mondays?)
@@ -195,9 +198,15 @@ Within each escalation step, who do you call first?
 4. **Reliability** - Call people who usually say yes
 
 The scheduler helps by showing:
+
 - Who's available (not already scheduled)
 - Who's qualified for this unit
 - Who would go into overtime (more expensive)
+
+The list is in cost order. Nurses who would not go into overtime come first,
+then nurses who would, and agency nurses are always last. The list shows the
+three best choices, so an agency nurse appears only when fewer than three of
+your own staff can cover the shift.
 
 ---
 
@@ -206,6 +215,7 @@ The scheduler helps by showing:
 **Scenario:** Maria calls in sick for Tuesday Day shift at 5:30 AM
 
 **Current Tuesday Day shift coverage:**
+
 - Maria (called out!)
 - John
 - Lisa
@@ -215,12 +225,12 @@ The scheduler helps by showing:
 
 **Escalation:**
 
-| Time | Action | Result |
-|------|--------|--------|
-| 5:32 | Check float pool | None available today |
-| 5:35 | Call PRN Tom | No answer |
-| 5:38 | Call PRN Jenny | "I can be there by 8:30" |
-| 5:40 | Confirm Jenny | Assigned! Callout marked "Filled" |
+| Time | Action           | Result                            |
+| ---- | ---------------- | --------------------------------- |
+| 5:32 | Check float pool | None available today              |
+| 5:35 | Call PRN Tom     | No answer                         |
+| 5:38 | Call PRN Jenny   | "I can be there by 8:30"          |
+| 5:40 | Confirm Jenny    | Assigned! Callout marked "Filled" |
 
 **Outcome:** Shift is covered. Jenny (PRN) comes in. Small gap from 7:00-8:30, but team manages.
 
@@ -232,15 +242,15 @@ The scheduler helps by showing:
 
 The callout history table shows one row per callout with:
 
-| Column | What It Shows |
-|--------|---------------|
-| **Staff** | Who called out |
-| **Shift** | Date and shift type (Day, Night, etc.) |
-| **Reason** | Why they called out, with any extra detail below |
-| **Called Out** | Date and time the callout was logged |
-| **Replacement** | Full name of the nurse who covered (or "—" if open) |
-| **Source** | How they were found — Float Pool, Overtime, Agency, etc. |
-| **Status** | Open / Filled / Unfilled Approved |
+| Column          | What It Shows                                            |
+| --------------- | -------------------------------------------------------- |
+| **Staff**       | Who called out                                           |
+| **Shift**       | Date and shift type (Day, Night, etc.)                   |
+| **Reason**      | Why they called out, with any extra detail below         |
+| **Called Out**  | Date and time the callout was logged                     |
+| **Replacement** | Full name of the nurse who covered (or "—" if open)      |
+| **Source**      | How they were found — Float Pool, Overtime, Agency, etc. |
+| **Status**      | Open / Filled / Unfilled Approved                        |
 
 ### What You Can Do
 
@@ -257,6 +267,7 @@ Sometimes you can't find anyone. What then?
 ### CNO Approval
 
 If all escalation steps fail:
+
 1. Manager reports to leadership (CNO/Director)
 2. Leadership assesses risk
 3. Decision made: Run short or take other action
@@ -265,6 +276,7 @@ If all escalation steps fail:
 ### Mitigation Strategies
 
 When running short:
+
 - Reduce patient assignments (if possible)
 - Pull from other units
 - Charge nurse takes patients
@@ -274,6 +286,7 @@ When running short:
 ### Documentation
 
 Running short requires documentation:
+
 - What happened
 - Why no replacement was found
 - What mitigation was done
@@ -288,18 +301,22 @@ This protects the hospital legally and helps improve processes.
 Over time, the system can identify patterns:
 
 ### Staff Level
+
 - "Tom has called out 12 times this year"
 - "Sarah has called out 2 times in 3 years"
 
 ### Unit Level
+
 - "ICU has 5x more callouts than Med-Surg"
 - "Night shifts have more callouts than days"
 
 ### Day Level
+
 - "Mondays have 40% more callouts"
 - "Day after Super Bowl: callout spike!"
 
 **Why track this?**
+
 - Address individual attendance issues
 - Staff appropriately for high-callout days
 - Identify systemic problems
@@ -312,14 +329,15 @@ When leave is approved in advance, the system automatically finds replacement ca
 
 ### Callout vs. Coverage Request
 
-| Type | When Created | What Happens | Example |
-|------|--------------|--------------|---------|
-| **Callout** | Last-minute (within 7 days) | Follows manual escalation | Staff calls in sick morning of shift |
-| **Coverage Request** | Advance notice (beyond 7 days) | Auto-finds top 3 candidates | Leave approved 3 weeks ahead |
+| Type                 | When Created                   | What Happens                | Example                              |
+| -------------------- | ------------------------------ | --------------------------- | ------------------------------------ |
+| **Callout**          | Last-minute (within 7 days)    | Follows manual escalation   | Staff calls in sick morning of shift |
+| **Coverage Request** | Advance notice (beyond 7 days) | Auto-finds top 3 candidates | Leave approved 3 weeks ahead         |
 
 ### Automatic Candidate Finding
 
 When a manager approves leave (beyond threshold):
+
 1. System finds all affected shifts during leave dates
 2. For each shift, automatically searches for replacement candidates:
    - **Step 1:** Check Float Pool staff
@@ -333,6 +351,7 @@ When a manager approves leave (beyond threshold):
 ### Coverage Page (`/open-shifts`)
 
 This page shows coverage requests with recommendations:
+
 - **Pending** tab: Requests waiting for manager approval
 - Each request shows the top recommended candidate
 - Click **Review** to see all 3 candidates with reasons
@@ -353,16 +372,17 @@ This page shows coverage requests with recommendations:
 
 These are opposites! But both require the manager to adjust staffing.
 
-| Situation | Problem | Action |
-|-----------|---------|--------|
-| Callout | Not enough staff | Find more |
-| Low Census | Too many staff | Send some home |
+| Situation  | Problem          | Action         |
+| ---------- | ---------------- | -------------- |
+| Callout    | Not enough staff | Find more      |
+| Low Census | Too many staff   | Send some home |
 
 ### Low Census Order
 
 When census drops, who goes home first?
 
 **Updated Order (v1.2):**
+
 1. **Voluntary (VTO)** - Staff who indicated willingness to go home
 2. **Overtime** - Staff on OT (most expensive)
 3. **Per Diem** - PRN staff
@@ -373,6 +393,7 @@ When census drops, who goes home first?
 ### Voluntary Time Off (VTO)
 
 Staff can indicate they're "Available for VTO" in their profile:
+
 - These staff are prioritized first when low census requires sending people home
 - VTO is completely voluntary
 - Staff can toggle this on/off anytime
@@ -391,6 +412,7 @@ Callouts are inevitable, but manageable:
 5. **Learn from patterns** - Use data to improve
 
 The Callouts page in the app helps managers:
+
 - See current callouts
 - Track escalation efforts
 - Find available replacements

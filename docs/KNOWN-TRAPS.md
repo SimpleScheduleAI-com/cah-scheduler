@@ -102,7 +102,12 @@ rule is in CLAUDE.md and is not optional.
 - **Agency staff must ALWAYS rank last** in candidate suggestions regardless
   of overtime status — cost order is straight-time → OT → agency. A past sort
   change silently ranked agency #1; the regression test in
-  `src/lib/coverage/` guards it.
+  `src/lib/coverage/` guards it. Until 2026-12-12 only the open-shift list
+  followed this: the callout list had its own comparator (overtime, then
+  score) and listed an agency nurse with no hours above staff on overtime.
+  Both lists now sort with `byCostOrder` (`coverage/scoring.ts`). Do not write
+  a second comparator for a candidate list; a new list calls that function
+  (`coverage/scoring.test.ts`, `callouts/escalation-candidates.test.ts`).
 - **Agency shifts are looked at again once, before levelling** (1.19.1).
   Swaps and the overtime sweep's replacement pass may move an agency booking;
   `replaceAgencyShifts` (`agency.ts`) then offers each one to a free nurse. A

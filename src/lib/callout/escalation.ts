@@ -24,6 +24,7 @@ import {
 import {
   SOURCE_BONUS,
   bestPickAdjustment,
+  byCostOrder,
   countRecentPickups,
   sameLicenseAdjustment,
 } from "@/lib/coverage/scoring";
@@ -499,29 +500,27 @@ export function getEscalationOptions(
   }
 
   // ── Sort and limit ───────────────────────────────────────────────────────
-  // Ordering rule: never rank an overtime candidate above a straight-time one
-  // within the same group. Reducing overtime cost is the core value
-  // proposition, so wouldBeOvertime is the PRIMARY sort key (straight-time
-  // first) and the existing score is SECONDARY. The eligible-vs-ineligible
-  // partition is preserved — the OT rule applies WITHIN the eligible group and
-  // separately WITHIN the ineligible group.
-  const byOvertimeThenScore = (
-    a: ReplacementCandidate,
-    b: ReplacementCandidate,
-  ) => {
-    if (a.wouldBeOvertime !== b.wouldBeOvertime)
-      return a.wouldBeOvertime ? 1 : -1;
-    return b.score - a.score;
-  };
+  // Ordering rule: cost order, cheapest labor first (byCostOrder in scoring.ts,
+  // shared with the open-shift list): agency always last, then no overtime
+  // before overtime, then the score. The eligible-vs-ineligible partition is
+  // kept: the rule applies inside the eligible group and, separately, inside
+  // the ineligible group.
+  const key = (c: ReplacementCandidate) => ({
+    agency: c.source === "agency",
+    overtime: c.wouldBeOvertime,
+    score: c.score,
+  });
+  const inCostOrder = (a: ReplacementCandidate, b: ReplacementCandidate) =>
+    byCostOrder(key(a), key(b));
 
   const eligible = candidates
     .filter((c) => c.isEligible)
-    .sort(byOvertimeThenScore)
+    .sort(inCostOrder)
     .slice(0, MAX_ELIGIBLE);
 
   const ineligible = candidates
     .filter((c) => !c.isEligible)
-    .sort(byOvertimeThenScore)
+    .sort(inCostOrder)
     .slice(0, MAX_INELIGIBLE);
 
   return [...eligible, ...ineligible];

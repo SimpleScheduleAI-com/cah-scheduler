@@ -22,6 +22,7 @@ vi.mock("drizzle-orm", () => ({
 
 import {
   bestPickAdjustment,
+  byCostOrder,
   sameLicenseAdjustment,
   SAME_LICENSE_BONUS,
   SOURCE_BONUS,
@@ -198,5 +199,60 @@ describe("sameLicenseAdjustment", () => {
     expect(SOURCE_BONUS.float - SOURCE_BONUS.per_diem).toBeGreaterThan(
       SAME_LICENSE_BONUS,
     );
+  });
+});
+
+describe("byCostOrder — one ordering rule for both candidate lists", () => {
+  const c = (agency: boolean, overtime: boolean, score: number) => ({
+    agency,
+    overtime,
+    score,
+  });
+
+  it("puts an agency nurse below a staff nurse who would go into overtime", () => {
+    const agencyStraight = c(true, false, 200);
+    const staffOvertime = c(false, true, 50);
+    expect(byCostOrder(agencyStraight, staffOvertime)).toBeGreaterThan(0);
+    expect(byCostOrder(staffOvertime, agencyStraight)).toBeLessThan(0);
+  });
+
+  it("puts an agency nurse below a lower-scored staff nurse with no overtime", () => {
+    expect(
+      byCostOrder(c(true, false, 200), c(false, false, 50)),
+    ).toBeGreaterThan(0);
+  });
+
+  it("among staff, no overtime comes before overtime whatever the score", () => {
+    expect(
+      byCostOrder(c(false, true, 200), c(false, false, 50)),
+    ).toBeGreaterThan(0);
+  });
+
+  it("the score decides inside one group, higher first", () => {
+    expect(
+      byCostOrder(c(false, false, 50), c(false, false, 80)),
+    ).toBeGreaterThan(0);
+    expect(byCostOrder(c(true, true, 90), c(true, true, 60))).toBeLessThan(0);
+  });
+
+  it("among agency nurses, no overtime comes before overtime", () => {
+    expect(byCostOrder(c(true, true, 200), c(true, false, 50))).toBeGreaterThan(
+      0,
+    );
+  });
+
+  it("sorts a mixed list as staff straight, staff overtime, agency", () => {
+    const list = [
+      { id: "agency", ...c(true, false, 150) },
+      { id: "staff-ot", ...c(false, true, 140) },
+      { id: "staff-low", ...c(false, false, 60) },
+      { id: "staff-high", ...c(false, false, 120) },
+    ];
+    expect(list.sort(byCostOrder).map((x) => x.id)).toEqual([
+      "staff-high",
+      "staff-low",
+      "staff-ot",
+      "agency",
+    ]);
   });
 });

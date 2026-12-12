@@ -1181,3 +1181,33 @@ Not decided (for the founder):
 If wrong: remove the call to `takeFreeFairnessExchanges` in `runGenerationJob`
 (two lines); the tests that pinned the old offers are in git history
 (`short-staffed-sample.test.ts`, `fair-hours.test.ts` before this commit).
+
+## 2026-12-12 — The callout list sorts agency last, with the same function as the open-shift list
+
+Founder's word, after the website fact audit found that the product video says
+"Nurses without overtime first, agency last" and the callout list did not do
+the second half. The June 2026 decision above ("agency ranked last, always")
+was applied to the open-shift list only. The callout list kept its own
+comparator: overtime first, then score. Agency had the lowest source bonus and
+the caution "Agency — last resort", and could still be listed first, because an
+agency nurse usually has no hours in the week and so is never "overtime".
+
+Decision: one comparator, `byCostOrder` in `src/lib/coverage/scoring.ts`, used
+by both lists: agency last, then no overtime before overtime, then the score.
+The alternative was to change the video's wording and leave the two lists
+different; refused because the product would then contradict its own caution
+and the generator's order (staff overtime before agency, up to 48 hours a
+week in Balanced).
+
+What it costs: the callout list shows three eligible candidates, so when three
+staff nurses can cover, all on overtime, an agency nurse who is available is
+not shown. That is what "last resort" means, and the hard limits (60 hours,
+rest, days in a row) already move an unsafe staff nurse to the not-eligible
+group. Not built: the generator's 48-hour point, past which Balanced books
+agency before more staff overtime. The callout list has no such point; a
+manager who wants agency before a fourth staff shift does not see her offered.
+
+If wrong: the comparator is one function; putting agency back among the
+no-overtime group is a one-line change, and the tests that pin today's order
+are `coverage/scoring.test.ts` ("byCostOrder") and
+`callouts/escalation-candidates.test.ts` ("agency is always last").

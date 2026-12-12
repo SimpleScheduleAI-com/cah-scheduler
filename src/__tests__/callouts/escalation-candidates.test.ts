@@ -677,6 +677,161 @@ describe("getEscalationOptions — overtime-last ordering rule", () => {
   });
 });
 
+describe("getEscalationOptions — agency is always last", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  /**
+   * Same queue shape as setupMulti above, with the called-out nurse's level
+   * given, so a higher-level agency nurse can outscore a staff nurse.
+   */
+  function setupWithAgency(
+    candidates: Array<Record<string, unknown> & { id: string; hours: number }>,
+    calledOutLevel = 5,
+  ) {
+    mockGet
+      .mockReturnValueOnce(makeShiftRow())
+      .mockReturnValueOnce({ role: "RN", icuCompetencyLevel: calledOutLevel })
+      .mockReturnValueOnce({ isChargeNurse: false });
+    for (let i = 0; i < candidates.length; i++) {
+      mockGet.mockReturnValueOnce({
+        startDate: "2026-02-01",
+        endDate: "2026-03-31",
+      });
+      mockGet.mockReturnValueOnce(undefined);
+    }
+    const weeklyRaw = candidates
+      .filter((c) => c.hours > 0)
+      .map((c) => ({
+        staffId: c.id,
+        status: "active",
+        durationHours: c.hours,
+      }));
+    mockAll
+      .mockReturnValueOnce(candidates.map((c) => makeCandidate(c)))
+      .mockReturnValueOnce([])
+      .mockReturnValueOnce([])
+      .mockReturnValueOnce(weeklyRaw)
+      .mockReturnValueOnce([])
+      .mockReturnValueOnce([]);
+    for (let i = 0; i < candidates.length; i++) {
+      mockAll.mockReturnValueOnce([]);
+    }
+  }
+
+  it("lists a staff nurse who would go into overtime above an agency nurse with no overtime", () => {
+    // The agency nurse has no hours this week, so she is not on overtime; the
+    // staff nurse is at 36h and this shift takes her to 48h. Agency costs more
+    // than overtime, so the staff nurse is still listed first.
+    setupWithAgency([
+      {
+        id: "agency-straight",
+        firstName: "Ava",
+        lastName: "Agency",
+        employmentType: "agency",
+        icuCompetencyLevel: 5,
+        reliabilityRating: 5,
+        hours: 0,
+      },
+      {
+        id: "staff-ot",
+        firstName: "Ted",
+        lastName: "Fulltime",
+        employmentType: "full_time",
+        icuCompetencyLevel: 3,
+        hours: 36,
+      },
+    ]);
+
+    const eligible = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID).filter(
+      (c) => c.isEligible,
+    );
+
+    expect(eligible.map((c) => c.staffId)).toEqual([
+      "staff-ot",
+      "agency-straight",
+    ]);
+    expect(eligible[0].wouldBeOvertime).toBe(true);
+    expect(eligible[1].wouldBeOvertime).toBe(false);
+    // The agency nurse really does score higher: the order is the rule's doing.
+    expect(eligible[1].score).toBeGreaterThan(eligible[0].score);
+  });
+
+  it("lists a lower-level staff nurse with no overtime above a Level 5 agency nurse", () => {
+    setupWithAgency([
+      {
+        id: "agency-l5",
+        firstName: "Ava",
+        lastName: "Agency",
+        employmentType: "agency",
+        icuCompetencyLevel: 5,
+        reliabilityRating: 5,
+        hours: 0,
+      },
+      {
+        id: "staff-l3",
+        firstName: "Ted",
+        lastName: "Fulltime",
+        employmentType: "full_time",
+        icuCompetencyLevel: 3,
+        reliabilityRating: 3,
+        hours: 24,
+      },
+    ]);
+
+    const eligible = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID).filter(
+      (c) => c.isEligible,
+    );
+
+    expect(eligible.map((c) => c.staffId)).toEqual(["staff-l3", "agency-l5"]);
+    expect(eligible[1].score).toBeGreaterThan(eligible[0].score);
+  });
+
+  it("leaves the agency nurse off the list of three when three staff nurses can cover", () => {
+    setupWithAgency([
+      {
+        id: "agency-straight",
+        employmentType: "agency",
+        icuCompetencyLevel: 5,
+        reliabilityRating: 5,
+        hours: 0,
+      },
+      { id: "staff-a", employmentType: "full_time", hours: 36 },
+      { id: "staff-b", employmentType: "full_time", hours: 36 },
+      { id: "staff-c", employmentType: "part_time", hours: 36 },
+    ]);
+
+    const eligible = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID).filter(
+      (c) => c.isEligible,
+    );
+
+    expect(eligible.length).toBe(3);
+    expect(eligible.some((c) => c.source === "agency")).toBe(false);
+  });
+
+  it("orders two agency nurses by score", () => {
+    setupWithAgency([
+      {
+        id: "agency-l3",
+        employmentType: "agency",
+        icuCompetencyLevel: 3,
+        hours: 0,
+      },
+      {
+        id: "agency-l5",
+        employmentType: "agency",
+        icuCompetencyLevel: 5,
+        hours: 0,
+      },
+    ]);
+
+    const eligible = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID).filter(
+      (c) => c.isEligible,
+    );
+
+    expect(eligible.map((c) => c.staffId)).toEqual(["agency-l5", "agency-l3"]);
+  });
+});
+
 describe("getEscalationOptions — empty / edge cases", () => {
   beforeEach(() => vi.clearAllMocks());
 

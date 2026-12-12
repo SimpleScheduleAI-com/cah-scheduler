@@ -370,6 +370,24 @@ says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-des
 
 ### Fixed
 
+- **The callout list puts agency last, as the open-shift list does (founder,
+  2026-12-12).** The product video says "Nurses without overtime first, agency
+  last". The callout list did the first half only: it sorted on "would this be
+  overtime", then on score, with its own comparator. An agency nurse with no
+  hours this week was therefore listed above every staff nurse who would go
+  into overtime, and a Level 5 agency nurse could be listed above a Level 3
+  staff nurse with no overtime, while her own card said "Agency — last resort".
+  The decision log has said "agency ranked last, always" since June 2026, and
+  the open-shift list has followed it since then. Both lists now sort with one
+  function, `byCostOrder`: agency last, then no overtime before overtime, then
+  the score. Agency costs two to three times base pay and overtime 1.5 times,
+  so a manager calls her own staff first. The callout list shows three eligible
+  candidates, so an agency nurse appears only when fewer than three staff
+  nurses can cover. Scores, reasons, cautions and who is eligible are
+  unchanged. (`coverage/scoring.ts`, `callout/escalation.ts`,
+  `coverage/find-candidates.ts`, `__tests__/coverage/scoring.test.ts`,
+  `__tests__/callouts/escalation-candidates.test.ts`, `RULES_SPECIFICATION.md`,
+  `docs/07-handling-callouts.md`, `docs/DECISIONS.md`, `docs/KNOWN-TRAPS.md`)
 - **The changes list uses the card's own number.** Its summary reads "See the
   6 changes" for a card that says "Changes 6 of 378 assignments", and "See the 6
   changes, on 5 shifts" when two people change on one shift, so the two lines
