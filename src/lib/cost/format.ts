@@ -37,17 +37,17 @@ export function missingRateNote(staffCount: number, hours: number): string {
 }
 
 /**
- * The second cost line of an offered variant's card, from its difference to
- * Balanced in dollars. Whole dollars: a difference that rounds to $0 reads as
+ * The second cost line of an offered Cost card, from its difference to
+ * Fairness Optimized in dollars. Whole dollars: a difference that rounds to $0 reads as
  * the same cost. Null (no line) when there is no difference to show.
  */
 export function costDifferenceLine(diff: number | null): string | null {
   if (diff === null || !Number.isFinite(diff)) return null;
   const whole = Math.round(Math.abs(diff));
-  if (whole === 0) return "Same cost as Balanced";
+  if (whole === 0) return "Same cost as Fairness Optimized";
   return diff < 0
-    ? `${formatDollars(whole)} less than Balanced`
-    : `${formatDollars(whole)} more than Balanced`;
+    ? `${formatDollars(whole)} less than Fairness Optimized`
+    : `${formatDollars(whole)} more than Fairness Optimized`;
 }
 
 /** A snapshot with no costed rows and no uncosted staff: an empty or legacy variant. */
@@ -100,14 +100,14 @@ export function scheduleNowLine(
 }
 
 /**
- * Under an OFFERED Cost variant whose difference to Balanced is above zero:
+ * Under an OFFERED Cost card whose difference to Fairness Optimized is above zero:
  * the dollar check runs when a schedule is generated, and rates typed or
  * another unit generated since can leave the variant dearer. Null otherwise.
  */
 export function costlierAtTodaysRatesLine(diff: number | null): string | null {
   if (diff === null || !Number.isFinite(diff)) return null;
   if (Math.round(diff) <= 0) return null;
-  return "It costs more than Balanced at today's rates. Generate again to re-check.";
+  return "It costs more than Fairness Optimized at today's rates. Generate again to re-check.";
 }
 
 /** What a dashboard cost figure shows for a unit or the hospital. */

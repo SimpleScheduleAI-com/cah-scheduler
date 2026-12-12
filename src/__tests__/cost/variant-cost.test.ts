@@ -5,7 +5,7 @@
  *
  *  - pure: the dollar condition of pickCheapest (and the rule without dollars,
  *    isCheaperByScore), the wording of the card's cost lines, the difference
- *    from Balanced;
+ *    from Fairness Optimized;
  *  - the list route on the generated two-unit sample (seed 1): estimatedCost is
  *    scheduleCost of the stored snapshot, the dollars the runner measured for
  *    the Fairness pick equal scheduleCost of the stored schedule, every build
@@ -180,13 +180,19 @@ describe("pickCheapest with dollars, over the pool", () => {
 describe("the card's cost lines", () => {
   it("costDifferenceLine", () => {
     expect(costDifferenceLine(null)).toBeNull();
-    expect(costDifferenceLine(-1240)).toBe("$1,240 less than Balanced");
-    expect(costDifferenceLine(1240.4)).toBe("$1,240 more than Balanced");
-    expect(costDifferenceLine(0)).toBe("Same cost as Balanced");
-    expect(costDifferenceLine(0.4)).toBe("Same cost as Balanced");
-    expect(costDifferenceLine(-0.49)).toBe("Same cost as Balanced");
-    expect(costDifferenceLine(-0.5)).toBe("$1 less than Balanced");
-    expect(costDifferenceLine(1234567)).toBe("$1,234,567 more than Balanced");
+    expect(costDifferenceLine(-1240)).toBe(
+      "$1,240 less than Fairness Optimized",
+    );
+    expect(costDifferenceLine(1240.4)).toBe(
+      "$1,240 more than Fairness Optimized",
+    );
+    expect(costDifferenceLine(0)).toBe("Same cost as Fairness Optimized");
+    expect(costDifferenceLine(0.4)).toBe("Same cost as Fairness Optimized");
+    expect(costDifferenceLine(-0.49)).toBe("Same cost as Fairness Optimized");
+    expect(costDifferenceLine(-0.5)).toBe("$1 less than Fairness Optimized");
+    expect(costDifferenceLine(1234567)).toBe(
+      "$1,234,567 more than Fairness Optimized",
+    );
   });
   it("estimatedCostLine says the figure is as generated", () => {
     const some = { total: 12480, overtimePremium: 0 };
@@ -237,7 +243,7 @@ describe("the card's cost lines", () => {
   });
   it("costlierAtTodaysRatesLine: only for a difference above zero", () => {
     expect(costlierAtTodaysRatesLine(48)).toBe(
-      "It costs more than Balanced at today's rates. Generate again to re-check.",
+      "It costs more than Fairness Optimized at today's rates. Generate again to re-check.",
     );
     expect(costlierAtTodaysRatesLine(0.4)).toBeNull();
     expect(costlierAtTodaysRatesLine(0)).toBeNull();

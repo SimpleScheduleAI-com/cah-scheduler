@@ -43,15 +43,9 @@ import {
   type VariantFacts,
 } from "@/lib/scenarios/variant-facts";
 import {
-  COPY_OF_BALANCED_SENTENCE,
-  NOTHING_TO_CHOOSE_SENTENCE,
-  checkLine,
-  factsLine,
-  isCopyOfBalanced,
-  nothingToChoose,
+  costCheckLine,
   variantGridClass,
   visibleCards,
-  weekendLine,
 } from "@/lib/scenarios/variant-wording";
 import {
   ESTIMATE_LINE,
@@ -809,11 +803,6 @@ function ScenariosPageContent() {
         </div>
       ) : (
         <>
-          {nothingToChoose(scenarios) && (
-            <p className="mb-3 rounded-lg border bg-muted/50 p-3 text-sm font-medium">
-              {NOTHING_TO_CHOOSE_SENTENCE}
-            </p>
-          )}
           <div className={variantGridClass(visibleCards(scenarios).length)}>
             {visibleCards(scenarios).map((s) => {
               const focus: Record<string, string> = {
@@ -823,11 +812,6 @@ function ScenariosPageContent() {
                 "Cost Optimized":
                   "Contract hours first, then the cheapest person for every extra shift",
               };
-              // A copy of Balanced: its numbers are Balanced's, so they are left out.
-              const copy = isCopyOfBalanced({
-                sameAsBalanced: s.notOffered,
-                changedAssignments: s.changedAssignments,
-              });
               return (
                 <Card
                   key={s.id}
@@ -914,19 +898,7 @@ function ScenariosPageContent() {
                     )}
                   </CardHeader>
                   <CardContent className="space-y-3">
-                    {copy && (
-                      <p className="text-sm font-medium">
-                        {COPY_OF_BALANCED_SENTENCE}
-                      </p>
-                    )}
-                    {!copy && s.facts && (
-                      <div className="space-y-0.5 text-xs text-muted-foreground">
-                        <p>{factsLine(s.facts)}</p>
-                        {weekendLine(s.facts) && <p>{weekendLine(s.facts)}</p>}
-                      </div>
-                    )}
-
-                    {!copy && s.estimatedCost && (
+                    {s.estimatedCost && (
                       <div className="space-y-0.5 border-t pt-2 text-sm">
                         <p className="font-medium">
                           {estimatedCostLine(s.estimatedCost)}
@@ -969,34 +941,32 @@ function ScenariosPageContent() {
                       </div>
                     )}
 
-                    {!copy && (
-                      <details className="border-t pt-2">
-                        <summary className="cursor-pointer text-sm font-medium">
-                          Score details
-                        </summary>
-                        <div className="mt-2 space-y-2">
-                          <ScoreBar label="Coverage" score={s.coverageScore} />
-                          <ScoreBar
-                            label="Weekend fairness"
-                            score={s.fairnessScore}
-                          />
-                          <ScoreBar label="Cost" score={s.costScore} />
-                          <ScoreBar
-                            label="Preferences met"
-                            score={s.preferenceScore}
-                          />
-                          <ScoreBar label="Skill Mix" score={s.skillMixScore} />
-                        </div>
-                        <div className="mt-2">
-                          <span className="text-sm font-medium">Overall: </span>
-                          <span className="text-lg font-bold">
-                            {s.overallScore !== null
-                              ? Math.round((1 - s.overallScore) * 100) + "%"
-                              : "-"}
-                          </span>
-                        </div>
-                      </details>
-                    )}
+                    <details className="border-t pt-2">
+                      <summary className="cursor-pointer text-sm font-medium">
+                        Score details
+                      </summary>
+                      <div className="mt-2 space-y-2">
+                        <ScoreBar label="Coverage" score={s.coverageScore} />
+                        <ScoreBar
+                          label="Weekend fairness"
+                          score={s.fairnessScore}
+                        />
+                        <ScoreBar label="Cost" score={s.costScore} />
+                        <ScoreBar
+                          label="Preferences met"
+                          score={s.preferenceScore}
+                        />
+                        <ScoreBar label="Skill Mix" score={s.skillMixScore} />
+                      </div>
+                      <div className="mt-2">
+                        <span className="text-sm font-medium">Overall: </span>
+                        <span className="text-lg font-bold">
+                          {s.overallScore !== null
+                            ? Math.round((1 - s.overallScore) * 100) + "%"
+                            : "-"}
+                        </span>
+                      </div>
+                    </details>
 
                     <div className="flex items-center justify-end border-t pt-2">
                       {s.status === "selected" ? (
@@ -1033,7 +1003,7 @@ function ScenariosPageContent() {
           </div>
           {/* A variant that found nothing kinder or cheaper: one line, not a card. */}
           {scenarios.map((s) => {
-            const line = checkLine(s);
+            const line = costCheckLine(s);
             return (
               line && (
                 <p key={s.id} className="mt-3 text-sm text-muted-foreground">

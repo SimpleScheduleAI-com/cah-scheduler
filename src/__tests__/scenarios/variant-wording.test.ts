@@ -1,26 +1,34 @@
 /**
- * The words on a variant card: the facts line, the weekend line and the
- * "Compared with Balanced" sentence. Pure; the card only prints them.
+ * The words on the two cards: one line for each of the six fairness figures,
+ * the agency line, the "Less fair because" line, the Cost check line and the
+ * legacy sentence. Pure; the card only prints them.
  */
 import { describe, it, expect } from "vitest";
 import {
-  COPY_OF_BALANCED_SENTENCE,
   COST_CHECK_PREFIX,
-  FAIRNESS_CHECK_PREFIX,
-  checkLine,
-  NOTHING_TO_CHOOSE_SENTENCE,
+  GONE_NURSE_NAME,
+  LEGACY_SENTENCE,
+  agencyLine,
   costCheckLine,
-  factsLine,
-  isCopyOfBalanced,
+  lessFairLine,
   notOfferedSentence,
-  nothingToChoose,
+  overtimeLine,
+  preferencesLine,
   showsAsCostCheck,
   variantGridClass,
   visibleCards,
   weekendLine,
 } from "@/lib/scenarios/variant-wording";
 import type { NotOfferedReason } from "@/lib/scenarios/variants";
-import type { VariantFacts } from "@/lib/scenarios/variant-facts";
+import type {
+  VariantComparison,
+  VariantFacts,
+} from "@/lib/scenarios/variant-facts";
+import type {
+  FairnessFigures,
+  FairnessStep,
+  WorstOff,
+} from "@/lib/scenarios/fairness-order";
 
 const facts = (over: Partial<VariantFacts> = {}): VariantFacts => ({
   overtimeShifts: 10,
@@ -32,51 +40,364 @@ const facts = (over: Partial<VariantFacts> = {}): VariantFacts => ({
   ...over,
 });
 
-describe("factsLine", () => {
-  it("lists overtime, agency and float shifts", () => {
-    expect(factsLine(facts())).toBe(
-      "Overtime shifts 10 · Agency shifts 2 · Float shifts 0",
-    );
+const NAMES = {
+  marcus: "Marcus Reyes",
+  carol: "Carol Ramirez",
+  angela: "Angela Torres",
+};
+
+const worst = (count: number, staffIds: string[] = []): WorstOff => ({
+  count,
+  staffIds: count > 0 ? staffIds : [],
+});
+
+/** The six figures; each part can be overridden. */
+const figures = (over: Partial<FairnessFigures> = {}): FairnessFigures => ({
+  staffOvertime: 0,
+  mostOvertime: worst(0),
+  mostUnmetPreferences: worst(0),
+  unmetPreferences: 0,
+  mostWeekendShifts: worst(0),
+  regularWeekendShifts: 0,
+  ...over,
+});
+
+describe("overtimeLine", () => {
+  it("none", () => {
+    expect(overtimeLine(figures(), NAMES)).toBe("Staff overtime: none");
   });
-  it("leaves the float part out when it is not known (null), never says 0", () => {
-    expect(factsLine(facts({ floatShifts: null }))).toBe(
-      "Overtime shifts 10 · Agency shifts 2",
+  it("shifts, and the nurse who has the most", () => {
+    expect(
+      overtimeLine(
+        figures({
+          staffOvertime: 18,
+          mostOvertime: worst(6, ["marcus"]),
+        }),
+        NAMES,
+      ),
+    ).toBe("Staff overtime: 18 shifts · most for one nurse 6 (Marcus Reyes)");
+  });
+  it("one shift is singular", () => {
+    expect(
+      overtimeLine(
+        figures({ staffOvertime: 1, mostOvertime: worst(1, ["marcus"]) }),
+        NAMES,
+      ),
+    ).toBe("Staff overtime: 1 shift · most for one nurse 1 (Marcus Reyes)");
+  });
+  it("a tie says how many nurses, not who", () => {
+    expect(
+      overtimeLine(
+        figures({
+          staffOvertime: 12,
+          mostOvertime: worst(6, ["marcus", "carol"]),
+        }),
+        NAMES,
+      ),
+    ).toBe("Staff overtime: 12 shifts · most for one nurse 6, 2 nurses");
+    expect(
+      overtimeLine(
+        figures({
+          staffOvertime: 18,
+          mostOvertime: worst(6, ["marcus", "carol", "angela"]),
+        }),
+        NAMES,
+      ),
+    ).toBe("Staff overtime: 18 shifts · most for one nurse 6, 3 nurses");
+  });
+  it("a nurse the names do not know reads as no longer on the roster", () => {
+    expect(
+      overtimeLine(
+        figures({ staffOvertime: 3, mostOvertime: worst(3, ["gone"]) }),
+        {},
+      ),
+    ).toBe(
+      `Staff overtime: 3 shifts · most for one nurse 3 (${GONE_NURSE_NAME})`,
     );
+    expect(GONE_NURSE_NAME).toBe("A nurse no longer on the roster");
   });
 });
 
-describe("factsLine: preferences", () => {
-  it("adds 'Preferences not met N' after the float part when known, 0 included", () => {
-    expect(factsLine(facts({ preferencesNotMet: 12 }))).toBe(
-      "Overtime shifts 10 · Agency shifts 2 · Float shifts 0 · Preferences not met 12",
-    );
-    expect(factsLine(facts({ preferencesNotMet: 0 }))).toBe(
-      "Overtime shifts 10 · Agency shifts 2 · Float shifts 0 · Preferences not met 0",
-    );
-    expect(factsLine(facts({ floatShifts: null, preferencesNotMet: 3 }))).toBe(
-      "Overtime shifts 10 · Agency shifts 2 · Preferences not met 3",
+describe("preferencesLine", () => {
+  it("none", () => {
+    expect(preferencesLine(figures(), NAMES)).toBe("Unmet preferences: none");
+  });
+  it("the total, and the nurse who has the most", () => {
+    expect(
+      preferencesLine(
+        figures({
+          unmetPreferences: 134,
+          mostUnmetPreferences: worst(27, ["carol"]),
+        }),
+        NAMES,
+      ),
+    ).toBe(
+      "Unmet preferences: 134 in total · most for one nurse 27 (Carol Ramirez)",
     );
   });
-  it("leaves it out when unknown (null): the line is as it was", () => {
-    expect(factsLine(facts({ preferencesNotMet: null }))).toBe(
-      "Overtime shifts 10 · Agency shifts 2 · Float shifts 0",
-    );
+  it("a tie says how many nurses", () => {
+    expect(
+      preferencesLine(
+        figures({
+          unmetPreferences: 52,
+          mostUnmetPreferences: worst(26, ["carol", "angela"]),
+        }),
+        NAMES,
+      ),
+    ).toBe("Unmet preferences: 52 in total · most for one nurse 26, 2 nurses");
   });
 });
 
 describe("weekendLine", () => {
-  it("gives the range", () => {
-    expect(weekendLine(facts())).toBe(
-      "Weekend shifts per regular staff member: 2–5",
+  const f = (over: Partial<FairnessFigures> = {}) =>
+    figures({
+      mostWeekendShifts: worst(12, ["carol"]),
+      regularWeekendShifts: 157,
+      ...over,
+    });
+  it("the range per nurse and the total by regular staff", () => {
+    expect(
+      weekendLine(facts({ weekendSpread: { fewest: 5, most: 12 } }), f()),
+    ).toBe("Weekend shifts: 5 to 12 per nurse · 157 by regular staff");
+  });
+  it("one number when the fewest equals the most", () => {
+    expect(
+      weekendLine(
+        facts({ weekendSpread: { fewest: 12, most: 12 } }),
+        f({ regularWeekendShifts: 96 }),
+      ),
+    ).toBe("Weekend shifts: 12 per nurse · 96 by regular staff");
+  });
+  it("the most is the stored figure, and the fewest never exceeds it", () => {
+    // The facts, read from the snapshot, say 3 to 9; the stored most is 6.
+    expect(
+      weekendLine(
+        facts({ weekendSpread: { fewest: 3, most: 9 } }),
+        f({ mostWeekendShifts: worst(6, ["carol"]) }),
+      ),
+    ).toBe("Weekend shifts: 3 to 6 per nurse · 157 by regular staff");
+    expect(
+      weekendLine(
+        facts({ weekendSpread: { fewest: 8, most: 9 } }),
+        f({ mostWeekendShifts: worst(6, ["carol"]) }),
+      ),
+    ).toBe("Weekend shifts: 6 per nurse · 157 by regular staff");
+  });
+  it("is null when there is no regular staff", () => {
+    expect(weekendLine(facts({ weekendSpread: null }), f())).toBeNull();
+  });
+});
+
+describe("agencyLine", () => {
+  it("none, one shift, shifts", () => {
+    expect(agencyLine(facts({ agencyShifts: 0, floatShifts: null }))).toBe(
+      "Agency: none",
+    );
+    expect(agencyLine(facts({ agencyShifts: 1, floatShifts: null }))).toBe(
+      "Agency: 1 shift",
+    );
+    expect(agencyLine(facts({ agencyShifts: 20, floatShifts: null }))).toBe(
+      "Agency: 20 shifts",
     );
   });
-  it("gives one number when fewest equals most", () => {
-    expect(weekendLine(facts({ weekendSpread: { fewest: 3, most: 3 } }))).toBe(
-      "Weekend shifts per regular staff member: 3",
+  it("adds the float shifts only when there are some", () => {
+    expect(agencyLine(facts({ agencyShifts: 20, floatShifts: 3 }))).toBe(
+      "Agency: 20 shifts · Float: 3 shifts",
+    );
+    expect(agencyLine(facts({ agencyShifts: 0, floatShifts: 1 }))).toBe(
+      "Agency: none · Float: 1 shift",
+    );
+    expect(agencyLine(facts({ agencyShifts: 2, floatShifts: 0 }))).toBe(
+      "Agency: 2 shifts",
+    );
+    expect(agencyLine(facts({ agencyShifts: 2, floatShifts: null }))).toBe(
+      "Agency: 2 shifts",
     );
   });
-  it("is null when there is no spread", () => {
-    expect(weekendLine(facts({ weekendSpread: null }))).toBeNull();
+});
+
+describe("lessFairLine", () => {
+  const comparison = (
+    step: FairnessStep | null,
+    fairness: FairnessFigures,
+    cost: FairnessFigures,
+  ): VariantComparison => ({
+    dollars: -8475,
+    agencyShifts: 0,
+    floatShifts: null,
+    decidingStep: step,
+    figures: { fairness, cost },
+  });
+
+  it("is null when no step decides (or no figures were stored)", () => {
+    expect(lessFairLine(comparison(null, figures(), figures()))).toBeNull();
+    expect(
+      lessFairLine({
+        ...comparison(null, figures(), figures()),
+        figures: null,
+      }),
+    ).toBeNull();
+  });
+
+  it("staffOvertime: Cost has overtime where Fairness has none", () => {
+    expect(
+      lessFairLine(
+        comparison(
+          "staffOvertime",
+          figures(),
+          figures({ staffOvertime: 18, mostOvertime: worst(6, ["marcus"]) }),
+        ),
+      ),
+    ).toBe(
+      "Less fair because: 18 staff overtime shifts where Fairness Optimized has none.",
+    );
+  });
+
+  it("staffOvertime: Fairness has some too, and one shift is singular", () => {
+    expect(
+      lessFairLine(
+        comparison(
+          "staffOvertime",
+          figures({ staffOvertime: 4 }),
+          figures({ staffOvertime: 18 }),
+        ),
+      ),
+    ).toBe(
+      "Less fair because: 18 staff overtime shifts where Fairness Optimized has 4.",
+    );
+    expect(
+      lessFairLine(
+        comparison("staffOvertime", figures(), figures({ staffOvertime: 1 })),
+      ),
+    ).toBe(
+      "Less fair because: 1 staff overtime shift where Fairness Optimized has none.",
+    );
+  });
+
+  it("mostOvertime", () => {
+    expect(
+      lessFairLine(
+        comparison(
+          "mostOvertime",
+          figures({ staffOvertime: 12, mostOvertime: worst(5, ["marcus"]) }),
+          figures({ staffOvertime: 12, mostOvertime: worst(7, ["carol"]) }),
+        ),
+      ),
+    ).toBe(
+      "Less fair because: one nurse works 7 overtime shifts where the most in Fairness Optimized is 5.",
+    );
+    // One shift is singular.
+    expect(
+      lessFairLine(
+        comparison(
+          "mostOvertime",
+          figures({ staffOvertime: 12, mostOvertime: worst(0) }),
+          figures({ staffOvertime: 12, mostOvertime: worst(1, ["carol"]) }),
+        ),
+      ),
+    ).toBe(
+      "Less fair because: one nurse works 1 overtime shift where the most in Fairness Optimized is none.",
+    );
+  });
+
+  it("mostUnmetPreferences", () => {
+    expect(
+      lessFairLine(
+        comparison(
+          "mostUnmetPreferences",
+          figures({ mostUnmetPreferences: worst(4, ["carol"]) }),
+          figures({ mostUnmetPreferences: worst(11, ["angela"]) }),
+        ),
+      ),
+    ).toBe(
+      "Less fair because: one nurse has 11 unmet preferences where the most in Fairness Optimized is 4.",
+    );
+    expect(
+      lessFairLine(
+        comparison(
+          "mostUnmetPreferences",
+          figures({ mostUnmetPreferences: worst(0) }),
+          figures({ mostUnmetPreferences: worst(1, ["angela"]) }),
+        ),
+      ),
+    ).toBe(
+      "Less fair because: one nurse has 1 unmet preference where the most in Fairness Optimized is none.",
+    );
+  });
+
+  it("unmetPreferences", () => {
+    expect(
+      lessFairLine(
+        comparison(
+          "unmetPreferences",
+          figures({ unmetPreferences: 27 }),
+          figures({ unmetPreferences: 49 }),
+        ),
+      ),
+    ).toBe(
+      "Less fair because: 49 unmet preferences where Fairness Optimized has 27.",
+    );
+    expect(
+      lessFairLine(
+        comparison(
+          "unmetPreferences",
+          figures(),
+          figures({ unmetPreferences: 1 }),
+        ),
+      ),
+    ).toBe(
+      "Less fair because: 1 unmet preference where Fairness Optimized has none.",
+    );
+  });
+
+  it("mostWeekendShifts", () => {
+    expect(
+      lessFairLine(
+        comparison(
+          "mostWeekendShifts",
+          figures({ mostWeekendShifts: worst(6, ["carol"]) }),
+          figures({ mostWeekendShifts: worst(9, ["angela"]) }),
+        ),
+      ),
+    ).toBe(
+      "Less fair because: one nurse works 9 weekend shifts where the most in Fairness Optimized is 6.",
+    );
+    expect(
+      lessFairLine(
+        comparison(
+          "mostWeekendShifts",
+          figures({ mostWeekendShifts: worst(0) }),
+          figures({ mostWeekendShifts: worst(1, ["angela"]) }),
+        ),
+      ),
+    ).toBe(
+      "Less fair because: one nurse works 1 weekend shift where the most in Fairness Optimized is none.",
+    );
+  });
+
+  it("regularWeekendShifts", () => {
+    expect(
+      lessFairLine(
+        comparison(
+          "regularWeekendShifts",
+          figures({ regularWeekendShifts: 101 }),
+          figures({ regularWeekendShifts: 107 }),
+        ),
+      ),
+    ).toBe(
+      "Less fair because: regular staff work 107 weekend shifts where Fairness Optimized has 101.",
+    );
+    expect(
+      lessFairLine(
+        comparison(
+          "regularWeekendShifts",
+          figures(),
+          figures({ regularWeekendShifts: 1 }),
+        ),
+      ),
+    ).toBe(
+      "Less fair because: regular staff work 1 weekend shift where Fairness Optimized has none.",
+    );
   });
 });
 
@@ -108,42 +429,36 @@ describe("the Cost check line and the page's layout decisions", () => {
     name: string,
     offered: boolean | null,
     notOfferedReason: NotOfferedReason | null = null,
-  ) => ({ name, offered, notOfferedReason });
-  const bal = row("Balanced", null);
-  // A Fairness row of the earlier design that was not offered.
-  const fairOff = row(
-    "Fairness Optimized",
-    false,
-    "fairness_nothing_kinder" as NotOfferedReason,
-  );
+    legacy = false,
+  ) => ({ name, offered, notOfferedReason, legacy });
+  const fair = row("Fairness Optimized", null);
   const costOff = row("Cost Optimized", false, "cost_no_premium");
-  const fairOn = row("Fairness Optimized", true);
   const costOn = row("Cost Optimized", true);
-  const fairOld = row("Fairness Optimized", null);
   const costOld = row("Cost Optimized", null);
+  // The rows of a schedule generated before the two-card design.
+  const legacyBalanced = row("Balanced", null, null, true);
+  const legacyFair = row("Fairness Optimized", null, null, true);
+  const legacyCostOff = row("Cost Optimized", false, "cost_none_cheaper", true);
 
   it("the constants", () => {
     expect(COST_CHECK_PREFIX).toBe("Cost check:");
-    expect(NOTHING_TO_CHOOSE_SENTENCE).toBe(
-      "This roster covers the schedule one way. There is nothing cheaper or kinder to choose.",
+    expect(LEGACY_SENTENCE).toBe(
+      "These options were generated by an earlier version. Generate again to compare Fairness Optimized and Cost Optimized.",
     );
   });
 
   it("showsAsCostCheck: only a Cost row that was judged not offered", () => {
     expect(showsAsCostCheck(costOff)).toBe(true);
     expect(showsAsCostCheck(costOn)).toBe(false);
-    expect(showsAsCostCheck(fairOff)).toBe(false);
-    expect(showsAsCostCheck(bal)).toBe(false);
+    expect(showsAsCostCheck(fair)).toBe(false);
+    expect(
+      showsAsCostCheck(row("Fairness Optimized", false, "cost_none_cheaper")),
+    ).toBe(false);
   });
 
-  it("a variant generated before the verdict (offered null) is never a Cost check, a Cost copy stays a card", () => {
+  it("a Cost row stored before the verdict (offered null) is never a Cost check and stays a card", () => {
     expect(showsAsCostCheck(costOld)).toBe(false);
-    expect(visibleCards([bal, fairOld, costOld])).toEqual([
-      bal,
-      fairOld,
-      costOld,
-    ]);
-    expect(nothingToChoose([bal, fairOld, costOld])).toBe(false);
+    expect(visibleCards([fair, costOld])).toEqual([fair, costOld]);
   });
 
   it("costCheckLine is 'Cost check: ' + the reason sentence, capital letter kept; null when not a Cost check", () => {
@@ -154,7 +469,7 @@ describe("the Cost check line and the page's layout decisions", () => {
       costCheckLine(row("Cost Optimized", false, "cost_none_cheaper")),
     ).toBe("Cost check: No schedule at least $50 cheaper was found.");
     expect(costCheckLine(costOn)).toBeNull();
-    expect(costCheckLine(fairOff)).toBeNull();
+    expect(costCheckLine(fair)).toBeNull();
     expect(costCheckLine(costOld)).toBeNull();
   });
 
@@ -162,77 +477,23 @@ describe("the Cost check line and the page's layout decisions", () => {
     expect(showsAsCostCheck(row("Cost Optimized", false, null))).toBe(false);
   });
 
-  it("visibleCards leaves out both check rows and keeps order (2026-12-06: a Fairness variant not offered is a line too, not a second card that copies Balanced)", () => {
-    expect(visibleCards([bal, fairOff, costOff])).toEqual([bal]);
-    expect(visibleCards([bal, fairOff, costOn])).toEqual([bal, costOn]);
-    expect(visibleCards([bal, fairOn, costOff])).toEqual([bal, fairOn]);
-    expect(visibleCards([bal, fairOn, costOn])).toEqual([bal, fairOn, costOn]);
-    // A Fairness row from before the verdict was stored keeps its card.
-    expect(visibleCards([bal, fairOld, costOff])).toEqual([bal, fairOld]);
+  it("visibleCards leaves out a Cost row that is not offered, and keeps order", () => {
+    expect(visibleCards([fair, costOff])).toEqual([fair]);
+    expect(visibleCards([fair, costOn])).toEqual([fair, costOn]);
+    expect(visibleCards([costOn, fair])).toEqual([costOn, fair]);
   });
 
-  it("checkLine: 'Fairness check: ' or 'Cost check: ' + the reason sentence; null for a card", () => {
-    expect(FAIRNESS_CHECK_PREFIX).toBe("Fairness check:");
-    // The prefix, then the reason's sentence (the removed Fairness reason
-    // now reads as no cheaper schedule; the page is reworded in a later task).
-    expect(checkLine(fairOff)).toBe(
-      "Fairness check: No schedule at least $50 cheaper was found.",
+  it("a legacy row is never a card and never has a check line: the schedule shows the legacy sentence alone", () => {
+    expect(visibleCards([legacyBalanced, legacyFair, legacyCostOff])).toEqual(
+      [],
     );
-    expect(checkLine(costOff)).toBe(costCheckLine(costOff));
-    expect(checkLine(fairOn)).toBeNull();
-    expect(checkLine(costOn)).toBeNull();
-    expect(checkLine(fairOld)).toBeNull();
-    expect(checkLine(bal)).toBeNull();
-    expect(checkLine(row("Fairness Optimized", false, null))).toBeNull();
+    expect(showsAsCostCheck(legacyCostOff)).toBe(false);
+    expect(costCheckLine(legacyCostOff)).toBeNull();
   });
 
-  it("nothingToChoose only when both variants were judged not offered", () => {
-    expect(nothingToChoose([bal, fairOff, costOff])).toBe(true);
-    expect(nothingToChoose([bal, fairOn, costOff])).toBe(false);
-    expect(nothingToChoose([bal, fairOff, costOn])).toBe(false);
-    expect(nothingToChoose([bal, fairOff])).toBe(false);
-    expect(nothingToChoose([])).toBe(false);
-  });
-
-  it("the grid has as many columns as cards: two cards leave no empty third column", () => {
-    expect(variantGridClass(3)).toBe(
-      "grid gap-4 md:grid-cols-2 lg:grid-cols-3",
-    );
+  it("the grid has two columns for two cards, and one card takes the first of them", () => {
     expect(variantGridClass(2)).toBe("grid gap-4 md:grid-cols-2");
     expect(variantGridClass(1)).toBe("grid gap-4 md:grid-cols-2");
-    expect(variantGridClass(0)).toBe("grid gap-4 md:grid-cols-2");
-  });
-});
-
-describe("isCopyOfBalanced", () => {
-  it("is true for a variant that was not offered and holds Balanced's exact schedule", () => {
-    expect(
-      isCopyOfBalanced({ sameAsBalanced: true, changedAssignments: 0 }),
-    ).toBe(true);
-  });
-
-  it("is false for an offered variant, even one that changes nothing it is scored on", () => {
-    expect(
-      isCopyOfBalanced({ sameAsBalanced: false, changedAssignments: 8 }),
-    ).toBe(false);
-  });
-
-  it("is false for a variant not offered whose stored schedule still differs (rows stored by an older generator)", () => {
-    expect(
-      isCopyOfBalanced({ sameAsBalanced: true, changedAssignments: 3 }),
-    ).toBe(false);
-  });
-
-  it("is false when there is no Balanced to compare with", () => {
-    expect(
-      isCopyOfBalanced({ sameAsBalanced: false, changedAssignments: null }),
-    ).toBe(false);
-    expect(
-      isCopyOfBalanced({ sameAsBalanced: true, changedAssignments: null }),
-    ).toBe(false);
-  });
-
-  it("the card's sentence says it is Balanced's schedule", () => {
-    expect(COPY_OF_BALANCED_SENTENCE).toBe("Same schedule as Balanced.");
+    expect(variantGridClass(0)).toBe("grid gap-4");
   });
 });

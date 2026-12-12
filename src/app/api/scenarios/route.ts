@@ -19,15 +19,13 @@ import {
   variantChanges,
   type ShiftChange,
 } from "@/lib/scenarios/variant-changes";
+import { GONE_NURSE_NAME } from "@/lib/scenarios/variant-wording";
 import {
   compareWithFairness,
   variantFacts,
   type SnapshotRow,
   type VariantFacts,
 } from "@/lib/scenarios/variant-facts";
-
-/** What a card says for a nurse in the stored figures who is no longer on the roster. */
-const GONE_NURSE = "A nurse no longer on the roster";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -185,7 +183,7 @@ export async function GET(request: Request) {
       .filter((r) => r.name === SCENARIO_NAMES.fair)
       .map((r) => [r.scheduleId, factsOf.get(r.id)!]),
   );
-  const nameOf = (id: string) => staffNames.get(id) ?? GONE_NURSE;
+  const nameOf = (id: string) => staffNames.get(id) ?? GONE_NURSE_NAME;
 
   return NextResponse.json(
     withCost.map(({ row, cost }) => {
