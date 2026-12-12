@@ -130,20 +130,47 @@ export function preferencesLine(
 }
 
 /**
- * "Weekend shifts: 5 to 12 per nurse · 157 by regular staff" ("5 per nurse"
- * when the fewest equals the most). The most is the stored figure; the fewest
- * is read from the schedule's facts and never exceeds it; the total is the
- * stored figure. Null when no regular staff has a row (`weekendSpread` null).
+ * "Weekend shifts: 5 to 20 per nurse (most: Denise Walker) · 156 by regular
+ * staff" ("5 per nurse" when the fewest equals the most). The most is the
+ * stored figure and the nurse who has it is named, as on the overtime and
+ * preference lines: a tie reads "(most: 2 nurses)", a nurse who is gone reads
+ * GONE_NURSE_NAME, and a most of 0 names nobody. The fewest is read from the
+ * schedule's facts and never exceeds the most; the total is the stored
+ * figure. Null when no regular staff has a row (`weekendSpread` null).
  */
 export function weekendLine(
   f: VariantFacts,
   figures: FairnessFigures,
+  names: Record<string, string>,
 ): string | null {
   if (!f.weekendSpread) return null;
-  const most = figures.mostWeekendShifts.count;
+  const worst = figures.mostWeekendShifts;
+  const most = worst.count;
   const fewest = Math.min(f.weekendSpread.fewest, most);
   const perNurse = fewest === most ? `${most}` : `${fewest} to ${most}`;
-  return `Weekend shifts: ${perNurse} per nurse · ${figures.regularWeekendShifts} by regular staff`;
+  const who =
+    most <= 0 || worst.staffIds.length === 0
+      ? ""
+      : worst.staffIds.length === 1
+        ? ` (most: ${names[worst.staffIds[0]] ?? GONE_NURSE_NAME})`
+        : ` (most: ${worst.staffIds.length} nurses)`;
+  return `Weekend shifts: ${perNurse} per nurse${who} · ${figures.regularWeekendShifts} by regular staff`;
+}
+
+/**
+ * The badge a card shows for its stored status. "selected" reads "active" in
+ * the strong style. "rejected" (stored when the manager applied the other
+ * option, or set this one aside) reads "not applied" in the neutral style a
+ * draft has: not choosing a schedule is not a fault in it. Any other status
+ * reads as itself, neutral. The stored values do not change.
+ */
+export function statusBadge(status: string): {
+  text: string;
+  tone: "active" | "neutral";
+} {
+  if (status === "selected") return { text: "active", tone: "active" };
+  if (status === "rejected") return { text: "not applied", tone: "neutral" };
+  return { text: status, tone: "neutral" };
 }
 
 /** "Agency: none" / "Agency: 1 shift" / "Agency: 20 shifts", then " · Float: 3 shifts" when there are float shifts. */

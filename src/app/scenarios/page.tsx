@@ -50,6 +50,7 @@ import {
   lessFairLine,
   overtimeLine,
   preferencesLine,
+  statusBadge,
   variantGridClass,
   visibleCards,
   weekendLine,
@@ -74,7 +75,6 @@ interface Scenario {
   scheduleId: string;
   name: string;
   description: string | null;
-  overallScore: number | null;
   coverageScore: number | null;
   costScore: number | null;
   preferenceScore: number | null;
@@ -825,8 +825,9 @@ function ScenariosPageContent() {
               );
               // Every line below is finished by a helper; null means no line.
               const weekend = s.fairnessFigures
-                ? weekendLine(s.facts, s.fairnessFigures)
+                ? weekendLine(s.facts, s.fairnessFigures, s.figureNames)
                 : null;
+              const badge = statusBadge(s.status);
               const costDifference = costDifferenceLine(
                 s.costDifferenceFromFairness,
               );
@@ -852,7 +853,7 @@ function ScenariosPageContent() {
                     s.status === "selected"
                       ? "border-primary shadow-xl ring-2 ring-primary/20 animate-scale-in"
                       : s.status === "rejected"
-                        ? "border-red-200 opacity-60"
+                        ? "opacity-60"
                         : "hover:shadow-lg hover:-translate-y-1"
                   }`}
                 >
@@ -861,14 +862,10 @@ function ScenariosPageContent() {
                       <CardTitle className="text-base">{s.name}</CardTitle>
                       <Badge
                         variant={
-                          s.status === "selected"
-                            ? "default"
-                            : s.status === "rejected"
-                              ? "destructive"
-                              : "secondary"
+                          badge.tone === "active" ? "default" : "secondary"
                         }
                       >
-                        {s.status === "selected" ? "active" : s.status}
+                        {badge.text}
                       </Badge>
                     </div>
                     {description && (
@@ -975,14 +972,6 @@ function ScenariosPageContent() {
                           score={s.preferenceScore}
                         />
                         <ScoreBar label="Skill Mix" score={s.skillMixScore} />
-                      </div>
-                      <div className="mt-2">
-                        <span className="text-sm font-medium">Overall: </span>
-                        <span className="text-lg font-bold">
-                          {s.overallScore !== null
-                            ? Math.round((1 - s.overallScore) * 100) + "%"
-                            : "-"}
-                        </span>
                       </div>
                     </details>
 

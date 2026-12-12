@@ -200,7 +200,23 @@ rounded scores, snapshot, coverage sentence (`coverageSentence`, next to the
 matcher that strips it) and its figures in `scenario.fairness_figures` (JSON).
 Two audit entries: the Fairness one lists every build (`candidates`, with
 `inPool`, figures and dollars) and `storedCandidate`; the Cost one has
-`offered`, `notOfferedReason`, `dollars`, `fairnessDollars`.
+`offered`, `notOfferedReason`, `dollars`, `fairnessDollars` (its sentence
+gives the reason's `notOfferedSentence`, never the code).
+
+**The write is one transaction (final review, 2026-12-13).** The schedule's
+old assignments, option rows and holiday-ledger rows stay in place during the
+builds (no build reads them: the context drops this schedule's own
+assignments, the outside rows skip it, the weekend history ends seven days
+before the period, nothing in the builds reads `scenario` or
+`staff_holiday_assignment`). After the picks, one `db.transaction` deletes the
+old assignments and option rows, inserts the Fairness pick
+(`writeAssignments`, which rebuilds the holiday ledger), checks the new
+assignments' foreign keys (`assertWrittenAssignmentsResolve`), sets the
+schedule's status and inserts the two rows and the two audit entries. A throw
+anywhere rolls it all back, so a failed run leaves the previous draft and
+options as they were. `foreign_keys` is OFF around the whole transaction (old
+callout and swap rows reference the old assignments; a pragma cannot change
+inside a transaction) and restored in a `finally`.
 
 `GET /api/scenarios` reads rows through `withReference` (the reference is the
 schedule's Fairness row; a schedule with a row named Balanced or without
@@ -210,7 +226,7 @@ records), `figureNames`, and for an offered Cost row `changes`,
 `changedAssignments`, `fairnessAssignments`, `costDifferenceFromFairness` and
 `comparison` (`compareWithFairness`: `decidingStep` and `figures` from the
 **stored** figures). The page's card lines are in `variant-wording.ts`
-(`overtimeLine`, `preferencesLine`, `weekendLine`, `agencyLine`, `lessFairLine`, `costCheckLine`, `visibleCards`). The unmet
+(`overtimeLine`, `preferencesLine`, `weekendLine`, `agencyLine`, `lessFairLine`, `costCheckLine`, `visibleCards`, `statusBadge`). The unmet
 preference count and the preference score share one count
 (`preferenceChecks`, `src/lib/scenarios/preference-misses.ts`), which reads
 the weekday in UTC (`weekdayName`, `utcDayOfWeek`), as `softPenalty` and the

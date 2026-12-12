@@ -1314,8 +1314,8 @@ are the six counts, not their order).
 
 With staff overtime first in the order, the fairest build on a roster that
 carries staff overtime is the one that books agency before staff overtime: on
-the stress rosters measured, $6,200 to $6,850 more over twelve weeks (about
-2.3%). The alternative was a limit (Fairness may not cost more than the
+the stress rosters measured, $6,300 to $6,850 more (measured on the finished
+build: $6,316 to $6,536) over twelve weeks (about 2.3%). The alternative was a limit (Fairness may not cost more than the
 baseline build), which would put back the 17-overtime schedule and hide the
 no-overtime one. Founder: no limit. His earlier rule that the first card uses
 overtime before agency up to 48 hours (2026-11-29) now describes the baseline
@@ -1380,3 +1380,37 @@ Recorded as a known limit in `docs/KNOWN-TRAPS.md`.
 If wrong: call `takeFreeFairnessExchanges` on each build in `runGenerationJob`
 before `measureCandidate`, then re-measure on the stress harness (the pick can
 change).
+
+## 2026-12-13 — The regeneration write is one transaction
+
+The generation job deleted the schedule's old assignments, its two option rows
+and its holiday-ledger rows at about 8% progress, before the five builds; the
+new ones were written near the end. A throw or a restart in between left an
+empty schedule, and a regeneration that failed destroyed the manager's draft
+and options (final review). Now the delete, the new assignments and holiday
+ledger, the schedule's status, the two option rows and the two audit entries
+are one transaction after the picks; a failure anywhere in the run leaves the
+previous draft as it was. The builds were checked first: none reads this
+schedule's own assignments, its option rows or the holiday ledger, so leaving
+them in place does not change a build (the pinned build counts and the stress
+harness's picks and dollars are identical). Foreign-key enforcement stays off
+for the whole transaction, as it was for the delete (old callout and swap rows
+point at the old assignments; a pragma cannot change inside a transaction), so
+the transaction checks the new assignments' foreign keys itself before it
+commits.
+
+If wrong: a build that must see the old rows would need the delete back before
+the builds; then the remaining writes can still be one transaction.
+
+## 2026-12-13 — No "Overall" percentage on the cards
+
+"Score details" ended with "Overall: N%", a composite of the five stored
+scores that still weighs the weekend-share score retired from the cards in
+1.23.0. Cost Optimized could therefore show the higher Overall, which reads as
+"Cost is also fairer", the reading the founder ruled out ("Cost must never
+score higher on fairness"). The line is removed from the cards; the four bars
+(Coverage, Cost, Preferences met, Skill Mix) stay. The runner still stores
+`overallScore`.
+
+If wrong: putting a composite back needs one without the weekend-share score,
+and must never rank Cost above Fairness Optimized.

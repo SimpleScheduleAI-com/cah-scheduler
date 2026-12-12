@@ -267,7 +267,7 @@ then weekends. Full coverage achieved.
 Estimated cost as generated $286,890
 Staff overtime: none
 Unmet preferences: 143 in total · most for one nurse 28 (Carol Ramirez)
-Weekend shifts: 4 to 11 per nurse · 131 by regular staff
+Weekend shifts: 4 to 11 per nurse (most: Raymond Patterson) · 131 by regular staff
 Agency: 19 shifts
 Score details (folded)
 Active schedule
@@ -277,7 +277,7 @@ The cheapest of the schedules built. Full coverage achieved.
 Estimated cost as generated $279,341
 Staff overtime: 17 shifts · most for one nurse 5 (Denise Walker)
 Unmet preferences: 132 in total · most for one nurse 29 (Carol Ramirez)
-Weekend shifts: 5 to 13 per nurse · 158 by regular staff
+Weekend shifts: 5 to 13 per nurse (most: Denise Walker) · 158 by regular staff
 Agency: 1 shift
 $7,549 less than Fairness Optimized
 Less fair because: 17 staff overtime shifts where Fairness Optimized has none.
@@ -287,6 +287,17 @@ Score details (folded)
 [ Apply ] [ Reject ]
 ```
 
+- _Amended 2026-12-12 during the build (final review):_ the weekend line names
+  the nurse with the most weekend shifts, as the overtime and preference lines
+  name theirs: "(most: Raymond Patterson)"; a tie reads "(most: 2 nurses)", a
+  nurse no longer on the roster reads "A nurse no longer on the roster", and
+  a most of 0 names nobody. The sketch above shows it (it first read "4 to 11
+  per nurse · 131 by regular staff"); the first sketch of this section
+  predates it. Score details holds the four bars only (no "Overall"
+  percentage: it still weighs the retired weekend-share score, so Cost
+  Optimized could show the higher one), and the badge of an option that is
+  not on the schedule reads "not applied" in the neutral style of a draft
+  (the stored status stays "rejected").
 - The cards have no tagline under the name: the name and the status badge,
   then the description the runner stored.
 - On the Cost card "Score details" comes after the list of changes.
@@ -388,6 +399,15 @@ they no longer decide what is offered.
   Optimized offered: N assignments" (or "Cost Optimized not offered
   (reason): it holds the Fairness Optimized schedule"). The build each came
   from is in the entry's details (`storedCandidate`), not in the sentence.
+  _Amended again in the final review:_ the not-offered entry reads "Cost
+  Optimized not offered: " and the reason's sentence (the one a card gives);
+  the reason code is in the details (`notOfferedReason`).
+- _Amended 2026-12-12 during the build (final review):_ the regeneration
+  write is one transaction after the picks (delete the old assignments,
+  options and holiday-ledger rows; write the new ones, the status, the two
+  rows and the audit entries), so a failed run leaves the previous draft and
+  its options in place. The builds read none of the old rows, so they are
+  unchanged.
 - Bounds as gate tests: the Fairness pick is first in the order among pool
   members; an offered Cost pick is strictly behind it and at least $50
   cheaper; both cover as well as the baseline; no hard rule is broken by

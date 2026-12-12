@@ -439,11 +439,11 @@ describe("compareWithFairness", () => {
     ).toBeNull();
   });
 
-  it("reads the deciding step from the stored figures, not from the snapshots", () => {
-    // The nurse whose 18 overtime shifts are stored is agency in the facts the
-    // snapshots give now (overtime of an agency nurse is not staff overtime):
-    // the snapshots show no overtime on either side, but the stored figures
-    // decide.
+  // compareWithFairness never sees the snapshots; that the route hands it the
+  // stored figures, not a recount, is tested on the route below ("reads the
+  // stored figures, not a recount of the snapshots").
+  it("decides on the stored figures it is given, not on the facts", () => {
+    // The facts show no overtime on either side; the stored figures decide.
     const c = compareWithFairness(
       facts({ overtimeShifts: 0 }),
       facts({ overtimeShifts: 0 }),
@@ -792,6 +792,51 @@ describe("GET /api/scenarios", () => {
     });
     expect(cost.fairnessAssignments).toBe(6);
     expect(cost.changedAssignments).toBe(2);
+  });
+
+  it("reads the stored figures, not a recount of the snapshots", async () => {
+    // Stored figures that no snapshot row supports. A recount of the
+    // snapshots would give Fairness no staff overtime, most weekends 2 (n1),
+    // and Cost 3 staff overtime shifts (n1), deciding on staff overtime. The
+    // stored figures are level on staff overtime and decide on the most
+    // weekend shifts on one nurse, naming n3 (weekend-exempt, no weekend row).
+    await seed();
+    const { db } = await import("@/db");
+    const { scenario } = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const stored = (mostWeekend: number): FairnessFigures => ({
+      staffOvertime: 2,
+      mostOvertime: { count: 2, staffIds: ["n3"] },
+      mostUnmetPreferences: { count: 0, staffIds: [] },
+      unmetPreferences: 0,
+      mostWeekendShifts: { count: mostWeekend, staffIds: ["n3"] },
+      regularWeekendShifts: mostWeekend,
+    });
+    const fairStored = stored(6);
+    const costStored = stored(7);
+    db.update(scenario)
+      .set({ fairnessFigures: fairStored })
+      .where(eq(scenario.id, "sc-fair"))
+      .run();
+    db.update(scenario)
+      .set({ fairnessFigures: costStored })
+      .where(eq(scenario.id, "sc-cost"))
+      .run();
+
+    const by = new Map((await list()).map((r) => [r.name, r]));
+    const fair = by.get("Fairness Optimized")!;
+    const cost = by.get("Cost Optimized")!;
+    expect(fair.fairnessFigures).toEqual(fairStored);
+    expect(cost.fairnessFigures).toEqual(costStored);
+    expect(cost.comparison!.decidingStep).toBe("mostWeekendShifts");
+    expect(cost.comparison!.figures).toEqual({
+      fairness: fairStored,
+      cost: costStored,
+    });
+    expect(fair.figureNames).toEqual({ n3: "n3 Test" });
+    expect(cost.figureNames).toEqual({ n3: "n3 Test" });
+    // The facts are still counted from the snapshots.
+    expect(cost.facts.overtimeShifts).toBe(3);
   });
 
   it("an offered Cost row carries its changes against the Fairness row; the Fairness row carries null", async () => {

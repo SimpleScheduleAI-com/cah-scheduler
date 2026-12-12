@@ -740,11 +740,18 @@ subagent completes work in the same tree, before building on top of them.
 - **Only the baseline build takes the weekend exchanges that cost nothing.**
   `takeFreeFairnessExchanges` runs on the baseline build only. When Fairness
   Optimized is another build (the Fairness own run or a Cost build: 48 of 60
-  schedules in the stress measurement of 2026-12-12), exchanges of two
-  equal-length weekend shifts that cost nothing and even out weekends may
-  remain in it. Deliberately not changed (the builds were out of scope;
+  schedules in the stress measurement of 2026-12-12), exchanges of a
+  weekend shift and a weekday shift of the same length that cost nothing and
+  even out weekends may remain in it. Deliberately not changed (the builds were out of scope;
   `docs/DECISIONS.md`, 2026-12-12). Running it on every build changes which
   build wins: re-measure on the stress harness first.
 - **An existing database needs `npm run db:push` for `scenario.fairness_figures`
   (1.23.0).** Without the column the Schedule Variants page and generation fail
   on a missing column.
+- **The builds must never read this schedule's own stored rows (2026-12-13).**
+  The old draft (its assignments, its two option rows and its holiday-ledger
+  rows) now stays in place until the new one is written in one transaction
+  after the picks, so a build step that read any of them would see the
+  previous run and change the result. Today none does (`buildContext` drops
+  them, `loadOutsideAssignments` skips this schedule, the weekend history ends
+  before the period). A new reader in a build must filter out this schedule.

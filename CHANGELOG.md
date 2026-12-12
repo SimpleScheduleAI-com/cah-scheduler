@@ -64,20 +64,48 @@ Cost is never fairer follows from the choice itself. Design:
   The audit entries read "Fairness Optimized schedule auto-generated: N
   assignments, ..." (its details list every build, its figures, dollars and
   whether it was in the pool) and "Cost Optimized offered: N assignments" or
-  "Cost Optimized not offered (reason): ..."; the build each came from is in
-  the details (`storedCandidate`). (`db/schema.ts`, `scheduler/runner.ts`)
+  "Cost Optimized not offered: " and the reason's sentence (for example "No
+  schedule at least $50 cheaper was found."); the build each came from and
+  the reason code are in the details (`storedCandidate`, `notOfferedReason`).
+  (`db/schema.ts`, `scheduler/runner.ts`)
+- **A failed regeneration keeps the previous draft (final review,
+  2026-12-13).** The job used to delete the schedule's assignments, its two
+  options and its holiday-ledger rows at about 8% progress, before the five
+  builds, so a throw or a restart in between left an empty schedule. Now the
+  delete, the new assignments and holiday-ledger rows, the schedule's status,
+  the two option rows and the two audit entries are one transaction, written
+  after the picks; a failure anywhere in the run leaves the previous draft and
+  its options exactly as they were, and the job is marked failed. No build
+  reads the old rows (the context drops this schedule's own assignments, the
+  outside rows skip it, the weekend history ends seven days before the
+  period, and nothing in the builds reads the options or the holiday ledger),
+  so the builds are unchanged: the pinned build counts and the stress
+  harness's per-schedule picks and dollars are identical. Foreign-key
+  enforcement is off for the whole transaction (old callout and swap records
+  point at the old assignments); the transaction checks that every new
+  assignment names a nurse, shift and schedule that exist before it commits.
+  (`scheduler/runner.ts`)
 - **The cards show counts, not a percentage.** Each card: name and status (no
   line under the name), the stored description, "Estimated cost as generated
   $X", "Staff overtime: none" or "17 shifts · most for one nurse 5 (Denise
   Walker)", "Unmet preferences: 143 in total · most for one nurse 28 (Carol
-  Ramirez)", "Weekend shifts: 4 to 11 per nurse · 131 by regular staff",
-  "Agency: 19 shifts". A tie reads "most for one nurse 4 (2 nurses)". The Cost
+  Ramirez)", "Weekend shifts: 4 to 11 per nurse (most: Raymond Patterson) ·
+  131 by regular staff", "Agency: 19 shifts". A tie reads "most for one nurse
+  4 (2 nurses)" (on the weekend line "(most: 2 nurses)"; no name when the most
+  is 0). The Cost
   card adds "$7,549 less than Fairness Optimized", "Less fair because: ..."
   (the deciding step with both figures; on the three "most" steps a Fairness 0
   reads "where Fairness Optimized has none."), "Changes N of M assignments
   compared with Fairness Optimized.", the list of changes, then "Score
-  details". When Cost is not offered the page shows one card and "Cost check:
-  ..." under it. The weekend-fairness bar and the "Compared with Balanced"
+  details" (Coverage, Cost, Preferences met, Skill Mix). When Cost is not
+  offered the page shows one card and "Cost check: ..." under it. The status
+  badge of an option that is not on the schedule reads "not applied", in the
+  neutral style of a draft (it used to read "rejected", in red, on the
+  Fairness card after the manager applied Cost; the stored status is still
+  "rejected"; `statusBadge`). There is no "Overall" percentage on the cards:
+  it is a composite that still weighs the retired weekend-share score, so
+  Cost Optimized could show the higher one (the stored `overallScore` is
+  unchanged). The weekend-fairness bar and the "Compared with Balanced"
   sentence are gone. The page heading, the progress steps ("Building
   schedules", "Choosing the fairest and the cheapest") and the schedule page's
   preference note name two options. (`scenarios/variant-wording.ts`,
@@ -135,7 +163,8 @@ the Fairness row's snapshot.
   (seed 2: the Fairness pick, $137,136, is the cheapest); ICU Cost at $60 less
   on both seeds; deciding step the most unmet preferences on one nurse.
 - Short-staffed sample, Med-Surg: Cost at $282 and $492 less; Fairness most
-  unmet on one nurse 4, 30 and 39 in total; Cost 11 (Brian Sanders), 45.
+  unmet on one nurse 4 (30 in total on seed 1; 39 on seed 2); Cost 11 (Brian
+  Sanders), 45.
 - Stress B (12 weeks, vacancies and long leave): Fairness with no staff
   overtime and 19 to 21 agency shifts; Cost $7,549 and $7,921 cheaper on
   Med-Surg, $6,985 and $6,261 on ICU, 17 to 18 staff overtime shifts. Stress E
@@ -143,6 +172,11 @@ the Fairness row's snapshot.
   $9,537 on ICU, 21 to 24 staff overtime shifts.
 - The Fairness pick was the baseline build on 12 of 60 schedules, the Fairness
   own run on 35 and the Cost own run on 13; Cost Optimized was offered on 40.
+- Rerun after the one-transaction write (2026-12-13), with a new defect line:
+  no offered Cost option puts a nurse below contract who is at or above it in
+  Fairness Optimized (the definition of `two-cards-bounds.test.ts`). No defect
+  line on any of the 60 schedules; the picks and dollar differences are
+  identical to the first run.
 
 ### Tests
 
@@ -165,6 +199,19 @@ the Fairness row's snapshot.
   `short-staffed-sample.test.ts`, `generate-all-units.test.ts`,
   `mixed-roster-generation.test.ts`, `scheduler/runner-measure.test.ts`,
   `holidays/holiday-ledger.test.ts`: moved to the two rows.
+- `integration/regeneration-write.test.ts` (new, final review): a failure
+  inside the write (the holiday-ledger rebuild throws after the new
+  assignments are in) and a failure in the last build each leave the
+  schedule's assignments, option rows, holiday ledger, schedule row and audit
+  entries exactly as the previous run left them, mark the job failed and leave
+  foreign-key enforcement on; a new assignment naming a nurse who does not
+  exist rolls the write back; the Cost audit entry gives the reason's
+  sentence, not its code. `integration/variants.test.ts` also rejects the
+  three reason codes in an audit description.
+- `scenarios/variant-facts.test.ts`: the list route reads stored figures that
+  no snapshot row supports (it fails if the route recounts them).
+  `scenarios/variant-wording.test.ts`: the weekend line's name, tie, gone
+  nurse and no-name cases; `statusBadge`.
 
 ## [1.22.0] - 2026-11-30
 

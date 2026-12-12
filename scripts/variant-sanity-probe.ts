@@ -1,8 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * Variant sanity probe: replicates the runner's BALANCED→FAIR→COST
- * derivation (as it was before v1.23.0) across multiple seeds and staffing
- * levels, then checks how the weight-profile builds compare. These are builds,
+ * derivation (as the runner makes the builds) across multiple seeds and
+ * staffing levels, then checks how the weight-profile builds compare. These are builds,
  * not the two options a manager sees: since v1.23.0 a generation run offers
  * Fairness Optimized and Cost Optimized, chosen from five builds by the
  * fairness order and dollars (src/lib/scenarios/variants.ts). The build checks:

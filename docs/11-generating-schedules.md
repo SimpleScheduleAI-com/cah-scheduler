@@ -21,7 +21,7 @@ The scheduler counts staffing **by role**, and since version 1.13 the generator 
 - **"Short 1 RN" means nobody could fill that place.** The warning after generating names the shift and the role, for example "2026-11-16 night (ICU): short 2 RN". It means no one on your roster who is allowed to work that shift could take the RN place without breaking a hard rule (leave, rest hours, hour limits and so on). The Schedule page shows the same shift as short.
 - **What to do about a named shortfall:** assign a nurse of that role by hand, bring in a per-diem or agency nurse, or cover the place with a higher license. Until every short shift is fixed, Publish reads **"Publish with N open gaps"** and asks for a reason; the reason is recorded in the audit trail.
 - **An LVN or CNA can never be the charge nurse**, and the supervisor for a Level 2 nurse in ICU or ER must be an RN. The generator follows both rules.
-- **Not changed in 1.13 (changed in 1.14, see below):** the three variants were built the same way and were often identical, and the generator did not aim a nurse's hours at her contract. It still does not build shift blocks.
+- **Not changed in 1.13 (changed in 1.14, see below):** the schedules the app made were built the same way and were often identical, and the generator did not aim a nurse's hours at her contract. It still does not build shift blocks.
 
 ---
 
@@ -66,6 +66,8 @@ The list is sorted with the biggest difference first. A difference of one shift 
 
 > **Note:** Generating a new schedule replaces all existing assignments. If you have manual changes you want to keep, do not regenerate. Use the assignment dialog to make individual edits instead.
 
+> **If generation fails,** nothing is replaced: the schedule keeps the assignments and options it had before, and the page says that generation failed. Generate again when you are ready.
+
 ---
 
 ## The Two Options: Fairness Optimized and Cost Optimized
@@ -100,7 +102,7 @@ Who is counted:
 - **Unmet preferences:** every nurse on the schedule, per-diem and agency nurses included. A shift counts one unmet preference for each of these it breaks: it is not her preferred shift type, it falls on one of her preferred days off, it falls on a weekend she asked to avoid. So one shift can count up to three. A nurse with no preferences on file has none.
 - **Weekend shifts:** full-time, part-time and float nurses who are not exempt from weekends and work at least one shift on this schedule. A weekend shift is a shift on a Saturday or a Sunday.
 
-When two schedules are equal on all six steps, the cheaper one counts as fairer.
+When two schedules are equal on all six steps, the cheaper one is chosen when every schedule has a dollar figure.
 
 ### Why Fairness Optimized can cost more
 
@@ -113,10 +115,10 @@ Each card has its name and status, then one sentence about it ("The fairest of t
 - **Estimated cost as generated $286,890**
 - **Staff overtime:** "none", or for example "17 shifts · most for one nurse 5 (Denise Walker)"
 - **Unmet preferences:** for example "143 in total · most for one nurse 28 (Carol Ramirez)"
-- **Weekend shifts:** for example "4 to 11 per nurse · 131 by regular staff" (the fewest and the most weekend shifts a regular nurse works, then the total)
+- **Weekend shifts:** for example "4 to 11 per nurse (most: Raymond Patterson) · 131 by regular staff" (the fewest and the most weekend shifts a regular nurse works, the nurse who works the most, then the total)
 - **Agency:** "none", "1 shift" or "19 shifts"
 
-When several nurses share the most, the line says how many instead of a name: "most for one nurse 4 (2 nurses)". A nurse who has left the roster since is shown as "A nurse no longer on the roster". Names are shown to managers only, as on the schedule itself.
+When several nurses share the most, the line says how many instead of a name: "most for one nurse 4 (2 nurses)", or on the weekend line "(most: 2 nurses)". A nurse who has left the roster since is shown as "A nurse no longer on the roster". Names are shown to managers only, as on the schedule itself.
 
 The **Cost Optimized** card adds, under its figures:
 
@@ -126,7 +128,7 @@ The **Cost Optimized** card adds, under its figures:
 - **"See the N changes"** (folded). Open it to see each changed shift, for example **Mon, Feb 8 · Night** with "Carol Ramirez instead of Angela Torres": who works that shift in Cost Optimized instead of whom in Fairness Optimized.
 - **Score details** (folded), then **Apply** and **Reject**.
 
-Every card has **Score details** (folded): bars for Coverage, Cost, Preferences met and Skill Mix, and an Overall percentage. The Cost bar counts overtime, agency and float shifts, not dollars: one overtime shift moves it only a fraction of a point on a six-week schedule, which is why the cards lead with counts and dollars. There is no weekend percentage on the cards any more: it went up when regular staff simply worked more weekend shifts, with nobody treated more evenly. The counts above do not.
+Every card has **Score details** (folded): bars for Coverage, Cost, Preferences met and Skill Mix. There is no overall percentage: it mixed in the old weekend percentage, so it could show Cost Optimized as the better schedule overall. The Cost bar counts overtime, agency and float shifts, not dollars: one overtime shift moves it only a fraction of a point on a six-week schedule, which is why the cards lead with counts and dollars. There is no weekend percentage on the cards any more: it went up when regular staff simply worked more weekend shifts, with nobody treated more evenly. The counts above do not.
 
 **Which numbers are "as generated".** The staff overtime, unmet preference and weekend figures, and the names on the card, are saved when the schedule is generated, so a card always agrees with the choice that was made, even if you later change a nurse's preferences or employment type. The fewest weekend shifts per nurse and the agency count are read from today's staff records, and dollars are at today's hourly rates. A change made by hand since generation is in none of the counts. The card marked "active" adds what the schedule costs now, when that differs: "The schedule now costs $12,960 (it has changed since it was generated)."
 
@@ -142,7 +144,7 @@ Each sentence says only what was checked: another schedule can still be cheaper 
 
 ### Dollars and hourly rates
 
-- **Cost Optimized is judged in dollars.** It is offered when it costs at least $50 less than Fairness Optimized. This needs an hourly rate for every nurse on every one of the five schedules.
+- **Cost Optimized is judged in dollars.** It is offered when it costs at least $50 less than Fairness Optimized. This needs an hourly rate for every nurse who works on the schedules being compared.
 - **When some rates are missing**, dollars are not compared at all. Cost Optimized is then offered only when it uses no more agency shifts, no more overtime and agency shifts together, scores better on the Cost score, and is less fair than Fairness Optimized.
 - **The check is made when the schedule is generated**, at the rates of that moment. If you type rates afterwards (the usual order when you import first), or another unit is generated, an offered Cost Optimized can turn out to cost more; its card then says "It costs more than Fairness Optimized at today's rates. Generate again to re-check."
 - **Rates can change both cards.** Two of the five schedules use hourly rates when they are made, and the cheaper of two equally fair schedules goes on the Fairness card.
@@ -192,7 +194,7 @@ If you prefer Cost Optimized:
 3. Click **Apply**. This replaces the current assignments with that option's roster.
 4. The schedule page refreshes automatically.
 
-You can switch back at any time: every option that is not active shows an **Apply** button, whether it was applied before or rejected. When Cost Optimized was not offered there is only the "Cost check:" line and nothing to apply.
+You can switch back at any time: every option that is not active shows an **Apply** button, whether it was applied before or set aside. An option that is not on the schedule is marked **not applied**. When Cost Optimized was not offered there is only the "Cost check:" line and nothing to apply.
 
 ---
 
@@ -270,7 +272,7 @@ The quickest way to schedule a hospital with more than one unit: on the **New Sc
 
 - **The units are generated one after the other, the tightest first.** A unit is tight when the hours its shifts need are close to the contract hours of the regular staff trained for it. On the demo hospital Med-Surg (about 90%) goes before ICU (about 78%). Each unit is built around the nurses the earlier units already hold, so the first unit gets the first pick of a nurse who works in two units. For example, a float nurse trained for both gets most of her hours from whichever unit is generated first. The order is the app's call, not a setting.
 - **Published schedules are never regenerated.** Their shifts count as fixed for the drafts. A draft with different dates is left alone.
-- **If one unit fails, the others still finish.** The list on the Schedule Variants page (it is also shown when you start the run from the schedule page, even if it has already finished) shows each unit with its progress and result, says which failed and why, and has a **View ... variants** link for each one that finished. A unit with no staff or no shifts is skipped and the list says why ("ICU has no staff who can work there."); the other units still run. If the server was restarted during a run, the unit shows "Not finished: the server restarted during generation. Generate again." and you can generate again.
+- **If one unit fails, the others still finish.** The list on the Schedule Variants page (it is also shown when you start the run from the schedule page, even if it has already finished) shows each unit with its progress and result, says which failed and why (a unit that failed keeps the schedule and options it had before), and has a **View ... variants** link for each one that finished. A unit with no staff or no shifts is skipped and the list says why ("ICU has no staff who can work there."); the other units still run. If the server was restarted during a run, the unit shows "Not finished: the server restarted during generation. Generate again." and you can generate again.
 - **An earlier unit's Cost Optimized option is older than the later units.** For each unit that finished before the last one did, the page says: "Its other variants were made before the later units were generated; applying one re-checks it against them." Applying one tells you if it clashes with a later unit's shifts.
 - **One generation at a time.** If another generation is running, yours reads "Waiting for another generation to finish" and starts when it is done. It checks again before it starts: if its schedule was published or archived while it waited, it does not run and says why ("Not generated: the schedule was published while this job was waiting."). A unit that already has a generation queued or running is not started a second time.
 - **A schedule being generated is locked against changes.** Until it finishes, adding or removing a person, logging a callout, filling a callout or an open shift, approving a shift swap, approving leave that would cancel one of its shifts, applying a variant, and publishing, unpublishing or archiving are refused with "A schedule is being generated for this unit. Try again when it finishes." The schedule page says "This schedule is being generated. Changes are paused until it finishes." You can still rename it, and deny a leave request.
@@ -366,7 +368,7 @@ If a shift requires a charge nurse but no RN at Level 4 or Level 5 is eligible (
 ## Frequently Asked Questions
 
 **Can I run generation more than once?**
-Yes. Each run replaces the previous assignments and creates fresh scenarios. Previous scenarios are deleted.
+Yes. Each run replaces the previous assignments and creates fresh options. Previous options are deleted. A run that fails replaces nothing: the previous assignments and options stay as they were.
 
 **Does generation affect leave, callouts, or PRN availability?**
 No. Generation reads those records and respects them as constraints, but it does not modify them.

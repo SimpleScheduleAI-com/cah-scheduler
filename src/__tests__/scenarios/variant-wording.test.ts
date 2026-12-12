@@ -16,6 +16,7 @@ import {
   overtimeLine,
   preferencesLine,
   showsAsCostCheck,
+  statusBadge,
   variantGridClass,
   visibleCards,
   weekendLine,
@@ -156,18 +157,54 @@ describe("weekendLine", () => {
       regularWeekendShifts: 157,
       ...over,
     });
-  it("the range per nurse and the total by regular staff", () => {
+  it("the range per nurse, the nurse who has the most and the total by regular staff", () => {
     expect(
-      weekendLine(facts({ weekendSpread: { fewest: 5, most: 12 } }), f()),
-    ).toBe("Weekend shifts: 5 to 12 per nurse · 157 by regular staff");
+      weekendLine(
+        facts({ weekendSpread: { fewest: 5, most: 12 } }),
+        f(),
+        NAMES,
+      ),
+    ).toBe(
+      "Weekend shifts: 5 to 12 per nurse (most: Carol Ramirez) · 157 by regular staff",
+    );
   });
   it("one number when the fewest equals the most", () => {
     expect(
       weekendLine(
         facts({ weekendSpread: { fewest: 12, most: 12 } }),
         f({ regularWeekendShifts: 96 }),
+        NAMES,
       ),
-    ).toBe("Weekend shifts: 12 per nurse · 96 by regular staff");
+    ).toBe(
+      "Weekend shifts: 12 per nurse (most: Carol Ramirez) · 96 by regular staff",
+    );
+  });
+  it("a tie says how many nurses, not who", () => {
+    expect(
+      weekendLine(
+        facts({ weekendSpread: { fewest: 5, most: 12 } }),
+        f({ mostWeekendShifts: worst(12, ["carol", "angela"]) }),
+        NAMES,
+      ),
+    ).toBe(
+      "Weekend shifts: 5 to 12 per nurse (most: 2 nurses) · 157 by regular staff",
+    );
+  });
+  it("a nurse the names do not know reads as no longer on the roster", () => {
+    expect(
+      weekendLine(facts({ weekendSpread: { fewest: 5, most: 12 } }), f(), {}),
+    ).toBe(
+      `Weekend shifts: 5 to 12 per nurse (most: ${GONE_NURSE_NAME}) · 157 by regular staff`,
+    );
+  });
+  it("no name when the most is 0", () => {
+    expect(
+      weekendLine(
+        facts({ weekendSpread: { fewest: 0, most: 0 } }),
+        f({ mostWeekendShifts: worst(0), regularWeekendShifts: 0 }),
+        NAMES,
+      ),
+    ).toBe("Weekend shifts: 0 per nurse · 0 by regular staff");
   });
   it("the most is the stored figure, and the fewest never exceeds it", () => {
     // The facts, read from the snapshot, say 3 to 9; the stored most is 6.
@@ -175,17 +212,40 @@ describe("weekendLine", () => {
       weekendLine(
         facts({ weekendSpread: { fewest: 3, most: 9 } }),
         f({ mostWeekendShifts: worst(6, ["carol"]) }),
+        NAMES,
       ),
-    ).toBe("Weekend shifts: 3 to 6 per nurse · 157 by regular staff");
+    ).toBe(
+      "Weekend shifts: 3 to 6 per nurse (most: Carol Ramirez) · 157 by regular staff",
+    );
     expect(
       weekendLine(
         facts({ weekendSpread: { fewest: 8, most: 9 } }),
         f({ mostWeekendShifts: worst(6, ["carol"]) }),
+        NAMES,
       ),
-    ).toBe("Weekend shifts: 6 per nurse · 157 by regular staff");
+    ).toBe(
+      "Weekend shifts: 6 per nurse (most: Carol Ramirez) · 157 by regular staff",
+    );
   });
   it("is null when there is no regular staff", () => {
-    expect(weekendLine(facts({ weekendSpread: null }), f())).toBeNull();
+    expect(weekendLine(facts({ weekendSpread: null }), f(), NAMES)).toBeNull();
+  });
+});
+
+describe("statusBadge", () => {
+  it("the applied option reads active, in the strong style", () => {
+    expect(statusBadge("selected")).toEqual({ text: "active", tone: "active" });
+  });
+  it("an option not applied reads 'not applied', in the neutral style a draft has", () => {
+    expect(statusBadge("rejected")).toEqual({
+      text: "not applied",
+      tone: "neutral",
+    });
+    expect(statusBadge("draft")).toEqual({ text: "draft", tone: "neutral" });
+  });
+  it("never reads 'rejected'", () => {
+    for (const status of ["selected", "rejected", "draft"])
+      expect(statusBadge(status).text).not.toMatch(/reject/i);
   });
 });
 

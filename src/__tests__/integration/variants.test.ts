@@ -284,10 +284,13 @@ describe("two rows: the fairest, and the cheapest when it saves $50", () => {
       descriptions.find((d) => d.startsWith("Fairness Optimized")),
     ).toMatch(/^Fairness Optimized schedule auto-generated: \d+ assignments, /);
     expect(descriptions.find((d) => d.startsWith("Cost Optimized"))).toMatch(
-      /^Cost Optimized (offered: \d+ assignments|not offered)/,
+      /^Cost Optimized (offered: \d+ assignments|not offered: [A-Z])/,
     );
+    // No build source and no reason code: the code stays in the details.
     for (const d of descriptions) {
-      expect(d).not.toMatch(/baseline|own run|derived/);
+      expect(d).not.toMatch(
+        /baseline|own run|derived|cost_no_premium|cost_forced_overtime|cost_none_cheaper/,
+      );
     }
     const fairState = entries.find((e) => e?.variant === "fair")!;
     const costState = entries.find((e) => e?.variant === "cost")!;
