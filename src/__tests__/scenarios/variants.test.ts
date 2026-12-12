@@ -19,7 +19,7 @@ import {
   poolHasDollars,
   variantDescription,
   withoutCoverageSentence,
-  withSameAsBalanced,
+  withReference,
   type BuildSource,
   type CandidateMeasure,
   type NotOfferedReason,
@@ -676,8 +676,8 @@ const pairs = (n: number, from = 0) =>
     staffId: `p${i + from}`,
   }));
 
-describe("how a variant's pairs compare with Balanced's", () => {
-  it("counts the pairs the variant has that Balanced does not, out of Balanced's", () => {
+describe("how a Cost row's pairs compare with the Fairness row's", () => {
+  it("counts the pairs the variant has that the Fairness row does not, out of the Fairness row's", () => {
     const b = pairs(100);
     expect(comparePairs(b, b)).toEqual({
       changed: 0,
@@ -700,7 +700,7 @@ describe("how a variant's pairs compare with Balanced's", () => {
     });
   });
 
-  it("handles an empty Balanced", () => {
+  it("handles an empty Fairness row", () => {
     expect(comparePairs([], [])).toEqual({
       changed: 0,
       total: 0,
@@ -714,211 +714,139 @@ describe("how a variant's pairs compare with Balanced's", () => {
   });
 });
 
-describe("withSameAsBalanced", () => {
+describe("withReference", () => {
   const row = (
     id: string,
     scheduleId: string,
     name: string,
     snap: ReturnType<typeof pairs> | null,
-    scores: { fairnessScore: number | null; costScore: number | null },
+    extra: { offered?: boolean | null; withFigures?: boolean } = {},
   ) => ({
     id,
     scheduleId,
     name,
-    ...scores,
+    fairnessScore: 0.5,
+    costScore: 0.5,
     assignmentSnapshot: snap,
+    offered: extra.offered ?? null,
+    fairnessFigures: extra.withFigures === false ? null : figs(),
   });
-  const b = pairs(378);
+  const fair = pairs(378);
   const sixChanged = [...pairs(372), ...pairs(6, 1000)];
 
-  it("flags a copy of Balanced, and a variant that is not better on its own goal", () => {
-    const out = withSameAsBalanced([
-      row("1", "A", "Balanced", b, { fairnessScore: 0.5, costScore: 0.5 }),
-      row("2", "A", "Fairness Optimized", b, {
-        fairnessScore: 0.1,
-        costScore: 0.5,
-      }),
-      row("3", "A", "Cost Optimized", sixChanged, {
-        fairnessScore: 0.1,
-        costScore: 0.5,
-      }),
+  it("marks every row of a schedule legacy when one is named Balanced", () => {
+    const out = withReference([
+      row("1", "A", "Balanced", fair),
+      row("2", "A", "Fairness Optimized", fair),
+      row("3", "A", "Cost Optimized", sixChanged, { offered: true }),
+      row("4", "B", "Fairness Optimized", fair),
+      row("5", "B", "Cost Optimized", sixChanged, { offered: true }),
     ]);
-    expect(out.map((r) => r.sameAsBalanced)).toEqual([false, true, true]);
+    expect(out.map((r) => r.legacy)).toEqual([true, true, true, false, false]);
+    // A legacy row has no pair numbers.
+    expect(out.slice(0, 3).map((r) => r.changedAssignments)).toEqual([
+      null,
+      null,
+      null,
+    ]);
+    expect(out.slice(0, 3).map((r) => r.fairnessAssignments)).toEqual([
+      null,
+      null,
+      null,
+    ]);
   });
 
-  it("offers a better variant that changes 6 of 378 assignments, and says so", () => {
-    const out = withSameAsBalanced([
-      row("1", "A", "Balanced", b, { fairnessScore: 0.5, costScore: 0.5 }),
-      row("2", "A", "Fairness Optimized", sixChanged, {
-        fairnessScore: 0.4,
-        costScore: 0.5,
-      }),
-      row("3", "A", "Cost Optimized", sixChanged, {
-        fairnessScore: 0.5,
-        costScore: 0.497,
-      }),
+  it("marks a Fairness row without stored figures legacy, and so its Cost row", () => {
+    const out = withReference([
+      row("1", "A", "Fairness Optimized", fair, { withFigures: false }),
+      row("2", "A", "Cost Optimized", sixChanged, { offered: true }),
     ]);
-    expect(out.map((r) => r.sameAsBalanced)).toEqual([false, false, true]);
+    expect(out.map((r) => r.legacy)).toEqual([true, true]);
+    expect(out[1].changedAssignments).toBeNull();
+  });
+
+  it("treats a schedule with no Fairness row at all as legacy", () => {
+    const out = withReference([
+      row("1", "A", "Cost Optimized", sixChanged, { offered: true }),
+      row("2", "A", "Custom", fair),
+    ]);
+    expect(out.map((r) => r.legacy)).toEqual([true, true]);
+  });
+
+  it("counts a Cost row's changed pairs against the Fairness row, out of the Fairness row's", () => {
+    const out = withReference([
+      row("1", "A", "Fairness Optimized", fair),
+      row("2", "A", "Cost Optimized", sixChanged, { offered: true }),
+    ]);
     expect(out[1].changedAssignments).toBe(6);
-    expect(out[1].balancedAssignments).toBe(378);
+    expect(out[1].fairnessAssignments).toBe(378);
     expect(
-      changesSentence(out[1].changedAssignments!, out[1].balancedAssignments!),
-    ).toBe("Changes 6 of 378 assignments compared with Balanced.");
-    // Balanced itself has no such numbers.
+      changesSentence(out[1].changedAssignments!, out[1].fairnessAssignments!),
+    ).toBe("Changes 6 of 378 assignments compared with Fairness Optimized.");
+    // The Fairness row has no such numbers.
     expect(out[0].changedAssignments).toBeNull();
+    expect(out[0].fairnessAssignments).toBeNull();
   });
 
-  it("compares each variant with the Balanced scenario of its own schedule", () => {
-    const out = withSameAsBalanced([
-      row("1", "A", "Balanced", b, { fairnessScore: 0.5, costScore: 0.5 }),
-      row("2", "B", "Balanced", pairs(100, 5000), {
-        fairnessScore: 0.5,
-        costScore: 0.5,
-      }),
-      row("3", "B", "Fairness Optimized", pairs(100, 5000), {
-        fairnessScore: 0.1,
-        costScore: 0.5,
-      }),
-      row("4", "A", "Fairness Optimized", sixChanged, {
-        fairnessScore: 0.1,
-        costScore: 0.5,
-      }),
+  it("compares each Cost row with the Fairness row of its own schedule", () => {
+    const out = withReference([
+      row("1", "A", "Fairness Optimized", fair),
+      row("2", "B", "Fairness Optimized", pairs(100, 5000)),
+      row("3", "B", "Cost Optimized", pairs(100, 5000), { offered: false }),
+      row("4", "A", "Cost Optimized", sixChanged, { offered: true }),
     ]);
-    expect(out.map((r) => r.sameAsBalanced)).toEqual([
-      false,
-      false,
-      true,
-      false,
+    expect(out.map((r) => r.changedAssignments)).toEqual([null, null, 0, 6]);
+    expect(out.map((r) => r.fairnessAssignments)).toEqual([
+      null,
+      null,
+      100,
+      378,
     ]);
   });
 
-  it("never flags a schedule without a Balanced scenario or an unknown scenario name", () => {
-    const out = withSameAsBalanced([
-      row("1", "A", "Fairness Optimized", b, {
-        fairnessScore: 0.1,
-        costScore: 0.5,
-      }),
-      row("2", "B", "Balanced", b, { fairnessScore: 0.5, costScore: 0.5 }),
-      row("3", "B", "Custom", b, { fairnessScore: 0.5, costScore: 0.5 }),
-    ]);
-    expect(out.map((r) => r.sameAsBalanced)).toEqual([false, false, false]);
-    expect(out.map((r) => r.changedAssignments)).toEqual([null, null, null]);
+  it("marks a Cost row notOffered only when offered is false", () => {
+    const flags = (offered: boolean | null | undefined) =>
+      withReference([
+        row("1", "A", "Fairness Optimized", fair),
+        {
+          ...row("2", "A", "Cost Optimized", sixChanged),
+          ...(offered === undefined ? {} : { offered }),
+        },
+      ]).map((r) => r.notOffered);
+    expect(flags(false)).toEqual([false, true]);
+    expect(flags(true)).toEqual([false, false]);
+    expect(flags(null)).toEqual([false, false]);
+    expect(flags(undefined)).toEqual([false, false]);
+    // The Fairness row is never one, whatever it stores.
+    expect(
+      withReference([
+        row("1", "A", "Fairness Optimized", fair, { offered: false }),
+      ])[0].notOffered,
+    ).toBe(false);
   });
 
-  it("a missing score cannot show an improvement", () => {
-    const out = withSameAsBalanced([
-      row("1", "A", "Balanced", b, { fairnessScore: 0.5, costScore: 0.5 }),
-      row("2", "A", "Fairness Optimized", sixChanged, {
-        fairnessScore: null,
-        costScore: 0.5,
-      }),
+  it("a not-offered Cost row holds the Fairness pairs: nothing changed", () => {
+    const out = withReference([
+      row("1", "A", "Fairness Optimized", fair),
+      row("2", "A", "Cost Optimized", fair, { offered: false }),
     ]);
-    expect(out[1].sameAsBalanced).toBe(true);
-  });
-
-  it("offered (for a row with no stored verdict) is better by 0.005 and changes at least one pair", () => {
-    const sameAs = (
-      own: number | null,
-      reference: number | null,
-      snap: ReturnType<typeof pairs>,
-    ) =>
-      withSameAsBalanced([
-        row("1", "A", "Balanced", b, {
-          fairnessScore: 0.5,
-          costScore: reference,
-        }),
-        row("2", "A", "Cost Optimized", snap, {
-          fairnessScore: 0.5,
-          costScore: own,
-        }),
-      ])[1].sameAsBalanced;
-    expect(sameAs(0.4, 0.5, sixChanged)).toBe(false);
-    // Only dropped pairs: none changed, not identical.
-    expect(sameAs(0.4, 0.5, pairs(300))).toBe(true);
-    expect(sameAs(0.497, 0.5, sixChanged)).toBe(true);
-    expect(sameAs(null, 0.5, sixChanged)).toBe(true);
-    expect(sameAs(0.4, null, sixChanged)).toBe(true);
+    expect(out[1].changedAssignments).toBe(0);
+    expect(out[1].fairnessAssignments).toBe(378);
   });
 
   it("rows with no stored snapshot (old rows) do not throw", () => {
-    const out = withSameAsBalanced([
-      row("1", "A", "Balanced", null, { fairnessScore: 0.5, costScore: 0.5 }),
-      row("2", "A", "Fairness Optimized", null, {
-        fairnessScore: 0.2,
-        costScore: 0.5,
-      }),
+    const out = withReference([
+      row("1", "A", "Fairness Optimized", null),
+      row("2", "A", "Cost Optimized", null, { offered: true }),
     ]);
-    expect(out.map((r) => r.sameAsBalanced)).toEqual([false, true]);
-  });
-
-  describe("a stored verdict", () => {
-    const withVerdict = (
-      offered: boolean | null | undefined,
-      snap: ReturnType<typeof pairs>,
-      scores: { fairnessScore: number | null; costScore: number | null },
-      name = "Cost Optimized",
-    ) => ({
-      ...row("2", "A", name, snap, scores),
-      ...(offered === undefined ? {} : { offered }),
-    });
-    const balancedRow = row("1", "A", "Balanced", b, {
-      fairnessScore: 0.5,
-      costScore: 0.5,
-    });
-
-    it("offered: true is offered even when its stored score is not better (Cost with more overtime but fewer dollars)", () => {
-      const out = withSameAsBalanced([
-        balancedRow,
-        withVerdict(true, sixChanged, { fairnessScore: 0.5, costScore: 0.6 }),
-      ]);
-      expect(out[1].sameAsBalanced).toBe(false);
-      expect(out[1].changedAssignments).toBe(6);
-    });
-
-    it("offered: false is the same as Balanced even when its stored score is far better", () => {
-      const out = withSameAsBalanced([
-        balancedRow,
-        withVerdict(false, sixChanged, { fairnessScore: 0.5, costScore: 0.1 }),
-      ]);
-      expect(out[1].sameAsBalanced).toBe(true);
-    });
-
-    it("Balanced itself is never the same, whatever it stores", () => {
-      const out = withSameAsBalanced([
-        { ...balancedRow, offered: false },
-        withVerdict(true, sixChanged, { fairnessScore: 0.5, costScore: 0.4 }),
-      ]);
-      expect(out[0].sameAsBalanced).toBe(false);
-    });
-
-    it("a row generated before the verdict was stored (field missing or null) is judged exactly as before", () => {
-      const scores = { fairnessScore: 0.5, costScore: 0.4 };
-      for (const offered of [undefined, null] as const) {
-        const better = withSameAsBalanced([
-          balancedRow,
-          withVerdict(offered, sixChanged, scores),
-        ]);
-        expect(better[1].sameAsBalanced, `better, ${offered}`).toBe(false);
-        const worse = withSameAsBalanced([
-          balancedRow,
-          withVerdict(offered, sixChanged, {
-            fairnessScore: 0.5,
-            costScore: 0.6,
-          }),
-        ]);
-        expect(worse[1].sameAsBalanced, `worse, ${offered}`).toBe(true);
-        const copy = withSameAsBalanced([
-          balancedRow,
-          withVerdict(offered, b, { fairnessScore: 0.5, costScore: 0.1 }),
-        ]);
-        expect(copy[1].sameAsBalanced, `copy, ${offered}`).toBe(true);
-      }
-    });
+    expect(out.map((r) => r.legacy)).toEqual([false, false]);
+    expect(out[1].changedAssignments).toBe(0);
+    expect(out[1].fairnessAssignments).toBe(0);
   });
 });
 
 describe("the text a card shows", () => {
-  it("replaces the final coverage sentence with the same-as-Balanced sentence", () => {
+  it("replaces the final coverage sentence with the not-offered sentence", () => {
     expect(SAME_AS_FAIRNESS_SENTENCE).toBe(
       "No better schedule was found for this goal.",
     );

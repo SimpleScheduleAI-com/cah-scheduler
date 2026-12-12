@@ -3,8 +3,7 @@
  * compared with Balanced. Pure, no database; the card only prints them.
  * Dollars go through `formatDollars` (the one money formatter).
  */
-import { formatDollars } from "@/lib/cost/format";
-import type { VariantComparison, VariantFacts } from "./variant-facts";
+import type { VariantFacts } from "./variant-facts";
 import {
   SCENARIO_NAMES,
   notOfferedSentence,
@@ -12,9 +11,6 @@ import {
 } from "./variants";
 
 export { notOfferedSentence };
-
-export const NO_DIFFERENCE_SENTENCE =
-  "Same overtime, agency and weekend shifts as Balanced.";
 
 /** What a card says instead of its numbers when it holds Balanced's exact schedule. */
 export const COPY_OF_BALANCED_SENTENCE = "Same schedule as Balanced.";
@@ -134,81 +130,4 @@ export function weekendLine(f: VariantFacts): string | null {
   return f.weekendSpread
     ? `Weekend shifts per regular staff member: ${range(f.weekendSpread)}`
     : null;
-}
-
-/** "3 fewer overtime shifts" / "1 more agency shift"; null for no difference. */
-function countPart(diff: number, noun: string): string | null {
-  if (diff === 0) return null;
-  const n = Math.abs(diff);
-  return `${n} ${diff < 0 ? "fewer" : "more"} ${noun} shift${n === 1 ? "" : "s"}`;
-}
-
-/**
- * "Compared with Balanced: $2,340 less; 2 fewer agency shifts; 6 fewer overtime
- * shifts; weekend fairness 90% instead of 86%." The goal sets the order. Cost
- * (the default): dollars, agency, overtime, float, weekend, preferences.
- * Fairness: weekend, preferences, overtime, agency, float, dollars last, so
- * the sentence leads with what the card was offered for; when the weekend
- * percentage went down, the weekend clause follows the preferences.
- * Preferences read "N more preferences met" when fewer are not met, "N fewer
- * preferences met" when more. Parts that are zero, null or unchanged are left out. Dollars that
- * round to $0 read "same cost", but only when something else differs.
- * Weekend: when both fairness percentages are known and differ, "weekend
- * fairness 90% instead of 86%" and nothing about the spread. Otherwise the
- * spread: "weekend spread 2–4 instead of 1–5", or, when the ends are unchanged
- * yet weekend shifts moved between people, "weekend shifts change for 4 people
- * (spread still 1–7)". Nothing different at all gives the no-difference
- * sentence.
- */
-export function comparisonSentence(
-  c: VariantComparison,
-  goal: "fairness" | "cost" = "cost",
-): string {
-  let sameCost = false;
-  let cost: string | null = null;
-  if (c.dollars !== null) {
-    const whole = Math.round(Math.abs(c.dollars));
-    if (whole === 0) sameCost = true;
-    else cost = `${formatDollars(whole)} ${c.dollars < 0 ? "less" : "more"}`;
-  }
-  const agency = countPart(c.agencyShifts, "agency");
-  const float =
-    c.floatShifts === null ? null : countPart(c.floatShifts, "float");
-  const overtime = countPart(c.overtimeShifts, "overtime");
-  let weekend: string | null = null;
-  if (c.weekendFairness && c.weekendFairness.from !== c.weekendFairness.to)
-    weekend = `weekend fairness ${c.weekendFairness.to}% instead of ${c.weekendFairness.from}%`;
-  else if (c.weekendSpread)
-    weekend = `weekend spread ${range(c.weekendSpread.to)} instead of ${range(c.weekendSpread.from)}`;
-  else if (c.weekendStaffChanged > 0) {
-    const n = c.weekendStaffChanged;
-    weekend =
-      `weekend shifts change for ${n} ${n === 1 ? "person" : "people"}` +
-      (c.weekendSpreadStill
-        ? ` (spread still ${range(c.weekendSpreadStill)})`
-        : "");
-  }
-  const prefs = c.preferencesNotMet;
-  const preferences = prefs
-    ? `${Math.abs(prefs)} ${prefs < 0 ? "more" : "fewer"} preference${Math.abs(prefs) === 1 ? "" : "s"} met`
-    : null;
-  // A Fairness card offered on fewer missed preferences can show a weekend
-  // percentage that went down (the unrounded gap is under the margin): the
-  // weekend clause then follows the preferences, so the sentence still leads
-  // with what improved.
-  const weekendDown =
-    !!c.weekendFairness && c.weekendFairness.to < c.weekendFairness.from;
-  const ordered =
-    goal === "fairness"
-      ? weekendDown
-        ? [preferences, weekend, overtime, agency, float, cost]
-        : [weekend, preferences, overtime, agency, float, cost]
-      : [cost, agency, overtime, float, weekend, preferences];
-  const parts = ordered.filter((p): p is string => p !== null);
-  if (parts.length === 0) return NO_DIFFERENCE_SENTENCE;
-  if (sameCost) {
-    if (goal === "fairness") parts.push("same cost");
-    else parts.unshift("same cost");
-  }
-  return `Compared with Balanced: ${parts.join("; ")}.`;
 }

@@ -1,9 +1,12 @@
 /**
- * The facts of a stored variant and how they differ from Balanced.
+ * The facts of a stored row and how the Cost row differs from the Fairness row.
  *
- *  - pure: variantFacts and compareWithBalanced on hand-built snapshots;
+ *  - pure: variantFacts and compareWithFairness on hand-built snapshots and
+ *    stored figures;
  *  - the list route on a small scratch database: `facts` on every row,
- *    `comparison` only on an offered variant, nothing existing changed;
+ *    `comparison` and `changes` only on an offered Cost row of a schedule
+ *    generated now, nothing for a schedule generated before the two-card
+ *    design (legacy), the stored figures and the names they name;
  *  - the route stays manager-only.
  */
 import {
@@ -21,12 +24,13 @@ import fs from "fs";
 import path from "path";
 import os from "os";
 import { authorize } from "@/lib/auth/roles";
+import type { FairnessFigures } from "@/lib/scenarios/fairness-order";
 import {
   preferenceChecks,
   type Preferences,
 } from "@/lib/scenarios/preference-misses";
 import {
-  compareWithBalanced,
+  compareWithFairness,
   scorePercent,
   variantFacts,
   type SnapshotRow,
@@ -369,8 +373,6 @@ describe("variantFacts: preferencesNotMet", () => {
   });
 });
 
-const noFairness = { balanced: null, variant: null };
-
 describe("scorePercent: the percentage the score bars show", () => {
   it("is the whole percent of 1 minus the score, null for a missing score", () => {
     expect(scorePercent(0.14)).toBe(86);
@@ -381,7 +383,26 @@ describe("scorePercent: the percentage the score bars show", () => {
   });
 });
 
-describe("compareWithBalanced", () => {
+/** The six figures from six counts; a worst-off count above 0 names `who`. */
+const figures = (
+  [ot, mostOt, mostUnmet, unmet, mostWeekend, weekend]: number[],
+  who = ["n1"],
+): FairnessFigures => {
+  const worst = (count: number) => ({
+    count,
+    staffIds: count > 0 ? who : [],
+  });
+  return {
+    staffOvertime: ot,
+    mostOvertime: worst(mostOt),
+    mostUnmetPreferences: worst(mostUnmet),
+    unmetPreferences: unmet,
+    mostWeekendShifts: worst(mostWeekend),
+    regularWeekendShifts: weekend,
+  };
+};
+
+describe("compareWithFairness", () => {
   const facts = (over: Partial<VariantFacts> = {}): VariantFacts => ({
     overtimeShifts: 10,
     agencyShifts: 2,
@@ -391,126 +412,76 @@ describe("compareWithBalanced", () => {
     preferencesNotMet: null,
     ...over,
   });
+  const fairFigures = figures([0, 0, 4, 27, 6, 101]);
+  const costFigures = figures([18, 6, 4, 27, 6, 101]);
+  const stored = { fairness: fairFigures, cost: costFigures };
 
-  it("preferencesNotMet is the variant minus Balanced, null when either side is null", () => {
-    expect(
-      compareWithBalanced(
-        facts({ preferencesNotMet: 3 }),
-        facts({ preferencesNotMet: 8 }),
-        null,
-        noFairness,
-      ).preferencesNotMet,
-    ).toBe(-5);
-    expect(
-      compareWithBalanced(
-        facts({ preferencesNotMet: 8 }),
-        facts({ preferencesNotMet: 3 }),
-        null,
-        noFairness,
-      ).preferencesNotMet,
-    ).toBe(5);
-    expect(
-      compareWithBalanced(
-        facts({ preferencesNotMet: null }),
-        facts({ preferencesNotMet: 3 }),
-        null,
-        noFairness,
-      ).preferencesNotMet,
-    ).toBeNull();
-    expect(
-      compareWithBalanced(
-        facts({ preferencesNotMet: 3 }),
-        facts({ preferencesNotMet: null }),
-        null,
-        noFairness,
-      ).preferencesNotMet,
-    ).toBeNull();
-  });
-
-  it("fewer is negative, more is positive, dollars are carried", () => {
-    const c = compareWithBalanced(
-      facts({ overtimeShifts: 4, agencyShifts: 3, floatShifts: 5 }),
-      facts(),
-      -1240,
-      noFairness,
+  it("agency and float shifts are Cost minus Fairness (negative = fewer), dollars are carried", () => {
+    const c = compareWithFairness(
+      facts({ agencyShifts: 0, floatShifts: 5 }),
+      facts({ agencyShifts: 20, floatShifts: 3 }),
+      -8475,
+      stored,
     );
-    expect(c.overtimeShifts).toBe(-6);
-    expect(c.agencyShifts).toBe(1);
-    expect(c.floatShifts).toBe(0);
-    expect(c.dollars).toBe(-1240);
-    expect(c.weekendStaffChanged).toBe(0);
-  });
-
-  it("weekendStaffChanged counts regular staff whose weekend count differs, a missing nurse as 0", () => {
-    const c = compareWithBalanced(
-      facts({ weekendByStaff: { a: 4, b: 1, c: 2, d: 1 } }),
-      facts({ weekendByStaff: { a: 1, b: 4, c: 2, e: 0 } }),
-      null,
-      noFairness,
-    );
-    // a and b differ, c is the same, d is 1 vs missing (0), e is missing vs 0.
-    expect(c.weekendStaffChanged).toBe(3);
-  });
-
-  it("weekend shifts can move between people with the ends unchanged: spread null, people changed, spread still carried", () => {
-    const c = compareWithBalanced(
-      facts({ weekendByStaff: { a: 4, b: 1, c: 2 } }),
-      facts(),
-      null,
-      noFairness,
-    );
-    expect(c.weekendSpread).toBeNull();
-    expect(c.weekendStaffChanged).toBe(2);
-    expect(c.weekendSpreadStill).toEqual({ fewest: 1, most: 4 });
+    expect(c.agencyShifts).toBe(-20);
+    expect(c.floatShifts).toBe(2);
+    expect(c.dollars).toBe(-8475);
   });
 
   it("floatShifts is null when either side is null", () => {
     expect(
-      compareWithBalanced(
-        facts({ floatShifts: null }),
-        facts(),
-        null,
-        noFairness,
-      ).floatShifts,
+      compareWithFairness(facts({ floatShifts: null }), facts(), null, stored)
+        .floatShifts,
     ).toBeNull();
     expect(
-      compareWithBalanced(
-        facts(),
-        facts({ floatShifts: null }),
-        null,
-        noFairness,
-      ).floatShifts,
+      compareWithFairness(facts(), facts({ floatShifts: null }), null, stored)
+        .floatShifts,
     ).toBeNull();
   });
 
-  it("weekend spread is null when equal or unknown, else from Balanced to the variant", () => {
-    expect(
-      compareWithBalanced(facts(), facts(), null, noFairness).weekendSpread,
-    ).toBeNull();
-    expect(
-      compareWithBalanced(
-        facts({ weekendSpread: null }),
-        facts(),
-        null,
-        noFairness,
-      ).weekendSpread,
-    ).toBeNull();
-    expect(
-      compareWithBalanced(
-        facts(),
-        facts({ weekendSpread: null }),
-        null,
-        noFairness,
-      ).weekendSpread,
-    ).toBeNull();
-    expect(
-      compareWithBalanced(
-        facts({ weekendSpread: { fewest: 2, most: 3 } }),
-        facts(),
-        null,
-        noFairness,
-      ).weekendSpread,
-    ).toEqual({ from: { fewest: 1, most: 4 }, to: { fewest: 2, most: 3 } });
+  it("reads the deciding step from the stored figures, not from the snapshots", () => {
+    // The nurse whose 18 overtime shifts are stored is agency in the facts the
+    // snapshots give now (overtime of an agency nurse is not staff overtime):
+    // the snapshots show no overtime on either side, but the stored figures
+    // decide.
+    const c = compareWithFairness(
+      facts({ overtimeShifts: 0 }),
+      facts({ overtimeShifts: 0 }),
+      null,
+      stored,
+    );
+    expect(c.decidingStep).toBe("staffOvertime");
+    expect(c.figures).toEqual({ fairness: fairFigures, cost: costFigures });
+  });
+
+  it("names the first step on which the stored figures differ", () => {
+    const step = (cost: number[]) =>
+      compareWithFairness(facts(), facts(), null, {
+        fairness: fairFigures,
+        cost: figures(cost),
+      }).decidingStep;
+    expect(step([0, 7, 4, 27, 6, 101])).toBe("mostOvertime");
+    expect(step([0, 0, 11, 27, 6, 101])).toBe("mostUnmetPreferences");
+    expect(step([0, 0, 4, 49, 6, 101])).toBe("unmetPreferences");
+    expect(step([0, 0, 4, 27, 9, 101])).toBe("mostWeekendShifts");
+    expect(step([0, 0, 4, 27, 6, 107])).toBe("regularWeekendShifts");
+    // Equal on all six: no step.
+    expect(step([0, 0, 4, 27, 6, 101])).toBeNull();
+  });
+
+  it("is null on decidingStep and figures when a row has no stored figures", () => {
+    for (const missing of [
+      { fairness: null, cost: costFigures },
+      { fairness: fairFigures, cost: null },
+      { fairness: null, cost: null },
+    ]) {
+      const c = compareWithFairness(facts(), facts(), -50, missing);
+      expect(c.decidingStep).toBeNull();
+      expect(c.figures).toBeNull();
+      // The rest is read from the snapshots and still carried.
+      expect(c.dollars).toBe(-50);
+      expect(c.agencyShifts).toBe(0);
+    }
   });
 });
 
@@ -572,10 +543,16 @@ afterAll(() => {
 interface RouteRow {
   id: string;
   name: string;
-  sameAsBalanced: boolean;
-  costDifferenceFromBalanced: number | null;
+  legacy: boolean;
+  notOffered: boolean;
+  offered: boolean | null;
+  costDifferenceFromFairness: number | null;
   facts: VariantFacts;
   changedAssignments: number | null;
+  fairnessAssignments: number | null;
+  fairnessFigures: FairnessFigures | null;
+  figureNames: Record<string, string>;
+  estimatedCost: { total: number };
   changes:
     | {
         shiftId: string;
@@ -588,18 +565,23 @@ interface RouteRow {
     | null;
   comparison: {
     dollars: number | null;
-    overtimeShifts: number;
     agencyShifts: number;
     floatShifts: number | null;
-    weekendSpread: unknown;
+    decidingStep: string | null;
+    figures: { fairness: FairnessFigures; cost: FairnessFigures } | null;
   } | null;
 }
 
+const FAIR_FIGURES = figures([0, 0, 3, 3, 2, 2]);
+const COST_FIGURES = figures([3, 3, 3, 3, 1, 1], ["n1", "gone-nurse"]);
+
 /**
- * One schedule, 6 shifts (Mon..Sun-ish, a "gone" shift id is NOT inserted),
- * nurses n1 (full time), n2 (agency), n3 (full time, weekend-exempt), and three
- * scenarios: Balanced, Fairness Optimized (same scores: not offered) and Cost
- * Optimized (better cost score, fewer overtime shifts: offered).
+ * Schedule sch1, generated now: 6 shifts (a "gone" shift id is NOT inserted),
+ * nurses n1 (full time), n2 (agency), n3 (full time, weekend-exempt), with
+ * hourly rates, and two scenarios with stored figures: Fairness Optimized and
+ * Cost Optimized (offered, behind on staff overtime). Schedule sch2 was
+ * generated before the two-card design: Balanced, Fairness Optimized and Cost
+ * Optimized, no stored figures.
  */
 async function seed() {
   vi.resetModules();
@@ -619,16 +601,17 @@ async function seed() {
       unit: "Med-Surg",
     })
     .run();
-  db.insert(schema.schedule)
-    .values({
-      id: "sch1",
-      name: "Test",
-      startDate: "2026-11-23",
-      endDate: "2026-12-06",
-      unit: "Med-Surg",
-      status: "draft",
-    })
-    .run();
+  for (const id of ["sch1", "sch2"])
+    db.insert(schema.schedule)
+      .values({
+        id,
+        name: id,
+        startDate: "2026-11-23",
+        endDate: "2026-12-06",
+        unit: "Med-Surg",
+        status: "draft",
+      })
+      .run();
   for (const [id, date] of DATES)
     db.insert(schema.shift)
       .values({ id, scheduleId: "sch1", shiftDefinitionId: "def", date })
@@ -637,6 +620,7 @@ async function seed() {
     id: string,
     employmentType: "full_time" | "agency",
     weekendExempt: boolean,
+    hourlyRate: number,
   ) =>
     db
       .insert(schema.staff)
@@ -649,11 +633,12 @@ async function seed() {
         hireDate: "2024-01-01",
         homeUnit: "Med-Surg",
         weekendExempt,
+        hourlyRate,
       })
       .run();
-  nurse("n1", "full_time", false);
-  nurse("n2", "agency", false);
-  nurse("n3", "full_time", true);
+  nurse("n1", "full_time", false, 40);
+  nurse("n2", "agency", false, 90);
+  nurse("n3", "full_time", true, 40);
   // n1 wants nights; every shift here is a day shift.
   db.insert(schema.staffPreferences)
     .values({ staffId: "n1", preferredShift: "night" })
@@ -665,38 +650,32 @@ async function seed() {
     isChargeNurse: false,
     isOvertime,
   });
-  const balancedRows = [
-    pair("mon", "n1", true),
-    pair("tue", "n1", true),
-    pair("sat", "n1", true),
-    pair("sun", "n2"),
-    pair("mon", "n3"),
-    pair("gone", "n1", true), // the shift no longer exists
-  ];
-  const costRows = [
+  const fairRows = [
     pair("mon", "n2"),
     pair("tue", "n1"),
     pair("sat", "n1"),
     pair("sun", "n1"),
     pair("mon", "n3"),
+    pair("gone", "n1"), // the shift no longer exists
+  ];
+  const costRows = [
+    pair("mon", "n1", true),
+    pair("tue", "n1", true),
+    pair("sat", "n1", true),
+    pair("sun", "n2"),
+    pair("mon", "n3"),
   ];
   db.insert(schema.scenario)
     .values([
-      {
-        id: "sc-bal",
-        scheduleId: "sch1",
-        name: "Balanced",
-        fairnessScore: 0.4,
-        costScore: 0.5,
-        assignmentSnapshot: balancedRows,
-      },
       {
         id: "sc-fair",
         scheduleId: "sch1",
         name: "Fairness Optimized",
         fairnessScore: 0.4,
         costScore: 0.5,
-        assignmentSnapshot: balancedRows,
+        status: "selected",
+        assignmentSnapshot: fairRows,
+        fairnessFigures: FAIR_FIGURES,
       },
       {
         id: "sc-cost",
@@ -704,83 +683,121 @@ async function seed() {
         name: "Cost Optimized",
         fairnessScore: 0.4,
         costScore: 0.3,
+        offered: true,
+        assignmentSnapshot: costRows,
+        fairnessFigures: COST_FIGURES,
+      },
+      {
+        id: "old-bal",
+        scheduleId: "sch2",
+        name: "Balanced",
+        fairnessScore: 0.4,
+        costScore: 0.5,
+        assignmentSnapshot: fairRows,
+      },
+      {
+        id: "old-fair",
+        scheduleId: "sch2",
+        name: "Fairness Optimized",
+        fairnessScore: 0.3,
+        costScore: 0.5,
+        offered: true,
+        assignmentSnapshot: costRows,
+      },
+      {
+        id: "old-cost",
+        scheduleId: "sch2",
+        name: "Cost Optimized",
+        fairnessScore: 0.4,
+        costScore: 0.3,
+        offered: true,
         assignmentSnapshot: costRows,
       },
     ])
     .run();
 }
 
-async function list(): Promise<RouteRow[]> {
+async function list(scheduleId = "sch1"): Promise<RouteRow[]> {
   const route = await import("@/app/api/scenarios/route");
   const res = await route.GET(
-    new Request("http://localhost/api/scenarios?scheduleId=sch1"),
+    new Request(`http://localhost/api/scenarios?scheduleId=${scheduleId}`),
   );
   expect(res.status).toBe(200);
   return (await res.json()) as RouteRow[];
 }
 
-describe("the list route carries facts and comparison", () => {
-  it("Balanced and a not-offered variant have comparison null; an offered one has the comparison", async () => {
+describe("GET /api/scenarios", () => {
+  it("returns two rows with the stored figures and names for a schedule generated now", async () => {
     await seed();
     const rows = await list();
+    expect(rows.map((r) => r.name).sort()).toEqual([
+      "Cost Optimized",
+      "Fairness Optimized",
+    ]);
     const by = new Map(rows.map((r) => [r.name, r]));
-    const bal = by.get("Balanced")!;
     const fair = by.get("Fairness Optimized")!;
     const cost = by.get("Cost Optimized")!;
 
-    // Balanced: the unknown-shift row is left out; no isFloat stored.
-    expect(bal.facts).toEqual({
-      overtimeShifts: 3,
-      agencyShifts: 1,
-      floatShifts: null,
-      weekendSpread: { fewest: 1, most: 1 },
-      weekendByStaff: { n1: 1 },
-      // n1's three known rows are day shifts she did not ask for.
-      preferencesNotMet: 3,
+    for (const r of rows) {
+      expect(r.legacy, r.name).toBe(false);
+      expect(r.notOffered, r.name).toBe(false);
+    }
+    // The stored column, as stored, and the names it names.
+    expect(fair.fairnessFigures).toEqual(FAIR_FIGURES);
+    expect(cost.fairnessFigures).toEqual(COST_FIGURES);
+    expect(fair.figureNames).toEqual({ n1: "n1 Test" });
+    expect(cost.figureNames).toEqual({
+      n1: "n1 Test",
+      "gone-nurse": "A nurse no longer on the roster",
     });
-    expect(bal.comparison).toBeNull();
 
-    // Same schedule stored again: not offered, no comparison, same facts.
-    expect(fair.sameAsBalanced).toBe(true);
+    // The Fairness row is the reference: no pair numbers, no comparison, no
+    // changes, no difference in dollars.
+    expect(fair.changedAssignments).toBeNull();
+    expect(fair.fairnessAssignments).toBeNull();
     expect(fair.comparison).toBeNull();
-    expect(fair.facts).toEqual(bal.facts);
-
-    // The offered Cost variant: 3 fewer overtime, same agency, n1 (the only
-    // regular, non-exempt nurse) holds 2 weekend shifts instead of 1.
-    expect(cost.sameAsBalanced).toBe(false);
-    expect(cost.facts).toEqual({
+    expect(fair.changes).toBeNull();
+    expect(fair.costDifferenceFromFairness).toBeNull();
+    // The unknown-shift row is left out; no isFloat stored.
+    expect(fair.facts).toEqual({
       overtimeShifts: 0,
       agencyShifts: 1,
       floatShifts: null,
       weekendSpread: { fewest: 2, most: 2 },
       weekendByStaff: { n1: 2 },
+      // n1's three known rows are day shifts she did not ask for.
       preferencesNotMet: 3,
     });
+
+    // The offered Cost row: 3 overtime shifts on n1, the agency shift moved.
+    expect(cost.facts).toEqual({
+      overtimeShifts: 3,
+      agencyShifts: 1,
+      floatShifts: null,
+      weekendSpread: { fewest: 1, most: 1 },
+      weekendByStaff: { n1: 1 },
+      preferencesNotMet: 3,
+    });
+    expect(cost.costDifferenceFromFairness).toBe(
+      Math.round((cost.estimatedCost.total - fair.estimatedCost.total) * 100) /
+        100,
+    );
+    expect(cost.costDifferenceFromFairness).not.toBeNull();
     expect(cost.comparison).toEqual({
-      dollars: cost.costDifferenceFromBalanced,
-      overtimeShifts: -3,
+      dollars: cost.costDifferenceFromFairness,
       agencyShifts: 0,
       floatShifts: null,
-      weekendSpread: {
-        from: { fewest: 1, most: 1 },
-        to: { fewest: 2, most: 2 },
-      },
-      // Both stored fairness scores are 0.4 in the seed.
-      weekendFairness: { from: 60, to: 60 },
-      weekendStaffChanged: 1,
-      weekendSpreadStill: null,
-      preferencesNotMet: 0,
+      decidingStep: "staffOvertime",
+      figures: { fairness: FAIR_FIGURES, cost: COST_FIGURES },
     });
-    console.log(
-      `route sample, Balanced:\n${JSON.stringify({ facts: bal.facts, comparison: bal.comparison }, null, 2)}\nCost Optimized (offered):\n${JSON.stringify({ facts: cost.facts, comparison: cost.comparison }, null, 2)}`,
-    );
+    expect(cost.fairnessAssignments).toBe(6);
+    expect(cost.changedAssignments).toBe(2);
   });
 
-  it("an offered variant carries its changes, Balanced and a not-offered variant carry null", async () => {
+  it("an offered Cost row carries its changes against the Fairness row; the Fairness row carries null", async () => {
     await seed();
     const rows = await list();
     const by = new Map(rows.map((r) => [r.name, r]));
-    expect(by.get("Balanced")!.changes).toBeNull();
     expect(by.get("Fairness Optimized")!.changes).toBeNull();
     const cost = by.get("Cost Optimized")!;
     expect(Array.isArray(cost.changes)).toBe(true);
@@ -788,70 +805,102 @@ describe("the list route carries facts and comparison", () => {
     expect(cost.changes!.reduce((n, c) => n + c.joins.length, 0)).toBe(
       cost.changedAssignments,
     );
-    expect(cost.changedAssignments).toBe(2);
     expect(cost.changes).toEqual([
       {
         shiftId: "mon",
         date: DATES.get("mon")!,
         shiftType: "day",
         shiftName: "Day",
-        joins: ["n2 Test"],
-        leaves: ["n1 Test"],
+        joins: ["n1 Test"],
+        leaves: ["n2 Test"],
       },
       {
         shiftId: "sun",
         date: DATES.get("sun")!,
         shiftType: "day",
         shiftName: "Day",
-        joins: ["n1 Test"],
-        leaves: ["n2 Test"],
+        joins: ["n2 Test"],
+        leaves: ["n1 Test"],
       },
     ]);
-    console.log(
-      `route sample, changes:\n${JSON.stringify(cost.changes, null, 2)}`,
-    );
   });
 
-  it("existing fields are unchanged", async () => {
+  it("a Cost row that is not offered has no comparison, no changes and no dollars; it holds the Fairness pairs", async () => {
     await seed();
-    const rows = await list();
+    const { db } = await import("@/db");
+    const { scenario } = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const fairStored = db
+      .select()
+      .from(scenario)
+      .where(eq(scenario.id, "sc-fair"))
+      .get()!;
+    db.update(scenario)
+      .set({
+        offered: false,
+        notOfferedReason: "cost_none_cheaper",
+        assignmentSnapshot: fairStored.assignmentSnapshot,
+        fairnessFigures: FAIR_FIGURES,
+      })
+      .where(eq(scenario.id, "sc-cost"))
+      .run();
+    const cost = (await list()).find((r) => r.name === "Cost Optimized")!;
+    expect(cost.notOffered).toBe(true);
+    expect(cost.legacy).toBe(false);
+    expect(cost.comparison).toBeNull();
+    expect(cost.changes).toBeNull();
+    expect(cost.costDifferenceFromFairness).toBeNull();
+    expect(cost.changedAssignments).toBe(0);
+    expect(cost.fairnessAssignments).toBe(6);
+  });
+
+  it("returns legacy rows, with no comparison and no changes, for a schedule holding a Balanced row", async () => {
+    await seed();
+    const rows = await list("sch2");
+    expect(rows).toHaveLength(3);
     for (const r of rows) {
-      expect(r).toHaveProperty("estimatedCost");
-      expect(r).toHaveProperty("scheduleCostNow");
-      expect(r).toHaveProperty("changedAssignments");
-      expect(r).toHaveProperty("balancedAssignments");
-      expect(r).toHaveProperty("costDifferenceFromBalanced");
+      expect(r.legacy, r.name).toBe(true);
+      expect(r.comparison, r.name).toBeNull();
+      expect(r.changes, r.name).toBeNull();
+      expect(r.costDifferenceFromFairness, r.name).toBeNull();
+      expect(r.changedAssignments, r.name).toBeNull();
+      expect(r.fairnessAssignments, r.name).toBeNull();
+      expect(r.fairnessFigures, r.name).toBeNull();
+      expect(r.figureNames, r.name).toEqual({});
     }
   });
-});
 
-describe("compareWithBalanced: weekend fairness", () => {
-  const facts = (): VariantFacts => ({
-    overtimeShifts: 0,
-    agencyShifts: 0,
-    floatShifts: null,
-    weekendSpread: { fewest: 1, most: 4 },
-    weekendByStaff: {},
-    preferencesNotMet: null,
+  it("names a nurse who was removed from the roster as 'A nurse no longer on the roster'", async () => {
+    await seed();
+    const cost = (await list()).find((r) => r.name === "Cost Optimized")!;
+    expect(cost.fairnessFigures!.mostOvertime.staffIds).toContain("gone-nurse");
+    expect(cost.figureNames["gone-nurse"]).toBe(
+      "A nurse no longer on the roster",
+    );
+    // A nurse still on the roster is named.
+    expect(cost.figureNames.n1).toBe("n1 Test");
   });
 
-  it("carries Balanced's and the variant's weekend fairness in whole percent, the number the bar shows", () => {
-    expect(
-      compareWithBalanced(facts(), facts(), null, {
-        balanced: 0.14,
-        variant: 0.1,
-      }).weekendFairness,
-    ).toEqual({ from: 86, to: 90 });
-  });
-
-  it("is null when either stored score is null", () => {
-    for (const fairness of [
-      { balanced: null, variant: 0.1 },
-      { balanced: 0.14, variant: null },
-      { balanced: null, variant: null },
-    ])
-      expect(
-        compareWithBalanced(facts(), facts(), null, fairness).weekendFairness,
-      ).toBeNull();
+  it("carries every field a card reads, on every row", async () => {
+    await seed();
+    for (const r of await list()) {
+      for (const key of [
+        "legacy",
+        "notOffered",
+        "changedAssignments",
+        "fairnessAssignments",
+        "costDifferenceFromFairness",
+        "fairnessFigures",
+        "figureNames",
+        "facts",
+        "changes",
+        "comparison",
+        "estimatedCost",
+        "scheduleCostNow",
+        "offered",
+        "notOfferedReason",
+      ])
+        expect(r, `${r.name}: ${key}`).toHaveProperty(key);
+    }
   });
 });

@@ -1,10 +1,10 @@
 /**
- * Which assignments a variant changes compared with Balanced, shift by shift.
+ * Which assignments the Cost row changes compared with the Fairness row, shift by shift.
  * Pure, no database: the scenarios route reads the shift dates, types and names
  * and the staff names and hands them in; the page prints the list.
  *
  * "Joins" are the same pairs `comparePairs` counts as changed (a pair the
- * variant has and Balanced does not), so the joins of all the changes add up to
+ * variant has and the Fairness row does not), so the joins of all the changes add up to
  * the number the card already prints. A shift that is not in `shiftInfo` (the
  * schedule was regenerated since) is left out.
  */
@@ -18,9 +18,9 @@ export interface ShiftChange {
   shiftType: string;
   /** The shift definition's name when known, else "". */
   shiftName: string;
-  /** People on this shift in the variant and not in Balanced (full names, sorted). */
+  /** People on this shift in the variant and not in the Fairness row (full names, sorted). */
   joins: string[];
-  /** People on this shift in Balanced and not in the variant (full names, sorted). */
+  /** People on this shift in the Fairness row and not in the variant (full names, sorted). */
   leaves: string[];
 }
 
@@ -32,7 +32,7 @@ interface Pair {
 const byName = (a: string, b: string) => a.localeCompare(b);
 
 export function variantChanges(
-  balanced: Pair[],
+  fairness: Pair[],
   variant: Pair[],
   shiftInfo: Map<
     string,
@@ -49,7 +49,7 @@ export function variantChanges(
     }
     return m;
   };
-  const b = staffOn(balanced);
+  const b = staffOn(fairness);
   const v = staffOn(variant);
 
   const changes: ShiftChange[] = [];
@@ -105,7 +105,7 @@ export function changeShiftLabel(c: ShiftChange): string {
 /**
  * The summary of the collapsed list. `assignments` is the card's own number
  * ("Changes N of M assignments": people who work a shift in the variant and
- * not in Balanced), so the two lines never disagree; `shifts` is the number of
+ * not in the Fairness row), so the two lines never disagree; `shifts` is the number of
  * rows, named only when it differs (two people changing on one shift).
  */
 export function changesSummary(assignments: number, shifts: number): string {

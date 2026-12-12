@@ -307,104 +307,91 @@ export interface SnapshotPair {
 }
 
 /**
- * How a variant's (shift, nurse) pairs compare with Balanced's: `changed` is
- * the number of pairs the variant has that Balanced does not, `total` the
- * number of pairs Balanced has, `identical` true when the two sets are equal.
+ * How a Cost row's (shift, nurse) pairs compare with the Fairness row's:
+ * `changed` is the number of pairs the Cost row has that the Fairness row does
+ * not, `total` the number of pairs the Fairness row has, `identical` true when
+ * the two sets are equal.
  */
 export function comparePairs(
-  balanced: SnapshotPair[],
+  fairness: SnapshotPair[],
   variant: SnapshotPair[],
 ): { changed: number; total: number; identical: boolean } {
   const key = (p: SnapshotPair) => `${p.shiftId}|${p.staffId}`;
-  const b = new Set(balanced.map(key));
+  const f = new Set(fairness.map(key));
   const v = new Set(variant.map(key));
   let changed = 0;
-  for (const k of v) if (!b.has(k)) changed++;
+  for (const k of v) if (!f.has(k)) changed++;
   let missing = 0;
-  for (const k of b) if (!v.has(k)) missing++;
-  return { changed, total: b.size, identical: changed === 0 && missing === 0 };
+  for (const k of f) if (!v.has(k)) missing++;
+  return { changed, total: f.size, identical: changed === 0 && missing === 0 };
 }
 
-/** The row fields `withSameAsBalanced` reads. */
+/** The row fields `withReference` reads. */
 export interface ScenarioLike {
   id: string;
   scheduleId: string;
   name: string;
-  fairnessScore: number | null;
-  costScore: number | null;
   assignmentSnapshot: SnapshotPair[] | null;
-  /** The runner's stored verdict; null or missing on rows stored before it. */
+  /** The runner's stored verdict on the Cost row; null or missing on the Fairness row and on older rows. */
   offered?: boolean | null;
+  /** The six figures the runner stored; null or missing on rows stored before the two-card design. */
+  fairnessFigures?: FairnessFigures | null;
 }
 
 /**
- * Offered, for a row with no stored verdict (stored before the runner wrote
- * one): better than Balanced on the variant's own goal by at least
- * SCORE_EPSILON, and not the same pairs as Balanced. A missing score cannot
- * show an improvement.
+ * Adds, per row, what the cards read against the schedule's Fairness row (the
+ * reference):
+ *  - `legacy`: the schedule was generated before the two-card design, which
+ *    is when it has a row named Balanced, or no Fairness row, or a Fairness
+ *    row with no stored figures. Every row of such a schedule is legacy; its
+ *    cards are not shown.
+ *  - `notOffered`: a Cost row whose stored verdict is `offered === false`.
+ *    It holds the Fairness schedule. The Fairness row is never one.
+ *  - `changedAssignments` and `fairnessAssignments`: for a Cost row of a
+ *    schedule that is not legacy, the pairs it has that the Fairness row does
+ *    not, and the Fairness row's pairs (the card's "Changes N of M
+ *    assignments"); null on the Fairness row, on any other name and on legacy
+ *    rows.
  */
-function isOffered(
-  goalScore: number | null,
-  balancedGoalScore: number | null,
-  changedPairs: number,
-): boolean {
-  if (goalScore === null || balancedGoalScore === null) return false;
-  return changedPairs > 0 && isBetterScore(goalScore, balancedGoalScore);
-}
-
-/**
- * Adds `sameAsBalanced` to each scenario row. A row with a stored verdict
- * (`offered` true or false) is `sameAsBalanced` when it is not offered, what its
- * stored scores say notwithstanding. A row without one (null or missing) is
- * `sameAsBalanced` when the variant's own-goal score (fairness for Fairness
- * Optimized, cost for Cost Optimized) is not better than Balanced's by at least
- * SCORE_EPSILON, or its pairs are identical to Balanced's. Also adds `changedAssignments` (pairs the variant has that
- * Balanced does not) and `balancedAssignments` (Balanced's pairs), for the
- * card's "Changes N of M assignments" line; both are null for Balanced, a
- * schedule with no Balanced scenario, and any other scenario name. Those, and
- * Balanced itself, are never `sameAsBalanced`.
- */
-export function withSameAsBalanced<T extends ScenarioLike>(
+export function withReference<T extends ScenarioLike>(
   rows: T[],
 ): (T & {
-  sameAsBalanced: boolean;
+  legacy: boolean;
+  notOffered: boolean;
   changedAssignments: number | null;
-  balancedAssignments: number | null;
+  fairnessAssignments: number | null;
 })[] {
-  const balancedBySchedule = new Map<string, T>();
-  for (const r of rows)
-    if (r.name === LEGACY_BALANCED_NAME)
-      balancedBySchedule.set(r.scheduleId, r);
+  const fairBySchedule = new Map<string, T>();
+  const hasBalanced = new Set<string>();
+  for (const r of rows) {
+    if (r.name === LEGACY_BALANCED_NAME) hasBalanced.add(r.scheduleId);
+    else if (r.name === SCENARIO_NAMES.fair)
+      fairBySchedule.set(r.scheduleId, r);
+  }
 
   return rows.map((r) => {
-    const base = balancedBySchedule.get(r.scheduleId);
-    const goal =
-      r.name === SCENARIO_NAMES.fair
-        ? ([r.fairnessScore, base?.fairnessScore ?? null] as const)
-        : r.name === SCENARIO_NAMES.cost
-          ? ([r.costScore, base?.costScore ?? null] as const)
-          : null;
-    if (!base || !goal)
+    const fair = fairBySchedule.get(r.scheduleId);
+    const legacy =
+      hasBalanced.has(r.scheduleId) || !fair || !fair.fairnessFigures;
+    const notOffered = r.name === SCENARIO_NAMES.cost && r.offered === false;
+    if (legacy || r.name !== SCENARIO_NAMES.cost)
       return {
         ...r,
-        sameAsBalanced: false,
+        legacy,
+        notOffered,
         changedAssignments: null,
-        balancedAssignments: null,
+        fairnessAssignments: null,
       };
-
-    const [own, reference] = goal;
     const pairs = comparePairs(
-      base.assignmentSnapshot ?? [],
+      fair.assignmentSnapshot ?? [],
       r.assignmentSnapshot ?? [],
     );
     return {
       ...r,
-      sameAsBalanced:
-        typeof r.offered === "boolean"
-          ? !r.offered
-          : pairs.identical || !isOffered(own, reference, pairs.changed),
+      legacy,
+      notOffered,
       changedAssignments: pairs.changed,
-      balancedAssignments: pairs.total,
+      fairnessAssignments: pairs.total,
     };
   });
 }
@@ -416,19 +403,19 @@ export interface CostLike {
 }
 
 /**
- * This variant's total minus Balanced's, in dollars rounded to cents, for an
- * offered variant (`offered` is `!sameAsBalanced`). Null when the variant is not
- * offered, Balanced is missing, or either side has uncosted hours (the two
- * totals do not cover the same hours, so they cannot be compared).
+ * The Cost row's total minus the Fairness row's, in dollars rounded to cents,
+ * for an offered Cost row. Null when it is not offered, the Fairness row is
+ * missing, or either side has uncosted hours (the two totals do not cover the
+ * same hours, so they cannot be compared).
  */
-export function costDifferenceFromBalanced(
+export function costDifferenceFromFairness(
   offered: boolean,
   own: CostLike,
-  balanced: CostLike | null,
+  fairness: CostLike | null,
 ): number | null {
-  if (!offered || !balanced) return null;
-  if (own.uncosted.hours > 0 || balanced.uncosted.hours > 0) return null;
-  return (cents(own.total) - cents(balanced.total)) / 100;
+  if (!offered || !fairness) return null;
+  if (own.uncosted.hours > 0 || fairness.uncosted.hours > 0) return null;
+  return (cents(own.total) - cents(fairness.total)) / 100;
 }
 
 /** What a schedule leaves uncovered, for the coverage sentence. */
@@ -497,18 +484,18 @@ export function withoutCoverageSentence(description: string): string {
 }
 
 /**
- * The description a card shows. For a variant that is not offered the final
- * coverage sentence is replaced by SAME_AS_FAIRNESS_SENTENCE (rows stored
- * before the runner wrote it); otherwise the stored description is shown as it
- * is. With a `reason` (the stored verdict) the final sentence is the reason's
- * own, `notOfferedSentence(reason)`, after the same lead.
+ * The description a card shows. For a Cost row that is not offered the final
+ * coverage sentence is replaced by SAME_AS_FAIRNESS_SENTENCE (the runner stores
+ * a description that already ends with it); otherwise the stored description
+ * is shown as it is. With a `reason` (the stored verdict) the final sentence is
+ * the reason's own, `notOfferedSentence(reason)`, after the same lead.
  */
 export function variantDescription(
   description: string | null,
-  sameAsBalanced: boolean,
+  notOffered: boolean,
   reason?: NotOfferedReason | null,
 ): string | null {
-  if (!sameAsBalanced) return description;
+  if (!notOffered) return description;
   const ending = reason
     ? notOfferedSentence(reason)
     : SAME_AS_FAIRNESS_SENTENCE;
@@ -524,9 +511,9 @@ export function variantDescription(
   return lead ? `${lead} ${ending}` : ending;
 }
 
-/** The line an offered variant's card shows under its description. */
+/** The line an offered Cost card shows under its description. */
 export function changesSentence(changed: number, total: number): string {
-  return `Changes ${changed} of ${total} assignments compared with Balanced.`;
+  return `Changes ${changed} of ${total} assignments compared with Fairness Optimized.`;
 }
 
 /**

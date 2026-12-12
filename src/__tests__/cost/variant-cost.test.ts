@@ -19,7 +19,7 @@ import { describe, it, expect, vi } from "vitest";
 import { authorize } from "@/lib/auth/roles";
 import { buildSampleWorkbook } from "@/lib/demo/sample-hospital";
 import {
-  costDifferenceFromBalanced,
+  costDifferenceFromFairness,
   eligiblePool,
   pickCheapest,
   type CandidateMeasure,
@@ -246,22 +246,22 @@ describe("the card's cost lines", () => {
   });
 });
 
-describe("costDifferenceFromBalanced", () => {
+describe("costDifferenceFromFairness", () => {
   const c = (total: number, hours = 0) => ({
     total,
     uncosted: { staffCount: hours > 0 ? 1 : 0, hours },
   });
-  it("is this total minus Balanced's, in cents, for an offered variant", () => {
-    expect(costDifferenceFromBalanced(true, c(10_000.1), c(10_000.3))).toBe(
+  it("is this total minus the Fairness row's, in cents, for an offered Cost row", () => {
+    expect(costDifferenceFromFairness(true, c(10_000.1), c(10_000.3))).toBe(
       -0.2,
     );
-    expect(costDifferenceFromBalanced(true, c(500), c(400))).toBe(100);
+    expect(costDifferenceFromFairness(true, c(500), c(400))).toBe(100);
   });
-  it("is null when not offered, or when either side has uncosted hours, or Balanced is missing", () => {
-    expect(costDifferenceFromBalanced(false, c(1), c(2))).toBeNull();
-    expect(costDifferenceFromBalanced(true, c(1, 5), c(2))).toBeNull();
-    expect(costDifferenceFromBalanced(true, c(1), c(2, 5))).toBeNull();
-    expect(costDifferenceFromBalanced(true, c(1), null)).toBeNull();
+  it("is null when not offered, or when either side has uncosted hours, or the Fairness row is missing", () => {
+    expect(costDifferenceFromFairness(false, c(1), c(2))).toBeNull();
+    expect(costDifferenceFromFairness(true, c(1, 5), c(2))).toBeNull();
+    expect(costDifferenceFromFairness(true, c(1), c(2, 5))).toBeNull();
+    expect(costDifferenceFromFairness(true, c(1), null)).toBeNull();
   });
 });
 
@@ -280,14 +280,15 @@ describe("access", () => {
 interface ScenarioJson {
   id: string;
   name: string;
-  sameAsBalanced: boolean;
+  notOffered: boolean;
+  legacy: boolean;
   assignmentSnapshot: { shiftId: string; staffId: string }[] | null;
   estimatedCost: {
     total: number;
     overtimePremium: number;
     uncosted: { staffCount: number; hours: number };
   };
-  costDifferenceFromBalanced: number | null;
+  costDifferenceFromFairness: number | null;
   status: string;
   scheduleCostNow: {
     total: number;
@@ -370,27 +371,24 @@ describe("variants show dollars on the generated sample (seed 1)", () => {
         expect(r.estimatedCost.overtimePremium).toBe(expected.overtimePremium);
         expect(r.estimatedCost.uncosted).toEqual(expected.uncosted);
         expect(r.estimatedCost.uncosted.hours).toBe(0);
-        // A new run has no Balanced row, so the API's difference from
-        // Balanced is null on both rows (the difference from the Fairness row
-        // is read in a later task).
-        expect(r.costDifferenceFromBalanced).toBeNull();
+        expect(r.legacy, `${g.unit} ${r.name}: a run now is not legacy`).toBe(
+          false,
+        );
         report.push(
-          `${g.unit} ${r.name}: $${r.estimatedCost.total} offered=${r.name === "Fairness Optimized" ? "-" : !r.sameAsBalanced}`,
+          `${g.unit} ${r.name}: $${r.estimatedCost.total} offered=${r.name === "Fairness Optimized" ? "-" : !r.notOffered}`,
         );
       }
-      // The difference a card will show, by the same rule: this total minus
-      // the Fairness row's, in cents.
-      expect(
-        costDifferenceFromBalanced(
-          true,
-          cost.estimatedCost,
-          fair.estimatedCost,
-        ),
-      ).toBe(
-        Math.round(
-          (cost.estimatedCost.total - fair.estimatedCost.total) * 100,
-        ) / 100,
-      );
+      // The Fairness row is the reference: no difference. The Cost row shows
+      // this total minus the Fairness row's, in cents, when it is offered, and
+      // none when it is not.
+      expect(fair.costDifferenceFromFairness).toBeNull();
+      if (cost.notOffered) expect(cost.costDifferenceFromFairness).toBeNull();
+      else
+        expect(cost.costDifferenceFromFairness).toBe(
+          Math.round(
+            (cost.estimatedCost.total - fair.estimatedCost.total) * 100,
+          ) / 100,
+        );
 
       const logs = db
         .select()
@@ -459,7 +457,7 @@ describe("variants show dollars on the generated sample (seed 1)", () => {
       .run();
     const rows = await getScenarios(first.scheduleId);
     for (const r of rows) {
-      expect(r.costDifferenceFromBalanced).toBeNull();
+      expect(r.costDifferenceFromFairness).toBeNull();
       expect(r.estimatedCost.uncosted.staffCount).toBeGreaterThan(0);
     }
   });

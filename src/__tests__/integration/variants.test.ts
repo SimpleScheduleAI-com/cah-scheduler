@@ -45,12 +45,14 @@ interface ScenarioRow {
   offered: boolean | null;
   notOfferedReason: string | null;
   estimatedCost: { total: number };
-  sameAsBalanced: boolean;
+  notOffered: boolean;
+  legacy: boolean;
   changedAssignments: number | null;
-  balancedAssignments: number | null;
+  fairnessAssignments: number | null;
   description: string | null;
-  /** The card's comparison with Balanced; preferencesNotMet is variant minus Balanced. */
-  comparison: { preferencesNotMet: number | null } | null;
+  /** The Cost card's comparison with the Fairness card. */
+  comparison: { decidingStep: string | null } | null;
+  changes: unknown[] | null;
   assignmentSnapshot:
     | {
         shiftId: string;
@@ -392,18 +394,87 @@ describe("two rows: the fairest, and the cheapest when it saves $50", () => {
       "weekend fairness of the Fairness own run",
     ).toBeLessThanOrEqual(baseline.weekendScore + 0.05);
 
-    // ── The API's sameAsBalanced, for a schedule generated before the
-    // two-card design ──
-    // Such a schedule has a row named Balanced. One is stored here as a copy of
-    // the Fairness row, so the rows of this run play an earlier run's rows.
+    // ── What the API says of the stored verdict ──
+    // The Fairness row is the reference: no pair numbers, no comparison.
     const { scenario } = await import("@/db/schema");
     const { eq } = await import("drizzle-orm");
+    expect(fairRow.legacy).toBe(false);
+    expect(fairRow.notOffered).toBe(false);
+    expect(fairRow.changedAssignments).toBeNull();
+    expect(fairRow.fairnessAssignments).toBeNull();
+    expect(fairRow.comparison).toBeNull();
+
+    const snapshot = fairRow.assignmentSnapshot!;
+    const n = snapshot.length;
+    expect(n).toBeGreaterThan(100);
+    /** A copy of the Fairness pairs with the first `k` given to someone else. */
+    const withDifferent = (k: number) =>
+      snapshot.map((a, i) =>
+        i < k ? { ...a, staffId: `someone-else-${i}` } : { ...a },
+      );
+    const costId = byName.get("Cost Optimized")!.id;
+    const rowOf = async (name: string) =>
+      (await getScenarios(g.scheduleId)).find((r) => r.name === name)!;
+    const setVerdict = (
+      offered: boolean,
+      reason: string | null,
+      pairs: typeof snapshot,
+    ) =>
+      db
+        .update(scenario)
+        .set({ assignmentSnapshot: pairs, offered, notOfferedReason: reason })
+        .where(eq(scenario.id, costId))
+        .run();
+
+    // An offered Cost row says how many of the Fairness row's pairs it
+    // changes, however few: 6 of n here.
+    setVerdict(true, null, withDifferent(6));
+    const six = await rowOf("Cost Optimized");
+    expect(six.notOffered).toBe(false);
+    expect(six.legacy).toBe(false);
+    expect(six.offered).toBe(true);
+    expect(six.notOfferedReason).toBeNull();
+    expect(six.changedAssignments).toBe(6);
+    expect(six.fairnessAssignments).toBe(n);
+    expect(six.comparison).not.toBeNull();
+    const { changesSentence } = await import("@/lib/scenarios/variants");
+    expect(changesSentence(6, n)).toBe(
+      `Changes 6 of ${n} assignments compared with Fairness Optimized.`,
+    );
+
+    // The stored verdict decides, not the scores: a row that is not offered
+    // holds the Fairness pairs and has no comparison, whatever its scores.
+    db.update(scenario)
+      .set({ costScore: 0.01 })
+      .where(eq(scenario.id, costId))
+      .run();
+    setVerdict(false, "cost_none_cheaper", withDifferent(0));
+    const notOffered = await rowOf("Cost Optimized");
+    expect(notOffered.notOffered).toBe(true);
+    expect(notOffered.offered).toBe(false);
+    expect(notOffered.notOfferedReason).toBe("cost_none_cheaper");
+    expect(notOffered.changedAssignments).toBe(0);
+    expect(notOffered.comparison).toBeNull();
+    expect(notOffered.changes).toBeNull();
+
+    // A row with no snapshot (an old row) is read without throwing.
+    db.update(scenario)
+      .set({ assignmentSnapshot: null })
+      .where(eq(scenario.id, costId))
+      .run();
+    expect((await rowOf("Cost Optimized")).changedAssignments).toBe(0);
+
+    // ── A schedule generated before the two-card design ──
+    // Such a schedule has a row named Balanced. One is stored here, so the
+    // rows of this run play an earlier run's rows: every row reads as legacy
+    // and none carries a comparison or a change list.
     const { LEGACY_BALANCED_NAME } = await import("@/lib/scenarios/variants");
     const fairStored = db
       .select()
       .from(scenario)
       .where(eq(scenario.id, fairRow.id))
       .get()!;
+    setVerdict(true, null, withDifferent(6));
     db.insert(scenario)
       .values({
         scheduleId: g.scheduleId,
@@ -416,128 +487,13 @@ describe("two rows: the fairest, and the cheapest when it saves $50", () => {
       })
       .run();
     rows = await getScenarios(g.scheduleId);
-    const balanced = rows.find((r) => r.name === LEGACY_BALANCED_NAME)!;
-    expect(balanced.sameAsBalanced).toBe(false);
-
-    const snapshot = balanced.assignmentSnapshot!;
-    const n = snapshot.length;
-    expect(n).toBeGreaterThan(100);
-
-    // Known Balanced scores, so "better" is a chosen number.
-    db.update(scenario)
-      .set({ fairnessScore: 0.5, costScore: 0.5 })
-      .where(eq(scenario.id, balanced.id))
-      .run();
-
-    /** A copy of Balanced with the first `k` pairs given to someone else. */
-    const withDifferent = (k: number) =>
-      snapshot.map((a, i) =>
-        i < k ? { ...a, staffId: `someone-else-${i}` } : { ...a },
-      );
-    // These rows play variants stored before the verdict existed (`offered`
-    // null), which the API judges from their scores and pairs; a stored verdict
-    // is tried at the end.
-    const store = (
-      name: string,
-      snap: typeof snapshot,
-      scores: { fairnessScore: number; costScore: number },
-    ) => {
-      db.update(scenario)
-        .set({
-          assignmentSnapshot: snap,
-          offered: null,
-          notOfferedReason: null,
-          ...scores,
-        })
-        .where(eq(scenario.id, rows.find((r) => r.name === name)!.id))
-        .run();
-    };
-    const rowOf = async (name: string) =>
-      (await getScenarios(g.scheduleId)).find((r) => r.name === name)!;
-    const flagOf = async (name: string) => (await rowOf(name)).sameAsBalanced;
-
-    // A stored copy of Balanced is the same, even with a better score.
-    store("Fairness Optimized", withDifferent(0), {
-      fairnessScore: 0.2,
-      costScore: 0.5,
-    });
-    expect(await flagOf("Fairness Optimized")).toBe(true);
-
-    // A better variant is offered however few assignments it changes: 6 of n
-    // here (it was hidden below 5%), and the API says how many.
-    store("Fairness Optimized", withDifferent(6), {
-      fairnessScore: 0.4,
-      costScore: 0.5,
-    });
-    const six = await rowOf("Fairness Optimized");
-    expect(six.sameAsBalanced).toBe(false);
-    expect(six.changedAssignments).toBe(6);
-    expect(six.balancedAssignments).toBe(n);
-    const { changesSentence } = await import("@/lib/scenarios/variants");
-    expect(changesSentence(6, n)).toBe(
-      `Changes 6 of ${n} assignments compared with Balanced.`,
-    );
-
-    // 20% of pairs different and better on its own goal: offered.
-    store("Fairness Optimized", withDifferent(Math.ceil(n * 0.2)), {
-      fairnessScore: 0.4,
-      costScore: 0.5,
-    });
-    expect(await flagOf("Fairness Optimized")).toBe(false);
-    store("Cost Optimized", withDifferent(Math.ceil(n * 0.2)), {
-      fairnessScore: 0.5,
-      costScore: 0.4,
-    });
-    expect(await flagOf("Cost Optimized")).toBe(false);
-
-    // 20% different but not better on its own goal: the same.
-    store("Fairness Optimized", withDifferent(Math.ceil(n * 0.2)), {
-      fairnessScore: 0.5,
-      costScore: 0.1,
-    });
-    expect(await flagOf("Fairness Optimized")).toBe(true);
-    // A difference under 0.005 is not better.
-    store("Fairness Optimized", withDifferent(Math.ceil(n * 0.2)), {
-      fairnessScore: 0.497,
-      costScore: 0.5,
-    });
-    expect(await flagOf("Fairness Optimized")).toBe(true);
-
-    // A row with no snapshot (an old row) is read without throwing.
-    db.update(scenario)
-      .set({ assignmentSnapshot: null })
-      .where(eq(scenario.id, rows.find((r) => r.name === "Cost Optimized")!.id))
-      .run();
-    expect(await flagOf("Cost Optimized")).toBe(true);
-
-    // Balanced itself is never the same.
-    expect(await flagOf("Balanced")).toBe(false);
-
-    // A stored verdict wins over the stored scores: a Cost variant with a worse
-    // cost score is offered when its verdict says so, and one with a far better
-    // score is not when its verdict says not.
-    const costId = rows.find((r) => r.name === "Cost Optimized")!.id;
-    const setVerdict = (offered: boolean, reason: string | null) =>
-      db
-        .update(scenario)
-        .set({
-          assignmentSnapshot: withDifferent(6),
-          costScore: offered ? 0.6 : 0.1,
-          offered,
-          notOfferedReason: reason,
-        })
-        .where(eq(scenario.id, costId))
-        .run();
-    setVerdict(true, null);
-    const verdictTrue = await rowOf("Cost Optimized");
-    expect(verdictTrue.sameAsBalanced).toBe(false);
-    expect(verdictTrue.offered).toBe(true);
-    expect(verdictTrue.notOfferedReason).toBeNull();
-    setVerdict(false, "cost_none_cheaper");
-    const verdictFalse = await rowOf("Cost Optimized");
-    expect(verdictFalse.sameAsBalanced).toBe(true);
-    expect(verdictFalse.offered).toBe(false);
-    expect(verdictFalse.notOfferedReason).toBe("cost_none_cheaper");
+    expect(rows).toHaveLength(3);
+    for (const r of rows) {
+      expect(r.legacy, r.name).toBe(true);
+      expect(r.comparison, r.name).toBeNull();
+      expect(r.changes, r.name).toBeNull();
+      expect(r.changedAssignments, r.name).toBeNull();
+    }
   });
 
   it("on this sample at seed 1, the Fairness build derived from the baseline misses no more preferences than the baseline (a check on this sample, not a guarantee: relief and levelling run after the sweep and do not look at preferences)", async () => {

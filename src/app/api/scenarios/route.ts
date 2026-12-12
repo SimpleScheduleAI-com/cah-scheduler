@@ -9,9 +9,9 @@ import {
 import { eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import {
-  LEGACY_BALANCED_NAME,
-  costDifferenceFromBalanced,
-  withSameAsBalanced,
+  SCENARIO_NAMES,
+  costDifferenceFromFairness,
+  withReference,
 } from "@/lib/scenarios/variants";
 import { scheduleCost } from "@/lib/cost/schedule-cost";
 import type { Preferences } from "@/lib/scenarios/preference-misses";
@@ -20,11 +20,14 @@ import {
   type ShiftChange,
 } from "@/lib/scenarios/variant-changes";
 import {
-  compareWithBalanced,
+  compareWithFairness,
   variantFacts,
   type SnapshotRow,
   type VariantFacts,
 } from "@/lib/scenarios/variant-facts";
+
+/** What a card says for a nurse in the stored figures who is no longer on the roster. */
+const GONE_NURSE = "A nurse no longer on the roster";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -35,9 +38,10 @@ export async function GET(request: Request) {
     ? query.where(eq(scenario.scheduleId, scheduleId)).all()
     : query.all();
 
-  // `sameAsBalanced` is worked out from the stored snapshots on every read;
-  // nothing about it is stored.
-  const rows = withSameAsBalanced(scenarios);
+  // The reference of every row is its schedule's Fairness row; `legacy`,
+  // `notOffered` and the pair counts are worked out from the stored rows on
+  // every read, nothing about them is stored.
+  const rows = withReference(scenarios);
 
   // The estimated cost of each stored snapshot, at today's rates, by the one
   // cost rule. This route is manager-only (not in NURSE_RULES).
@@ -61,9 +65,14 @@ export async function GET(request: Request) {
     }
     return known;
   };
-  const balancedCost = new Map(
+  const fairnessRowOf = new Map(
+    rows
+      .filter((r) => r.name === SCENARIO_NAMES.fair)
+      .map((r) => [r.scheduleId, r]),
+  );
+  const fairnessCost = new Map(
     withCost
-      .filter((r) => r.row.name === LEGACY_BALANCED_NAME)
+      .filter((r) => r.row.name === SCENARIO_NAMES.fair)
       .map((r) => [r.row.scheduleId, r.cost]),
   );
 
@@ -96,10 +105,25 @@ export async function GET(request: Request) {
         shiftType: s.shiftType,
         shiftName: s.shiftName,
       });
+  // The nurses a stored figure names (the most overtime, unmet preferences or
+  // weekend shifts on one nurse), by row.
+  const figureStaffIds = (r: (typeof rows)[number]): string[] => {
+    const f = r.fairnessFigures;
+    return f
+      ? [
+          ...f.mostOvertime.staffIds,
+          ...f.mostUnmetPreferences.staffIds,
+          ...f.mostWeekendShifts.staffIds,
+        ]
+      : [];
+  };
   const staffIds = [
-    ...new Set(
-      rows.flatMap((r) => (r.assignmentSnapshot ?? []).map((p) => p.staffId)),
-    ),
+    ...new Set([
+      ...rows.flatMap((r) =>
+        (r.assignmentSnapshot ?? []).map((p) => p.staffId),
+      ),
+      ...rows.flatMap(figureStaffIds),
+    ]),
   ];
   const staffNames = new Map<string, string>();
   const staffFacts = new Map<
@@ -156,43 +180,38 @@ export async function GET(request: Request) {
       ),
     ]),
   );
-  const balancedFacts = new Map(
+  const fairnessFacts = new Map(
     rows
-      .filter((r) => r.name === LEGACY_BALANCED_NAME)
+      .filter((r) => r.name === SCENARIO_NAMES.fair)
       .map((r) => [r.scheduleId, factsOf.get(r.id)!]),
   );
-  const balancedRows = new Map(
-    rows
-      .filter((r) => r.name === LEGACY_BALANCED_NAME)
-      .map((r) => [r.scheduleId, r.assignmentSnapshot ?? []]),
-  );
-  const balancedFairness = new Map(
-    rows
-      .filter((r) => r.name === LEGACY_BALANCED_NAME)
-      .map((r) => [r.scheduleId, r.fairnessScore]),
-  );
+  const nameOf = (id: string) => staffNames.get(id) ?? GONE_NURSE;
 
   return NextResponse.json(
     withCost.map(({ row, cost }) => {
-      const costDifference =
-        row.name === LEGACY_BALANCED_NAME
-          ? null
-          : costDifferenceFromBalanced(
-              !row.sameAsBalanced,
-              cost,
-              balancedCost.get(row.scheduleId) ?? null,
-            );
-      const balanced = balancedFacts.get(row.scheduleId);
-      const offered = row.name !== LEGACY_BALANCED_NAME && !row.sameAsBalanced;
-      // `...row` carries the stored verdict: `offered` and `notOfferedReason`
-      // (null on Balanced and on rows stored before the verdict was written).
+      // A Cost row of a schedule generated now that was offered is the only
+      // row compared with the Fairness row: a Cost row that is not offered
+      // holds the Fairness schedule, and a legacy schedule has no reference.
+      const compared =
+        row.name === SCENARIO_NAMES.cost && !row.notOffered && !row.legacy;
+      const fair = fairnessRowOf.get(row.scheduleId);
+      const costDifference = compared
+        ? costDifferenceFromFairness(
+            true,
+            cost,
+            fairnessCost.get(row.scheduleId) ?? null,
+          )
+        : null;
+      const fairFacts = fairnessFacts.get(row.scheduleId);
+      // `...row` carries the stored verdict (`offered`, `notOfferedReason`) and
+      // the stored figures (`fairnessFigures`).
       const changes: ShiftChange[] | null =
-        offered && balancedRows.has(row.scheduleId)
+        compared && fair
           ? variantChanges(
-              balancedRows.get(row.scheduleId)!,
+              fair.assignmentSnapshot ?? [],
               row.assignmentSnapshot ?? [],
               shiftInfo,
-              (id) => staffNames.get(id) ?? "A nurse no longer on the roster",
+              nameOf,
             )
           : null;
       return {
@@ -203,18 +222,21 @@ export async function GET(request: Request) {
           uncosted: cost.uncosted,
         },
         scheduleCostNow: costNow(row.scheduleId),
-        costDifferenceFromBalanced: costDifference,
+        costDifferenceFromFairness: costDifference,
+        figureNames: Object.fromEntries(
+          figureStaffIds(row).map((id) => [id, nameOf(id)]),
+        ),
         facts: factsOf.get(row.id)!,
         changes,
         comparison:
-          offered && balanced
-            ? compareWithBalanced(
+          compared && fair && fairFacts
+            ? compareWithFairness(
                 factsOf.get(row.id)!,
-                balanced,
+                fairFacts,
                 costDifference,
                 {
-                  balanced: balancedFairness.get(row.scheduleId) ?? null,
-                  variant: row.fairnessScore,
+                  fairness: fair.fairnessFigures ?? null,
+                  cost: row.fairnessFigures ?? null,
                 },
               )
             : null,

@@ -1,14 +1,19 @@
 /**
- * The plain facts of a stored variant (overtime, agency and float shifts,
- * weekend spread) and how they differ from Balanced. Pure, no database: the
- * list route reads the shift dates and staff facts and hands them in, and the
- * scenarios page imports the types and `scorePercent`.
+ * The plain facts of a stored row (overtime, agency and float shifts, weekend
+ * spread) and how the Cost row differs from the Fairness row. Pure, no
+ * database: the list route reads the shift dates and staff facts and hands them
+ * in, and the scenarios page imports the types and `scorePercent`.
  *
  * Counts are of the stored snapshot rows, as generated. A row whose shift no
  * longer exists (the schedule was regenerated since) is left out of every count.
  */
 import { isWeekend } from "@/lib/date/week";
 import { isRegularStaff } from "@/lib/engine/scheduler/contract";
+import {
+  decidingStep,
+  type FairnessFigures,
+  type FairnessStep,
+} from "./fairness-order";
 import { preferenceChecks, type Preferences } from "./preference-misses";
 
 export interface VariantFacts {
@@ -110,82 +115,55 @@ export function variantFacts(
 
 /**
  * A 0-1 penalty score as the whole percent the score bars show: 1 minus the
- * score, times 100, rounded. Null for a missing score. The page's bars and
- * the comparison sentence both read it.
+ * score, times 100, rounded. Null for a missing score. The page's score
+ * bars read it.
  */
 export function scorePercent(score: number | null): number | null {
   return score === null ? null : Math.round((1 - score) * 100);
 }
 
 export interface VariantComparison {
-  /** From costDifferenceFromBalanced; negative = cheaper. */
+  /** From costDifferenceFromFairness; negative = cheaper. */
   dollars: number | null;
-  /** Variant minus Balanced: negative = fewer. */
-  overtimeShifts: number;
+  /** Cost minus Fairness: negative = fewer. */
   agencyShifts: number;
   /** Null when either side is null. */
   floatShifts: number | null;
-  /** Balanced's spread and the variant's; null when unchanged or unknown. */
-  weekendSpread: {
-    from: { fewest: number; most: number };
-    to: { fewest: number; most: number };
-  } | null;
   /**
-   * Balanced's and the variant's weekend fairness in whole percent, the number
-   * the "Weekend fairness" bar shows (`scorePercent` of the stored score). Null
-   * when either stored score is null.
+   * The first step of the fairness order on which the two rows' stored figures
+   * differ, read from the figures the runner stored when it chose, not from
+   * the snapshots (a later edit of a nurse must not change what a card says).
+   * Null when either row has no stored figures, or the two are equal on all
+   * six.
    */
-  weekendFairness: { from: number; to: number } | null;
-  /**
-   * Regular staff whose weekend count differs from Balanced's (a person missing
-   * on one side counts as 0 there). Can be above 0 while `weekendSpread` is null:
-   * weekend shifts moved between people without changing the ends.
-   */
-  weekendStaffChanged: number;
-  /** The spread both sides share when `weekendSpread` is null because the ends are unchanged; else null. */
-  weekendSpreadStill: { fewest: number; most: number } | null;
-  /** Variant minus Balanced: negative = fewer not met. Null when either side is null. */
-  preferencesNotMet: number | null;
+  decidingStep: FairnessStep | null;
+  /** The two stored figure sets; null when either is missing. */
+  figures: { fairness: FairnessFigures; cost: FairnessFigures } | null;
 }
 
-export function compareWithBalanced(
-  variant: VariantFacts,
-  balanced: VariantFacts,
+/**
+ * How the Cost row differs from the Fairness row. Agency and float shifts come
+ * from the snapshots' facts (as the cards show them), the deciding step and the
+ * figures from the two stored figure sets.
+ */
+export function compareWithFairness(
+  cost: VariantFacts,
+  fairness: VariantFacts,
   dollars: number | null,
-  /** The two stored weekend-fairness scores (`fairnessScore` of the rows). */
-  fairness: { balanced: number | null; variant: number | null },
+  stored: { fairness: FairnessFigures | null; cost: FairnessFigures | null },
 ): VariantComparison {
-  const from = scorePercent(fairness.balanced);
-  const to = scorePercent(fairness.variant);
-  const a = balanced.weekendSpread;
-  const b = variant.weekendSpread;
-  const ids = new Set([
-    ...Object.keys(balanced.weekendByStaff),
-    ...Object.keys(variant.weekendByStaff),
-  ]);
-  let weekendStaffChanged = 0;
-  for (const id of ids)
-    if (
-      (balanced.weekendByStaff[id] ?? 0) !== (variant.weekendByStaff[id] ?? 0)
-    )
-      weekendStaffChanged++;
-  const endsUnchanged =
-    !!a && !!b && a.fewest === b.fewest && a.most === b.most;
+  const figures =
+    stored.fairness && stored.cost
+      ? { fairness: stored.fairness, cost: stored.cost }
+      : null;
   return {
     dollars,
-    overtimeShifts: variant.overtimeShifts - balanced.overtimeShifts,
-    agencyShifts: variant.agencyShifts - balanced.agencyShifts,
+    agencyShifts: cost.agencyShifts - fairness.agencyShifts,
     floatShifts:
-      variant.floatShifts === null || balanced.floatShifts === null
+      cost.floatShifts === null || fairness.floatShifts === null
         ? null
-        : variant.floatShifts - balanced.floatShifts,
-    weekendSpread: a && b && !endsUnchanged ? { from: a, to: b } : null,
-    weekendFairness: from === null || to === null ? null : { from, to },
-    weekendStaffChanged,
-    weekendSpreadStill: endsUnchanged ? b : null,
-    preferencesNotMet:
-      variant.preferencesNotMet === null || balanced.preferencesNotMet === null
-        ? null
-        : variant.preferencesNotMet - balanced.preferencesNotMet,
+        : cost.floatShifts - fairness.floatShifts,
+    decidingStep: figures ? decidingStep(figures.fairness, figures.cost) : null,
+    figures,
   };
 }

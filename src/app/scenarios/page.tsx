@@ -45,7 +45,6 @@ import {
 import {
   COPY_OF_BALANCED_SENTENCE,
   NOTHING_TO_CHOOSE_SENTENCE,
-  comparisonSentence,
   checkLine,
   factsLine,
   isCopyOfBalanced,
@@ -81,14 +80,16 @@ interface Scenario {
   preferenceScore: number | null;
   skillMixScore: number | null;
   status: string;
-  /** True when no better schedule was found for this variant's goal (it is Balanced again). */
-  sameAsBalanced: boolean;
+  /** True for a Cost row whose stored verdict is "not offered" (it holds the Fairness Optimized schedule). */
+  notOffered: boolean;
+  /** True for every row of a schedule generated before the two-card design. */
+  legacy: boolean;
   /** The stored verdict: null on Balanced and on a variant generated before it was stored. */
   offered: boolean | null;
   notOfferedReason: NotOfferedReason | null;
-  /** For a variant: assignments it has that Balanced does not, and Balanced's total (null otherwise). */
+  /** For a Cost row: assignments it has that Fairness Optimized does not, and Fairness Optimized's total (null otherwise). */
   changedAssignments: number | null;
-  balancedAssignments: number | null;
+  fairnessAssignments: number | null;
   /** The stored schedule's estimated labour cost at today's rates, as generated (manager-only route). */
   estimatedCost: {
     total: number;
@@ -100,13 +101,13 @@ interface Scenario {
     total: number;
     uncosted: { staffCount: number; hours: number };
   };
-  /** An offered variant's total minus Balanced's; null when not offered or not comparable. */
-  costDifferenceFromBalanced: number | null;
+  /** An offered Cost row's total minus Fairness Optimized's; null when not offered or not comparable. */
+  costDifferenceFromFairness: number | null;
   /** Plain counts of the stored schedule (overtime, agency, float, weekend spread). */
   facts: VariantFacts;
-  /** The shifts an offered variant changes compared with Balanced, and who works them; null for Balanced and a variant that is not offered. */
+  /** The shifts an offered Cost row changes compared with Fairness Optimized, and who works them; null otherwise. */
   changes?: ShiftChange[] | null;
-  /** What an offered variant changes compared with Balanced; null for Balanced and a variant that is not offered. */
+  /** What an offered Cost row changes compared with Fairness Optimized; null otherwise. */
   comparison: VariantComparison | null;
   hardViolations: unknown[];
   softViolations: unknown[];
@@ -823,7 +824,10 @@ function ScenariosPageContent() {
                   "Contract hours first, then the cheapest person for every extra shift",
               };
               // A copy of Balanced: its numbers are Balanced's, so they are left out.
-              const copy = isCopyOfBalanced(s);
+              const copy = isCopyOfBalanced({
+                sameAsBalanced: s.notOffered,
+                changedAssignments: s.changedAssignments,
+              });
               return (
                 <Card
                   key={s.id}
@@ -857,28 +861,28 @@ function ScenariosPageContent() {
                     )}
                     {variantDescription(
                       s.description,
-                      s.sameAsBalanced,
+                      s.notOffered,
                       s.notOfferedReason,
                     ) && (
                       <p className="text-xs text-muted-foreground">
                         {variantDescription(
                           s.description,
-                          s.sameAsBalanced,
+                          s.notOffered,
                           s.notOfferedReason,
                         )}
                       </p>
                     )}
-                    {!s.sameAsBalanced &&
+                    {!s.notOffered &&
                       s.changedAssignments !== null &&
-                      s.balancedAssignments !== null && (
+                      s.fairnessAssignments !== null && (
                         <p className="text-xs text-muted-foreground">
                           {changesSentence(
                             s.changedAssignments,
-                            s.balancedAssignments,
+                            s.fairnessAssignments,
                           )}
                         </p>
                       )}
-                    {!s.sameAsBalanced && s.changes && s.changes.length > 0 && (
+                    {!s.notOffered && s.changes && s.changes.length > 0 && (
                       <details className="text-xs">
                         <summary className="cursor-pointer font-medium text-foreground">
                           {changesSummary(
@@ -921,33 +925,24 @@ function ScenariosPageContent() {
                         {weekendLine(s.facts) && <p>{weekendLine(s.facts)}</p>}
                       </div>
                     )}
-                    {!copy && s.comparison && (
-                      <p className="text-sm font-medium">
-                        {comparisonSentence(
-                          s.comparison,
-                          s.name === SCENARIO_NAMES.fair ? "fairness" : "cost",
-                        )}
-                      </p>
-                    )}
 
                     {!copy && s.estimatedCost && (
                       <div className="space-y-0.5 border-t pt-2 text-sm">
                         <p className="font-medium">
                           {estimatedCostLine(s.estimatedCost)}
                         </p>
-                        {!s.comparison &&
-                          costDifferenceLine(s.costDifferenceFromBalanced) && (
-                            <p className="text-xs text-muted-foreground">
-                              {costDifferenceLine(s.costDifferenceFromBalanced)}
-                            </p>
-                          )}
+                        {costDifferenceLine(s.costDifferenceFromFairness) && (
+                          <p className="text-xs text-muted-foreground">
+                            {costDifferenceLine(s.costDifferenceFromFairness)}
+                          </p>
+                        )}
                         {s.name === SCENARIO_NAMES.cost &&
                           costlierAtTodaysRatesLine(
-                            s.costDifferenceFromBalanced,
+                            s.costDifferenceFromFairness,
                           ) && (
                             <p className="text-xs text-amber-700 dark:text-amber-400">
                               {costlierAtTodaysRatesLine(
-                                s.costDifferenceFromBalanced,
+                                s.costDifferenceFromFairness,
                               )}
                             </p>
                           )}
@@ -1010,7 +1005,7 @@ function ScenariosPageContent() {
                         </span>
                       ) : (
                         <div className="flex gap-1">
-                          {!s.sameAsBalanced && (
+                          {!s.notOffered && (
                             <Button
                               size="sm"
                               onClick={() => handleApply(s.id)}
