@@ -23,7 +23,6 @@ import {
 } from "@/lib/scenarios/generate-all-confirm";
 import { GenerateAllDialog } from "@/components/schedule/generate-all-dialog";
 import {
-  SCENARIO_NAMES,
   appliedIssuesSentence,
   changesSentence,
   variantDescription,
@@ -77,7 +76,6 @@ interface Scenario {
   description: string | null;
   overallScore: number | null;
   coverageScore: number | null;
-  fairnessScore: number | null;
   costScore: number | null;
   preferenceScore: number | null;
   skillMixScore: number | null;
@@ -810,19 +808,16 @@ function ScenariosPageContent() {
           </p>
         </div>
       ) : isLegacySchedule(scenarios) ? (
-        <p className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">
-          {LEGACY_SENTENCE}
-        </p>
+        // Not while a run is under way: the new options replace it when done.
+        !isGenerating && (
+          <p className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">
+            {LEGACY_SENTENCE}
+          </p>
+        )
       ) : (
         <>
           <div className={variantGridClass(visibleCards(scenarios).length)}>
             {visibleCards(scenarios).map((s) => {
-              const focus: Record<string, string> = {
-                "Fairness Optimized":
-                  "Even weekends, preferences met, no overtime asked while per-diem or agency can work",
-                "Cost Optimized":
-                  "Contract hours first, then the cheapest person for every extra shift",
-              };
               const description = variantDescription(
                 s.description,
                 s.notOffered,
@@ -838,6 +833,13 @@ function ScenariosPageContent() {
               const costlier = costlierAtTodaysRatesLine(
                 s.costDifferenceFromFairness,
               );
+              // Cost row only: what it changes compared with Fairness Optimized.
+              const changesLine =
+                !s.notOffered &&
+                s.changedAssignments !== null &&
+                s.fairnessAssignments !== null
+                  ? changesSentence(s.changedAssignments, s.fairnessAssignments)
+                  : null;
               const lessFair = s.comparison ? lessFairLine(s.comparison) : null;
               const nowLine = scheduleNowLine(
                 s.scheduleCostNow,
@@ -869,11 +871,6 @@ function ScenariosPageContent() {
                         {s.status === "selected" ? "active" : s.status}
                       </Badge>
                     </div>
-                    {focus[s.name] && (
-                      <p className="text-xs font-medium text-primary/70">
-                        {focus[s.name]}
-                      </p>
-                    )}
                     {description && (
                       <p className="text-xs text-muted-foreground">
                         {description}
@@ -918,31 +915,20 @@ function ScenariosPageContent() {
                     {(costDifference ||
                       costlier ||
                       lessFair ||
-                      (!s.notOffered &&
-                        s.changedAssignments !== null &&
-                        s.fairnessAssignments !== null)) && (
+                      changesLine) && (
                       <div className="space-y-1 border-t pt-2 text-sm break-words">
-                        {costDifference && (
-                          <p className="text-xs text-muted-foreground">
-                            {costDifference}
-                          </p>
-                        )}
-                        {s.name === SCENARIO_NAMES.cost && costlier && (
+                        {costDifference && <p>{costDifference}</p>}
+                        {costlier && (
                           <p className="text-xs text-amber-700 dark:text-amber-400">
                             {costlier}
                           </p>
                         )}
                         {lessFair && <p>{lessFair}</p>}
-                        {!s.notOffered &&
-                          s.changedAssignments !== null &&
-                          s.fairnessAssignments !== null && (
-                            <p className="text-xs text-muted-foreground">
-                              {changesSentence(
-                                s.changedAssignments,
-                                s.fairnessAssignments,
-                              )}
-                            </p>
-                          )}
+                        {changesLine && (
+                          <p className="text-xs text-muted-foreground">
+                            {changesLine}
+                          </p>
+                        )}
                       </div>
                     )}
 

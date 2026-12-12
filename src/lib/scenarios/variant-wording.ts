@@ -97,7 +97,7 @@ function worstOffPart(
   if (worst.staffIds.length === 1)
     return `${worst.count} (${names[worst.staffIds[0]] ?? GONE_NURSE_NAME})`;
   if (worst.staffIds.length > 1)
-    return `${worst.count}, ${worst.staffIds.length} nurses`;
+    return `${worst.count} (${worst.staffIds.length} nurses)`;
   return `${worst.count}`;
 }
 
@@ -109,7 +109,7 @@ function mostFor(worst: WorstOff, names: Record<string, string>): string {
 
 /**
  * "Staff overtime: none" / "Staff overtime: 18 shifts · most for one nurse 6
- * (Marcus Reyes)"; a tie reads "most for one nurse 6, 2 nurses". Step 1 of the
+ * (Marcus Reyes)"; a tie reads "most for one nurse 6 (2 nurses)". Step 1 of the
  * order: agency overtime is not in it.
  */
 export function overtimeLine(

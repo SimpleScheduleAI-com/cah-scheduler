@@ -95,7 +95,7 @@ describe("overtimeLine", () => {
         }),
         NAMES,
       ),
-    ).toBe("Staff overtime: 12 shifts · most for one nurse 6, 2 nurses");
+    ).toBe("Staff overtime: 12 shifts · most for one nurse 6 (2 nurses)");
     expect(
       overtimeLine(
         figures({
@@ -104,7 +104,7 @@ describe("overtimeLine", () => {
         }),
         NAMES,
       ),
-    ).toBe("Staff overtime: 18 shifts · most for one nurse 6, 3 nurses");
+    ).toBe("Staff overtime: 18 shifts · most for one nurse 6 (3 nurses)");
   });
   it("a nurse the names do not know reads as no longer on the roster", () => {
     expect(
@@ -145,7 +145,7 @@ describe("preferencesLine", () => {
         }),
         NAMES,
       ),
-    ).toBe("Unmet preferences: 52 in total · most for one nurse 26, 2 nurses");
+    ).toBe("Unmet preferences: 52 in total · most for one nurse 26 (2 nurses)");
   });
 });
 

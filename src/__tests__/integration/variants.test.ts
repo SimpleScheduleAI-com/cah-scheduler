@@ -272,6 +272,23 @@ describe("two rows: the fairest, and the cheapest when it saves $50", () => {
           } | null,
       );
     expect(entries).toHaveLength(2);
+    // What the manager reads of the two entries (the dashboard shows them):
+    // no build source in the text; the source stays in the details above.
+    const descriptions = db
+      .select()
+      .from(exceptionLog)
+      .all()
+      .filter((e) => e.action === "schedule_auto_generated")
+      .map((e) => e.description ?? "");
+    expect(
+      descriptions.find((d) => d.startsWith("Fairness Optimized")),
+    ).toMatch(/^Fairness Optimized schedule auto-generated: \d+ assignments, /);
+    expect(descriptions.find((d) => d.startsWith("Cost Optimized"))).toMatch(
+      /^Cost Optimized (offered: \d+ assignments|not offered)/,
+    );
+    for (const d of descriptions) {
+      expect(d).not.toMatch(/baseline|own run|derived/);
+    }
     const fairState = entries.find((e) => e?.variant === "fair")!;
     const costState = entries.find((e) => e?.variant === "cost")!;
     const baseline = fairState.candidates!.baseline;

@@ -1106,7 +1106,7 @@ async function runLockedJob(
         entityId: scheduleId,
         action: "schedule_auto_generated",
         description:
-          `Fairness Optimized schedule auto-generated (${fairest.source}): ${fairest.assignments.length} assignments, ` +
+          `Fairness Optimized schedule auto-generated: ${fairest.assignments.length} assignments, ` +
           `${fairest.short.shortShifts} shifts short of a required role, ` +
           `${fairest.coverGaps.chargeMissing} shifts without a charge nurse, ` +
           `${fairest.coverGaps.supervisorMissing} ICU/ER shifts without an RN supervisor` +
@@ -1150,7 +1150,7 @@ async function runLockedJob(
         entityId: scheduleId,
         action: "schedule_auto_generated",
         description: cheapest
-          ? `Cost Optimized offered (${cheapest.source}): ${cheapest.assignments.length} assignments`
+          ? `Cost Optimized offered: ${cheapest.assignments.length} assignments`
           : `Cost Optimized not offered (${costVerdict.notOfferedReason}): it holds the Fairness Optimized schedule`,
         newState: {
           variant: "cost",
