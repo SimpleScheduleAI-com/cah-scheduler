@@ -370,6 +370,19 @@ says so and why. Design: `docs/superpowers/specs/2026-11-29-variant-policies-des
 
 ### Fixed
 
+- **A nurse already working that day no longer takes a place on the callout
+  list (founder, 2026-12-12).** A nurse with a shift on the callout's date is
+  shown as "Busy" with Assign switched off, and she counts as eligible. She was
+  sorted with everybody else, so she could sit above a nurse the manager can
+  assign and push her off the list of three. On a copy of the stress roster,
+  169 of 456 callout lists showed a Busy nurse, and in 70 of them an agency
+  nurse who could be assigned was left off because of it. Now everybody who
+  can be assigned is listed first, in cost order, and a Busy nurse is listed
+  only when fewer than three can be assigned. After the change no list in that
+  measurement shows a Busy nurse, and 133 lists include an agency nurse (63
+  before). The not-eligible group and the open-shift list are unchanged.
+  (`callout/escalation.ts`, `__tests__/callouts/escalation-candidates.test.ts`,
+  `RULES_SPECIFICATION.md`, `docs/07-handling-callouts.md`, `docs/DECISIONS.md`)
 - **The callout list puts agency last, as the open-shift list does (founder,
   2026-12-12).** The product video says "Nurses without overtime first, agency
   last". The callout list did the first half only: it sorted on "would this be

@@ -500,11 +500,17 @@ export function getEscalationOptions(
   }
 
   // ── Sort and limit ───────────────────────────────────────────────────────
-  // Ordering rule: cost order, cheapest labor first (byCostOrder in scoring.ts,
-  // shared with the open-shift list): agency always last, then no overtime
-  // before overtime, then the score. The eligible-vs-ineligible partition is
-  // kept: the rule applies inside the eligible group and, separately, inside
-  // the ineligible group.
+  // Ordering rule, two steps.
+  // 1. A nurse who can be assigned comes before one who is already working
+  //    that day ("Busy" on the page, Assign switched off). A Busy nurse stays
+  //    in the eligible group, so the manager sees she was considered, but she
+  //    never takes one of the three places from somebody who can be assigned.
+  // 2. Then cost order, cheapest labor first (byCostOrder in scoring.ts, shared
+  //    with the open-shift list): agency always last, then no overtime before
+  //    overtime, then the score.
+  // The eligible-vs-ineligible partition is kept: the rule applies inside the
+  // eligible group and, separately, inside the ineligible group (nobody there
+  // can be assigned, so step 1 is applied to the eligible group only).
   const key = (c: ReplacementCandidate) => ({
     agency: c.source === "agency",
     overtime: c.wouldBeOvertime,
@@ -512,10 +518,16 @@ export function getEscalationOptions(
   });
   const inCostOrder = (a: ReplacementCandidate, b: ReplacementCandidate) =>
     byCostOrder(key(a), key(b));
+  const assignableFirst = (a: ReplacementCandidate, b: ReplacementCandidate) =>
+    a.isAvailable !== b.isAvailable
+      ? a.isAvailable
+        ? -1
+        : 1
+      : inCostOrder(a, b);
 
   const eligible = candidates
     .filter((c) => c.isEligible)
-    .sort(inCostOrder)
+    .sort(assignableFirst)
     .slice(0, MAX_ELIGIBLE);
 
   const ineligible = candidates

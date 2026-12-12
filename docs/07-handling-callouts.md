@@ -208,6 +208,10 @@ then nurses who would, and agency nurses are always last. The list shows the
 three best choices, so an agency nurse appears only when fewer than three of
 your own staff can cover the shift.
 
+A nurse who is already working another shift that day is marked "Busy" and
+cannot be assigned. She is listed only when fewer than three nurses can be
+assigned, and always below them.
+
 ---
 
 ## Real-World Example

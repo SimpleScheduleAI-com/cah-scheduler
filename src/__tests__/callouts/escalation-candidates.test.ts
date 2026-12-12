@@ -832,6 +832,158 @@ describe("getEscalationOptions — agency is always last", () => {
   });
 });
 
+describe("getEscalationOptions — a nurse already working that day is listed below those who can be assigned", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  /**
+   * Same queue shape as setupMulti, plus a shift on the callout's own date for
+   * each candidate marked `busy` (the page shows her as "Busy" with Assign
+   * switched off; she stays in the eligible group).
+   */
+  function setupWithBusy(
+    candidates: Array<
+      Record<string, unknown> & { id: string; hours: number; busy?: boolean }
+    >,
+  ) {
+    mockGet
+      .mockReturnValueOnce(makeShiftRow())
+      .mockReturnValueOnce({ role: "RN", icuCompetencyLevel: 3 })
+      .mockReturnValueOnce({ isChargeNurse: false });
+    for (let i = 0; i < candidates.length; i++) {
+      mockGet.mockReturnValueOnce({
+        startDate: "2026-02-01",
+        endDate: "2026-03-31",
+      });
+      mockGet.mockReturnValueOnce(undefined);
+    }
+    const nearbyRaw = candidates
+      .filter((c) => c.busy)
+      .map((c) => ({
+        staffId: c.id,
+        status: "active",
+        date: "2026-03-10", // the callout shift's own date
+        startTime: "19:00",
+        endTime: "07:00",
+      }));
+    const weeklyRaw = candidates
+      .filter((c) => c.hours > 0)
+      .map((c) => ({
+        staffId: c.id,
+        status: "active",
+        durationHours: c.hours,
+      }));
+    mockAll
+      .mockReturnValueOnce(candidates.map((c) => makeCandidate(c)))
+      .mockReturnValueOnce([])
+      .mockReturnValueOnce(nearbyRaw)
+      .mockReturnValueOnce(weeklyRaw)
+      .mockReturnValueOnce([])
+      .mockReturnValueOnce([]);
+    for (let i = 0; i < candidates.length; i++) {
+      mockAll.mockReturnValueOnce([]);
+    }
+  }
+
+  it("lists a Busy nurse with no overtime below a free nurse who would go into overtime", () => {
+    setupWithBusy([
+      {
+        id: "busy-straight",
+        employmentType: "full_time",
+        hours: 12,
+        busy: true,
+      },
+      { id: "free-ot", employmentType: "full_time", hours: 36 },
+    ]);
+
+    const eligible = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID).filter(
+      (c) => c.isEligible,
+    );
+
+    expect(eligible.map((c) => c.staffId)).toEqual([
+      "free-ot",
+      "busy-straight",
+    ]);
+    expect(eligible[0].isAvailable).toBe(true);
+    expect(eligible[1].isAvailable).toBe(false);
+    expect(eligible[1].wouldBeOvertime).toBe(false);
+  });
+
+  it("lists a Busy staff nurse below an agency nurse who can be assigned", () => {
+    setupWithBusy([
+      { id: "busy-staff", employmentType: "full_time", hours: 12, busy: true },
+      { id: "free-agency", employmentType: "agency", hours: 0 },
+    ]);
+
+    const eligible = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID).filter(
+      (c) => c.isEligible,
+    );
+
+    expect(eligible.map((c) => c.staffId)).toEqual([
+      "free-agency",
+      "busy-staff",
+    ]);
+  });
+
+  it("a Busy nurse does not take a place from a nurse who can be assigned", () => {
+    // Three places. Two staff nurses are already working that day; two staff
+    // nurses and one agency nurse are free. The three who can be assigned are
+    // listed, in cost order, and the two Busy nurses are left off.
+    setupWithBusy([
+      { id: "busy-a", employmentType: "full_time", hours: 12, busy: true },
+      { id: "busy-b", employmentType: "part_time", hours: 12, busy: true },
+      { id: "free-agency", employmentType: "agency", hours: 0 },
+      { id: "free-ot", employmentType: "full_time", hours: 36 },
+      { id: "free-straight", employmentType: "full_time", hours: 12 },
+    ]);
+
+    const eligible = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID).filter(
+      (c) => c.isEligible,
+    );
+
+    expect(eligible.map((c) => c.staffId)).toEqual([
+      "free-straight",
+      "free-ot",
+      "free-agency",
+    ]);
+  });
+
+  it("keeps cost order among Busy nurses, after everyone who can be assigned", () => {
+    setupWithBusy([
+      { id: "busy-ot", employmentType: "full_time", hours: 36, busy: true },
+      {
+        id: "busy-straight",
+        employmentType: "full_time",
+        hours: 12,
+        busy: true,
+      },
+      { id: "free-agency", employmentType: "agency", hours: 0 },
+    ]);
+
+    const eligible = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID).filter(
+      (c) => c.isEligible,
+    );
+
+    expect(eligible.map((c) => c.staffId)).toEqual([
+      "free-agency",
+      "busy-straight",
+      "busy-ot",
+    ]);
+  });
+
+  it("still lists a Busy nurse when nobody else is eligible", () => {
+    setupWithBusy([
+      { id: "busy-only", employmentType: "full_time", hours: 12, busy: true },
+    ]);
+
+    const eligible = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID).filter(
+      (c) => c.isEligible,
+    );
+
+    expect(eligible.map((c) => c.staffId)).toEqual(["busy-only"]);
+    expect(eligible[0].isAvailable).toBe(false);
+  });
+});
+
 describe("getEscalationOptions — empty / edge cases", () => {
   beforeEach(() => vi.clearAllMocks());
 

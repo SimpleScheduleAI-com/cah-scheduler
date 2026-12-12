@@ -1211,3 +1211,30 @@ If wrong: the comparator is one function; putting agency back among the
 no-overtime group is a one-line change, and the tests that pin today's order
 are `coverage/scoring.test.ts` ("byCostOrder") and
 `callouts/escalation-candidates.test.ts` ("agency is always last").
+
+## 2026-12-12 — In the callout list, a nurse already working that day is listed below those who can be assigned
+
+Found while checking the agency-last change above in the app: Teresa Holloway
+was listed second, marked "Busy" with Assign switched off, above an agency
+nurse the manager could assign. A candidate with a shift on the callout's own
+date is not available (`isAvailable` false) but stays eligible by this list's
+show-don't-hide design; her score only loses 50 points, and the sort put
+overtime (and now agency) ahead of the score. So she could take one of the
+three places from somebody who can be assigned. Measured on a copy of the
+stress roster: 169 of 456 lists showed a Busy nurse; with agency last, 70
+lists left an assignable agency nurse off because of one.
+
+Founder's word ("Yes, list her below"). Decision: inside the eligible group,
+candidates who can be assigned come first, then the Busy ones, each part in
+`byCostOrder`. Alternatives not taken: move a Busy nurse to the not-eligible
+group with a reason (changes who counts as eligible on the page, a wider
+change than the order), or hide her (against the list's design). The
+page already called the first eligible and available candidate "Best match",
+so the badge now always sits on the first row when anyone can be assigned.
+
+Not changed: the open-shift list (it leaves out a nurse with an overlapping
+shift), the not-eligible group, scores and reasons.
+
+If wrong: `assignableFirst` in `getEscalationOptions` is the one comparator;
+sorting the eligible group with `inCostOrder` again restores the old order.
+Tests: `callouts/escalation-candidates.test.ts` ("already working that day").
