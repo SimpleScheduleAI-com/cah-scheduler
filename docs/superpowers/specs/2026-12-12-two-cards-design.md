@@ -6,8 +6,9 @@ Optimized should have more equally distributed shifts, and Cost Optimized
 should only focus on optimizing the cost. It should not be that Cost Optimized
 is also getting more score on the fairness scale."
 
-Status: for the founder's approval. Nothing is built. Section 8 holds the two
-decisions that are his.
+Status: for the founder's approval. Nothing is built. Of the two decisions in
+section 8, the first is made (no cost limit on Fairness Optimized); the second
+is open and the design follows the recommendation until he says otherwise.
 
 ## 1. Why
 
@@ -387,7 +388,9 @@ they no longer decide what is offered.
    alternative is a limit: Fairness Optimized may not cost more than the
    baseline build. Then it is today's first card on those rosters, with 17
    staff overtime shifts, and the no-overtime schedule stays hidden.
-   Recommended: no limit.
+   **Decided 2026-12-12: no limit.** His earlier rule that the first card
+   uses overtime before agency up to 48 hours no longer describes the first
+   card; it describes the baseline build, which is one candidate of five.
 2. **Which schedule is the draft after generating?** Recommended: Fairness
    Optimized, with the dollar difference shown on the page the manager lands
    on. The alternative is Cost Optimized when it is offered, which keeps
