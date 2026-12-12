@@ -42,10 +42,18 @@ import {
   type VariantComparison,
   type VariantFacts,
 } from "@/lib/scenarios/variant-facts";
+import type { FairnessFigures } from "@/lib/scenarios/fairness-order";
 import {
+  LEGACY_SENTENCE,
+  agencyLine,
   costCheckLine,
+  isLegacySchedule,
+  lessFairLine,
+  overtimeLine,
+  preferencesLine,
   variantGridClass,
   visibleCards,
+  weekendLine,
 } from "@/lib/scenarios/variant-wording";
 import {
   ESTIMATE_LINE,
@@ -78,7 +86,7 @@ interface Scenario {
   notOffered: boolean;
   /** True for every row of a schedule generated before the two-card design. */
   legacy: boolean;
-  /** The stored verdict: null on Balanced and on a variant generated before it was stored. */
+  /** The stored verdict: null on Fairness Optimized and on a Cost row generated before it was stored. */
   offered: boolean | null;
   notOfferedReason: NotOfferedReason | null;
   /** For a Cost row: assignments it has that Fairness Optimized does not, and Fairness Optimized's total (null otherwise). */
@@ -97,6 +105,10 @@ interface Scenario {
   };
   /** An offered Cost row's total minus Fairness Optimized's; null when not offered or not comparable. */
   costDifferenceFromFairness: number | null;
+  /** The six figures of the fairness order as the runner stored them; null on a legacy row. */
+  fairnessFigures: FairnessFigures | null;
+  /** Staff id to display name, for the nurses the figures name (manager-only route). */
+  figureNames: Record<string, string>;
   /** Plain counts of the stored schedule (overtime, agency, float, weekend spread). */
   facts: VariantFacts;
   /** The shifts an offered Cost row changes compared with Fairness Optimized, and who works them; null otherwise. */
@@ -475,8 +487,9 @@ function ScenariosPageContent() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold">Schedule Variants</h1>
         <p className="mt-1 text-muted-foreground">
-          Generate and compare schedule variants. The Balanced schedule is
-          applied automatically; use Apply to switch to a different variant.
+          Generate and compare schedule options. Fairness Optimized is applied
+          as the draft. Cost Optimized is shown when a schedule at least $50
+          cheaper was found.
         </p>
       </div>
 
@@ -650,18 +663,16 @@ function ScenariosPageContent() {
               </>
             );
           })()}
-          {/* Step tracker — shows which variant is currently being built */}
-          <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
+          {/* Step tracker: the two phases the runner reports (10 to 82, then 82 to 100) */}
+          <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
             {[
-              { label: "Balanced", sub: "All priorities", start: 10, done: 45 },
+              { label: "Building schedules", start: 10, done: 82 },
               {
-                label: "Fairness",
-                sub: "Weekends and preferences",
-                start: 45,
-                done: 65,
+                label: "Choosing the fairest and the cheapest",
+                start: 82,
+                done: 100,
               },
-              { label: "Cost", sub: "Lowest cost", start: 65, done: 85 },
-            ].map(({ label, sub, start, done }) => {
+            ].map(({ label, start, done }) => {
               const active =
                 jobStatus.progress >= start && jobStatus.progress < done;
               const complete = jobStatus.progress >= done;
@@ -709,9 +720,6 @@ function ScenariosPageContent() {
                       </svg>
                     )}
                     <span>{label}</span>
-                  </div>
-                  <div className="mt-1 text-[10px] font-normal opacity-75">
-                    {sub}
                   </div>
                 </div>
               );
@@ -795,27 +803,50 @@ function ScenariosPageContent() {
               <path d="M18 9a9 9 0 0 1-9 9" />
             </svg>
           </div>
-          <p className="text-lg font-medium">No schedule variants yet</p>
+          <p className="text-lg font-medium">No schedule options yet</p>
           <p className="mt-2 text-sm text-muted-foreground">
-            Select a schedule above and click Generate Schedule to create three
-            optimized variants
+            Select a schedule above and click Generate Schedule to compare
+            Fairness Optimized and Cost Optimized
           </p>
         </div>
+      ) : isLegacySchedule(scenarios) ? (
+        <p className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">
+          {LEGACY_SENTENCE}
+        </p>
       ) : (
         <>
           <div className={variantGridClass(visibleCards(scenarios).length)}>
             {visibleCards(scenarios).map((s) => {
               const focus: Record<string, string> = {
-                Balanced: "Balances all priorities equally",
                 "Fairness Optimized":
                   "Even weekends, preferences met, no overtime asked while per-diem or agency can work",
                 "Cost Optimized":
                   "Contract hours first, then the cheapest person for every extra shift",
               };
+              const description = variantDescription(
+                s.description,
+                s.notOffered,
+                s.notOfferedReason,
+              );
+              // Every line below is finished by a helper; null means no line.
+              const weekend = s.fairnessFigures
+                ? weekendLine(s.facts, s.fairnessFigures)
+                : null;
+              const costDifference = costDifferenceLine(
+                s.costDifferenceFromFairness,
+              );
+              const costlier = costlierAtTodaysRatesLine(
+                s.costDifferenceFromFairness,
+              );
+              const lessFair = s.comparison ? lessFairLine(s.comparison) : null;
+              const nowLine = scheduleNowLine(
+                s.scheduleCostNow,
+                s.estimatedCost,
+              );
               return (
                 <Card
                   key={s.id}
-                  className={`transition-all duration-300 ${
+                  className={`min-w-0 transition-all duration-300 ${
                     s.status === "selected"
                       ? "border-primary shadow-xl ring-2 ring-primary/20 animate-scale-in"
                       : s.status === "rejected"
@@ -824,7 +855,7 @@ function ScenariosPageContent() {
                   }`}
                 >
                   <CardHeader className="pb-2">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <CardTitle className="text-base">{s.name}</CardTitle>
                       <Badge
                         variant={
@@ -843,29 +874,78 @@ function ScenariosPageContent() {
                         {focus[s.name]}
                       </p>
                     )}
-                    {variantDescription(
-                      s.description,
-                      s.notOffered,
-                      s.notOfferedReason,
-                    ) && (
+                    {description && (
                       <p className="text-xs text-muted-foreground">
-                        {variantDescription(
-                          s.description,
-                          s.notOffered,
-                          s.notOfferedReason,
-                        )}
+                        {description}
                       </p>
                     )}
-                    {!s.notOffered &&
-                      s.changedAssignments !== null &&
-                      s.fairnessAssignments !== null && (
-                        <p className="text-xs text-muted-foreground">
-                          {changesSentence(
-                            s.changedAssignments,
-                            s.fairnessAssignments,
-                          )}
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div className="space-y-0.5 border-t pt-2 text-sm break-words">
+                      {s.estimatedCost && (
+                        <p className="font-medium">
+                          {estimatedCostLine(s.estimatedCost)}
                         </p>
                       )}
+                      {s.fairnessFigures && (
+                        <>
+                          <p>
+                            {overtimeLine(s.fairnessFigures, s.figureNames)}
+                          </p>
+                          <p>
+                            {preferencesLine(s.fairnessFigures, s.figureNames)}
+                          </p>
+                          {weekend && <p>{weekend}</p>}
+                        </>
+                      )}
+                      <p>{agencyLine(s.facts)}</p>
+                      {s.status === "selected" && nowLine && (
+                        <p className="text-xs text-muted-foreground">
+                          {nowLine}
+                        </p>
+                      )}
+                      {s.estimatedCost &&
+                        s.estimatedCost.uncosted.staffCount > 0 && (
+                          <p className="text-xs text-muted-foreground">
+                            {missingRateNote(
+                              s.estimatedCost.uncosted.staffCount,
+                              s.estimatedCost.uncosted.hours,
+                            )}
+                          </p>
+                        )}
+                    </div>
+
+                    {(costDifference ||
+                      costlier ||
+                      lessFair ||
+                      (!s.notOffered &&
+                        s.changedAssignments !== null &&
+                        s.fairnessAssignments !== null)) && (
+                      <div className="space-y-1 border-t pt-2 text-sm break-words">
+                        {costDifference && (
+                          <p className="text-xs text-muted-foreground">
+                            {costDifference}
+                          </p>
+                        )}
+                        {s.name === SCENARIO_NAMES.cost && costlier && (
+                          <p className="text-xs text-amber-700 dark:text-amber-400">
+                            {costlier}
+                          </p>
+                        )}
+                        {lessFair && <p>{lessFair}</p>}
+                        {!s.notOffered &&
+                          s.changedAssignments !== null &&
+                          s.fairnessAssignments !== null && (
+                            <p className="text-xs text-muted-foreground">
+                              {changesSentence(
+                                s.changedAssignments,
+                                s.fairnessAssignments,
+                              )}
+                            </p>
+                          )}
+                      </div>
+                    )}
+
                     {!s.notOffered && s.changes && s.changes.length > 0 && (
                       <details className="text-xs">
                         <summary className="cursor-pointer font-medium text-foreground">
@@ -896,50 +976,6 @@ function ScenariosPageContent() {
                         )}
                       </details>
                     )}
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    {s.estimatedCost && (
-                      <div className="space-y-0.5 border-t pt-2 text-sm">
-                        <p className="font-medium">
-                          {estimatedCostLine(s.estimatedCost)}
-                        </p>
-                        {costDifferenceLine(s.costDifferenceFromFairness) && (
-                          <p className="text-xs text-muted-foreground">
-                            {costDifferenceLine(s.costDifferenceFromFairness)}
-                          </p>
-                        )}
-                        {s.name === SCENARIO_NAMES.cost &&
-                          costlierAtTodaysRatesLine(
-                            s.costDifferenceFromFairness,
-                          ) && (
-                            <p className="text-xs text-amber-700 dark:text-amber-400">
-                              {costlierAtTodaysRatesLine(
-                                s.costDifferenceFromFairness,
-                              )}
-                            </p>
-                          )}
-                        {s.status === "selected" &&
-                          scheduleNowLine(
-                            s.scheduleCostNow,
-                            s.estimatedCost,
-                          ) && (
-                            <p className="text-xs text-muted-foreground">
-                              {scheduleNowLine(
-                                s.scheduleCostNow,
-                                s.estimatedCost,
-                              )}
-                            </p>
-                          )}
-                        {s.estimatedCost.uncosted.staffCount > 0 && (
-                          <p className="text-xs text-muted-foreground">
-                            {missingRateNote(
-                              s.estimatedCost.uncosted.staffCount,
-                              s.estimatedCost.uncosted.hours,
-                            )}
-                          </p>
-                        )}
-                      </div>
-                    )}
 
                     <details className="border-t pt-2">
                       <summary className="cursor-pointer text-sm font-medium">
@@ -947,10 +983,6 @@ function ScenariosPageContent() {
                       </summary>
                       <div className="mt-2 space-y-2">
                         <ScoreBar label="Coverage" score={s.coverageScore} />
-                        <ScoreBar
-                          label="Weekend fairness"
-                          score={s.fairnessScore}
-                        />
                         <ScoreBar label="Cost" score={s.costScore} />
                         <ScoreBar
                           label="Preferences met"
@@ -1001,7 +1033,7 @@ function ScenariosPageContent() {
               );
             })}
           </div>
-          {/* A variant that found nothing kinder or cheaper: one line, not a card. */}
+          {/* The Cost row that was judged not offered: one line, not a card. */}
           {scenarios.map((s) => {
             const line = costCheckLine(s);
             return (
@@ -1013,7 +1045,7 @@ function ScenariosPageContent() {
             );
           })}
           {/* The estimate line, once for the row of cards, when a card shows dollars. */}
-          {scenarios.some(
+          {visibleCards(scenarios).some(
             (s) =>
               s.estimatedCost &&
               !(

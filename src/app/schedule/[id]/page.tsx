@@ -1011,8 +1011,8 @@ export default function ScheduleBuilderPage() {
                           {" "}
                           {prefViolations} preference mismatches: some are
                           unavoidable when charge, supervision and rest rules
-                          limit who can work each shift. Regenerating with the
-                          Fairness-Optimized variant may reduce this.
+                          limit who can work each shift. Cost Optimized, when
+                          offered, may trade some preferences for a lower cost.
                         </>
                       )}
                     </p>

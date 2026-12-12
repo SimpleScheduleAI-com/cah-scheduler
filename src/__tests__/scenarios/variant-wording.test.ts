@@ -10,6 +10,7 @@ import {
   LEGACY_SENTENCE,
   agencyLine,
   costCheckLine,
+  isLegacySchedule,
   lessFairLine,
   notOfferedSentence,
   overtimeLine,
@@ -286,17 +287,20 @@ describe("lessFairLine", () => {
     ).toBe(
       "Less fair because: one nurse works 7 overtime shifts where the most in Fairness Optimized is 5.",
     );
-    // One shift is singular.
+    // The Fairness figure is a plain count (singular needs no change), and
+    // the Cost figure reads singular only when it is 1; with equal overtime
+    // totals the Cost most is above the Fairness most, so 2 over 1 is the
+    // smallest state the generator can store.
     expect(
       lessFairLine(
         comparison(
           "mostOvertime",
-          figures({ staffOvertime: 12, mostOvertime: worst(0) }),
-          figures({ staffOvertime: 12, mostOvertime: worst(1, ["carol"]) }),
+          figures({ staffOvertime: 2, mostOvertime: worst(1, ["marcus"]) }),
+          figures({ staffOvertime: 2, mostOvertime: worst(2, ["carol"]) }),
         ),
       ),
     ).toBe(
-      "Less fair because: one nurse works 1 overtime shift where the most in Fairness Optimized is none.",
+      "Less fair because: one nurse works 2 overtime shifts where the most in Fairness Optimized is 1.",
     );
   });
 
@@ -321,7 +325,7 @@ describe("lessFairLine", () => {
         ),
       ),
     ).toBe(
-      "Less fair because: one nurse has 1 unmet preference where the most in Fairness Optimized is none.",
+      "Less fair because: one nurse has 1 unmet preference where Fairness Optimized has none.",
     );
   });
 
@@ -371,7 +375,7 @@ describe("lessFairLine", () => {
         ),
       ),
     ).toBe(
-      "Less fair because: one nurse works 1 weekend shift where the most in Fairness Optimized is none.",
+      "Less fair because: one nurse works 1 weekend shift where Fairness Optimized has none.",
     );
   });
 
@@ -489,6 +493,19 @@ describe("the Cost check line and the page's layout decisions", () => {
     );
     expect(showsAsCostCheck(legacyCostOff)).toBe(false);
     expect(costCheckLine(legacyCostOff)).toBeNull();
+  });
+
+  it("isLegacySchedule: true only when there are rows and every row is legacy", () => {
+    expect(isLegacySchedule([legacyBalanced, legacyFair, legacyCostOff])).toBe(
+      true,
+    );
+    expect(isLegacySchedule([legacyFair])).toBe(true);
+    expect(isLegacySchedule([fair, costOn])).toBe(false);
+    expect(isLegacySchedule([fair, costOff])).toBe(false);
+    // No rows at all is the empty state, not a legacy schedule.
+    expect(isLegacySchedule([])).toBe(false);
+    // Mixed rows never come from one schedule, but never hide a real card.
+    expect(isLegacySchedule([legacyFair, costOn])).toBe(false);
   });
 
   it("the grid has two columns for two cards, and one card takes the first of them", () => {

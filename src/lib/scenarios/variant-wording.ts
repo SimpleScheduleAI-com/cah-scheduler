@@ -67,6 +67,15 @@ export function visibleCards<T extends VerdictRow>(rows: T[]): T[] {
   return rows.filter((r) => !r.legacy && !showsAsCostCheck(r));
 }
 
+/**
+ * True for a schedule generated before the two-card design: it has rows and
+ * every one of them is legacy. The page then shows LEGACY_SENTENCE instead of
+ * cards. No rows at all is the empty state, not a legacy schedule.
+ */
+export function isLegacySchedule(rows: { legacy?: boolean }[]): boolean {
+  return rows.length > 0 && rows.every((r) => r.legacy === true);
+}
+
 /** The grid's columns: two for the two cards, one card taking the first of them. */
 export function variantGridClass(cards: number): string {
   return cards <= 0 ? "grid gap-4" : "grid gap-4 md:grid-cols-2";
@@ -150,6 +159,15 @@ export function agencyLine(f: VariantFacts): string {
 /** A figure as the Fairness card's side of "where ...": 0 reads "none". */
 const bare = (n: number): string => (n === 0 ? "none" : `${n}`);
 
+/**
+ * The end of a "most" sentence: "where the most in Fairness Optimized is 5."
+ * and, when Fairness Optimized has none, "where Fairness Optimized has none."
+ */
+const mostEnd = (fairness: number): string =>
+  fairness === 0
+    ? "where Fairness Optimized has none."
+    : `where the most in Fairness Optimized is ${fairness}.`;
+
 /** "1 unmet preference" / "49 unmet preferences". */
 const counted = (n: number, singular: string, plural: string): string =>
   `${n} ${n === 1 ? singular : plural}`;
@@ -162,13 +180,13 @@ const LESS_FAIR: Record<
   staffOvertime: (c, f) =>
     `${counted(c, "staff overtime shift", "staff overtime shifts")} where Fairness Optimized has ${bare(f)}.`,
   mostOvertime: (c, f) =>
-    `one nurse works ${counted(c, "overtime shift", "overtime shifts")} where the most in Fairness Optimized is ${bare(f)}.`,
+    `one nurse works ${counted(c, "overtime shift", "overtime shifts")} ${mostEnd(f)}`,
   mostUnmetPreferences: (c, f) =>
-    `one nurse has ${counted(c, "unmet preference", "unmet preferences")} where the most in Fairness Optimized is ${bare(f)}.`,
+    `one nurse has ${counted(c, "unmet preference", "unmet preferences")} ${mostEnd(f)}`,
   unmetPreferences: (c, f) =>
     `${counted(c, "unmet preference", "unmet preferences")} where Fairness Optimized has ${bare(f)}.`,
   mostWeekendShifts: (c, f) =>
-    `one nurse works ${counted(c, "weekend shift", "weekend shifts")} where the most in Fairness Optimized is ${bare(f)}.`,
+    `one nurse works ${counted(c, "weekend shift", "weekend shifts")} ${mostEnd(f)}`,
   regularWeekendShifts: (c, f) =>
     `regular staff work ${counted(c, "weekend shift", "weekend shifts")} where Fairness Optimized has ${bare(f)}.`,
 };
