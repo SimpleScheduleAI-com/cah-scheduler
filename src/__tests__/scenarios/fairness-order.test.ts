@@ -1,0 +1,337 @@
+/**
+ * The fairness order: six figures per schedule and one comparison.
+ *
+ *  - fairnessFigures on hand-built rows (populations of each step);
+ *  - compareFairness / decidingStep: the order of the six steps.
+ */
+import { describe, it, expect } from "vitest";
+import type { Preferences } from "@/lib/scenarios/preference-misses";
+import {
+  FAIRNESS_STEPS,
+  compareFairness,
+  decidingStep,
+  fairnessFigures,
+  stepValue,
+  type FairnessFigures,
+  type FigureRow,
+  type FigureStaff,
+  type WorstOff,
+} from "@/lib/scenarios/fairness-order";
+import { variantFacts } from "@/lib/scenarios/variant-facts";
+
+// 2026-11-23 is a Monday: 28 and 29 are the weekend, 24 is a Tuesday.
+const WEEKDAY = "2026-11-24";
+const SATURDAY = "2026-11-28";
+
+const prefs = (over: Partial<Preferences> = {}): Preferences => ({
+  preferredShift: "any",
+  preferredDaysOff: [],
+  avoidWeekends: false,
+  ...over,
+});
+const person = (
+  employmentType = "full_time",
+  weekendExempt = false,
+  preferences?: Preferences | null,
+): FigureStaff => ({
+  employmentType,
+  weekendExempt,
+  ...(preferences === undefined ? {} : { preferences }),
+});
+const row = (
+  staffId: string,
+  date = WEEKDAY,
+  isOvertime = false,
+  shiftType = "day",
+): FigureRow => ({ staffId, date, shiftType, isOvertime });
+const times = (n: number, make: () => FigureRow): FigureRow[] =>
+  Array.from({ length: n }, make);
+
+const none: WorstOff = { count: 0, staffIds: [] };
+const figures = (over: Partial<FairnessFigures> = {}): FairnessFigures => ({
+  staffOvertime: 0,
+  mostOvertime: none,
+  mostUnmetPreferences: none,
+  unmetPreferences: 0,
+  mostWeekendShifts: none,
+  regularWeekendShifts: 0,
+  ...over,
+});
+const worst = (count: number, ...staffIds: string[]): WorstOff => ({
+  count,
+  staffIds,
+});
+
+describe("fairnessFigures", () => {
+  it("counts staff overtime without agency, and names who has the most", () => {
+    const staff = new Map([
+      ["A", person("full_time")],
+      ["B", person("per_diem")],
+      ["Z", person("agency")],
+    ]);
+    const rows = [
+      ...times(3, () => row("A", WEEKDAY, true)),
+      row("B", WEEKDAY, true),
+      ...times(2, () => row("Z", WEEKDAY, true)),
+      row("A", "2026-11-25", false),
+    ];
+    const f = fairnessFigures(rows, staff);
+    expect(f.staffOvertime).toBe(4);
+    expect(f.mostOvertime).toEqual({ count: 3, staffIds: ["A"] });
+  });
+
+  it("counts an overtime row of an unknown nurse as staff", () => {
+    const f = fairnessFigures([row("ghost", WEEKDAY, true)], new Map());
+    expect(f.staffOvertime).toBe(1);
+    expect(f.mostOvertime).toEqual({ count: 1, staffIds: ["ghost"] });
+    expect(f.unmetPreferences).toBe(0);
+    expect(f.mostWeekendShifts).toEqual(none);
+  });
+
+  it("names every nurse tied for the most, sorted", () => {
+    const staff = new Map([
+      ["B", person("full_time", false, prefs({ preferredShift: "night" }))],
+      ["A", person("part_time", false, prefs({ preferredShift: "night" }))],
+      ["C", person("full_time", false, prefs({ preferredShift: "night" }))],
+    ]);
+    const rows = [
+      row("B"),
+      row("B", "2026-11-25"),
+      row("A"),
+      row("A", "2026-11-25"),
+      row("C"),
+    ];
+    const f = fairnessFigures(rows, staff);
+    expect(f.mostUnmetPreferences).toEqual({ count: 2, staffIds: ["A", "B"] });
+    expect(f.unmetPreferences).toBe(5);
+  });
+
+  it("adds the per-nurse unmet preferences up to the total", () => {
+    const staff = new Map([
+      ["A", person("full_time", false, prefs({ preferredShift: "night" }))],
+      ["B", person("agency", false, prefs({ avoidWeekends: true }))],
+      [
+        "C",
+        person(
+          "per_diem",
+          false,
+          prefs({ preferredDaysOff: ["Tuesday"], avoidWeekends: true }),
+        ),
+      ],
+      ["D", person("full_time", false, null)],
+    ]);
+    const rows = [
+      row("A", WEEKDAY),
+      row("A", SATURDAY),
+      row("B", SATURDAY),
+      row("C", WEEKDAY),
+      row("C", SATURDAY),
+      row("D", SATURDAY),
+    ];
+    const f = fairnessFigures(rows, staff);
+    // A: 2 (day is not night), B: 1, C: 1 (Tuesday) + 1 (Saturday), D: 0.
+    expect(f.unmetPreferences).toBe(5);
+    expect(f.mostUnmetPreferences).toEqual({ count: 2, staffIds: ["A", "C"] });
+
+    const perNurse = [...staff.keys()].map(
+      (id) =>
+        fairnessFigures(
+          rows.filter((r) => r.staffId === id),
+          staff,
+        ).unmetPreferences,
+    );
+    expect(perNurse.reduce((a, b) => a + b, 0)).toBe(f.unmetPreferences);
+
+    const shiftInfo = new Map(
+      rows.map((r, i) => [`s${i}`, { date: r.date, shiftType: r.shiftType }]),
+    );
+    const facts = variantFacts(
+      rows.map((r, i) => ({
+        shiftId: `s${i}`,
+        staffId: r.staffId,
+        isOvertime: r.isOvertime,
+      })),
+      shiftInfo,
+      staff,
+    );
+    expect(f.unmetPreferences).toBe(facts.preferencesNotMet);
+  });
+
+  it("counts weekends only for regular, non-exempt staff", () => {
+    const staff = new Map([
+      ["A", person("full_time")],
+      ["P", person("per_diem")],
+      ["X", person("full_time", true)],
+    ]);
+    const rows = [
+      row("A", SATURDAY),
+      row("A", "2026-11-29"),
+      row("A", WEEKDAY),
+      ...times(4, () => row("P", SATURDAY)),
+      ...times(2, () => row("X", SATURDAY)),
+    ];
+    const f = fairnessFigures(rows, staff);
+    expect(f.regularWeekendShifts).toBe(2);
+    expect(f.mostWeekendShifts).toEqual({ count: 2, staffIds: ["A"] });
+  });
+
+  it("gives zeros and no names for an empty schedule and for one with no regular staff", () => {
+    expect(fairnessFigures([], new Map())).toEqual(figures());
+    const staff = new Map([
+      ["P", person("per_diem")],
+      ["Z", person("agency")],
+    ]);
+    const f = fairnessFigures([row("P", SATURDAY), row("Z", SATURDAY)], staff);
+    expect(f.mostWeekendShifts).toEqual(none);
+    expect(f.regularWeekendShifts).toBe(0);
+    expect(f.staffOvertime).toBe(0);
+  });
+});
+
+describe("compareFairness", () => {
+  it("lets one staff overtime shift outweigh any number of unmet preferences", () => {
+    const fewerOvertime = figures({
+      staffOvertime: 1,
+      mostOvertime: worst(1, "A"),
+      unmetPreferences: 500,
+      mostUnmetPreferences: worst(50, "A"),
+    });
+    const moreOvertime = figures({
+      staffOvertime: 2,
+      mostOvertime: worst(1, "A"),
+    });
+    expect(compareFairness(fewerOvertime, moreOvertime)).toBeLessThan(0);
+    expect(compareFairness(moreOvertime, fewerOvertime)).toBeGreaterThan(0);
+  });
+
+  it("decides by the most on one nurse before the total, within overtime and within preferences", () => {
+    const spreadOut = figures({
+      staffOvertime: 6,
+      mostOvertime: worst(1, "A", "B"),
+    });
+    const piledUp = figures({
+      staffOvertime: 4,
+      mostOvertime: worst(4, "A"),
+    });
+    // Same staff overtime is needed for the step-2 test: equalise step 1.
+    const piledUpSameTotal = { ...piledUp, staffOvertime: 6 };
+    expect(compareFairness(spreadOut, piledUpSameTotal)).toBeLessThan(0);
+    // With step 1 different, the lower total still wins.
+    expect(compareFairness(piledUp, spreadOut)).toBeLessThan(0);
+
+    const fewTotal = figures({
+      unmetPreferences: 3,
+      mostUnmetPreferences: worst(3, "A"),
+    });
+    const manyTotal = figures({
+      unmetPreferences: 9,
+      mostUnmetPreferences: worst(1, "A"),
+    });
+    expect(compareFairness(manyTotal, fewTotal)).toBeLessThan(0);
+    const sameMost = figures({
+      unmetPreferences: 9,
+      mostUnmetPreferences: worst(3, "B"),
+    });
+    expect(compareFairness(fewTotal, sameMost)).toBeLessThan(0);
+  });
+
+  it("puts weekends after preferences", () => {
+    // The Angela Torres case: most weekend 9 vs 6, most unmet 4 vs 5.
+    const a = figures({
+      mostUnmetPreferences: worst(4, "angela"),
+      unmetPreferences: 4,
+      mostWeekendShifts: worst(9, "angela"),
+      regularWeekendShifts: 9,
+    });
+    const b = figures({
+      mostUnmetPreferences: worst(5, "angela"),
+      unmetPreferences: 5,
+      mostWeekendShifts: worst(6, "angela"),
+      regularWeekendShifts: 6,
+    });
+    expect(compareFairness(a, b)).toBeLessThan(0);
+    expect(decidingStep(a, b)).toBe("mostUnmetPreferences");
+  });
+
+  it("is 0 for equal figures whoever is named", () => {
+    const a = figures({
+      staffOvertime: 3,
+      mostOvertime: worst(2, "A"),
+      mostWeekendShifts: worst(4, "A", "B"),
+    });
+    const b = figures({
+      staffOvertime: 3,
+      mostOvertime: worst(2, "Q"),
+      mostWeekendShifts: worst(4, "C"),
+    });
+    expect(compareFairness(a, b)).toBe(0);
+    expect(decidingStep(a, b)).toBeNull();
+  });
+
+  it("is antisymmetric and transitive over 200 random figure sets", () => {
+    // mulberry32: a small seeded generator, so the test is deterministic.
+    let seed = 12345;
+    const next = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const int = (max: number) => Math.floor(next() * (max + 1));
+    const random = (): FairnessFigures =>
+      figures({
+        staffOvertime: int(2),
+        mostOvertime: worst(int(2)),
+        mostUnmetPreferences: worst(int(2)),
+        unmetPreferences: int(2),
+        mostWeekendShifts: worst(int(2)),
+        regularWeekendShifts: int(2),
+      });
+    const sets = Array.from({ length: 200 }, random);
+    const sign = (n: number) => Math.sign(n);
+    for (let i = 0; i < sets.length; i++) {
+      const a = sets[i];
+      const b = sets[(i * 7 + 3) % sets.length];
+      const c = sets[(i * 13 + 5) % sets.length];
+      expect(sign(compareFairness(a, b))).toBe(-sign(compareFairness(b, a)));
+      if (compareFairness(a, b) <= 0 && compareFairness(b, c) <= 0)
+        expect(compareFairness(a, c)).toBeLessThanOrEqual(0);
+    }
+    // Exhaustive over a small grid as well, so transitivity is really tested.
+    const grid = sets.slice(0, 40);
+    for (const a of grid)
+      for (const b of grid)
+        for (const c of grid)
+          if (compareFairness(a, b) < 0 && compareFairness(b, c) < 0)
+            expect(compareFairness(a, c)).toBeLessThan(0);
+  });
+});
+
+describe("decidingStep", () => {
+  it("returns the first differing step, and null when all six are equal", () => {
+    const base = figures();
+    expect(decidingStep(base, figures())).toBeNull();
+    FAIRNESS_STEPS.forEach((step, i) => {
+      const changed = figures(
+        step === "staffOvertime"
+          ? { staffOvertime: 1 }
+          : step === "mostOvertime"
+            ? { mostOvertime: worst(1, "A") }
+            : step === "mostUnmetPreferences"
+              ? { mostUnmetPreferences: worst(1, "A") }
+              : step === "unmetPreferences"
+                ? { unmetPreferences: 1 }
+                : step === "mostWeekendShifts"
+                  ? { mostWeekendShifts: worst(1, "A") }
+                  : { regularWeekendShifts: 1 },
+      );
+      expect(stepValue(changed, step)).toBe(1);
+      expect(decidingStep(base, changed)).toBe(step);
+      // A later step differing as well does not change the answer.
+      if (i < FAIRNESS_STEPS.length - 1)
+        expect(
+          decidingStep(base, { ...changed, regularWeekendShifts: 5 }),
+        ).toBe(step);
+    });
+  });
+});
