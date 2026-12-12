@@ -3,7 +3,9 @@
  * fair-hours.test.ts and two-units.test.ts: `unitBounds(run, mix)` returns the
  * unit's real scheduler context, targets (already reduced by what each nurse
  * holds in other units' schedules) and `checkBounds`, which asserts bounds 1 to
- * 6 on any list of assignments of that unit's schedule. The engine modules are
+ * 6 on any list of assignments of that unit's schedule, and `belowTarget`,
+ * the regular nurses under their period target on such a list (used by
+ * two-cards-bounds.test.ts). The engine modules are
  * imported inside the function, after the harness's resetModules, so they share
  * its scratch database.
  */
@@ -65,10 +67,11 @@ export async function unitBounds(
 
   /**
    * Bounds 1 (the grid's mix, agency, overtime), 2, 3, 4, 5 and 6 on one
-   * list of assignments, so Balanced and every offered variant meet the
-   * same checks. `who` labels the messages. (The hard violations of bound
-   * 1 need a schedule in the database: checked for Balanced as generated,
-   * and for each variant after it is applied, below.)
+   * list of assignments, so the schedule written and every offered variant
+   * meet the same checks. `who` labels the messages (one ending in "written"
+   * gets the shift described in full). (The hard violations of bound 1 need
+   * a schedule in the database: checked for the schedule as generated, and
+   * for each variant after it is applied, below.)
    */
   const checkBounds = (who: string, list: Placed[]) => {
     // The list as drafts (overtime flags as stored).
@@ -104,7 +107,7 @@ export async function unitBounds(
       .soft(
         offMix.map(
           (id) =>
-            `${who.endsWith("Balanced") ? run.describeShift(id) : id} => ${mixOf(id)}`,
+            `${who.endsWith("written") ? run.describeShift(id) : id} => ${mixOf(id)}`,
         ),
         `${who}, bound 1: shifts off the grid's mix`,
       )
@@ -246,5 +249,40 @@ export async function unitBounds(
     };
   };
 
-  return { ctx, inputs, targets, period, regular, nameOf, checkBounds };
+  /**
+   * The unit's regular nurses whose period hours on `list` are under their
+   * period target ("below contract"), by name, sorted: what the Cost row may
+   * not add to the Fairness row's.
+   */
+  const belowTarget = (list: Placed[]): string[] => {
+    const scratch = new SchedulerState();
+    const drafts = list.map((a) => ({
+      ...makeDraft(
+        a.staffId,
+        ctx.shiftMap.get(a.shiftId)!,
+        a.isChargeNurse,
+        scratch,
+        ctx,
+      ),
+      isOvertime: a.isOvertime,
+    }));
+    const state = buildStateFrom(drafts, ctx.priorAssignments);
+    return regular
+      .filter(
+        (s) => periodHours(s.id, state, period) < (targets.get(s.id) ?? 0),
+      )
+      .map((s) => nameOf(s.id))
+      .sort();
+  };
+
+  return {
+    ctx,
+    inputs,
+    targets,
+    period,
+    regular,
+    nameOf,
+    checkBounds,
+    belowTarget,
+  };
 }

@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { FairnessFigures } from "../lib/scenarios/fairness-order";
 import {
   sqliteTable,
   text,
@@ -686,12 +687,18 @@ export const scenario = sqliteTable(
         isOvertime: boolean;
       }[]
     >(),
-    // The generator's verdict on a Fairness or Cost variant: true when it is
-    // offered, false when the row holds Balanced's schedule because nothing
-    // better was found (and why). Null on Balanced and on rows stored before
-    // the verdict was written.
+    // The generator's verdict on the Cost row: true when it is offered, false
+    // when the row holds the Fairness Optimized schedule because no schedule
+    // at least $50 cheaper was found (and why). Null on the Fairness row, on a
+    // Balanced row and on rows stored before the verdict was written.
     offered: integer("offered", { mode: "boolean" }),
     notOfferedReason: text("not_offered_reason"),
+    // The six figures of the fairness order (and the nurses they name), as
+    // the runner measured them when it chose the two rows, so a card always
+    // agrees with the choice. Null on rows stored before the two-card design.
+    fairnessFigures: text("fairness_figures", {
+      mode: "json",
+    }).$type<FairnessFigures>(),
     hardViolations: text("hard_violations", { mode: "json" })
       .$type<
         {

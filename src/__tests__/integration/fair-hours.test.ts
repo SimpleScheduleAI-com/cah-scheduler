@@ -1,11 +1,11 @@
 /**
  * Fair hours, measured on the demo sample: the eight bounds of section 8 of
- * docs/superpowers/specs/2026-11-15-fair-hours-design.md, on the Balanced
- * schedule of the real generation job (three seeds on the first date
+ * docs/superpowers/specs/2026-11-15-fair-hours-design.md, on the schedule the
+ * real generation job writes (the Fairness pick; three seeds on the first date
  * alignment, one seed on each of the two others). The sample is a two-unit
- * hospital: bounds 1 to 6 are asserted for the Med-Surg schedule (and each
- * variant offered for it) and for the ICU schedule generated after it, bound 1
- * with each unit's own mix; bounds 7 and 8 stay on Med-Surg.
+ * hospital: bounds 1 to 6 are asserted for the Med-Surg schedule (and the Cost
+ * schedule when it is offered) and for the ICU schedule generated after it,
+ * bound 1 with each unit's own mix; bounds 7 and 8 stay on Med-Surg.
  *
  * The scratch-database hooks and `importAndGenerate` live in
  * ./sample-harness.ts, shared with sample-workbook.test.ts.
@@ -29,7 +29,7 @@ useScratchDatabase();
  * Bound 7: the short roster of mixed-roster-generation.test.ts ("short of
  * RNs", two weeks) on commit 32c06bc, the parent of the first Fair Hours
  * engine change. Taken by running that roster through the full generation job
- * (runGenerationJob, Balanced schedule) in a temporary git worktree of that
+ * (runGenerationJob, the Balanced schedule of then) in a temporary git worktree of that
  * commit, with `runShortRoster` from ./short-roster-harness.ts: staff places
  * filled (by shiftNeed and computeCoverage) of 112 needed; shifts that require
  * a charge nurse and hold a flagged nurse who canBeCharge, of 28; and
@@ -54,7 +54,7 @@ const SHORT_ROSTER_SIX_WEEKS_BEFORE = {
   overtime: 56,
 } as const;
 
-/** Runs of the sample that finished, and those with a variant offered. */
+/** Runs of the sample that finished, and those with a Cost card offered. */
 const sampleRuns = { checked: 0, withOfferedVariant: 0 };
 const SAMPLE_RUN_COUNT = ALIGNMENTS.reduce((n, a) => n + a.seeds.length, 0);
 
@@ -62,7 +62,7 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
   describe.each(
     ALIGNMENTS.flatMap((a) => a.seeds.map((seed) => ({ ...a, seed }))),
   )("$label, seed $seed", ({ today, start, end, seed, label }) => {
-    it("meets bounds 1 to 6 for both units and 8 for Med-Surg, and bounds 1 to 6 hold for each variant offered for Med-Surg", async () => {
+    it("meets bounds 1 to 6 for both units and 8 for Med-Surg, and bounds 1 to 6 hold for the Cost schedule offered for Med-Surg", async () => {
       vi.setSystemTime(today);
       // Med-Surg first, then the ICU, for the same dates in the same database.
       const [g, icu] = await importAndGenerateUnits(
@@ -91,10 +91,10 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
       const { ctx, checkBounds } = medSurg;
 
       expect.soft(g.shiftIds.length, "number of shifts").toBeGreaterThan(0);
-      const balanced = checkBounds("Balanced", g.working);
+      const written = checkBounds("Med-Surg written", g.working);
       const { drafts, overtime, agency, hoursLine, ratioLine, spreadLines } =
-        balanced;
-      const mismatchPct = balanced.mismatchPct;
+        written;
+      const mismatchPct = written.mismatchPct;
       expect
         .soft(
           g.result.hardViolations.map(
@@ -104,32 +104,68 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
         )
         .toEqual([]);
 
-      // ── Bound 9 (2026-12-06): Balanced holds every weekend exchange that
-      // costs nothing. Run again on the stored schedule, the guarded Fairness
-      // sweep finds nothing free left to take. ──
+      // The job's audit entry for the Fairness pick: which build was written,
+      // and the six fairness figures of every build.
+      const { db } = await import("@/db");
+      const schema = await import("@/db/schema");
+      const { eq } = await import("drizzle-orm");
+      const { compareFairness } =
+        await import("@/lib/scenarios/fairness-order");
+      type Figures = import("@/lib/scenarios/fairness-order").FairnessFigures;
+      const fairEntry = db
+        .select()
+        .from(schema.exceptionLog)
+        .where(eq(schema.exceptionLog.entityId, g.scheduleId))
+        .all()
+        .map((e) => e.newState as Record<string, unknown>)
+        .find((state) => state.variant === "fair") as {
+        storedCandidate: string;
+        candidates: Record<string, { figures: Figures; inPool: boolean }>;
+      };
+      expect(fairEntry, "the audit entry of the Fairness pick").toBeDefined();
+
+      // ── Bound 9 (2026-12-06): the baseline build holds every weekend
+      // exchange that costs nothing. Run again on it, the guarded Fairness
+      // sweep finds nothing free left to take. The guard belongs to the
+      // baseline build only (spec 2026-12-12, 5.7): the other builds are not
+      // guarded, so the check runs when the schedule written is the baseline,
+      // which is the build this bound has always checked. ──
       const { takeFreeFairnessExchanges } =
         await import("@/lib/engine/scheduler/runner");
       // "nothing_found" and not merely "not taken": a batch the check refused
-      // would also be not taken, and would leave exchanges the Fairness card
-      // could then offer at the same cost.
-      expect
-        .soft(
-          takeFreeFairnessExchanges(
-            { assignments: drafts, understaffed: [] },
-            ctx,
-          ).reason,
-          "bound 9: the free sweep still finds an exchange in Balanced",
-        )
-        .toBe("nothing_found");
-      // And the exchanges did not bring back overtime a move can relieve.
+      // would also be not taken, and would leave free exchanges in the
+      // baseline.
+      if (fairEntry.storedCandidate === "baseline")
+        expect
+          .soft(
+            takeFreeFairnessExchanges(
+              { assignments: drafts, understaffed: [] },
+              ctx,
+            ).reason,
+            "bound 9: the free sweep still finds an exchange in the baseline",
+          )
+          .toBe("nothing_found");
+      // And the schedule written has no overtime a move can relieve.
       const { relievableOvertime } =
         await import("@/lib/engine/scheduler/overtime-relief");
       expect
         .soft(
           relievableOvertime(drafts, ctx).length,
-          "bound 9: relievable overtime in Balanced",
+          "bound 9: relievable overtime in the schedule written",
         )
         .toBe(0);
+      // The schedule written is at least as fair as the baseline build, on
+      // the fairness order (it is the fairest of the pool, which holds the
+      // baseline).
+      expect
+        .soft(
+          compareFairness(
+            fairEntry.candidates[fairEntry.storedCandidate].figures,
+            fairEntry.candidates.baseline.figures,
+          ),
+          `the schedule written (${fairEntry.storedCandidate}) is not less fair than the baseline`,
+        )
+        .toBeLessThanOrEqual(0);
 
       // ── The ICU schedule, generated after Med-Surg's: bounds 1 to 6 with the
       // ICU's mix (2 RN, no LVN, no CNA), its hard violations, and nobody from
@@ -138,7 +174,7 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
       expect
         .soft(icu.shiftIds.length, "ICU number of shifts")
         .toBeGreaterThan(0);
-      const icuBalanced = icuChecks.checkBounds("ICU Balanced", icu.working);
+      const icuWritten = icuChecks.checkBounds("ICU written", icu.working);
       expect
         .soft(
           icu.result.hardViolations.map(
@@ -147,7 +183,7 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
           "ICU, bound 1: hard violations from evaluateSchedule",
         )
         .toEqual([]);
-      const icuPerDiem = icuBalanced.drafts.filter(
+      const icuPerDiem = icuWritten.drafts.filter(
         (d) => icu.ctx.staffMap.get(d.staffId)?.employmentType === "per_diem",
       ).length;
       const crossUnit = [g, icu].flatMap((run) =>
@@ -156,13 +192,13 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
           .map((a) => run.staffById.get(a.staffId)?.lastName),
       );
       console.log(
-        `[fair-hours] ${label}, seed ${seed}: ICU hours ${icuBalanced.hoursLine.join("; ")} | hours/target ${icuBalanced.ratioLine.join("; ")} | spread vs share ${icuBalanced.spreadLines.join("; ")} | per-diem shifts ${icuPerDiem} | against preference ${icuBalanced.mismatchPct.toFixed(1)}% | overtime ${icuBalanced.overtime.length} agency ${icuBalanced.agency.length} | cross-unit assignments ${crossUnit.length}`,
+        `[fair-hours] ${label}, seed ${seed}: ICU hours ${icuWritten.hoursLine.join("; ")} | hours/target ${icuWritten.ratioLine.join("; ")} | spread vs share ${icuWritten.spreadLines.join("; ")} | per-diem shifts ${icuPerDiem} | against preference ${icuWritten.mismatchPct.toFixed(1)}% | overtime ${icuWritten.overtime.length} agency ${icuWritten.agency.length} | cross-unit assignments ${crossUnit.length}`,
       );
 
       // ── Bound 8: greedy + repair + local search + levelling under 1 s ──
       // Timed with performance.now() (the harness fakes only Date) around
       // direct calls to the four phases, in the order and with the weights and
-      // iteration count the runner uses for Balanced. The two sweeps between
+      // iteration count the runner uses for the baseline build. The two sweeps between
       // local search and levelling run untimed, as they do in generateSchedule.
       // Timed three times, the fastest counted: one slow run on a busy machine
       // says nothing about the code.
@@ -217,9 +253,10 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
         `[fair-hours] ${label}, seed ${seed}: hours ${hoursLine.join("; ")} | hours/target ${ratioLine.join("; ")} | spread vs share ${spreadLines.join("; ")} | per-diem shifts ${perDiemCount} | against preference ${mismatchPct.toFixed(1)}% | overtime ${overtime.length} agency ${agency.length} | bound 8 ${phases.toFixed(0)} ms, fastest of three (greedy ${fastest.greedy.toFixed(0)}, repair ${fastest.repair.toFixed(0)}, search ${fastest.search.toFixed(0)}, levelling ${fastest.levelling.toFixed(0)})`,
       );
 
-      // ── Bounds 1 to 6 also hold for a stored variant that is offered ──
-      // A variant the API marks sameAsBalanced is not offered (it is Balanced
-      // again, already checked). Each offered one is checked from its stored
+      // ── Bounds 1 to 6 also hold for the Cost schedule when it is offered ──
+      // The Fairness row is the schedule written, checked above (its stored
+      // snapshot is that schedule). A Cost row that is not offered stores the
+      // Fairness schedule again. An offered one is checked from its stored
       // snapshot with the same checks, and then applied through the real
       // route so that evaluateSchedule can check its hard violations too.
       const scenariosRoute = await import("@/app/api/scenarios/route");
@@ -234,59 +271,42 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
       ).json()) as {
         id: string;
         name: string;
-        sameAsBalanced: boolean;
-        fairnessScore: number | null;
-        costScore: number | null;
-        comparison: {
-          preferencesNotMet: number | null;
-          overtimeShifts: number;
-        } | null;
+        offered: boolean | null;
+        estimatedCost: { total: number };
         assignmentSnapshot: Placed[] | null;
       }[];
-      const variantLines: string[] = [];
-      for (const v of stored.filter((x) => x.name !== "Balanced")) {
+      expect(stored.map((x) => x.name).sort()).toEqual([
+        "Cost Optimized",
+        "Fairness Optimized",
+      ]);
+      const fairRow = stored.find((x) => x.name === "Fairness Optimized")!;
+      const pairsOf = (rows: { shiftId: string; staffId: string }[]) =>
+        rows.map((a) => `${a.shiftId}|${a.staffId}`).sort();
+      expect
+        .soft(
+          pairsOf(fairRow.assignmentSnapshot ?? []),
+          "the Fairness row stores the schedule written",
+        )
+        .toEqual(pairsOf(g.working));
+      const variantLines: string[] = [
+        `Fairness Optimized: ${fairEntry.storedCandidate}`,
+      ];
+      const offeredRows = stored.filter(
+        (x) => x.name === "Cost Optimized" && x.offered === true,
+      );
+      for (const v of stored.filter((x) => x.name === "Cost Optimized"))
         variantLines.push(
-          `${v.name} ${v.sameAsBalanced ? "same as Balanced (not offered)" : "offered"}`,
+          `${v.name} ${v.offered ? "offered" : "same as Fairness (not offered)"}`,
         );
-        if (v.sameAsBalanced) continue;
-        // An offered Cost variant is better than Balanced on its own goal by
-        // at least 0.005 (scores are penalties: lower is better). An offered
-        // Fairness variant is kinder on at least one measure and worse on
-        // neither weekends nor preferences. The verdict compares unrounded
-        // scores; the stored ones are rounded to two decimals, so a raw gap
-        // under 0.005 can read as 0.01 here, hence the 0.01 bound. Overtime
-        // counts all overtime shifts, so it only approximates the staff
-        // overtime the verdict uses.
-        const balancedRow = stored.find((x) => x.name === "Balanced")!;
-        if (v.name === "Cost Optimized")
-          expect
-            .soft(
-              balancedRow.costScore! - v.costScore!,
-              `${v.name}: costScore better than Balanced's by at least 0.005`,
-            )
-            .toBeGreaterThanOrEqual(0.005 - 1e-9);
-        else {
-          expect
-            .soft(
-              v.fairnessScore! - balancedRow.fairnessScore!,
-              `${v.name}: fairnessScore not worse than Balanced's`,
-            )
-            .toBeLessThanOrEqual(0.01 + 1e-9);
-          expect
-            .soft(
-              v.comparison?.preferencesNotMet,
-              `${v.name}: preferences not met vs Balanced`,
-            )
-            .toBeLessThanOrEqual(0);
-          expect
-            .soft(
-              balancedRow.fairnessScore! - v.fairnessScore! >= 0.005 - 1e-9 ||
-                v.comparison!.preferencesNotMet! < 0 ||
-                v.comparison!.overtimeShifts < 0,
-              `${v.name}: kinder on at least one of weekends, preferences, overtime`,
-            )
-            .toBe(true);
-        }
+      for (const v of offeredRows) {
+        // An offered Cost schedule costs at least $50 less than the Fairness
+        // schedule (the sample has a rate for everyone).
+        expect
+          .soft(
+            fairRow.estimatedCost.total - v.estimatedCost.total,
+            `${v.name}: at least $50 cheaper than the Fairness schedule`,
+          )
+          .toBeGreaterThanOrEqual(50);
         checkBounds(v.name, v.assignmentSnapshot ?? []);
         const res = await scenarioRoute.PUT(
           new Request(`http://localhost/api/scenarios/${v.id}`, {
@@ -309,25 +329,22 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
         `[fair-hours] ${label}, seed ${seed}: ${variantLines.join("; ")}`,
       );
       sampleRuns.checked++;
-      if (stored.some((x) => x.name !== "Balanced" && !x.sameAsBalanced))
-        sampleRuns.withOfferedVariant++;
+      if (offeredRows.length > 0) sampleRuns.withOfferedVariant++;
     });
   });
 
-  // Since 2026-12-06 Balanced takes the weekend exchanges that cost nothing
-  // (bound 9), so on this fully staffed sample the Fairness card usually has
-  // nothing kinder to offer, and Cost has no premium to remove: a run may
-  // offer no variant at all, and "bounds 1 to 6 hold for each offered
-  // variant" then checks nothing here. Offered variants are checked on the
-  // rosters that produce them (short-staffed-sample.test.ts applies an
-  // offered Cost variant through the route and checks its hard rules). What must hold here is that
-  // every run was checked and that an offered Fairness variant is never a
-  // free one: it would mean bound 9 failed.
+  // On this fully staffed sample the Cost card is offered on some runs and
+  // not on others (a saving under $50 is not offered), so "bounds 1 to 6
+  // hold for the offered Cost schedule" may check nothing on a run. Offered
+  // Cost schedules are also checked on the rosters that produce them
+  // (short-staffed-sample.test.ts and two-cards-bounds.test.ts apply them
+  // through the route and check their hard rules). What must hold here is
+  // that every run was checked.
   it("every sample run was checked", () => {
     if (sampleRuns.checked === 0) return; // a -t filter left them out
     expect(sampleRuns.checked).toBe(SAMPLE_RUN_COUNT);
     console.log(
-      `[fair-hours] sample runs with a variant offered: ${sampleRuns.withOfferedVariant} of ${sampleRuns.checked}`,
+      `[fair-hours] sample runs with a Cost card offered: ${sampleRuns.withOfferedVariant} of ${sampleRuns.checked}`,
     );
   });
 

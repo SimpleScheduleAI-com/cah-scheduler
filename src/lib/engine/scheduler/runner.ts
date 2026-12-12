@@ -51,19 +51,20 @@ import { shiftNeed } from "@/lib/staffing/need";
 import { computeCoverage } from "@/lib/staffing/coverage";
 import {
   SCENARIO_NAMES,
-  SAME_AS_BALANCED_SENTENCE,
-  chooseCandidate,
+  SAME_AS_FAIRNESS_SENTENCE,
   comparePairs,
   coverageSentence,
   coversAsWellAs,
+  eligiblePool,
   isKinder,
   notOfferedReason,
-  type CandidateMeasure,
+  pickCheapest,
+  pickFairest,
+  type BuildSource,
   type CoverageGaps,
-  type NotOfferedReason,
-  type ChoosableCandidate,
-  type CandidateSource as ChosenCandidateSource,
+  type PoolCandidate,
 } from "@/lib/scenarios/variants";
+import { fairnessFigures } from "@/lib/scenarios/fairness-order";
 import type {
   AssignmentDraft,
   GenerationResult,
@@ -262,12 +263,8 @@ function countShortShifts(
   return { shortShifts, shortPlaces, placesFilled };
 }
 
-/** Where a stored variant's schedule came from: a candidate, or Balanced itself. */
-type CandidateSource = ChosenCandidateSource | "balanced";
-
-/** A candidate schedule for Fairness or Cost, measured for the choice. */
-export interface VariantCandidate extends ChoosableCandidate {
-  source: CandidateSource;
+/** One of the run's five builds, measured for the pool and the stored rows. */
+export interface VariantCandidate extends PoolCandidate {
   assignments: AssignmentDraft[];
   understaffed: UnderstaffedShift[];
   score: ScoreBreakdown;
@@ -277,7 +274,7 @@ export interface VariantCandidate extends ChoosableCandidate {
 }
 
 /**
- * The overtime and agency counts a candidate is judged on: all overtime, the
+ * The overtime and agency counts a build is measured on: all overtime, the
  * overtime of staff who are not agency, the overtime on charge places, and the
  * assignments held by agency staff.
  */
@@ -296,9 +293,12 @@ function countOvertimeAndAgency(
   };
 }
 
-/** The verdict stored with a variant: offered, or not and why. */
-function verdict(offered: boolean, reason: NotOfferedReason) {
-  return { offered, notOfferedReason: offered ? null : reason };
+/** The (shift, nurse) pairs of a schedule as one string: sorted, so equal schedules give equal strings. */
+function pairsKeyOf(drafts: AssignmentDraft[]): string {
+  return drafts
+    .map((d) => `${d.shiftId}|${d.staffId}`)
+    .sort()
+    .join(",");
 }
 
 /**
@@ -338,19 +338,21 @@ function draftsDollars(
 }
 
 /**
- * `rates` given (the Cost goal only): the candidate also carries its dollars.
- * The Fairness candidates are measured without it, so dollars never take part
- * in the Fairness choice. The scores the verdict compares (goalScore,
- * weekendScore, preferenceScore) are unrounded; `score`, what is stored, is
- * rounded. Balanced itself is measured here too (source "balanced").
+ * A build measured for the pool and the stored rows. The scores the picks and
+ * the free-exchange guard read (costScore, weekendScore, preferenceScore) are
+ * unrounded; `score`, what is stored, is rounded. `figures` are the six
+ * figures of the fairness order, from the drafts and the staff facts of the
+ * context, so `figures.staffOvertime` is `staffOvertime` and
+ * `figures.unmetPreferences` is `preferenceMisses`. With `rates` the build
+ * also carries its dollars (null when anybody's hours are uncosted); the job
+ * measures all five builds with them. Without (the free-exchange guard) it
+ * carries none.
  */
 export function measureCandidate(
-  source: CandidateSource,
+  source: BuildSource,
   assignments: AssignmentDraft[],
   understaffed: UnderstaffedShift[],
-  goal: "fairness" | "cost",
   context: SchedulerContext,
-  balancedAssignments: AssignmentDraft[],
   rates?: Map<string, CostStaff>,
 ): VariantCandidate {
   const raw = rawScoreFromDrafts(assignments, context);
@@ -372,13 +374,13 @@ export function measureCandidate(
       chargeMissing: cover.chargeMissing,
       supervisorMissing: cover.supervisorMissing,
     },
-    goalScore: raw[goal],
+    costScore: raw.cost,
     weekendScore: raw.fairness,
     preferenceScore: raw.preference,
     preferenceMisses: raw.preferenceMisses,
+    figures: fairnessFigures(assignments, context.staffMap),
+    pairsKey: pairsKeyOf(assignments),
     ...(rates ? { dollars: draftsDollars(assignments, context, rates) } : {}),
-    // The same count the scenarios API reads from the stored snapshots.
-    changedPairs: comparePairs(balancedAssignments, assignments).changed,
   };
 }
 
@@ -571,21 +573,12 @@ export function takeFreeFairnessExchanges(
 
   const understaffed = describeUnderstaffed(swept, context);
   const was = measureCandidate(
-    "balanced",
+    "baseline",
     given,
     balanced.understaffed,
-    "fairness",
     context,
-    given,
   );
-  const now = measureCandidate(
-    "balanced",
-    swept,
-    understaffed,
-    "fairness",
-    context,
-    given,
-  );
+  const now = measureCandidate("baseline", swept, understaffed, context);
   if (!coversAsWellAs(now, was)) return kept("coverage");
   if (
     !isKinder(now, was) ||
@@ -602,34 +595,64 @@ export function takeFreeFairnessExchanges(
   };
 }
 
-/** The numbers of a candidate that go in the audit entry. */
-function candidateSummary(c: VariantCandidate) {
+/** The numbers of a build that go in the audit entry, and whether it was in the pool. */
+function candidateSummary(c: VariantCandidate, inPool: boolean) {
   return {
-    goalScore: c.goalScore,
-    changedPairs: c.changedPairs,
+    inPool,
+    assignmentCount: c.assignments.length,
+    dollars: c.dollars ?? null,
+    figures: c.figures,
     placesFilled: c.placesFilled,
+    chargeCovered: c.chargeCovered,
+    supervisorCovered: c.supervisorCovered,
     overtime: c.overtime,
     staffOvertime: c.staffOvertime,
     agency: c.agency,
+    costScore: c.costScore,
     weekendScore: c.weekendScore,
     preferenceScore: c.preferenceScore,
     preferenceMisses: c.preferenceMisses,
-    chargeCovered: c.chargeCovered,
-    supervisorCovered: c.supervisorCovered,
-    dollars: c.dollars ?? null,
+  };
+}
+
+/** The pairs a scenario row stores. */
+function snapshotOf(c: VariantCandidate) {
+  return c.assignments.map((a) => ({
+    shiftId: a.shiftId,
+    staffId: a.staffId,
+    isChargeNurse: a.isChargeNurse,
+    isOvertime: a.isOvertime,
+  }));
+}
+
+/** The scores a scenario row stores, rounded. */
+function storedScores(c: VariantCandidate) {
+  return {
+    overallScore: c.score.overall,
+    coverageScore: c.score.coverage,
+    fairnessScore: c.score.fairness,
+    costScore: c.score.cost,
+    preferenceScore: c.score.preference,
+    skillMixScore: c.score.skillMix,
   };
 }
 
 /**
- * The description a stored Fairness or Cost variant carries: no lead (the card
- * prints the variant's focus line above it), only the coverage sentence when
- * it was offered, or, when it was not (it holds Balanced's schedule), the
- * sentence that says no better schedule was found.
+ * The description a stored row carries: a lead that says how it was chosen,
+ * then the coverage sentence; for a Cost row that is not offered (it holds the
+ * Fairness pick's schedule) the sentence that says so.
  */
-function variantText(c: VariantCandidate): string {
-  return c.source === "balanced"
-    ? SAME_AS_BALANCED_SENTENCE
-    : coverageSentence(c.coverGaps);
+function variantText(
+  kind: "fair" | "cost",
+  c: VariantCandidate,
+  offered = true,
+): string {
+  if (!offered) return SAME_AS_FAIRNESS_SENTENCE;
+  const lead =
+    kind === "fair"
+      ? "The fairest of the schedules built: staff overtime first, then preferences, then weekends."
+      : "The cheapest of the schedules built.";
+  return `${lead} ${coverageSentence(c.coverGaps)}`;
 }
 
 // ─── Progress helpers ─────────────────────────────────────────────────────────
@@ -654,7 +677,7 @@ function setWaitingText(jobId: string) {
     .run();
 }
 
-// ─── Write BALANCED assignments to the assignment table ───────────────────────
+// ─── Write the Fairness pick's assignments to the assignment table ───────────
 
 function writeAssignments(drafts: AssignmentDraft[], scheduleId: string): void {
   db.transaction(() => {
@@ -685,17 +708,16 @@ function writeAssignments(drafts: AssignmentDraft[], scheduleId: string): void {
 // ─── Main runner ──────────────────────────────────────────────────────────────
 
 /**
- * Runs the full 3-variant generation job in the background.
+ * Runs the full generation job in the background: five builds, one pool, two
+ * picks, two stored rows (Fairness Optimized and Cost Optimized).
  * Called via setImmediate after the API returns the job ID.
  *
  * Phases:
  *  0–10%   Setup
- *  10–40%  Balanced variant (greedy + local search)
- *  40–45%  Write Balanced to DB
- *  45–65%  Fair variant (its own run, and Balanced adjusted; the better
- *          acceptable one is stored if it beats Balanced, else Balanced's)
- *  65–85%  Cost-Optimized variant (same two candidates)
- *  85–100% Score, save scenarios, audit log
+ *  10–82%  The five builds (baseline, Fairness own run and derived, Cost own
+ *          run and derived)
+ *  82–85%  The pool and the two picks
+ *  85–100% Write the Fairness pick to the schedule, save the two rows, audit log
  */
 export async function runGenerationJob(
   jobId: string,
@@ -780,18 +802,18 @@ async function runLockedJob(
     await yieldToEventLoop();
 
     // ── 0. Seed generation ────────────────────────────────────────────────
-    // One base seed per job; three variant seeds derived from it, in this
-    // order (Balanced first, so its schedule for a given seed never depends on
-    // the variants). Record baseSeed in the audit log — sufficient to reproduce
-    // all 3 variants. opts.seed (tests) replaces the clock-derived base seed so
-    // runs repeat.
+    // One base seed per job; three build seeds derived from it, in this order
+    // (the baseline first, so its schedule for a given seed never depends on
+    // the others). Record baseSeed in the audit log — sufficient to reproduce
+    // all five builds. opts.seed (tests) replaces the clock-derived base seed
+    // so runs repeat.
     const baseSeed = opts?.seed ?? Date.now() & 0x7fffffff;
     const seedGen = mulberry32(baseSeed);
     const balancedSeed = Math.floor(seedGen() * 0x7fffffff);
     const fairSeed = Math.floor(seedGen() * 0x7fffffff);
     const costSeed = Math.floor(seedGen() * 0x7fffffff);
 
-    // ── 1. Build context once (shared across all 3 variants) ──────────────
+    // ── 1. Build context once (shared across all five builds) ─────────────
     const context = buildSchedulerContext(scheduleId);
 
     // ── 1. Clear existing assignments ─────────────────────────────────────
@@ -822,8 +844,27 @@ async function runLockedJob(
       db.$client.pragma("foreign_keys = ON");
     }
 
-    // ── 2. Generate BALANCED variant ──────────────────────────────────────
-    setProgress(jobId, 10, "Building Balanced schedule");
+    // ── 2. The five builds ────────────────────────────────────────────────
+    // Built by the same steps, with the same seeds and in the same order as
+    // before the two-card design. Nothing is written to the schedule until the
+    // picks are made (step 4): no build reads this schedule's own assignments
+    // (the context starts empty, the outside rows skip this schedule).
+    //
+    // Every build is measured with the rates, so each carries its dollars
+    // (null when somebody's hours are uncosted). The rates are read once, for
+    // the whole roster. The generator itself sees them only in the two Cost
+    // builds (`hourlyRates` on their context).
+    const costRates = loadCostStaff(context.staffList.map((s) => s.id));
+    const hourlyRates = new Map<string, number | null>(
+      [...costRates].map(([id, c]) => [id, c.hourlyRate]),
+    );
+    const costContext: SchedulerContext = { ...context, hourlyRates };
+
+    // (1) The baseline build: BALANCED weights, then the weekend exchanges
+    // that cost nothing (same hours and no more overtime for everyone,
+    // coverage kept, no preference lost; see takeFreeFairnessExchanges). It
+    // is the pool's coverage reference and its first member.
+    setProgress(jobId, 10, "Building schedules (1 of 5)");
     const balancedGenerated = generateSchedule(
       scheduleId,
       BALANCED,
@@ -831,79 +872,21 @@ async function runLockedJob(
       undefined,
       balancedSeed,
     );
-    // Balanced takes the weekend exchanges that cost nothing (same hours and
-    // no more overtime for everyone, coverage kept, no preference lost): see
-    // takeFreeFairnessExchanges. What is written, scored and compared below is
-    // the result.
     const freeExchanges = takeFreeFairnessExchanges(balancedGenerated, context);
     const balancedResult = freeExchanges.result;
-
-    setProgress(jobId, 38, "Writing Balanced schedule to database");
-    writeAssignments(balancedResult.assignments, scheduleId);
-
-    // Update schedule status to draft
-    db.update(schedule)
-      .set({ status: "draft", updatedAt: new Date().toISOString() })
-      .where(eq(schedule.id, scheduleId))
-      .run();
-
-    setProgress(jobId, 42, "Scoring Balanced schedule");
-    // Balanced measured as the variants are: what a variant that is not
-    // offered stores (Balanced's own schedule and scores, so its card shows
-    // Balanced's numbers) and what the Fairness verdict compares against.
-    const balancedAsVariant = measureCandidate(
-      "balanced",
+    const baseline = measureCandidate(
+      "baseline",
       balancedResult.assignments,
       balancedResult.understaffed,
-      "fairness",
       context,
-      balancedResult.assignments,
+      costRates,
     );
-    const balancedScore = balancedAsVariant.score;
-    const balancedShort = balancedAsVariant.short;
 
     await yieldToEventLoop();
 
-    // ── 3. Generate FAIR variant: two candidates, the chosen one stored ──
-    // Own run: the full pipeline (construction, repair, local search, sweeps,
-    // levelling) under FAIR weights and its own seed.
-    // Derived: Balanced's assignments plus the guarded Fairness sweep
-    // (guardedFairnessSweep; since Balanced takes the free exchanges itself,
-    // this usually finds nothing more), then overtime relief, the step that
-    // gives staff overtime to agency, the agency pass, and levelling and
-    // relief in turn (levelAndRelieve): what is left for the Fairness card is
-    // what costs something. Kept as the second
-    // candidate because independent FAIR runs have lost to it before: an
-    // independent FAIR run can produce a worse weekend distribution, because
-    // its high preference weight (2.0) honours avoidWeekends flags and
-    // concentrates weekends on fewer staff. Starting from Balanced avoids that
-    // failure mode. The sweep here takes no exchange that adds a missed
-    // preference (protectPreferences): a Fairness candidate that misses more
-    // preferences than Balanced is not offered (isKinder), so without the guard
-    // the sweep could cost the whole schedule. The own run keeps plain FAIR.
-    //
-    // No local-search pass is run for the derived FAIR candidate (v1.7.10). The
-    // 300-iteration pass with FAIR weights (added v1.7.5) was harmful after
-    // v1.7.9: staffConsecWeekendDelta made the local-search accept far more
-    // swaps under FAIR's high consecutiveWeekends weight, but FAIR's preference
-    // weight (2.0) simultaneously moved avoidWeekends nurses below their weekend
-    // minimum — a shortfall the scoring function has no penalty for and the
-    // sweep had no signal to repair. Since v1.7.9 the sweep's
-    // computeSwapDeltaPenalty already includes staffConsecWeekendDelta, so
-    // consecutive-weekend streak repair under FAIR's consecutiveWeekends: 15.0
-    // weight is handled by the sweep directly.
-    //
-    // A candidate is considered only if it fills no fewer places than Balanced,
-    // covers no fewer shifts with a valid charge nurse or an RN supervisor, and
-    // is kinder to staff (isKinder: fewer overtime shifts for staff, a lower
-    // weekend or preference score, and worse on none); it may cost more or use
-    // more agency. Of two, the one with fewer staff overtime shifts, then the
-    // lower weekend plus preference score, wins. If none is, Balanced's own
-    // schedule and scores are stored under this variant's name, with the
-    // reason. See chooseCandidate in @/lib/scenarios/variants.
-    const balancedMeasure: CandidateMeasure = balancedAsVariant;
-
-    setProgress(jobId, 45, "Building Fairness-Optimized schedule (own run)");
+    // (2) The Fairness own run: the full pipeline (construction, repair,
+    // local search, sweeps, levelling) under FAIR weights and its own seed.
+    setProgress(jobId, 45, "Building schedules (2 of 5)");
     const fairOwnRun = generateSchedule(
       scheduleId,
       FAIR,
@@ -912,25 +895,37 @@ async function runLockedJob(
       fairSeed,
     );
     const fairOwn = measureCandidate(
-      "own run",
+      "fairness own run",
       fairOwnRun.assignments,
       fairOwnRun.understaffed,
-      "fairness",
       context,
-      balancedResult.assignments,
+      costRates,
     );
 
-    setProgress(
-      jobId,
-      53,
-      "Building Fairness-Optimized schedule (adjusting Balanced)",
-    );
+    // (3) The Fairness build derived from the baseline: the guarded Fairness
+    // sweep (guardedFairnessSweep: no exchange that adds a missed preference,
+    // none that adds overtime; since the baseline takes the free exchanges
+    // itself, it usually finds nothing more), then overtime relief, the step
+    // that gives staff overtime to agency where agency can take it, the
+    // agency pass, and levelling and relief in turn (levelAndRelieve). Kept
+    // beside the own run because an independent FAIR run can produce a worse
+    // weekend distribution (its high preference weight honours avoidWeekends
+    // flags and concentrates weekends on fewer staff); starting from the
+    // baseline avoids that.
+    //
+    // No local-search pass is run here (v1.7.10). The 300-iteration pass with
+    // FAIR weights (added v1.7.5) was harmful after v1.7.9:
+    // staffConsecWeekendDelta made the local-search accept far more swaps
+    // under FAIR's high consecutiveWeekends weight, but FAIR's preference
+    // weight (2.0) simultaneously moved avoidWeekends nurses below their
+    // weekend minimum — a shortfall the scoring function has no penalty for
+    // and the sweep had no signal to repair. Since v1.7.9 the sweep's
+    // computeSwapDeltaPenalty already includes staffConsecWeekendDelta, so
+    // consecutive-weekend streak repair under FAIR's consecutiveWeekends: 15.0
+    // weight is handled by the sweep directly.
+    setProgress(jobId, 53, "Building schedules (3 of 5)");
     const fairSwept = guardedFairnessSweep(balancedResult.assignments, context);
     recomputeOvertimeFlags(fairSwept, context.priorAssignments ?? []);
-    // Same steps as a full run (generateSchedule): overtime relief, the agency
-    // pass, then levelling and relief in turn; and, only here, the step that
-    // gives staff overtime to agency where agency can take it (Fairness asks
-    // nobody to stay while agency can work).
     const fairRelieved = relieveOvertime(fairSwept, context, FAIR);
     recomputeOvertimeFlags(fairRelieved, context.priorAssignments ?? []);
     const fairHanded = replaceStaffOvertimeWithAgency(fairRelieved, context);
@@ -939,69 +934,22 @@ async function runLockedJob(
     recomputeOvertimeFlags(fairAgency, context.priorAssignments ?? []);
     const fairFinal = levelAndRelieve(fairAgency, context, FAIR);
     const fairDerived = measureCandidate(
-      "derived from Balanced",
+      "fairness derived",
       fairFinal,
       describeUnderstaffed(fairFinal, context),
-      "fairness",
       context,
-      balancedResult.assignments,
-    );
-
-    setProgress(jobId, 62, "Scoring Fairness-Optimized schedule");
-    const fairPick = chooseCandidate(
-      fairDerived,
-      fairOwn,
-      balancedMeasure,
-      "fairness",
-    );
-    const fairChosen = fairPick ?? balancedAsVariant;
-    const fairVerdict = verdict(
-      fairPick !== null,
-      notOfferedReason("fairness", balancedMeasure),
-    );
-    const fairFinalResult = fairChosen;
-    const fairScore = fairChosen.score;
-    const fairShort = fairChosen.short;
-
-    await yieldToEventLoop();
-
-    // ── 4. Generate COST variant: two candidates, the chosen one stored ──
-    // Own run: the full pipeline under COST_OPTIMIZED weights and its own seed,
-    // constructed with BALANCED weights (the greedy's job is a well-distributed
-    // feasible schedule; a high OT weight at that stage depletes low-hour staff
-    // early and paradoxically creates more structural OT — the cost personality
-    // is applied in the local search and sweeps).
-    // Derived: Balanced's assignments, then overtimeReductionSweep and
-    // weekendRedistributionSweep under COST_OPTIMIZED weights (OT=3.0,
-    // agency=5.0, float=2.0), then overtime relief, the agency pass, and
-    // levelling and relief in turn (levelAndRelieve). Nothing here keeps
-    // Cost's overtime at or below Balanced's: under dollars the agency pass
-    // may give an agency shift to a staff nurse as an extra shift (up to the
-    // 60-hour rule) when that is cheaper, so Cost may hold one more overtime
-    // shift than Balanced. What protects the manager is the choice below:
-    // coversAsWellAs, and a saving of at least $50 (isCheaper).
-    // The Cost choice is judged on estimated dollars (isCheaper): a candidate
-    // is offered only when it covers as well as Balanced and costs at least
-    // $50 less, whatever its overtime or agency; the cheaper of two wins. Rates
-    // are read once, for the whole roster.
-    const costRates = loadCostStaff(context.staffList.map((s) => s.id));
-    // The generator's rates (staff id -> hourly rate): for the Cost candidates
-    // only. Balanced and Fairness never see them.
-    const hourlyRates = new Map<string, number | null>(
-      [...costRates].map(([id, c]) => [id, c.hourlyRate]),
-    );
-    const costContext: SchedulerContext = { ...context, hourlyRates };
-    const costMeasureBase: CandidateMeasure = measureCandidate(
-      "balanced",
-      balancedResult.assignments,
-      balancedResult.understaffed,
-      "cost",
-      context,
-      balancedResult.assignments,
       costRates,
     );
 
-    setProgress(jobId, 65, "Building Cost-Optimized schedule (own run)");
+    await yieldToEventLoop();
+
+    // (4) The Cost own run: the full pipeline under COST_OPTIMIZED weights,
+    // its own seed and the rates, constructed with BALANCED weights (the
+    // greedy's job is a well-distributed feasible schedule; a high OT weight
+    // at that stage depletes low-hour staff early and paradoxically creates
+    // more structural OT — the cost personality is applied in the local
+    // search and sweeps).
+    setProgress(jobId, 65, "Building schedules (4 of 5)");
     const costOwnRun = generateSchedule(
       scheduleId,
       COST_OPTIMIZED,
@@ -1011,20 +959,22 @@ async function runLockedJob(
       { hourlyRates },
     );
     const costOwn = measureCandidate(
-      "own run",
+      "cost own run",
       costOwnRun.assignments,
       costOwnRun.understaffed,
-      "cost",
       context,
-      balancedResult.assignments,
       costRates,
     );
 
-    setProgress(
-      jobId,
-      73,
-      "Building Cost-Optimized schedule (adjusting Balanced)",
-    );
+    // (5) The Cost build derived from the baseline: overtimeReductionSweep and
+    // weekendRedistributionSweep under COST_OPTIMIZED weights (OT=3.0,
+    // agency=5.0, float=2.0) with the rates, then overtime relief, the agency
+    // pass, and levelling and relief in turn (levelAndRelieve). Under dollars
+    // the agency pass may give an agency shift to a staff nurse as an extra
+    // shift (up to the 60-hour rule) when that is cheaper, so this build may
+    // hold more overtime than the baseline; the picks judge it on the
+    // fairness order and dollars like any other build.
+    setProgress(jobId, 73, "Building schedules (5 of 5)");
     const costBase = balancedResult.assignments.map((a) => ({ ...a }));
     const afterCostOTSweep = overtimeReductionSweep(
       costBase,
@@ -1052,104 +1002,74 @@ async function runLockedJob(
     recomputeOvertimeFlags(costAgency, context.priorAssignments ?? []);
     const costFinal = levelAndRelieve(costAgency, costContext, COST_OPTIMIZED);
     const costDerived = measureCandidate(
-      "derived from Balanced",
+      "cost derived",
       costFinal,
       describeUnderstaffed(costFinal, context),
-      "cost",
       context,
-      balancedResult.assignments,
       costRates,
     );
 
-    setProgress(jobId, 82, "Scoring Cost-Optimized schedule");
-    const costPick = chooseCandidate(
-      costDerived,
-      costOwn,
-      costMeasureBase,
-      "cost",
-    );
-    const costChosen = costPick ?? balancedAsVariant;
-    const costVerdict = verdict(
-      costPick !== null,
-      notOfferedReason("cost", costMeasureBase),
-    );
-    const costResult = costChosen;
-    const costScore = costChosen.score;
-    const costShort = costChosen.short;
-
     await yieldToEventLoop();
 
-    // ── 5. Save all 3 scenarios (Balanced as selected, Fair/Cost as draft alternatives) ──
-    setProgress(jobId, 85, "Saving scenarios");
+    // ── 3. The pool and the two picks ─────────────────────────────────────
+    // The pool: the builds that cover as well as the baseline (no fewer
+    // places filled, no fewer shifts with a valid charge nurse or an RN
+    // supervisor), the baseline first, one per set of (shift, nurse) pairs.
+    // Fairness Optimized is the pool's first build on the one fairness order
+    // (staff overtime, then preferences, then weekends; ties to the cheaper,
+    // then the baseline). Cost Optimized is its cheapest build, offered when
+    // it costs at least $50 less than the Fairness pick; an offered Cost pick
+    // is therefore always behind the Fairness pick on the order. Without
+    // dollars for every build, Cost is chosen on the cost score by the rule
+    // without dollars. See eligiblePool, pickFairest and pickCheapest in
+    // @/lib/scenarios/variants.
+    setProgress(jobId, 82, "Choosing the fairest and the cheapest");
+    const builds = [baseline, fairOwn, fairDerived, costOwn, costDerived];
+    const pool = eligiblePool(builds, baseline);
+    const fairest = pickFairest(pool);
+    const cheapest = pickCheapest(pool, fairest);
 
-    // BALANCED — already applied to assignment table; save as a scenario so the
-    // Scenarios page can display its score alongside the two alternatives.
+    // ── 4. Write the Fairness pick to the schedule ────────────────────────
+    setProgress(jobId, 85, "Saving the two options");
+    const draft = fairest;
+    writeAssignments(draft.assignments, scheduleId);
+    db.update(schedule)
+      .set({ status: "draft", updatedAt: new Date().toISOString() })
+      .where(eq(schedule.id, scheduleId))
+      .run();
+
+    // ── 5. Save the two rows (Fairness selected, Cost a draft alternative) ─
     db.insert(scenario)
       .values({
         scheduleId,
-        name: SCENARIO_NAMES.balanced,
-        description:
-          "Optimised across all dimensions (coverage, fairness, cost, preferences). " +
-          coverageSentence(balancedAsVariant.coverGaps),
-        overallScore: balancedScore.overall,
-        coverageScore: balancedScore.coverage,
-        fairnessScore: balancedScore.fairness,
-        costScore: balancedScore.cost,
-        preferenceScore: balancedScore.preference,
-        skillMixScore: balancedScore.skillMix,
-        assignmentSnapshot: balancedResult.assignments.map((a) => ({
-          shiftId: a.shiftId,
-          staffId: a.staffId,
-          isChargeNurse: a.isChargeNurse,
-          isOvertime: a.isOvertime,
-        })),
+        name: SCENARIO_NAMES.fair,
+        description: variantText("fair", fairest),
+        ...storedScores(fairest),
+        assignmentSnapshot: snapshotOf(fairest),
+        fairnessFigures: fairest.figures,
+        offered: null,
+        notOfferedReason: null,
         hardViolations: [],
         softViolations: [],
         status: "selected",
       })
       .run();
 
-    db.insert(scenario)
-      .values({
-        scheduleId,
-        name: SCENARIO_NAMES.fair,
-        description: variantText(fairChosen),
-        overallScore: fairScore.overall,
-        coverageScore: fairScore.coverage,
-        fairnessScore: fairScore.fairness,
-        costScore: fairScore.cost,
-        preferenceScore: fairScore.preference,
-        skillMixScore: fairScore.skillMix,
-        assignmentSnapshot: fairFinalResult.assignments.map((a) => ({
-          shiftId: a.shiftId,
-          staffId: a.staffId,
-          isChargeNurse: a.isChargeNurse,
-          isOvertime: a.isOvertime,
-        })),
-        ...fairVerdict,
-        hardViolations: [],
-        softViolations: [],
-        status: "draft",
-      })
-      .run();
-
+    // A Cost row that is not offered holds the Fairness pick's schedule,
+    // scores and figures, with the reason.
+    const costStored = cheapest ?? fairest;
+    const costVerdict = {
+      offered: cheapest !== null,
+      notOfferedReason: cheapest === null ? notOfferedReason(fairest) : null,
+    };
     db.insert(scenario)
       .values({
         scheduleId,
         name: SCENARIO_NAMES.cost,
-        description: variantText(costChosen),
-        overallScore: costScore.overall,
-        coverageScore: costScore.coverage,
-        fairnessScore: costScore.fairness,
-        costScore: costScore.cost,
-        preferenceScore: costScore.preference,
-        skillMixScore: costScore.skillMix,
-        assignmentSnapshot: costResult.assignments.map((a) => ({
-          shiftId: a.shiftId,
-          staffId: a.staffId,
-          isChargeNurse: a.isChargeNurse,
-          isOvertime: a.isOvertime,
-        })),
+        description: variantText("cost", costStored, cheapest !== null),
+        ...storedScores(costStored),
+        assignmentSnapshot: snapshotOf(costStored),
+        fairnessFigures: costStored.figures,
         ...costVerdict,
         hardViolations: [],
         softViolations: [],
@@ -1157,18 +1077,28 @@ async function runLockedJob(
       })
       .run();
 
-    // ── 6. Audit log entries (one per variant) ────────────────────────────
+    // ── 6. Audit log entries (one per row) ────────────────────────────────
     setProgress(jobId, 92, "Writing audit log");
 
-    // Check for unexplained understaffing in the Balanced result: shifts that are
-    // short without any documented hard-rule reason AND despite enough available staff.
-    // A non-empty list indicates a scheduler logic bug (not a constraint or shortage issue).
+    // Check for unexplained understaffing in the schedule written: shifts that
+    // are short without any documented hard-rule reason AND despite enough
+    // available staff. A non-empty list indicates a scheduler logic bug (not a
+    // constraint or shortage issue).
     const suspicious = checkForUnexplainedUnderstaffing(
-      balancedResult.understaffed,
+      fairest.understaffed,
       context,
     );
 
     const now = new Date().toISOString();
+    const inPool = new Set<VariantCandidate>(pool);
+    const candidates = Object.fromEntries(
+      builds.map((c) => [c.source, candidateSummary(c, inPool.has(c))]),
+    ) as Record<BuildSource, ReturnType<typeof candidateSummary>>;
+    const seeds = {
+      baseline: balancedSeed,
+      fairness: fairSeed,
+      cost: costSeed,
+    };
 
     db.insert(exceptionLog)
       .values({
@@ -1176,27 +1106,28 @@ async function runLockedJob(
         entityId: scheduleId,
         action: "schedule_auto_generated",
         description:
-          `Balanced schedule auto-generated: ${balancedResult.assignments.length} assignments, ` +
-          `${balancedShort.shortShifts} shifts short of a required role, ` +
-          `${balancedAsVariant.coverGaps.chargeMissing} shifts without a charge nurse, ` +
-          `${balancedAsVariant.coverGaps.supervisorMissing} ICU/ER shifts without an RN supervisor` +
+          `Fairness Optimized schedule auto-generated (${fairest.source}): ${fairest.assignments.length} assignments, ` +
+          `${fairest.short.shortShifts} shifts short of a required role, ` +
+          `${fairest.coverGaps.chargeMissing} shifts without a charge nurse, ` +
+          `${fairest.coverGaps.supervisorMissing} ICU/ER shifts without an RN supervisor` +
           (suspicious.length > 0
             ? `, ${suspicious.length} SUSPICIOUS understaffed (possible scheduler bug — check suspiciousUnderstaffing in newState)`
             : ""),
         newState: {
-          variant: "balanced",
-          assignmentCount: balancedResult.assignments.length,
-          understaffedCount: balancedResult.understaffed.length,
-          shortShifts: balancedShort.shortShifts,
-          shortPlaces: balancedShort.shortPlaces,
-          chargeMissing: balancedAsVariant.coverGaps.chargeMissing,
-          supervisorMissing: balancedAsVariant.coverGaps.supervisorMissing,
-          scores: balancedScore,
+          variant: "fair",
+          storedCandidate: fairest.source,
+          assignmentCount: fairest.assignments.length,
+          understaffedCount: fairest.understaffed.length,
+          shortShifts: fairest.short.shortShifts,
+          shortPlaces: fairest.short.shortPlaces,
+          chargeMissing: fairest.coverGaps.chargeMissing,
+          supervisorMissing: fairest.coverGaps.supervisorMissing,
+          scores: fairest.score,
           baseSeed,
-          seed: balancedSeed,
-          // Assignments Balanced holds through the weekend exchanges that
-          // cost nothing (takeFreeFairnessExchanges; two per exchange);
-          // 0 = none were taken.
+          seeds,
+          // Assignments the baseline build holds through the weekend
+          // exchanges that cost nothing (takeFreeFairnessExchanges; two per
+          // exchange); 0 = none were taken.
           freeExchangeAssignments: freeExchanges.changed,
           freeExchangeRefusal: freeExchanges.reason,
           // Empty array = scheduler is working correctly.
@@ -1204,6 +1135,9 @@ async function runLockedJob(
           // having enough staff — investigate validate-output.ts for the root cause.
           suspiciousUnderstaffingCount: suspicious.length,
           suspiciousUnderstaffing: suspicious.length > 0 ? suspicious : [],
+          // Every build, by source: its six figures, dollars and whether it
+          // was in the pool.
+          candidates,
         },
         performedBy: "system",
         createdAt: now,
@@ -1215,54 +1149,21 @@ async function runLockedJob(
         entityType: "schedule",
         entityId: scheduleId,
         action: "schedule_auto_generated",
-        description: `Fairness-Optimized scenario generated: ${fairFinalResult.assignments.length} assignments`,
-        newState: {
-          variant: "fair",
-          assignmentCount: fairFinalResult.assignments.length,
-          understaffedCount: fairFinalResult.understaffed.length,
-          shortShifts: fairShort.shortShifts,
-          scores: fairScore,
-          baseSeed,
-          // `seed` is the Balanced seed the derived candidate starts from;
-          // `variantSeed` is the seed of the variant's own run.
-          seed: balancedSeed,
-          variantSeed: fairSeed,
-          storedCandidate: fairChosen.source,
-          ...fairVerdict,
-          candidates: {
-            ownRun: candidateSummary(fairOwn),
-            derivedFromBalanced: candidateSummary(fairDerived),
-          },
-        },
-        performedBy: "system",
-        createdAt: now,
-      })
-      .run();
-
-    db.insert(exceptionLog)
-      .values({
-        entityType: "schedule",
-        entityId: scheduleId,
-        action: "schedule_auto_generated",
-        description: `Cost-Optimized scenario generated: ${costResult.assignments.length} assignments`,
+        description: cheapest
+          ? `Cost Optimized offered (${cheapest.source}): ${cheapest.assignments.length} assignments`
+          : `Cost Optimized not offered (${costVerdict.notOfferedReason}): it holds the Fairness Optimized schedule`,
         newState: {
           variant: "cost",
-          assignmentCount: costResult.assignments.length,
-          understaffedCount: costResult.understaffed.length,
-          shortShifts: costShort.shortShifts,
-          scores: costScore,
-          baseSeed,
-          // `seed` is the Balanced seed the derived candidate starts from;
-          // `variantSeed` is the seed of the variant's own run.
-          seed: balancedSeed,
-          variantSeed: costSeed,
-          storedCandidate: costChosen.source,
+          storedCandidate: costStored.source,
           ...costVerdict,
-          balancedDollars: costMeasureBase.dollars ?? null,
-          candidates: {
-            ownRun: candidateSummary(costOwn),
-            derivedFromBalanced: candidateSummary(costDerived),
-          },
+          assignmentCount: costStored.assignments.length,
+          understaffedCount: costStored.understaffed.length,
+          shortShifts: costStored.short.shortShifts,
+          scores: costStored.score,
+          baseSeed,
+          seeds,
+          dollars: costStored.dollars ?? null,
+          fairnessDollars: fairest.dollars ?? null,
         },
         performedBy: "system",
         createdAt: now,
@@ -1270,12 +1171,9 @@ async function runLockedJob(
       .run();
 
     // ── 7. Mark job complete ──────────────────────────────────────────────
-    const allUnderstaffed: UnderstaffedShift[] = [
-      ...balancedResult.understaffed.map((u) => ({
-        ...u,
-        variant: "balanced",
-      })),
-    ];
+    const allUnderstaffed: UnderstaffedShift[] = fairest.understaffed.map(
+      (u) => ({ ...u, variant: "fair" }),
+    );
 
     db.update(generationJob)
       .set({

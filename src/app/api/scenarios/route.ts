@@ -9,7 +9,7 @@ import {
 import { eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import {
-  SCENARIO_NAMES,
+  LEGACY_BALANCED_NAME,
   costDifferenceFromBalanced,
   withSameAsBalanced,
 } from "@/lib/scenarios/variants";
@@ -63,7 +63,7 @@ export async function GET(request: Request) {
   };
   const balancedCost = new Map(
     withCost
-      .filter((r) => r.row.name === SCENARIO_NAMES.balanced)
+      .filter((r) => r.row.name === LEGACY_BALANCED_NAME)
       .map((r) => [r.row.scheduleId, r.cost]),
   );
 
@@ -158,24 +158,24 @@ export async function GET(request: Request) {
   );
   const balancedFacts = new Map(
     rows
-      .filter((r) => r.name === SCENARIO_NAMES.balanced)
+      .filter((r) => r.name === LEGACY_BALANCED_NAME)
       .map((r) => [r.scheduleId, factsOf.get(r.id)!]),
   );
   const balancedRows = new Map(
     rows
-      .filter((r) => r.name === SCENARIO_NAMES.balanced)
+      .filter((r) => r.name === LEGACY_BALANCED_NAME)
       .map((r) => [r.scheduleId, r.assignmentSnapshot ?? []]),
   );
   const balancedFairness = new Map(
     rows
-      .filter((r) => r.name === SCENARIO_NAMES.balanced)
+      .filter((r) => r.name === LEGACY_BALANCED_NAME)
       .map((r) => [r.scheduleId, r.fairnessScore]),
   );
 
   return NextResponse.json(
     withCost.map(({ row, cost }) => {
       const costDifference =
-        row.name === SCENARIO_NAMES.balanced
+        row.name === LEGACY_BALANCED_NAME
           ? null
           : costDifferenceFromBalanced(
               !row.sameAsBalanced,
@@ -183,8 +183,7 @@ export async function GET(request: Request) {
               balancedCost.get(row.scheduleId) ?? null,
             );
       const balanced = balancedFacts.get(row.scheduleId);
-      const offered =
-        row.name !== SCENARIO_NAMES.balanced && !row.sameAsBalanced;
+      const offered = row.name !== LEGACY_BALANCED_NAME && !row.sameAsBalanced;
       // `...row` carries the stored verdict: `offered` and `notOfferedReason`
       // (null on Balanced and on rows stored before the verdict was written).
       const changes: ShiftChange[] | null =

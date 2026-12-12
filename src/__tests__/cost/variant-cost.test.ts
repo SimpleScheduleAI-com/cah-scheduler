@@ -1,28 +1,31 @@
 /**
- * Task 3 of Stage 3 (dollars): each Schedule Variants card shows its estimated
- * cost, and the Cost variant is never offered when it costs more dollars than
- * Balanced.
+ * Task 3 of Stage 3 (dollars), and the two-card design: each card shows its
+ * estimated cost, and the Cost row is never offered unless it costs at least
+ * $50 less than the Fairness row.
  *
- *  - pure: the dollar condition in isCheaper / chooseCandidate, the wording
- *    of the card's cost lines, the difference from Balanced;
+ *  - pure: the dollar condition of pickCheapest (and the rule without dollars,
+ *    isCheaperByScore), the wording of the card's cost lines, the difference
+ *    from Balanced;
  *  - the list route on the generated two-unit sample (seed 1): estimatedCost is
- *    scheduleCost of the stored snapshot, the difference is this total minus
- *    Balanced's, the dollars the runner measured for Balanced equal
- *    scheduleCost of the stored schedule, and a Cost variant that is offered
- *    never costs more than Balanced;
- *  - rates must not influence the generator: with every rate present and with
- *    every rate removed, Balanced's and Fairness's assignments are identical.
+ *    scheduleCost of the stored snapshot, the dollars the runner measured for
+ *    the Fairness pick equal scheduleCost of the stored schedule, every build
+ *    is measured in dollars, and a Cost row that is offered costs at least $50
+ *    less than the Fairness row;
+ *  - rates must not influence the builds that do not use them: with every rate
+ *    present and with every rate removed, the baseline and the two Fairness
+ *    builds are the same.
  */
 import { describe, it, expect, vi } from "vitest";
 import { authorize } from "@/lib/auth/roles";
 import { buildSampleWorkbook } from "@/lib/demo/sample-hospital";
 import {
-  chooseCandidate,
   costDifferenceFromBalanced,
-  isCheaper,
+  eligiblePool,
+  pickCheapest,
   type CandidateMeasure,
-  type ChoosableCandidate,
+  type PoolCandidate,
 } from "@/lib/scenarios/variants";
+import { stepValue, FAIRNESS_STEPS } from "@/lib/scenarios/fairness-order";
 import {
   costDifferenceLine,
   costlierAtTodaysRatesLine,
@@ -52,80 +55,111 @@ const base: CandidateMeasure = {
   agency: 0,
   chargeCovered: 20,
   supervisorCovered: 10,
-  goalScore: 0.4,
   weekendScore: 0.2,
   preferenceScore: 0.03,
   preferenceMisses: 75,
 };
 
-describe("isCheaper: the dollar condition", () => {
+/** The same six figures for everybody: only dollars and cost scores differ here. */
+const sameFigures = {
+  staffOvertime: 4,
+  mostOvertime: { count: 1, staffIds: ["n1"] },
+  mostUnmetPreferences: { count: 3, staffIds: ["n1"] },
+  unmetPreferences: 75,
+  mostWeekendShifts: { count: 4, staffIds: ["n1"] },
+  regularWeekendShifts: 40,
+};
+
+let built = 0;
+/** A pool member with its own pairs; the Fairness pick when `source` is the baseline. */
+const build = (
+  over: Partial<PoolCandidate>,
+  source: PoolCandidate["source"] = "cost own run",
+): PoolCandidate => ({
+  ...base,
+  source,
+  figures: sameFigures,
+  costScore: 0.4,
+  pairsKey: `pairs-${built++}`,
+  ...over,
+});
+
+describe("pickCheapest: the dollar condition", () => {
   it("refuses a cost candidate that is better on the cost score and $1 dearer", () => {
-    const candidate = { ...base, goalScore: 0.3, dollars: 100_001 };
-    expect(isCheaper(candidate, { ...base, dollars: 100_000 })).toBe(false);
+    const fairest = build({ dollars: 100_000 }, "baseline");
+    const candidate = build({ costScore: 0.3, dollars: 100_001 });
+    expect(pickCheapest([fairest, candidate], fairest)).toBeNull();
   });
   it("refuses one a single cent dearer, equal dollars and one under $50 cheaper; accepts $50 cheaper", () => {
-    const balanced = { ...base, dollars: 100_000 };
-    expect(isCheaper({ ...base, dollars: 100_000.01 }, balanced)).toBe(false);
-    expect(isCheaper({ ...base, dollars: 100_000 }, balanced)).toBe(false);
-    expect(isCheaper({ ...base, dollars: 99_950.01 }, balanced)).toBe(false);
-    expect(isCheaper({ ...base, dollars: 99_950 }, balanced)).toBe(true);
-    expect(isCheaper({ ...base, dollars: 90_000 }, balanced)).toBe(true);
+    const fairest = build({ dollars: 100_000 }, "baseline");
+    const offered = (dollars: number) =>
+      pickCheapest([fairest, build({ dollars })], fairest) !== null;
+    expect(offered(100_000.01)).toBe(false);
+    expect(offered(100_000)).toBe(false);
+    expect(offered(99_950.01)).toBe(false);
+    expect(offered(99_950)).toBe(true);
+    expect(offered(90_000)).toBe(true);
   });
   it("compares in whole cents (float noise is not a difference)", () => {
-    const balanced = { ...base, dollars: 100_000 };
-    expect(isCheaper({ ...base, dollars: 99_950.00000000001 }, balanced)).toBe(
-      true,
-    );
+    const fairest = build({ dollars: 100_000 }, "baseline");
+    const candidate = build({ dollars: 99_950.00000000001 });
+    expect(pickCheapest([fairest, candidate], fairest)).toBe(candidate);
   });
-  it("skips the dollars when either side is null or missing: the old rule on the cost score", () => {
-    const better = { ...base, goalScore: 0.3 };
-    expect(isCheaper({ ...better, dollars: 5 }, { ...base })).toBe(true);
-    expect(
-      isCheaper({ ...better, dollars: 5 }, { ...base, dollars: null }),
-    ).toBe(true);
-    expect(
-      isCheaper({ ...better, dollars: null }, { ...base, dollars: 1 }),
-    ).toBe(true);
-    expect(isCheaper({ ...better }, { ...base, dollars: 1 })).toBe(true);
+  it("skips the dollars when any member has none: the old rule on the cost score", () => {
+    const better = { costScore: 0.3 };
+    // The Fairness pick without dollars: a dearer candidate with a better
+    // cost score is cheaper by the old rule.
+    const unpriced = build({}, "baseline");
+    const c1 = build({ ...better, dollars: 5 });
+    expect(pickCheapest([unpriced, c1], unpriced)).toBe(c1);
+    const nullDollars = build({ dollars: null }, "baseline");
+    expect(pickCheapest([nullDollars, c1], nullDollars)).toBe(c1);
+    // A candidate without dollars against a priced Fairness pick: the same.
+    const priced = build({ dollars: 1 }, "baseline");
+    const c2 = build({ ...better, dollars: null });
+    expect(pickCheapest([priced, c2], priced)).toBe(c2);
+    const c3 = build({ ...better });
+    expect(pickCheapest([priced, c3], priced)).toBe(c3);
     // Not a better score: not cheaper.
-    expect(isCheaper({ ...base, dollars: 5 }, { ...base })).toBe(false);
+    expect(pickCheapest([unpriced, build({ dollars: 5 })], unpriced)).toBe(
+      null,
+    );
   });
 });
 
-describe("chooseCandidate with dollars", () => {
-  const cand = (
-    over: Partial<ChoosableCandidate> & { dollars?: number | null },
-  ): ChoosableCandidate & { dollars?: number | null } => ({
-    ...base,
-    goalScore: 0.2,
-    changedPairs: 10,
-    ...over,
-  });
+describe("pickCheapest with dollars, over the pool", () => {
   it("skips a dearer candidate and takes the other; none left gives null", () => {
-    const balanced = { ...base, dollars: 1000 };
-    const dear = cand({ dollars: 1200, goalScore: 0.1 });
-    const fine = cand({ dollars: 900, goalScore: 0.3 });
-    expect(chooseCandidate(dear, fine, balanced, "cost")).toBe(fine);
+    const fairest = build({ dollars: 1000 }, "baseline");
+    const dear = build({ dollars: 1200, costScore: 0.1 });
+    const fine = build({ dollars: 900, costScore: 0.3 });
+    expect(pickCheapest([fairest, dear, fine], fairest)).toBe(fine);
     expect(
-      chooseCandidate(dear, cand({ dollars: 1001 }), balanced, "cost"),
+      pickCheapest([fairest, dear, build({ dollars: 1001 })], fairest),
     ).toBeNull();
   });
   it("a cheaper candidate is offered even with more overtime and agency, never with fewer places", () => {
-    const balanced = { ...base, dollars: 1000 };
-    const cheaper = cand({
+    const fairest = build({ dollars: 1000 }, "baseline");
+    const cheaper = build({
       dollars: 900,
       overtime: 9,
       staffOvertime: 9,
       agency: 2,
     });
-    expect(chooseCandidate(cheaper, cheaper, balanced, "cost")).toBe(cheaper);
-    const fewer = cand({ dollars: 900, placesFilled: 99 });
-    expect(chooseCandidate(fewer, fewer, balanced, "cost")).toBeNull();
+    expect(
+      pickCheapest(eligiblePool([fairest, cheaper], fairest), fairest),
+    ).toBe(cheaper);
+    // Fewer places: not in the pool, so never offered.
+    const fewer = build({ dollars: 900, placesFilled: 99 });
+    expect(
+      pickCheapest(eligiblePool([fairest, fewer], fairest), fairest),
+    ).toBeNull();
   });
   it("without dollars the choice is the lower cost score", () => {
-    const a = cand({ goalScore: 0.1 });
-    const b = cand({ goalScore: 0.3 });
-    expect(chooseCandidate(a, b, base, "cost")).toBe(a);
+    const fairest = build({}, "baseline");
+    const a = build({ costScore: 0.1 });
+    const b = build({ costScore: 0.3 });
+    expect(pickCheapest([fairest, a, b], fairest)).toBe(a);
+    expect(pickCheapest([fairest, b, a], fairest)).toBe(a);
   });
 });
 
@@ -294,7 +328,7 @@ async function namedPairs(scenarioId: string): Promise<string[]> {
 }
 
 describe("variants show dollars on the generated sample (seed 1)", () => {
-  it("estimatedCost is scheduleCost of the snapshot, differences are exact, Balanced's runner dollars equal scheduleCost, a Cost variant never costs more", async () => {
+  it("estimatedCost is scheduleCost of the snapshot, the runner's dollars for the Fairness pick equal scheduleCost, every build is measured in dollars, an offered Cost row is at least $50 cheaper", async () => {
     const units = ["Med-Surg", "ICU"];
     const gens = await importAndGenerateUnits(
       buildSampleWorkbook(TODAY),
@@ -310,8 +344,9 @@ describe("variants show dollars on the generated sample (seed 1)", () => {
     for (const g of gens) {
       const rows = await getScenarios(g.scheduleId);
       const byName = new Map(rows.map((r) => [r.name, r]));
-      const balanced = byName.get("Balanced")!;
-      expect(rows).toHaveLength(3);
+      const fair = byName.get("Fairness Optimized")!;
+      const cost = byName.get("Cost Optimized")!;
+      expect(rows).toHaveLength(2);
 
       for (const r of rows) {
         const expected = scheduleCost(g.scheduleId, r.assignmentSnapshot ?? []);
@@ -321,27 +356,28 @@ describe("variants show dollars on the generated sample (seed 1)", () => {
         expect(r.estimatedCost.overtimePremium).toBe(expected.overtimePremium);
         expect(r.estimatedCost.uncosted).toEqual(expected.uncosted);
         expect(r.estimatedCost.uncosted.hours).toBe(0);
-        if (r.name === "Balanced" || r.sameAsBalanced) {
-          expect(r.costDifferenceFromBalanced).toBeNull();
-        } else {
-          expect(r.costDifferenceFromBalanced).toBe(
-            Math.round(
-              (r.estimatedCost.total - balanced.estimatedCost.total) * 100,
-            ) / 100,
-          );
-        }
+        // A new run has no Balanced row, so the API's difference from
+        // Balanced is null on both rows (the difference from the Fairness row
+        // is read in a later task).
+        expect(r.costDifferenceFromBalanced).toBeNull();
         report.push(
-          `${g.unit} ${r.name}: $${r.estimatedCost.total} offered=${r.name === "Balanced" ? "-" : !r.sameAsBalanced}`,
+          `${g.unit} ${r.name}: $${r.estimatedCost.total} offered=${r.name === "Fairness Optimized" ? "-" : !r.sameAsBalanced}`,
         );
       }
-      const cost = byName.get("Cost Optimized")!;
-      if (!cost.sameAsBalanced)
-        expect(cost.estimatedCost.total).toBeLessThanOrEqual(
-          balanced.estimatedCost.total,
-        );
+      // The difference a card will show, by the same rule: this total minus
+      // the Fairness row's, in cents.
+      expect(
+        costDifferenceFromBalanced(
+          true,
+          cost.estimatedCost,
+          fair.estimatedCost,
+        ),
+      ).toBe(
+        Math.round(
+          (cost.estimatedCost.total - fair.estimatedCost.total) * 100,
+        ) / 100,
+      );
 
-      // The dollars the runner measured for Balanced are the dollars the app
-      // reads afterwards for the same stored schedule (one rule, same outside rows).
       const logs = db
         .select()
         .from(s.exceptionLog)
@@ -350,38 +386,49 @@ describe("variants show dollars on the generated sample (seed 1)", () => {
       const costLog = logs.find(
         (l) => (l.newState as { variant?: string } | null)?.variant === "cost",
       )!;
-      const state = costLog.newState as {
-        balancedDollars: number | null;
-        candidates: {
-          ownRun: { dollars: number | null };
-          derivedFromBalanced: { dollars: number | null };
-        };
+      const costState = costLog.newState as {
+        offered: boolean;
+        dollars: number | null;
+        fairnessDollars: number | null;
       };
-      // Like with like: the runner measured Balanced's dollars at job time, with
-      // the outside rows that existed then. A unit generated earlier has since
-      // gained the later unit's rows as outside hours, so the read-time cost can
-      // differ for it; the unit generated last has seen everything the read sees.
+      // An offered Cost row costs at least $50 less than the Fairness row.
+      if (costState.offered)
+        expect(
+          fair.estimatedCost.total - cost.estimatedCost.total,
+        ).toBeGreaterThanOrEqual(50);
+
+      // The dollars the runner measured for the Fairness pick are the dollars
+      // the app reads afterwards for the same stored schedule (one rule, same
+      // outside rows). Like with like: the runner measured them at job time,
+      // with the outside rows that existed then. A unit generated earlier has
+      // since gained the later unit's rows as outside hours, so the read-time
+      // cost can differ for it; the unit generated last has seen everything
+      // the read sees.
       if (g === gens[gens.length - 1]) {
-        expect(state.balancedDollars).toBe(scheduleCost(g.scheduleId).total);
-        expect(state.balancedDollars).toBe(balanced.estimatedCost.total);
+        expect(costState.fairnessDollars).toBe(
+          scheduleCost(g.scheduleId).total,
+        );
+        expect(costState.fairnessDollars).toBe(fair.estimatedCost.total);
       } else {
-        expect(typeof state.balancedDollars).toBe("number");
+        expect(typeof costState.fairnessDollars).toBe("number");
       }
-      report.push(
-        `${g.unit} cost candidates: balanced $${state.balancedDollars}, own run $${state.candidates.ownRun.dollars}, derived $${state.candidates.derivedFromBalanced.dollars}`,
-      );
-      // Both Cost candidates were measured in dollars (that a dearer one is not
-      // offered is tested below, where the dollars decide).
-      for (const cand of Object.values(state.candidates))
-        expect(typeof cand.dollars).toBe("number");
-      // No dollars were measured for the fairness candidates.
+      // Every build was measured in dollars, the Fairness builds included
+      // (since the two-card design all five are, so a tie on all six figures
+      // can go to the cheaper).
       const fairLog = logs.find(
         (l) => (l.newState as { variant?: string } | null)?.variant === "fair",
       )!;
       const fairState = fairLog.newState as {
-        candidates: { ownRun: { dollars: unknown } };
+        candidates: Record<string, { dollars: number | null }>;
       };
-      expect(fairState.candidates.ownRun.dollars).toBeNull();
+      expect(Object.keys(fairState.candidates)).toHaveLength(5);
+      for (const [source, c] of Object.entries(fairState.candidates))
+        expect(typeof c.dollars, source).toBe("number");
+      report.push(
+        `${g.unit} builds: ${Object.entries(fairState.candidates)
+          .map(([k, c]) => `${k} $${c.dollars}`)
+          .join(", ")}`,
+      );
     }
     console.log(`variant dollars (seed 1):\n${report.join("\n")}`);
 
@@ -403,7 +450,7 @@ describe("variants show dollars on the generated sample (seed 1)", () => {
     }
   });
 
-  it("rates do not influence the generator: Balanced and Fairness are identical with every rate present and with every rate removed", async () => {
+  it("rates do not influence the builds that do not use them: the baseline and both Fairness builds are the same with every rate present and with every rate removed", async () => {
     const units = ["Med-Surg", "ICU"];
     const workbook = buildSampleWorkbook(TODAY);
     const process_ = process;
@@ -412,16 +459,64 @@ describe("variants show dollars on the generated sample (seed 1)", () => {
     const noRatesPath = `${withRatesPath}.norates`;
     fs.copyFileSync(withRatesPath, noRatesPath); // empty schema, same template
 
+    // Each rate-free build, as the audit entry records it: its counts, its
+    // unrounded scores and the six figure values (staff ids differ between
+    // databases, so the values only). Dollars are left out: without rates
+    // there are none.
+    const RATE_FREE = ["baseline", "fairness own run", "fairness derived"];
     const collect = async (generated: { scheduleId: string }[]) => {
-      const out: Record<string, string[]> = {};
+      const { db } = await import("@/db");
+      const s = await import("@/db/schema");
+      const { eq } = await import("drizzle-orm");
+      const out: Record<string, unknown> = {};
+      const written: Record<string, { source: string; pairs: string[] }> = {};
       for (const [i, g] of generated.entries()) {
-        const rows = await getScenarios(g.scheduleId);
-        for (const name of ["Balanced", "Fairness Optimized"]) {
-          const r = rows.find((x) => x.name === name)!;
-          out[`${units[i]} ${name}`] = await namedPairs(r.id);
+        const fairLog = db
+          .select()
+          .from(s.exceptionLog)
+          .where(eq(s.exceptionLog.entityId, g.scheduleId))
+          .all()
+          .find(
+            (l) =>
+              (l.newState as { variant?: string } | null)?.variant === "fair",
+          )!;
+        const state = fairLog.newState as {
+          storedCandidate: string;
+        };
+        const fairRow = db
+          .select()
+          .from(s.scenario)
+          .where(eq(s.scenario.scheduleId, g.scheduleId))
+          .all()
+          .find((r) => r.name === "Fairness Optimized")!;
+        written[units[i]] = {
+          source: state.storedCandidate,
+          pairs: await namedPairs(fairRow.id),
+        };
+        const candidates = (
+          fairLog.newState as {
+            candidates: Record<
+              string,
+              {
+                figures: import("@/lib/scenarios/fairness-order").FairnessFigures;
+                dollars: number | null;
+                inPool: boolean;
+              } & Record<string, unknown>
+            >;
+          }
+        ).candidates;
+        for (const source of RATE_FREE) {
+          const { figures, ...rest } = candidates[source];
+          const kept: Record<string, unknown> = { ...rest };
+          delete kept.dollars;
+          delete kept.inPool;
+          out[`${units[i]} ${source}`] = {
+            ...kept,
+            steps: FAIRNESS_STEPS.map((step) => stepValue(figures, step)),
+          };
         }
       }
-      return out;
+      return { out, written };
     };
 
     const withRates = await collect(
@@ -446,9 +541,27 @@ describe("variants show dollars on the generated sample (seed 1)", () => {
       generated.push(await generateForUnit(unit, 1, period, importBody));
     const withoutRates = await collect(generated);
 
-    for (const key of Object.keys(withRates)) {
-      expect(withRates[key].length, key).toBeGreaterThan(0);
-      expect(withoutRates[key], key).toEqual(withRates[key]);
+    expect(Object.keys(withRates.out)).toHaveLength(6);
+    for (const key of Object.keys(withRates.out)) {
+      expect(
+        (withRates.out[key] as { assignmentCount: number }).assignmentCount,
+        key,
+      ).toBeGreaterThan(0);
+      expect(withoutRates.out[key], key).toEqual(withRates.out[key]);
+    }
+    // When both runs write the same rate-free build as the Fairness pick, the
+    // Fairness rows hold the same schedule, pair for pair (by name, date,
+    // start and unit). (Without rates the pick has no dollars to break a tie
+    // on all six figures, so it may be another build of the same figures.)
+    for (const unit of units) {
+      const a = withRates.written[unit];
+      const b = withoutRates.written[unit];
+      console.log(
+        `rates test, ${unit}: Fairness pick ${a.source} with rates, ${b.source} without`,
+      );
+      expect(a.pairs.length, unit).toBeGreaterThan(0);
+      if (a.source === b.source && RATE_FREE.includes(a.source))
+        expect(b.pairs, unit).toEqual(a.pairs);
     }
     fs.rmSync(noRatesPath, { force: true });
   });
@@ -619,8 +732,8 @@ describe("dollars decide which Cost candidate is offered, on two real generated 
       r.staffId === from && moved++ < 2 ? { ...r, staffId: to } : r,
     );
     const balancedRows = runA;
-    // The no-dollars rule of isCheaper holds: the real overtime and agency counts
-    // of the candidate are no higher than Balanced's.
+    // The rule without dollars (isCheaperByScore) holds: the real overtime and
+    // agency counts of the candidate are no higher than Balanced's.
     expect(overtimeOf(candidateRows)).toBeLessThanOrEqual(
       overtimeOf(balancedRows),
     );
@@ -638,8 +751,12 @@ describe("dollars decide which Cost candidate is offered, on two real generated 
     const measure = (
       rows: Rows,
       rate: (id: string) => number,
-      goalScore: number,
-    ) => ({
+      costScore: number,
+      source: PoolCandidate["source"],
+    ): PoolCandidate => ({
+      source,
+      figures: sameFigures,
+      pairsKey: source,
       placesFilled: 100,
       chargeCovered: 20,
       supervisorCovered: 10,
@@ -650,34 +767,36 @@ describe("dollars decide which Cost candidate is offered, on two real generated 
       weekendScore: 0.2,
       preferenceScore: 0.03,
       preferenceMisses: 75,
-      goalScore,
-      changedPairs: 10,
+      costScore,
       dollars: dollarsOf(rows, rate),
     });
 
+    // The Fairness pick plays the first run, the candidate the second.
     // Rates X: the candidate is dearer.
-    const balancedX = measure(balancedRows, dearerCandidate, 0.4);
-    const candidateX = measure(candidateRows, dearerCandidate, 0.2);
-    expect(candidateX.dollars).toBeGreaterThan(balancedX.dollars);
-    expect(
-      chooseCandidate(candidateX, { ...candidateX }, balancedX, "cost"),
-    ).toBeNull();
+    const fairestX = measure(balancedRows, dearerCandidate, 0.4, "baseline");
+    const candidateX = measure(
+      candidateRows,
+      dearerCandidate,
+      0.2,
+      "cost own run",
+    );
+    expect(candidateX.dollars!).toBeGreaterThan(fairestX.dollars!);
+    expect(pickCheapest([fairestX, candidateX], fairestX)).toBeNull();
     // The dollars are what refuses it: take them away and it is offered.
+    const unpricedX = { ...fairestX, dollars: null };
     expect(
-      chooseCandidate(
-        { ...candidateX, dollars: null },
-        { ...candidateX, dollars: null },
-        { ...balancedX, dollars: null },
-        "cost",
-      ),
+      pickCheapest([unpricedX, { ...candidateX, dollars: null }], unpricedX),
     ).not.toBeNull();
 
     // Rates Y (swapped): the same candidate is cheaper and is offered.
-    const balancedY = measure(balancedRows, cheaperCandidate, 0.4);
-    const candidateY = measure(candidateRows, cheaperCandidate, 0.2);
-    expect(candidateY.dollars).toBeLessThan(balancedY.dollars);
-    expect(
-      chooseCandidate(candidateY, { ...candidateY }, balancedY, "cost"),
-    ).toEqual(candidateY);
+    const fairestY = measure(balancedRows, cheaperCandidate, 0.4, "baseline");
+    const candidateY = measure(
+      candidateRows,
+      cheaperCandidate,
+      0.2,
+      "cost own run",
+    );
+    expect(candidateY.dollars!).toBeLessThan(fairestY.dollars!);
+    expect(pickCheapest([fairestY, candidateY], fairestY)).toEqual(candidateY);
   });
 });

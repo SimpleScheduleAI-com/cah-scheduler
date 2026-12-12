@@ -298,12 +298,13 @@ async function generate(roster: StaffSeed[], seed: number) {
         isCharge: a.isChargeNurse,
       }));
 
-  const balanced = db
+  // The row of the schedule written: the Fairness pick.
+  const fair = db
     .select()
     .from(schema.scenario)
     .where(eq(schema.scenario.scheduleId, "sch1"))
     .all()
-    .find((s) => s.name === "Balanced");
+    .find((s) => s.name === "Fairness Optimized");
 
   const staffingViolations = result.hardViolations.filter((v) =>
     STAFFING_RULES.includes(v.ruleId),
@@ -329,7 +330,7 @@ async function generate(roster: StaffSeed[], seed: number) {
   return {
     seed,
     warnings,
-    balanced,
+    fair,
     result,
     ctx,
     staffById,
@@ -364,7 +365,7 @@ async function expectTruthfulReaders(g: Generated) {
     expect(flagged, `shift ${shiftId}`).toBe(short);
   }
 
-  // The Balanced card says "Full coverage achieved." only when the checker
+  // The Fairness card (the schedule written) says "Full coverage achieved." only when the checker
   // finds no short role place, every shift that requires a charge nurse has
   // one, and every ICU/ER shift with staff has an RN who can supervise;
   // otherwise it counts each part that is not complete.
@@ -383,8 +384,8 @@ async function expectTruthfulReaders(g: Generated) {
       g.peopleOn(shift.id).length > 0 &&
       !g.peopleOn(shift.id).some((p) => canSupervise(g.staffById.get(p.id))),
   ).length;
-  expect(g.balanced).toBeDefined();
-  const description = g.balanced!.description ?? "";
+  expect(g.fair).toBeDefined();
+  const description = g.fair!.description ?? "";
   const counted = (pattern: RegExp) => {
     const n = description.match(pattern);
     return n ? Number(n[1]) : 0;
@@ -437,7 +438,7 @@ function scheduleTuples(g: Generated): string[] {
 }
 
 describe("generate then check, fixed seeds", () => {
-  it("the same seed gives the same Balanced schedule", async () => {
+  it("the same seed gives the same schedule (the Fairness pick, written)", async () => {
     const roster = ROSTERS["enough of every role"];
     const first = await generate(roster, 1);
     // a second, fresh scratch database for the second run
@@ -456,9 +457,7 @@ describe("generate then check, fixed seeds", () => {
       const g = await generate(ROSTERS["enough of every role"], seed);
       await expectTruthfulReaders(g);
       expectFullyStaffed(g);
-      expect(g.balanced?.description ?? "").toContain(
-        "Full coverage achieved.",
-      );
+      expect(g.fair?.description ?? "").toContain("Full coverage achieved.");
 
       let usual = 0;
       for (const shiftId of g.shiftIds) {

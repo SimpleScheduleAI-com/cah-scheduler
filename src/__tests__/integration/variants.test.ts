@@ -1,24 +1,35 @@
 /**
- * Variants (Task 5 of Fair Hours, design section 7.5; Task 6 of the variant
- * policies), on the demo sample with the real generation job and the real
- * scenarios API:
- *  - every stored Fairness and Cost row carries its verdict (`offered`, and
- *    when it is false the `notOfferedReason`); the API's `sameAsBalanced` is the
- *    opposite of `offered`;
- *  - an offered variant fills as many places as Balanced and covers charge and
- *    supervisor as well; Fairness is kinder to staff on at least one measure
- *    and worse on none, Cost is at least $50 cheaper (its overtime and agency
- *    are not compared);
- *  - one that is not offered is stored as Balanced's own schedule and scores;
- *  - a row stored before the verdict existed (`offered` null) is judged from its
- *    stored scores and pairs, and the API says how many pairs an offered one
- *    changes of Balanced's.
+ * The two rows of a generation run (design 2026-12-12, two cards), on the demo
+ * sample with the real generation job and the real scenarios API:
+ *  - the five builds are what they were before the job's writes moved (pin);
+ *  - the Fairness row is the schedule written, selected, with no verdict; the
+ *    Cost row carries its verdict (`offered`, and when it is false the
+ *    `notOfferedReason`); an offered one covers as well as the baseline build
+ *    and is at least $50 cheaper; one that is not offered holds the Fairness
+ *    row's schedule and scores;
+ *  - the audit entries record the seeds, the build stored and every build;
+ *  - with a nurse missing a rate no dollars decide a pick; when all five
+ *    builds are the same schedule one card is offered and the Cost reason
+ *    stored;
+ *  - for a schedule generated before the two-card design (a row named
+ *    Balanced), a row stored before the verdict existed (`offered` null) is
+ *    judged from its stored scores and pairs, and the API says how many pairs
+ *    an offered one changes of Balanced's.
  *
  * Scratch-database hooks and `importAndGenerate` come from ./sample-harness.
  */
 import { describe, it, expect, vi } from "vitest";
 import { buildSampleWorkbook } from "@/lib/demo/sample-hospital";
-import { TODAY, importAndGenerate, useScratchDatabase } from "./sample-harness";
+import {
+  SCHEDULE_END,
+  SCHEDULE_START,
+  TODAY,
+  generateForUnit,
+  importAndGenerate,
+  importWorkbook,
+  trackHandle,
+  useScratchDatabase,
+} from "./sample-harness";
 
 vi.setConfig({ testTimeout: 180_000 });
 
@@ -59,8 +70,105 @@ async function getScenarios(scheduleId: string): Promise<ScenarioRow[]> {
   return (await res.json()) as ScenarioRow[];
 }
 
-describe("variants: offered when better, Balanced's numbers when not", () => {
-  it("each variant carries its verdict: an offered one passes its own goal's test, one that is not offered shows Balanced's schedule and scores and says why (seed 1)", async () => {
+/**
+ * The five builds of the default sample's Med-Surg schedule at base seed 1, as
+ * the job recorded them on 2026-12-12 before the two-card change (when the
+ * baseline was written to the schedule before the other four were built).
+ * Recorded from the audit entries of that code; the same numbers must come out
+ * of the job that writes nothing until the picks are made. A difference means
+ * a build read the schedule's own written assignments.
+ */
+const PINNED_BUILDS = {
+  baseline: { assignmentCount: 378, dollars: 137226 },
+  "fairness own run": {
+    placesFilled: 378,
+    overtime: 0,
+    staffOvertime: 0,
+    agency: 0,
+    preferenceMisses: 36,
+    weekendScore: 0.15328592639755473,
+  },
+  "fairness derived": {
+    placesFilled: 378,
+    overtime: 0,
+    staffOvertime: 0,
+    agency: 0,
+    preferenceMisses: 20,
+    weekendScore: 0.1438130757357617,
+  },
+  "cost own run": {
+    placesFilled: 378,
+    overtime: 0,
+    staffOvertime: 0,
+    agency: 0,
+    preferenceMisses: 30,
+    weekendScore: 0.15871560048398228,
+    dollars: 137226,
+  },
+  "cost derived": {
+    placesFilled: 378,
+    overtime: 0,
+    staffOvertime: 0,
+    agency: 0,
+    preferenceMisses: 20,
+    weekendScore: 0.1438130757357617,
+    dollars: 137226,
+  },
+};
+
+describe("the five builds do not change when the job's writes move (pin)", () => {
+  it("default sample, Med-Surg, base seed 1: each build's counts and dollars are what they were", async () => {
+    const g = await importAndGenerate(
+      buildSampleWorkbook(TODAY),
+      "Med-Surg",
+      1,
+    );
+    const { db } = await import("@/db");
+    const { exceptionLog } = await import("@/db/schema");
+    const states = db
+      .select()
+      .from(exceptionLog)
+      .all()
+      .filter(
+        (e) =>
+          e.action === "schedule_auto_generated" && e.entityId === g.scheduleId,
+      )
+      .map((e) => e.newState as Record<string, unknown>);
+    type Summary = Record<string, number | null>;
+    // Since the two-card design the first entry lists every build by source.
+    const fair = states.find((s) => s.variant === "fair")!;
+    const builds = fair.candidates as Record<string, Summary>;
+    const pick = (s: Summary) => ({
+      placesFilled: s.placesFilled,
+      overtime: s.overtime,
+      staffOvertime: s.staffOvertime,
+      agency: s.agency,
+      preferenceMisses: s.preferenceMisses,
+      weekendScore: s.weekendScore,
+    });
+    const observed = {
+      baseline: {
+        assignmentCount: builds.baseline.assignmentCount,
+        dollars: builds.baseline.dollars,
+      },
+      "fairness own run": pick(builds["fairness own run"]),
+      "fairness derived": pick(builds["fairness derived"]),
+      "cost own run": {
+        ...pick(builds["cost own run"]),
+        dollars: builds["cost own run"].dollars,
+      },
+      "cost derived": {
+        ...pick(builds["cost derived"]),
+        dollars: builds["cost derived"].dollars,
+      },
+    };
+    console.log(`[pin] ${JSON.stringify(observed)}`);
+    expect(observed).toEqual(PINNED_BUILDS);
+  });
+});
+
+describe("two rows: the fairest, and the cheapest when it saves $50", () => {
+  it("the two rows carry their verdicts: the Fairness row is the schedule, an offered Cost row is at least $50 cheaper and covers as well as the baseline, one that is not offered shows the Fairness row's schedule and scores and says why (seed 1)", async () => {
     const warn = vi.spyOn(console, "warn");
     const g = await importAndGenerate(
       buildSampleWorkbook(TODAY),
@@ -81,10 +189,11 @@ describe("variants: offered when better, Balanced's numbers when not", () => {
       await import("@/lib/engine/scheduler/understaffed");
     const { buildSchedulerContext } = await import("@/lib/engine/scheduler");
     const schedulerContext = buildSchedulerContext(g.scheduleId);
-    const rows = await getScenarios(g.scheduleId);
+    let rows = await getScenarios(g.scheduleId);
     const byName = new Map(rows.map((r) => [r.name, r]));
-    const balanced = byName.get("Balanced")!;
-    expect(balanced.sameAsBalanced).toBe(false);
+    const fairRow = byName.get("Fairness Optimized")!;
+    expect(fairRow).toBeDefined();
+    expect(byName.has("Balanced")).toBe(false);
 
     const measure = (row: ScenarioRow) => {
       const snap = row.assignmentSnapshot ?? [];
@@ -132,175 +241,183 @@ describe("variants: offered when better, Balanced's numbers when not", () => {
       };
     };
 
-    const base = measure(balanced);
+    // The audit entries: the first describes the Fairness pick and lists the
+    // five builds; the second the Cost row.
+    const { db } = await import("@/db");
+    const { exceptionLog } = await import("@/db/schema");
+    type Summary = {
+      inPool: boolean;
+      placesFilled: number;
+      chargeCovered: number;
+      supervisorCovered: number;
+      weekendScore: number;
+      figures: unknown;
+    };
+    const entries = db
+      .select()
+      .from(exceptionLog)
+      .all()
+      .filter((e) => e.action === "schedule_auto_generated")
+      .map(
+        (e) =>
+          e.newState as {
+            variant?: string;
+            seeds?: Record<string, number>;
+            storedCandidate?: string;
+            offered?: boolean;
+            notOfferedReason?: string | null;
+            candidates?: Record<string, Summary>;
+          } | null,
+      );
+    expect(entries).toHaveLength(2);
+    const fairState = entries.find((e) => e?.variant === "fair")!;
+    const costState = entries.find((e) => e?.variant === "cost")!;
+    const baseline = fairState.candidates!.baseline;
+    const base = measure(fairRow);
     expect(base.placesFilled).toBeGreaterThan(0);
     const pairKey = (r: ScenarioRow) =>
       (r.assignmentSnapshot ?? [])
         .map((a) => `${a.shiftId}|${a.staffId}`)
         .sort();
-    for (const name of ["Fairness Optimized", "Cost Optimized"] as const) {
-      const variant = byName.get(name);
-      expect(variant, `${name} scenario is stored`).toBeDefined();
-      const v = measure(variant!);
-      // The verdict is stored, and the API's flag is its opposite.
-      expect(typeof variant!.offered, `${name}: offered is stored`).toBe(
-        "boolean",
-      );
-      expect(variant!.sameAsBalanced, `${name}: sameAsBalanced`).toBe(
-        !variant!.offered,
-      );
-      if (variant!.offered) {
-        expect(variant!.notOfferedReason, `${name}: no reason`).toBeNull();
+
+    // The Fairness row carries no verdict and covers as well as the baseline.
+    expect(fairRow.offered).toBeNull();
+    expect(fairRow.notOfferedReason).toBeNull();
+    expect(fairRow.status).toBe("selected");
+    expect(base.placesFilled).toBeGreaterThanOrEqual(baseline.placesFilled);
+    expect(base.chargeCovered).toBeGreaterThanOrEqual(baseline.chargeCovered);
+    expect(base.supervisorCovered).toBeGreaterThanOrEqual(
+      baseline.supervisorCovered,
+    );
+    // Its lead says how it was chosen, then the coverage sentence.
+    const { withoutCoverageSentence } =
+      await import("@/lib/scenarios/variants");
+    expect(withoutCoverageSentence(fairRow.description ?? "")).toBe(
+      "The fairest of the schedules built: staff overtime first, then preferences, then weekends.",
+    );
+
+    const name = "Cost Optimized";
+    const variant = byName.get(name);
+    expect(variant, `${name} scenario is stored`).toBeDefined();
+    const v = measure(variant!);
+    // The verdict is stored.
+    expect(typeof variant!.offered, `${name}: offered is stored`).toBe(
+      "boolean",
+    );
+    if (variant!.offered) {
+      expect(variant!.notOfferedReason, `${name}: no reason`).toBeNull();
+      expect
+        .soft(v.placesFilled, `${name}: places filled`)
+        .toBeGreaterThanOrEqual(baseline.placesFilled);
+      expect
+        .soft(v.chargeCovered, `${name}: charge-covered shifts`)
+        .toBeGreaterThanOrEqual(baseline.chargeCovered);
+      expect
+        .soft(v.supervisorCovered, `${name}: supervisor-covered shifts`)
+        .toBeGreaterThanOrEqual(baseline.supervisorCovered);
+      expect
+        .soft(pairKey(variant!), `${name} offered: its own pairs`)
+        .not.toEqual(pairKey(fairRow));
+      expect
+        .soft(
+          fairRow.estimatedCost.total - variant!.estimatedCost.total,
+          `${name}: at least $50 cheaper`,
+        )
+        .toBeGreaterThanOrEqual(50);
+      // The lead, then the coverage sentence.
+      expect
+        .soft(
+          withoutCoverageSentence(variant!.description ?? "x"),
+          `${name} offered: description`,
+        )
+        .toBe("The cheapest of the schedules built.");
+    } else {
+      // Not offered: a known reason, and the Fairness row's own schedule and scores.
+      expect(
+        ["cost_no_premium", "cost_forced_overtime", "cost_none_cheaper"],
+        `${name}: reason is one of the known ones`,
+      ).toContain(variant!.notOfferedReason);
+      expect
+        .soft(pairKey(variant!), `${name} not offered: same pairs`)
+        .toEqual(pairKey(fairRow));
+      for (const score of ["fairnessScore", "costScore"] as const)
         expect
-          .soft(v.placesFilled, `${name}: places filled`)
-          .toBeGreaterThanOrEqual(base.placesFilled);
-        expect
-          .soft(v.chargeCovered, `${name}: charge-covered shifts`)
-          .toBeGreaterThanOrEqual(base.chargeCovered);
-        expect
-          .soft(v.supervisorCovered, `${name}: supervisor-covered shifts`)
-          .toBeGreaterThanOrEqual(base.supervisorCovered);
-        expect
-          .soft(variant!.changedAssignments, `${name} offered: changed pairs`)
-          .toBeGreaterThan(0);
-        expect(variant!.balancedAssignments).toBe(
-          (balanced.assignmentSnapshot ?? []).length,
-        );
-        if (name === "Fairness Optimized") {
-          // Kinder on at least one measure, worse on none (the weekend margin
-          // is 0.005; preferences are the count the card shows, no margin).
-          // The stored scores are rounded to two decimals, so a raw gap under
-          // 0.005 can read as 0.01: "worse" is a stored gap above 0.01.
-          const margin = 0.005 - 1e-9;
-          const misses = variant!.comparison?.preferencesNotMet;
-          expect(misses, `${name}: preferences not met compared`).toEqual(
-            expect.any(Number),
-          );
-          const kinder =
-            v.staffOvertime < base.staffOvertime ||
-            balanced.fairnessScore! - variant!.fairnessScore! >= margin ||
-            misses! < 0;
-          const worse =
-            v.staffOvertime > base.staffOvertime ||
-            variant!.fairnessScore! - balanced.fairnessScore! > 0.01 + 1e-9 ||
-            misses! > 0;
-          // The card never shows "N fewer preferences met" on a Fairness card.
-          expect
-            .soft(misses!, `${name}: preferences not met vs Balanced`)
-            .toBeLessThanOrEqual(0);
-          expect.soft(kinder, `${name}: kinder on one measure`).toBe(true);
-          expect.soft(worse, `${name}: worse on none`).toBe(false);
-        } else {
-          expect
-            .soft(
-              balanced.estimatedCost.total - variant!.estimatedCost.total,
-              `${name}: at least $50 cheaper`,
-            )
-            .toBeGreaterThanOrEqual(50);
-        }
-      } else {
-        // Not offered: a known reason, and Balanced's own schedule and scores.
-        expect(
-          [
-            "cost_no_premium",
-            "cost_forced_overtime",
-            "cost_none_cheaper",
-            "fairness_nothing_kinder",
-          ],
-          `${name}: reason is one of the known ones`,
-        ).toContain(variant!.notOfferedReason);
-        expect
-          .soft(pairKey(variant!), `${name} not offered: same pairs`)
-          .toEqual(pairKey(balanced));
-        for (const score of ["fairnessScore", "costScore"] as const)
-          expect
-            .soft(variant![score], `${name} not offered: ${score}`)
-            .toBe(balanced[score]);
-        // No lead: the card prints the focus line above the description.
-        expect
-          .soft(variant!.description, `${name} not offered: description`)
-          .toBe("No better schedule was found for this goal.");
-      }
-      if (variant!.offered) {
-        // The coverage sentence alone, no lead.
-        const { withoutCoverageSentence } =
-          await import("@/lib/scenarios/variants");
-        expect
-          .soft(
-            withoutCoverageSentence(variant!.description ?? "x"),
-            `${name} offered: description is the coverage sentence alone`,
-          )
-          .toBe("");
-      }
+          .soft(variant![score], `${name} not offered: ${score}`)
+          .toBe(fairRow[score]);
+      expect
+        .soft(variant!.description, `${name} not offered: description`)
+        .toBe("No better schedule was found for this goal.");
     }
 
-    // The sample's Balanced schedule has no overtime and no agency, so there
-    // is no premium for Cost to save: it is not offered, and says so.
+    // On this sample at seed 1 the schedule written has no overtime and no
+    // agency, and the Fairness own run, one of the five builds, is $90
+    // cheaper than the Fairness pick: Cost is offered (two cards).
     expect(base.overtime + base.agency).toBe(0);
-    const costRow = byName.get("Cost Optimized")!;
-    expect(costRow.offered).toBe(false);
-    expect(costRow.notOfferedReason).toBe("cost_no_premium");
+    expect(variant!.offered).toBe(true);
+    expect(costState.storedCandidate).toBe("fairness own run");
 
-    // The Balanced row carries no verdict.
-    expect(balanced.offered).toBeNull();
-    expect(balanced.notOfferedReason).toBeNull();
-
-    // The audit entry of each variant records its own seed and the candidate
-    // that was stored.
-    const { db } = await import("@/db");
-    const { exceptionLog } = await import("@/db/schema");
-    const entries = db
-      .select()
-      .from(exceptionLog)
-      .all()
-      .filter((e) => e.action === "schedule_auto_generated");
-    for (const variantKey of ["fair", "cost"]) {
-      const state = entries.find(
-        (e) =>
-          (e.newState as { variant?: string } | null)?.variant === variantKey,
-      )?.newState as {
-        variantSeed?: number;
-        storedCandidate?: string;
-        offered?: boolean;
-        notOfferedReason?: string | null;
-        candidates?: { ownRun?: { goalScore?: number } };
-      } | null;
-      expect(state?.variantSeed, `${variantKey} variantSeed`).toEqual(
+    // The audit entries record the three build seeds and the build stored.
+    for (const key of ["baseline", "fairness", "cost"])
+      expect(fairState.seeds?.[key], `seed of ${key}`).toEqual(
         expect.any(Number),
       );
-      expect(["own run", "derived from Balanced", "balanced"]).toContain(
-        state?.storedCandidate,
-      );
-      // A variant that is not offered stores Balanced.
-      const row = byName.get(
-        variantKey === "fair" ? "Fairness Optimized" : "Cost Optimized",
-      )!;
-      expect(state?.storedCandidate === "balanced").toBe(row.sameAsBalanced);
-      // The audit entry carries the same verdict as the row.
-      expect(state?.offered, `${variantKey} audit offered`).toBe(row.offered);
-      expect(state?.notOfferedReason, `${variantKey} audit reason`).toBe(
-        row.notOfferedReason,
-      );
-      // The own run is always built and recorded, so it cannot silently stop
-      // being one of the two candidates.
-      expect(
-        state?.candidates?.ownRun?.goalScore,
-        `${variantKey} candidates.ownRun`,
-      ).toEqual(expect.any(Number));
-      // The Fairness variant's own run is not left behind Balanced on
-      // fairness: within 0.05 (about four weekend shifts of the sample's 108;
-      // it was 0.28 or more behind while the weekend sweep did not end).
-      if (variantKey === "fair") {
-        expect(
-          state?.candidates?.ownRun?.goalScore,
-          "fairness of the Fairness variant's own run",
-        ).toBeLessThanOrEqual(balanced.fairnessScore! + 0.05);
-      }
-    }
+    expect(costState.seeds).toEqual(fairState.seeds);
+    const sources = [
+      "baseline",
+      "fairness own run",
+      "fairness derived",
+      "cost own run",
+      "cost derived",
+    ];
+    expect(sources).toContain(fairState.storedCandidate);
+    expect(sources).toContain(costState.storedCandidate);
+    // A Cost row that is not offered stores the Fairness pick.
+    expect(costState.storedCandidate === fairState.storedCandidate).toBe(
+      !variant!.offered,
+    );
+    // The Cost entry carries the same verdict as the row.
+    expect(costState.offered, "cost audit offered").toBe(variant!.offered);
+    expect(costState.notOfferedReason, "cost audit reason").toBe(
+      variant!.notOfferedReason,
+    );
+    // The own runs are always built and recorded, so neither can silently
+    // stop being one of the builds.
+    for (const own of ["fairness own run", "cost own run"])
+      expect(fairState.candidates?.[own]?.figures, own).toBeDefined();
+    // The Fairness own run is not left behind the baseline on weekend
+    // fairness: within 0.05 (about four weekend shifts of the sample's 108;
+    // it was 0.28 or more behind while the weekend sweep did not end).
+    expect(
+      fairState.candidates!["fairness own run"].weekendScore,
+      "weekend fairness of the Fairness own run",
+    ).toBeLessThanOrEqual(baseline.weekendScore + 0.05);
 
-    // ── The API's sameAsBalanced, on the rows of this run ──
+    // ── The API's sameAsBalanced, for a schedule generated before the
+    // two-card design ──
+    // Such a schedule has a row named Balanced. One is stored here as a copy of
+    // the Fairness row, so the rows of this run play an earlier run's rows.
     const { scenario } = await import("@/db/schema");
     const { eq } = await import("drizzle-orm");
+    const { LEGACY_BALANCED_NAME } = await import("@/lib/scenarios/variants");
+    const fairStored = db
+      .select()
+      .from(scenario)
+      .where(eq(scenario.id, fairRow.id))
+      .get()!;
+    db.insert(scenario)
+      .values({
+        scheduleId: g.scheduleId,
+        name: LEGACY_BALANCED_NAME,
+        description: fairStored.description,
+        fairnessScore: fairStored.fairnessScore,
+        costScore: fairStored.costScore,
+        assignmentSnapshot: fairStored.assignmentSnapshot,
+        status: "selected",
+      })
+      .run();
+    rows = await getScenarios(g.scheduleId);
+    const balanced = rows.find((r) => r.name === LEGACY_BALANCED_NAME)!;
+    expect(balanced.sameAsBalanced).toBe(false);
 
     const snapshot = balanced.assignmentSnapshot!;
     const n = snapshot.length;
@@ -423,17 +540,8 @@ describe("variants: offered when better, Balanced's numbers when not", () => {
     expect(verdictFalse.notOfferedReason).toBe("cost_none_cheaper");
   });
 
-  it("on this sample at seed 1, the Fairness candidate derived from Balanced misses no more preferences than Balanced (a check on this sample, not a guarantee: relief and levelling run after the sweep and do not look at preferences)", async () => {
-    const g = await importAndGenerate(
-      buildSampleWorkbook(TODAY),
-      "Med-Surg",
-      1,
-    );
-    const rows = (await getScenarios(g.scheduleId)) as (ScenarioRow & {
-      facts: { preferencesNotMet: number | null };
-    })[];
-    const balancedMisses = rows.find((r) => r.name === "Balanced")!.facts
-      .preferencesNotMet!;
+  it("on this sample at seed 1, the Fairness build derived from the baseline misses no more preferences than the baseline (a check on this sample, not a guarantee: relief and levelling run after the sweep and do not look at preferences)", async () => {
+    await importAndGenerate(buildSampleWorkbook(TODAY), "Med-Surg", 1);
     const { db } = await import("@/db");
     const { exceptionLog } = await import("@/db/schema");
     const fairEntry = db
@@ -445,17 +553,254 @@ describe("variants: offered when better, Balanced's numbers when not", () => {
         (e) =>
           e.newState as {
             variant?: string;
-            candidates?: {
-              derivedFromBalanced?: { preferenceMisses?: number };
-            };
+            candidates?: Record<string, { preferenceMisses?: number }>;
           } | null,
       )
       .find((state) => state?.variant === "fair");
+    const baselineMisses = fairEntry?.candidates?.baseline?.preferenceMisses;
     const derivedMisses =
-      fairEntry?.candidates?.derivedFromBalanced?.preferenceMisses;
-    expect(derivedMisses, "derived Fairness candidate's misses").toEqual(
+      fairEntry?.candidates?.["fairness derived"]?.preferenceMisses;
+    expect(baselineMisses, "baseline's misses").toEqual(expect.any(Number));
+    expect(derivedMisses, "derived Fairness build's misses").toEqual(
       expect.any(Number),
     );
-    expect(derivedMisses!).toBeLessThanOrEqual(balancedMisses);
+    expect(derivedMisses!).toBeLessThanOrEqual(baselineMisses!);
+  });
+});
+
+/** The first audit entry of a schedule's run (the Fairness pick, every build). */
+async function fairEntryOf(scheduleId: string) {
+  const { db } = await import("@/db");
+  const { exceptionLog } = await import("@/db/schema");
+  const states = db
+    .select()
+    .from(exceptionLog)
+    .all()
+    .filter(
+      (e) =>
+        e.action === "schedule_auto_generated" && e.entityId === scheduleId,
+    )
+    .map((e) => e.newState as Record<string, unknown>);
+  return {
+    fair: states.find((x) => x.variant === "fair") as {
+      storedCandidate: string;
+      candidates: Record<
+        string,
+        {
+          inPool: boolean;
+          dollars: number | null;
+          assignmentCount: number;
+          costScore: number;
+          overtime: number;
+          agency: number;
+          figures: import("@/lib/scenarios/fairness-order").FairnessFigures;
+        }
+      >;
+    },
+    cost: states.find((x) => x.variant === "cost") as {
+      storedCandidate: string;
+      offered: boolean;
+      notOfferedReason: string | null;
+      dollars: number | null;
+      fairnessDollars: number | null;
+    },
+  };
+}
+
+describe("picks without dollars, and a pool of one", () => {
+  it("with one nurse missing a rate, generation completes and no dollars decide a pick", async () => {
+    const importBody = await importWorkbook(buildSampleWorkbook(TODAY));
+    const { db } = await import("@/db");
+    const s = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    // A Med-Surg RN of the sample loses her rate.
+    const nurse = db
+      .select()
+      .from(s.staff)
+      .all()
+      .find((p) => p.homeUnit === "Med-Surg" && p.role === "RN")!;
+    db.update(s.staff)
+      .set({ hourlyRate: null })
+      .where(eq(s.staff.id, nurse.id))
+      .run();
+
+    // generateForUnit asserts the job completed without error.
+    const g = await generateForUnit(
+      "Med-Surg",
+      1,
+      { start: SCHEDULE_START, end: SCHEDULE_END },
+      importBody,
+    );
+    const { fair, cost } = await fairEntryOf(g.scheduleId);
+    const builds = Object.entries(fair.candidates);
+    expect(builds).toHaveLength(5);
+    // No build carries dollars, so none is compared.
+    for (const [source, c] of builds)
+      expect(c.dollars, `${source} dollars`).toBeNull();
+    expect(cost.dollars).toBeNull();
+    expect(cost.fairnessDollars).toBeNull();
+
+    // The Fairness pick is the pool's first build on the order, ties to the
+    // baseline, then build order: no dollar step.
+    const { compareFairness } = await import("@/lib/scenarios/fairness-order");
+    const pool = builds.filter(([, c]) => c.inPool);
+    let expected = pool[0];
+    for (const m of pool.slice(1)) {
+      const d = compareFairness(m[1].figures, expected[1].figures);
+      if (d < 0) expected = m;
+    }
+    expect(fair.storedCandidate).toBe(expected[0]);
+
+    // Cost: only a build that passes the rule without dollars against the
+    // Fairness pick; otherwise not offered, with the Fairness pick stored.
+    const fairest = fair.candidates[fair.storedCandidate];
+    if (cost.offered) {
+      const c = fair.candidates[cost.storedCandidate];
+      expect(c.inPool).toBe(true);
+      expect(c.agency).toBeLessThanOrEqual(fairest.agency);
+      expect(c.overtime + c.agency).toBeLessThanOrEqual(
+        fairest.overtime + fairest.agency,
+      );
+      expect(fairest.costScore - c.costScore).toBeGreaterThanOrEqual(
+        0.005 - 1e-9,
+      );
+    } else {
+      expect(cost.storedCandidate).toBe(fair.storedCandidate);
+      expect(cost.notOfferedReason).toEqual(expect.any(String));
+    }
+    console.log(
+      `[variants] one rate missing: Fairness = ${fair.storedCandidate}, Cost ${cost.offered ? `= ${cost.storedCandidate}` : `not offered (${cost.notOfferedReason})`}`,
+    );
+  });
+
+  it("on a unit where all five builds are identical, one row is offered and the Cost reason is stored", async () => {
+    // One RN and two day shifts that need one RN each: there is one schedule
+    // to build, and every build builds it.
+    vi.resetModules();
+    const dbMod = await import("@/db");
+    trackHandle(dbMod.sqlite);
+    const { db } = dbMod;
+    const s = await import("@/db/schema");
+    db.insert(s.unit)
+      .values({ name: "Solo", minStaffDay: 1, minStaffNight: 1 })
+      .run();
+    db.insert(s.censusBand)
+      .values({
+        id: "solo-band",
+        name: "Green",
+        unit: "Solo",
+        minPatients: 0,
+        maxPatients: 4,
+        requiredRNs: 1,
+        requiredLPNs: 0,
+        requiredCNAs: 0,
+        color: "green",
+      })
+      .run();
+    db.insert(s.shiftDefinition)
+      .values({
+        id: "solo-day",
+        name: "Day",
+        shiftType: "day",
+        startTime: "07:00",
+        endTime: "19:00",
+        durationHours: 12,
+        unit: "Solo",
+        requiredStaffCount: 1,
+        requiresChargeNurse: false,
+      })
+      .run();
+    db.insert(s.schedule)
+      .values({
+        id: "solo-sched",
+        name: "Solo",
+        startDate: "2026-03-02",
+        endDate: "2026-03-03",
+        unit: "Solo",
+        status: "draft",
+      })
+      .run();
+    db.insert(s.shift)
+      .values(
+        ["2026-03-02", "2026-03-03"].map((date) => ({
+          id: `solo-${date}`,
+          scheduleId: "solo-sched",
+          shiftDefinitionId: "solo-day",
+          date,
+          censusBandId: "solo-band",
+        })),
+      )
+      .run();
+    db.insert(s.staff)
+      .values({
+        id: "solo-rn",
+        firstName: "Only",
+        lastName: "Nurse",
+        role: "RN",
+        employmentType: "full_time",
+        fte: 1.0,
+        hireDate: "2024-01-01",
+        icuCompetencyLevel: 4,
+        isChargeNurseQualified: true,
+        homeUnit: "Solo",
+        hourlyRate: 40,
+      })
+      .run();
+    const job = db
+      .insert(s.generationJob)
+      .values({
+        scheduleId: "solo-sched",
+        status: "pending",
+        progress: 0,
+        currentPhase: "Queued",
+      })
+      .returning()
+      .get();
+    const { runGenerationJob } = await import("@/lib/engine/scheduler/runner");
+    await runGenerationJob(job.id, "solo-sched", { seed: 1 });
+    const { eq } = await import("drizzle-orm");
+    const finished = db
+      .select()
+      .from(s.generationJob)
+      .where(eq(s.generationJob.id, job.id))
+      .get()!;
+    expect(finished.error).toBeNull();
+    expect(finished.status).toBe("completed");
+
+    const { fair, cost } = await fairEntryOf("solo-sched");
+    const builds = Object.values(fair.candidates);
+    // All five builds are the same schedule: the nurse on both shifts.
+    expect(builds.map((c) => c.assignmentCount)).toEqual([2, 2, 2, 2, 2]);
+    // The pool keeps one of them: the baseline.
+    expect(
+      Object.entries(fair.candidates)
+        .filter(([, c]) => c.inPool)
+        .map(([k]) => k),
+    ).toEqual(["baseline"]);
+    expect(fair.storedCandidate).toBe("baseline");
+
+    const rows = db
+      .select()
+      .from(s.scenario)
+      .where(eq(s.scenario.scheduleId, "solo-sched"))
+      .all();
+    expect(rows.map((r) => r.name).sort()).toEqual([
+      "Cost Optimized",
+      "Fairness Optimized",
+    ]);
+    const fairRow = rows.find((r) => r.name === "Fairness Optimized")!;
+    const costRow = rows.find((r) => r.name === "Cost Optimized")!;
+    expect(fairRow.offered).toBeNull();
+    expect(fairRow.status).toBe("selected");
+    expect(costRow.offered).toBe(false);
+    // No overtime and no agency in the Fairness pick: nothing to remove.
+    expect(costRow.notOfferedReason).toBe("cost_no_premium");
+    expect(cost.offered).toBe(false);
+    expect(cost.notOfferedReason).toBe("cost_no_premium");
+    expect(costRow.assignmentSnapshot).toEqual(fairRow.assignmentSnapshot);
+    expect(costRow.fairnessFigures).toEqual(fairRow.fairnessFigures);
+    expect(costRow.description).toBe(
+      "No better schedule was found for this goal.",
+    );
   });
 });

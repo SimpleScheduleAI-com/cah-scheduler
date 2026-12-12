@@ -1,26 +1,34 @@
 import { describe, it, expect } from "vitest";
 import {
   COST_MIN_SAVING_DOLLARS,
-  SAME_AS_BALANCED_SENTENCE,
+  SAME_AS_FAIRNESS_SENTENCE,
   SCORE_EPSILON,
   appliedIssuesSentence,
   changesSentence,
-  chooseCandidate,
   comparePairs,
   coverageSentence,
   coversAsWellAs,
+  eligiblePool,
   isBetterScore,
-  isCheaper,
+  isCheaperByScore,
   isKinder,
-  isOffered,
   notOfferedReason,
   notOfferedSentence,
+  pickCheapest,
+  pickFairest,
+  poolHasDollars,
   variantDescription,
   withoutCoverageSentence,
   withSameAsBalanced,
+  type BuildSource,
   type CandidateMeasure,
   type NotOfferedReason,
+  type PoolCandidate,
 } from "@/lib/scenarios/variants";
+import {
+  compareFairness,
+  type FairnessFigures,
+} from "@/lib/scenarios/fairness-order";
 
 const balanced: CandidateMeasure = {
   placesFilled: 100,
@@ -30,26 +38,67 @@ const balanced: CandidateMeasure = {
   agency: 0,
   chargeCovered: 20,
   supervisorCovered: 10,
-  goalScore: 0.5,
   weekendScore: 0.2,
   preferenceScore: 0.03,
   preferenceMisses: 75,
   dollars: 100_000,
 };
-// A candidate equal to Balanced on every measure and differing in 40 pairs
-// unless a test says otherwise.
-const cand = (
-  over: Partial<CandidateMeasure & { changedPairs: number }>,
-  tag = "c",
-) => ({
+// A candidate equal to Balanced on every measure unless a test says otherwise.
+const cand = (over: Partial<CandidateMeasure>, tag = "c") => ({
   ...balanced,
-  changedPairs: 40,
   ...over,
   tag,
 });
-const noDollars = { ...balanced, dollars: null };
 
-describe("covering as well as Balanced", () => {
+/**
+ * The six figures of the order from six numbers, in the order's own order. A
+ * worst-off figure above 0 names one nurse, "n1".
+ */
+const figs = (
+  [ot, mostOt, mostUnmet, unmet, mostWeekend, weekend]: number[] = [
+    2, 1, 3, 75, 4, 40,
+  ],
+): FairnessFigures => {
+  const worst = (count: number) => ({
+    count,
+    staffIds: count > 0 ? ["n1"] : [],
+  });
+  return {
+    staffOvertime: ot,
+    mostOvertime: worst(mostOt),
+    mostUnmetPreferences: worst(mostUnmet),
+    unmetPreferences: unmet,
+    mostWeekendShifts: worst(mostWeekend),
+    regularWeekendShifts: weekend,
+  };
+};
+
+type Tagged = PoolCandidate & { tag: string };
+
+/**
+ * A pool member: Balanced's measure, the figures `f` (default the same six
+ * for everybody), its own pairs (`pairsKey` is the tag unless given), cost
+ * score 0.5, a non-baseline source unless given.
+ */
+const member = (
+  tag: string,
+  over: Partial<PoolCandidate> & { f?: number[] } = {},
+): Tagged => {
+  const { f, ...rest } = over;
+  return {
+    ...balanced,
+    source: "fairness own run" as BuildSource,
+    figures: figs(f),
+    costScore: 0.5,
+    pairsKey: tag,
+    ...rest,
+    tag,
+  };
+};
+const baselineMember = (over: Partial<PoolCandidate> & { f?: number[] } = {}) =>
+  member("b", { source: "baseline", ...over });
+
+describe("covering as well as the baseline", () => {
   it("fills no fewer places and covers no fewer charge and supervisor shifts", () => {
     expect(coversAsWellAs(cand({}), balanced)).toBe(true);
     expect(coversAsWellAs(cand({ placesFilled: 99 }), balanced)).toBe(false);
@@ -72,203 +121,422 @@ describe("covering as well as Balanced", () => {
   });
 });
 
-describe("Cost: cheaper by at least $50", () => {
-  it("cost: offered at $50 less, not at $49.99, never with fewer places", () => {
-    expect(COST_MIN_SAVING_DOLLARS).toBe(50);
-    expect(isCheaper(cand({ dollars: 99_950 }), balanced)).toBe(true);
-    expect(isCheaper(cand({ dollars: 99_950.01 }), balanced)).toBe(false);
-    expect(
-      chooseCandidate(
-        cand({ dollars: 99_000, placesFilled: 99 }),
-        cand({ dollars: 100_000 }),
-        balanced,
-        "cost",
-      ),
-    ).toBeNull();
+describe("eligiblePool", () => {
+  it("drops a build that fills fewer places, or covers fewer charge or supervisor shifts, than the baseline", () => {
+    const b = baselineMember();
+    const builds = [
+      b,
+      member("fewer places", { placesFilled: 99 }),
+      member("fewer charge", { chargeCovered: 19 }),
+      member("fewer supervisor", { supervisorCovered: 9 }),
+      member("more of all", {
+        placesFilled: 101,
+        chargeCovered: 21,
+        supervisorCovered: 11,
+      }),
+      member("more overtime and agency", { overtime: 9, agency: 4 }),
+    ];
+    expect(eligiblePool(builds, b).map((m) => m.tag)).toEqual([
+      "b",
+      "more of all",
+      "more overtime and agency",
+    ]);
   });
 
-  it("compares dollars in whole cents (float noise is not a difference)", () => {
-    expect(isCheaper(cand({ dollars: 100_000 - 50 + 1e-9 }), balanced)).toBe(
-      true,
-    );
-    expect(
-      isCheaper(cand({ dollars: 0.1 + 0.2 }), { ...balanced, dollars: 50.3 }),
-    ).toBe(true);
-  });
-
-  it("cost may hold more overtime when it is cheaper", () => {
-    expect(
-      chooseCandidate(
-        cand({ dollars: 99_000, overtime: 5, staffOvertime: 5 }),
-        cand({}),
-        balanced,
-        "cost",
-      ),
-    ).not.toBeNull();
-    expect(
-      chooseCandidate(
-        cand({ dollars: 99_000, agency: 3 }),
-        cand({}),
-        balanced,
-        "cost",
-      ),
-    ).not.toBeNull();
-  });
-
-  it("without dollars on either side the old rule holds: no more agency, no more overtime and agency together, a better score", () => {
-    const better = { goalScore: 0.4 };
-    expect(isCheaper(cand({ ...better, dollars: null }), balanced)).toBe(true);
-    expect(isCheaper(cand(better), noDollars)).toBe(true);
-    expect(isCheaper(cand({ ...better, goalScore: 0.497 }), noDollars)).toBe(
-      false,
-    );
-    expect(isCheaper(cand({ ...better, overtime: 3 }), noDollars)).toBe(false);
-    expect(isCheaper(cand({ ...better, agency: 1 }), noDollars)).toBe(false);
-  });
-
-  it("an agency shift replaced by one extra staff shift is not worse (overtime before agency, 1.20.0)", () => {
-    const withAgency = { ...noDollars, overtime: 2, agency: 1 };
-    const better = { goalScore: 0.4 };
-    // One agency shift traded for one overtime shift: cheaper.
-    expect(
-      isCheaper(cand({ ...better, overtime: 3, agency: 0 }), withAgency),
-    ).toBe(true);
-    // Two overtime shifts for one agency shift: more overtime than it saves.
-    expect(
-      isCheaper(cand({ ...better, overtime: 4, agency: 0 }), withAgency),
-    ).toBe(false);
-    // More overtime with the agency shift still there: worse.
-    expect(
-      isCheaper(cand({ ...better, overtime: 3, agency: 1 }), withAgency),
-    ).toBe(false);
-    // More agency is never cheaper, even with less overtime.
-    expect(
-      isCheaper(cand({ ...better, overtime: 0, agency: 2 }), withAgency),
-    ).toBe(false);
-  });
-
-  it("when only one side carries dollars the dollars are skipped", () => {
-    const better = { goalScore: 0.4 };
-    expect(isCheaper(cand({ ...better, dollars: 1 }), noDollars)).toBe(true);
-    expect(isCheaper(cand({ ...better, dollars: null }), balanced)).toBe(true);
-    expect(
-      isCheaper(cand({ ...better, dollars: null, goalScore: 0.5 }), balanced),
-    ).toBe(false);
-  });
-
-  it("two cheaper candidates: the lower dollars, then the own run", () => {
-    expect(
-      chooseCandidate(
-        cand({ dollars: 99_000 }, "d"),
-        cand({ dollars: 98_000 }, "o"),
-        balanced,
-        "cost",
-      )?.tag,
-    ).toBe("o");
-    expect(
-      chooseCandidate(
-        cand({ dollars: 98_000 }, "d"),
-        cand({ dollars: 99_000 }, "o"),
-        balanced,
-        "cost",
-      )?.tag,
-    ).toBe("d");
-    expect(
-      chooseCandidate(
-        cand({ dollars: 99_000 }, "d"),
-        cand({ dollars: 99_000 }, "o"),
-        balanced,
-        "cost",
-      )?.tag,
-    ).toBe("o");
-  });
-
-  it("two candidates without dollars: the lower cost score, then the own run", () => {
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.4, dollars: null }, "d"),
-        cand({ goalScore: 0.3, dollars: null }, "o"),
-        noDollars,
-        "cost",
-      )?.tag,
-    ).toBe("o");
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.3, dollars: null }, "d"),
-        cand({ goalScore: 0.4, dollars: null }, "o"),
-        noDollars,
-        "cost",
-      )?.tag,
-    ).toBe("d");
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.4, dollars: null }, "d"),
-        cand({ goalScore: 0.4, dollars: null }, "o"),
-        noDollars,
-        "cost",
-      )?.tag,
-    ).toBe("o");
-  });
-
-  it("the tie-break uses dollars only when Balanced and both candidates carry them", () => {
-    // Balanced has no dollars: both pass on the cost score, and the lower cost
-    // score wins even though the other one's dollars are lower.
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.4, dollars: 50_000 }, "d"),
-        cand({ goalScore: 0.3, dollars: 90_000 }, "o"),
-        noDollars,
-        "cost",
-      )?.tag,
-    ).toBe("o");
-    // A candidate without dollars: the cost score as well.
-    expect(
-      chooseCandidate(
-        cand({ goalScore: 0.3, dollars: null }, "d"),
-        cand({ goalScore: 0.4, dollars: 90_000 }, "o"),
-        balanced,
-        "cost",
-      )?.tag,
-    ).toBe("d");
-  });
-
-  it("without dollars a candidate with more overtime or more agency than Balanced is not stored", () => {
-    const worse = (over: Partial<CandidateMeasure>) =>
-      chooseCandidate(
-        cand({ goalScore: 0.3, dollars: null, ...over }, "d"),
-        cand({ goalScore: 0.3, dollars: null, ...over }, "o"),
-        noDollars,
-        "cost",
-      );
-    expect(worse({ overtime: 3, staffOvertime: 3 })).toBeNull();
-    expect(worse({ agency: 1 })).toBeNull();
-    expect(worse({})).not.toBeNull();
-  });
-
-  it("a dearer candidate does not compete: the cheaper one is stored, and none left gives null", () => {
-    const dear = cand({ dollars: 101_000 }, "d");
-    const cheap = cand({ dollars: 90_000 }, "o");
-    expect(chooseCandidate(dear, cheap, balanced, "cost")?.tag).toBe("o");
-    expect(chooseCandidate(cheap, dear, balanced, "cost")?.tag).toBe("o");
-    expect(
-      chooseCandidate(dear, cand({ dollars: 99_960 }), balanced, "cost"),
-    ).toBeNull();
-  });
-
-  it("a candidate that changes no pair is not offered", () => {
-    expect(
-      chooseCandidate(
-        cand({ dollars: 90_000, changedPairs: 0 }),
-        cand({ dollars: 80_000, changedPairs: 0 }),
-        balanced,
-        "cost",
-      ),
-    ).toBeNull();
+  it("keeps the baseline first and one build per pairsKey", () => {
+    const b = baselineMember({ pairsKey: "kb" });
+    const x = member("x", { pairsKey: "k1" });
+    const y = member("y", { pairsKey: "k1" });
+    const z = member("z", { pairsKey: "kb" });
+    const w = member("w", { pairsKey: "k2" });
+    expect(eligiblePool([x, b, y, z, w], b).map((m) => m.tag)).toEqual([
+      "b",
+      "x",
+      "w",
+    ]);
+    // The baseline is in the pool even when it is not in the list given.
+    expect(eligiblePool([w], b).map((m) => m.tag)).toEqual(["b", "w"]);
   });
 });
 
-describe("Fairness: kinder to staff", () => {
-  it("fairness: kinder on one measure and worse on none; it may cost more or use more agency", () => {
+describe("poolHasDollars", () => {
+  it("is true only when every member carries dollars", () => {
+    expect(poolHasDollars([member("a"), member("b")])).toBe(true);
+    expect(poolHasDollars([member("a"), member("b", { dollars: null })])).toBe(
+      false,
+    );
+    const noDollars: Partial<Tagged> = { ...member("c") };
+    delete noDollars.dollars;
+    expect(poolHasDollars([member("a"), noDollars as Tagged])).toBe(false);
+  });
+});
+
+describe("pickFairest", () => {
+  it("picks the build with no staff overtime even when it costs $6,000 more and misses more preferences", () => {
+    // The Stress B shape: the baseline has 17 staff overtime shifts (7 on one
+    // nurse) at $280,708; the Fairness own run has none at $286,890, with 147
+    // unmet preferences where the baseline has 109.
+    const b = baselineMember({
+      staffOvertime: 17,
+      overtime: 17,
+      preferenceMisses: 109,
+      dollars: 280_708,
+      f: [17, 7, 20, 109, 10, 150],
+    });
+    const own = member("fairness own run", {
+      staffOvertime: 0,
+      overtime: 0,
+      agency: 20,
+      preferenceMisses: 147,
+      dollars: 286_890,
+      f: [0, 0, 26, 147, 11, 129],
+    });
+    expect(pickFairest([b, own]).tag).toBe("fairness own run");
+    expect(pickFairest([own, b]).tag).toBe("fairness own run");
+  });
+
+  it("picks the cheaper of two builds equal on all six steps", () => {
+    const b = baselineMember({ f: [3, 1, 3, 75, 4, 40] });
+    const dear = member("dear", { dollars: 101_000, f: [2, 1, 3, 75, 4, 40] });
+    const cheap = member("cheap", {
+      dollars: 100_500,
+      f: [2, 1, 3, 75, 4, 40],
+    });
+    expect(pickFairest([b, dear, cheap]).tag).toBe("cheap");
+    expect(pickFairest([b, cheap, dear]).tag).toBe("cheap");
+    // A cent decides; float noise does not.
+    const cent = member("cent", {
+      dollars: 100_499.99,
+      f: [2, 1, 3, 75, 4, 40],
+    });
+    expect(pickFairest([b, cheap, cent]).tag).toBe("cent");
+    const noise = member("noise", {
+      dollars: 100_500 - 1e-9,
+      f: [2, 1, 3, 75, 4, 40],
+    });
+    expect(pickFairest([b, cheap, noise]).tag).toBe("cheap");
+  });
+
+  it("picks the baseline when a build equals it on all six steps and on dollars", () => {
+    const b = baselineMember();
+    const x = member("x");
+    expect(pickFairest([b, x]).tag).toBe("b");
+    expect(pickFairest([x, b]).tag).toBe("b");
+    // Equal on all six and on dollars, neither the baseline: pool order.
+    const y = member("y");
+    expect(pickFairest([x, y]).tag).toBe("x");
+    expect(pickFairest([y, x]).tag).toBe("y");
+  });
+
+  it("skips the dollar tie step when a pool member has no dollars", () => {
+    const b = baselineMember({ f: [3, 1, 3, 75, 4, 40] });
+    const a = member("a", { dollars: 1_000 });
+    const c = member("c", { dollars: 900 });
+    // With dollars for all, the cheaper of the two equal ones.
+    expect(pickFairest([b, a, c]).tag).toBe("c");
+    // One member without dollars: the tie goes to pool order, not dollars.
+    const unpriced = member("unpriced", {
+      dollars: null,
+      f: [5, 1, 3, 75, 4, 40],
+    });
+    expect(pickFairest([b, a, c, unpriced]).tag).toBe("a");
+    // ...and to the baseline when it is among the tied.
+    const bTied = baselineMember({ dollars: 5_000 });
+    expect(pickFairest([a, c, bTied, unpriced]).tag).toBe("b");
+  });
+
+  it("is the pool's only member for a pool of one", () => {
+    const b = baselineMember();
+    expect(pickFairest([b])).toBe(b);
+  });
+});
+
+describe("pickCheapest", () => {
+  it("offers the cheapest build when it is $50.00 cheaper, and not at $49.99", () => {
+    expect(COST_MIN_SAVING_DOLLARS).toBe(50);
+    const fairest = baselineMember({ dollars: 100_000, f: [0, 0, 0, 0, 0, 0] });
+    const at50 = member("at50", { dollars: 99_950 });
+    expect(pickCheapest([fairest, at50], fairest)?.tag).toBe("at50");
+    const at4999 = member("at4999", { dollars: 99_950.01 });
+    expect(pickCheapest([fairest, at4999], fairest)).toBeNull();
+    // Whole cents: float noise is not a difference.
+    const noise = member("noise", { dollars: 100_000 - 50 + 1e-9 });
+    expect(pickCheapest([fairest, noise], fairest)?.tag).toBe("noise");
+    const small = baselineMember({ dollars: 50.3, f: [0, 0, 0, 0, 0, 0] });
+    const tiny = member("tiny", { dollars: 0.1 + 0.2 });
+    expect(pickCheapest([small, tiny], small)?.tag).toBe("tiny");
+  });
+
+  it("offers a cheaper build with more overtime or agency; dollars alone decide", () => {
+    const fairest = baselineMember({ dollars: 100_000, f: [0, 0, 0, 0, 0, 0] });
+    const moreOvertime = member("ot", {
+      dollars: 99_000,
+      overtime: 5,
+      staffOvertime: 5,
+      agency: 3,
+      costScore: 0.9,
+    });
+    expect(pickCheapest([fairest, moreOvertime], fairest)?.tag).toBe("ot");
+  });
+
+  it("returns null when the cheapest build is the Fairness pick", () => {
+    const fairest = baselineMember({ dollars: 90_000, f: [0, 0, 0, 0, 0, 0] });
+    const dearer = member("dearer", { dollars: 100_000 });
+    expect(pickCheapest([fairest, dearer], fairest)).toBeNull();
+    // Also when the Fairness pick is not first in the pool.
+    expect(pickCheapest([dearer, fairest], fairest)).toBeNull();
+  });
+
+  it("of two equally cheap builds takes the fairer", () => {
+    const fairest = baselineMember({ dollars: 100_000, f: [0, 0, 0, 0, 0, 0] });
+    const lessFair = member("less fair", {
+      dollars: 90_000,
+      f: [3, 1, 3, 75, 4, 40],
+    });
+    const fairer = member("fairer", {
+      dollars: 90_000,
+      f: [2, 1, 3, 75, 4, 40],
+    });
+    expect(pickCheapest([fairest, lessFair, fairer], fairest)?.tag).toBe(
+      "fairer",
+    );
+    expect(pickCheapest([fairest, fairer, lessFair], fairest)?.tag).toBe(
+      "fairer",
+    );
+    // Lower dollars come before fairness.
+    const cheapest = member("cheapest", {
+      dollars: 89_999.99,
+      f: [9, 9, 9, 99, 9, 99],
+    });
+    expect(
+      pickCheapest([fairest, fairer, lessFair, cheapest], fairest)?.tag,
+    ).toBe("cheapest");
+  });
+
+  it("without dollars for all, takes the lowest cost score among builds passing isCheaperByScore", () => {
+    const fairest = baselineMember({
+      dollars: null,
+      costScore: 0.5,
+      f: [0, 0, 0, 0, 0, 0],
+    });
+    // Lowest cost score, but more agency than the Fairness pick: refused.
+    const moreAgency = member("more agency", { costScore: 0.3, agency: 1 });
+    const passes = member("passes", { costScore: 0.4, dollars: 99_000 });
+    const passesLess = member("passes less", {
+      costScore: 0.45,
+      dollars: 1,
+    });
+    // Cheapest in dollars, but no better cost score: refused (dollars unused).
+    const lowDollars = member("low dollars", { costScore: 0.5, dollars: 0 });
+    const pool = [fairest, moreAgency, passesLess, passes, lowDollars];
+    expect(poolHasDollars(pool)).toBe(false);
+    expect(pickCheapest(pool, fairest)?.tag).toBe("passes");
+    // Equal cost scores: the fairer.
+    const tieFairer = member("tie fairer", {
+      costScore: 0.4,
+      f: [1, 1, 3, 75, 4, 40],
+    });
+    expect(pickCheapest([...pool, tieFairer], fairest)?.tag).toBe("tie fairer");
+    // None passes: null.
+    expect(pickCheapest([fairest, moreAgency, lowDollars], fairest)).toBeNull();
+  });
+
+  it("returns null for a pool of one", () => {
+    const only = baselineMember();
+    expect(pickCheapest([only], only)).toBeNull();
+    const unpriced = baselineMember({ dollars: null });
+    expect(pickCheapest([unpriced], unpriced)).toBeNull();
+  });
+});
+
+describe("isCheaperByScore: the rule without dollars", () => {
+  const ref = member("ref", { dollars: null, costScore: 0.5 });
+  const better = { costScore: 0.4 };
+  it("no more agency, no more overtime and agency together, and a cost score better by SCORE_EPSILON", () => {
+    expect(isCheaperByScore(member("a", better), ref)).toBe(true);
+    expect(isCheaperByScore(member("a", { costScore: 0.497 }), ref)).toBe(
+      false,
+    );
+    expect(isCheaperByScore(member("a", { ...better, overtime: 3 }), ref)).toBe(
+      false,
+    );
+    expect(isCheaperByScore(member("a", { ...better, agency: 1 }), ref)).toBe(
+      false,
+    );
+    expect(isCheaperByScore(member("a", { costScore: 0.5 }), ref)).toBe(false);
+  });
+
+  it("an agency shift replaced by one extra staff shift is not worse (overtime before agency, 1.20.0)", () => {
+    const withAgency = member("ref", {
+      dollars: null,
+      costScore: 0.5,
+      overtime: 2,
+      agency: 1,
+    });
+    const c = (overtime: number, agency: number) =>
+      member("c", { ...better, overtime, agency });
+    // One agency shift traded for one overtime shift: cheaper.
+    expect(isCheaperByScore(c(3, 0), withAgency)).toBe(true);
+    // Two overtime shifts for one agency shift: more overtime than it saves.
+    expect(isCheaperByScore(c(4, 0), withAgency)).toBe(false);
+    // More overtime with the agency shift still there: worse.
+    expect(isCheaperByScore(c(3, 1), withAgency)).toBe(false);
+    // More agency is never cheaper, even with less overtime.
+    expect(isCheaperByScore(c(0, 2), withAgency)).toBe(false);
+  });
+
+  it("ignores dollars on either side", () => {
+    expect(
+      isCheaperByScore(member("a", { ...better, dollars: 1e9 }), {
+        ...ref,
+        dollars: 1,
+      }),
+    ).toBe(true);
+    expect(
+      isCheaperByScore(member("a", { costScore: 0.5, dollars: 1 }), {
+        ...ref,
+        dollars: 1e9,
+      }),
+    ).toBe(false);
+  });
+});
+
+/** mulberry32: a small seeded generator, so the random pools repeat. */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const SOURCES: BuildSource[] = [
+  "baseline",
+  "fairness own run",
+  "fairness derived",
+  "cost own run",
+  "cost derived",
+];
+
+/**
+ * A random pool of one to five builds, the baseline first. Figures are drawn
+ * from 0 to 2 on every step, most members sharing one of two drawn sets, and
+ * dollars from $1,000 in steps of $25, so ties on all six steps, equal dollars
+ * and savings just under and at $50 are all common. With `allDollars` false, a member has no dollars one time in four.
+ */
+function randomPool(rand: () => number, allDollars: boolean): Tagged[] {
+  const int = (n: number) => Math.floor(rand() * n);
+  const six = () => Array.from({ length: 6 }, () => int(3));
+  // Two figure sets shared within the pool, so ties on all six are common.
+  const shared = [six(), six()];
+  const size = 1 + int(5);
+  return Array.from({ length: size }, (_, i) =>
+    member(`m${i}`, {
+      source: SOURCES[i],
+      f: rand() < 0.6 ? shared[int(2)] : six(),
+      dollars: !allDollars && rand() < 0.25 ? null : 1_000 + 25 * int(7),
+      costScore: int(5) / 10,
+      overtime: int(3),
+      agency: int(2),
+    }),
+  );
+}
+
+describe("the guarantee", () => {
+  it("over 500 random pools, an offered Cost pick is strictly behind the Fairness pick on the order", () => {
+    const rand = seeded(20261212);
+    let offered = 0;
+    let tiedOnSix = 0;
+    for (let n = 0; n < 500; n++) {
+      const pool = randomPool(rand, true);
+      expect(poolHasDollars(pool)).toBe(true);
+      const fairest = pickFairest(pool);
+      const cost = pickCheapest(pool, fairest);
+      if (
+        pool.some(
+          (m) =>
+            m !== fairest && compareFairness(m.figures, fairest.figures) === 0,
+        )
+      )
+        tiedOnSix++;
+      if (cost === null) continue;
+      offered++;
+      expect(
+        compareFairness(fairest.figures, cost.figures),
+        `pool ${n}: ${JSON.stringify(pool.map((m) => [m.tag, m.dollars]))}`,
+      ).toBeLessThan(0);
+      expect(
+        Math.round(fairest.dollars! * 100) - Math.round(cost.dollars! * 100),
+      ).toBeGreaterThanOrEqual(5_000);
+    }
+    // The random pools did exercise the cases that matter.
+    expect(offered).toBeGreaterThan(50);
+    expect(tiedOnSix).toBeGreaterThan(50);
+  });
+
+  it("over 500 random pools, the Fairness pick is first in the order among pool members", () => {
+    const rand = seeded(1212);
+    for (let n = 0; n < 500; n++) {
+      const pool = randomPool(rand, n % 2 === 0);
+      const fairest = pickFairest(pool);
+      expect(pool).toContain(fairest);
+      for (const m of pool)
+        expect(
+          compareFairness(fairest.figures, m.figures),
+          `pool ${n}, ${m.tag}`,
+        ).toBeLessThanOrEqual(0);
+    }
+  });
+});
+
+describe("notOfferedReason", () => {
+  it("is cost_no_premium with no overtime and no agency, cost_forced_overtime when all overtime is on charge places, else cost_none_cheaper", () => {
+    expect(notOfferedReason({ ...balanced, overtime: 0, agency: 0 })).toBe(
+      "cost_no_premium",
+    );
+    expect(
+      notOfferedReason({
+        ...balanced,
+        overtime: 3,
+        chargeOvertime: 3,
+        agency: 0,
+      }),
+    ).toBe("cost_forced_overtime");
+    expect(
+      notOfferedReason({
+        ...balanced,
+        overtime: 3,
+        chargeOvertime: 1,
+        agency: 0,
+      }),
+    ).toBe("cost_none_cheaper");
+  });
+
+  it("agency in the Fairness pick is never 'no premium' or 'forced overtime'", () => {
+    expect(
+      notOfferedReason({
+        ...balanced,
+        overtime: 0,
+        agency: 2,
+        chargeOvertime: 0,
+      }),
+    ).toBe("cost_none_cheaper");
+    expect(
+      notOfferedReason({
+        ...balanced,
+        overtime: 3,
+        agency: 1,
+        chargeOvertime: 3,
+      }),
+    ).toBe("cost_none_cheaper");
+  });
+});
+
+describe("isKinder: the guard of the baseline build's free exchanges", () => {
+  it("kinder on one measure and worse on none", () => {
     expect(isKinder(cand({ staffOvertime: 1 }), balanced)).toBe(true);
     expect(isKinder(cand({ weekendScore: 0.19 }), balanced)).toBe(true);
     expect(isKinder(cand({ weekendScore: 0.196 }), balanced)).toBe(false); // under the margin
@@ -292,17 +560,9 @@ describe("Fairness: kinder to staff", () => {
       isKinder(cand({ staffOvertime: 1, weekendScore: 0.203 }), balanced),
     ).toBe(true);
     expect(SCORE_EPSILON).toBe(0.005);
-    expect(
-      chooseCandidate(
-        cand({ staffOvertime: 0, agency: 2, dollars: 100_800 }),
-        cand({}),
-        balanced,
-        "fairness",
-      ),
-    ).not.toBeNull();
   });
 
-  it("preferences are judged by the count the card shows, with no tolerance: one more miss is not kinder, even when the score barely moves", () => {
+  it("preferences are judged by count, with no tolerance: one more miss is not kinder, even when the score barely moves", () => {
     const measure = { ...balanced, preferenceScore: 0.0499 };
     // Better weekend score, one more miss, scores under 0.005 apart.
     expect(
@@ -322,7 +582,7 @@ describe("Fairness: kinder to staff", () => {
     expect(isKinder(cand({ preferenceMisses: 74 }), balanced)).toBe(true);
     // Equal misses, better weekend score.
     expect(isKinder(cand({ weekendScore: 0.1 }), balanced)).toBe(true);
-    // The preference score no longer takes part.
+    // The preference score takes no part.
     expect(isKinder(cand({ preferenceScore: 0.01 }), balanced)).toBe(false);
     expect(
       isKinder(cand({ staffOvertime: 1, preferenceScore: 0.9 }), balanced),
@@ -334,214 +594,6 @@ describe("Fairness: kinder to staff", () => {
       true,
     );
   });
-
-  it("two kinder candidates: fewer staff overtime shifts, then fewer preference misses, then the lower weekend score, then the own run", () => {
-    expect(
-      chooseCandidate(
-        cand({ staffOvertime: 1 }, "d"),
-        cand({ staffOvertime: 0, weekendScore: 0.19 }, "o"),
-        balanced,
-        "fairness",
-      )?.tag,
-    ).toBe("o");
-    expect(
-      chooseCandidate(
-        cand({ staffOvertime: 0, weekendScore: 0.19 }, "d"),
-        cand({ staffOvertime: 1 }, "o"),
-        balanced,
-        "fairness",
-      )?.tag,
-    ).toBe("d");
-    // Same staff overtime and equal misses: the lower weekend score decides,
-    // however few pairs change.
-    expect(
-      chooseCandidate(
-        cand({ staffOvertime: 1, weekendScore: 0.15, changedPairs: 3 }, "d"),
-        cand({ staffOvertime: 1, weekendScore: 0.18, changedPairs: 300 }, "o"),
-        balanced,
-        "fairness",
-      )?.tag,
-    ).toBe("d");
-    // Same staff overtime: fewer misses win, whatever the weekend scores.
-    expect(
-      chooseCandidate(
-        cand(
-          { staffOvertime: 1, weekendScore: 0.19, preferenceMisses: 70 },
-          "d",
-        ),
-        cand(
-          { staffOvertime: 1, weekendScore: 0.1, preferenceMisses: 74 },
-          "o",
-        ),
-        balanced,
-        "fairness",
-      )?.tag,
-    ).toBe("d");
-    expect(
-      chooseCandidate(
-        cand(
-          { staffOvertime: 1, weekendScore: 0.1, preferenceMisses: 74 },
-          "d",
-        ),
-        cand(
-          { staffOvertime: 1, weekendScore: 0.19, preferenceMisses: 70 },
-          "o",
-        ),
-        balanced,
-        "fairness",
-      )?.tag,
-    ).toBe("o");
-    // A full tie: the own run.
-    expect(
-      chooseCandidate(
-        cand({ staffOvertime: 1 }, "d"),
-        cand({ staffOvertime: 1 }, "o"),
-        balanced,
-        "fairness",
-      )?.tag,
-    ).toBe("o");
-  });
-
-  it("only a kinder candidate competes: the other one is stored when only it is kinder", () => {
-    expect(
-      chooseCandidate(
-        cand(
-          { staffOvertime: 0, weekendScore: 0.1, preferenceMisses: 150 },
-          "d",
-        ),
-        cand({ staffOvertime: 1 }, "o"),
-        balanced,
-        "fairness",
-      )?.tag,
-    ).toBe("o");
-    expect(
-      chooseCandidate(
-        cand({ staffOvertime: 1 }, "d"),
-        cand(
-          { staffOvertime: 0, weekendScore: 0.1, preferenceMisses: 150 },
-          "o",
-        ),
-        balanced,
-        "fairness",
-      )?.tag,
-    ).toBe("d");
-  });
-
-  it("is null when neither candidate is kinder, or the kinder one changes no pair", () => {
-    expect(
-      chooseCandidate(cand({}, "d"), cand({}, "o"), balanced, "fairness"),
-    ).toBeNull();
-    expect(
-      chooseCandidate(
-        cand({ staffOvertime: 0, changedPairs: 0 }, "d"),
-        cand({ staffOvertime: 1, changedPairs: 0 }, "o"),
-        balanced,
-        "fairness",
-      ),
-    ).toBeNull();
-  });
-});
-
-describe("a candidate that differs from Balanced in a single pair", () => {
-  it("is offered when it qualifies on its goal, for both goals", () => {
-    expect(
-      chooseCandidate(
-        cand({ staffOvertime: 1, changedPairs: 1 }, "d"),
-        cand({ changedPairs: 1 }, "o"),
-        balanced,
-        "fairness",
-      )?.tag,
-    ).toBe("d");
-    expect(
-      chooseCandidate(
-        cand({ dollars: 99_000, changedPairs: 1 }, "d"),
-        cand({ changedPairs: 1 }, "o"),
-        balanced,
-        "cost",
-      )?.tag,
-    ).toBe("d");
-  });
-});
-
-describe("a candidate that covers less is never stored, whatever it gains", () => {
-  it("for either goal", () => {
-    for (const bad of [
-      { placesFilled: 90 },
-      { chargeCovered: 19 },
-      { supervisorCovered: 9 },
-    ] as const) {
-      expect(
-        chooseCandidate(
-          cand({ staffOvertime: 0, ...bad }, "d"),
-          cand({ staffOvertime: 1 }, "o"),
-          balanced,
-          "fairness",
-        )?.tag,
-      ).toBe("o");
-      expect(
-        chooseCandidate(
-          cand({ dollars: 50_000, ...bad }, "d"),
-          cand({ dollars: 90_000 }, "o"),
-          balanced,
-          "cost",
-        )?.tag,
-      ).toBe("o");
-      expect(
-        chooseCandidate(
-          cand({ staffOvertime: 0, ...bad }, "d"),
-          cand({ staffOvertime: 0, ...bad }, "o"),
-          balanced,
-          "fairness",
-        ),
-      ).toBeNull();
-    }
-  });
-});
-
-describe("the reason a variant is not offered", () => {
-  it("the reason a variant is not offered", () => {
-    expect(
-      notOfferedReason("cost", { ...balanced, overtime: 0, agency: 0 }),
-    ).toBe("cost_no_premium");
-    expect(
-      notOfferedReason("cost", {
-        ...balanced,
-        overtime: 3,
-        chargeOvertime: 3,
-        agency: 0,
-      }),
-    ).toBe("cost_forced_overtime");
-    expect(
-      notOfferedReason("cost", {
-        ...balanced,
-        overtime: 3,
-        chargeOvertime: 1,
-        agency: 0,
-      }),
-    ).toBe("cost_none_cheaper");
-    expect(notOfferedReason("fairness", balanced)).toBe(
-      "fairness_nothing_kinder",
-    );
-  });
-
-  it("agency in Balanced is never 'no premium' or 'forced overtime'", () => {
-    expect(
-      notOfferedReason("cost", {
-        ...balanced,
-        overtime: 0,
-        agency: 2,
-        chargeOvertime: 0,
-      }),
-    ).toBe("cost_none_cheaper");
-    expect(
-      notOfferedReason("cost", {
-        ...balanced,
-        overtime: 3,
-        agency: 1,
-        chargeOvertime: 3,
-      }),
-    ).toBe("cost_none_cheaper");
-  });
 });
 
 describe("notOfferedSentence", () => {
@@ -551,6 +603,11 @@ describe("notOfferedSentence", () => {
       notOfferedSentence("cost_none_cheaper"),
     );
     expect(notOfferedSentence(unknown)).toEqual(expect.any(String));
+    // The Fairness reason of rows stored before the two-card design is no
+    // longer a reason of its own.
+    expect(
+      notOfferedSentence("fairness_nothing_kinder" as NotOfferedReason),
+    ).toBe(notOfferedSentence("cost_none_cheaper"));
   });
 });
 
@@ -561,14 +618,6 @@ describe("scores", () => {
     expect(isBetterScore(0.497, 0.5)).toBe(false);
     expect(isBetterScore(0.5, 0.5)).toBe(false);
     expect(isBetterScore(0.51, 0.5)).toBe(false);
-  });
-
-  it("offered (for a row with no stored verdict) is better by 0.005 and not the same pairs", () => {
-    expect(isOffered(0.4, 0.5, 6)).toBe(true);
-    expect(isOffered(0.4, 0.5, 0)).toBe(false);
-    expect(isOffered(0.497, 0.5, 50)).toBe(false);
-    expect(isOffered(null, 0.5, 50)).toBe(false);
-    expect(isOffered(0.4, null, 50)).toBe(false);
   });
 });
 
@@ -718,6 +767,30 @@ describe("withSameAsBalanced", () => {
     expect(out[1].sameAsBalanced).toBe(true);
   });
 
+  it("offered (for a row with no stored verdict) is better by 0.005 and changes at least one pair", () => {
+    const sameAs = (
+      own: number | null,
+      reference: number | null,
+      snap: ReturnType<typeof pairs>,
+    ) =>
+      withSameAsBalanced([
+        row("1", "A", "Balanced", b, {
+          fairnessScore: 0.5,
+          costScore: reference,
+        }),
+        row("2", "A", "Cost Optimized", snap, {
+          fairnessScore: 0.5,
+          costScore: own,
+        }),
+      ])[1].sameAsBalanced;
+    expect(sameAs(0.4, 0.5, sixChanged)).toBe(false);
+    // Only dropped pairs: none changed, not identical.
+    expect(sameAs(0.4, 0.5, pairs(300))).toBe(true);
+    expect(sameAs(0.497, 0.5, sixChanged)).toBe(true);
+    expect(sameAs(null, 0.5, sixChanged)).toBe(true);
+    expect(sameAs(0.4, null, sixChanged)).toBe(true);
+  });
+
   it("rows with no stored snapshot (old rows) do not throw", () => {
     const out = withSameAsBalanced([
       row("1", "A", "Balanced", null, { fairnessScore: 0.5, costScore: 0.5 }),
@@ -797,7 +870,7 @@ describe("withSameAsBalanced", () => {
 
 describe("the text a card shows", () => {
   it("replaces the final coverage sentence with the same-as-Balanced sentence", () => {
-    expect(SAME_AS_BALANCED_SENTENCE).toBe(
+    expect(SAME_AS_FAIRNESS_SENTENCE).toBe(
       "No better schedule was found for this goal.",
     );
     expect(
@@ -829,19 +902,19 @@ describe("the text a card shows", () => {
   });
 
   it("does not repeat the sentence a stored description already ends with", () => {
-    const stored = `Maximises weekend equity. ${SAME_AS_BALANCED_SENTENCE}`;
+    const stored = `Maximises weekend equity. ${SAME_AS_FAIRNESS_SENTENCE}`;
     expect(variantDescription(stored, true)).toBe(stored);
   });
 
   it("with a reason, the lead is followed by the reason's sentence instead", () => {
     expect(
       variantDescription(
-        `Maximises weekend equity. ${SAME_AS_BALANCED_SENTENCE}`,
+        `Maximises weekend equity. ${SAME_AS_FAIRNESS_SENTENCE}`,
         true,
-        "fairness_nothing_kinder",
+        "cost_no_premium",
       ),
     ).toBe(
-      "Maximises weekend equity. No kinder schedule was found: none had less staff overtime, more even weekends or more preferences met without being worse on another.",
+      "Maximises weekend equity. No overtime or agency to remove, and no schedule at least $50 cheaper was found.",
     );
     expect(
       variantDescription(
@@ -855,16 +928,16 @@ describe("the text a card shows", () => {
   });
 
   it("a description stored without a lead (1.22.0 Fairness and Cost rows) gives the sentence alone", () => {
-    expect(variantDescription(SAME_AS_BALANCED_SENTENCE, true)).toBe(
-      SAME_AS_BALANCED_SENTENCE,
+    expect(variantDescription(SAME_AS_FAIRNESS_SENTENCE, true)).toBe(
+      SAME_AS_FAIRNESS_SENTENCE,
     );
     expect(
       variantDescription(
-        SAME_AS_BALANCED_SENTENCE,
+        SAME_AS_FAIRNESS_SENTENCE,
         true,
-        "fairness_nothing_kinder",
+        "cost_forced_overtime",
       ),
-    ).toBe(notOfferedSentence("fairness_nothing_kinder"));
+    ).toBe(notOfferedSentence("cost_forced_overtime"));
     expect(
       variantDescription(
         "10 shift(s) without a charge nurse.",
@@ -890,14 +963,14 @@ describe("the text a card shows", () => {
       variantDescription(stored, true),
     );
     expect(variantDescription(stored, true, undefined)).toBe(
-      `Maximises weekend equity. ${SAME_AS_BALANCED_SENTENCE}`,
+      `Maximises weekend equity. ${SAME_AS_FAIRNESS_SENTENCE}`,
     );
   });
 
   it("works without a description or without a coverage sentence", () => {
-    expect(variantDescription(null, true)).toBe(SAME_AS_BALANCED_SENTENCE);
+    expect(variantDescription(null, true)).toBe(SAME_AS_FAIRNESS_SENTENCE);
     expect(variantDescription("Some text.", true)).toBe(
-      `Some text. ${SAME_AS_BALANCED_SENTENCE}`,
+      `Some text. ${SAME_AS_FAIRNESS_SENTENCE}`,
     );
   });
 });
@@ -948,7 +1021,7 @@ describe("the coverage sentence and its matcher", () => {
       );
       expect(withoutCoverageSentence(sentence)).toBe("");
       expect(variantDescription(`Some lead. ${sentence}`, true)).toBe(
-        `Some lead. ${SAME_AS_BALANCED_SENTENCE}`,
+        `Some lead. ${SAME_AS_FAIRNESS_SENTENCE}`,
       );
     }
     // A sentence in the middle, or another text, is left alone.

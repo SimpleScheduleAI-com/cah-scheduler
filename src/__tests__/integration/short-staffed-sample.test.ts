@@ -4,17 +4,16 @@
  * runs short of RN hours and the three variants have something to differ on.
  * Seed 1, Med-Surg, the harness's dates, through the real import route, the
  * real generation job and the real scenarios API:
- *  (a) the Balanced schedule (the schedule's own assignments, read back from
- *      the scratch database) has no overtime a one-step or two-step move would
+ *  (a) the schedule written (the Fairness pick, which on this roster at seed 1
+ *      is the baseline build) has no overtime a one-step or two-step move would
  *      relieve;
  *  (b) no shift is short of a required role and no hard rule is broken;
- *  (c) Fairness is offered, changes Balanced's schedule and is kinder to staff
- *      (weekend share, preferences or overtime), at no saving: it may cost
- *      more, it need not (the founder's ruling of 2026-11-30: per-diem nurses
- *      absorb the vacancies, so no overtime is asked and Fairness moves shifts
- *      between people whose hours stay the same);
- *  (d) Cost is offered, at least $50 cheaper than Balanced;
- *  (e) the three stored schedules differ from one another.
+ *  (c) the baseline build holds every free weekend exchange, so no other build
+ *      is fairer by being the same hours shared more evenly: the Fairness row
+ *      is the baseline (the founder's ruling of 2026-11-30: per-diem nurses
+ *      absorb the vacancies, so no overtime is asked);
+ *  (d) Cost is offered, at least $50 cheaper than the Fairness row;
+ *  (e) the two stored schedules differ, and the Cost one can be applied.
  *
  * Scratch-database hooks and `importAndGenerate` come from ./sample-harness.
  */
@@ -35,6 +34,7 @@ interface ScenarioRow {
   offered: boolean | null;
   notOfferedReason: string | null;
   fairnessScore: number | null;
+  estimatedCost: { total: number };
   assignmentSnapshot: { shiftId: string; staffId: string }[] | null;
   facts: { overtimeShifts: number; preferencesNotMet: number | null };
   comparison: {
@@ -66,7 +66,7 @@ describe("the short-staffed sample", () => {
     );
   });
 
-  it("Balanced has no relievable overtime, covers every place and holds every free weekend exchange; Fairness then finds nothing kinder; Cost is offered at least $50 cheaper", async () => {
+  it("the schedule written (the baseline build here) has no relievable overtime, covers every place and holds every free weekend exchange; the Fairness row is that build; Cost is offered at least $50 cheaper", async () => {
     const g = await importAndGenerate(
       buildSampleWorkbook(TODAY, { shortStaffed: true }),
       "Med-Surg",
@@ -74,7 +74,7 @@ describe("the short-staffed sample", () => {
     );
     expect(g.importBody.warnings).toEqual([]);
 
-    // (a) The Balanced drafts are the schedule's own assignments in the
+    // (a) The drafts written are the schedule's own assignments in the
     // scratch database, joined to their shifts; the context is rebuilt.
     const { db } = await import("@/db");
     const schema = await import("@/db/schema");
@@ -83,7 +83,7 @@ describe("the short-staffed sample", () => {
     const { relievableOvertime } =
       await import("@/lib/engine/scheduler/overtime-relief");
     const context = buildSchedulerContext(g.scheduleId);
-    const balancedDrafts = db
+    const writtenDrafts = db
       .select()
       .from(schema.assignment)
       .where(eq(schema.assignment.scheduleId, g.scheduleId))
@@ -105,8 +105,8 @@ describe("the short-staffed sample", () => {
           floatFromUnit: a.floatFromUnit,
         };
       });
-    expect(balancedDrafts.length).toBeGreaterThan(0);
-    expect(relievableOvertime(balancedDrafts, context)).toEqual([]);
+    expect(writtenDrafts.length).toBeGreaterThan(0);
+    expect(relievableOvertime(writtenDrafts, context)).toEqual([]);
 
     // (b) No shift short of a required role, no hard-rule violation.
     const { shiftNeed } = await import("@/lib/staffing/need");
@@ -123,38 +123,42 @@ describe("the short-staffed sample", () => {
       g.result.hardViolations.map((v) => `[${v.ruleId}] ${v.description}`),
     ).toEqual([]);
 
-    // (c) Balanced holds the weekend exchanges that cost nothing (founder,
-    // 2026-12-06): it took some on this roster (the audit entry counts them),
-    // and run again on the stored schedule the guarded Fairness sweep finds
-    // nothing free left to take.
+    // (c) The baseline build holds the weekend exchanges that cost nothing
+    // (founder, 2026-12-06): it took some on this roster (the audit entry
+    // counts them), and run again on the stored schedule (the baseline, see
+    // below) the guarded Fairness sweep finds nothing free left to take.
     const { takeFreeFairnessExchanges } =
       await import("@/lib/engine/scheduler/runner");
     // ("nothing_found", not merely "not taken": a refused batch would also be
     // not taken.)
     expect(
       takeFreeFairnessExchanges(
-        { assignments: balancedDrafts, understaffed: [] },
+        { assignments: writtenDrafts, understaffed: [] },
         context,
       ).reason,
-      "the free sweep still finds an exchange in Balanced",
+      "the free sweep still finds an exchange in the baseline",
     ).toBe("nothing_found");
     const generated = db
       .select()
       .from(schema.exceptionLog)
       .where(eq(schema.exceptionLog.entityId, g.scheduleId))
       .all()
-      .find((e) => e.action === "schedule_auto_generated");
-    expect(
-      (generated?.newState as { freeExchangeAssignments?: number })
-        .freeExchangeAssignments,
-    ).toBeGreaterThan(0);
+      .map((e) => e.newState as Record<string, unknown>)
+      .find((state) => state.variant === "fair") as {
+      freeExchangeAssignments?: number;
+      storedCandidate?: string;
+    };
+    expect(generated.freeExchangeAssignments).toBeGreaterThan(0);
+    // What this roster gives today, so a change shows: the Fairness pick is
+    // the baseline build, so the drafts checked above are the baseline's.
+    expect(generated.storedCandidate).toBe("baseline");
 
-    // Through GET /api/scenarios: Fairness is therefore no longer offered
-    // "at the same cost". Until 2026-12-06 it was offered here with exactly
-    // these exchanges (per-diem nurses absorb the vacancies, so no overtime is
-    // asked and all Fairness could do was move shifts between people whose
-    // hours stay the same); now nothing kinder than Balanced is found, the
-    // card says so, and its row stores Balanced's own schedule.
+    // Through GET /api/scenarios: no other build is fairer by sharing the
+    // same hours more evenly. Until 2026-12-06 a Fairness card was offered
+    // here with exactly these exchanges (per-diem nurses absorb the
+    // vacancies, so no overtime is asked and all Fairness could do was move
+    // shifts between people whose hours stay the same); the baseline now
+    // holds them, and the Fairness row is the baseline's own schedule.
     const route = await import("@/app/api/scenarios/route");
     const res = await route.GET(
       new Request(`http://localhost/api/scenarios?scheduleId=${g.scheduleId}`),
@@ -162,42 +166,26 @@ describe("the short-staffed sample", () => {
     expect(res.status).toBe(200);
     const rows = (await res.json()) as ScenarioRow[];
     const byName = new Map(rows.map((r) => [r.name, r]));
-    const balanced = byName.get("Balanced")!;
     const fair = byName.get("Fairness Optimized")!;
     const cost = byName.get("Cost Optimized")!;
-    // The decision itself: a Fairness card is never "the same hours for
-    // everyone, only shared more evenly". If one is offered, somebody's hours
-    // differ from Balanced's (it asks something of someone); if none is, the
-    // card says nothing kinder was found and stores Balanced's schedule.
-    const hoursOf = (row: ScenarioRow) => {
-      const hours = new Map<string, number>();
-      for (const a of row.assignmentSnapshot ?? [])
-        hours.set(
-          a.staffId,
-          (hours.get(a.staffId) ?? 0) +
-            (g.ctx.shiftMap.get(a.shiftId)?.durationHours ?? 0),
-        );
-      return [...hours].sort(([x], [y]) => x.localeCompare(y));
-    };
-    if (fair.offered) {
-      expect(hoursOf(fair)).not.toEqual(hoursOf(balanced));
-    } else {
-      expect(fair.notOfferedReason).toBe("fairness_nothing_kinder");
-      expect(pairsOf(fair)).toEqual(pairsOf(balanced));
-    }
-    // What this roster gives today, so a change shows.
-    expect(fair.offered).toBe(false);
+    // The Fairness row is the schedule written (the baseline's), selected.
+    const writtenPairs = writtenDrafts
+      .map((a) => `${a.shiftId}|${a.staffId}`)
+      .sort();
+    expect(pairsOf(fair)).toEqual(writtenPairs);
+    expect(fair.offered).toBeNull();
 
-    // (d) Cost is offered, at least $50 cheaper.
+    // (d) Cost is offered, at least $50 cheaper than the Fairness row.
     expect(cost.offered, `Cost: ${cost.notOfferedReason}`).toBe(true);
-    expect(cost.comparison?.dollars).toEqual(expect.any(Number));
-    expect(cost.comparison!.dollars!).toBeLessThanOrEqual(-50);
+    expect(
+      fair.estimatedCost.total - cost.estimatedCost.total,
+    ).toBeGreaterThanOrEqual(50);
 
-    // (e) The Cost schedule is a different schedule from Balanced's, and it
-    // can be applied: through the real route, and the applied schedule breaks
-    // no hard rule. (This is the offered variant the suite applies; the fully
-    // staffed sample of fair-hours.test.ts usually offers none any more.)
-    expect(pairsOf(cost)).not.toEqual(pairsOf(balanced));
+    // (e) The Cost schedule is a different schedule from the Fairness row's,
+    // and it can be applied: through the real route, and the applied
+    // schedule breaks no hard rule. (two-cards-bounds.test.ts checks every
+    // offered Cost row the same way.)
+    expect(pairsOf(cost)).not.toEqual(pairsOf(fair));
     const scenarioRoute = await import("@/app/api/scenarios/[id]/route");
     const applied = await scenarioRoute.PUT(
       new Request(`http://localhost/api/scenarios/${cost.id}`, {

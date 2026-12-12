@@ -36,9 +36,10 @@ import type { AssignmentDraft } from "@/lib/engine/scheduler/types";
 vi.setConfig({ testTimeout: 60_000 });
 
 // The optimizer is stubbed so each test decides exactly who works the holiday
-// (deterministic, and seconds instead of minutes on the full seed). Everything
-// this fix touches stays real: runner's clear -> write -> scenario rows, and
-// the scenario apply route.
+// (deterministic, and seconds instead of minutes on the full seed): every one
+// of the job's five builds returns the stub's drafts, so the pool holds one
+// schedule and that is what the job writes. Everything this fix touches stays
+// real: runner's clear -> write -> scenario rows, and the scenario apply route.
 // Registered with vi.doMock AFTER each vi.resetModules() (see seededDb): a
 // hoisted vi.mock factory result survives resetModules and would keep the
 // previous test's (closed) @/db connection.
@@ -67,6 +68,32 @@ function installEngineStubs() {
       recomputeOvertimeFlags: () => {},
     };
   });
+  // The steps of the two builds derived from the baseline, so they keep the
+  // stub's drafts too.
+  vi.doMock(
+    "@/lib/engine/scheduler/overtime-relief",
+    async (importOriginal) => ({
+      ...(await importOriginal<
+        typeof import("@/lib/engine/scheduler/overtime-relief")
+      >()),
+      relieveOvertime: (a: AssignmentDraft[]) => a.map((d) => ({ ...d })),
+    }),
+  );
+  vi.doMock("@/lib/engine/scheduler/agency", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/engine/scheduler/agency")>()),
+    replaceAgencyShifts: (a: AssignmentDraft[]) => a.map((d) => ({ ...d })),
+    replaceStaffOvertimeWithAgency: (a: AssignmentDraft[]) =>
+      a.map((d) => ({ ...d })),
+  }));
+  vi.doMock(
+    "@/lib/engine/scheduler/level-and-relieve",
+    async (importOriginal) => ({
+      ...(await importOriginal<
+        typeof import("@/lib/engine/scheduler/level-and-relieve")
+      >()),
+      levelAndRelieve: (a: AssignmentDraft[]) => a.map((d) => ({ ...d })),
+    }),
+  );
 }
 
 const ORIGINAL_ENV = { ...process.env };
@@ -298,21 +325,21 @@ describe("holiday ledger follows the chosen schedule", () => {
     const { nurses, holidayShift, otherShift } = fixture(sqlite, scheduleId);
     const [alice, bob, cara] = nurses;
 
-    // Balanced (written to the live table) gives the holiday to Alice.
+    // The Fairness pick (written to the live table) gives the holiday to Alice.
     await generate(dbMod, [
       draft(sqlite, holidayShift, alice),
       draft(sqlite, otherShift, cara),
     ]);
     expect(allLedgerKeys(sqlite)).toEqual([PD(alice)]);
 
-    // The Fairness draft gives it to Bob.
+    // The Cost draft gives it to Bob.
     const scenarioId = (name: string) =>
       (
         sqlite
           .prepare("SELECT id FROM scenario WHERE schedule_id = ? AND name = ?")
           .get(scheduleId, name) as { id: string }
       ).id;
-    const fairId = scenarioId("Fairness Optimized");
+    const costId = scenarioId("Cost Optimized");
     sqlite
       .prepare("UPDATE scenario SET assignment_snapshot = ? WHERE id = ?")
       .run(
@@ -330,7 +357,7 @@ describe("holiday ledger follows the chosen schedule", () => {
             isOvertime: false,
           },
         ]),
-        fairId,
+        costId,
       );
 
     const route = await import("@/app/api/scenarios/[id]/route");
@@ -345,13 +372,13 @@ describe("holiday ledger follows the chosen schedule", () => {
       expect(res.status).toBe(200);
     };
 
-    // Choose Fairness: Bob gets the credit, Alice loses it.
-    await apply(fairId);
+    // Choose Cost: Bob gets the credit, Alice loses it.
+    await apply(costId);
     expect(expectedKeys(sqlite, scheduleId)).toEqual([PD(bob)]);
     expect(allLedgerKeys(sqlite)).toEqual([PD(bob)]);
 
-    // Switch back to Balanced: the credit returns to Alice.
-    await apply(scenarioId("Balanced"));
+    // Switch back to Fairness: the credit returns to Alice.
+    await apply(scenarioId("Fairness Optimized"));
     expect(expectedKeys(sqlite, scheduleId)).toEqual([PD(alice)]);
     expect(allLedgerKeys(sqlite)).toEqual([PD(alice)]);
   });

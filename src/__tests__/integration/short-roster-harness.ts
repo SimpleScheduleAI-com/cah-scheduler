@@ -51,7 +51,7 @@ export const SHORT_ROSTER: StaffSeed[] = [
 
 /**
  * Seeds the unit, rules, schedule and the short roster in the scratch
- * database, runs one generation job with `seed`, and counts what the Balanced
+ * database, runs one generation job with `seed`, and counts what the written (Fairness)
  * schedule holds: places filled (staff places of every shift that counts
  * toward staffing, by the shared need and coverage calculation), the places
  * needed, the shifts that require a charge nurse and how many hold a flagged

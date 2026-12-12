@@ -334,9 +334,11 @@ describe("notOfferedSentence", () => {
       "The only overtime left is on charge shifts, and no schedule at least $50 cheaper was found.",
     ],
     ["cost_none_cheaper", "No schedule at least $50 cheaper was found."],
+    // The Fairness reason of rows stored before the two-card design is no
+    // longer a reason of its own: such a row reads as no cheaper schedule.
     [
-      "fairness_nothing_kinder",
-      "No kinder schedule was found: none had less staff overtime, more even weekends or more preferences met without being worse on another.",
+      "fairness_nothing_kinder" as NotOfferedReason,
+      "No schedule at least $50 cheaper was found.",
     ],
   ];
   it.each(cases)("%s", (reason, sentence) => {
@@ -351,7 +353,12 @@ describe("the Cost check line and the page's layout decisions", () => {
     notOfferedReason: NotOfferedReason | null = null,
   ) => ({ name, offered, notOfferedReason });
   const bal = row("Balanced", null);
-  const fairOff = row("Fairness Optimized", false, "fairness_nothing_kinder");
+  // A Fairness row of the earlier design that was not offered.
+  const fairOff = row(
+    "Fairness Optimized",
+    false,
+    "fairness_nothing_kinder" as NotOfferedReason,
+  );
   const costOff = row("Cost Optimized", false, "cost_no_premium");
   const fairOn = row("Fairness Optimized", true);
   const costOn = row("Cost Optimized", true);
@@ -409,8 +416,10 @@ describe("the Cost check line and the page's layout decisions", () => {
 
   it("checkLine: 'Fairness check: ' or 'Cost check: ' + the reason sentence; null for a card", () => {
     expect(FAIRNESS_CHECK_PREFIX).toBe("Fairness check:");
+    // The prefix, then the reason's sentence (the removed Fairness reason
+    // now reads as no cheaper schedule; the page is reworded in a later task).
     expect(checkLine(fairOff)).toBe(
-      "Fairness check: No kinder schedule was found: none had less staff overtime, more even weekends or more preferences met without being worse on another.",
+      "Fairness check: No schedule at least $50 cheaper was found.",
     );
     expect(checkLine(costOff)).toBe(costCheckLine(costOff));
     expect(checkLine(fairOn)).toBeNull();

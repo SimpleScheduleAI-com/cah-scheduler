@@ -350,9 +350,9 @@ describe("a group run", () => {
       "the first member's assignments exist when the second starts",
     ).toBeGreaterThan(0);
 
-    // Both schedules complete, with their three variants, and consistent together.
+    // Both schedules complete, with their two rows (Fairness and Cost), and consistent together.
     for (const id of [medSurgId, icuId])
-      expect(await scenarioNames(id)).toHaveLength(3);
+      expect(await scenarioNames(id)).toHaveLength(2);
     const runs = {} as Record<UnitName, Generated>;
     for (const m of members)
       runs[m.unit as UnitName] = await readGenerated(
@@ -551,7 +551,7 @@ describe("a group run", () => {
     await group.runGenerationGroup(jobs, { seed: 1 });
     expect(await assignmentRows(otherId)).toEqual(before);
     expect(await scenarioNames(otherId)).toEqual([]);
-    expect(await scenarioNames(icuId)).toHaveLength(3);
+    expect(await scenarioNames(icuId)).toHaveLength(2);
   });
 
   it("reports a failing member and still finishes the others", async () => {
@@ -574,7 +574,7 @@ describe("a group run", () => {
     const failedJob = await jobRow(jobs[0].jobId);
     expect(failedJob.status).toBe("failed");
     expect(failedJob.error).toContain("Injected test failure");
-    expect(await scenarioNames(members[1].scheduleId)).toHaveLength(3);
+    expect(await scenarioNames(members[1].scheduleId)).toHaveLength(2);
     expect(await scenarioNames(members[0].scheduleId)).toEqual([]);
 
     // The group's list, as the page reads it, says which one failed and why.
@@ -654,7 +654,7 @@ describe("the generation lock", () => {
 
     // Every schedule complete and consistent.
     for (const id of [medSurgId, icuId, otherIcuId]) {
-      expect(await scenarioNames(id)).toHaveLength(3);
+      expect(await scenarioNames(id)).toHaveLength(2);
       expect((await assignmentRows(id)).length).toBeGreaterThan(0);
     }
     for (const j of [...jobs.map((x) => x.jobId), singleJobId]) {
@@ -775,7 +775,7 @@ describe("the generate route with allUnits", () => {
         : undefined;
     }, "the Med-Surg job");
     expect((await jobRow(medSurg.jobId)).status).toBe("completed");
-    expect(await scenarioNames(medSurgId)).toHaveLength(3);
+    expect(await scenarioNames(medSurgId)).toHaveLength(2);
     expect(await scenarioNames(icuId)).toEqual([]);
     void running;
   });
@@ -1470,7 +1470,7 @@ describe("a failed group run cannot leave schedules locked", () => {
 
     expect(outcomes).toHaveLength(2);
     expect(outcomes[1].status).toBe("completed");
-    expect(await scenarioNames(members[1].scheduleId)).toHaveLength(3);
+    expect(await scenarioNames(members[1].scheduleId)).toHaveLength(2);
     expect(status.queuedJobIds()).toEqual([]);
     expect((await everyJobRow()).filter((j) => j.status === "pending")).toEqual(
       [],
