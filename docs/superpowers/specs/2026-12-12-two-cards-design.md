@@ -402,7 +402,7 @@ they no longer decide what is offered.
   _Amended again in the final review:_ the not-offered entry reads "Cost
   Optimized not offered: " and the reason's sentence (the one a card gives);
   the reason code is in the details (`notOfferedReason`).
-- _Amended 2026-12-12 during the build (final review):_ the regeneration
+- _Amended 2026-12-13 during the build (final review):_ the regeneration
   write is one transaction after the picks (delete the old assignments,
   options and holiday-ledger rows; write the new ones, the status, the two
   rows and the audit entries), so a failed run leaves the previous draft and

@@ -752,6 +752,6 @@ subagent completes work in the same tree, before building on top of them.
   The old draft (its assignments, its two option rows and its holiday-ledger
   rows) now stays in place until the new one is written in one transaction
   after the picks, so a build step that read any of them would see the
-  previous run and change the result. Today none does (`buildContext` drops
-  them, `loadOutsideAssignments` skips this schedule, the weekend history ends
-  before the period). A new reader in a build must filter out this schedule.
+  previous run and change the result. Today none does (`buildSchedulerContext`
+  leaves them out of what it hands the builds, `loadOutsideAssignments` skips
+  this schedule, the weekend history ends before the period). A new reader in a build must filter out this schedule.
