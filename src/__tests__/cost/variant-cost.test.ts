@@ -70,6 +70,12 @@ const sameFigures = {
   regularWeekendShifts: 40,
 };
 
+/**
+ * One unmet preference more than `sameFigures`: strictly behind it on the
+ * fairness order. Without dollars a Cost pick must be (the guarantee).
+ */
+const lessFair = { ...sameFigures, unmetPreferences: 76 };
+
 let built = 0;
 /** A pool member with its own pairs; the Fairness pick when `source` is the baseline. */
 const build = (
@@ -105,8 +111,8 @@ describe("pickCheapest: the dollar condition", () => {
     const candidate = build({ dollars: 99_950.00000000001 });
     expect(pickCheapest([fairest, candidate], fairest)).toBe(candidate);
   });
-  it("skips the dollars when any member has none: the old rule on the cost score", () => {
-    const better = { costScore: 0.3 };
+  it("skips the dollars when any member has none: the old rule on the cost score, for a build strictly less fair", () => {
+    const better = { costScore: 0.3, figures: lessFair };
     // The Fairness pick without dollars: a dearer candidate with a better
     // cost score is cheaper by the old rule.
     const unpriced = build({}, "baseline");
@@ -121,9 +127,17 @@ describe("pickCheapest: the dollar condition", () => {
     const c3 = build({ ...better });
     expect(pickCheapest([priced, c3], priced)).toBe(c3);
     // Not a better score: not cheaper.
-    expect(pickCheapest([unpriced, build({ dollars: 5 })], unpriced)).toBe(
-      null,
-    );
+    expect(
+      pickCheapest(
+        [unpriced, build({ dollars: 5, figures: lessFair })],
+        unpriced,
+      ),
+    ).toBe(null);
+    // As fair as the Fairness pick on all six: never offered, even with the
+    // better cost score.
+    expect(
+      pickCheapest([unpriced, build({ costScore: 0.3, dollars: 5 })], unpriced),
+    ).toBe(null);
   });
 });
 
@@ -154,10 +168,10 @@ describe("pickCheapest with dollars, over the pool", () => {
       pickCheapest(eligiblePool([fairest, fewer], fairest), fairest),
     ).toBeNull();
   });
-  it("without dollars the choice is the lower cost score", () => {
+  it("without dollars the choice is the lower cost score among the builds strictly less fair", () => {
     const fairest = build({}, "baseline");
-    const a = build({ costScore: 0.1 });
-    const b = build({ costScore: 0.3 });
+    const a = build({ costScore: 0.1, figures: lessFair });
+    const b = build({ costScore: 0.3, figures: lessFair });
     expect(pickCheapest([fairest, a, b], fairest)).toBe(a);
     expect(pickCheapest([fairest, b, a], fairest)).toBe(a);
   });
@@ -755,7 +769,9 @@ describe("dollars decide which Cost candidate is offered, on two real generated 
       source: PoolCandidate["source"],
     ): PoolCandidate => ({
       source,
-      figures: sameFigures,
+      // The candidate is strictly less fair than the Fairness pick (one more
+      // unmet preference), so only dollars and cost scores decide here.
+      figures: source === "baseline" ? sameFigures : lessFair,
       pairsKey: source,
       placesFilled: 100,
       chargeCovered: 20,

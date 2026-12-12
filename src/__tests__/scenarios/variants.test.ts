@@ -477,6 +477,55 @@ describe("the guarantee", () => {
     expect(tiedOnSix).toBeGreaterThan(50);
   });
 
+  it("over 500 random pools where some member has no dollars, an offered Cost pick is strictly behind the Fairness pick on the order", () => {
+    const rand = seeded(12122026);
+    let offered = 0;
+    let tiedAndCheaperByScore = 0;
+    for (let n = 0; n < 500; n++) {
+      const pool = randomPool(rand, false);
+      // Every pool here lacks a total somewhere: the rule without dollars.
+      if (poolHasDollars(pool))
+        pool[Math.floor(rand() * pool.length)].dollars = null;
+      expect(poolHasDollars(pool)).toBe(false);
+      const fairest = pickFairest(pool);
+      const cost = pickCheapest(pool, fairest);
+      // The case the rule must refuse: another build as fair on all six and
+      // cheaper by the cost score.
+      if (
+        pool.some(
+          (m) =>
+            m !== fairest &&
+            compareFairness(m.figures, fairest.figures) === 0 &&
+            isCheaperByScore(m, fairest),
+        )
+      )
+        tiedAndCheaperByScore++;
+      if (cost === null) continue;
+      offered++;
+      expect(
+        compareFairness(fairest.figures, cost.figures),
+        `pool ${n}: ${JSON.stringify(pool.map((m) => [m.tag, m.figures, m.costScore, m.dollars]))}`,
+      ).toBeLessThan(0);
+      expect(isCheaperByScore(cost, fairest)).toBe(true);
+    }
+    // The random pools did exercise the cases that matter.
+    expect(offered).toBeGreaterThan(20);
+    expect(tiedAndCheaperByScore).toBeGreaterThan(20);
+  });
+
+  it("without dollars, a build as fair as the Fairness pick on all six is not offered even when cheaper by the cost score", () => {
+    // The reviewer's example: the baseline has no dollars, cost score 0.5;
+    // m has the same six figures and cost score 0.4.
+    const baseline = baselineMember({ dollars: null, costScore: 0.5 });
+    const m = member("m", { costScore: 0.4 });
+    const pool = [baseline, m];
+    expect(compareFairness(m.figures, baseline.figures)).toBe(0);
+    expect(isCheaperByScore(m, baseline)).toBe(true);
+    const fairest = pickFairest(pool);
+    expect(fairest).toBe(baseline);
+    expect(pickCheapest(pool, fairest)).toBeNull();
+  });
+
   it("over 500 random pools, the Fairness pick is first in the order among pool members", () => {
     const rand = seeded(1212);
     for (let n = 0; n < 500; n++) {

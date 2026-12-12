@@ -219,15 +219,20 @@ export function isCheaperByScore(
 
 /**
  * Cost Optimized: the cheapest member of `pool` that is offered against
- * `fairest` (the Fairness pick), or null when none is.
+ * `fairest` (the Fairness pick), or null when none is. In both branches an
+ * offered Cost pick is strictly behind `fairest` on the fairness order: Cost
+ * is never as fair as, or fairer than, the Fairness card.
  * With dollars for every member: the fewest whole cents, ties to the fairer
  * (compareFairness), then pool order; offered when it is not `fairest` and
  * costs at least COST_MIN_SAVING_DOLLARS less. Since `fairest` is first on the
  * order and wins a tie on all six steps by its dollars, such a pick is always
  * strictly behind it on the order.
  * Otherwise (some member has no dollars, so no total is compared): among the
- * members passing isCheaperByScore(member, fairest), the lowest cost score,
- * ties to the fairer, then pool order.
+ * members that are strictly behind `fairest` on the order (compareFairness
+ * above 0) and pass isCheaperByScore(member, fairest), the lowest cost score,
+ * ties to the fairer, then pool order. A member as fair as `fairest` on all
+ * six steps is never offered here, even when cheaper by the cost score (the
+ * Fairness pick has no cost-score tie step, so the condition is checked here).
  */
 export function pickCheapest<T extends PoolCandidate>(
   pool: T[],
@@ -241,7 +246,9 @@ export function pickCheapest<T extends PoolCandidate>(
       ? cheapest
       : null;
   }
-  const passing = pool.filter((m) => isCheaperByScore(m, fairest));
+  const passing = pool.filter(
+    (m) => fairer(fairest, m) < 0 && isCheaperByScore(m, fairest),
+  );
   if (passing.length === 0) return null;
   return first(
     passing,
