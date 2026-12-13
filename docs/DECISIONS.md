@@ -1519,17 +1519,23 @@ Decided:
   `weekend-runs.ts`), so what it leaves is what the manager gets. It exchanges
   or rotates shifts of the same length (so nobody's paid hours change) between
   a nurse over the maximum and any partner the hard rules allow, agency and
-  per-diem included, and takes a move only when (longest run over, staff over,
+  per-diem included; the shift she takes may be a weekday or a day of a
+  weekend she already works (fix wave, same day: weekday-only missed a legal
+  move on the founder's schedule), and takes a move only when (longest run over, staff over,
   weekends over) strictly improves, which is also why it always ends. Guards
   on every policy: hard rules, charge place, supervision and preceptor, role
   mix, no hours over 40 added, no week above a nurse's contract, no nurse
   with more unmet preferences, no weekend for an exempt nurse, no partner
-  pushed over (or longer, if already over), and a weekend-shift ceiling (the
+  pushed over (or, if already over, given a longer run or more weekends
+  over), and a weekend-shift ceiling (the
   most any regular nurse of the role held before). No dollar test on the
   fairness policy; on the cost policy dollars may not rise.
 - **On the baseline it runs after the free exchanges only,** in rounds with
-  them (at most 5) so the baseline still holds the free exchanges its own
-  run breaking opens up. Running it inside `generateSchedule` as well changed
+  them (another round while the step moved something, at most 5) so the
+  baseline still holds the free exchanges its own run breaking opens up; on
+  14 of 26 builds measured, the exchanges took something after the first
+  round. The free exchanges themselves may no longer make runs worse
+  (refusal `weekend_runs`). Running it inside `generateSchedule` as well changed
   the exchanges' input; on the default sample a nurse went from 1 unmet
   preference to 3.
 - **The weekends criterion of the fairness order starts with runs**: the
@@ -1540,8 +1546,13 @@ Decided:
 - **Not built: booking a new agency shift so a nurse can drop a weekend.** It
   would take a shift away from a regular nurse with nothing in return, leaving
   her below her contract hours (a pay and retention question for the
-  manager, not a fairness swap). Runs no exchange can break therefore remain;
-  the card shows how many. Revisit if the founder wants agency booked for
+  manager, not a fairness swap). Runs that no move of the kinds the step tries
+  (two-nurse exchanges, three-nurse rotations, both-day exchanges) can break
+  therefore remain; the card shows how many.
+- **Search bound 150,000** compound moves per call, a safety stop: the
+  smallest round figure at which the 12-week vacancy roster finds every move
+  the unbounded search finds (fairness first: no fix left on the table for
+  half a second). Revisit if the founder wants agency booked for
   fairness.
 
 Rejected: (1) a run check inside levelling (`canMoveShift`) and the weekend

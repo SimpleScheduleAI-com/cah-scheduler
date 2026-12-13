@@ -21,9 +21,11 @@
  * The moves, for a nurse over the maximum, giving up one of her weekends in
  * the run (the one that shortens her runs most, the middle first):
  *  - an exchange: a partner takes her weekend shift, she takes one of the
- *    partner's weekday shifts;
+ *    partner's shifts: a weekday, or a weekend day (a weekend she already
+ *    works, or one that does not lengthen a run; the guards and the
+ *    objective decide);
  *  - a rotation: partner 1 takes her weekend shift, partner 2 takes one of
- *    partner 1's shifts, she takes one of partner 2's weekday shifts;
+ *    partner 1's shifts, she takes one of partner 2's shifts (as above);
  *  - when she works both days of that weekend, two exchanges together (one
  *    per day), since giving one day alone leaves the weekend worked.
  * Every shift moved in one move has the same length, and none is on call, so
@@ -46,7 +48,7 @@
  *    the fairness figures);
  *  - a weekend-exempt nurse never takes a weekend shift;
  *  - no regular partner ends over the maximum, or, if she already was, with a
- *    longer run;
+ *    longer run or more weekends over it;
  *  - no nurse ends with more weekend shifts than the most any regular nurse
  *    of her role held before the step (unless she holds no more than before);
  *  - under the "cost" policy dollars do not rise. Under "fairness" and
@@ -55,7 +57,8 @@
  *
  * Not built (docs/DECISIONS.md): booking a new agency shift so that a nurse
  * can drop a weekend, which would leave a regular nurse below her contract
- * hours. Runs that no move can break remain.
+ * hours. Runs that no move of these kinds (two-nurse exchanges, three-nurse
+ * rotations, both-day exchanges) can break remain.
  *
  * Termination: a move is taken only when the objective (longest run over the
  * maximum, staff over it, weekends over it in all; `compareRunObjective`)
@@ -93,17 +96,28 @@ export interface BreakWeekendRunsOptions {
   /** Called after each move taken, with the objective it leaves (tests). */
   onMove?: (objective: RunObjective) => void;
   /**
-   * Called for each move refused, with the nurse over the maximum it was for
-   * and the guard that refused it (measurement and tests: what blocks a run).
+   * Called for each move refused, with the nurse over the maximum it was for,
+   * the guard that refused it, and, when the move is known, a key naming it
+   * (the same move refused again gives the same key) and whether it would
+   * have strictly improved the objective had the guard let it through. A
+   * measurement of what blocks a run counts each key once and looks at the
+   * moves that would have helped. Refusals of a partner before any move is
+   * formed (a weekend-exempt or busy partner) carry no move.
    */
-  onRefused?: (staffId: string, reason: RefusalReason) => void;
+  onRefused?: (
+    staffId: string,
+    reason: RefusalReason,
+    move?: { key: string; helps: boolean },
+  ) => void;
   /**
    * Most rotations and both-day exchanges looked at (each read by the guards
    * that need no state change, the ones that pass then tried in full), over
-   * the whole call: the search bound. Exchanges of one shift are not bounded.
-   * Default 50,000: on the 12-week vacancy roster the step then takes under
-   * 2 seconds per build (unbounded it found one more fix there and took
-   * 2.3 seconds; with 20,000 it missed one more).
+   * the whole call: the search bound, a safety stop. Exchanges of one shift
+   * are not bounded. Default 150,000, the smallest round figure at which the
+   * 12-week vacancy roster (Med-Surg, seed 1) finds every move the unbounded
+   * search finds (100,000 and 125,000 left a nurse over); measured
+   * 2026-12-13: at most 3.5 seconds per build there, the whole job 23.5
+   * seconds (24.4 unbounded).
    */
   maxCompoundTries?: number;
 }
@@ -115,6 +129,7 @@ export type RefusalReason =
   | "weekend-exempt"
   | "overtime"
   | "contract week"
+  | "unequal length"
   | "preferences"
   | "weekend-shift ceiling"
   | "partner's run"
@@ -176,11 +191,38 @@ export function breakWeekendRuns(
   // import of the same roster to the next.
   const order = new Map(context.staffList.map((s, i) => [s.id, i]));
   const rank = (id: string) => order.get(id) ?? Number.MAX_SAFE_INTEGER;
-  // The nurse whose run the current search is for (for onRefused).
+  // The nurse whose run the current search is for, and the move being
+  // judged (for onRefused).
   let forNurse = "";
-  const refuse = (reason: RefusalReason): false => {
-    opts.onRefused?.(forNurse, reason);
+  let currentMove: Transfer[] | null = null;
+  const refuse = (
+    reason: RefusalReason,
+    move: Transfer[] | null = currentMove,
+  ): false => {
+    if (opts.onRefused)
+      opts.onRefused(
+        forNurse,
+        reason,
+        move
+          ? {
+              key: move
+                .map((t) => `${t.row.shiftId}:${t.row.staffId}>${t.to}`)
+                .join("|"),
+              helps: compareRunObjective(objectiveAfter(move), objective) < 0,
+            }
+          : undefined,
+      );
     return false;
+  };
+  /** Judge `transfers` with `currentMove` set to them (for onRefused). */
+  const judging = <T>(transfers: Transfer[], f: () => T): T => {
+    const previous = currentMove;
+    currentMove = transfers;
+    try {
+      return f();
+    } finally {
+      currentMove = previous;
+    }
   };
 
   const list = [...assignments];
@@ -206,6 +248,33 @@ export function breakWeekendRuns(
   }
   let objective = runObjective(runs.values());
 
+  /** The objective `transfers` would leave, read without changing the state (onRefused only). */
+  function objectiveAfter(transfers: Transfer[]): RunObjective {
+    const next = new Map(runs);
+    const ids = new Set(transfers.flatMap((t) => [t.row.staffId, t.to]));
+    for (const id of ids) {
+      if (!counted(id)) continue;
+      const given = transfers
+        .filter((t) => t.row.staffId === id)
+        .map((t) => t.row);
+      const got = transfers.filter((t) => t.to === id).map((t) => t.row);
+      const own = new Set(
+        [...ownRows(id).filter((r) => !given.includes(r)), ...got]
+          .filter((r) => isWeekend(r.date))
+          .map((r) => getWeekendId(r.date)),
+      );
+      const outside = new Set(
+        state
+          .getStaffAssignments(id)
+          .filter((r) => r.outside && isWeekend(r.date))
+          .map((r) => getWeekendId(r.date)),
+      );
+      if (own.size > 0) next.set(id, nurseRuns(own, outside, max));
+      else next.delete(id);
+    }
+    return runObjective(next.values());
+  }
+
   // The ceiling on weekend shifts: per role, the most any regular nurse held.
   const ceiling = new Map<string, number>();
   for (const s of context.staffList) {
@@ -224,6 +293,19 @@ export function breakWeekendRuns(
       .reduce((sum, r) => sum + misses(staff, r.date, r.shiftType), 0);
   const weekendShifts = (rows: readonly AssignmentDraft[]) =>
     rows.filter((r) => !r.outside && isWeekend(r.date)).length;
+
+  /**
+   * The partner's-run guard: a nurse within the maximum may not go over it; a
+   * nurse already over may not get a longer run or more weekends over it.
+   * (For the nurse whose run is being broken, the objective decides.)
+   */
+  const worseForPartner = (
+    rb: NurseRuns | null | undefined,
+    ra: NurseRuns,
+  ): boolean =>
+    (rb?.totalOver ?? 0) === 0
+      ? ra.totalOver > 0
+      : ra.longest > rb!.longest || ra.totalOver > rb!.totalOver;
 
   /** Every guard on one nurse, her rows before and after the move. */
   function nurseKeeps(
@@ -257,14 +339,7 @@ export function breakWeekendRuns(
     if (counted(staff.id)) {
       const rb = runs.get(staff.id) ?? null;
       const ra = runsFromState(staff.id);
-      if (ra) {
-        if (
-          (rb?.totalOver ?? 0) === 0
-            ? ra.totalOver > 0
-            : ra.longest > rb!.longest
-        )
-          return fail("partner's run");
-      }
+      if (ra && worseForPartner(rb, ra)) return fail("partner's run");
     }
     return { refused: null, premiumChange };
   }
@@ -275,6 +350,9 @@ export function breakWeekendRuns(
    * checks. Lets the search drop most candidates before it changes anything.
    */
   function quickKeeps(transfers: Transfer[]): boolean {
+    return judging(transfers, () => quickKeepsOf(transfers));
+  }
+  function quickKeepsOf(transfers: Transfer[]): boolean {
     const gives = new Map<string, AssignmentDraft[]>();
     const gets = new Map<string, AssignmentDraft[]>();
     for (const t of transfers) {
@@ -326,13 +404,7 @@ export function breakWeekendRuns(
               .map((x) => getWeekendId(x.date)),
           );
           const ra = nurseRuns(own, outside, max);
-          const rb = runs.get(id);
-          if (
-            (rb?.totalOver ?? 0) === 0
-              ? ra.totalOver > 0
-              : ra.longest > rb!.longest
-          )
-            return refuse("partner's run");
+          if (worseForPartner(runs.get(id), ra)) return refuse("partner's run");
         }
       }
     }
@@ -351,6 +423,9 @@ export function breakWeekendRuns(
    * the state back. True when kept.
    */
   function attempt(transfers: Transfer[]): boolean {
+    return judging(transfers, () => attemptOf(transfers));
+  }
+  function attemptOf(transfers: Transfer[]): boolean {
     const length = transfers[0].row.durationHours;
     for (const t of transfers) {
       const taker = staffOf(t.to);
@@ -359,7 +434,7 @@ export function breakWeekendRuns(
       if (t.row.outside || t.row.shiftType === "on_call")
         return refuse("hard rule");
       if (Math.abs(t.row.durationHours - length) > EPS)
-        return refuse("contract week");
+        return refuse("unequal length");
       if (t.row.isChargeNurse && !canBeCharge(taker))
         return refuse("charge place");
       if (isWeekend(t.row.date) && taker.weekendExempt)
@@ -450,7 +525,7 @@ export function breakWeekendRuns(
     return true;
   }
 
-  let compoundTries = opts.maxCompoundTries ?? 50_000;
+  let compoundTries = opts.maxCompoundTries ?? 150_000;
 
   /**
    * Partners who may take a weekend shift, fewest weekend shifts first. A
@@ -488,16 +563,24 @@ export function breakWeekendRuns(
     }
   }
 
-  /** Weekday rows of other nurses `nurse` could take in place of `given` (cheap filters only). */
-  const weekdayOffers = (
+  /**
+   * Rows of `holder` that `nurse` could take in place of `given` (cheap
+   * filters only): weekday and weekend rows alike, since taking a shift on a
+   * weekend she already works adds no weekend (the guards and the objective
+   * judge the rest).
+   */
+  const partnerOffers = (
     nurse: StaffInfo,
     given: AssignmentDraft,
     holder: StaffInfo,
   ): AssignmentDraft[] =>
     ownRows(holder.id).filter(
       (b) =>
-        !isWeekend(b.date) &&
         b.shiftType !== "on_call" &&
+        // A shift of the weekend she gives up would keep that weekend worked.
+        !(
+          isWeekend(b.date) && getWeekendId(b.date) === getWeekendId(given.date)
+        ) &&
         Math.abs(b.durationHours - given.durationHours) <= EPS &&
         !state.hasWorkedDate(nurse.id, b.date) &&
         (!b.isChargeNurse || canBeCharge(nurse)) &&
@@ -505,7 +588,7 @@ export function breakWeekendRuns(
           misses(nurse, given.date, given.shiftType),
     );
 
-  /** Exchanges for one weekend row: the partner takes it, `nurse` takes her weekday. */
+  /** Exchanges for one weekend row: the partner takes it, `nurse` takes one of the partner's rows. */
   function exchanges(
     nurse: StaffInfo,
     a: AssignmentDraft,
@@ -516,9 +599,12 @@ export function breakWeekendRuns(
         refuse("charge place");
         continue;
       }
-      for (const b of weekdayOffers(nurse, a, p)) {
+      for (const b of partnerOffers(nurse, a, p)) {
         if (misses(p, a.date, a.shiftType) > misses(p, b.date, b.shiftType)) {
-          refuse("preferences");
+          refuse("preferences", [
+            { row: a, to: p.id },
+            { row: b, to: nurse.id },
+          ]);
           continue;
         }
         out.push({ partner: p, b });
@@ -540,12 +626,12 @@ export function breakWeekendRuns(
   }
 
   function tryRotation(nurse: StaffInfo, a: AssignmentDraft): boolean {
-    // What `nurse` can take: weekday rows of anyone, hard rules read with
-    // her weekend row given up.
+    // What `nurse` can take: rows of anyone, hard rules read with her
+    // weekend row given up.
     const offers: AssignmentDraft[] = [];
     for (const holder of context.staffList) {
       if (holder.id === nurse.id) continue;
-      for (const c of weekdayOffers(nurse, a, holder))
+      for (const c of partnerOffers(nurse, a, holder))
         if (canTake(nurse, c, [a, c])) offers.push(c);
     }
     if (offers.length === 0) return refuse("no partner shift");
@@ -674,9 +760,12 @@ export function breakWeekendRuns(
     return false;
   }
 
-  // In passes: each nurse over the maximum is tried once a pass, worst
-  // first; a pass that makes no move ends the step. (Retrying a nurse no move
-  // could help after every move elsewhere cost seconds on a 6-week roster.)
+  // In passes. A pass lists the nurses over the maximum, worst first, and
+  // takes each in turn: while she is still over and a move for her is taken,
+  // she is tried again; then the next nurse (skipped if another nurse's move
+  // fixed her). A pass that makes no move ends the step. (Retrying, after
+  // every move elsewhere, a nurse no move could help cost seconds on a 6-week
+  // roster.)
   let moves = 0;
   const cap = assignments.length;
   for (let madeInPass = true; madeInPass && moves < cap;) {

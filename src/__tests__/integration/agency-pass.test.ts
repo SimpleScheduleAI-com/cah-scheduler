@@ -106,18 +106,26 @@ describe("the agency pass runs in every variant path", () => {
 
     // The preference guard is on the weekend sweeps of one definition
     // (guardedFairnessSweep) and no others: Balanced's free exchanges
-    // (2026-12-06; equal hours only; since 1.24.0 once per round of free
-    // exchanges and run breaking, so at least once) and the Fairness
-    // candidate derived from Balanced (exactly once). If the runner stops
-    // setting the flag, or sets it on another sweep, this fails.
-    const sweepWeights = vi
-      .mocked(localSearch.weekendRedistributionSweep)
-      .mock.calls.map((c) => c[2]);
+    // (2026-12-06; equal hours only) and the Fairness candidate derived from
+    // Balanced (exactly once). Since 1.24.0 the baseline runs its free
+    // exchanges and breakWeekendRuns in rounds, so there is one free sweep
+    // per round: exactly as many as breakWeekendRuns calls under Balanced's
+    // policy (the only ones; the Balanced full run leaves the step to the
+    // runner). If the runner stops setting the flag, or sets it on another
+    // sweep, this fails.
+    const weekendRunsCalls = vi.mocked(weekendRuns.breakWeekendRuns).mock;
+    const rounds = weekendRunsCalls.calls.filter(
+      (c) => c[2].costPolicy === "balanced",
+    ).length;
+    expect(rounds).toBeGreaterThanOrEqual(1);
+    const sweepCalls = vi.mocked(localSearch.weekendRedistributionSweep).mock
+      .calls;
+    const sweepWeights = sweepCalls.map((c) => c[2]);
     const guarded = sweepWeights.filter((w) => w.protectPreferences === true);
     expect(guarded.filter((w) => !w.equalHoursOnly)).toHaveLength(1);
-    expect(
-      guarded.filter((w) => w.equalHoursOnly === true).length,
-    ).toBeGreaterThanOrEqual(1);
+    expect(guarded.filter((w) => w.equalHoursOnly === true)).toHaveLength(
+      rounds,
+    );
     expect(sweepWeights.filter((w) => !w.protectPreferences).length).toBe(
       sweepWeights.length - guarded.length,
     );
@@ -203,26 +211,35 @@ describe("the agency pass runs in every variant path", () => {
       // After Balanced's own path (2026-12-06): the check of its free weekend
       // exchanges, one more relief call under Balanced's weights on the
       // exchanged schedule, made only when the sweep changed something; since
-      // 1.24.0 one per round of free exchanges and run breaking. The next
-      // path's first relief runs under FAIR weights, so the two cannot be
-      // confused.
+      // 1.24.0 at most one per round of free exchanges and run breaking. The
+      // next path's first relief runs under FAIR weights, so the two cannot
+      // be confused.
+      let checks = 0;
       while (
         k === 0 &&
         p < steps.length &&
         steps[p].kind === "R" &&
         JSON.stringify(reliefCalls.calls[steps[p].i][2]) === weights
-      )
+      ) {
         p += 1;
+        checks += 1;
+      }
+      expect(checks).toBeLessThanOrEqual(k === 0 ? rounds : 0);
     }
     expect(p).toBe(steps.length);
 
     // Since 1.24.0 every path ends with breakWeekendRuns, which takes the
     // path's final list (levelling's output) and returns it, or a copy with
     // runs of weekends broken. The final lists of paths 1 to 4 go into it
-    // directly; Balanced's goes through its free exchanges first.
-    const breaks = vi.mocked(weekendRuns.breakWeekendRuns).mock;
+    // directly; Balanced's goes to its first free sweep (a copy, so compared
+    // by pairs), then through the rounds.
+    const breaks = weekendRunsCalls;
     for (const final of finals.slice(1))
       expect(breaks.calls.map((c) => c[0])).toContain(final);
+    const firstFree = sweepCalls.find((c) => c[2].equalHoursOnly === true)!;
+    expect(key(firstFree[0])).toEqual(
+      key(finals[0] as { shiftId: string; staffId: string }[]),
+    );
     // What each full run (generateSchedule) returned is its path's final list,
     // through breakWeekendRuns (the Balanced run leaves that step to the
     // runner, after its free exchanges, and returns the list itself).

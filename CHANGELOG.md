@@ -15,35 +15,45 @@ it. Nothing in the generator broke a run once it was made: the weekend limit of
 through a soft penalty, and levelling, which runs after the sweep, moves
 weekend shifts without looking at runs. The Fairness pick did not look at runs
 either. Founder, 2026-12-13: "When we are talking about fairness, only think
-about fairness. Cost can be secondary."
+about fairness. Cost can be secondary." (This entry describes the version as
+finally committed, after a same-day review: two commits.)
 
 ### Added
 
 - **A last step breaks runs of weekends** (`breakWeekendRuns`,
   `src/lib/engine/scheduler/weekend-runs.ts`). It ends every build: the three
-  full runs, both derived builds, and the baseline after its free exchanges
-  (in rounds with them, at most 5, since breaking a run can open a new free
-  exchange). For a regular nurse (full-time, part-time, float) whose run of
-  weekends in a row is longer than the unit's Max Consecutive Weekends
-  (weekends in other units and in the 7 days around the period counted), it
-  tries to give one weekend of the run to a partner: an exchange (the partner
-  takes her weekend shift, she takes one of the partner's weekday shifts), a
-  three-nurse rotation, or, when she works both days, two exchanges together.
-  All shifts in a move have the same length and none is on call, so nobody's
-  paid hours change. Partners may be agency or per-diem nurses. A move is
-  taken only when (longest run over the maximum, nurses over, weekends over)
-  strictly improves, so the step always ends.
+  full runs, both derived builds, and the baseline, where it runs after the
+  free exchanges, in rounds with them (another round while the step moved
+  something, at most 5; on 14 of 26 builds measured the exchanges took
+  something after the first round). For a regular nurse (full-time,
+  part-time, float) whose run of weekends in a row is longer than the unit's
+  Max Consecutive Weekends (weekends in other units and in the 7 days around
+  the period counted), it tries to give one weekend of the run to a partner:
+  an exchange (the partner takes her weekend shift, she takes one of the
+  partner's shifts, on a weekday or on a day of a weekend she already works),
+  a three-nurse rotation, or, when she works both days, two exchanges
+  together. All shifts in a move have the same length and none is on call,
+  so nobody's paid hours change. Partners may be agency or per-diem nurses.
+  A move is taken only when (longest run over the maximum, nurses over,
+  weekends over) strictly improves, so the step always ends. Nurses over are
+  taken in passes, worst first, each tried again while a move for her is
+  taken.
 - **Guards on every move:** every hard rule; the charge place only to a nurse
   who can be charge; ICU/ER supervision and a Level 1's Level 5 kept; no role
-  shortfall added; nobody's hours over 40 in a week rise; nobody above her
-  contract week (or max-hours preference) who was not already; no nurse with
-  more unmet preferences; a weekend-exempt nurse never takes a weekend; no
-  partner pushed over the maximum (or, already over, given a longer run); no
-  nurse above the most weekend shifts any nurse of her role held before the
-  step. No dollar test on the fairness policy; on the cost policy dollars may
-  not rise.
+  shortfall added; nobody's hours over 40 in a week rise; no week pushed
+  above a nurse's contract week (or max-hours preference), a week already
+  above may stay but not rise; no nurse with more unmet preferences; a
+  weekend-exempt nurse never takes a weekend; no partner pushed over the
+  maximum, and a partner already over gets neither a longer run nor more
+  weekends over it; no nurse above the most weekend shifts any nurse of her
+  role held before the step. No dollar test on the fairness policy; on the
+  cost policy dollars may not rise.
+- **Search bound** 150,000 rotations and both-day exchanges per call, a
+  safety stop: the smallest round figure at which the 12-week vacancy roster
+  finds every move the unbounded search finds.
 - **Not built:** booking a new agency shift so a nurse can drop a weekend (it
-  takes hours from a regular nurse). Runs no guarded move can break remain.
+  takes hours from a regular nurse). Runs that no move of the kinds above can
+  break within the guards remain.
 - **The fairness order sees runs.** The weekends criterion (still third, after
   staff overtime and preferences) now starts with the longest run over the
   maximum, then how many regular nurses are over it, then the most weekend
@@ -58,41 +68,59 @@ about fairness. Cost can be secondary."
 
 ### Changed
 
+- **The free exchanges may not make runs worse.** `takeFreeFairnessExchanges`
+  refuses a batch whose run objective is worse (new refusal `weekend_runs`).
+  Judged on weekend share alone, a batch could give a nurse a longer run.
 - `generateSchedule` takes `callerBreaksWeekendRuns`; the runner's baseline
-  sets it and breaks runs after the free exchanges (run before them, the
-  exchanges changed and a nurse on the default sample went from 1 unmet
-  preference to 3).
+  sets it (run before the exchanges, the step changed them and a nurse on the
+  default sample went from 1 unmet preference to 3).
 - One run measure for the step, the figures and the cards
   (`src/lib/engine/scheduler/weekend-run-facts.ts`). Ties follow roster order,
   never staff ids (ids are made at import, and an order by id changed the
   result from one import to the next).
+- `onRefused` reports each refused move once by key, with whether it would
+  have helped, so a measurement of what blocks a run counts moves, not
+  refusals (a raw count named overtime where the weekend-shift ceiling
+  blocked the move). A refusal for shifts of different lengths is now
+  "unequal length", not "contract week".
 - Unchanged: levelling (`levelAndRelieve`, `canMoveShift`), the weekend
   sweep's phases, the Weekend Shifts Required figures and local search.
 
+### Measured (2026-12-13, seed 1 unless stated; the Fairness pick)
+
+Founder Med-Surg (logged seed): nurses over 7 to 1, longest run 4 to 3.
+Founder ICU: 1 to 0. Default sample Med-Surg: 6 to 0. Vacancy 12-week roster
+Med-Surg: 9 to 1, longest 6 to 3. Dollars of the Fairness pick unchanged in
+every case. The whole job on the 12-week roster: 14 to about 24 seconds.
+
 ### Tests and pins moved
 
-- New: `src/__tests__/scheduler/weekend-runs.test.ts` (19: moves, each guard
-  with its refusal reason, strict improvement, the cost policy),
-  `src/__tests__/integration/weekend-runs.test.ts` (default sample, Med-Surg,
-  seed 1, with and without the step: nurses over 6 without, 0 with; no nurse
-  with more unmet preferences, no more staff overtime, same pick, same
-  dollars), and new cases in `fairness-order.test.ts` and
-  `variant-wording.test.ts`.
-- `variants.test.ts` PINNED_BUILDS: Fairness own run weekend score 0.153 to
-  0.200; Cost own run unmet preferences 30 to 25, weekend score 0.159 to
-  0.187; derived builds' weekend score in the last float digit only. The
-  bound "Fairness own run within 0.05 of the baseline's weekend score" is now
-  0.07 (breaking runs makes shares less even: 0.200 against 0.144).
+- New: `src/__tests__/scheduler/weekend-runs.test.ts` (moves, including a
+  weekend for a weekend in an exchange and in a rotation; each guard with its
+  refusal reason, including a partner already over who would get more
+  weekends over; what blocks a run counted by move; strict improvement; the
+  cost policy), `src/__tests__/integration/weekend-runs.test.ts` (default
+  sample, Med-Surg, seed 1, with and without the step: nurses over 6 without,
+  0 with; no nurse with more unmet preferences, no more staff overtime, same
+  pick, same dollars), a free-exchange test (`weekend_runs`), and new cases
+  in `fairness-order.test.ts`, `variant-wording.test.ts` and
+  `scenarios/variants.test.ts` (the 500-pool tests now draw run figures).
+- `integration/variants.test.ts` PINNED_BUILDS: Fairness own run unmet 36 to
+  35, weekend score 0.153 to 0.205; Cost own run unmet 30 to 26, weekend
+  score 0.159 to 0.195; derived builds unmet 20 to 18, weekend score 0.144 to
+  0.147. The bound "Fairness own run within 0.05 of the baseline's weekend
+  score" is now a pin of the gap, 0.0582 (what it guards: the weekend sweep
+  ends; it was 0.28 or more while it did not).
 - `weekend-limit.test.ts` pins (vacancy roster): plain build unmet 46 to 43
   (most 15 to 14), weekend score 0.262 to 0.226; Cost own run unmet 61 to 56
   (most 15 to 14), weekend shifts 87 to 86, weekend score 0.191 to 0.272; run
   figures added. Dollars unchanged.
-- `fair-hours.test.ts` bound 9: the free sweep run again on the baseline may
-  now answer "not_kinder" as well as "nothing_found" (seed 3: after breaking
-  runs, it finds a batch that is not kinder by the free-exchange test).
+- `fair-hours.test.ts` bound 9 unchanged ("nothing_found"): the rounds end
+  with nothing free left on the sample.
 - `agency-pass.test.ts`: every path's final list goes into
-  `breakWeekendRuns`; the baseline may make one relief check and one guarded
-  sweep per round of free exchanges.
+  `breakWeekendRuns`; the baseline makes one guarded free sweep per round
+  (exactly as many as its run-step calls) and at most one relief check per
+  round.
 
 ### Files
 
@@ -103,8 +131,10 @@ about fairness. Cost can be secondary."
 `src/app/scenarios/page.tsx`, `src/app/api/scenarios/route.ts`,
 `src/__tests__/scheduler/weekend-runs.test.ts` (new),
 `src/__tests__/integration/weekend-runs.test.ts` (new),
+`src/__tests__/scheduler/free-exchanges.test.ts`,
 `src/__tests__/scenarios/fairness-order.test.ts`,
 `src/__tests__/scenarios/variant-wording.test.ts`,
+`src/__tests__/scenarios/variants.test.ts`,
 `src/__tests__/integration/variants.test.ts`,
 `src/__tests__/integration/weekend-limit.test.ts`,
 `src/__tests__/integration/fair-hours.test.ts`,

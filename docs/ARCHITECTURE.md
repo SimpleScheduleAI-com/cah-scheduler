@@ -142,7 +142,8 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    1.24.0), the last step that moves shifts, in `generateSchedule` and on
    both derived builds; on the baseline the runner calls it after the free
    exchanges instead (`callerBreaksWeekendRuns`). Exchanges, rotations and
-   both-day exchanges of equal-length shifts for regular nurses over the
+   both-day exchanges of equal-length shifts (the nurse may take a weekday or
+   a day of a weekend she already works) for regular nurses over the
    unit's `maxConsecutiveWeekends`, under guards (hard rules, charge,
    supervision, role mix, hours over 40, contract week, preferences, exempt
    staff, partners' runs, a weekend-shift ceiling), taken only when the
@@ -173,9 +174,9 @@ float, chargeClustering, agency) plus the `costPolicy` each one runs under
 `runner.ts` makes five builds, in this order and with the seeds of 1.22.0
 (the baseline's seed first, the others drawn after it, so the baseline for a
 seed is unchanged): (1) **baseline**, `generateSchedule` under BALANCED
-(without its last step), then the free exchanges above and
-`breakWeekendRuns()`, in rounds while both change something (at most 5,
-`freeExchangesAndRuns`); (2) **fairness own run**, `generateSchedule` under
+(without its last step), then the free exchanges above (which refuse a
+batch that makes runs worse) and `breakWeekendRuns()`, in rounds, another
+while the step moved something (at most 5, `freeExchangesAndRuns`); (2) **fairness own run**, `generateSchedule` under
 FAIR with its own seed; (3) **fairness derived**, a copy of the baseline, then
 `weekendRedistributionSweep()` (under `{ ...FAIR, protectPreferences: true }`,
 so it takes no exchange that adds a missed preference), `relieveOvertime()`,

@@ -792,11 +792,13 @@ subagent completes work in the same tree, before building on top of them.
   breaks runs.** The limit does not shorten runs made earlier in the build
   and leaves the plain and cost builds alone. `breakWeekendRuns`
   (`weekend-runs.ts`), the last step of every build, now breaks runs over the
-  maximum on all five builds by exchanges of equal-length shifts. Runs no
-  guarded exchange can break still remain (measured 2026-12-13: on the
-  stressed 12-week Med-Surg roster the picked build went from 9 nurses over
-  with a run of 6 to 1 over with a run of 4) and show as fairness flags and
-  on the card's "Weekends in a row" line.
+  maximum on all five builds by exchanges of equal-length shifts. Runs that
+  no move of the kinds the step tries (two-nurse exchanges, three-nurse
+  rotations, both-day exchanges) can break within its guards still remain
+  (re-measured 2026-12-13 after the 1.24.0 fix wave: on the stressed 12-week
+  Med-Surg roster, seed 1, the picked build went from 9 nurses over with a
+  run of 6 to 1 over with a run of 3) and show as fairness flags and on the
+  card's "Weekends in a row" line.
 
 ## Breaking runs of weekends: limits to know (2026-12-13)
 
@@ -804,17 +806,40 @@ subagent completes work in the same tree, before building on top of them.
   again.** It must stay the last step that moves shifts in `generateSchedule`,
   on the baseline (after the free exchanges) and on both derived builds. A new
   late step goes before it; if it cannot, call `breakWeekendRuns` again after
-  it. Levelling moves weekend shifts without looking at runs (it made the
-  founder's Med-Surg run of 4 in 2026-12, from 4 to 7 nurses over).
+  it. Levelling moves weekend shifts without looking at runs (re-measured
+  2026-12-13 on the founder's Med-Surg schedule at its logged seed: on the
+  baseline, levelling and relief take the nurses over from 4 to 7, with a run
+  of 4).
 - **On the baseline it runs after the free exchanges, not before (1.24.0).**
   Run before them it changed which exchanges were found: on the default
   sample (Med-Surg, seed 1) one nurse went from 1 unmet preference to 3.
   `generateSchedule(..., { callerBreaksWeekendRuns: true })` leaves it to the
   runner. Any other caller that runs a step after `generateSchedule` should do
   the same. Because the step moves weekend shifts, the free sweep can find
-  new exchanges after it: the runner runs the two in rounds (at most 5) and
-  the gate's "baseline holds every free exchange" bound now also accepts
-  "not_kinder" (fair-hours bound 9).
+  new exchanges after it (measured: on 14 of 26 builds of the default sample
+  and the vacancy roster): the runner runs the two in rounds, another round
+  while the step moved something, at most 5. On the default sample the
+  rounds end with nothing free left (fair-hours bound 9, "nothing_found");
+  on the vacancy roster the last round can end on "not_kinder".
+- **A free exchange is refused if it makes runs worse (1.24.0 fix wave; was
+  not so before).** `takeFreeFairnessExchanges` judges a batch by weekend
+  share (`isKinder`), which a batch can improve while giving a nurse a longer
+  run; the 2026-12-13 review found it raising the nurses over the maximum on
+  the ICU at seeds 3 and 8 (2 to 3, 3 to 4) before the run step repaired it. It now refuses a batch whose run
+  objective (longest over, staff over, weekends over) is worse, with
+  `weekend_runs`. A new step that exchanges weekend shifts needs the same
+  test.
+- **The step also trades a weekend shift for a weekend shift (1.24.0 fix
+  wave).** The partner's shift the nurse takes may be on a weekend she
+  already works (another nurse's Sunday of her Saturday). Offering weekday
+  shifts only missed a legal move on the founder's Med-Surg schedule.
+- **What blocks a run: count moves, not refusals.** `onRefused` reports
+  each refusal with a key for the move and whether the move would have
+  helped. The same move is refused many times over passes and rounds, and
+  partners are refused before any move is formed, so a summary by raw
+  refusal counts named the most frequent guard (overtime) where the move
+  that would have fixed Raymond Patterson was refused by the weekend-shift
+  ceiling on his partner. Count each helpful move once, by its guard.
 - **Tie-breaks follow the roster's order, never staff ids.** Ids are made at
   import, so an order by id made the step's result (and the integration pins)
   change from one import of the same workbook to the next.

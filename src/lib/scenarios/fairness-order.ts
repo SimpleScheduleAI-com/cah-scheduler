@@ -21,7 +21,7 @@
  * not "agency" (per-diem included; a row whose nurse is unknown counts as
  * staff). Steps 3-4 count `preferenceChecks` misses over every row and every
  * employment type, the same count `variantFacts` reports as preferencesNotMet.
- * Steps 5-6 count weekend rows of regular (`isRegularStaff`), non-exempt nurses
+ * Steps 7-8 count weekend rows of regular (`isRegularStaff`), non-exempt nurses
  * with at least one row, the same people `variantFacts` spreads weekends over;
  * a row whose nurse is unknown takes no part there and adds no preferences.
  * Steps 5-6 count runs of regular (`isRegularStaff`) nurses, exempt or not,

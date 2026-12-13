@@ -27,6 +27,7 @@ import {
 } from "@/lib/scenarios/variants";
 import {
   compareFairness,
+  decidingStep,
   type FairnessFigures,
 } from "@/lib/scenarios/fairness-order";
 
@@ -51,23 +52,40 @@ const cand = (over: Partial<CandidateMeasure>, tag = "c") => ({
 });
 
 /**
- * The six figures of the order from six numbers, in the order's own order. A
- * worst-off figure above 0 names one nurse, "n1".
+ * The figures of the order from numbers, in the order's own order. Six
+ * numbers give the six figures of a row stored before 1.24.0 (no run
+ * figures). Eight give all eight steps: staff overtime, the most on one
+ * nurse, the most unmet on one nurse, unmet in total, the longest run of
+ * weekends over the maximum (2), how many nurses are over it, the most
+ * weekend shifts on one nurse, weekend shifts in total. A worst-off figure
+ * above 0 names one nurse, "n1"; the nurses over the maximum are n1, n2, ...
  */
-const figs = (
-  [ot, mostOt, mostUnmet, unmet, mostWeekend, weekend]: number[] = [
-    2, 1, 3, 75, 4, 40,
-  ],
-): FairnessFigures => {
+const figs = (f: number[] = [2, 1, 3, 75, 4, 40]): FairnessFigures => {
   const worst = (count: number) => ({
     count,
     staffIds: count > 0 ? ["n1"] : [],
   });
-  return {
+  const [ot, mostOt, mostUnmet, unmet] = f;
+  const base = {
     staffOvertime: ot,
     mostOvertime: worst(mostOt),
     mostUnmetPreferences: worst(mostUnmet),
     unmetPreferences: unmet,
+  };
+  if (f.length === 6)
+    return {
+      ...base,
+      mostWeekendShifts: worst(f[4]),
+      regularWeekendShifts: f[5],
+    };
+  const [, , , , longestOver, staffOver, mostWeekend, weekend] = f;
+  return {
+    ...base,
+    weekendRuns: {
+      max: 2,
+      longest: worst(longestOver > 0 ? 2 + longestOver : 2),
+      over: Array.from({ length: staffOver }, (_, i) => `n${i + 1}`),
+    },
     mostWeekendShifts: worst(mostWeekend),
     regularWeekendShifts: weekend,
   };
@@ -423,20 +441,31 @@ const SOURCES: BuildSource[] = [
 
 /**
  * A random pool of one to five builds, the baseline first. Figures are drawn
- * from 0 to 2 on every step, most members sharing one of two drawn sets, and
+ * from 0 to 2 on every one of the eight steps (the two run steps kept
+ * consistent: a run over the maximum means at least one nurse over, and the
+ * other way round), most members sharing one of two drawn sets, and
  * dollars from $1,000 in steps of $25, so ties on all six steps, equal dollars
  * and savings just under and at $50 are all common. With `allDollars` false, a member has no dollars one time in four.
  */
 function randomPool(rand: () => number, allDollars: boolean): Tagged[] {
   const int = (n: number) => Math.floor(rand() * n);
-  const six = () => Array.from({ length: 6 }, () => int(3));
-  // Two figure sets shared within the pool, so ties on all six are common.
-  const shared = [six(), six()];
+  // Half the drawn sets share the first four steps (overtime and
+  // preferences), so the weekend steps, the two run steps first, often decide.
+  const head = Array.from({ length: 4 }, () => int(3));
+  const eight = () => {
+    const f = Array.from({ length: 8 }, () => int(3));
+    if (rand() < 0.5) f.splice(0, 4, ...head);
+    if (f[4] > 0 && f[5] === 0) f[5] = 1;
+    if (f[5] > 0 && f[4] === 0) f[4] = 1;
+    return f;
+  };
+  // Two figure sets shared within the pool, so ties on every step are common.
+  const shared = [eight(), eight()];
   const size = 1 + int(5);
   return Array.from({ length: size }, (_, i) =>
     member(`m${i}`, {
       source: SOURCES[i],
-      f: rand() < 0.6 ? shared[int(2)] : six(),
+      f: rand() < 0.6 ? shared[int(2)] : eight(),
       dollars: !allDollars && rand() < 0.25 ? null : 1_000 + 25 * int(7),
       costScore: int(5) / 10,
       overtime: int(3),
@@ -450,11 +479,20 @@ describe("the guarantee", () => {
     const rand = seeded(20261212);
     let offered = 0;
     let tiedOnSix = 0;
+    let decidedByRuns = 0;
     for (let n = 0; n < 500; n++) {
       const pool = randomPool(rand, true);
       expect(poolHasDollars(pool)).toBe(true);
       const fairest = pickFairest(pool);
       const cost = pickCheapest(pool, fairest);
+      if (
+        pool.some((m) =>
+          ["longestWeekendRunOver", "staffOverWeekendRuns"].includes(
+            decidingStep(fairest.figures, m.figures) ?? "",
+          ),
+        )
+      )
+        decidedByRuns++;
       if (
         pool.some(
           (m) =>
@@ -475,6 +513,8 @@ describe("the guarantee", () => {
     // The random pools did exercise the cases that matter.
     expect(offered).toBeGreaterThan(50);
     expect(tiedOnSix).toBeGreaterThan(50);
+    // ... including the two run steps (1.24.0).
+    expect(decidedByRuns).toBeGreaterThan(20);
   });
 
   it("over 500 random pools where some member has no dollars, an offered Cost pick is strictly behind the Fairness pick on the order", () => {

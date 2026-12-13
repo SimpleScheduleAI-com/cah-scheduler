@@ -151,6 +151,34 @@ describe("takeFreeFairnessExchanges", () => {
     expect(out.result).toBe(input);
   });
 
+  it("refuses exchanges that make runs of weekends in a row worse, although weekends are more even (1.24.0)", () => {
+    // The unit allows 1 weekend in a row. `a` works both Saturdays (a run of
+    // 2: over by 1). `b` works Saturdays 21 and 28 Feb in the next schedules.
+    // The exchange gives `b` 14 Feb: `a` is fixed, but `b` now works three
+    // weekends in a row, so the longest run over the maximum rises from 1 to
+    // 2. It is kinder on weekend shares and costs nothing; refused.
+    const ctx: SchedulerContext = {
+      ...ctxOf([nurse("a"), nurse("b")]),
+      unitConfig: {
+        ...defaultUnitConfig,
+        name: UNIT,
+        maxConsecutiveWeekends: 1,
+      },
+      priorAssignments: ["2026-02-21", "2026-02-28"].map((date) => ({
+        ...on("b", W2.sat),
+        shiftId: `outside:b:${date}`,
+        date,
+        outside: true,
+        outsideWindow: "after" as const,
+      })),
+    };
+    const input = result(uneven());
+    const out = takeFreeFairnessExchanges(input, ctx, () => evened());
+    expect(out.taken).toBe(false);
+    expect(out.reason).toBe("weekend_runs");
+    expect(out.result).toBe(input);
+  });
+
   it("refuses exchanges that change how many hours a nurse works", () => {
     // `a` gives a Saturday away and takes nothing back: weekends are even
     // (one each), but `b` now works three shifts and `a` one.

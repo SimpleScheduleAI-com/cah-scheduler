@@ -26,8 +26,8 @@ import {
 import { replaceAgencyShifts, replaceStaffOvertimeWithAgency } from "./agency";
 import { relieveOvertime } from "./overtime-relief";
 import { levelAndRelieve } from "./level-and-relieve";
-import { breakWeekendRuns } from "./weekend-runs";
-import { weekendRunMaximum } from "./weekend-run-facts";
+import { breakWeekendRuns, weekendRunObjective } from "./weekend-runs";
+import { compareRunObjective, weekendRunMaximum } from "./weekend-run-facts";
 import {
   laborCost,
   type CostShift,
@@ -437,9 +437,13 @@ const FREE_EXCHANGE_ROUNDS = 5;
  * The baseline's last steps: the weekend exchanges that cost nothing
  * (`takeFreeFairnessExchanges`), then `breakWeekendRuns`, in rounds. Breaking
  * a run moves weekend shifts, so the free sweep can find new exchanges on its
- * result; a round runs again while the exchanges were taken and the run step
- * then moved something, at most `FREE_EXCHANGE_ROUNDS` rounds. Every round
- * ends with `breakWeekendRuns`, so it stays the last step that moves shifts.
+ * result (measured 2026-12-13: on 14 of 26 builds of the default sample and
+ * the vacancy roster, seeds 1 to 10 and 1 to 3, the exchanges took something
+ * after the first round's run step). Another round runs while the run step
+ * moved something, at most `FREE_EXCHANGE_ROUNDS` rounds. The exchanges never
+ * make runs worse (`weekend_runs`), so a round's run step has only what the
+ * exchanges left to break. Every round ends with `breakWeekendRuns`, so it
+ * stays the last step that moves shifts.
  * `changed` counts the pairs every taken round changed; `reason` is the first
  * round's (null when it was taken), as before 1.24.0.
  */
@@ -459,8 +463,9 @@ function freeExchangesAndRuns(
     if (round === 0) reason = free.reason;
     if (free.taken) changed += free.changed;
     current = afterWeekendRuns(free.result, context, BALANCED);
-    // afterWeekendRuns returns its input itself when it moved nothing.
-    if (!free.taken || current === free.result) break;
+    // afterWeekendRuns returns its input itself when it moved nothing; then
+    // the exchanges have already seen this schedule.
+    if (current === free.result) break;
   }
   return { result: current, changed, reason };
 }
@@ -561,6 +566,7 @@ export type FreeExchangeRefusal =
   | "preceptor" // a Level 1 nurse would lose her Level 5
   | "relievable_overtime" // overtime relief would find a move again
   | "coverage" // fewer places, charge nurses or supervisors
+  | "weekend_runs" // runs of weekends in a row worse (1.24.0)
   | "not_kinder"; // not better for staff, or more overtime or agency shifts
 
 /**
@@ -581,6 +587,9 @@ export type FreeExchangeRefusal =
  *    and no more shifts hold a Level 1 nurse without a Level 5;
  *  - overtime relief still finds nothing to do on it (an exchange changes who
  *    is free when; Balanced must keep "no overtime a move could relieve");
+ *  - runs of weekends in a row are no worse (1.24.0): the run objective
+ *    (longest run over the maximum, staff over, weekends over;
+ *    `weekendRunObjective`) does not rise, compared in that order;
  *  - it is kinder by the Fairness test (`isKinder`: better on staff overtime,
  *    weekends or preferences, worse on none), with no more overtime or agency
  *    shifts. Preferences are counted in total, as on the card: one nurse can
@@ -640,6 +649,16 @@ export function takeFreeFairnessExchanges(
   );
   const now = measureCandidate("baseline", swept, understaffed, context);
   if (!coversAsWellAs(now, was)) return kept("coverage");
+  // Runs of weekends in a row may not get worse (1.24.0): the weekend sweep
+  // judges weekend share, which a batch can improve while giving a nurse a
+  // longer run.
+  if (
+    compareRunObjective(
+      weekendRunObjective(swept, context),
+      weekendRunObjective(given, context),
+    ) > 0
+  )
+    return kept("weekend_runs");
   if (
     !isKinder(now, was) ||
     now.overtime > was.overtime ||
