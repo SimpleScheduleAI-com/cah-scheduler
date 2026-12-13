@@ -518,8 +518,9 @@ subagent completes work in the same tree, before building on top of them.
   snapshot test fails until `TODAY` in `src/__tests__/integration/sample-harness.ts`
   (used by `sample-workbook.test.ts`) moves to the same year.
 - **Cost belongs on manager-only routes; never add money to a nurse-reachable
-  response.** `GET /api/schedules/[id]` and `POST /api/callouts` are on the nurse
-  allow-list (`NURSE_RULES`, `src/lib/auth/roles.ts`): they must carry no rate and
+  response.** `POST /api/callouts` is on the nurse allow-list (`NURSE_RULES`,
+  `src/lib/auth/roles.ts`; `GET /api/schedules/[id]` was until 1.23.2 and its
+  handler stays rate-free): they must carry no rate and
   no dollar figure, which is why the schedule's cost has its own route and the
   callout page reads candidate costs from the callout's detail. A new cost key name
   goes into the list in `src/__tests__/cost/privacy.test.ts`, or the test cannot see
@@ -780,3 +781,12 @@ subagent completes work in the same tree, before building on top of them.
   each of 8 weekends in a row, and the plain build has runs of 6) and show as
   fairness flags. It also leaves the plain and cost builds alone, so a build
   there can still hand a nurse a third weekend in a row.
+
+## Nurse portal: two layers decide access (2026-12-13)
+
+- **Two layers decide what a nurse can do. A handler's own guard is not
+  reachable unless `roles.ts` lets the route and method through (Withdraw was
+  blocked for this reason), and a route being reachable is not a permission:
+  every nurse-reachable handler must scope by `x-staff-id` (availability and
+  swap requests did not).** Fixed in 1.23.2. When you add a nurse route, add
+  the `roles.ts` rule, the handler's own-row check and a test for both.

@@ -1,8 +1,18 @@
 import { db } from "@/db";
-import { shiftSwapRequest, staff, assignment, shift, exceptionLog, notification } from "@/db/schema";
+import {
+  shiftSwapRequest,
+  staff,
+  assignment,
+  shift,
+  exceptionLog,
+  notification,
+} from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { insertNotification, composeSwapRequested } from "@/lib/notifications/notify";
+import {
+  insertNotification,
+  composeSwapRequested,
+} from "@/lib/notifications/notify";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -45,10 +55,18 @@ export async function GET(request: Request) {
 
     // Get shift dates
     const requestorShift = requestorAssignment
-      ? db.select().from(shift).where(eq(shift.id, requestorAssignment.shiftId)).get()
+      ? db
+          .select()
+          .from(shift)
+          .where(eq(shift.id, requestorAssignment.shiftId))
+          .get()
       : null;
     const targetShift = targetAssignment
-      ? db.select().from(shift).where(eq(shift.id, targetAssignment.shiftId)).get()
+      ? db
+          .select()
+          .from(shift)
+          .where(eq(shift.id, targetAssignment.shiftId))
+          .get()
       : null;
 
     return {
@@ -68,7 +86,7 @@ export async function GET(request: Request) {
   let filtered = enriched;
   if (staffId) {
     filtered = filtered.filter(
-      (r) => r.requestingStaffId === staffId || r.targetStaffId === staffId
+      (r) => r.requestingStaffId === staffId || r.targetStaffId === staffId,
     );
   }
   if (status) {
@@ -91,6 +109,69 @@ export async function POST(request: Request) {
   const requestingStaffId =
     role === "nurse" && callerStaffId ? callerStaffId : body.requestingStaffId;
 
+  // The shifts named must be real, still assigned, and belong to the people the
+  // request says they belong to (a nurse cannot name another nurse's shift).
+  if (!body.requestingAssignmentId) {
+    return NextResponse.json(
+      { error: "Choose the shift to swap." },
+      { status: 400 },
+    );
+  }
+  const ownAssignment = db
+    .select()
+    .from(assignment)
+    .where(eq(assignment.id, body.requestingAssignmentId))
+    .get();
+  if (!ownAssignment) {
+    return NextResponse.json(
+      { error: "That shift was not found." },
+      { status: 404 },
+    );
+  }
+  if (ownAssignment.staffId !== requestingStaffId) {
+    return NextResponse.json(
+      { error: "You can only ask to swap your own shift." },
+      { status: 403 },
+    );
+  }
+  if (ownAssignment.status !== "assigned") {
+    return NextResponse.json(
+      { error: "That shift can no longer be swapped." },
+      { status: 409 },
+    );
+  }
+  if (body.targetAssignmentId) {
+    const otherAssignment = db
+      .select()
+      .from(assignment)
+      .where(eq(assignment.id, body.targetAssignmentId))
+      .get();
+    if (!otherAssignment) {
+      return NextResponse.json(
+        { error: "That shift was not found." },
+        { status: 404 },
+      );
+    }
+    if (!body.targetStaffId || otherAssignment.staffId !== body.targetStaffId) {
+      return NextResponse.json(
+        { error: "The other shift does not belong to that colleague." },
+        { status: 400 },
+      );
+    }
+    if (otherAssignment.status !== "assigned") {
+      return NextResponse.json(
+        { error: "That shift can no longer be swapped." },
+        { status: 409 },
+      );
+    }
+    if (body.targetStaffId === requestingStaffId) {
+      return NextResponse.json(
+        { error: "Choose a colleague other than yourself." },
+        { status: 400 },
+      );
+    }
+  }
+
   const newRequest = db
     .insert(shiftSwapRequest)
     .values({
@@ -105,41 +186,67 @@ export async function POST(request: Request) {
     .get();
 
   // Audit log: swap requested
-  const reqStaff = db.select({ firstName: staff.firstName, lastName: staff.lastName })
-    .from(staff).where(eq(staff.id, requestingStaffId)).get();
-  const reqAssn = db.select({ shiftId: assignment.shiftId })
-    .from(assignment).where(eq(assignment.id, body.requestingAssignmentId)).get();
+  const reqStaff = db
+    .select({ firstName: staff.firstName, lastName: staff.lastName })
+    .from(staff)
+    .where(eq(staff.id, requestingStaffId))
+    .get();
+  const reqAssn = db
+    .select({ shiftId: assignment.shiftId })
+    .from(assignment)
+    .where(eq(assignment.id, body.requestingAssignmentId))
+    .get();
   const reqShift = reqAssn
-    ? db.select({ date: shift.date }).from(shift).where(eq(shift.id, reqAssn.shiftId)).get()
+    ? db
+        .select({ date: shift.date })
+        .from(shift)
+        .where(eq(shift.id, reqAssn.shiftId))
+        .get()
     : null;
   const tgtStaff = body.targetStaffId
-    ? db.select({ firstName: staff.firstName, lastName: staff.lastName })
-        .from(staff).where(eq(staff.id, body.targetStaffId)).get()
+    ? db
+        .select({ firstName: staff.firstName, lastName: staff.lastName })
+        .from(staff)
+        .where(eq(staff.id, body.targetStaffId))
+        .get()
     : null;
   const tgtAssn = body.targetAssignmentId
-    ? db.select({ shiftId: assignment.shiftId })
-        .from(assignment).where(eq(assignment.id, body.targetAssignmentId)).get()
+    ? db
+        .select({ shiftId: assignment.shiftId })
+        .from(assignment)
+        .where(eq(assignment.id, body.targetAssignmentId))
+        .get()
     : null;
   const tgtShift = tgtAssn
-    ? db.select({ date: shift.date }).from(shift).where(eq(shift.id, tgtAssn.shiftId)).get()
+    ? db
+        .select({ date: shift.date })
+        .from(shift)
+        .where(eq(shift.id, tgtAssn.shiftId))
+        .get()
     : null;
 
-  const reqName = reqStaff ? `${reqStaff.firstName} ${reqStaff.lastName}` : requestingStaffId;
-  const tgtName = tgtStaff ? `${tgtStaff.firstName} ${tgtStaff.lastName}` : null;
-  db.insert(exceptionLog).values({
-    entityType: "swap_request",
-    entityId: newRequest.id,
-    action: "swap_requested",
-    description: tgtName
-      ? `Shift swap requested by ${reqName} (${reqShift?.date ?? "?"}) ↔ ${tgtName} (${tgtShift?.date ?? "?"})`
-      : `Open shift swap requested by ${reqName} (${reqShift?.date ?? "?"})`,
-    newState: {
-      requestingAssignmentId: body.requestingAssignmentId,
-      targetAssignmentId: body.targetAssignmentId ?? null,
-      notes: body.notes ?? null,
-    },
-    performedBy: "nurse_manager",
-  }).run();
+  const reqName = reqStaff
+    ? `${reqStaff.firstName} ${reqStaff.lastName}`
+    : requestingStaffId;
+  const tgtName = tgtStaff
+    ? `${tgtStaff.firstName} ${tgtStaff.lastName}`
+    : null;
+  db.insert(exceptionLog)
+    .values({
+      entityType: "swap_request",
+      entityId: newRequest.id,
+      action: "swap_requested",
+      description: tgtName
+        ? `Shift swap requested by ${reqName} (${reqShift?.date ?? "?"}) ↔ ${tgtName} (${tgtShift?.date ?? "?"})`
+        : `Open shift swap requested by ${reqName} (${reqShift?.date ?? "?"})`,
+      newState: {
+        requestingAssignmentId: body.requestingAssignmentId,
+        targetAssignmentId: body.targetAssignmentId ?? null,
+        notes: body.notes ?? null,
+      },
+      performedBy: "nurse_manager",
+    })
+    .run();
 
   // Phase 3 notification: a DIRECTED swap (targetStaffId set) asks a specific
   // colleague to accept. Notify the target. Best-effort — never break the POST.
@@ -153,7 +260,7 @@ export async function POST(request: Request) {
           requesterName: reqName,
           requesterShiftDate: reqShift?.date ?? null,
           targetShiftDate: tgtShift?.date ?? null,
-        })
+        }),
       );
     } catch (err) {
       console.error("[notify] swap_requested failed", err);

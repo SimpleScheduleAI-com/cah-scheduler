@@ -21,21 +21,22 @@ Staff regularly submit requests that affect scheduling. There are three main typ
 A leave request is when staff asks for time off from work.
 
 **Common scenarios:**
+
 - "I want to take vacation February 10-15"
 - "I need to be out for surgery next month"
 - "I have a family emergency tomorrow"
 
 ### Types of Leave
 
-| Leave Type | Description | Typical Notice |
-|------------|-------------|----------------|
-| **Vacation** | Planned time off for rest/travel | Weeks/months in advance |
-| **Sick** | Illness, can't work | Day of or day before |
-| **Maternity/Paternity** | New baby | Months in advance (usually) |
-| **Medical** | Surgery, treatment, recovery | Weeks in advance |
-| **Personal** | Personal matters (moving, etc.) | Varies |
-| **Bereavement** | Death in family | Immediate |
-| **Other** | Anything else | Varies |
+| Leave Type              | Description                      | Typical Notice              |
+| ----------------------- | -------------------------------- | --------------------------- |
+| **Vacation**            | Planned time off for rest/travel | Weeks/months in advance     |
+| **Sick**                | Illness, can't work              | Day of or day before        |
+| **Maternity/Paternity** | New baby                         | Months in advance (usually) |
+| **Medical**             | Surgery, treatment, recovery     | Weeks in advance            |
+| **Personal**            | Personal matters (moving, etc.)  | Varies                      |
+| **Bereavement**         | Death in family                  | Immediate                   |
+| **Other**               | Anything else                    | Varies                      |
 
 ### The Leave Request Workflow
 
@@ -54,6 +55,10 @@ Cannot be  Staff must
 scheduled  work (or
 those days resubmit)
 ```
+
+Time off cannot be requested for dates that have already passed (a manager can
+still record past leave), and a nurse cannot send a second request over dates
+she already has a pending or approved request for.
 
 ### What Happens When Leave Is Approved?
 
@@ -82,6 +87,7 @@ Manager approves one → Assignment created!
 ```
 
 **What the manager sees:**
+
 - Go to Coverage page (`/open-shifts`)
 - See "Pending Approval" requests
 - Click "Review" to see top 3 candidates
@@ -111,10 +117,10 @@ The 7-day threshold can be configured per unit.
 
 #### Summary
 
-| Timing | What Happens | Manager Action |
-|--------|--------------|----------------|
-| > 7 days out | Auto-finds candidates, presents top 3 | Review & approve one |
-| ≤ 7 days out | Creates callout | Follow escalation manually |
+| Timing       | What Happens                          | Manager Action             |
+| ------------ | ------------------------------------- | -------------------------- |
+| > 7 days out | Auto-finds candidates, presents top 3 | Review & approve one       |
+| ≤ 7 days out | Creates callout                       | Follow escalation manually |
 
 ### What Happens When Leave Is Denied?
 
@@ -125,6 +131,7 @@ The 7-day threshold can be configured per unit.
 ### Who Can Approve Leave?
 
 Typically:
+
 - **Nurse Manager** - Day-to-day approvals
 - **Director/CNO** - Extended leave, special circumstances
 
@@ -144,6 +151,7 @@ Typically:
 A shift swap is when two staff members trade shifts with each other.
 
 **Example:**
+
 > Maria is scheduled for Tuesday Day. She wants to go to her kid's school event.
 > John is scheduled for Thursday Day. He'd rather work Tuesday.
 > They swap: Maria works Thursday, John works Tuesday.
@@ -156,6 +164,8 @@ A shift swap is when two staff members trade shifts with each other.
 - **Morale** - Employees help each other
 
 ### The Swap Request Workflow
+
+A swap request must name a shift that belongs to the person asking and is still assigned; a nurse cannot ask to swap another nurse's shift.
 
 ```
 Manager logs swap request (Log Swap Request button)
@@ -187,14 +197,14 @@ automatically       dialog lists each issue —
 
 When you click "Approve" on a directed swap, the system validates these hard rules **before** making any changes:
 
-| Check | What It Catches |
-|-------|-----------------|
-| **ICU competency** | Incoming staff is Level 1 (below ICU minimum of 2) |
-| **Charge nurse** | Incoming staff is Level <4 but the slot carries the charge role |
-| **Level 2 supervision** | Incoming staff is Level 2 with no Level 4+ coworker remaining on that shift |
-| **Approved leave** | Incoming staff has approved leave on the date of their new shift |
-| **Shift overlap** | Incoming staff is already assigned to another shift that overlaps |
-| **Rest hours** | Incoming staff would have fewer than 10 hours rest before or after this shift based on their existing adjacent assignments |
+| Check                   | What It Catches                                                                                                            |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| **ICU competency**      | Incoming staff is Level 1 (below ICU minimum of 2)                                                                         |
+| **Charge nurse**        | Incoming staff is Level <4 but the slot carries the charge role                                                            |
+| **Level 2 supervision** | Incoming staff is Level 2 with no Level 4+ coworker remaining on that shift                                                |
+| **Approved leave**      | Incoming staff has approved leave on the date of their new shift                                                           |
+| **Shift overlap**       | Incoming staff is already assigned to another shift that overlaps                                                          |
+| **Rest hours**          | Incoming staff would have fewer than 10 hours rest before or after this shift based on their existing adjacent assignments |
 
 If any check fails, a dialog appears listing every violation. The swap is **not** performed and the request stays Pending so you can investigate and either deny it or correct the issue.
 
@@ -203,12 +213,14 @@ If any check fails, a dialog appears listing every violation. The swap is **not*
 ### Example: Valid Swap
 
 > **Before:**
+>
 > - Tuesday Day: Maria (RN, Level 4), John (RN, Level 3), others...
 > - Thursday Day: Lisa (RN, Level 4), Tom (RN, Level 3), others...
 >
 > **Swap Request:** Maria ↔ Lisa
 >
 > **After:**
+>
 > - Tuesday Day: Lisa (RN, Level 4), John (RN, Level 3), others...
 > - Thursday Day: Maria (RN, Level 4), Tom (RN, Level 3), others...
 >
@@ -217,12 +229,14 @@ If any check fails, a dialog appears listing every violation. The swap is **not*
 ### Example: Invalid Swap (Blocked)
 
 > **Before:**
+>
 > - Tuesday Day: Maria (RN, Level 5, Charge), John (RN, Level 2), others...
 > - Thursday Day: Sam (RN, Level 3), others...
 >
 > **Swap Request:** Maria ↔ Sam
 >
 > **What happens when you click Approve:**
+>
 > - System detects: Sam is Level 3 — charge nurse role requires Level 4+
 > - System detects: John is Level 2 and would be left with no Level 4+ supervisor
 > - "Swap Cannot Be Approved" dialog appears with both violations listed
@@ -257,6 +271,7 @@ PRN (per diem) staff aren't scheduled automatically. They must tell us when they
 PRN staff have no obligation to work. They work "as needed" when it suits them. But we can only count on them if we know when they're available.
 
 **Without availability submission:**
+
 - We can't schedule them
 - They might miss out on shifts
 - We might be understaffed
@@ -283,12 +298,14 @@ PRN staff see their assignments
 ### What PRN Staff Submit
 
 For each schedule period:
+
 - **List of available dates** - "I can work March 3, 5, 10..."
 - **Notes (optional)** - "Prefer day shifts" or "Available after 3pm only"
 
 ### Viewing Availability (Manager Side)
 
 Managers can see:
+
 - Which PRN staff have submitted availability
 - Which PRN staff have NOT submitted (need a reminder?)
 - A calendar view of who's available when
@@ -298,11 +315,13 @@ Managers can see:
 > **Schedule Period:** March 1 - April 15 (6 weeks)
 >
 > **PRN Staff:**
+>
 > - Tom: Available 12 days
 > - Sarah: Available 8 days
 > - Mike: Has not submitted!
 >
 > **Manager Action:**
+>
 > 1. Remind Mike to submit
 > 2. Build schedule using Tom and Sarah's availability
 > 3. If Mike never submits, he gets no shifts
@@ -314,11 +333,13 @@ Managers can see:
 ### Leave Management Page (`/leave`)
 
 **What you see:**
+
 - List of all leave requests, filtered by All / Pending / Approved / Denied
 - Staff name, leave type, date range, day count, submission date, and status
 - A **View** button on every row to see full request details
 
 **What you can do:**
+
 - **Create** a new leave request on behalf of staff
 - **Approve** pending requests — coverage workflow triggers automatically
 - **Deny** pending requests — a dialog opens requiring a written denial reason before the denial can be confirmed; the reason is saved to the record and the audit trail
@@ -330,10 +351,12 @@ A written reason protects the hospital from fairness disputes. Staff have a righ
 ### Shift Swaps Page (`/swaps`)
 
 **What you see:**
+
 - List of all swap requests with requesting staff, their shift, target staff, and target shift
 - Status of each request (Pending, Approved, Denied)
 
 **What you can do:**
+
 - **Log Swap Request** — click the button in the top-right to open the creation dialog:
   1. Select the requesting staff member and the shift they want to give up
   2. Optionally select target staff and their shift (leave blank for an open request)
@@ -345,12 +368,14 @@ A written reason protects the hospital from fairness disputes. Staff have a righ
 ### PRN Availability Page (`/availability`)
 
 **What you see:**
+
 - List of PRN staff
 - Who has submitted availability
 - Who is missing (hasn't submitted)
 - Available dates for each person
 
 **What you can do:**
+
 - View the availability calendar
 - Identify who needs reminders
 - Plan coverage based on availability
@@ -387,16 +412,19 @@ A written reason protects the hospital from fairness disputes. Staff have a righ
 Request management is a key part of scheduling:
 
 **Leave Requests:**
+
 - Staff request time off
 - Manager approves or denies
 - Approved leave blocks scheduling
 
 **Shift Swaps:**
+
 - Staff trade shifts with each other
 - Manager ensures swap is safe
 - Both parties must benefit
 
 **PRN Availability:**
+
 - PRN staff submit when they can work
 - Scheduler only uses available dates
 - No submission = no shifts
@@ -409,4 +437,4 @@ The application provides dedicated pages for managing all three types of request
 
 ---
 
-*Last Updated: March 2026 — v1.7.21*
+_Last Updated: March 2026 — v1.7.21_

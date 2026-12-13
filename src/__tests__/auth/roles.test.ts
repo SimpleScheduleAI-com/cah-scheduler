@@ -17,8 +17,9 @@ describe("authorize — nurse allow-list", () => {
     ["/api/swap-requests/sr-1", "PUT"],
     ["/api/prn-availability", "GET"],
     ["/api/prn-availability", "POST"],
-    ["/api/schedules", "GET"],
-    ["/api/schedules/sched-1", "GET"],
+    // A nurse may withdraw her own pending request; the handler enforces
+    // "her own" and "still pending".
+    ["/api/staff-leave/leave-1", "DELETE"],
     ["/api/auth/me", "GET"],
     ["/api/auth/login", "POST"],
     // Nurse self-service surface (/api/my/*): each handler scopes to self.
@@ -38,6 +39,10 @@ describe("authorize — nurse denies", () => {
     ["/api/scenarios/generate", "POST"],
     ["/api/scenarios", "POST"],
     ["/api/scenarios/scen-1", "PUT"],
+    // A whole schedule shows coworkers' names and overtime flags; a nurse
+    // reads only her own published shifts (/api/staff/[id]/schedule).
+    ["/api/schedules", "GET"],
+    ["/api/schedules/sched-1", "GET"],
     ["/api/schedules", "POST"],
     ["/api/schedules/sched-1", "PUT"],
     ["/api/schedules/sched-1", "POST"],

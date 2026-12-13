@@ -477,8 +477,8 @@ is `RULES_SPECIFICATION.md` §12.14):
   least $50 cheaper than Fairness Optimized in whole cents), when every pool
   member's dollars are known. The check is made at generation, so a card
   re-states it at today's rates.
-- Privacy: rates and dollars are manager-only. `GET /api/schedules/[id]` is
-  nurse-reachable, so cost has its own route; `NURSE_RULES`
+- Privacy: rates and dollars are manager-only. `GET /api/schedules/[id]` left the nurse
+  allow-list in 1.23.2 but still carries no rate, and cost has its own route; `NURSE_RULES`
   (`src/lib/auth/roles.ts`) is the nurse allow-list, and
   `src/__tests__/cost/privacy.test.ts` calls every nurse-reachable handler
   against a database with rates and fails if a rate, a cost key or a seeded

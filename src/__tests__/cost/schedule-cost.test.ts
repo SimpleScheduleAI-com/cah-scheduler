@@ -925,7 +925,7 @@ describe("who may fetch the cost", () => {
     expect(authorize("/api/schedules/sched-1/cost", "GET", "manager")).toBe(
       "allow",
     );
-    // The nurse-reachable schedule route stays reachable.
-    expect(authorize("/api/schedules/sched-1", "GET", "nurse")).toBe("allow");
+    // The schedule route itself left the nurse allow-list in 1.23.2.
+    expect(authorize("/api/schedules/sched-1", "GET", "nurse")).toBe("deny");
   });
 });

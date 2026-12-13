@@ -154,7 +154,8 @@ export default function MySchedulePage() {
       );
     } catch {
       // Non-critical — worst case the nurse sees the form again and the
-      // server-side duplicate handling applies.
+      // server refuses an overlapping request (409 "There is already a
+      // time-off request for these dates ...").
     }
   }, [staffId]);
 

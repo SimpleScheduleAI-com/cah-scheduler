@@ -3,6 +3,9 @@ import { staffLeave, staff } from "@/db/schema";
 import { eq, and, gte, lte, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { logAuditEvent } from "@/lib/audit/logger";
+import { addDays } from "@/lib/date/week";
+import { localToday } from "@/lib/schedules/current";
+import { formatDateOnly } from "@/lib/date/display";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -26,17 +29,26 @@ export async function GET(request: Request) {
   }
   if (status) {
     conditions.push(
-      eq(staffLeave.status, status as "pending" | "approved" | "denied")
+      eq(staffLeave.status, status as "pending" | "approved" | "denied"),
     );
   }
   if (startDate && endDate) {
     // Find leaves that overlap with the given date range
     conditions.push(
       or(
-        and(gte(staffLeave.startDate, startDate), lte(staffLeave.startDate, endDate)),
-        and(gte(staffLeave.endDate, startDate), lte(staffLeave.endDate, endDate)),
-        and(lte(staffLeave.startDate, startDate), gte(staffLeave.endDate, endDate))
-      )
+        and(
+          gte(staffLeave.startDate, startDate),
+          lte(staffLeave.startDate, endDate),
+        ),
+        and(
+          gte(staffLeave.endDate, startDate),
+          lte(staffLeave.endDate, endDate),
+        ),
+        and(
+          lte(staffLeave.startDate, startDate),
+          gte(staffLeave.endDate, endDate),
+        ),
+      ),
     );
   }
 
@@ -82,6 +94,66 @@ export async function POST(request: Request) {
   // PHASE 2 (done): nurse-facing list filtering — the GET handler above scopes a
   // nurse to their own leave rows via the x-staff-id header.
 
+  // A nurse's own request always starts pending: approval is the manager's.
+  // Managers (or AUTH_ENABLED off) may record leave with a status.
+  const status = role === "nurse" ? "pending" : (body.status ?? "pending");
+
+  const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+  if (
+    typeof body.startDate !== "string" ||
+    typeof body.endDate !== "string" ||
+    !datePattern.test(body.startDate) ||
+    !datePattern.test(body.endDate)
+  ) {
+    return NextResponse.json(
+      { error: "Start and end dates are required." },
+      { status: 400 },
+    );
+  }
+  if (body.endDate < body.startDate) {
+    return NextResponse.json(
+      { error: "End date must be on or after start date." },
+      { status: 400 },
+    );
+  }
+
+  // A nurse cannot ask for time off that has already passed. The one-day
+  // allowance is deliberate: the server may run on UTC while the hospital is in
+  // Texas, so the server's "today" can be a day ahead of the nurse's. A nurse
+  // calling in at 8 pm for tonight must not be refused. Managers may still
+  // record past leave.
+  if (role === "nurse" && body.startDate < addDays(localToday(), -1)) {
+    return NextResponse.json(
+      {
+        error:
+          "Time off cannot be requested for a date that has already passed.",
+      },
+      { status: 400 },
+    );
+  }
+
+  // The same nurse may not have two live requests over the same dates. A denied
+  // request does not block a new one.
+  const overlapping = db
+    .select()
+    .from(staffLeave)
+    .where(eq(staffLeave.staffId, staffId))
+    .all()
+    .find(
+      (l) =>
+        (l.status === "pending" || l.status === "approved") &&
+        l.startDate <= body.endDate &&
+        l.endDate >= body.startDate,
+    );
+  if (overlapping) {
+    return NextResponse.json(
+      {
+        error: `There is already a time-off request for these dates (${formatDateOnly(overlapping.startDate)} to ${formatDateOnly(overlapping.endDate)}, ${overlapping.status}).`,
+      },
+      { status: 409 },
+    );
+  }
+
   const newLeave = db
     .insert(staffLeave)
     .values({
@@ -89,15 +161,18 @@ export async function POST(request: Request) {
       leaveType: body.leaveType,
       startDate: body.startDate,
       endDate: body.endDate,
-      status: body.status ?? "pending",
+      status,
       notes: body.notes || null,
       reason: body.reason || null,
     })
     .returning()
     .get();
 
-  const staffRecord = db.select({ firstName: staff.firstName, lastName: staff.lastName })
-    .from(staff).where(eq(staff.id, staffId)).get();
+  const staffRecord = db
+    .select({ firstName: staff.firstName, lastName: staff.lastName })
+    .from(staff)
+    .where(eq(staff.id, staffId))
+    .get();
   const staffName = staffRecord
     ? `${staffRecord.firstName} ${staffRecord.lastName}`
     : staffId;

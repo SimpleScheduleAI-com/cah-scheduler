@@ -10,7 +10,19 @@ import {
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const scheduleId = searchParams.get("scheduleId");
-  const staffId = searchParams.get("staffId");
+  const queryStaffId = searchParams.get("staffId");
+
+  // A nurse only ever sees THEIR OWN availability: force the staffId filter to
+  // their identity whatever the query says (same pattern as GET
+  // /api/staff-leave). A nurse with no staff id sees nothing. Managers (or
+  // AUTH_ENABLED off) keep the query-param behavior.
+  const role = request.headers.get("x-user-role");
+  const callerStaffId = request.headers.get("x-staff-id");
+  if (role === "nurse" && !callerStaffId) {
+    return NextResponse.json([]);
+  }
+  const staffId =
+    role === "nurse" && callerStaffId ? callerStaffId : queryStaffId;
 
   const conditions = [];
 
@@ -78,8 +90,8 @@ export async function POST(request: Request) {
     .where(
       and(
         eq(prnAvailability.staffId, staffId),
-        eq(prnAvailability.scheduleId, scheduleId)
-      )
+        eq(prnAvailability.scheduleId, scheduleId),
+      ),
     )
     .get();
 

@@ -356,7 +356,12 @@ export default function SwapsPage() {
         variant: "success",
       });
     } else {
-      addToast({ title: "Failed to log swap request", variant: "error" });
+      const data = await res.json().catch(() => ({}));
+      addToast({
+        title: "Failed to log swap request",
+        description: data.error,
+        variant: "error",
+      });
     }
     window.dispatchEvent(new Event("onboarding-refresh"));
     fetchData();

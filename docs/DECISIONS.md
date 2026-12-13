@@ -1456,3 +1456,18 @@ a manager can be told.
 
 If wrong: remove the two calls (the condition stays in one file); whether the
 pick also needs a guard is still open after the stress rerun.
+
+## 2026-12-13 — Nurses no longer read whole schedules; past time off has a one-day allowance (1.23.2)
+
+- **Nurses do not reach `/api/schedules`.** The Phase 1 allowance (any nurse may
+  GET the schedule list and a single schedule, with "published-only" left as a
+  Phase 2 TODO) is withdrawn: a whole schedule shows coworkers' names and
+  overtime flags. The nurse portal reads only her own published shifts from
+  `/api/staff/[id]/schedule`, which checks the id. No nurse page used the
+  schedule routes.
+- **A nurse may not ask for time off that has already passed, with one day of
+  slack.** The server compares the start date with the day before its own date.
+  The server may run on UTC while the hospital is in Texas, so its "today" can
+  be a day ahead of the nurse's; a nurse calling in at 8 pm for tonight must not
+  be refused. Managers may still record past leave (sick calls entered after
+  the fact).

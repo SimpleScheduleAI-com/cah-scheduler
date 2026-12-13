@@ -31,7 +31,11 @@ const SEG = "[^/]+";
  */
 const NURSE_RULES: Rule[] = [
   // Auth endpoints are public anyway, but allow explicitly.
-  { pattern: new RegExp(`^/api/auth(/.*)?$`), methods: ["*"], decision: "allow" },
+  {
+    pattern: new RegExp(`^/api/auth(/.*)?$`),
+    methods: ["*"],
+    decision: "allow",
+  },
 
   // Nurse self-service surface. Everything under /api/my/* is scoped to the
   // caller's own identity by each handler (via the x-staff-id header), so the
@@ -55,6 +59,15 @@ const NURSE_RULES: Rule[] = [
   {
     pattern: new RegExp(`^/api/staff-leave$`),
     methods: ["GET", "POST"],
+    decision: "allow",
+  },
+
+  // Leave: withdraw.  DELETE /api/staff-leave/[id]. The route is reachable
+  // here; the handler (staff-leave/[id]/route.ts DELETE) enforces "her own"
+  // and "still pending". PUT (approve/deny) stays denied for nurses.
+  {
+    pattern: new RegExp(`^/api/staff-leave/${SEG}$`),
+    methods: ["DELETE"],
     decision: "allow",
   },
 
@@ -88,21 +101,6 @@ const NURSE_RULES: Rule[] = [
     methods: ["GET", "POST"],
     decision: "allow",
   },
-
-  // Schedules: read the list and a single schedule.
-  // PHASE 2 TODO: published-only filtering for nurses (a nurse should not see
-  // draft schedules). For Phase 1 the route is readable; the list handler still
-  // returns all schedules. Enforce status="published" filtering here in Phase 2.
-  {
-    pattern: new RegExp(`^/api/schedules$`),
-    methods: ["GET"],
-    decision: "allow",
-  },
-  {
-    pattern: new RegExp(`^/api/schedules/${SEG}$`),
-    methods: ["GET"],
-    decision: "allow",
-  },
 ];
 
 function isApiPath(pathname: string): boolean {
@@ -122,7 +120,7 @@ function nursePageAllowed(pathname: string): boolean {
 export function authorize(
   pathname: string,
   method: Method,
-  role: Role
+  role: Role,
 ): Decision {
   // Managers may do everything.
   if (role === "manager") return "allow";

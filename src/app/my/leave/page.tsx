@@ -317,6 +317,8 @@ export default function LeavePage() {
                   id="leave-start"
                   type="date"
                   value={startDate}
+                  // The server refuses a start date that has already passed.
+                  min={format(new Date(), "yyyy-MM-dd")}
                   onChange={(e) => {
                     const newStart = e.target.value;
                     setStartDate(newStart);

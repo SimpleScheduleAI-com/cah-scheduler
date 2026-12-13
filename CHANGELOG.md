@@ -6,6 +6,65 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.23.2] - 2026-12-13
+
+Seven faults in the nurse phone portal (`/my`), all found by signing in as a
+nurse and trying them. Two layers decide what a nurse can do: the allow-list in
+`roles.ts` (is the route reachable) and each handler (is this row hers). Some
+handlers were right but unreachable; others were reachable but trusted what the
+phone sent.
+
+### Fixed
+
+- **A nurse can withdraw her own pending time-off request.** The Withdraw
+  button always failed: the handler already checked "her own" and "still
+  pending", but `roles.ts` did not let `DELETE /api/staff-leave/[id]` through.
+  It does now. Approving or denying (PUT) stays closed to nurses.
+- **A nurse's time-off request is always filed as pending.** A request that
+  said `status: "approved"` used to be stored as approved. Managers recording
+  leave may still set a status.
+- **No time off for dates that have passed, and the end date cannot be before
+  the start.** Everyone: both dates must be real `YYYY-MM-DD` dates and the end
+  on or after the start. A nurse's start date may not be earlier than the day
+  before the server's date; managers may still record past leave. The one-day
+  allowance is deliberate: the server may run on UTC while the hospital is in
+  Texas, and a nurse calling in at 8 pm for tonight must not be refused. The
+  Start box on `/my/leave` now stops at today.
+- **No second request over the same dates.** A pending or approved request of
+  the same nurse that overlaps the new dates answers 409 "There is already a
+  time-off request for these dates (Jun 19 to Jun 20, pending)." A denied
+  request does not block; a request starting the day after another ends is
+  fine.
+- **A swap request must name the requester's own, still assigned shift.** A
+  nurse could name another nurse's shift as hers. Now the shift must exist
+  (404), be hers (403) and be assigned (409); a colleague's shift must belong
+  to the colleague named (400), be assigned (409), and the colleague cannot be
+  herself (400). The same checks apply when a manager logs a swap. The
+  manager's Log Swap Request dialog now shows the error instead of a bare
+  "Failed".
+- **A nurse reads only her own availability.** `GET /api/prn-availability`
+  returned every per-diem nurse's availability to any signed-in nurse. It is
+  now scoped to the caller's own row whatever the query says; a nurse with no
+  staff id gets nothing.
+- **A nurse can no longer read a whole schedule.** `GET /api/schedules` and
+  `GET /api/schedules/[id]` showed coworkers' names and overtime flags. Both
+  are off the nurse allow-list (the Phase 1 allowance is withdrawn). No nurse
+  page used them; her own published shifts come from
+  `/api/staff/[id]/schedule`.
+
+### Files
+
+`src/lib/auth/roles.ts`, `src/app/api/staff-leave/route.ts`,
+`src/app/api/swap-requests/route.ts`, `src/app/api/prn-availability/route.ts`,
+`src/app/my/leave/page.tsx`, `src/app/my/page.tsx` (comment),
+`src/app/swaps/page.tsx`; tests `src/__tests__/auth/roles.test.ts`,
+`src/__tests__/leave/create-guards.test.ts`,
+`src/__tests__/swap/create-ownership.test.ts`,
+`src/__tests__/prn-availability/get-scoping.test.ts`; `docs/KNOWN-TRAPS.md`,
+`docs/DECISIONS.md`, `docs/ARCHITECTURE.md`, `docs/06-managing-requests.md`.
+
+---
+
 ## [1.23.1] - 2026-12-13
 
 On the fairness builds a weekend shift now stays with agency rather than give
