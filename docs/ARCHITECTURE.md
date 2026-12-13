@@ -138,7 +138,19 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    the unit is in her cross-trained list, through `isQualifiedForUnit`), and
    hours are read from `SchedulerState`, never summed from a list. Overtime
    flags are recomputed after it.
-7. **Description**: `understaffed.ts`. `describeUnderstaffed()` is the one
+7. **Breaking runs of weekends**: `breakWeekendRuns()` (`weekend-runs.ts`,
+   1.24.0), the last step that moves shifts, in `generateSchedule` and on
+   both derived builds; on the baseline the runner calls it after the free
+   exchanges instead (`callerBreaksWeekendRuns`). Exchanges, rotations and
+   both-day exchanges of equal-length shifts for regular nurses over the
+   unit's `maxConsecutiveWeekends`, under guards (hard rules, charge,
+   supervision, role mix, hours over 40, contract week, preferences, exempt
+   staff, partners' runs, a weekend-shift ceiling), taken only when the
+   objective (longest run over, staff over, weekends over) strictly improves.
+   The run measure is `weekend-run-facts.ts`, shared with the fairness
+   figures and the cards. Any step added after it that moves shifts can make
+   runs again (KNOWN-TRAPS).
+8. **Description**: `understaffed.ts`. `describeUnderstaffed()` is the one
    place the "unfilled" list is made: it runs on the final assignments in
    `generateSchedule` (after levelling and relief in turn), is what
    repair returns, and is recomputed in `runner.ts` for each build.
@@ -160,18 +172,21 @@ float, chargeClustering, agency) plus the `costPolicy` each one runs under
 
 `runner.ts` makes five builds, in this order and with the seeds of 1.22.0
 (the baseline's seed first, the others drawn after it, so the baseline for a
-seed is unchanged): (1) **baseline**, `generateSchedule` under BALANCED, then
-the free exchanges above; (2) **fairness own run**, `generateSchedule` under
+seed is unchanged): (1) **baseline**, `generateSchedule` under BALANCED
+(without its last step), then the free exchanges above and
+`breakWeekendRuns()`, in rounds while both change something (at most 5,
+`freeExchangesAndRuns`); (2) **fairness own run**, `generateSchedule` under
 FAIR with its own seed; (3) **fairness derived**, a copy of the baseline, then
 `weekendRedistributionSweep()` (under `{ ...FAIR, protectPreferences: true }`,
 so it takes no exchange that adds a missed preference), `relieveOvertime()`,
 `replaceStaffOvertimeWithAgency()`, `replaceAgencyShifts()`,
-`levelAndRelieve()`, all under FAIR weights; (4) **cost own run**,
+`levelAndRelieve()`, `breakWeekendRuns()`, all under FAIR weights; (4) **cost own run**,
 `generateSchedule` under COST_OPTIMIZED (constructed with BALANCED soft
 weights) with `opts.hourlyRates`; (5) **cost derived**, a copy of the baseline,
 then `overtimeReductionSweep()`, `weekendRedistributionSweep()`,
-`relieveOvertime()`, `replaceAgencyShifts()`, `levelAndRelieve()`, all under
-COST_OPTIMIZED weights on a context with `hourlyRates`. The derived builds stay
+`relieveOvertime()`, `replaceAgencyShifts()`, `levelAndRelieve()`,
+`breakWeekendRuns()`, all under COST_OPTIMIZED weights on a context with
+`hourlyRates`. The derived builds stay
 because independent FAIR runs have lost to them before (a prior version's
 local-search pass under FAIR weights interacted badly with
 `staffConsecWeekendDelta` and was removed in v1.7.10).
@@ -180,7 +195,8 @@ Each build is measured once by `measureCandidate` (`runner.ts`) with the rates
 of every nurse: coverage (`countCoverFlags` in `understaffed.ts`), overtime,
 staff overtime, agency, unrounded scores (`rawScoreFromDrafts`; `costScore`),
 `preferenceMisses`, a `pairsKey`, dollars (`draftsDollars`, null when any hour
-is uncosted) and the six **fairness figures** (`fairnessFigures`,
+is uncosted) and the eight **fairness figures** (`fairnessFigures`, with the
+unit's maximum and the outside rows for the run figures,
 `src/lib/scenarios/fairness-order.ts`). Then, in `src/lib/scenarios/variants.ts`:
 
 - `eligiblePool(builds, baseline)`: the baseline first, then each build that
@@ -188,8 +204,10 @@ is uncosted) and the six **fairness figures** (`fairnessFigures`,
   and is not a duplicate by `pairsKey`.
 - `pickFairest(pool)`: first by `compareFairness` (fairness-order.ts, the one
   place the order lives: staff overtime, the most on one nurse, the most unmet
-  preferences on one nurse, unmet preferences in total, the most weekend shifts
-  on one regular non-exempt nurse, their weekend shifts in total; first
+  preferences on one nurse, unmet preferences in total, the longest run of
+  weekends in a row over the unit's maximum, how many nurses are over it (both
+  1.24.0), the most weekend shifts on one regular non-exempt nurse, their
+  weekend shifts in total; first
   difference decides); ties to fewer whole cents when `poolHasDollars`, then
   the baseline, then pool order. Any build can win.
 - `pickCheapest(pool, fairest)`: with dollars for every member, fewest cents
@@ -286,6 +304,9 @@ Key files: `src/lib/engine/scheduler/greedy.ts`,
 `src/lib/engine/scheduler/agency.ts`,
 `src/lib/engine/scheduler/weekend-limit.ts` (the one weekend-limit test for
 handing an agency shift to staff, fairness only),
+`src/lib/engine/scheduler/weekend-runs.ts` (the last step: breaks runs of
+weekends), `src/lib/engine/scheduler/weekend-run-facts.ts` (the one run
+measure),
 `src/lib/scenarios/variant-wording.ts`,
 `src/lib/scenarios/preference-misses.ts`,
 `src/lib/engine/scheduler/understaffed.ts`, `src/lib/staffing/places.ts`,

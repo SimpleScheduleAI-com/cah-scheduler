@@ -10,6 +10,7 @@ import { describeUnderstaffed } from "./understaffed";
 import { replaceAgencyShifts } from "./agency";
 import { relieveOvertime } from "./overtime-relief";
 import { levelAndRelieve } from "./level-and-relieve";
+import { breakWeekendRuns } from "./weekend-runs";
 import { outsideAssignmentDrafts } from "@/lib/staffing/outside-assignments";
 import {
   localSearch,
@@ -120,7 +121,15 @@ export function generateSchedule(
   localSearchIterations = 500,
   greedyWeights?: WeightProfile,
   seed?: number,
-  opts?: { hourlyRates?: Map<string, number | null> },
+  opts?: {
+    hourlyRates?: Map<string, number | null>;
+    /**
+     * Leave runs of weekends for the caller to break (it runs
+     * `breakWeekendRuns` itself after a later step that moves shifts: the
+     * baseline build's free exchanges in runner.ts).
+     */
+    callerBreaksWeekendRuns?: boolean;
+  },
 ): GenerationResult {
   // Generate a seed if not provided (time-based — not reproducible, but fine for
   // ad-hoc use; runner.ts always passes an explicit seed that it records).
@@ -215,13 +224,22 @@ export function generateSchedule(
   // holds (coverage unchanged, no overtime added); relief removes overtime the
   // agency pass or levelling left that a move can relieve; levelling runs again
   // after any relief move. Ends on a levelled list with nothing to relieve.
-  const finalList = levelAndRelieve(withoutSpareAgency, context, weights);
+  const levelled = levelAndRelieve(withoutSpareAgency, context, weights);
   const _t6 = Date.now();
+
+  // Phase 7: break runs of weekends in a row longer than the unit allows, by
+  // exchanges and rotations of shifts of the same length that keep every
+  // hard rule, hours over 40, contract weeks and preferences (weekend-runs.ts).
+  // Last, because any step after it that moves shifts can make runs again.
+  const finalList = opts?.callerBreaksWeekendRuns
+    ? levelled
+    : breakWeekendRuns(levelled, context, weights);
+  const _t7 = Date.now();
 
   console.log(
     `[scheduler] ${context.shifts.length} shifts / ${context.staffList.filter((s) => s.isActive).length} active staff` +
       ` | greedy: ${_t1 - _t0}ms, repair: ${_t2 - _t1}ms, localSearch(${localSearchIterations}): ${_t3 - _t2}ms` +
-      `, OTsweep: ${_t4 - _t3}ms, weekendSweep: ${_t5 - _t4}ms, relief: ${_t5r - _t5}ms, agency: ${_t55 - _t5r}ms, levelAndRelieve: ${_t6 - _t55}ms, total: ${_t6 - _t0}ms`,
+      `, OTsweep: ${_t4 - _t3}ms, weekendSweep: ${_t5 - _t4}ms, relief: ${_t5r - _t5}ms, agency: ${_t55 - _t5r}ms, levelAndRelieve: ${_t6 - _t55}ms, weekendRuns: ${_t7 - _t6}ms, total: ${_t7 - _t0}ms`,
   );
 
   // The list describes the schedule being returned, not the post-repair one.

@@ -1,0 +1,559 @@
+/**
+ * breakWeekendRuns: the last step of every build, which breaks runs of
+ * weekends in a row longer than the unit allows by exchanging shifts of the
+ * same length between nurses, when every guard holds.
+ *
+ * Calendar: the period is Monday 2027-01-04 to Sunday 2027-01-31, one 12-hour
+ * day shift a day on Med-Surg. Saturdays: 01-09, 01-16, 01-23, 01-30 (and
+ * 01-02, the Saturday before the period). Weeks run Monday to Sunday: 01-04,
+ * 01-11, 01-18, 01-25. Tuesday 01-26 is in the last week, apart from the
+ * Saturdays of a run on 01-09/16/23. The unit allows 2 weekends in a row.
+ */
+import { describe, it, expect } from "vitest";
+import {
+  breakWeekendRuns,
+  weekendRunObjective,
+  type RefusalReason,
+} from "@/lib/engine/scheduler/weekend-runs";
+import {
+  BALANCED,
+  COST_OPTIMIZED,
+  FAIR,
+} from "@/lib/engine/scheduler/weight-profiles";
+import { buildStateFrom } from "@/lib/engine/scheduler/understaffed";
+import { passesHardRules } from "@/lib/engine/scheduler/eligibility";
+import type {
+  AssignmentDraft,
+  SchedulerContext,
+} from "@/lib/engine/scheduler/types";
+import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
+import { addDays, isWeekend } from "@/lib/date/week";
+import { defaultUnitConfig, makeShift, makeStaff } from "../helpers/context";
+
+const UNIT = "Med-Surg";
+const START = "2027-01-04";
+const END = "2027-01-31";
+
+function dayShift(date: string): ShiftInfo {
+  return makeShift({
+    id: `d-${date}`,
+    date,
+    unit: UNIT,
+    requiredStaffCount: 4,
+  });
+}
+
+function nurse(id: string, overrides: Partial<StaffInfo> = {}): StaffInfo {
+  return makeStaff({
+    id,
+    firstName: id,
+    lastName: "N",
+    homeUnit: UNIT,
+    icuCompetencyLevel: 3,
+    ...overrides,
+  });
+}
+
+function ctx(
+  staff: StaffInfo[],
+  overrides: Partial<SchedulerContext> = {},
+): SchedulerContext {
+  const shifts: ShiftInfo[] = [];
+  for (let d = START; d <= END; d = addDays(d, 1)) shifts.push(dayShift(d));
+  return {
+    scheduleId: "s1",
+    shifts,
+    shiftMap: new Map(shifts.map((s) => [s.id, s])),
+    staffList: staff,
+    staffMap: new Map(staff.map((s) => [s.id, s])),
+    prnAvailability: [],
+    staffLeaves: [],
+    unitConfig: { ...defaultUnitConfig, name: UNIT, maxConsecutiveWeekends: 2 },
+    scheduleUnit: UNIT,
+    publicHolidays: [],
+    ...overrides,
+  };
+}
+
+/** A day shift of `staffId` on `md` ("01-16" means 2027-01-16). */
+function row(
+  staffId: string,
+  md: string,
+  opts: Partial<AssignmentDraft> = {},
+): AssignmentDraft {
+  const date = `2027-${md}`;
+  return {
+    shiftId: `d-${date}`,
+    staffId,
+    date,
+    shiftType: "day",
+    startTime: "07:00",
+    endTime: "19:00",
+    durationHours: 12,
+    unit: UNIT,
+    isChargeNurse: false,
+    isOvertime: false,
+    isFloat: false,
+    floatFromUnit: null,
+    ...opts,
+  };
+}
+
+/** A row of another schedule (or just before the period), as the context carries it. */
+function outside(
+  staffId: string,
+  date: string,
+  window: "before" | "inside" | "after",
+  unit = UNIT,
+): AssignmentDraft {
+  return {
+    ...row(staffId, "01-01"),
+    shiftId: `${window === "before" ? "prior" : "outside"}:${staffId}:${date}`,
+    date,
+    unit,
+    outside: true,
+    outsideWindow: window,
+  };
+}
+
+const daysOf = (list: AssignmentDraft[], staffId: string) =>
+  list
+    .filter((a) => a.staffId === staffId)
+    .map((a) => a.date.slice(5))
+    .sort();
+
+const weekendsOf = (list: AssignmentDraft[], staffId: string) =>
+  daysOf(list, staffId).filter((md) => isWeekend(`2027-${md}`));
+
+/** Every row of the result passes the hard rules against all the others. */
+function everyRowPasses(list: AssignmentDraft[], c: SchedulerContext): void {
+  for (const a of list) {
+    const others = list.filter((x) => x !== a);
+    const state = buildStateFrom(others, c.priorAssignments);
+    const shift = c.shiftMap.get(a.shiftId)!;
+    expect(
+      passesHardRules(c.staffMap.get(a.staffId)!, shift, state, c),
+      `${a.staffId} on ${a.date}`,
+    ).toBe(true);
+  }
+}
+
+const hoursOf = (list: AssignmentDraft[], staffId: string) =>
+  list
+    .filter((a) => a.staffId === staffId)
+    .reduce((s, a) => s + a.durationHours, 0);
+
+describe("breakWeekendRuns: moves", () => {
+  it("two nurses: the nurse on three weekends in a row gives one to a nurse with none and takes her weekday", () => {
+    // Raymond / Curtis: Raymond works three Saturdays in a row; Curtis works
+    // Tuesday 01-26 and no weekend.
+    const c = ctx([nurse("raymond"), nurse("curtis")]);
+    const input = [
+      row("raymond", "01-09"),
+      row("raymond", "01-16"),
+      row("raymond", "01-23"),
+      row("curtis", "01-26"),
+    ];
+    const out = breakWeekendRuns(input, c, BALANCED);
+    expect(weekendRunObjective(input, c).staffOver).toBe(1);
+    expect(weekendRunObjective(out, c)).toEqual({
+      longestOver: 0,
+      staffOver: 0,
+      totalOver: 0,
+    });
+    // Raymond keeps two weekends that are not in a row with a third, and takes Tuesday.
+    expect(weekendsOf(out, "raymond")).toHaveLength(2);
+    expect(daysOf(out, "raymond")).toContain("01-26");
+    expect(weekendsOf(out, "curtis")).toHaveLength(1);
+    expect(hoursOf(out, "raymond")).toBe(36);
+    expect(hoursOf(out, "curtis")).toBe(12);
+    everyRowPasses(out, c);
+  });
+
+  it("breaks a run of four with one exchange, in the middle", () => {
+    // Hector / Renee: four Saturdays in a row; one weekend taken out of the
+    // middle leaves runs of 1 and 2 (or 2 and 1).
+    const c = ctx([nurse("hector"), nurse("renee")]);
+    const input = [
+      row("hector", "01-09"),
+      row("hector", "01-16"),
+      row("hector", "01-23"),
+      row("hector", "01-30"),
+      row("renee", "01-26"),
+    ];
+    const out = breakWeekendRuns(input, c, BALANCED);
+    expect(weekendRunObjective(out, c).staffOver).toBe(0);
+    expect(weekendsOf(out, "hector")).toHaveLength(3);
+    const given = ["01-09", "01-16", "01-23", "01-30"].filter(
+      (d) => !weekendsOf(out, "hector").includes(d),
+    );
+    expect(given).toHaveLength(1);
+    expect(["01-16", "01-23"]).toContain(given[0]);
+    everyRowPasses(out, c);
+  });
+
+  it("three nurses: a rotation, keeping the charge place on a charge nurse", () => {
+    // Laura (not charge) works three Saturdays. Denise (charge) holds only the
+    // charge place on Wednesday 01-13; Laura cannot take a charge place.
+    // Marcus (charge, weekend-exempt) holds Monday 01-11 and cannot take a
+    // weekend. Laura's Saturday 01-16 goes to Denise, Denise's charge
+    // Wednesday to Marcus, Marcus's Monday to Laura.
+    const charge = { isChargeNurseQualified: true, icuCompetencyLevel: 5 };
+    const c = ctx([
+      nurse("laura"),
+      nurse("denise", charge),
+      nurse("marcus", { ...charge, weekendExempt: true }),
+    ]);
+    const input = [
+      row("laura", "01-09"),
+      row("laura", "01-16"),
+      row("laura", "01-23"),
+      row("denise", "01-13", { isChargeNurse: true }),
+      row("marcus", "01-11"),
+    ];
+    const out = breakWeekendRuns(input, c, BALANCED);
+    expect(weekendRunObjective(out, c).staffOver).toBe(0);
+    expect(daysOf(out, "laura")).toEqual(["01-09", "01-11", "01-23"]);
+    expect(daysOf(out, "denise")).toEqual(["01-16"]);
+    expect(daysOf(out, "marcus")).toEqual(["01-13"]);
+    const wed = out.find((a) => a.date === "2027-01-13")!;
+    expect(wed.isChargeNurse).toBe(true);
+    expect(out.some((a) => a.staffId === "laura" && a.isChargeNurse)).toBe(
+      false,
+    );
+    everyRowPasses(out, c);
+  });
+
+  it("an agency nurse may take the weekend and give the staff nurse her weekday", () => {
+    const c = ctx([
+      nurse("ray"),
+      nurse("agency1", { employmentType: "agency", fte: 0, homeUnit: null }),
+    ]);
+    const input = [
+      row("ray", "01-09"),
+      row("ray", "01-16"),
+      row("ray", "01-23"),
+      row("agency1", "01-26"),
+    ];
+    const out = breakWeekendRuns(input, c, FAIR);
+    expect(weekendRunObjective(out, c).staffOver).toBe(0);
+    expect(weekendsOf(out, "agency1")).toHaveLength(1);
+    expect(daysOf(out, "ray")).toContain("01-26");
+    everyRowPasses(out, c);
+  });
+
+  it("counts a weekend worked just before the period", () => {
+    // Sat 01-02 is in the 7 days before the period: with 01-09 and 01-16 it
+    // makes three in a row.
+    const c = ctx([nurse("n"), nurse("p")], {
+      priorAssignments: [outside("n", "2027-01-02", "before")],
+    });
+    const input = [row("n", "01-09"), row("n", "01-16"), row("p", "01-26")];
+    expect(weekendRunObjective(input, c).staffOver).toBe(1);
+    const out = breakWeekendRuns(input, c, BALANCED);
+    expect(weekendRunObjective(out, c).staffOver).toBe(0);
+    expect(weekendsOf(out, "n")).toHaveLength(1);
+    everyRowPasses(out, c);
+  });
+
+  it("counts a weekend worked in another unit's schedule, and never moves it", () => {
+    // Sat 01-16 is in the ICU's schedule; with 01-09 and 01-23 here, three in a row.
+    const icuShift = outside("n", "2027-01-16", "inside", "ICU");
+    const c = ctx([nurse("n", { crossTrainedUnits: ["ICU"] }), nurse("p")], {
+      priorAssignments: [icuShift],
+    });
+    const input = [row("n", "01-09"), row("n", "01-23"), row("p", "01-26")];
+    expect(weekendRunObjective(input, c).staffOver).toBe(1);
+    const out = breakWeekendRuns(input, c, BALANCED);
+    expect(weekendRunObjective(out, c).staffOver).toBe(0);
+    expect(weekendsOf(out, "n")).toHaveLength(1);
+    expect(c.priorAssignments).toEqual([icuShift]);
+    everyRowPasses(out, c);
+  });
+
+  it("leaves a per-diem nurse's run alone: per-diem staff are not limited", () => {
+    const c = ctx(
+      [nurse("prn", { employmentType: "per_diem", fte: 0 }), nurse("p")],
+      {
+        prnAvailability: [
+          {
+            staffId: "prn",
+            availableDates: [
+              "2027-01-09",
+              "2027-01-16",
+              "2027-01-23",
+              "2027-01-26",
+            ],
+          },
+        ],
+      },
+    );
+    const input = [
+      row("prn", "01-09"),
+      row("prn", "01-16"),
+      row("prn", "01-23"),
+      row("p", "01-26"),
+    ];
+    expect(weekendRunObjective(input, c).staffOver).toBe(0);
+    expect(breakWeekendRuns(input, c, BALANCED)).toEqual(input);
+  });
+
+  it("returns the schedule unchanged when nobody is over the maximum", () => {
+    const c = ctx([nurse("a"), nurse("b")]);
+    const input = [
+      row("a", "01-09"),
+      row("a", "01-16"),
+      row("a", "01-30"),
+      row("b", "01-23"),
+      row("b", "01-26"),
+    ];
+    // The input itself: nothing copied, nothing recomputed.
+    expect(breakWeekendRuns(input, c, FAIR)).toBe(input);
+  });
+
+  it("ends, unchanged, when no move is possible", () => {
+    const c = ctx([nurse("alone")]);
+    const input = [
+      row("alone", "01-09"),
+      row("alone", "01-16"),
+      row("alone", "01-23"),
+      row("alone", "01-30"),
+    ];
+    expect(breakWeekendRuns(input, c, FAIR)).toEqual(input);
+  });
+
+  it("takes a move only when the objective strictly improves, so it always ends", () => {
+    // Two nurses over the maximum and partners for both: each accepted move
+    // must leave a strictly better (longest over, staff over, total over).
+    const c = ctx([nurse("a"), nurse("b"), nurse("p"), nurse("q")]);
+    const input = [
+      ...["01-09", "01-16", "01-23", "01-30"].map((d) => row("a", d)),
+      ...["01-09", "01-16", "01-23"].map((d) => row("b", d)),
+      row("p", "01-26"),
+      row("q", "01-27"),
+      row("q", "01-05"),
+    ];
+    const seen: ReturnType<typeof weekendRunObjective>[] = [
+      weekendRunObjective(input, c),
+    ];
+    const out = breakWeekendRuns(input, c, BALANCED, {
+      onMove: (o) => seen.push(o),
+    });
+    expect(seen.length).toBeGreaterThan(1);
+    for (let i = 1; i < seen.length; i++) {
+      const [p, n] = [seen[i - 1], seen[i]];
+      const lower =
+        n.longestOver - p.longestOver ||
+        n.staffOver - p.staffOver ||
+        n.totalOver - p.totalOver;
+      expect(lower).toBeLessThan(0);
+    }
+    expect(seen[seen.length - 1]).toEqual(weekendRunObjective(out, c));
+  });
+
+  it("under the cost policy it still exchanges when dollars do not change", () => {
+    const c = ctx([nurse("n"), nurse("p")], {
+      hourlyRates: new Map([
+        ["n", 40],
+        ["p", 50],
+      ]),
+    });
+    const input = [
+      row("n", "01-09"),
+      row("n", "01-16"),
+      row("n", "01-23"),
+      row("p", "01-26"),
+    ];
+    const out = breakWeekendRuns(input, c, COST_OPTIMIZED);
+    expect(weekendRunObjective(out, c).staffOver).toBe(0);
+  });
+});
+
+/** The result, and the guards that refused a move. */
+function refusals(
+  input: AssignmentDraft[],
+  c: SchedulerContext,
+): { out: AssignmentDraft[]; reasons: Set<RefusalReason> } {
+  const reasons = new Set<RefusalReason>();
+  const out = breakWeekendRuns(input, c, FAIR, {
+    onRefused: (_, r) => reasons.add(r),
+  });
+  return { out, reasons };
+}
+
+describe("breakWeekendRuns: guards (each case has one obstacle; without its guard the move would be taken)", () => {
+  const runOfThree = (partner: string, ...extra: AssignmentDraft[]) => [
+    row("n", "01-09"),
+    row("n", "01-16"),
+    row("n", "01-23"),
+    row(partner, "01-26"),
+    ...extra,
+  ];
+
+  it("hard rule: a partner on approved leave over the three weekends takes none", () => {
+    const c = ctx([nurse("n"), nurse("p")], {
+      staffLeaves: [
+        {
+          staffId: "p",
+          startDate: "2027-01-08",
+          endDate: "2027-01-24",
+          status: "approved",
+        },
+      ],
+    });
+    const input = runOfThree("p");
+    const { out, reasons } = refusals(input, c);
+    expect(out).toEqual(input);
+    expect(reasons).toContain("hard rule");
+  });
+
+  it("overtime: no partner's hours over 40 in a week may rise", () => {
+    // The agency nurse already works 36 hours on the ICU's schedule in each
+    // week holding one of the three Saturdays; any of them would be her
+    // fourth shift (48 hours). Agency has no contract week, so only the
+    // overtime guard stands.
+    const busy = [
+      "01-04",
+      "01-05",
+      "01-06",
+      "01-11",
+      "01-12",
+      "01-13",
+      "01-18",
+      "01-19",
+      "01-20",
+    ];
+    const c = ctx(
+      [
+        nurse("n"),
+        nurse("ag", { employmentType: "agency", fte: 0, homeUnit: null }),
+      ],
+      {
+        priorAssignments: busy.map((d) =>
+          outside("ag", `2027-${d}`, "inside", "ICU"),
+        ),
+      },
+    );
+    const input = runOfThree("ag");
+    const { out, reasons } = refusals(input, c);
+    expect(out).toEqual(input);
+    expect(reasons).toContain("overtime");
+  });
+
+  it("contract week: no week is pushed above a nurse's contract", () => {
+    // A 0.6 FTE nurse (24 hours a week) already holds 24 hours on the ICU's
+    // schedule in each week holding one of the Saturdays.
+    const busy = ["01-04", "01-06", "01-11", "01-13", "01-18", "01-20"];
+    const c = ctx(
+      [nurse("n"), nurse("p", { fte: 0.6, crossTrainedUnits: ["ICU"] })],
+      {
+        priorAssignments: busy.map((d) =>
+          outside("p", `2027-${d}`, "inside", "ICU"),
+        ),
+      },
+    );
+    const input = runOfThree("p");
+    const { out, reasons } = refusals(input, c);
+    expect(out).toEqual(input);
+    expect(reasons).toContain("contract week");
+  });
+
+  it("unmet preferences: no nurse may end with more", () => {
+    const c = ctx([
+      nurse("n"),
+      nurse("p", {
+        preferences: {
+          preferredShift: "any",
+          maxHoursPerWeek: 40,
+          maxConsecutiveDays: 5,
+          preferredDaysOff: [],
+          avoidWeekends: true,
+        },
+      }),
+    ]);
+    const input = runOfThree("p");
+    const { out, reasons } = refusals(input, c);
+    expect(out).toEqual(input);
+    expect(reasons).toContain("preferences");
+  });
+
+  it("a weekend-exempt nurse never takes a weekend shift", () => {
+    const c = ctx([nurse("n"), nurse("p", { weekendExempt: true })]);
+    const input = runOfThree("p");
+    const { out, reasons } = refusals(input, c);
+    expect(out).toEqual(input);
+    expect(reasons).toContain("weekend-exempt");
+  });
+
+  it("no partner is pushed over the maximum", () => {
+    // n works four Saturdays in a row. p works Saturdays 01-09 and 01-23 and
+    // is on leave over 01-30. The only weekend p can take is 01-16, which
+    // fixes n (runs of 1 and 2) but gives p three in a row: refused, though
+    // the objective alone would take it (longest over 2 -> 1).
+    const c = ctx([nurse("n"), nurse("p")], {
+      staffLeaves: [
+        {
+          staffId: "p",
+          startDate: "2027-01-29",
+          endDate: "2027-01-31",
+          status: "approved",
+        },
+      ],
+    });
+    const input = [
+      ...["01-09", "01-16", "01-23", "01-30"].map((d) => row("n", d)),
+      row("p", "01-09"),
+      row("p", "01-23"),
+      row("p", "01-26"),
+    ];
+    const { out, reasons } = refusals(input, c);
+    expect(out).toEqual(input);
+    expect(reasons).toContain("partner's run");
+  });
+
+  it("a partner already over the maximum is never given a longer run", () => {
+    // n: Saturday 01-02 (before the period) and 01-09 to 01-30, five in a
+    // row. p: 01-09, then 01-23, 01-30 and Saturday 02-06 of the next
+    // schedule (three in a row, already over). n can give only 01-16 (p works
+    // the others): n's runs become 2 and 2, but p's becomes five. The
+    // objective improves ((3, 2, 4) -> (3, 1, 3)); the guard refuses.
+    const c = ctx([nurse("n"), nurse("p")], {
+      priorAssignments: [
+        outside("n", "2027-01-02", "before"),
+        outside("p", "2027-02-06", "after"),
+      ],
+    });
+    const input = [
+      ...["01-09", "01-16", "01-23", "01-30"].map((d) => row("n", d)),
+      row("p", "01-09"),
+      row("p", "01-23"),
+      row("p", "01-30"),
+      row("p", "01-26"),
+    ];
+    expect(weekendRunObjective(input, c)).toEqual({
+      longestOver: 3,
+      staffOver: 2,
+      totalOver: 4,
+    });
+    const { out, reasons } = refusals(input, c);
+    expect(out).toEqual(input);
+    expect(reasons).toContain("partner's run");
+  });
+
+  it("weekend-shift ceiling: no nurse ends above the most any regular nurse of her role had", () => {
+    // n has 3 weekend shifts; p has 4 (both days of the weekends of 01-09 and
+    // 01-30, not in a row). Taking 01-16 or 01-23 keeps p's runs within 2 but
+    // gives her 5 weekend shifts, above the most before (4): refused.
+    const c = ctx([nurse("n"), nurse("p")]);
+    const input = runOfThree(
+      "p",
+      row("p", "01-09"),
+      row("p", "01-10"),
+      row("p", "01-30"),
+      row("p", "01-31"),
+    );
+    const { out, reasons } = refusals(input, c);
+    expect(out).toEqual(input);
+    expect(reasons).toContain("weekend-shift ceiling");
+  });
+});

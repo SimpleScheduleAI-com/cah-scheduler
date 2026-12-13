@@ -54,6 +54,7 @@ import {
   variantGridClass,
   visibleCards,
   weekendLine,
+  weekendRunsLine,
 } from "@/lib/scenarios/variant-wording";
 import {
   ESTIMATE_LINE,
@@ -827,6 +828,9 @@ function ScenariosPageContent() {
               const weekend = s.fairnessFigures
                 ? weekendLine(s.facts, s.fairnessFigures, s.figureNames)
                 : null;
+              const weekendRuns = s.fairnessFigures
+                ? weekendRunsLine(s.fairnessFigures, s.figureNames)
+                : null;
               const badge = statusBadge(s.status);
               const costDifference = costDifferenceLine(
                 s.costDifferenceFromFairness,
@@ -890,6 +894,7 @@ function ScenariosPageContent() {
                             {preferencesLine(s.fairnessFigures, s.figureNames)}
                           </p>
                           {weekend && <p>{weekend}</p>}
+                          {weekendRuns && <p>{weekendRuns}</p>}
                         </>
                       )}
                       <p>{agencyLine(s.facts)}</p>

@@ -1,5 +1,5 @@
 /**
- * The words on the two cards: one line for each of the six fairness figures,
+ * The words on the two cards: the lines of the fairness figures,
  * the agency line, the "Less fair because" line, the Cost check line and the
  * legacy sentence. Pure; the card only prints them.
  */
@@ -20,6 +20,7 @@ import {
   variantGridClass,
   visibleCards,
   weekendLine,
+  weekendRunsLine,
 } from "@/lib/scenarios/variant-wording";
 import type { NotOfferedReason } from "@/lib/scenarios/variants";
 import type {
@@ -53,7 +54,7 @@ const worst = (count: number, staffIds: string[] = []): WorstOff => ({
   staffIds: count > 0 ? staffIds : [],
 });
 
-/** The six figures; each part can be overridden. */
+/** The figures; each part can be overridden. */
 const figures = (over: Partial<FairnessFigures> = {}): FairnessFigures => ({
   staffOvertime: 0,
   mostOvertime: worst(0),
@@ -229,6 +230,67 @@ describe("weekendLine", () => {
   });
   it("is null when there is no regular staff", () => {
     expect(weekendLine(facts({ weekendSpread: null }), f(), NAMES)).toBeNull();
+  });
+});
+
+describe("weekendRunsLine", () => {
+  const runs = (
+    max: number,
+    longest: WorstOff,
+    over: string[] = [],
+  ): FairnessFigures["weekendRuns"] => ({ max, longest, over });
+
+  it("says none over the unit's maximum when nobody is", () => {
+    expect(
+      weekendRunsLine(
+        figures({ weekendRuns: runs(2, worst(2, ["marcus"])) }),
+        NAMES,
+      ),
+    ).toBe("Weekends in a row: none over 2");
+    expect(
+      weekendRunsLine(figures({ weekendRuns: runs(3, worst(0)) }), NAMES),
+    ).toBe("Weekends in a row: none over 3");
+  });
+
+  it("counts the nurses over and names the one with the longest run", () => {
+    expect(
+      weekendRunsLine(
+        figures({ weekendRuns: runs(2, worst(3, ["marcus"]), ["marcus"]) }),
+        NAMES,
+      ),
+    ).toBe("Weekends in a row: 1 nurse over 2 (longest 3: Marcus Reyes)");
+    expect(
+      weekendRunsLine(
+        figures({
+          weekendRuns: runs(2, worst(4, ["carol"]), ["angela", "carol"]),
+        }),
+        NAMES,
+      ),
+    ).toBe("Weekends in a row: 2 nurses over 2 (longest 4: Carol Ramirez)");
+  });
+
+  it("follows the weekend line's privacy rule: a tie reads how many, a nurse who is gone reads so", () => {
+    expect(
+      weekendRunsLine(
+        figures({
+          weekendRuns: runs(2, worst(3, ["angela", "carol"]), [
+            "angela",
+            "carol",
+          ]),
+        }),
+        NAMES,
+      ),
+    ).toBe("Weekends in a row: 2 nurses over 2 (longest 3: 2 nurses)");
+    expect(
+      weekendRunsLine(
+        figures({ weekendRuns: runs(2, worst(3, ["x"]), ["x"]) }),
+        NAMES,
+      ),
+    ).toBe(`Weekends in a row: 1 nurse over 2 (longest 3: ${GONE_NURSE_NAME})`);
+  });
+
+  it("is null for options stored before 1.24.0 (no run figures)", () => {
+    expect(weekendRunsLine(figures(), NAMES)).toBeNull();
   });
 });
 
@@ -436,6 +498,73 @@ describe("lessFairLine", () => {
       ),
     ).toBe(
       "Less fair because: one nurse works 1 weekend shift where Fairness Optimized has none.",
+    );
+  });
+
+  it("longestWeekendRunOver", () => {
+    expect(
+      lessFairLine(
+        comparison(
+          "longestWeekendRunOver",
+          figures({
+            weekendRuns: { max: 2, longest: worst(2, ["carol"]), over: [] },
+          }),
+          figures({
+            weekendRuns: {
+              max: 2,
+              longest: worst(4, ["angela"]),
+              over: ["angela"],
+            },
+          }),
+        ),
+      ),
+    ).toBe(
+      "Less fair because: one nurse works 4 weekends in a row (the unit allows 2) where the longest in Fairness Optimized is 2.",
+    );
+  });
+
+  it("staffOverWeekendRuns", () => {
+    expect(
+      lessFairLine(
+        comparison(
+          "staffOverWeekendRuns",
+          figures({
+            weekendRuns: { max: 2, longest: worst(2, ["carol"]), over: [] },
+          }),
+          figures({
+            weekendRuns: {
+              max: 2,
+              longest: worst(3, ["angela"]),
+              over: ["angela"],
+            },
+          }),
+        ),
+      ),
+    ).toBe(
+      "Less fair because: 1 nurse works more weekends in a row than the unit allows where Fairness Optimized has none.",
+    );
+    expect(
+      lessFairLine(
+        comparison(
+          "staffOverWeekendRuns",
+          figures({
+            weekendRuns: {
+              max: 2,
+              longest: worst(3, ["carol"]),
+              over: ["carol"],
+            },
+          }),
+          figures({
+            weekendRuns: {
+              max: 2,
+              longest: worst(3, ["angela"]),
+              over: ["angela", "carol"],
+            },
+          }),
+        ),
+      ),
+    ).toBe(
+      "Less fair because: 2 nurses work more weekends in a row than the unit allows where Fairness Optimized has 1.",
     );
   });
 

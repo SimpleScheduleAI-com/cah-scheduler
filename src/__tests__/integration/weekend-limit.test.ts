@@ -35,7 +35,13 @@ interface Summary {
 // hand-back steps reverted); staff ids are replaced by names. The rule must
 // leave both builds alone. Any later engine change to those builds will move
 // these values, as with PINNED_BUILDS in variants.test.ts: re-record them
-// then, and say so.
+// then, and say so. Re-recorded for 1.24.0 (2026-12-13): both builds now end
+// with breakWeekendRuns (the plain build after its free exchanges), which
+// moves weekend shifts. Plain: unmet preferences 46 to 43 (most on one nurse
+// 15 to 14), weekend score 0.262 to 0.226, Lamar Butler off the most-weekend
+// list. Cost: unmet 61 to 56 (most 15 to 14), regular weekend shifts 87 to
+// 86, most weekend shifts 7 shared by Denise Walker and Rebecca Hall, weekend
+// score 0.191 to 0.272. Dollars unchanged on both. The run figures are new.
 const PINNED_PLAIN_BUILD = {
   inPool: true,
   assignmentCount: 378,
@@ -47,10 +53,15 @@ const PINNED_PLAIN_BUILD = {
       staffIds: [],
     },
     mostUnmetPreferences: {
-      count: 15,
+      count: 14,
       staffIds: ["Tiffany Ross"],
     },
-    unmetPreferences: 46,
+    unmetPreferences: 43,
+    weekendRuns: {
+      max: 2,
+      longest: { count: 5, staffIds: ["Rebecca Hall"] },
+      over: ["Crystal Murphy", "Denise Walker", "Marcus Reyes", "Rebecca Hall"],
+    },
     mostWeekendShifts: {
       count: 5,
       staffIds: [
@@ -59,7 +70,6 @@ const PINNED_PLAIN_BUILD = {
         "Crystal Murphy",
         "Curtis Powell",
         "Denise Walker",
-        "Lamar Butler",
         "Raymond Patterson",
         "Rebecca Hall",
         "Tiffany Ross",
@@ -74,9 +84,9 @@ const PINNED_PLAIN_BUILD = {
   staffOvertime: 0,
   agency: 0,
   costScore: 0.0003968253968253969,
-  weekendScore: 0.2624423656442567,
-  preferenceScore: 0.06543385490753911,
-  preferenceMisses: 46,
+  weekendScore: 0.22612090332786194,
+  preferenceScore: 0.06116642958748222,
+  preferenceMisses: 43,
 };
 const PINNED_COST_BUILD = {
   inPool: true,
@@ -89,15 +99,20 @@ const PINNED_COST_BUILD = {
       staffIds: [],
     },
     mostUnmetPreferences: {
-      count: 15,
+      count: 14,
       staffIds: ["Tiffany Ross"],
     },
-    unmetPreferences: 61,
+    unmetPreferences: 56,
+    weekendRuns: {
+      max: 2,
+      longest: { count: 3, staffIds: ["Lamar Butler", "Rebecca Hall"] },
+      over: ["Lamar Butler", "Rebecca Hall"],
+    },
     mostWeekendShifts: {
       count: 7,
-      staffIds: ["Rebecca Hall"],
+      staffIds: ["Denise Walker", "Rebecca Hall"],
     },
-    regularWeekendShifts: 87,
+    regularWeekendShifts: 86,
   },
   placesFilled: 378,
   chargeCovered: 84,
@@ -106,9 +121,9 @@ const PINNED_COST_BUILD = {
   staffOvertime: 0,
   agency: 0,
   costScore: 0,
-  weekendScore: 0.19126052475581554,
-  preferenceScore: 0.08531468531468532,
-  preferenceMisses: 61,
+  weekendScore: 0.27182219973439203,
+  preferenceScore: 0.07832167832167833,
+  preferenceMisses: 56,
 };
 
 describe("the weekend limit on the vacancy roster (Med-Surg, seed 1)", () => {
@@ -139,7 +154,7 @@ describe("the weekend limit on the vacancy roster (Med-Surg, seed 1)", () => {
     };
     const byName = (summary: Summary): Summary =>
       JSON.parse(JSON.stringify(summary), (key, value) =>
-        key === "staffIds" && Array.isArray(value)
+        (key === "staffIds" || key === "over") && Array.isArray(value)
           ? (value as string[]).map(name).sort()
           : value,
       );

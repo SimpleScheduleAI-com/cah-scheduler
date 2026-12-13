@@ -1,7 +1,7 @@
 /**
- * The words on the two cards: one line for each of the six figures of the
- * fairness order (read from what the runner stored, so a card agrees with the
- * choice that was made), the agency line, the "Less fair because" line on the
+ * The words on the two cards: the lines of the figures of the fairness order
+ * (read from what the runner stored, so a card agrees with the choice that
+ * was made), the agency line, the "Less fair because" line on the
  * Cost card, the Cost check line and the sentence a schedule generated before
  * the two-card design shows. Pure, no database; the card only prints them.
  */
@@ -158,6 +158,30 @@ export function weekendLine(
 }
 
 /**
+ * "Weekends in a row: none over 2" / "Weekends in a row: 1 nurse over 2
+ * (longest 3: Marcus Reyes)". The number after "over" is the unit's maximum
+ * the runs were measured against. Who has the longest run follows the weekend
+ * line's rule: one nurse is named (a nurse who is gone reads
+ * GONE_NURSE_NAME), a tie reads how many. Null for options stored before
+ * 1.24.0, which have no run figures.
+ */
+export function weekendRunsLine(
+  figures: FairnessFigures,
+  names: Record<string, string>,
+): string | null {
+  const runs = figures.weekendRuns;
+  if (!runs) return null;
+  if (runs.over.length === 0) return `Weekends in a row: none over ${runs.max}`;
+  const n = runs.over.length;
+  const ids = runs.longest.staffIds;
+  const who =
+    ids.length === 1
+      ? (names[ids[0]] ?? GONE_NURSE_NAME)
+      : `${ids.length} nurses`;
+  return `Weekends in a row: ${n} ${n === 1 ? "nurse" : "nurses"} over ${runs.max} (longest ${runs.longest.count}: ${who})`;
+}
+
+/**
  * The badge a card shows for its stored status. "selected" reads "active" in
  * the strong style. "rejected" (stored when the manager applied the other
  * option, or set this one aside) reads "not applied" in the neutral style a
@@ -199,10 +223,13 @@ const mostEnd = (fairness: number): string =>
 const counted = (n: number, singular: string, plural: string): string =>
   `${n} ${n === 1 ? singular : plural}`;
 
-/** The sentence after "Less fair because: " for each step the order can be decided on. */
+/**
+ * The sentence after "Less fair because: " for each step the order can be
+ * decided on. `max` is the unit's most weekends in a row.
+ */
 const LESS_FAIR: Record<
   FairnessStep,
-  (cost: number, fairness: number) => string
+  (cost: number, fairness: number, max: number) => string
 > = {
   staffOvertime: (c, f) =>
     `${counted(c, "staff overtime shift", "staff overtime shifts")} where Fairness Optimized has ${bare(f)}.`,
@@ -212,6 +239,14 @@ const LESS_FAIR: Record<
     `one nurse has ${counted(c, "unmet preference", "unmet preferences")} ${mostEnd(f)}`,
   unmetPreferences: (c, f) =>
     `${counted(c, "unmet preference", "unmet preferences")} where Fairness Optimized has ${bare(f)}.`,
+  longestWeekendRunOver: (c, f, max) =>
+    `one nurse works ${c} weekends in a row (the unit allows ${max}) ${
+      f === 0
+        ? "where Fairness Optimized has none."
+        : `where the longest in Fairness Optimized is ${f}.`
+    }`,
+  staffOverWeekendRuns: (c, f) =>
+    `${counted(c, "nurse works", "nurses work")} more weekends in a row than the unit allows where Fairness Optimized has ${bare(f)}.`,
   mostWeekendShifts: (c, f) =>
     `one nurse works ${counted(c, "weekend shift", "weekend shifts")} ${mostEnd(f)}`,
   regularWeekendShifts: (c, f) =>
@@ -227,8 +262,15 @@ const LESS_FAIR: Record<
 export function lessFairLine(c: VariantComparison): string | null {
   if (c.decidingStep === null || c.figures === null) return null;
   const step = c.decidingStep;
+  // The run step compares how far over the maximum; the sentence gives the
+  // run lengths themselves.
+  const shown = (f: FairnessFigures): number =>
+    step === "longestWeekendRunOver"
+      ? (f.weekendRuns?.longest.count ?? 0)
+      : stepValue(f, step);
   return `Less fair because: ${LESS_FAIR[step](
-    stepValue(c.figures.cost, step),
-    stepValue(c.figures.fairness, step),
+    shown(c.figures.cost),
+    shown(c.figures.fairness),
+    c.figures.cost.weekendRuns?.max ?? c.figures.fairness.weekendRuns?.max ?? 2,
   )}`;
 }

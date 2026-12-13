@@ -6,6 +6,115 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.24.0] - 2026-12-13
+
+The founder's Med-Surg schedule for January 2027 had Laura Peterson on four
+weekends in a row against a unit maximum of 2, and seven regular nurses over
+it. Nothing in the generator broke a run once it was made: the weekend limit of
+1.23.1 only refuses an agency hand-back, the weekend sweep sees runs only
+through a soft penalty, and levelling, which runs after the sweep, moves
+weekend shifts without looking at runs. The Fairness pick did not look at runs
+either. Founder, 2026-12-13: "When we are talking about fairness, only think
+about fairness. Cost can be secondary."
+
+### Added
+
+- **A last step breaks runs of weekends** (`breakWeekendRuns`,
+  `src/lib/engine/scheduler/weekend-runs.ts`). It ends every build: the three
+  full runs, both derived builds, and the baseline after its free exchanges
+  (in rounds with them, at most 5, since breaking a run can open a new free
+  exchange). For a regular nurse (full-time, part-time, float) whose run of
+  weekends in a row is longer than the unit's Max Consecutive Weekends
+  (weekends in other units and in the 7 days around the period counted), it
+  tries to give one weekend of the run to a partner: an exchange (the partner
+  takes her weekend shift, she takes one of the partner's weekday shifts), a
+  three-nurse rotation, or, when she works both days, two exchanges together.
+  All shifts in a move have the same length and none is on call, so nobody's
+  paid hours change. Partners may be agency or per-diem nurses. A move is
+  taken only when (longest run over the maximum, nurses over, weekends over)
+  strictly improves, so the step always ends.
+- **Guards on every move:** every hard rule; the charge place only to a nurse
+  who can be charge; ICU/ER supervision and a Level 1's Level 5 kept; no role
+  shortfall added; nobody's hours over 40 in a week rise; nobody above her
+  contract week (or max-hours preference) who was not already; no nurse with
+  more unmet preferences; a weekend-exempt nurse never takes a weekend; no
+  partner pushed over the maximum (or, already over, given a longer run); no
+  nurse above the most weekend shifts any nurse of her role held before the
+  step. No dollar test on the fairness policy; on the cost policy dollars may
+  not rise.
+- **Not built:** booking a new agency shift so a nurse can drop a weekend (it
+  takes hours from a regular nurse). Runs no guarded move can break remain.
+- **The fairness order sees runs.** The weekends criterion (still third, after
+  staff overtime and preferences) now starts with the longest run over the
+  maximum, then how many regular nurses are over it, then the most weekend
+  shifts on one nurse and the total, as before. Eight steps instead of six.
+  The figures are stored as `weekendRuns` (`max`, `longest`, `over`); options
+  stored before 1.24.0 have none and read as nobody over.
+- **The cards say it:** "Weekends in a row: none over 2" or "Weekends in a
+  row: 1 nurse over 2 (longest 3: Marcus Reyes)"; a tie reads "(longest 3: 2
+  nurses)"; names follow the weekend line's rule; no line for older options.
+  "Less fair because" names the two new steps ("one nurse works 4 weekends in
+  a row (the unit allows 2) where the longest in Fairness Optimized is 2.").
+
+### Changed
+
+- `generateSchedule` takes `callerBreaksWeekendRuns`; the runner's baseline
+  sets it and breaks runs after the free exchanges (run before them, the
+  exchanges changed and a nurse on the default sample went from 1 unmet
+  preference to 3).
+- One run measure for the step, the figures and the cards
+  (`src/lib/engine/scheduler/weekend-run-facts.ts`). Ties follow roster order,
+  never staff ids (ids are made at import, and an order by id changed the
+  result from one import to the next).
+- Unchanged: levelling (`levelAndRelieve`, `canMoveShift`), the weekend
+  sweep's phases, the Weekend Shifts Required figures and local search.
+
+### Tests and pins moved
+
+- New: `src/__tests__/scheduler/weekend-runs.test.ts` (19: moves, each guard
+  with its refusal reason, strict improvement, the cost policy),
+  `src/__tests__/integration/weekend-runs.test.ts` (default sample, Med-Surg,
+  seed 1, with and without the step: nurses over 6 without, 0 with; no nurse
+  with more unmet preferences, no more staff overtime, same pick, same
+  dollars), and new cases in `fairness-order.test.ts` and
+  `variant-wording.test.ts`.
+- `variants.test.ts` PINNED_BUILDS: Fairness own run weekend score 0.153 to
+  0.200; Cost own run unmet preferences 30 to 25, weekend score 0.159 to
+  0.187; derived builds' weekend score in the last float digit only. The
+  bound "Fairness own run within 0.05 of the baseline's weekend score" is now
+  0.07 (breaking runs makes shares less even: 0.200 against 0.144).
+- `weekend-limit.test.ts` pins (vacancy roster): plain build unmet 46 to 43
+  (most 15 to 14), weekend score 0.262 to 0.226; Cost own run unmet 61 to 56
+  (most 15 to 14), weekend shifts 87 to 86, weekend score 0.191 to 0.272; run
+  figures added. Dollars unchanged.
+- `fair-hours.test.ts` bound 9: the free sweep run again on the baseline may
+  now answer "not_kinder" as well as "nothing_found" (seed 3: after breaking
+  runs, it finds a batch that is not kinder by the free-exchange test).
+- `agency-pass.test.ts`: every path's final list goes into
+  `breakWeekendRuns`; the baseline may make one relief check and one guarded
+  sweep per round of free exchanges.
+
+### Files
+
+`src/lib/engine/scheduler/weekend-runs.ts` (new),
+`src/lib/engine/scheduler/weekend-run-facts.ts` (new),
+`src/lib/engine/scheduler/index.ts`, `src/lib/engine/scheduler/runner.ts`,
+`src/lib/scenarios/fairness-order.ts`, `src/lib/scenarios/variant-wording.ts`,
+`src/app/scenarios/page.tsx`, `src/app/api/scenarios/route.ts`,
+`src/__tests__/scheduler/weekend-runs.test.ts` (new),
+`src/__tests__/integration/weekend-runs.test.ts` (new),
+`src/__tests__/scenarios/fairness-order.test.ts`,
+`src/__tests__/scenarios/variant-wording.test.ts`,
+`src/__tests__/integration/variants.test.ts`,
+`src/__tests__/integration/weekend-limit.test.ts`,
+`src/__tests__/integration/fair-hours.test.ts`,
+`src/__tests__/integration/agency-pass.test.ts`, `RULES_SPECIFICATION.md`,
+`docs/05-scheduling-rules.md`, `docs/11-generating-schedules.md`,
+`docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/KNOWN-TRAPS.md`,
+`CHANGELOG.md`, `CLAUDE.md`, `package.json`, `package-lock.json`.
+
+---
+
 ## [1.23.3] - 2026-12-13
 
 The founder looked at the schedule grid and said the coloured circles next to

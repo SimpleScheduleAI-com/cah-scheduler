@@ -132,19 +132,27 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
       // which is the build this bound has always checked. ──
       const { takeFreeFairnessExchanges } =
         await import("@/lib/engine/scheduler/runner");
-      // "nothing_found" and not merely "not taken": a batch the check refused
-      // would also be not taken, and would leave free exchanges in the
-      // baseline.
-      if (fairEntry.storedCandidate === "baseline")
+      // "nothing_found", or since 1.24.0 "not_kinder", and not merely "not
+      // taken": a batch refused for money, coverage or overtime would leave
+      // free exchanges in the baseline. Since 1.24.0 the baseline ends with
+      // breakWeekendRuns, after its rounds of free exchanges, so the sweep run
+      // again sees a schedule it did not make and can find exchanges; on seed
+      // 3 (measured 2026-12-13) it finds a batch that shortens runs (7
+      // weekends over to 6) but is not kinder by the free-exchange test
+      // (weekend share or preferences worse), the refusal the job itself
+      // would make.
+      if (fairEntry.storedCandidate === "baseline") {
+        const again = takeFreeFairnessExchanges(
+          { assignments: drafts, understaffed: [] },
+          ctx,
+        ).reason;
         expect
           .soft(
-            takeFreeFairnessExchanges(
-              { assignments: drafts, understaffed: [] },
-              ctx,
-            ).reason,
-            "bound 9: the free sweep still finds an exchange in the baseline",
+            ["nothing_found", "not_kinder"],
+            "bound 9: the free sweep still finds a free, kinder exchange in the baseline",
           )
-          .toBe("nothing_found");
+          .toContain(again);
+      }
       // And the schedule written has no overtime a move can relieve.
       const { relievableOvertime } =
         await import("@/lib/engine/scheduler/overtime-relief");

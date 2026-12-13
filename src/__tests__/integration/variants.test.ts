@@ -78,7 +78,12 @@ async function getScenarios(scheduleId: string): Promise<ScenarioRow[]> {
  * baseline was written to the schedule before the other four were built).
  * Recorded from the audit entries of that code; the same numbers must come out
  * of the job that writes nothing until the picks are made. A difference means
- * a build read the schedule's own written assignments.
+ * a build read the schedule's own written assignments. Re-recorded for 1.24.0
+ * (2026-12-13), when every build began to end with breakWeekendRuns: the
+ * Fairness own run's weekend score 0.153 to 0.200; the Cost own run's unmet
+ * preferences 30 to 25 and weekend score 0.159 to 0.187; the two derived
+ * builds' weekend score changed only in the last digit of the float (the same
+ * schedules, summed in another order). Counts, places and dollars unchanged.
  */
 const PINNED_BUILDS = {
   baseline: { assignmentCount: 378, dollars: 137226 },
@@ -88,7 +93,7 @@ const PINNED_BUILDS = {
     staffOvertime: 0,
     agency: 0,
     preferenceMisses: 36,
-    weekendScore: 0.15328592639755473,
+    weekendScore: 0.2003024702274379,
   },
   "fairness derived": {
     placesFilled: 378,
@@ -96,15 +101,15 @@ const PINNED_BUILDS = {
     staffOvertime: 0,
     agency: 0,
     preferenceMisses: 20,
-    weekendScore: 0.1438130757357617,
+    weekendScore: 0.14381307573576166,
   },
   "cost own run": {
     placesFilled: 378,
     overtime: 0,
     staffOvertime: 0,
     agency: 0,
-    preferenceMisses: 30,
-    weekendScore: 0.15871560048398228,
+    preferenceMisses: 25,
+    weekendScore: 0.18713118970548084,
     dollars: 137226,
   },
   "cost derived": {
@@ -113,7 +118,7 @@ const PINNED_BUILDS = {
     staffOvertime: 0,
     agency: 0,
     preferenceMisses: 20,
-    weekendScore: 0.1438130757357617,
+    weekendScore: 0.14381307573576166,
     dollars: 137226,
   },
 };
@@ -407,12 +412,15 @@ describe("two rows: the fairest, and the cheapest when it saves $50", () => {
     for (const own of ["fairness own run", "cost own run"])
       expect(fairState.candidates?.[own]?.figures, own).toBeDefined();
     // The Fairness own run is not left behind the baseline on weekend
-    // fairness: within 0.05 (about four weekend shifts of the sample's 108;
-    // it was 0.28 or more behind while the weekend sweep did not end).
+    // fairness: within 0.07 (about five weekend shifts of the sample's 108;
+    // it was 0.28 or more behind while the weekend sweep did not end). It was
+    // 0.05 before 1.24.0: breaking runs of weekends moves weekend shifts and
+    // can make the shares less even (seed 1: the own run 0.153 to 0.200
+    // against the baseline's 0.144, with its runs over the maximum broken).
     expect(
       fairState.candidates!["fairness own run"].weekendScore,
       "weekend fairness of the Fairness own run",
-    ).toBeLessThanOrEqual(baseline.weekendScore + 0.05);
+    ).toBeLessThanOrEqual(baseline.weekendScore + 0.07);
 
     // ── What the API says of the stored verdict ──
     // The Fairness row is the reference: no pair numbers, no comparison.

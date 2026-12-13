@@ -26,6 +26,8 @@ import {
 import { replaceAgencyShifts, replaceStaffOvertimeWithAgency } from "./agency";
 import { relieveOvertime } from "./overtime-relief";
 import { levelAndRelieve } from "./level-and-relieve";
+import { breakWeekendRuns } from "./weekend-runs";
+import { weekendRunMaximum } from "./weekend-run-facts";
 import {
   laborCost,
   type CostShift,
@@ -71,6 +73,7 @@ import type {
   GenerationResult,
   UnderstaffedShift,
   SchedulerContext,
+  WeightProfile,
 } from "./types";
 
 // ─── In-memory scoring (for FAIR/COST variants without writing to DB) ────────
@@ -379,7 +382,10 @@ export function measureCandidate(
     weekendScore: raw.fairness,
     preferenceScore: raw.preference,
     preferenceMisses: raw.preferenceMisses,
-    figures: fairnessFigures(assignments, context.staffMap),
+    figures: fairnessFigures(assignments, context.staffMap, {
+      maxConsecutiveWeekends: weekendRunMaximum(context.unitConfig),
+      outside: context.priorAssignments ?? [],
+    }),
     pairsKey: pairsKeyOf(assignments),
     ...(rates ? { dollars: draftsDollars(assignments, context, rates) } : {}),
   };
@@ -404,6 +410,59 @@ export function guardedFairnessSweep(
     context,
     { ...FAIR, protectPreferences: true, ...opts },
   );
+}
+
+/**
+ * A generated result with its runs of weekends broken again
+ * (`breakWeekendRuns`), and its list of short shifts read from the new list.
+ * The same result when the step makes no move.
+ */
+function afterWeekendRuns(
+  result: GenerationResult,
+  context: SchedulerContext,
+  weights: WeightProfile,
+): GenerationResult {
+  const assignments = breakWeekendRuns(result.assignments, context, weights);
+  if (comparePairs(result.assignments, assignments).identical) return result;
+  return {
+    assignments,
+    understaffed: describeUnderstaffed(assignments, context),
+  };
+}
+
+/** At most this many rounds of free exchanges and run breaking on the baseline. */
+const FREE_EXCHANGE_ROUNDS = 5;
+
+/**
+ * The baseline's last steps: the weekend exchanges that cost nothing
+ * (`takeFreeFairnessExchanges`), then `breakWeekendRuns`, in rounds. Breaking
+ * a run moves weekend shifts, so the free sweep can find new exchanges on its
+ * result; a round runs again while the exchanges were taken and the run step
+ * then moved something, at most `FREE_EXCHANGE_ROUNDS` rounds. Every round
+ * ends with `breakWeekendRuns`, so it stays the last step that moves shifts.
+ * `changed` counts the pairs every taken round changed; `reason` is the first
+ * round's (null when it was taken), as before 1.24.0.
+ */
+function freeExchangesAndRuns(
+  generated: GenerationResult,
+  context: SchedulerContext,
+): {
+  result: GenerationResult;
+  changed: number;
+  reason: FreeExchangeRefusal | null;
+} {
+  let current = generated;
+  let changed = 0;
+  let reason: FreeExchangeRefusal | null = null;
+  for (let round = 0; round < FREE_EXCHANGE_ROUNDS; round++) {
+    const free = takeFreeFairnessExchanges(current, context);
+    if (round === 0) reason = free.reason;
+    if (free.taken) changed += free.changed;
+    current = afterWeekendRuns(free.result, context, BALANCED);
+    // afterWeekendRuns returns its input itself when it moved nothing.
+    if (!free.taken || current === free.result) break;
+  }
+  return { result: current, changed, reason };
 }
 
 /** The sweep Balanced's free exchanges use. */
@@ -871,17 +930,24 @@ async function runLockedJob(
 
     // (1) The baseline build: BALANCED weights, then the weekend exchanges
     // that cost nothing (same hours and no more overtime for everyone,
-    // coverage kept, no preference lost; see takeFreeFairnessExchanges). It
-    // is the pool's coverage reference and its first member.
+    // coverage kept, no preference lost; see takeFreeFairnessExchanges), then
+    // the step that breaks runs of weekends (breakWeekendRuns). It is the
+    // pool's coverage reference and its first member.
     setProgress(jobId, 10, "Building schedules (1 of 5)");
+    // Runs of weekends are broken after the free exchanges, not before them
+    // (`callerBreaksWeekendRuns`): the exchanges then see the build they saw
+    // before 1.24.0, and breakWeekendRuns stays the last step that moves
+    // shifts. Breaking runs first changed which exchanges were found and left
+    // a nurse with more unmet preferences (docs/KNOWN-TRAPS.md).
     const balancedGenerated = generateSchedule(
       scheduleId,
       BALANCED,
       1500,
       undefined,
       balancedSeed,
+      { callerBreaksWeekendRuns: true },
     );
-    const freeExchanges = takeFreeFairnessExchanges(balancedGenerated, context);
+    const freeExchanges = freeExchangesAndRuns(balancedGenerated, context);
     const balancedResult = freeExchanges.result;
     const baseline = measureCandidate(
       "baseline",
@@ -941,7 +1007,11 @@ async function runLockedJob(
     recomputeOvertimeFlags(fairHanded, context.priorAssignments ?? []);
     const fairAgency = replaceAgencyShifts(fairHanded, context, FAIR);
     recomputeOvertimeFlags(fairAgency, context.priorAssignments ?? []);
-    const fairFinal = levelAndRelieve(fairAgency, context, FAIR);
+    const fairFinal = breakWeekendRuns(
+      levelAndRelieve(fairAgency, context, FAIR),
+      context,
+      FAIR,
+    );
     const fairDerived = measureCandidate(
       "fairness derived",
       fairFinal,
@@ -1009,7 +1079,11 @@ async function runLockedJob(
       COST_OPTIMIZED,
     );
     recomputeOvertimeFlags(costAgency, context.priorAssignments ?? []);
-    const costFinal = levelAndRelieve(costAgency, costContext, COST_OPTIMIZED);
+    const costFinal = breakWeekendRuns(
+      levelAndRelieve(costAgency, costContext, COST_OPTIMIZED),
+      costContext,
+      COST_OPTIMIZED,
+    );
     const costDerived = measureCandidate(
       "cost derived",
       costFinal,

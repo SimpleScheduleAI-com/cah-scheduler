@@ -40,6 +40,10 @@ Each step only applies when it leaves someone to choose. **A preference never le
 
 **A final pass shares the hours.** When the schedule is otherwise finished, the generator moves shifts from the nurse who has the most above her fair share to the nurse of the same role who has the most below it, as long as they differ by more than one shift and every rule still holds (rest hours, hour limits, charge and supervision, weekend exemption, no overtime, and nobody over her contract). A nurse's fair share is her contract hours for the schedule; if there is less work than contract hours, everyone falls short by the same fraction. Per-diem nurses and nurses of other units who hold shifts here give them up first.
 
+**A last pass breaks up runs of weekends.** After everything else, if a regular nurse works more weekends in a row than your unit allows (Settings → Units → Max Consecutive Weekends, 2 by default), the generator looks for a swap: another nurse (staff, per-diem or agency) takes one of her weekend shifts and she takes one of that nurse's weekday shifts, or three nurses pass shifts around. Every shift swapped is the same length, so nobody's hours change. A swap is only made when every rule still holds and nobody is worse off: no overtime added, nobody over her contract hours that week, nobody with more unmet preferences, no weekend for a nurse exempt from weekends, nobody else pushed into too many weekends in a row, and nobody with more weekend shifts than the most any nurse of her role already had. Weekends she works in another unit, or just before or after this schedule, count toward her run.
+
+**Some runs can remain.** When no swap passes all those checks, the run stays, and the card says so ("Weekends in a row: 1 nurse over 2"). The app does not book an extra agency shift just to give a nurse a weekend off, because that would take hours away from one of your regular nurses; if you want that, change the schedule by hand.
+
 **What this looks like.** On the demo hospital, regular nurses end up at about 83% to 94% of their contract hours, no one is on overtime, no per-diem or agency nurse is used, and shift-type preferences are met (the demo hospital is built so that every preference can be met). A nurse who is exempt from weekends has no weekend shift. Hours are only close to contract when the roster has enough people: if your regular staff cannot cover the shifts, some will be over and the generator will not leave places empty to keep them under.
 
 **Generation takes a few seconds on the demo hospital.** The app makes five schedules each time (see "How the five schedules differ" below), and the step that moves weekend shifts between nurses stops as soon as no move helps (in the first build of version 1.14 it did not, and a run could take up to 45 seconds).
@@ -91,18 +95,21 @@ The app compares two schedules step by step. The first step on which they differ
 2. **The most overtime shifts on one nurse.**
 3. **The most unmet preferences on one nurse.**
 4. **Unmet preferences in total.**
-5. **The most weekend shifts on one regular nurse.**
-6. **Weekend shifts worked by regular staff in total.**
+5. **The longest run of weekends in a row beyond your unit's limit.** A run within the limit counts as none.
+6. **How many regular nurses work more weekends in a row than the limit.**
+7. **The most weekend shifts on one regular nurse.**
+8. **Weekend shifts worked by regular staff in total.**
 
-So overtime asked of staff comes first, then preferences, then weekends. For preferences and for weekends the app looks first at the nurse who is worst off, and only then at the total. For example, a schedule in which no nurse has more than 4 unmet preferences is fairer than one in which one nurse has 11, even if the second has fewer unmet preferences in total.
+So overtime asked of staff comes first, then preferences, then weekends. For preferences and for weekends the app looks first at the nurse who is worst off, and only then at the total; for weekends it looks at weekends in a row before the number of weekend shifts. For example, a schedule in which no nurse has more than 4 unmet preferences is fairer than one in which one nurse has 11, even if the second has fewer unmet preferences in total.
 
 Who is counted:
 
 - **Staff overtime:** everyone who is not an agency nurse, per-diem nurses included. A shift is overtime when it takes the nurse over 40 hours in a Monday to Sunday week.
 - **Unmet preferences:** every nurse on the schedule, per-diem and agency nurses included. A shift counts one unmet preference for each of these it breaks: it is not her preferred shift type, it falls on one of her preferred days off, it falls on a weekend she asked to avoid. So one shift can count up to three. A nurse with no preferences on file has none.
 - **Weekend shifts:** full-time, part-time and float nurses who are not exempt from weekends and work at least one shift on this schedule. A weekend shift is a shift on a Saturday or a Sunday.
+- **Weekends in a row:** full-time, part-time and float nurses. Saturday and Sunday of one weekend are one weekend. Weekends she works in another unit's schedule, or just before or after this one, count.
 
-When two schedules are equal on all six steps, the cheaper one is chosen when every schedule has a dollar figure.
+When two schedules are equal on all eight steps, the cheaper one is chosen when every schedule has a dollar figure.
 
 ### Why Fairness Optimized can cost more
 
@@ -116,9 +123,10 @@ Each card has its name and status, then one sentence about it ("The fairest of t
 - **Staff overtime:** "none", or for example "17 shifts · most for one nurse 5 (Denise Walker)"
 - **Unmet preferences:** for example "143 in total · most for one nurse 28 (Carol Ramirez)"
 - **Weekend shifts:** for example "4 to 11 per nurse (most: Raymond Patterson) · 131 by regular staff" (the fewest and the most weekend shifts a regular nurse works, the nurse who works the most, then the total)
+- **Weekends in a row:** "none over 2", or for example "1 nurse over 2 (longest 3: Marcus Reyes)" (how many regular nurses work more weekends in a row than your unit allows, and who has the longest run; the number is your unit's limit). Options made before version 1.24 do not have this line.
 - **Agency:** "none", "1 shift" or "19 shifts"
 
-When several nurses share the most, the line says how many instead of a name: "most for one nurse 4 (2 nurses)", or on the weekend line "(most: 2 nurses)". A nurse who has left the roster since is shown as "A nurse no longer on the roster". Names are shown to managers only, as on the schedule itself.
+When several nurses share the most, the line says how many instead of a name: "most for one nurse 4 (2 nurses)", or on the weekend line "(most: 2 nurses)", and on the weekends-in-a-row line "(longest 3: 2 nurses)". A nurse who has left the roster since is shown as "A nurse no longer on the roster". Names are shown to managers only, as on the schedule itself.
 
 The **Cost Optimized** card adds, under its figures:
 

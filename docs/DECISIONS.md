@@ -1502,3 +1502,52 @@ pick also needs a guard is still open after the stress rerun.
   be a day ahead of the nurse's; a nurse calling in at 8 pm for tonight must not
   be refused. Managers may still record past leave (sick calls entered after
   the fact).
+
+## 2026-12-13 — A last step breaks runs of weekends; the fairness order compares runs (1.24.0)
+
+The founder's Med-Surg schedule for January 2027 had Laura Peterson on four
+weekends in a row, against a unit maximum of 2; seven regular staff were over
+it. The weekend limit of 1.23.1 only refuses an agency hand-back, the weekend
+sweep sees runs only through a soft penalty, and levelling, which runs after
+the sweep, moves weekend shifts without looking at runs. Founder, 2026-12-13:
+"When we are talking about fairness, only think about fairness. Cost can be
+secondary."
+
+Decided:
+
+- **A step of its own, last in every build** (`breakWeekendRuns`,
+  `weekend-runs.ts`), so what it leaves is what the manager gets. It exchanges
+  or rotates shifts of the same length (so nobody's paid hours change) between
+  a nurse over the maximum and any partner the hard rules allow, agency and
+  per-diem included, and takes a move only when (longest run over, staff over,
+  weekends over) strictly improves, which is also why it always ends. Guards
+  on every policy: hard rules, charge place, supervision and preceptor, role
+  mix, no hours over 40 added, no week above a nurse's contract, no nurse
+  with more unmet preferences, no weekend for an exempt nurse, no partner
+  pushed over (or longer, if already over), and a weekend-shift ceiling (the
+  most any regular nurse of the role held before). No dollar test on the
+  fairness policy; on the cost policy dollars may not rise.
+- **On the baseline it runs after the free exchanges only,** in rounds with
+  them (at most 5) so the baseline still holds the free exchanges its own
+  run breaking opens up. Running it inside `generateSchedule` as well changed
+  the exchanges' input; on the default sample a nurse went from 1 unmet
+  preference to 3.
+- **The weekends criterion of the fairness order starts with runs**: the
+  longest run over the maximum, then how many staff are over it, then the two
+  weekend-shift measures. It stays after staff overtime and preferences. The
+  cards say "Weekends in a row: none over 2" or "1 nurse over 2 (longest 3:
+  name)".
+- **Not built: booking a new agency shift so a nurse can drop a weekend.** It
+  would take a shift away from a regular nurse with nothing in return, leaving
+  her below her contract hours (a pay and retention question for the
+  manager, not a fairness swap). Runs no exchange can break therefore remain;
+  the card shows how many. Revisit if the founder wants agency booked for
+  fairness.
+
+Rejected: (1) a run check inside levelling (`canMoveShift`) and the weekend
+sweep's phases: more places to keep coherent, and levelling's moves are about
+hours; (2) a guard on the pick only: it hides a schedule instead of fixing
+it.
+
+If wrong: remove the calls (the step is one file); the figures without run
+steps read as before.

@@ -331,6 +331,10 @@ Staff at or below the target have no violation. Shortfall is handled by the sche
 
 **Who is flagged:** your regular staff (full-time, part-time and float). Per-diem and agency nurses choose the days they offer, so a nurse who offered every weekend is not flagged for working them.
 
+**A last pass breaks up runs (version 1.24).** When a schedule is generated, the last thing the app does is look for swaps that take a nurse off one weekend of a run that is too long: another nurse (staff, per-diem or agency) takes her weekend shift and she takes a weekday shift of the same length instead. It only swaps when every rule still holds and nobody ends up worse off (no overtime added, nobody over contract hours that week, nobody with more unmet preferences, nobody exempt from weekends put on one, nobody else given too many weekends in a row). Each option card shows how many nurses are still over the limit ("Weekends in a row: none over 2").
+
+**Why some runs remain:** when no swap passes every check, for example because every possible partner would go over 40 hours that week or lose a preference, the run stays and is flagged. The app will not book an extra agency shift only to give a nurse a weekend off, because that takes hours away from a regular nurse. You can still fix it by hand.
+
 **Why it's soft:** Sometimes unavoidable with small staff, but we try.
 
 ### 4. Holiday Fairness

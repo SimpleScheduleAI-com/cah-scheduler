@@ -741,7 +741,7 @@ subagent completes work in the same tree, before building on top of them.
   never fairer than Fairness Optimized would hold in one place and not the
   other.
 - **The card's figures are the stored ones; `variantFacts` recomputes and can
-  differ after a roster edit.** `scenario.fairness_figures` holds the six
+  differ after a roster edit.** `scenario.fairness_figures` holds the
   figures as measured when the picks were made; the cards, "Less fair
   because" and the deciding step read them. `variantFacts` counts from the
   snapshot with today's staff records (agency, float, the fewest weekend
@@ -756,7 +756,9 @@ subagent completes work in the same tree, before building on top of them.
   weekend shift and a weekday shift of the same length that cost nothing and
   even out weekends may remain in it. Deliberately not changed (the builds were out of scope;
   `docs/DECISIONS.md`, 2026-12-12). Running it on every build changes which
-  build wins: re-measure on the stress harness first.
+  build wins: re-measure on the stress harness first. (Since 1.24.0 every
+  build does end with `breakWeekendRuns`, which takes exchanges of this kind
+  for runs over the maximum only.)
 - **An existing database needs `npm run db:push` for `scenario.fairness_figures`
   (1.23.0).** Without the column the Schedule Variants page and generation fail
   on a missing column.
@@ -786,12 +788,40 @@ subagent completes work in the same tree, before building on top of them.
   flags between hand-overs, so a flag read there can be stale; it reads the
   agency nurse's week from the state instead. `relieveOvertime` recomputes the
   flags at the start of every round, so its flags are current.
-- **The weekend limit does not shorten runs of weekends made earlier in the
-  build.** It only refuses a hand-back. Runs made by construction and the
-  sweeps stay (on the stressed roster a night charge nurse works one shift on
-  each of 8 weekends in a row, and the plain build has runs of 6) and show as
-  fairness flags. It also leaves the plain and cost builds alone, so a build
-  there can still hand a nurse a third weekend in a row.
+- **The weekend limit only refuses a hand-back; since 1.24.0 a last step
+  breaks runs.** The limit does not shorten runs made earlier in the build
+  and leaves the plain and cost builds alone. `breakWeekendRuns`
+  (`weekend-runs.ts`), the last step of every build, now breaks runs over the
+  maximum on all five builds by exchanges of equal-length shifts. Runs no
+  guarded exchange can break still remain (measured 2026-12-13: on the
+  stressed 12-week Med-Surg roster the picked build went from 9 nurses over
+  with a run of 6 to 1 over with a run of 4) and show as fairness flags and
+  on the card's "Weekends in a row" line.
+
+## Breaking runs of weekends: limits to know (2026-12-13)
+
+- **Any step placed after `breakWeekendRuns` that moves shifts makes runs
+  again.** It must stay the last step that moves shifts in `generateSchedule`,
+  on the baseline (after the free exchanges) and on both derived builds. A new
+  late step goes before it; if it cannot, call `breakWeekendRuns` again after
+  it. Levelling moves weekend shifts without looking at runs (it made the
+  founder's Med-Surg run of 4 in 2026-12, from 4 to 7 nurses over).
+- **On the baseline it runs after the free exchanges, not before (1.24.0).**
+  Run before them it changed which exchanges were found: on the default
+  sample (Med-Surg, seed 1) one nurse went from 1 unmet preference to 3.
+  `generateSchedule(..., { callerBreaksWeekendRuns: true })` leaves it to the
+  runner. Any other caller that runs a step after `generateSchedule` should do
+  the same. Because the step moves weekend shifts, the free sweep can find
+  new exchanges after it: the runner runs the two in rounds (at most 5) and
+  the gate's "baseline holds every free exchange" bound now also accepts
+  "not_kinder" (fair-hours bound 9).
+- **Tie-breaks follow the roster's order, never staff ids.** Ids are made at
+  import, so an order by id made the step's result (and the integration pins)
+  change from one import of the same workbook to the next.
+- **The step runs on every build, so it can change which build wins.** It
+  lowers runs in each build by different amounts; the fairness order now
+  compares runs before weekend shifts. The 1.24.0 pins of the builds moved
+  for this reason (CHANGELOG).
 
 ## Nurse portal: two layers decide access (2026-12-13)
 

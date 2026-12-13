@@ -57,6 +57,13 @@ vi.mock("@/lib/engine/scheduler/levelling", async () => {
   return { ...actual, levelHours: vi.fn(actual.levelHours) };
 });
 
+vi.mock("@/lib/engine/scheduler/weekend-runs", async () => {
+  const actual = await vi.importActual<
+    typeof import("@/lib/engine/scheduler/weekend-runs")
+  >("@/lib/engine/scheduler/weekend-runs");
+  return { ...actual, breakWeekendRuns: vi.fn(actual.breakWeekendRuns) };
+});
+
 vi.setConfig({ testTimeout: 180_000 });
 
 useScratchDatabase();
@@ -67,6 +74,8 @@ describe("the agency pass runs in every variant path", () => {
     const levelling = await import("@/lib/engine/scheduler/levelling");
     const relief = await import("@/lib/engine/scheduler/overtime-relief");
     const scheduler = await import("@/lib/engine/scheduler");
+    const weekendRuns = await import("@/lib/engine/scheduler/weekend-runs");
+    vi.mocked(weekendRuns.breakWeekendRuns).mockClear();
     const localSearch = await import("@/lib/engine/scheduler/local-search");
     vi.mocked(localSearch.weekendRedistributionSweep).mockClear();
     vi.mocked(agency.replaceAgencyShifts).mockClear();
@@ -95,18 +104,22 @@ describe("the agency pass runs in every variant path", () => {
     // The hand-over step runs once, on the derived Fairness candidate.
     expect(handCalls.calls).toHaveLength(1);
 
-    // The preference guard is on exactly two weekend sweeps (one definition,
-    // guardedFairnessSweep): Balanced's free exchanges (2026-12-06) and the
-    // Fairness candidate derived from Balanced. If the runner stops setting
-    // the flag, or sets it on another sweep, this fails.
+    // The preference guard is on the weekend sweeps of one definition
+    // (guardedFairnessSweep) and no others: Balanced's free exchanges
+    // (2026-12-06; equal hours only; since 1.24.0 once per round of free
+    // exchanges and run breaking, so at least once) and the Fairness
+    // candidate derived from Balanced (exactly once). If the runner stops
+    // setting the flag, or sets it on another sweep, this fails.
     const sweepWeights = vi
       .mocked(localSearch.weekendRedistributionSweep)
       .mock.calls.map((c) => c[2]);
+    const guarded = sweepWeights.filter((w) => w.protectPreferences === true);
+    expect(guarded.filter((w) => !w.equalHoursOnly)).toHaveLength(1);
     expect(
-      sweepWeights.filter((w) => w.protectPreferences === true),
-    ).toHaveLength(2);
+      guarded.filter((w) => w.equalHoursOnly === true).length,
+    ).toBeGreaterThanOrEqual(1);
     expect(sweepWeights.filter((w) => !w.protectPreferences).length).toBe(
-      sweepWeights.length - 2,
+      sweepWeights.length - guarded.length,
     );
     expect(sweepWeights.length).toBeGreaterThan(1);
 
@@ -189,10 +202,11 @@ describe("the agency pass runs in every variant path", () => {
       ).toEqual([]);
       // After Balanced's own path (2026-12-06): the check of its free weekend
       // exchanges, one more relief call under Balanced's weights on the
-      // exchanged schedule, made only when the sweep changed something. The
-      // next path's first relief runs under FAIR weights, so the two cannot
-      // be confused.
-      if (
+      // exchanged schedule, made only when the sweep changed something; since
+      // 1.24.0 one per round of free exchanges and run breaking. The next
+      // path's first relief runs under FAIR weights, so the two cannot be
+      // confused.
+      while (
         k === 0 &&
         p < steps.length &&
         steps[p].kind === "R" &&
@@ -202,9 +216,23 @@ describe("the agency pass runs in every variant path", () => {
     }
     expect(p).toBe(steps.length);
 
-    // What each full run (generateSchedule) returned is its path's final list.
+    // Since 1.24.0 every path ends with breakWeekendRuns, which takes the
+    // path's final list (levelling's output) and returns it, or a copy with
+    // runs of weekends broken. The final lists of paths 1 to 4 go into it
+    // directly; Balanced's goes through its free exchanges first.
+    const breaks = vi.mocked(weekendRuns.breakWeekendRuns).mock;
+    for (const final of finals.slice(1))
+      expect(breaks.calls.map((c) => c[0])).toContain(final);
+    // What each full run (generateSchedule) returned is its path's final list,
+    // through breakWeekendRuns (the Balanced run leaves that step to the
+    // runner, after its free exchanges, and returns the list itself).
     const runs = vi.mocked(scheduler.generateSchedule).mock.results;
     expect(runs).toHaveLength(3);
-    for (const run of runs) expect(finals).toContain(run.value.assignments);
+    for (const run of runs) {
+      const returned = run.value.assignments;
+      const i = breaks.results.findIndex((r) => r.value === returned);
+      const final = finals.includes(returned) ? returned : breaks.calls[i]?.[0];
+      expect(finals).toContain(final);
+    }
   });
 });
