@@ -467,6 +467,72 @@ describe("replaceAgencyShifts", () => {
   });
 });
 
+describe("replaceAgencyShifts: the weekend limit (fairness)", () => {
+  // Day shifts from Monday 2026-12-28 to Sunday 2027-01-31. Saturdays:
+  // 2027-01-02, 01-09, 01-16, 01-23. The unit allows 2 weekends in a row.
+  const W = (monthDay: string) => `2027-${monthDay}`;
+  const wShifts = Array.from({ length: 35 }, (_, i) =>
+    dayShift(addDays("2026-12-28", i)),
+  );
+  const wCtx = (
+    staff: StaffInfo[],
+    overrides: Partial<SchedulerContext> = {},
+  ) =>
+    buildCtx(staff, {
+      shifts: wShifts,
+      shiftMap: new Map(wShifts.map((s) => [s.id, s])),
+      ...overrides,
+    });
+  const on = (staffId: string, ...monthDays: string[]) =>
+    monthDays.map((md) => draft(staffId, W(md)));
+  /** A row the nurse works in another unit (an outside row of the context). */
+  const outside = (staffId: string, monthDay: string): AssignmentDraft => ({
+    ...draft(staffId, W(monthDay)),
+    shiftId: `outside:icu-${staffId}-${monthDay}`,
+    unit: "ICU",
+    outside: true,
+    outsideWindow: "inside",
+  });
+
+  it("the only staff candidate works Sat 01-02 and 01-09: under FAIR the booking on Sat 01-16 stays; under BALANCED she takes it", () => {
+    const list = [...on("ag", "01-16"), ...on("n", "01-02", "01-09")];
+    const ctx = wCtx([agencyRN(), nurse("n")]);
+    expect(whoOn(replaceAgencyShifts(list, ctx, FAIR), W("01-16"))).toEqual([
+      "ag",
+    ]);
+    expect(whoOn(replaceAgencyShifts(list, ctx, BALANCED), W("01-16"))).toEqual(
+      ["n"],
+    );
+  });
+
+  it("a second candidate inside the limit takes it under FAIR", () => {
+    // n (regular, under contract) would be preferred but would break the
+    // limit; the per-diem nurse offered Sat 01-16 and works no weekend.
+    const list = [...on("ag", "01-16"), ...on("n", "01-02", "01-09")];
+    const ctx = wCtx([agencyRN(), nurse("n"), perDiemRN("pd")], {
+      prnAvailability: [{ staffId: "pd", availableDates: [W("01-16")] }],
+    });
+    expect(whoOn(replaceAgencyShifts(list, ctx, FAIR), W("01-16"))).toEqual([
+      "pd",
+    ]);
+  });
+
+  it("a booking flagged overtime is not limited: under FAIR the candidate who would break the limit takes it", () => {
+    // The agency nurse works Wed 01-13 to Fri 01-15 in another unit (36 h),
+    // so her Saturday here is overtime, as the caller has flagged it.
+    const booked = { ...draft("ag", W("01-16")), isOvertime: true };
+    const list = [booked, ...on("n", "01-02", "01-09")];
+    const ctx = wCtx([agencyRN(), nurse("n")], {
+      priorAssignments: ["01-13", "01-14", "01-15"].map((md) =>
+        outside("ag", md),
+      ),
+    });
+    expect(whoOn(replaceAgencyShifts(list, ctx, FAIR), W("01-16"))).toEqual([
+      "n",
+    ]);
+  });
+});
+
 describe("generateSchedule runs the agency pass before levelling", () => {
   it("calls replaceAgencyShifts, then levelHours", async () => {
     const { buildContext } = await import("@/lib/engine/rule-engine");

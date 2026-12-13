@@ -607,6 +607,195 @@ describe("relieveOvertime gives an agency booking the same search (final review 
   });
 });
 
+describe("relieveOvertime: the weekend limit on an agency hand-back (fairness)", () => {
+  // Day shifts from Monday 2026-12-28 to Sunday 2027-01-31, one person each.
+  // Saturdays: 2027-01-02, 01-09, 01-16, 01-23; Sundays: 01-03, 01-10, 01-17.
+  // The unit allows 2 weekends in a row (defaultUnitConfig).
+  const W = (monthDay: string) => `2027-${monthDay}`;
+  const wShift = (date: string) =>
+    makeShift({ id: `w-${date}`, date, unit: UNIT, requiredStaffCount: 1 });
+  const wShifts = Array.from({ length: 35 }, (_, i) =>
+    wShift(addDays("2026-12-28", i)),
+  );
+  const on = (staffId: string, ...monthDays: string[]) =>
+    monthDays.map((md) => onShift(staffId, wShift(W(md))));
+  const agencyNurse = () =>
+    nurse("ag", { employmentType: "agency", fte: 0, homeUnit: null });
+  const wCtx = (
+    staff: StaffInfo[],
+    overrides: Partial<SchedulerContext> = {},
+  ) => buildCtx(staff, overrides, wShifts);
+  /** A row of another schedule (an outside row of the context). */
+  const outside = (
+    staffId: string,
+    monthDay: string,
+    window: "before" | "inside",
+  ): AssignmentDraft => ({
+    ...outsideRow(staffId, W(monthDay)),
+    outsideWindow: window,
+  });
+
+  /** Case 8: people per shift and charge places unchanged, no new overtime. */
+  function expectSafe(
+    before: AssignmentDraft[],
+    after: AssignmentDraft[],
+    ctx: SchedulerContext,
+  ) {
+    const count = (list: AssignmentDraft[]) => {
+      const m = new Map<string, number>();
+      for (const a of list) m.set(a.shiftId, (m.get(a.shiftId) ?? 0) + 1);
+      return [...m.entries()].sort();
+    };
+    expect(count(after)).toEqual(count(before));
+    const charge = (list: AssignmentDraft[]) =>
+      list
+        .filter((a) => a.isChargeNurse)
+        .map((a) => a.shiftId)
+        .sort();
+    expect(charge(after)).toEqual(charge(before));
+    const flagged = (list: AssignmentDraft[]) => {
+      const copy = list.map((a) => ({ ...a }));
+      recomputeOvertimeFlags(copy, ctx.priorAssignments ?? []);
+      return copy
+        .filter((a) => a.isOvertime)
+        .map((a) => `${a.shiftId}:${a.staffId}`);
+    };
+    const wasFlagged = new Set(flagged(before));
+    for (const key of flagged(after)) expect(wasFlagged.has(key)).toBe(true);
+  }
+
+  it("the only taker works Sat 01-02 and 01-09: under FAIR the agency booking on Sat 01-16 stays; under BALANCED and COST she takes it", () => {
+    const list = [...on("ag", "01-16"), ...on("n", "01-02", "01-09")];
+    const ctx = wCtx([nurse("n"), agencyNurse()]);
+
+    const fair = relieveOvertime(list, ctx, FAIR);
+    expect(pairs(fair)).toEqual(pairs(list));
+    expectSafe(list, fair, ctx);
+    for (const weights of [BALANCED, COST_OPTIMIZED]) {
+      const out = relieveOvertime(list, ctx, weights);
+      expect(whoOn(out, W("01-16"))).toEqual(["n"]);
+      expectSafe(list, out, ctx);
+    }
+  });
+
+  it("a second weekend in a row is inside the limit: with only Sat 01-09 worked she takes it under FAIR", () => {
+    const list = [...on("ag", "01-16"), ...on("n", "01-09")];
+    const ctx = wCtx([nurse("n"), agencyNurse()]);
+    const out = relieveOvertime(list, ctx, FAIR);
+    expect(whoOn(out, W("01-16"))).toEqual(["n"]);
+    expectSafe(list, out, ctx);
+  });
+
+  it("two takers: the first in staff-list order would break the limit, so the second takes it under FAIR", () => {
+    // a works Sat 01-02 and 01-09 (01-16 would be her third weekend in a
+    // row); b works Sat 01-02 and 01-23 (01-16 makes a run of two).
+    const list = [
+      ...on("ag", "01-16"),
+      ...on("a", "01-02", "01-09"),
+      ...on("b", "01-02", "01-23"),
+    ];
+    const ctx = wCtx([nurse("a"), nurse("b"), agencyNurse()]);
+    const out = relieveOvertime(list, ctx, FAIR);
+    expect(whoOn(out, W("01-16"))).toEqual(["b"]);
+    expectSafe(list, out, ctx);
+  });
+
+  it("two steps: the limit applies to Y, who would take the agency Saturday", () => {
+    // y works Wed 01-13, Thu 01-14 and Fri 01-15 (36 h), so she can take Sat
+    // 01-16 only once the per-diem nurse z (offered Fri 01-15 only) takes her
+    // Friday. y also works Sat 01-02 and 01-09.
+    const list = [
+      ...on("ag", "01-16"),
+      ...on("y", "01-02", "01-09", "01-13", "01-14", "01-15"),
+    ];
+    const ctx = wCtx([nurse("y"), perDiemRN("z"), agencyNurse()], {
+      prnAvailability: [{ staffId: "z", availableDates: [W("01-15")] }],
+    });
+
+    const fair = relieveOvertime(list, ctx, FAIR);
+    expect(pairs(fair)).toEqual(pairs(list));
+    expectSafe(list, fair, ctx);
+    // The control: without the limit the two steps are made.
+    const balanced = relieveOvertime(list, ctx, BALANCED);
+    expect(whoOn(balanced, W("01-15"))).toEqual(["z"]);
+    expect(whoOn(balanced, W("01-16"))).toEqual(["y"]);
+    expectSafe(list, balanced, ctx);
+  });
+
+  it("two steps: the limit applies to Z, who would take Y's Sunday", () => {
+    // y works Wed 01-13, Thu 01-14 and Sun 01-17 (36 h), inside the limit for
+    // Sat 01-16. The per-diem nurse z (offered Sundays only) works Sun 01-03
+    // and 01-10: y's Sunday 01-17 would be her third weekend in a row.
+    const list = [
+      ...on("ag", "01-16"),
+      ...on("y", "01-13", "01-14", "01-17"),
+      ...on("z", "01-03", "01-10"),
+    ];
+    const ctx = wCtx([nurse("y"), perDiemRN("z"), agencyNurse()], {
+      prnAvailability: [
+        { staffId: "z", availableDates: [W("01-03"), W("01-10"), W("01-17")] },
+      ],
+    });
+
+    const fair = relieveOvertime(list, ctx, FAIR);
+    expect(pairs(fair)).toEqual(pairs(list));
+    expectSafe(list, fair, ctx);
+    const balanced = relieveOvertime(list, ctx, BALANCED);
+    expect(whoOn(balanced, W("01-17"))).toEqual(["z"]);
+    expect(whoOn(balanced, W("01-16"))).toEqual(["y"]);
+    expectSafe(list, balanced, ctx);
+  });
+
+  it("weekends before the period count: her Saturdays 01-02 and 01-09 are outside rows of another schedule", () => {
+    const list = on("ag", "01-16");
+    const ctx = wCtx([nurse("n"), agencyNurse()], {
+      priorAssignments: [
+        outside("n", "01-02", "before"),
+        outside("n", "01-09", "before"),
+      ],
+    });
+
+    const fair = relieveOvertime(list, ctx, FAIR);
+    expect(pairs(fair)).toEqual(pairs(list));
+    expectSafe(list, fair, ctx);
+    const balanced = relieveOvertime(list, ctx, BALANCED);
+    expect(whoOn(balanced, W("01-16"))).toEqual(["n"]);
+  });
+
+  it("an overtime move is not limited: a staff nurse's overtime Saturday goes to the nurse on her third weekend in a row", () => {
+    // x works Wed 01-13 to Sat 01-16 (48 h, Saturday is overtime); t works
+    // Sat 01-02 and 01-09.
+    const list = [
+      ...on("x", "01-13", "01-14", "01-15", "01-16"),
+      ...on("t", "01-02", "01-09"),
+    ];
+    const ctx = wCtx([nurse("x"), nurse("t")]);
+    const out = relieveOvertime(list, ctx, FAIR);
+    expect(whoOn(out, W("01-16"))).toEqual(["t"]);
+    recomputeOvertimeFlags(out, []);
+    expect(out.filter((a) => a.isOvertime)).toEqual([]);
+    expectSafe(list, out, ctx);
+  });
+
+  it("an agency booking that is itself overtime is handled as overtime: not limited", () => {
+    // The agency nurse works Wed 01-13 to Fri 01-15 in another unit (36 h),
+    // so her Saturday here is overtime. t works Sat 01-02 and 01-09.
+    const list = [...on("ag", "01-16"), ...on("t", "01-02", "01-09")];
+    const ctx = wCtx([nurse("t"), agencyNurse()], {
+      priorAssignments: ["01-13", "01-14", "01-15"].map((md) =>
+        outside("ag", md, "inside"),
+      ),
+    });
+    const flaggedFirst = list.map((a) => ({ ...a }));
+    recomputeOvertimeFlags(flaggedFirst, ctx.priorAssignments ?? []);
+    expect(flaggedFirst.find((a) => a.staffId === "ag")?.isOvertime).toBe(true);
+
+    const out = relieveOvertime(list, ctx, FAIR);
+    expect(whoOn(out, W("01-16"))).toEqual(["t"]);
+    expectSafe(list, out, ctx);
+  });
+});
+
 describe("levelAndRelieve: levelling and relief in turn until relief finds nothing", () => {
   it("levels again after a relief move: the relieved nurse gets a per-diem shift back and ends at her share", () => {
     // x (0.9 FTE, share 72 h over the two weeks) works Monday to Thursday of

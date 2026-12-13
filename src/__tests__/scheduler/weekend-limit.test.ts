@@ -64,6 +64,14 @@ describe("handBackBreaksWeekendLimit", () => {
     expect(f("fairness", "01-16", ["01-02", "01-09"], 3)).toBe(false);
     expect(f("fairness", "01-16", ["12-26", "01-02", "01-09"], 3)).toBe(true);
   });
+  it("refuses when the weekends after alone reach the maximum", () => {
+    // worked Sat 01-23 and Sat 01-30; asked: Sat 01-16 (nothing before it)
+    expect(f("fairness", "01-16", ["01-23", "01-30"])).toBe(true);
+  });
+  it("with a unit maximum of 1, any weekend next to a worked one is refused", () => {
+    expect(f("fairness", "01-16", ["01-09"], 1)).toBe(true);
+    expect(f("fairness", "01-16", [], 1)).toBe(false);
+  });
   it("defaults to 2 when the context has no unit config", () => {
     expect(
       handBackBreaksWeekendLimit(

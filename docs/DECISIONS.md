@@ -1414,3 +1414,39 @@ score higher on fairness"). The line is removed from the cards; the four bars
 
 If wrong: putting a composite back needs one without the weekend-share score,
 and must never rank Cost above Fairness Optimized.
+
+## 2026-12-13 — On the Fairness builds a weekend shift stays with agency rather than give one nurse too many weekends in a row (founder)
+
+Founder's decision: "a nurse on every weekend is less fair than an agency
+nurse." On a stressed 12-week Med-Surg roster the fairness build booked 25
+agency shifts; the agency part of overtime relief, which tested only the hard
+rules and the 40-hour week, handed 24 of them back to staff, and one charge
+nurse (Denise Walker) ended on 20 of 24 weekend days. It was not a shortage of
+agency nurses: with 4 and 8 more on the roster the result was the same.
+
+Now, under the fairness cost policy only, a staff nurse is not given an agency
+nurse's Saturday or Sunday shift when she does not already work that weekend
+and it would put her past the unit's `maxConsecutiveWeekends` (default 2; no
+new setting). One function holds the condition
+(`handBackBreaksWeekendLimit`, `weekend-limit.ts`); both steps that hand an
+agency shift to staff call it: the agency search of `relieveOvertime` (Y and Z
+of a two-step move) and `replaceAgencyShifts`. Overtime moves, and agency
+bookings that are themselves overtime, are not limited (overtime comes before
+weekends in the founder's order). The baseline and cost builds do not change.
+Measured on throwaway copies: that roster's most weekend shifts on one nurse
+20 to 13 (seed 1) and 21 to 11 (seed 2), with 8 to 10 more agency shifts
+(about $4,000 to $5,000 over 12 weeks); the demo sample unchanged.
+
+Rejected: (1) a guard on the pick only (a build with too many weekend shifts
+on one nurse cannot be shown): it hides the schedule and falls back to the
+plain one, with no agency on weekends and more unmet preferences for the
+worst-off nurse, which is not what the founder described; (2) the limit plus
+"the nurse with the fewest weekends first": the ordering alone changed
+nothing, and with the limit it moved one seed from 13 to 10 at 3 more agency
+shifts and the other not at all, not worth a second mechanism; (3) letting the
+soft scores decide the hand-back: the outcome would depend on every soft
+weight against the agency weight, and "agency is last" would stop being a rule
+a manager can be told.
+
+If wrong: remove the two calls (the condition stays in one file); whether the
+pick also needs a guard is still open after the stress rerun.

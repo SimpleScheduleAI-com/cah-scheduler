@@ -92,7 +92,10 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    taken without a soft-penalty test; the taker is chosen by the run's order
    of choice. Agency nurses and weekend-exempt nurses on a weekend are never
    takers. Once no overtime assignment has a move, each agency booking gets
-   the same one-step and two-step search, with the same takers. It ends
+   the same one-step and two-step search, with the same takers, except that
+   under the fairness policy a nurse is not a taker (Y and Z alike) when
+   `handBackBreaksWeekendLimit()` (`weekend-limit.ts`, 1.23.1) says the
+   weekend shift puts her past the unit's `maxConsecutiveWeekends`. It ends
    because every overtime move lowers the total hours over 40 and every
    agency move removes an agency row without raising them.
    `relievableOvertime()` reports which overtime assignments still have a move.
@@ -105,7 +108,9 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    (`keepsSupervision`, exported from levelling), and the agency nurse herself. Swaps and the overtime sweep's
    replacement pass may still move agency shifts; this pass looks at them
    again afterwards. Under Cost with every candidate rated the 48-hour filter
-   is dropped and dollars decide. Its mirror, `replaceStaffOvertimeWithAgency()`
+   is dropped and dollars decide. Under Fairness a staff nurse is not a
+   candidate when `handBackBreaksWeekendLimit()` refuses her (1.23.1), unless
+   the booking is flagged overtime. Its mirror, `replaceStaffOvertimeWithAgency()`
    (same file, 1.22.0), runs only on the fairness derived build, between relief and the agency pass: a staff nurse's overtime
    shift that is not a charge place goes to the first agency nurse who can
    take it at 40 hours or under, with no penalty gate.
@@ -272,6 +277,8 @@ Key files: `src/lib/engine/scheduler/greedy.ts`,
 `src/lib/engine/scheduler/overtime-relief.ts`,
 `src/lib/engine/scheduler/level-and-relieve.ts`,
 `src/lib/engine/scheduler/agency.ts`,
+`src/lib/engine/scheduler/weekend-limit.ts` (the one weekend-limit test for
+handing an agency shift to staff, fairness only),
 `src/lib/scenarios/variant-wording.ts`,
 `src/lib/scenarios/preference-misses.ts`,
 `src/lib/engine/scheduler/understaffed.ts`, `src/lib/staffing/places.ts`,

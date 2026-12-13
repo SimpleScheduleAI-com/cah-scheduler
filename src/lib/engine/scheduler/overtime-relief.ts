@@ -49,6 +49,16 @@
  * overtime. It also covers a nurse freed by levelling, since the pass runs in
  * turn with levelling.
  *
+ * The weekend limit (1.23.1): in this agency search only, a nurse is not a
+ * taker when handBackBreaksWeekendLimit (weekend-limit.ts) says the shift would
+ * put her past the unit's weekends in a row under the run's cost policy (only
+ * "fairness" ever refuses). In a two-step move it applies to Y and to Z, each
+ * judged on the state her taker test reads. Found on a stressed 12-week
+ * Med-Surg roster: this search handed 24 of 25 agency shifts back to staff
+ * and one charge nurse ended on 20 of 24 weekend days. Overtime moves (and an
+ * agency row in overtime, tried with them) are never limited, and
+ * relievableOvertime never applies it.
+ *
  * A move is applied without any soft-penalty test: relieving overtime
  * outranks the soft scores. Among several takers the order of choice decides
  * (preferByCost with the run's policy, then narrowForCharge on the charge
@@ -81,6 +91,7 @@ import { makeDraft } from "./repair";
 import { keepsSupervision } from "./levelling";
 import { recomputeOvertimeFlags } from "./local-search";
 import { canBeCharge } from "@/lib/staffing/qualifications";
+import { handBackBreaksWeekendLimit } from "./weekend-limit";
 
 /** Floating-point guard for hour comparisons. */
 const EPS = 1e-9;
@@ -104,6 +115,17 @@ type Pick =
       state: SchedulerState,
     ) => StaffInfo)
   | null;
+
+/**
+ * A further test that refuses `s` as a taker for `shift`, judged on `state`
+ * (which does not hold the assignment she would take). Given only for an
+ * agency booking (relieveOvertime's agency loop); left out everywhere else.
+ */
+type Refuse = (
+  s: StaffInfo,
+  shift: ShiftInfo,
+  state: SchedulerState,
+) => boolean;
 
 /**
  * The overtime assignments (as recomputeOvertimeFlags flags them) for which a
@@ -156,6 +178,17 @@ export function relieveOvertime(
       : narrowForPlace(byCost, shift, without, context, inputs);
     return narrowed[0];
   };
+  // The agency loop's hand-backs only: under the fairness policy a staff nurse
+  // does not take a weekend shift that puts her past the unit's weekends in a
+  // row (handBackBreaksWeekendLimit; never refuses under the other policies).
+  const weekendLimit: Refuse = (s, shift, without) =>
+    handBackBreaksWeekendLimit(
+      weights.costPolicy,
+      s.id,
+      shift.date,
+      without,
+      context,
+    );
 
   for (;;) {
     recomputeOvertimeFlags(list, prior);
@@ -166,10 +199,10 @@ export function relieveOvertime(
     }
     // Then the agency bookings (those not in overtime: an agency row in
     // overtime was tried above): the same one-step and two-step moves on the
-    // booking itself.
+    // booking itself, with the weekend limit on every taker.
     if (!move) {
       for (const i of agencyIndices(list, context)) {
-        move = movesFor(list, i, state, context, pick);
+        move = movesFor(list, i, state, context, pick, weekendLimit);
         if (move) break;
       }
     }
@@ -272,6 +305,7 @@ function findMove(
 /**
  * The move that hands the assignment at `i` to someone else: one step, else
  * two steps in its week. Null when neither exists. `state` is unchanged.
+ * `refuse`, when given, applies to every nurse who takes a shift in the move.
  */
 function movesFor(
   list: AssignmentDraft[],
@@ -279,10 +313,11 @@ function movesFor(
   state: SchedulerState,
   context: SchedulerContext,
   pick: Pick,
+  refuse?: Refuse,
 ): Step[] | null {
   return (
-    oneStep(list, i, state, context, pick) ??
-    twoSteps(list, i, getWeekStart(list[i].date), state, context, pick)
+    oneStep(list, i, state, context, pick, refuse) ??
+    twoSteps(list, i, getWeekStart(list[i].date), state, context, pick, refuse)
   );
 }
 
@@ -293,13 +328,14 @@ function oneStep(
   state: SchedulerState,
   context: SchedulerContext,
   pick: Pick,
+  refuse?: Refuse,
 ): Step[] | null {
   const placed = list[i];
   const shift = context.shiftMap.get(placed.shiftId);
   if (!shift) return null;
   state.removeAssignment(placed);
   try {
-    const found = takers(placed, shift, state, context, !pick);
+    const found = takers(placed, shift, state, context, !pick, refuse);
     if (found.length === 0) return null;
     const taker = pick ? pick(found, placed, shift, state) : found[0];
     return [{ index: i, staffId: taker.id }];
@@ -316,6 +352,7 @@ function twoSteps(
   state: SchedulerState,
   context: SchedulerContext,
   pick: Pick,
+  refuse?: Refuse,
 ): Step[] | null {
   const placed = list[i];
   const shift = context.shiftMap.get(placed.shiftId);
@@ -325,7 +362,7 @@ function twoSteps(
   const options: { y: StaffInfo; move: Step[] }[] = [];
   for (const y of context.staffList) {
     if (!mayTake(y, placed, shift, replaced)) continue;
-    const move = freeAndTake(list, i, y, week, state, context, pick);
+    const move = freeAndTake(list, i, y, week, state, context, pick, refuse);
     if (!move) continue;
     options.push({ y, move });
     if (!pick) break;
@@ -355,7 +392,8 @@ function twoSteps(
 /**
  * For nurse `y`: the first of her assignments in the week (date order) that a
  * taker Z can take so that `y` is then a taker for the assignment at `i`, as
- * the two hand-overs [Z's, y's]; null when there is none.
+ * the two hand-overs [Z's, y's]; null when there is none. `refuse` applies to
+ * both, each on the state its taker test reads.
  */
 function freeAndTake(
   list: AssignmentDraft[],
@@ -365,6 +403,7 @@ function freeAndTake(
   state: SchedulerState,
   context: SchedulerContext,
   pick: Pick,
+  refuse?: Refuse,
 ): Step[] | null {
   const placed = list[i];
   const shift = context.shiftMap.get(placed.shiftId)!;
@@ -382,7 +421,7 @@ function freeAndTake(
       state.removeAssignment(given);
       state.removeAssignment(placed);
       try {
-        yCan = isTaker(y, placed, shift, state, context);
+        yCan = isTaker(y, placed, shift, state, context, refuse);
       } finally {
         state.addAssignment(placed);
         state.addAssignment(given);
@@ -394,25 +433,30 @@ function freeAndTake(
     // holds her assignment); then y's against the state after it.
     state.removeAssignment(given);
     try {
-      const zs = takers(given, givenShift, state, context, false).filter(
-        (z) => {
-          const zDraft = makeDraft(
-            z.id,
-            givenShift,
-            given.isChargeNurse,
-            state,
-            context,
-          );
-          state.addAssignment(zDraft);
-          state.removeAssignment(placed);
-          try {
-            return isTaker(y, placed, shift, state, context);
-          } finally {
-            state.addAssignment(placed);
-            state.removeAssignment(zDraft);
-          }
-        },
-      );
+      const zs = takers(
+        given,
+        givenShift,
+        state,
+        context,
+        false,
+        refuse,
+      ).filter((z) => {
+        const zDraft = makeDraft(
+          z.id,
+          givenShift,
+          given.isChargeNurse,
+          state,
+          context,
+        );
+        state.addAssignment(zDraft);
+        state.removeAssignment(placed);
+        try {
+          return isTaker(y, placed, shift, state, context, refuse);
+        } finally {
+          state.addAssignment(placed);
+          state.removeAssignment(zDraft);
+        }
+      });
       if (zs.length === 0) continue;
       const z = pick ? pick(zs, given, givenShift, state) : zs[0];
       return [
@@ -443,13 +487,17 @@ function mayTake(
   );
 }
 
-/** Is `s` a taker for `placed`? `state` must not hold `placed`. */
+/**
+ * Is `s` a taker for `placed`? `state` must not hold `placed`. `refuse`, when
+ * given, can still say no.
+ */
 function isTaker(
   s: StaffInfo,
   placed: AssignmentDraft,
   shift: ShiftInfo,
   state: SchedulerState,
   context: SchedulerContext,
+  refuse?: Refuse,
 ): boolean {
   const replaced = context.staffMap.get(placed.staffId);
   if (!replaced || !mayTake(s, placed, shift, replaced)) return false;
@@ -457,6 +505,7 @@ function isTaker(
   if (others.some((x) => x.staffId === s.id)) return false;
   if (state.getWeeklyHours(s.id, shift.date) + shift.durationHours > 40 + EPS)
     return false;
+  if (refuse?.(s, shift, state)) return false;
   const peopleNow = others
     .map((x) => context.staffMap.get(x.staffId))
     .filter((p): p is StaffInfo => !!p);
@@ -472,10 +521,11 @@ function takers(
   state: SchedulerState,
   context: SchedulerContext,
   firstOnly: boolean,
+  refuse?: Refuse,
 ): StaffInfo[] {
   const found: StaffInfo[] = [];
   for (const s of context.staffList) {
-    if (!isTaker(s, placed, shift, state, context)) continue;
+    if (!isTaker(s, placed, shift, state, context, refuse)) continue;
     found.push(s);
     if (firstOnly) break;
   }

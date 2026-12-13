@@ -6,6 +6,94 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.23.1] - 2026-12-13
+
+On the Fairness builds a weekend shift now stays with agency rather than give
+one nurse more weekends in a row than the unit allows. Found on a stressed
+12-week Med-Surg roster (seed 1): the fairness build booked 25 agency shifts
+and, after the weekend sweep, its five staff charge nurses held 5, 5, 8, 3 and
+8 weekend shifts. The agency part of overtime relief then handed 24 of the 25
+back to staff, testing only the hard rules and the 40-hour week, and one charge
+nurse (Denise Walker) ended on 20 of the 24 weekend days. It was not a shortage
+of agency nurses: with 4 and 8 more on the roster the result was the same. The
+founder's decision: a nurse on every weekend is less fair than an agency nurse.
+Design: `docs/superpowers/specs/2026-12-13-weekend-limit-on-agency-hand-back-design.md`.
+
+### Fixed
+
+- **The weekend limit (founder, 2026-12-13).** `handBackBreaksWeekendLimit`
+  (`scheduler/weekend-limit.ts`) is the one place the condition lives. A staff
+  nurse may not take an agency nurse's shift when the build runs under the
+  fairness cost policy (the Fairness own run and derived builds), the shift is
+  on a Saturday or Sunday, she does not already work that weekend, and with it
+  she would work more weekends in a row than the unit's Max Consecutive
+  Weekends (`maxConsecutiveWeekends`, default 2; no new setting). Saturday and
+  Sunday of one calendar week are one weekend; weekends before and after count,
+  her rows in other schedules included.
+- **Both steps that hand an agency shift to staff use it.** In overtime relief
+  (`relieveOvertime`) the agency search passes it down the taker search as an
+  optional refusing test, so it applies to the one-step taker and to both
+  nurses of a two-step move (Z on the schedule as it is, Y after Z's move); the
+  overtime search and `relievableOvertime` pass none. In the agency pass
+  (`replaceAgencyShifts`) it is one more condition on a staff candidate,
+  skipped when the booking is flagged overtime. The rule only refuses a taker:
+  it never books agency, moves a shift or changes coverage, so it adds no staff
+  overtime and leaves no place unfilled. (`scheduler/overtime-relief.ts`,
+  `scheduler/agency.ts`)
+
+### Not changed
+
+- The baseline and both Cost builds: identical, assignment for assignment
+  (`PINNED_BUILDS` unchanged; on the vacancy roster below their summaries are
+  identical before and after).
+- Overtime moves and an agency booking that is itself overtime are not limited:
+  overtime comes before weekends in the founder's order.
+- The fairness order, the pool, the two picks, swaps, callouts and open shifts.
+- Runs of weekends made earlier in the build (construction, the sweeps) are not
+  shortened; they still show as fairness flags.
+
+### Measured
+
+On throwaway copies of the two steps, Fairness build only, before the picks
+("most" is the most weekend shifts on one regular nurse):
+
+| Roster                         | Before             | With the rule             |
+| ------------------------------ | ------------------ | ------------------------- |
+| Stressed A, Med-Surg, seed 1   | most 20, agency 1  | most 13, agency 9         |
+| Stressed A, Med-Surg, seed 2   | most 21, agency 1  | most 11, agency 11        |
+| Stressed B, Med-Surg           | most 11, agency 19 | most 11, agency 20        |
+| Stressed B, ICU                | unchanged          | unchanged                 |
+| Short-staffed sample, Med-Surg | top two 8 and 8    | top two 8 and 6, agency 0 |
+| Demo sample, both units        | unchanged          | unchanged                 |
+
+Cost on roster A: 8 to 10 more agency shifts over 12 weeks, about $500 each
+more than a per-diem shift, so about $4,000 to $5,000 (under 2%). On the
+six-week vacancy roster of the new integration test, the Fairness own run went
+from 10 weekend shifts on one nurse (Denise Walker) and no agency to 6 and 4
+agency shifts, $138,528 to $140,616, all 378 places filled, no staff overtime.
+
+### Tests
+
+- `scheduler/overtime-relief.test.ts`: under FAIR the agency booking on a
+  third weekend in a row stays (BALANCED and COST hand it over); a second
+  weekend in a row is allowed; the second taker in staff-list order takes it
+  when the first would break the limit; two-step moves refused for Y and for
+  Z; weekends before the period (outside rows) count; an overtime move and an
+  agency booking flagged overtime are not limited; every case keeps the people
+  on each shift and its charge nurse and adds no overtime.
+- `scheduler/agency.test.ts`: the agency pass keeps the booking under FAIR and
+  hands it over under BALANCED; a second candidate inside the limit takes it;
+  a booking flagged overtime is not limited.
+- `scheduler/weekend-limit.test.ts`: the weekends after alone reach the limit;
+  a unit maximum of 1.
+- `integration/weekend-limit.test.ts` (new) with
+  `helpers/vacancy-roster.ts` (new; the demo workbook with eight vacancies and
+  nine reserve nurses): Med-Surg, seed 1, through the real import and
+  generation job: the Fairness own run at or under 8 weekend shifts on one
+  nurse, at least one agency shift, no staff overtime, as many places filled
+  as the baseline; the baseline and Cost own run summaries equal to those
+  recorded before the rule.
+
 ## [1.23.0] - 2026-12-12
 
 Two cards: Fairness Optimized and Cost Optimized. The founder said three cards

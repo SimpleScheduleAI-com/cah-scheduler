@@ -755,3 +755,22 @@ subagent completes work in the same tree, before building on top of them.
   previous run and change the result. Today none does (`buildSchedulerContext`
   leaves them out of what it hands the builds, `loadOutsideAssignments` skips
   this schedule, the weekend history ends before the period). A new reader in a build must filter out this schedule.
+
+## Weekend limit on an agency hand-back: limits to know (2026-12-13)
+
+- **Any new step that hands an agency shift to staff must call
+  `handBackBreaksWeekendLimit` (1.23.1).** On the fairness builds a weekend
+  shift stays with agency when the staff nurse would work more weekends in a
+  row than the unit's `maxConsecutiveWeekends` (`weekend-limit.ts`). The two
+  steps that do it today call it: the agency search of `relieveOvertime` (for
+  Y and for Z of a two-step move; the overtime search and
+  `relievableOvertime` pass no refusing test) and `replaceAgencyShifts` (not
+  when the booking is flagged overtime). A new step that skips it gives one
+  nurse every weekend again: on the stressed 12-week roster that was 20 of 24
+  weekend days.
+- **The weekend limit does not shorten runs of weekends made earlier in the
+  build.** It only refuses a hand-back. Runs made by construction and the
+  sweeps stay (on the stressed roster a night charge nurse works one shift on
+  each of 8 weekends in a row, and the plain build has runs of 6) and show as
+  fairness flags. It also leaves the plain and cost builds alone, so a build
+  there can still hand a nurse a third weekend in a row.

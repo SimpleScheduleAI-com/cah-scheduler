@@ -46,6 +46,14 @@
  * at 48 hours ($810) can take an agency shift ($1,020). Every other guard
  * stays.
  *
+ * The weekend limit (1.23.1): a staff nurse is not a candidate when
+ * handBackBreaksWeekendLimit (weekend-limit.ts) says the shift would put her
+ * past the unit's weekends in a row under the variant's cost policy (only
+ * "fairness" ever refuses): on the Fairness builds a weekend shift stays with
+ * agency rather than give one nurse more weekends in a row than the unit
+ * allows. Not applied when the booking is flagged overtime (the caller has
+ * just recomputed the flags): overtime comes before weekends.
+ *
  * After levelling: levelling runs after this pass and can free a nurse who
  * could now take an agency shift. This pass is not run again; relieveOvertime,
  * which runs in turn with levelling (levelAndRelieve), searches every agency
@@ -69,6 +77,7 @@ import { makeDraft } from "./repair";
 import { keepsSupervision } from "./levelling";
 import { canBeCharge } from "@/lib/staffing/qualifications";
 import { recomputeOvertimeFlags } from "./local-search";
+import { handBackBreaksWeekendLimit } from "./weekend-limit";
 
 /** Floating-point guard for hour comparisons. */
 const EPS = 1e-9;
@@ -129,6 +138,14 @@ export function replaceAgencyShifts(
           !onShift.has(s.id) &&
           (!booked.isChargeNurse || canBeCharge(s)) &&
           keepsSupervision(shift, before, [...peopleNow, s]) &&
+          (booked.isOvertime ||
+            !handBackBreaksWeekendLimit(
+              weights.costPolicy,
+              s.id,
+              shift.date,
+              state,
+              context,
+            )) &&
           passesHardRules(s, shift, state, context),
       );
       // One extra shift at most, unless dollars decide: the agency nurse and

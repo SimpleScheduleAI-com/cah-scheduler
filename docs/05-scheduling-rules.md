@@ -274,6 +274,8 @@ Each time you generate, the app makes five schedules, and not all of them use th
 
 **Overtime a simple move can remove is removed.** After the schedule is built, the scheduler checks every overtime shift. If one of that nurse's shifts that week can go to another nurse of the same role who stays at 40 hours or under, or can go to such a nurse after a third nurse takes one of hers, it makes the move, as long as every hard rule still holds. Agency nurses are never used for this. Overtime that is left is overtime no such move can remove. The same check then looks at every agency shift: when a staff or per-diem nurse can take it the same way without going over 40 hours, the agency shift goes to her.
 
+**On Fairness Optimized, weekends in a row come before saving an agency shift.** In the schedules made the fairness way, an agency nurse's weekend shift is not handed to a staff nurse when it would have her working more weekends in a row than your unit allows (Settings → Units → Max Consecutive Weekends, 2 unless you change it). The agency nurse keeps that shift unless another nurse can take it within the limit. This can cost more: at the sample rates an agency shift costs about $500 more than a per-diem one. A second day of a weekend she already works is not limited, and neither is a move that takes away overtime. The schedules made the usual way and the cost way do not use this limit.
+
 **Which shifts get flagged?**
 
 - **Actual overtime (above 40 h/week):** Only the one shift that first pushes the person over 40 hours is flagged — not every shift they worked that week. This pinpoints the single assignment that caused the problem.
