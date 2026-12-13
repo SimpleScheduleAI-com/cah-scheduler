@@ -3,11 +3,16 @@ import { staffLeave, staff } from "@/db/schema";
 import { eq, and, gte, lte, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { logAuditEvent } from "@/lib/audit/logger";
+import {
+  nurseWithoutStaff,
+  nurseWithoutStaffResponse,
+} from "@/lib/auth/nurse-scope";
 import { addDays } from "@/lib/date/week";
 import { localToday } from "@/lib/schedules/current";
 import { formatDateOnly } from "@/lib/date/display";
 
 export async function GET(request: Request) {
+  if (nurseWithoutStaff(request)) return nurseWithoutStaffResponse();
   const { searchParams } = new URL(request.url);
   const staffId = searchParams.get("staffId");
   const status = searchParams.get("status");
@@ -83,6 +88,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (nurseWithoutStaff(request)) return nurseWithoutStaffResponse();
   const body = await request.json();
 
   // Phase 1 ownership: a nurse may only file leave for themselves — force the

@@ -3,6 +3,10 @@ import { prnAvailability, staff } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import {
+  nurseWithoutStaff,
+  nurseWithoutStaffResponse,
+} from "@/lib/auth/nurse-scope";
+import {
   PRN_TEMPLATE_SCHEDULE_ID,
   serializeAvailableDates,
 } from "@/lib/prn-availability";
@@ -57,6 +61,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (nurseWithoutStaff(request)) return nurseWithoutStaffResponse();
   const body = await request.json();
 
   // Ownership (mirrors POST /api/staff-leave): a nurse may only submit their

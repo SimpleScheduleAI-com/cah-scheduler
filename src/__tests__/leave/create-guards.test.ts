@@ -17,6 +17,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const mockExistingAll = vi.hoisted(() => vi.fn());
 const mockStaffGet = vi.hoisted(() => vi.fn());
 const capturedInserts = vi.hoisted(() => [] as Record<string, unknown>[]);
+const capturedWhere = vi.hoisted(() => [] as unknown[]);
 
 vi.mock("next/server", () => ({
   NextResponse: {
@@ -57,7 +58,10 @@ vi.mock("@/db", () => ({
   db: {
     select: () => ({
       from: () => ({
-        where: () => ({ all: mockExistingAll, get: mockStaffGet }),
+        where: (cond: unknown) => {
+          capturedWhere.push(cond);
+          return { all: mockExistingAll, get: mockStaffGet };
+        },
         leftJoin: () => ({ where: () => ({ all: mockExistingAll }) }),
       }),
     }),
@@ -105,6 +109,7 @@ describe("POST /api/staff-leave — request guards", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     capturedInserts.length = 0;
+    capturedWhere.length = 0;
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 5, 15, 12, 0, 0));
     mockExistingAll.mockReturnValue([]);
@@ -131,6 +136,19 @@ describe("POST /api/staff-leave — request guards", () => {
     it("defaults a manager's request to pending when no status is sent", async () => {
       await post({}, MANAGER);
       expect(capturedInserts[0].status).toBe("pending");
+    });
+  });
+
+  describe("whose request it is", () => {
+    it("files and checks overlap for the caller's own id when the body names another nurse", async () => {
+      const res = await post(
+        { staffId: "staff-B" },
+        { "x-user-role": "nurse", "x-staff-id": "staff-A" },
+      );
+      expect(res.status).toBe(201);
+      expect(capturedInserts[0].staffId).toBe("staff-A");
+      // The first lookup is the overlap check: it filters on staff A, not B.
+      expect(capturedWhere[0]).toEqual({ _eq: ["sl$staffId", "staff-A"] });
     });
   });
 

@@ -789,4 +789,7 @@ subagent completes work in the same tree, before building on top of them.
   blocked for this reason), and a route being reachable is not a permission:
   every nurse-reachable handler must scope by `x-staff-id` (availability and
   swap requests did not).** Fixed in 1.23.2. When you add a nurse route, add
-  the `roles.ts` rule, the handler's own-row check and a test for both.
+  the `roles.ts` rule, the handler's own-row check and a test for both. A nurse
+  session with no staff id (a sign-in not linked to a staff record) must be
+  refused (`nurseWithoutStaff`, `src/lib/auth/nurse-scope.ts`), never fall back
+  to the id in the body or query.

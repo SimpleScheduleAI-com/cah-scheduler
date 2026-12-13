@@ -129,6 +129,20 @@ describe("POST /api/swap-requests — ownership and state of the shifts", () => 
     expect(swapInserts()).toHaveLength(0);
   });
 
+  it("refuses a nurse who names another nurse as the requester and her shift (403), no insert", async () => {
+    // Header says nurse A; the body says requester B with B's own assignment.
+    // Comparing against the body's id would let this through.
+    const res = await post({
+      requestingStaffId: "staff-B",
+      requestingAssignmentId: "asg-B",
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({
+      error: "You can only ask to swap your own shift.",
+    });
+    expect(swapInserts()).toHaveLength(0);
+  });
+
   it("accepts a nurse's own assigned shift (201)", async () => {
     const res = await post({});
     expect(res.status).toBe(201);

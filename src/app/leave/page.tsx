@@ -208,7 +208,13 @@ export default function LeavePage() {
         variant: "success",
       });
     } else {
-      addToast({ title: "Failed to submit request", variant: "error" });
+      // Say why (e.g. dates already requested), as the nurse page does.
+      const data = await res.json().catch(() => ({}));
+      addToast({
+        title: "Failed to submit request",
+        description: data.error,
+        variant: "error",
+      });
     }
     fetchData();
   }

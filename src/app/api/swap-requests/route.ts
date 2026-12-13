@@ -10,11 +10,16 @@ import {
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import {
+  nurseWithoutStaff,
+  nurseWithoutStaffResponse,
+} from "@/lib/auth/nurse-scope";
+import {
   insertNotification,
   composeSwapRequested,
 } from "@/lib/notifications/notify";
 
 export async function GET(request: Request) {
+  if (nurseWithoutStaff(request)) return nurseWithoutStaffResponse();
   const { searchParams } = new URL(request.url);
   const queryStaffId = searchParams.get("staffId");
   const status = searchParams.get("status");
@@ -97,6 +102,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (nurseWithoutStaff(request)) return nurseWithoutStaffResponse();
   const body = await request.json();
 
   // Phase 1 ownership: a nurse may only request a swap AS themselves — force the

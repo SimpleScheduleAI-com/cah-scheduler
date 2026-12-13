@@ -52,8 +52,31 @@ phone sent.
   page used them; her own published shifts come from
   `/api/staff/[id]/schedule`.
 
+- **A nurse sign-in with no staff record is refused.** A nurse session with no
+  `x-staff-id` fell back to the staff id in the request body or query, so she
+  could file leave, request swaps, submit availability or list requests as any
+  other nurse. `GET` and `POST /api/staff-leave`, `GET` and `POST
+/api/swap-requests` and `POST /api/prn-availability` now answer 403 "Your
+  sign-in is not linked to a staff record." (`nurseWithoutStaff` in
+  `src/lib/auth/nurse-scope.ts`). `GET /api/prn-availability` already returned
+  nothing. Checked and unchanged: `DELETE /api/staff-leave/[id]` (her id is
+  missing, so it is not the row's owner: 403) and `PUT /api/swap-requests/[id]`
+  (refuses a nurse with no id: 403). Managers and sign-in off are unchanged.
+- **Tests now pin the caller's own id.** The leave and swap tests used a body
+  id equal to the header id, so a dropped or forged filter would have passed.
+  They now send nurse A's header with nurse B in the body and assert the
+  overlap lookup, the stored row and the 403 use A.
+- **The manager's leave form says why a request failed** (for example "There is
+  already a time-off request for these dates"), as the nurse page does.
+- **Toasts on the nurse pages sit above the bottom tab bar.** `ToastContainer`
+  (`src/components/ui/toast.tsx`) lifts itself to 5rem from the bottom on `/my*`
+  (1rem elsewhere).
+
 ### Files
 
+`src/lib/auth/nurse-scope.ts`, `src/app/leave/page.tsx`,
+`src/components/ui/toast.tsx`,
+`src/__tests__/auth/nurse-without-staff.test.ts`, and, for the 1.23.2 fixes:
 `src/lib/auth/roles.ts`, `src/app/api/staff-leave/route.ts`,
 `src/app/api/swap-requests/route.ts`, `src/app/api/prn-availability/route.ts`,
 `src/app/my/leave/page.tsx`, `src/app/my/page.tsx` (comment),
