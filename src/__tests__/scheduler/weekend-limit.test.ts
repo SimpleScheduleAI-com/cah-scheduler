@@ -8,7 +8,10 @@
 import { describe, it, expect } from "vitest";
 import { handBackBreaksWeekendLimit } from "@/lib/engine/scheduler/weekend-limit";
 import type { CostPolicy } from "@/lib/engine/scheduler/types";
-import { defaultUnitConfig } from "../helpers/context";
+import type { StaffInfo } from "@/lib/engine/rules/types";
+import { defaultUnitConfig, makeStaff } from "../helpers/context";
+
+const fullTime = makeStaff({ id: "n1", employmentType: "full_time" });
 
 function state(workedDates: string[], staffId = "n1") {
   const worked = new Set(
@@ -25,10 +28,11 @@ function f(
   workedDates: string[],
   max = 2,
   workedBy = "n1",
+  staff: StaffInfo = fullTime,
 ) {
   return handBackBreaksWeekendLimit(
     policy,
-    "n1",
+    staff,
     `${date.startsWith("12-") ? 2026 : 2027}-${date}`,
     state(workedDates, workedBy),
     { unitConfig: { ...defaultUnitConfig, maxConsecutiveWeekends: max } },
@@ -76,7 +80,7 @@ describe("handBackBreaksWeekendLimit", () => {
     expect(
       handBackBreaksWeekendLimit(
         "fairness",
-        "n1",
+        fullTime,
         "2027-01-16",
         state(["01-02", "01-09"]),
         { unitConfig: null },
@@ -85,5 +89,25 @@ describe("handBackBreaksWeekendLimit", () => {
   });
   it("another nurse's weekends do not count", () => {
     expect(f("fairness", "01-16", ["01-02", "01-09"], 2, "n2")).toBe(false);
+  });
+  it("never refuses a per-diem or an agency nurse: they offer their own days", () => {
+    for (const employmentType of ["per_diem", "agency"] as const) {
+      const staff = makeStaff({ id: "n1", employmentType, fte: 0 });
+      expect(f("fairness", "01-16", ["01-02", "01-09"], 2, "n1", staff)).toBe(
+        false,
+      );
+    }
+  });
+  it("refuses a part-time and a float nurse like a full-time one", () => {
+    for (const employmentType of ["part_time", "float"] as const) {
+      const staff = makeStaff({ id: "n1", employmentType });
+      expect(f("fairness", "01-16", ["01-02", "01-09"], 2, "n1", staff)).toBe(
+        true,
+      );
+    }
+  });
+  it("reads a unit maximum under 1 as 1", () => {
+    expect(f("fairness", "01-16", [], 0)).toBe(false);
+    expect(f("fairness", "01-16", ["01-09"], 0)).toBe(true);
   });
 });

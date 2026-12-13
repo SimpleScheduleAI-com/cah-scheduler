@@ -148,3 +148,25 @@ cost-leaning schedule and this rule does not touch them.
 Names, where the shared function lives, and how the fairness policy reaches the
 condition in overtime relief. Documents to update: RULES_SPECIFICATION (12),
 CHANGELOG, docs/05 and docs/11, ARCHITECTURE, DECISIONS, KNOWN-TRAPS.
+
+## Amended 2026-12-13 during the build
+
+Found in the final review of the build and ruled by the controller; the rest
+of this design stands as written.
+
+- **Regular staff only (F1).** The limit applies to full-time, part-time and
+  float nurses (`isRegularStaff`), as the Consecutive Weekends rule and the
+  fairness figures do. A per-diem nurse offered those days herself and is never
+  refused; an agency nurse is never a taker anyway. The function takes the
+  nurse, not her id.
+- **The same-weekend trade (F2).** In a two-step move Y is not limited when
+  the shift she gives and the agency booking are both weekend days (they are in
+  one Monday-to-Sunday week, so one weekend): her weekends do not change. Z is
+  still limited.
+- **Overtime by hours in the agency pass (F3).** `replaceAgencyShifts` decides
+  "this booking is overtime" from the agency nurse's hours in the state (without
+  the booking, other schedules counted: over 40 with it), not from the flag,
+  which is not refreshed inside its loop. Overtime relief already recomputes
+  the flags every round.
+- **A maximum under 1 is read as 1 (F4).** A unit maximum of 0 would keep every
+  weekend shift with agency.

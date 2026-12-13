@@ -515,21 +515,85 @@ describe("replaceAgencyShifts: the weekend limit (fairness)", () => {
     expect(whoOn(replaceAgencyShifts(list, ctx, FAIR), W("01-16"))).toEqual([
       "pd",
     ]);
+    // The control: without the limit the regular nurse is preferred.
+    expect(whoOn(replaceAgencyShifts(list, ctx, BALANCED), W("01-16"))).toEqual(
+      ["n"],
+    );
   });
 
-  it("a booking flagged overtime is not limited: under FAIR the candidate who would break the limit takes it", () => {
+  it("a per-diem candidate past the limit still takes it under FAIR (she offered the day herself)", () => {
+    const list = [...on("ag", "01-16"), ...on("pd", "01-02", "01-09")];
+    const ctx = wCtx([agencyRN(), perDiemRN("pd")], {
+      prnAvailability: [
+        {
+          staffId: "pd",
+          availableDates: [W("01-02"), W("01-09"), W("01-16")],
+        },
+      ],
+    });
+    expect(whoOn(replaceAgencyShifts(list, ctx, FAIR), W("01-16"))).toEqual([
+      "pd",
+    ]);
+  });
+
+  describe("overtime is judged by the agency nurse's hours, not by the flag", () => {
     // The agency nurse works Wed 01-13 to Fri 01-15 in another unit (36 h),
-    // so her Saturday here is overtime, as the caller has flagged it.
-    const booked = { ...draft("ag", W("01-16")), isOvertime: true };
-    const list = [booked, ...on("n", "01-02", "01-09")];
-    const ctx = wCtx([agencyRN(), nurse("n")], {
+    // so with her Saturday here her week is 48 h.
+    const busyWeek = {
       priorAssignments: ["01-13", "01-14", "01-15"].map((md) =>
         outside("ag", md),
       ),
+    };
+    const withFlag = (isOvertime: boolean) => [
+      { ...draft("ag", W("01-16")), isOvertime },
+      ...on("n", "01-02", "01-09"),
+    ];
+
+    it("a booking in overtime (flagged) is not limited: under FAIR the candidate who would break the limit takes it", () => {
+      const ctx = wCtx([agencyRN(), nurse("n")], busyWeek);
+      expect(
+        whoOn(replaceAgencyShifts(withFlag(true), ctx, FAIR), W("01-16")),
+      ).toEqual(["n"]);
     });
-    expect(whoOn(replaceAgencyShifts(list, ctx, FAIR), W("01-16"))).toEqual([
-      "n",
-    ]);
+
+    it("a stale flag on a booking at 40 hours or under does not lift the limit", () => {
+      const ctx = wCtx([agencyRN(), nurse("n")]);
+      expect(
+        whoOn(replaceAgencyShifts(withFlag(true), ctx, FAIR), W("01-16")),
+      ).toEqual(["ag"]);
+    });
+
+    describe("the limit is never the reason a staff nurse gets overtime", () => {
+      // n (under 40 h) would break the limit. o already works Sun 01-17 and
+      // Wed 01-13, Thu 01-14 (36 h): Saturday would be her extra shift (48 h),
+      // and the limit does not refuse her (she already works that weekend).
+      const team = () => [agencyRN(), nurse("n"), nurse("o")];
+      const list = (isOvertime: boolean) => [
+        ...withFlag(isOvertime),
+        ...on("o", "01-13", "01-14", "01-17"),
+      ];
+
+      it("the agency nurse at 40 hours or under keeps the booking: it does not go to o as overtime", () => {
+        const ctx = wCtx(team());
+        expect(
+          whoOn(replaceAgencyShifts(list(false), ctx, FAIR), W("01-16")),
+        ).toEqual(["ag"]);
+      });
+
+      it("the agency nurse over 40 hours, flag not set (roster D, seed 2): n takes it, not o as overtime", () => {
+        const ctx = wCtx(team(), busyWeek);
+        expect(
+          whoOn(replaceAgencyShifts(list(false), ctx, FAIR), W("01-16")),
+        ).toEqual(["n"]);
+      });
+    });
+
+    it("a booking over 40 hours whose flag is not set is not limited", () => {
+      const ctx = wCtx([agencyRN(), nurse("n")], busyWeek);
+      expect(
+        whoOn(replaceAgencyShifts(withFlag(false), ctx, FAIR), W("01-16")),
+      ).toEqual(["n"]);
+    });
   });
 });
 

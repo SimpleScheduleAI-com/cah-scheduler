@@ -52,8 +52,10 @@
  * The weekend limit (1.23.1): in this agency search only, a nurse is not a
  * taker when handBackBreaksWeekendLimit (weekend-limit.ts) says the shift would
  * put her past the unit's weekends in a row under the run's cost policy (only
- * "fairness" ever refuses). In a two-step move it applies to Y and to Z, each
- * judged on the state her taker test reads. Found on a stressed 12-week
+ * "fairness" ever refuses, and only regular staff). In a two-step move it
+ * applies to Y and to Z, each judged on the state her taker test reads, except
+ * to Y when the shift she gives and the booking are the two days of one
+ * weekend (her weekends do not change). Found on a stressed 12-week
  * Med-Surg roster: this search handed 24 of 25 agency shifts back to staff
  * and one charge nurse ended on 20 of 24 weekend days. Overtime moves (and an
  * agency row in overtime, tried with them) are never limited, and
@@ -184,7 +186,7 @@ export function relieveOvertime(
   const weekendLimit: Refuse = (s, shift, without) =>
     handBackBreaksWeekendLimit(
       weights.costPolicy,
-      s.id,
+      s,
       shift.date,
       without,
       context,
@@ -393,7 +395,8 @@ function twoSteps(
  * For nurse `y`: the first of her assignments in the week (date order) that a
  * taker Z can take so that `y` is then a taker for the assignment at `i`, as
  * the two hand-overs [Z's, y's]; null when there is none. `refuse` applies to
- * both, each on the state its taker test reads.
+ * both, each on the state its taker test reads, except to y when she gives one
+ * day of the booking's weekend for the other.
  */
 function freeAndTake(
   list: AssignmentDraft[],
@@ -413,6 +416,11 @@ function freeAndTake(
     const givenShift = context.shiftMap.get(given.shiftId);
     if (!givenShift) continue;
     if (yHours - given.durationHours + shift.durationHours > 40 + EPS) continue;
+    // Y gives one weekend day and takes the other of the same weekend (both
+    // are in this Monday-to-Sunday week): her weekends do not change, so the
+    // refusing test is not applied to her. Z keeps it.
+    const yRefuse =
+      isWeekend(given.date) && isWeekend(shift.date) ? undefined : refuse;
 
     // When the two shifts differ, Z's move does not touch anything y's test
     // reads, so y is tested once, before looking for Z.
@@ -421,7 +429,7 @@ function freeAndTake(
       state.removeAssignment(given);
       state.removeAssignment(placed);
       try {
-        yCan = isTaker(y, placed, shift, state, context, refuse);
+        yCan = isTaker(y, placed, shift, state, context, yRefuse);
       } finally {
         state.addAssignment(placed);
         state.addAssignment(given);
@@ -451,7 +459,7 @@ function freeAndTake(
         state.addAssignment(zDraft);
         state.removeAssignment(placed);
         try {
-          return isTaker(y, placed, shift, state, context, refuse);
+          return isTaker(y, placed, shift, state, context, yRefuse);
         } finally {
           state.addAssignment(placed);
           state.removeAssignment(zDraft);

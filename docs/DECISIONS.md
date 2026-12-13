@@ -1424,25 +1424,31 @@ rules and the 40-hour week, handed 24 of them back to staff, and one charge
 nurse (Denise Walker) ended on 20 of 24 weekend days. It was not a shortage of
 agency nurses: with 4 and 8 more on the roster the result was the same.
 
-Now, under the fairness cost policy only, a staff nurse is not given an agency
+Now, under the fairness cost policy only, a regular staff nurse (full-time,
+part-time, float; a per-diem nurse offers her own days) is not given an agency
 nurse's Saturday or Sunday shift when she does not already work that weekend
-and it would put her past the unit's `maxConsecutiveWeekends` (default 2; no
-new setting). One function holds the condition
+and it would put her past the unit's `maxConsecutiveWeekends` (default 2, read
+as at least 1; no new setting). One function holds the condition
 (`handBackBreaksWeekendLimit`, `weekend-limit.ts`); both steps that hand an
 agency shift to staff call it: the agency search of `relieveOvertime` (Y and Z
-of a two-step move) and `replaceAgencyShifts`. Overtime moves, and agency
-bookings that are themselves overtime, are not limited (overtime comes before
-weekends in the founder's order). The baseline and cost builds do not change.
-Measured on throwaway copies: that roster's most weekend shifts on one nurse
-20 to 13 (seed 1) and 21 to 11 (seed 2), with 8 to 10 more agency shifts
-(about $4,000 to $5,000 over 12 weeks); the demo sample unchanged.
+of a two-step move, Y not when she trades one day of that weekend for the
+other) and `replaceAgencyShifts`. Overtime moves, and agency bookings that are
+themselves overtime (in the agency pass judged by the agency nurse's hours,
+not the flag), are not limited (overtime comes before weekends in the
+founder's order), so the limit never gives a staff nurse overtime. The
+baseline and cost builds do not change. Measured on the built code (stress
+roster A, 12 weeks, Med-Surg, the Fairness card being the fairness own run):
+most weekend shifts on one nurse 20 to 13 (seed 1) and 21 to 11 (seed 2), 8
+and 10 more agency shifts, $4,362 and $5,256 more over 12 weeks; the demo
+sample's builds unchanged.
 
 Rejected: (1) a guard on the pick only (a build with too many weekend shifts
 on one nurse cannot be shown): it hides the schedule and falls back to the
 plain one, with no agency on weekends and more unmet preferences for the
 worst-off nurse, which is not what the founder described; (2) the limit plus
-"the nurse with the fewest weekends first": the ordering alone changed
-nothing, and with the limit it moved one seed from 13 to 10 at 3 more agency
+"the nurse with the fewest weekends first": measured in the design on
+throwaway copies, the ordering alone changed nothing, and with the limit it
+moved one seed from 13 to 10 at 3 more agency
 shifts and the other not at all, not worth a second mechanism; (3) letting the
 soft scores decide the hand-back: the outcome would depend on every soft
 weight against the agency weight, and "agency is last" would stop being a rule

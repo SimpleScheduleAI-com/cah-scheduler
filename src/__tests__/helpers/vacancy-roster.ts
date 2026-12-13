@@ -20,7 +20,7 @@ interface Added {
 }
 
 /** Med-Surg: 3 of 8 full-time RNs (one charge), 1 LVN, 2 CNAs; ICU: 2 RNs (one charge). */
-export const VACANCIES = [
+const VACANCIES = [
   "Kevin Turner",
   "Emily Cooper",
   "James Wilson",
@@ -33,7 +33,7 @@ export const VACANCIES = [
 
 const ALL_DAYS = "Mon, Tue, Wed, Thu, Fri, Sat, Sun";
 
-export const RESERVE: Added[] = [
+const RESERVE: Added[] = [
   {
     like: "Olivia Bennett",
     first: "Paula",

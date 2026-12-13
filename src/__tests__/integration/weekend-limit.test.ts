@@ -30,10 +30,13 @@ interface Summary {
   [key: string]: unknown;
 }
 
-// Recorded on 2026-12-13 from this test on the code before the rule (the
-// two hand-back steps reverted): the plain build and the Cost own run. Staff
-// ids are replaced by names.
-const BASELINE_BEFORE = {
+// Pins of the plain build (baseline) and the Cost own run on this roster,
+// recorded on 2026-12-13 from this test on the code before the rule (the two
+// hand-back steps reverted); staff ids are replaced by names. The rule must
+// leave both builds alone. Any later engine change to those builds will move
+// these values, as with PINNED_BUILDS in variants.test.ts: re-record them
+// then, and say so.
+const PINNED_PLAIN_BUILD = {
   inPool: true,
   assignmentCount: 378,
   dollars: 138474,
@@ -75,7 +78,7 @@ const BASELINE_BEFORE = {
   preferenceScore: 0.06543385490753911,
   preferenceMisses: 46,
 };
-const COST_BEFORE = {
+const PINNED_COST_BUILD = {
   inPool: true,
   assignmentCount: 378,
   dollars: 137874,
@@ -151,7 +154,7 @@ describe("the weekend limit on the vacancy roster (Med-Surg, seed 1)", () => {
     expect(own.agency).toBeGreaterThanOrEqual(1); // measured 4; was 0: the bookings the rule keeps
     expect(own.staffOvertime).toBe(0);
     expect(own.placesFilled).toBe(candidates.baseline.placesFilled);
-    expect(candidates.baseline).toEqual(BASELINE_BEFORE); // the plain build is untouched
-    expect(candidates["cost own run"]).toEqual(COST_BEFORE); // so is the cost build
+    expect(candidates.baseline).toEqual(PINNED_PLAIN_BUILD); // the plain build is untouched
+    expect(candidates["cost own run"]).toEqual(PINNED_COST_BUILD); // so is the cost build
   });
 });

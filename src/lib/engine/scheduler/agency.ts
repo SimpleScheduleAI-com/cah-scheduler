@@ -49,10 +49,11 @@
  * The weekend limit (1.23.1): a staff nurse is not a candidate when
  * handBackBreaksWeekendLimit (weekend-limit.ts) says the shift would put her
  * past the unit's weekends in a row under the variant's cost policy (only
- * "fairness" ever refuses): on the Fairness builds a weekend shift stays with
- * agency rather than give one nurse more weekends in a row than the unit
- * allows. Not applied when the booking is flagged overtime (the caller has
- * just recomputed the flags): overtime comes before weekends.
+ * "fairness" ever refuses, and only regular staff): on the Fairness builds a
+ * weekend shift stays with agency rather than give one regular nurse more
+ * weekends in a row than the unit allows. Not applied when the booking is
+ * overtime for the agency nurse, read from her hours in the state (the flags
+ * are not refreshed inside this loop): overtime comes before weekends.
  *
  * After levelling: levelling runs after this pass and can free a nurse who
  * could now take an agency shift. This pass is not run again; relieveOvertime,
@@ -129,6 +130,12 @@ export function replaceAgencyShifts(
         .filter((s): s is StaffInfo => !!s);
       const before = [...peopleNow, agent];
       const onShift = new Set(others.map((x) => x.staffId));
+      // Overtime by the agency nurse's hours (the state without the booking,
+      // other schedules counted), not by the flag: earlier hand-overs in this
+      // loop do not refresh the flags.
+      const bookingIsOvertime =
+        state.getWeeklyHours(agent.id, shift.date) + shift.durationHours >
+        WEEK_HOURS + EPS;
 
       const candidates = context.staffList.filter(
         (s) =>
@@ -138,10 +145,10 @@ export function replaceAgencyShifts(
           !onShift.has(s.id) &&
           (!booked.isChargeNurse || canBeCharge(s)) &&
           keepsSupervision(shift, before, [...peopleNow, s]) &&
-          (booked.isOvertime ||
+          (bookingIsOvertime ||
             !handBackBreaksWeekendLimit(
               weights.costPolicy,
-              s.id,
+              s,
               shift.date,
               state,
               context,

@@ -760,12 +760,18 @@ subagent completes work in the same tree, before building on top of them.
 
 - **Any new step that hands an agency shift to staff must call
   `handBackBreaksWeekendLimit` (1.23.1).** On the fairness builds a weekend
-  shift stays with agency when the staff nurse would work more weekends in a
-  row than the unit's `maxConsecutiveWeekends` (`weekend-limit.ts`). The two
-  steps that do it today call it: the agency search of `relieveOvertime` (for
-  Y and for Z of a two-step move; the overtime search and
-  `relievableOvertime` pass no refusing test) and `replaceAgencyShifts` (not
-  when the booking is flagged overtime). A new step that skips it gives one
+  shift stays with agency when a regular staff nurse would work more weekends
+  in a row than the unit's `maxConsecutiveWeekends` (`weekend-limit.ts`). The
+  two steps that do it today call it: the agency search of `relieveOvertime`
+  (for Y and for Z of a two-step move, Y not when she trades one day of that
+  weekend for the other; the overtime search and `relievableOvertime` pass no
+  refusing test) and `replaceAgencyShifts` (not when the booking is overtime
+  for the agency nurse).
+- **Inside a loop that hands shifts over, judge overtime by hours, not by the
+  `isOvertime` flag (1.23.1).** `replaceAgencyShifts` does not refresh the
+  flags between hand-overs, so a flag read there can be stale; it reads the
+  agency nurse's week from the state instead. `relieveOvertime` recomputes the
+  flags at the start of every round, so its flags are current. A new step that skips it gives one
   nurse every weekend again: on the stressed 12-week roster that was 20 of 24
   weekend days.
 - **The weekend limit does not shorten runs of weekends made earlier in the
