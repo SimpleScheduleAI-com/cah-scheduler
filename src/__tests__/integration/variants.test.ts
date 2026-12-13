@@ -373,7 +373,13 @@ describe("two rows: the fairest, and the cheapest when it saves $50", () => {
     } else {
       // Not offered: a known reason, and the Fairness row's own schedule and scores.
       expect(
-        ["cost_no_premium", "cost_forced_overtime", "cost_none_cheaper"],
+        [
+          "cost_no_premium",
+          "cost_forced_overtime",
+          "cost_none_cheaper",
+          "cost_less_coverage",
+          "cost_below_contract",
+        ],
         `${name}: reason is one of the known ones`,
       ).toContain(variant!.notOfferedReason);
       expect

@@ -518,9 +518,13 @@ function fullTimeFixture(sqlite: Sqlite, scheduleId: string) {
         // rejects the replacement on some runs (flaky 422).
         `SELECT id FROM staff
           WHERE is_active = 1 AND home_unit = 'ICU' AND employment_type = 'full_time'
-            -- Same role, Level 4+: any two can legally swap (the swap route
-            -- enforces role compatibility and Level 2 supervision).
+            -- Same role, Level 4+, charge-qualified: any two can legally
+            -- swap (the swap route enforces role compatibility, Level 2
+            -- supervision and, since the job flags a charge-capable nurse
+            -- on a shift without one (1.25.1), the charge role, which
+            -- moves with the assignment).
             AND role = 'RN' AND icu_competency_level >= 4
+            AND is_charge_nurse_qualified = 1
             AND id NOT IN (SELECT staff_id FROM staff_leave
                             WHERE start_date <= ? AND end_date >= ?)
           ORDER BY id LIMIT 3`,

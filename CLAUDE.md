@@ -5,7 +5,7 @@
 **CAH Scheduler** is a nurse scheduling application for Critical Access Hospitals (small rural hospitals, ≤25 beds). It automates complex staff scheduling while enforcing hard rules (safety/legal) and soft rules (fairness/preferences).
 
 - **GitHub:** https://github.com/SimpleScheduleAI-com/cah-scheduler
-- **Current version:** 1.25.0 (the top entry of `CHANGELOG.md`)
+- **Current version:** 1.25.1 (the top entry of `CHANGELOG.md`)
 - Stack: Next.js App Router, TypeScript strict, React 19 + Radix UI + Tailwind 4, SQLite via synchronous `better-sqlite3` + Drizzle ORM. Path alias `@/*` → `./src/*`.
 
 ---

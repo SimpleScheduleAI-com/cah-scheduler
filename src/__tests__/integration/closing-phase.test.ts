@@ -2,9 +2,10 @@
  * The closing phase (closingPhase, 1.25.0; the run step alone,
  * breakWeekendRuns, in 1.24.0) on a whole roster: the default sample
  * workbook, Med-Surg, seed 1, the harness's six weeks, through the real import
- * route and generation job, three times: with the phase switched off (every
- * call returns its input), with the run goal alone (what 1.24.0 did), and with
- * all three goals.
+ * route and generation job, three times on one import (the same schedule
+ * generated again, so a nurse is the same staff id in all three): with the
+ * phase switched off (every call returns its input), with the run goal alone
+ * (what 1.24.0 did), and with all three goals.
  *
  * With the phase, the written draft has fewer missed preferences and fewer
  * quick night-to-day turnarounds, and nothing a nurse feels gets worse: no
@@ -13,7 +14,15 @@
  * goal alone leaves them.
  */
 import { describe, it, expect, vi } from "vitest";
-import { TODAY, importAndGenerate, useScratchDatabase } from "./sample-harness";
+import {
+  SCHEDULE_END,
+  SCHEDULE_START,
+  TODAY,
+  generateForUnit,
+  importAndGenerate,
+  useScratchDatabase,
+  type Generated,
+} from "./sample-harness";
 import { buildSampleWorkbook } from "@/lib/demo/sample-hospital";
 import type {
   ClosingGoal,
@@ -53,7 +62,7 @@ interface Measured {
   staffOvertime: number;
   hardViolations: number;
   hoursByNurse: Map<string, number>;
-  /** Per nurse, by name: unmet preferences, quick turnarounds, weekends over the maximum. */
+  /** Per nurse, by staff id: unmet preferences, quick turnarounds, weekends over the maximum. */
   unmetByNurse: Map<string, number>;
   quickByNurse: Map<string, number>;
   weekendsOverByNurse: Map<string, number>;
@@ -61,20 +70,12 @@ interface Measured {
   picked: string;
 }
 
-async function measure(goals: readonly ClosingGoal[] | null) {
-  phase.goals = goals;
-  const g = await importAndGenerate(buildSampleWorkbook(TODAY), "Med-Surg", 1);
-  // Staff ids are made at import; nurses are compared by name.
-  const name = (id: string) => {
-    const s = g.staffById.get(id);
-    return s ? `${s.firstName} ${s.lastName}` : id;
-  };
+/** What the bounds read of the schedule just generated (`g`). */
+async function read(g: Generated) {
+  // Per-nurse figures are keyed by staff id: all three runs share one import.
   const { buildSchedulerContext } = await import("@/lib/engine/scheduler");
   const { closingObjectives } =
     await import("@/lib/engine/scheduler/closing-phase");
-  const { nurseRuns } =
-    await import("@/lib/engine/scheduler/weekend-run-facts");
-  void nurseRuns;
   const sc = buildSchedulerContext(g.scheduleId);
   const drafts = g.working.map((a) => {
     const shift = sc.shiftMap.get(a.shiftId)!;
@@ -116,10 +117,7 @@ async function measure(goals: readonly ClosingGoal[] | null) {
       d.date,
       d.shiftType,
     ).misses;
-    unmetByNurse.set(
-      name(d.staffId),
-      (unmetByNurse.get(name(d.staffId)) ?? 0) + n,
-    );
+    unmetByNurse.set(d.staffId, (unmetByNurse.get(d.staffId) ?? 0) + n);
   }
   const quickByNurse = new Map<string, number>();
   for (const s of sc.staffList) {
@@ -128,29 +126,31 @@ async function measure(goals: readonly ClosingGoal[] | null) {
       ...drafts.filter((d) => d.staffId === s.id),
       ...(sc.priorAssignments ?? []).filter((d) => d.staffId === s.id),
     ];
-    quickByNurse.set(name(s.id), quickTurnaroundCount(rows));
+    quickByNurse.set(s.id, quickTurnaroundCount(rows));
   }
   const weekendsOverByNurse = new Map<string, number>();
-  for (const [id, r] of runs) weekendsOverByNurse.set(name(id), r.totalOver);
+  for (const [id, r] of runs) weekendsOverByNurse.set(id, r.totalOver);
   const hoursByNurse = new Map<string, number>();
   for (const d of drafts)
     hoursByNurse.set(
-      name(d.staffId),
-      (hoursByNurse.get(name(d.staffId)) ?? 0) + d.durationHours,
+      d.staffId,
+      (hoursByNurse.get(d.staffId) ?? 0) + d.durationHours,
     );
   const { db } = await import("@/db");
   const { exceptionLog } = await import("@/db/schema");
+  // The latest run's entry (the schedule is generated three times).
   const entry = db
     .select()
     .from(exceptionLog)
     .all()
-    .find(
+    .filter(
       (e) =>
         e.entityId === g.scheduleId &&
         (e.description ?? "").startsWith(
           "Fairness Optimized schedule auto-generated",
         ),
-    );
+    )
+    .at(-1);
   const state = entry!.newState as {
     storedCandidate: string;
     candidates: Record<string, { dollars: number | null }>;
@@ -172,26 +172,55 @@ async function measure(goals: readonly ClosingGoal[] | null) {
   } satisfies Measured;
 }
 
-describe("the closing phase on the default sample (Med-Surg, seed 1)", () => {
-  let off: Measured;
-  let runsOnly: Measured;
+let measured: Promise<Record<"off" | "runsOnly" | "on", Measured>> | null =
+  null;
 
+/**
+ * Imports the sample once and generates its Med-Surg schedule three times
+ * (off, the run goal alone, all three goals), by the first test that asks:
+ * the scratch database does not outlive a test.
+ */
+function measureAll() {
+  measured ??= (async () => {
+    phase.goals = null;
+    const first = await importAndGenerate(
+      buildSampleWorkbook(TODAY),
+      "Med-Surg",
+      1,
+    );
+    const off = await read(first);
+    const again = async (goals: readonly ClosingGoal[]) => {
+      phase.goals = goals;
+      return read(
+        await generateForUnit(
+          "Med-Surg",
+          1,
+          { start: SCHEDULE_START, end: SCHEDULE_END },
+          first.importBody,
+          first.scheduleId,
+        ),
+      );
+    };
+    const runsOnly = await again(["weekendRuns"]);
+    const on = await again(["preferences", "weekendRuns", "quickTurnarounds"]);
+    return { off, runsOnly, on };
+  })();
+  return measured;
+}
+
+describe("the closing phase on the default sample (Med-Surg, seed 1)", () => {
   it("without the phase (the reference)", async () => {
-    off = await measure(null);
+    const { off } = await measureAll();
     expect(off.objectives).toEqual(PINNED.off);
   });
 
   it("with the run goal alone (the step of 1.24.0, under every guard of 1.25.0)", async () => {
-    runsOnly = await measure(["weekendRuns"]);
+    const { runsOnly } = await measureAll();
     expect(runsOnly.objectives).toEqual(PINNED.runsOnly);
   });
 
   it("with all three goals: fewer misses and quick turnarounds, runs no worse, nobody's hours or dollars changed", async () => {
-    const on = await measure([
-      "preferences",
-      "weekendRuns",
-      "quickTurnarounds",
-    ]);
+    const { off, runsOnly, on } = await measureAll();
     expect(on.objectives).toEqual(PINNED.on);
     expect(on.objectives.preferences.total).toBeLessThan(
       off.objectives.preferences.total,

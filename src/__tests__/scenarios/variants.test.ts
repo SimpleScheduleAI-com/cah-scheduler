@@ -6,6 +6,8 @@ import {
   appliedIssuesSentence,
   changesSentence,
   comparePairs,
+  costNotOfferedReason,
+  costRefusal,
   coverageSentence,
   coversAsWellAs,
   eligiblePool,
@@ -17,6 +19,7 @@ import {
   pickCheapest,
   pickFairest,
   poolHasDollars,
+  refusedCostPick,
   variantDescription,
   withoutCoverageSentence,
   withReference,
@@ -109,6 +112,10 @@ const member = (
     figures: figs(f),
     costScore: 0.5,
     pairsKey: tag,
+    shortByRole: { rn: 0, lvn: 0, cna: 0, anyRole: 0 },
+    chargeMissing: 0,
+    supervisorMissing: 0,
+    belowContract: [],
     ...rest,
     tag,
   };
@@ -364,6 +371,198 @@ describe("pickCheapest", () => {
     expect(pickCheapest([only], only)).toBeNull();
     const unpriced = baselineMember({ dollars: null });
     expect(pickCheapest([unpriced], unpriced)).toBeNull();
+  });
+});
+
+describe("the Cost pick covers no less than the Fairness pick and cuts nobody below contract (1.25.1)", () => {
+  const short = (rn: number, lvn = 0, cna = 0, anyRole = 0) => ({
+    shortByRole: { rn, lvn, cna, anyRole },
+  });
+  // The Fairness pick of the stress test's B3 seed 1 ICU: 1 shift short of an
+  // RN, 3 without a charge nurse; the Cost build 4 and 4, $4,320 cheaper.
+  const fairest = baselineMember({
+    dollars: 67_819,
+    f: [0, 0, 0, 0, 0, 0],
+    ...short(1),
+    chargeMissing: 3,
+    belowContract: ["n9"],
+  });
+
+  it("refuses a build worse on places of any role, charge nurses or supervisors, and one that puts a nurse below contract who is not below it in Fairness", () => {
+    const same = member("same", {
+      ...short(1),
+      chargeMissing: 3,
+      belowContract: ["n9"],
+    });
+    expect(costRefusal(same, fairest)).toBeNull();
+    expect(costRefusal(fairest, fairest)).toBeNull();
+    for (const worse of [
+      member("rn", { ...short(2), chargeMissing: 3 }),
+      member("lvn", { ...short(1, 1), chargeMissing: 3 }),
+      member("cna", { ...short(1, 0, 1), chargeMissing: 3 }),
+      member("any", { ...short(1, 0, 0, 1), chargeMissing: 3 }),
+      member("charge", { ...short(1), chargeMissing: 4 }),
+      member("supervisor", {
+        ...short(1),
+        chargeMissing: 3,
+        supervisorMissing: 1,
+      }),
+    ])
+      expect(costRefusal(worse, fairest), worse.tag).toBe("cost_less_coverage");
+    // Better on one role does not pay for worse on another.
+    expect(
+      costRefusal(
+        member("mix", { ...short(0, 0, 1), chargeMissing: 3 }),
+        fairest,
+      ),
+    ).toBe("cost_less_coverage");
+    // Below contract: a nurse who is not below it in Fairness (James Wilson,
+    // S1 seed 2, 144 h to 132 h).
+    expect(
+      costRefusal(
+        member("below", {
+          ...short(1),
+          chargeMissing: 3,
+          belowContract: ["n1", "n9"],
+        }),
+        fairest,
+      ),
+    ).toBe("cost_below_contract");
+    // A nurse below contract in both is the documents' bound, not refused.
+    expect(
+      costRefusal(
+        member("both", {
+          ...short(1),
+          chargeMissing: 3,
+          belowContract: ["n9"],
+        }),
+        fairest,
+      ),
+    ).toBeNull();
+    // Coverage is judged first.
+    expect(
+      costRefusal(
+        member("both kinds", {
+          ...short(2),
+          chargeMissing: 3,
+          belowContract: ["n1"],
+        }),
+        fairest,
+      ),
+    ).toBe("cost_less_coverage");
+  });
+
+  it("is not offered when the only cheaper build covers less (B3 seed 1 ICU), with that reason", () => {
+    const cost = member("cost", {
+      dollars: 63_499,
+      ...short(4),
+      chargeMissing: 4,
+      belowContract: ["n9"],
+    });
+    const pool = [fairest, cost];
+    expect(pickCheapest(pool, fairest)).toBeNull();
+    expect(refusedCostPick(pool, fairest)).toBe(cost);
+    expect(costNotOfferedReason(pool, fairest)).toBe("cost_less_coverage");
+    expect(notOfferedSentence("cost_less_coverage")).toBe(
+      "A cheaper schedule was found, but it covers less than Fairness Optimized: more places of a role unfilled, or more shifts without a charge nurse or supervisor.",
+    );
+  });
+
+  it("is not offered when the only cheaper build puts a nurse below contract (S1 seed 2 Med-Surg, $162 cheaper), with that reason", () => {
+    const fair = baselineMember({ dollars: 91_440, f: [0, 0, 0, 0, 0, 0] });
+    const cost = member("cost", {
+      dollars: 91_278,
+      belowContract: ["james", "curtis"],
+    });
+    const pool = [fair, cost];
+    expect(pickCheapest(pool, fair)).toBeNull();
+    expect(costNotOfferedReason(pool, fair)).toBe("cost_below_contract");
+    expect(notOfferedSentence("cost_below_contract")).toBe(
+      "A cheaper schedule was found, but it leaves a nurse below her contract hours who is not below them in Fairness Optimized.",
+    );
+  });
+
+  it("offers the cheapest build that passes, skipping a cheaper one that is refused", () => {
+    const refused = member("refused", {
+      dollars: 60_000,
+      ...short(4),
+      chargeMissing: 3,
+      belowContract: ["n9"],
+    });
+    const passes = member("passes", {
+      dollars: 67_000,
+      ...short(1),
+      chargeMissing: 3,
+      belowContract: ["n9"],
+    });
+    const pool = [fairest, refused, passes];
+    expect(pickCheapest(pool, fairest)?.tag).toBe("passes");
+    // Less than $50 cheaper once the refused one is set aside: not offered,
+    // and the reason is the refused build's.
+    const small = member("small", {
+      dollars: 67_780,
+      ...short(1),
+      chargeMissing: 3,
+      belowContract: ["n9"],
+    });
+    expect(pickCheapest([fairest, refused, small], fairest)).toBeNull();
+    expect(costNotOfferedReason([fairest, refused, small], fairest)).toBe(
+      "cost_less_coverage",
+    );
+  });
+
+  it("without dollars, the same refusals apply", () => {
+    const fair = baselineMember({
+      dollars: null,
+      costScore: 0.5,
+      f: [0, 0, 0, 0, 0, 0],
+    });
+    const cheaper = member("cheaper", {
+      costScore: 0.3,
+      belowContract: ["n1"],
+    });
+    expect(pickCheapest([fair, cheaper], fair)).toBeNull();
+    expect(costNotOfferedReason([fair, cheaper], fair)).toBe(
+      "cost_below_contract",
+    );
+    const ok = member("ok", { costScore: 0.4 });
+    expect(pickCheapest([fair, cheaper, ok], fair)?.tag).toBe("ok");
+  });
+
+  it("keeps the old reasons when nothing was refused", () => {
+    const fair = baselineMember({
+      dollars: 100_000,
+      overtime: 0,
+      agency: 0,
+      f: [0, 0, 0, 0, 0, 0],
+    });
+    expect(costNotOfferedReason([fair], fair)).toBe("cost_no_premium");
+    expect(refusedCostPick([fair], fair)).toBeNull();
+  });
+
+  it("over 500 random pools, an offered Cost pick covers no less than the Fairness pick and puts nobody below contract who is not below it there", () => {
+    const rand = seeded(20261213);
+    const int = (n: number) => Math.floor(rand() * n);
+    let offered = 0;
+    let refusedSome = 0;
+    for (let n = 0; n < 500; n++) {
+      const pool = randomPool(rand, n % 3 !== 0).map((m) => ({
+        ...m,
+        shortByRole: { rn: int(2), lvn: int(2), cna: 0, anyRole: 0 },
+        chargeMissing: int(2),
+        supervisorMissing: int(2),
+        belowContract: ["n1", "n2", "n3"].filter(() => rand() < 0.3),
+      }));
+      const fair = pickFairest(pool);
+      const cost = pickCheapest(pool, fair);
+      if (refusedCostPick(pool, fair)) refusedSome++;
+      if (!cost) continue;
+      offered++;
+      expect(costRefusal(cost, fair)).toBeNull();
+      expect(compareFairness(fair.figures, cost.figures)).toBeLessThan(0);
+    }
+    expect(offered).toBeGreaterThan(10);
+    expect(refusedSome).toBeGreaterThan(50);
   });
 });
 

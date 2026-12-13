@@ -52,7 +52,7 @@ A swap is between two nurses, or, when that does not work, three nurses pass shi
 
 **What this looks like.** On the demo hospital, regular nurses end up at about 83% to 94% of their contract hours, no one is on overtime, no per-diem or agency nurse is used, and shift-type preferences are met (the demo hospital is built so that every preference can be met). A nurse who is exempt from weekends has no weekend shift. Hours are only close to contract when the roster has enough people: if your regular staff cannot cover the shifts, some will be over and the generator will not leave places empty to keep them under.
 
-**Generation takes about seven seconds or less on the demo hospital** (Med-Surg about 7 seconds, ICU under 2, measured on an otherwise idle computer; the clean-up pass above, added in version 1.25, adds about a second). The app makes five schedules each time (see "How the five schedules differ" below), and the step that moves weekend shifts between nurses stops as soon as no move helps (in the first build of version 1.14 it did not, and a run could take up to 45 seconds).
+**Generation takes about seven seconds or less on the demo hospital** (Med-Surg about 7 seconds, ICU under 2, one run each on an otherwise idle computer, counting the generation alone; the clean-up pass above, added in version 1.25, adds about a second). These are rough figures: they vary a little from run to run and with what else the computer is doing. The app makes five schedules each time (see "How the five schedules differ" below), and the step that moves weekend shifts between nurses stops as soon as no move helps (in the first build of version 1.14 it did not, and a run could take up to 45 seconds).
 
 ### How to read "Hours against contract"
 
@@ -86,10 +86,10 @@ Since version 1.23 the app offers two options. (Before, it offered three: Balanc
 
 Every time you generate, the app makes five complete schedules, each in a slightly different way (see "How the five schedules differ" below). It keeps only those that cover the shifts at least as well as its usual way of scheduling: as many places filled, as many shifts with a charge nurse, and as many ICU or ER shifts with an RN who can supervise. From those it offers you two:
 
-| Option                 | What it is                                                                                                                                                             |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Fairness Optimized** | The fairest of the schedules, judged in the order below. It is put on the schedule as the draft at once. It may cost more.                                             |
-| **Cost Optimized**     | The cheapest of the schedules. It is shown only when it costs at least $50 less than Fairness Optimized. It is always less fair than Fairness Optimized, never fairer. |
+| Option                 | What it is                                                                                                                                                                                                                                                                                                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Fairness Optimized** | The fairest of the schedules, judged in the order below. It is put on the schedule as the draft at once. It may cost more.                                                                                                                                                                                                                                                                              |
+| **Cost Optimized**     | The cheapest of the schedules. It is shown only when it costs at least $50 less than Fairness Optimized. It is always less fair than Fairness Optimized, never fairer. It never leaves more shifts short, or more shifts without a charge nurse or supervisor, than Fairness Optimized, and it never puts a nurse below her contract hours who is at them in Fairness Optimized (since version 1.25.1). |
 
 Both options obey exactly the same hard rules. Neither changes how many people a shift needs, and neither cuts a nurse below her contract hours.
 
@@ -148,8 +148,10 @@ Every card has **Score details** (folded): bars for Coverage, Cost, Preferences 
 
 ### When there is only one card
 
-When nothing at least $50 cheaper than Fairness Optimized was found, the page shows the Fairness Optimized card alone, and one line under it that starts **"Cost check:"** and says why:
+When nothing at least $50 cheaper than Fairness Optimized was found, or the only cheaper schedules were not allowed, the page shows the Fairness Optimized card alone, and one line under it that starts **"Cost check:"** and says why:
 
+- "A cheaper schedule was found, but it covers less than Fairness Optimized: more places of a role unfilled, or more shifts without a charge nurse or supervisor." (Since version 1.25.1 a cheaper schedule that leaves more gaps is never offered.)
+- "A cheaper schedule was found, but it leaves a nurse below her contract hours who is not below them in Fairness Optimized." (Since version 1.25.1 the cheaper schedule may not save money by cutting someone's contract hours.)
 - "No overtime or agency to remove, and no schedule at least $50 cheaper was found." (Fairness Optimized has no overtime and no agency shift.)
 - "The only overtime left is on charge shifts, and no schedule at least $50 cheaper was found." (Its only overtime is on charge shifts and it has no agency shift.)
 - "No schedule at least $50 cheaper was found."
@@ -295,7 +297,9 @@ After the initial schedule is built, the system runs an automatic repair pass be
 
 What it tries depends on the kind of problem.
 
-**A missing charge nurse or ICU/ER supervisor** gets two approaches, in order:
+**A missing charge nurse** is first looked for among the nurses already on the shift: if one of them may be charge (an RN, charge-qualified, Level 4 or 5), she is marked as the charge nurse, a Level 5 before a Level 4 (since version 1.25.1; before, a nurse moved onto the shift could work it unmarked while the shift was reported without a charge nurse). Every schedule the app makes ends with the same check, so a shift is reported without a charge nurse only when nobody on it may be charge.
+
+**When nobody on the shift may be charge, or for a missing ICU/ER supervisor**, two approaches are tried, in order:
 
 1. **Direct assignment** — find an eligible staff member not yet on the affected shift and assign them. This catches cases where the initial build was overly cautious about "saving" a nurse for a later shift that turned out not to need them.
 

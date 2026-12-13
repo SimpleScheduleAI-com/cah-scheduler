@@ -9,7 +9,9 @@
  * derived from the baseline). Those that cover as well as the baseline form one
  * pool (`eligiblePool`). Fairness Optimized is the pool's first schedule on the
  * one fairness order (`pickFairest`, which calls `compareFairness`); Cost
- * Optimized is its cheapest (`pickCheapest`), offered when it is at least
+ * Optimized is its cheapest schedule that covers no less than the Fairness
+ * pick and leaves no nurse below contract who is not below it there
+ * (`pickCheapest`, `costRefusal`, 1.25.1), offered when it is at least
  * COST_MIN_SAVING_DOLLARS cheaper. An offered Cost pick is therefore never
  * fairer than the Fairness pick. A Cost row that is not offered stores the
  * Fairness pick's schedule and scores, with the reason.
@@ -80,8 +82,28 @@ export interface CandidateMeasure {
   dollars?: number | null;
 }
 
+/**
+ * What a Cost pick may not be worse on than the Fairness pick (1.25.1): the
+ * founder's "the options never change staffing levels" and "Cost never cuts a
+ * nurse below contract", checked when the picks are made (`costRefusal`).
+ */
+export interface CostGuardMeasure {
+  /** Places short over all shifts, by kind of place (`computeCoverage`'s `short`, summed). */
+  shortByRole: { rn: number; lvn: number; cna: number; anyRole: number };
+  /** Shifts that require a charge nurse and hold no flagged nurse who can be charge. */
+  chargeMissing: number;
+  /** ICU/ER shifts with staff and no RN who can supervise. */
+  supervisorMissing: number;
+  /**
+   * The unit's regular nurses (full-time, part-time, float home staff with a
+   * period target above 0) whose period hours are under that target, by id,
+   * sorted (`belowContractStaff`).
+   */
+  belowContract: string[];
+}
+
 /** A build measured for the pool. */
-export interface PoolCandidate extends CandidateMeasure {
+export interface PoolCandidate extends CandidateMeasure, CostGuardMeasure {
   source: BuildSource;
   /** The six figures of the fairness order. */
   figures: FairnessFigures;
@@ -217,29 +239,55 @@ export function isCheaperByScore(
   );
 }
 
+/** Why a pool member may not be the Cost pick, or null when it may. */
+export type CostRefusal = "cost_less_coverage" | "cost_below_contract";
+
+/** The kinds of place, in the order `computeCoverage` reports them. */
+const PLACE_KINDS = ["rn", "lvn", "cna", "anyRole"] as const;
+
 /**
- * Cost Optimized: the cheapest member of `pool` that is offered against
- * `fairest` (the Fairness pick), or null when none is. In both branches an
- * offered Cost pick is strictly behind `fairest` on the fairness order: Cost
- * is never as fair as, or fairer than, the Fairness card.
- * With dollars for every member: the fewest whole cents, ties to the fairer
- * (compareFairness), then pool order; offered when it is not `fairest` and
- * costs at least COST_MIN_SAVING_DOLLARS less. Since `fairest` is first on the
- * order and wins a tie on all six steps by its dollars, such a pick is always
- * strictly behind it on the order.
- * Otherwise (some member has no dollars, so no total is compared): among the
- * members that are strictly behind `fairest` on the order (compareFairness
- * above 0) and pass isCheaperByScore(member, fairest), the lowest cost score,
- * ties to the fairer, then pool order. A member as fair as `fairest` on all
- * six steps is never offered here, even when cheaper by the cost score (the
- * Fairness pick has no cost-score tie step, so the condition is checked here).
+ * Why `candidate` may not be the Cost pick against `fairest` (the Fairness
+ * pick), or null when it may (1.25.1; founder decisions "the options never
+ * change staffing levels" and "Cost never cuts a nurse below contract", until
+ * then held only by tests):
+ *  - `cost_less_coverage`: worse than `fairest` on any of the places short of
+ *    one kind (RN, LVN, CNA, any role), the shifts without a charge nurse, the
+ *    ICU/ER shifts without an RN supervisor;
+ *  - `cost_below_contract`: a regular nurse is below her period target in it
+ *    who is not below it in `fairest` (the statement of
+ *    `two-cards-bounds.test.ts` and §12.12: a nurse already below in both may
+ *    be further below).
+ * Coverage is judged first. `fairest` itself always passes.
  */
-export function pickCheapest<T extends PoolCandidate>(
+export function costRefusal(
+  candidate: CostGuardMeasure,
+  fairest: CostGuardMeasure,
+): CostRefusal | null {
+  if (
+    PLACE_KINDS.some(
+      (k) => candidate.shortByRole[k] > fairest.shortByRole[k],
+    ) ||
+    candidate.chargeMissing > fairest.chargeMissing ||
+    candidate.supervisorMissing > fairest.supervisorMissing
+  )
+    return "cost_less_coverage";
+  const fair = new Set(fairest.belowContract);
+  if (candidate.belowContract.some((id) => !fair.has(id)))
+    return "cost_below_contract";
+  return null;
+}
+
+/**
+ * The Cost pick on price alone over `pool` (the rule before 1.25.1), judged
+ * with or without dollars as `withDollars` says.
+ */
+function pickOnPrice<T extends PoolCandidate>(
   pool: T[],
   fairest: T,
+  withDollars: boolean,
 ): T | null {
   const fairer = (a: T, b: T) => compareFairness(a.figures, b.figures);
-  if (poolHasDollars(pool)) {
+  if (withDollars) {
     const cheapest = first(pool, (a, b) => byCents(a, b) || fairer(a, b));
     return cheapest !== fairest &&
       byCents(fairest, cheapest) >= COST_MIN_SAVING_DOLLARS * 100
@@ -259,14 +307,76 @@ export function pickCheapest<T extends PoolCandidate>(
   );
 }
 
+/**
+ * Cost Optimized: the cheapest member of `pool` that may be the Cost pick
+ * (`costRefusal` null: it covers no less than `fairest`, the Fairness pick,
+ * and leaves no nurse below contract who is not below it there; 1.25.1) and
+ * is offered against `fairest`, or null when none is. In both branches an
+ * offered Cost pick is strictly behind `fairest` on the fairness order: Cost
+ * is never as fair as, or fairer than, the Fairness card.
+ * With dollars for every member of `pool`: the fewest whole cents, ties to
+ * the fairer (compareFairness), then pool order; offered when it is not
+ * `fairest` and costs at least COST_MIN_SAVING_DOLLARS less. Since `fairest`
+ * is first on the order and wins a tie on every step by its dollars, such a
+ * pick is always strictly behind it on the order.
+ * Otherwise (some member has no dollars, so no total is compared): among the
+ * members that are strictly behind `fairest` on the order (compareFairness
+ * above 0) and pass isCheaperByScore(member, fairest), the lowest cost score,
+ * ties to the fairer, then pool order. A member as fair as `fairest` on every
+ * step is never offered here, even when cheaper by the cost score (the
+ * Fairness pick has no cost-score tie step, so the condition is checked here).
+ * Whether dollars are compared is decided on the whole pool, refused members
+ * included.
+ */
+export function pickCheapest<T extends PoolCandidate>(
+  pool: T[],
+  fairest: T,
+): T | null {
+  return pickOnPrice(
+    pool.filter((m) => m === fairest || costRefusal(m, fairest) === null),
+    fairest,
+    poolHasDollars(pool),
+  );
+}
+
+/**
+ * When Cost is not offered (`pickCheapest` null), why. When the build that
+ * would have been offered on price alone (`pickOnPrice`, the rule before
+ * 1.25.1) was refused by `costRefusal`, that refusal: the cheaper schedule
+ * exists, but it covers less or leaves a nurse below contract. Otherwise the
+ * reason from the Fairness pick's own measure (`notOfferedReason`).
+ */
+export function costNotOfferedReason<T extends PoolCandidate>(
+  pool: T[],
+  fairest: T,
+): NotOfferedReason {
+  const onPrice = pickOnPrice(pool, fairest, poolHasDollars(pool));
+  return (
+    (onPrice && costRefusal(onPrice, fairest)) ?? notOfferedReason(fairest)
+  );
+}
+
+/** The build Cost would have been on price alone and was refused (`costRefusal`), or null. */
+export function refusedCostPick<T extends PoolCandidate>(
+  pool: T[],
+  fairest: T,
+): T | null {
+  const onPrice = pickOnPrice(pool, fairest, poolHasDollars(pool));
+  return onPrice && costRefusal(onPrice, fairest) ? onPrice : null;
+}
+
 /** Why Cost is not offered, for the card and the audit entry. */
 export type NotOfferedReason =
-  "cost_no_premium" | "cost_forced_overtime" | "cost_none_cheaper";
+  | "cost_no_premium"
+  | "cost_forced_overtime"
+  | "cost_none_cheaper"
+  | CostRefusal;
 
 /**
  * The sentence a card gives for a reason (also the Cost check line). Each says
  * only what was tested: a saving of at least COST_MIN_SAVING_DOLLARS against
- * the Fairness pick. A stored reason it does not know (the column is plain
+ * the Fairness pick, or (1.25.1) that the cheaper schedule found was refused
+ * because it covers less or leaves a nurse below contract (`costRefusal`). A stored reason it does not know (the column is plain
  * text; rows from before the two-card design may hold a Fairness reason) gets
  * the cost_none_cheaper sentence.
  */
@@ -277,6 +387,10 @@ export function notOfferedSentence(reason: NotOfferedReason): string {
       return `No overtime or agency to remove, and ${noneCheaper}`;
     case "cost_forced_overtime":
       return `The only overtime left is on charge shifts, and ${noneCheaper}`;
+    case "cost_less_coverage":
+      return "A cheaper schedule was found, but it covers less than Fairness Optimized: more places of a role unfilled, or more shifts without a charge nurse or supervisor.";
+    case "cost_below_contract":
+      return "A cheaper schedule was found, but it leaves a nurse below her contract hours who is not below them in Fairness Optimized.";
     case "cost_none_cheaper":
     default:
       return `No schedule at least $${COST_MIN_SAVING_DOLLARS} cheaper was found.`;

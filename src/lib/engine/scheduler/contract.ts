@@ -226,3 +226,30 @@ export function withinContract(
   const target = targets.get(staff.id) ?? 0;
   return periodHours(staff.id, state, period) + shiftHours <= target + EPS;
 }
+
+/**
+ * The unit's regular nurses below contract on `state`: regular home staff
+ * (`isRegularStaff`, `isHomeStaff`) with a period target above 0 whose own
+ * period hours (`periodHours`) are under it, by id, sorted. The set the Cost
+ * pick may not add to (`costRefusal`, 1.25.1) and `two-cards-bounds.test.ts`
+ * checks. `targets` and `period` default to the context's own.
+ */
+export function belowContractStaff(
+  state: SchedulerState,
+  context: SchedulerContext,
+  targets: Map<string, number> = buildTargets(context),
+  period: PeriodInfo = periodInfo(context),
+): string[] {
+  return context.staffList
+    .filter((s) => {
+      const target = targets.get(s.id) ?? 0;
+      return (
+        isRegularStaff(s) &&
+        isHomeStaff(s, context) &&
+        target > 0 &&
+        periodHours(s.id, state, period) < target
+      );
+    })
+    .map((s) => s.id)
+    .sort();
+}

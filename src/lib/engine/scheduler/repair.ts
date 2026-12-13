@@ -17,6 +17,7 @@ import {
   type ChoiceInputs,
 } from "./choice";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
+import { flagChargeOnShift } from "./charge-flag";
 import { shiftNeed, type ShiftNeed } from "@/lib/staffing/need";
 import { computeCoverage, type RoleCounts } from "@/lib/staffing/coverage";
 import {
@@ -750,7 +751,18 @@ export function repairHardViolations(
 
     for (const { shift, needsCharge, needsLevel4, shortTotal } of violations) {
       // ── 1. Repair missing charge nurse ─────────────────────────────────
-      if (needsCharge) {
+      // First a nurse already on the shift who may be charge: flagged, nobody
+      // moves (1.25.1). A short place filled below, or by an earlier pass,
+      // brings a person without the flag, and the steps after this one look
+      // only for someone not on the shift. Flagging adds nobody, so the
+      // shift's short places are still filled below.
+      const flagged = needsCharge
+        ? flagChargeOnShift(shift, assignments, context)
+        : null;
+      if (flagged) {
+        assignments = flagged;
+        madeProgress = true;
+      } else if (needsCharge) {
         const direct = tryDirect(
           shift,
           true,
@@ -846,6 +858,14 @@ export function repairHardViolations(
     context,
   )) {
     if (!needsCharge && !needsLevel4) continue;
+    // A nurse already on the shift who may be charge is flagged first (1.25.1).
+    const flagged = needsCharge
+      ? flagChargeOnShift(shift, assignments, context)
+      : null;
+    if (flagged) {
+      assignments = flagged;
+      continue;
+    }
     const attempt = (asCharge: boolean) =>
       tryPastOwnLimit(
         shift,

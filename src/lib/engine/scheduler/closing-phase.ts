@@ -261,7 +261,13 @@ interface Transfer {
 const dayNumber = (date: string): number =>
   Math.round(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
 
-/** Misses per preferences object, by date and shift type (`preferenceChecks`, remembered). */
+/**
+ * Misses per preferences object, by date and shift type (`preferenceChecks`,
+ * remembered). Keyed by the preferences object itself, so it is safe only
+ * while a preferences object is never edited in place: a context built
+ * afterwards gets new objects, but code that changed one (its preferred shift,
+ * days off or weekend wish) would read the misses of its old values here.
+ */
 const missCache = new WeakMap<object, Map<string, number>>();
 const misses = (
   staff: StaffInfo | undefined,

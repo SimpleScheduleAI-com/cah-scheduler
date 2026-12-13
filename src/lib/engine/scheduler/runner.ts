@@ -28,6 +28,7 @@ import { relieveOvertime } from "./overtime-relief";
 import { levelAndRelieve } from "./level-and-relieve";
 import { weekendRunObjective } from "./weekend-runs";
 import { closingPhase } from "./closing-phase";
+import { ensureChargeFlags } from "./charge-flag";
 import { compareRunObjective, weekendRunMaximum } from "./weekend-run-facts";
 import {
   laborCost,
@@ -46,24 +47,29 @@ import {
   withGenerationLock,
   yieldToEventLoop,
 } from "./group";
-import { periodInfo } from "./contract";
+import { belowContractStaff, periodInfo } from "./contract";
 import { weekendShareFairness, weekendTallies } from "./weekend-share";
 import { checkForUnexplainedUnderstaffing } from "./validate-output";
-import { countCoverFlags, describeUnderstaffed } from "./understaffed";
+import {
+  buildStateFrom,
+  countCoverFlags,
+  describeUnderstaffed,
+} from "./understaffed";
 import { shiftNeed } from "@/lib/staffing/need";
-import { computeCoverage } from "@/lib/staffing/coverage";
+import { computeCoverage, type RoleCounts } from "@/lib/staffing/coverage";
 import {
   SCENARIO_NAMES,
   SAME_AS_FAIRNESS_SENTENCE,
   comparePairs,
   coverageSentence,
+  costNotOfferedReason,
   coversAsWellAs,
   eligiblePool,
   isKinder,
-  notOfferedReason,
   notOfferedSentence,
   pickCheapest,
   pickFairest,
+  refusedCostPick,
   type BuildSource,
   type CoverageGaps,
   type PoolCandidate,
@@ -241,31 +247,47 @@ function roundScores(s: ScoreBreakdown): ScoreBreakdown {
 
 /**
  * How many shifts are short of a required role, how many places are short in
- * total, and how many places are filled, from the same need and coverage the
- * score uses. The generator's own `understaffed` list is headcount-only and
- * cannot see a missing RN.
+ * total and by kind of place, and how many places are filled, from the same
+ * need and coverage the score uses. The generator's own `understaffed` list is
+ * headcount-only and cannot see a missing RN.
  */
 function countShortShifts(
   drafts: AssignmentDraft[],
   context: SchedulerContext,
-): { shortShifts: number; shortPlaces: number; placesFilled: number } {
+): {
+  shortShifts: number;
+  shortPlaces: number;
+  placesFilled: number;
+  shortByRole: RoleCounts;
+} {
   let shortShifts = 0;
   let shortPlaces = 0;
   let placesFilled = 0;
+  const shortByRole: RoleCounts = { rn: 0, lvn: 0, cna: 0, anyRole: 0 };
+  const byShift = new Map<string, string[]>();
+  for (const d of drafts) {
+    const roles = byShift.get(d.shiftId) ?? [];
+    roles.push(context.staffMap.get(d.staffId)?.role ?? "");
+    byShift.set(d.shiftId, roles);
+  }
   for (const shift of context.shifts) {
     if (shift.countsTowardStaffing === false) continue;
     const need = shiftNeed(shift, { unitConfig: context.unitConfig });
-    const roles = drafts
-      .filter((d) => d.shiftId === shift.id)
-      .map((d) => context.staffMap.get(d.staffId)?.role ?? "");
-    const { shortTotal } = computeCoverage(roles, need);
+    const { short, shortTotal } = computeCoverage(
+      byShift.get(shift.id) ?? [],
+      need,
+    );
     placesFilled += need.total - shortTotal;
+    shortByRole.rn += short.rn;
+    shortByRole.lvn += short.lvn;
+    shortByRole.cna += short.cna;
+    shortByRole.anyRole += short.anyRole;
     if (shortTotal > 0) {
       shortShifts++;
       shortPlaces += shortTotal;
     }
   }
-  return { shortShifts, shortPlaces, placesFilled };
+  return { shortShifts, shortPlaces, placesFilled, shortByRole };
 }
 
 /** One of the run's five builds, measured for the pool and the stored rows. */
@@ -273,7 +295,12 @@ export interface VariantCandidate extends PoolCandidate {
   assignments: AssignmentDraft[];
   understaffed: UnderstaffedShift[];
   score: ScoreBreakdown;
-  short: { shortShifts: number; shortPlaces: number; placesFilled: number };
+  short: {
+    shortShifts: number;
+    shortPlaces: number;
+    placesFilled: number;
+    shortByRole: RoleCounts;
+  };
   /** What the coverage sentence counts: short shifts, missing charge nurses and supervisors. */
   coverGaps: CoverageGaps;
 }
@@ -374,6 +401,13 @@ export function measureCandidate(
     ...countOvertimeAndAgency(assignments, context),
     chargeCovered: cover.chargeCovered,
     supervisorCovered: cover.supervisorCovered,
+    shortByRole: short.shortByRole,
+    chargeMissing: cover.chargeMissing,
+    supervisorMissing: cover.supervisorMissing,
+    belowContract: belowContractStaff(
+      buildStateFrom(assignments, context.priorAssignments),
+      context,
+    ),
     coverGaps: {
       shortShifts: short.shortShifts,
       chargeMissing: cover.chargeMissing,
@@ -973,7 +1007,19 @@ async function runLockedJob(
       { callerRunsClosingPhase: true },
     );
     const freeExchanges = freeExchangesAndRuns(balancedGenerated, context);
-    const balancedResult = freeExchanges.result;
+    // The build ends with the charge flag (ensureChargeFlags, 1.25.1), as every
+    // build does; its list of short shifts is read again when it flags anyone.
+    const balancedFlagged = ensureChargeFlags(
+      freeExchanges.result.assignments,
+      context,
+    );
+    const balancedResult =
+      balancedFlagged === freeExchanges.result.assignments
+        ? freeExchanges.result
+        : {
+            assignments: balancedFlagged,
+            understaffed: describeUnderstaffed(balancedFlagged, context),
+          };
     const baseline = measureCandidate(
       "baseline",
       balancedResult.assignments,
@@ -1033,10 +1079,9 @@ async function runLockedJob(
     recomputeOvertimeFlags(fairHanded, context.priorAssignments ?? []);
     const fairAgency = replaceAgencyShifts(fairHanded, context, FAIR);
     recomputeOvertimeFlags(fairAgency, context.priorAssignments ?? []);
-    const fairFinal = closingPhase(
-      levelAndRelieve(fairAgency, context, FAIR),
+    const fairFinal = ensureChargeFlags(
+      closingPhase(levelAndRelieve(fairAgency, context, FAIR), context, FAIR),
       context,
-      FAIR,
     );
     const fairDerived = measureCandidate(
       "fairness derived",
@@ -1106,10 +1151,13 @@ async function runLockedJob(
       COST_OPTIMIZED,
     );
     recomputeOvertimeFlags(costAgency, context.priorAssignments ?? []);
-    const costFinal = closingPhase(
-      levelAndRelieve(costAgency, costContext, COST_OPTIMIZED),
-      costContext,
-      COST_OPTIMIZED,
+    const costFinal = ensureChargeFlags(
+      closingPhase(
+        levelAndRelieve(costAgency, costContext, COST_OPTIMIZED),
+        costContext,
+        COST_OPTIMIZED,
+      ),
+      context,
     );
     const costDerived = measureCandidate(
       "cost derived",
@@ -1129,9 +1177,14 @@ async function runLockedJob(
     // (staff overtime, then preferences, then weekends; ties to the cheaper,
     // then the baseline). Cost Optimized is its cheapest build, offered when
     // it costs at least $50 less than the Fairness pick; an offered Cost pick
-    // is therefore always behind the Fairness pick on the order. Without
-    // dollars for every build, Cost is chosen on the cost score by the rule
-    // without dollars. See eligiblePool, pickFairest and pickCheapest in
+    // is therefore always behind the Fairness pick on the order. A build may
+    // be the Cost pick only when it covers no less than the Fairness pick (no
+    // more places short of any kind, no more shifts without a charge nurse
+    // or supervisor) and puts no nurse below contract who is not below it in
+    // the Fairness pick (costRefusal, 1.25.1); when the only cheaper builds
+    // fail that, Cost is not offered, with its own reason. Without dollars
+    // for every build, Cost is chosen on the cost score by the rule without
+    // dollars. See eligiblePool, pickFairest and pickCheapest in
     // @/lib/scenarios/variants.
     setProgress(jobId, 82, "Choosing the fairest and the cheapest");
     const builds = [baseline, fairOwn, fairDerived, costOwn, costDerived];
@@ -1151,10 +1204,16 @@ async function runLockedJob(
     // A Cost row that is not offered holds the Fairness pick's schedule,
     // scores and figures, with the reason.
     const costStored = cheapest ?? fairest;
+    // Not offered: when the build Cost would have been on price alone covers
+    // less than the Fairness pick or puts a nurse below contract who is not
+    // below it there (costRefusal, 1.25.1), that is the reason; otherwise the
+    // reason from the Fairness pick's own measure.
     const costVerdict = {
       offered: cheapest !== null,
-      notOfferedReason: cheapest === null ? notOfferedReason(fairest) : null,
+      notOfferedReason:
+        cheapest === null ? costNotOfferedReason(pool, fairest) : null,
     };
+    const refused = cheapest === null ? refusedCostPick(pool, fairest) : null;
 
     // Check for unexplained understaffing in the schedule written: shifts that
     // are short without any documented hard-rule reason AND despite enough
@@ -1297,6 +1356,11 @@ async function runLockedJob(
               seeds,
               dollars: costStored.dollars ?? null,
               fairnessDollars: fairest.dollars ?? null,
+              // The build refused as the Cost pick (1.25.1), with what it
+              // would have cost; null when none was.
+              refusedCandidate: refused
+                ? { source: refused.source, dollars: refused.dollars ?? null }
+                : null,
             },
             performedBy: "system",
             createdAt: now,

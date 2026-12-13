@@ -11,6 +11,7 @@ import { replaceAgencyShifts } from "./agency";
 import { relieveOvertime } from "./overtime-relief";
 import { levelAndRelieve } from "./level-and-relieve";
 import { closingPhase } from "./closing-phase";
+import { ensureChargeFlags } from "./charge-flag";
 import { outsideAssignmentDrafts } from "@/lib/staffing/outside-assignments";
 import {
   localSearch,
@@ -233,9 +234,13 @@ export function generateSchedule(
   // and rotations of shifts of the same length that keep every hard rule,
   // hours over 40 and contract weeks and leave no nurse worse on any of the
   // three. Last, because any step after it that moves shifts can undo it.
+  // Last, the charge flag (charge-flag.ts, 1.25.1): a shift that requires a
+  // charge nurse, has none flagged and holds a nurse who may be charge gets
+  // her flagged; nobody moves. With callerRunsClosingPhase the caller ends the
+  // build and applies it there.
   const finalList = opts?.callerRunsClosingPhase
     ? levelled
-    : closingPhase(levelled, context, weights);
+    : ensureChargeFlags(closingPhase(levelled, context, weights), context);
   const _t7 = Date.now();
 
   console.log(

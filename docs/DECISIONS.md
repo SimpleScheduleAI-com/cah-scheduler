@@ -1631,3 +1631,49 @@ cost to preferences.
 If wrong: `generateSchedule` and the runner call `closingPhase`; passing
 `goals: ["weekendRuns"]` gives back the step of 1.24.0 under the new guards
 (`breakWeekendRuns` does exactly that).
+
+## 2026-12-13 — Two founder decisions are enforced at run time; every build ends with the charge flag (1.25.1)
+
+The stress harness of 2026-12-13 found offered Cost cards that broke two of the
+founder's decisions for the two options, "the options never change staffing
+levels" and "Cost never cuts a nurse below contract": both were held only by
+`two-cards-bounds.test.ts` on six sample schedules. It also found shifts
+reported without a charge nurse while a nurse who could be charge worked them
+(repair placed her unflagged).
+
+Decided:
+
+- **`pickCheapest` refuses a build that covers less than the Fairness pick
+  or cuts a nurse below contract** (`costRefusal`, `scenarios/variants.ts`):
+  more places short of any kind (RN, LVN, CNA, any role), more shifts without
+  a charge nurse, or more ICU/ER shifts without an RN supervisor than the
+  Fairness pick; or a nurse below contract (`belowContractStaff`,
+  `contract.ts`: regular home staff under their period target) who is not
+  below it in the Fairness pick. The cheapest build left is offered as before;
+  when the cheapest build is refused and none is left, Cost is not offered,
+  with its own reason (`cost_less_coverage`, `cost_below_contract`) and the
+  refused build in the audit (`refusedCandidate`).
+- **"Below contract" is a set comparison, the definition the bounds test
+  already used:** a nurse below contract in both picks does not refuse a build,
+  even if Cost gives her fewer hours than Fairness. Stricter ("never further
+  below") is a founder question; the stress S1 6-week seed 2 case (one nurse
+  204 → 192 h against a 216 h target) is refused today only because another
+  nurse is newly below.
+- **The Fairness pick is not changed.** `pickFairest` still uses only the
+  fairness order (then dollars, then the baseline) over the pool; a pool build
+  can cover more than it (B3 seed 2, ICU, before this fix). Whether coverage
+  should come before fairness is a founder question.
+- **Every build ends with `ensureChargeFlags`** (`scheduler/charge-flag.ts`),
+  one function, called once per build path: on a shift that needs a charge
+  nurse and has none, flag the nurse already on it who `canBeCharge`, Level 5
+  first. Repair flags first too. It adds no one, so places and dollars do not
+  change; it can change which build is picked, because a build that dropped
+  out of the pool on charge cover can come back.
+
+Rejected: (1) refusing a Cost build for coverage against the baseline only
+(what the pool already does): the Fairness pick can cover more than the
+baseline; (2) fixing the charge flag in the checker (counting a capable
+nurse as charge): the manager, the nurse portal and swaps read the stored flag.
+
+If wrong: `pickCheapest` without the filter is `pickOnPrice`; the charge step
+is one call per build path in `index.ts` and `runner.ts`.

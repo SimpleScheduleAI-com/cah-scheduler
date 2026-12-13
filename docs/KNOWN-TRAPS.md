@@ -769,6 +769,32 @@ subagent completes work in the same tree, before building on top of them.
   previous run and change the result. Today none does (`buildSchedulerContext`
   leaves them out of what it hands the builds, `loadOutsideAssignments` skips
   this schedule, the weekend history ends before the period). A new reader in a build must filter out this schedule.
+- **A bound that lives only in a test is not a guarantee (1.25.1).** "Cost
+  never cuts a nurse below contract" and "the options never change staffing
+  levels" were held by `two-cards-bounds.test.ts` on six sample schedules and
+  by nothing at run time; the stress harness found offered Cost cards that
+  broke both (stress S1 s2: two nurses 144 → 132 h; B3: Cost with 4 places
+  short and 4 shifts without a charge nurse against Fairness's 1 and 0). A
+  founder decision that defines what may be offered belongs in the pick
+  (`costRefusal` in `pickCheapest`, `scenarios/variants.ts`), with the test
+  asserting the runtime function, not a second copy of the rule. The pool's
+  `coversAsWellAs` compares with the baseline, not with the Fairness pick, so
+  it never implied "Cost covers as well as Fairness".
+- **A charge-capable nurse on a shift is not the same as a charge nurse
+  (1.25.1).** The checker and `countCoverFlags` count only an assignment
+  flagged `isChargeNurse`. Repair's Release (`tryRelease`) and Direct place
+  people with `isChargeNurse` false, and the charge step looked only at people
+  not on the shift, so a Level 4 charge-qualified RN moved onto a charge shift
+  to fill an RN place worked it unflagged and the shift was reported without a
+  charge nurse (B3: 3 and 4 such shifts on the ICU; a non-written cost build
+  dropped out of the pool for it). Every build now ends with
+  `ensureChargeFlags` (`scheduler/charge-flag.ts`); any new step that adds or
+  moves people after it must end with it too, and counts for cards and audit
+  text must be read after it. A side effect: the written draft carries the flag
+  on more assignments, and a swap moves the flag with the assignment, so a
+  swap that hands a flagged shift to a nurse who cannot be charge is refused
+  by `validate-swap.ts` (the holiday-ledger test's fixture now picks
+  charge-qualified nurses for that reason).
 
 ## Weekend limit on an agency hand-back: limits to know (2026-12-13)
 

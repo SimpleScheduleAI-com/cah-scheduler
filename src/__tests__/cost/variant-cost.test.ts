@@ -76,6 +76,14 @@ const sameFigures = {
  */
 const lessFair = { ...sameFigures, unmetPreferences: 76 };
 
+/** Coverage and contract equal for everybody: only dollars and cost scores differ here. */
+const covered = {
+  shortByRole: { rn: 0, lvn: 0, cna: 0, anyRole: 0 },
+  chargeMissing: 0,
+  supervisorMissing: 0,
+  belowContract: [] as string[],
+};
+
 let built = 0;
 /** A pool member with its own pairs; the Fairness pick when `source` is the baseline. */
 const build = (
@@ -87,6 +95,7 @@ const build = (
   figures: sameFigures,
   costScore: 0.4,
   pairsKey: `pairs-${built++}`,
+  ...covered,
   ...over,
 });
 
@@ -789,6 +798,7 @@ describe("dollars decide which Cost candidate is offered, on two real generated 
       preferenceMisses: 75,
       costScore,
       dollars: dollarsOf(rows, rate),
+      ...covered,
     });
 
     // The Fairness pick plays the first run, the candidate the second.
