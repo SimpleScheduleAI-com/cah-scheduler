@@ -15,6 +15,7 @@ import {
   closingObjectives,
   closingPhase,
   compareClosingObjectives,
+  compareClosingResults,
   type ClosingGoal,
   type ClosingObjectives,
   type RefusalReason,
@@ -582,6 +583,42 @@ describe("closingPhase: order and termination", () => {
       quickTurnarounds: { most: 0, total: 0 },
     });
     everyRowPasses(out, c);
+  });
+
+  it("the two pursuits are judged by the founder's fairness order first, the closing objectives only on a tie", () => {
+    // A: Ann holds 3 weekend shifts and Bob a quick turnaround (night 01-04,
+    // day 01-06). B: Ann holds 4 weekend shifts and Bob none (day 01-08, 72
+    // hours after the night). Unmet preferences and runs are equal. The
+    // closing objectives prefer B (no turnaround); the fairness order prefers
+    // A (most weekend shifts on one nurse, 3 against 4), and decides.
+    const c = ctx([nurse("ann"), nurse("bob")]);
+    const a = [
+      day("ann", "01-09"),
+      day("ann", "01-10"),
+      day("ann", "01-23"),
+      night("bob", "01-04"),
+      day("bob", "01-06"),
+    ];
+    const b = [
+      day("ann", "01-09"),
+      day("ann", "01-10"),
+      day("ann", "01-23"),
+      day("ann", "01-24"),
+      night("bob", "01-04"),
+      day("bob", "01-08"),
+    ];
+    expect(
+      compareClosingObjectives(
+        closingObjectives(b, c),
+        closingObjectives(a, c),
+      ),
+    ).toBeLessThan(0);
+    expect(compareClosingResults(a, b, c)).toBeLessThan(0);
+    expect(compareClosingResults(b, a, c)).toBeGreaterThan(0);
+    // Equal on every fairness step: the closing objectives decide.
+    const a2 = [...a.slice(0, 3), day("ann", "01-24"), ...a.slice(3)];
+    expect(compareClosingResults(b, a2, c)).toBeLessThan(0);
+    expect(compareClosingResults(a2, a2, c)).toBe(0);
   });
 
   it("returns its input itself, and ends, when no move can improve anything", () => {

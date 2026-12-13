@@ -65,8 +65,9 @@
  * moves nothing; the three are run again while any moved something (a move for
  * one goal can open a move for another), at most `maxRounds` rounds. When
  * that leaves a nurse over the weekend maximum, the phase is pursued once more
- * from the same input with the run goal first, and the result better in the
- * goals' order is kept (see `closingPhase`). In each pursuit every
+ * from the same input with the run goal first, and the result fairer by the
+ * founder's fairness order is kept, the closing objectives breaking a tie
+ * (`compareClosingResults`). In each pursuit every
  * move taken strictly lowers the triple (preferences objective, run objective,
  * turnaround objective) compared in that order: its own goal's objective
  * falls and no nurse ends worse on any measure, so no objective rises. Each
@@ -79,9 +80,17 @@
  * at or under contract. Misses, runs and turnarounds that no move of these
  * kinds can remove within the guards remain.
  */
-import { getWeekStart, getWeekendId, isWeekend } from "@/lib/date/week";
+import {
+  getWeekStart as weekStartOf,
+  getWeekendId as weekendIdOf,
+  isWeekend as isWeekendDay,
+} from "@/lib/date/week";
 import type { StaffInfo } from "@/lib/engine/rules/types";
 import { preferenceChecks } from "@/lib/scenarios/preference-misses";
+import {
+  compareFairness,
+  fairnessFigures,
+} from "@/lib/scenarios/fairness-order";
 import { canBeCharge } from "@/lib/staffing/qualifications";
 import { worsensShortfall } from "@/lib/staffing/places";
 import { shiftNeed } from "@/lib/staffing/need";
@@ -109,6 +118,25 @@ import {
 } from "./quick-turnarounds";
 
 const EPS = 1e-9;
+
+// The phase reads the same few hundred dates millions of times on a long
+// schedule; the date helpers build a Date on every call (and a Date is slow
+// under the test runner's fake clock). Pure functions of the date string, so
+// remembered results are the same results.
+const memo = <T>(f: (date: string) => T): ((date: string) => T) => {
+  const seen = new Map<string, T>();
+  return (date) => {
+    let v = seen.get(date);
+    if (v === undefined && !seen.has(date)) {
+      v = f(date);
+      seen.set(date, v);
+    }
+    return v as T;
+  };
+};
+const getWeekStart = memo(weekStartOf);
+const getWeekendId = memo(weekendIdOf);
+const isWeekend = memo(isWeekendDay);
 
 /** The phase's goals, in the order they are pursued and compared. */
 export type ClosingGoal = "preferences" | "weekendRuns" | "quickTurnarounds";
@@ -233,11 +261,25 @@ interface Transfer {
 const dayNumber = (date: string): number =>
   Math.round(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
 
+/** Misses per preferences object, by date and shift type (`preferenceChecks`, remembered). */
+const missCache = new WeakMap<object, Map<string, number>>();
 const misses = (
   staff: StaffInfo | undefined,
   date: string,
   shiftType: string,
-): number => preferenceChecks(staff?.preferences, date, shiftType).misses;
+): number => {
+  const prefs = staff?.preferences;
+  if (!prefs) return preferenceChecks(prefs, date, shiftType).misses;
+  let byKey = missCache.get(prefs);
+  if (!byKey) missCache.set(prefs, (byKey = new Map()));
+  const key = `${date}|${shiftType}`;
+  let n = byKey.get(key);
+  if (n === undefined) {
+    n = preferenceChecks(prefs, date, shiftType).misses;
+    byKey.set(key, n);
+  }
+  return n;
+};
 
 /** The three objectives of a schedule, read from the drafts and the context's outside rows. */
 export function closingObjectives(
@@ -307,9 +349,9 @@ export function closingPhase(
   // first one, with the same unmet preferences. With runs first a run move can
   // likewise take a preference's room (the cost own run there: one more unmet
   // preference). Neither order is better on every schedule, so when both
-  // goals have work the phase pursues both orders and keeps the result better
-  // in the goals' order (`compareClosingObjectives`), the founder's order on a
-  // tie. Every move of either order passes every guard, so either result is
+  // goals have work the phase pursues both orders and keeps the result fairer
+  // by the founder's fairness order, the three objectives breaking a tie
+  // (`compareClosingResults`), and the first pursuit on a full tie. Every move of either order passes every guard, so either result is
   // a legal outcome of this phase. The second order is pursued only when the
   // first leaves a nurse over the maximum (it is there to rescue runs; it
   // costs a second search).
@@ -354,13 +396,35 @@ export function closingPhase(
     recording(events.second),
     ["weekendRuns", ...goals.filter((g) => g !== "weekendRuns")],
   );
-  const secondBetter =
-    compareClosingObjectives(
-      closingObjectives(second, context),
-      firstObjectives,
-    ) < 0;
+  const secondBetter = compareClosingResults(second, first, context) < 0;
   for (const replay of secondBetter ? events.second : events.first) replay();
   return secondBetter ? second : first;
+}
+
+/**
+ * Which of two results of the phase is fairer: negative when `a` is. The
+ * founder's fairness order judges first (`compareFairness` on the figures the
+ * runner measures: staff overtime, unmet preferences, weekend runs, weekend
+ * shifts), and the phase's own objectives (which also carry quick
+ * turnarounds, not in that order) only break a tie.
+ */
+export function compareClosingResults(
+  a: readonly AssignmentDraft[],
+  b: readonly AssignmentDraft[],
+  context: SchedulerContext,
+): number {
+  const figuresOf = (list: readonly AssignmentDraft[]) =>
+    fairnessFigures([...list], context.staffMap, {
+      maxConsecutiveWeekends: weekendRunMaximum(context.unitConfig),
+      outside: context.priorAssignments ?? [],
+    });
+  return (
+    compareFairness(figuresOf(a), figuresOf(b)) ||
+    compareClosingObjectives(
+      closingObjectives(a, context),
+      closingObjectives(b, context),
+    )
+  );
 }
 
 /** The phase with the goals pursued in `goals`' order (compared always in CLOSING_GOALS order). */
@@ -609,7 +673,8 @@ function closingPhaseInOrder(
         .filter((x) => getWeekStart(x.date) === week)
         .reduce((sum, x) => sum + x.durationHours, 0);
     for (const week of new Set([...g, ...r].map((x) => getWeekStart(x.date)))) {
-      const hb = state.getWeeklyHours(staff.id, week);
+      // As `state.getWeeklyHours`, with the week read from the memo.
+      const hb = weekHours(allRows(staff.id), week);
       const ha = hb - hoursIn(g, week) + hoursIn(r, week);
       if (Math.max(0, ha - 40) > Math.max(0, hb - 40) + EPS) return "overtime";
       if (ha > cap + EPS && ha > hb + EPS) return "contract week";

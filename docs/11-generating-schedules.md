@@ -52,7 +52,7 @@ A swap is between two nurses, or, when that does not work, three nurses pass shi
 
 **What this looks like.** On the demo hospital, regular nurses end up at about 83% to 94% of their contract hours, no one is on overtime, no per-diem or agency nurse is used, and shift-type preferences are met (the demo hospital is built so that every preference can be met). A nurse who is exempt from weekends has no weekend shift. Hours are only close to contract when the roster has enough people: if your regular staff cannot cover the shifts, some will be over and the generator will not leave places empty to keep them under.
 
-**Generation takes about ten seconds or less on the demo hospital** (since version 1.25, which added the clean-up pass above, about twice as long as before). The app makes five schedules each time (see "How the five schedules differ" below), and the step that moves weekend shifts between nurses stops as soon as no move helps (in the first build of version 1.14 it did not, and a run could take up to 45 seconds).
+**Generation takes about seven seconds or less on the demo hospital** (Med-Surg about 7 seconds, ICU under 2, measured on an otherwise idle computer; the clean-up pass above, added in version 1.25, adds about a second). The app makes five schedules each time (see "How the five schedules differ" below), and the step that moves weekend shifts between nurses stops as soon as no move helps (in the first build of version 1.14 it did not, and a run could take up to 45 seconds).
 
 ### How to read "Hours against contract"
 

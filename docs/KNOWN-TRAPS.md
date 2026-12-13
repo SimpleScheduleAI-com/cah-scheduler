@@ -861,8 +861,11 @@ for the closing phase.
   Preferences pursued first can use up the shift a run needed (founder's
   Med-Surg, fairness own run: two nurses over instead of one). The phase runs
   a second pursuit, runs first, when the first leaves a nurse over, and keeps
-  the better result in the founder's order. Removing the second pursuit
-  makes the founder's Med-Surg pick worse on runs than 1.24.0.
+  the fairer result by the fairness order (`compareClosingResults`:
+  `compareFairness` first, the phase's own objectives only on a tie). Judged
+  on the phase's objectives alone (as first committed) the choice ignored
+  overtime and weekend shifts. Removing the second pursuit makes the
+  founder's Med-Surg pick worse on runs than 1.24.0.
 - **Time: the rotation search is pruned, and the pruning must stay sound.**
   A rotation is formed only when partner 1 and partner 2 keep their week
   hours (read once per pair, `hoursRefusal`), and, when partner 1 cannot take
@@ -872,6 +875,19 @@ for the closing phase.
   in `attemptOf`, so a wrong pruning loses moves, never safety. A new hard rule
   that reads further than 7 days needs the window widened. Without the pruning
   the 12-week vacancy job took 45 seconds.
+- **Time: the phase spends its time on date arithmetic; keep it remembered.**
+  A 12-week Med-Surg job tries hundreds of thousands of moves, and each guard
+  reads weeks and weekends of every row it touches. `getWeekStart`,
+  `isWeekend` and `getWeekendId` build a `Date` per call; the phase uses
+  remembered copies (`memo` in `closing-phase.ts`), remembers misses per
+  preferences object, date and shift type, reads week hours from the nurse's
+  rows, and `quick-turnarounds.ts` remembers a date's midnight. All are pure,
+  so the output is the same byte for byte (checked on eight written drafts,
+  1.25.0 follow-up); the 12-week control job went from about 104 to about 60
+  seconds. A new guard that calls the raw date helpers in the inner loop
+  brings the cost back. Timing in a test is inflated further: the
+  integration harness fakes `Date` (`vi.useFakeTimers`), and every `new
+Date` then goes through the fake clock (half of a profiled job's time).
 - **The step runs on every build, so it can change which build wins.** It
   lowers runs in each build by different amounts; the fairness order now
   compares runs before weekend shifts. The 1.24.0 pins of the builds moved

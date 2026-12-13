@@ -1572,7 +1572,9 @@ Cost can be secondary," and "it is not only about weekends ... please do a
 thorough check." The audit of 2026-12-13 (`.superpowers/trace/fairness-audit/`)
 found that harmless two-nurse swaps would take the founder's Med-Surg schedule
 from 13 missed days off to 3, the vacancy roster's Med-Surg from 73 to 10, and
-quick night-to-day turnarounds from 10 to 0 on the founder's Med-Surg; the
+quick night-to-day turnarounds from 10 to 0 on the founder's Med-Surg (10:
+the stored draft of the snapshot, the app's `quickTurnaroundCount` gives the
+same; 0: the audit's simulated swaps); the
 turnarounds piled on nurses whose shift preference is "any". The misses came
 from several steps (on the founder's Med-Surg: weekend sweep 6, local search
 5, levelling 1, greedy 1).
@@ -1602,9 +1604,11 @@ Decided:
   use up the one shift a run needed (on the founder's Med-Surg, fairness own
   run: two nurses over instead of one, same unmet preferences). When the first
   pursuit leaves a nurse over the maximum, the phase is pursued again from the
-  same input with runs first and keeps the result better in the founder's
-  order (preferences, then runs, then turnarounds). Cost: on the 12-week
-  vacancy roster the whole job takes about 33 seconds instead of 25.
+  same input with runs first and keeps the fairer result: the founder's
+  fairness order judges (staff overtime, unmet preferences, runs, weekend
+  shifts), the phase's own objectives (with quick turnarounds) only break a
+  tie (same-day follow-up; first committed with the phase's objectives alone,
+  which ignore overtime and weekend shifts).
 - **Quick turnarounds are only removed, not scored.** They are not a rule, not
   a card line and not in the fairness order: the founder has not been asked
   how they rank against the other fairness measures.

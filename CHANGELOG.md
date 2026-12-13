@@ -45,9 +45,12 @@ and no step repaired them.
 - **A second pursuit when runs remain:** preferences pursued first can use up
   the one shift a run needed. When the first pursuit leaves a nurse over the
   weekend maximum, the phase runs again from the same input with runs first
-  and keeps the result better in the founder's order (preferences, runs,
-  turnarounds). On the founder's Med-Surg (fairness own run) it keeps one
-  nurse over instead of two, with the same unmet preferences.
+  and keeps the fairer result: judged by the founder's fairness order
+  (`compareFairness` on the measured figures: staff overtime, unmet
+  preferences, weekend runs, weekend shifts), the phase's three objectives
+  (preferences, runs, turnarounds) only breaking a tie
+  (`compareClosingResults`). On the founder's Med-Surg (fairness own run) it
+  keeps one nurse over instead of two, with the same unmet preferences.
 - **Quick turnarounds** have one definition
   (`src/lib/engine/scheduler/quick-turnarounds.ts`). They are not a rule, not a
   card line and not in the fairness order; the phase only removes them.
@@ -77,16 +80,26 @@ and no step repaired them.
   and balanced policies (dollars cannot rise: equal lengths, no hours over 40
   added); under cost, dollars may not rise.
 
-### Measured (2026-12-13, the Fairness pick, 1.24.0 → 1.25.0; seed 1 unless stated)
+### Measured (2026-12-13, the Fairness pick, 1.24.0 → 1.25.0; seed 1 unless stated; times on an idle machine, after the follow-up below)
 
 | Schedule                       | Unmet (most on one) | Day-off / shift-type misses | Quick turnarounds (most) | Nurses over / longest run | Dollars             | Job           |
 | ------------------------------ | ------------------- | --------------------------- | ------------------------ | ------------------------- | ------------------- | ------------- |
-| Founder Med-Surg (logged seed) | 15 (3) → 1 (1)      | 12/3 → 1/0                  | 6 (2) → 0                | 1 / 3 → 1 / 3             | $91,434 → $91,428   | 1.1 → 2.4 s   |
+| Founder Med-Surg (logged seed) | 15 (3) → 1 (1)      | 12/3 → 1/0                  | 6 (2) → 0                | 1 / 3 → 1 / 3             | $91,434 → $91,428   | 1.1 → 1.4 s   |
 | Founder ICU (logged seed)      | 11 (2) → 1 (1)      | 11/0 → 1/0                  | 1 → 0                    | 0 → 0                     | $56,988 → $56,988   | 0.3 → 0.4 s   |
-| Default sample Med-Surg        | 18 (3) → 2 (1)      | 14/4 → 2/0                  | 9 (2) → 1 (1)            | 0 → 0                     | $137,226 → $137,226 | 5.8 → 11.1 s  |
-| Default sample ICU             | 21 (4) → 2 (1)      | 21/0 → 2/0                  | 1 → 0                    | 1 / 3 → 0 / 2             | $85,554 → $85,494   | 1.3 → 2.0 s   |
-| Vacancy 12-week Med-Surg       | 141 (28) → 20 (10)  | 69/72 → 1/19                | 29 (6) → 1 (1)           | 1 / 3 → 0 / 2             | $287,424 → $287,424 | 23.6 → 33.1 s |
-| Vacancy 12-week ICU            | 89 (21) → 11 (6)    | 48/41 → 1/10                | 10 (5) → 2 (2)           | 0 → 0                     | $180,732 → $181,206 | 7.6 → 11.6 s  |
+| Default sample Med-Surg        | 18 (3) → 2 (1)      | 14/4 → 2/0                  | 9 (2) → 1 (1)            | 0 → 0                     | $137,226 → $137,226 | 5.8 → 6.7 s   |
+| Default sample ICU             | 21 (4) → 2 (1)      | 21/0 → 2/0                  | 1 → 0                    | 1 / 3 → 0 / 2             | $85,554 → $85,494   | 1.3 → 1.5 s   |
+| Vacancy 12-week Med-Surg       | 141 (28) → 20 (10)  | 69/72 → 1/19                | 29 (6) → 1 (1)           | 1 / 3 → 0 / 2             | $287,424 → $287,424 | 23.8 → 23.8 s |
+| Vacancy 12-week ICU            | 89 (21) → 11 (6)    | 48/41 → 1/10                | 10 (5) → 2 (2)           | 0 → 0                     | $180,732 → $181,206 | 7.7 → 9.9 s   |
+
+Quick turnarounds in the table are the app's own count
+(`quickTurnaroundCount`: regular and per-diem staff, nights in other units'
+schedules and in the 7 days around the period counted) on the written
+Fairness pick of 1.24.0 (74b0082) and of 1.25.0. The founder's Med-Surg has
+other figures by other definitions: 10 (most 2) on the draft stored in the
+founder's database, the one the audit of 2026-12-13 read; 7 on the build
+the phase is given in 1.25.0 (the fairness own run before the phase); 6 on the
+1.24.0 pick, as in the table. All go to 0. The 12-week control roster (not in
+the table): job 52.6 s at 1.24.0, 60.7 s now (Med-Surg; ICU 6.3 → 8.6 s).
 
 No hard violations, no staff overtime anywhere. Dollars of each build are
 unchanged by the phase; where they differ above, the pick is another build
@@ -123,6 +136,33 @@ read as outside rows, changed).
 - `fair-hours.test.ts` bound 9, `two-cards-bounds.test.ts` (Cost never
   fairer, the $50 floor): unchanged, passing.
 - `agency-pass.test.ts`: every path's final list goes into `closingPhase`.
+
+### Follow-up (same day)
+
+- **Faster, same output.** Profiling the 12-week control job showed the
+  phase spending its time on date arithmetic (`getWeekStart`, `getWeekendId`,
+  `isWeekend` each build a `Date` per call) and on recounting a nurse's
+  misses. The phase now remembers them (`memo`, misses per preferences object,
+  date and shift type), reads a nurse's week hours from her own rows, and
+  `quick-turnarounds.ts` remembers a date's midnight. Written drafts are the
+  same byte for byte as before the follow-up on all eight measured schedules
+  (default sample, 12-week control and vacancy rosters, both units; the
+  founder's two at their logged seeds). Whole job on an idle machine, seed 1:
+  12-week control Med-Surg 103.8 → 60.7 s (52.6 s at 1.24.0), vacancy
+  Med-Surg 33.0 → 23.8 s (23.8 s), default sample Med-Surg 11.0 → 6.7 s
+  (5.8 s).
+- **The second pursuit is judged by the fairness order** (`compareFairness`
+  on the measured figures), the three closing objectives only breaking a tie
+  (`compareClosingResults`); before, the three objectives alone decided,
+  which ignore overtime and weekend shifts. No measured pick moved.
+- **Tests:** `scheduler/closing-phase.test.ts` 16 → 17 (two results that
+  differ on most weekend shifts: the fairness order decides against the
+  closing objectives; on a fairness tie the objectives decide);
+  `integration/closing-phase.test.ts` checks per nurse, phase on against off,
+  that no nurse has more unmet preferences, more quick turnarounds or more
+  weekends over the maximum.
+- **Figures corrected:** the quick-turnaround figures above now say which
+  count each is; generation times are the idle-machine figures.
 
 ### Files
 

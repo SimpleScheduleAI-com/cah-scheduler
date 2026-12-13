@@ -53,6 +53,10 @@ interface Measured {
   staffOvertime: number;
   hardViolations: number;
   hoursByNurse: Map<string, number>;
+  /** Per nurse, by name: unmet preferences, quick turnarounds, weekends over the maximum. */
+  unmetByNurse: Map<string, number>;
+  quickByNurse: Map<string, number>;
+  weekendsOverByNurse: Map<string, number>;
   dollars: number | null;
   picked: string;
 }
@@ -101,6 +105,33 @@ async function measure(goals: readonly ClosingGoal[] | null) {
     },
     Math.max(1, sc.unitConfig?.maxConsecutiveWeekends ?? 2),
   );
+  const { preferenceChecks } =
+    await import("@/lib/scenarios/preference-misses");
+  const { quickTurnaroundCount, countsForTurnarounds } =
+    await import("@/lib/engine/scheduler/quick-turnarounds");
+  const unmetByNurse = new Map<string, number>();
+  for (const d of drafts) {
+    const n = preferenceChecks(
+      sc.staffMap.get(d.staffId)?.preferences,
+      d.date,
+      d.shiftType,
+    ).misses;
+    unmetByNurse.set(
+      name(d.staffId),
+      (unmetByNurse.get(name(d.staffId)) ?? 0) + n,
+    );
+  }
+  const quickByNurse = new Map<string, number>();
+  for (const s of sc.staffList) {
+    if (!countsForTurnarounds(s)) continue;
+    const rows = [
+      ...drafts.filter((d) => d.staffId === s.id),
+      ...(sc.priorAssignments ?? []).filter((d) => d.staffId === s.id),
+    ];
+    quickByNurse.set(name(s.id), quickTurnaroundCount(rows));
+  }
+  const weekendsOverByNurse = new Map<string, number>();
+  for (const [id, r] of runs) weekendsOverByNurse.set(name(id), r.totalOver);
   const hoursByNurse = new Map<string, number>();
   for (const d of drafts)
     hoursByNurse.set(
@@ -133,6 +164,9 @@ async function measure(goals: readonly ClosingGoal[] | null) {
     ).length,
     hardViolations: g.result.hardViolations.length,
     hoursByNurse,
+    unmetByNurse,
+    quickByNurse,
+    weekendsOverByNurse,
     dollars: state.candidates[state.storedCandidate].dollars,
     picked: state.storedCandidate,
   } satisfies Measured;
@@ -172,6 +206,21 @@ describe("the closing phase on the default sample (Med-Surg, seed 1)", () => {
     expect(on.hardViolations).toBe(0);
     expect(on.staffOvertime).toBeLessThanOrEqual(off.staffOvertime);
     expect(on.hoursByNurse).toEqual(off.hoursByNurse);
+    // Nobody is worse off with the phase than without it, nurse by nurse.
+    const worse = (a: Map<string, number>, b: Map<string, number>) =>
+      [...a].filter(([who, n]) => n > (b.get(who) ?? 0)).map(([who]) => who);
+    expect(
+      worse(on.unmetByNurse, off.unmetByNurse),
+      "unmet preferences",
+    ).toEqual([]);
+    expect(
+      worse(on.quickByNurse, off.quickByNurse),
+      "quick turnarounds",
+    ).toEqual([]);
+    expect(
+      worse(on.weekendsOverByNurse, off.weekendsOverByNurse),
+      "weekends over the maximum",
+    ).toEqual([]);
     expect(on.picked).toBe(off.picked);
     expect(on.dollars).toBe(off.dollars);
   });

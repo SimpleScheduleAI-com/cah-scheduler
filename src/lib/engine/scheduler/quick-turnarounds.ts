@@ -46,10 +46,21 @@ export interface QuickTurnaround<R extends TimedRow> {
 
 const EPS = 1e-9;
 
+/** Hours since 1970-01-01 00:00 at the date's midnight (remembered: read millions of times by the closing phase). */
+const midnightHours = new Map<string, number>();
+const dayHour = (date: string): number => {
+  let h = midnightHours.get(date);
+  if (h === undefined) {
+    h = Date.parse(`${date}T00:00:00Z`) / 3_600_000;
+    midnightHours.set(date, h);
+  }
+  return h;
+};
+
 /** Hours since 1970-01-01 00:00 at the row's start, read as written. */
 function startHour(r: TimedRow): number {
   const [h, m] = r.startTime.split(":").map(Number);
-  return Date.parse(`${r.date}T00:00:00Z`) / 3_600_000 + h + (m || 0) / 60;
+  return dayHour(r.date) + h + (m || 0) / 60;
 }
 
 export const isNightShift = (r: Pick<TimedRow, "shiftType">): boolean =>
