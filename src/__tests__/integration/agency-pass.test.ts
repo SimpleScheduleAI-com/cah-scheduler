@@ -57,11 +57,11 @@ vi.mock("@/lib/engine/scheduler/levelling", async () => {
   return { ...actual, levelHours: vi.fn(actual.levelHours) };
 });
 
-vi.mock("@/lib/engine/scheduler/weekend-runs", async () => {
+vi.mock("@/lib/engine/scheduler/closing-phase", async () => {
   const actual = await vi.importActual<
-    typeof import("@/lib/engine/scheduler/weekend-runs")
-  >("@/lib/engine/scheduler/weekend-runs");
-  return { ...actual, breakWeekendRuns: vi.fn(actual.breakWeekendRuns) };
+    typeof import("@/lib/engine/scheduler/closing-phase")
+  >("@/lib/engine/scheduler/closing-phase");
+  return { ...actual, closingPhase: vi.fn(actual.closingPhase) };
 });
 
 vi.setConfig({ testTimeout: 180_000 });
@@ -74,8 +74,8 @@ describe("the agency pass runs in every variant path", () => {
     const levelling = await import("@/lib/engine/scheduler/levelling");
     const relief = await import("@/lib/engine/scheduler/overtime-relief");
     const scheduler = await import("@/lib/engine/scheduler");
-    const weekendRuns = await import("@/lib/engine/scheduler/weekend-runs");
-    vi.mocked(weekendRuns.breakWeekendRuns).mockClear();
+    const closing = await import("@/lib/engine/scheduler/closing-phase");
+    vi.mocked(closing.closingPhase).mockClear();
     const localSearch = await import("@/lib/engine/scheduler/local-search");
     vi.mocked(localSearch.weekendRedistributionSweep).mockClear();
     vi.mocked(agency.replaceAgencyShifts).mockClear();
@@ -108,13 +108,13 @@ describe("the agency pass runs in every variant path", () => {
     // (guardedFairnessSweep) and no others: Balanced's free exchanges
     // (2026-12-06; equal hours only) and the Fairness candidate derived from
     // Balanced (exactly once). Since 1.24.0 the baseline runs its free
-    // exchanges and breakWeekendRuns in rounds, so there is one free sweep
-    // per round: exactly as many as breakWeekendRuns calls under Balanced's
+    // exchanges and the closing phase in rounds, so there is one free sweep
+    // per round: exactly as many as the closing phase calls under Balanced's
     // policy (the only ones; the Balanced full run leaves the step to the
     // runner). If the runner stops setting the flag, or sets it on another
     // sweep, this fails.
-    const weekendRunsCalls = vi.mocked(weekendRuns.breakWeekendRuns).mock;
-    const rounds = weekendRunsCalls.calls.filter(
+    const closingCalls = vi.mocked(closing.closingPhase).mock;
+    const rounds = closingCalls.calls.filter(
       (c) => c[2].costPolicy === "balanced",
     ).length;
     expect(rounds).toBeGreaterThanOrEqual(1);
@@ -228,12 +228,13 @@ describe("the agency pass runs in every variant path", () => {
     }
     expect(p).toBe(steps.length);
 
-    // Since 1.24.0 every path ends with breakWeekendRuns, which takes the
-    // path's final list (levelling's output) and returns it, or a copy with
-    // runs of weekends broken. The final lists of paths 1 to 4 go into it
+    // Every path ends with the closing phase (closingPhase, 1.25.0; the
+    // run step alone, breakWeekendRuns, in 1.24.0), which takes the path's
+    // final list (levelling's output) and returns it, or a copy with missed
+    // preferences, runs of weekends and quick turnarounds repaired. The final lists of paths 1 to 4 go into it
     // directly; Balanced's goes to its first free sweep (a copy, so compared
     // by pairs), then through the rounds.
-    const breaks = weekendRunsCalls;
+    const breaks = closingCalls;
     for (const final of finals.slice(1))
       expect(breaks.calls.map((c) => c[0])).toContain(final);
     const firstFree = sweepCalls.find((c) => c[2].equalHoursOnly === true)!;
@@ -241,7 +242,7 @@ describe("the agency pass runs in every variant path", () => {
       key(finals[0] as { shiftId: string; staffId: string }[]),
     );
     // What each full run (generateSchedule) returned is its path's final list,
-    // through breakWeekendRuns (the Balanced run leaves that step to the
+    // through the closing phase (the Balanced run leaves that step to the
     // runner, after its free exchanges, and returns the list itself).
     const runs = vi.mocked(scheduler.generateSchedule).mock.results;
     expect(runs).toHaveLength(3);

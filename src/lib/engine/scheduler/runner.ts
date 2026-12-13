@@ -26,7 +26,8 @@ import {
 import { replaceAgencyShifts, replaceStaffOvertimeWithAgency } from "./agency";
 import { relieveOvertime } from "./overtime-relief";
 import { levelAndRelieve } from "./level-and-relieve";
-import { breakWeekendRuns, weekendRunObjective } from "./weekend-runs";
+import { weekendRunObjective } from "./weekend-runs";
+import { closingPhase } from "./closing-phase";
 import { compareRunObjective, weekendRunMaximum } from "./weekend-run-facts";
 import {
   laborCost,
@@ -413,16 +414,16 @@ export function guardedFairnessSweep(
 }
 
 /**
- * A generated result with its runs of weekends broken again
- * (`breakWeekendRuns`), and its list of short shifts read from the new list.
- * The same result when the step makes no move.
+ * A generated result after the closing phase (`closingPhase`), and its list
+ * of short shifts read from the new list. The same result when the phase
+ * makes no move.
  */
-function afterWeekendRuns(
+function afterClosingPhase(
   result: GenerationResult,
   context: SchedulerContext,
   weights: WeightProfile,
 ): GenerationResult {
-  const assignments = breakWeekendRuns(result.assignments, context, weights);
+  const assignments = closingPhase(result.assignments, context, weights);
   if (comparePairs(result.assignments, assignments).identical) return result;
   return {
     assignments,
@@ -430,20 +431,22 @@ function afterWeekendRuns(
   };
 }
 
-/** At most this many rounds of free exchanges and run breaking on the baseline. */
+/** At most this many rounds of free exchanges and the closing phase on the baseline. */
 const FREE_EXCHANGE_ROUNDS = 5;
 
 /**
  * The baseline's last steps: the weekend exchanges that cost nothing
- * (`takeFreeFairnessExchanges`), then `breakWeekendRuns`, in rounds. Breaking
- * a run moves weekend shifts, so the free sweep can find new exchanges on its
- * result (measured 2026-12-13: on 14 of 26 builds of the default sample and
- * the vacancy roster, seeds 1 to 10 and 1 to 3, the exchanges took something
- * after the first round's run step). Another round runs while the run step
- * moved something, at most `FREE_EXCHANGE_ROUNDS` rounds. The exchanges never
- * make runs worse (`weekend_runs`), so a round's run step has only what the
- * exchanges left to break. Every round ends with `breakWeekendRuns`, so it
- * stays the last step that moves shifts.
+ * (`takeFreeFairnessExchanges`), then the closing phase (`closingPhase`), in
+ * rounds. The closing phase moves shifts, weekend shifts included, so the free
+ * sweep can find new exchanges on its result (measured 2026-12-13, with the
+ * run step alone: on 14 of 26 builds of the default sample and the vacancy
+ * roster, seeds 1 to 10 and 1 to 3, the exchanges took something after the
+ * first round). Another round runs while the closing phase moved something,
+ * at most `FREE_EXCHANGE_ROUNDS` rounds. The exchanges never make runs worse
+ * (`weekend_runs`, compared in order: longest over, then staff over, then
+ * weekends over), so a round's closing phase has only what the exchanges left
+ * to break. Every round ends with the closing phase, so it stays the last
+ * step that moves shifts.
  * `changed` counts the pairs every taken round changed; `reason` is the first
  * round's (null when it was taken), as before 1.24.0.
  */
@@ -462,8 +465,8 @@ function freeExchangesAndRuns(
     const free = takeFreeFairnessExchanges(current, context);
     if (round === 0) reason = free.reason;
     if (free.taken) changed += free.changed;
-    current = afterWeekendRuns(free.result, context, BALANCED);
-    // afterWeekendRuns returns its input itself when it moved nothing; then
+    current = afterClosingPhase(free.result, context, BALANCED);
+    // afterClosingPhase returns its input itself when it moved nothing; then
     // the exchanges have already seen this schedule.
     if (current === free.result) break;
   }
@@ -589,7 +592,9 @@ export type FreeExchangeRefusal =
  *    is free when; Balanced must keep "no overtime a move could relieve");
  *  - runs of weekends in a row are no worse (1.24.0): the run objective
  *    (longest run over the maximum, staff over, weekends over;
- *    `weekendRunObjective`) does not rise, compared in that order;
+ *    `weekendRunObjective`) is not worse lexicographically, compared in that
+ *    order (a batch that shortens the longest run may leave more weekends
+ *    over in all);
  *  - it is kinder by the Fairness test (`isKinder`: better on staff overtime,
  *    weekends or preferences, worse on none), with no more overtime or agency
  *    shifts. Preferences are counted in total, as on the card: one nurse can
@@ -950,12 +955,13 @@ async function runLockedJob(
     // (1) The baseline build: BALANCED weights, then the weekend exchanges
     // that cost nothing (same hours and no more overtime for everyone,
     // coverage kept, no preference lost; see takeFreeFairnessExchanges), then
-    // the step that breaks runs of weekends (breakWeekendRuns). It is the
-    // pool's coverage reference and its first member.
+    // the closing phase (closingPhase: missed preferences, runs of weekends,
+    // quick turnarounds). It is the pool's coverage reference and its first
+    // member.
     setProgress(jobId, 10, "Building schedules (1 of 5)");
-    // Runs of weekends are broken after the free exchanges, not before them
-    // (`callerBreaksWeekendRuns`): the exchanges then see the build they saw
-    // before 1.24.0, and breakWeekendRuns stays the last step that moves
+    // The closing phase runs after the free exchanges, not before them
+    // (`callerRunsClosingPhase`): the exchanges then see the build they saw
+    // before 1.24.0, and the closing phase stays the last step that moves
     // shifts. Breaking runs first changed which exchanges were found and left
     // a nurse with more unmet preferences (docs/KNOWN-TRAPS.md).
     const balancedGenerated = generateSchedule(
@@ -964,7 +970,7 @@ async function runLockedJob(
       1500,
       undefined,
       balancedSeed,
-      { callerBreaksWeekendRuns: true },
+      { callerRunsClosingPhase: true },
     );
     const freeExchanges = freeExchangesAndRuns(balancedGenerated, context);
     const balancedResult = freeExchanges.result;
@@ -1001,7 +1007,8 @@ async function runLockedJob(
     // none that adds overtime; since the baseline takes the free exchanges
     // itself, it usually finds nothing more), then overtime relief, the step
     // that gives staff overtime to agency where agency can take it, the
-    // agency pass, and levelling and relief in turn (levelAndRelieve). Kept
+    // agency pass, levelling and relief in turn (levelAndRelieve), and the
+    // closing phase (closingPhase). Kept
     // beside the own run because an independent FAIR run can produce a worse
     // weekend distribution (its high preference weight honours avoidWeekends
     // flags and concentrates weekends on fewer staff); starting from the
@@ -1026,7 +1033,7 @@ async function runLockedJob(
     recomputeOvertimeFlags(fairHanded, context.priorAssignments ?? []);
     const fairAgency = replaceAgencyShifts(fairHanded, context, FAIR);
     recomputeOvertimeFlags(fairAgency, context.priorAssignments ?? []);
-    const fairFinal = breakWeekendRuns(
+    const fairFinal = closingPhase(
       levelAndRelieve(fairAgency, context, FAIR),
       context,
       FAIR,
@@ -1067,7 +1074,8 @@ async function runLockedJob(
     // (5) The Cost build derived from the baseline: overtimeReductionSweep and
     // weekendRedistributionSweep under COST_OPTIMIZED weights (OT=3.0,
     // agency=5.0, float=2.0) with the rates, then overtime relief, the agency
-    // pass, and levelling and relief in turn (levelAndRelieve). Under dollars
+    // pass, levelling and relief in turn (levelAndRelieve), and the closing
+    // phase (closingPhase). Under dollars
     // the agency pass may give an agency shift to a staff nurse as an extra
     // shift (up to the 60-hour rule) when that is cheaper, so this build may
     // hold more overtime than the baseline; the picks judge it on the
@@ -1098,7 +1106,7 @@ async function runLockedJob(
       COST_OPTIMIZED,
     );
     recomputeOvertimeFlags(costAgency, context.priorAssignments ?? []);
-    const costFinal = breakWeekendRuns(
+    const costFinal = closingPhase(
       levelAndRelieve(costAgency, costContext, COST_OPTIMIZED),
       costContext,
       COST_OPTIMIZED,

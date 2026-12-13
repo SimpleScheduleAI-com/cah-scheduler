@@ -6,6 +6,144 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.25.0] - 2026-12-13
+
+The founder, after 1.24.0: "I can still see there are a lot of cases where
+preference is not matching." With his standing instructions ("When we are
+talking about fairness, only think about fairness. Cost can be secondary," and
+"it is not only about weekends ... please do a thorough check"), an audit of
+the schedules found that harmless two-nurse swaps would take the founder's
+Med-Surg schedule from 13 missed days off to 3 and the vacancy roster's
+Med-Surg from 73 to 10, and that quick night-to-day turnarounds piled on the
+nurses whose shift preference is "any". The misses came from several steps
+(founder's Med-Surg: weekend sweep 6, local search 5, levelling 1, greedy 1),
+and no step repaired them.
+
+### Added
+
+- **One closing phase ends every build** (`closingPhase`,
+  `src/lib/engine/scheduler/closing-phase.ts`), in the place of the run step
+  of 1.24.0: the three full runs, both derived builds, and the baseline after
+  the free exchanges, in rounds with them as before. Three goals, in this
+  order: (1) **missed preferences** (the most on one nurse, then the total,
+  counted by `preferenceChecks` as in the fairness figures; moves start from a
+  regular nurse's missed shift, the nurse with the most first); (2) **weekend
+  runs** (the 1.24.0 objective, unchanged); (3) **quick turnarounds** (a day or
+  evening shift that starts less than 48 hours after the end of the same
+  nurse's night shift; exactly 48 hours is not quick; nights in other units'
+  schedules and in the 7 days around the period count; regular and per-diem
+  staff, not agency; the most on one nurse, then the total; starting from
+  either shift, the day shift first).
+- **Same moves for all three:** exchanges first, three-nurse rotations only
+  when no exchange helps, both-day exchanges for runs; every shift moved has
+  the same length and none is on call, so nobody's paid hours change.
+- **One set of guards for all three**, those of 1.24.0 plus: no nurse ends
+  worse on any of the three measures (more unmet preferences, a run over the
+  maximum or longer, more quick turnarounds), and no earlier goal's objective
+  may rise. Every move strictly lowers the three objectives compared in order,
+  so the phase ends; the goals run in rounds until none moves, at most 10.
+- **A second pursuit when runs remain:** preferences pursued first can use up
+  the one shift a run needed. When the first pursuit leaves a nurse over the
+  weekend maximum, the phase runs again from the same input with runs first
+  and keeps the result better in the founder's order (preferences, runs,
+  turnarounds). On the founder's Med-Surg (fairness own run) it keeps one
+  nurse over instead of two, with the same unmet preferences.
+- **Quick turnarounds** have one definition
+  (`src/lib/engine/scheduler/quick-turnarounds.ts`). They are not a rule, not a
+  card line and not in the fairness order; the phase only removes them.
+- **Not built:** booking agency to honour a preference. The founder's
+  decision of 2026-12-13, provisional: "No, free swaps only" (it would take
+  paid hours from staff at or under contract); "we are just testing stuff. we
+  can change it later if it doesnt work".
+
+### Changed
+
+- `breakWeekendRuns` (`weekend-runs.ts`) is now the closing phase with the
+  run goal alone; the pipeline no longer calls it. `generateSchedule`'s
+  `callerBreaksWeekendRuns` is renamed `callerRunsClosingPhase`; the runner's
+  `afterWeekendRuns` is `afterClosingPhase`.
+- The rotation search is pruned: a rotation is formed only when both partners
+  keep their week hours, and, when partner 1 cannot take the shift as she
+  stands, only from her shifts within 7 days of it. Every move is still checked
+  with all its legs applied. Without it the 12-week vacancy job took 45
+  seconds.
+- Documents say what the code does: the shift a nurse takes may be on any day
+  she does not already work, a day of any weekend except the one she gives up
+  (1.24.0 said "a day of a weekend she already works"); the free exchanges'
+  run gate (`weekend_runs`) is lexicographic: a batch that shortens the
+  longest run may leave more weekends over in all.
+- Unchanged: greedy, local search, the weekend sweep, levelling, relief, the
+  rules, the cards and the fairness order; no dollar test under the fairness
+  and balanced policies (dollars cannot rise: equal lengths, no hours over 40
+  added); under cost, dollars may not rise.
+
+### Measured (2026-12-13, the Fairness pick, 1.24.0 → 1.25.0; seed 1 unless stated)
+
+| Schedule                       | Unmet (most on one) | Day-off / shift-type misses | Quick turnarounds (most) | Nurses over / longest run | Dollars             | Job           |
+| ------------------------------ | ------------------- | --------------------------- | ------------------------ | ------------------------- | ------------------- | ------------- |
+| Founder Med-Surg (logged seed) | 15 (3) → 1 (1)      | 12/3 → 1/0                  | 6 (2) → 0                | 1 / 3 → 1 / 3             | $91,434 → $91,428   | 1.1 → 2.4 s   |
+| Founder ICU (logged seed)      | 11 (2) → 1 (1)      | 11/0 → 1/0                  | 1 → 0                    | 0 → 0                     | $56,988 → $56,988   | 0.3 → 0.4 s   |
+| Default sample Med-Surg        | 18 (3) → 2 (1)      | 14/4 → 2/0                  | 9 (2) → 1 (1)            | 0 → 0                     | $137,226 → $137,226 | 5.8 → 11.1 s  |
+| Default sample ICU             | 21 (4) → 2 (1)      | 21/0 → 2/0                  | 1 → 0                    | 1 / 3 → 0 / 2             | $85,554 → $85,494   | 1.3 → 2.0 s   |
+| Vacancy 12-week Med-Surg       | 141 (28) → 20 (10)  | 69/72 → 1/19                | 29 (6) → 1 (1)           | 1 / 3 → 0 / 2             | $287,424 → $287,424 | 23.6 → 33.1 s |
+| Vacancy 12-week ICU            | 89 (21) → 11 (6)    | 48/41 → 1/10                | 10 (5) → 2 (2)           | 0 → 0                     | $180,732 → $181,206 | 7.6 → 11.6 s  |
+
+No hard violations, no staff overtime anywhere. Dollars of each build are
+unchanged by the phase; where they differ above, the pick is another build
+(founder Med-Surg: fairness own run instead of the baseline; default ICU:
+fairness own run instead of the baseline; vacancy ICU: its Med-Surg schedule,
+read as outside rows, changed).
+
+### Tests and pins moved
+
+- New: `src/__tests__/scheduler/closing-phase.test.ts` (16: the
+  quick-turnaround definition, 48 hours exactly not quick, other-unit nights;
+  a day-off miss, a shift-type miss and a turnaround removed; a rotation; the
+  worst-off nurse first; one test per coherence guard; the triple falls on
+  every move; the input returned when nothing can improve; the runs-first
+  pursuit kept when preferences first leave a run), a weekend-runs test (a
+  weekend-exempt nurse never receives a partner's weekend shift in the
+  weekend-for-weekend offer), and `src/__tests__/integration/closing-phase.test.ts`
+  (renamed from `weekend-runs.test.ts`; default sample, Med-Surg, seed 1,
+  phase off / run goal alone / all three: unmet (most, total) 3/20 → 1/2,
+  quick turnarounds 3/12 → 1/1, runs 0 over with the run goal alone and with
+  all three; hard violations 0, staff overtime not higher, every nurse's hours,
+  the pick and its dollars identical).
+- `integration/variants.test.ts` PINNED_BUILDS: unmet preferences, Fairness
+  own run 35 → 4, fairness derived 18 → 2, Cost own run 26 → 2, cost derived
+  18 → 3; weekend score 0.205 → 0.221, 0.147 → 0.214, 0.195 → 0.232, 0.147 →
+  0.181 (swaps for preferences move weekend shifts within the weekend-shift
+  ceiling). The weekend-score gap between the Fairness own run and the
+  baseline 0.0582 → 0.0076. Counts, places and dollars unchanged.
+- `integration/weekend-limit.test.ts` (vacancy roster): plain build unmet
+  43 → 8 (most 14 → 5), nurses over 4 → 1 (longest 5 → 4), weekend score
+  0.226 → 0.213; Cost own run unmet 56 → 8 (most 14 → 3), runs unchanged,
+  regular weekend shifts 86 → 84, weekend score 0.272 → 0.286. Dollars
+  unchanged.
+- `fair-hours.test.ts` bound 9, `two-cards-bounds.test.ts` (Cost never
+  fairer, the $50 floor): unchanged, passing.
+- `agency-pass.test.ts`: every path's final list goes into `closingPhase`.
+
+### Files
+
+`src/lib/engine/scheduler/closing-phase.ts` (new),
+`src/lib/engine/scheduler/quick-turnarounds.ts` (new),
+`src/lib/engine/scheduler/weekend-runs.ts`, `src/lib/engine/scheduler/index.ts`,
+`src/lib/engine/scheduler/runner.ts`,
+`src/lib/engine/scheduler/weekend-run-facts.ts` (comment),
+`src/lib/scenarios/fairness-order.ts` (comment),
+`src/__tests__/scheduler/closing-phase.test.ts` (new),
+`src/__tests__/scheduler/weekend-runs.test.ts`,
+`src/__tests__/integration/closing-phase.test.ts` (renamed),
+`src/__tests__/integration/agency-pass.test.ts`,
+`src/__tests__/integration/variants.test.ts`,
+`src/__tests__/integration/weekend-limit.test.ts`, `RULES_SPECIFICATION.md`
+(1.20.0), `docs/05-scheduling-rules.md`, `docs/11-generating-schedules.md`,
+`docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/KNOWN-TRAPS.md`,
+`CLAUDE.md`, `package.json`, `package-lock.json`.
+
+---
+
 ## [1.24.0] - 2026-12-13
 
 The founder's Med-Surg schedule for January 2027 had Laura Peterson on four

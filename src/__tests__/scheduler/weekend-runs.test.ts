@@ -547,6 +547,23 @@ describe("breakWeekendRuns: guards (each case has one obstacle; without its guar
     expect(reasons).toContain("weekend-exempt");
   });
 
+  it("a weekend-exempt nurse over the maximum is never given a partner's weekend shift (the weekend-for-weekend offer)", () => {
+    // Raymond is weekend-exempt but works three Saturdays in a row (a last
+    // resort earlier in the build). Curtis's only shift is Sunday 01-24, of a
+    // weekend Raymond already works: the exchange would hand Raymond a
+    // weekend shift, which an exempt nurse never takes.
+    const c = ctx([nurse("raymond", { weekendExempt: true }), nurse("curtis")]);
+    const input = [
+      row("raymond", "01-09"),
+      row("raymond", "01-16"),
+      row("raymond", "01-23"),
+      row("curtis", "01-24"),
+    ];
+    const { out, reasons } = refusals(input, c);
+    expect(out).toEqual(input);
+    expect(reasons).toContain("weekend-exempt");
+  });
+
   it("no partner is pushed over the maximum", () => {
     // n works four Saturdays in a row. p works Saturdays 01-09 and 01-23 and
     // is on leave over 01-30. The only weekend p can take is 01-16, which

@@ -800,20 +800,27 @@ subagent completes work in the same tree, before building on top of them.
   run of 6 to 1 over with a run of 3) and show as fairness flags and on the
   card's "Weekends in a row" line.
 
-## Breaking runs of weekends: limits to know (2026-12-13)
+## The closing phase: limits to know (2026-12-13; was "Breaking runs of weekends", 1.24.0)
 
-- **Any step placed after `breakWeekendRuns` that moves shifts makes runs
-  again.** It must stay the last step that moves shifts in `generateSchedule`,
-  on the baseline (after the free exchanges) and on both derived builds. A new
-  late step goes before it; if it cannot, call `breakWeekendRuns` again after
-  it. Levelling moves weekend shifts without looking at runs (re-measured
+Since 1.25.0 the run step is goal 2 of the closing phase (`closingPhase`,
+`closing-phase.ts`); `breakWeekendRuns` is that phase with the run goal alone
+and is no longer called by the pipeline. What is said below of "the step" holds
+for the closing phase.
+
+- **Any step placed after the closing phase that moves shifts undoes it.** It
+  must stay the last step that moves shifts in `generateSchedule`, on the
+  baseline (after the free exchanges) and on both derived builds. A step after
+  it brings back missed preferences, runs and quick turnarounds that it
+  removed, and nothing would catch them. A new late step goes before it; if it
+  cannot, call `closingPhase` again after it. Levelling moves weekend shifts without looking at runs (re-measured
   2026-12-13 on the founder's Med-Surg schedule at its logged seed: on the
   baseline, levelling and relief take the nurses over from 4 to 7, with a run
   of 4).
 - **On the baseline it runs after the free exchanges, not before (1.24.0).**
   Run before them it changed which exchanges were found: on the default
   sample (Med-Surg, seed 1) one nurse went from 1 unmet preference to 3.
-  `generateSchedule(..., { callerBreaksWeekendRuns: true })` leaves it to the
+  `generateSchedule(..., { callerRunsClosingPhase: true })` (was
+  `callerBreaksWeekendRuns` in 1.24.0) leaves it to the
   runner. Any other caller that runs a step after `generateSchedule` should do
   the same. Because the step moves weekend shifts, the free sweep can find
   new exchanges after it (measured: on 14 of 26 builds of the default sample
@@ -843,6 +850,28 @@ subagent completes work in the same tree, before building on top of them.
 - **Tie-breaks follow the roster's order, never staff ids.** Ids are made at
   import, so an order by id made the step's result (and the integration pins)
   change from one import of the same workbook to the next.
+- **The guards are shared: change them in one place (1.25.0).** The three
+  goals use one set of moves and one set of guards (`nurseKeeps`,
+  `quickKeepsOf`, `hoursRefusal`, `attemptOf` in `closing-phase.ts`). A guard
+  added for one goal only lets another goal's move undo it; a guard loosened
+  for one goal loosens it for all. The coherence (no nurse ends worse on any
+  of the three measures) is what makes the phase end: a move that may make
+  one measure worse breaks the termination argument in the file's header.
+- **Pursuit order matters; the comparison order does not change (1.25.0).**
+  Preferences pursued first can use up the shift a run needed (founder's
+  Med-Surg, fairness own run: two nurses over instead of one). The phase runs
+  a second pursuit, runs first, when the first leaves a nurse over, and keeps
+  the better result in the founder's order. Removing the second pursuit
+  makes the founder's Med-Surg pick worse on runs than 1.24.0.
+- **Time: the rotation search is pruned, and the pruning must stay sound.**
+  A rotation is formed only when partner 1 and partner 2 keep their week
+  hours (read once per pair, `hoursRefusal`), and, when partner 1 cannot take
+  the shift as she stands, only from her shifts within 7 days of it (the hard
+  rules that read other shifts — rest, overlap, 5 days in a row, 60 hours in 7
+  days — look no further). Every move is still checked with all legs applied
+  in `attemptOf`, so a wrong pruning loses moves, never safety. A new hard rule
+  that reads further than 7 days needs the window widened. Without the pruning
+  the 12-week vacancy job took 45 seconds.
 - **The step runs on every build, so it can change which build wins.** It
   lowers runs in each build by different amounts; the fairness order now
   compares runs before weekend shifts. The 1.24.0 pins of the builds moved

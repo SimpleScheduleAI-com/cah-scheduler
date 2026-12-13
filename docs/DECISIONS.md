@@ -1562,3 +1562,68 @@ it.
 
 If wrong: remove the calls (the step is one file); the figures without run
 steps read as before.
+
+## 2026-12-13 — One closing phase repairs missed preferences, runs and quick turnarounds (1.25.0)
+
+The founder, looking at the schedules of 1.24.0: "I can still see there are a
+lot of cases where preference is not matching." His standing instructions of
+the same day: "When we are talking about fairness, only think about fairness.
+Cost can be secondary," and "it is not only about weekends ... please do a
+thorough check." The audit of 2026-12-13 (`.superpowers/trace/fairness-audit/`)
+found that harmless two-nurse swaps would take the founder's Med-Surg schedule
+from 13 missed days off to 3, the vacancy roster's Med-Surg from 73 to 10, and
+quick night-to-day turnarounds from 10 to 0 on the founder's Med-Surg; the
+turnarounds piled on nurses whose shift preference is "any". The misses came
+from several steps (on the founder's Med-Surg: weekend sweep 6, local search
+5, levelling 1, greedy 1).
+
+Decided:
+
+- **A repair phase at the end, not a change in each step.** The run step of
+  1.24.0 becomes one closing phase (`closingPhase`, `closing-phase.ts`) with
+  three goals in this order: (1) preferences (most unmet on one nurse, then the
+  total), (2) weekend runs (the 1.24.0 objective), (3) quick turnarounds (a day
+  or evening shift starting less than 48 hours after the end of the same
+  nurse's night; other units and the days just outside the period count;
+  regular and per-diem staff, not agency). Every step before it leaves misses
+  behind, and a repair at the end sees the schedule the manager gets; changing
+  greedy, local search, the sweep and levelling one by one would mean four
+  places to keep coherent, each blind to what the later steps do.
+- **One set of moves and one set of guards for all three goals.** Exchanges
+  first, rotations only when no exchange helps, both-day exchanges for runs;
+  every shift moved has the same length, so nobody's paid hours change. The
+  guards of 1.24.0 apply to every goal, plus one: no nurse ends worse on any
+  of the three measures (unmet preferences, a run over the maximum,
+  quick turnarounds). So a later goal's move can never undo an earlier one,
+  and every move strictly lowers the three objectives in order, which is why
+  the phase ends.
+- **The goals are compared in the founder's order, but the pursuit tries two
+  orders when runs remain.** Pursued preferences first, a preference swap can
+  use up the one shift a run needed (on the founder's Med-Surg, fairness own
+  run: two nurses over instead of one, same unmet preferences). When the first
+  pursuit leaves a nurse over the maximum, the phase is pursued again from the
+  same input with runs first and keeps the result better in the founder's
+  order (preferences, then runs, then turnarounds). Cost: on the 12-week
+  vacancy roster the whole job takes about 33 seconds instead of 25.
+- **Quick turnarounds are only removed, not scored.** They are not a rule, not
+  a card line and not in the fairness order: the founder has not been asked
+  how they rank against the other fairness measures.
+- **Agency is not booked to honour a preference: the founder's decision,
+  provisional.** Asked on 2026-12-13 "Should Fairness book agency to honour a
+  preference, even though staff nurses would lose paid hours?", the founder
+  answered: "No, free swaps only". The reason: a new agency shift for a
+  preference takes paid hours from a staff nurse at or under her contract.
+  This is the current choice under test, not a settled rule; in his words,
+  "we are just testing stuff. we can change it later if it doesnt work".
+  Revisit once the free swaps have been measured on real schedules.
+
+Rejected: (1) a preference check inside greedy, local search, the weekend sweep
+and levelling: four places, each undone by the next; (2) one combined score
+for the three goals: weights between a missed day off and a quick turnaround
+are a founder question, and a lexicographic order needs none; (3) pursuing
+only the founder's order: it left a run that a different order breaks at no
+cost to preferences.
+
+If wrong: `generateSchedule` and the runner call `closingPhase`; passing
+`goals: ["weekendRuns"]` gives back the step of 1.24.0 under the new guards
+(`breakWeekendRuns` does exactly that).

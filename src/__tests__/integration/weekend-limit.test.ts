@@ -42,6 +42,13 @@ interface Summary {
 // list. Cost: unmet 61 to 56 (most 15 to 14), regular weekend shifts 87 to
 // 86, most weekend shifts 7 shared by Denise Walker and Rebecca Hall, weekend
 // score 0.191 to 0.272. Dollars unchanged on both. The run figures are new.
+// Re-recorded for 1.25.0 (2026-12-13): both builds now end with the closing
+// phase (missed preferences, runs, quick turnarounds). Plain: unmet 43 to 8
+// (most on one nurse 14 to 5, Carol Ramirez), nurses over the weekend maximum
+// 4 to 1 (longest run 5 to 4, Marcus Reyes), weekend score 0.226 to 0.213.
+// Cost: unmet 56 to 8 (most 14 to 3), runs unchanged (2 over, longest 3),
+// regular weekend shifts 86 to 84, most weekend shifts 7 (Laura Peterson and
+// Rebecca Hall), weekend score 0.272 to 0.286. Dollars unchanged on both.
 const PINNED_PLAIN_BUILD = {
   inPool: true,
   assignmentCount: 378,
@@ -53,26 +60,29 @@ const PINNED_PLAIN_BUILD = {
       staffIds: [],
     },
     mostUnmetPreferences: {
-      count: 14,
-      staffIds: ["Tiffany Ross"],
+      count: 5,
+      staffIds: ["Carol Ramirez"],
     },
-    unmetPreferences: 43,
+    unmetPreferences: 8,
     weekendRuns: {
       max: 2,
-      longest: { count: 5, staffIds: ["Rebecca Hall"] },
-      over: ["Crystal Murphy", "Denise Walker", "Marcus Reyes", "Rebecca Hall"],
+      longest: {
+        count: 4,
+        staffIds: ["Marcus Reyes"],
+      },
+      over: ["Marcus Reyes"],
     },
     mostWeekendShifts: {
       count: 5,
       staffIds: [
         "Angela Torres",
         "Carol Ramirez",
-        "Crystal Murphy",
         "Curtis Powell",
-        "Denise Walker",
+        "Lamar Butler",
+        "Laura Peterson",
+        "Marcus Reyes",
         "Raymond Patterson",
         "Rebecca Hall",
-        "Tiffany Ross",
       ],
     },
     regularWeekendShifts: 76,
@@ -84,9 +94,9 @@ const PINNED_PLAIN_BUILD = {
   staffOvertime: 0,
   agency: 0,
   costScore: 0.0003968253968253969,
-  weekendScore: 0.22612090332786194,
-  preferenceScore: 0.06116642958748222,
-  preferenceMisses: 43,
+  weekendScore: 0.21263948865178622,
+  preferenceScore: 0.011379800853485065,
+  preferenceMisses: 8,
 };
 const PINNED_COST_BUILD = {
   inPool: true,
@@ -99,20 +109,23 @@ const PINNED_COST_BUILD = {
       staffIds: [],
     },
     mostUnmetPreferences: {
-      count: 14,
-      staffIds: ["Tiffany Ross"],
+      count: 3,
+      staffIds: ["Denise Walker"],
     },
-    unmetPreferences: 56,
+    unmetPreferences: 8,
     weekendRuns: {
       max: 2,
-      longest: { count: 3, staffIds: ["Lamar Butler", "Rebecca Hall"] },
+      longest: {
+        count: 3,
+        staffIds: ["Lamar Butler", "Rebecca Hall"],
+      },
       over: ["Lamar Butler", "Rebecca Hall"],
     },
     mostWeekendShifts: {
       count: 7,
-      staffIds: ["Denise Walker", "Rebecca Hall"],
+      staffIds: ["Laura Peterson", "Rebecca Hall"],
     },
-    regularWeekendShifts: 86,
+    regularWeekendShifts: 84,
   },
   placesFilled: 378,
   chargeCovered: 84,
@@ -121,9 +134,9 @@ const PINNED_COST_BUILD = {
   staffOvertime: 0,
   agency: 0,
   costScore: 0,
-  weekendScore: 0.27182219973439203,
-  preferenceScore: 0.07832167832167833,
-  preferenceMisses: 56,
+  weekendScore: 0.28635838684789816,
+  preferenceScore: 0.011188811188811189,
+  preferenceMisses: 8,
 };
 
 describe("the weekend limit on the vacancy roster (Med-Surg, seed 1)", () => {

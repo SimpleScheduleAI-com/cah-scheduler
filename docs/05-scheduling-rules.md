@@ -331,7 +331,7 @@ Staff at or below the target have no violation. Shortfall is handled by the sche
 
 **Who is flagged:** your regular staff (full-time, part-time and float). Per-diem and agency nurses choose the days they offer, so a nurse who offered every weekend is not flagged for working them.
 
-**A last pass breaks up runs (version 1.24).** When a schedule is generated, the last thing the app does is look for swaps that take a nurse off one weekend of a run that is too long: another nurse (staff, per-diem or agency) takes her weekend shift and she takes one of that nurse's shifts of the same length instead (a weekday, or a day of a weekend she already works). It only swaps when every rule still holds and nobody ends up worse off (no overtime added, nobody pushed over her contract hours in a week; a week that was already over may stay as it was but may not go higher, nobody with more unmet preferences, nobody exempt from weekends put on one, nobody else given too many weekends in a row). Each option card shows how many nurses are still over the limit ("Weekends in a row: none over 2").
+**A last pass breaks up runs (version 1.24; since 1.25 part of the final clean-up pass described under "Staff Preferences" below).** When a schedule is generated, the last thing the app does is look for swaps that take a nurse off one weekend of a run that is too long: another nurse (staff, per-diem or agency) takes her weekend shift and she takes one of that nurse's shifts of the same length instead, on any day she is not already working (a weekday, or a day of another weekend). It only swaps when every rule still holds and nobody ends up worse off (no overtime added, nobody pushed over her contract hours in a week; a week that was already over may stay as it was but may not go higher, nobody with more unmet preferences, nobody with more quick turnarounds from nights to days, nobody exempt from weekends put on one, nobody else given too many weekends in a row). Each option card shows how many nurses are still over the limit ("Weekends in a row: none over 2").
 
 **Why some runs remain:** the app tries swaps between two nurses, passes among three nurses, and two swaps at once when she works both days of a weekend. When none of those passes every check, for example because every possible partner would go over 40 hours that week, lose a preference, give up a charge shift only a charge nurse can take, or end with more weekend shifts than anyone of her role had, the run stays and is flagged. The app will not book an extra agency shift only to give a nurse a weekend off, because that takes hours away from a regular nurse. You can still fix it by hand.
 
@@ -375,6 +375,16 @@ Christmas Eve and Christmas Day count as ONE "Christmas" holiday:
 - Preferred schedule pattern
 
 **Why it's soft:** We can't always honor preferences, but we try.
+
+**A final clean-up pass (version 1.25).** The steps that build a schedule each leave some preferences unmet that a simple swap could fix. So the last thing the app does is look for swaps between nurses, in this order:
+
+1. **Unmet preferences.** A nurse working a day she asked off, or a shift type she does not prefer, swaps that shift with another nurse's shift of the same length that suits her better. The nurse with the most unmet preferences is helped first.
+2. **Weekends in a row** beyond your unit's limit (see "Consecutive Weekends Penalty" above).
+3. **Quick turnarounds from nights to days.** A day or evening shift that starts less than 48 hours after the end of the same nurse's night shift is hard on her sleep. The app swaps one of the two shifts away when it can. Nights she works in another unit, or just before this schedule, count. Agency nurses are not counted.
+
+Two nurses swap one shift each, or, when no such swap works, three nurses pass shifts around. Every shift swapped is the same length, so nobody's hours or pay change. A swap is made only when every rule still holds and **nobody ends up worse off on any of the three**: no nurse gets more unmet preferences, a longer run of weekends, or more quick turnarounds. The usual checks also apply: no overtime added, nobody over her contract hours in a week, no weekend for a nurse exempt from weekends, charge and supervision kept, and nobody with more weekend shifts than the most anyone of her role already had. The app keeps going until no swap helps.
+
+**Some misses remain.** When no swap passes all the checks (for example, every nurse who could take the shift would go over 40 hours that week, or the only shift she could take instead is a charge shift she is not qualified for), the miss stays. The app does not book an extra agency nurse just to honour a preference, because that would take paid hours from your staff nurses. This is the current choice and may change after it has been tried on real schedules. You can still change the schedule by hand.
 
 ### 6. Minimize Floating
 

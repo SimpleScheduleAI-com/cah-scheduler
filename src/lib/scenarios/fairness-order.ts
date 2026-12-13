@@ -25,8 +25,8 @@
  * with at least one row, the same people `variantFacts` spreads weekends over;
  * a row whose nurse is unknown takes no part there and adds no preferences.
  * Steps 5-6 count runs of regular (`isRegularStaff`) nurses, exempt or not,
- * measured by `weekend-run-facts.ts` (the measure of the step that breaks
- * runs, `breakWeekendRuns`): weekends worked outside the schedule lengthen a
+ * measured by `weekend-run-facts.ts` (the measure of the closing phase's run
+ * goal, `closingPhase`): weekends worked outside the schedule lengthen a
  * run that holds one of its own. Figures stored before 1.24.0 have no run
  * figures and read as nobody over on steps 5-6.
  */

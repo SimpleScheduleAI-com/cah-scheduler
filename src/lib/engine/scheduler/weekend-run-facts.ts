@@ -1,6 +1,6 @@
 /**
- * Runs of weekends in a row, measured one way for the step that breaks them
- * (`breakWeekendRuns`), the fairness figures and the option cards. Pure, no
+ * Runs of weekends in a row, measured one way for the closing phase's run
+ * goal (`closingPhase`), the fairness figures and the option cards. Pure, no
  * database, no scheduler state: the cards' code imports it.
  *
  * A weekend is the Saturday-anchored id of `getWeekendId` (Saturday and its

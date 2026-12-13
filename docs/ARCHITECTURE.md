@@ -138,19 +138,27 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    the unit is in her cross-trained list, through `isQualifiedForUnit`), and
    hours are read from `SchedulerState`, never summed from a list. Overtime
    flags are recomputed after it.
-7. **Breaking runs of weekends**: `breakWeekendRuns()` (`weekend-runs.ts`,
-   1.24.0), the last step that moves shifts, in `generateSchedule` and on
-   both derived builds; on the baseline the runner calls it after the free
-   exchanges instead (`callerBreaksWeekendRuns`). Exchanges, rotations and
-   both-day exchanges of equal-length shifts (the nurse may take a weekday or
-   a day of a weekend she already works) for regular nurses over the
-   unit's `maxConsecutiveWeekends`, under guards (hard rules, charge,
-   supervision, role mix, hours over 40, contract week, preferences, exempt
-   staff, partners' runs, a weekend-shift ceiling), taken only when the
-   objective (longest run over, staff over, weekends over) strictly improves.
-   The run measure is `weekend-run-facts.ts`, shared with the fairness
-   figures and the cards. Any step added after it that moves shifts can make
-   runs again (KNOWN-TRAPS).
+7. **The closing phase** (1.25.0; replaces the run step of 1.24.0):
+   `closingPhase()` (`closing-phase.ts`), the last step that moves shifts, in
+   `generateSchedule` and on both derived builds; on the baseline the runner
+   calls it after the free exchanges instead (`callerRunsClosingPhase`). Three
+   goals in order: missed preferences (most on one nurse, then the total,
+   `preferenceChecks`), runs of weekends over the unit's
+   `maxConsecutiveWeekends` (longest over, staff over, weekends over;
+   `weekend-run-facts.ts`, shared with the fairness figures and the cards),
+   quick night-to-day turnarounds (`quick-turnarounds.ts`: a day or evening
+   shift less than 48 hours after the end of the nurse's night; most on one
+   nurse, then the total). Exchanges first, rotations only when no exchange
+   helps, both-day exchanges for runs, all of equal-length shifts (the nurse
+   may take a shift on any day she does not already work). One set of guards
+   for every goal: hard rules with every leg applied, charge, supervision,
+   role mix, hours over 40, contract week, exempt staff, a weekend-shift
+   ceiling, and no nurse worse on any of the three measures. The goals run in
+   rounds until none moves; when a nurse is left over the weekend maximum the
+   phase is pursued again with runs first and the better result in the goals'
+   order is kept. `breakWeekendRuns()` (`weekend-runs.ts`) is the phase with
+   the run goal alone. Any step added after it that moves shifts undoes it
+   (KNOWN-TRAPS).
 8. **Description**: `understaffed.ts`. `describeUnderstaffed()` is the one
    place the "unfilled" list is made: it runs on the final assignments in
    `generateSchedule` (after levelling and relief in turn), is what
@@ -175,18 +183,18 @@ float, chargeClustering, agency) plus the `costPolicy` each one runs under
 (the baseline's seed first, the others drawn after it, so the baseline for a
 seed is unchanged): (1) **baseline**, `generateSchedule` under BALANCED
 (without its last step), then the free exchanges above (which refuse a
-batch that makes runs worse) and `breakWeekendRuns()`, in rounds, another
-while the step moved something (at most 5, `freeExchangesAndRuns`); (2) **fairness own run**, `generateSchedule` under
+batch that makes runs worse) and `closingPhase()`, in rounds, another
+while the phase moved something (at most 5, `freeExchangesAndRuns`); (2) **fairness own run**, `generateSchedule` under
 FAIR with its own seed; (3) **fairness derived**, a copy of the baseline, then
 `weekendRedistributionSweep()` (under `{ ...FAIR, protectPreferences: true }`,
 so it takes no exchange that adds a missed preference), `relieveOvertime()`,
 `replaceStaffOvertimeWithAgency()`, `replaceAgencyShifts()`,
-`levelAndRelieve()`, `breakWeekendRuns()`, all under FAIR weights; (4) **cost own run**,
+`levelAndRelieve()`, `closingPhase()`, all under FAIR weights; (4) **cost own run**,
 `generateSchedule` under COST_OPTIMIZED (constructed with BALANCED soft
 weights) with `opts.hourlyRates`; (5) **cost derived**, a copy of the baseline,
 then `overtimeReductionSweep()`, `weekendRedistributionSweep()`,
 `relieveOvertime()`, `replaceAgencyShifts()`, `levelAndRelieve()`,
-`breakWeekendRuns()`, all under COST_OPTIMIZED weights on a context with
+`closingPhase()`, all under COST_OPTIMIZED weights on a context with
 `hourlyRates`. The derived builds stay
 because independent FAIR runs have lost to them before (a prior version's
 local-search pass under FAIR weights interacted badly with
@@ -305,8 +313,10 @@ Key files: `src/lib/engine/scheduler/greedy.ts`,
 `src/lib/engine/scheduler/agency.ts`,
 `src/lib/engine/scheduler/weekend-limit.ts` (the one weekend-limit test for
 handing an agency shift to staff, fairness only),
-`src/lib/engine/scheduler/weekend-runs.ts` (the last step: breaks runs of
-weekends), `src/lib/engine/scheduler/weekend-run-facts.ts` (the one run
+`src/lib/engine/scheduler/closing-phase.ts` (the last step: the closing
+phase), `src/lib/engine/scheduler/quick-turnarounds.ts` (the one
+quick-turnaround definition), `src/lib/engine/scheduler/weekend-runs.ts` (the
+closing phase with the run goal alone), `src/lib/engine/scheduler/weekend-run-facts.ts` (the one run
 measure),
 `src/lib/scenarios/variant-wording.ts`,
 `src/lib/scenarios/preference-misses.ts`,
