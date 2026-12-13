@@ -148,7 +148,7 @@ describe("covering as well as the baseline", () => {
   });
 });
 
-describe("eligiblePool: only the best-covered builds (1.25.1, coverage before fairness)", () => {
+describe("eligiblePool: only the builds with the fewest gaps in total (1.25.1, coverage before fairness)", () => {
   const cover = (
     placesShort: number,
     chargeMissing = 0,
@@ -159,13 +159,16 @@ describe("eligiblePool: only the best-covered builds (1.25.1, coverage before fa
     supervisorMissing,
   });
 
-  it("compareCoverage: places short in total, then shifts without a charge nurse, then without a supervisor", () => {
+  it("compareCoverage: total gaps (places short, shifts without a charge nurse, shifts without a supervisor, added up), nothing else", () => {
     const a = member("a", cover(1, 3, 0));
     expect(compareCoverage(a, member("b", cover(1, 3, 0)))).toBe(0);
-    expect(compareCoverage(a, member("b", cover(2, 0, 0)))).toBeLessThan(0);
+    // Equal totals with a different mix are equal.
+    expect(compareCoverage(a, member("b", cover(4, 0, 0)))).toBe(0);
+    expect(compareCoverage(a, member("b", cover(0, 2, 2)))).toBe(0);
+    expect(compareCoverage(a, member("b", cover(2, 0, 0)))).toBeGreaterThan(0);
     expect(compareCoverage(a, member("b", cover(1, 4, 0)))).toBeLessThan(0);
     expect(compareCoverage(a, member("b", cover(1, 3, 1)))).toBeLessThan(0);
-    expect(compareCoverage(a, member("b", cover(0, 9, 9)))).toBeGreaterThan(0);
+    expect(compareCoverage(a, member("b", cover(0, 9, 9)))).toBeLessThan(0);
     // The total over the kinds of place: one RN short equals one CNA short.
     expect(
       compareCoverage(
@@ -173,6 +176,30 @@ describe("eligiblePool: only the best-covered builds (1.25.1, coverage before fa
         member("cna", { shortByRole: { rn: 0, lvn: 0, cna: 1, anyRole: 0 } }),
       ),
     ).toBe(0);
+  });
+
+  it("the short roster's shape: 104 places and 17 charge shifts (19 gaps) beats 105 and 15 (20 gaps)", () => {
+    // 112 places and 28 charge shifts needed.
+    const base = baselineMember(cover(8, 11));
+    const own = member("fairness own run", {
+      ...cover(7, 13),
+      f: [0, 0, 0, 0, 0, 0, 0, 0],
+    });
+    expect(eligiblePool([base, own]).map((m) => m.tag)).toEqual(["b"]);
+  });
+
+  it("equal total gaps with a different mix: both stay in the pool, and the fairness order decides", () => {
+    const base = baselineMember({
+      ...cover(8, 11),
+      f: [1, 1, 0, 0, 0, 0, 0, 0],
+    });
+    const own = member("fairness own run", {
+      ...cover(9, 10),
+      f: [0, 0, 0, 0, 0, 0, 0, 0],
+    });
+    const pool = eligiblePool([base, own]);
+    expect(pool.map((m) => m.tag)).toEqual(["b", "fairness own run"]);
+    expect(pickFairest(pool).tag).toBe("fairness own run");
   });
 
   it("all builds equal on coverage: the pool is every build, one per pairsKey, in the order given", () => {
@@ -501,7 +528,7 @@ describe("the Cost pick covers no less than the Fairness pick and cuts nobody be
     belowContract: { n9: 100 },
   });
 
-  it("refuses a build worse on places of any role, charge nurses or supervisors, and one that puts a nurse below contract who is not below it in Fairness", () => {
+  it("refuses a build with more total gaps (a guard: no pool member has more than the Fairness pick), and one that cuts a nurse below contract", () => {
     const same = member("same", {
       ...short(1),
       chargeMissing: 3,
@@ -522,12 +549,18 @@ describe("the Cost pick covers no less than the Fairness pick and cuts nobody be
       }),
     ])
       expect(costRefusal(worse, fairest), worse.tag).toBe("cost_less_coverage");
-    // Better on one role does not pay for worse on another.
+    // Total gaps decide, not the mix: one CNA short instead of one RN short
+    // is as many gaps.
     expect(
       costRefusal(
         member("mix", { ...short(0, 0, 1), chargeMissing: 3 }),
         fairest,
       ),
+    ).toBeNull();
+    // Fewer places short does not pay for more shifts without a charge nurse
+    // when the total is higher.
+    expect(
+      costRefusal(member("trade", { ...short(0), chargeMissing: 5 }), fairest),
     ).toBe("cost_less_coverage");
     // Below contract: a nurse who is not below it in Fairness (James Wilson,
     // S1 seed 2, 144 h to 132 h).
@@ -577,7 +610,7 @@ describe("the Cost pick covers no less than the Fairness pick and cuts nobody be
     expect(refusedCostPick(pool, fairest)).toBe(cost);
     expect(costNotOfferedReason(pool, fairest)).toBe("cost_less_coverage");
     expect(notOfferedSentence("cost_less_coverage")).toBe(
-      "A cheaper schedule was found, but it covers less than Fairness Optimized: more places of a role unfilled, or more shifts without a charge nurse or supervisor.",
+      "A cheaper schedule was found, but it covers less than Fairness Optimized: more gaps in total (places unfilled, shifts without a charge nurse or supervisor).",
     );
   });
 

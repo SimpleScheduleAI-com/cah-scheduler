@@ -1666,10 +1666,17 @@ Decided:
   One definition (`cutBelowContract`) serves the runtime guard and the bounds
   test.
 - **Coverage before fairness, inside the pool (ruling of 2026-12-13, same
-  version).** The pool is the builds no other build covers better
-  (`compareCoverage`: places short in total, then shifts without a charge
-  nurse, then ICU/ER shifts without an RN supervisor), not every build that
-  covers as well as the baseline. Coverage is safety, and "the options never
+  version).** The pool is the builds with the fewest coverage gaps in total
+  (`coverageGaps`, `compareCoverage`: places short plus shifts without a
+  charge nurse plus ICU/ER shifts without an RN supervisor, each gap counting
+  one), not every build that covers as well as the baseline. Builds equal on
+  the total are all in whatever the mix, and the fairness order decides among
+  them. The first form of the ruling compared the three in order, places
+  first; it was corrected the same day to the total: a shift without its
+  charge nurse is a hole of the same weight as a missing place (the
+  short-roster bound of `fair-hours.test.ts` had always counted "places plus
+  charge shifts"), and the order let one more place filled outweigh two more
+  shifts without a charge nurse (105 and 15 picked over 104 and 17). Coverage is safety, and "the options never
   change staffing levels": before, `pickFairest` could choose a build that
   covered less than another in the pool (B3 seed 2 ICU at 1.25.0: fairness
   derived, 108 places and 52 charge shifts, over the fairness own run's 112
@@ -1686,7 +1693,9 @@ Decided:
 Rejected: (1) refusing a Cost build for coverage against the baseline only:
 the Fairness pick can cover more than the baseline; (1a) coverage as a
 filter "as well as the baseline" (the pool before the ruling): a fairer build
-with more gaps beat a better-covered one; (2) fixing the charge flag in the checker (counting a capable
+with more gaps beat a better-covered one; (1b) coverage compared in order,
+places before charge shifts: one place outweighed any number of charge
+shifts; (2) fixing the charge flag in the checker (counting a capable
 nurse as charge): the manager, the nurse portal and swaps read the stored flag.
 
 If wrong: `pickCheapest` without the filter is `pickOnPrice`; the pool rule is

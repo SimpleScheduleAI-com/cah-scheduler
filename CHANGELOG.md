@@ -39,10 +39,11 @@ fairness inside the pool.
   warnings are read after it.
 - **Cost may not cut a nurse below contract, or cover less than Fairness.**
   `pickCheapest` (`scenarios/variants.ts`) now drops every build that
-  `costRefusal` refuses before it compares prices: more places short of any
-  one kind (RN, LVN, CNA, any role), more shifts without a charge nurse or
-  more ICU/ER shifts without an RN supervisor than the Fairness pick
-  (`cost_less_coverage`); or a nurse below her period target in it who has
+  `costRefusal` refuses before it compares prices: more coverage gaps in total
+  than the Fairness pick (`cost_less_coverage`; places short plus shifts
+  without a charge nurse plus ICU/ER shifts without an RN supervisor; since
+  every pool member has the same total, this is a guard that cannot fire
+  from inside the pool, kept with its reason code); or a nurse below her period target in it who has
   fewer hours there than in the Fairness pick (`cost_below_contract`,
   `cutBelowContract`; hours from `belowContractHours`, `contract.ts`). Newly
   below and further below are both cuts; a nurse at or above contract in
@@ -50,19 +51,22 @@ fairness inside the pool.
   newly below; the ruling of 2026-12-13 read the founder's words strictly.)
   When the cheapest build is refused and nothing else is at least $50
   cheaper, Cost is not offered, with one of two new sentences: "A cheaper
-  schedule was found, but it covers less than Fairness Optimized: more
-  places of a role unfilled, or more shifts without a charge nurse or
-  supervisor." or "A cheaper schedule was found, but it gives a nurse who is
+  schedule was found, but it covers less than Fairness Optimized: more gaps
+  in total (places unfilled, shifts without a charge nurse or supervisor)." or "A cheaper schedule was found, but it gives a nurse who is
   below her contract hours fewer hours than Fairness Optimized does." The
   Cost audit entry records the refused build (`refusedCandidate`).
   `measureCandidate` stores places short by kind, shifts without a charge
   nurse or supervisor, and the hours of the nurses below contract for every
   build.
 - **The pool keeps only the best-covered builds** (`eligiblePool`,
-  `compareCoverage`; ruling of 2026-12-13, coverage before fairness): a build
-  is in the pool only when no other build is better on places short in
-  total, then shifts without a charge nurse, then ICU/ER shifts without an RN
-  supervisor, compared in that order. Before, every build that covered as
+  `compareCoverage`, `coverageGaps`; ruling of 2026-12-13, coverage before
+  fairness): a build is in the pool only when its total coverage gaps (places
+  short plus shifts without a charge nurse plus ICU/ER shifts without an RN
+  supervisor, each counting one) equal the smallest total of the five
+  builds. Builds equal on the total are all in whatever the mix, and the
+  fairness order decides among them. (A first form compared the three in
+  order, places first; corrected the same day to the total, which is what the
+  short-roster bound "places plus charge shifts" already meant.) Before, every build that covered as
   well as the baseline was in, so Fairness Optimized could cover less than
   another build (B3 seed 2 ICU at 1.25.0: 108 places and 52 charge shifts
   picked over 112 and 54). The baseline is no longer always in the pool; the
@@ -112,17 +116,22 @@ database copy and the evaluation).
   refusal, the B3 and S1 cases, a refused build skipped for the next, the
   rule without dollars, the old reasons kept, 500 random pools; the Kevin
   Turner shape refused, above target in both and more hours in Cost
-  allowed; the pool: a build covering more than the baseline drops it, all
-  equal leaves the pool as before, the B3 seed 2 ICU shape, 200 random
-  pools never empty and never worse than their best).
+  allowed; the pool: total gaps decide and nothing else, the short roster's
+  shape (104 places and 17 charge shifts, 19 gaps, beats 105 and 15, 20
+  gaps), equal totals with a different mix both in the pool, a build
+  covering more than the baseline drops it, all equal leaves the pool as
+  before, the B3 seed 2 ICU shape, 200 random pools never empty and never
+  worse than their best; a Cost build equal on the total with a different
+  mix is not refused).
 - `integration/two-cards-bounds.test.ts`: a third sample, the default with
   the stress S1 leave over four weeks (Med-Surg, seeds 1 and 2; at 1.25.0
   Cost was offered $183 and $168 less with a nurse below contract; now not
   offered, `cost_below_contract`), and the runtime rule asserted on every run
   (`costRefusal` on the stored rows; the bound's below-contract list equals
-  `belowContractHours`'s; `cutBelowContract` empty), the pool asserted to be
-  exactly the best-covered builds of the audit entry, and both rows to cover
-  as well as the best of the five (was: as well as the baseline). Runs 6 → 8. The reason lists there and in `integration/variants.test.ts` include
+  `belowContractHours`'s; `cutBelowContract` empty), every pool member asserted
+  to have the smallest total of gaps of the audit entry's five builds, and
+  neither row more gaps than any of the five (was: as well as the
+  baseline). Runs 6 → 8. The reason lists there and in `integration/variants.test.ts` include
   the two new codes.
 - `integration/closing-phase.test.ts`: the three runs share one import (the
   schedule generated again), so nurses are compared by staff id, not by name.
@@ -133,11 +142,10 @@ database copy and the evaluation).
   - `integration/variants.test.ts` (default sample, Med-Surg, seed 1): Cost
     offered ($90 less, fairness own run) → not offered, `cost_below_contract`
     (it gives James Wilson 192 h where Fairness gives 204 h of 216).
-  - `integration/fair-hours.test.ts`, short roster seeds 1 to 3: the bound
-    "places plus charge shifts do not fall" (121: 104 places, 17 charge
-    shifts) is replaced by places not below 105, overtime not above 19 and
-    charge shifts pinned at 15. Places first now picks the fairness own run
-    (105 places, 15 charge shifts) over the baseline (104, 17).
+  - `integration/fair-hours.test.ts`, short roster seeds 1 to 3: unchanged.
+    The bound "places plus charge shifts do not fall" holds (121: 104 places,
+    17 charge shifts, the baseline build; 19 gaps against the fairness own
+    run's 20).
   - `integration/weekend-limit.test.ts`: the pinned build summaries carry
     the three new coverage fields (all 0).
   - `cost/variant-cost.test.ts`: the pool is built from the builds alone.
@@ -145,8 +153,8 @@ database copy and the evaluation).
 Files: `src/lib/engine/scheduler/charge-flag.ts` (new), `repair.ts`,
 `index.ts`, `runner.ts`, `contract.ts`, `closing-phase.ts` (a comment on the
 misses cache), `src/lib/scenarios/variants.ts`, the tests above,
-`RULES_SPECIFICATION.md` (1.20.1), `docs/05`, `docs/11`, `docs/DECISIONS.md`,
-`docs/KNOWN-TRAPS.md`, `package.json`, `package-lock.json`, `CLAUDE.md`.
+`RULES_SPECIFICATION.md` (1.20.1), `docs/05`, `docs/11`, `docs/ARCHITECTURE.md`,
+`docs/DECISIONS.md`, `docs/KNOWN-TRAPS.md`, `package.json`, `package-lock.json`, `CLAUDE.md`.
 
 ---
 

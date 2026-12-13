@@ -1179,9 +1179,10 @@ async function runLockedJob(
 
     // ── 3. The pool and the two picks ─────────────────────────────────────
     // The pool: the best-covered builds (1.25.1, coverage before fairness):
-    // those no other build beats on places short in total, then shifts
-    // without a charge nurse, then ICU/ER shifts without an RN supervisor
-    // (compareCoverage), one per set of (shift, nurse) pairs, in build order.
+    // those whose total gaps (places short plus shifts without a charge nurse
+    // plus ICU/ER shifts without an RN supervisor; coverageGaps) equal the
+    // smallest of the five, one per set of (shift, nurse) pairs, in build
+    // order. Equal totals with a different mix are all in.
     // The baseline is in it only when it is among them; the pool is never
     // empty.
     // Fairness Optimized is the pool's first build on the one fairness order

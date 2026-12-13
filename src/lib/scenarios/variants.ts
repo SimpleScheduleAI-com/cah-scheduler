@@ -6,12 +6,14 @@
  *
  * A generation run builds five schedules (the baseline build, the Fairness own
  * run and the one derived from the baseline, the Cost own run and the one
- * derived from the baseline). Those that cover best form one pool
- * (`eligiblePool`, 1.25.1: coverage before fairness; `compareCoverage`).
+ * derived from the baseline). Those with the fewest coverage gaps in total
+ * form one pool (`eligiblePool`, 1.25.1: coverage before fairness;
+ * `coverageGaps`: places short plus shifts without a charge nurse plus ICU/ER
+ * shifts without a supervisor).
  * Fairness Optimized is the pool's first schedule on the one fairness order
  * (`pickFairest`, which calls `compareFairness`); Cost Optimized is its
- * cheapest schedule that covers no less than the Fairness pick on any kind of
- * place and cuts no nurse who is below contract (`pickCheapest`,
+ * cheapest schedule with no more gaps in total than the Fairness pick
+ * (a guard: inside the pool it always holds) and that cuts no nurse who is below contract (`pickCheapest`,
  * `costRefusal`, `cutBelowContract`, 1.25.1), offered when it is at least
  * COST_MIN_SAVING_DOLLARS cheaper. An offered Cost pick is therefore never
  * fairer than the Fairness pick. A Cost row that is not offered stores the
@@ -177,27 +179,31 @@ const placesShort = (m: CostGuardMeasure): number =>
   m.shortByRole.anyRole;
 
 /**
- * Negative when `a` covers better than `b`, 0 when equal (1.25.1): places
- * short in total (every kind of place), then shifts without a charge nurse,
- * then ICU/ER shifts with staff and no RN supervisor; the first that differs
- * decides, lower is better.
+ * The coverage gaps of a build (1.25.1): places short in total (every kind of
+ * place), plus shifts without a charge nurse, plus ICU/ER shifts with staff and
+ * no RN supervisor. Each gap weighs one; lower is better.
+ */
+export const coverageGaps = (m: CostGuardMeasure): number =>
+  placesShort(m) + m.chargeMissing + m.supervisorMissing;
+
+/**
+ * Negative when `a` covers better than `b`, 0 when equal (1.25.1): total gaps
+ * (`coverageGaps`) and nothing else. Builds equal on the total with a different
+ * mix compare equal.
  */
 export function compareCoverage(
   a: CostGuardMeasure,
   b: CostGuardMeasure,
 ): number {
-  return (
-    placesShort(a) - placesShort(b) ||
-    a.chargeMissing - b.chargeMissing ||
-    a.supervisorMissing - b.supervisorMissing
-  );
+  return coverageGaps(a) - coverageGaps(b);
 }
 
 /**
  * The pool (1.25.1, coverage before fairness; the founder's "the options never
- * change staffing levels"): the builds no other build covers better
- * (`compareCoverage` equal to the best of `builds`), one per pairsKey (the
- * first kept), in the order given. The baseline is in it only when it is among
+ * change staffing levels"): the builds whose total gaps (`coverageGaps`) equal
+ * the smallest total among `builds`, with no further coverage ordering among
+ * them (the fairness order decides), one per pairsKey (the first kept), in the
+ * order given. The baseline is in it only when it is among
  * the best-covered. Never empty when `builds` is not.
  */
 export function eligiblePool<T extends PoolCandidate>(builds: T[]): T[] {
@@ -272,17 +278,14 @@ export function isCheaperByScore(
 /** Why a pool member may not be the Cost pick, or null when it may. */
 export type CostRefusal = "cost_less_coverage" | "cost_below_contract";
 
-/** The kinds of place, in the order `computeCoverage` reports them. */
-const PLACE_KINDS = ["rn", "lvn", "cna", "anyRole"] as const;
-
 /**
  * Why `candidate` may not be the Cost pick against `fairest` (the Fairness
  * pick), or null when it may (1.25.1; founder decisions "the options never
  * change staffing levels" and "Cost never cuts a nurse below contract", until
  * then held only by tests):
- *  - `cost_less_coverage`: worse than `fairest` on any of the places short of
- *    one kind (RN, LVN, CNA, any role), the shifts without a charge nurse, the
- *    ICU/ER shifts without an RN supervisor;
+ *  - `cost_less_coverage`: more total gaps than `fairest` (`coverageGaps`).
+ *    A guard: every pool member has the same total, so it never fires from
+ *    inside the pool;
  *  - `cost_below_contract`: it cuts a nurse who is below contract
  *    (`cutBelowContract`: below her period target in it, with fewer hours
  *    than in `fairest`; newly below and further below alike).
@@ -292,13 +295,7 @@ export function costRefusal(
   candidate: CostGuardMeasure,
   fairest: CostGuardMeasure,
 ): CostRefusal | null {
-  if (
-    PLACE_KINDS.some(
-      (k) => candidate.shortByRole[k] > fairest.shortByRole[k],
-    ) ||
-    candidate.chargeMissing > fairest.chargeMissing ||
-    candidate.supervisorMissing > fairest.supervisorMissing
-  )
+  if (coverageGaps(candidate) > coverageGaps(fairest))
     return "cost_less_coverage";
   if (cutBelowContract(candidate, fairest).length > 0)
     return "cost_below_contract";
@@ -437,7 +434,7 @@ export function notOfferedSentence(reason: NotOfferedReason): string {
     case "cost_forced_overtime":
       return `The only overtime left is on charge shifts, and ${noneCheaper}`;
     case "cost_less_coverage":
-      return "A cheaper schedule was found, but it covers less than Fairness Optimized: more places of a role unfilled, or more shifts without a charge nurse or supervisor.";
+      return "A cheaper schedule was found, but it covers less than Fairness Optimized: more gaps in total (places unfilled, shifts without a charge nurse or supervisor).";
     case "cost_below_contract":
       return "A cheaper schedule was found, but it gives a nurse who is below her contract hours fewer hours than Fairness Optimized does.";
     case "cost_none_cheaper":

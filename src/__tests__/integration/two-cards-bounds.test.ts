@@ -12,9 +12,10 @@
  *    audit entry lists;
  *  - an offered Cost row is strictly behind it on the order and at least $50
  *    cheaper; one that is not offered holds its pairs and a Cost reason;
- *  - the pool is the best-covered builds (1.25.1: places short, then shifts
- *    without a charge nurse, then without a supervisor; `compareCoverage`),
- *    and both rows cover as well as the best of the five builds;
+ *  - the pool is the builds with the fewest coverage gaps in total (1.25.1:
+ *    places short plus shifts without a charge nurse plus shifts without a
+ *    supervisor; `coverageGaps`), and neither row has more gaps than any of
+ *    the five builds;
  *  - neither row breaks a hard rule (evaluateSchedule, the Cost row applied
  *    through the real route);
  *  - the Cost row cuts no nurse who is below her period target (fewer hours
@@ -414,8 +415,8 @@ describe("two cards: the bounds on generated runs", () => {
       const members = Object.entries(o.fair.candidates).filter(
         ([, c]) => c.inPool,
       );
-      // The five builds are all listed; the pool is exactly the
-      // best-covered of them (1.25.1), one per set of pairs.
+      // The five builds are all listed; every pool member has the smallest
+      // total of gaps among them (1.25.1), one per set of pairs.
       expect(Object.keys(o.fair.candidates).sort(), o.label).toEqual(
         [
           "baseline",
@@ -425,15 +426,12 @@ describe("two cards: the bounds on generated runs", () => {
           "fairness own run",
         ].sort(),
       );
-      const triple = (c: Summary) =>
-        [c.placesShort, c.chargeMissing, c.supervisorMissing] as const;
-      const lex = (a: readonly number[], b: readonly number[]) =>
-        a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
-      const all = Object.values(o.fair.candidates).map(triple);
-      const best = all.reduce((a, b) => (lex(b, a) < 0 ? b : a));
+      const gaps = (c: Summary) =>
+        c.placesShort + c.chargeMissing + c.supervisorMissing;
+      const best = Math.min(...Object.values(o.fair.candidates).map(gaps));
       for (const [source, c] of Object.entries(o.fair.candidates))
         if (c.inPool)
-          expect(triple(c), `${o.label}: ${source} in the pool`).toEqual(best);
+          expect(gaps(c), `${o.label}: ${source} in the pool`).toBe(best);
       expect(members.length, o.label).toBeGreaterThan(0);
       expect(o.fair.candidates[o.fair.storedCandidate].inPool, o.label).toBe(
         true,
@@ -503,28 +501,22 @@ describe("two cards: the bounds on generated runs", () => {
     }
   });
 
-  it("both rows cover as well as the best-covered of the five builds (1.25.1)", async () => {
+  it("neither row has more gaps in total than any of the five builds (1.25.1)", async () => {
     for (const o of await allRuns()) {
       const builds = Object.values(o.fair.candidates);
       for (const name of ["Fairness Optimized", "Cost Optimized"]) {
         const c = o.cover[name];
-        const short =
+        const gaps =
           c.shortByRole.rn +
           c.shortByRole.lvn +
           c.shortByRole.cna +
-          c.shortByRole.anyRole;
-        for (const b of builds) {
-          const lex =
-            short - b.placesShort ||
-            c.chargeMissing - b.chargeMissing ||
-            c.supervisorMissing - b.supervisorMissing;
-          expect(lex, `${o.label} ${name}`).toBeLessThanOrEqual(0);
-        }
-        // The baseline is no better than either row either.
-        const base = o.fair.candidates.baseline;
-        expect(c.placesFilled, `${o.label} ${name}`).toBeGreaterThanOrEqual(
-          base.placesFilled,
-        );
+          c.shortByRole.anyRole +
+          c.chargeMissing +
+          c.supervisorMissing;
+        for (const b of builds)
+          expect(gaps, `${o.label} ${name}`).toBeLessThanOrEqual(
+            b.placesShort + b.chargeMissing + b.supervisorMissing,
+          );
       }
     }
   });

@@ -780,8 +780,8 @@ subagent completes work in the same tree, before building on top of them.
   asserting the runtime function, not a second copy of the rule. The pool's
   old rule (`coversAsWellAs` against the baseline) never implied "Cost covers
   as well as Fairness", nor "Fairness covers as well as any build"; since the
-  ruling of 2026-12-13 the pool is the best-covered builds
-  (`compareCoverage`), and the baseline is no longer always in it: code that
+  ruling of 2026-12-13 the pool is the builds with the fewest coverage gaps in
+  total (`coverageGaps`), and the baseline is no longer always in it: code that
   reads `candidates.baseline` as a pool member must check `inPool`.
 - **A charge-capable nurse on a shift is not the same as a charge nurse
   (1.25.1).** The checker and `countCoverFlags` count only an assignment
