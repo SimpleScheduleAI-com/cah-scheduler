@@ -10,6 +10,7 @@ import { GuideDot } from "@/components/ui/guide-dot";
 import { useToast } from "@/components/ui/toast";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
 import { ScheduleGrid } from "@/components/schedule/schedule-grid";
+import { GridLegend } from "@/components/schedule/grid-legend";
 import { AssignmentDialog } from "@/components/schedule/assignment-dialog";
 import { ChangeReasonDialog } from "@/components/schedule/change-reason-dialog";
 import { ShiftViolationsModal } from "@/components/schedule/shift-violations-modal";
@@ -1098,6 +1099,7 @@ export default function ScheduleBuilderPage() {
           <CardTitle>Schedule Grid</CardTitle>
         </CardHeader>
         <CardContent>
+          <GridLegend />
           <ScheduleGrid
             shifts={schedule.shifts}
             onShiftClick={handleShiftClick}

@@ -6,6 +6,52 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.23.3] - 2026-12-13
+
+The founder looked at the schedule grid and said the coloured circles next to
+the nurses' names "don't mean anything", and that the point values in the Shift
+Issues dialog mean nothing to a nurse manager. Both were true: the circle colour
+came from a hash of the name, and "-3.5 pts" is an engine penalty, not a number
+a manager can act on.
+
+### Changed
+
+- **The circle shows the role.** RN is blue, LVN (or LPN) is teal, CNA is
+  purple, agency is dark slate whatever the role, and any other or unknown role
+  is one neutral stone grey. The name-hash colours are gone, so a colour never
+  appears without a meaning. `avatarColorClass(role, isAgency)` is the one
+  definition.
+- **A key above the schedule grid.** One compact row that wraps on a phone:
+  the four circle colours (RN, LVN, CNA, Agency), the charge-nurse shield, and
+  six outlined squares in the grid's own border colours: Rule broken (red),
+  Fairness flag (yellow), Extra staff (blue), Fully staffed (green), Short or no
+  charge nurse (orange), Empty (grey). The grid and the key read the border
+  colours from one shared constant, so they cannot drift.
+- **No point values in Shift Issues.** The "-3.5 pts" chips are removed from
+  every item. The yellow box now says "These do not break a rule. They are
+  fairness and preference points worth a look." The "Schedule-wide" and
+  "Preferences" badges stay. The Score details of the option cards, the
+  database rule names and the option facts are unchanged.
+
+### Known limit
+
+- The grid's assignment rows carry the role but not the employment type, so an
+  agency nurse shows her role colour in the grid, not the slate agency colour.
+  `GET /api/schedules/[id]` would need to select `staff.employmentType` (and the
+  grid pass `isAgency`) to show it. The `Avatar` already accepts `isAgency`.
+
+### Files
+
+`src/components/ui/avatar.tsx`, `src/components/schedule/grid-colors.ts` (new),
+`src/components/schedule/grid-legend.tsx` (new),
+`src/components/schedule/schedule-grid.tsx`,
+`src/components/schedule/shift-violations-modal.tsx`,
+`src/app/schedule/[id]/page.tsx`, `src/__tests__/ui/avatar-color.test.ts` (new),
+`docs/11-generating-schedules.md`, `CHANGELOG.md`, `CLAUDE.md`, `package.json`,
+`package-lock.json`.
+
+---
+
 ## [1.23.2] - 2026-12-13
 
 Seven faults in the nurse phone portal (`/my`), all found by signing in as a

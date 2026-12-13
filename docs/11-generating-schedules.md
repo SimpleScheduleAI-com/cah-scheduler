@@ -202,6 +202,33 @@ You can switch back at any time: every option that is not active shows an **Appl
 
 ---
 
+## What the Colours Mean in the Grid
+
+A small key above the schedule grid explains the colours. In plain words:
+
+**The circle next to a name shows the person's role:**
+
+- **Blue** - RN
+- **Teal** - LVN
+- **Purple** - CNA
+- **Dark grey-blue** - Agency (a nurse from an outside agency, whatever her role)
+- **Neutral grey** - a role the app does not know
+
+A small blue shield next to a name marks the **charge nurse**.
+
+**The coloured outline of a shift box shows how that shift stands:**
+
+- **Red** - Rule broken
+- **Yellow** - Fairness flag
+- **Blue** - Extra staff
+- **Green** - Fully staffed
+- **Orange** - Short or no charge nurse
+- **Grey** - Empty
+
+If a shift has more than one of these, the app shows the most serious one: red first, then yellow, blue, green and orange.
+
+---
+
 ## Reading the Violations Report
 
 After generation (or after any manual edits), the schedule page shows a summary of violations above the grid.

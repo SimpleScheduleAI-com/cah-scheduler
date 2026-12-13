@@ -1,10 +1,14 @@
-import { cn } from "@/lib/utils"
+import { cn } from "@/lib/utils";
 
 interface AvatarProps {
-  firstName: string
-  lastName: string
-  size?: "xs" | "sm" | "md" | "lg"
-  className?: string
+  firstName: string;
+  lastName: string;
+  size?: "xs" | "sm" | "md" | "lg";
+  className?: string;
+  /** The staff member's role (RN, LVN or LPN, CNA). Sets the colour. */
+  role?: string | null;
+  /** Agency staff get their own colour, whatever the role. */
+  isAgency?: boolean;
 }
 
 const sizeClasses = {
@@ -12,34 +16,45 @@ const sizeClasses = {
   sm: "h-8 w-8 text-xs",
   md: "h-10 w-10 text-sm",
   lg: "h-12 w-12 text-base",
-}
-
-const colors = [
-  "bg-blue-500",
-  "bg-green-500",
-  "bg-yellow-500",
-  "bg-purple-500",
-  "bg-pink-500",
-  "bg-indigo-500",
-  "bg-blue-500",
-  "bg-orange-500",
-]
+};
 
 function getInitials(firstName: string, lastName: string): string {
-  return `${firstName[0] || ""}${lastName[0] || ""}`.toUpperCase()
+  return `${firstName[0] || ""}${lastName[0] || ""}`.toUpperCase();
 }
 
-function getColorFromName(name: string): string {
-  let hash = 0
-  for (let i = 0; i < name.length; i++) {
-    hash = name.charCodeAt(i) + ((hash << 5) - hash)
+/**
+ * The colour of a circle always means something: agency, RN, LVN (LPN in some
+ * data), CNA, or the one neutral colour when the role is not known. The
+ * schedule grid legend uses this same function, so the two cannot drift.
+ */
+export function avatarColorClass(
+  role?: string | null,
+  isAgency?: boolean,
+): string {
+  if (isAgency) return "bg-slate-700";
+  switch ((role ?? "").trim().toUpperCase()) {
+    case "RN":
+      return "bg-blue-600";
+    case "LVN":
+    case "LPN":
+      return "bg-teal-700";
+    case "CNA":
+      return "bg-purple-600";
+    default:
+      return "bg-stone-500";
   }
-  return colors[Math.abs(hash) % colors.length]
 }
 
-export function Avatar({ firstName, lastName, size = "sm", className }: AvatarProps) {
-  const initials = getInitials(firstName, lastName)
-  const color = getColorFromName(firstName + lastName)
+export function Avatar({
+  firstName,
+  lastName,
+  size = "sm",
+  className,
+  role,
+  isAgency,
+}: AvatarProps) {
+  const initials = getInitials(firstName, lastName);
+  const color = avatarColorClass(role, isAgency);
 
   return (
     <div
@@ -47,10 +62,10 @@ export function Avatar({ firstName, lastName, size = "sm", className }: AvatarPr
         "inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white shadow-sm",
         sizeClasses[size],
         color,
-        className
+        className,
       )}
     >
       {initials}
     </div>
-  )
+  );
 }

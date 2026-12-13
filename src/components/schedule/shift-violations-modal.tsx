@@ -116,8 +116,8 @@ export function ShiftViolationsModal({
                 </Badge>
               </div>
               <p className="mb-2 text-xs text-yellow-700">
-                These are preference violations that add penalties to the
-                schedule score.
+                These do not break a rule. They are fairness and preference
+                points worth a look.
               </p>
               <ul className="space-y-2">
                 {softViolations.map((v, idx) => (
@@ -136,11 +136,6 @@ export function ShiftViolationsModal({
                             className="text-xs border-yellow-500 text-yellow-700"
                           >
                             Schedule-wide
-                          </Badge>
-                        )}
-                        {v.penaltyScore !== undefined && (
-                          <Badge variant="secondary" className="text-xs">
-                            -{v.penaltyScore.toFixed(1)} pts
                           </Badge>
                         )}
                       </div>

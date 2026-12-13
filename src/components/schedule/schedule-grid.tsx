@@ -2,6 +2,7 @@
 
 import { Badge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
+import { GRID_BORDER } from "@/components/schedule/grid-colors";
 import { format, parseISO } from "date-fns";
 import { formatCounts, overQualifiedLine } from "@/lib/staffing/coverage";
 import { roleLabel } from "@/lib/staffing/labels";
@@ -184,17 +185,17 @@ function ShiftCell({
   const hasHardViolations = violations.length > 0;
   const hasSoftViolations = softViolationCount > 0;
 
-  let borderColor = "border-border";
+  let borderColor: string = GRID_BORDER.empty;
   if (hasHardViolations) {
-    borderColor = "border-red-400";
+    borderColor = GRID_BORDER.ruleBroken;
   } else if (hasSoftViolations) {
-    borderColor = "border-yellow-400";
+    borderColor = GRID_BORDER.fairnessFlag;
   } else if (isOverstaffed) {
-    borderColor = "border-blue-400";
+    borderColor = GRID_BORDER.extraStaff;
   } else if (isFull && (!shift.requiresChargeNurse || hasCharge)) {
-    borderColor = "border-green-400";
+    borderColor = GRID_BORDER.fullyStaffed;
   } else if (staffCount > 0) {
-    borderColor = "border-orange-300";
+    borderColor = GRID_BORDER.shortOrNoCharge;
   }
 
   return (
@@ -294,6 +295,7 @@ function ShiftCell({
               firstName={a.staffFirstName}
               lastName={a.staffLastName}
               size="xs"
+              role={a.staffRole}
             />
             <div className="flex items-center gap-1 min-w-0 flex-1">
               <span className="truncate font-medium">
