@@ -1458,6 +1458,39 @@ another branch and is not part of this entry.)
 
 ---
 
+## [1.18.1] - 2026-11-30
+
+The Cost variant is offered whenever its schedule removes overtime, agency or float
+use compared with Balanced, however small the saving.
+
+### Fixed
+
+- **A cheaper Cost schedule was generated and then hidden.** The cost score divides
+  agency × 4 + overtime + float × 0.2 by four times the number of assignments and
+  keeps 2 decimals. On a four-week, 31-person unit, one overtime shift moves it by
+  about 0.001, under the 0.005 needed to count as better, so Cost candidates that
+  saved 8 overtime hours ($180) and 12 overtime hours ($312) on the sample
+  hospital were dropped and the card said "No better schedule was found for this
+  goal." A Cost candidate is now also offered when it has fewer exact cost units
+  than Balanced (`costUnits`: the same weights, not rounded and not divided). The
+  acceptable conditions (every place filled, charge nurse and supervisor kept, no
+  more overtime or agency, no dearer in dollars) are unchanged, and Fairness is
+  unchanged. A candidate cheaper only by a different mix of pay rates is still not
+  offered.
+- **The "same as Balanced" label on a stored Cost card uses the same exact count.**
+  The scenarios API re-checks each stored Cost variant against Balanced on every
+  read, counting overtime and float from the stored schedules and agency from the
+  current staff list, so cards stored before this change follow the same rule.
+
+### Changed
+
+- Variant snapshots store each assignment's float flag (`isFloat`, optional, so
+  older snapshots still load).
+
+Superseded by the two-card design in 1.23.0.
+
+---
+
 ## [1.18.0] - 2026-11-16
 
 Labor cost in dollars: an hourly rate per staff member, and an estimate of what a

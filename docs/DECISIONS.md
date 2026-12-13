@@ -64,6 +64,18 @@ decisions get appended in the same session they are made (CLAUDE.md rule).
   agent instead of grinding) and effort pinning (judgment high/xhigh
   sparingly). Gates never scale down with model quality — they are
   tier-insurance.
+- **2026-12-10 — Leaner agent instructions; rules move into checks.** Per
+  Anthropic's harness guidance that current models do as well with far less
+  prompt structure, CLAUDE.md drops what the repo already states (tree,
+  stack, commands, naming) and the tier ladder lives only in
+  `~/.claude/CLAUDE.md`. The read-everything boot ritual is replaced by
+  task-scoped pointers. Subagent claims are always checked with
+  `npm run ground-truth` + the diff; a `verifier` agent pass is reserved for
+  high-stakes work or a mismatch (an LLM review on every task roughly doubled
+  cost without catching more). Destructive git commands and repo-wide
+  Prettier are blocked by a global PreToolUse hook
+  (`~/.claude/hooks/guard-destructive.py`) instead of prose rules. Gates still
+  never scale down: the deterministic checks are the gates.
 
 ## 2026-08-15 — Reliability rating stays static; feature itself under question
 
@@ -772,6 +784,25 @@ changed; the facts are worked out on every read. If wrong: the scores can lead
 again by moving the details block back; the API fields stay.
 
 Superseded in part 2026-12-12: the cards show counts from the stored fairness figures and no longer say "Compared with Balanced"; see "Two cards, Fairness Optimized and Cost Optimized, picked from one pool" (2026-12-12) and "The cards' fairness figures are stored at generation".
+
+## 2026-11-23 — The Cost variant is offered when it removes overtime, agency or float use (exact counts) (superseded by the two-card design, 1.23.0)
+
+Founder-chosen 2026-11-23 between three options (exact counts; any dollar saving;
+a dollar threshold). The rounded cost score divides agency × 4 + overtime + float ×
+0.2 by four times the number of assignments and keeps 2 decimals, so on a
+four-week, 31-person unit one overtime shift is about 0.001, under SCORE_EPSILON:
+cheaper Cost candidates were generated and dropped. Measured on the sample
+hospital with extra approved leave (scratch databases, commit ae705a3): candidates
+saving 8 overtime hours ($180) and 12 overtime hours ($312) were not offered; after
+this change both are offered, and runs where no candidate removed anything still
+fall back to Balanced. Cost is now also offered when its exact units
+(`costUnits`) are lower than Balanced's; the acceptable conditions (places, charge,
+supervisor, no more overtime or agency, no dearer in dollars) are unchanged, and
+Fairness is unchanged. Dollars alone still never earn an offer (the 2026-11-16
+entry stands): a candidate that is cheaper only by a different mix of pay rates
+($6 to $96 in the runs) is not offered, because a manager would review a different
+schedule for almost nothing. If wrong: a dollar threshold is the next option the
+founder saw.
 
 ## 2026-11-29 — One pass looks at agency shifts again before levelling
 

@@ -241,6 +241,11 @@ preference-match rule do. Whatever "reverted guard" question comes up about
 FAIR/COST regressions, start by reading the comments at `runner.ts` around the
 five builds, not the weight tables themselves.
 
+History (1.18.1, superseded by the two-card design, 1.23.0): before the two
+cards, `chooseCandidate` kept a Cost candidate that beat Balanced by 0.005 or
+had fewer exact `costUnits` (agency × 4 + overtime + float × 0.2, unrounded)
+and changed a pair (`isOffered`); none of those functions exists now.
+
 `overtimeReductionSweep` ends because every swap it takes lowers the two
 nurses' combined hours over 40 (and `isSwapValid` refuses a nurse's own two
 assignments) and every replacement removes an overtime assignment; its pass
