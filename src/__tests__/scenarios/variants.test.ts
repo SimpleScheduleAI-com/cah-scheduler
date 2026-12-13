@@ -528,7 +528,7 @@ describe("the Cost pick covers no less than the Fairness pick and cuts nobody be
     belowContract: { n9: 100 },
   });
 
-  it("refuses a build with more total gaps (a guard: no pool member has more than the Fairness pick), and one that cuts a nurse below contract", () => {
+  it("refuses a build with more total gaps, and one that cuts a nurse below contract", () => {
     const same = member("same", {
       ...short(1),
       chargeMissing: 3,
@@ -598,6 +598,69 @@ describe("the Cost pick covers no less than the Fairness pick and cuts nobody be
     ).toBe("cost_less_coverage");
   });
 
+  it("refuses a build worse on any one measure even with the same total gaps: places short, shifts without a charge nurse, shifts without a supervisor", () => {
+    // Fairness pick: 1 place short, 3 shifts without a charge nurse, 0
+    // without a supervisor (4 gaps).
+    for (const worse of [
+      // One fewer place short, one more shift without a charge nurse.
+      member("charge for a place", { ...short(0), chargeMissing: 4 }),
+      // One more place short, one fewer shift without a charge nurse.
+      member("place for a charge", { ...short(2), chargeMissing: 2 }),
+      // A place traded for a shift without a supervisor.
+      member("supervisor for a place", {
+        ...short(0),
+        chargeMissing: 3,
+        supervisorMissing: 1,
+      }),
+    ]) {
+      expect(compareCoverage(worse, fairest), worse.tag).toBe(0);
+      expect(costRefusal(worse, fairest), worse.tag).toBe("cost_less_coverage");
+    }
+    // Equal on all three: allowed (places short are counted in total, so one
+    // CNA short instead of one RN short is equal).
+    expect(
+      costRefusal(member("equal", { ...short(1), chargeMissing: 3 }), fairest),
+    ).toBeNull();
+    expect(
+      costRefusal(
+        member("equal, other kind", { ...short(0, 0, 1), chargeMissing: 3 }),
+        fairest,
+      ),
+    ).toBeNull();
+    // Better on one and equal on the others: allowed.
+    expect(
+      costRefusal(
+        member("fewer short", { ...short(0), chargeMissing: 3 }),
+        fairest,
+      ),
+    ).toBeNull();
+    expect(
+      costRefusal(
+        member("fewer charge", { ...short(1), chargeMissing: 2 }),
+        fairest,
+      ),
+    ).toBeNull();
+  });
+
+  it("inside a pool of equal totals: the cheaper build with one more shift without a charge nurse is refused, and Cost is not offered with that reason", () => {
+    const fair = baselineMember({
+      dollars: 70_000,
+      f: [0, 0, 0, 0, 0, 0],
+      ...short(1),
+      chargeMissing: 3,
+    });
+    const cost = member("cost", {
+      dollars: 66_000,
+      ...short(0),
+      chargeMissing: 4,
+    });
+    const pool = eligiblePool([fair, cost]);
+    expect(pool.map((m) => m.tag)).toEqual(["b", "cost"]);
+    expect(pickFairest(pool).tag).toBe("b");
+    expect(pickCheapest(pool, fair)).toBeNull();
+    expect(costNotOfferedReason(pool, fair)).toBe("cost_less_coverage");
+  });
+
   it("is not offered when the only cheaper build covers less (B3 seed 1 ICU), with that reason", () => {
     const cost = member("cost", {
       dollars: 63_499,
@@ -610,7 +673,7 @@ describe("the Cost pick covers no less than the Fairness pick and cuts nobody be
     expect(refusedCostPick(pool, fairest)).toBe(cost);
     expect(costNotOfferedReason(pool, fairest)).toBe("cost_less_coverage");
     expect(notOfferedSentence("cost_less_coverage")).toBe(
-      "A cheaper schedule was found, but it covers less than Fairness Optimized: more gaps in total (places unfilled, shifts without a charge nurse or supervisor).",
+      "A cheaper schedule was found, but it covers less than Fairness Optimized: more places unfilled, or more shifts without a charge nurse or supervisor.",
     );
   });
 
@@ -709,6 +772,16 @@ describe("the Cost pick covers no less than the Fairness pick and cuts nobody be
       if (!cost) continue;
       offered++;
       expect(costRefusal(cost, fair)).toBeNull();
+      const places = (m: typeof cost) =>
+        m.shortByRole.rn +
+        m.shortByRole.lvn +
+        m.shortByRole.cna +
+        m.shortByRole.anyRole;
+      expect(places(cost)).toBeLessThanOrEqual(places(fair));
+      expect(cost.chargeMissing).toBeLessThanOrEqual(fair.chargeMissing);
+      expect(cost.supervisorMissing).toBeLessThanOrEqual(
+        fair.supervisorMissing,
+      );
       expect(compareFairness(fair.figures, cost.figures)).toBeLessThan(0);
     }
     expect(offered).toBeGreaterThan(10);

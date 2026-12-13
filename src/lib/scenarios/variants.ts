@@ -12,8 +12,9 @@
  * shifts without a supervisor).
  * Fairness Optimized is the pool's first schedule on the one fairness order
  * (`pickFairest`, which calls `compareFairness`); Cost Optimized is its
- * cheapest schedule with no more gaps in total than the Fairness pick
- * (a guard: inside the pool it always holds) and that cuts no nurse who is below contract (`pickCheapest`,
+ * cheapest schedule no worse than the Fairness pick on any kind of gap
+ * (places short, shifts without a charge nurse, shifts without a supervisor)
+ * and that cuts no nurse who is below contract (`pickCheapest`,
  * `costRefusal`, `cutBelowContract`, 1.25.1), offered when it is at least
  * COST_MIN_SAVING_DOLLARS cheaper. An offered Cost pick is therefore never
  * fairer than the Fairness pick. A Cost row that is not offered stores the
@@ -283,9 +284,11 @@ export type CostRefusal = "cost_less_coverage" | "cost_below_contract";
  * pick), or null when it may (1.25.1; founder decisions "the options never
  * change staffing levels" and "Cost never cuts a nurse below contract", until
  * then held only by tests):
- *  - `cost_less_coverage`: more total gaps than `fairest` (`coverageGaps`).
- *    A guard: every pool member has the same total, so it never fires from
- *    inside the pool;
+ *  - `cost_less_coverage`: worse than `fairest` on any one of the three
+ *    measures (places short in total, shifts without a charge nurse, ICU/ER
+ *    shifts without an RN supervisor), or more total gaps (`coverageGaps`).
+ *    Pool members have the same total but may differ in the kind of gap; the
+ *    two cards may not;
  *  - `cost_below_contract`: it cuts a nurse who is below contract
  *    (`cutBelowContract`: below her period target in it, with fewer hours
  *    than in `fairest`; newly below and further below alike).
@@ -295,7 +298,12 @@ export function costRefusal(
   candidate: CostGuardMeasure,
   fairest: CostGuardMeasure,
 ): CostRefusal | null {
-  if (coverageGaps(candidate) > coverageGaps(fairest))
+  if (
+    coverageGaps(candidate) > coverageGaps(fairest) ||
+    placesShort(candidate) > placesShort(fairest) ||
+    candidate.chargeMissing > fairest.chargeMissing ||
+    candidate.supervisorMissing > fairest.supervisorMissing
+  )
     return "cost_less_coverage";
   if (cutBelowContract(candidate, fairest).length > 0)
     return "cost_below_contract";
@@ -434,7 +442,7 @@ export function notOfferedSentence(reason: NotOfferedReason): string {
     case "cost_forced_overtime":
       return `The only overtime left is on charge shifts, and ${noneCheaper}`;
     case "cost_less_coverage":
-      return "A cheaper schedule was found, but it covers less than Fairness Optimized: more gaps in total (places unfilled, shifts without a charge nurse or supervisor).";
+      return "A cheaper schedule was found, but it covers less than Fairness Optimized: more places unfilled, or more shifts without a charge nurse or supervisor.";
     case "cost_below_contract":
       return "A cheaper schedule was found, but it gives a nurse who is below her contract hours fewer hours than Fairness Optimized does.";
     case "cost_none_cheaper":

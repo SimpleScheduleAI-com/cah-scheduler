@@ -39,11 +39,12 @@ fairness inside the pool.
   warnings are read after it.
 - **Cost may not cut a nurse below contract, or cover less than Fairness.**
   `pickCheapest` (`scenarios/variants.ts`) now drops every build that
-  `costRefusal` refuses before it compares prices: more coverage gaps in total
-  than the Fairness pick (`cost_less_coverage`; places short plus shifts
-  without a charge nurse plus ICU/ER shifts without an RN supervisor; since
-  every pool member has the same total, this is a guard that cannot fire
-  from inside the pool, kept with its reason code); or a nurse below her period target in it who has
+  `costRefusal` refuses before it compares prices: worse than the Fairness
+  pick on any one of places short in total, shifts without a charge nurse
+  and ICU/ER shifts without an RN supervisor, or more gaps in total
+  (`cost_less_coverage`; pool members have the same total but may differ in
+  the kind of gap, and the two cards may not, so this can refuse a pool
+  member); or a nurse below her period target in it who has
   fewer hours there than in the Fairness pick (`cost_below_contract`,
   `cutBelowContract`; hours from `belowContractHours`, `contract.ts`). Newly
   below and further below are both cuts; a nurse at or above contract in
@@ -51,9 +52,10 @@ fairness inside the pool.
   newly below; the ruling of 2026-12-13 read the founder's words strictly.)
   When the cheapest build is refused and nothing else is at least $50
   cheaper, Cost is not offered, with one of two new sentences: "A cheaper
-  schedule was found, but it covers less than Fairness Optimized: more gaps
-  in total (places unfilled, shifts without a charge nurse or supervisor)." or "A cheaper schedule was found, but it gives a nurse who is
-  below her contract hours fewer hours than Fairness Optimized does." The
+  schedule was found, but it covers less than Fairness Optimized: more
+  places unfilled, or more shifts without a charge nurse or supervisor." or
+  "A cheaper schedule was found, but it gives a nurse who is below her
+  contract hours fewer hours than Fairness Optimized does." The
   Cost audit entry records the refused build (`refusedCandidate`).
   `measureCandidate` stores places short by kind, shifts without a charge
   nurse or supervisor, and the hours of the nurses below contract for every
@@ -121,17 +123,22 @@ database copy and the evaluation).
   gaps), equal totals with a different mix both in the pool, a build
   covering more than the baseline drops it, all equal leaves the pool as
   before, the B3 seed 2 ICU shape, 200 random pools never empty and never
-  worse than their best; a Cost build equal on the total with a different
-  mix is not refused).
+  worse than their best; a Cost build worse on any one measure is refused
+  even with the same total, inside a pool too; equal on all three, or better
+  on one and equal on the others, is allowed).
+- `units/daily-operations.test.ts`: a swap that hands a flagged charge
+  assignment to a nurse who cannot be charge is refused with 422 at the
+  route and nothing moves (test only; swap logic unchanged).
 - `integration/two-cards-bounds.test.ts`: a third sample, the default with
   the stress S1 leave over four weeks (Med-Surg, seeds 1 and 2; at 1.25.0
   Cost was offered $183 and $168 less with a nurse below contract; now not
   offered, `cost_below_contract`), and the runtime rule asserted on every run
   (`costRefusal` on the stored rows; the bound's below-contract list equals
   `belowContractHours`'s; `cutBelowContract` empty), every pool member asserted
-  to have the smallest total of gaps of the audit entry's five builds, and
+  to have the smallest total of gaps of the audit entry's five builds,
   neither row more gaps than any of the five (was: as well as the
-  baseline). Runs 6 → 8. The reason lists there and in `integration/variants.test.ts` include
+  baseline), and an offered Cost row not worse than the Fairness row on
+  each of the three measures. Runs 6 → 8. The reason lists there and in `integration/variants.test.ts` include
   the two new codes.
 - `integration/closing-phase.test.ts`: the three runs share one import (the
   schedule generated again), so nurses are compared by staff id, not by name.

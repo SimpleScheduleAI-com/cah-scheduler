@@ -1676,7 +1676,11 @@ Decided:
   charge nurse is a hole of the same weight as a missing place (the
   short-roster bound of `fair-hours.test.ts` had always counted "places plus
   charge shifts"), and the order let one more place filled outweigh two more
-  shifts without a charge nurse (105 and 15 picked over 104 and 17). Coverage is safety, and "the options never
+  shifts without a charge nurse (105 and 15 picked over 104 and 17). The
+  two cards a manager sees may not differ in the kind of gap, though: Cost
+  is refused (`cost_less_coverage`) when it is worse than Fairness on any
+  one of places short, shifts without a charge nurse, shifts without a
+  supervisor, even at the same total (ruling of 2026-12-13, same version). Coverage is safety, and "the options never
   change staffing levels": before, `pickFairest` could choose a build that
   covered less than another in the pool (B3 seed 2 ICU at 1.25.0: fairness
   derived, 108 places and 52 charge shifts, over the fairness own run's 112

@@ -229,9 +229,10 @@ unit's maximum and the outside rows for the run figures,
   pick and saves at least `COST_MIN_SAVING_DOLLARS` ($50) in whole cents;
   without, the lowest cost score among members strictly behind on the order
   that pass `isCheaperByScore`. Before the price, it drops every member that
-  `costRefusal` refuses against the Fairness pick (1.25.1): more coverage
-  gaps in total (`cost_less_coverage`; a guard that cannot fire from inside
-  the pool, where every member has the same total), or a nurse below contract given fewer hours than in
+  `costRefusal` refuses against the Fairness pick (1.25.1): worse on any one
+  of places short in total, shifts without a charge nurse, ICU/ER shifts
+  without a supervisor, or more gaps in total (`cost_less_coverage`; pool
+  members share the total but may differ in the kind of gap), or a nurse below contract given fewer hours than in
   the Fairness pick (`cutBelowContract`, `cost_below_contract`). Null means
   not offered; `costNotOfferedReason` gives the refused build's reason when
   the cheapest was refused, else `notOfferedReason` (`cost_no_premium`,

@@ -755,6 +755,55 @@ describe("swap approval", () => {
       (await res.json()).violations.map((v: { ruleId: string }) => v.ruleId),
     ).toContain("rest-hours");
   });
+
+  it("is refused with 422 when it hands a flagged charge assignment to a nurse who cannot be charge, and nothing moves (1.25.1)", async () => {
+    // Since 1.25.1 every build flags a charge-capable nurse on a charge
+    // shift; a swap moves the flag with the assignment, so the nurse taking
+    // it must be able to be charge.
+    const w = await world();
+    w.sched("ms", "Med-Surg");
+    const wedDay = w.addShift("ms", "ms-day", WED);
+    const friDay = w.addShift("ms", "ms-day", FRI);
+    w.person("charge", { icuCompetencyLevel: 4, isChargeNurseQualified: true });
+    w.person("level3", {
+      icuCompetencyLevel: 3,
+      isChargeNurseQualified: false,
+    });
+    const chargeAssign = w.give("charge", wedDay, "ms");
+    const otherAssign = w.give("level3", friDay, "ms");
+    w.db
+      .update(w.schema.assignment)
+      .set({ isChargeNurse: true })
+      .where(
+        (await import("drizzle-orm")).eq(w.schema.assignment.id, chargeAssign),
+      )
+      .run();
+    const swap = w.db
+      .insert(w.schema.shiftSwapRequest)
+      .values({
+        requestingAssignmentId: chargeAssign,
+        requestingStaffId: "charge",
+        targetAssignmentId: otherAssign,
+        targetStaffId: "level3",
+      })
+      .returning()
+      .get();
+    const res = await approve(swap.id);
+    expect(res.status).toBe(422);
+    const body = await res.json();
+    expect(body.error).toBe("Swap violates hard scheduling rules");
+    expect(
+      body.violations.map((v: { ruleId: string; staffId: string }) => [
+        v.ruleId,
+        v.staffId,
+      ]),
+    ).toContainEqual(["charge-nurse", "level3"]);
+    const rows = w.db.select().from(w.schema.assignment).all();
+    const held = rows.find((a) => a.id === chargeAssign)!;
+    expect(held.staffId).toBe("charge");
+    expect(held.isChargeNurse).toBe(true);
+    expect(rows.find((a) => a.id === otherAssign)!.staffId).toBe("level3");
+  });
 });
 
 // ─── 4. Creating a schedule ────────────────────────────────────────────────

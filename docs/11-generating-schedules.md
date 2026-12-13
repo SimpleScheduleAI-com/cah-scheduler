@@ -150,7 +150,7 @@ Every card has **Score details** (folded): bars for Coverage, Cost, Preferences 
 
 When nothing at least $50 cheaper than Fairness Optimized was found, or the only cheaper schedules were not allowed, the page shows the Fairness Optimized card alone, and one line under it that starts **"Cost check:"** and says why:
 
-- "A cheaper schedule was found, but it covers less than Fairness Optimized: more gaps in total (places unfilled, shifts without a charge nurse or supervisor)." (Since version 1.25.1 a cheaper schedule that leaves more gaps is never offered.)
+- "A cheaper schedule was found, but it covers less than Fairness Optimized: more places unfilled, or more shifts without a charge nurse or supervisor." (Since version 1.25.1 a cheaper schedule is never offered if it leaves more places unfilled, more shifts without a charge nurse, or more ICU or ER shifts without a supervisor than Fairness Optimized, even when it makes up for it elsewhere: the two cards always differ in fairness and cost, never in how the shifts are covered.)
 - "A cheaper schedule was found, but it gives a nurse who is below her contract hours fewer hours than Fairness Optimized does." (Since version 1.25.1 the cheaper schedule may not save money by taking hours from a nurse who is already short of her contract hours, or by putting her below them.)
 - "No overtime or agency to remove, and no schedule at least $50 cheaper was found." (Fairness Optimized has no overtime and no agency shift.)
 - "The only overtime left is on charge shifts, and no schedule at least $50 cheaper was found." (Its only overtime is on charge shifts and it has no agency shift.)

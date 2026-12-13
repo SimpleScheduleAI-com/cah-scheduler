@@ -14,8 +14,9 @@
  *    cheaper; one that is not offered holds its pairs and a Cost reason;
  *  - the pool is the builds with the fewest coverage gaps in total (1.25.1:
  *    places short plus shifts without a charge nurse plus shifts without a
- *    supervisor; `coverageGaps`), and neither row has more gaps than any of
- *    the five builds;
+ *    supervisor; `coverageGaps`), neither row has more gaps than any of the
+ *    five builds, and an offered Cost row is not worse than the Fairness row
+ *    on any of the three;
  *  - neither row breaks a hard rule (evaluateSchedule, the Cost row applied
  *    through the real route);
  *  - the Cost row cuts no nurse who is below her period target (fewer hours
@@ -519,6 +520,33 @@ describe("two cards: the bounds on generated runs", () => {
           );
       }
     }
+  });
+
+  it("an offered Cost row is not worse than the Fairness row on each of the three measures (1.25.1)", async () => {
+    let offered = 0;
+    for (const o of await allRuns()) {
+      if (!rowOf(o, "Cost Optimized").offered) continue;
+      offered++;
+      const fair = o.cover["Fairness Optimized"];
+      const cost = o.cover["Cost Optimized"];
+      const places = (c: Cover) =>
+        c.shortByRole.rn +
+        c.shortByRole.lvn +
+        c.shortByRole.cna +
+        c.shortByRole.anyRole;
+      expect(places(cost), `${o.label}: places short`).toBeLessThanOrEqual(
+        places(fair),
+      );
+      expect(
+        cost.chargeMissing,
+        `${o.label}: shifts without a charge nurse`,
+      ).toBeLessThanOrEqual(fair.chargeMissing);
+      expect(
+        cost.supervisorMissing,
+        `${o.label}: shifts without a supervisor`,
+      ).toBeLessThanOrEqual(fair.supervisorMissing);
+    }
+    console.log(`[two-cards-bounds] offered Cost rows checked: ${offered}`);
   });
 
   it("neither row breaks a hard rule", async () => {
