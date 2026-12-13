@@ -130,6 +130,7 @@ agency nurse. Design (with its build amendments of 2026-12-13):
   stress roster D). So the limit applies only where agency comes before any
   staff extra shift, and it never gives a staff nurse overtime. The rule only
   refuses a taker: it never books agency, moves a shift or changes coverage.
+  Inside one unit the limit never adds staff overtime. Across units it can change a later unit's schedules, because nurses who work in both units are placed differently: on stress roster D (seed 2) the second-period ICU Fairness schedule kept one staff overtime shift it did not have before the rule. That shift is on a charge place, and a charge place in staff overtime is not handed to agency (unchanged behaviour). Open question for the founder.
   (`scheduler/overtime-relief.ts`, `scheduler/agency.ts`)
 
 ### Not changed

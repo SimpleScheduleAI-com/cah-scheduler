@@ -767,14 +767,14 @@ subagent completes work in the same tree, before building on top of them.
   (for Y and for Z of a two-step move, Y not when she trades one day of that
   weekend for the other; the overtime search and `relievableOvertime` pass no
   refusing test) and `replaceAgencyShifts` (not when the booking is overtime
-  for the agency nurse).
+  for the agency nurse). A new step that skips it gives one nurse every
+  weekend again: on the stressed 12-week roster that was 20 of 24 weekend
+  days.
 - **Inside a loop that hands shifts over, judge overtime by hours, not by the
   `isOvertime` flag (1.23.1).** `replaceAgencyShifts` does not refresh the
   flags between hand-overs, so a flag read there can be stale; it reads the
   agency nurse's week from the state instead. `relieveOvertime` recomputes the
-  flags at the start of every round, so its flags are current. A new step that skips it gives one
-  nurse every weekend again: on the stressed 12-week roster that was 20 of 24
-  weekend days.
+  flags at the start of every round, so its flags are current.
 - **The weekend limit does not shorten runs of weekends made earlier in the
   build.** It only refuses a hand-back. Runs made by construction and the
   sweeps stay (on the stressed roster a night charge nurse works one shift on
