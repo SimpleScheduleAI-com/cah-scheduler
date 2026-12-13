@@ -20,7 +20,9 @@ a manager can act on.
   purple, agency is dark slate whatever the role, and any other or unknown role
   is one neutral stone grey. The name-hash colours are gone, so a colour never
   appears without a meaning. `avatarColorClass(role, isAgency)` is the one
-  definition.
+  definition. Agency nurses show the slate circle in the grid: the schedule
+  payload (`GET /api/schedules/[id]`) now carries `staffEmploymentType` on each
+  assignment row.
 - **A key above the schedule grid.** One compact row that wraps on a phone:
   the four circle colours (RN, LVN, CNA, Agency), the charge-nurse shield, and
   six outlined squares in the grid's own border colours: Rule broken (red),
@@ -33,20 +35,15 @@ a manager can act on.
   "Preferences" badges stay. The Score details of the option cards, the
   database rule names and the option facts are unchanged.
 
-### Known limit
-
-- The grid's assignment rows carry the role but not the employment type, so an
-  agency nurse shows her role colour in the grid, not the slate agency colour.
-  `GET /api/schedules/[id]` would need to select `staff.employmentType` (and the
-  grid pass `isAgency`) to show it. The `Avatar` already accepts `isAgency`.
-
 ### Files
 
 `src/components/ui/avatar.tsx`, `src/components/schedule/grid-colors.ts` (new),
 `src/components/schedule/grid-legend.tsx` (new),
 `src/components/schedule/schedule-grid.tsx`,
 `src/components/schedule/shift-violations-modal.tsx`,
-`src/app/schedule/[id]/page.tsx`, `src/__tests__/ui/avatar-color.test.ts` (new),
+`src/app/schedule/[id]/page.tsx`, `src/app/api/schedules/[id]/route.ts`,
+`src/__tests__/ui/avatar-color.test.ts` (new),
+`src/__tests__/schedules/hours-against-contract.test.ts`,
 `docs/11-generating-schedules.md`, `CHANGELOG.md`, `CLAUDE.md`, `package.json`,
 `package-lock.json`.
 

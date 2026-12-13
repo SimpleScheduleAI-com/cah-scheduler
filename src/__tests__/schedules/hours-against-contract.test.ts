@@ -178,6 +178,28 @@ async function seed() {
   return { db, schema };
 }
 
+describe("assignment rows in the schedule payload", () => {
+  it("each row carries the employment type, so the grid can colour agency nurses", async () => {
+    await seed();
+    const route = await import("@/app/api/schedules/[id]/route");
+    const res = await route.GET(
+      new Request("http://localhost/api/schedules/sch1"),
+      { params: Promise.resolve({ id: "sch1" }) },
+    );
+    const body = await res.json();
+    const rows: { staffId: string; staffEmploymentType?: string }[] =
+      body.shifts.flatMap((s: { assignments: never[] }) => s.assignments);
+    const typeOf = (id: string) =>
+      rows.find((r) => r.staffId === id)?.staffEmploymentType;
+    expect(typeOf("agy")).toBe("agency");
+    expect(typeOf("ann")).toBe("full_time");
+    expect(typeOf("prn")).toBe("per_diem");
+    expect(rows.every((r) => typeof r.staffEmploymentType === "string")).toBe(
+      true,
+    );
+  });
+});
+
 describe("hours against contract", () => {
   it("the schedule payload lists a 0.9 FTE nurse against 216 contract hours", async () => {
     await seed();

@@ -19,6 +19,7 @@ interface ShiftAssignment {
   staffFirstName: string;
   staffLastName: string;
   staffRole: string;
+  staffEmploymentType?: string;
   staffCompetency: number;
 }
 
@@ -296,6 +297,7 @@ function ShiftCell({
               lastName={a.staffLastName}
               size="xs"
               role={a.staffRole}
+              isAgency={a.staffEmploymentType === "agency"}
             />
             <div className="flex items-center gap-1 min-w-0 flex-1">
               <span className="truncate font-medium">

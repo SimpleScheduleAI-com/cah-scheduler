@@ -88,6 +88,7 @@ export async function GET(
       staffFirstName: staff.firstName,
       staffLastName: staff.lastName,
       staffRole: staff.role,
+      staffEmploymentType: staff.employmentType,
       staffCompetency: staff.icuCompetencyLevel,
       staffHomeUnit: staff.homeUnit,
     })
