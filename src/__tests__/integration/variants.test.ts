@@ -4,7 +4,7 @@
  *  - the five builds are what they were before the job's writes moved (pin);
  *  - the Fairness row is the schedule written, selected, with no verdict; the
  *    Cost row carries its verdict (`offered`, and when it is false the
- *    `notOfferedReason`); an offered one covers as well as the baseline build
+ *    `notOfferedReason`); an offered one covers as well as the best-covered build
  *    and is at least $50 cheaper; one that is not offered holds the Fairness
  *    row's schedule and scores;
  *  - the audit entries record the seeds, the build stored and every build;
@@ -396,10 +396,17 @@ describe("two rows: the fairest, and the cheapest when it saves $50", () => {
 
     // On this sample at seed 1 the schedule written has no overtime and no
     // agency, and the Fairness own run, one of the five builds, is $90
-    // cheaper than the Fairness pick: Cost is offered (two cards).
+    // cheaper than the Fairness pick, but only because it gives James Wilson
+    // (0.9 FTE, target 216 h) 192 h where the Fairness pick gives him 204 h:
+    // Cost may not cut a nurse who is below contract (1.25.1, ruling of
+    // 2026-12-13), so it is not offered (one card). Before: offered, $90 less.
     expect(base.overtime + base.agency).toBe(0);
-    expect(variant!.offered).toBe(true);
-    expect(costState.storedCandidate).toBe("fairness own run");
+    expect(variant!.offered).toBe(false);
+    expect(variant!.notOfferedReason).toBe("cost_below_contract");
+    expect(
+      (costState as { refusedCandidate?: { source: string } | null })
+        .refusedCandidate?.source,
+    ).toBe("fairness own run");
 
     // The audit entries record the three build seeds and the build stored.
     for (const key of ["baseline", "fairness", "cost"])

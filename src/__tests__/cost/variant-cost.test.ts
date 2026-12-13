@@ -81,7 +81,7 @@ const covered = {
   shortByRole: { rn: 0, lvn: 0, cna: 0, anyRole: 0 },
   chargeMissing: 0,
   supervisorMissing: 0,
-  belowContract: [] as string[],
+  belowContract: {} as Record<string, number>,
 };
 
 let built = 0;
@@ -168,14 +168,15 @@ describe("pickCheapest with dollars, over the pool", () => {
       staffOvertime: 9,
       agency: 2,
     });
-    expect(
-      pickCheapest(eligiblePool([fairest, cheaper], fairest), fairest),
-    ).toBe(cheaper);
-    // Fewer places: not in the pool, so never offered.
-    const fewer = build({ dollars: 900, placesFilled: 99 });
-    expect(
-      pickCheapest(eligiblePool([fairest, fewer], fairest), fairest),
-    ).toBeNull();
+    expect(pickCheapest(eligiblePool([fairest, cheaper]), fairest)).toBe(
+      cheaper,
+    );
+    // More places short: not in the pool, so never offered.
+    const fewer = build({
+      dollars: 900,
+      shortByRole: { rn: 1, lvn: 0, cna: 0, anyRole: 0 },
+    });
+    expect(pickCheapest(eligiblePool([fairest, fewer]), fairest)).toBeNull();
   });
   it("without dollars the choice is the lower cost score among the builds strictly less fair", () => {
     const fairest = build({}, "baseline");

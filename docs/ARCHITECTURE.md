@@ -208,9 +208,12 @@ is uncosted) and the eight **fairness figures** (`fairnessFigures`, with the
 unit's maximum and the outside rows for the run figures,
 `src/lib/scenarios/fairness-order.ts`). Then, in `src/lib/scenarios/variants.ts`:
 
-- `eligiblePool(builds, baseline)`: the baseline first, then each build that
-  `coversAsWellAs` the baseline (places filled, charge and supervisor cover)
-  and is not a duplicate by `pairsKey`.
+- `eligiblePool(builds)` (1.25.1, coverage before fairness): the builds, in
+  build order, that no other build covers better by `compareCoverage` (places
+  short in total, then shifts without a charge nurse, then ICU/ER shifts
+  without an RN supervisor), not duplicates by `pairsKey`. The baseline is in
+  it only when it is among the best-covered. (`coversAsWellAs` is now only the
+  guard of the baseline's free exchanges.)
 - `pickFairest(pool)`: first by `compareFairness` (fairness-order.ts, the one
   place the order lives: staff overtime, the most on one nurse, the most unmet
   preferences on one nurse, unmet preferences in total, the longest run of
@@ -223,9 +226,14 @@ unit's maximum and the outside rows for the run figures,
   (ties to the fairer, then pool order), offered when it is not the Fairness
   pick and saves at least `COST_MIN_SAVING_DOLLARS` ($50) in whole cents;
   without, the lowest cost score among members strictly behind on the order
-  that pass `isCheaperByScore`. Null means not offered; `notOfferedReason`
-  (`cost_no_premium`, `cost_forced_overtime`, `cost_none_cheaper`) reads the
-  Fairness pick.
+  that pass `isCheaperByScore`. Before the price, it drops every member that
+  `costRefusal` refuses against the Fairness pick (1.25.1): short of more
+  places of one kind, more shifts without a charge nurse or supervisor
+  (`cost_less_coverage`), or a nurse below contract given fewer hours than in
+  the Fairness pick (`cutBelowContract`, `cost_below_contract`). Null means
+  not offered; `costNotOfferedReason` gives the refused build's reason when
+  the cheapest was refused, else `notOfferedReason` (`cost_no_premium`,
+  `cost_forced_overtime`, `cost_none_cheaper`) reads the Fairness pick.
 
 The runner writes the Fairness pick to the live `assignment` table and stores
 two `scenario` rows, "Fairness Optimized" (selected) and "Cost Optimized"

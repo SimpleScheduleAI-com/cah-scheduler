@@ -42,6 +42,13 @@ const SHORT_ROSTER_BEFORE = {
 } as const;
 
 /**
+ * Shifts with a valid charge nurse on the short roster since 1.25.1 (places
+ * first, `compareCoverage`): 15 on every seed, one below the reference above,
+ * with one more place filled than 1.25.1's first form.
+ */
+const SHORT_ROSTER_CHARGE_SINCE_1_25_1 = 15;
+
+/**
  * The same short roster over SIX weeks, on commit 252c476 (before the overtime
  * sweep converged), taken the same way in a temporary git worktree of that
  * commit with `runShortRoster(seed, 6)`: 314 of 336 places, 50 of 84 shifts
@@ -355,31 +362,30 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
   });
 
   describe.each([1, 2, 3] as const)("short roster, seed %i", (seed) => {
-    it("on a short roster, fairness never costs coverage: places plus charge duty filled do not fall, overtime does not rise", async () => {
+    it("on a short roster, fairness never costs coverage: places filled do not fall, charge shifts stay at their 1.25.1 pin, overtime does not rise", async () => {
       const r = await runShortRoster(seed);
       const before = SHORT_ROSTER_BEFORE[seed];
       console.log(
         `[fair-hours] short roster, seed ${seed}: ${r.placesFilled}/${r.placesNeeded} places filled (before ${before.placesFilled}), ${r.shiftsWithValidCharge}/${r.chargeShifts} shifts with a valid charge nurse (before ${before.shiftsWithValidCharge}), ${r.overtime} overtime assignments (before ${before.overtime})`,
       );
-      // A shift without its charge nurse is a coverage hole of the same weight
-      // as a missing RN place (both are compliance issues), so bound 7 counts
-      // both. What happened on this roster (measured on 2026-11-15): the new
-      // charge order fills one more charge place and one fewer staff place,
-      // with one fewer overtime assignment. The sum does not fall, and staff
-      // places alone may not fall by more than one, so a regression cannot
-      // hide inside the sum.
+      // Since 1.25.1 (ruling of 2026-12-13) coverage is judged in order:
+      // places short first, then shifts without a charge nurse, then without
+      // a supervisor (`compareCoverage`), and the pool keeps only the
+      // best-covered builds. Until then this bound counted places plus charge
+      // shifts as one sum (121 on 1.25.1's first form: 104 places, 17 charge
+      // shifts, the baseline build). On this roster the fairness own run fills
+      // one more place and leaves two more shifts without a charge nurse (105
+      // and 15): it is now the only best-covered build, so the sum is 120.
+      // What holds: staff places do not fall below the reference, overtime
+      // does not rise, and charge shifts are pinned at 15 (one below the
+      // reference of 32c06bc), so any further loss fails here.
       expect
-        .soft(
-          r.placesFilled + r.shiftsWithValidCharge,
-          "places filled + shifts with a valid charge nurse",
-        )
-        .toBeGreaterThanOrEqual(
-          before.placesFilled + before.shiftsWithValidCharge,
-        );
+        .soft(r.placesFilled, "staff places filled")
+        .toBeGreaterThanOrEqual(before.placesFilled);
       expect.soft(r.overtime).toBeLessThanOrEqual(before.overtime);
       expect
-        .soft(r.placesFilled, "staff places filled alone")
-        .toBeGreaterThanOrEqual(before.placesFilled - 1);
+        .soft(r.shiftsWithValidCharge, "shifts with a valid charge nurse")
+        .toBeGreaterThanOrEqual(SHORT_ROSTER_CHARGE_SINCE_1_25_1);
     });
   });
 

@@ -47,7 +47,7 @@ import {
   withGenerationLock,
   yieldToEventLoop,
 } from "./group";
-import { belowContractStaff, periodInfo } from "./contract";
+import { belowContractHours, periodInfo } from "./contract";
 import { weekendShareFairness, weekendTallies } from "./weekend-share";
 import { checkForUnexplainedUnderstaffing } from "./validate-output";
 import {
@@ -404,7 +404,7 @@ export function measureCandidate(
     shortByRole: short.shortByRole,
     chargeMissing: cover.chargeMissing,
     supervisorMissing: cover.supervisorMissing,
-    belowContract: belowContractStaff(
+    belowContract: belowContractHours(
       buildStateFrom(assignments, context.priorAssignments),
       context,
     ),
@@ -723,6 +723,14 @@ function candidateSummary(c: VariantCandidate, inPool: boolean) {
     placesFilled: c.placesFilled,
     chargeCovered: c.chargeCovered,
     supervisorCovered: c.supervisorCovered,
+    // What the pool is judged on (compareCoverage, 1.25.1).
+    placesShort:
+      c.shortByRole.rn +
+      c.shortByRole.lvn +
+      c.shortByRole.cna +
+      c.shortByRole.anyRole,
+    chargeMissing: c.chargeMissing,
+    supervisorMissing: c.supervisorMissing,
     overtime: c.overtime,
     staffOvertime: c.staffOvertime,
     agency: c.agency,
@@ -1170,9 +1178,12 @@ async function runLockedJob(
     await yieldToEventLoop();
 
     // ── 3. The pool and the two picks ─────────────────────────────────────
-    // The pool: the builds that cover as well as the baseline (no fewer
-    // places filled, no fewer shifts with a valid charge nurse or an RN
-    // supervisor), the baseline first, one per set of (shift, nurse) pairs.
+    // The pool: the best-covered builds (1.25.1, coverage before fairness):
+    // those no other build beats on places short in total, then shifts
+    // without a charge nurse, then ICU/ER shifts without an RN supervisor
+    // (compareCoverage), one per set of (shift, nurse) pairs, in build order.
+    // The baseline is in it only when it is among them; the pool is never
+    // empty.
     // Fairness Optimized is the pool's first build on the one fairness order
     // (staff overtime, then preferences, then weekends; ties to the cheaper,
     // then the baseline). Cost Optimized is its cheapest build, offered when
@@ -1188,7 +1199,7 @@ async function runLockedJob(
     // @/lib/scenarios/variants.
     setProgress(jobId, 82, "Choosing the fairest and the cheapest");
     const builds = [baseline, fairOwn, fairDerived, costOwn, costDerived];
-    const pool = eligiblePool(builds, baseline);
+    const pool = eligiblePool(builds);
     const fairest = pickFairest(pool);
     const cheapest = pickCheapest(pool, fairest);
 

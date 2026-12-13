@@ -17,7 +17,10 @@ $162), against the founder's decision "Cost never cuts a nurse below
 contract". (3) An offered Cost card left more places short and more shifts
 without a charge nurse than Fairness Optimized (B3 seed 1 ICU: 4 and 4
 against 1 and 3), against "the options never change staffing levels". Both
-decisions were held only by a test on six sample schedules.
+decisions were held only by a test on six sample schedules. Two rulings of
+the same day, in this version: "cuts a nurse below contract" includes a
+nurse already below it who loses more hours, and coverage comes before
+fairness inside the pool.
 
 ### Fixed
 
@@ -34,44 +37,62 @@ decisions were held only by a test on six sample schedules.
   derived builds after theirs). It adds no one, so places, hours and dollars
   do not change. The counts on the cards, in the audit text and in the
   warnings are read after it.
-- **Cost is not offered below contract or with more gaps than Fairness.**
+- **Cost may not cut a nurse below contract, or cover less than Fairness.**
   `pickCheapest` (`scenarios/variants.ts`) now drops every build that
   `costRefusal` refuses before it compares prices: more places short of any
-  kind (RN, LVN, CNA, any role), more shifts without a charge nurse or more
-  ICU/ER shifts without an RN supervisor than the Fairness pick
-  (`cost_less_coverage`); or a nurse below contract who is not below it in
-  the Fairness pick (`cost_below_contract`; `belowContractStaff`,
-  `contract.ts`, the definition the bounds test already used). When the
-  cheapest build is refused and nothing else is at least $50 cheaper, Cost
-  is not offered, with one of two new sentences: "A cheaper schedule was
-  found, but it covers less than Fairness Optimized: more places of a role
-  unfilled, or more shifts without a charge nurse or supervisor." or "A
-  cheaper schedule was found, but it leaves a nurse below her contract hours
-  who is not below them in Fairness Optimized." The Cost audit entry records
-  the refused build (`refusedCandidate`). `measureCandidate` stores places
-  short by kind, shifts without a charge nurse or supervisor, and the nurses
-  below contract for every build.
-- Unchanged: the pool, the fairness order, the Fairness pick, swaps and
-  callouts.
+  one kind (RN, LVN, CNA, any role), more shifts without a charge nurse or
+  more ICU/ER shifts without an RN supervisor than the Fairness pick
+  (`cost_less_coverage`); or a nurse below her period target in it who has
+  fewer hours there than in the Fairness pick (`cost_below_contract`,
+  `cutBelowContract`; hours from `belowContractHours`, `contract.ts`). Newly
+  below and further below are both cuts; a nurse at or above contract in
+  Cost is always fine. (The first form of this fix refused only a nurse
+  newly below; the ruling of 2026-12-13 read the founder's words strictly.)
+  When the cheapest build is refused and nothing else is at least $50
+  cheaper, Cost is not offered, with one of two new sentences: "A cheaper
+  schedule was found, but it covers less than Fairness Optimized: more
+  places of a role unfilled, or more shifts without a charge nurse or
+  supervisor." or "A cheaper schedule was found, but it gives a nurse who is
+  below her contract hours fewer hours than Fairness Optimized does." The
+  Cost audit entry records the refused build (`refusedCandidate`).
+  `measureCandidate` stores places short by kind, shifts without a charge
+  nurse or supervisor, and the hours of the nurses below contract for every
+  build.
+- **The pool keeps only the best-covered builds** (`eligiblePool`,
+  `compareCoverage`; ruling of 2026-12-13, coverage before fairness): a build
+  is in the pool only when no other build is better on places short in
+  total, then shifts without a charge nurse, then ICU/ER shifts without an RN
+  supervisor, compared in that order. Before, every build that covered as
+  well as the baseline was in, so Fairness Optimized could cover less than
+  another build (B3 seed 2 ICU at 1.25.0: 108 places and 52 charge shifts
+  picked over 112 and 54). The baseline is no longer always in the pool; the
+  pool is never empty. The Fairness audit entry lists each build's
+  `placesShort`, `chargeMissing` and `supervisorMissing`. `coversAsWellAs`
+  remains the guard of the baseline's free exchanges.
+- Unchanged: the fairness order, swaps and callouts.
 
 ### Measured (2026-12-13, stress harness, 1.25.0 → 1.25.1; no hard violation at generation anywhere)
 
-| Schedule                                                     | Shifts without charge (a capable nurse on it) | Cost Optimized                                                                  | Fairness dollars  |
-| ------------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------- | ----------------- |
-| B3 seed 1, ICU                                               | 3 (3) → 0 (0)                                 | offered $4,320 less, 4 short / 4 no charge → not offered, `cost_less_coverage`  | $67,819 → $68,151 |
-| B3 seed 2, ICU                                               | 4 (4) → 0 (0)                                 | offered $1,942 less → not offered, `cost_less_coverage`                         | $65,432 → $68,695 |
-| B3 seed 2, Med-Surg                                          | 0 → 0                                         | cost derived $1,424 less → cost own run $1,534 less (back in the pool)          | unchanged         |
-| S1 seed 2, Med-Surg                                          | 0 → 0                                         | offered $162 less, two nurses 144 → 132 h → not offered, `cost_below_contract`  | $91,587           |
-| X1 seed 1, Med-Surg                                          | 0 → 0                                         | offered $391 less, three nurses below → not offered, `cost_below_contract`      | unchanged         |
-| X1 seed 2, Med-Surg                                          | 0 → 0                                         | offered $406 less, one nurse below → offered $358 less (baseline), nobody below | unchanged         |
-| S1 6 weeks seed 2                                            | 0 → 0                                         | offered $108 less, one nurse below → not offered, `cost_below_contract`         | unchanged         |
-| S0, S1 seed 1, X1 ICU, S1 6 weeks seed 1, B3 seed 1 Med-Surg | unchanged                                     | unchanged                                                                       | unchanged         |
+| Schedule             | Shifts without charge (a capable nurse on it) | Pool                           | Cost Optimized                                                                 | Fairness dollars  |
+| -------------------- | --------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------ | ----------------- |
+| B3 seed 1, ICU       | 3 (3) → 0 (0)                                 | five builds → fairness own run | offered $4,320 less, 4 short / 4 no charge → not offered, `cost_none_cheaper`  | $67,819 → $68,151 |
+| B3 seed 2, ICU       | 4 (4) → 0 (0)                                 | four → fairness own run        | offered $1,942 less → not offered, `cost_none_cheaper`                         | $65,432 → $68,695 |
+| B3 seed 2, Med-Surg  | 0 → 0                                         | unchanged                      | cost derived $1,424 less → cost own run $1,534 less (back in the pool)         | unchanged         |
+| S1 seed 2, Med-Surg  | 0 → 0                                         | unchanged                      | offered $162 less, two nurses 144 → 132 h → not offered, `cost_below_contract` | $91,587           |
+| X1 seed 1, Med-Surg  | 0 → 0                                         | unchanged                      | offered $391 less, three nurses below → not offered, `cost_below_contract`     | unchanged         |
+| X1 seed 2, Med-Surg  | 0 → 0                                         | unchanged                      | offered $406 less, one nurse below → $358 less (baseline), nobody cut          | unchanged         |
+| S1 6 weeks seed 2    | 0 → 0                                         | unchanged                      | offered $108 less, Kevin Turner 204 → 192 h → not offered                      | unchanged         |
+| Founder ICU (logged) | 0 → 0                                         | unchanged                      | offered $60 less, Teresa Holloway 132 → 120 h (target 144) → not offered       | unchanged         |
+| Default sample       | 0 → 0                                         | unchanged                      | Med-Surg seeds 1, 2 and ICU seed 2: offered $90, $90, $60 less → not offered   | unchanged         |
 
-The Fairness pick of B3 ICU now fills every place it can and costs more
-(seed 1: places short 1 / no charge 3 → 1 / 0; seed 2: 4 / 4 → 0 / 0): the
-builds that covered less had been chosen on fairness. The founder's two
-schedules at their logged seeds are byte-identical to 1.25.0 (written
-assignments and option rows, both units).
+Every refused saving on the default sample and the founder's ICU came from
+one or two nurses (0.9 FTE), already below target in Fairness Optimized,
+losing a 12-hour shift each (James Wilson 204 → 192 h, Vincent Alvarez and Leah Hartman
+204 → 192 h, Teresa Holloway 132 → 120 h). On B3 ICU the pool is now the one
+best-covered build, so there is nothing else to offer. No offered Cost option
+cuts a nurse below contract or covers less than Fairness. The founder's two
+schedules at their logged seeds keep their written drafts byte-identical to
+1.25.0; the ICU's Cost row is not offered any more (above).
 
 Timings in the 1.25.0 entry and in `RULES_SPECIFICATION.md` §12.11 are now
 stated as what they are: about, one run each, the generation job alone (the
@@ -87,23 +108,39 @@ database copy and the evaluation).
   charge-capable RNs and two Level 3 agency RNs, seeds 1 and 2: no shift
   reported without a charge nurse while a nurse on it can be charge; the
   audit count and the rule checker agree; at 1.25.0 the nights of 03-05 and
-  03-12 failed on every seed tried); `scenarios/variants.test.ts` (7: each
+  03-12 failed on every seed tried); `scenarios/variants.test.ts` (each
   refusal, the B3 and S1 cases, a refused build skipped for the next, the
-  rule without dollars, the old reasons kept, 500 random pools).
+  rule without dollars, the old reasons kept, 500 random pools; the Kevin
+  Turner shape refused, above target in both and more hours in Cost
+  allowed; the pool: a build covering more than the baseline drops it, all
+  equal leaves the pool as before, the B3 seed 2 ICU shape, 200 random
+  pools never empty and never worse than their best).
 - `integration/two-cards-bounds.test.ts`: a third sample, the default with
   the stress S1 leave over four weeks (Med-Surg, seeds 1 and 2; at 1.25.0
   Cost was offered $183 and $168 less with a nurse below contract; now not
   offered, `cost_below_contract`), and the runtime rule asserted on every run
   (`costRefusal` on the stored rows; the bound's below-contract list equals
-  `belowContractStaff`). Runs 6 → 8. The reason lists there and in
-  `integration/variants.test.ts` include the two new codes.
+  `belowContractHours`'s; `cutBelowContract` empty), the pool asserted to be
+  exactly the best-covered builds of the audit entry, and both rows to cover
+  as well as the best of the five (was: as well as the baseline). Runs 6 → 8. The reason lists there and in `integration/variants.test.ts` include
+  the two new codes.
 - `integration/closing-phase.test.ts`: the three runs share one import (the
   schedule generated again), so nurses are compared by staff id, not by name.
 - `holidays/holiday-ledger.test.ts`: the swap fixture picks charge-qualified
   nurses; the job now flags one of them as charge, and a swap moves the flag
   with the assignment, so a nurse who cannot be charge may not take it.
-- No pinned figure moved: the default and short-staffed samples have no
-  shift the invariant changes.
+- Pins moved by the rulings:
+  - `integration/variants.test.ts` (default sample, Med-Surg, seed 1): Cost
+    offered ($90 less, fairness own run) → not offered, `cost_below_contract`
+    (it gives James Wilson 192 h where Fairness gives 204 h of 216).
+  - `integration/fair-hours.test.ts`, short roster seeds 1 to 3: the bound
+    "places plus charge shifts do not fall" (121: 104 places, 17 charge
+    shifts) is replaced by places not below 105, overtime not above 19 and
+    charge shifts pinned at 15. Places first now picks the fairness own run
+    (105 places, 15 charge shifts) over the baseline (104, 17).
+  - `integration/weekend-limit.test.ts`: the pinned build summaries carry
+    the three new coverage fields (all 0).
+  - `cost/variant-cost.test.ts`: the pool is built from the builds alone.
 
 Files: `src/lib/engine/scheduler/charge-flag.ts` (new), `repair.ts`,
 `index.ts`, `runner.ts`, `contract.ts`, `closing-phase.ts` (a comment on the

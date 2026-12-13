@@ -12,12 +12,14 @@
  *    audit entry lists;
  *  - an offered Cost row is strictly behind it on the order and at least $50
  *    cheaper; one that is not offered holds its pairs and a Cost reason;
- *  - both rows cover as well as the baseline build;
+ *  - the pool is the best-covered builds (1.25.1: places short, then shifts
+ *    without a charge nurse, then without a supervisor; `compareCoverage`),
+ *    and both rows cover as well as the best of the five builds;
  *  - neither row breaks a hard rule (evaluateSchedule, the Cost row applied
  *    through the real route);
- *  - no nurse is below her period target in the Cost row who is not below it
- *    in the Fairness row, and an offered Cost row passes the runtime rule
- *    (`costRefusal`, 1.25.1).
+ *  - the Cost row cuts no nurse who is below her period target (fewer hours
+ *    than in the Fairness row while below it: `cutBelowContract`), and an
+ *    offered Cost row passes the runtime rule (`costRefusal`, 1.25.1).
  * The leave sample is the stress test's S1 reduced: before 1.25.1 its Cost
  * card was offered ($183 and $168 cheaper on seeds 1 and 2) with a nurse below
  * contract who is at it in Fairness Optimized; now it is not offered, for
@@ -34,7 +36,11 @@ import {
   compareFairness,
   type FairnessFigures,
 } from "@/lib/scenarios/fairness-order";
-import { costRefusal, type CostGuardMeasure } from "@/lib/scenarios/variants";
+import {
+  costRefusal,
+  cutBelowContract,
+  type CostGuardMeasure,
+} from "@/lib/scenarios/variants";
 import {
   SCHEDULE_END,
   SCHEDULE_START,
@@ -123,6 +129,9 @@ interface Summary {
   placesFilled: number;
   chargeCovered: number;
   supervisorCovered: number;
+  placesShort: number;
+  chargeMissing: number;
+  supervisorMissing: number;
 }
 
 interface Cover extends CostGuardMeasure {
@@ -151,7 +160,7 @@ interface Observed {
   cover: Record<string, Cover>;
   hardViolations: Record<string, string[]>;
   belowTarget: Record<string, string[]>;
-  /** The same list by the runtime rule's function (`belowContractStaff`), by name. */
+  /** The same list by the runtime rule's function (`belowContractHours`), by name. */
   runtimeBelow: Record<string, string[]>;
 }
 
@@ -162,14 +171,15 @@ const pairKey = (p: { shiftId: string; staffId: string }) =>
  * Places filled, charge- and supervisor-covered shifts of a stored snapshot,
  * and what the Cost pick is judged on (`costRefusal`, 1.25.1: places short by
  * kind, shifts without a charge nurse or supervisor, the nurses below
- * contract by `belowContractStaff`), by the runner's own measures.
+ * contract with their hours by `belowContractHours`), by the runner's own
+ * measures.
  */
 async function coverOf(run: Generated, snap: Placed[]): Promise<Cover> {
   const { shiftNeed } = await import("@/lib/staffing/need");
   const { computeCoverage } = await import("@/lib/staffing/coverage");
   const { buildStateFrom, countCoverFlags } =
     await import("@/lib/engine/scheduler/understaffed");
-  const { belowContractStaff } =
+  const { belowContractHours } =
     await import("@/lib/engine/scheduler/contract");
   const { buildSchedulerContext } = await import("@/lib/engine/scheduler");
   const ctx = buildSchedulerContext(run.scheduleId);
@@ -211,7 +221,7 @@ async function coverOf(run: Generated, snap: Placed[]): Promise<Cover> {
     shortByRole,
     chargeMissing: flags.chargeMissing,
     supervisorMissing: flags.supervisorMissing,
-    belowContract: belowContractStaff(
+    belowContract: belowContractHours(
       buildStateFrom(drafts, ctx.priorAssignments),
       ctx,
     ),
@@ -277,7 +287,7 @@ async function observe(label: string, run: Generated): Promise<Observed> {
     const snap = (r.assignmentSnapshot ?? []) as Placed[];
     cover[r.name] = await coverOf(run, snap);
     belowTarget[r.name] = bounds.belowTarget(snap);
-    runtimeBelow[r.name] = cover[r.name].belowContract
+    runtimeBelow[r.name] = Object.keys(cover[r.name].belowContract)
       .map((id) => bounds.nameOf(id))
       .sort();
   }
@@ -404,7 +414,8 @@ describe("two cards: the bounds on generated runs", () => {
       const members = Object.entries(o.fair.candidates).filter(
         ([, c]) => c.inPool,
       );
-      // The baseline is always a member, and the five builds are all listed.
+      // The five builds are all listed; the pool is exactly the
+      // best-covered of them (1.25.1), one per set of pairs.
       expect(Object.keys(o.fair.candidates).sort(), o.label).toEqual(
         [
           "baseline",
@@ -414,7 +425,16 @@ describe("two cards: the bounds on generated runs", () => {
           "fairness own run",
         ].sort(),
       );
-      expect(o.fair.candidates.baseline.inPool, o.label).toBe(true);
+      const triple = (c: Summary) =>
+        [c.placesShort, c.chargeMissing, c.supervisorMissing] as const;
+      const lex = (a: readonly number[], b: readonly number[]) =>
+        a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+      const all = Object.values(o.fair.candidates).map(triple);
+      const best = all.reduce((a, b) => (lex(b, a) < 0 ? b : a));
+      for (const [source, c] of Object.entries(o.fair.candidates))
+        if (c.inPool)
+          expect(triple(c), `${o.label}: ${source} in the pool`).toEqual(best);
+      expect(members.length, o.label).toBeGreaterThan(0);
       expect(o.fair.candidates[o.fair.storedCandidate].inPool, o.label).toBe(
         true,
       );
@@ -483,21 +503,28 @@ describe("two cards: the bounds on generated runs", () => {
     }
   });
 
-  it("both rows cover as well as the baseline build", async () => {
+  it("both rows cover as well as the best-covered of the five builds (1.25.1)", async () => {
     for (const o of await allRuns()) {
-      const base = o.fair.candidates.baseline;
+      const builds = Object.values(o.fair.candidates);
       for (const name of ["Fairness Optimized", "Cost Optimized"]) {
         const c = o.cover[name];
+        const short =
+          c.shortByRole.rn +
+          c.shortByRole.lvn +
+          c.shortByRole.cna +
+          c.shortByRole.anyRole;
+        for (const b of builds) {
+          const lex =
+            short - b.placesShort ||
+            c.chargeMissing - b.chargeMissing ||
+            c.supervisorMissing - b.supervisorMissing;
+          expect(lex, `${o.label} ${name}`).toBeLessThanOrEqual(0);
+        }
+        // The baseline is no better than either row either.
+        const base = o.fair.candidates.baseline;
         expect(c.placesFilled, `${o.label} ${name}`).toBeGreaterThanOrEqual(
           base.placesFilled,
         );
-        expect(c.chargeCovered, `${o.label} ${name}`).toBeGreaterThanOrEqual(
-          base.chargeCovered,
-        );
-        expect(
-          c.supervisorCovered,
-          `${o.label} ${name}`,
-        ).toBeGreaterThanOrEqual(base.supervisorCovered);
       }
     }
   });
@@ -537,11 +564,20 @@ describe("two cards: the bounds on generated runs", () => {
     }
   });
 
-  it("no nurse is below contract in the Cost row who is not below it in the Fairness row", async () => {
+  it("the Cost row cuts no nurse who is below contract: below her target in it, she has no fewer hours than in the Fairness row", async () => {
     for (const o of await allRuns()) {
+      // The bound's own list: nobody newly below.
       const fair = new Set(o.belowTarget["Fairness Optimized"]);
       expect(
         o.belowTarget["Cost Optimized"].filter((n) => !fair.has(n)),
+        o.label,
+      ).toEqual([]);
+      // And nobody further below (the runtime's definition).
+      expect(
+        cutBelowContract(
+          o.cover["Cost Optimized"],
+          o.cover["Fairness Optimized"],
+        ),
         o.label,
       ).toEqual([]);
     }

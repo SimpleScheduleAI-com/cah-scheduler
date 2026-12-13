@@ -7,8 +7,10 @@ import {
   changesSentence,
   comparePairs,
   costNotOfferedReason,
+  compareCoverage,
   costRefusal,
   coverageSentence,
+  cutBelowContract,
   coversAsWellAs,
   eligiblePool,
   isBetterScore,
@@ -115,7 +117,7 @@ const member = (
     shortByRole: { rn: 0, lvn: 0, cna: 0, anyRole: 0 },
     chargeMissing: 0,
     supervisorMissing: 0,
-    belowContract: [],
+    belowContract: {},
     ...rest,
     tag,
   };
@@ -146,41 +148,114 @@ describe("covering as well as the baseline", () => {
   });
 });
 
-describe("eligiblePool", () => {
-  it("drops a build that fills fewer places, or covers fewer charge or supervisor shifts, than the baseline", () => {
-    const b = baselineMember();
-    const builds = [
-      b,
-      member("fewer places", { placesFilled: 99 }),
-      member("fewer charge", { chargeCovered: 19 }),
-      member("fewer supervisor", { supervisorCovered: 9 }),
-      member("more of all", {
-        placesFilled: 101,
-        chargeCovered: 21,
-        supervisorCovered: 11,
-      }),
-      member("more overtime and agency", { overtime: 9, agency: 4 }),
-    ];
-    expect(eligiblePool(builds, b).map((m) => m.tag)).toEqual([
-      "b",
-      "more of all",
-      "more overtime and agency",
-    ]);
+describe("eligiblePool: only the best-covered builds (1.25.1, coverage before fairness)", () => {
+  const cover = (
+    placesShort: number,
+    chargeMissing = 0,
+    supervisorMissing = 0,
+  ) => ({
+    shortByRole: { rn: placesShort, lvn: 0, cna: 0, anyRole: 0 },
+    chargeMissing,
+    supervisorMissing,
   });
 
-  it("keeps the baseline first and one build per pairsKey", () => {
+  it("compareCoverage: places short in total, then shifts without a charge nurse, then without a supervisor", () => {
+    const a = member("a", cover(1, 3, 0));
+    expect(compareCoverage(a, member("b", cover(1, 3, 0)))).toBe(0);
+    expect(compareCoverage(a, member("b", cover(2, 0, 0)))).toBeLessThan(0);
+    expect(compareCoverage(a, member("b", cover(1, 4, 0)))).toBeLessThan(0);
+    expect(compareCoverage(a, member("b", cover(1, 3, 1)))).toBeLessThan(0);
+    expect(compareCoverage(a, member("b", cover(0, 9, 9)))).toBeGreaterThan(0);
+    // The total over the kinds of place: one RN short equals one CNA short.
+    expect(
+      compareCoverage(
+        member("rn", { shortByRole: { rn: 1, lvn: 0, cna: 0, anyRole: 0 } }),
+        member("cna", { shortByRole: { rn: 0, lvn: 0, cna: 1, anyRole: 0 } }),
+      ),
+    ).toBe(0);
+  });
+
+  it("all builds equal on coverage: the pool is every build, one per pairsKey, in the order given", () => {
     const b = baselineMember({ pairsKey: "kb" });
     const x = member("x", { pairsKey: "k1" });
     const y = member("y", { pairsKey: "k1" });
     const z = member("z", { pairsKey: "kb" });
-    const w = member("w", { pairsKey: "k2" });
-    expect(eligiblePool([x, b, y, z, w], b).map((m) => m.tag)).toEqual([
+    const w = member("w", { pairsKey: "k2", overtime: 9, agency: 4 });
+    expect(eligiblePool([b, x, y, z, w]).map((m) => m.tag)).toEqual([
       "b",
       "x",
       "w",
     ]);
-    // The baseline is in the pool even when it is not in the list given.
-    expect(eligiblePool([w], b).map((m) => m.tag)).toEqual(["b", "w"]);
+  });
+
+  it("a build that covers more than the baseline: the baseline drops out, and Fairness and Cost are both picked among the best-covered", () => {
+    const b = baselineMember({
+      dollars: 100_000,
+      ...cover(1),
+      f: [0, 0, 0, 0, 0, 0, 0, 0],
+    });
+    const better = member("better", {
+      dollars: 101_000,
+      ...cover(0),
+      f: [1, 1, 0, 0, 0, 0, 0, 0],
+    });
+    const betterCheap = member("better cheap", {
+      dollars: 99_000,
+      ...cover(0),
+      f: [2, 2, 0, 0, 0, 0, 0, 0],
+    });
+    const worseCharge = member("worse charge", {
+      dollars: 90_000,
+      ...cover(1, 1),
+    });
+    const pool = eligiblePool([b, better, betterCheap, worseCharge]);
+    expect(pool.map((m) => m.tag)).toEqual(["better", "better cheap"]);
+    const fair = pickFairest(pool);
+    expect(fair.tag).toBe("better");
+    expect(pickCheapest(pool, fair)?.tag).toBe("better cheap");
+  });
+
+  it("the B3 seed 2 ICU shape (da58960): the fairer build that covers less is not in the pool", () => {
+    // Fairness derived: 4 places short, 4 shifts without a charge nurse; the
+    // Fairness own run: 0 and 2. The derived build was fairer and was picked.
+    const base = baselineMember({
+      ...cover(4, 4),
+      f: [0, 0, 2, 9, 0, 0, 3, 40],
+    });
+    const derived = member("fairness derived", {
+      ...cover(4, 4),
+      f: [0, 0, 1, 5, 0, 0, 3, 40],
+    });
+    const own = member("fairness own run", {
+      ...cover(0, 2),
+      f: [0, 0, 2, 8, 0, 0, 3, 40],
+    });
+    const pool = eligiblePool([base, own, derived]);
+    expect(pool.map((m) => m.tag)).toEqual(["fairness own run"]);
+    expect(pickFairest(pool).tag).toBe("fairness own run");
+    // Under the rule before: the derived build, fairer, won.
+    expect(pickFairest([base, own, derived]).tag).toBe("fairness derived");
+  });
+
+  it("is never empty when builds are given, and keeps nothing worse than its best", () => {
+    const rand = seeded(7);
+    for (let n = 0; n < 200; n++) {
+      const builds = Array.from({ length: 5 }, (_, i) =>
+        member(
+          `m${i}`,
+          cover(
+            Math.floor(rand() * 3),
+            Math.floor(rand() * 3),
+            Math.floor(rand() * 2),
+          ),
+        ),
+      );
+      const pool = eligiblePool(builds);
+      expect(pool.length).toBeGreaterThan(0);
+      for (const m of builds)
+        expect(compareCoverage(pool[0], m)).toBeLessThanOrEqual(0);
+      for (const m of pool) expect(compareCoverage(m, pool[0])).toBe(0);
+    }
   });
 });
 
@@ -374,6 +449,44 @@ describe("pickCheapest", () => {
   });
 });
 
+describe("Cost may not cut a nurse who is below contract (1.25.1, the founder's words)", () => {
+  // Hours of each nurse below her period target, by id (`belowContractHours`).
+  const at = (belowContract: Record<string, number>) =>
+    member("m", { belowContract });
+
+  it("refuses the Kevin Turner shape: 204 h in Fairness, 192 h in Cost, target 216, nobody newly below", () => {
+    const fair = at({ kevin: 204 });
+    const cost = at({ kevin: 192 });
+    expect(cutBelowContract(cost, fair)).toEqual(["kevin"]);
+    expect(costRefusal(cost, fair)).toBe("cost_below_contract");
+  });
+
+  it("allows a nurse at or above contract in both, and one below contract with more hours in Cost than in Fairness", () => {
+    expect(cutBelowContract(at({}), at({}))).toEqual([]);
+    expect(costRefusal(at({}), at({}))).toBeNull();
+    expect(cutBelowContract(at({ n1: 192 }), at({ n1: 180 }))).toEqual([]);
+    expect(costRefusal(at({ n1: 192 }), at({ n1: 180 }))).toBeNull();
+    // At contract in Cost, below it in Fairness: Cost cuts nobody.
+    expect(costRefusal(at({}), at({ n1: 180 }))).toBeNull();
+    // Same hours below contract in both: not a cut.
+    expect(costRefusal(at({ n1: 180 }), at({ n1: 180 }))).toBeNull();
+  });
+
+  it("refuses a nurse newly below contract (at it in Fairness), and names every nurse cut", () => {
+    expect(cutBelowContract(at({ n1: 132 }), at({}))).toEqual(["n1"]);
+    expect(
+      cutBelowContract(
+        at({ n2: 100, n1: 132, n3: 200 }),
+        at({ n3: 190, n2: 100 }),
+      ),
+    ).toEqual(["n1"]);
+    expect(cutBelowContract(at({ n2: 96, n1: 132 }), at({ n2: 100 }))).toEqual([
+      "n1",
+      "n2",
+    ]);
+  });
+});
+
 describe("the Cost pick covers no less than the Fairness pick and cuts nobody below contract (1.25.1)", () => {
   const short = (rn: number, lvn = 0, cna = 0, anyRole = 0) => ({
     shortByRole: { rn, lvn, cna, anyRole },
@@ -385,14 +498,14 @@ describe("the Cost pick covers no less than the Fairness pick and cuts nobody be
     f: [0, 0, 0, 0, 0, 0],
     ...short(1),
     chargeMissing: 3,
-    belowContract: ["n9"],
+    belowContract: { n9: 100 },
   });
 
   it("refuses a build worse on places of any role, charge nurses or supervisors, and one that puts a nurse below contract who is not below it in Fairness", () => {
     const same = member("same", {
       ...short(1),
       chargeMissing: 3,
-      belowContract: ["n9"],
+      belowContract: { n9: 100 },
     });
     expect(costRefusal(same, fairest)).toBeNull();
     expect(costRefusal(fairest, fairest)).toBeNull();
@@ -423,18 +536,18 @@ describe("the Cost pick covers no less than the Fairness pick and cuts nobody be
         member("below", {
           ...short(1),
           chargeMissing: 3,
-          belowContract: ["n1", "n9"],
+          belowContract: { n1: 132, n9: 100 },
         }),
         fairest,
       ),
     ).toBe("cost_below_contract");
-    // A nurse below contract in both is the documents' bound, not refused.
+    // A nurse below contract in both, with the same hours, is not cut.
     expect(
       costRefusal(
         member("both", {
           ...short(1),
           chargeMissing: 3,
-          belowContract: ["n9"],
+          belowContract: { n9: 100 },
         }),
         fairest,
       ),
@@ -445,7 +558,7 @@ describe("the Cost pick covers no less than the Fairness pick and cuts nobody be
         member("both kinds", {
           ...short(2),
           chargeMissing: 3,
-          belowContract: ["n1"],
+          belowContract: { n1: 132 },
         }),
         fairest,
       ),
@@ -457,7 +570,7 @@ describe("the Cost pick covers no less than the Fairness pick and cuts nobody be
       dollars: 63_499,
       ...short(4),
       chargeMissing: 4,
-      belowContract: ["n9"],
+      belowContract: { n9: 100 },
     });
     const pool = [fairest, cost];
     expect(pickCheapest(pool, fairest)).toBeNull();
@@ -472,13 +585,13 @@ describe("the Cost pick covers no less than the Fairness pick and cuts nobody be
     const fair = baselineMember({ dollars: 91_440, f: [0, 0, 0, 0, 0, 0] });
     const cost = member("cost", {
       dollars: 91_278,
-      belowContract: ["james", "curtis"],
+      belowContract: { james: 132, curtis: 132 },
     });
     const pool = [fair, cost];
     expect(pickCheapest(pool, fair)).toBeNull();
     expect(costNotOfferedReason(pool, fair)).toBe("cost_below_contract");
     expect(notOfferedSentence("cost_below_contract")).toBe(
-      "A cheaper schedule was found, but it leaves a nurse below her contract hours who is not below them in Fairness Optimized.",
+      "A cheaper schedule was found, but it gives a nurse who is below her contract hours fewer hours than Fairness Optimized does.",
     );
   });
 
@@ -487,13 +600,13 @@ describe("the Cost pick covers no less than the Fairness pick and cuts nobody be
       dollars: 60_000,
       ...short(4),
       chargeMissing: 3,
-      belowContract: ["n9"],
+      belowContract: { n9: 100 },
     });
     const passes = member("passes", {
       dollars: 67_000,
       ...short(1),
       chargeMissing: 3,
-      belowContract: ["n9"],
+      belowContract: { n9: 100 },
     });
     const pool = [fairest, refused, passes];
     expect(pickCheapest(pool, fairest)?.tag).toBe("passes");
@@ -503,7 +616,7 @@ describe("the Cost pick covers no less than the Fairness pick and cuts nobody be
       dollars: 67_780,
       ...short(1),
       chargeMissing: 3,
-      belowContract: ["n9"],
+      belowContract: { n9: 100 },
     });
     expect(pickCheapest([fairest, refused, small], fairest)).toBeNull();
     expect(costNotOfferedReason([fairest, refused, small], fairest)).toBe(
@@ -519,7 +632,7 @@ describe("the Cost pick covers no less than the Fairness pick and cuts nobody be
     });
     const cheaper = member("cheaper", {
       costScore: 0.3,
-      belowContract: ["n1"],
+      belowContract: { n1: 132 },
     });
     expect(pickCheapest([fair, cheaper], fair)).toBeNull();
     expect(costNotOfferedReason([fair, cheaper], fair)).toBe(
@@ -551,7 +664,11 @@ describe("the Cost pick covers no less than the Fairness pick and cuts nobody be
         shortByRole: { rn: int(2), lvn: int(2), cna: 0, anyRole: 0 },
         chargeMissing: int(2),
         supervisorMissing: int(2),
-        belowContract: ["n1", "n2", "n3"].filter(() => rand() < 0.3),
+        belowContract: Object.fromEntries(
+          ["n1", "n2", "n3"]
+            .filter(() => rand() < 0.3)
+            .map((id) => [id, 120 + 12 * int(3)]),
+        ),
       }));
       const fair = pickFairest(pool);
       const cost = pickCheapest(pool, fair);
