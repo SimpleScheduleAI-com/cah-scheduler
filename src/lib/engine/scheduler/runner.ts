@@ -39,6 +39,7 @@ import {
   compareGoalObjective,
 } from "./closing-phase";
 import { ensureChargeFlags } from "./charge-flag";
+import { fillOpenGaps } from "./repair";
 import {
   laborCost,
   type CostShift,
@@ -1045,10 +1046,16 @@ async function runLockedJob(
       { callerRunsClosingPhase: true },
     );
     const freeExchanges = freeExchangesAndRuns(balancedGenerated, context);
-    // The build ends with the charge flag (ensureChargeFlags, 1.25.1), as every
-    // build does; its list of short shifts is read again when it flags anyone.
+    // The build ends with the final fill (fillOpenGaps, 1.27.0: an open place
+    // a person is free and legal for is filled, by repair's own steps) and
+    // the charge flag (ensureChargeFlags, 1.25.1), as every build does; its
+    // list of short shifts is read again when either changes anything.
     const balancedFlagged = ensureChargeFlags(
-      freeExchanges.result.assignments,
+      fillOpenGaps(
+        freeExchanges.result.assignments,
+        context,
+        BALANCED.costPolicy,
+      ),
       context,
     );
     const balancedResult =
@@ -1126,7 +1133,10 @@ async function runLockedJob(
       context,
       FAIR,
     );
-    const fairFinal = ensureChargeFlags(fairHandOff.assignments, context);
+    const fairFinal = ensureChargeFlags(
+      fillOpenGaps(fairHandOff.assignments, context, FAIR.costPolicy),
+      context,
+    );
     const fairDerived = measureCandidate(
       "fairness derived",
       fairFinal,
@@ -1197,10 +1207,14 @@ async function runLockedJob(
     );
     recomputeOvertimeFlags(costAgency, context.priorAssignments ?? []);
     const costFinal = ensureChargeFlags(
-      closingPhase(
-        levelAndRelieve(costAgency, costContext, COST_OPTIMIZED),
+      fillOpenGaps(
+        closingPhase(
+          levelAndRelieve(costAgency, costContext, COST_OPTIMIZED),
+          costContext,
+          COST_OPTIMIZED,
+        ),
         costContext,
-        COST_OPTIMIZED,
+        COST_OPTIMIZED.costPolicy,
       ),
       context,
     );

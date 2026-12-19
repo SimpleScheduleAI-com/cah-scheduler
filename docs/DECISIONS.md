@@ -1850,3 +1850,43 @@ within the guards);
 If wrong: the step is one call in each Fairness build path (`index.ts`
 after the closing phase, `runner.ts` derived build);
 `handBackBreaksWeekendLimit`'s limit check is three lines.
+
+## 2026-12-19 — Every build ends with a final fill: no open place a person could legally take (1.27.0)
+
+Coordinator, wave 2 on b21bd42: "when a build is finished, no staff place,
+charge duty or supervisor duty is open that the engine's own repair would
+fill". Second time this class appeared (B3 seed 1 ICU 2027-01-22 night;
+then K seed 2 ICU 2027-01-21 night, Megan Foley free and legal for the open
+night after the baseline's closing phase gave the day's charge to another
+nurse). Repair runs once, right after construction; every later step
+(local search, the sweeps, relief, the agency pass, levelling, the closing
+phase, the free exchanges, the hand-off) moves shifts and none fills an
+open place.
+
+- **One final fill, after the last step that moves shifts, in every build
+  path** (`fillOpenGaps`, `repair.ts`): `generateSchedule` after the
+  hand-off (the three own runs), the baseline after its rounds of free
+  exchanges and closing phase, both derived builds after theirs. Then the
+  charge flag (`ensureChargeFlags`), then the measuring. Coverage comes
+  before fairness.
+- **It is repair, not a second repair**: repair's passes and last resort
+  (`fillPasses`, `pastOwnLimitFill`) with the same candidate filter
+  (`passesHardRules`, charge and supervision), the same order (the cost
+  order: regular without overtime, per-diem, agency, then staff overtime up
+  to the 60-hour rule; then the order of choice; the least loaded), and the
+  same last resort (a nurse's own days-in-a-row limit gives way for a
+  charge nurse or supervisor, never the hospital's). One difference:
+  `moves` off, so no swap and no release: only a free person is added, and
+  nothing a later step settled (preferences, runs, weekends) is moved
+  again. Repair itself is unchanged (`moves` on).
+- **No guard in the closing phase instead.** A guard there ("never free a
+  charge nurse while a gap she could take is open") would cover one step;
+  the class is any step after repair, so the fill is placed after the last
+  of them. None is added beside it.
+
+Rejected: calling `repairHardViolations` again at the end: its swap and
+release move people off other shifts after the closing phase and the
+hand-off, which nothing would then clean up.
+
+If wrong: one call per build path (`index.ts`, `runner.ts` three places);
+`fillOpenGaps` returns its input itself when nothing open can be taken.

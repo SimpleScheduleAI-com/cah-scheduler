@@ -5,7 +5,7 @@ import type {
   WeightProfile,
 } from "./types";
 import { greedyConstruct } from "./greedy";
-import { repairHardViolations } from "./repair";
+import { fillOpenGaps, repairHardViolations } from "./repair";
 import { describeUnderstaffed } from "./understaffed";
 import {
   handOffCount,
@@ -241,8 +241,16 @@ export function generateSchedule(
         context,
         weights,
       );
+  // Then the final fill (fillOpenGaps, repair.ts, 1.27.0): a place, charge
+  // duty or supervisor duty that repair left open and a later step freed
+  // someone to take is filled by repair's own steps (a free person only; no
+  // swap or release), after the last step that moves shifts and before the
+  // charge flag. With callerRunsClosingPhase the caller runs both.
   const finalList = handOff
-    ? ensureChargeFlags(handOff.assignments, context)
+    ? ensureChargeFlags(
+        fillOpenGaps(handOff.assignments, context, weights.costPolicy),
+        context,
+      )
     : levelled;
   const _t7 = Date.now();
 

@@ -79,6 +79,11 @@ function installEngineStubs() {
       relieveOvertime: (a: AssignmentDraft[]) => a.map((d) => ({ ...d })),
     }),
   );
+  // The final fill (1.27.0) would fill the stub's open places.
+  vi.doMock("@/lib/engine/scheduler/repair", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/engine/scheduler/repair")>()),
+    fillOpenGaps: (a: AssignmentDraft[]) => a,
+  }));
   vi.doMock("@/lib/engine/scheduler/agency", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/engine/scheduler/agency")>()),
     replaceAgencyShifts: (a: AssignmentDraft[]) => a.map((d) => ({ ...d })),

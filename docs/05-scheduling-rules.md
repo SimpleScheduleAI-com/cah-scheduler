@@ -100,6 +100,7 @@ The patient count range and staffing requirements for each tier are configured u
 - **An LVN or CNA can never be charge**, whatever their level or charge-qualified setting. Schedules made before this change that have an LVN or CNA as charge will now show a charge nurse problem. That is intended
 - Level 5 is preferred; Level 4 can stand in when no Level 5 is on the shift
 - **The scheduler marks the charge nurse for you.** When a shift that needs one has a nurse on it who may be charge, she is marked as the charge nurse (a Level 5 before a Level 4). A shift is shown without a charge nurse only when nobody working it may be charge (since version 1.25.1; before, a nurse who could have been charge sometimes worked the shift unmarked and the shift was counted as a gap)
+- **No gap is left that someone free could take.** As its very last step the scheduler looks again at every open place, every shift without a charge nurse and every ICU or ER shift without a supervisor, and puts on it anyone who is free and allowed to work it (in the usual order: a staff nurse without overtime first, then per-diem, then agency, then a staff nurse's extra shift). Earlier steps move shifts around and can free someone who could take a gap left open before (since version 1.27; before, such a gap could stay open). A gap shown on a schedule is one nobody free could take within the rules
 
 ### 3. Patient-to-RN Ratio
 

@@ -77,6 +77,20 @@ could have worked it. The coordinator's guards and the reasons are in
   shifts inside the dates counted) and colours them against the unit's
   limit scaled to the schedule (`scaledWeekendLimit`), red over, amber at
   it, instead of weekend shifts against a fixed 2 and 4.
+- **Every build ends with a final fill** (`fillOpenGaps`, `scheduler/repair.ts`;
+  coordinator, wave 2): after its last step that moves shifts and before the
+  charge flag and the measuring, in every build path (`generateSchedule`
+  after the hand-off, the baseline after its rounds of free exchanges and
+  closing phase, both derived builds), a staff place, charge duty or ICU/ER
+  supervisor duty that a free person can legally take is filled. Repair runs
+  once, early; every later step moves shifts and can free a person for a
+  place repair left open, and none filled it (K seed 2, ICU night of
+  2027-01-21: the baseline's closing phase gave the day's charge to Vincent
+  Alvarez, which left Megan Foley free and legal for the open night). The
+  fill is repair's own passes and last resort (`fillPasses`,
+  `pastOwnLimitFill`, split out of `repairHardViolations`, which is
+  unchanged) with the same candidate filter and cost order, without swap or
+  release: only a free person is added, nobody already placed moves.
 - **Test-database guard** (`src/db/test-guard.ts`): the path is compared
   after symlinks are followed (`fs.realpathSync`, a dangling link by its
   target) and lower-cased, so a symlink with another name or a case variant
@@ -117,12 +131,35 @@ take one, no free regular nurse is refused). Against 1.25.1 (before
 pairing): ordinary unmet 573 → 453 (rose in 6 of 72, fell in 44), runs
 over 87 → 24 (rose in 2, fell in 33). Per-diem shifts 2,616 → 2,649.
 Hard violations: 68 of 72 options clean (same); the four K charge-roster ICU options had 1 charge-nurse and 1
-supervision gap each, one of them now 2 and 2; the new charge gap is one a
+supervision gap each, one of them now 2 and 2; the new charge gap was one a
 qualified nurse could legally take (K seed 2, second schedule, ICU, 01-21
-night, Megan Foley at 48 hours): repair left the night open while she was
-the day's charge nurse, and the baseline's closing phase later moved her
-day to another nurse; nothing fills a gap after the closing phase (a knock-on
-of the room tier change; open).
+night, Megan Foley): repair left the night open while she was the day's
+charge nurse, and the baseline's closing phase later moved her day to
+another nurse (a knock-on of the room tier change; fixed by the final fill
+below).
+
+Final fill, measured against the fix wave (72 Fairness options; only the
+two K second-period ICU options change, every other option, the default
+sample and the founder snapshot are identical): fillable gaps (an
+independent oracle, not the fill: places, charge and supervision a free
+person passes the hard rules for) 0 on all 72 written schedules and every
+stored option (was 1, the K night); gaps in total 10 → 6 (the J ICU
+options 2 and 2, K seed 2 ICU 2, K seed 1 ICU 0; places short 0 throughout);
+hard violations 68 → 69 of 72 clean; staff overtime 143 → 145; agency 526
+→ 526; Fairness dollars $13,256,426 → $13,257,938; ordinary unmet 453 →
+460; nurses over the weekend limit 27 → 26, weekends over it 36 → 37;
+runs over 24 → 24; single-day weekends 1,383 → 1,385. K seed 2: Megan
+Foley takes the 01-21 night as charge at 48 hours that week (one overtime
+shift; Thursday is her preferred day off), $87,290 → $87,978. K seed 1: the
+baseline's fill closes its charge and supervision gap with one staff
+overtime shift, so only the baseline and the Fairness derived build are
+best covered and the Fairness pick changes from the Cost own run (1 gap)
+to the Fairness derived build: $87,320 → $88,144, ordinary unmet 3 → 9,
+Samuel Okafor 6 weekends of 3 (was Megan Foley and Samuel Okafor 4 each);
+coverage comes before fairness. Generation time 1,269 s → 1,290 s for the
+72 schedules (12-week Med-Surg 37.1–59.8 s → 37.7–61.1 s, about +1%).
+Stress roster B3 (the 01-22 night) cannot be re-run: its snapshot is gone
+and the founder snapshot no longer holds its staff.
 
 Founder snapshot (fix wave): Med-Surg Jan, agency 5 → 4, $94,746 →
 $94,332, ordinary misses 1 → 2; Med-Surg Feb-Mar, agency 11 → 12, per-diem
@@ -177,9 +214,25 @@ over: she is below her contract and no trade exists).
   move by move.
 - `scheduler/weekend-runs.test.ts`: the exact pins are back, measured: 14
   moves refused, every one by the weekend ceiling.
+- Final fill: new `scheduler/fill-open-gaps.test.ts` (the K shape: the
+  night stays open while the one charge nurse holds the day, and is filled
+  once a later step frees her; the input returned itself and never
+  changed; the cost order; no swap or release) and
+  `integration/fillable-gaps-bound.test.ts` with its oracle
+  `integration/fillable-oracle.ts` (not the fill: the hard-rule gate,
+  coverage, charge and supervision read directly): no fillable gap on the
+  written schedule or either stored option, on stress roster K itself
+  (both units, two six-week periods, seed 2; failed before the fill with
+  the 01-21 night), the short ICU and the short Med-Surg roster over four
+  weeks, seeds 1 to 3. `scheduler/levelling.test.ts`: the case "returns
+  the levelled list" runs with the fill switched off for that call, and a
+  new case shows the fill refilling the shift levelling emptied.
+  `holidays/holiday-ledger.test.ts` and
+  `integration/regeneration-write.test.ts` stub `fillOpenGaps` with the
+  other steps (their builds return fixed drafts). No other pin moved.
 
 Files: `src/lib/engine/scheduler/agency.ts`, `weekend-limit.ts`,
-`choice.ts`, `overtime-relief.ts`, `index.ts`, `runner.ts`, `types.ts`,
+`choice.ts`, `overtime-relief.ts`, `repair.ts`, `index.ts`, `runner.ts`, `types.ts`,
 `src/lib/scenarios/fairness-order.ts`, `variant-wording.ts`,
 `src/app/scenarios/page.tsx`, `src/app/settings/units/page.tsx`,
 `src/app/api/analytics/route.ts`, `src/app/analytics/page.tsx`,

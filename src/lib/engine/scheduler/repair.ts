@@ -18,6 +18,7 @@ import {
 } from "./choice";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import { flagChargeOnShift } from "./charge-flag";
+import { recomputeOvertimeFlags } from "./local-search";
 import { shiftNeed, type ShiftNeed } from "@/lib/staffing/need";
 import { computeCoverage, type RoleCounts } from "@/lib/staffing/coverage";
 import {
@@ -659,13 +660,19 @@ function tryRelease(
   return null;
 }
 
-/** Fill a shift's short places highest first; true when anything was added. */
+/**
+ * Fill a shift's short places highest first; true when anything was added.
+ * `release` lets a person move off another shift that is back-filled in the
+ * same step (tryRelease, RN and LVN places only); without it only a person
+ * who is free is added (tryDirectPlace).
+ */
 function repairShortfall(
   shift: ShiftInfo,
   assignments: AssignmentDraft[],
   context: SchedulerContext,
   inputs: ChoiceInputs,
   policy: CostPolicy,
+  release = true,
 ): { assignments: AssignmentDraft[]; progress: boolean } {
   const need: ShiftNeed = shiftNeed(shift, { unitConfig: context.unitConfig });
   const skip = new Set<PlaceKind>();
@@ -687,7 +694,7 @@ function repairShortfall(
       inputs,
       policy,
     );
-    if (!next && (place === "rn" || place === "lvn")) {
+    if (!next && release && (place === "rn" || place === "lvn")) {
       next = tryRelease(shift, place, assignments, context, inputs, policy);
     }
     if (next) {
@@ -700,7 +707,170 @@ function repairShortfall(
   return { assignments, progress };
 }
 
-// ── Public entry point ────────────────────────────────────────────────────────
+/**
+ * Repair's passes over the open places, in criticality order: a missing
+ * charge nurse (a nurse on the shift flagged, then a free one brought in, then
+ * a swap), a missing ICU/ER supervisor (a free one, then a swap), then the
+ * short places by role (a free person, then a release). `moves` false leaves
+ * out the swap and the release, the two steps that move a person off another
+ * shift: only a person who is free is added (the final fill, fillOpenGaps).
+ * Up to MAX_PASSES passes, so a supervisor added in one pass lets a Level 2
+ * fill a place in the next.
+ */
+function fillPasses(
+  start: AssignmentDraft[],
+  context: SchedulerContext,
+  inputs: ChoiceInputs,
+  policy: CostPolicy,
+  moves: boolean,
+): AssignmentDraft[] {
+  const MAX_PASSES = 3;
+  let assignments = start;
+
+  for (let pass = 0; pass < MAX_PASSES; pass++) {
+    const violations = findViolations(assignments, context);
+    if (violations.length === 0) break;
+
+    let madeProgress = false;
+
+    for (const { shift, needsCharge, needsLevel4, shortTotal } of violations) {
+      // ── 1. Repair missing charge nurse ─────────────────────────────────
+      // First a nurse already on the shift who may be charge: flagged, nobody
+      // moves (1.25.1). A short place filled below, or by an earlier pass,
+      // brings a person without the flag, and the steps after this one look
+      // only for someone not on the shift. Flagging adds nobody, so the
+      // shift's short places are still filled below.
+      const flagged = needsCharge
+        ? flagChargeOnShift(shift, assignments, context)
+        : null;
+      if (flagged) {
+        assignments = flagged;
+        madeProgress = true;
+      } else if (needsCharge) {
+        const direct = tryDirect(
+          shift,
+          true,
+          false,
+          assignments,
+          context,
+          inputs,
+          policy,
+        );
+        if (direct) {
+          assignments = direct;
+          madeProgress = true;
+          continue;
+        }
+
+        const swapped = moves
+          ? trySwap(shift, true, true, assignments, context, inputs, policy)
+          : null;
+        if (swapped) {
+          assignments = swapped;
+          madeProgress = true;
+          continue;
+        }
+      }
+
+      // ── 2. Repair missing Level 4+ ICU supervisor (shift has staff but ──
+      //       no Level 4+; not the same as a missing charge nurse)
+      if (needsLevel4 && !needsCharge) {
+        const direct = tryDirect(
+          shift,
+          false,
+          true,
+          assignments,
+          context,
+          inputs,
+          policy,
+        );
+        if (direct) {
+          assignments = direct;
+          madeProgress = true;
+          continue;
+        }
+
+        // requireCharge=false: any Level 4+ suffices for supervision
+        const swapped = moves
+          ? trySwap(shift, false, false, assignments, context, inputs, policy)
+          : null;
+        if (swapped) {
+          assignments = swapped;
+          madeProgress = true;
+          continue;
+        }
+      }
+
+      // ── 3. Fill short places by role ────────────────────────────────────
+      // Highest short place first: Direct, then (RN/LVN places only) Release —
+      // moving a person who can fill the place off a shift that can be
+      // back-filled without getting worse. Plain swaps for general staffing
+      // would only move the shortage.
+      if (shortTotal > 0) {
+        const repaired = repairShortfall(
+          shift,
+          assignments,
+          context,
+          inputs,
+          policy,
+          moves,
+        );
+        assignments = repaired.assignments;
+        if (repaired.progress) madeProgress = true;
+      }
+    }
+
+    if (!madeProgress) break;
+  }
+  return assignments;
+}
+
+/**
+ * Last resort, after the passes have done what they can: a shift still
+ * without a charge nurse or (ICU/ER) an RN Level 4+ may take a nurse past her
+ * own days-in-a-row limit, never past the hospital's (tryPastOwnLimit).
+ */
+function pastOwnLimitFill(
+  start: AssignmentDraft[],
+  context: SchedulerContext,
+  inputs: ChoiceInputs,
+  policy: CostPolicy,
+): AssignmentDraft[] {
+  let assignments = start;
+  for (const { shift, needsCharge, needsLevel4 } of findViolations(
+    assignments,
+    context,
+  )) {
+    if (!needsCharge && !needsLevel4) continue;
+    // A nurse already on the shift who may be charge is flagged first (1.25.1).
+    const flagged = needsCharge
+      ? flagChargeOnShift(shift, assignments, context)
+      : null;
+    if (flagged) {
+      assignments = flagged;
+      continue;
+    }
+    const attempt = (asCharge: boolean) =>
+      tryPastOwnLimit(
+        shift,
+        asCharge,
+        !asCharge,
+        assignments,
+        context,
+        inputs,
+        policy,
+      );
+    // A charge nurse also supervises. When the shift needs one and none can
+    // come, a supervisor alone is still tried, so a Level 2 is not left alone.
+    const pastOwnLimit =
+      (needsCharge ? attempt(true) : null) ??
+      (needsLevel4 ? attempt(false) : null);
+    if (pastOwnLimit) assignments = pastOwnLimit;
+  }
+  return assignments;
+}
+
+// ── Public entry points ───────────────────────────────────────────────────────
 
 /**
  * Post-construction repair phase.
@@ -738,155 +908,65 @@ export function repairHardViolations(
   context: SchedulerContext,
   policy: CostPolicy = "balanced",
 ): GenerationResult {
-  const MAX_PASSES = 3;
-  let assignments = [...result.assignments];
   // Contract targets for the order of choice, built once per repair call.
   const inputs = choiceInputs(context);
-
-  for (let pass = 0; pass < MAX_PASSES; pass++) {
-    const violations = findViolations(assignments, context);
-    if (violations.length === 0) break;
-
-    let madeProgress = false;
-
-    for (const { shift, needsCharge, needsLevel4, shortTotal } of violations) {
-      // ── 1. Repair missing charge nurse ─────────────────────────────────
-      // First a nurse already on the shift who may be charge: flagged, nobody
-      // moves (1.25.1). A short place filled below, or by an earlier pass,
-      // brings a person without the flag, and the steps after this one look
-      // only for someone not on the shift. Flagging adds nobody, so the
-      // shift's short places are still filled below.
-      const flagged = needsCharge
-        ? flagChargeOnShift(shift, assignments, context)
-        : null;
-      if (flagged) {
-        assignments = flagged;
-        madeProgress = true;
-      } else if (needsCharge) {
-        const direct = tryDirect(
-          shift,
-          true,
-          false,
-          assignments,
-          context,
-          inputs,
-          policy,
-        );
-        if (direct) {
-          assignments = direct;
-          madeProgress = true;
-          continue;
-        }
-
-        const swapped = trySwap(
-          shift,
-          true,
-          true,
-          assignments,
-          context,
-          inputs,
-          policy,
-        );
-        if (swapped) {
-          assignments = swapped;
-          madeProgress = true;
-          continue;
-        }
-      }
-
-      // ── 2. Repair missing Level 4+ ICU supervisor (shift has staff but ──
-      //       no Level 4+; not the same as a missing charge nurse)
-      if (needsLevel4 && !needsCharge) {
-        const direct = tryDirect(
-          shift,
-          false,
-          true,
-          assignments,
-          context,
-          inputs,
-          policy,
-        );
-        if (direct) {
-          assignments = direct;
-          madeProgress = true;
-          continue;
-        }
-
-        // requireCharge=false: any Level 4+ suffices for supervision
-        const swapped = trySwap(
-          shift,
-          false,
-          false,
-          assignments,
-          context,
-          inputs,
-          policy,
-        );
-        if (swapped) {
-          assignments = swapped;
-          madeProgress = true;
-          continue;
-        }
-      }
-
-      // ── 3. Fill short places by role ────────────────────────────────────
-      // Highest short place first: Direct, then (RN/LVN places only) Release —
-      // moving a person who can fill the place off a shift that can be
-      // back-filled without getting worse. Plain swaps for general staffing
-      // would only move the shortage.
-      if (shortTotal > 0) {
-        const repaired = repairShortfall(
-          shift,
-          assignments,
-          context,
-          inputs,
-          policy,
-        );
-        assignments = repaired.assignments;
-        if (repaired.progress) madeProgress = true;
-      }
-    }
-
-    if (!madeProgress) break;
-  }
-
-  // Last resort, after every pass above has done what it can: a shift still
-  // without a charge nurse or (ICU/ER) an RN Level 4+ may take a nurse past
-  // her own days-in-a-row limit, never past the hospital's (tryPastOwnLimit).
-  for (const { shift, needsCharge, needsLevel4 } of findViolations(
-    assignments,
+  const passed = fillPasses(
+    [...result.assignments],
     context,
-  )) {
-    if (!needsCharge && !needsLevel4) continue;
-    // A nurse already on the shift who may be charge is flagged first (1.25.1).
-    const flagged = needsCharge
-      ? flagChargeOnShift(shift, assignments, context)
-      : null;
-    if (flagged) {
-      assignments = flagged;
-      continue;
-    }
-    const attempt = (asCharge: boolean) =>
-      tryPastOwnLimit(
-        shift,
-        asCharge,
-        !asCharge,
-        assignments,
-        context,
-        inputs,
-        policy,
-      );
-    // A charge nurse also supervises. When the shift needs one and none can
-    // come, a supervisor alone is still tried, so a Level 2 is not left alone.
-    const pastOwnLimit =
-      (needsCharge ? attempt(true) : null) ??
-      (needsLevel4 ? attempt(false) : null);
-    if (pastOwnLimit) assignments = pastOwnLimit;
-  }
+    inputs,
+    policy,
+    true,
+  );
+  const assignments = pastOwnLimitFill(passed, context, inputs, policy);
 
   // Describe what is still short, from the final assignments, with the real reasons
   return {
     assignments,
     understaffed: describeUnderstaffed(assignments, context),
   };
+}
+
+/** At most this many rounds of the final fill (each: the passes, then the last resort). */
+const FINAL_FILL_ROUNDS = 3;
+
+/**
+ * The final fill (1.27.0): every build runs it after its last step that moves
+ * shifts and before the charge flag (ensureChargeFlags) and the measuring.
+ * Repair runs early; the steps after it (local search, the sweeps, relief,
+ * the agency pass, levelling, the closing phase, the free exchanges, the
+ * weekend hand-off) move shifts and can free a nurse who could take a place
+ * repair left open, and none of them fills an open place (stress test K seed
+ * 2, ICU night of 2027-01-21: the baseline's closing phase gave the day's
+ * charge to another nurse, which left Megan Foley free and legal for the open
+ * night; the night stayed without a charge nurse).
+ *
+ * It is repair's own passes and last resort, in repair's order and with
+ * repair's candidate order (the cost order: a regular nurse without overtime,
+ * then per-diem, agency, then staff overtime up to the 60-hour rule; then the
+ * order of choice; then the least loaded), with one difference: nobody is
+ * moved off another shift (no swap, no release), so nothing a later step
+ * settled is moved again. A person who is free and passes every hard rule is
+ * added; a nurse on the shift who may be charge is flagged. Rounds repeat
+ * while one adds someone (a supervisor added lets a Level 2 fill a place).
+ * The same list (the same array) when nothing was open that anyone could
+ * take; otherwise a new list with the overtime flags recomputed in calendar
+ * order on copies (the input's drafts are not changed).
+ */
+export function fillOpenGaps(
+  start: AssignmentDraft[],
+  context: SchedulerContext,
+  policy: CostPolicy = "balanced",
+): AssignmentDraft[] {
+  const inputs = choiceInputs(context);
+  let assignments = start;
+  for (let round = 0; round < FINAL_FILL_ROUNDS; round++) {
+    const passed = fillPasses(assignments, context, inputs, policy, false);
+    const next = pastOwnLimitFill(passed, context, inputs, policy);
+    if (next === assignments) break;
+    assignments = next;
+  }
+  if (assignments === start) return start;
+  const copies = assignments.map((a) => ({ ...a }));
+  recomputeOvertimeFlags(copies, context.priorAssignments ?? []);
+  return copies;
 }

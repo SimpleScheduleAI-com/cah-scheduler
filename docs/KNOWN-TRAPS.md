@@ -1002,6 +1002,21 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   The hand-back limit refused a nurse below her contract while the hand-off
   guarded contract hours: one guard, two places, one forgot it.
   `belowContractOn` (`weekend-limit.ts`) is the shared test.
+- **A step that moves shifts after repair can reopen a fillable gap
+  (1.27.0).** Repair runs once, right after construction. Every later step
+  moves shifts, and a move can free the one person who could take a place
+  repair left open (K seed 2, ICU night of 2027-01-21: the baseline's
+  closing phase gave the day's charge to another nurse; Megan Foley was then
+  free and legal for the open night, and the night stayed without a charge
+  nurse; B3 seed 1 earlier). Every build ends with the final fill
+  (`fillOpenGaps`, `repair.ts`) after its last step that moves shifts and
+  before `ensureChargeFlags`; a new step that moves shifts goes before it,
+  never after. `integration/fillable-gaps-bound.test.ts` checks it with an
+  oracle that is not the fill (`fillable-oracle.ts`: the hard-rule gate,
+  coverage, charge and supervision read directly), on stress roster K
+  itself. Test stubs that make every build return fixed drafts must stub
+  `fillOpenGaps` too, or it fills their open places (holiday-ledger,
+  regeneration-write).
 
 ## Nurse portal: two layers decide access (2026-12-13)
 

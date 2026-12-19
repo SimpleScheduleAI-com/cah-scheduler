@@ -33,6 +33,12 @@ vi.mock("@/lib/engine/scheduler/levelling", async () => {
   >("@/lib/engine/scheduler/levelling");
   return { ...actual, levelHours: vi.fn(actual.levelHours) };
 });
+vi.mock("@/lib/engine/scheduler/repair", async () => {
+  const actual = await vi.importActual<
+    typeof import("@/lib/engine/scheduler/repair")
+  >("@/lib/engine/scheduler/repair");
+  return { ...actual, fillOpenGaps: vi.fn(actual.fillOpenGaps) };
+});
 vi.mock("@/lib/engine/rule-engine", () => ({ buildContext: vi.fn() }));
 
 // 2026-02-02 is a Monday. The period is two whole Monday-to-Sunday weeks, one
@@ -663,10 +669,16 @@ describe("levelHours and outside assignments", () => {
 });
 
 describe("generateSchedule", () => {
-  it("returns the levelled list, and understaffed describes it", async () => {
+  /** Runs the pipeline with levelling dropping one whole shift; what levelling saw and the result. */
+  async function runDroppingAShift(finalFill: boolean) {
     const { buildContext } = await import("@/lib/engine/rule-engine");
     const { generateSchedule } = await import("@/lib/engine/scheduler");
     const levelling = await import("@/lib/engine/scheduler/levelling");
+    const repair = await import("@/lib/engine/scheduler/repair");
+    // Without the final fill (fillOpenGaps), the list levelling returns is
+    // the list generateSchedule returns.
+    if (!finalFill)
+      vi.mocked(repair.fillOpenGaps).mockImplementationOnce((list) => list);
 
     const staff = [nurse("a"), nurse("b"), nurse("c")];
     const base = buildCtx(staff);
@@ -708,7 +720,11 @@ describe("generateSchedule", () => {
       undefined,
       1,
     );
+    return { seen, result, dropped };
+  }
 
+  it("returns the levelled list, and understaffed describes it", async () => {
+    const { seen, result, dropped } = await runDroppingAShift(false);
     expect(seen.some((x) => x.shiftId === dropped)).toBe(true);
     expect(result.assignments.some((x) => x.shiftId === dropped)).toBe(false);
     expect(result.assignments).toEqual(
@@ -716,6 +732,14 @@ describe("generateSchedule", () => {
     );
     const entry = result.understaffed.find((u) => u.shiftId === dropped);
     expect(entry?.assigned).toBe(0);
+  });
+
+  it("the final fill refills a shift a later step emptied while a nurse is free for it, and understaffed describes the result (1.27.0)", async () => {
+    const { result, dropped } = await runDroppingAShift(true);
+    expect(result.assignments.some((x) => x.shiftId === dropped)).toBe(true);
+    expect(
+      result.understaffed.find((u) => u.shiftId === dropped)?.assigned ?? 1,
+    ).toBeGreaterThan(0);
   });
 });
 

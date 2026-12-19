@@ -187,6 +187,18 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    hand-back limit kept from every free regular nurse
    (`weekendsKeptWithAgency`, `agency.ts`) into
    `figures.weekendLimit.keptWithAgency`.
+   Last, in every build path (1.27.0), **the final fill**: `fillOpenGaps()`
+   (`repair.ts`), after the last step that moves shifts (the hand-off, the
+   closing phase, or on the baseline the free exchanges' last round) and
+   before `ensureChargeFlags()` and the measuring. Repair runs once, early;
+   every step after it moves shifts and can free a person who could take a
+   place repair left open, and none of them fills one (stress K seed 2, ICU
+   night of 2027-01-21). The final fill is repair's own passes and last
+   resort (`fillPasses`, `pastOwnLimitFill`: the same candidate filter and
+   cost order) with `moves` off: only a free person is added and a nurse on
+   the shift flagged; no swap and no release, so nothing a later step settled
+   moves again. It returns its input itself when nothing open can be taken,
+   otherwise copies with the overtime flags recomputed.
 8. **Description**: `understaffed.ts`. `describeUnderstaffed()` is the one
    place the "unfilled" list is made: it runs on the final assignments in
    `generateSchedule` (after levelling and relief in turn), is what
@@ -218,13 +230,15 @@ FAIR with its own seed; (3) **fairness derived**, a copy of the baseline, then
 so it takes no exchange that adds a missed preference), `relieveOvertime()`,
 `replaceStaffOvertimeWithAgency()`, `replaceAgencyShifts()`,
 `levelAndRelieve()`, `closingPhase()`, `handOffExtraWeekends()` (1.27.0), all
-under FAIR weights; (4) **cost own run**,
+under FAIR weights, then the final fill; (4) **cost own run**,
 `generateSchedule` under COST_OPTIMIZED (constructed with BALANCED soft
 weights) with `opts.hourlyRates`; (5) **cost derived**, a copy of the baseline,
 then `overtimeReductionSweep()`, `weekendRedistributionSweep()`,
 `relieveOvertime()`, `replaceAgencyShifts()`, `levelAndRelieve()`,
 `closingPhase()`, all under COST_OPTIMIZED weights on a context with
-`hourlyRates`. The derived builds stay
+`hourlyRates`, then the final fill. Every build, the baseline after its
+rounds included, ends with `fillOpenGaps()` and then `ensureChargeFlags()`
+(1.27.0). The derived builds stay
 because independent FAIR runs have lost to them before (a prior version's
 local-search pass under FAIR weights interacted badly with
 `staffConsecWeekendDelta` and was removed in v1.7.10).
