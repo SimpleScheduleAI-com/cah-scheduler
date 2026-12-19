@@ -182,7 +182,8 @@ export function relieveOvertime(
   };
   // The agency loop's hand-backs only: under the fairness policy a staff nurse
   // does not take a weekend shift that puts her past the unit's weekends in a
-  // row (handBackBreaksWeekendLimit; never refuses under the other policies).
+  // row or (1.27.0) over its weekend limit (handBackBreaksWeekendLimit; never
+  // refuses under the other policies).
   const weekendLimit: Refuse = (s, shift, without) =>
     handBackBreaksWeekendLimit(
       weights.costPolicy,

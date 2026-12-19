@@ -227,6 +227,37 @@ export function weekendDaysOffLine(figures: FairnessFigures): string | null {
 }
 
 /**
+ * When the Fairness build gave weekends of regular nurses over the weekend
+ * limit to other nurses (`handOffExtraWeekends`, 1.27.0): "Weekends over the
+ * limit handed off: 4 weekend shifts to per-diem (2) and agency (2), 2 of them
+ * traded for the taker's weekday shifts of the same week". Null when none
+ * moved, and for options stored before. The audit entry of the Fairness
+ * option carries the same line.
+ */
+export function weekendHandOffLine(figures: FairnessFigures): string | null {
+  const h = figures.weekendLimit?.handedOff;
+  if (!h) return null;
+  const total = h.perDiem + h.staff + h.agency;
+  if (total === 0) return null;
+  const parts = [
+    h.perDiem > 0 ? `per-diem (${h.perDiem})` : null,
+    h.staff > 0 ? `other staff (${h.staff})` : null,
+    h.agency > 0 ? `agency (${h.agency})` : null,
+  ].filter((p): p is string => p !== null);
+  const to =
+    parts.length === 1
+      ? parts[0]
+      : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  const traded =
+    h.traded === 0
+      ? ""
+      : h.traded === total
+        ? `, ${total === 1 ? "traded for the taker's weekday shift" : "each traded for the taker's weekday shifts"} of the same week`
+        : `, ${h.traded} of them traded for the taker's weekday shifts of the same week`;
+  return `Weekends over the limit handed off: ${shifts(total)} to ${to}${traded}`;
+}
+
+/**
  * The badge a card shows for its stored status. "selected" reads "active" in
  * the strong style. "rejected" (stored when the manager applied the other
  * option, or set this one aside) reads "not applied" in the neutral style a

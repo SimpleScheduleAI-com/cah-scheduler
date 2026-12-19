@@ -854,7 +854,12 @@ for the closing phase.
   baseline (after the free exchanges) and on both derived builds. A step after
   it brings back missed preferences, runs and quick turnarounds that it
   removed, and nothing would catch them. A new late step goes before it; if it
-  cannot, call `closingPhase` again after it. Levelling moves weekend shifts without looking at runs (re-measured
+  cannot, call `closingPhase` again after it. The one exception (1.27.0) is
+  `handOffExtraWeekends` on the Fairness builds: it only takes whole weekends
+  off nurses over the limit and its takers gain no unmet preference, quick
+  turnaround, overtime, run or weekend over the limit (its guards); a test
+  that switches the closing phase off still gets the hand-off, because it
+  is not part of `closingPhase`. Levelling moves weekend shifts without looking at runs (re-measured
   2026-12-13 on the founder's Med-Surg schedule at its logged seed: on the
   baseline, levelling and relief take the nurses over from 4 to 7, with a run
   of 4).
@@ -975,6 +980,12 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   over it to take a weekend off a nurse further over. Set `weekendPart`
   around each pursuit, and back to "runs" after, or the next round's guards
   read the wrong part.
+- **A stress or measuring run reads `src` as it runs.** Each case imports the
+  scheduler afresh (`vi.resetModules()`), so editing `src` during a run mixes
+  two versions in one report. Try a change on a copy of the tree
+  (`.superpowers/scratch/<name>` with `src` copied and `node_modules`
+  linked) and keep the worktree's `src` still until the run ends; several
+  runs at once also slow each other, so time only a run that is alone.
 - **A module-swap bisect with `vi.mock` only swaps alias imports.** The
   scheduler imports its own modules by relative path (`./choice`), which
   `vi.mock("@/lib/engine/scheduler/choice")` does not intercept, so swapping

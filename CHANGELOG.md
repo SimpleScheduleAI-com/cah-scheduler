@@ -6,6 +6,103 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.27.0] - 2026-12-19
+
+Fairness gives a weekend over the limit to per-diem, other staff or agency.
+Founder, 2026-12-19: "ideally fairness should have agency shifts and no
+extra weekend shifts". After 1.26.0 the closing phase could only exchange
+shifts of the same length between nurses, so a regular nurse whose weekend
+nobody could swap stayed over the weekend limit while per-diem or agency
+could have worked it. The coordinator's guards and the reasons are in
+`docs/DECISIONS.md` (2026-12-19).
+
+### Changed
+
+- **The Fairness builds hand off extra weekends** (`handOffExtraWeekends`,
+  `scheduler/agency.ts`): after the closing phase and before the charge
+  flag, in the Fairness own run (`generateSchedule` under FAIR) and the
+  Fairness build derived from the baseline (`runner.ts`), a regular nurse
+  still over the weekend limit gives a whole weekend of hers, latest first,
+  to one nurse: per-diem first, then a regular nurse with room under her own
+  limit and run maximum, then agency. A trade (the taker gives her weekday
+  shifts of that week, the same hours, to the nurse over: nobody's hours
+  change) is tried before a hand-off (the taker simply takes the weekend,
+  only when the nurse over stays at or above her period target). Guards:
+  every hard rule, coverage, charge and supervision; no regular nurse below
+  contract because of it; no overtime for the taker (40 hours a week, a
+  per-diem nurse's own maximum); no ordinary unmet preference and no quick
+  turnaround for anyone who takes a shift; a regular taker within her
+  contract, weekend limit and run maximum, on no Saturday/Sunday she asked
+  off, with no single-day weekend; agency only when no per-diem or regular
+  nurse can take the weekend. Nobody over: nothing moves. The baseline and
+  the Cost builds are untouched (the call returns its input under any other
+  cost policy).
+- **The hand-back limit counts weekends too** (`handBackBreaksWeekendLimit`,
+  `weekend-limit.ts`): on the Fairness builds a regular nurse is not handed
+  an agency nurse's weekend shift that would put her over the weekend limit
+  (as well as over the weekends-in-a-row maximum, since 1.23.1), in the
+  agency pass (`agency.ts`) and in relief's agency search
+  (`overtime-relief.ts`).
+- **Wording.** The Fairness card has a line "Weekends over the limit handed
+  off: 4 shifts to per-diem (2) and agency (2), 2 of them traded for the
+  taker's weekday shifts of the same week" (`weekendHandOffLine`,
+  `variant-wording.ts`), and the Fairness audit entry ends with the same
+  sentence. The figures carry `weekendLimit.handedOff` (not a step of the
+  fairness order).
+
+### Measured
+
+Stress harness (72 Fairness options; 1.26.0 → 1.27.0, totals): nurses over
+the weekend limit 24 → 21, weekends over it 31 → 28, ordinary unmet
+preferences 475 → 449, staff overtime 144 → 144, nurses over the
+weekends-in-a-row maximum 27 → 26, single-day weekends 1,378 → 1,381. Three
+Med-Surg options lose their last nurse over (X seed 2, Denise Walker: agency
+7 → 10 shifts, +$1,656; S seed 1, Marcus Reyes: agency 1 → 3, +$1,104; E seed
+2, Lamar Butler: agency 24 → 26, per-diem 110 → 108, +$756, ordinary misses
+29 → 24). The 21 left over cannot give a weekend within the guards: on the
+rosters with no agency charge nurse (J, K) their weekend shifts are charge
+places nobody free can take; the others are below their contract and nobody
+can trade (Denise Walker on the default sample and its 12-week control, 192
+of 216 hours). ICU options generated after a changed Med-Surg option differ
+only because the Med-Surg schedule they see changed; every first-generated
+baseline and Cost build is identical to 1.26.0. Generation time 1,322 s for
+the 72 schedules (1,352 s before).
+
+Founder snapshot: Med-Surg Feb-Mar, Rebecca Hall's weekend over the limit
+handed off (nobody over), agency 11 → 11, per-diem 81 → 82, $144,780 →
+$144,876, ordinary misses 10 → 9, nurses over the run maximum 2 → 1;
+Med-Surg Jan, agency 4 → 5 (a weekend shift kept with agency by the
+hand-back limit), $94,236 → $94,746, ordinary misses 2 → 1. ICU unchanged.
+Default sample: unchanged (Denise Walker, seed 1, 6 weeks, Med-Surg, stays
+over: she is below her contract and no trade exists).
+
+### Tests and pins moved
+
+- New: `scheduler/weekend-hand-off.test.ts` (per-diem first then agency; a
+  regular nurse with room before agency; a nurse at her target gives
+  nothing; nobody over books nothing; a trade first, nobody's hours change;
+  no overtime for agency, no unmet preference in a trade, a weekend whole or
+  not at all; Cost and plain untouched); the weekend-limit cases in
+  `scheduler/weekend-limit.test.ts`; `weekendHandOffLine` in
+  `scenarios/variant-wording.test.ts`.
+- Pins, old → new: `integration/closing-phase.test.ts` with the phase switched off (the
+  hand-off still runs: it is not part of the phase): the written build
+  baseline → fairness derived; weekends over the limit 11 → 5, single-day
+  weekends 26 → 18, quick turnarounds 5 → 4 (most 3 → 2), weekend days off 9
+  → 8 (most 4 → 3). With all four goals: unchanged. Every other pin is
+  unchanged.
+- `integration/weekend-limit-bound.test.ts`: Denise Walker's reason gains
+  "below contract, no trade for the hand-off".
+
+Files: `src/lib/engine/scheduler/agency.ts`, `weekend-limit.ts`,
+`index.ts`, `runner.ts`, `types.ts`, `src/lib/scenarios/fairness-order.ts`,
+`variant-wording.ts`, `src/app/scenarios/page.tsx`, the tests above,
+`RULES_SPECIFICATION.md` (1.22.0), `docs/05`, `docs/11`,
+`docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `package.json`,
+`package-lock.json`, `CLAUDE.md`.
+
+---
+
 ## [1.26.0] - 2026-12-19
 
 Weekends are counted as weekends and worked as Saturday+Sunday pairs. Founder,

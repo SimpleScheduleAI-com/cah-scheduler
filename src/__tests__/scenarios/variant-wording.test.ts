@@ -19,6 +19,7 @@ import {
   statusBadge,
   variantGridClass,
   visibleCards,
+  weekendHandOffLine,
   weekendLine,
   weekendRunsLine,
 } from "@/lib/scenarios/variant-wording";
@@ -291,6 +292,52 @@ describe("weekendRunsLine", () => {
 
   it("is null for options stored before 1.24.0 (no run figures)", () => {
     expect(weekendRunsLine(figures(), NAMES)).toBeNull();
+  });
+});
+
+describe("weekendHandOffLine (1.27.0)", () => {
+  const limit = (handedOff?: {
+    perDiem: number;
+    staff: number;
+    agency: number;
+    traded: number;
+  }) =>
+    figures({
+      weekendLimit: {
+        limit: 2,
+        weekends: 4,
+        most: worst(2, ["carol"]),
+        over: [],
+        mostOver: 0,
+        totalOver: 0,
+        singleDays: 0,
+        weekendDaysOff: { misses: 0, staffIds: [] },
+        ...(handedOff ? { handedOff } : {}),
+      },
+    });
+  it("no line when nothing was handed off, or for figures stored before", () => {
+    expect(weekendHandOffLine(figures())).toBeNull();
+    expect(weekendHandOffLine(limit())).toBeNull();
+    expect(
+      weekendHandOffLine(limit({ perDiem: 0, staff: 0, agency: 0, traded: 0 })),
+    ).toBeNull();
+  });
+  it("names who took them, and how many were trades", () => {
+    expect(
+      weekendHandOffLine(limit({ perDiem: 2, staff: 0, agency: 2, traded: 0 })),
+    ).toBe(
+      "Weekends over the limit handed off: 4 shifts to per-diem (2) and agency (2)",
+    );
+    expect(
+      weekendHandOffLine(limit({ perDiem: 2, staff: 1, agency: 2, traded: 2 })),
+    ).toBe(
+      "Weekends over the limit handed off: 5 shifts to per-diem (2), other staff (1) and agency (2), 2 of them traded for the taker's weekday shifts of the same week",
+    );
+    expect(
+      weekendHandOffLine(limit({ perDiem: 0, staff: 0, agency: 1, traded: 1 })),
+    ).toBe(
+      "Weekends over the limit handed off: 1 shift to agency (1), traded for the taker's weekday shift of the same week",
+    );
   });
 });
 

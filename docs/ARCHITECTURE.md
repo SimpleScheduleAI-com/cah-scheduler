@@ -169,7 +169,20 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    phase is pursued again with runs first and the better result in the goals'
    order is kept. `breakWeekendRuns()` (`weekend-runs.ts`) is the phase with
    the run goal alone. Any step added after it that moves shifts undoes it
-   (KNOWN-TRAPS).
+   (KNOWN-TRAPS). After it, on the Fairness builds only (1.27.0),
+   **extra weekends are handed off**: `handOffExtraWeekends()`
+   (`agency.ts`), after the closing phase in
+   `generateSchedule` and on the Fairness derived build; it returns its
+   input under any other cost policy and when nobody is over the weekend
+   limit. A regular nurse still over gives a whole weekend to per-diem, a
+   regular nurse with room, or agency, by a trade of the taker's weekday
+   shifts of that week (nobody's hours change) or, when she stays at her
+   period target, outright. It moves only weekends of nurses over the limit
+   and its takers gain no unmet preference, quick turnaround, overtime or
+   weekend over the limit (a regular taker no single day either), and the
+   nurse who gives loses a whole weekend, so it undoes nothing the closing
+   phase measured. The counts travel on `GenerationResult.weekendHandOffs` into
+   `figures.weekendLimit.handedOff` (`measureCandidate`).
 8. **Description**: `understaffed.ts`. `describeUnderstaffed()` is the one
    place the "unfilled" list is made: it runs on the final assignments in
    `generateSchedule` (after levelling and relief in turn), is what
@@ -200,7 +213,8 @@ FAIR with its own seed; (3) **fairness derived**, a copy of the baseline, then
 `weekendRedistributionSweep()` (under `{ ...FAIR, protectPreferences: true }`,
 so it takes no exchange that adds a missed preference), `relieveOvertime()`,
 `replaceStaffOvertimeWithAgency()`, `replaceAgencyShifts()`,
-`levelAndRelieve()`, `closingPhase()`, all under FAIR weights; (4) **cost own run**,
+`levelAndRelieve()`, `closingPhase()`, `handOffExtraWeekends()` (1.27.0), all
+under FAIR weights; (4) **cost own run**,
 `generateSchedule` under COST_OPTIMIZED (constructed with BALANCED soft
 weights) with `opts.hourlyRates`; (5) **cost derived**, a copy of the baseline,
 then `overtimeReductionSweep()`, `weekendRedistributionSweep()`,

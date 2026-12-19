@@ -54,6 +54,7 @@ import {
   variantGridClass,
   visibleCards,
   weekendDaysOffLine,
+  weekendHandOffLine,
   weekendLimitLine,
   weekendLine,
   weekendRunsLine,
@@ -836,6 +837,9 @@ function ScenariosPageContent() {
               const weekendDaysOff = s.fairnessFigures
                 ? weekendDaysOffLine(s.fairnessFigures)
                 : null;
+              const weekendHandOff = s.fairnessFigures
+                ? weekendHandOffLine(s.fairnessFigures)
+                : null;
               const weekendRuns = s.fairnessFigures
                 ? weekendRunsLine(s.fairnessFigures, s.figureNames)
                 : null;
@@ -906,6 +910,11 @@ function ScenariosPageContent() {
                           {weekendDaysOff && (
                             <p className="text-xs text-muted-foreground">
                               {weekendDaysOff}
+                            </p>
+                          )}
+                          {weekendHandOff && (
+                            <p className="text-xs text-muted-foreground">
+                              {weekendHandOff}
                             </p>
                           )}
                         </>

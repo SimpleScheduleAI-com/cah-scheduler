@@ -7,7 +7,11 @@ import type {
 import { greedyConstruct } from "./greedy";
 import { repairHardViolations } from "./repair";
 import { describeUnderstaffed } from "./understaffed";
-import { replaceAgencyShifts } from "./agency";
+import {
+  handOffCount,
+  handOffExtraWeekends,
+  replaceAgencyShifts,
+} from "./agency";
 import { relieveOvertime } from "./overtime-relief";
 import { levelAndRelieve } from "./level-and-relieve";
 import { closingPhase } from "./closing-phase";
@@ -227,9 +231,19 @@ export function generateSchedule(
   // charge nurse, has none flagged and holds a nurse who may be charge gets
   // her flagged; nobody moves. With callerRunsClosingPhase the caller ends the
   // build and applies it there.
-  const finalList = opts?.callerRunsClosingPhase
-    ? levelled
-    : ensureChargeFlags(closingPhase(levelled, context, weights), context);
+  // Under the fairness policy only, after the closing phase: a regular nurse
+  // still over the weekend limit gives a whole weekend to per-diem, a regular
+  // nurse with room, or agency (handOffExtraWeekends, agency.ts, 1.27.0).
+  const handOff = opts?.callerRunsClosingPhase
+    ? null
+    : handOffExtraWeekends(
+        closingPhase(levelled, context, weights),
+        context,
+        weights,
+      );
+  const finalList = handOff
+    ? ensureChargeFlags(handOff.assignments, context)
+    : levelled;
   const _t7 = Date.now();
 
   console.log(
@@ -242,6 +256,9 @@ export function generateSchedule(
   return {
     assignments: finalList,
     understaffed: describeUnderstaffed(finalList, context),
+    ...(handOff && handOffCount(handOff.handedOff) > 0
+      ? { weekendHandOffs: handOff.handedOff }
+      : {}),
   };
 }
 

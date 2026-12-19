@@ -243,12 +243,13 @@ describe("the closing phase on the default sample (Med-Surg, seed 1)", () => {
     expect(on.hardViolations).toBe(0);
     expect(on.staffOvertime).toBeLessThanOrEqual(off.staffOvertime);
     // Since 1.26.0 the phase changes which build is written here: without
-    // it the baseline, with it the Fairness build's own run (the phase runs
-    // on every build and leaves the own run fairer). Two nurses' hours
+    // it the Fairness build derived from the baseline (the baseline before
+    // 1.27.0), with it the Fairness build's own run (the phase runs on every
+    // build and leaves the own run fairer). Two nurses' hours
     // differ between those builds (192 and 204), so hours and dollars are
     // compared only on the same build; the phase itself never changes
     // anyone's hours (closing-phase.test.ts in scheduler/, every move).
-    expect(off.picked).toBe("baseline");
+    expect(off.picked).toBe("fairness derived");
     expect(on.picked).toBe("fairness own run");
     if (on.picked === off.picked)
       expect(on.hoursByNurse).toEqual(off.hoursByNurse);
@@ -290,14 +291,21 @@ describe("the closing phase on the default sample (Med-Surg, seed 1)", () => {
 // run over, one nurse one weekend over the limit, 3 single-day weekends, no
 // quick turnaround; 11 Saturday/Sunday days off gave way (9 before the
 // phase).
+// 1.27.0 (Fairness hands off extra weekends after the closing phase, so it
+// runs with the phase off too): off, the Fairness build derived from the
+// baseline is now written (it was the baseline); weekends over the limit 11
+// → 5, single-day weekends 26 → 18, quick turnarounds 5 → 4 (3 → 2 on one
+// nurse), weekend days off 9 → 8; the other goals' figures are unchanged.
+// All four goals: unchanged (the one nurse over is below her contract, so
+// her weekend is not handed off).
 const PINNED: Record<"off" | "runsOnly" | "on", ClosingObjectives> = {
   off: {
     preferences: { most: 2, total: 9 },
     weekendRuns: { longestOver: 3, staffOver: 4, totalOver: 6 },
-    weekendLimit: { most: 2, total: 11 },
-    singleDays: 26,
-    quickTurnarounds: { most: 3, total: 5 },
-    weekendDaysOff: { most: 4, total: 9 },
+    weekendLimit: { most: 2, total: 5 },
+    singleDays: 18,
+    quickTurnarounds: { most: 2, total: 4 },
+    weekendDaysOff: { most: 3, total: 8 },
   },
   runsOnly: {
     preferences: { most: 2, total: 9 },

@@ -111,3 +111,58 @@ describe("handBackBreaksWeekendLimit", () => {
     expect(f("fairness", "01-16", ["01-09"], 0)).toBe(true);
   });
 });
+
+describe("handBackBreaksWeekendLimit: the weekend limit (1.27.0)", () => {
+  // The state also counts her weekends worked (Saturday and Sunday once), as
+  // SchedulerState.getWeekendCount does; the limit is the unit's number as
+  // the context stores it (already scaled to the schedule).
+  function counted(workedDates: string[]) {
+    const s = state(workedDates);
+    const saturday = (d: string) => {
+      const date = new Date(`${d}T00:00:00Z`);
+      if (date.getUTCDay() === 0) date.setUTCDate(date.getUTCDate() - 1);
+      return date.toISOString().slice(0, 10);
+    };
+    const dates = workedDates.map(
+      (d) => `${d.startsWith("12-") ? 2026 : 2027}-${d}`,
+    );
+    const weekends = new Set(
+      dates
+        .filter((d) => [0, 6].includes(new Date(`${d}T00:00:00Z`).getUTCDay()))
+        .map(saturday),
+    );
+    return { ...s, getWeekendCount: () => weekends.size };
+  }
+  const g = (
+    date: string,
+    worked: string[],
+    limit: number,
+    policy: CostPolicy = "fairness",
+  ) =>
+    handBackBreaksWeekendLimit(
+      policy,
+      fullTime,
+      `2027-${date}`,
+      counted(worked),
+      {
+        unitConfig: {
+          ...defaultUnitConfig,
+          maxConsecutiveWeekends: 2,
+          weekendShiftsRequired: limit,
+        },
+      },
+    );
+
+  it("refuses a weekend that would put her over the limit, though no run is too long", () => {
+    // Two weekends worked, apart (01-02 and 01-16); asked: Sat 01-30.
+    expect(g("01-30", ["01-02", "01-16"], 2)).toBe(true);
+    expect(g("01-30", ["01-02", "01-16"], 3)).toBe(false);
+  });
+  it("never refuses the other day of a weekend she already works, at the limit", () => {
+    expect(g("01-17", ["01-02", "01-16"], 2)).toBe(false);
+  });
+  it("only under the fairness policy", () => {
+    expect(g("01-30", ["01-02", "01-16"], 2, "balanced")).toBe(false);
+    expect(g("01-30", ["01-02", "01-16"], 2, "cost")).toBe(false);
+  });
+});

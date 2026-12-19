@@ -1,5 +1,8 @@
 /**
- * Two passes that move a shift between a staff nurse and an agency nurse.
+ * Two passes that move a shift between a staff nurse and an agency nurse,
+ * and (1.27.0, Fairness builds only) handOffExtraWeekends, which gives a
+ * weekend of a regular nurse over the weekend limit to per-diem, other staff
+ * or agency; its own doc comment at the end of the file has the details.
  *
  * replaceAgencyShifts, the agency pass: gives an agency shift to a free nurse
  * when the generator's own order of choice prefers her to the agency nurse.
@@ -48,10 +51,11 @@
  *
  * The weekend limit (1.23.1): a staff nurse is not a candidate when
  * handBackBreaksWeekendLimit (weekend-limit.ts) says the shift would put her
- * past the unit's weekends in a row under the variant's cost policy (only
- * "fairness" ever refuses, and only regular staff): on the Fairness builds a
- * weekend shift stays with agency rather than give one regular nurse more
- * weekends in a row than the unit allows. Not applied when the booking is
+ * past the unit's weekends in a row, or (1.27.0) over its weekend limit,
+ * under the variant's cost policy (only "fairness" ever refuses, and only
+ * regular staff): on the Fairness builds a weekend shift stays with agency
+ * rather than give one regular nurse more weekends in a row, or more
+ * weekends, than the unit allows. Not applied when the booking is
  * overtime for the agency nurse, read from her hours in the state (the flags
  * are not refreshed inside this loop): overtime comes before weekends.
  *
@@ -61,8 +65,32 @@
  * booking for a one-step or two-step move to nurses who stay at 40 hours or
  * under, so a freed nurse is found there.
  */
-import type { StaffInfo } from "@/lib/engine/rules/types";
+import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
 import type { AssignmentDraft, SchedulerContext, WeightProfile } from "./types";
+import { getWeekStart } from "@/lib/date/week";
+import {
+  splitMisses,
+  weekendDayOffMiss,
+} from "@/lib/scenarios/preference-misses";
+import {
+  buildTargets,
+  isRegularStaff,
+  periodHours,
+  periodInfo,
+  withinContract,
+} from "./contract";
+import { hasWeekendRoom } from "./choice";
+import { addDays } from "./state";
+import {
+  overLimit,
+  weekendLimitFacts,
+  weekendOf,
+  weekendsByStaff,
+} from "./weekends-worked";
+import {
+  countsForTurnarounds,
+  quickTurnaroundCount,
+} from "./quick-turnarounds";
 import { passesHardRules } from "./eligibility";
 import {
   OVERTIME_BEFORE_AGENCY_MAX_HOURS,
@@ -323,5 +351,337 @@ export function replaceStaffOvertimeWithAgency(
     }
     if (replacement) list[next] = replacement;
     else stuck.add(next);
+  }
+}
+
+/**
+ * Weekend shifts `handOffExtraWeekends` moved, by who took them, and how many
+ * of those moves were trades (the nurse over took the taker's weekday shift
+ * of the same week in return, so both keep their hours).
+ */
+export interface WeekendHandOffs {
+  perDiem: number;
+  staff: number;
+  agency: number;
+  traded: number;
+}
+
+export const NO_HAND_OFFS: WeekendHandOffs = {
+  perDiem: 0,
+  staff: 0,
+  agency: 0,
+  traded: 0,
+};
+
+/** Weekend shifts handed off in all. */
+export function handOffCount(h: WeekendHandOffs | undefined): number {
+  return h ? h.perDiem + h.staff + h.agency : 0;
+}
+
+type TakerKind = "perDiem" | "staff" | "agency";
+
+/**
+ * The Fairness builds' last move before the charge flag (1.27.0; founder,
+ * 2026-12-19: "ideally fairness should have agency shifts and no extra
+ * weekend shifts"): a regular nurse still over the weekend limit
+ * (weekends-worked.ts; the limit scaled to the schedule) gives a whole weekend
+ * of hers, every shift of it, to one other nurse: a per-diem nurse first,
+ * then a regular nurse with room for it, then agency. Only under the
+ * "fairness" cost policy: any other policy gets the input back, so the
+ * baseline and the Cost builds do not change. Nobody over: the input back,
+ * nothing booked.
+ *
+ * Each move is one of two kinds, tried in this order for each taker:
+ *  - a trade: the taker gives the nurse over as many of her own weekday
+ *    shifts of that week (Monday to Friday) as the weekend has shifts, of the
+ *    same hours in all; both keep their week's and their period's hours, so
+ *    nobody goes below contract or into overtime because of it;
+ *  - a hand-off: the taker simply takes the weekend, only when the nurse over
+ *    stays at or above her period target without it (`buildTargets`).
+ *
+ * Every shift a nurse takes in a move passes every hard rule with the move
+ * applied, is of her role, keeps the shift's ICU/ER supervisor
+ * (`keepsSupervision`), needs a charge-capable nurse when it is the charge
+ * place, is not one she already works, and gains her no ordinary unmet
+ * preference and no quick turnaround. The taker's week stays at 40 hours or
+ * under (a per-diem nurse also at her own weekly maximum). A regular taker
+ * also stays within her contract (`withinContract`), has room for the weekend
+ * (`hasWeekendRoom`: her own limit and her weekends-in-a-row maximum), works
+ * no Saturday/Sunday day off she asked for, and is left with no single-day
+ * weekend. Agency only when no per-diem or regular nurse can take the
+ * weekend so. On-call shifts never move.
+ *
+ * Nurses over are taken most over first, their weekends latest first (the
+ * rule flags the latest weekends as the ones over). It ends: every move takes
+ * one weekend from a nurse over the limit and gives no regular nurse a
+ * weekend over it, and a nurse with no move left is not tried again.
+ *
+ * Returns a new list (the input is not changed) with the overtime flags
+ * recomputed, or the input itself when nothing moved, and the counts.
+ */
+export function handOffExtraWeekends(
+  assignments: AssignmentDraft[],
+  context: SchedulerContext,
+  weights: WeightProfile,
+): { assignments: AssignmentDraft[]; handedOff: WeekendHandOffs } {
+  const nothing = { assignments, handedOff: { ...NO_HAND_OFFS } };
+  if (weights.costPolicy !== "fairness") return nothing;
+  const facts = weekendLimitFacts(context);
+  const range = facts.period;
+  if (!range) return nothing;
+  const prior = context.priorAssignments ?? [];
+  const held = (id: string) => {
+    const s = context.staffMap.get(id);
+    return !!s && s.isActive && isRegularStaff(s) && !s.weekendExempt;
+  };
+  const over = (rows: AssignmentDraft[], skip: Set<string>) =>
+    [
+      ...weekendsByStaff(
+        rows.filter((a) => !a.outside),
+        prior,
+        range,
+        held,
+      ),
+    ]
+      .map(([id, w]) => ({ id, w, n: overLimit(w, facts.limit) }))
+      .filter((x) => x.n > 0 && !skip.has(x.id))
+      .sort((a, b) => b.n - a.n || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  if (over(assignments, new Set()).length === 0) return nothing;
+
+  const list = assignments.map((a) => ({ ...a }));
+  const state = buildStateFrom(list, prior);
+  const targets = buildTargets(context);
+  const period = periodInfo(context);
+  const handedOff = { ...NO_HAND_OFFS };
+  const tried = new Set<string>();
+
+  for (let guard = list.length; guard > 0; guard--) {
+    const next = over(list, tried)[0];
+    if (!next) break;
+    const giver = context.staffMap.get(next.id)!;
+    let moved = false;
+    for (const saturday of [...next.w.own].sort().reverse()) {
+      if (moveWeekend(giver, saturday)) {
+        moved = true;
+        break;
+      }
+    }
+    if (!moved) tried.add(giver.id);
+  }
+
+  if (handOffCount(handedOff) === 0) return nothing;
+  recomputeOvertimeFlags(list, prior);
+  return { assignments: list, handedOff };
+
+  /** One weekend of `giver` to one taker; true when it moved. */
+  function moveWeekend(giver: StaffInfo, saturday: string): boolean {
+    const rows = list
+      .map((a, i) => ({ a, i }))
+      .filter(
+        ({ a }) =>
+          a.staffId === giver.id &&
+          !a.outside &&
+          weekendOf(a.date)?.saturday === saturday,
+      )
+      .sort(
+        (x, y) =>
+          x.a.date.localeCompare(y.a.date) ||
+          x.a.startTime.localeCompare(y.a.startTime),
+      );
+    if (rows.length === 0 || rows.some(({ a }) => a.shiftType === "on_call"))
+      return false;
+    const lost = rows.reduce((sum, { a }) => sum + a.durationHours, 0);
+    const kinds: TakerKind[] = ["perDiem", "staff", "agency"];
+    for (const kind of kinds) {
+      const works = (s: StaffInfo) =>
+        state.hasWorkedDate(s.id, saturday) ||
+        state.hasWorkedDate(s.id, addDays(saturday, 1));
+      const ofKind = context.staffList.filter(
+        (s) =>
+          s.isActive &&
+          s.id !== giver.id &&
+          s.role === giver.role &&
+          (kind === "perDiem"
+            ? s.employmentType === "per_diem"
+            : kind === "agency"
+              ? s.employmentType === "agency"
+              : isRegularStaff(s) && !s.weekendExempt),
+      );
+      // A taker who already works this weekend first: no new weekend for her.
+      const ordered = [
+        ...ofKind.filter(works),
+        ...ofKind.filter((s) => !works(s)),
+      ];
+      for (const taker of ordered) {
+        if (tryTrade(giver, taker, kind, rows, saturday, lost)) return true;
+        if (tryHandOff(giver, taker, kind, rows, saturday, lost)) return true;
+      }
+    }
+    return false;
+  }
+
+  /** The taker takes the weekend, the nurse over keeps her contract without it. */
+  function tryHandOff(
+    giver: StaffInfo,
+    taker: StaffInfo,
+    kind: TakerKind,
+    rows: { a: AssignmentDraft; i: number }[],
+    saturday: string,
+    lost: number,
+  ): boolean {
+    const target = targets.get(giver.id) ?? 0;
+    if (periodHours(giver.id, state, period) - lost < target - EPS)
+      return false;
+    return apply(giver, taker, kind, rows, [], saturday);
+  }
+
+  /** The taker takes the weekend and gives the nurse over weekday shifts of hers. */
+  function tryTrade(
+    giver: StaffInfo,
+    taker: StaffInfo,
+    kind: TakerKind,
+    rows: { a: AssignmentDraft; i: number }[],
+    saturday: string,
+    lost: number,
+  ): boolean {
+    const week = getWeekStart(saturday);
+    const weekday = list
+      .map((a, i) => ({ a, i }))
+      .filter(
+        ({ a }) =>
+          a.staffId === taker.id &&
+          !a.outside &&
+          a.shiftType !== "on_call" &&
+          !weekendOf(a.date) &&
+          getWeekStart(a.date) === week,
+      )
+      .sort(
+        (x, y) =>
+          x.a.date.localeCompare(y.a.date) ||
+          x.a.startTime.localeCompare(y.a.startTime),
+      );
+    for (const back of combinations(weekday, rows.length)) {
+      const hours = back.reduce((sum, { a }) => sum + a.durationHours, 0);
+      if (Math.abs(hours - lost) > EPS) continue;
+      if (apply(giver, taker, kind, rows, back, saturday)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Applies one move when every shift of it passes: the taker takes `rows`
+   * (the weekend), the nurse over takes `back` (the taker's weekday shifts,
+   * empty for a hand-off). The state and the list are unchanged when it
+   * returns false.
+   */
+  function apply(
+    giver: StaffInfo,
+    taker: StaffInfo,
+    kind: TakerKind,
+    rows: { a: AssignmentDraft; i: number }[],
+    back: { a: AssignmentDraft; i: number }[],
+    saturday: string,
+  ): boolean {
+    for (const r of [...rows, ...back]) state.removeAssignment(r.a);
+    const added: { i: number; draft: AssignmentDraft }[] = [];
+    const undo = () => {
+      for (const p of added) state.removeAssignment(p.draft);
+      for (const r of [...rows, ...back]) state.addAssignment(r.a);
+      return false;
+    };
+    const regular = kind === "staff";
+    for (const { a, i } of rows) {
+      const shift = context.shiftMap.get(a.shiftId);
+      if (!shift || !mayTake(taker, a, shift, giver)) return undo();
+      if (regular) {
+        if (!hasWeekendRoom(taker, shift, state, context)) return undo();
+        if (!withinContract(taker, shift, state, targets, period))
+          return undo();
+        if (weekendDayOffMiss(taker.preferences, shift.date, true) > 0)
+          return undo();
+      } else {
+        const cap =
+          kind === "perDiem"
+            ? Math.min(
+                WEEK_HOURS,
+                taker.preferences?.maxHoursPerWeek ?? WEEK_HOURS,
+              )
+            : WEEK_HOURS;
+        if (
+          state.getWeeklyHours(taker.id, shift.date) + shift.durationHours >
+          cap + EPS
+        )
+          return undo();
+      }
+      const draft = makeDraft(taker.id, shift, a.isChargeNurse, state, context);
+      state.addAssignment(draft);
+      added.push({ i, draft });
+    }
+    if (regular) {
+      // No single-day weekend for a regular taker.
+      const sunday = addDays(saturday, 1);
+      const both = [saturday, sunday].filter(
+        (d) => d >= range!.start && d <= range!.end,
+      );
+      if (!both.every((d) => state.hasWorkedDate(taker.id, d))) return undo();
+    }
+    for (const { a, i } of back) {
+      const shift = context.shiftMap.get(a.shiftId);
+      if (!shift || !mayTake(giver, a, shift, taker)) return undo();
+      const draft = makeDraft(giver.id, shift, a.isChargeNurse, state, context);
+      state.addAssignment(draft);
+      added.push({ i, draft });
+    }
+    for (const p of added) list[p.i] = p.draft;
+    handedOff[kind] += rows.length;
+    if (back.length > 0) handedOff.traded += rows.length;
+    return true;
+  }
+
+  /**
+   * May `s` take `placed` (a shift `from` works, already removed from the
+   * state)? Role, flags, charge, supervision, no ordinary miss, no new quick
+   * turnaround and every hard rule.
+   */
+  function mayTake(
+    s: StaffInfo,
+    placed: AssignmentDraft,
+    shift: ShiftInfo,
+    from: StaffInfo,
+  ): boolean {
+    if (!s.isActive || s.role !== from.role || s.id === from.id) return false;
+    if (placed.isChargeNurse && !canBeCharge(s)) return false;
+    const others = state.getShiftAssignments(shift.id);
+    if (others.some((x) => x.staffId === s.id)) return false;
+    const peopleNow = others
+      .map((x) => context.staffMap.get(x.staffId))
+      .filter((p): p is StaffInfo => !!p);
+    if (!keepsSupervision(shift, [...peopleNow, from], [...peopleNow, s]))
+      return false;
+    const heldToLimit = isRegularStaff(s) && !s.weekendExempt;
+    if (
+      splitMisses(s.preferences, shift.date, shift.shiftType, heldToLimit)
+        .ordinary > 0
+    )
+      return false;
+    if (countsForTurnarounds(s)) {
+      const mine = state.getStaffAssignments(s.id);
+      const row = { ...placed, staffId: s.id };
+      if (quickTurnaroundCount([...mine, row]) > quickTurnaroundCount(mine))
+        return false;
+    }
+    return passesHardRules(s, shift, state, context);
+  }
+}
+
+/** Every choice of `k` items of `items`, in order (k is 1 or 2 here). */
+function* combinations<T>(items: T[], k: number): Generator<T[]> {
+  if (k === 0) {
+    yield [];
+    return;
+  }
+  for (let i = 0; i <= items.length - k; i++) {
+    for (const rest of combinations(items.slice(i + 1), k - 1))
+      yield [items[i], ...rest];
   }
 }

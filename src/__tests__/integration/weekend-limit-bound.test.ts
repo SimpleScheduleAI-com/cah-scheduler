@@ -56,9 +56,11 @@ const BLOCKED: Record<string, Record<string, string>> = {
     // shifts; the charge-qualified nurses free that weekend are James Wilson,
     // whose preference for nights an exchange would miss (an ordinary
     // preference ranks before the weekend limit), and Tiffany Ross and Laura
-    // Peterson, whom any exchange of that week puts into overtime.
+    // Peterson, whom any exchange of that week puts into overtime. Not
+    // handed off (1.27.0): she is below her contract (192 of 216 hours), and
+    // nobody can take that weekend in a trade within the guards.
     "Denise Walker":
-      "charge shifts; James Wilson's nights preference; overtime for Tiffany Ross and Laura Peterson",
+      "charge shifts; James Wilson's nights preference; overtime for Tiffany Ross and Laura Peterson; below contract, no trade for the hand-off",
   },
 };
 

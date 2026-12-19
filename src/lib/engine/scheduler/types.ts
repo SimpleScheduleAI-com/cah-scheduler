@@ -86,6 +86,17 @@ export interface UnderstaffedShift {
 export interface GenerationResult {
   assignments: AssignmentDraft[];
   understaffed: UnderstaffedShift[];
+  /**
+   * Weekend shifts handed off from regular nurses over the weekend limit
+   * (`handOffExtraWeekends`, agency.ts; the Fairness builds only). Absent when
+   * none moved.
+   */
+  weekendHandOffs?: {
+    perDiem: number;
+    staff: number;
+    agency: number;
+    traded: number;
+  };
 }
 
 export interface SchedulerContext {

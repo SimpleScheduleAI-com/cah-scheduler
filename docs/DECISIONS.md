@@ -1786,3 +1786,53 @@ If wrong: the pairing tier is `preferThePair` in `choice.ts` (the pair bonus
 is `PAIR_BONUS` in `scoring.ts`); the give-way is
 `weekendDayOffMiss` (`preference-misses.ts`) and `limitFree` in
 `closing-phase.ts`; the old order is `LEGACY_FAIRNESS_STEPS`.
+
+## 2026-12-19 — Fairness gives a weekend over the limit to per-diem, other staff or agency (1.27.0)
+
+Founder, 2026-12-19: "ideally fairness should have agency shifts and no
+extra weekend shifts". After 1.26.0 some regular nurses were still over the
+weekend limit on the Fairness option (24 nurses on 72 stress
+schedules; on the default sample Denise Walker, seed 1, 6 weeks, Med-Surg): the closing phase only exchanges
+shifts of the same length between nurses, so nobody outside those
+exchanges, per-diem or agency, was ever asked to take the weekend.
+
+- **Under the Fairness policy only** (the Fairness own run and the Fairness
+  build derived from the baseline; the baseline and both Cost builds get
+  their input back), after the closing phase: a regular nurse still over the
+  limit gives one whole weekend of hers, latest first, to one nurse: a
+  per-diem nurse first, then a regular nurse with room under her own limit
+  and run maximum, then agency (`handOffExtraWeekends`, `agency.ts`).
+- **Two kinds of move.** A trade: the taker gives her weekday shifts of that
+  week, the same hours, to the nurse over; nobody's hours change. A
+  hand-off: the taker simply takes the weekend, only when the nurse over
+  stays at or above her period target without it.
+- **Guards** (the coordinator's, 2026-12-19): every hard rule, coverage,
+  charge and supervision; no regular nurse below contract because of it; the
+  taker gains no overtime (40 hours a week; a per-diem nurse her own
+  maximum), no ordinary unmet preference, no quick turnaround; a regular
+  taker stays within her contract, her weekend limit and run maximum, works
+  no Saturday/Sunday day off she asked for and is left with no single-day
+  weekend; agency only when no per-diem or regular nurse can take the
+  weekend so. Nothing is booked where nobody is over.
+- **The hand-back limit** (`handBackBreaksWeekendLimit`, `weekend-limit.ts`;
+  1.23.1 refused only a run over the maximum) now also refuses giving a
+  regular nurse an agency weekend shift that puts her over the weekend
+  limit, in the agency pass and in relief's agency search (`agency.ts`,
+  `overtime-relief.ts`), Fairness only.
+- The audit entry and the card say how many weekend shifts went to
+  per-diem, other staff and agency, and how many were trades.
+- Measured: 24 → 21 nurses over on the stress schedules (three Med-Surg
+  options cleared, at +$756 to +$1,656 in agency); the 21 left are charge
+  nurses on rosters with no agency charge nurse, or nurses below contract
+  with no trade.
+
+Rejected: (1) handing a weekend to agency from a nurse already below her
+contract: the coordinator's guard (no regular nurse below contract because
+of it) wins, so such a nurse stays over (Denise Walker on the default
+sample: 192 of 216 hours; nobody can take that weekend in a trade
+within the guards);
+(2) splitting a weekend between two takers: it leaves single days.
+
+If wrong: the step is one call in each Fairness build path (`index.ts`
+after the closing phase, `runner.ts` derived build);
+`handBackBreaksWeekendLimit`'s limit check is three lines.

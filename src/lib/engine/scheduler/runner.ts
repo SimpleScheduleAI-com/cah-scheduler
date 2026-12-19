@@ -23,7 +23,13 @@ import {
   weekendRedistributionSweep,
   recomputeOvertimeFlags,
 } from "./local-search";
-import { replaceAgencyShifts, replaceStaffOvertimeWithAgency } from "./agency";
+import {
+  handOffCount,
+  handOffExtraWeekends,
+  replaceAgencyShifts,
+  replaceStaffOvertimeWithAgency,
+  type WeekendHandOffs,
+} from "./agency";
 import { relieveOvertime } from "./overtime-relief";
 import { levelAndRelieve } from "./level-and-relieve";
 import {
@@ -78,7 +84,10 @@ import {
   type PoolCandidate,
 } from "@/lib/scenarios/variants";
 import { fairnessFigures } from "@/lib/scenarios/fairness-order";
-import { weekendDaysOffLine } from "@/lib/scenarios/variant-wording";
+import {
+  weekendDaysOffLine,
+  weekendHandOffLine,
+} from "@/lib/scenarios/variant-wording";
 import type {
   AssignmentDraft,
   GenerationResult,
@@ -390,8 +399,16 @@ export function measureCandidate(
   understaffed: UnderstaffedShift[],
   context: SchedulerContext,
   rates?: Map<string, CostStaff>,
+  handedOff?: WeekendHandOffs,
 ): VariantCandidate {
   const raw = rawScoreFromDrafts(assignments, context);
+  const figures = fairnessFigures(
+    assignments,
+    context.staffMap,
+    figureOptionsOf(context),
+  );
+  if (figures.weekendLimit && handOffCount(handedOff) > 0)
+    figures.weekendLimit = { ...figures.weekendLimit, handedOff };
   const score = roundScores(raw);
   const short = countShortShifts(assignments, context);
   const cover = countCoverFlags(assignments, context);
@@ -421,11 +438,7 @@ export function measureCandidate(
     weekendScore: raw.fairness,
     preferenceScore: raw.preference,
     preferenceMisses: raw.preferenceMisses,
-    figures: fairnessFigures(
-      assignments,
-      context.staffMap,
-      figureOptionsOf(context),
-    ),
+    figures,
     pairsKey: pairsKeyOf(assignments),
     ...(rates ? { dollars: draftsDollars(assignments, context, rates) } : {}),
   };
@@ -1062,6 +1075,7 @@ async function runLockedJob(
       fairOwnRun.understaffed,
       context,
       costRates,
+      fairOwnRun.weekendHandOffs,
     );
 
     // (3) The Fairness build derived from the baseline: the guarded Fairness
@@ -1095,16 +1109,22 @@ async function runLockedJob(
     recomputeOvertimeFlags(fairHanded, context.priorAssignments ?? []);
     const fairAgency = replaceAgencyShifts(fairHanded, context, FAIR);
     recomputeOvertimeFlags(fairAgency, context.priorAssignments ?? []);
-    const fairFinal = ensureChargeFlags(
+    // Last before the charge flag, as in generateSchedule: a regular nurse
+    // still over the weekend limit gives a whole weekend to per-diem, a
+    // regular nurse with room, or agency (handOffExtraWeekends).
+    const fairHandOff = handOffExtraWeekends(
       closingPhase(levelAndRelieve(fairAgency, context, FAIR), context, FAIR),
       context,
+      FAIR,
     );
+    const fairFinal = ensureChargeFlags(fairHandOff.assignments, context);
     const fairDerived = measureCandidate(
       "fairness derived",
       fairFinal,
       describeUnderstaffed(fairFinal, context),
       context,
       costRates,
+      fairHandOff.handedOff,
     );
 
     await yieldToEventLoop();
@@ -1329,6 +1349,11 @@ async function runLockedJob(
               // (1.26.0), in the card's words.
               (weekendDaysOffLine(fairest.figures)
                 ? `. ${weekendDaysOffLine(fairest.figures)}`
+                : "") +
+              // Weekends of nurses over the limit given to per-diem, other
+              // staff or agency (handOffExtraWeekends), in the card's words.
+              (weekendHandOffLine(fairest.figures)
+                ? `. ${weekendHandOffLine(fairest.figures)}`
                 : ""),
             newState: {
               variant: "fair",

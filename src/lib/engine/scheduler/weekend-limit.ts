@@ -9,7 +9,12 @@ import { isRegularStaff } from "./contract";
  * the policy is "fairness", she is regular staff (full-time, part-time or
  * float: a per-diem or agency nurse offers her own days), the date is a
  * Saturday or Sunday, she does not already work that weekend, and with it
- * she would work more weekends in a row than the unit's maximum.
+ * she would work more weekends in a row than the unit's maximum, or (1.27.0;
+ * founder, 2026-12-19: "ideally fairness should have agency shifts
+ * and no extra weekend shifts") more weekends than the unit's weekend limit
+ * (`unitConfig.weekendShiftsRequired`, already scaled to the schedule by
+ * `buildSchedulerContext`; 3 when the unit has none, read as at least 1),
+ * counted by `state.getWeekendCount` when the state has it.
  *
  * A weekend counts as worked when either of its two days is (the same reading
  * as the consecutive-weekends penalty in scoring.ts). The maximum is the
@@ -20,7 +25,8 @@ export function handBackBreaksWeekendLimit(
   policy: CostPolicy,
   staff: StaffInfo,
   date: string,
-  state: Pick<SchedulerState, "hasWorkedDate">,
+  state: Pick<SchedulerState, "hasWorkedDate"> &
+    Partial<Pick<SchedulerState, "getWeekendCount">>,
   context: Pick<SchedulerContext, "unitConfig">,
 ): boolean {
   if (policy !== "fairness" || !isRegularStaff(staff) || !isWeekend(date))
@@ -34,6 +40,10 @@ export function handBackBreaksWeekendLimit(
 
   const saturday = getWeekendId(date);
   if (worksWeekend(saturday)) return false;
+
+  const limit = Math.max(1, context.unitConfig?.weekendShiftsRequired ?? 3);
+  if (state.getWeekendCount && state.getWeekendCount(staffId) + 1 > limit)
+    return true;
 
   // Counting more than `max` weekends on either side cannot change the answer.
   let run = 1;

@@ -92,6 +92,18 @@ export interface WeekendLimitFigures {
   singleDays: number;
   /** Preferred Saturday/Sunday days off not met, and the nurses who worked one (step 10). */
   weekendDaysOff: { misses: number; staffIds: string[] };
+  /**
+   * Fairness builds only: weekend shifts a nurse over the limit gave to
+   * per-diem, other regular staff or agency (`handOffExtraWeekends`), and how
+   * many of them were trades for a weekday shift of the taker's in the same
+   * week. Absent when none moved. Not a step of the order.
+   */
+  handedOff?: {
+    perDiem: number;
+    staff: number;
+    agency: number;
+    traded: number;
+  };
 }
 
 export interface FairnessFigures {
