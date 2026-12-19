@@ -368,6 +368,25 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
       // with one fewer overtime assignment. The sum does not fall, and staff
       // places alone may not fall by more than one, so a regression cannot
       // hide inside the sum.
+      //
+      // Overtime may rise only by the gaps filled over the baseline (the
+      // coordinator's ruling 1, 2026-12-19). With paired weekends (1.26.0)
+      // every seed gives 106 places, 17 charge duties, 20 overtime; f2b5966,
+      // the commit before, gives 104 / 17 / 18 on the same roster and seeds.
+      // All five RNs already work 3 shifts (36 h) in each week at f2b5966, so
+      // every further RN shift is overtime: 48 RN shifts and 18 overtime there,
+      // 50 and 20 here. The two added are rn3-3's fifth shift in the week of
+      // 2 March and rn5-1's fifth in the week of 9 March; they fill RN places
+      // open at f2b5966 (day shifts of 8, 10, 11 and 15 March are each one RN
+      // short there, 8 and 15 March also without charge, and filled here,
+      // while 13 and 14 March days open instead). No overtime here sits off a
+      // filled gap: overtime = RN shifts - 30 in both.
+      const gapsFilledOverBefore = Math.max(
+        0,
+        r.placesFilled +
+          r.shiftsWithValidCharge -
+          (before.placesFilled + before.shiftsWithValidCharge),
+      );
       expect
         .soft(
           r.placesFilled + r.shiftsWithValidCharge,
@@ -376,7 +395,9 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
         .toBeGreaterThanOrEqual(
           before.placesFilled + before.shiftsWithValidCharge,
         );
-      expect.soft(r.overtime).toBeLessThanOrEqual(before.overtime);
+      expect
+        .soft(r.overtime, "overtime, plus one per gap filled over before")
+        .toBeLessThanOrEqual(before.overtime + gapsFilledOverBefore);
       expect
         .soft(r.placesFilled, "staff places filled alone")
         .toBeGreaterThanOrEqual(before.placesFilled - 1);
@@ -398,15 +419,36 @@ describe("fair hours: the bounds of the design, on the demo sample", () => {
         expect
           .soft(Math.max(...r.overtimeSweepPasses), "most passes of any sweep")
           .toBeLessThan(500);
+        // Restated in the form of the two-week bound (the coordinator's
+        // ruling 2, 2026-12-19). With paired weekends (1.26.0) every seed
+        // gives 312 places, 56 charge duties, 54 overtime (before: 314 / 50 /
+        // 56). The pool (total gaps, compareCoverage) chose the Fairness
+        // build's own run, 24 places short + 28 charge duties missing = 52
+        // gaps, over the baseline, 20 + 33 = 53: 4 fewer places filled and 5
+        // more charge duties covered than the baseline. At f2b5966 the
+        // baseline was written (22 + 34 = 56; own run 26 + 38 = 64). The sum
+        // may not fall, overtime may rise only by the gaps filled over before,
+        // and places alone may not fall by more than two.
+        const gapsFilledOverBefore = Math.max(
+          0,
+          r.placesFilled +
+            r.shiftsWithValidCharge -
+            (before.placesFilled + before.shiftsWithValidCharge),
+        );
         expect
-          .soft(r.placesFilled, "staff places filled")
-          .toBeGreaterThanOrEqual(before.placesFilled);
+          .soft(
+            r.placesFilled + r.shiftsWithValidCharge,
+            "places filled + shifts with a valid charge nurse",
+          )
+          .toBeGreaterThanOrEqual(
+            before.placesFilled + before.shiftsWithValidCharge,
+          );
         expect
-          .soft(r.shiftsWithValidCharge, "shifts with a valid charge nurse")
-          .toBeGreaterThanOrEqual(before.shiftsWithValidCharge);
+          .soft(r.overtime, "overtime, plus one per gap filled over before")
+          .toBeLessThanOrEqual(before.overtime + gapsFilledOverBefore);
         expect
-          .soft(r.overtime, "overtime assignments")
-          .toBeLessThanOrEqual(before.overtime);
+          .soft(r.placesFilled, "staff places filled alone")
+          .toBeGreaterThanOrEqual(before.placesFilled - 2);
       });
     },
   );

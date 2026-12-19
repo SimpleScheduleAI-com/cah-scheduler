@@ -49,62 +49,25 @@ interface Summary {
 // Cost: unmet 56 to 8 (most 14 to 3), runs unchanged (2 over, longest 3),
 // regular weekend shifts 86 to 84, most weekend shifts 7 (Laura Peterson and
 // Rebecca Hall), weekend score 0.272 to 0.286. Dollars unchanged on both.
+// Re-recorded for 1.26.0 (2026-12-19): weekends counted as weekends and
+// worked as Saturday+Sunday pairs, and the figures gain the weekend limit
+// (limit 3 for these 6 weeks). Plain: dollars 138474 to 138324; ordinary
+// unmet 8 to 6 (most 5 to 3: Carol Ramirez and Denise Walker), plus 7
+// Saturday/Sunday days off that gave way (preferenceMisses 8 to 13); runs
+// over: Marcus Reyes (4) to Rebecca Hall (3); weekends over the limit: Denise
+// Walker, 4 of 6 (1 over); 10 single-day weekends; most weekend shifts 5 to 7
+// (Denise Walker), regular weekend shifts 76 to 73; weekend score 0.213 to
+// 0.493. Cost: dollars 137874 to 137886; ordinary unmet 8 to 7 (most 3 to 2),
+// 4 days off gave way (preferenceMisses 8 to 11); runs over: Lamar Butler and
+// Rebecca Hall (3) to Denise Walker (3); nobody over the limit; 4 single-day
+// weekends; most weekend shifts 7 to 6, regular weekend shifts 84 (same);
+// weekend score 0.286 to 0.268. The Fairness own run: 3 agency shifts kept
+// (was 4), most weekend shifts 6 (as before), nobody over the limit or the
+// run maximum.
 const PINNED_PLAIN_BUILD = {
   inPool: true,
   assignmentCount: 378,
-  dollars: 138474,
-  figures: {
-    staffOvertime: 0,
-    mostOvertime: {
-      count: 0,
-      staffIds: [],
-    },
-    mostUnmetPreferences: {
-      count: 5,
-      staffIds: ["Carol Ramirez"],
-    },
-    unmetPreferences: 8,
-    weekendRuns: {
-      max: 2,
-      longest: {
-        count: 4,
-        staffIds: ["Marcus Reyes"],
-      },
-      over: ["Marcus Reyes"],
-    },
-    mostWeekendShifts: {
-      count: 5,
-      staffIds: [
-        "Angela Torres",
-        "Carol Ramirez",
-        "Curtis Powell",
-        "Lamar Butler",
-        "Laura Peterson",
-        "Marcus Reyes",
-        "Raymond Patterson",
-        "Rebecca Hall",
-      ],
-    },
-    regularWeekendShifts: 76,
-  },
-  placesFilled: 378,
-  placesShort: 0,
-  chargeMissing: 0,
-  supervisorMissing: 0,
-  chargeCovered: 84,
-  supervisorCovered: 0,
-  overtime: 0,
-  staffOvertime: 0,
-  agency: 0,
-  costScore: 0.0003968253968253969,
-  weekendScore: 0.21263948865178622,
-  preferenceScore: 0.011379800853485065,
-  preferenceMisses: 8,
-};
-const PINNED_COST_BUILD = {
-  inPool: true,
-  assignmentCount: 378,
-  dollars: 137874,
+  dollars: 138324,
   figures: {
     staffOvertime: 0,
     mostOvertime: {
@@ -113,36 +76,138 @@ const PINNED_COST_BUILD = {
     },
     mostUnmetPreferences: {
       count: 3,
-      staffIds: ["Denise Walker"],
+      staffIds: ["Carol Ramirez", "Denise Walker"],
     },
-    unmetPreferences: 8,
+    unmetPreferences: 6,
     weekendRuns: {
       max: 2,
       longest: {
         count: 3,
-        staffIds: ["Lamar Butler", "Rebecca Hall"],
+        staffIds: ["Rebecca Hall"],
       },
-      over: ["Lamar Butler", "Rebecca Hall"],
+      over: ["Rebecca Hall"],
+    },
+    weekendLimit: {
+      limit: 3,
+      weekends: 6,
+      most: {
+        count: 4,
+        staffIds: ["Denise Walker"],
+      },
+      over: ["Denise Walker"],
+      mostOver: 1,
+      totalOver: 1,
+      singleDays: 10,
+      weekendDaysOff: {
+        misses: 7,
+        staffIds: [
+          "Dana Coleman",
+          "Gloria Simmons",
+          "Hector Morales",
+          "Tamara Hughes",
+          "Tiffany Ross",
+        ],
+      },
     },
     mostWeekendShifts: {
       count: 7,
-      staffIds: ["Laura Peterson", "Rebecca Hall"],
+      staffIds: ["Denise Walker"],
+    },
+    regularWeekendShifts: 73,
+  },
+  placesFilled: 378,
+  chargeCovered: 84,
+  supervisorCovered: 0,
+  placesShort: 0,
+  chargeMissing: 0,
+  supervisorMissing: 0,
+  overtime: 0,
+  staffOvertime: 0,
+  agency: 0,
+  costScore: 0.00026455026455026457,
+  weekendScore: 0.4934120969151435,
+  preferenceScore: 0.018361581920903956,
+  preferenceMisses: 13,
+};
+const PINNED_COST_BUILD = {
+  inPool: true,
+  assignmentCount: 378,
+  dollars: 137886,
+  figures: {
+    staffOvertime: 0,
+    mostOvertime: {
+      count: 0,
+      staffIds: [],
+    },
+    mostUnmetPreferences: {
+      count: 2,
+      staffIds: ["Carol Ramirez", "Denise Walker", "Rebecca Hall"],
+    },
+    unmetPreferences: 7,
+    weekendRuns: {
+      max: 2,
+      longest: {
+        count: 3,
+        staffIds: ["Denise Walker"],
+      },
+      over: ["Denise Walker"],
+    },
+    weekendLimit: {
+      limit: 3,
+      weekends: 6,
+      most: {
+        count: 3,
+        staffIds: [
+          "Angela Torres",
+          "Brian Sanders",
+          "Curtis Powell",
+          "Dana Coleman",
+          "Denise Walker",
+          "Gloria Simmons",
+          "Hector Morales",
+          "Laura Peterson",
+          "Marcus Reyes",
+          "Raymond Patterson",
+          "Rebecca Hall",
+          "Renee Foster",
+          "Tamara Hughes",
+          "Tiffany Ross",
+        ],
+      },
+      over: [],
+      mostOver: 0,
+      totalOver: 0,
+      singleDays: 4,
+      weekendDaysOff: {
+        misses: 4,
+        staffIds: ["Brian Sanders", "Dana Coleman", "Tamara Hughes"],
+      },
+    },
+    mostWeekendShifts: {
+      count: 6,
+      staffIds: [
+        "Angela Torres",
+        "Curtis Powell",
+        "Denise Walker",
+        "Raymond Patterson",
+        "Renee Foster",
+      ],
     },
     regularWeekendShifts: 84,
   },
   placesFilled: 378,
+  chargeCovered: 84,
+  supervisorCovered: 0,
   placesShort: 0,
   chargeMissing: 0,
   supervisorMissing: 0,
-  chargeCovered: 84,
-  supervisorCovered: 0,
   overtime: 0,
   staffOvertime: 0,
   agency: 0,
   costScore: 0,
-  weekendScore: 0.28635838684789816,
-  preferenceScore: 0.011188811188811189,
-  preferenceMisses: 8,
+  weekendScore: 0.2676081306470846,
+  preferenceScore: 0.015384615384615385,
+  preferenceMisses: 11,
 };
 
 describe("the weekend limit on the vacancy roster (Med-Surg, seed 1)", () => {
@@ -185,7 +250,7 @@ describe("the weekend limit on the vacancy roster (Med-Surg, seed 1)", () => {
     const own = candidates["fairness own run"];
 
     expect(own.figures.mostWeekendShifts.count).toBeLessThanOrEqual(8); // measured 6; was 10 of 12 weekend days before the rule
-    expect(own.agency).toBeGreaterThanOrEqual(1); // measured 4; was 0: the bookings the rule keeps
+    expect(own.agency).toBeGreaterThanOrEqual(1); // measured 3 (4 before 1.26.0); was 0: the bookings the rule keeps
     expect(own.staffOvertime).toBe(0);
     expect(own.placesFilled).toBe(candidates.baseline.placesFilled);
     expect(candidates.baseline).toEqual(PINNED_PLAIN_BUILD); // the plain build is untouched

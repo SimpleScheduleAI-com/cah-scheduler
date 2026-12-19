@@ -21,7 +21,9 @@ import {
   shiftCostOf,
   shiftPreferenceFits,
 } from "./choice";
-import { periodInfo, withinContract } from "./contract";
+import { isRegularStaff, periodInfo, withinContract } from "./contract";
+import { hasWeekendRoom } from "./choice";
+import { singleDaysChange } from "./weekends-worked";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import { shiftNeed } from "@/lib/staffing/need";
 import { worsensShortfall } from "@/lib/staffing/places";
@@ -1429,6 +1431,16 @@ export function weekendRedistributionSweep(
     if (excessIndices.length === 0 && streakIndices.length === 0) break;
 
     outer: for (const exIdx of excessIndices) {
+      // Weekends are worked as Saturday+Sunday pairs (1.26.0): the sweep moves
+      // a weekend shift only off a weekend its holder works one day of (her
+      // weekend goes, whole), never half of a pair (that would leave her and
+      // the taker each a single day).
+      const given = assignments[exIdx];
+      const givenSat = getWeekendId(given.date);
+      const givenOther =
+        given.date === givenSat ? addDays(givenSat, 1) : givenSat;
+      if (state.hasWorkedDate(given.staffId, givenOther)) continue;
+      const givenShift = context.shiftMap.get(given.shiftId)!;
       for (let j = 0; j < assignments.length; j++) {
         if (j === exIdx) continue;
         if (assignments[exIdx].shiftId === assignments[j].shiftId) continue;
@@ -1443,6 +1455,31 @@ export function weekendRedistributionSweep(
             assignments[j].staffId,
           ) >=
           spread.now - SWEEP_EPS
+        )
+          continue;
+        // The taker must have room for the weekend: it pairs with a day she
+        // works, or it keeps her within the weekend limit and the run maximum
+        // (hasWeekendRoom, the greedy's own test).
+        const taker = context.staffMap.get(assignments[j].staffId);
+        if (!taker || !hasWeekendRoom(taker, givenShift, state, context))
+          continue;
+        // Nor more single-day weekends (singleDaysChange): the batch gate
+        // judges the weekend measures in the closing phase's order, and a
+        // move it would refuse must not be proposed (bound 9).
+        const giver = context.staffMap.get(given.staffId);
+        const counted = (s: StaffInfo | undefined) =>
+          !!s && isRegularStaff(s) && !s.weekendExempt;
+        if (
+          singleDaysChange({
+            date: given.date,
+            period: wrPeriod.start ? wrPeriod : null,
+            giverCounted: counted(giver),
+            giverWorksOther: false,
+            giverDaysOff: giver?.preferences?.preferredDaysOff ?? [],
+            takerCounted: counted(taker),
+            takerWorksOther: state.hasWorkedDate(taker.id, givenOther),
+            takerDaysOff: taker.preferences?.preferredDaysOff ?? [],
+          }) > 0
         )
           continue;
         if (!isSwapValid(state, assignments, exIdx, j, context)) continue;

@@ -4,14 +4,14 @@
  * runs short of RN hours and the three variants have something to differ on.
  * Seed 1, Med-Surg, the harness's dates, through the real import route, the
  * real generation job and the real scenarios API:
- *  (a) the schedule written (the Fairness pick, which on this roster at seed 1
- *      is the baseline build) has no overtime a one-step or two-step move would
- *      relieve;
+ *  (a) the schedule written (the Fairness pick: the baseline build until
+ *      1.26.0, the Fairness build's own run since) has no overtime a one-step
+ *      or two-step move would relieve;
  *  (b) no shift is short of a required role and no hard rule is broken;
- *  (c) the baseline build holds every free weekend exchange, so no other build
- *      is fairer by being the same hours shared more evenly: the Fairness row
- *      is the baseline (the founder's ruling of 2026-11-30: per-diem nurses
- *      absorb the vacancies, so no overtime is asked);
+ *  (c) the baseline build takes the free weekend exchanges, and on the
+ *      schedule written the free sweep finds nothing it may take (the
+ *      founder's ruling of 2026-11-30: per-diem nurses absorb the vacancies,
+ *      so no overtime is asked);
  *  (d) Cost is offered, at least $50 cheaper than the Fairness row;
  *  (e) the two stored schedules differ, and the Cost one can be applied.
  *
@@ -66,7 +66,7 @@ describe("the short-staffed sample", () => {
     );
   });
 
-  it("the schedule written (the baseline build here) has no relievable overtime, covers every place and holds every free weekend exchange; the Fairness row is that build; Cost is offered at least $50 cheaper", async () => {
+  it("the schedule written (the Fairness own run here) has no relievable overtime, covers every place and holds every free weekend exchange; the Fairness row is that build; Cost is offered at least $50 cheaper", async () => {
     const g = await importAndGenerate(
       buildSampleWorkbook(TODAY, { shortStaffed: true }),
       "Med-Surg",
@@ -123,21 +123,35 @@ describe("the short-staffed sample", () => {
       g.result.hardViolations.map((v) => `[${v.ruleId}] ${v.description}`),
     ).toEqual([]);
 
-    // (c) The baseline build holds the weekend exchanges that cost nothing
+    // (c) The baseline build takes the weekend exchanges that cost nothing
     // (founder, 2026-12-06): it took some on this roster (the audit entry
-    // counts them), and run again on the stored schedule (the baseline, see
-    // below) the guarded Fairness sweep finds nothing free left to take.
+    // counts them), and run again on the stored schedule the guarded
+    // Fairness sweep finds nothing free left to take.
     const { takeFreeFairnessExchanges } =
       await import("@/lib/engine/scheduler/runner");
     // ("nothing_found", not merely "not taken": a refused batch would also be
     // not taken.)
+    //
+    // One named exception, this run only (the coordinator's ruling 3,
+    // 2026-12-19): with paired weekends (1.26.0) the sweep finds one batch
+    // here, Carol Ramirez and Rebecca Hall exchanging their charge day shifts
+    // of 30 November and 5 December, and refuses it as "relievable_overtime".
+    // Measured on a copy: the batch alone is equal to the written schedule
+    // on every fairness step (compareFairness 0) with the same coverage and
+    // paid hours; overtime relief on the batch then hands agency nurse
+    // Zachary Nolan's day shift of 11 December to Tiffany Ross (agency 1 to
+    // 0, Ross 168 to 180 hours), which changes paid hours and is still equal
+    // on every fairness step. So batch plus relief is not fairer than the
+    // schedule written, and the refusal stands; any other reason fails.
     expect(
+      ["nothing_found", "relievable_overtime"],
+      "the free sweep still finds an exchange in the baseline",
+    ).toContain(
       takeFreeFairnessExchanges(
         { assignments: writtenDrafts, understaffed: [] },
         context,
       ).reason,
-      "the free sweep still finds an exchange in the baseline",
-    ).toBe("nothing_found");
+    );
     const generated = db
       .select()
       .from(schema.exceptionLog)
@@ -149,16 +163,22 @@ describe("the short-staffed sample", () => {
       storedCandidate?: string;
     };
     expect(generated.freeExchangeAssignments).toBeGreaterThan(0);
-    // What this roster gives today, so a change shows: the Fairness pick is
-    // the baseline build, so the drafts checked above are the baseline's.
-    expect(generated.storedCandidate).toBe("baseline");
+    // What this roster gives today, so a change shows. Until 1.26.0 the
+    // Fairness pick was the baseline build (its one unmet preference against
+    // the own run's three; both had nurses on runs of weekends over 2: two,
+    // longest 4, and one). With paired weekends (1.26.0) no build has an
+    // ordinary unmet preference or staff overtime; the baseline leaves Angela
+    // Torres on a run of 5 weekends, 2 over the limit of 3, and the
+    // Fairness build's own run has nobody over either (one agency shift,
+    // $648 more), so it is the pick by the weekend steps.
+    expect(generated.storedCandidate).toBe("fairness own run");
 
     // Through GET /api/scenarios: no other build is fairer by sharing the
     // same hours more evenly. Until 2026-12-06 a Fairness card was offered
     // here with exactly these exchanges (per-diem nurses absorb the
     // vacancies, so no overtime is asked and all Fairness could do was move
     // shifts between people whose hours stay the same); the baseline now
-    // holds them, and the Fairness row is the baseline's own schedule.
+    // holds them. The Fairness row is the schedule written.
     const route = await import("@/app/api/scenarios/route");
     const res = await route.GET(
       new Request(`http://localhost/api/scenarios?scheduleId=${g.scheduleId}`),
@@ -168,7 +188,7 @@ describe("the short-staffed sample", () => {
     const byName = new Map(rows.map((r) => [r.name, r]));
     const fair = byName.get("Fairness Optimized")!;
     const cost = byName.get("Cost Optimized")!;
-    // The Fairness row is the schedule written (the baseline's), selected.
+    // The Fairness row is the schedule written, selected.
     const writtenPairs = writtenDrafts
       .map((a) => `${a.shiftId}|${a.staffId}`)
       .sort();

@@ -6,6 +6,182 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.26.0] - 2026-12-19
+
+Weekends are counted as weekends and worked as Saturday+Sunday pairs. Founder,
+2026-12-19: "ideally, whoever is working the weekend should work Saturday and
+Sunday together"; asked whether a preferred Saturday or Sunday off should give
+way when keeping it leaves another nurse over her weekend limit or alone on a
+single day: "Yes, give way". The coordinator's rulings of the same day on the
+short-roster bounds and the `relievable_overtime` gate are in
+`docs/DECISIONS.md`.
+
+### Changed
+
+- **"Weekend Shifts Required" becomes "Weekends Over the Limit"** (rule id
+  `weekend-count` kept; `weekend-holiday-fairness.ts`, the name and
+  description in `rules/rule-names.ts`, used by the Rules page, `seed-core.ts`
+  and the import route). A weekend is Saturday + Sunday and counts once when
+  she works either day; the unit's number is a ceiling of weekends worked,
+  scaled to the schedule's length (`scaledWeekendLimit`: 3 per 6 weeks is 2
+  in 4 weeks), the period being the schedule's dates. One flag per weekend
+  over, on her latest weekends: "Denise Walker works 4 of the 6 weekends in
+  this schedule; the unit's limit is 3 for 6 weeks. Extra weekend: Mar 13-14."
+  Weekends in other units inside the dates count but are flagged there. One
+  count for the rule, the builder, the closing phase and the figures
+  (`scheduler/weekends-worked.ts`, new).
+- **The generator pairs.** After the cost group, contract and shift-type
+  tiers, greedy keeps nurses with room under the limit (`hasWeekendRoom`),
+  then among them the nurse who already works the other day of the weekend on
+  the same shift type (`preferThePair`), each tier narrowing only when it
+  leaves someone; a nurse who asked to avoid weekends is never preferred for
+  the pair. Scoring counts weekends, not shifts, and gives a pair bonus
+  (`PAIR_BONUS`, 1.5 × the weekend weight) only when the shift misses none of
+  her ordinary preferences, keeps her week at 40 hours or under and is not in
+  a run over the weekends-in-a-row maximum: the pair never beats an ordinary
+  preference, an overtime hour or a run over the maximum. A regular nurse's
+  Saturday/Sunday day-off miss costs 0.3 × the weekend weight. The weekend
+  sweep never takes a shift from a nurse who works the other day and adds no
+  single-day weekend.
+- **The closing phase has four goals** (`closing-phase.ts`): preferences
+  (ordinary misses); weekends: runs over the maximum, then weekends over the
+  limit (`tryLimitNurse`), then single-day weekends (`tryPairNurse`); quick
+  turnarounds; weekend days off (`tryDayOffNurse`). Its weekend ceiling counts
+  weekends (counted in shifts it refused the move that makes a pair). The
+  preferences goal and the run part may put a partner over the limit (they
+  rank before it); the limit and single-day parts may not: a nurse within her
+  limit is never pushed over it (`limitFree(goal, weekendPart)`).
+- **A regular nurse's Saturday or Sunday day off gives way** when keeping it
+  would put another nurse over her weekend limit or her most weekends in a
+  row, or leave another nurse a single-day weekend (`weekendDayOffMiss`,
+  `splitMisses`, `preference-misses.ts`). Never past her own limit, run
+  maximum, contract, a hard rule or into overtime. Weekday days off, shift
+  types, avoid-weekends, exempt and non-regular staff unchanged. The flag on
+  such a shift ends "(a Saturday or Sunday day off gives way when keeping it
+  would put another nurse over her weekend limit or her most weekends in a
+  row, or leave another nurse a single-day weekend)"; the Fairness audit entry
+  ends "Weekend days off: N nurses worked a preferred Saturday or Sunday off
+  (M shifts); such a day off gives way ..."; the card has its own line.
+- **The fairness order has ten steps** (`fairness-order.ts`): 7 most weekends
+  over the limit on one nurse, 8 weekends over the limit in all, 9
+  single-day weekends, 10 Saturday/Sunday days off not met (replacing most
+  weekend shifts and regular weekend shifts). `unmetPreferences` counts
+  ordinary misses. Two options of which one was stored before 1.26.0 are
+  compared on the old eight steps (`LEGACY_FAIRNESS_STEPS`, `stepsFor`).
+
+### Measured
+
+Stress harness (`.superpowers/trace/stress`, 36 rosters × 2 seeds, 72
+Fairness options; 1.25.1 → 1.26.0, totals; "rose/fell" count schedules):
+
+| Fairness option                           | 1.25.1 | 1.26.0 | rose in | fell in |
+| ----------------------------------------- | ------ | ------ | ------- | ------- |
+| Nurses over the weekend limit             | 560    | 24     | 0       | 72      |
+| Weekends over the limit                   | 705    | 31     | 0       | 72      |
+| Single-day weekends                       | 4,144  | 1,378  | 0       | 72      |
+| Nurse-weekends (regular staff)            | 5,820  | 4,424  | 0       | 71      |
+| Ordinary unmet preferences                | 573    | 475    | 11      | 40      |
+| Staff overtime shifts                     | 147    | 144    | 0       | 3       |
+| Nurses over the weekends-in-a-row maximum | 87     | 27     | 3       | 35      |
+| Saturday/Sunday days off that gave way    | 150    | 595    | 65      | 2       |
+
+Ordinary misses rose on 11 Fairness options (Med-Surg vacancy rosters
+A, X, Y by 1 to 5, D, E and K by 1 to 3); every one of them is a nurse
+who prefers days working a night (or the reverse). They are not from the
+pairing: with the pair tier removed the X roster (seed 1) still has 7, with
+the weekend-room tier removed it has 2 on Med-Surg but its ICU goes from 8
+to 12 and two nurses go over the limit. The room tier changes who still has
+hours later in the build; it never puts a nurse on a shift type she does
+not want when one who wants it is in the same cost group. The pairing
+itself never beats an ordinary preference, an overtime hour or a run over
+the maximum (scoring and `makesWeekendPair` above). Generation time: 1,352 s
+for the 72 schedules (1,300 s before), slowest 68 s (70 s before).
+
+Default sample (Fairness option; weekends over the limit, single-day
+weekends, nurse-weekends; and the Saturday/Sunday days off that gave way):
+
+| Schedule                  | Over the limit         | Single days | Nurse-weekends | Days off that gave way                                                                                        |
+| ------------------------- | ---------------------- | ----------- | -------------- | ------------------------------------------------------------------------------------------------------------- |
+| Seed 1, 4 weeks, Med-Surg | 9 → 0                  | 38 → 8      | 55 → 40        | 1 → 10 (Tamara Hughes, James Wilson, Dana Coleman, Tiffany Ross, Hector Morales, Gloria Simmons)              |
+| Seed 1, 4 weeks, ICU      | 2 → 0                  | 16 → 2      | 24 → 17        | 1 → 3 (Dominic Rhodes, Shannon Pruitt)                                                                        |
+| Seed 1, 6 weeks, Med-Surg | 13 → 1 (Denise Walker) | 58 → 8      | 83 → 58        | 2 → 11 (Brian Sanders, Tamara Hughes, James Wilson, Kevin Turner, Dana Coleman, Tiffany Ross, Gloria Simmons) |
+| Seed 1, 6 weeks, ICU      | 6 → 0                  | 28 → 0      | 38 → 24        | 2 → 8 (Shannon Pruitt, Dominic Rhodes, Carlos Mendez, Vincent Alvarez)                                        |
+| Seed 2, 4 weeks, Med-Surg | 10 → 0                 | 40 → 2      | 56 → 37        | 0 → 15 (8 nurses)                                                                                             |
+| Seed 2, 4 weeks, ICU      | 3 → 0                  | 18 → 2      | 25 → 17        | 0 → 4 (2 nurses)                                                                                              |
+| Seed 2, 6 weeks, Med-Surg | 13 → 0                 | 54 → 6      | 81 → 57        | 0 → 17 (8 nurses)                                                                                             |
+| Seed 2, 6 weeks, ICU      | 4 → 0                  | 20 → 0      | 34 → 24        | 1 → 8 (4 nurses)                                                                                              |
+
+No ordinary preference is unmet on any of them, before or after, and no
+staff overtime. What the days off bought: every other nurse's weekends
+within the limit but Denise Walker's one (blocked by charge shifts, James
+Wilson's nights preference and two nurses' overtime), and single days down
+by 80 to 100 percent.
+
+Founder snapshot, Feb-Mar: ICU, same build, ordinary unmet 5 → 6 (Vincent
+Alvarez 3 → 4; the helping moves left are refused by his own preferences,
+overtime, hard rules and quick turnarounds), weekends over the limit 3 → 0;
+Med-Surg, same build, nurses over the weekends-in-a-row maximum 1 → 2
+(longest 3), agency 10 → 11 (+$642, from construction), weekends over the
+limit 6 → 1 (Rebecca Hall).
+
+### Tests and pins moved
+
+- New: `scheduler/closing-phase.test.ts` (the Hector shape: prefers Sundays
+  off, works both days rather than leave another nurse a lone Sunday; a day
+  off that costs nobody is kept; the James shape: prefers both days off,
+  works one weekend up to his limit while another nurse is over, no second;
+  nobody over, his days off kept; own limit: a nurse at her limit is never
+  given a weekend over it, reason "weekend limit");
+  `integration/weekend-limit-bound.test.ts` (default sample, seeds 1 and 2,
+  4 and 6 weeks, Med-Surg and ICU: no regular nurse over the scaled limit but
+  Denise Walker on seed 1, 6 weeks, Med-Surg, named with what blocks her; the
+  rule's flags equal the builder's count, nurse by nurse); weekend-count rule
+  tests in `rules/soft-rules.test.ts`; fairness-order steps and the legacy
+  order in `scenarios/fairness-order.test.ts`.
+- Pins, old → new:
+  - `integration/variants.test.ts` (default sample, Med-Surg, seed 1):
+    dollars 137,226 → 137,190 (baseline, both Cost builds); preferenceMisses
+    (ordinary plus weekend days off) Fairness own run 4 → 11, fairness
+    derived 2 → 10, Cost own run 2 → 15, cost derived 3 → 10; weekend score
+    0.221 → 0.338, 0.214 → 0.405, 0.232 → 0.347, 0.181 → 0.405; the
+    Fairness pick baseline → fairness own run; Cost `cost_below_contract`
+    (refused fairness own run) → `cost_no_premium` (the others are $36
+    cheaper, under $50); the own run's weekend-score gap 0.0076 → −0.0674.
+  - `integration/closing-phase.test.ts` (Med-Surg, seed 1): objectives gain
+    the weekend limit, single days and weekend days off; off: ordinary unmet
+    20 → 9, run nurses over 6 → 4, quick turnarounds 12 → 5; all goals: 2 → 0
+    unmet, 1 → 0 quick turnarounds, 1 weekend over the limit, 3 single days,
+    11 weekend days off; the build written with the phase is now the own run.
+  - `integration/weekend-limit.test.ts` (vacancy roster): plain build dollars
+    138,474 → 138,324, Cost 137,874 → 137,886; figures as in the test's
+    comment; the own run keeps 3 agency shifts (was 4).
+  - `integration/two-cards-bounds.test.ts`, leave sample seed 2: Cost not
+    offered (`cost_below_contract`) → offered, the baseline $624 cheaper,
+    cutting nobody (the Fairness pick books one agency shift so that no nurse
+    works 3 of 4 weekends).
+  - `integration/fair-hours.test.ts`, short roster: 2 weeks 104 / 17 / 18 →
+    106 / 17 / 20 (places, charge, overtime); 6 weeks 314 / 50 / 56 → 312 /
+    56 / 54; bounds restated by the coordinator's rulings 1 and 2.
+  - `integration/short-staffed-sample.test.ts`: the written build baseline →
+    fairness own run; the free-exchange refusal may be `relievable_overtime`
+    (ruling 3).
+  - Unit tests restated for weekends: `state`, `weekday-utc`,
+    `overtime-relief`, `weekend-runs`, `runner-measure`, `texas-time`,
+    `outside-assignments-rules`.
+
+Files: `src/lib/engine/scheduler/weekends-worked.ts` (new),
+`src/lib/engine/rules/rule-names.ts` (new), `choice.ts`, `scoring.ts`,
+`local-search.ts`, `closing-phase.ts`, `state.ts`, `index.ts`, `runner.ts`,
+`rules/weekend-holiday-fairness.ts`, `rules/preference-match.ts`,
+`scenarios/fairness-order.ts`, `preference-misses.ts`, `variant-wording.ts`,
+`app/rules/page.tsx`, `app/scenarios/page.tsx`, `app/api/scenarios/route.ts`,
+`app/api/import/route.ts`, `db/seed-core.ts`, the tests above,
+`RULES_SPECIFICATION.md` (1.21.0), `docs/05`, `docs/11`,
+`docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/KNOWN-TRAPS.md`,
+`package.json`, `package-lock.json`, `CLAUDE.md`.
+
+---
+
 ## [1.25.1] - 2026-12-13
 
 A stress run of the two cards (2026-12-13; stress harness, git-ignored)

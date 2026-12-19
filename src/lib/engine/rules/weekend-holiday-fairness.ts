@@ -1,18 +1,26 @@
-import type {
-  RuleEvaluator,
-  RuleContext,
-  RuleViolation,
-  AssignmentInfo,
-} from "./types";
+import type { RuleEvaluator, RuleContext, RuleViolation } from "./types";
 import { db } from "@/db";
 import { staffHolidayAssignment } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { isRegularStaff } from "@/lib/engine/scheduler/contract";
 import {
+  addDays,
   getWeekendId as saturdayOfWeekend,
   isWeekend,
   parseUTC,
 } from "@/lib/date/week";
+import {
+  periodOfDates,
+  scaledWeekendLimit,
+  weekendsByStaff,
+  weekendsOfPeriod,
+  weekendsOverLimit,
+} from "@/lib/engine/scheduler/weekends-worked";
+
+import { WEEKEND_LIMIT_RULE_NAME } from "./rule-names";
+
+/** What the Fairness Flags card shows for the weekend limit (it read "Weekend Shifts Required" before 1.26.0). */
+export { WEEKEND_LIMIT_RULE_NAME };
 
 /**
  * Holiday groups - maps individual holiday names to logical holiday groups.
@@ -30,93 +38,107 @@ function getLogicalHolidayName(holidayName: string): string {
   return HOLIDAY_GROUPS[holidayName] ?? holidayName;
 }
 
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+/** "Jan 16-17" / "Jan 30-Feb 1" for the weekend whose Saturday is `saturday`. */
+function weekendLabel(saturday: string): string {
+  const sunday = addDays(saturday, 1);
+  const m1 = MONTHS[Number(saturday.slice(5, 7)) - 1];
+  const m2 = MONTHS[Number(sunday.slice(5, 7)) - 1];
+  const d1 = Number(saturday.slice(8, 10));
+  const d2 = Number(sunday.slice(8, 10));
+  return m1 === m2 ? `${m1} ${d1}-${d2}` : `${m1} ${d1}-${m2} ${d2}`;
+}
+
 /**
- * Weekend Count Rule (Soft)
- * Flags each weekend assignment beyond the required count per schedule period.
- * Default is 3 weekend shifts per 6-week schedule.
- * Once a staff member has worked the required number of weekends, any additional
- * weekend assignment is flagged on that specific shift — the manager can swap it
- * for a non-weekend shift to reduce the penalty.
- * Staff marked as weekend_exempt are excluded. So are per-diem and agency staff
- * (not regular staff: they choose the days they offer).
+ * Weekends Over the Limit (Soft; rule id "weekend-count", 1.26.0).
+ * A weekend is Saturday + Sunday, worked when she has a shift on either day
+ * (weekends-worked.ts, the same count the schedule builder uses). The limit is
+ * the unit's weekend number scaled to the schedule's length
+ * (`scaledWeekendLimit`: 3 per 6 weeks is 2 in a 4-week schedule). One flag per
+ * weekend over the limit, on her first shift of that weekend, the latest of
+ * her weekends in this schedule being the ones over. Weekends she works in
+ * other units' schedules inside these dates count toward her total but are
+ * never flagged here (that schedule flags them). Regular staff only
+ * (full-time, part-time, float), and not weekend-exempt staff.
  */
 export const weekendCountRule: RuleEvaluator = {
   id: "weekend-count",
-  name: "Weekend Shifts Required",
+  name: WEEKEND_LIMIT_RULE_NAME,
   type: "soft",
   category: "fairness",
   evaluate: (context: RuleContext): RuleViolation[] => {
     const violations: RuleViolation[] = [];
+    // The schedule's dates (the builder reads its shifts' first and last
+    // dates, the same dates for a schedule with shifts on every day); its
+    // shifts' dates when the context carries no schedule dates.
+    const period =
+      context.scheduleStartDate && context.scheduleEndDate
+        ? { start: context.scheduleStartDate, end: context.scheduleEndDate }
+        : periodOfDates([...context.shiftMap.values()].map((s) => s.date));
+    if (!period) return violations;
+    const limit = scaledWeekendLimit(
+      {
+        weekendShiftsRequired: context.unitConfig?.weekendShiftsRequired ?? 3,
+        schedulePeriodWeeks: context.unitConfig?.schedulePeriodWeeks ?? 6,
+      },
+      period,
+    );
+    const inSchedule = weekendsOfPeriod(period).length;
+    const byStaff = weekendsByStaff(
+      context.assignments,
+      context.priorAssignments ?? [],
+      period,
+      (id) => {
+        const s = context.staffMap.get(id);
+        return !!s && s.isActive && !s.weekendExempt && isRegularStaff(s);
+      },
+    );
+    const weeks = Math.round(
+      (Date.parse(`${period.end}T00:00:00Z`) -
+        Date.parse(`${period.start}T00:00:00Z`)) /
+        (7 * 86_400_000),
+    );
 
-    const requiredCount = context.unitConfig?.weekendShiftsRequired ?? 3;
-
-    // Collect all weekend assignments per staff
-    const staffWeekendAssignments = new Map<string, AssignmentInfo[]>();
-    for (const a of context.assignments) {
-      if (!isWeekend(a.date)) continue;
-      const list = staffWeekendAssignments.get(a.staffId) ?? [];
-      list.push(a);
-      staffWeekendAssignments.set(a.staffId, list);
-    }
-
-    // Weekend shifts the person holds in other units' schedules inside this
-    // schedule's dates count toward her total (outside assignments). They are
-    // never flagged here.
-    const outsideWeekendShifts = new Set<AssignmentInfo>();
-    for (const p of context.priorAssignments ?? []) {
-      if (!isWeekend(p.date)) continue;
-      if (
-        !context.scheduleStartDate ||
-        p.date < context.scheduleStartDate ||
-        p.date > context.scheduleEndDate
-      )
-        continue;
-      const list = staffWeekendAssignments.get(p.staffId);
-      if (!list) continue; // no weekend shift here — nothing to flag
-      const entry: AssignmentInfo = {
-        id: `outside-${p.staffId}-${p.date}-${p.startTime}`,
-        shiftId: "",
-        staffId: p.staffId,
-        isChargeNurse: false,
-        isOvertime: false,
-        isFloat: false,
-        floatFromUnit: null,
-        date: p.date,
-        shiftType: p.shiftType,
-        startTime: p.startTime,
-        endTime: p.endTime,
-        durationHours: p.durationHours,
-        unit: p.unit,
-      };
-      outsideWeekendShifts.add(entry);
-      list.push(entry);
-    }
-
-    // Flag each assignment beyond the required count
-    for (const [staffId, assignments] of staffWeekendAssignments) {
-      const staffInfo = context.staffMap.get(staffId);
-      if (!staffInfo?.isActive || staffInfo.weekendExempt) continue;
-      if (!isRegularStaff(staffInfo)) continue;
-
-      const totalWeekendShifts = assignments.length;
-      if (totalWeekendShifts <= requiredCount) continue;
-
-      // Sort chronologically — the first `requiredCount` are the required ones;
-      // everything after is excess and gets flagged on its specific shift
-      const sorted = [...assignments].sort((a, b) =>
-        a.date.localeCompare(b.date),
-      );
-      const excessAssignments = sorted.slice(requiredCount);
-
-      for (const a of excessAssignments) {
-        if (outsideWeekendShifts.has(a)) continue;
+    for (const [staffId, w] of byStaff) {
+      const extra = weekendsOverLimit(w, limit);
+      if (extra.length === 0) continue;
+      const staffInfo = context.staffMap.get(staffId)!;
+      const name = `${staffInfo.firstName} ${staffInfo.lastName}`;
+      const elsewhere = w.all.size - w.own.size;
+      for (const saturday of extra) {
+        const first = context.assignments
+          .filter(
+            (a) =>
+              a.staffId === staffId &&
+              isWeekend(a.date) &&
+              saturdayOfWeekend(a.date) === saturday,
+          )
+          .sort((a, b) => a.date.localeCompare(b.date))[0];
         violations.push({
           ruleId: "weekend-count",
-          ruleName: "Weekend Shifts Required",
+          ruleName: WEEKEND_LIMIT_RULE_NAME,
           ruleType: "soft",
-          shiftId: a.shiftId,
+          shiftId: first?.shiftId ?? "",
           staffId,
-          description: `${staffInfo.firstName} ${staffInfo.lastName} already has ${requiredCount} required weekend shifts — this is extra weekend shift ${sorted.indexOf(a) + 1} of ${totalWeekendShifts}. Consider swapping for a weekday shift.`,
+          description:
+            `${name} works ${w.all.size} of the ${inSchedule} weekends in this schedule` +
+            `${elsewhere > 0 ? ` (${elsewhere} of them in another unit)` : ""}; ` +
+            `the unit's limit is ${limit}${weeks > 0 ? ` for ${weeks} weeks` : ""}. ` +
+            `Extra weekend: ${weekendLabel(saturday)}.`,
           penaltyScore: 0.5,
         });
       }

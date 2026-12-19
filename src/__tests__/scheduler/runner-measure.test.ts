@@ -84,7 +84,7 @@ describe("measureCandidate", () => {
     expect(isKinder(candidate, baseline)).toBe(false);
   });
 
-  it("measureCandidate carries figures that agree with staffOvertime and preferenceMisses", () => {
+  it("measureCandidate carries figures that agree with staffOvertime and preferenceMisses (ordinary plus weekend days off)", () => {
     const people = [
       makeStaff({
         id: "a",
@@ -121,13 +121,26 @@ describe("measureCandidate", () => {
     expect(m.figures.staffOvertime).toBe(m.staffOvertime);
     expect(m.figures.mostOvertime).toEqual({ count: 1, staffIds: ["a"] });
     expect(m.preferenceMisses).toBe(3);
-    expect(m.figures.unmetPreferences).toBe(m.preferenceMisses);
+    // Her Saturday day off is a weekend day-off miss (1.26.0: it gives way
+    // to the weekend steps), counted on step 10; the shift type and the
+    // weekend wish are ordinary. The two together are preferenceMisses.
+    expect(m.figures.unmetPreferences).toBe(2);
+    expect(m.figures.weekendLimit?.weekendDaysOff).toEqual({
+      misses: 1,
+      staffIds: ["a"],
+    });
+    expect(
+      m.figures.unmetPreferences +
+        (m.figures.weekendLimit?.weekendDaysOff.misses ?? 0),
+    ).toBe(m.preferenceMisses);
     expect(m.figures.mostUnmetPreferences).toEqual({
-      count: 3,
+      count: 2,
       staffIds: ["a"],
     });
     // Two regular nurses on a weekend shift; the agency nurse is not one.
     expect(m.figures.regularWeekendShifts).toBe(2);
+    // One weekend each: nobody over the limit.
+    expect(m.figures.weekendLimit?.totalOver).toBe(0);
   });
 
   it("carries the unrounded cost score, a pairs key equal for equal schedules, and dollars only when given rates", () => {

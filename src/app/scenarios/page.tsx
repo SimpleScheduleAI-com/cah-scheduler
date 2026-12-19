@@ -53,6 +53,8 @@ import {
   statusBadge,
   variantGridClass,
   visibleCards,
+  weekendDaysOffLine,
+  weekendLimitLine,
   weekendLine,
   weekendRunsLine,
 } from "@/lib/scenarios/variant-wording";
@@ -825,8 +827,14 @@ function ScenariosPageContent() {
                 s.notOfferedReason,
               );
               // Every line below is finished by a helper; null means no line.
+              // Weekends worked against the limit (1.26.0); options stored
+              // before it show their weekend-shift line instead.
               const weekend = s.fairnessFigures
-                ? weekendLine(s.facts, s.fairnessFigures, s.figureNames)
+                ? (weekendLimitLine(s.fairnessFigures, s.figureNames) ??
+                  weekendLine(s.facts, s.fairnessFigures, s.figureNames))
+                : null;
+              const weekendDaysOff = s.fairnessFigures
+                ? weekendDaysOffLine(s.fairnessFigures)
                 : null;
               const weekendRuns = s.fairnessFigures
                 ? weekendRunsLine(s.fairnessFigures, s.figureNames)
@@ -893,8 +901,13 @@ function ScenariosPageContent() {
                           <p>
                             {preferencesLine(s.fairnessFigures, s.figureNames)}
                           </p>
-                          {weekend && <p>{weekend}</p>}
                           {weekendRuns && <p>{weekendRuns}</p>}
+                          {weekend && <p>{weekend}</p>}
+                          {weekendDaysOff && (
+                            <p className="text-xs text-muted-foreground">
+                              {weekendDaysOff}
+                            </p>
+                          )}
                         </>
                       )}
                       <p>{agencyLine(s.facts)}</p>

@@ -2,6 +2,10 @@ import type Database from "better-sqlite3";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import * as schema from "./schema";
 import { addDays, format } from "date-fns";
+import {
+  WEEKEND_LIMIT_RULE_DESCRIPTION,
+  WEEKEND_LIMIT_RULE_NAME,
+} from "../lib/engine/rules/rule-names";
 
 function uuid() {
   return crypto.randomUUID();
@@ -1149,10 +1153,10 @@ export async function seedDatabase(
     },
     {
       id: uuid(),
-      name: "Weekend Shifts Required",
+      name: WEEKEND_LIMIT_RULE_NAME,
       ruleType: "soft" as const,
       category: "fairness" as const,
-      description: "Staff must work minimum weekend shifts per period",
+      description: WEEKEND_LIMIT_RULE_DESCRIPTION,
       parameters: { evaluator: "weekend-count" },
       weight: 7.0,
     },

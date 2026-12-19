@@ -1706,3 +1706,83 @@ If wrong: `pickCheapest` without the filter is `pickOnPrice`; the pool rule is
 `eligiblePool` alone (`coversAsWellAs` against the baseline was the rule
 before); the charge step
 is one call per build path in `index.ts` and `runner.ts`.
+
+## 2026-12-19 — Weekends are counted as weekends and worked as Saturday+Sunday pairs; a Saturday or Sunday day off gives way (1.26.0)
+
+Founder, 2026-12-19: "ideally, whoever is working the weekend should work
+Saturday and Sunday together". Asked whether a nurse's preferred Saturday or
+Sunday off should give way when keeping it leaves another nurse over her
+weekend limit or alone on a single day: "Yes, give way".
+
+- **A weekend is Saturday + Sunday and counts once.** The soft rule "Weekend
+  Shifts Required" (it counted weekend shifts against a minimum) becomes
+  "Weekends Over the Limit" (rule id `weekend-count` kept, so stored flags
+  and rule settings still match): the unit's number is a ceiling of weekends
+  worked, scaled to the schedule's length (`scaledWeekendLimit`, 3 per 6
+  weeks is 2 in 4 weeks). One count (`weekends-worked.ts`) for the rule, the
+  builder, the closing phase and the fairness figures.
+- **The generator pairs, below the ordinary preferences.** Greedy keeps
+  nurses with room under the limit first, then among them the nurse who
+  already works the other day; the sweep never breaks a pair; the closing
+  phase takes weekends off nurses over the limit and pairs single days. The
+  pair never beats an ordinary preference, an overtime hour or a run over the
+  maximum (the coordinator's order check of 2026-12-19): the pair bonus in
+  scoring is withheld on a shift that misses an ordinary preference, takes
+  her week past 40 hours or sits in a run over the maximum, and a nurse who
+  asked to avoid weekends is never preferred to make a pair. Measured on the
+  stress rosters, ordinary misses still rose on 11 of 72 Fairness options
+  (fell on 40, 573 to 475 in all): day nurses on nights, traced to the
+  weekend-room tier changing who still has hours later in the build, not to
+  the pairing.
+- **A Saturday/Sunday day off gives way, never the nurse's own limit.** A
+  regular, non-exempt nurse's Saturday or Sunday preferred day off is kept
+  unless keeping it puts another nurse over her limit or run maximum, or
+  leaves another nurse a single-day weekend. She is never pushed over her own
+  limit, her run maximum, a hard rule, her contract or into overtime for it.
+  Weekday days off, shift types, avoid-weekends, exempt and non-regular staff
+  are unchanged. These misses are counted apart (`weekendDaysOff`) and come
+  last in the fairness order.
+- **The fairness order** (ten steps): steps 7 to 10 are the most weekends
+  over the limit on one nurse, weekends over the limit in all, single-day
+  weekends, Saturday/Sunday days off not met. When either option compared was
+  stored before 1.26.0 (no `weekendLimit` figures) both are compared on the
+  old eight steps (`LEGACY_FAIRNESS_STEPS`, `stepsFor`), so an old option is
+  never read as nobody over the limit.
+
+**The coordinator's rulings of 2026-12-19** (on the builder's stop report,
+the bounds of `fair-hours.test.ts` and `short-staffed-sample.test.ts`; the
+coordinator's, not the founder's):
+
+1. **Short roster, 2 weeks.** Pairing filled two more RN places (106 against
+   104 of 112; charge shifts 17 both) and staff overtime rose 18 to 20. Every
+   RN already worked three shifts a week; both added overtime shifts fill
+   places open before (rn3-3's fifth shift in the week of 2 March, rn5-1's in
+   the week of 9 March), none comes from pairing. Ruling: keep "places +
+   charge ≥ before" and "places ≥ before − 1"; overtime may rise by at most
+   the gaps filled over before.
+2. **Short roster, 6 weeks.** The pool chose a build with 4 fewer places
+   filled and 5 more charge duties covered (312 places and 56 charge shifts,
+   against the baseline's 314 and 50 at 1.25.1). Ruling: places + charge ≥
+   364, overtime ≤ 56 plus the gaps allowance, places ≥ 312 (before − 2);
+   stop if places fall further on any seed. `compareCoverage` is unchanged.
+3. **`relievable_overtime` on the short-staffed sample.** The baseline's free
+   exchanges (Carol Ramirez and Rebecca Hall trade their charge day shifts of
+   30 November and 5 December) are no fairer than the baseline, and relief on
+   the batch only moves an agency day (Zachary Nolan, 11 December) to Tiffany
+   Ross (agency 1 to 0, Ross 168 to 180 h): paid hours change, and
+   `compareFairness` reads 0. So batch plus relief is not fairer, and the
+   gate's refusal stands; the test allows `relievable_overtime` for that named
+   run, with this evidence. The schedule written there is now the Fairness
+   own run (no run of weekends over the maximum, 1 agency shift, $648 more
+   than the baseline, whose Angela Torres works a run of 5 weekends).
+
+Rejected: (1) counting weekend shifts with Saturday and Sunday weighed apart
+(the old rule): a nurse on both days of one weekend looked worse than one on
+Saturdays of two; (2) honouring every
+Saturday/Sunday day off first: it left other nurses alone on single days and
+over their limits, against the founder's "Yes, give way".
+
+If wrong: the pairing tier is `preferThePair` in `choice.ts` (the pair bonus
+is `PAIR_BONUS` in `scoring.ts`); the give-way is
+`weekendDayOffMiss` (`preference-misses.ts`) and `limitFree` in
+`closing-phase.ts`; the old order is `LEGACY_FAIRNESS_STEPS`.

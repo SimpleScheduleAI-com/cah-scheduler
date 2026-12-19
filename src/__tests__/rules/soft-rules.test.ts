@@ -515,13 +515,13 @@ describe("weekend-count rule", () => {
     expect(weekendCountRule.evaluate(ctx)).toHaveLength(0);
   });
 
-  it("flags each excess weekend shift with flat 0.5 penalty", () => {
+  it("flags each weekend over the limit with flat 0.5 penalty", () => {
     const staff = makeStaff({
       id: "staff-1",
       isActive: true,
       weekendExempt: false,
     });
-    // 5 weekend shifts (required 3) → 2 excess → 2 violations, each penaltyScore=0.5
+    // 5 weekends (limit 3 for the 6-week schedule) → 2 over → 2 violations, each penaltyScore=0.5
     const weekendDates = [
       "2026-02-07",
       "2026-02-14",
@@ -539,6 +539,59 @@ describe("weekend-count rule", () => {
     const violations = weekendCountRule.evaluate(ctx);
     expect(violations).toHaveLength(2);
     expect(violations.every((v) => v.penaltyScore === 0.5)).toBe(true);
+    // The latest weekends are the ones over, one flag on each.
+    expect(violations.map((v) => v.shiftId)).toEqual([
+      assignments[3].shiftId,
+      assignments[4].shiftId,
+    ]);
+    expect(violations[0].ruleName).toBe("Weekends Over the Limit");
+    expect(violations[0].description).toContain(
+      "works 5 of the 6 weekends in this schedule; the unit's limit is 3 for 6 weeks",
+    );
+  });
+
+  it("Saturday and Sunday of one weekend are one weekend (1.26.0)", () => {
+    const staff = makeStaff({ id: "staff-1" });
+    // Three weekends worked as pairs: six weekend shifts, three weekends,
+    // within the limit of 3. Before 1.26.0 this was flagged three times.
+    const dates = [
+      "2026-02-07",
+      "2026-02-08",
+      "2026-02-21",
+      "2026-02-22",
+      "2026-03-07",
+      "2026-03-08",
+    ];
+    const assignments = dates.map((d, i) =>
+      makeAssignment({ id: `a${i}`, staffId: "staff-1", date: d }),
+    );
+    const ctx = makeContext({
+      assignments,
+      staffMap: new Map([["staff-1", staff]]),
+    });
+    expect(weekendCountRule.evaluate(ctx)).toHaveLength(0);
+  });
+
+  it("the limit is scaled to the schedule's length: 2 of a 4-week schedule (1.26.0)", () => {
+    const staff = makeStaff({ id: "staff-1" });
+    // A 4-week schedule, 3 per 6 weeks → 2. Three weekends, one day each:
+    // one over, flagged on the latest.
+    const dates = ["2026-02-07", "2026-02-15", "2026-02-21"];
+    const assignments = dates.map((d, i) =>
+      makeAssignment({ id: `a${i}`, staffId: "staff-1", date: d }),
+    );
+    const ctx = makeContext({
+      assignments,
+      staffMap: new Map([["staff-1", staff]]),
+      scheduleStartDate: "2026-02-02",
+      scheduleEndDate: "2026-03-01",
+    });
+    const violations = weekendCountRule.evaluate(ctx);
+    expect(violations).toHaveLength(1);
+    expect(violations[0].shiftId).toBe(assignments[2].shiftId);
+    expect(violations[0].description).toContain(
+      "works 3 of the 4 weekends in this schedule; the unit's limit is 2 for 4 weeks. Extra weekend: Feb 21-22.",
+    );
   });
 });
 

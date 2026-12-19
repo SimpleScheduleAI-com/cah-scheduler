@@ -17,6 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { fetchJson } from "@/lib/fetch-json";
+import { ruleText } from "@/lib/engine/rules/rule-names";
 import Link from "next/link";
 import {
   BandEditCells,
@@ -314,7 +315,7 @@ export default function RulesPage() {
                       <React.Fragment key={r.id}>
                         <TableRow>
                           <TableCell className="font-medium align-top pt-3">
-                            {r.name}
+                            {ruleText(r).name}
                           </TableCell>
                           <TableCell className="align-top pt-3">
                             <Badge variant="secondary">{r.category}</Badge>
@@ -487,12 +488,14 @@ export default function RulesPage() {
                 <TableBody>
                   {softRules.map((r) => (
                     <TableRow key={r.id}>
-                      <TableCell className="font-medium">{r.name}</TableCell>
+                      <TableCell className="font-medium">
+                        {ruleText(r).name}
+                      </TableCell>
                       <TableCell>
                         <Badge variant="secondary">{r.category}</Badge>
                       </TableCell>
                       <TableCell className="max-w-xs text-sm text-muted-foreground">
-                        {r.description}
+                        {ruleText(r).description}
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">

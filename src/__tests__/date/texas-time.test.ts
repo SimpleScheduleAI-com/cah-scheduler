@@ -62,19 +62,34 @@ describe("weekend-count reads a weekend in UTC", () => {
   const ctxFor = (dates: string[]) =>
     makeContext({
       unitConfig: { ...defaultUnitConfig, weekendShiftsRequired: 0 },
+      scheduleStartDate: "2026-12-28",
+      scheduleEndDate: "2027-02-07",
       assignments: dates.map((date, i) =>
         makeAssignment({ id: `a${i}`, staffId: "s1", date }),
       ),
       staffMap: new Map([["s1", makeStaff({ id: "s1" })]]),
     });
 
+  // The limit is never below one weekend (1.26.0), so two weekends one week
+  // apart are one over it.
+  const weekLater = (date: string) =>
+    new Date(Date.parse(`${date}T00:00:00Z`) + 7 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+
   it("a Saturday and a Sunday are weekend shifts", () => {
-    expect(weekendCountRule.evaluate(ctxFor([SATURDAY]))).toHaveLength(1);
-    expect(weekendCountRule.evaluate(ctxFor([SUNDAY]))).toHaveLength(1);
+    expect(
+      weekendCountRule.evaluate(ctxFor([SATURDAY, weekLater(SATURDAY)])),
+    ).toHaveLength(1);
+    expect(
+      weekendCountRule.evaluate(ctxFor([SUNDAY, weekLater(SUNDAY)])),
+    ).toHaveLength(1);
   });
 
   it("a Monday is not", () => {
-    expect(weekendCountRule.evaluate(ctxFor([MONDAY]))).toHaveLength(0);
+    expect(
+      weekendCountRule.evaluate(ctxFor([MONDAY, weekLater(MONDAY)])),
+    ).toHaveLength(0);
   });
 });
 

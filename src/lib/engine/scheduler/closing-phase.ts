@@ -81,12 +81,17 @@
  * kinds can remove within the guards remain.
  */
 import {
+  addDays,
+  weekdayName,
   getWeekStart as weekStartOf,
   getWeekendId as weekendIdOf,
   isWeekend as isWeekendDay,
 } from "@/lib/date/week";
 import type { StaffInfo } from "@/lib/engine/rules/types";
-import { preferenceChecks } from "@/lib/scenarios/preference-misses";
+import {
+  preferenceChecks,
+  weekendDayOffMiss,
+} from "@/lib/scenarios/preference-misses";
 import {
   compareFairness,
   fairnessFigures,
@@ -111,6 +116,18 @@ import {
   type NurseRuns,
   type RunObjective,
 } from "./weekend-run-facts";
+import {
+  compareLimitObjective,
+  figureOptionsOf,
+  limitObjective,
+  overLimit,
+  singleDayWeekends,
+  weekendLimitFacts,
+  weekendsByStaff,
+  weekendOf,
+  type LimitObjective,
+  type NurseWeekends,
+} from "./weekends-worked";
 import {
   countsForTurnarounds,
   quickTurnaroundCount,
@@ -139,11 +156,13 @@ const getWeekendId = memo(weekendIdOf);
 const isWeekend = memo(isWeekendDay);
 
 /** The phase's goals, in the order they are pursued and compared. */
-export type ClosingGoal = "preferences" | "weekendRuns" | "quickTurnarounds";
+export type ClosingGoal =
+  "preferences" | "weekendRuns" | "quickTurnarounds" | "weekendDaysOff";
 export const CLOSING_GOALS: readonly ClosingGoal[] = [
   "preferences",
   "weekendRuns",
   "quickTurnarounds",
+  "weekendDaysOff",
 ];
 
 /** The most on one nurse, then the total; lower is better on each. */
@@ -169,11 +188,19 @@ function worstAndTotal(values: Iterable<number>): WorstAndTotal {
   return { most, total };
 }
 
-/** The three objectives of a schedule. */
+/** The objectives of a schedule. */
 export interface ClosingObjectives {
+  /** Unmet preferences, less regular nurses' Saturday/Sunday days off. */
   preferences: WorstAndTotal;
+  /** The weekend goal, first part: runs over the maximum. */
   weekendRuns: RunObjective;
+  /** The weekend goal, second part: weekends over the limit (1.26.0). */
+  weekendLimit: LimitObjective;
+  /** The weekend goal, third part: single-day weekends (1.26.0). */
+  singleDays: number;
   quickTurnarounds: WorstAndTotal;
+  /** Regular nurses' preferred Saturday/Sunday days off not met (1.26.0). */
+  weekendDaysOff: WorstAndTotal;
 }
 
 /** Negative when `a` is better on `goal`'s objective, 0 when equal. */
@@ -185,7 +212,13 @@ export function compareGoalObjective(
   if (goal === "preferences")
     return compareWorstAndTotal(a.preferences, b.preferences);
   if (goal === "weekendRuns")
-    return compareRunObjective(a.weekendRuns, b.weekendRuns);
+    return (
+      compareRunObjective(a.weekendRuns, b.weekendRuns) ||
+      compareLimitObjective(a.weekendLimit, b.weekendLimit) ||
+      a.singleDays - b.singleDays
+    );
+  if (goal === "weekendDaysOff")
+    return compareWorstAndTotal(a.weekendDaysOff, b.weekendDaysOff);
   return compareWorstAndTotal(a.quickTurnarounds, b.quickTurnarounds);
 }
 
@@ -210,8 +243,11 @@ export type RefusalReason =
   | "contract week"
   | "unequal length"
   | "preferences"
-  | "weekend-shift ceiling"
+  | "weekend ceiling"
   | "partner's run"
+  | "weekend limit"
+  | "single-day weekend"
+  | "weekend day off"
   | "quick turnaround"
   | "supervision"
   | "role mix"
@@ -287,18 +323,74 @@ const misses = (
   return n;
 };
 
-/** The three objectives of a schedule, read from the drafts and the context's outside rows. */
+/** 1 for a regular nurse's preferred Saturday/Sunday day off on `date` (weekendDayOffMiss). */
+const dayOffCache = new WeakMap<object, Map<string, number>>();
+const dayOffMiss = (staff: StaffInfo | undefined, date: string): number => {
+  if (!staff?.preferences) return 0;
+  let byDate = dayOffCache.get(staff);
+  if (!byDate) dayOffCache.set(staff, (byDate = new Map()));
+  let n = byDate.get(date);
+  if (n === undefined) {
+    n = weekendDayOffMiss(staff.preferences, date, heldToLimit(staff));
+    byDate.set(date, n);
+  }
+  return n;
+};
+/** Misses the preferences goal and guard count: all of them less dayOffMiss. */
+const ordinary = (
+  staff: StaffInfo | undefined,
+  date: string,
+  shiftType: string,
+): number => misses(staff, date, shiftType) - dayOffMiss(staff, date);
+
+/**
+ * The goals a move may put a partner over the weekend limit for: those ranked
+ * before it in the fairness order (preferences; runs over the maximum, the
+ * weekend goal's first part). The weekend goal's own limit and single-day
+ * parts may not (a nurse within her limit is never given a weekend over it to
+ * take one off another nurse or to make a pair: the founder's "never pushed
+ * over her own limit"), nor may the goals after it (quick turnarounds,
+ * weekend days off).
+ */
+const limitFree = (goal: ClosingGoal, weekendPart: WeekendPart): boolean =>
+  goal === "preferences" || (goal === "weekendRuns" && weekendPart === "runs");
+
+/** Which part of the weekend goal is being pursued. */
+type WeekendPart = "runs" | "limit" | "singles";
+
+/** Regular, non-exempt: held to the weekend limit and counted for single-day weekends. */
+const heldToLimit = (s: StaffInfo | undefined): boolean =>
+  !!s && isRegularStaff(s) && !s.weekendExempt;
+
+/** The objectives of a schedule, read from the drafts and the context's outside rows. */
 export function closingObjectives(
   assignments: readonly AssignmentDraft[],
   context: SchedulerContext,
 ): ClosingObjectives {
   const prior = context.priorAssignments ?? [];
   const unmet = new Map<string, number>();
-  for (const a of assignments)
+  const daysOff = new Map<string, number>();
+  for (const a of assignments) {
+    const s = context.staffMap.get(a.staffId);
     unmet.set(
       a.staffId,
-      (unmet.get(a.staffId) ?? 0) +
-        misses(context.staffMap.get(a.staffId), a.date, a.shiftType),
+      (unmet.get(a.staffId) ?? 0) + ordinary(s, a.date, a.shiftType),
+    );
+    daysOff.set(
+      a.staffId,
+      (daysOff.get(a.staffId) ?? 0) + dayOffMiss(s, a.date),
+    );
+  }
+  const facts = weekendLimitFacts(context);
+  const weekends = weekendsByStaff(assignments, prior, facts.period, (id) =>
+    heldToLimit(context.staffMap.get(id)),
+  );
+  let singleDays = 0;
+  for (const [id, w] of weekends)
+    singleDays += singleDayWeekends(
+      w,
+      facts.period,
+      context.staffMap.get(id)?.preferences?.preferredDaysOff ?? [],
     );
   const rowsOf = new Map<string, AssignmentDraft[]>();
   for (const a of [...assignments, ...prior]) {
@@ -324,15 +416,27 @@ export function closingObjectives(
         weekendRunMaximum(context.unitConfig),
       ).values(),
     ),
+    weekendLimit: limitObjective(
+      [...weekends.values()].map((w) => overLimit(w, facts.limit)),
+    ),
+    singleDays,
     quickTurnarounds: worstAndTotal(quick),
+    weekendDaysOff: worstAndTotal(daysOff.values()),
   };
 }
 
-/** Per nurse: unmet preferences, runs (regular staff), quick turnarounds (not agency). */
+/**
+ * Per nurse: unmet preferences (less weekend days off), runs (regular staff),
+ * quick turnarounds (not agency), weekends over the limit and single-day
+ * weekends (regular, non-exempt), weekend days off not met (regular).
+ */
 interface Measures {
   unmet: Map<string, number>;
   runs: Map<string, NurseRuns>;
   quick: Map<string, number>;
+  over: Map<string, number>;
+  singles: Map<string, number>;
+  daysOff: Map<string, number>;
 }
 
 const setCount = (m: Map<string, number>, id: string, n: number) => {
@@ -364,13 +468,18 @@ export function closingPhase(
   const start = closingObjectives(assignments, context);
   const regularMiss = assignments.some((a) => {
     const s = context.staffMap.get(a.staffId);
-    return !!s && isRegularStaff(s) && misses(s, a.date, a.shiftType) > 0;
+    return !!s && isRegularStaff(s) && ordinary(s, a.date, a.shiftType) > 0;
   });
+  // The second order is a rescue for nurses over a weekend measure that
+  // removes a weekend (runs, the limit); single-day weekends alone do not
+  // call for a second search.
+  const weekendsOver = (o: ClosingObjectives) =>
+    o.weekendRuns.staffOver > 0 || o.weekendLimit.total > 0;
   const both =
     goals.includes("preferences") &&
     goals.includes("weekendRuns") &&
     regularMiss &&
-    start.weekendRuns.staffOver > 0;
+    weekendsOver(start);
   if (!both)
     return closingPhaseInOrder(assignments, context, weights, opts, goals);
   const events: { first: (() => void)[]; second: (() => void)[] } = {
@@ -391,7 +500,7 @@ export function closingPhase(
     goals,
   );
   const firstObjectives = closingObjectives(first, context);
-  if (firstObjectives.weekendRuns.staffOver === 0) {
+  if (!weekendsOver(firstObjectives)) {
     for (const replay of events.first) replay();
     return first;
   }
@@ -420,10 +529,7 @@ export function compareClosingResults(
   context: SchedulerContext,
 ): number {
   const figuresOf = (list: readonly AssignmentDraft[]) =>
-    fairnessFigures([...list], context.staffMap, {
-      maxConsecutiveWeekends: weekendRunMaximum(context.unitConfig),
-      outside: context.priorAssignments ?? [],
-    });
+    fairnessFigures([...list], context.staffMap, figureOptionsOf(context));
   return (
     compareFairness(figuresOf(a), figuresOf(b)) ||
     compareClosingObjectives(
@@ -458,12 +564,16 @@ function closingPhaseInOrder(
   const start = closingObjectives(assignments, context);
   const regularMiss = assignments.some((a) => {
     const s = staffOf(a.staffId);
-    return !!s && isRegularStaff(s) && misses(s, a.date, a.shiftType) > 0;
+    return !!s && isRegularStaff(s) && ordinary(s, a.date, a.shiftType) > 0;
   });
   const work: Record<ClosingGoal, boolean> = {
     preferences: regularMiss,
-    weekendRuns: start.weekendRuns.staffOver > 0,
+    weekendRuns:
+      start.weekendRuns.staffOver > 0 ||
+      start.weekendLimit.total > 0 ||
+      start.singleDays > 0,
     quickTurnarounds: start.quickTurnarounds.total > 0,
+    weekendDaysOff: start.weekendDaysOff.total > 0,
   };
   if (!goals.some((g) => work[g])) return assignments;
 
@@ -490,13 +600,53 @@ function closingPhaseInOrder(
   const unmetOfRows = (staff: StaffInfo, rows: readonly AssignmentDraft[]) =>
     rows
       .filter((r) => !r.outside)
-      .reduce((sum, r) => sum + misses(staff, r.date, r.shiftType), 0);
+      .reduce((sum, r) => sum + ordinary(staff, r.date, r.shiftType), 0);
+  const daysOffOfRows = (staff: StaffInfo, rows: readonly AssignmentDraft[]) =>
+    rows
+      .filter((r) => !r.outside)
+      .reduce((sum, r) => sum + dayOffMiss(staff, r.date), 0);
+
+  // The weekend limit (weekends-worked.ts): one nurse's weekends from her rows
+  // (this schedule's, and other units' inside the period).
+  const limitFacts = weekendLimitFacts(context);
+  const weekendsOfRows = (
+    staff: StaffInfo,
+    rows: readonly AssignmentDraft[],
+  ): NurseWeekends | undefined =>
+    weekendsByStaff(
+      rows.filter((r) => !r.outside),
+      rows.filter((r) => r.outside),
+      limitFacts.period,
+      () => true,
+    ).get(staff.id);
+  const overOfRows = (staff: StaffInfo, rows: readonly AssignmentDraft[]) =>
+    heldToLimit(staff)
+      ? overLimit(weekendsOfRows(staff, rows), limitFacts.limit)
+      : 0;
+  const singlesOfRows = (staff: StaffInfo, rows: readonly AssignmentDraft[]) =>
+    heldToLimit(staff)
+      ? singleDayWeekends(
+          weekendsOfRows(staff, rows),
+          limitFacts.period,
+          staff.preferences?.preferredDaysOff ?? [],
+        )
+      : 0;
 
   // The measures, kept current as moves are taken.
-  const m: Measures = { unmet: new Map(), runs: new Map(), quick: new Map() };
+  const m: Measures = {
+    unmet: new Map(),
+    runs: new Map(),
+    quick: new Map(),
+    over: new Map(),
+    singles: new Map(),
+    daysOff: new Map(),
+  };
   for (const s of context.staffList) {
     const rows = allRows(s.id);
     setCount(m.unmet, s.id, unmetOfRows(s, rows));
+    setCount(m.over, s.id, overOfRows(s, rows));
+    setCount(m.singles, s.id, singlesOfRows(s, rows));
+    setCount(m.daysOff, s.id, daysOffOfRows(s, rows));
     if (isRegularStaff(s)) {
       const r = runsOfRows(rows);
       if (r) m.runs.set(s.id, r);
@@ -507,7 +657,10 @@ function closingPhaseInOrder(
   const objectivesOf = (x: Measures): ClosingObjectives => ({
     preferences: worstAndTotal(x.unmet.values()),
     weekendRuns: runObjective(x.runs.values()),
+    weekendLimit: limitObjective(x.over.values()),
+    singleDays: [...x.singles.values()].reduce((a, b) => a + b, 0),
     quickTurnarounds: worstAndTotal(x.quick.values()),
+    weekendDaysOff: worstAndTotal(x.daysOff.values()),
   });
   let objectives = objectivesOf(m);
 
@@ -520,12 +673,18 @@ function closingPhaseInOrder(
       unmet: new Map(m.unmet),
       runs: new Map(m.runs),
       quick: new Map(m.quick),
+      over: new Map(m.over),
+      singles: new Map(m.singles),
+      daysOff: new Map(m.daysOff),
     };
     for (const id of ids) {
       const s = staffOf(id);
       if (!s) continue;
       const rows = rowsOf(id);
       setCount(next.unmet, id, unmetOfRows(s, rows));
+      setCount(next.over, id, overOfRows(s, rows));
+      setCount(next.singles, id, singlesOfRows(s, rows));
+      setCount(next.daysOff, id, daysOffOfRows(s, rows));
       if (isRegularStaff(s)) {
         const r = runsOfRows(rows);
         if (r) next.runs.set(id, r);
@@ -557,6 +716,7 @@ function closingPhaseInOrder(
   // The goal being pursued, the nurse it is for, and the move being judged
   // (for onRefused).
   let goal: ClosingGoal = goals[0];
+  let weekendPart: WeekendPart = "runs";
   let forNurse = "";
   let currentMove: Transfer[] | null = null;
   const refuse = (
@@ -591,11 +751,22 @@ function closingPhaseInOrder(
     }
   };
 
-  // The ceiling on weekend shifts: per role, the most any regular nurse held.
+  // The ceiling on weekends: per role, the most weekends any regular nurse
+  // worked in this schedule when the phase began. Weekends, not weekend
+  // shifts (1.26.0): counted in shifts it refused the second day of a weekend
+  // a nurse already works, the very move that makes a pair.
+  const ownWeekends = (rows: readonly AssignmentDraft[]) => {
+    const ids = new Set<string>();
+    for (const r of rows) {
+      const w = r.outside ? null : weekendOf(r.date);
+      if (w) ids.add(w.saturday);
+    }
+    return ids.size;
+  };
   const ceiling = new Map<string, number>();
   for (const s of context.staffList) {
     if (!isRegularStaff(s)) continue;
-    const n = ownRows(s.id).filter((r) => isWeekend(r.date)).length;
+    const n = ownWeekends(ownRows(s.id));
     ceiling.set(s.role, Math.max(ceiling.get(s.role) ?? 0, n));
   }
 
@@ -603,8 +774,6 @@ function closingPhaseInOrder(
     rows
       .filter((r) => getWeekStart(r.date) === week)
       .reduce((sum, r) => sum + r.durationHours, 0);
-  const weekendShifts = (rows: readonly AssignmentDraft[]) =>
-    rows.filter((r) => !r.outside && isWeekend(r.date)).length;
 
   /**
    * The run guard: a nurse within the maximum may not go over it; a nurse
@@ -643,15 +812,30 @@ function closingPhaseInOrder(
     }
     if (unmetOfRows(staff, after) > unmetOfRows(staff, before))
       return fail("preferences");
-    const wb = weekendShifts(before);
-    const wa = weekendShifts(after);
+    if (
+      goal === "weekendDaysOff" &&
+      daysOffOfRows(staff, after) > daysOffOfRows(staff, before)
+    )
+      return fail("weekend day off");
+    const wb = ownWeekends(before);
+    const wa = ownWeekends(after);
     if (wa > wb && wa > (ceiling.get(staff.role) ?? 0))
-      return fail("weekend-shift ceiling");
+      return fail("weekend ceiling");
     if (isRegularStaff(staff)) {
       const ra = runsOfRows(after);
       if (ra && worseRuns(m.runs.get(staff.id) ?? null, ra))
         return fail("partner's run");
     }
+    if (
+      !limitFree(goal, weekendPart) &&
+      overOfRows(staff, after) > overOfRows(staff, before)
+    )
+      return fail("weekend limit");
+    if (
+      goal === "weekendDaysOff" &&
+      singlesOfRows(staff, after) > singlesOfRows(staff, before)
+    )
+      return fail("single-day weekend");
     if (
       countsForTurnarounds(staff) &&
       quickTurnaroundCount(after) > quickTurnaroundCount(before)
@@ -693,6 +877,30 @@ function closingPhaseInOrder(
    * checks after applying the move, minus the hard rules and the shift
    * checks. Lets the search drop most candidates before it changes anything.
    */
+  /**
+   * The weekend guards (limit, single-day weekends, weekend days off) read
+   * before the state is touched, from the rows the transfers would leave each
+   * nurse: they cost little and refuse most of the moves the weekend-days-off
+   * goal tries. nurseKeeps reads the same guards again after the move.
+   */
+  function weekendKeeps(transfers: Transfer[]): boolean {
+    if (!transfers.some((t) => weekendOf(t.row.date))) return true;
+    for (const id of movedIds(transfers)) {
+      const staff = staffOf(id);
+      if (!staff || !heldToLimit(staff)) continue;
+      if (limitFree(goal, weekendPart)) continue;
+      const after = rowsAfter(id, transfers);
+      if (overOfRows(staff, after) > (m.over.get(id) ?? 0))
+        return refuse("weekend limit");
+      if (goal !== "weekendDaysOff") continue;
+      if (singlesOfRows(staff, after) > (m.singles.get(id) ?? 0))
+        return refuse("single-day weekend");
+      if (daysOffOfRows(staff, after) > (m.daysOff.get(id) ?? 0))
+        return refuse("weekend day off");
+    }
+    return true;
+  }
+
   function quickKeeps(transfers: Transfer[]): boolean {
     return judging(transfers, () => quickKeepsOf(transfers));
   }
@@ -713,18 +921,33 @@ function closingPhaseInOrder(
       const hours = hoursRefusal(staff, g, r);
       if (hours) return refuse(hours);
       const sum = (rows: AssignmentDraft[]) =>
-        rows.reduce((n, x) => n + misses(staff, x.date, x.shiftType), 0);
+        rows.reduce((n, x) => n + ordinary(staff, x.date, x.shiftType), 0);
       if (sum(r) > sum(g)) return refuse("preferences");
+      if (goal === "weekendDaysOff") {
+        const off = (rows: AssignmentDraft[]) =>
+          rows.reduce((n, x) => n + dayOffMiss(staff, x.date), 0);
+        if (off(r) > off(g)) return refuse("weekend day off");
+      }
       const kept = ownRows(id).filter((x) => !g.includes(x));
-      const wb = weekendShifts(ownRows(id));
-      const wa = weekendShifts([...kept, ...r]);
+      const wb = ownWeekends(ownRows(id));
+      const wa = ownWeekends([...kept, ...r]);
       if (wa > wb && wa > (ceiling.get(staff.role) ?? 0))
-        return refuse("weekend-shift ceiling");
+        return refuse("weekend ceiling");
       const after = rowsAfter(id, transfers);
       if (isRegularStaff(staff)) {
         const ra = runsOfRows(after);
         if (ra && worseRuns(m.runs.get(id), ra)) return refuse("partner's run");
       }
+      if (
+        !limitFree(goal, weekendPart) &&
+        overOfRows(staff, after) > (m.over.get(id) ?? 0)
+      )
+        return refuse("weekend limit");
+      if (
+        goal === "weekendDaysOff" &&
+        singlesOfRows(staff, after) > (m.singles.get(id) ?? 0)
+      )
+        return refuse("single-day weekend");
       if (
         countsForTurnarounds(staff) &&
         quickTurnaroundCount(after) > (m.quick.get(id) ?? 0)
@@ -763,6 +986,7 @@ function closingPhaseInOrder(
       if (isWeekend(t.row.date) && taker.weekendExempt)
         return refuse("weekend-exempt");
     }
+    if (!weekendKeeps(transfers)) return false;
     if (!quickKeeps(transfers)) return false;
     const moved = movedIds(transfers);
     const before = new Map(moved.map((id) => [id, [...allRows(id)]]));
@@ -838,6 +1062,9 @@ function closingPhaseInOrder(
       if (next.runs.has(id)) m.runs.set(id, next.runs.get(id)!);
       else m.runs.delete(id);
       setCount(m.quick, id, next.quick.get(id) ?? 0);
+      setCount(m.over, id, next.over.get(id) ?? 0);
+      setCount(m.singles, id, next.singles.get(id) ?? 0);
+      setCount(m.daysOff, id, next.daysOff.get(id) ?? 0);
     }
     transfers.forEach((t, i) => {
       list[list.indexOf(t.row)] = added[i];
@@ -852,23 +1079,37 @@ function closingPhaseInOrder(
     preferences: bound,
     weekendRuns: bound,
     quickTurnarounds: bound,
+    weekendDaysOff: bound,
   };
   /** One more compound move looked at for the current goal; false when the bound is reached. */
   const tryCompound = (): boolean => triesLeft[goal]-- > 0;
 
   /**
-   * Partners who may take `a`, fewest weekend shifts first. A weekend-exempt
-   * nurse is refused here when `a` is a weekend shift.
+   * Partners who may take `a`: for a weekend shift, those who already work the
+   * other day of its weekend first (the move makes a pair and adds nobody a
+   * weekend), then fewest weekends first. A weekend-exempt nurse is refused
+   * here when `a` is a weekend shift.
    */
-  const takers = (giver: string, a: AssignmentDraft): StaffInfo[] =>
-    context.staffList
+  const takers = (giver: string, a: AssignmentDraft): StaffInfo[] => {
+    const weekend = isWeekend(a.date);
+    const saturday = weekend ? getWeekendId(a.date) : "";
+    const other =
+      weekend && a.date === saturday ? addDays(saturday, 1) : saturday;
+    return context.staffList
       .filter((s) => s.id !== giver && s.isActive)
       .filter((s) =>
-        s.weekendExempt && isWeekend(a.date) ? refuse("weekend-exempt") : true,
+        s.weekendExempt && weekend ? refuse("weekend-exempt") : true,
       )
-      .map((s) => ({ s, w: weekendShifts(ownRows(s.id)) }))
-      .sort((x, y) => x.w - y.w || rank(x.s.id) - rank(y.s.id))
+      .map((s) => ({
+        s,
+        pair: weekend && state.hasWorkedDate(s.id, other) ? 0 : 1,
+        w: ownWeekends(ownRows(s.id)),
+      }))
+      .sort(
+        (x, y) => x.pair - y.pair || x.w - y.w || rank(x.s.id) - rank(y.s.id),
+      )
       .map((x) => x.s);
+  };
 
   /** Can `staff` take `row` once `freed` rows are given up? Hard rules only; the state is restored. */
   function canTake(
@@ -896,16 +1137,16 @@ function closingPhaseInOrder(
   /** The run goal: not a day of the weekend she gives up, no more misses. */
   const runOffer: Offer = (nurse, given, b) =>
     !(isWeekend(b.date) && getWeekendId(b.date) === getWeekendId(given.date)) &&
-    misses(nurse, b.date, b.shiftType) <=
-      misses(nurse, given.date, given.shiftType);
+    ordinary(nurse, b.date, b.shiftType) <=
+      ordinary(nurse, given.date, given.shiftType);
   /** The preferences goal: fewer misses than the row she gives up. */
   const preferenceOffer: Offer = (nurse, given, b) =>
-    misses(nurse, b.date, b.shiftType) <
-    misses(nurse, given.date, given.shiftType);
+    ordinary(nurse, b.date, b.shiftType) <
+    ordinary(nurse, given.date, given.shiftType);
   /** The turnaround goal: no more misses, and fewer quick turnarounds for her. */
   const turnaroundOffer: Offer = (nurse, given, b) =>
-    misses(nurse, b.date, b.shiftType) <=
-      misses(nurse, given.date, given.shiftType) &&
+    ordinary(nurse, b.date, b.shiftType) <=
+      ordinary(nurse, given.date, given.shiftType) &&
     quickTurnaroundCount([
       ...allRows(nurse.id).filter((r) => r !== given),
       { ...b, staffId: nurse.id },
@@ -954,7 +1195,9 @@ function closingPhaseInOrder(
         }
       }
       for (const b of offers) {
-        if (misses(p, a.date, a.shiftType) > misses(p, b.date, b.shiftType)) {
+        if (
+          ordinary(p, a.date, a.shiftType) > ordinary(p, b.date, b.shiftType)
+        ) {
           refuse("preferences", [
             { row: a, to: p.id },
             { row: b, to: nurse.id },
@@ -1019,7 +1262,9 @@ function closingPhaseInOrder(
           (busy && b.date !== a.date)
         )
           continue;
-        if (misses(p1, a.date, a.shiftType) > misses(p1, b.date, b.shiftType)) {
+        if (
+          ordinary(p1, a.date, a.shiftType) > ordinary(p1, b.date, b.shiftType)
+        ) {
           refuse("preferences");
           continue;
         }
@@ -1044,7 +1289,8 @@ function closingPhaseInOrder(
           if (b.isChargeNurse && !canBeCharge(p2)) continue;
           if (b.date !== c.date && state.hasWorkedDate(p2.id, b.date)) continue;
           if (
-            misses(p2, b.date, b.shiftType) > misses(p2, c.date, c.shiftType)
+            ordinary(p2, b.date, b.shiftType) >
+            ordinary(p2, c.date, c.shiftType)
           ) {
             refuse("preferences");
             continue;
@@ -1120,12 +1366,12 @@ function closingPhaseInOrder(
     const rows = ownRows(id)
       .filter(
         (r) =>
-          r.shiftType !== "on_call" && misses(nurse, r.date, r.shiftType) > 0,
+          r.shiftType !== "on_call" && ordinary(nurse, r.date, r.shiftType) > 0,
       )
       .sort(
         (x, y) =>
-          misses(nurse, y.date, y.shiftType) -
-            misses(nurse, x.date, x.shiftType) ||
+          ordinary(nurse, y.date, y.shiftType) -
+            ordinary(nurse, x.date, x.shiftType) ||
           x.date.localeCompare(y.date) ||
           x.shiftId.localeCompare(y.shiftId),
       );
@@ -1192,6 +1438,119 @@ function closingPhaseInOrder(
       }
     }
     return false;
+  }
+
+  /** The weekend-days-off goal: fewer weekend days off missed, no more other misses. */
+  const dayOffOffer: Offer = (nurse, given, b) =>
+    ordinary(nurse, b.date, b.shiftType) <=
+      ordinary(nurse, given.date, given.shiftType) &&
+    dayOffMiss(nurse, b.date) < dayOffMiss(nurse, given.date);
+
+  /** Her own rows by weekend (Saturday id), on call left out. */
+  const ownWeekendRows = (id: string): Map<string, AssignmentDraft[]> => {
+    const out = new Map<string, AssignmentDraft[]>();
+    for (const r of ownRows(id)) {
+      if (!isWeekend(r.date) || r.shiftType === "on_call") continue;
+      const w = getWeekendId(r.date);
+      out.set(w, [...(out.get(w) ?? []), r]);
+    }
+    return out;
+  };
+  /** True when she has a row of another schedule on that weekend (giving up hers does not free it). */
+  const worksElsewhereOn = (id: string, saturday: string): boolean =>
+    allRows(id).some(
+      (r) =>
+        r.outside && isWeekend(r.date) && getWeekendId(r.date) === saturday,
+    );
+
+  /**
+   * One limit move for `id` (over the weekend limit): give up one of her
+   * weekends here, the weekends she works one day of first (one exchange),
+   * then both days (two exchanges together), the latest first.
+   */
+  function tryLimitNurse(id: string): boolean {
+    const nurse = staffOf(id)!;
+    const weekends = [...ownWeekendRows(id)]
+      .filter(([w]) => !worksElsewhereOn(id, w))
+      .sort(
+        ([wa, ra], [wb, rb]) => ra.length - rb.length || wb.localeCompare(wa),
+      );
+    for (const [, given] of weekends) {
+      if (given.length === 1) {
+        if (
+          tryExchange(nurse, given[0], runOffer) ||
+          tryRotation(nurse, given[0], runOffer)
+        )
+          return true;
+      } else if (given.length === 2) {
+        if (tryBothDays(nurse, given[0], given[1])) return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * One pairing move for `id` (a single-day weekend she did not ask for): give
+   * her day to a nurse who works the other day (an exchange; partners who
+   * already work that weekend are tried first), or take the other day's shift
+   * of the same type from the nurse who holds it, handing her one of her own
+   * shifts of the same length in return.
+   */
+  function tryPairNurse(id: string): boolean {
+    const nurse = staffOf(id)!;
+    const daysOff = nurse.preferences?.preferredDaysOff ?? [];
+    const period = limitFacts.period;
+    for (const [saturday, given] of ownWeekendRows(id)) {
+      const sunday = addDays(saturday, 1);
+      if (period && (saturday < period.start || sunday > period.end)) continue;
+      if (given.length !== 1) continue;
+      const a = given[0];
+      const otherDay = a.date === saturday ? sunday : saturday;
+      if (state.hasWorkedDate(id, otherDay)) continue;
+      if (daysOff.includes(weekdayName(otherDay))) continue; // her own wish
+      if (tryExchange(nurse, a, runOffer)) return true;
+      for (const b of list) {
+        if (
+          b.date !== otherDay ||
+          b.staffId === id ||
+          b.shiftType !== a.shiftType ||
+          b.shiftType === "on_call" ||
+          (b.isChargeNurse && !canBeCharge(nurse))
+        )
+          continue;
+        const holder = staffOf(b.staffId);
+        if (!holder) continue;
+        for (const c of ownRows(id)) {
+          if (
+            c.shiftType === "on_call" ||
+            Math.abs(c.durationHours - b.durationHours) > EPS ||
+            (isWeekend(c.date) && getWeekendId(c.date) === saturday) ||
+            (c.isChargeNurse && !canBeCharge(holder)) ||
+            (isWeekend(c.date) && holder.weekendExempt) ||
+            state.hasWorkedDate(holder.id, c.date)
+          )
+            continue;
+          if (!tryCompound()) return refuse("search bound");
+          if (
+            attempt([
+              { row: b, to: id },
+              { row: c, to: holder.id },
+            ])
+          )
+            return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** One weekend-day-off move for `id`: her rows on a preferred Saturday/Sunday off. */
+  function tryDayOffNurse(id: string): boolean {
+    const nurse = staffOf(id)!;
+    const rows = ownRows(id).filter(
+      (r) => r.shiftType !== "on_call" && dayOffMiss(nurse, r.date) > 0,
+    );
+    return tryRows(nurse, rows, dayOffOffer);
   }
 
   let moves = 0;
@@ -1280,7 +1639,18 @@ function closingPhaseInOrder(
       goal = g;
       if (g === "preferences")
         pursueWorstFirst(m.unmet, counted, tryPreferenceNurse);
-      else if (g === "weekendRuns") pursueRuns();
+      else if (g === "weekendRuns") {
+        // Runs over the maximum first, then weekends over the limit, then
+        // single-day weekends: the weekend goal's order (1.26.0).
+        weekendPart = "runs";
+        pursueRuns();
+        weekendPart = "limit";
+        pursueWorstFirst(m.over, counted, tryLimitNurse);
+        weekendPart = "singles";
+        pursueWorstFirst(m.singles, counted, tryPairNurse);
+        weekendPart = "runs";
+      } else if (g === "weekendDaysOff")
+        pursueWorstFirst(m.daysOff, counted, tryDayOffNurse);
       else pursueWorstFirst(m.quick, turnaroundsCount, tryTurnaroundNurse);
       endedAt[g] = moves;
     }

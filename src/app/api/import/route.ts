@@ -16,6 +16,10 @@ import { roleLabel } from "@/lib/staffing/labels";
 import * as XLSX from "xlsx";
 import { buildSampleWorkbook } from "@/lib/demo/sample-hospital";
 import { ensureUnitDefaults, UNIT_QUALIFICATION_RULE } from "@/lib/units/setup";
+import {
+  WEEKEND_LIMIT_RULE_DESCRIPTION,
+  WEEKEND_LIMIT_RULE_NAME,
+} from "@/lib/engine/rules/rule-names";
 
 // DELETE all existing data in correct order for FK constraints
 function deleteAllData() {
@@ -179,10 +183,10 @@ function createDefaultRules() {
       weight: 5.0,
     },
     {
-      name: "Weekend Shifts Required",
+      name: WEEKEND_LIMIT_RULE_NAME,
       ruleType: "soft" as const,
       category: "fairness" as const,
-      description: "Staff must work minimum weekend shifts per period",
+      description: WEEKEND_LIMIT_RULE_DESCRIPTION,
       parameters: { evaluator: "weekend-count" },
       weight: 7.0,
     },

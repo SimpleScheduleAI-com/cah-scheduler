@@ -182,6 +182,51 @@ export function weekendRunsLine(
 }
 
 /**
+ * "Weekends worked: nobody over 2 of 4" / "Weekends worked: 3 nurses over 2
+ * of 4 (most: 3, Marcus Reyes)" (a tie reads "(most: 3, 2 nurses)", a nurse
+ * who is gone GONE_NURSE_NAME), then " · 4 single-day weekends" when there are
+ * any. 2 is the unit's weekend limit for this schedule's length, 4 the weekends
+ * in it. A weekend is Saturday + Sunday, worked when either day is. Null for
+ * options stored before 1.26.0, which have no weekend-limit figures.
+ */
+export function weekendLimitLine(
+  figures: FairnessFigures,
+  names: Record<string, string>,
+): string | null {
+  const w = figures.weekendLimit;
+  if (!w) return null;
+  const ofAll = `${w.limit} of ${w.weekends}`;
+  const singles =
+    w.singleDays > 0
+      ? ` · ${w.singleDays} single-day ${w.singleDays === 1 ? "weekend" : "weekends"}`
+      : "";
+  if (w.over.length === 0)
+    return `Weekends worked: nobody over ${ofAll}${singles}`;
+  const n = w.over.length;
+  const ids = w.most.staffIds;
+  const who =
+    ids.length === 1
+      ? (names[ids[0]] ?? GONE_NURSE_NAME)
+      : `${ids.length} nurses`;
+  return `Weekends worked: ${n} ${n === 1 ? "nurse" : "nurses"} over ${ofAll} (most: ${w.most.count}, ${who})${singles}`;
+}
+
+/**
+ * When regular nurses worked a preferred Saturday or Sunday off: "Weekend days
+ * off: 2 nurses worked a preferred Saturday or Sunday off (3 shifts); such a
+ * day off gives way when keeping it would put another nurse over her weekend
+ * limit or her most weekends in a row, or leave another nurse a single-day
+ * weekend". Null when none did, or for options stored before 1.26.0. The
+ * audit entry of the Fairness option carries the same line.
+ */
+export function weekendDaysOffLine(figures: FairnessFigures): string | null {
+  const d = figures.weekendLimit?.weekendDaysOff;
+  if (!d || d.misses === 0) return null;
+  const n = d.staffIds.length;
+  return `Weekend days off: ${n} ${n === 1 ? "nurse" : "nurses"} worked a preferred Saturday or Sunday off (${shifts(d.misses)}); such a day off gives way when keeping it would put another nurse over her weekend limit or her most weekends in a row, or leave another nurse a single-day weekend`;
+}
+
+/**
  * The badge a card shows for its stored status. "selected" reads "active" in
  * the strong style. "rejected" (stored when the manager applied the other
  * option, or set this one aside) reads "not applied" in the neutral style a
@@ -247,10 +292,19 @@ const LESS_FAIR: Record<
     }`,
   staffOverWeekendRuns: (c, f) =>
     `${counted(c, "nurse works", "nurses work")} more weekends in a row than the unit allows where Fairness Optimized has ${bare(f)}.`,
+  mostWeekendsOverLimit: (c, f) =>
+    `one nurse works ${counted(c, "weekend", "weekends")} over the unit's weekend limit ${mostEnd(f)}`,
+  weekendsOverLimit: (c, f) =>
+    `${counted(c, "weekend", "weekends")} over the unit's weekend limit where Fairness Optimized has ${bare(f)}.`,
+  singleDayWeekends: (c, f) =>
+    `${counted(c, "single-day weekend", "single-day weekends")} where Fairness Optimized has ${bare(f)}.`,
+  // Options stored before 1.26.0 (LEGACY_FAIRNESS_STEPS).
   mostWeekendShifts: (c, f) =>
     `one nurse works ${counted(c, "weekend shift", "weekend shifts")} ${mostEnd(f)}`,
   regularWeekendShifts: (c, f) =>
     `regular staff work ${counted(c, "weekend shift", "weekend shifts")} where Fairness Optimized has ${bare(f)}.`,
+  weekendDaysOffNotMet: (c, f) =>
+    `${counted(c, "preferred weekend day off", "preferred weekend days off")} not met where Fairness Optimized has ${bare(f)}.`,
 };
 
 /**

@@ -316,22 +316,17 @@ export class SchedulerState {
   }
 
   /**
-   * Returns the number of distinct weekend units worked by `staffId` so far.
-   *
-   * Industry standard: Saturday + Sunday of the same calendar week = ONE weekend,
-   * not two. A nurse who works both days accumulates a count of 1, not 2.
-   * This matches how "weekendShiftsRequired" is intended: 3 means three complete
-   * weekend rotations per period, not three individual weekend-day shifts.
-   *
-   * Uses the existing `getWeekendId()` helper which anchors Sunday back to its
-   * Saturday date so both days share the same weekend identifier.
+   * The weekends `staffId` works in the period so far: distinct
+   * Saturday-anchored weekends (Saturday + Sunday = one weekend) of her rows in
+   * this schedule and her other units' rows inside the period. The 7 days
+   * before and after the period are other periods' weekends (1.26.0: the 7 days
+   * before were counted until then, against a limit that is this period's;
+   * the weekends before the period reach the scorer as history instead).
    */
   getWeekendCount(staffId: string): number {
     const weekendIds = new Set<string>();
     for (const a of this.assignmentsByStaff.get(staffId) ?? []) {
-      // The 7 days after the period are not this period's weekends (the 7 days
-      // before always were counted, so the weekend quota sees them).
-      if (a.outsideWindow === "after") continue;
+      if (a.outsideWindow === "after" || a.outsideWindow === "before") continue;
       const day = utcDayOfWeek(a.date);
       if (day === 0 || day === 6) {
         weekendIds.add(getWeekendId(a.date));

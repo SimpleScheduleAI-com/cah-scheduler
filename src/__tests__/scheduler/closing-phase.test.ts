@@ -32,7 +32,7 @@ import type {
   SchedulerContext,
 } from "@/lib/engine/scheduler/types";
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
-import { addDays } from "@/lib/date/week";
+import { addDays, getWeekendId, isWeekend } from "@/lib/date/week";
 import { defaultUnitConfig, makeShift, makeStaff } from "../helpers/context";
 
 const UNIT = "Med-Surg";
@@ -454,8 +454,9 @@ describe("closingPhase: no move for one goal leaves a nurse worse on another", (
     // Cara works Saturdays 01-09 and 01-16 (two in a row, the maximum), the
     // night of Monday 01-18 and the day of Wednesday 01-20. Dan's only shift
     // is Saturday 01-23: taking it would make her run three. Eve (charge)
-    // holds three weekend shifts, all charge places Cara cannot take, so the
-    // weekend-shift ceiling (3) leaves room for Cara's third.
+    // works three weekends (1.26.0: the ceiling counts weekends), all on
+    // charge places Cara cannot take, so the weekend ceiling (3) leaves room
+    // for Cara's third.
     const staff = [
       nurse("cara"),
       nurse("dan"),
@@ -466,7 +467,7 @@ describe("closingPhase: no move for one goal leaves a nurse worse on another", (
       day("cara", "01-16"),
       night("cara", "01-18"),
       day("cara", "01-20"),
-      ...["01-09", "01-10", "01-24"].map((d) =>
+      ...["01-09", "01-10", "01-24", "01-30"].map((d) =>
         day("eve", d, { isChargeNurse: true }),
       ),
     ];
@@ -478,6 +479,166 @@ describe("closingPhase: no move for one goal leaves a nurse worse on another", (
     const out2 = closingPhase([...cara, day("dan", "01-30")], c, FAIR);
     expect(closingObjectives(out2, c).quickTurnarounds.total).toBe(0);
     expect(closingObjectives(out2, c).weekendRuns.staffOver).toBe(0);
+  });
+});
+
+describe("closingPhase: weekends worked, pairs, and Saturday/Sunday days off that give way (1.26.0)", () => {
+  /** Weekends (Saturday ids) a nurse works in the list. */
+  const weekendsOf = (list: AssignmentDraft[], staffId: string) =>
+    [
+      ...new Set(
+        list
+          .filter((a) => a.staffId === staffId && isWeekend(a.date))
+          .map((a) => getWeekendId(a.date).slice(5)),
+      ),
+    ].sort();
+  const limitOne = {
+    unitConfig: {
+      ...defaultUnitConfig,
+      name: UNIT,
+      maxConsecutiveWeekends: 2,
+      weekendShiftsRequired: 1,
+    },
+  };
+
+  it("the Hector shape: he prefers Sundays off but works both days rather than leave another nurse a lone Sunday", () => {
+    // Hector works Saturday 01-09 and Wednesday 01-13; Ivy works Sunday 01-10
+    // alone, a single-day weekend she did not ask for. Hector takes her
+    // Sunday and she takes his Wednesday: his Sunday wish gives way.
+    const c = ctx([
+      nurse("hector", { preferences: prefs({ preferredDaysOff: ["Sunday"] }) }),
+      nurse("ivy"),
+    ]);
+    const input = [
+      day("hector", "01-09"),
+      day("hector", "01-13"),
+      day("ivy", "01-10"),
+    ];
+    const before = closingObjectives(input, c);
+    expect(before.singleDays).toBe(1);
+    const out = closingPhase(input, c, FAIR);
+    expect(shiftsOf(out, "hector")).toEqual(["01-09D", "01-10D"]);
+    expect(shiftsOf(out, "ivy")).toEqual(["01-13D"]);
+    const after = closingObjectives(out, c);
+    expect(after.singleDays).toBe(0);
+    expect(after.weekendDaysOff).toEqual({ most: 1, total: 1 });
+    // Ordinary preferences are untouched.
+    expect(after.preferences).toEqual(before.preferences);
+    for (const id of ["hector", "ivy"])
+      expect(hoursOf(out, id), id).toBe(hoursOf(input, id));
+    everyRowPasses(out, c);
+  });
+
+  it("a Saturday/Sunday day off that costs nobody is still honoured, and the move that honours it pairs the other nurse", () => {
+    // Hector (Sundays off) works Sunday 01-17 alone; Ivy works Saturday 01-16
+    // alone and Wednesday 01-20. Ivy takes his Sunday (her pair) and he takes
+    // her Wednesday: his wish is met and nobody has a single-day weekend.
+    const c = ctx([
+      nurse("hector", { preferences: prefs({ preferredDaysOff: ["Sunday"] }) }),
+      nurse("ivy"),
+    ]);
+    const input = [
+      day("hector", "01-17"),
+      day("ivy", "01-16"),
+      day("ivy", "01-20"),
+    ];
+    const out = closingPhase(input, c, FAIR);
+    expect(shiftsOf(out, "hector")).toEqual(["01-20D"]);
+    expect(shiftsOf(out, "ivy")).toEqual(["01-16D", "01-17D"]);
+    const after = closingObjectives(out, c);
+    expect(after.singleDays).toBe(0);
+    expect(after.weekendDaysOff.total).toBe(0);
+    everyRowPasses(out, c);
+    // And with nobody on that weekend to cost: a nurse whose only weekend
+    // shift is not on her day off keeps her wish (nothing moves).
+    const alone = [day("hector", "01-16"), day("ivy", "01-20")];
+    expect(closingPhase(alone, c, FAIR)).toBe(alone);
+  });
+
+  it("the James shape and his own limit: he prefers both days off, works a weekend only while another nurse is over the limit, and never goes over his own", () => {
+    // Limit 1 weekend. Kim works three weekends (01-09, 01-23, 01-30: two
+    // over); James, who prefers Saturdays and Sundays off, works weekdays.
+    // James takes one of Kim's weekends, both days (his wish gives way, he
+    // is then at his limit), and no second one: that would put him over his
+    // own limit, so Kim stays one over.
+    const c = ctx(
+      [
+        nurse("kim"),
+        nurse("james", {
+          preferences: prefs({ preferredDaysOff: ["Saturday", "Sunday"] }),
+        }),
+      ],
+      limitOne,
+    );
+    const input = [
+      ...["01-09", "01-10", "01-23", "01-24", "01-30", "01-31"].map((d) =>
+        day("kim", d),
+      ),
+      ...["01-05", "01-06", "01-19", "01-20", "01-26", "01-27"].map((d) =>
+        day("james", d),
+      ),
+    ];
+    expect(closingObjectives(input, c).weekendLimit).toEqual({
+      most: 2,
+      total: 2,
+    });
+    const out = closingPhase(input, c, FAIR);
+    expect(weekendsOf(out, "james")).toHaveLength(1);
+    expect(weekendsOf(out, "kim")).toHaveLength(2);
+    // He works both days of the weekend he took.
+    const sat = weekendsOf(out, "james")[0];
+    expect(
+      out.filter((a) => a.staffId === "james" && isWeekend(a.date)),
+    ).toHaveLength(2);
+    expect(sat).toBeDefined();
+    const after = closingObjectives(out, c);
+    expect(after.weekendLimit).toEqual({ most: 1, total: 1 });
+    expect(after.weekendDaysOff).toEqual({ most: 2, total: 2 });
+    for (const id of ["kim", "james"])
+      expect(hoursOf(out, id), id).toBe(hoursOf(input, id));
+    everyRowPasses(out, c);
+  });
+
+  it("own limit: a nurse at her limit is never given a weekend over it to take one off a nurse further over", () => {
+    // Limit 1. Kim works three weekends (two over); Lea, already at her limit
+    // with the weekend of 01-16, could take one of Kim's (one over each: the
+    // most on one nurse would fall from 2 to 1), but that puts Lea over her
+    // own limit: refused (1.26.0), and nobody else can take it.
+    const c = ctx([nurse("kim"), nurse("lea")], limitOne);
+    const input = [
+      ...["01-09", "01-10", "01-23", "01-24", "01-30", "01-31"].map((d) =>
+        day("kim", d),
+      ),
+      day("lea", "01-16"),
+      day("lea", "01-17"),
+      ...["01-05", "01-06", "01-19", "01-20", "01-26", "01-27"].map((d) =>
+        day("lea", d),
+      ),
+    ];
+    const { out, reasons } = withRefusals(input, c);
+    expect(weekendsOf(out, "lea")).toEqual(["01-16"]);
+    expect(weekendsOf(out, "kim")).toHaveLength(3);
+    expect(reasons).toContain("weekend limit");
+  });
+
+  it("the James shape when nobody is over: his days off are kept", () => {
+    // Kim works one weekend, at the limit: James has no reason to work one.
+    const c = ctx(
+      [
+        nurse("kim"),
+        nurse("james", {
+          preferences: prefs({ preferredDaysOff: ["Saturday", "Sunday"] }),
+        }),
+      ],
+      limitOne,
+    );
+    const input = [
+      day("kim", "01-09"),
+      day("kim", "01-10"),
+      day("james", "01-05"),
+      day("james", "01-06"),
+    ];
+    expect(closingPhase(input, c, FAIR)).toBe(input);
   });
 });
 
@@ -521,7 +682,11 @@ describe("closingPhase: order and termination", () => {
     expect(closingObjectives(out, c)).toEqual({
       preferences: { most: 0, total: 0 },
       weekendRuns: { longestOver: 0, staffOver: 0, totalOver: 0 },
+      weekendLimit: { most: 0, total: 0 },
+      // Saturdays only: nobody holds a Sunday shift to pair them with.
+      singleDays: 3,
       quickTurnarounds: { most: 0, total: 0 },
+      weekendDaysOff: { most: 0, total: 0 },
     });
     for (const id of ["ann", "raymond", "cara", "p1", "p2", "p3"])
       expect(hoursOf(out, id), id).toBe(hoursOf(input, id));
@@ -580,30 +745,29 @@ describe("closingPhase: order and termination", () => {
     expect(closingObjectives(out, c)).toEqual({
       preferences: { most: 0, total: 0 },
       weekendRuns: { longestOver: 0, staffOver: 0, totalOver: 0 },
+      weekendLimit: { most: 0, total: 0 },
+      // Saturdays only: nobody holds a Sunday shift to pair them with.
+      singleDays: 3,
       quickTurnarounds: { most: 0, total: 0 },
+      weekendDaysOff: { most: 0, total: 0 },
     });
     everyRowPasses(out, c);
   });
 
   it("the two pursuits are judged by the founder's fairness order first, the closing objectives only on a tie", () => {
-    // A: Ann holds 3 weekend shifts and Bob a quick turnaround (night 01-04,
-    // day 01-06). B: Ann holds 4 weekend shifts and Bob none (day 01-08, 72
-    // hours after the night). Unmet preferences and runs are equal. The
-    // closing objectives prefer B (no turnaround); the fairness order prefers
-    // A (most weekend shifts on one nurse, 3 against 4), and decides.
+    // A: Bob has a quick turnaround (night 01-04, day 01-06). B: Bob has none
+    // (day 01-08, 72 hours after the night) but one of Ann's shifts is staff
+    // overtime. Preferences and weekends are equal. The closing objectives,
+    // which do not see overtime, prefer B (no turnaround); the fairness order
+    // prefers A (staff overtime, its first step), and decides. (Until 1.26.0
+    // this case was made on the most weekend shifts on one nurse, no longer a
+    // step of the order.)
     const c = ctx([nurse("ann"), nurse("bob")]);
-    const a = [
-      day("ann", "01-09"),
-      day("ann", "01-10"),
-      day("ann", "01-23"),
-      night("bob", "01-04"),
-      day("bob", "01-06"),
-    ];
+    const ann = [day("ann", "01-09"), day("ann", "01-10"), day("ann", "01-23")];
+    const a = [...ann, night("bob", "01-04"), day("bob", "01-06")];
     const b = [
-      day("ann", "01-09"),
-      day("ann", "01-10"),
-      day("ann", "01-23"),
-      day("ann", "01-24"),
+      ...ann.slice(0, 2),
+      day("ann", "01-23", { isOvertime: true }),
       night("bob", "01-04"),
       day("bob", "01-08"),
     ];
@@ -616,9 +780,9 @@ describe("closingPhase: order and termination", () => {
     expect(compareClosingResults(a, b, c)).toBeLessThan(0);
     expect(compareClosingResults(b, a, c)).toBeGreaterThan(0);
     // Equal on every fairness step: the closing objectives decide.
-    const a2 = [...a.slice(0, 3), day("ann", "01-24"), ...a.slice(3)];
-    expect(compareClosingResults(b, a2, c)).toBeLessThan(0);
-    expect(compareClosingResults(a2, a2, c)).toBe(0);
+    const b2 = [...ann, night("bob", "01-04"), day("bob", "01-08")];
+    expect(compareClosingResults(b2, a, c)).toBeLessThan(0);
+    expect(compareClosingResults(b2, b2, c)).toBe(0);
   });
 
   it("returns its input itself, and ends, when no move can improve anything", () => {

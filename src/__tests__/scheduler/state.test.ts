@@ -542,12 +542,13 @@ describe("outside rows in the state", () => {
     expect(copy.totalAssignmentCount()).toBe(1);
   });
 
-  it("getWeekendCount counts own and inside rows and the 7 days before, never the 7 days after", () => {
+  it("getWeekendCount counts own and inside rows, never the 7 days before or after (1.26.0: the period's weekends only)", () => {
     const state = new SchedulerState();
     state.addAssignment(makeDraft({ shiftId: "own", date: "2026-02-14" })); // Saturday
     state.addAssignment(outside("inside", { date: "2026-02-21" })); // Saturday
+    state.addAssignment(outside("inside", { date: "2026-02-22" })); // its Sunday: the same weekend
     state.addAssignment(outside("before", { date: "2026-02-07" })); // Saturday
     state.addAssignment(outside("after", { date: "2026-02-28" })); // Saturday
-    expect(state.getWeekendCount("staff-1")).toBe(3);
+    expect(state.getWeekendCount("staff-1")).toBe(2);
   });
 });

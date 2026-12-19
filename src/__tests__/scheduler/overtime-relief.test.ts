@@ -721,10 +721,24 @@ describe("relieveOvertime: the weekend limit on an agency hand-back (fairness)",
     const out = relieveOvertime(list, ctx, FAIR);
     expect(whoOn(out, W("01-16"))).toEqual(["b"]);
     expectSafe(list, out, ctx);
-    // The control: without the limit the first in staff-list order takes it.
+    // Under BALANCED b takes it too since 1.26.0: the order of choice puts a
+    // nurse with weekend room (within the limit and the weekends-in-a-row
+    // maximum, `hasWeekendRoom`) before one without, for every policy; until
+    // then the first in staff-list order, a, took it.
     const balanced = relieveOvertime(list, ctx, BALANCED);
-    expect(whoOn(balanced, W("01-16"))).toEqual(["a"]);
+    expect(whoOn(balanced, W("01-16"))).toEqual(["b"]);
     expectSafe(list, balanced, ctx);
+    // The control: when b is not there, a takes it under BALANCED (the tier
+    // only orders, it never leaves the shift with agency) but not under FAIR
+    // (handBackBreaksWeekendLimit refuses her).
+    const aOnly = [...on("ag", "01-16"), ...on("a", "01-02", "01-09")];
+    const aCtx = wCtx([nurse("a"), agencyNurse()]);
+    expect(whoOn(relieveOvertime(aOnly, aCtx, BALANCED), W("01-16"))).toEqual([
+      "a",
+    ]);
+    expect(whoOn(relieveOvertime(aOnly, aCtx, FAIR), W("01-16"))).toEqual([
+      "ag",
+    ]);
   });
 
   it("two steps: the limit applies to Y, who would take the agency Saturday", () => {

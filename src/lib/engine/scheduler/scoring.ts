@@ -8,7 +8,36 @@ import { SchedulerState, addDays, getWeekendId, utcDayOfWeek } from "./state";
 import { weekdayName } from "@/lib/date/week";
 import { isICUUnit } from "./eligibility";
 import { canSupervise } from "@/lib/staffing/qualifications";
-import { weeklyContractHours } from "./contract";
+import { isRegularStaff, weeklyContractHours } from "./contract";
+import {
+  splitMisses,
+  weekendDayOffMiss,
+} from "@/lib/scenarios/preference-misses";
+
+/** The pair's bonus, times the weekend weight (section 3c). */
+export const PAIR_BONUS = 1.5;
+/** A regular nurse's Saturday/Sunday day off, times the weekend weight (below a weekend over the limit, 0.4). */
+export const WEEKEND_DAY_OFF = 0.3;
+
+/**
+ * True when the weekend of `saturday`, with the weekends she works just before
+ * and after it, makes a run longer than the unit's maximum.
+ */
+function inRunOverMaximum(
+  staffId: string,
+  saturday: string,
+  state: SchedulerState,
+  unitConfig: UnitConfig | null,
+): boolean {
+  const max = Math.max(1, unitConfig?.maxConsecutiveWeekends ?? 2);
+  const works = (sat: string) =>
+    state.hasWorkedDate(staffId, sat) ||
+    state.hasWorkedDate(staffId, addDays(sat, 1));
+  let run = 1;
+  for (let i = 1; i <= max && works(addDays(saturday, -7 * i)); i++) run++;
+  for (let i = 1; i <= max && works(addDays(saturday, 7 * i)); i++) run++;
+  return run > max;
+}
 
 /**
  * Computes the soft-rule penalty score for assigning `staffInfo` to `shiftInfo`
@@ -72,6 +101,32 @@ export function softPenalty(
       weights.overtime * 0.1 * (remaining / Math.max(contractHours, 12));
   }
 
+  // The weekend this shift is on, and whether she already works its other day.
+  const dayOfWeek = utcDayOfWeek(shiftInfo.date);
+  const isWeekendShift = dayOfWeek === 0 || dayOfWeek === 6;
+  const regular = isRegularStaff(staffInfo);
+  const saturday = isWeekendShift ? getWeekendId(shiftInfo.date) : "";
+  const otherDay = !isWeekendShift
+    ? ""
+    : dayOfWeek === 6
+      ? addDays(saturday, 1)
+      : saturday;
+  const worksOtherDay =
+    isWeekendShift && state.hasWorkedDate(staffInfo.id, otherDay);
+  // Rescoring a row already in the state sees its own date: only the other
+  // day says the weekend was already hers before this shift.
+  const worksThisWeekend = worksOtherDay;
+  const pairsSameType =
+    worksOtherDay &&
+    state
+      .getStaffAssignments(staffInfo.id)
+      .some(
+        (a) =>
+          a.date === otherDay &&
+          a.shiftType === shiftInfo.shiftType &&
+          a.shiftId !== shiftInfo.id,
+      );
+
   // ── 2. Preference mismatch ──────────────────────────────────────────────────
   if (staffInfo.preferences) {
     const { preferredShift, preferredDaysOff, avoidWeekends } =
@@ -86,8 +141,24 @@ export function softPenalty(
     }
 
     // Read in UTC, as the preference count does (preference-misses.ts).
+    // A regular nurse's Saturday or Sunday day off gives way when honouring
+    // it costs another nurse a weekend (founder, 2026-12-19): it weighs less
+    // than a weekend over the limit (section 3) and nothing when she already
+    // works the other day of this weekend (the pair, section 3c), so the
+    // weekend terms decide; among nurses it costs nothing it still steers
+    // away from her.
     if (preferredDaysOff.includes(weekdayName(shiftInfo.date))) {
-      penalty += weights.preference * 0.7;
+      if (
+        weekendDayOffMiss(
+          staffInfo.preferences,
+          shiftInfo.date,
+          regular && !staffInfo.weekendExempt,
+        )
+      ) {
+        if (!worksOtherDay) penalty += weights.weekendCount * WEEKEND_DAY_OFF;
+      } else {
+        penalty += weights.preference * 0.7;
+      }
     }
 
     if (avoidWeekends) {
@@ -96,32 +167,64 @@ export function softPenalty(
     }
   }
 
-  // ── 3. Weekend count equity ──────────────────────────────────────────────────
-  // Incentivise staff who haven't reached their required weekend count (bonus).
-  // Penalise assigning MORE weekends to staff who already met or exceeded quota so
-  // that the Fair variant actually produces lower weekend variance than Balanced/Cost.
-  //
-  // historicalWeekendCounts seeds the count with weekends worked in the prior
-  // schedule period so the same nurses don't always land on weekends every run.
-  // A nurse who hit their quota last period starts this period already "at quota"
-  // and is penalised for more weekends, while a nurse who was light last period
-  // starts below quota and gets the assignment bonus.
+  // ── 3. Weekends against the limit (1.26.0) ─────────────────────────────────
+  // A weekend is Saturday + Sunday (weekends-worked.ts). A shift on a weekend
+  // she already works adds no weekend: no count term (section 3c rewards the
+  // pair instead). Otherwise her weekends in this period (state.getWeekendCount:
+  // this schedule and other units inside the period) are compared with the
+  // limit for this period (the unit's number scaled, unitConfig as
+  // buildSchedulerContext stored it): under it a bonus, at or over it a
+  // penalty that grows with every weekend over. Weekends of earlier periods
+  // (historicalWeekendCounts) only break ties now: until 1.25.1 they were
+  // added to the count and compared with this period's limit, a unit mismatch
+  // that put every nurse with any history over the limit from the first day.
   // UTC day-of-week — local getDay() shifts a day back on servers west of UTC
-  const dayOfWeek = utcDayOfWeek(shiftInfo.date);
-  const isWeekendShift = dayOfWeek === 0 || dayOfWeek === 6;
-  if (isWeekendShift && !staffInfo.weekendExempt) {
+  if (isWeekendShift && !staffInfo.weekendExempt && !worksThisWeekend) {
     const historicalWeekends = historicalWeekendCounts.get(staffInfo.id) ?? 0;
-    const weekendCount =
-      historicalWeekends + state.getWeekendCount(staffInfo.id);
-    const required = unitConfig?.weekendShiftsRequired ?? 3;
+    const weekendCount = state.getWeekendCount(staffInfo.id);
+    const required = Math.max(1, unitConfig?.weekendShiftsRequired ?? 3);
     if (weekendCount < required) {
-      // Below quota: give a bonus so the algorithm fills required weekends first
+      // Below the limit: a bonus so weekends go to nurses with room first
       penalty -= weights.weekendCount * 0.5;
     } else {
-      // At or above quota: penalise; penalty grows with how far over they already are
+      // At or above the limit: this shift would be a weekend over it
       const excess = weekendCount - required;
       penalty += weights.weekendCount * (0.4 + excess * 0.3);
     }
+    penalty += weights.weekendCount * 0.05 * historicalWeekends;
+  }
+
+  // ── 3c. The pair (1.26.0) ────────────────────────────────────────────────────
+  // Whoever works the weekend works Saturday and Sunday together (founder,
+  // 2026-12-19): a nurse who works the other day of this weekend on the same
+  // shift type gets a bonus larger than the room-under-the-limit bonus, so the
+  // second day goes to her before it opens a weekend for somebody else.
+  // No bonus when this weekend is part of a run longer than the unit allows:
+  // the pair must never pay for a run (local search weighed two bonuses
+  // against one run penalty and built a run of five weekends under the
+  // Balanced and Cost weights). Nor may it pay for an ordinary preference
+  // missed or an hour of overtime (the coordinator's order check,
+  // 2026-12-19): under the Fairness weights the bonus (4.5) outweighed a
+  // shift-type miss (1.0) and an overtime shift (0.5), and ordinary misses
+  // rose on stress rosters. A Saturday/Sunday day off that gives way is not
+  // ordinary (section 2).
+  const ordinaryMissHere =
+    isWeekendShift &&
+    splitMisses(
+      staffInfo.preferences,
+      shiftInfo.date,
+      shiftInfo.shiftType,
+      regular && !staffInfo.weekendExempt,
+    ).ordinary > 0;
+  if (
+    isWeekendShift &&
+    !staffInfo.weekendExempt &&
+    pairsSameType &&
+    !ordinaryMissHere &&
+    newTotal <= 40 &&
+    !inRunOverMaximum(staffInfo.id, saturday, state, unitConfig)
+  ) {
+    penalty -= weights.weekendCount * PAIR_BONUS;
   }
 
   // ── 3a. Weekend-exempt deterrent ─────────────────────────────────────────────

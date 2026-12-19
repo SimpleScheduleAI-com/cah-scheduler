@@ -1,6 +1,8 @@
 import type { RuleEvaluator, RuleContext, RuleViolation } from "./types";
 import { utcDayOfWeek, weekdayName } from "@/lib/date/week";
 import { runDays } from "./consecutive-runs";
+import { weekendDayOffMiss } from "@/lib/scenarios/preference-misses";
+import { isRegularStaff } from "@/lib/engine/scheduler/contract";
 
 export const preferenceMatchRule: RuleEvaluator = {
   id: "preference-match",
@@ -42,7 +44,17 @@ export const preferenceMatchRule: RuleEvaluator = {
           ruleType: "soft",
           shiftId: a.shiftId,
           staffId: a.staffId,
-          description: `${staff.firstName} ${staff.lastName} prefers ${dayOfWeek} off but is scheduled on ${a.date}`,
+          // A regular nurse's Saturday or Sunday wish gives way to other
+          // nurses' weekends (founder, 2026-12-19); the flag says so.
+          description: `${staff.firstName} ${staff.lastName} prefers ${dayOfWeek} off but is scheduled on ${a.date}${
+            weekendDayOffMiss(
+              prefs,
+              a.date,
+              isRegularStaff(staff) && !staff.weekendExempt,
+            )
+              ? " (a Saturday or Sunday day off gives way when keeping it would put another nurse over her weekend limit or her most weekends in a row, or leave another nurse a single-day weekend)"
+              : ""
+          }`,
           penaltyScore: 0.7,
         });
       }

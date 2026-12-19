@@ -24,8 +24,10 @@
  *    offered Cost row passes the runtime rule (`costRefusal`, 1.25.1).
  * The leave sample is the stress test's S1 reduced: before 1.25.1 its Cost
  * card was offered ($183 and $168 cheaper on seeds 1 and 2) with a nurse below
- * contract who is at it in Fairness Optimized; now it is not offered, for
- * `cost_below_contract`.
+ * contract who is at it in Fairness Optimized; from 1.25.1 it was not offered,
+ * for `cost_below_contract`. Since 1.26.0 that holds on seed 1; on seed 2 the
+ * Fairness pick books an agency shift to keep a nurse within the weekend
+ * limit, and the cheaper baseline, which cuts nobody, is offered.
  *
  * Every schedule is generated once, by the first test that asks (each in its
  * own copy of the scratch database), and what the bounds need is read from it
@@ -570,18 +572,41 @@ describe("two cards: the bounds on generated runs", () => {
     }
   });
 
-  it("the leave sample (stress S1 reduced): Cost is not offered, the cheaper build leaving a nurse below contract", async () => {
+  it("the leave sample (stress S1 reduced): Cost is not offered where the cheaper build leaves a nurse below contract, and offered where it cuts nobody", async () => {
     const leave = (await allRuns()).filter((o) => o.label.startsWith("leave"));
     expect(leave).toHaveLength(2);
-    for (const o of leave) {
-      expect(o.cost.offered, o.label).toBe(false);
-      expect(o.cost.notOfferedReason, o.label).toBe("cost_below_contract");
-      expect(o.cost.refusedCandidate, o.label).not.toBeNull();
-      expect(
-        o.fair.candidates[o.cost.refusedCandidate!.source].dollars!,
-        o.label,
-      ).toBeLessThanOrEqual(o.cost.fairnessDollars! - 50);
-    }
+    const [seed1, seed2] = leave;
+    // Seed 1: the cheaper build (the baseline, $618 less) cuts a nurse below
+    // contract: refused, as since 1.25.1.
+    expect(seed1.cost.offered, seed1.label).toBe(false);
+    expect(seed1.cost.notOfferedReason, seed1.label).toBe(
+      "cost_below_contract",
+    );
+    expect(seed1.cost.refusedCandidate, seed1.label).not.toBeNull();
+    expect(
+      seed1.fair.candidates[seed1.cost.refusedCandidate!.source].dollars!,
+      seed1.label,
+    ).toBeLessThanOrEqual(seed1.cost.fairnessDollars! - 50);
+    // Seed 2, since 1.26.0 (2026-12-19; before, refused as on seed 1): the
+    // Fairness pick is its own run, which books one agency shift ($92,019)
+    // so that no nurse works 3 of the 4 weekends (limit 2); the baseline
+    // ($91,395, no agency, one nurse a weekend over) cuts nobody below
+    // contract (11 nurses below their target in it, 13 in the Fairness pick,
+    // none with fewer hours), so it is the Cost card, $624 cheaper. The
+    // bound tests below check the cut and the runtime rule on it.
+    expect(seed2.cost.offered, seed2.label).toBe(true);
+    expect(seed2.cost.notOfferedReason, seed2.label).toBeNull();
+    expect(seed2.cost.storedCandidate, seed2.label).toBe("baseline");
+    expect(
+      cutBelowContract(
+        seed2.cover["Cost Optimized"],
+        seed2.cover["Fairness Optimized"],
+      ),
+      seed2.label,
+    ).toEqual([]);
+    expect(seed2.cost.dollars!, seed2.label).toBeLessThanOrEqual(
+      seed2.cost.fairnessDollars! - 50,
+    );
   });
 
   it("the Cost row cuts no nurse who is below contract: below her target in it, she has no fewer hours than in the Fairness row", async () => {

@@ -1,5 +1,5 @@
 /**
- * The one fairness order: which of two schedules is fairer. Eight figures per
+ * The one fairness order: which of two schedules is fairer. Figures per
  * schedule, read from its rows, and one comparison that walks them in order.
  * Pure, no database: the generation run, the API and the card wording all call
  * it, so "fairer" means the same thing everywhere.
@@ -12,23 +12,37 @@
  *  5. the longest run of weekends in a row over the unit's maximum (how far
  *     over: a run within the maximum counts 0),
  *  6. how many nurses have a run over the maximum,
- *  7. the most weekend shifts on one regular, non-exempt nurse,
- *  8. weekend shifts in all for those nurses.
- * Steps 5-8 are the weekends criterion; it stays after overtime and
- * preferences.
+ *  7. the most weekends over the unit's weekend limit on one nurse,
+ *  8. weekends over the limit in all,
+ *  9. single-day weekends (a nurse working only the Saturday or only the
+ *     Sunday, other than her own preferred day off),
+ * 10. preferred Saturday or Sunday days off not met (regular nurses).
+ * Steps 5-10 are the weekends criterion; it stays after overtime and
+ * preferences (founder's order, staff overtime, preferences, weekends).
+ *
+ * Weekend days off (founder, 2026-12-19, "Yes, give way"): a regular nurse's
+ * preferred day off that falls on a Saturday or Sunday gives way when
+ * honouring it would cost another nurse a weekend (over the limit, over the
+ * maximum in a row, or a single-day weekend). So those misses are counted at
+ * step 10, after the weekend measures, and not in steps 3-4: counted there,
+ * the pick would favour the build in which someone else carries the weekend.
+ * Every other wish (other days off, shift type, avoid weekends, and every wish
+ * of a per-diem or agency nurse) stays in steps 3-4.
  *
  * Populations: steps 1-2 count overtime rows of anyone whose employment type is
  * not "agency" (per-diem included; a row whose nurse is unknown counts as
  * staff). Steps 3-4 count `preferenceChecks` misses over every row and every
- * employment type, the same count `variantFacts` reports as preferencesNotMet.
- * Steps 7-8 count weekend rows of regular (`isRegularStaff`), non-exempt nurses
- * with at least one row, the same people `variantFacts` spreads weekends over;
- * a row whose nurse is unknown takes no part there and adds no preferences.
- * Steps 5-6 count runs of regular (`isRegularStaff`) nurses, exempt or not,
- * measured by `weekend-run-facts.ts` (the measure of the closing phase's run
- * goal, `closingPhase`): weekends worked outside the schedule lengthen a
- * run that holds one of its own. Figures stored before 1.24.0 have no run
- * figures and read as nobody over on steps 5-6.
+ * employment type less the weekend day-off misses of regular nurses
+ * (`splitMisses`). Steps 5-6 count runs of regular (`isRegularStaff`) nurses,
+ * exempt or not, measured by `weekend-run-facts.ts` (the measure of the
+ * closing phase's weekend goal): weekends worked outside the schedule
+ * lengthen a run that holds one of its own. Steps 7-9 count regular,
+ * non-exempt nurses, measured by `weekends-worked.ts` (the measure of the
+ * flag and the closing phase): a weekend is Saturday + Sunday, worked when
+ * either day is, other units' shifts inside the period counted. Figures stored
+ * before 1.24.0 have no run figures and read as nobody over on steps 5-6;
+ * figures stored before 1.26.0 have no weekend-limit figures and read as 0 on
+ * steps 7-10 (their steps 3-4 still hold every miss).
  */
 import { isWeekend } from "@/lib/date/week";
 import { isRegularStaff } from "@/lib/engine/scheduler/contract";
@@ -36,7 +50,12 @@ import {
   runsByStaff,
   type RunRow,
 } from "@/lib/engine/scheduler/weekend-run-facts";
-import { preferenceChecks, type Preferences } from "./preference-misses";
+import {
+  overLimit,
+  singleDayWeekends,
+  weekendsByStaff,
+} from "@/lib/engine/scheduler/weekends-worked";
+import { splitMisses, type Preferences } from "./preference-misses";
 
 export interface WorstOff {
   /** The highest count on one nurse; 0 when nobody has any. */
@@ -55,6 +74,26 @@ export interface WeekendRunFigures {
   over: string[];
 }
 
+/** Weekends worked against the unit's weekend limit, for regular, non-exempt nurses (1.26.0). */
+export interface WeekendLimitFigures {
+  /** The limit for this schedule's length (the unit's number, scaled). */
+  limit: number;
+  /** Weekends with a day in the schedule. */
+  weekends: number;
+  /** The most weekends one nurse works, and everyone who works that many. */
+  most: WorstOff;
+  /** Everyone over the limit, sorted. */
+  over: string[];
+  /** The most weekends over the limit on one nurse (step 7). */
+  mostOver: number;
+  /** Weekends over the limit in all (step 8). */
+  totalOver: number;
+  /** Single-day weekends in all (step 9). */
+  singleDays: number;
+  /** Preferred Saturday/Sunday days off not met, and the nurses who worked one (step 10). */
+  weekendDaysOff: { misses: number; staffIds: string[] };
+}
+
 export interface FairnessFigures {
   staffOvertime: number;
   mostOvertime: WorstOff;
@@ -62,6 +101,9 @@ export interface FairnessFigures {
   unmetPreferences: number;
   /** Absent on figures stored before 1.24.0. */
   weekendRuns?: WeekendRunFigures;
+  /** Absent on figures stored before 1.26.0. */
+  weekendLimit?: WeekendLimitFigures;
+  /** Weekend shifts (not part of the order since 1.26.0; kept for the card and for stored figures). */
   mostWeekendShifts: WorstOff;
   regularWeekendShifts: number;
 }
@@ -73,11 +115,41 @@ export const FAIRNESS_STEPS = [
   "unmetPreferences",
   "longestWeekendRunOver",
   "staffOverWeekendRuns",
+  "mostWeekendsOverLimit",
+  "weekendsOverLimit",
+  "singleDayWeekends",
+  "weekendDaysOffNotMet",
+] as const;
+
+/**
+ * The order of 1.24.0 to 1.25.1 (weekend shifts, not weekends over the
+ * limit), for two sets of figures of which one was stored before 1.26.0 and
+ * so has no `weekendLimit`: those are compared on the measures they have, so
+ * an option stored before still reads with the step it was decided on.
+ */
+export const LEGACY_FAIRNESS_STEPS = [
+  "staffOvertime",
+  "mostOvertime",
+  "mostUnmetPreferences",
+  "unmetPreferences",
+  "longestWeekendRunOver",
+  "staffOverWeekendRuns",
   "mostWeekendShifts",
   "regularWeekendShifts",
 ] as const;
 
-export type FairnessStep = (typeof FAIRNESS_STEPS)[number];
+export type FairnessStep =
+  (typeof FAIRNESS_STEPS)[number] | (typeof LEGACY_FAIRNESS_STEPS)[number];
+
+/** The steps two sets of figures are compared on: the current order, or the older one when either has no weekend-limit figures. */
+export function stepsFor(
+  a: FairnessFigures,
+  b: FairnessFigures,
+): readonly FairnessStep[] {
+  return a.weekendLimit && b.weekendLimit
+    ? FAIRNESS_STEPS
+    : LEGACY_FAIRNESS_STEPS;
+}
 
 export interface FigureRow {
   staffId: string;
@@ -113,10 +185,21 @@ function worstOff(counts: Map<string, number>): WorstOff {
  * other schedules and just outside the period) the run figures are measured
  * too; without, they are left out, as on figures stored before 1.24.0.
  */
+export interface FigureOptions {
+  maxConsecutiveWeekends: number;
+  outside?: readonly RunRow[];
+  /** The weekend limit and the schedule's period (1.26.0); without, the limit figures are left out. */
+  weekendLimit?: {
+    limit: number;
+    period: { start: string; end: string } | null;
+    weekends: number;
+  };
+}
+
 export function fairnessFigures(
   rows: FigureRow[],
   staff: Map<string, FigureStaff>,
-  runs?: { maxConsecutiveWeekends: number; outside?: readonly RunRow[] },
+  runs?: FigureOptions,
 ): FairnessFigures {
   const overtime = new Map<string, number>();
   const unmet = new Map<string, number>();
@@ -124,6 +207,8 @@ export function fairnessFigures(
   let staffOvertime = 0;
   let unmetPreferences = 0;
   let regularWeekendShifts = 0;
+  let weekendDayOffMisses = 0;
+  const weekendDayOffStaff = new Set<string>();
 
   for (const row of rows) {
     const person = staff.get(row.staffId);
@@ -133,13 +218,18 @@ export function fairnessFigures(
       add(overtime, row.staffId, 1);
     }
 
-    const misses = preferenceChecks(
+    const { ordinary: misses, weekendDayOff } = splitMisses(
       person?.preferences,
       row.date,
       row.shiftType,
-    ).misses;
+      heldToLimit(person),
+    );
     unmetPreferences += misses;
     add(unmet, row.staffId, misses);
+    if (weekendDayOff > 0) {
+      weekendDayOffMisses += weekendDayOff;
+      weekendDayOffStaff.add(row.staffId);
+    }
 
     if (person && isRegularStaff(person) && !person.weekendExempt) {
       const weekend = isWeekend(row.date) ? 1 : 0;
@@ -154,6 +244,14 @@ export function fairnessFigures(
     mostUnmetPreferences: worstOff(unmet),
     unmetPreferences,
     ...(runs ? { weekendRuns: weekendRunFigures(rows, staff, runs) } : {}),
+    ...(runs?.weekendLimit
+      ? {
+          weekendLimit: weekendLimitFigures(rows, staff, runs, {
+            misses: weekendDayOffMisses,
+            staffIds: [...weekendDayOffStaff].sort(),
+          }),
+        }
+      : {}),
     mostWeekendShifts: worstOff(weekends),
     regularWeekendShifts,
   };
@@ -183,6 +281,49 @@ function weekendRunFigures(
   return { max, longest: worstOff(longest), over: over.sort() };
 }
 
+/** Regular, non-exempt nurses: the people held to the weekend limit. */
+const heldToLimit = (person: FigureStaff | undefined): boolean =>
+  !!person && isRegularStaff(person) && !person.weekendExempt;
+
+function weekendLimitFigures(
+  rows: FigureRow[],
+  staff: Map<string, FigureStaff>,
+  runs: FigureOptions,
+  weekendDaysOff: WeekendLimitFigures["weekendDaysOff"],
+): WeekendLimitFigures {
+  const { limit, period, weekends } = runs.weekendLimit!;
+  const byStaff = weekendsByStaff(rows, runs.outside ?? [], period, (id) =>
+    heldToLimit(staff.get(id)),
+  );
+  const worked = new Map<string, number>();
+  const over: string[] = [];
+  let mostOver = 0;
+  let totalOver = 0;
+  let singleDays = 0;
+  for (const [id, w] of byStaff) {
+    worked.set(id, w.all.size);
+    const n = overLimit(w, limit);
+    if (n > 0) over.push(id);
+    mostOver = Math.max(mostOver, n);
+    totalOver += n;
+    singleDays += singleDayWeekends(
+      w,
+      period,
+      staff.get(id)?.preferences?.preferredDaysOff ?? [],
+    );
+  }
+  return {
+    limit,
+    weekends,
+    most: worstOff(worked),
+    over: over.sort(),
+    mostOver,
+    totalOver,
+    singleDays,
+    weekendDaysOff,
+  };
+}
+
 /** The number a step compares: a count, or the highest count of a worst-off. */
 export function stepValue(f: FairnessFigures, step: FairnessStep): number {
   switch (step) {
@@ -200,6 +341,14 @@ export function stepValue(f: FairnessFigures, step: FairnessStep): number {
         : 0;
     case "staffOverWeekendRuns":
       return f.weekendRuns?.over.length ?? 0;
+    case "mostWeekendsOverLimit":
+      return f.weekendLimit?.mostOver ?? 0;
+    case "weekendsOverLimit":
+      return f.weekendLimit?.totalOver ?? 0;
+    case "singleDayWeekends":
+      return f.weekendLimit?.singleDays ?? 0;
+    case "weekendDaysOffNotMet":
+      return f.weekendLimit?.weekendDaysOff.misses ?? 0;
     case "mostWeekendShifts":
       return f.mostWeekendShifts.count;
     case "regularWeekendShifts":
@@ -212,7 +361,7 @@ export function compareFairness(
   a: FairnessFigures,
   b: FairnessFigures,
 ): number {
-  for (const step of FAIRNESS_STEPS) {
+  for (const step of stepsFor(a, b)) {
     const diff = stepValue(a, step) - stepValue(b, step);
     if (diff !== 0) return diff;
   }
@@ -224,7 +373,7 @@ export function decidingStep(
   a: FairnessFigures,
   b: FairnessFigures,
 ): FairnessStep | null {
-  for (const step of FAIRNESS_STEPS)
+  for (const step of stepsFor(a, b))
     if (stepValue(a, step) !== stepValue(b, step)) return step;
   return null;
 }

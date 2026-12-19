@@ -8,6 +8,8 @@ import { describe, it, expect } from "vitest";
 import type { Preferences } from "@/lib/scenarios/preference-misses";
 import {
   FAIRNESS_STEPS,
+  LEGACY_FAIRNESS_STEPS,
+  stepsFor,
   compareFairness,
   decidingStep,
   fairnessFigures,
@@ -16,6 +18,7 @@ import {
   type FigureRow,
   type FairnessStep,
   type FigureStaff,
+  type WeekendLimitFigures,
   type WeekendRunFigures,
   type WorstOff,
 } from "@/lib/scenarios/fairness-order";
@@ -67,6 +70,20 @@ const runs = (
 const worst = (count: number, ...staffIds: string[]): WorstOff => ({
   count,
   staffIds,
+});
+/** Weekend-limit figures (1.26.0): limit 2 of 4 weekends, nobody over by default. */
+const limitFigures = (
+  over: Partial<WeekendLimitFigures> = {},
+): WeekendLimitFigures => ({
+  limit: 2,
+  weekends: 4,
+  most: none,
+  over: [],
+  mostOver: 0,
+  totalOver: 0,
+  singleDays: 0,
+  weekendDaysOff: { misses: 0, staffIds: [] },
+  ...over,
 });
 
 describe("fairnessFigures", () => {
@@ -289,13 +306,13 @@ describe("compareFairness: weekends in a row", () => {
   it("counts only the part of a run over the maximum: 1 and 2 in a row with a maximum of 2 are equal", () => {
     const a = figures({
       weekendRuns: runs(2, worst(1, "x")),
-      regularWeekendShifts: 5,
+      weekendLimit: limitFigures({ totalOver: 2, mostOver: 1 }),
     });
     const b = figures({
       weekendRuns: runs(2, worst(2, "x")),
-      regularWeekendShifts: 4,
+      weekendLimit: limitFigures({ totalOver: 1, mostOver: 1 }),
     });
-    expect(decidingStep(a, b)).toBe("regularWeekendShifts");
+    expect(decidingStep(a, b)).toBe("weekendsOverLimit");
   });
 
   it("reads figures stored before 1.24.0 (no run figures) as nobody over", () => {
@@ -437,13 +454,41 @@ describe("compareFairness", () => {
   });
 });
 
+describe("figures stored before 1.26.0 (no weekend-limit figures)", () => {
+  it("are compared on the weekend shifts, the order they were stored under", () => {
+    const old = figures({ mostWeekendShifts: worst(6, "A") });
+    const older = figures({ mostWeekendShifts: worst(7, "A") });
+    expect(stepsFor(old, older)).toEqual(LEGACY_FAIRNESS_STEPS);
+    expect(decidingStep(old, older)).toBe("mostWeekendShifts");
+    expect(compareFairness(old, older)).toBeLessThan(0);
+    // One side new, one side old: the older order, on what both have.
+    const now = figures({
+      mostWeekendShifts: worst(7, "A"),
+      weekendLimit: limitFigures({ mostOver: 3, totalOver: 3 }),
+    });
+    expect(decidingStep(old, now)).toBe("mostWeekendShifts");
+    // Both new: weekend shifts no longer decide.
+    const a = figures({
+      mostWeekendShifts: worst(9, "A"),
+      weekendLimit: limitFigures(),
+    });
+    const b = figures({
+      mostWeekendShifts: worst(2, "A"),
+      weekendLimit: limitFigures({ mostOver: 1, totalOver: 1 }),
+    });
+    expect(stepsFor(a, b)).toEqual(FAIRNESS_STEPS);
+    expect(decidingStep(a, b)).toBe("mostWeekendsOverLimit");
+    expect(compareFairness(a, b)).toBeLessThan(0);
+  });
+});
+
 describe("decidingStep", () => {
   it("returns the first differing step, and null when all are equal", () => {
     expect(decidingStep(figures(), figures())).toBeNull();
     // For each step, two figure sets that differ on that step by 1 and on no
     // earlier one.
     const pairs: Record<
-      FairnessStep,
+      (typeof FAIRNESS_STEPS)[number],
       [Partial<FairnessFigures>, Partial<FairnessFigures>]
     > = {
       staffOvertime: [{}, { staffOvertime: 1 }],
@@ -458,8 +503,26 @@ describe("decidingStep", () => {
         { weekendRuns: runs(2, worst(3, "A"), ["A"]) },
         { weekendRuns: runs(2, worst(3, "A"), ["A", "B"]) },
       ],
-      mostWeekendShifts: [{}, { mostWeekendShifts: worst(1, "A") }],
-      regularWeekendShifts: [{}, { regularWeekendShifts: 1 }],
+      mostWeekendsOverLimit: [
+        { weekendLimit: limitFigures() },
+        { weekendLimit: limitFigures({ mostOver: 1, totalOver: 1 }) },
+      ],
+      weekendsOverLimit: [
+        { weekendLimit: limitFigures({ mostOver: 1, totalOver: 1 }) },
+        { weekendLimit: limitFigures({ mostOver: 1, totalOver: 2 }) },
+      ],
+      singleDayWeekends: [
+        { weekendLimit: limitFigures() },
+        { weekendLimit: limitFigures({ singleDays: 1 }) },
+      ],
+      weekendDaysOffNotMet: [
+        { weekendLimit: limitFigures() },
+        {
+          weekendLimit: limitFigures({
+            weekendDaysOff: { misses: 1, staffIds: ["A"] },
+          }),
+        },
+      ],
     };
     FAIRNESS_STEPS.forEach((step, i) => {
       const from = figures(pairs[step][0]);
@@ -469,7 +532,13 @@ describe("decidingStep", () => {
       // A later step differing as well does not change the answer.
       if (i < FAIRNESS_STEPS.length - 1)
         expect(
-          decidingStep(from, { ...changed, regularWeekendShifts: 5 }),
+          decidingStep(from, {
+            ...changed,
+            weekendLimit: {
+              ...(changed.weekendLimit ?? limitFigures()),
+              weekendDaysOff: { misses: 5, staffIds: ["Z"] },
+            },
+          }),
         ).toBe(step);
     });
   });

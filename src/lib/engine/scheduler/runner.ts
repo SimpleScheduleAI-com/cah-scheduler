@@ -26,10 +26,12 @@ import {
 import { replaceAgencyShifts, replaceStaffOvertimeWithAgency } from "./agency";
 import { relieveOvertime } from "./overtime-relief";
 import { levelAndRelieve } from "./level-and-relieve";
-import { weekendRunObjective } from "./weekend-runs";
-import { closingPhase } from "./closing-phase";
+import {
+  closingObjectives,
+  closingPhase,
+  compareGoalObjective,
+} from "./closing-phase";
 import { ensureChargeFlags } from "./charge-flag";
-import { compareRunObjective, weekendRunMaximum } from "./weekend-run-facts";
 import {
   laborCost,
   type CostShift,
@@ -49,6 +51,7 @@ import {
 } from "./group";
 import { belowContractHours, periodInfo } from "./contract";
 import { weekendShareFairness, weekendTallies } from "./weekend-share";
+import { figureOptionsOf } from "./weekends-worked";
 import { checkForUnexplainedUnderstaffing } from "./validate-output";
 import {
   buildStateFrom,
@@ -75,6 +78,7 @@ import {
   type PoolCandidate,
 } from "@/lib/scenarios/variants";
 import { fairnessFigures } from "@/lib/scenarios/fairness-order";
+import { weekendDaysOffLine } from "@/lib/scenarios/variant-wording";
 import type {
   AssignmentDraft,
   GenerationResult,
@@ -417,10 +421,11 @@ export function measureCandidate(
     weekendScore: raw.fairness,
     preferenceScore: raw.preference,
     preferenceMisses: raw.preferenceMisses,
-    figures: fairnessFigures(assignments, context.staffMap, {
-      maxConsecutiveWeekends: weekendRunMaximum(context.unitConfig),
-      outside: context.priorAssignments ?? [],
-    }),
+    figures: fairnessFigures(
+      assignments,
+      context.staffMap,
+      figureOptionsOf(context),
+    ),
     pairsKey: pairsKeyOf(assignments),
     ...(rates ? { dollars: draftsDollars(assignments, context, rates) } : {}),
   };
@@ -624,11 +629,11 @@ export type FreeExchangeRefusal =
  *    and no more shifts hold a Level 1 nurse without a Level 5;
  *  - overtime relief still finds nothing to do on it (an exchange changes who
  *    is free when; Balanced must keep "no overtime a move could relieve");
- *  - runs of weekends in a row are no worse (1.24.0): the run objective
- *    (longest run over the maximum, staff over, weekends over;
- *    `weekendRunObjective`) is not worse lexicographically, compared in that
- *    order (a batch that shortens the longest run may leave more weekends
- *    over in all);
+ *  - the weekend measures are no worse (1.24.0 runs; 1.26.0 the closing
+ *    phase's whole weekend goal): runs over the maximum (longest over, staff
+ *    over, weekends over), then weekends over the limit (most on one nurse,
+ *    total), then single-day weekends, compared lexicographically in that
+ *    order (`compareGoalObjective("weekendRuns", ...)`);
  *  - it is kinder by the Fairness test (`isKinder`: better on staff overtime,
  *    weekends or preferences, worse on none), with no more overtime or agency
  *    shifts. Preferences are counted in total, as on the card: one nurse can
@@ -688,13 +693,16 @@ export function takeFreeFairnessExchanges(
   );
   const now = measureCandidate("baseline", swept, understaffed, context);
   if (!coversAsWellAs(now, was)) return kept("coverage");
-  // Runs of weekends in a row may not get worse (1.24.0): the weekend sweep
-  // judges weekend share, which a batch can improve while giving a nurse a
-  // longer run.
+  // The weekend measures may not get worse (1.24.0 runs; 1.26.0 also
+  // weekends over the limit and single-day weekends, the closing phase's
+  // weekend goal compared in its order): the weekend sweep judges weekend
+  // share, which a batch can improve while giving a nurse a longer run, an
+  // extra weekend or a lone Saturday.
   if (
-    compareRunObjective(
-      weekendRunObjective(swept, context),
-      weekendRunObjective(given, context),
+    compareGoalObjective(
+      "weekendRuns",
+      closingObjectives(swept, context),
+      closingObjectives(given, context),
     ) > 0
   )
     return kept("weekend_runs");
@@ -1316,6 +1324,11 @@ async function runLockedJob(
               `${fairest.coverGaps.supervisorMissing} ICU/ER shifts without an RN supervisor` +
               (suspicious.length > 0
                 ? `, ${suspicious.length} SUSPICIOUS understaffed (possible scheduler bug — check suspiciousUnderstaffing in newState)`
+                : "") +
+              // Regular nurses' Saturday or Sunday days off that gave way
+              // (1.26.0), in the card's words.
+              (weekendDaysOffLine(fairest.figures)
+                ? `. ${weekendDaysOffLine(fairest.figures)}`
                 : ""),
             newState: {
               variant: "fair",

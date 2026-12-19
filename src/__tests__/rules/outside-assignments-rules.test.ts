@@ -179,9 +179,11 @@ describe("overtime-v2 with outside hours", () => {
 
 describe("weekend rules with outside weekends", () => {
   it("weekend-count counts weekend shifts in other units too and flags only the schedule's own", () => {
-    // Required 3 (default config). Outside inside the dates: 03-07, 03-08 and
-    // 03-14; own: Sunday 03-15, the fourth weekend shift in total (the one
-    // past the quota, in date order, is the one reported).
+    // Required 3 per 6 weeks (default config), scaled to these two weeks: 1
+    // weekend (1.26.0). Outside inside the dates: 03-07 and 03-08 (one
+    // weekend) and 03-14; own: Sunday 03-15, the same weekend as 03-14. Two
+    // weekends in all, one over the limit, flagged on the schedule's own
+    // shift of the latest weekend.
     const ctx = ctxFor(
       ["2026-03-15"],
       [outside("2026-03-07"), outside("2026-03-08"), outside("2026-03-14")],
@@ -189,7 +191,9 @@ describe("weekend rules with outside weekends", () => {
     const v = weekendCountRule.evaluate(ctx);
     expect(v).toHaveLength(1);
     expect(v[0].shiftId).toBe("sh-2026-03-15");
-    expect(v[0].description).toContain("4 of 4");
+    expect(v[0].description).toContain(
+      "works 2 of the 2 weekends in this schedule (1 of them in another unit); the unit's limit is 1",
+    );
   });
 
   it("weekend-count does not count outside weekends beyond the schedule's dates", () => {

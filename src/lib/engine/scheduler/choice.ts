@@ -10,13 +10,21 @@
  *
  * Not called from isSwapValid, softPenalty or the local-search swap loop.
  */
-import { getWeekStart, isWeekend } from "@/lib/date/week";
+import {
+  addDays,
+  getWeekStart,
+  getWeekendId,
+  isWeekend,
+  utcDayOfWeek,
+} from "@/lib/date/week";
+import { weekendDayOffMiss } from "@/lib/scenarios/preference-misses";
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
 import { shiftCostFor } from "@/lib/cost/labor-cost";
 import type { CostPolicy, SchedulerContext } from "./types";
 import type { SchedulerState } from "./state";
 import {
   buildTargets,
+  isRegularStaff,
   periodInfo,
   weeklyContractHours,
   withinContract,
@@ -378,6 +386,7 @@ export function narrowForPlace(
     withinContract(s, shift, state, inputs.targets, inputs.period),
   );
   list = tier(list, (s) => shiftPreferenceFits(s, shift));
+  list = preferWeekendRoom(list, shift, state, context);
 
   const chargeAlready = state
     .getShiftAssignments(shift.id)
@@ -413,6 +422,115 @@ export function narrowForCharge(
     withinContract(s, shift, state, inputs.targets, inputs.period),
   );
   list = tier(list, (s) => shiftPreferenceFits(s, shift));
+  list = preferWeekendRoom(list, shift, state, context);
   list = tier(list, (s) => s.icuCompetencyLevel === 5);
   return list;
+}
+
+/**
+ * True when `staff` already works the other day of this shift's weekend on the
+ * same shift type (day+day or night+night): giving her this shift makes the
+ * weekend a pair and adds no weekend to anybody (1.26.0). Weekend-exempt
+ * nurses, and nurses who asked to avoid weekends (an ordinary preference the
+ * pair never beats), are never preferred for it.
+ */
+export function makesWeekendPair(
+  staff: StaffInfo,
+  shift: ShiftInfo,
+  state: SchedulerState,
+): boolean {
+  if (!isWeekend(shift.date) || staff.weekendExempt) return false;
+  if (staff.preferences?.avoidWeekends) return false;
+  const saturday = getWeekendId(shift.date);
+  const other =
+    utcDayOfWeek(shift.date) === 6 ? addDays(saturday, 1) : saturday;
+  if (!state.hasWorkedDate(staff.id, other)) return false;
+  return state
+    .getStaffAssignments(staff.id)
+    .some(
+      (a) =>
+        a.date === other &&
+        a.shiftType === shift.shiftType &&
+        a.shiftId !== shift.id,
+    );
+}
+
+/**
+ * True when this weekend shift costs `staff` nothing against the weekend
+ * measures (1.26.0): it makes a pair (no new weekend), or she is not held to
+ * the limit (per-diem, agency), or it opens a weekend that keeps her within
+ * the unit's weekend limit (weekends-worked.ts; the limit as the context
+ * stores it) and within the weekends-in-a-row maximum, and she has not asked
+ * to avoid weekends.
+ */
+export function hasWeekendRoom(
+  staff: StaffInfo,
+  shift: ShiftInfo,
+  state: SchedulerState,
+  context: Pick<SchedulerContext, "unitConfig">,
+): boolean {
+  if (makesWeekendPair(staff, shift, state)) return true;
+  if (!isRegularStaff(staff)) return true;
+  if (staff.weekendExempt || staff.preferences?.avoidWeekends) return false;
+  const saturday = getWeekendId(shift.date);
+  const works = (sat: string) =>
+    state.hasWorkedDate(staff.id, sat) ||
+    state.hasWorkedDate(staff.id, addDays(sat, 1));
+  if (works(saturday)) return true; // a weekend she already works
+  const limit = Math.max(1, context.unitConfig?.weekendShiftsRequired ?? 3);
+  if (state.getWeekendCount(staff.id) + 1 > limit) return false;
+  const max = Math.max(1, context.unitConfig?.maxConsecutiveWeekends ?? 2);
+  let run = 1;
+  for (let i = 1; i <= max && works(addDays(saturday, -7 * i)); i++) run++;
+  for (let i = 1; i <= max && works(addDays(saturday, 7 * i)); i++) run++;
+  return run <= max;
+}
+
+/**
+ * The weekend tiers of the order of choice (1.26.0), after the shift-type
+ * preference: nurses with room for this weekend shift (hasWeekendRoom) first,
+ * then among them preferThePair.
+ */
+function preferWeekendRoom(
+  list: StaffInfo[],
+  shift: ShiftInfo,
+  state: SchedulerState,
+  context: Pick<SchedulerContext, "unitConfig">,
+): StaffInfo[] {
+  if (!isWeekend(shift.date) || list.length <= 1) return list;
+  return preferThePair(
+    tier(list, (s) => hasWeekendRoom(s, shift, state, context)),
+    shift,
+    state,
+  );
+}
+
+/**
+ * Whoever works the weekend works Saturday and Sunday together (founder,
+ * 2026-12-19): among candidates already in the same cost tier, within
+ * contract and fitting their shift type, a nurse who would make the weekend a
+ * pair comes first; among those, one for whom this day is not a preferred
+ * Saturday/Sunday day off. A strong preference, never a rule: a nurse who
+ * cannot take the second day (leave, rest, her own days in a row, hours) is
+ * not a candidate at all, and the list is never narrowed to nothing. A
+ * regular nurse's weekend day off gives way here because the alternative is a
+ * weekend opened for somebody else (a single day she did not ask for).
+ */
+function preferThePair(
+  list: StaffInfo[],
+  shift: ShiftInfo,
+  state: SchedulerState,
+): StaffInfo[] {
+  if (!isWeekend(shift.date) || list.length <= 1) return list;
+  const pairs = tier(list, (s) => makesWeekendPair(s, shift, state));
+  if (pairs === list) return list;
+  return tier(
+    pairs,
+    (s) =>
+      weekendDayOffMiss(
+        s.preferences,
+        shift.date,
+        isRegularStaff(s) && !s.weekendExempt,
+      ) === 0,
+  );
 }

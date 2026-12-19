@@ -17,7 +17,7 @@ process.env.TZ = "America/Chicago";
 import { describe, it, expect, afterAll } from "vitest";
 import { weekdayName } from "@/lib/date/week";
 import { preferenceChecks } from "@/lib/scenarios/preference-misses";
-import { softPenalty } from "@/lib/engine/scheduler/scoring";
+import { softPenalty, WEEKEND_DAY_OFF } from "@/lib/engine/scheduler/scoring";
 import { SchedulerState } from "@/lib/engine/scheduler/state";
 import { BALANCED } from "@/lib/engine/scheduler/weight-profiles";
 import { preferenceMatchRule } from "@/lib/engine/rules/preference-match";
@@ -81,9 +81,12 @@ describe("the weekday of a date, read in UTC, on a server west of UTC", () => {
 
   it("softPenalty (what the generator optimises): a Saturday-off wish costs on Saturday, a Friday-off wish does not", () => {
     const shift = makeShift({ id: "sat", date: SATURDAY });
-    const penalty = (p: NonNullable<StaffInfo["preferences"]>) =>
+    const penalty = (
+      p: NonNullable<StaffInfo["preferences"]>,
+      employmentType = "full_time",
+    ) =>
       softPenalty(
-        makeStaff({ id: "n", preferences: p }),
+        makeStaff({ id: "n", preferences: p, employmentType }),
         shift,
         new SchedulerState(),
         BALANCED,
@@ -93,9 +96,15 @@ describe("the weekday of a date, read in UTC, on a server west of UTC", () => {
         defaultUnitConfig,
       );
     const none = penalty(prefs());
+    // A regular nurse's Saturday off gives way to the weekend terms (1.26.0):
+    // it costs the weekend weight times WEEKEND_DAY_OFF; a per-diem nurse's
+    // is an ordinary day-off wish.
     expect(penalty(prefs({ preferredDaysOff: ["Saturday"] }))).toBeCloseTo(
-      none + BALANCED.preference * 0.7,
+      none + BALANCED.weekendCount * WEEKEND_DAY_OFF,
     );
+    expect(
+      penalty(prefs({ preferredDaysOff: ["Saturday"] }), "per_diem"),
+    ).toBeCloseTo(penalty(prefs(), "per_diem") + BALANCED.preference * 0.7);
     expect(penalty(prefs({ preferredDaysOff: ["Friday"] }))).toBeCloseTo(none);
     expect(penalty(prefs({ avoidWeekends: true }))).toBeCloseTo(
       none + BALANCED.preference * 0.6,

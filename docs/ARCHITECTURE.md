@@ -122,7 +122,15 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    (`weekendShareFairness`). The stored fairness score, the older scorer and the
    weekend sweep (excess/deficit by share; a swap only when the score, via
    `shareSpread`, falls) all
-   read it.
+   read it. Weekends against the unit's limit (1.26.0) are one module,
+   `weekends-worked.ts`: a weekend is a Saturday and its Sunday, worked when
+   either day is; the limit is `scaledWeekendLimit` (the unit's number per
+   period, scaled to the schedule's length), stored by
+   `buildSchedulerContext` in `unitConfig.weekendShiftsRequired` and read by
+   the rule `weekend-count` ("Weekends Over the Limit"), greedy's pair and
+   room tiers (`preferThePair`, `hasWeekendRoom` in `choice.ts`), the
+   weekend sweep's guards, the closing phase, the free-exchange gate and the
+   fairness figures (`weekendLimit`).
 6. **Levelling and relief in turn**: `levelAndRelieve()`
    (`level-and-relieve.ts`, 1.22.0), last in `generateSchedule` and on both
    derived builds: `levelHours()`, then `relieveOvertime()`; if relief
@@ -141,14 +149,17 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
 7. **The closing phase** (1.25.0; replaces the run step of 1.24.0):
    `closingPhase()` (`closing-phase.ts`), the last step that moves shifts, in
    `generateSchedule` and on both derived builds; on the baseline the runner
-   calls it after the free exchanges instead (`callerRunsClosingPhase`). Three
-   goals in order: missed preferences (most on one nurse, then the total,
-   `preferenceChecks`), runs of weekends over the unit's
+   calls it after the free exchanges instead (`callerRunsClosingPhase`). Four
+   goals in order (1.26.0): missed preferences (most on one nurse, then the
+   total, `preferenceChecks` less a regular nurse's Saturday/Sunday day off),
+   weekends: runs over the unit's
    `maxConsecutiveWeekends` (longest over, staff over, weekends over;
    `weekend-run-facts.ts`, shared with the fairness figures and the cards),
+   then weekends over the limit and single-day weekends (`weekends-worked.ts`),
    quick night-to-day turnarounds (`quick-turnarounds.ts`: a day or evening
    shift less than 48 hours after the end of the nurse's night; most on one
-   nurse, then the total). Exchanges first, rotations only when no exchange
+   nurse, then the total), and last a regular nurse's Saturday/Sunday days off,
+   which give way to the weekend goal (founder, 2026-12-19). Exchanges first, rotations only when no exchange
    helps, both-day exchanges for runs, all of equal-length shifts (the nurse
    may take a shift on any day she does not already work). One set of guards
    for every goal: hard rules with every leg applied, charge, supervision,

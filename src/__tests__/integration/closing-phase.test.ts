@@ -106,17 +106,20 @@ async function read(g: Generated) {
     },
     Math.max(1, sc.unitConfig?.maxConsecutiveWeekends ?? 2),
   );
-  const { preferenceChecks } =
-    await import("@/lib/scenarios/preference-misses");
+  const { splitMisses } = await import("@/lib/scenarios/preference-misses");
   const { quickTurnaroundCount, countsForTurnarounds } =
     await import("@/lib/engine/scheduler/quick-turnarounds");
   const unmetByNurse = new Map<string, number>();
+  // Ordinary misses: a regular nurse's Saturday/Sunday day off gives way to
+  // the weekend measures (1.26.0) and is not counted here.
   for (const d of drafts) {
-    const n = preferenceChecks(
-      sc.staffMap.get(d.staffId)?.preferences,
+    const s = sc.staffMap.get(d.staffId);
+    const n = splitMisses(
+      s?.preferences,
       d.date,
       d.shiftType,
-    ).misses;
+      !!s && isRegularStaff(s) && !s.weekendExempt,
+    ).ordinary;
     unmetByNurse.set(d.staffId, (unmetByNurse.get(d.staffId) ?? 0) + n);
   }
   const quickByNurse = new Map<string, number>();
@@ -202,7 +205,12 @@ function measureAll() {
       );
     };
     const runsOnly = await again(["weekendRuns"]);
-    const on = await again(["preferences", "weekendRuns", "quickTurnarounds"]);
+    const on = await again([
+      "preferences",
+      "weekendRuns",
+      "quickTurnarounds",
+      "weekendDaysOff",
+    ]);
     return { off, runsOnly, on };
   })();
   return measured;
@@ -214,12 +222,12 @@ describe("the closing phase on the default sample (Med-Surg, seed 1)", () => {
     expect(off.objectives).toEqual(PINNED.off);
   });
 
-  it("with the run goal alone (the step of 1.24.0, under every guard of 1.25.0)", async () => {
+  it("with the weekend goal alone (runs as in 1.24.0, then the weekend limit and single days of 1.26.0)", async () => {
     const { runsOnly } = await measureAll();
     expect(runsOnly.objectives).toEqual(PINNED.runsOnly);
   });
 
-  it("with all three goals: fewer misses and quick turnarounds, runs no worse, nobody's hours or dollars changed", async () => {
+  it("with all four goals: fewer misses and quick turnarounds, runs no worse, nobody worse off", async () => {
     const { off, runsOnly, on } = await measureAll();
     expect(on.objectives).toEqual(PINNED.on);
     expect(on.objectives.preferences.total).toBeLessThan(
@@ -234,7 +242,16 @@ describe("the closing phase on the default sample (Med-Surg, seed 1)", () => {
     expect(on.longest).toBeLessThanOrEqual(runsOnly.longest);
     expect(on.hardViolations).toBe(0);
     expect(on.staffOvertime).toBeLessThanOrEqual(off.staffOvertime);
-    expect(on.hoursByNurse).toEqual(off.hoursByNurse);
+    // Since 1.26.0 the phase changes which build is written here: without
+    // it the baseline, with it the Fairness build's own run (the phase runs
+    // on every build and leaves the own run fairer). Two nurses' hours
+    // differ between those builds (192 and 204), so hours and dollars are
+    // compared only on the same build; the phase itself never changes
+    // anyone's hours (closing-phase.test.ts in scheduler/, every move).
+    expect(off.picked).toBe("baseline");
+    expect(on.picked).toBe("fairness own run");
+    if (on.picked === off.picked)
+      expect(on.hoursByNurse).toEqual(off.hoursByNurse);
     // Nobody is worse off with the phase than without it, nurse by nurse.
     const worse = (a: Map<string, number>, b: Map<string, number>) =>
       [...a].filter(([who, n]) => n > (b.get(who) ?? 0)).map(([who]) => who);
@@ -250,32 +267,52 @@ describe("the closing phase on the default sample (Med-Surg, seed 1)", () => {
       worse(on.weekendsOverByNurse, off.weekendsOverByNurse),
       "weekends over the maximum",
     ).toEqual([]);
-    expect(on.picked).toBe(off.picked);
-    expect(on.dollars).toBe(off.dollars);
+    if (on.picked === off.picked) expect(on.dollars).toBe(off.dollars);
   });
 });
 
-// The written draft's objectives, pinned on 2026-12-13 (1.25.0): unmet
-// preferences (most on one nurse, total), runs of weekends over the unit's
-// maximum of 2, quick night-to-day turnarounds (most on one nurse, total).
-// Off: 20 unmet (3 on one nurse), 6 nurses over (longest run 4), 12 quick
-// turnarounds. The run goal alone breaks every run (as in 1.24.0) and, under
-// the 1.25.0 guard, adds no turnaround. All three goals: 2 unmet, 1 quick
-// turnaround, no run over.
+// The written draft's objectives, pinned on 2026-12-13 (1.25.0) and again
+// on 2026-12-19 (1.26.0, paired weekends and the weekend limit): unmet
+// ordinary preferences (most on one nurse, total), runs of weekends over the
+// unit's maximum of 2, weekends over the limit of 3 (most, total),
+// single-day weekends, quick night-to-day turnarounds (most, total), and
+// regular nurses' Saturday/Sunday days off not met (most, total).
+// 1.25.0, for the record: off 20 unmet (3 on one nurse), 6 nurses over
+// (longest run 4), 12 quick turnarounds; the run goal alone broke every run;
+// all three goals 2 unmet, 1 quick turnaround, no run over.
+// 1.26.0: off 9 ordinary unmet (pairing in the builder; the 9 Saturday/Sunday
+// days off are counted apart), 4 nurses over the run maximum (longest 5), 11
+// weekends over the limit, 26 single-day weekends, 5 quick turnarounds. The
+// weekend goal alone ("weekendRuns": runs, then the limit, then single days)
+// leaves one nurse one weekend over the run maximum, 3 weekends over the
+// limit and 5 single days (the preferences goal, not run here, frees the
+// moves that clear them). All four goals: no ordinary unmet preference, no
+// run over, one nurse one weekend over the limit, 3 single-day weekends, no
+// quick turnaround; 11 Saturday/Sunday days off gave way (9 before the
+// phase).
 const PINNED: Record<"off" | "runsOnly" | "on", ClosingObjectives> = {
   off: {
-    preferences: { most: 3, total: 20 },
-    weekendRuns: { longestOver: 2, staffOver: 6, totalOver: 7 },
-    quickTurnarounds: { most: 3, total: 12 },
+    preferences: { most: 2, total: 9 },
+    weekendRuns: { longestOver: 3, staffOver: 4, totalOver: 6 },
+    weekendLimit: { most: 2, total: 11 },
+    singleDays: 26,
+    quickTurnarounds: { most: 3, total: 5 },
+    weekendDaysOff: { most: 4, total: 9 },
   },
   runsOnly: {
-    preferences: { most: 3, total: 20 },
-    weekendRuns: { longestOver: 0, staffOver: 0, totalOver: 0 },
-    quickTurnarounds: { most: 2, total: 9 },
+    preferences: { most: 2, total: 9 },
+    weekendRuns: { longestOver: 1, staffOver: 1, totalOver: 1 },
+    weekendLimit: { most: 2, total: 3 },
+    singleDays: 5,
+    quickTurnarounds: { most: 2, total: 3 },
+    weekendDaysOff: { most: 3, total: 13 },
   },
   on: {
-    preferences: { most: 1, total: 2 },
+    preferences: { most: 0, total: 0 },
     weekendRuns: { longestOver: 0, staffOver: 0, totalOver: 0 },
-    quickTurnarounds: { most: 1, total: 1 },
+    weekendLimit: { most: 1, total: 1 },
+    singleDays: 3,
+    quickTurnarounds: { most: 0, total: 0 },
+    weekendDaysOff: { most: 2, total: 11 },
   },
 };

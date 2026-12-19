@@ -292,25 +292,27 @@ Part-time and extra-hours nurses are always scheduled before a full-time nurse w
 
 This is a firm rule, not just a preference — a 0.5 FTE nurse working 36 hours (extra hours, but no overtime pay) will always be chosen over a 1.0 FTE nurse who would go to 48 hours, regardless of other scoring factors. If overtime still appears in the final schedule, it means every eligible candidate for that slot would have caused overtime, and no move could hand it to someone else. The schedules made the cost way keep this rule too; only when everyone who could take the shift would be on overtime or is agency does the cheaper shift in dollars decide, so a staff nurse's extra shift can be chosen over an agency nurse when it costs less.
 
-### 2. Weekend Shift Target
+### 2. Weekends Over the Limit (version 1.26; was "Weekend Shift Target")
 
-**What it means:** Each person should work a target number of weekend shifts per period. The scheduler tries to distribute weekends so everyone reaches this target.
+**What it means:** A weekend is Saturday and Sunday together. Whoever works a weekend should work both days, and no regular nurse should work more weekends than your unit's weekend number.
 
-**Default:** 3 weekend shifts per 6-week schedule (configurable per unit in Settings → Units, under "Target Weekends Per Nurse Per Schedule" in the Excel import/export).
+**The weekend number:** 3 weekends per 6-week schedule by default (configurable per unit in Settings → Units, "Weekend Shifts Required"; "Target Weekends Per Nurse Per Schedule" in the Excel import/export). For a schedule of another length the number is scaled: 2 weekends in a 4-week schedule, 1 in a 2-week schedule, never less than 1.
 
-**Example:**
+**What counts as one weekend:** a nurse works a weekend when she works Saturday, Sunday or both. Both days is still one weekend. A night shift belongs to the day it starts. Weekends she works in another unit's schedule in the same dates count toward her number, but only the unit where she works them flags them.
 
-> The schedule period has 6 weekends (12 weekend days).
-> Each full-time staff member should work around 3 of those weekend days.
+**How the schedule is built:**
 
-**Important — violations fire on excess, not shortfall:**
-The system does _not_ flag staff who have worked _fewer_ weekends than the target. Instead, it flags each shift that is _one too many_. For example, if the target is 3 and someone is assigned 5 weekend shifts, the 4th and 5th shifts are flagged. Removing or swapping either one clears the violation.
+- When the app fills a weekend shift, it first offers it to nurses who are still under the weekend number, before anyone who would go over it, and among them to a nurse who already works the other day of that weekend, so weekends come in Saturday + Sunday pairs. Pairing never wins over a nurse's ordinary wishes (her shift type, a weekday off, "avoid weekends"), over overtime or over a run of weekends in a row beyond your limit: a nurse who asked to avoid weekends is not picked for the second day just to make a pair.
+- The final clean-up pass (see "Staff Preferences" below) then works on weekends in this order: runs of weekends in a row over your limit first, then weekends over the number, then single-day weekends (a nurse working only Saturday or only Sunday when she did not ask for the other day off).
+- None of this ever adds overtime, puts a nurse over her contract hours, breaks a hard rule, or takes a weekend from someone only to give it to an agency nurse.
 
-Staff at or below the target have no violation. Shortfall is handled by the scheduler's optimization logic — it will prefer that person for weekend slots — but no warning appears on the schedule.
+**A Saturday or Sunday day off can give way (founder, December 2026).** If a regular nurse asked for Saturday or Sunday off, the app honours it unless keeping it would put another regular nurse over the weekend number or over the weekends-in-a-row limit, or leave another nurse with a single-day weekend. Then the wish gives way and she works that day. She is never pushed over her own weekend number, her own weekends-in-a-row limit, her contract hours or into overtime because of it. Nurses exempt from weekends are not affected. Weekday days off, shift-type wishes and "avoid weekends" are ordinary preferences and do not give way. When a weekend day off gave way, the flag on that shift says so, and the option card shows a "Weekend days off" line.
+
+**What is flagged:** one flag for each weekend over the number, on her first shift of that weekend (her latest weekends are the ones over). Staff at or below the number have no flag.
 
 **Why it's soft:**
 
-- Some people may end up with 2, some with 4 — close enough
+- With few staff some nurses may still end up one weekend over; the flag shows who, and you can swap by hand
 - Weekend-exempt staff are excluded entirely
 - Per-diem and agency nurses are not flagged: they choose the days they offer, so a weekend count tells you nothing about them. This flag is about your regular staff (full-time, part-time and float)
 
@@ -380,10 +382,11 @@ Christmas Eve and Christmas Day count as ONE "Christmas" holiday:
 **A final clean-up pass (version 1.25).** The steps that build a schedule each leave some preferences unmet that a simple swap could fix. So the last thing the app does is look for swaps between nurses, in this order:
 
 1. **Unmet preferences.** A nurse working a day she asked off, or a shift type she does not prefer, swaps that shift with another nurse's shift of the same length that suits her better. The nurse with the most unmet preferences is helped first.
-2. **Weekends in a row** beyond your unit's limit (see "Consecutive Weekends Penalty" above).
+2. **Weekends** (version 1.26): runs of weekends in a row beyond your unit's limit first, then weekends over the weekend number, then single-day weekends (see "Weekends Over the Limit" above).
 3. **Quick turnarounds from nights to days.** A day or evening shift that starts less than 48 hours after the end of the same nurse's night shift is hard on her sleep. The app swaps one of the two shifts away when it can. Nights she works in another unit, or just before this schedule, count. Agency nurses are not counted.
+4. **Saturday and Sunday days off** of regular nurses, last (they give way to the weekend steps above).
 
-Two nurses swap one shift each, or, when no such swap works, three nurses pass shifts around. Every shift swapped is the same length, so nobody's hours or pay change. A swap is made only when every rule still holds and **nobody ends up worse off on any of the three**: no nurse gets more unmet preferences, a longer run of weekends, or more quick turnarounds. The usual checks also apply: no overtime added, nobody over her contract hours in a week, no weekend for a nurse exempt from weekends, charge and supervision kept, and nobody with more weekend shifts than the most anyone of her role already had. The app keeps going until no swap helps.
+Two nurses swap one shift each, or, when no such swap works, three nurses pass shifts around. Every shift swapped is the same length, so nobody's hours or pay change. A swap is made only when every rule still holds and **nobody ends up worse off on an earlier step**: no nurse gets more unmet preferences, a longer run of weekends, a weekend over the number (except where a Saturday or Sunday day off gives way, above), or more quick turnarounds. The usual checks also apply: no overtime added, nobody over her contract hours in a week, no weekend for a nurse exempt from weekends, charge and supervision kept, and nobody with more weekend shifts than the most anyone of her role already had. The app keeps going until no swap helps.
 
 **Some misses remain.** When no swap passes all the checks (for example, every nurse who could take the shift would go over 40 hours that week, or the only shift she could take instead is a charge shift she is not qualified for), the miss stays. The app does not book an extra agency nurse just to honour a preference, because that would take paid hours from your staff nurses. This is the current choice and may change after it has been tried on real schedules. You can still change the schedule by hand.
 

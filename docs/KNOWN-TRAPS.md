@@ -935,6 +935,52 @@ Date` then goes through the fake clock (half of a profiled job's time).
   compares runs before weekend shifts. The 1.24.0 pins of the builds moved
   for this reason (CHANGELOG).
 
+## Paired weekends and the weekend limit: limits to know (2026-12-19, 1.26.0)
+
+- **The context's `unitConfig.weekendShiftsRequired` is already scaled.**
+  `buildSchedulerContext` stores `scaledWeekendLimit(...)` there (3 per 6
+  weeks becomes 2 for a 4-week schedule). Scheduler code reads it as is;
+  scaling it again, or reading the unit row's number in the scheduler, gives a
+  limit the flag does not use. The rule engine reads the unit row and scales
+  it itself with the same function. One formula, `weekends-worked.ts`.
+- **A weekend is counted, not its shifts.** Saturday + Sunday are one weekend
+  everywhere (flag, builder, closing-phase ceiling, fairness steps 7 to 9).
+  Code that counts weekend SHIFTS against the limit refuses the second day of
+  a weekend a nurse already works, the very move that makes a pair (the
+  closing phase's ceiling did this until 1.26.0).
+- **Over the limit counts only this schedule's weekends** (`overLimit`). A
+  weekend over that she works only in another unit is that unit's to flag and
+  to fix; counting it here would make the flag and the builder disagree.
+- **`unmetPreferences` in the figures is ordinary misses only.** A regular,
+  non-exempt nurse's Saturday/Sunday day off not met is step 10
+  (`weekendLimit.weekendDaysOff.misses`); `variantFacts.preferencesNotMet`
+  and `preferenceMisses` still count all misses, so the card total is step 4
+  plus step 10. A comparison of `unmetPreferences` before and after 1.26.0 is
+  not like for like: split both the same way (`splitMisses`).
+- **Pairing never adds overtime; filling a gap can.** On the short roster of
+  `fair-hours.test.ts` overtime rose 18 to 20 at two weeks with paired
+  weekends, but every added overtime shift fills an RN place that was open
+  before (every RN was already at three shifts a week). The bound allows one
+  overtime per gap filled over the baseline (the coordinator's ruling 1,
+  2026-12-19), not overtime for its own sake.
+- **Options stored before 1.26.0 have no `weekendLimit` figures.** When
+  either option compared lacks them, `compareFairness` compares both on the
+  old eight steps (`LEGACY_FAIRNESS_STEPS`, picked by `stepsFor`), never on
+  steps 7 to 10, where an old option would read as nobody over. Their card
+  shows the older "Weekend shifts" line.
+- **The weekend goal's parts have different guards.** `limitFree(goal,
+weekendPart)`: the preferences goal and the run part of the weekend goal
+  may put a partner over the weekend limit (they rank before it); the limit
+  and single-day parts may not, so a nurse within her limit is never pushed
+  over it to take a weekend off a nurse further over. Set `weekendPart`
+  around each pursuit, and back to "runs" after, or the next round's guards
+  read the wrong part.
+- **A module-swap bisect with `vi.mock` only swaps alias imports.** The
+  scheduler imports its own modules by relative path (`./choice`), which
+  `vi.mock("@/lib/engine/scheduler/choice")` does not intercept, so swapping
+  one module for its old copy measures nothing unless every importer is
+  swapped too. Bisect on whole trees (a worktree or an extracted copy).
+
 ## Nurse portal: two layers decide access (2026-12-13)
 
 - **Two layers decide what a nurse can do. A handler's own guard is not

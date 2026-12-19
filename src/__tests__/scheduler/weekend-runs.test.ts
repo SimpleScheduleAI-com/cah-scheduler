@@ -662,13 +662,26 @@ describe("breakWeekendRuns: guards (each case has one obstacle; without its guar
     expect(reasons).toContain("partner's run");
   });
 
-  it("weekend-shift ceiling: no nurse ends above the most any regular nurse of her role had", () => {
-    // n has 3 weekend shifts; p has 4 (both days of the weekends of 01-09 and
-    // 01-30, not in a row). Taking 01-16 or 01-23 keeps p's runs within 2 but
-    // gives her 5 weekend shifts, above the most before (4): refused. n is on
-    // leave on p's other weekend days, so that she cannot take one of them
-    // instead (a weekend for a weekend, which would keep p at 4).
+  it("weekend ceiling: no nurse ends with more weekends than the most any regular nurse of her role had", () => {
+    // Counted in weekends since 1.26.0 (Saturday + Sunday one weekend). Six
+    // weeks to 14 February, the unit's limit raised to 5 so that only the
+    // ceiling is at work. n works 3 weekends (her run); p works 3 (both days
+    // of the weekends of 01-09, 01-30 and 02-13). Taking 01-16 or 01-23
+    // keeps p's runs within 2 but gives her a fourth weekend, above the most
+    // before (3): refused. n is on leave on p's other weekend days, so that
+    // she cannot take one of them instead (a weekend for a weekend).
+    const shifts: ShiftInfo[] = [];
+    for (let d = START; d <= "2027-02-14"; d = addDays(d, 1))
+      shifts.push(dayShift(d));
     const c = ctx([nurse("n"), nurse("p")], {
+      shifts,
+      shiftMap: new Map(shifts.map((s) => [s.id, s])),
+      unitConfig: {
+        ...defaultUnitConfig,
+        name: UNIT,
+        maxConsecutiveWeekends: 2,
+        weekendShiftsRequired: 5,
+      },
       staffLeaves: [
         {
           staffId: "n",
@@ -682,6 +695,12 @@ describe("breakWeekendRuns: guards (each case has one obstacle; without its guar
           endDate: "2027-01-31",
           status: "approved",
         },
+        {
+          staffId: "n",
+          startDate: "2027-02-13",
+          endDate: "2027-02-14",
+          status: "approved",
+        },
       ],
     });
     const input = runOfThree(
@@ -690,10 +709,12 @@ describe("breakWeekendRuns: guards (each case has one obstacle; without its guar
       row("p", "01-10"),
       row("p", "01-30"),
       row("p", "01-31"),
+      row("p", "02-13"),
+      row("p", "02-14"),
     );
     const { out, reasons } = refusals(input, c);
     expect(out).toEqual(input);
-    expect(reasons).toContain("weekend-shift ceiling");
+    expect(reasons).toContain("weekend ceiling");
     // What blocks the run: each move counted once, the moves that would have
     // broken it named with their guard. Giving p 01-16 or 01-23 for her
     // Tuesday is refused by the ceiling; taking p's own weekend days instead
@@ -707,9 +728,12 @@ describe("breakWeekendRuns: guards (each case has one obstacle; without its guar
     });
     const byGuard = (r: RefusalReason) =>
       [...helpful].filter(([, x]) => x === r).map(([k]) => k);
-    expect(byGuard("weekend-shift ceiling")).toHaveLength(2);
-    expect(new Set(helpful.values())).toEqual(
-      new Set(["weekend-shift ceiling", "hard rule"]),
-    );
+    // Since 1.26.0 the weekend guards are read before the hard rules (they
+    // cost little and refuse most moves), so a move both would refuse is
+    // named by the ceiling: every move that would give p a fourth weekend
+    // (01-16 or 01-23, for any of her shifts), not only those for her Tuesday.
+    expect(byGuard("weekend ceiling").length).toBeGreaterThanOrEqual(2);
+    for (const r of helpful.values())
+      expect(["weekend ceiling", "hard rule"]).toContain(r);
   });
 });
