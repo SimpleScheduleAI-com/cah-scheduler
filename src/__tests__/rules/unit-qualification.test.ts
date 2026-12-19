@@ -1,3 +1,5 @@
+// No database queries here, but imported modules open @/db: an empty scratch file.
+import "../helpers/empty-scratch-db";
 import { describe, it, expect } from "vitest";
 import { unitQualificationRule } from "@/lib/engine/rules/unit-qualification";
 import { getEvaluator } from "@/lib/engine/rules";

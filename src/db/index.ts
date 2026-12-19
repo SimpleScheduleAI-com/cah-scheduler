@@ -3,12 +3,15 @@ import { drizzle } from "drizzle-orm/better-sqlite3";
 import * as schema from "./schema";
 import path from "path";
 import fs from "fs";
+import { assertTestDatabasePath } from "./test-guard";
 
 // DATABASE_PATH lets hosted deploys (Railway) point the DB at a persistent
 // volume (e.g. /data/cah-scheduler.db) — the container filesystem is wiped on
 // every redeploy. Unset locally, it falls back to the project directory.
 const dbPath =
   process.env.DATABASE_PATH ?? path.join(process.cwd(), "cah-scheduler.db");
+// Under Vitest only a scratch database may be opened (test-guard.ts).
+assertTestDatabasePath(process.env, dbPath);
 // Railway volumes are mounted at RUNTIME only — during `next build` (and any
 // tests run in the build container) the volume directory doesn't exist yet, and
 // better-sqlite3 refuses to create the file in a missing directory. Creating it

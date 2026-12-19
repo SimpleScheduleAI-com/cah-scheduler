@@ -5,6 +5,8 @@
  * message, rest and 60 hours across units and across the boundary) are in
  * src/__tests__/engine/outside-assignments.test.ts.
  */
+// No database queries here, but imported modules open @/db: an empty scratch file.
+import "../helpers/empty-scratch-db";
 import { describe, it, expect } from "vitest";
 import { maxConsecutiveRule } from "@/lib/engine/rules/max-consecutive";
 import { restHoursRule } from "@/lib/engine/rules/rest-hours";

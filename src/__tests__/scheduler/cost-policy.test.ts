@@ -6,6 +6,8 @@
  * dollars is picked. Without rates (or when no candidate has one) Cost behaves
  * as Balanced.
  */
+// No database queries here, but imported modules open @/db: an empty scratch file.
+import "../helpers/empty-scratch-db";
 import { describe, it, expect, vi } from "vitest";
 import {
   cheapestByDollars,

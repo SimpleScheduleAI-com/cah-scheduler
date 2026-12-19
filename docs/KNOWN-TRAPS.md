@@ -241,6 +241,19 @@ session — that rule is in CLAUDE.md and is not optional.
 
 ## Process
 
+- **A test that opens `@/db` without a scratch path writes the real
+  database (2026-12-19).** A scratch test ran a harness that inserts rows
+  with `DATABASE_PATH` unset, and `src/db/index.ts` fell back to the
+  working copy's `cah-scheduler.db` (the file the founder's checking copy
+  is made from): units, staff, shifts and a job were written into it. Now
+  checked, not just written down: under Vitest `src/db/test-guard.ts`
+  refuses to open any file when `DATABASE_PATH` is unset, any file named
+  `cah-scheduler.db`, and anything under `.superpowers/check/`. A test that
+  needs tables uses `useScratchDatabase()`; one that only imports modules
+  that open the database imports `src/__tests__/helpers/empty-scratch-db`
+  first. Scratch harnesses under `.superpowers/trace/` go through the same
+  guard.
+
 - **A subagent's self-report is a hypothesis.** One under-reported its edits
   by ~7x. `npm run ground-truth` prints the facts; the verifier agent
   adversarially checks claims. Accept nothing without the diff.

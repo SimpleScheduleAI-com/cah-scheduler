@@ -14,6 +14,8 @@
 const ORIGINAL_TZ = process.env.TZ;
 process.env.TZ = "America/Chicago";
 
+// No database queries here, but imported modules open @/db: an empty scratch file.
+import "../helpers/empty-scratch-db";
 import { describe, it, expect, afterAll, afterEach, vi } from "vitest";
 import { utcDayOfWeek } from "@/lib/date/week";
 import { formatDateAs } from "@/lib/date/display";

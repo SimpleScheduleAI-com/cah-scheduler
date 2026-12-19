@@ -11,6 +11,8 @@
  *   overtime and without breaking a hard rule.
  * - generateSchedule runs it before levelling.
  */
+// No database queries here, but imported modules open @/db: an empty scratch file.
+import "../helpers/empty-scratch-db";
 import { describe, it, expect, vi } from "vitest";
 import {
   overtimeReductionSweep,

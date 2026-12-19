@@ -14,6 +14,8 @@
  *   the total hours over 40, so it ends.
  * - generateSchedule runs it after the weekend sweep and before the agency pass.
  */
+// No database queries here, but imported modules open @/db: an empty scratch file.
+import "../helpers/empty-scratch-db";
 import { describe, it, expect, vi } from "vitest";
 import {
   relievableOvertime,
