@@ -64,10 +64,116 @@ interface Summary {
 // weekend score 0.286 to 0.268. The Fairness own run: 3 agency shifts kept
 // (was 4), most weekend shifts 6 (as before), nobody over the limit or the
 // run maximum.
+// Re-recorded for 1.27.0 (2026-12-19, fix wave): the weekend-room and pair
+// tiers of the order of choice no longer keep a nurse with an ordinary unmet
+// preference over one without, in every build, so both builds change. Plain:
+// dollars 138324 to 138534; ordinary unmet 6 (most 3 to 5, Carol Ramirez);
+// nobody over the run maximum (was Rebecca Hall) or the weekend limit (was
+// Denise Walker); single-day weekends 10 to 7; Saturday/Sunday days off given
+// way 7 to 6 (preferenceMisses 13 to 12); most weekend shifts 7 to 6, regular
+// weekend shifts 73 to 72. Cost: dollars 137886 to 137874; ordinary unmet 7
+// (same; most 2 to 3, Carol Ramirez); Denise Walker over the limit (4 of 6; was nobody) and Rebecca Hall
+// over the run maximum (was Denise Walker); single-day weekends 4 to 7; days
+// off given way 4 to 5 (preferenceMisses 11 to 12); most weekend shifts 6 to
+// 7 (Denise Walker), regular weekend shifts 84 to 86. The Fairness own run:
+// 3 agency shifts (same), most weekend shifts 6 (same), nobody over.
 const PINNED_PLAIN_BUILD = {
   inPool: true,
   assignmentCount: 378,
-  dollars: 138324,
+  dollars: 138534,
+  figures: {
+    staffOvertime: 0,
+    mostOvertime: {
+      count: 0,
+      staffIds: [],
+    },
+    mostUnmetPreferences: {
+      count: 5,
+      staffIds: ["Carol Ramirez"],
+    },
+    unmetPreferences: 6,
+    weekendRuns: {
+      max: 2,
+      longest: {
+        count: 2,
+        staffIds: [
+          "Angela Torres",
+          "Brian Sanders",
+          "Carol Ramirez",
+          "Crystal Murphy",
+          "Curtis Powell",
+          "Dana Coleman",
+          "Gloria Simmons",
+          "Hector Morales",
+          "Lamar Butler",
+          "Marcus Reyes",
+          "Raymond Patterson",
+          "Rebecca Hall",
+          "Renee Foster",
+          "Tamara Hughes",
+          "Tiffany Ross",
+        ],
+      },
+      over: [],
+    },
+    weekendLimit: {
+      limit: 3,
+      weekends: 6,
+      most: {
+        count: 3,
+        staffIds: [
+          "Angela Torres",
+          "Brian Sanders",
+          "Carol Ramirez",
+          "Curtis Powell",
+          "Dana Coleman",
+          "Denise Walker",
+          "Gloria Simmons",
+          "Hector Morales",
+          "Marcus Reyes",
+          "Raymond Patterson",
+          "Rebecca Hall",
+          "Tamara Hughes",
+        ],
+      },
+      over: [],
+      mostOver: 0,
+      totalOver: 0,
+      singleDays: 7,
+      weekendDaysOff: {
+        misses: 6,
+        staffIds: [
+          "Dana Coleman",
+          "Gloria Simmons",
+          "Hector Morales",
+          "Tamara Hughes",
+        ],
+      },
+    },
+    mostWeekendShifts: {
+      count: 6,
+      staffIds: ["Curtis Powell", "Denise Walker"],
+    },
+    regularWeekendShifts: 72,
+  },
+  placesFilled: 378,
+  chargeCovered: 84,
+  supervisorCovered: 0,
+  placesShort: 0,
+  chargeMissing: 0,
+  supervisorMissing: 0,
+  overtime: 0,
+  staffOvertime: 0,
+  agency: 0,
+  costScore: 0.0003968253968253969,
+  weekendScore: 0.4637099395032097,
+  preferenceScore: 0.01702127659574468,
+  preferenceMisses: 12,
+};
+const PINNED_COST_BUILD = {
+  inPool: true,
+  assignmentCount: 378,
+  dollars: 137874,
   figures: {
     staffOvertime: 0,
     mostOvertime: {
@@ -76,9 +182,9 @@ const PINNED_PLAIN_BUILD = {
     },
     mostUnmetPreferences: {
       count: 3,
-      staffIds: ["Carol Ramirez", "Denise Walker"],
+      staffIds: ["Carol Ramirez"],
     },
-    unmetPreferences: 6,
+    unmetPreferences: 7,
     weekendRuns: {
       max: 2,
       longest: {
@@ -97,15 +203,14 @@ const PINNED_PLAIN_BUILD = {
       over: ["Denise Walker"],
       mostOver: 1,
       totalOver: 1,
-      singleDays: 10,
+      singleDays: 7,
       weekendDaysOff: {
-        misses: 7,
+        misses: 5,
         staffIds: [
+          "Brian Sanders",
           "Dana Coleman",
-          "Gloria Simmons",
           "Hector Morales",
           "Tamara Hughes",
-          "Tiffany Ross",
         ],
       },
     },
@@ -113,87 +218,7 @@ const PINNED_PLAIN_BUILD = {
       count: 7,
       staffIds: ["Denise Walker"],
     },
-    regularWeekendShifts: 73,
-  },
-  placesFilled: 378,
-  chargeCovered: 84,
-  supervisorCovered: 0,
-  placesShort: 0,
-  chargeMissing: 0,
-  supervisorMissing: 0,
-  overtime: 0,
-  staffOvertime: 0,
-  agency: 0,
-  costScore: 0.00026455026455026457,
-  weekendScore: 0.4934120969151435,
-  preferenceScore: 0.018361581920903956,
-  preferenceMisses: 13,
-};
-const PINNED_COST_BUILD = {
-  inPool: true,
-  assignmentCount: 378,
-  dollars: 137886,
-  figures: {
-    staffOvertime: 0,
-    mostOvertime: {
-      count: 0,
-      staffIds: [],
-    },
-    mostUnmetPreferences: {
-      count: 2,
-      staffIds: ["Carol Ramirez", "Denise Walker", "Rebecca Hall"],
-    },
-    unmetPreferences: 7,
-    weekendRuns: {
-      max: 2,
-      longest: {
-        count: 3,
-        staffIds: ["Denise Walker"],
-      },
-      over: ["Denise Walker"],
-    },
-    weekendLimit: {
-      limit: 3,
-      weekends: 6,
-      most: {
-        count: 3,
-        staffIds: [
-          "Angela Torres",
-          "Brian Sanders",
-          "Curtis Powell",
-          "Dana Coleman",
-          "Denise Walker",
-          "Gloria Simmons",
-          "Hector Morales",
-          "Laura Peterson",
-          "Marcus Reyes",
-          "Raymond Patterson",
-          "Rebecca Hall",
-          "Renee Foster",
-          "Tamara Hughes",
-          "Tiffany Ross",
-        ],
-      },
-      over: [],
-      mostOver: 0,
-      totalOver: 0,
-      singleDays: 4,
-      weekendDaysOff: {
-        misses: 4,
-        staffIds: ["Brian Sanders", "Dana Coleman", "Tamara Hughes"],
-      },
-    },
-    mostWeekendShifts: {
-      count: 6,
-      staffIds: [
-        "Angela Torres",
-        "Curtis Powell",
-        "Denise Walker",
-        "Raymond Patterson",
-        "Renee Foster",
-      ],
-    },
-    regularWeekendShifts: 84,
+    regularWeekendShifts: 86,
   },
   placesFilled: 378,
   chargeCovered: 84,
@@ -205,9 +230,9 @@ const PINNED_COST_BUILD = {
   staffOvertime: 0,
   agency: 0,
   costScore: 0,
-  weekendScore: 0.2676081306470846,
-  preferenceScore: 0.015384615384615385,
-  preferenceMisses: 11,
+  weekendScore: 0.31239479281412913,
+  preferenceScore: 0.016783216783216783,
+  preferenceMisses: 12,
 };
 
 describe("the weekend limit on the vacancy roster (Med-Surg, seed 1)", () => {

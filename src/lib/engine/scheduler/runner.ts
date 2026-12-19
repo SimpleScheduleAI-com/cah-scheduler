@@ -26,6 +26,7 @@ import {
 import {
   handOffCount,
   handOffExtraWeekends,
+  weekendsKeptWithAgency,
   replaceAgencyShifts,
   replaceStaffOvertimeWithAgency,
   type WeekendHandOffs,
@@ -87,6 +88,7 @@ import { fairnessFigures } from "@/lib/scenarios/fairness-order";
 import {
   weekendDaysOffLine,
   weekendHandOffLine,
+  weekendKeptWithAgencyLine,
 } from "@/lib/scenarios/variant-wording";
 import type {
   AssignmentDraft,
@@ -409,6 +411,13 @@ export function measureCandidate(
   );
   if (figures.weekendLimit && handOffCount(handedOff) > 0)
     figures.weekendLimit = { ...figures.weekendLimit, handedOff };
+  // Weekend shifts that stay with agency only for the weekend limits: the
+  // Fairness builds only (the only ones where the limits refuse a hand-back).
+  if (figures.weekendLimit && source.startsWith("fairness")) {
+    const kept = weekendsKeptWithAgency(assignments, context, "fairness");
+    if (kept.limit + kept.run > 0)
+      figures.weekendLimit = { ...figures.weekendLimit, keptWithAgency: kept };
+  }
   const score = roundScores(raw);
   const short = countShortShifts(assignments, context);
   const cover = countCoverFlags(assignments, context);
@@ -1354,6 +1363,10 @@ async function runLockedJob(
               // staff or agency (handOffExtraWeekends), in the card's words.
               (weekendHandOffLine(fairest.figures)
                 ? `. ${weekendHandOffLine(fairest.figures)}`
+                : "") +
+              // Weekend shifts kept with agency for the weekend limits.
+              (weekendKeptWithAgencyLine(fairest.figures)
+                ? `. ${weekendKeptWithAgencyLine(fairest.figures)}`
                 : ""),
             newState: {
               variant: "fair",

@@ -449,7 +449,8 @@ export default function AnalyticsPage() {
               Weekend Distribution
             </CardTitle>
             <CardDescription>
-              Weekend assignments per staff — {periodLabel}
+              Weekends worked per nurse (Saturday + Sunday count as one; red
+              over the weekend limit, amber at it) — {periodLabel}
             </CardDescription>
           </CardHeader>
           <CardContent>

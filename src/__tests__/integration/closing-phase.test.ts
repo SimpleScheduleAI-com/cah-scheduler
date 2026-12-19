@@ -9,9 +9,9 @@
  *
  * With the phase, the written draft has fewer missed preferences and fewer
  * quick night-to-day turnarounds, and nothing a nurse feels gets worse: no
- * hard violation, no more staff overtime, the same hours for every nurse, the
- * same dollars on the Fairness pick, runs of weekends no worse than the run
- * goal alone leaves them.
+ * hard violation, no more staff overtime, every build the same dollars,
+ * assignments, staff overtime and agency shifts with and without it, runs of
+ * weekends no worse than the run goal alone leaves them.
  */
 import { describe, it, expect, vi } from "vitest";
 import {
@@ -61,13 +61,21 @@ interface Measured {
   longest: number;
   staffOvertime: number;
   hardViolations: number;
-  hoursByNurse: Map<string, number>;
   /** Per nurse, by staff id: unmet preferences, quick turnarounds, weekends over the maximum. */
   unmetByNurse: Map<string, number>;
   quickByNurse: Map<string, number>;
   weekendsOverByNurse: Map<string, number>;
-  dollars: number | null;
   picked: string;
+  /** Per build: its dollars, assignments, staff overtime and agency shifts. */
+  builds: Record<
+    string,
+    {
+      dollars: number | null;
+      assignmentCount: number;
+      staffOvertime: number;
+      agency: number;
+    }
+  >;
 }
 
 /** What the bounds read of the schedule just generated (`g`). */
@@ -133,12 +141,6 @@ async function read(g: Generated) {
   }
   const weekendsOverByNurse = new Map<string, number>();
   for (const [id, r] of runs) weekendsOverByNurse.set(id, r.totalOver);
-  const hoursByNurse = new Map<string, number>();
-  for (const d of drafts)
-    hoursByNurse.set(
-      d.staffId,
-      (hoursByNurse.get(d.staffId) ?? 0) + d.durationHours,
-    );
   const { db } = await import("@/db");
   const { exceptionLog } = await import("@/db/schema");
   // The latest run's entry (the schedule is generated three times).
@@ -156,7 +158,15 @@ async function read(g: Generated) {
     .at(-1);
   const state = entry!.newState as {
     storedCandidate: string;
-    candidates: Record<string, { dollars: number | null }>;
+    candidates: Record<
+      string,
+      {
+        dollars: number | null;
+        assignmentCount: number;
+        staffOvertime: number;
+        agency: number;
+      }
+    >;
   };
   return {
     objectives: closingObjectives(drafts, sc),
@@ -166,12 +176,21 @@ async function read(g: Generated) {
         r.isOvertime && sc.staffMap.get(r.staffId)?.employmentType !== "agency",
     ).length,
     hardViolations: g.result.hardViolations.length,
-    hoursByNurse,
     unmetByNurse,
     quickByNurse,
     weekendsOverByNurse,
-    dollars: state.candidates[state.storedCandidate].dollars,
     picked: state.storedCandidate,
+    builds: Object.fromEntries(
+      Object.entries(state.candidates).map(([k, c]) => [
+        k,
+        {
+          dollars: c.dollars,
+          assignmentCount: c.assignmentCount,
+          staffOvertime: c.staffOvertime,
+          agency: c.agency,
+        },
+      ]),
+    ),
   } satisfies Measured;
 }
 
@@ -245,14 +264,21 @@ describe("the closing phase on the default sample (Med-Surg, seed 1)", () => {
     // Since 1.26.0 the phase changes which build is written here: without
     // it the Fairness build derived from the baseline (the baseline before
     // 1.27.0), with it the Fairness build's own run (the phase runs on every
-    // build and leaves the own run fairer). Two nurses' hours
-    // differ between those builds (192 and 204), so hours and dollars are
-    // compared only on the same build; the phase itself never changes
-    // anyone's hours (closing-phase.test.ts in scheduler/, every move).
+    // build and leaves the own run fairer). Two nurses' hours differ between
+    // those builds (192 and 204), so the written drafts' hours cannot be
+    // compared. Instead every one of the five builds is compared with itself,
+    // phase on and off (the audit entry's figures per build): the same
+    // dollars, assignments, staff overtime and agency shifts. Hours nurse by
+    // nurse of one build are not in the audit entry; that the phase never
+    // changes anyone's hours is proved move by move in
+    // scheduler/closing-phase.test.ts.
     expect(off.picked).toBe("fairness derived");
     expect(on.picked).toBe("fairness own run");
-    if (on.picked === off.picked)
-      expect(on.hoursByNurse).toEqual(off.hoursByNurse);
+    expect(Object.keys(on.builds).sort()).toEqual(
+      Object.keys(off.builds).sort(),
+    );
+    expect(Object.keys(on.builds)).toHaveLength(5);
+    expect(on.builds).toEqual(off.builds);
     // Nobody is worse off with the phase than without it, nurse by nurse.
     const worse = (a: Map<string, number>, b: Map<string, number>) =>
       [...a].filter(([who, n]) => n > (b.get(who) ?? 0)).map(([who]) => who);
@@ -268,7 +294,6 @@ describe("the closing phase on the default sample (Med-Surg, seed 1)", () => {
       worse(on.weekendsOverByNurse, off.weekendsOverByNurse),
       "weekends over the maximum",
     ).toEqual([]);
-    if (on.picked === off.picked) expect(on.dollars).toBe(off.dollars);
   });
 });
 

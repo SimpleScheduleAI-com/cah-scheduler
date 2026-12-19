@@ -182,7 +182,11 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    weekend over the limit (a regular taker no single day either), and the
    nurse who gives loses a whole weekend, so it undoes nothing the closing
    phase measured. The counts travel on `GenerationResult.weekendHandOffs` into
-   `figures.weekendLimit.handedOff` (`measureCandidate`).
+   `figures.weekendLimit.handedOff` (`measureCandidate`). `measureCandidate`
+   also counts, on the Fairness builds, the agency weekend shifts the
+   hand-back limit kept from every free regular nurse
+   (`weekendsKeptWithAgency`, `agency.ts`) into
+   `figures.weekendLimit.keptWithAgency`.
 8. **Description**: `understaffed.ts`. `describeUnderstaffed()` is the one
    place the "unfilled" list is made: it runs on the final assignments in
    `generateSchedule` (after levelling and relief in turn), is what

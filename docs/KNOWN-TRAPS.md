@@ -991,6 +991,17 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   `vi.mock("@/lib/engine/scheduler/choice")` does not intercept, so swapping
   one module for its old copy measures nothing unless every importer is
   swapped too. Bisect on whole trees (a worktree or an extracted copy).
+- **A tier that waves through everyone it does not hold can promote a
+  preference miss (1.27.0).** `hasWeekendRoom` returns true for every nurse
+  not held to the weekend limit (per-diem, agency), so as a tier it kept a
+  per-diem nurse who avoids weekends over a regular nurse at her limit, and
+  the scoring that would have weighed the miss never saw the regular nurse.
+  A tier must carry the conditions it ranks below (here: no ordinary miss)
+  or it overrides them. `scheduler/weekend-room-tier.test.ts` pins it.
+- **Every limit needs its contract exception in every place it refuses.**
+  The hand-back limit refused a nurse below her contract while the hand-off
+  guarded contract hours: one guard, two places, one forgot it.
+  `belowContractOn` (`weekend-limit.ts`) is the shared test.
 
 ## Nurse portal: two layers decide access (2026-12-13)
 

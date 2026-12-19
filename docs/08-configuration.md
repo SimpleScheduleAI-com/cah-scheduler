@@ -45,7 +45,7 @@ Each unit may have different rules:
 | **Name**                            | Unit identifier                                                             | "ICU", "Emergency Room"                    |
 | **Description**                     | Friendly description                                                        | "12-bed intensive care unit"               |
 | **Weekend Rule Type**               | How weekend fairness is calculated                                          | "count_per_period" or "alternate_weekends" |
-| **Weekend Shifts Required**         | Minimum weekend shifts per person                                           | 3 (per 6-week period)                      |
+| **Weekend limit**                   | Most weekends a regular nurse works (Saturday + Sunday count as one)        | 3 (per 6-week period)                      |
 | **Schedule Period Weeks**           | Length of scheduling cycle                                                  | 6 weeks                                    |
 | **Escalation Sequence**             | Callout coverage order                                                      | Float → PRN → OT → Agency                  |
 | **Min Staff — Day Shift**           | Minimum staff for any day shift. A floor under the census band              | 3                                          |

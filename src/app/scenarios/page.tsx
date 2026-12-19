@@ -55,6 +55,7 @@ import {
   visibleCards,
   weekendDaysOffLine,
   weekendHandOffLine,
+  weekendKeptWithAgencyLine,
   weekendLimitLine,
   weekendLine,
   weekendRunsLine,
@@ -840,6 +841,9 @@ function ScenariosPageContent() {
               const weekendHandOff = s.fairnessFigures
                 ? weekendHandOffLine(s.fairnessFigures)
                 : null;
+              const weekendKept = s.fairnessFigures
+                ? weekendKeptWithAgencyLine(s.fairnessFigures)
+                : null;
               const weekendRuns = s.fairnessFigures
                 ? weekendRunsLine(s.fairnessFigures, s.figureNames)
                 : null;
@@ -915,6 +919,11 @@ function ScenariosPageContent() {
                           {weekendHandOff && (
                             <p className="text-xs text-muted-foreground">
                               {weekendHandOff}
+                            </p>
+                          )}
+                          {weekendKept && (
+                            <p className="text-xs text-muted-foreground">
+                              {weekendKept}
                             </p>
                           )}
                         </>

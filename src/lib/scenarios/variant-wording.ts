@@ -228,10 +228,11 @@ export function weekendDaysOffLine(figures: FairnessFigures): string | null {
 
 /**
  * When the Fairness build gave weekends of regular nurses over the weekend
- * limit to other nurses (`handOffExtraWeekends`, 1.27.0): "Weekends over the
- * limit handed off: 4 weekend shifts to per-diem (2) and agency (2), 2 of them
- * traded for the taker's weekday shifts of the same week". Null when none
- * moved, and for options stored before. The audit entry of the Fairness
+ * limit to other nurses (`handOffExtraWeekends`, 1.27.0): "Weekend shifts
+ * handed off so that no nurse works more than 2 of 4 weekends: 4 shifts to
+ * per-diem (2) and agency (2), 2 of them traded for the taker's weekday shifts
+ * of the same week"; one kind of taker reads "4 shifts to agency". Null when
+ * none moved, and for options stored before. The audit entry of the Fairness
  * option carries the same line.
  */
 export function weekendHandOffLine(figures: FairnessFigures): string | null {
@@ -239,11 +240,16 @@ export function weekendHandOffLine(figures: FairnessFigures): string | null {
   if (!h) return null;
   const total = h.perDiem + h.staff + h.agency;
   if (total === 0) return null;
-  const parts = [
-    h.perDiem > 0 ? `per-diem (${h.perDiem})` : null,
-    h.staff > 0 ? `other staff (${h.staff})` : null,
-    h.agency > 0 ? `agency (${h.agency})` : null,
-  ].filter((p): p is string => p !== null);
+  const kinds: [number, string][] = (
+    [
+      [h.perDiem, "per-diem"],
+      [h.staff, "other staff"],
+      [h.agency, "agency"],
+    ] as [number, string][]
+  ).filter(([n]) => n > 0);
+  const parts = kinds.map(([n, kind]) =>
+    kinds.length === 1 ? kind : `${kind} (${n})`,
+  );
   const to =
     parts.length === 1
       ? parts[0]
@@ -254,7 +260,38 @@ export function weekendHandOffLine(figures: FairnessFigures): string | null {
       : h.traded === total
         ? `, ${total === 1 ? "traded for the taker's weekday shift" : "each traded for the taker's weekday shifts"} of the same week`
         : `, ${h.traded} of them traded for the taker's weekday shifts of the same week`;
-  return `Weekends over the limit handed off: ${shifts(total)} to ${to}${traded}`;
+  const w = figures.weekendLimit!;
+  return `Weekend shifts handed off so that no nurse works more than ${w.limit} of ${w.weekends} weekends: ${shifts(total)} to ${to}${traded}`;
+}
+
+/**
+ * When the Fairness build kept weekend shifts with agency because every
+ * regular nurse free to take one would go over the weekend limit or the most
+ * weekends in a row (`weekendsKeptWithAgency`, 1.27.0): "3 weekend shifts stay
+ * with agency so that no nurse works more than 2 of 4 weekends" (then " or
+ * more than 2 weekends in a row" when the run maximum kept any). Null when
+ * none did, and for options stored before. The audit entry of the Fairness
+ * option carries the same line.
+ */
+export function weekendKeptWithAgencyLine(
+  figures: FairnessFigures,
+): string | null {
+  const w = figures.weekendLimit;
+  const k = w?.keptWithAgency;
+  if (!w || !k) return null;
+  const total = k.limit + k.run;
+  if (total === 0) return null;
+  const max = figures.weekendRuns?.max;
+  const reasons = [
+    k.limit > 0 || max === undefined
+      ? `more than ${w.limit} of ${w.weekends} weekends`
+      : null,
+    k.run > 0 && max !== undefined
+      ? `more than ${max} weekends in a row`
+      : null,
+  ].filter((r): r is string => r !== null);
+  const verb = total === 1 ? "weekend shift stays" : "weekend shifts stay";
+  return `${total} ${verb} with agency so that no nurse works ${reasons.join(" or ")}`;
 }
 
 /**

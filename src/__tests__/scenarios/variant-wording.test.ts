@@ -22,6 +22,7 @@ import {
   weekendHandOffLine,
   weekendLine,
   weekendRunsLine,
+  weekendKeptWithAgencyLine,
 } from "@/lib/scenarios/variant-wording";
 import type { NotOfferedReason } from "@/lib/scenarios/variants";
 import type {
@@ -326,17 +327,56 @@ describe("weekendHandOffLine (1.27.0)", () => {
     expect(
       weekendHandOffLine(limit({ perDiem: 2, staff: 0, agency: 2, traded: 0 })),
     ).toBe(
-      "Weekends over the limit handed off: 4 shifts to per-diem (2) and agency (2)",
+      "Weekend shifts handed off so that no nurse works more than 2 of 4 weekends: 4 shifts to per-diem (2) and agency (2)",
     );
     expect(
       weekendHandOffLine(limit({ perDiem: 2, staff: 1, agency: 2, traded: 2 })),
     ).toBe(
-      "Weekends over the limit handed off: 5 shifts to per-diem (2), other staff (1) and agency (2), 2 of them traded for the taker's weekday shifts of the same week",
+      "Weekend shifts handed off so that no nurse works more than 2 of 4 weekends: 5 shifts to per-diem (2), other staff (1) and agency (2), 2 of them traded for the taker's weekday shifts of the same week",
     );
     expect(
       weekendHandOffLine(limit({ perDiem: 0, staff: 0, agency: 1, traded: 1 })),
     ).toBe(
-      "Weekends over the limit handed off: 1 shift to agency (1), traded for the taker's weekday shift of the same week",
+      "Weekend shifts handed off so that no nurse works more than 2 of 4 weekends: 1 shift to agency, traded for the taker's weekday shift of the same week",
+    );
+    expect(
+      weekendHandOffLine(limit({ perDiem: 0, staff: 0, agency: 4, traded: 0 })),
+    ).toBe(
+      "Weekend shifts handed off so that no nurse works more than 2 of 4 weekends: 4 shifts to agency",
+    );
+  });
+});
+
+describe("weekendKeptWithAgencyLine (1.27.0)", () => {
+  const kept = (keptWithAgency?: { limit: number; run: number }) =>
+    figures({
+      weekendRuns: { max: 2, longest: worst(2, ["carol"]), over: [] },
+      weekendLimit: {
+        limit: 2,
+        weekends: 4,
+        most: worst(2, ["carol"]),
+        over: [],
+        mostOver: 0,
+        totalOver: 0,
+        singleDays: 0,
+        weekendDaysOff: { misses: 0, staffIds: [] },
+        ...(keptWithAgency ? { keptWithAgency } : {}),
+      },
+    });
+  it("no line when none stayed, or for figures stored before", () => {
+    expect(weekendKeptWithAgencyLine(figures())).toBeNull();
+    expect(weekendKeptWithAgencyLine(kept())).toBeNull();
+    expect(weekendKeptWithAgencyLine(kept({ limit: 0, run: 0 }))).toBeNull();
+  });
+  it("says how many and which limit", () => {
+    expect(weekendKeptWithAgencyLine(kept({ limit: 3, run: 0 }))).toBe(
+      "3 weekend shifts stay with agency so that no nurse works more than 2 of 4 weekends",
+    );
+    expect(weekendKeptWithAgencyLine(kept({ limit: 0, run: 1 }))).toBe(
+      "1 weekend shift stays with agency so that no nurse works more than 2 weekends in a row",
+    );
+    expect(weekendKeptWithAgencyLine(kept({ limit: 2, run: 1 }))).toBe(
+      "3 weekend shifts stay with agency so that no nurse works more than 2 of 4 weekends or more than 2 weekends in a row",
     );
   });
 });

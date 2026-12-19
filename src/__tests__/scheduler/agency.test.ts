@@ -22,6 +22,7 @@ import {
 import {
   replaceAgencyShifts,
   replaceStaffOvertimeWithAgency,
+  weekendsKeptWithAgency,
 } from "@/lib/engine/scheduler/agency";
 import {
   BALANCED,
@@ -595,6 +596,142 @@ describe("replaceAgencyShifts: the weekend limit (fairness)", () => {
       expect(
         whoOn(replaceAgencyShifts(withFlag(false), ctx, FAIR), W("01-16")),
       ).toEqual(["n"]);
+    });
+  });
+});
+
+describe("replaceAgencyShifts: a nurse below contract and the weekend limit (1.27.0)", () => {
+  // Day shifts Monday 2026-12-28 to Sunday 2027-01-31 (5 weeks). Limit: 1
+  // weekend. n (0.3 FTE: 12 h a week, target 60 h = 5 shifts) works Sat
+  // 01-02, so a second weekend is over her limit. Sat 01-23 is not in a run.
+  const W = (monthDay: string) => `2027-${monthDay}`;
+  const wShifts = Array.from({ length: 35 }, (_, i) =>
+    dayShift(addDays("2026-12-28", i)),
+  );
+  const ctx = (staff: StaffInfo[]) =>
+    buildCtx(staff, {
+      shifts: wShifts,
+      shiftMap: new Map(wShifts.map((s) => [s.id, s])),
+      unitConfig: {
+        ...defaultUnitConfig,
+        name: UNIT,
+        weekendShiftsRequired: 1,
+        maxConsecutiveWeekends: 2,
+      },
+    });
+  const on = (staffId: string, ...monthDays: string[]) =>
+    monthDays.map((md) => draft(staffId, W(md)));
+  const team = () => [agencyRN(), nurse("n", { fte: 0.3 })];
+
+  it("below her target (36 of 60 h), she takes the agency weekend shift under FAIR", () => {
+    const list = [...on("ag", "01-23"), ...on("n", "01-02", "01-05", "01-06")];
+    expect(
+      whoOn(replaceAgencyShifts(list, ctx(team()), FAIR), W("01-23")),
+    ).toEqual(["n"]);
+  });
+
+  it("at her target (60 h), the weekend limit refuses her as before: the booking stays", () => {
+    const list = [
+      ...on("ag", "01-23"),
+      ...on("n", "01-02", "01-05", "01-06", "01-12", "01-13"),
+    ];
+    expect(
+      whoOn(replaceAgencyShifts(list, ctx(team()), FAIR), W("01-23")),
+    ).toEqual(["ag"]);
+  });
+
+  it("below her target with an agency weekday shift she can take: she gets the weekday, the weekend stays with agency", () => {
+    // 48 h: one weekday (Wed 01-27) brings her to her target.
+    const list = [
+      ...on("ag", "01-23", "01-27"),
+      ...on("n", "01-02", "01-05", "01-06", "01-12"),
+    ];
+    const out = replaceAgencyShifts(list, ctx(team()), FAIR);
+    expect(whoOn(out, W("01-27"))).toEqual(["n"]);
+    expect(whoOn(out, W("01-23"))).toEqual(["ag"]);
+  });
+
+  it("the weekday shift offered instead misses none of her ordinary preferences", () => {
+    // Wed 01-27 is a Wednesday she asked off: not offered instead, so she
+    // takes the weekend shift. (The Wednesday is then judged by the pass as
+    // before 1.27.0, where a preference does not keep a booking with agency.)
+    const list = [
+      ...on("ag", "01-23", "01-27"),
+      ...on("n", "01-02", "01-05", "01-06", "01-12"),
+    ];
+    const staff = [
+      agencyRN(),
+      nurse("n", {
+        fte: 0.3,
+        preferences: {
+          preferredShift: "any",
+          maxHoursPerWeek: 40,
+          maxConsecutiveDays: 5,
+          preferredDaysOff: ["Wednesday"],
+          avoidWeekends: false,
+        },
+      }),
+    ];
+    const out = replaceAgencyShifts(list, ctx(staff), FAIR);
+    expect(whoOn(out, W("01-23"))).toEqual(["n"]);
+  });
+
+  it("below her target, but the weekend shift misses her shift-type preference: the limit still refuses her", () => {
+    // The contract exception gives her the shift she wants, not one she
+    // asked against (the hand-off's guard: no ordinary unmet preference).
+    const list = [...on("ag", "01-23"), ...on("n", "01-02", "01-05", "01-06")];
+    const staff = [
+      agencyRN(),
+      nurse("n", {
+        fte: 0.3,
+        preferences: {
+          preferredShift: "night",
+          maxHoursPerWeek: 40,
+          maxConsecutiveDays: 5,
+          preferredDaysOff: [],
+          avoidWeekends: false,
+        },
+      }),
+    ];
+    expect(
+      whoOn(replaceAgencyShifts(list, ctx(staff), FAIR), W("01-23")),
+    ).toEqual(["ag"]);
+  });
+
+  it("the run maximum still refuses a nurse below her target", () => {
+    // Sat 01-09 and 01-16 worked: Sat 01-23 would be a third in a row.
+    const c = ctx(team());
+    c.unitConfig = { ...c.unitConfig!, weekendShiftsRequired: 4 };
+    const list = [...on("ag", "01-23"), ...on("n", "01-09", "01-16")];
+    const out = replaceAgencyShifts(list, c, FAIR);
+    expect(whoOn(out, W("01-23"))).toEqual(["ag"]);
+    // Counted as kept with agency for the run maximum.
+    expect(weekendsKeptWithAgency(out, c, "fairness")).toEqual({
+      limit: 0,
+      run: 1,
+    });
+  });
+
+  it("weekendsKeptWithAgency counts a booking kept only for the limit, under FAIR only", () => {
+    const list = [
+      ...on("ag", "01-23"),
+      ...on("n", "01-02", "01-05", "01-06", "01-12", "01-13"),
+    ];
+    const c = ctx(team());
+    expect(weekendsKeptWithAgency(list, c, "fairness")).toEqual({
+      limit: 1,
+      run: 0,
+    });
+    expect(weekendsKeptWithAgency(list, c, "balanced")).toEqual({
+      limit: 0,
+      run: 0,
+    });
+    // A per-diem nurse free that Saturday: not kept for the limit.
+    const withPd = ctx([...team(), perDiemRN("pd")]);
+    withPd.prnAvailability = [{ staffId: "pd", availableDates: [W("01-23")] }];
+    expect(weekendsKeptWithAgency(list, withPd, "fairness")).toEqual({
+      limit: 0,
+      run: 0,
     });
   });
 });

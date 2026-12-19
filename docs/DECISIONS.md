@@ -1818,9 +1818,23 @@ exchanges, per-diem or agency, was ever asked to take the weekend.
   1.23.1 refused only a run over the maximum) now also refuses giving a
   regular nurse an agency weekend shift that puts her over the weekend
   limit, in the agency pass and in relief's agency search (`agency.ts`,
-  `overtime-relief.ts`), Fairness only.
+  `overtime-relief.ts`), Fairness only. Fix wave after the independent
+  check: the limit never refuses a nurse below her period target, for a
+  shift that misses none of her ordinary preferences (the same
+  contract guard, the other way round: agency for an extra weekend must not
+  leave a regular nurse short of her hours). The kinder way first: the
+  agency pass gives her an agency weekday shift she can take without
+  overtime, and only when there is none the weekend shift. The run maximum
+  still refuses her.
 - The audit entry and the card say how many weekend shifts went to
-  per-diem, other staff and agency, and how many were trades.
+  per-diem, other staff and agency, and how many were trades, and how many
+  weekend shifts stayed with agency because the limits refused every free
+  regular nurse (`weekendsKeptWithAgency`).
+- The weekend-room and pair tiers of the order of choice never keep a
+  candidate whose ordinary preference the shift misses over one whose it
+  does not (independent check: a per-diem nurse who avoids weekends was
+  kept over a part-time nurse at her limit, since nurses not held to the
+  limit always "have room").
 - Measured: 24 → 21 nurses over on the stress schedules (three Med-Surg
   options cleared, at +$756 to +$1,656 in agency); the 21 left are charge
   nurses on rosters with no agency charge nurse, or nurses below contract

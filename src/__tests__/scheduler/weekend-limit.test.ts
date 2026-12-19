@@ -138,6 +138,7 @@ describe("handBackBreaksWeekendLimit: the weekend limit (1.27.0)", () => {
     worked: string[],
     limit: number,
     policy: CostPolicy = "fairness",
+    belowContract?: () => boolean,
   ) =>
     handBackBreaksWeekendLimit(
       policy,
@@ -151,7 +152,21 @@ describe("handBackBreaksWeekendLimit: the weekend limit (1.27.0)", () => {
           weekendShiftsRequired: limit,
         },
       },
+      belowContract,
     );
+
+  it("never refuses a nurse below her contract for the limit; the run maximum still does", () => {
+    expect(g("01-30", ["01-02", "01-16"], 2, "fairness", () => true)).toBe(
+      false,
+    );
+    expect(g("01-30", ["01-02", "01-16"], 2, "fairness", () => false)).toBe(
+      true,
+    );
+    // 01-16 and 01-23 worked: 01-30 is a third in a row.
+    expect(g("01-30", ["01-16", "01-23"], 5, "fairness", () => true)).toBe(
+      true,
+    );
+  });
 
   it("refuses a weekend that would put her over the limit, though no run is too long", () => {
     // Two weekends worked, apart (01-02 and 01-16); asked: Sat 01-30.

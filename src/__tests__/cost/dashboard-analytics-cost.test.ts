@@ -345,3 +345,35 @@ describe("GET /api/analytics costAnalysis", () => {
     });
   });
 });
+
+describe("GET /api/analytics weekendDistribution (1.27.0)", () => {
+  // The schedule runs from day(-7) to day(28): 36 days, so the unit's 3
+  // weekends per 6 weeks scales to round(3 × 36/7 / 6) = 3. Offsets 5 and 6
+  // are this week's Saturday and Sunday.
+  const bar = async (offsets: number[]) => {
+    await seed({
+      rates: { "Med-Surg": 40, ICU: 50 },
+      schedules: { "Med-Surg": offsets },
+    });
+    return (await analytics("?scheduleId=sched-Med-Surg"))
+      .weekendDistribution as { value: number; color: string }[];
+  };
+
+  it("counts weekends, Saturday and Sunday as one: 4 weekend shifts are 2 weekends, under the limit", async () => {
+    expect(await bar([5, 6, 12, 13])).toEqual([
+      expect.objectContaining({ value: 2, color: "#3B82F6" }),
+    ]);
+  });
+
+  it("at the scaled limit (3) amber, over it red", async () => {
+    expect(await bar([5, 6, 12, 19, 20])).toEqual([
+      expect.objectContaining({ value: 3, color: "#f59e0b" }),
+    ]);
+  });
+
+  it("over the scaled limit red", async () => {
+    expect(await bar([5, 12, 19, 26])).toEqual([
+      expect.objectContaining({ value: 4, color: "#ef4444" }),
+    ]);
+  });
+});

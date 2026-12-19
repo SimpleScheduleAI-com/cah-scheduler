@@ -254,7 +254,7 @@ export default function UnitsPage() {
                     <p className="text-muted-foreground">Weekend Rule</p>
                     <p className="font-medium">
                       {unit.weekendRuleType === "count_per_period"
-                        ? `${unit.weekendShiftsRequired} shifts / ${unit.schedulePeriodWeeks} weeks`
+                        ? `Weekend limit: ${unit.weekendShiftsRequired} ${unit.weekendShiftsRequired === 1 ? "weekend" : "weekends"} in ${unit.schedulePeriodWeeks} weeks`
                         : "Alternate weekends"}
                     </p>
                   </div>
@@ -373,7 +373,7 @@ export default function UnitsPage() {
                   </Select>
                 </div>
                 <div>
-                  <Label>Weekend Shifts Required</Label>
+                  <Label>Weekend limit (weekends per period)</Label>
                   <Input
                     type="number"
                     min={0}

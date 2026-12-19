@@ -17,7 +17,10 @@ import {
   isWeekend,
   utcDayOfWeek,
 } from "@/lib/date/week";
-import { weekendDayOffMiss } from "@/lib/scenarios/preference-misses";
+import {
+  splitMisses,
+  weekendDayOffMiss,
+} from "@/lib/scenarios/preference-misses";
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
 import { shiftCostFor } from "@/lib/cost/labor-cost";
 import type { CostPolicy, SchedulerContext } from "./types";
@@ -487,9 +490,31 @@ export function hasWeekendRoom(
 }
 
 /**
+ * True when this shift misses none of `staff`'s ordinary preferences (shift
+ * type, a day off, avoid weekends; a regular, non-exempt nurse's Saturday or
+ * Sunday day off is not ordinary: it gives way, `weekendDayOffMiss`).
+ */
+export function noOrdinaryMiss(
+  staff: StaffInfo,
+  shift: Pick<ShiftInfo, "date" | "shiftType">,
+): boolean {
+  return (
+    splitMisses(
+      staff.preferences,
+      shift.date,
+      shift.shiftType,
+      isRegularStaff(staff) && !staff.weekendExempt,
+    ).ordinary === 0
+  );
+}
+
+/**
  * The weekend tiers of the order of choice (1.26.0), after the shift-type
  * preference: nurses with room for this weekend shift (hasWeekendRoom) first,
- * then among them preferThePair.
+ * then among them preferThePair. Neither tier ever keeps a nurse whose
+ * ordinary preference this shift misses over one whose it does not (1.27.0):
+ * a nurse with an ordinary miss on the shift (a per-diem nurse who avoids
+ * weekends, say) gets no room or pair advantage; scoring weighs her then.
  */
 function preferWeekendRoom(
   list: StaffInfo[],
@@ -499,7 +524,11 @@ function preferWeekendRoom(
 ): StaffInfo[] {
   if (!isWeekend(shift.date) || list.length <= 1) return list;
   return preferThePair(
-    tier(list, (s) => hasWeekendRoom(s, shift, state, context)),
+    tier(
+      list,
+      (s) =>
+        noOrdinaryMiss(s, shift) && hasWeekendRoom(s, shift, state, context),
+    ),
     shift,
     state,
   );
@@ -522,7 +551,10 @@ function preferThePair(
   state: SchedulerState,
 ): StaffInfo[] {
   if (!isWeekend(shift.date) || list.length <= 1) return list;
-  const pairs = tier(list, (s) => makesWeekendPair(s, shift, state));
+  const pairs = tier(
+    list,
+    (s) => noOrdinaryMiss(s, shift) && makesWeekendPair(s, shift, state),
+  );
   if (pairs === list) return list;
   return tier(
     pairs,

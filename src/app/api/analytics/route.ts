@@ -23,6 +23,11 @@ import { matchUnitName } from "@/lib/units/names";
 import { scheduleCost } from "@/lib/cost/schedule-cost";
 import { getWeekStart } from "@/lib/date/week";
 import { formatDateOnly } from "@/lib/date/display";
+import {
+  scaledWeekendLimit,
+  weekendsByStaff,
+} from "@/lib/engine/scheduler/weekends-worked";
+import { isRegularStaff } from "@/lib/engine/scheduler/contract";
 
 /** The default schedule: a unit's current schedule, else the first unit's that has one. */
 function defaultSchedule(unitParam: string | null) {
@@ -274,39 +279,90 @@ export async function GET(request: Request) {
       .slice(-4);
 
     // ─── 4. Weekend Distribution ──────────────────────────────────────────────
+    // Weekends worked (a Saturday and its Sunday count as one, 1.26.0), per
+    // nurse, the 15 with the most. Shifts the nurse works in another unit's
+    // schedule inside these dates count, as for the "Weekends Over the Limit"
+    // flag. A regular nurse held to the limit (not weekend-exempt) is red over
+    // the unit's limit scaled to this schedule's length (scaledWeekendLimit,
+    // the flag's and the builder's number), amber at it; everyone else blue.
 
-    const weekendAssignments = await db
+    const period = {
+      start: targetSchedule.startDate,
+      end: targetSchedule.endDate,
+    };
+    const weekendRows = db
       .select({
-        firstName: staff.firstName,
-        lastName: staff.lastName,
-        weekendCount: sql<number>`count(${assignment.id})`,
+        staffId: assignment.staffId,
+        date: shift.date,
+        scheduleId: shift.scheduleId,
       })
       .from(assignment)
-      .innerJoin(staff, eq(assignment.staffId, staff.id))
       .innerJoin(shift, eq(assignment.shiftId, shift.id))
       .where(
         and(
-          eq(shift.scheduleId, scheduleId),
-          ne(assignment.status, "cancelled"),
-          ne(assignment.status, "swapped"),
-          ne(assignment.status, "called_out"),
+          sql`${shift.date} >= ${period.start}`,
+          sql`${shift.date} <= ${period.end}`,
+          notInArray(assignment.status, [...WORKING_STATUS_EXCLUDED]),
           sql`strftime('%w', ${shift.date}) IN ('0', '6')`,
         ),
       )
-      .groupBy(assignment.staffId, staff.firstName, staff.lastName)
-      .orderBy(desc(sql`count(${assignment.id})`))
-      .limit(15);
-
-    const weekendDistribution = weekendAssignments.map((s) => ({
-      label: `${s.firstName.substring(0, 1)}. ${s.lastName}`,
-      value: s.weekendCount,
-      color:
-        s.weekendCount > 4
-          ? "#ef4444"
-          : s.weekendCount > 2
-            ? "#f59e0b"
-            : "#3B82F6",
-    }));
+      .all();
+    const unitRow = db
+      .select({
+        weekendShiftsRequired: unit.weekendShiftsRequired,
+        schedulePeriodWeeks: unit.schedulePeriodWeeks,
+      })
+      .from(unit)
+      .where(eq(unit.name, targetSchedule.unit))
+      .get();
+    const weekendLimit = scaledWeekendLimit(
+      {
+        weekendShiftsRequired: unitRow?.weekendShiftsRequired ?? 3,
+        schedulePeriodWeeks: unitRow?.schedulePeriodWeeks ?? 6,
+      },
+      period,
+    );
+    const byNurse = weekendsByStaff(
+      weekendRows.filter((r) => r.scheduleId === scheduleId),
+      weekendRows.filter((r) => r.scheduleId !== scheduleId),
+      period,
+      () => true,
+    );
+    const people = byNurse.size
+      ? db
+          .select({
+            id: staff.id,
+            firstName: staff.firstName,
+            lastName: staff.lastName,
+            employmentType: staff.employmentType,
+            weekendExempt: staff.weekendExempt,
+          })
+          .from(staff)
+          .where(inArray(staff.id, [...byNurse.keys()]))
+          .all()
+      : [];
+    const weekendDistribution = people
+      .map((p) => ({ p, weekends: byNurse.get(p.id)?.all.size ?? 0 }))
+      .sort(
+        (a, b) =>
+          b.weekends - a.weekends ||
+          a.p.lastName.localeCompare(b.p.lastName) ||
+          a.p.firstName.localeCompare(b.p.firstName),
+      )
+      .slice(0, 15)
+      .map(({ p, weekends }) => {
+        const held = isRegularStaff(p) && !p.weekendExempt;
+        return {
+          label: `${p.firstName.substring(0, 1)}. ${p.lastName}`,
+          value: weekends,
+          color:
+            held && weekends > weekendLimit
+              ? "#ef4444"
+              : held && weekends === weekendLimit
+                ? "#f59e0b"
+                : "#3B82F6",
+        };
+      });
 
     // ─── 5. Holiday Balance (this year) ──────────────────────────────────────
 

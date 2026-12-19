@@ -730,10 +730,12 @@ describe("breakWeekendRuns: guards (each case has one obstacle; without its guar
       [...helpful].filter(([, x]) => x === r).map(([k]) => k);
     // Since 1.26.0 the weekend guards are read before the hard rules (they
     // cost little and refuse most moves), so a move both would refuse is
-    // named by the ceiling: every move that would give p a fourth weekend
-    // (01-16 or 01-23, for any of her shifts), not only those for her Tuesday.
-    expect(byGuard("weekend ceiling").length).toBeGreaterThanOrEqual(2);
-    for (const r of helpful.values())
-      expect(["weekend ceiling", "hard rule"]).toContain(r);
+    // named by the ceiling. Pinned exactly (measured 2026-12-19): 14 moves,
+    // every one named by the ceiling: each of 01-16 and 01-23 given to p for
+    // any of her six other shifts (12), and p's Sunday 01-10 for either (2).
+    // The moves that n's leave would also refuse (p's weekend days of 01-30
+    // and 02-13) are among them, so "hard rule" no longer appears.
+    expect(byGuard("weekend ceiling")).toHaveLength(14);
+    expect(new Set(helpful.values())).toEqual(new Set(["weekend ceiling"]));
   });
 });

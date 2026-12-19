@@ -86,6 +86,7 @@ import {
   choiceInputs,
   narrowForCharge,
   narrowForPlace,
+  noOrdinaryMiss,
   preferByCost,
 } from "./choice";
 import { buildStateFrom } from "./understaffed";
@@ -93,7 +94,7 @@ import { makeDraft } from "./repair";
 import { keepsSupervision } from "./levelling";
 import { recomputeOvertimeFlags } from "./local-search";
 import { canBeCharge } from "@/lib/staffing/qualifications";
-import { handBackBreaksWeekendLimit } from "./weekend-limit";
+import { belowContractOn, handBackBreaksWeekendLimit } from "./weekend-limit";
 
 /** Floating-point guard for hour comparisons. */
 const EPS = 1e-9;
@@ -184,6 +185,9 @@ export function relieveOvertime(
   // does not take a weekend shift that puts her past the unit's weekends in a
   // row or (1.27.0) over its weekend limit (handBackBreaksWeekendLimit; never
   // refuses under the other policies).
+  // A nurse below her period target is not refused for the weekend limit
+  // (1.27.0; the run maximum still applies).
+  const below = belowContractOn(context);
   const weekendLimit: Refuse = (s, shift, without) =>
     handBackBreaksWeekendLimit(
       weights.costPolicy,
@@ -191,6 +195,7 @@ export function relieveOvertime(
       shift.date,
       without,
       context,
+      (n) => below(n, without) && noOrdinaryMiss(n, shift),
     );
 
   for (;;) {

@@ -67,7 +67,7 @@
  */
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
 import type { AssignmentDraft, SchedulerContext, WeightProfile } from "./types";
-import { getWeekStart } from "@/lib/date/week";
+import { getWeekStart, isWeekend } from "@/lib/date/week";
 import {
   splitMisses,
   weekendDayOffMiss,
@@ -79,7 +79,7 @@ import {
   periodInfo,
   withinContract,
 } from "./contract";
-import { hasWeekendRoom } from "./choice";
+import { hasWeekendRoom, noOrdinaryMiss } from "./choice";
 import { addDays } from "./state";
 import {
   overLimit,
@@ -106,7 +106,7 @@ import { makeDraft } from "./repair";
 import { keepsSupervision } from "./levelling";
 import { canBeCharge } from "@/lib/staffing/qualifications";
 import { recomputeOvertimeFlags } from "./local-search";
-import { handBackBreaksWeekendLimit } from "./weekend-limit";
+import { belowContractOn, handBackBreaksWeekendLimit } from "./weekend-limit";
 
 /** Floating-point guard for hour comparisons. */
 const EPS = 1e-9;
@@ -142,11 +142,73 @@ export function replaceAgencyShifts(
   const holidays = context.publicHolidays.map((h) => h.date);
   const historical = context.historicalWeekendCounts ?? new Map();
 
+  const below = belowContractOn(context);
+
+  /**
+   * The kinder way for a nurse below her period target whom only the weekend
+   * limit keeps off an agency weekend shift (1.27.0): the first agency
+   * weekday booking, in date order, that she can take at 40 hours or under
+   * that week, with every hard rule, charge and supervision kept, missing
+   * none of her ordinary preferences and adding no quick turnaround (the
+   * hand-off's guards), is hers. True when she got one. The state holds the
+   * list, booking under judgement removed.
+   */
+  const giveWeekdayInstead = (s: StaffInfo): boolean => {
+    for (const j of agencyIndices) {
+      const d = list[j];
+      if (d.outside || isWeekend(d.date)) continue;
+      const holder = context.staffMap.get(d.staffId);
+      const dShift = context.shiftMap.get(d.shiftId);
+      if (!holder || holder.employmentType !== "agency" || !dShift) continue;
+      if (holder.role !== s.role) continue;
+      if (d.isChargeNurse && !canBeCharge(s)) continue;
+      if (
+        state.getWeeklyHours(s.id, dShift.date) + dShift.durationHours >
+        WEEK_HOURS + EPS
+      )
+        continue;
+      if (
+        splitMisses(
+          s.preferences,
+          dShift.date,
+          dShift.shiftType,
+          isRegularStaff(s) && !s.weekendExempt,
+        ).ordinary > 0
+      )
+        continue;
+      if (countsForTurnarounds(s)) {
+        const mine = state.getStaffAssignments(s.id);
+        const row = { ...d, staffId: s.id };
+        if (quickTurnaroundCount([...mine, row]) > quickTurnaroundCount(mine))
+          continue;
+      }
+      state.removeAssignment(d);
+      const others = state.getShiftAssignments(d.shiftId);
+      const people = others
+        .map((x) => context.staffMap.get(x.staffId))
+        .filter((p): p is StaffInfo => !!p);
+      const ok =
+        !others.some((x) => x.staffId === s.id) &&
+        keepsSupervision(dShift, [...people, holder], [...people, s]) &&
+        passesHardRules(s, dShift, state, context);
+      if (!ok) {
+        state.addAssignment(d);
+        continue;
+      }
+      const draft = makeDraft(s.id, dShift, d.isChargeNurse, state, context);
+      state.addAssignment(draft);
+      list[j] = draft;
+      return true;
+    }
+    return false;
+  };
+
   for (const i of agencyIndices) {
     const booked = list[i];
     const agent = context.staffMap.get(booked.staffId);
     const shift = context.shiftMap.get(booked.shiftId);
-    if (!agent || !shift) continue;
+    // A weekday booking may already have gone to a nurse below contract.
+    if (!agent || !shift || agent.employmentType !== "agency") continue;
 
     // Judge everyone against the state without the agency booking.
     state.removeAssignment(booked);
@@ -165,6 +227,45 @@ export function replaceAgencyShifts(
         state.getWeeklyHours(agent.id, shift.date) + shift.durationHours >
         WEEK_HOURS + EPS;
 
+      // A nurse below her period target whom only the weekend limit keeps off
+      // this weekend shift gets an agency weekday shift instead when there is
+      // one she can take; else the limit does not refuse her (the contract
+      // guard, 1.27.0).
+      if (
+        weights.costPolicy === "fairness" &&
+        isWeekend(shift.date) &&
+        !bookingIsOvertime
+      ) {
+        for (const s of context.staffList) {
+          if (
+            !s.isActive ||
+            s.employmentType === "agency" ||
+            s.role !== agent.role ||
+            onShift.has(s.id) ||
+            !below(s, state)
+          )
+            continue;
+          const refused = handBackBreaksWeekendLimit(
+            weights.costPolicy,
+            s,
+            shift.date,
+            state,
+            context,
+          );
+          const byRun = handBackBreaksWeekendLimit(
+            weights.costPolicy,
+            s,
+            shift.date,
+            state,
+            context,
+            () => true,
+          );
+          // Weekday shifts while she is still below and still refused.
+          if (refused && !byRun)
+            while (below(s, state) && giveWeekdayInstead(s));
+        }
+      }
+
       const candidates = context.staffList.filter(
         (s) =>
           s.isActive &&
@@ -180,6 +281,7 @@ export function replaceAgencyShifts(
               shift.date,
               state,
               context,
+              (n) => below(n, state) && noOrdinaryMiss(n, shift),
             )) &&
           passesHardRules(s, shift, state, context),
       );
@@ -684,4 +786,103 @@ function* combinations<T>(items: T[], k: number): Generator<T[]> {
     for (const rest of combinations(items.slice(i + 1), k - 1))
       yield [items[i], ...rest];
   }
+}
+
+/**
+ * Weekend shifts that stay with agency only because of the weekend limits
+ * (1.27.0), counted on a finished Fairness schedule: agency weekend bookings
+ * at 40 hours or under for the agency nurse that a regular nurse of the same
+ * role could take (not on the shift, charge and supervision kept, every hard
+ * rule passed, 40 hours or under that week with it, so under the fairness
+ * cost order she would have been chosen over agency) and that
+ * `handBackBreaksWeekendLimit` refuses to every such nurse. `run`: refused
+ * only for the most weekends in a row; `limit`: the weekend limit refused at
+ * least one of them. Zero under the other policies.
+ */
+export interface KeptWithAgency {
+  limit: number;
+  run: number;
+}
+
+export function weekendsKeptWithAgency(
+  assignments: AssignmentDraft[],
+  context: SchedulerContext,
+  policy: WeightProfile["costPolicy"],
+): KeptWithAgency {
+  const kept: KeptWithAgency = { limit: 0, run: 0 };
+  if (policy !== "fairness") return kept;
+  const bookings = assignments.filter(
+    (a) =>
+      !a.outside &&
+      isWeekend(a.date) &&
+      context.staffMap.get(a.staffId)?.employmentType === "agency",
+  );
+  if (bookings.length === 0) return kept;
+  const state = buildStateFrom(assignments, context.priorAssignments);
+  const below = belowContractOn(context);
+  for (const booked of bookings) {
+    const agent = context.staffMap.get(booked.staffId);
+    const shift = context.shiftMap.get(booked.shiftId);
+    if (!agent || !shift) continue;
+    state.removeAssignment(booked);
+    try {
+      if (
+        state.getWeeklyHours(agent.id, shift.date) + shift.durationHours >
+        WEEK_HOURS + EPS
+      )
+        continue;
+      const others = state.getShiftAssignments(booked.shiftId);
+      const people = others
+        .map((x) => context.staffMap.get(x.staffId))
+        .filter((s): s is StaffInfo => !!s);
+      const onShift = new Set(others.map((x) => x.staffId));
+      let byLimit = false;
+      let byRun = false;
+      for (const s of context.staffList) {
+        if (
+          !s.isActive ||
+          s.employmentType === "agency" ||
+          s.role !== agent.role ||
+          onShift.has(s.id) ||
+          (booked.isChargeNurse && !canBeCharge(s)) ||
+          state.getWeeklyHours(s.id, shift.date) + shift.durationHours >
+            WEEK_HOURS + EPS
+        )
+          continue;
+        const refused = handBackBreaksWeekendLimit(
+          policy,
+          s,
+          shift.date,
+          state,
+          context,
+          (n) => below(n, state) && noOrdinaryMiss(n, shift),
+        );
+        if (
+          !keepsSupervision(shift, [...people, agent], [...people, s]) ||
+          !passesHardRules(s, shift, state, context)
+        )
+          continue;
+        // Somebody could take it without either limit: not kept for them.
+        if (!refused) {
+          byLimit = byRun = false;
+          break;
+        }
+        const runOnly = handBackBreaksWeekendLimit(
+          policy,
+          s,
+          shift.date,
+          state,
+          context,
+          () => true,
+        );
+        if (runOnly) byRun = true;
+        else byLimit = true;
+      }
+      if (byLimit) kept.limit++;
+      else if (byRun) kept.run++;
+    } finally {
+      state.addAssignment(booked);
+    }
+  }
+  return kept;
 }

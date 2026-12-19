@@ -104,6 +104,14 @@ export interface WeekendLimitFigures {
     agency: number;
     traded: number;
   };
+  /**
+   * Fairness builds only: weekend shifts that stay with agency because every
+   * regular nurse free to take one would go over the weekend limit (`limit`)
+   * or only over the most weekends in a row (`run`)
+   * (`weekendsKeptWithAgency`, agency.ts). Absent when there are none. Not a
+   * step of the order.
+   */
+  keptWithAgency?: { limit: number; run: number };
 }
 
 export interface FairnessFigures {

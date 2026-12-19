@@ -42,13 +42,45 @@ could have worked it. The coordinator's guards and the reasons are in
   an agency nurse's weekend shift that would put her over the weekend limit
   (as well as over the weekends-in-a-row maximum, since 1.23.1), in the
   agency pass (`agency.ts`) and in relief's agency search
-  (`overtime-relief.ts`).
-- **Wording.** The Fairness card has a line "Weekends over the limit handed
-  off: 4 shifts to per-diem (2) and agency (2), 2 of them traded for the
-  taker's weekday shifts of the same week" (`weekendHandOffLine`,
-  `variant-wording.ts`), and the Fairness audit entry ends with the same
-  sentence. The figures carry `weekendLimit.handedOff` (not a step of the
-  fairness order).
+  (`overtime-relief.ts`). The weekend limit never refuses a nurse below her
+  period target (`belowContractOn`, the same definition as the hand-off's
+  contract guard) for a shift that misses none of her ordinary preferences;
+  in the agency pass she is first given an agency weekday shift she can
+  take at 40 hours or under, missing no ordinary preference and adding no
+  quick turnaround, and takes the weekend shift only when there is none.
+  The run maximum still refuses her. (Found by the independent check: the
+  limit kept weekend shifts with agency while the nurse it protected was
+  below her contract.)
+- **The weekend-room and pair tiers respect preferences** (`choice.ts`,
+  `noOrdinaryMiss`): both keep only candidates for whom the shift misses no
+  ordinary preference, so neither keeps a nurse with an ordinary miss over
+  one without. Before, a per-diem or agency nurse always "had room" (she is
+  not held to the limit), so a per-diem nurse who avoids weekends was kept
+  over a part-time nurse at her limit. Applies to every build.
+- **Wording.** The Fairness card has a line "Weekend shifts handed off so
+  that no nurse works more than 2 of 4 weekends: 4 shifts to per-diem (2)
+  and agency (2), 2 of them traded for the taker's weekday shifts of the
+  same week" (one kind of taker: "4 shifts to agency"; `weekendHandOffLine`,
+  `variant-wording.ts`) and a line "3 weekend shifts stay with agency so
+  that no nurse works more than 2 of 4 weekends" (then "or more than 2
+  weekends in a row" when the run maximum kept any;
+  `weekendKeptWithAgencyLine`), counted on the finished Fairness build by
+  `weekendsKeptWithAgency` (`agency.ts`): agency weekend shifts a regular
+  nurse was free to take without overtime but the limits refused to every
+  such nurse. The Fairness audit entry ends with the same sentences. The
+  figures carry `weekendLimit.handedOff` and `weekendLimit.keptWithAgency`
+  (not steps of the fairness order).
+- **Weekends, not weekend shifts, in Settings and Analytics.** Settings →
+  Units shows "Weekend limit: 3 weekends in 6 weeks" and labels the field
+  "Weekend limit (weekends per period)" (no schema change). The Analytics
+  weekend chart counts weekends worked (Saturday + Sunday one, other units'
+  shifts inside the dates counted) and colours them against the unit's
+  limit scaled to the schedule (`scaledWeekendLimit`), red over, amber at
+  it, instead of weekend shifts against a fixed 2 and 4.
+- **Test-database guard** (`src/db/test-guard.ts`): the path is compared
+  after symlinks are followed (`fs.realpathSync`, a dangling link by its
+  target) and lower-cased, so a symlink with another name or a case variant
+  of `cah-scheduler.db` or `.superpowers/check/` is refused too.
 
 ### Measured
 
@@ -67,6 +99,36 @@ of 216 hours). ICU options generated after a changed Med-Surg option differ
 only because the Med-Surg schedule they see changed; every first-generated
 baseline and Cost build is identical to 1.26.0. Generation time 1,322 s for
 the 72 schedules (1,352 s before).
+
+Fix wave after the independent check (the contract exception, the
+preference condition on the weekend tiers, the kept-with-agency count),
+measured against the commit before it (72 Fairness options): agency shifts
+537 → 526 (Med-Surg on A, X, Y, Z: 6–13 → 3–11, a below-contract nurse now
+takes the weekend; E ICU 24–25 → 30–31, not traced), Fairness dollars $13,260,714 → $13,256,426; nurses over
+the weekend limit 21 → 27 and weekends over it 28 → 36 (rose in 7 of 72,
+fell in 1: five on the J and K rosters with no agency charge nurse, where
+the written build changed; S seed 1, Marcus Reyes 4 of 3; H seed 2, Rebecca
+Hall 7 of 6; not traced further); ordinary unmet
+preferences 449 → 453 (rose in 14 of 72, fell in 14); nurses over the
+weekends-in-a-row maximum 26 → 24 (rose in 4, fell in 5); staff overtime
+144 → 143; single-day weekends 1,381 → 1,383. Weekend shifts kept with
+agency for the limits: 0 in all 72 options (once a nurse below contract may
+take one, no free regular nurse is refused). Against 1.25.1 (before
+pairing): ordinary unmet 573 → 453 (rose in 6 of 72, fell in 44), runs
+over 87 → 24 (rose in 2, fell in 33). Per-diem shifts 2,616 → 2,649.
+Hard violations: 68 of 72 options clean (same); the four K charge-roster ICU options had 1 charge-nurse and 1
+supervision gap each, one of them now 2 and 2; the new charge gap is one a
+qualified nurse could legally take (K seed 2, second schedule, ICU, 01-21
+night, Megan Foley at 48 hours): repair left the night open while she was
+the day's charge nurse, and the baseline's closing phase later moved her
+day to another nurse; nothing fills a gap after the closing phase (a knock-on
+of the room tier change; open).
+
+Founder snapshot (fix wave): Med-Surg Jan, agency 5 → 4, $94,746 →
+$94,332, ordinary misses 1 → 2; Med-Surg Feb-Mar, agency 11 → 12, per-diem
+82 → 80, $144,876 → $145,236, ordinary misses 9 → 8, nurses over the run
+maximum 1 → 2; nobody over the weekend limit on either; ICU unchanged.
+Default sample (8 schedules): unchanged.
 
 Founder snapshot: Med-Surg Feb-Mar, Rebecca Hall's weekend over the limit
 handed off (nobody over), agency 11 → 11, per-diem 81 → 82, $144,780 →
@@ -93,10 +155,35 @@ over: she is below her contract and no trade exists).
   unchanged.
 - `integration/weekend-limit-bound.test.ts`: Denise Walker's reason gains
   "below contract, no trade for the hand-off".
+- Fix wave: new `scheduler/weekend-room-tier.test.ts` (the independent
+  check's repro: a per-diem nurse who avoids weekends is not kept over a
+  regular nurse at her limit or with room; the pair tier never wins over
+  overtime); the contract exception, the weekday shift first, the
+  preference condition and `weekendsKeptWithAgency` in
+  `scheduler/agency.test.ts` and `scheduler/weekend-limit.test.ts`; the new
+  wording in `scenarios/variant-wording.test.ts`; symlinks and case variants
+  in `db/test-guard.test.ts`; the Analytics weekend chart in
+  `cost/dashboard-analytics-cost.test.ts`.
+- `integration/weekend-limit.test.ts`, re-pinned (the room tier changes
+  every build): plain build $138,324 → $138,534, nobody over the limit or
+  the run maximum (were Denise Walker and Rebecca Hall), single-day weekends
+  10 → 7; Cost build $137,886 → $137,874, Denise Walker over the limit (4 of 6) and Rebecca Hall over the run maximum (were nobody and Denise Walker).
+- `integration/closing-phase.test.ts`: the hours and dollars checks behind
+  `if (on.picked === off.picked)` could not run (the two settings write
+  different builds); now every one of the five builds is compared with
+  itself, phase on and off (dollars, assignments, staff overtime, agency).
+  The per-nurse hours check is removed: the audit entry does not hold one
+  build's hours by nurse, and `scheduler/closing-phase.test.ts` proves it
+  move by move.
+- `scheduler/weekend-runs.test.ts`: the exact pins are back, measured: 14
+  moves refused, every one by the weekend ceiling.
 
 Files: `src/lib/engine/scheduler/agency.ts`, `weekend-limit.ts`,
-`index.ts`, `runner.ts`, `types.ts`, `src/lib/scenarios/fairness-order.ts`,
-`variant-wording.ts`, `src/app/scenarios/page.tsx`, the tests above,
+`choice.ts`, `overtime-relief.ts`, `index.ts`, `runner.ts`, `types.ts`,
+`src/lib/scenarios/fairness-order.ts`, `variant-wording.ts`,
+`src/app/scenarios/page.tsx`, `src/app/settings/units/page.tsx`,
+`src/app/api/analytics/route.ts`, `src/app/analytics/page.tsx`,
+`src/db/test-guard.ts`, the tests above, `docs/08`, `docs/KNOWN-TRAPS.md`,
 `RULES_SPECIFICATION.md` (1.22.0), `docs/05`, `docs/11`,
 `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `package.json`,
 `package-lock.json`, `CLAUDE.md`.
