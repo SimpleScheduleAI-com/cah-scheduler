@@ -228,12 +228,36 @@ export function withinContract(
 }
 
 /**
- * The unit's regular nurses below contract on `state`, with their hours:
- * regular home staff (`isRegularStaff`, `isHomeStaff`) with a period target
- * above 0 whose own period hours (`periodHours`) are under it, hours by id.
- * What the Cost pick may not cut (`cutBelowContract`, `costRefusal`, 1.25.1)
- * and `two-cards-bounds.test.ts` checks. `targets` and `period` default to the
- * context's own.
+ * The unit's regular nurses with a contract on `state` (1.28.0): regular home
+ * staff (`isRegularStaff`, `isHomeStaff`) with a period target above 0, by id
+ * (sorted), with their own period hours (`periodHours`) and that target,
+ * whether they are under it or not. What a Cost option that cuts a nurse below
+ * contract records her Fairness hours from. `targets` and `period` default to
+ * the context's own.
+ */
+export function contractHours(
+  state: SchedulerState,
+  context: SchedulerContext,
+  targets: Map<string, number> = buildTargets(context),
+  period: PeriodInfo = periodInfo(context),
+): Record<string, { hours: number; target: number }> {
+  const out: Record<string, { hours: number; target: number }> = {};
+  for (const s of [...context.staffList].sort((a, b) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+  )) {
+    const target = targets.get(s.id) ?? 0;
+    if (!isRegularStaff(s) || !isHomeStaff(s, context) || target <= 0) continue;
+    out[s.id] = { hours: periodHours(s.id, state, period), target };
+  }
+  return out;
+}
+
+/**
+ * The unit's regular nurses below contract on `state`, with their hours: the
+ * nurses of `contractHours` whose period hours are under their target, hours
+ * by id. What the Cost pick checks for cuts (`cutBelowContract`,
+ * `costRefusal`, 1.25.1) and `two-cards-bounds.test.ts` checks. `targets` and
+ * `period` default to the context's own.
  */
 export function belowContractHours(
   state: SchedulerState,
@@ -241,14 +265,15 @@ export function belowContractHours(
   targets: Map<string, number> = buildTargets(context),
   period: PeriodInfo = periodInfo(context),
 ): Record<string, number> {
+  return belowContractOf(contractHours(state, context, targets, period));
+}
+
+/** The nurses of a `contractHours` record under their target, hours by id. */
+export function belowContractOf(
+  contract: Record<string, { hours: number; target: number }>,
+): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const s of [...context.staffList].sort((a, b) =>
-    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
-  )) {
-    const target = targets.get(s.id) ?? 0;
-    if (!isRegularStaff(s) || !isHomeStaff(s, context) || target <= 0) continue;
-    const hours = periodHours(s.id, state, period);
-    if (hours < target) out[s.id] = hours;
-  }
+  for (const [id, c] of Object.entries(contract))
+    if (c.hours < c.target) out[id] = c.hours;
   return out;
 }

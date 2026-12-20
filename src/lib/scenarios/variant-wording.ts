@@ -7,6 +7,7 @@
  */
 import {
   stepValue,
+  type ContractCut,
   type FairnessFigures,
   type FairnessStep,
   type WorstOff,
@@ -322,6 +323,73 @@ export function finalFillLine(figures: FairnessFigures): string | null {
     );
   if (parts.length === 0) return null;
   return `Charge nurse or supervisor added in the final check: ${parts.join("; ")}`;
+}
+
+/** How many nurses the card's contract-cut warning names before "and N more" (1.28.0). */
+export const CONTRACT_CUTS_SHOWN = 5;
+
+/** Hours as a whole number when whole, else to at most two decimals. */
+const hoursText = (h: number): string => String(Math.round(h * 100) / 100);
+
+/**
+ * The cuts of a Cost option in the order the card and the apply dialog list
+ * them (1.28.0): most hours lost first (Fairness hours less Cost hours), then
+ * by name as `names` gives it.
+ */
+export function sortedContractCuts(
+  cuts: ContractCut[],
+  names: Record<string, string>,
+): ContractCut[] {
+  const nameOf = (id: string) => names[id] ?? GONE_NURSE_NAME;
+  return [...cuts].sort(
+    (a, b) =>
+      b.fairnessHours - b.costHours - (a.fairnessHours - a.costHours) ||
+      nameOf(a.staffId).localeCompare(nameOf(b.staffId)),
+  );
+}
+
+/** "Yolanda Long: 240 hours here, 252 in Fairness Optimized (contract 288)" (1.28.0). */
+export function contractCutLine(
+  cut: ContractCut,
+  names: Record<string, string>,
+): string {
+  return `${names[cut.staffId] ?? GONE_NURSE_NAME}: ${hoursText(cut.costHours)} hours here, ${hoursText(cut.fairnessHours)} in ${SCENARIO_NAMES.fair} (contract ${hoursText(cut.targetHours)})`;
+}
+
+/** "This schedule gives fewer hours to 1 nurse who is already under her contract hours." (1.28.0). */
+export function contractCutsHeading(n: number): string {
+  return `This schedule gives fewer hours to ${n} ${n === 1 ? "nurse who is already under her" : "nurses who are already under their"} contract hours.`;
+}
+
+/**
+ * The warning a Cost option offered with contract cuts shows (1.28.0, the
+ * founder's option B): the heading (`contractCutsHeading`), one line per
+ * nurse (`contractCutLine`), sorted by `sortedContractCuts`, at most
+ * CONTRACT_CUTS_SHOWN of them and then "and N more" (the apply dialog and the
+ * change log list everyone), and "Applying it needs a reason.". Null for an
+ * option without cuts, and for one stored before 1.28.0 (no field).
+ */
+export function contractCutsWarning(
+  figures: FairnessFigures | null,
+  names: Record<string, string>,
+): {
+  heading: string;
+  lines: string[];
+  more: string | null;
+  reason: string;
+} | null {
+  const cuts = figures?.contractCuts ?? [];
+  if (cuts.length === 0) return null;
+  const sorted = sortedContractCuts(cuts, names);
+  const hidden = sorted.length - CONTRACT_CUTS_SHOWN;
+  return {
+    heading: contractCutsHeading(sorted.length),
+    lines: sorted
+      .slice(0, CONTRACT_CUTS_SHOWN)
+      .map((c) => contractCutLine(c, names)),
+    more: hidden > 0 ? `and ${hidden} more` : null,
+    reason: "Applying it needs a reason.",
+  };
 }
 
 /**

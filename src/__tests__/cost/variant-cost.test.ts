@@ -82,6 +82,7 @@ const covered = {
   chargeMissing: 0,
   supervisorMissing: 0,
   belowContract: {} as Record<string, number>,
+  contractHours: {} as Record<string, { hours: number; target: number }>,
 };
 
 let built = 0;

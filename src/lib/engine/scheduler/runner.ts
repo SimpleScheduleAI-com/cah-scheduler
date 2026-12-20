@@ -57,7 +57,7 @@ import {
   withGenerationLock,
   yieldToEventLoop,
 } from "./group";
-import { belowContractHours, periodInfo } from "./contract";
+import { belowContractOf, contractHours, periodInfo } from "./contract";
 import { weekendShareFairness, weekendTallies } from "./weekend-share";
 import { figureOptionsOf } from "./weekends-worked";
 import { checkForUnexplainedUnderstaffing } from "./validate-output";
@@ -73,14 +73,13 @@ import {
   SAME_AS_FAIRNESS_SENTENCE,
   comparePairs,
   coverageSentence,
-  costNotOfferedReason,
   coversAsWellAs,
+  cutBelowContract,
+  decideCost,
   eligiblePool,
   isKinder,
   notOfferedSentence,
-  pickCheapest,
   pickFairest,
-  refusedCostPick,
   type BuildSource,
   type CoverageGaps,
   type PoolCandidate,
@@ -91,6 +90,9 @@ import {
   weekendHandOffLine,
   weekendKeptWithAgencyLine,
   finalFillLine,
+  contractCutLine,
+  contractCutsHeading,
+  sortedContractCuts,
 } from "@/lib/scenarios/variant-wording";
 import type {
   AssignmentDraft,
@@ -436,6 +438,10 @@ export function measureCandidate(
   const score = roundScores(raw);
   const short = countShortShifts(assignments, context);
   const cover = countCoverFlags(assignments, context);
+  const contract = contractHours(
+    buildStateFrom(assignments, context.priorAssignments),
+    context,
+  );
   return {
     source,
     assignments,
@@ -449,10 +455,8 @@ export function measureCandidate(
     shortByRole: short.shortByRole,
     chargeMissing: cover.chargeMissing,
     supervisorMissing: cover.supervisorMissing,
-    belowContract: belowContractHours(
-      buildStateFrom(assignments, context.priorAssignments),
-      context,
-    ),
+    belowContract: belowContractOf(contract),
+    contractHours: contract,
     coverGaps: {
       shortShifts: short.shortShifts,
       chargeMissing: cover.chargeMissing,
@@ -1270,17 +1274,21 @@ async function runLockedJob(
     // is therefore always behind the Fairness pick on the order. A build may
     // be the Cost pick only when it covers no less than the Fairness pick (no
     // more places short of any kind, no more shifts without a charge nurse
-    // or supervisor) and puts no nurse below contract who is not below it in
-    // the Fairness pick (costRefusal, 1.25.1); when the only cheaper builds
-    // fail that, Cost is not offered, with its own reason. Without dollars
-    // for every build, Cost is chosen on the cost score by the rule without
-    // dollars. See eligiblePool, pickFairest and pickCheapest in
-    // @/lib/scenarios/variants.
+    // or supervisor; costRefusal, 1.25.1); when the only cheaper builds
+    // cover less, Cost is not offered, with its own reason. A build that
+    // gives a nurse below contract fewer hours than the Fairness pick is
+    // offered only when no cheaper build cuts nobody, and then with those
+    // nurses recorded (1.28.0, the founder's option B; applying it needs a
+    // reason). Without dollars for every build, Cost is chosen on the cost
+    // score by the rule without dollars. See eligiblePool, pickFairest and
+    // decideCost in @/lib/scenarios/variants.
     setProgress(jobId, 82, "Choosing the fairest and the cheapest");
     const builds = [baseline, fairOwn, fairDerived, costOwn, costDerived];
     const pool = eligiblePool(builds);
     const fairest = pickFairest(pool);
-    const cheapest = pickCheapest(pool, fairest);
+    const costDecision = decideCost(pool, fairest);
+    const cheapest = costDecision.pick;
+    const cuts = costDecision.cuts;
 
     // ── 4. Write the run: one transaction ─────────────────────────────────
     // Everything the run stores is written together, here, after the builds:
@@ -1295,15 +1303,28 @@ async function runLockedJob(
     // scores and figures, with the reason.
     const costStored = cheapest ?? fairest;
     // Not offered: when the build Cost would have been on price alone covers
-    // less than the Fairness pick or puts a nurse below contract who is not
-    // below it there (costRefusal, 1.25.1), that is the reason; otherwise the
-    // reason from the Fairness pick's own measure.
+    // less than the Fairness pick (costRefusal, 1.25.1), that is the reason;
+    // otherwise the reason from the Fairness pick's own measure.
     const costVerdict = {
       offered: cheapest !== null,
-      notOfferedReason:
-        cheapest === null ? costNotOfferedReason(pool, fairest) : null,
+      notOfferedReason: costDecision.reason,
     };
-    const refused = cheapest === null ? refusedCostPick(pool, fairest) : null;
+    const refused = costDecision.refused;
+    // An offered Cost pick that cuts nurses below contract stores them with
+    // its figures (1.28.0): the card names them and applying it needs a
+    // reason. Every other Cost row stores the figures as they are.
+    const costFigures =
+      cuts.length > 0
+        ? { ...costStored.figures, contractCuts: cuts }
+        : costStored.figures;
+    // The cuts with the nurses' names, for the change log, in the card's order.
+    const cutNames = Object.fromEntries(
+      cuts.map((c) => {
+        const p = context.staffMap.get(c.staffId);
+        return [c.staffId, p ? `${p.firstName} ${p.lastName}` : c.staffId];
+      }),
+    );
+    const cutsListed = sortedContractCuts(cuts, cutNames);
 
     // Check for unexplained understaffing in the schedule written: shifts that
     // are short without any documented hard-rule reason AND despite enough
@@ -1373,7 +1394,7 @@ async function runLockedJob(
             description: variantText("cost", costStored, cheapest !== null),
             ...storedScores(costStored),
             assignmentSnapshot: snapshotOf(costStored),
-            fairnessFigures: costStored.figures,
+            fairnessFigures: costFigures,
             ...costVerdict,
             hardViolations: [],
             softViolations: [],
@@ -1451,9 +1472,21 @@ async function runLockedJob(
             entityId: scheduleId,
             action: "schedule_auto_generated",
             description: cheapest
-              ? `Cost Optimized offered: ${cheapest.assignments.length} assignments` +
+              ? (cuts.length > 0
+                  ? "Cost Optimized offered with contract cuts"
+                  : "Cost Optimized offered") +
+                `: ${cheapest.assignments.length} assignments` +
                 (finalFillLine(cheapest.figures)
                   ? `. ${finalFillLine(cheapest.figures)}`
+                  : "") +
+                // The nurses it gives fewer hours while below contract
+                // (1.28.0), every one of them, in the card's words.
+                (cuts.length > 0
+                  ? `. ${contractCutsHeading(cuts.length)} ` +
+                    cutsListed
+                      .map((c) => contractCutLine(c, cutNames))
+                      .join("; ") +
+                    "."
                   : "")
               : `Cost Optimized not offered: ${notOfferedSentence(costVerdict.notOfferedReason!)}`,
             newState: {
@@ -1468,11 +1501,24 @@ async function runLockedJob(
               seeds,
               dollars: costStored.dollars ?? null,
               fairnessDollars: fairest.dollars ?? null,
-              // The build refused as the Cost pick (1.25.1), with what it
-              // would have cost; null when none was.
+              // The build refused as the Cost pick because it covers less
+              // (1.25.1), with what it would have cost; null when none was.
               refusedCandidate: refused
                 ? { source: refused.source, dollars: refused.dollars ?? null }
                 : null,
+              // The nurses the offered Cost pick cuts below contract, with
+              // their hours and names (1.28.0); empty when none.
+              contractCuts: cutsListed.map((c) => ({
+                ...c,
+                name: cutNames[c.staffId],
+              })),
+              // The nurses each pool build cuts below contract against the
+              // Fairness pick (cutBelowContract, by id; 1.28.0): what the
+              // Cost decision read. Kept here, not with the builds in the
+              // Fairness entry, because it depends on the Fairness pick.
+              cutsBySource: Object.fromEntries(
+                pool.map((c) => [c.source, cutBelowContract(c, fairest)]),
+              ),
             },
             performedBy: "system",
             createdAt: now,

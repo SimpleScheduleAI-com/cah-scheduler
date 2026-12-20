@@ -134,6 +134,26 @@ export interface FairnessFigures {
    * when both are 0, and on figures stored before. Not a step of the order.
    */
   finalFill?: { gaveUpPlace: number; keptExtra: number };
+  /**
+   * The Cost option only (1.28.0): the regular nurses it gives fewer hours
+   * than Fairness Optimized does while they are below their contract hours
+   * in it (`cutBelowContract`), sorted by id. Present only on a Cost option
+   * offered with such cuts (`decideCost`); absent on every other row and on
+   * options stored before. Applying an option that has them needs a reason.
+   * Not a step of the order.
+   */
+  contractCuts?: ContractCut[];
+}
+
+/** One nurse a Cost option cuts below contract (1.28.0), in hours. */
+export interface ContractCut {
+  staffId: string;
+  /** Her period target hours (contract hours less leave and other units' hours). */
+  targetHours: number;
+  /** Her period hours in Fairness Optimized. */
+  fairnessHours: number;
+  /** Her period hours in the Cost option. */
+  costHours: number;
 }
 
 export const FAIRNESS_STEPS = [

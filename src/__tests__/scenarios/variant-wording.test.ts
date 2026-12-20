@@ -24,6 +24,10 @@ import {
   weekendRunsLine,
   weekendKeptWithAgencyLine,
   finalFillLine,
+  CONTRACT_CUTS_SHOWN,
+  contractCutLine,
+  contractCutsWarning,
+  sortedContractCuts,
 } from "@/lib/scenarios/variant-wording";
 import type { NotOfferedReason } from "@/lib/scenarios/variants";
 import type {
@@ -813,5 +817,122 @@ describe("the Cost check line and the page's layout decisions", () => {
     expect(variantGridClass(2)).toBe("grid gap-4 md:grid-cols-2");
     expect(variantGridClass(1)).toBe("grid gap-4 md:grid-cols-2");
     expect(variantGridClass(0)).toBe("grid gap-4");
+  });
+});
+
+describe("the contract-cut warning of a Cost option (1.28.0)", () => {
+  const cut = (staffId: string, fairnessHours: number, costHours: number) => ({
+    staffId,
+    targetHours: 288,
+    fairnessHours,
+    costHours,
+  });
+  const names = {
+    y: "Yolanda Long",
+    a: "Ann Bell",
+    b: "Bo Chan",
+    c: "Cy Dunn",
+    d: "Di Eng",
+    e: "Ed Fox",
+    f: "Fay Gill",
+  };
+
+  it("one nurse: the heading, her line, the reason line", () => {
+    expect(
+      contractCutsWarning(
+        figures({ contractCuts: [cut("y", 252, 240)] }),
+        names,
+      ),
+    ).toEqual({
+      heading:
+        "This schedule gives fewer hours to 1 nurse who is already under her contract hours.",
+      lines: [
+        "Yolanda Long: 240 hours here, 252 in Fairness Optimized (contract 288)",
+      ],
+      more: null,
+      reason: "Applying it needs a reason.",
+    });
+  });
+
+  it("several nurses: plural, most hours lost first, then by name", () => {
+    const w = contractCutsWarning(
+      figures({
+        contractCuts: [
+          cut("y", 252, 240),
+          cut("b", 264, 240),
+          cut("a", 252, 240),
+        ],
+      }),
+      names,
+    )!;
+    expect(w.heading).toBe(
+      "This schedule gives fewer hours to 3 nurses who are already under their contract hours.",
+    );
+    expect(w.lines).toEqual([
+      "Bo Chan: 240 hours here, 264 in Fairness Optimized (contract 288)",
+      "Ann Bell: 240 hours here, 252 in Fairness Optimized (contract 288)",
+      "Yolanda Long: 240 hours here, 252 in Fairness Optimized (contract 288)",
+    ]);
+    expect(w.more).toBeNull();
+  });
+
+  it("more than 5 nurses: 5 lines and 'and N more'", () => {
+    expect(CONTRACT_CUTS_SHOWN).toBe(5);
+    const cuts = ["y", "a", "b", "c", "d", "e", "f"].map((id) =>
+      cut(id, 252, 240),
+    );
+    const w = contractCutsWarning(figures({ contractCuts: cuts }), names)!;
+    expect(w.lines).toHaveLength(5);
+    expect(w.lines[0]).toMatch(/^Ann Bell:/);
+    expect(w.more).toBe("and 2 more");
+    expect(w.heading).toMatch(/to 7 nurses/);
+    // Exactly 5: no "more".
+    expect(
+      contractCutsWarning(figures({ contractCuts: cuts.slice(0, 5) }), names)!
+        .more,
+    ).toBeNull();
+    // The full list, sorted, for the apply dialog.
+    expect(sortedContractCuts(cuts, names).map((c) => c.staffId)).toEqual([
+      "a",
+      "b",
+      "c",
+      "d",
+      "e",
+      "f",
+      "y",
+    ]);
+  });
+
+  it("hours that are not whole keep their decimals; a nurse not on the roster", () => {
+    expect(
+      contractCutLine(
+        {
+          staffId: "x",
+          targetHours: 202.5,
+          fairnessHours: 187.5,
+          costHours: 180,
+        },
+        {},
+      ),
+    ).toBe(
+      `${GONE_NURSE_NAME}: 180 hours here, 187.5 in Fairness Optimized (contract 202.5)`,
+    );
+  });
+
+  it("no warning for an option without the field, with an empty list, or without figures", () => {
+    expect(contractCutsWarning(figures(), names)).toBeNull();
+    expect(
+      contractCutsWarning(figures({ contractCuts: [] }), names),
+    ).toBeNull();
+    expect(contractCutsWarning(null, names)).toBeNull();
+  });
+
+  it("uses no em dash and no rule names", () => {
+    const w = contractCutsWarning(
+      figures({ contractCuts: [cut("y", 252, 240)] }),
+      names,
+    )!;
+    for (const line of [w.heading, ...w.lines, w.reason])
+      expect(line).not.toMatch(/\u2014|cost_below_contract|cutBelowContract/);
   });
 });

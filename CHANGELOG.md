@@ -6,6 +6,121 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.28.0] - 2026-12-20
+
+Cost Optimized is offered when it cuts a nurse who is under contract, with
+those nurses named on the card, and applying it needs a recorded reason.
+Founder, 2026-12-20: "go for the B option". On an overstaffed unit every
+regular nurse is below contract in every schedule, so the rule of 1.25.1
+("Cost never cuts a nurse below contract") refused every cheaper schedule
+and the Cost card never appeared: on the founder's Med-Surg test roster
+(8 weeks, three nurses on leave) refused on 6 of 6 runs, though the refused
+schedule was $1,742 cheaper (4 agency shifts and 1 per-diem shift moved to
+regular staff) and took one shift from one LPN (252 h to 240 h of 288 h).
+The founder chose to show it and let the manager decide. The reasons are
+in `docs/DECISIONS.md` (2026-12-20); the 2026-12-13 decision is marked
+superseded in part.
+
+### Changed
+
+- **One Cost decision, `decideCost`** (`scenarios/variants.ts`), which the
+  runner and the tests call: today's pick first (`pickCheapest`: covers no
+  less than Fairness Optimized and cuts nobody below contract); when it
+  gives a schedule, the result is exactly that of 1.27.1 (same build, same
+  card, no warning, no reason asked). Only when it gives none: the same
+  price rule and tie order (`pickOnPrice`: at least $50 cheaper in whole
+  cents, or the cost-score rule without dollars) over the schedules that
+  cover no less than Fairness Optimized, and that schedule is offered with
+  its contract cuts. A schedule that covers less is still never offered;
+  the pool, the fairness order, `pickFairest` and the $50 floor are
+  unchanged. `cost_below_contract` is no longer produced; it still reads on
+  options stored from 1.25.1 to 1.27.1.
+- **What is recorded** (`contractCuts`): per nurse `cutBelowContract` names,
+  her id, period target, hours in Fairness Optimized and hours in Cost
+  Optimized, stored as the optional `contractCuts` of the Cost row's figures
+  (`scenario.fairness_figures`; no schema change). Her Fairness hours are her
+  real hours also when she is at or above target there: the measure gained
+  `contractHours` (`scheduler/contract.ts`: every regular home nurse with a
+  target, hours and target; `belowContractHours` is now its part under
+  target, `belowContractOf`). Options stored before have no field and read
+  as before.
+- **The card** (`contractCutsWarning`, `contractCutLine`,
+  `sortedContractCuts`, `variant-wording.ts`; `scenarios/page.tsx`): an
+  amber block at the top of such a Cost card: "This schedule gives fewer
+  hours to 1 nurse who is already under her contract hours.", one line per
+  nurse ("Yolanda Long: 240 hours here, 252 in Fairness Optimized (contract
+  288)", most hours lost first, then name; at most 5, then "and N more"),
+  and "Applying it needs a reason." Everything else on the card stays. The
+  scenarios API adds the cut nurses to `figureNames`. The page's lead
+  sentence says the new rule.
+- **Applying** (`PUT /api/scenarios/[id]`, `applyReasonRefusal`;
+  `change-reason-dialog.tsx` mode `apply_contract_cuts`): Apply on such a
+  card opens a dialog listing every cut nurse with her hours and a required
+  reason (at least 5 characters, `APPLY_REASON_MIN_CHARS`). The route
+  refuses an apply of an option with cuts without a valid reason (400, a
+  plain message, nothing changed); with one it applies as before and the
+  `scenario_applied` entry carries the nurses' lines and "Reason: ..." in
+  its description, the reason in `justification` and the cuts with names
+  and the reason in `newState`. Applying an option without cuts, or
+  Fairness Optimized back, is unchanged.
+- **Change log of a generation**: the Cost entry reads "Cost Optimized
+  offered with contract cuts: N assignments. This schedule gives fewer
+  hours to ..." with every nurse, and `newState.contractCuts` lists them
+  with names, and `cutsBySource` gives, for each pool build, the nurses it
+  cuts against the Fairness pick (ids; in the Cost entry, not with the
+  builds of the Fairness entry, since it depends on the Fairness pick);
+  `refusedCandidate` now names only a build that covers less.
+- Docs: `RULES_SPECIFICATION.md` (1.23.0, §12.12), `docs/05-scheduling-rules.md`,
+  `docs/11-generating-schedules.md` (new "When Cost Optimized takes hours
+  from a nurse"), `docs/DECISIONS.md`, `docs/ARCHITECTURE.md`.
+
+### Measured
+
+How often the new path fires (Cost offered with cuts, where 1.27.1 refused
+it): the default sample (Med-Surg and ICU, six weeks, seeds 1 and 2) never
+(Cost not offered, nothing to save); the short-staffed sample (seeds 1 and 2) never (a cheaper schedule that cuts nobody is offered, $948 and $990);
+the leave sample of the bounds (four weeks) on seed 1 (Denise Walker,
+144 h to 132 h of 144 h; $618 cheaper; before: not offered,
+`cost_below_contract`), not on seed 2 (the clean baseline, as before). The
+founder's roster rebuilt in code (January generated first for both units,
+then eight weeks of Med-Surg): on seeds 2 and 311759993 (Yolanda Long,
+252 h to 240 h of 288 h; Cost $3,746 and $3,686 cheaper), not on seed 1
+(a cheaper schedule that cuts nobody, offered as before); all 25 regular
+nurses below their target in Fairness Optimized on all three. Without the
+January schedules first, all three seeds offer a schedule that cuts nobody.
+
+### Tests
+
+- `scenarios/variants.test.ts`: `decideCost` (a) a clean and a cutting
+  cheaper build: the clean one, no cuts, the same as `pickCheapest`;
+  (b) only a cutting build: offered, cuts exact, real Fairness hours for a
+  nurse at or above target there, cheaper then fairer among cutting builds;
+  (c) the cutting build covers less: not offered, `cost_less_coverage`, the
+  refused build; (d) under $50 cheaper: not offered ($50.00 exactly is);
+  (e) the same without dollars; (f) 500 random pools: the clean pick
+  whenever there is one, otherwise strictly behind Fairness, cuts equal to
+  `cutBelowContract` with the hours of `contractHours`, never
+  `cost_below_contract` when not offered. `applyReasonRefusal`.
+- `scenarios/variant-wording.test.ts`: the warning (singular, plural,
+  order, more than 5, decimals, a nurse no longer on the roster, no field).
+- New `scenarios/apply-contract-cuts.test.ts` (scratch database): without a
+  reason or with one under 5 characters, 400 and nothing changed; with one,
+  applied, the change log holds the reason and the nurses; an option
+  without cuts, or stored before, applies without one; Fairness back too.
+- `integration/two-cards-bounds.test.ts`: new bounds (an offered Cost row
+  records exactly the cuts recomputed from the stored rows, or none and no
+  field; a cutting row only when no clean pool build at least $50 cheaper
+  covered as well; the runtime rule allows `cost_below_contract` only with
+  recorded cuts; a row with recorded cuts makes no others; a cutting row is
+  refused without a reason and applied with one). Changed expectation: the
+  leave sample seed 1 was "not offered, `cost_below_contract`" and is now
+  offered with Denise Walker recorded. `cost_below_contract` left the list
+  of reasons a new run may store (here and in `integration/variants.test.ts`).
+- New `integration/cost-contract-cuts.test.ts`: the founder's roster rebuilt
+  in code, seed 2, end to end (offered with Yolanda Long, every regular
+  nurse below target, the card's warning from the API, apply refused
+  without a reason and applied with one).
+
 ## [1.27.1] - 2026-12-20
 
 The final fill takes a place only from agency, per-diem, overtime or a nurse

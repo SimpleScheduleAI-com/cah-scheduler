@@ -22,6 +22,7 @@ import {
   type ConfirmLine,
 } from "@/lib/scenarios/generate-all-confirm";
 import { GenerateAllDialog } from "@/components/schedule/generate-all-dialog";
+import { ChangeReasonDialog } from "@/components/schedule/change-reason-dialog";
 import {
   appliedIssuesSentence,
   changesSentence,
@@ -45,8 +46,12 @@ import type { FairnessFigures } from "@/lib/scenarios/fairness-order";
 import {
   LEGACY_SENTENCE,
   agencyLine,
+  contractCutLine,
+  contractCutsHeading,
+  contractCutsWarning,
   costCheckLine,
   finalFillLine,
+  sortedContractCuts,
   isLegacySchedule,
   lessFairLine,
   overtimeLine,
@@ -216,6 +221,8 @@ function ScenariosPageContent() {
   const [applyError, setApplyError] = useState<string | null>(null);
   // What applying ran into (compliance issues from other units' shifts).
   const [applyNote, setApplyNote] = useState<string | null>(null);
+  // A Cost option with contract cuts waiting on the manager's reason (1.28.0).
+  const [reasonFor, setReasonFor] = useState<Scenario | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // Draft schedules with exactly these dates, tightest unit first; "Generate
   // all units" is offered only when there are several.
@@ -436,14 +443,25 @@ function ScenariosPageContent() {
     startGroupPolling(selectedScheduleId);
   }
 
-  async function handleApply(scenarioId: string) {
+  // An option with contract cuts (1.28.0) asks for the reason first; the
+  // server refuses it without one. Any other option applies at once.
+  function requestApply(s: Scenario) {
+    if ((s.fairnessFigures?.contractCuts?.length ?? 0) > 0) setReasonFor(s);
+    else void handleApply(s.id);
+  }
+
+  async function handleApply(scenarioId: string, reason?: string) {
     setApplyingId(scenarioId);
     setApplyError(null);
     setApplyNote(null);
     const res = await fetch(`/api/scenarios/${scenarioId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "apply" }),
+      body: JSON.stringify(
+        reason === undefined
+          ? { action: "apply" }
+          : { action: "apply", reason },
+      ),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ error: "Unknown error" }));
@@ -493,7 +511,9 @@ function ScenariosPageContent() {
         <p className="mt-1 text-muted-foreground">
           Generate and compare schedule options. Fairness Optimized is applied
           as the draft. Cost Optimized is shown when a schedule at least $50
-          cheaper was found.
+          cheaper was found that covers the shifts as well. When it gives fewer
+          hours to a nurse who is already under her contract hours, the card
+          names the nurse, and applying it needs a reason.
         </p>
       </div>
 
@@ -549,6 +569,36 @@ function ScenariosPageContent() {
           {groupError}
         </div>
       )}
+      <ChangeReasonDialog
+        open={reasonFor !== null}
+        mode="apply_contract_cuts"
+        onCancel={() => setReasonFor(null)}
+        onConfirm={async (reason) => {
+          const s = reasonFor;
+          setReasonFor(null);
+          if (s) await handleApply(s.id, reason);
+        }}
+      >
+        {reasonFor && (
+          <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">
+            <p className="font-medium">
+              {contractCutsHeading(
+                reasonFor.fairnessFigures?.contractCuts?.length ?? 0,
+              )}
+            </p>
+            <ul className="mt-1 max-h-60 space-y-0.5 overflow-y-auto text-xs">
+              {sortedContractCuts(
+                reasonFor.fairnessFigures?.contractCuts ?? [],
+                reasonFor.figureNames,
+              ).map((c) => (
+                <li key={c.staffId}>
+                  {contractCutLine(c, reasonFor.figureNames)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </ChangeReasonDialog>
       <GenerateAllDialog
         open={confirmLines !== null}
         lines={confirmLines ?? []}
@@ -868,6 +918,11 @@ function ScenariosPageContent() {
                   ? changesSentence(s.changedAssignments, s.fairnessAssignments)
                   : null;
               const lessFair = s.comparison ? lessFairLine(s.comparison) : null;
+              // A Cost option offered with contract cuts (1.28.0): who loses
+              // hours while under contract; null on every other card.
+              const cutsWarning = s.notOffered
+                ? null
+                : contractCutsWarning(s.fairnessFigures, s.figureNames);
               const nowLine = scheduleNowLine(
                 s.scheduleCostNow,
                 s.estimatedCost,
@@ -901,6 +956,20 @@ function ScenariosPageContent() {
                     )}
                   </CardHeader>
                   <CardContent className="space-y-3">
+                    {cutsWarning && (
+                      <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm break-words text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">
+                        <p className="font-medium">{cutsWarning.heading}</p>
+                        <ul className="mt-1 space-y-0.5 text-xs">
+                          {cutsWarning.lines.map((line, i) => (
+                            <li key={i}>{line}</li>
+                          ))}
+                          {cutsWarning.more && <li>{cutsWarning.more}</li>}
+                        </ul>
+                        <p className="mt-1 text-xs font-medium">
+                          {cutsWarning.reason}
+                        </p>
+                      </div>
+                    )}
                     <div className="space-y-0.5 border-t pt-2 text-sm break-words">
                       {s.estimatedCost && (
                         <p className="font-medium">
@@ -1032,7 +1101,7 @@ function ScenariosPageContent() {
                           {!s.notOffered && (
                             <Button
                               size="sm"
-                              onClick={() => handleApply(s.id)}
+                              onClick={() => requestApply(s)}
                               disabled={applyingId === s.id}
                             >
                               {applyingId === s.id ? "Applying…" : "Apply"}

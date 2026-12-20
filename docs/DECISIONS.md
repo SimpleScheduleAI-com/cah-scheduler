@@ -1634,6 +1634,13 @@ If wrong: `generateSchedule` and the runner call `closingPhase`; passing
 
 ## 2026-12-13 — Two founder decisions are enforced at run time; every build ends with the charge flag (1.25.1)
 
+_Superseded in part on 2026-12-20 (1.28.0, below): "Cost never cuts a nurse
+below contract" is replaced by the founder's option B. A cheaper build that
+cuts a nurse below contract is no longer refused when no build that cuts
+nobody is cheaper; it is offered with those nurses named, and applying it
+needs a reason. The coverage refusal and the strict reading of a cut stand.
+The text below is kept as decided then._
+
 The stress harness of 2026-12-13 found offered Cost cards that broke two of the
 founder's decisions for the two options, "the options never change staffing
 levels" and "Cost never cuts a nurse below contract": both were held only by
@@ -1926,3 +1933,50 @@ report?)`): the return type and the same-array-when-nothing-changed
 Rejected: running levelling again after the fill (it moves shifts, and the
 fill exists because nothing after it may); leaving the charge place open
 when no one may leave (a hard rule broken to spare a soft one).
+
+## 2026-12-20 — Cost Optimized is offered with the under-contract nurses named and a reason required (1.28.0)
+
+Founder, 2026-12-20 ("go for the B option"). On an overstaffed unit every
+regular nurse is below contract in every build, so the rule of 2026-12-13
+("Cost never cuts a nurse below contract") refused every cheaper build and
+the Cost card never appeared: on the founder's Med-Surg test roster
+(8 weeks, three nurses on leave) refused on 6 of 6 runs, though the refused
+build was $1,742 cheaper (4 agency shifts and 1 per-diem shift moved to
+regular staff) and took one shift from one LPN (252 h to 240 h of 288 h).
+The founder chose to show it and let the manager decide.
+
+Decided:
+
+- **One decision, `decideCost` (`scenarios/variants.ts`)**, which the runner
+  and the tests call: (1) today's pick first (`pickCheapest`: covers no less
+  and cuts nobody); when it gives a build, the result is exactly that of
+  1.27.1; (2) otherwise the same price rule and tie order (`pickOnPrice`,
+  $50 floor, or the cost-score rule without dollars) over the builds that
+  cover no less than the Fairness pick; such a build is offered **with
+  contract cuts**; (3) otherwise not offered, with the reason worked out as
+  before (`cost_less_coverage`, or the Fairness pick's own reason).
+  `cost_below_contract` is no longer produced; it stays readable on stored
+  options.
+- **What is recorded**: per cut nurse (`cutBelowContract`) her id, period
+  target, Fairness hours and Cost hours (`contractCuts`), in the Cost row's
+  stored figures (`fairness_figures.contractCuts`, optional; no schema
+  change: a release was about to go out). Her Fairness hours are her real
+  hours, also when she is at or above target there: the measure gained
+  `contractHours` (every regular home nurse with a target, hours and
+  target; `belowContractHours` is its part under target).
+- **Card and apply**: an amber block on the Cost card names the nurses
+  (`contractCutsWarning`); Apply opens a dialog listing all of them with a
+  required reason of at least 5 characters; the apply route refuses the
+  apply without one (400, nothing changed) and writes the reason to the
+  change log (`justification`, description) with the nurses in `newState`.
+  The same pattern as publishing with open gaps (`publish-gate.ts`).
+- **What does not change**: a build that covers less is never offered; the
+  pool, the fairness order and `pickFairest`; the $50 floor; a cheaper build
+  that cuts nobody always wins.
+
+Rejected: keeping the refusal (the Cost card never appears on an overstaffed
+unit).
+
+If wrong: `decideCost` step 2 is one `pickOnPrice` call; removing it gives
+back the rule of 1.25.1 to 1.27.1 (stored options with `contractCuts` keep
+their warning and reason requirement).

@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
+  APPLY_REASON_MIN_CHARS,
   COST_MIN_SAVING_DOLLARS,
   SAME_AS_FAIRNESS_SENTENCE,
+  applyReasonRefusal,
   SCORE_EPSILON,
   appliedIssuesSentence,
   changesSentence,
@@ -12,6 +14,7 @@ import {
   coverageSentence,
   cutBelowContract,
   coversAsWellAs,
+  decideCost,
   eligiblePool,
   isBetterScore,
   isCheaperByScore,
@@ -35,6 +38,10 @@ import {
   decidingStep,
   type FairnessFigures,
 } from "@/lib/scenarios/fairness-order";
+import { belowContractOf } from "@/lib/engine/scheduler/contract";
+
+/** Dollars as whole cents. */
+const cents = (dollars: number): number => Math.round(dollars * 100);
 
 const balanced: CandidateMeasure = {
   placesFilled: 100,
@@ -118,6 +125,7 @@ const member = (
     chargeMissing: 0,
     supervisorMissing: 0,
     belowContract: {},
+    contractHours: {},
     ...rest,
     tag,
   };
@@ -786,6 +794,259 @@ describe("the Cost pick covers no less than the Fairness pick and cuts nobody be
     }
     expect(offered).toBeGreaterThan(10);
     expect(refusedSome).toBeGreaterThan(50);
+  });
+});
+
+describe("decideCost (1.28.0, option B): a cheaper schedule that cuts a nurse below contract is offered with her named", () => {
+  const short = (rn: number) => ({
+    shortByRole: { rn, lvn: 0, cna: 0, anyRole: 0 },
+  });
+  /**
+   * Hours of each nurse with a contract, by id: [hours, target]. The members'
+   * `belowContract` is derived from it, the way the runner measures both.
+   */
+  const hours = (h: Record<string, [number, number]>) => {
+    const contractHours = Object.fromEntries(
+      Object.entries(h).map(([id, [hrs, target]]) => [
+        id,
+        { hours: hrs, target },
+      ]),
+    );
+    return { contractHours, belowContract: belowContractOf(contractHours) };
+  };
+  // The founder's Med-Surg roster (2026-12-20, 8 weeks, 3 on leave): Fairness
+  // $186,828; the Cost own run $185,086 takes one shift from Yolanda Long
+  // (252 h to 240 h, contract 288). Everyone is below contract in both.
+  const fair = baselineMember({
+    dollars: 186_828,
+    f: [0, 0, 0, 0, 0, 0],
+    ...hours({ yolanda: [252, 288], n2: [276, 288], n3: [240, 288] }),
+  });
+  const cutting = member("cutting", {
+    dollars: 185_086,
+    ...hours({ yolanda: [240, 288], n2: [276, 288], n3: [252, 288] }),
+  });
+  const clean = member("clean", {
+    dollars: 186_000,
+    ...hours({ yolanda: [252, 288], n2: [276, 288], n3: [252, 288] }),
+  });
+
+  it("(a) a clean cheaper build and a cheaper cutting build: the clean one, no cuts (today's result)", () => {
+    for (const pool of [
+      [fair, cutting, clean],
+      [fair, clean, cutting],
+    ]) {
+      const d = decideCost(pool, fair);
+      expect(d.pick?.tag).toBe("clean");
+      expect(d.pick).toBe(pickCheapest(pool, fair));
+      expect(d.cuts).toEqual([]);
+      expect(d.reason).toBeNull();
+      expect(d.refused).toBeNull();
+    }
+  });
+
+  it("(b) only a cutting build is cheaper: it is offered, with the cuts exact", () => {
+    const d = decideCost([fair, cutting], fair);
+    expect(pickCheapest([fair, cutting], fair)).toBeNull();
+    expect(d.pick?.tag).toBe("cutting");
+    expect(d.cuts).toEqual([
+      {
+        staffId: "yolanda",
+        targetHours: 288,
+        fairnessHours: 252,
+        costHours: 240,
+      },
+    ]);
+    expect(d.reason).toBeNull();
+    expect(d.refused).toBeNull();
+    expect(compareFairness(fair.figures, d.pick!.figures)).toBeLessThan(0);
+  });
+
+  it("(b) records a nurse's real Fairness hours when she is at or above contract there", () => {
+    const f = baselineMember({
+      dollars: 100_000,
+      f: [0, 0, 0, 0, 0, 0],
+      ...hours({ james: [156, 144], curtis: [144, 144], kim: [100, 144] }),
+    });
+    const c = member("c", {
+      dollars: 99_000,
+      ...hours({ james: [132, 144], curtis: [132, 144], kim: [112, 144] }),
+    });
+    expect(decideCost([f, c], f).cuts).toEqual([
+      {
+        staffId: "curtis",
+        targetHours: 144,
+        fairnessHours: 144,
+        costHours: 132,
+      },
+      {
+        staffId: "james",
+        targetHours: 144,
+        fairnessHours: 156,
+        costHours: 132,
+      },
+    ]);
+  });
+
+  it("(b) of two cutting builds, the cheaper; of two equally cheap, the fairer", () => {
+    const cheaper = member("cheaper", {
+      dollars: 180_000,
+      f: [5, 5, 5, 99, 9, 99],
+      ...hours({ yolanda: [228, 288], n2: [276, 288], n3: [240, 288] }),
+    });
+    expect(decideCost([fair, cutting, cheaper], fair).pick?.tag).toBe(
+      "cheaper",
+    );
+    const tieFairer = member("tie fairer", {
+      dollars: 185_086,
+      f: [0, 0, 0, 0, 0, 1],
+      ...hours({ yolanda: [240, 288], n2: [276, 288], n3: [240, 288] }),
+    });
+    expect(decideCost([fair, cutting, tieFairer], fair).pick?.tag).toBe(
+      "tie fairer",
+    );
+  });
+
+  it("(c) the cutting build also covers less: not offered, cost_less_coverage, the build refused", () => {
+    const worse = { ...cutting, ...short(1), tag: "worse" };
+    const d = decideCost([fair, worse], fair);
+    expect(d.pick).toBeNull();
+    expect(d.cuts).toEqual([]);
+    expect(d.reason).toBe("cost_less_coverage");
+    expect(d.refused).toBe(worse);
+    // A cheaper build that covers less is skipped for a cutting one that
+    // covers as well.
+    const cheapWorse = member("cheap worse", { dollars: 150_000, ...short(1) });
+    const d2 = decideCost([fair, cheapWorse, cutting], fair);
+    expect(d2.pick?.tag).toBe("cutting");
+    expect(d2.refused).toBeNull();
+  });
+
+  it("(d) the cutting build is less than $50 cheaper: not offered, the reason from the Fairness pick", () => {
+    const small = member("small", {
+      dollars: 186_778.01,
+      ...hours({ yolanda: [240, 288], n2: [276, 288], n3: [252, 288] }),
+    });
+    const d = decideCost([fair, small], fair);
+    expect(d.pick).toBeNull();
+    expect(d.reason).toBe(notOfferedReason(fair));
+    expect(d.reason).toBe("cost_none_cheaper");
+    expect(d.refused).toBeNull();
+    // $50.00 exactly is offered.
+    const at50 = { ...small, dollars: 186_778, tag: "at50" };
+    expect(decideCost([fair, at50], fair).pick?.tag).toBe("at50");
+  });
+
+  it("(e) without dollars for every build: the same cases by the cost score", () => {
+    const noDollars = <T extends Tagged>(m: T, costScore: number): T => ({
+      ...m,
+      dollars: null,
+      costScore,
+    });
+    const f = noDollars(fair, 0.5);
+    const cut = noDollars(cutting, 0.3);
+    const cl = noDollars(clean, 0.4);
+    // (a) the clean one.
+    const a = decideCost([f, cut, cl], f);
+    expect(a.pick?.tag).toBe("clean");
+    expect(a.cuts).toEqual([]);
+    // (b) only the cutting one: offered with its cuts.
+    const b = decideCost([f, cut], f);
+    expect(b.pick?.tag).toBe("cutting");
+    expect(b.cuts.map((c) => c.staffId)).toEqual(["yolanda"]);
+    // (c) covering less: not offered.
+    const c = decideCost([f, { ...cut, ...short(1) }], f);
+    expect(c.pick).toBeNull();
+    expect(c.reason).toBe("cost_less_coverage");
+    // (d) not cheaper by the score rule (better by less than SCORE_EPSILON):
+    // not offered.
+    const d = decideCost([f, noDollars(cutting, 0.497)], f);
+    expect(d.pick).toBeNull();
+    expect(d.reason).toBe(notOfferedReason(f));
+    // A cutting build as fair as the Fairness pick on every step is never
+    // offered without dollars.
+    const asFair = decideCost([f, { ...cut, figures: f.figures }], f);
+    expect(asFair.pick).toBeNull();
+  });
+
+  it("(f) over 500 random pools: the pick is the clean one whenever there is one, strictly behind Fairness, covers no less, and its cuts are cutBelowContract's", () => {
+    const rand = seeded(20261220);
+    const int = (n: number) => Math.floor(rand() * n);
+    let withCuts = 0;
+    let clean = 0;
+    for (let n = 0; n < 500; n++) {
+      const pool = randomPool(rand, n % 3 !== 0).map((m) => {
+        const contractHours = Object.fromEntries(
+          ["n1", "n2", "n3"].map((id) => [
+            id,
+            { hours: 120 + 12 * int(3), target: 144 },
+          ]),
+        );
+        return {
+          ...m,
+          shortByRole: { rn: int(2), lvn: 0, cna: 0, anyRole: 0 },
+          chargeMissing: int(2),
+          supervisorMissing: 0,
+          contractHours,
+          belowContract: belowContractOf(contractHours),
+        };
+      });
+      const fair = pickFairest(pool);
+      const d = decideCost(pool, fair);
+      const today = pickCheapest(pool, fair);
+      if (today) {
+        clean++;
+        expect(d.pick).toBe(today);
+        expect(d.cuts).toEqual([]);
+        continue;
+      }
+      if (!d.pick) {
+        expect(d.reason).toBe(costNotOfferedReason(pool, fair));
+        expect(d.reason).not.toBe("cost_below_contract");
+        continue;
+      }
+      withCuts++;
+      expect(d.pick).not.toBe(fair);
+      expect(compareFairness(fair.figures, d.pick.figures)).toBeLessThan(0);
+      expect(costRefusal(d.pick, fair)).toBe("cost_below_contract");
+      expect(d.cuts.map((c) => c.staffId)).toEqual(
+        cutBelowContract(d.pick, fair),
+      );
+      for (const c of d.cuts) {
+        expect(c.costHours).toBe(d.pick.contractHours[c.staffId].hours);
+        expect(c.fairnessHours).toBe(fair.contractHours[c.staffId].hours);
+        expect(c.targetHours).toBe(144);
+        expect(c.costHours).toBeLessThan(c.fairnessHours);
+      }
+      if (poolHasDollars(pool))
+        expect(cents(fair.dollars!) - cents(d.pick.dollars!)).toBeGreaterThan(
+          COST_MIN_SAVING_DOLLARS * 100 - 1,
+        );
+    }
+    expect(clean).toBeGreaterThan(10);
+    expect(withCuts).toBeGreaterThan(10);
+  });
+});
+
+describe("applying an option with contract cuts needs a reason (1.28.0)", () => {
+  const cut = {
+    staffId: "y",
+    targetHours: 288,
+    fairnessHours: 252,
+    costHours: 240,
+  };
+  it("refuses a missing, blank or short reason only when the option has cuts", () => {
+    expect(APPLY_REASON_MIN_CHARS).toBe(5);
+    for (const reason of [undefined, null, 42, "", "   ", " abcd "])
+      expect(applyReasonRefusal([cut], reason)).toMatch(
+        /gives fewer hours to 1 nurse who is already under her contract hours\. Give a reason of at least 5 characters/,
+      );
+    expect(applyReasonRefusal([cut, cut], "")).toMatch(
+      /gives fewer hours to 2 nurses who are already under their contract hours/,
+    );
+    expect(applyReasonRefusal([cut], " abcde ")).toBeNull();
+    expect(applyReasonRefusal([], undefined)).toBeNull();
+    expect(applyReasonRefusal(undefined, undefined)).toBeNull();
   });
 });
 

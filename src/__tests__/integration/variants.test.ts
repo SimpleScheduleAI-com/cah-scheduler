@@ -382,14 +382,15 @@ describe("two rows: the fairest, and the cheapest when it saves $50", () => {
         )
         .toBe("The cheapest of the schedules built.");
     } else {
-      // Not offered: a known reason, and the Fairness row's own schedule and scores.
+      // Not offered: a known reason, and the Fairness row's own schedule and
+      // scores. cost_below_contract is no longer produced (1.28.0: such a
+      // build is offered with its cuts).
       expect(
         [
           "cost_no_premium",
           "cost_forced_overtime",
           "cost_none_cheaper",
           "cost_less_coverage",
-          "cost_below_contract",
         ],
         `${name}: reason is one of the known ones`,
       ).toContain(variant!.notOfferedReason);

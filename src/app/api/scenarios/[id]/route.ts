@@ -21,6 +21,12 @@ import {
 import { recomputeOvertimeFlags } from "@/lib/engine/scheduler/local-search";
 import { evaluateSchedule } from "@/lib/engine/rule-engine";
 import type { AssignmentDraft } from "@/lib/engine/scheduler/types";
+import { applyReasonRefusal } from "@/lib/scenarios/variants";
+import {
+  contractCutLine,
+  contractCutsHeading,
+  sortedContractCuts,
+} from "@/lib/scenarios/variant-wording";
 
 export async function GET(
   _request: Request,
@@ -61,6 +67,37 @@ export async function PUT(
         { status: 400 },
       );
     }
+
+    // A Cost option that gives nurses below contract fewer hours than
+    // Fairness Optimized (1.28.0, stored with its figures) applies only with
+    // a recorded reason; any other option, and one stored before, needs none.
+    const cuts = s.fairnessFigures?.contractCuts ?? [];
+    const refusal = applyReasonRefusal(cuts, body.reason);
+    if (refusal) return NextResponse.json({ error: refusal }, { status: 400 });
+    const applyReason =
+      cuts.length > 0 && typeof body.reason === "string"
+        ? body.reason.trim()
+        : null;
+    const cutNames = new Map(
+      cuts.length > 0
+        ? db
+            .select({
+              id: staff.id,
+              firstName: staff.firstName,
+              lastName: staff.lastName,
+            })
+            .from(staff)
+            .where(
+              inArray(
+                staff.id,
+                cuts.map((c) => c.staffId),
+              ),
+            )
+            .all()
+            .map((p) => [p.id, `${p.firstName} ${p.lastName}`])
+        : [],
+    );
+    const cutsListed = sortedContractCuts(cuts, Object.fromEntries(cutNames));
 
     const scheduleId = s.scheduleId;
     // Applying replaces the schedule's assignments; not while it is being generated.
@@ -206,11 +243,28 @@ export async function PUT(
         entityType: "scenario",
         entityId: id,
         action: "scenario_applied",
-        description: `Scenario "${s.name}" applied to schedule: replaced ${prevCount} assignments with ${s.assignmentSnapshot.length}`,
+        description:
+          `Scenario "${s.name}" applied to schedule: replaced ${prevCount} assignments with ${s.assignmentSnapshot.length}` +
+          // With contract cuts (1.28.0): who, in the card's words, and why.
+          (applyReason
+            ? `. ${contractCutsHeading(cuts.length)} ${cutsListed
+                .map((c) => contractCutLine(c, Object.fromEntries(cutNames)))
+                .join("; ")}. Reason: ${applyReason}`
+            : ""),
+        justification: applyReason ?? undefined,
         previousState: { assignmentCount: prevCount },
         newState: {
           assignmentCount: s.assignmentSnapshot.length,
           scenarioName: s.name,
+          ...(applyReason
+            ? {
+                contractCuts: cutsListed.map((c) => ({
+                  ...c,
+                  name: cutNames.get(c.staffId) ?? null,
+                })),
+                reason: applyReason,
+              }
+            : {}),
         },
         performedBy: "nurse_manager",
       })

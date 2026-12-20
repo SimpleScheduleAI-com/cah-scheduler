@@ -16,13 +16,23 @@
  * (places short, shifts without a charge nurse, shifts without a supervisor)
  * and that cuts no nurse who is below contract (`pickCheapest`,
  * `costRefusal`, `cutBelowContract`, 1.25.1), offered when it is at least
- * COST_MIN_SAVING_DOLLARS cheaper. An offered Cost pick is therefore never
- * fairer than the Fairness pick. A Cost row that is not offered stores the
- * Fairness pick's schedule and scores, with the reason.
+ * COST_MIN_SAVING_DOLLARS cheaper. When there is none, the cheapest that
+ * covers no less is offered even though it cuts a nurse below contract, with
+ * those nurses recorded (1.28.0, the founder's option B: show it and let the
+ * manager decide; applying it needs a reason). `decideCost` is the one
+ * decision. An offered Cost pick is never as fair as the Fairness pick. A
+ * Cost row that is not offered stores the Fairness pick's schedule and
+ * scores, with the reason.
  *
  * Scores are 0-1 penalties: lower is better (the page shows 1 - score).
  */
-import { compareFairness, type FairnessFigures } from "./fairness-order";
+import {
+  compareFairness,
+  type ContractCut,
+  type FairnessFigures,
+} from "./fairness-order";
+
+export type { ContractCut };
 
 export const SCENARIO_NAMES = {
   fair: "Fairness Optimized",
@@ -88,8 +98,9 @@ export interface CandidateMeasure {
 
 /**
  * What a Cost pick may not be worse on than the Fairness pick (1.25.1): the
- * founder's "the options never change staffing levels" and "Cost never cuts a
- * nurse below contract", checked when the picks are made (`costRefusal`).
+ * founder's "the options never change staffing levels" (`costRefusal`), and
+ * the nurses it cuts below contract, who are named on the card when it is
+ * offered with them (1.28.0; refused from 1.25.1 to 1.27.1).
  */
 export interface CostGuardMeasure {
   /** Places short over all shifts, by kind of place (`computeCoverage`'s `short`, summed). */
@@ -105,6 +116,13 @@ export interface CostGuardMeasure {
    * above her target.
    */
   belowContract: Record<string, number>;
+  /**
+   * The same nurses, every one of them whether below her target or not, with
+   * her period hours and target (`contractHours`, 1.28.0): what the cuts
+   * recorded with a Cost option read her Fairness hours and target from.
+   * `belowContract` is the part of it under target (`belowContractOf`).
+   */
+  contractHours: Record<string, { hours: number; target: number }>;
 }
 
 /** A build measured for the pool. */
@@ -280,10 +298,11 @@ export function isCheaperByScore(
 export type CostRefusal = "cost_less_coverage" | "cost_below_contract";
 
 /**
- * Why `candidate` may not be the Cost pick against `fairest` (the Fairness
- * pick), or null when it may (1.25.1; founder decisions "the options never
- * change staffing levels" and "Cost never cuts a nurse below contract", until
- * then held only by tests):
+ * Why `candidate` may not be the Cost pick that cuts nobody against `fairest`
+ * (the Fairness pick), or null when it may (1.25.1; founder decisions "the
+ * options never change staffing levels" and, until 1.28.0, "Cost never cuts a
+ * nurse below contract"; since 1.28.0 a `cost_below_contract` member may still
+ * be offered, with its cuts, when no member returns null: `decideCost`):
  *  - `cost_less_coverage`: worse than `fairest` on any one of the three
  *    measures (places short in total, shifts without a charge nurse, ICU/ER
  *    shifts without an RN supervisor), or more total gaps (`coverageGaps`).
@@ -312,12 +331,12 @@ export function costRefusal(
 
 /**
  * The nurses `candidate` cuts below contract against `fairest`, by id, sorted
- * (1.25.1; the founder's "Cost never cuts a nurse below contract", read
- * strictly on 2026-12-13): a regular nurse below her period target in
- * `candidate` whose hours there are fewer than in `fairest`. A nurse not below
- * her target in `fairest` has at least the target there, so being below it in
- * `candidate` is a cut; a nurse at or above her target in `candidate` is
- * never cut. The one definition the runtime guard and the bounds test use.
+ * (1.25.1, read strictly on 2026-12-13): a regular nurse below her period
+ * target in `candidate` whose hours there are fewer than in `fairest`. A nurse
+ * not below her target in `fairest` has at least the target there, so being
+ * below it in `candidate` is a cut; a nurse at or above her target in
+ * `candidate` is never cut. The one definition the runtime, the cuts recorded
+ * with a Cost option (`contractCuts`) and the bounds test use.
  */
 export function cutBelowContract(
   candidate: CostGuardMeasure,
@@ -329,6 +348,31 @@ export function cutBelowContract(
     )
     .map(([id]) => id)
     .sort();
+}
+
+/**
+ * The cuts `candidate` makes against `fairest` (`cutBelowContract`), each with
+ * her target and her hours in both, from their `contractHours` (1.28.0). Both
+ * are measured on the same nurses (the runner measures every build with the
+ * same context), so a nurse cut always has both; a missing one is a measuring
+ * fault and throws rather than record a guess.
+ */
+export function contractCuts(
+  candidate: CostGuardMeasure,
+  fairest: CostGuardMeasure,
+): ContractCut[] {
+  return cutBelowContract(candidate, fairest).map((staffId) => {
+    const cost = candidate.contractHours[staffId];
+    const fair = fairest.contractHours[staffId];
+    if (!cost || !fair)
+      throw new Error(`contractCuts: no contract hours for ${staffId}`);
+    return {
+      staffId,
+      targetHours: cost.target,
+      fairnessHours: fair.hours,
+      costHours: cost.hours,
+    };
+  });
 }
 
 /**
@@ -394,11 +438,13 @@ export function pickCheapest<T extends PoolCandidate>(
 }
 
 /**
- * When Cost is not offered (`pickCheapest` null), why. When the build that
- * would have been offered on price alone (`pickOnPrice`, the rule before
- * 1.25.1) was refused by `costRefusal`, that refusal: the cheaper schedule
- * exists, but it covers less or leaves a nurse below contract. Otherwise the
- * reason from the Fairness pick's own measure (`notOfferedReason`).
+ * When Cost is not offered, why. When the build that would have been offered
+ * on price alone (`pickOnPrice`, the rule before 1.25.1) was refused by
+ * `costRefusal`, that refusal: the cheaper schedule exists, but it covers
+ * less (or, before 1.28.0, leaves a nurse below contract; since then such a
+ * build is offered with its cuts by `decideCost`, so when nothing is offered
+ * this is never cost_below_contract). Otherwise the reason from the Fairness
+ * pick's own measure (`notOfferedReason`).
  */
 export function costNotOfferedReason<T extends PoolCandidate>(
   pool: T[],
@@ -408,6 +454,90 @@ export function costNotOfferedReason<T extends PoolCandidate>(
   return (
     (onPrice && costRefusal(onPrice, fairest)) ?? notOfferedReason(fairest)
   );
+}
+
+/** What `decideCost` decides: the Cost pick and its cuts, or why there is none. */
+export interface CostDecision<T> {
+  /** The build offered as Cost Optimized; null when Cost is not offered. */
+  pick: T | null;
+  /** The nurses `pick` cuts below contract (`contractCuts`); empty when it cuts nobody or nothing is offered. */
+  cuts: ContractCut[];
+  /** Why Cost is not offered; null when it is. */
+  reason: NotOfferedReason | null;
+  /** When not offered: the build Cost would have been on price alone, refused because it covers less (`refusedCostPick`); else null. */
+  refused: T | null;
+}
+
+/**
+ * The Cost decision (1.28.0, the founder's option B; the one function the
+ * runner and the tests call):
+ *  1. today's pick first: `pickCheapest`, the cheapest member that covers no
+ *     less than `fairest` and cuts nobody below contract. When it gives a
+ *     build, that is the pick, with no cuts: the result is exactly that of
+ *     1.27.1;
+ *  2. otherwise the pick on price (`pickOnPrice`, same price rule, same $50
+ *     floor or cost-score rule, same tie order) over the members that cover
+ *     no less than `fairest` (every `costRefusal` but `cost_less_coverage`).
+ *     When it gives a build, that is the pick, with the nurses it cuts
+ *     (`contractCuts`; never empty here, since a member cutting nobody would
+ *     have been step 1's pick);
+ *  3. otherwise Cost is not offered: `costNotOfferedReason` (cost_less_coverage
+ *     when the build on price alone covers less, else the Fairness pick's own
+ *     reason; never cost_below_contract, as that build would be step 2's), and
+ *     the refused build (`refusedCostPick`).
+ * Whether dollars are compared is decided on the whole pool, as in step 1. In
+ * both steps the pick is strictly behind `fairest` on the fairness order.
+ */
+export function decideCost<T extends PoolCandidate>(
+  pool: T[],
+  fairest: T,
+): CostDecision<T> {
+  const clean = pickCheapest(pool, fairest);
+  if (clean) return { pick: clean, cuts: [], reason: null, refused: null };
+  const cutting = pickOnPrice(
+    pool.filter(
+      (m) => m === fairest || costRefusal(m, fairest) !== "cost_less_coverage",
+    ),
+    fairest,
+    poolHasDollars(pool),
+  );
+  if (cutting)
+    return {
+      pick: cutting,
+      cuts: contractCuts(cutting, fairest),
+      reason: null,
+      refused: null,
+    };
+  return {
+    pick: null,
+    cuts: [],
+    reason: costNotOfferedReason(pool, fairest),
+    refused: refusedCostPick(pool, fairest),
+  };
+}
+
+/** The fewest characters (trimmed) of the reason applying an option with contract cuts needs (1.28.0). */
+export const APPLY_REASON_MIN_CHARS = 5;
+
+/**
+ * Why applying an option is refused for its reason (1.28.0), or null when it
+ * may be applied: an option with contract cuts (`cuts` not empty) needs a
+ * reason of at least APPLY_REASON_MIN_CHARS characters once trimmed; any
+ * other option (no cuts, or stored before 1.28.0) needs none. The server's
+ * check, and the dialog's.
+ */
+export function applyReasonRefusal(
+  cuts: ContractCut[] | null | undefined,
+  reason: unknown,
+): string | null {
+  const n = cuts?.length ?? 0;
+  if (n === 0) return null;
+  if (
+    typeof reason === "string" &&
+    reason.trim().length >= APPLY_REASON_MIN_CHARS
+  )
+    return null;
+  return `This schedule gives fewer hours to ${n} ${n === 1 ? "nurse who is already under her" : "nurses who are already under their"} contract hours. Give a reason of at least ${APPLY_REASON_MIN_CHARS} characters to apply it; the reason is recorded in the change log.`;
 }
 
 /** The build Cost would have been on price alone and was refused (`costRefusal`), or null. */
@@ -430,7 +560,9 @@ export type NotOfferedReason =
  * The sentence a card gives for a reason (also the Cost check line). Each says
  * only what was tested: a saving of at least COST_MIN_SAVING_DOLLARS against
  * the Fairness pick, or (1.25.1) that the cheaper schedule found was refused
- * because it covers less or leaves a nurse below contract (`costRefusal`). A stored reason it does not know (the column is plain
+ * because it covers less or leaves a nurse below contract (`costRefusal`;
+ * cost_below_contract is stored only on options from 1.25.1 to 1.27.1, and
+ * still reads). A stored reason it does not know (the column is plain
  * text; rows from before the two-card design may hold a Fairness reason) gets
  * the cost_none_cheaper sentence.
  */

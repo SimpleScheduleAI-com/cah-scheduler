@@ -284,9 +284,17 @@ unit's maximum and the outside rows for the run figures,
   of places short in total, shifts without a charge nurse, ICU/ER shifts
   without a supervisor, or more gaps in total (`cost_less_coverage`; pool
   members share the total but may differ in the kind of gap), or a nurse below contract given fewer hours than in
-  the Fairness pick (`cutBelowContract`, `cost_below_contract`). Null means
-  not offered; `costNotOfferedReason` gives the refused build's reason when
-  the cheapest was refused, else `notOfferedReason` (`cost_no_premium`,
+  the Fairness pick (`cutBelowContract`, `cost_below_contract`).
+- `decideCost(pool, fairest)` (1.28.0, the one Cost decision the runner
+  calls): `pickCheapest` first; when it is null, the same price rule over the
+  members that cover no less (every refusal but `cost_less_coverage`), and
+  such a pick is offered **with contract cuts** (`contractCuts`: each cut
+  nurse's target, Fairness hours and Cost hours, from the measure's
+  `contractHours`), stored in the Cost row's `fairness_figures.contractCuts`;
+  the card names them and `PUT /api/scenarios/[id]` refuses to apply it
+  without a reason (`applyReasonRefusal`). When neither gives a build, Cost
+  is not offered; `costNotOfferedReason` gives `cost_less_coverage` when the
+  cheapest on price covers less, else `notOfferedReason` (`cost_no_premium`,
   `cost_forced_overtime`, `cost_none_cheaper`) reads the Fairness pick.
 
 The runner writes the Fairness pick to the live `assignment` table and stores

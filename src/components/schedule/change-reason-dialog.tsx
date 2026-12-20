@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { APPLY_REASON_MIN_CHARS } from "@/lib/scenarios/variants";
 
 /**
  * Reason prompt for changes to a PUBLISHED schedule.
@@ -23,13 +24,28 @@ import { Textarea } from "@/components/ui/textarea";
  * and withdraws the schedule from everyone, so it needs a reason too.
  * Publishing a schedule that still has open staffing gaps is the fourth case:
  * the gaps are listed (children) and the reason is recorded with them.
+ * Applying a Cost Optimized option that gives nurses below contract fewer
+ * hours (1.28.0) is the fifth: the nurses are listed (children), and the
+ * reason must be at least APPLY_REASON_MIN_CHARS characters, as the server
+ * checks.
  */
 export type ChangeReasonMode =
-  "assign" | "remove" | "unpublish" | "publish_with_gaps";
+  | "assign"
+  | "remove"
+  | "unpublish"
+  | "publish_with_gaps"
+  | "apply_contract_cuts";
 
 const COPY: Record<
   ChangeReasonMode,
-  { title: string; description: string; confirm: string; placeholder: string }
+  {
+    title: string;
+    description: string;
+    confirm: string;
+    placeholder: string;
+    /** The fewest characters the trimmed reason needs; 1 when not given. */
+    minLength?: number;
+  }
 > = {
   assign: {
     title: "Add to a published schedule",
@@ -60,6 +76,14 @@ const COPY: Record<
     confirm: "Publish",
     placeholder:
       "e.g. Four charge nurses on approved leave; no agency charge nurse available",
+  },
+  apply_contract_cuts: {
+    title: "Apply Cost Optimized",
+    description:
+      "This schedule gives fewer hours to nurses who are already under their contract hours. Say why you are applying it; the reason is recorded in the change log.",
+    confirm: "Apply",
+    placeholder: "e.g. Over budget this quarter; hours made up next schedule",
+    minLength: APPLY_REASON_MIN_CHARS,
   },
 };
 
@@ -92,9 +116,11 @@ export function ChangeReasonDialog({
   }, [open]);
 
   const trimmed = reason.trim();
+  const minLength = copy.minLength ?? 1;
+  const tooShort = trimmed.length < minLength;
 
   async function confirm() {
-    if (trimmed.length === 0 || submitting) return;
+    if (tooShort || submitting) return;
     setSubmitting(true);
     try {
       await onConfirm(trimmed);
@@ -121,6 +147,11 @@ export function ChangeReasonDialog({
             rows={3}
             autoFocus
           />
+          {minLength > 1 && tooShort && (
+            <p className="text-xs text-muted-foreground">
+              At least {minLength} characters.
+            </p>
+          )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onCancel} disabled={submitting}>
@@ -128,7 +159,7 @@ export function ChangeReasonDialog({
           </Button>
           <Button
             onClick={confirm}
-            disabled={trimmed.length === 0 || submitting}
+            disabled={tooShort || submitting}
             variant={mode === "unpublish" ? "destructive" : "default"}
           >
             {submitting ? "Saving…" : copy.confirm}
