@@ -120,6 +120,9 @@ January schedules first, all three seeds offer a schedule that cuts nobody.
   in code, seed 2, end to end (offered with Yolanda Long, every regular
   nurse below target, the card's warning from the API, apply refused
   without a reason and applied with one).
+- `docs/09-using-the-app.md`: the "One card" paragraph no longer says the app
+  never cuts contract hours; a new paragraph, "A Cost Optimized card with a
+  warning", explains the yellow block and the reason box.
 
 ## [1.27.1] - 2026-12-20
 
