@@ -13,9 +13,9 @@
  * assignment in its input that is not in its result must belong to a nurse
  * who is agency or per-diem, for whom that shift is overtime in its week
  * (her Monday-to-Sunday hours in the result plus that shift, every row of
- * the state counted, over 40), or who is regular staff and still at or above
- * her period target (`buildTargets`) with her own period hours in the
- * result.
+ * the state counted, over 40), or who is regular home staff of the unit
+ * (`isHomeStaff`) and still at or above her period target (`buildTargets`)
+ * with her own period hours in the result.
  *
  * Rosters: those of the fillable-gap bound (fillable-gaps-bound.test.ts):
  * stress roster K seed 2 over both units and two six-week periods, the short
@@ -96,7 +96,7 @@ function sundayOf(date: string): string {
  * allowed to leave, or the reason she was not. Drains the record.
  */
 async function leaversOfRecordedCalls() {
-  const { buildTargets, periodInfo } =
+  const { buildTargets, isHomeStaff, periodInfo } =
     await import("@/lib/engine/scheduler/contract");
   const out: {
     allowed: string[];
@@ -135,8 +135,12 @@ async function leaversOfRecordedCalls() {
         out.allowed.push(`${where}: overtime (${weekHours} h that week)`);
         continue;
       }
+      // Home staff of this unit only: a nurse of another unit has her
+      // contract in her own unit's schedule (1.27.1, after the check).
       const regular =
-        type === "full_time" || type === "part_time" || type === "float";
+        (type === "full_time" || type === "part_time" || type === "float") &&
+        staff !== undefined &&
+        isHomeStaff(staff, context);
       const own = result
         .filter(
           (a) =>

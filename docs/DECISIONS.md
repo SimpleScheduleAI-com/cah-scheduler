@@ -1905,10 +1905,13 @@ nurse or supervisor joins a shift that already had everyone it needs.
 - **Final fill only** (`mayGiveUpPlace`, passed to `pickLeaver` by
   `tryPastOwnLimit` when the fill gives it a `FinalFillReport`): the nurse
   who gives up her place must be agency, per-diem, over 40 hours that week
-  with the shift, or regular staff whose period hours without the shift are
-  still at or above her period target (`buildTargets`, `periodHours`: the
+  with the shift, or regular home staff of the unit (`isHomeStaff`) whose
+  period hours without the shift are still at or above her period target (`buildTargets`, `periodHours`: the
   engine's one definition of "below contract"). Exactly at target stays.
-  `pickLeaver`'s guards and order are unchanged among those allowed. The
+  A regular nurse of another unit leaves only on overtime: her contract is
+  measured in her own unit's schedule, which this one cannot see (added
+  after the independent check). `pickLeaver`'s guards and order are
+  unchanged among those allowed. The
   early repair is unchanged: levelling and the closing phase still run
   after it.
 - **When nobody may leave, the shift keeps one extra nurse.** A shift

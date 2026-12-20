@@ -18,7 +18,7 @@ import {
 } from "./choice";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import { flagChargeOnShift } from "./charge-flag";
-import { isRegularStaff, periodHours } from "./contract";
+import { isHomeStaff, isRegularStaff, periodHours } from "./contract";
 import { recomputeOvertimeFlags } from "./local-search";
 import { shiftNeed, type ShiftNeed } from "@/lib/staffing/need";
 import { computeCoverage, type RoleCounts } from "@/lib/staffing/coverage";
@@ -280,8 +280,11 @@ export interface FinalFillReport {
  * it, outside rows included); or a regular nurse whose own period hours
  * (`periodHours`) less this shift are still at or above her period target
  * (`buildTargets`, already less her hours in other units). A nurse exactly
- * at her target may not: she would end one shift below it. A regular nurse
- * of another unit has no target here (0), so she may.
+ * at her target may not: she would end one shift below it. The period-target
+ * test is for home staff of this unit only (`isHomeStaff`): a regular nurse
+ * of another unit has her contract in her own unit's schedule, which this
+ * one cannot see (her target here is 0), so she may leave only when the
+ * shift is overtime for her that week.
  */
 function mayGiveUpPlace(
   a: AssignmentDraft,
@@ -295,7 +298,7 @@ function mayGiveUpPlace(
   if (s.employmentType === "agency" || s.employmentType === "per_diem")
     return true;
   if (state.getWeeklyHours(a.staffId, shift.date) > 40) return true;
-  if (!isRegularStaff(s)) return false;
+  if (!isRegularStaff(s) || !isHomeStaff(s, context)) return false;
   const target = inputs.targets.get(a.staffId) ?? 0;
   const after = periodHours(a.staffId, state, inputs.period) - a.durationHours;
   return after >= target - 1e-9;

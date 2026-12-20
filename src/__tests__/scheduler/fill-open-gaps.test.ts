@@ -365,6 +365,42 @@ describe("fillOpenGaps: a charge nurse joins a full shift only by taking a place
     expect(report).toEqual({ gaveUpPlace: 1, keptExtra: 0 });
   });
 
+  // A regular nurse floated from the ICU (cross-trained for Med-Surg): this
+  // schedule cannot see her contract in her own unit, so only overtime that
+  // week lets her give up her place.
+  const floater = makeStaff({
+    id: "floater",
+    homeUnit: "ICU",
+    crossTrainedUnits: [MS],
+    employmentType: "full_time",
+    fte: 1,
+  });
+
+  it("(f) a regular nurse of another unit at 40 hours or fewer that week stays, beside a home nurse below target: the shift keeps one extra nurse", () => {
+    const ctx = msCtx([regular("rnA"), floater]);
+    const { result, report } = fill(
+      [on("rnA", thursday), on("floater", thursday)],
+      ctx,
+    );
+    expect(onThursday(result)).toEqual(["chris", "floater", "rnA"]);
+    expect(report).toEqual({ gaveUpPlace: 0, keptExtra: 1 });
+  });
+
+  it("(g) the same nurse of another unit gives up her place when the shift is overtime for her that week", () => {
+    const ctx = msCtx(
+      [regular("rnA"), floater],
+      ["2027-01-18", "2027-01-19", "2027-01-20"].map((d) =>
+        before("floater", d),
+      ),
+    );
+    const { result, report } = fill(
+      [on("rnA", thursday), on("floater", thursday)],
+      ctx,
+    );
+    expect(onThursday(result)).toEqual(["chris", "rnA"]);
+    expect(report).toEqual({ gaveUpPlace: 1, keptExtra: 0 });
+  });
+
   it("without a report the result is the same", () => {
     const ctx = msCtx([regular("rnA"), regular("rnB")]);
     const list = [on("rnA", thursday), on("rnB", thursday)];

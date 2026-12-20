@@ -24,9 +24,13 @@ contract hours were never checked again. The reasons are in
 - **Who may give up a place in the final fill** (`mayGiveUpPlace`,
   `scheduler/repair.ts`): an agency nurse, a per-diem nurse, a nurse whose
   hours that Monday-to-Sunday week with this shift are over 40, or a
-  regular nurse whose own period hours without this shift are still at or
-  above her period target (`buildTargets`, `periodHours`; exactly at target
-  stays). `pickLeaver`'s guards (never the charge nurse, no role place left
+  regular nurse of this unit (`isHomeStaff`) whose own period hours without
+  this shift are still at or above her period target (`buildTargets`,
+  `periodHours`; exactly at target stays). A regular nurse floated from
+  another unit has her contract in her own unit's schedule, which this one
+  cannot see (her target here is 0), so she gives up her place only when
+  the shift is overtime for her that week (added after the independent
+  check). `pickLeaver`'s guards (never the charge nurse, no role place left
   short, no Level 1 left without her Level 5) and its order stay, among
   those allowed. When nobody may leave, the charge nurse or supervisor
   still joins and the shift keeps one extra nurse. The early repair
@@ -39,9 +43,10 @@ contract hours were never checked again. The reasons are in
   when not zero (all five builds; not a step of the fairness order). The
   card shows "Charge nurse or supervisor added in the final check: 1 nurse
   gave up her shift (agency, per-diem, on overtime that week, or still at
-  contract hours)" and/or "1 shift keeps one extra nurse because nobody on
-  it could give up the place without going below contract hours or leaving
-  the shift short" (`finalFillLine`); the Fairness audit entry, and the Cost
+  contract hours)" and/or "1 shift keeps one extra nurse, because the
+  charge nurse or supervisor had to join and nobody on the shift could give
+  up a place" (`finalFillLine`; true whatever kept them: contract hours, a
+  role place, a Level 1's preceptor); the Fairness audit entry, and the Cost
   entry when Cost is offered, end with it. Options stored before read as
   before (no figure, no line).
 - The docstrings of `fillOpenGaps`, `fillPasses` and `tryPastOwnLimit`, the
@@ -74,14 +79,18 @@ one nurse more than its three.
   extra is counted (failed on 1.27.0: rnA lost the shift); (b) agency
   leaves; (c) a 0.5 FTE nurse 12 hours above her target leaves and stays at
   it; (d) one exactly at target stays (failed on 1.27.0); (e) a nurse at 48
-  hours that week leaves though below her period target. The case "does not
+  hours that week leaves though below her period target; (f) a regular
+  nurse of another unit at 40 hours or fewer stays beside a home nurse below
+  target, the shift keeps one extra (failed on the first 1.27.1 commit,
+  which let her leave on her target of 0); (g) the same nurse on overtime
+  that week leaves. The case "does not
   move a nurse off another shift" is renamed "fills a short place only with
   a person who is free: no swap or release takes a nurse off another
   shift" (assertions unchanged).
 - New `integration/final-fill-leavers.test.ts`: every final fill of every
   build is recorded (`fillOpenGaps` wrapped), and each nurse taken off must
   be agency, per-diem, over 40 hours that week with the shift, or regular
-  and at or above her period target, computed in the test (no
+  home staff at or above her period target, computed in the test (no
   `pickLeaver`); on the fillable-gap bound's rosters and on the new
   own-limit ICU (8 and 12 RNs), where the stored options' `finalFill` must
   equal the report of the build they hold. On 1.27.0's fill the 12-RN case

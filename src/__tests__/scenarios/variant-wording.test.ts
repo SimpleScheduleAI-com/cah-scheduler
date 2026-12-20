@@ -394,10 +394,10 @@ describe("finalFillLine (1.27.1)", () => {
       "Charge nurse or supervisor added in the final check: 1 nurse gave up her shift (agency, per-diem, on overtime that week, or still at contract hours)",
     );
     expect(finalFillLine(filled(0, 2))).toBe(
-      "Charge nurse or supervisor added in the final check: 2 shifts keep one extra nurse because nobody on them could give up the place without going below contract hours or leaving the shift short",
+      "Charge nurse or supervisor added in the final check: 2 shifts keep one extra nurse, because the charge nurse or supervisor had to join and nobody on the shift could give up a place",
     );
     expect(finalFillLine(filled(2, 1))).toBe(
-      "Charge nurse or supervisor added in the final check: 2 nurses gave up their shift (agency, per-diem, on overtime that week, or still at contract hours); 1 shift keeps one extra nurse because nobody on it could give up the place without going below contract hours or leaving the shift short",
+      "Charge nurse or supervisor added in the final check: 2 nurses gave up their shift (agency, per-diem, on overtime that week, or still at contract hours); 1 shift keeps one extra nurse, because the charge nurse or supervisor had to join and nobody on the shift could give up a place",
     );
   });
   it("uses plain words: no em dash, no code names", () => {

@@ -200,8 +200,8 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    moves again. Its last resort can still take one nurse off a full shift
    when a charge nurse or supervisor joins it (1.27.1; 1.27.0 said nobody
    was taken off): only an agency or per-diem nurse, a nurse on overtime that
-   week, or a regular nurse still at or above her period target without the
-   shift (`mayGiveUpPlace`); when none may, the shift keeps one extra nurse.
+   week, or a regular nurse of this unit (`isHomeStaff`) still at or above
+   her period target without the shift (`mayGiveUpPlace`); when none may, the shift keeps one extra nurse.
    The counts go out through an optional `FinalFillReport` (the return type
    is unchanged), on to `GenerationResult.finalFill` for the own runs, and
    into `figures.finalFill` (`measureCandidate`) for all five builds; the

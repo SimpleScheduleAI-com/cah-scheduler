@@ -299,8 +299,9 @@ export function weekendKeptWithAgencyLine(
  * already had everyone it needed (`figures.finalFill`, 1.27.1): "Charge nurse
  * or supervisor added in the final check: 2 nurses gave up their shift
  * (agency, per-diem, on overtime that week, or still at contract hours);
- * 1 shift keeps one extra nurse because nobody on it could give up the place
- * without going below contract hours or leaving the shift short". Either half alone
+ * 1 shift keeps one extra nurse, because the charge nurse or supervisor had
+ * to join and nobody on the shift could give up a place" (whatever kept them:
+ * contract hours, a role place, a Level 1's preceptor). Either half alone
  * when the other is 0. Null when both are 0, and for options stored before.
  * The Fairness option's audit entry carries the same line, and the Cost
  * option's when Cost is offered.
@@ -316,8 +317,8 @@ export function finalFillLine(figures: FairnessFigures): string | null {
   if (f.keptExtra > 0)
     parts.push(
       f.keptExtra === 1
-        ? "1 shift keeps one extra nurse because nobody on it could give up the place without going below contract hours or leaving the shift short"
-        : `${f.keptExtra} shifts keep one extra nurse because nobody on them could give up the place without going below contract hours or leaving the shift short`,
+        ? "1 shift keeps one extra nurse, because the charge nurse or supervisor had to join and nobody on the shift could give up a place"
+        : `${f.keptExtra} shifts keep one extra nurse, because the charge nurse or supervisor had to join and nobody on the shift could give up a place`,
     );
   if (parts.length === 0) return null;
   return `Charge nurse or supervisor added in the final check: ${parts.join("; ")}`;
