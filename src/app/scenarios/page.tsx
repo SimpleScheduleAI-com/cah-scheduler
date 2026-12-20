@@ -46,6 +46,7 @@ import {
   LEGACY_SENTENCE,
   agencyLine,
   costCheckLine,
+  finalFillLine,
   isLegacySchedule,
   lessFairLine,
   overtimeLine,
@@ -844,6 +845,11 @@ function ScenariosPageContent() {
               const weekendKept = s.fairnessFigures
                 ? weekendKeptWithAgencyLine(s.fairnessFigures)
                 : null;
+              // A charge nurse or supervisor added to a full shift in the
+              // final check (1.27.1); absent on options stored before.
+              const finalFill = s.fairnessFigures
+                ? finalFillLine(s.fairnessFigures)
+                : null;
               const weekendRuns = s.fairnessFigures
                 ? weekendRunsLine(s.fairnessFigures, s.figureNames)
                 : null;
@@ -924,6 +930,11 @@ function ScenariosPageContent() {
                           {weekendKept && (
                             <p className="text-xs text-muted-foreground">
                               {weekendKept}
+                            </p>
+                          )}
+                          {finalFill && (
+                            <p className="text-xs text-muted-foreground">
+                              {finalFill}
                             </p>
                           )}
                         </>

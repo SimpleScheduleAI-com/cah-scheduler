@@ -6,6 +6,99 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.27.1] - 2026-12-20
+
+The final fill takes a place only from agency, per-diem, overtime or a nurse
+who stays at contract. Founder, 2026-12-20: "Yes, fix it", after an outside
+reviewer reproduced on a 14-day ICU roster that the final fill removed an
+existing 12-hour assignment to add a charge nurse. The 1.27.0 text said the
+final fill moved nobody; its last resort reuses repair's `pickLeaver`, which
+takes one nurse off a shift that already had everyone it needs so the
+charge nurse or supervisor can join. In the early repair levelling and the
+closing phase run afterwards; in the final fill nothing does, so her
+contract hours were never checked again. The reasons are in
+`docs/DECISIONS.md` (2026-12-20).
+
+### Fixed
+
+- **Who may give up a place in the final fill** (`mayGiveUpPlace`,
+  `scheduler/repair.ts`): an agency nurse, a per-diem nurse, a nurse whose
+  hours that Monday-to-Sunday week with this shift are over 40, or a
+  regular nurse whose own period hours without this shift are still at or
+  above her period target (`buildTargets`, `periodHours`; exactly at target
+  stays). `pickLeaver`'s guards (never the charge nurse, no role place left
+  short, no Level 1 left without her Level 5) and its order stay, among
+  those allowed. When nobody may leave, the charge nurse or supervisor
+  still joins and the shift keeps one extra nurse. The early repair
+  (`repairHardViolations`) is unchanged.
+- **The option says so.** `fillOpenGaps` takes an optional
+  `FinalFillReport` (`gaveUpPlace`, `keptExtra`; its return value and the
+  same-array identity are unchanged). The own runs return it as
+  `GenerationResult.finalFill`; the runner passes the baseline's and both
+  derived builds' own; `measureCandidate` stores it as `figures.finalFill`
+  when not zero (all five builds; not a step of the fairness order). The
+  card shows "Charge nurse or supervisor added in the final check: 1 nurse
+  gave up her shift (agency, per-diem, on overtime that week, or still at
+  contract hours)" and/or "1 shift keeps one extra nurse because nobody on
+  it could give up the place without going below contract hours or leaving
+  the shift short" (`finalFillLine`); the Fairness audit entry, and the Cost
+  entry when Cost is offered, end with it. Options stored before read as
+  before (no figure, no line).
+- The docstrings of `fillOpenGaps`, `fillPasses` and `tryPastOwnLimit`, the
+  1.27.0 entry above, `RULES_SPECIFICATION.md` (1.22.1), `docs/ARCHITECTURE.md`
+  and `docs/DECISIONS.md` no longer say the final fill removes nobody.
+
+### Measured
+
+The leaver path in the final fill (a scratch probe recording every final
+fill of every build): on the default sample (both units, six weeks, seeds
+1 to 3; 30 final fills) and the fillable-gap bound's rosters (stress roster
+K, both units, two periods, seed 2; the short ICU and short Med-Surg over
+four weeks, seeds 1 to 3; 50 final fills) it never fires, under this rule
+or 1.27.0's, and the default sample's stored options are identical pair by
+pair; over 14-day periods (seeds 1 to 4, three periods, both units; 120
+final fills each) it never fires on the default sample (1.27.0's rule) or
+roster K (this rule). On a four-week ICU whose charge nurses keep to three days in a row (three
+RNs and a charge nurse per shift, no agency; seeds 1 to 4) it fires in
+three of the five builds (the baseline and the two own runs, on the night
+of 2026-03-26): with 8 RNs the nurse who leaves is on overtime that week
+(48 hours) under both rules; with 12 RNs 1.27.0 took the shift from a
+nurse at 108 of 144 period hours, and 1.27.1 keeps her and the night holds
+one nurse more than its three.
+
+### Tests
+
+- `scheduler/fill-open-gaps.test.ts`: five new cases on a full Med-Surg
+  shift whose only charge nurse can join past her own two days in a row:
+  (a) regular nurses who would drop below target, nobody leaves and the
+  extra is counted (failed on 1.27.0: rnA lost the shift); (b) agency
+  leaves; (c) a 0.5 FTE nurse 12 hours above her target leaves and stays at
+  it; (d) one exactly at target stays (failed on 1.27.0); (e) a nurse at 48
+  hours that week leaves though below her period target. The case "does not
+  move a nurse off another shift" is renamed "fills a short place only with
+  a person who is free: no swap or release takes a nurse off another
+  shift" (assertions unchanged).
+- New `integration/final-fill-leavers.test.ts`: every final fill of every
+  build is recorded (`fillOpenGaps` wrapped), and each nurse taken off must
+  be agency, per-diem, over 40 hours that week with the shift, or regular
+  and at or above her period target, computed in the test (no
+  `pickLeaver`); on the fillable-gap bound's rosters and on the new
+  own-limit ICU (8 and 12 RNs), where the stored options' `finalFill` must
+  equal the report of the build they hold. On 1.27.0's fill the 12-RN case
+  fails with three nurses below target taken off.
+- The bound's rosters moved unchanged from `fillable-gaps-bound.test.ts`
+  to `integration/fillable-rosters.ts`, with the new `generateOwnLimitIcu`.
+- `finalFillLine` in `scenarios/variant-wording.test.ts`.
+
+Files: `src/lib/engine/scheduler/repair.ts`, `index.ts`, `runner.ts`,
+`types.ts`, `src/lib/scenarios/fairness-order.ts`, `variant-wording.ts`,
+`src/app/scenarios/page.tsx`, the tests above, `RULES_SPECIFICATION.md`
+(1.22.1), `docs/05`, `docs/11`, `docs/ARCHITECTURE.md`,
+`docs/KNOWN-TRAPS.md`, `docs/DECISIONS.md`, `package.json`,
+`package-lock.json`, `CLAUDE.md`.
+
+---
+
 ## [1.27.0] - 2026-12-19
 
 Fairness gives a weekend over the limit to per-diem, other staff or agency.
@@ -91,6 +184,9 @@ could have worked it. The coordinator's guards and the reasons are in
   `pastOwnLimitFill`, split out of `repairHardViolations`, which is
   unchanged) with the same candidate filter and cost order, without swap or
   release: only a free person is added, nobody already placed moves.
+  _Correction (1.27.1): not quite. The last resort can still take one
+  nurse off a full shift when a charge nurse or supervisor joins it; on
+  1.27.0 that could be a regular nurse below her contract. See 1.27.1._
 - **Test-database guard** (`src/db/test-guard.ts`): the path is compared
   after symlinks are followed (`fs.realpathSync`, a dangling link by its
   target) and lower-cased, so a symlink with another name or a case variant

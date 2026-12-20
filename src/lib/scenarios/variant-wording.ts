@@ -295,6 +295,35 @@ export function weekendKeptWithAgencyLine(
 }
 
 /**
+ * When the final check brought a charge nurse or supervisor onto a shift that
+ * already had everyone it needed (`figures.finalFill`, 1.27.1): "Charge nurse
+ * or supervisor added in the final check: 2 nurses gave up their shift
+ * (agency, per-diem, on overtime that week, or still at contract hours);
+ * 1 shift keeps one extra nurse because nobody on it could give up the place
+ * without going below contract hours or leaving the shift short". Either half alone
+ * when the other is 0. Null when both are 0, and for options stored before.
+ * The Fairness option's audit entry carries the same line, and the Cost
+ * option's when Cost is offered.
+ */
+export function finalFillLine(figures: FairnessFigures): string | null {
+  const f = figures.finalFill;
+  if (!f) return null;
+  const parts: string[] = [];
+  if (f.gaveUpPlace > 0)
+    parts.push(
+      `${f.gaveUpPlace} ${f.gaveUpPlace === 1 ? "nurse" : "nurses"} gave up ${f.gaveUpPlace === 1 ? "her shift" : "their shift"} (agency, per-diem, on overtime that week, or still at contract hours)`,
+    );
+  if (f.keptExtra > 0)
+    parts.push(
+      f.keptExtra === 1
+        ? "1 shift keeps one extra nurse because nobody on it could give up the place without going below contract hours or leaving the shift short"
+        : `${f.keptExtra} shifts keep one extra nurse because nobody on them could give up the place without going below contract hours or leaving the shift short`,
+    );
+  if (parts.length === 0) return null;
+  return `Charge nurse or supervisor added in the final check: ${parts.join("; ")}`;
+}
+
+/**
  * The badge a card shows for its stored status. "selected" reads "active" in
  * the strong style. "rejected" (stored when the manager applied the other
  * option, or set this one aside) reads "not applied" in the neutral style a

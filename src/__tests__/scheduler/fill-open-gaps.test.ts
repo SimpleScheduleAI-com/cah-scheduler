@@ -8,7 +8,15 @@
  * nurse).
  */
 import { describe, it, expect } from "vitest";
-import { fillOpenGaps } from "@/lib/engine/scheduler/repair";
+import {
+  fillOpenGaps,
+  type FinalFillReport,
+} from "@/lib/engine/scheduler/repair";
+import {
+  buildTargets,
+  periodHours,
+  periodInfo,
+} from "@/lib/engine/scheduler/contract";
 import { passesHardRules } from "@/lib/engine/scheduler/eligibility";
 import { buildStateFrom } from "@/lib/engine/scheduler/understaffed";
 import type {
@@ -185,7 +193,7 @@ describe("fillOpenGaps: a gap a nurse can legally take is filled after the last 
     expect(nightCharge(fillOpenGaps(after, ctx2), ctx2)).toBe("megan");
   });
 
-  it("does not move a nurse off another shift to fill a place (no swap, no release)", () => {
+  it("fills a short place only with a person who is free: no swap or release takes a nurse off another shift", () => {
     // The night needs a second RN; the only RNs are on the day. Repair could
     // release one; the final fill adds only a person who is free.
     const ctx3 = ctxOf([day, night], [megan, alvarez, rnA]);
@@ -197,3 +205,189 @@ describe("fillOpenGaps: a gap a nurse can legally take is filled after the last 
     expect(fillOpenGaps(list, ctx3)).toBe(list);
   });
 });
+
+// ── 1.27.1: who may give up a place to a charge nurse in the final fill ─────
+//
+// The week is Monday 2027-01-18 to Sunday 2027-01-24; the schedule's period
+// is Thursday 2027-01-21 to Wednesday 2027-01-27 (seven days, 12-hour
+// shifts), so a full-time nurse's period target is 36 hours and a 0.5 FTE
+// nurse's 24 (buildTargets). The Thursday day shift needs two RNs and a
+// charge nurse and already holds two RNs, neither of whom may be charge. The
+// only charge nurse, Chris, worked Tuesday and Wednesday (the previous
+// schedule's rows) and keeps to two days in a row herself, so only the last
+// resort can bring her in: past her own limit, within the hospital's five.
+// The other shifts are places to hold hours and need nobody.
+
+const MS = "Med-Surg";
+const thursday = makeShift({
+  id: "thu",
+  date: "2027-01-21",
+  unit: MS,
+  requiredStaffCount: 2,
+  requiresChargeNurse: true,
+  need: makeNeed(2, 0, 0),
+});
+const holder = (date: string) =>
+  makeShift({
+    id: `hold-${date}`,
+    date,
+    unit: MS,
+    requiredStaffCount: 0,
+    need: makeNeed(0, 0, 0),
+  });
+const friday = holder("2027-01-22");
+const saturday = holder("2027-01-23");
+const lastDay = holder("2027-01-27");
+const PERIOD_SHIFTS = [thursday, friday, saturday, lastDay];
+
+/** A row of the previous schedule (before the period) on a day shift of `date`. */
+function before(staffId: string, date: string): AssignmentDraft {
+  return {
+    ...on(staffId, makeShift({ id: `prev-${date}`, date, unit: MS })),
+    outside: true,
+    outsideWindow: "before",
+  };
+}
+
+const chris = makeStaff({
+  id: "chris",
+  homeUnit: MS,
+  icuCompetencyLevel: 5,
+  isChargeNurseQualified: true,
+  preferences: { maxConsecutiveDays: 2 } as StaffInfo["preferences"],
+});
+const regular = (id: string, fte = 1) =>
+  makeStaff({
+    id,
+    homeUnit: MS,
+    employmentType: fte === 1 ? "full_time" : "part_time",
+    fte,
+  });
+
+function msCtx(staff: StaffInfo[], prior: AssignmentDraft[] = []) {
+  return {
+    ...ctxOf(PERIOD_SHIFTS, [chris, ...staff]),
+    scheduleUnit: MS,
+    priorAssignments: [
+      before("chris", "2027-01-19"),
+      before("chris", "2027-01-20"),
+      ...prior,
+    ],
+  };
+}
+
+const onThursday = (list: AssignmentDraft[]) =>
+  list
+    .filter((a) => a.shiftId === "thu")
+    .map((a) => a.staffId)
+    .sort();
+
+function fill(list: AssignmentDraft[], ctx: SchedulerContext) {
+  const report: FinalFillReport = { gaveUpPlace: 0, keptExtra: 0 };
+  const result = fillOpenGaps(list, ctx, "balanced", report);
+  return { result, report };
+}
+
+describe("fillOpenGaps: a charge nurse joins a full shift only by taking a place that may be given up (1.27.1)", () => {
+  it("(a) only regular nurses who would drop below their period target: nobody leaves, the shift keeps one extra nurse", () => {
+    const ctx = msCtx([regular("rnA"), regular("rnB")]);
+    const { result, report } = fill(
+      [on("rnA", thursday), on("rnB", thursday)],
+      ctx,
+    );
+    expect(onThursday(result)).toEqual(["chris", "rnA", "rnB"]);
+    expect(chargeOn(result, "thu", ctx)).toBe("chris");
+    expect(report).toEqual({ gaveUpPlace: 0, keptExtra: 1 });
+  });
+
+  it("(b) an agency nurse on the shift gives up her place", () => {
+    const agency = makeStaff({
+      id: "agency",
+      homeUnit: MS,
+      employmentType: "agency",
+      fte: 0,
+    });
+    const ctx = msCtx([regular("rnA"), agency]);
+    const { result, report } = fill(
+      [on("rnA", thursday), on("agency", thursday)],
+      ctx,
+    );
+    expect(onThursday(result)).toEqual(["chris", "rnA"]);
+    expect(report).toEqual({ gaveUpPlace: 1, keptExtra: 0 });
+  });
+
+  it("(c) a regular nurse above her target by at least the shift gives up her place and is still at or above it", () => {
+    // rnC (0.5 FTE, target 24) holds Thursday, Friday and Saturday: 36 hours,
+    // not overtime (36 in the week).
+    const ctx = msCtx([regular("rnA"), regular("rnC", 0.5)]);
+    const { result, report } = fill(
+      [
+        on("rnA", thursday),
+        on("rnC", thursday),
+        on("rnC", friday),
+        on("rnC", saturday),
+      ],
+      ctx,
+    );
+    expect(onThursday(result)).toEqual(["chris", "rnA"]);
+    expect(report).toEqual({ gaveUpPlace: 1, keptExtra: 0 });
+    const period = periodInfo(ctx);
+    const target = buildTargets(ctx).get("rnC")!;
+    expect(target).toBe(24);
+    expect(
+      periodHours("rnC", buildStateFrom(result, ctx.priorAssignments), period),
+    ).toBeGreaterThanOrEqual(target);
+  });
+
+  it("(d) a nurse exactly at her target stays: losing the shift would put her below it", () => {
+    // rnD (0.5 FTE, target 24) holds Thursday and Friday: 24 hours.
+    const ctx = msCtx([regular("rnA"), regular("rnD", 0.5)]);
+    const { result, report } = fill(
+      [on("rnA", thursday), on("rnD", thursday), on("rnD", friday)],
+      ctx,
+    );
+    expect(onThursday(result)).toEqual(["chris", "rnA", "rnD"]);
+    expect(report).toEqual({ gaveUpPlace: 0, keptExtra: 1 });
+  });
+
+  it("(e) a nurse for whom the shift is overtime that week gives up her place, though below her period target", () => {
+    // rnE worked Monday to Wednesday in the previous schedule: Thursday makes
+    // 48 hours in the week. Her period hours are 12, under her target of 36.
+    const ctx = msCtx(
+      [regular("rnA"), regular("rnE")],
+      ["2027-01-18", "2027-01-19", "2027-01-20"].map((d) => before("rnE", d)),
+    );
+    const { result, report } = fill(
+      [on("rnA", thursday), on("rnE", thursday)],
+      ctx,
+    );
+    expect(onThursday(result)).toEqual(["chris", "rnA"]);
+    expect(report).toEqual({ gaveUpPlace: 1, keptExtra: 0 });
+  });
+
+  it("without a report the result is the same", () => {
+    const ctx = msCtx([regular("rnA"), regular("rnB")]);
+    const list = [on("rnA", thursday), on("rnB", thursday)];
+    expect(onThursday(fillOpenGaps(list, ctx))).toEqual([
+      "chris",
+      "rnA",
+      "rnB",
+    ]);
+  });
+});
+
+/** The shift's valid charge nurse, or null. */
+function chargeOn(
+  list: AssignmentDraft[],
+  shiftId: string,
+  ctx: SchedulerContext,
+) {
+  return (
+    list.find(
+      (a) =>
+        a.shiftId === shiftId &&
+        a.isChargeNurse &&
+        canBeCharge(ctx.staffMap.get(a.staffId)),
+    )?.staffId ?? null
+  );
+}

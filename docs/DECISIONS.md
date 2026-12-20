@@ -1878,7 +1878,9 @@ open place.
   charge nurse or supervisor, never the hospital's). One difference:
   `moves` off, so no swap and no release: only a free person is added, and
   nothing a later step settled (preferences, runs, weekends) is moved
-  again. Repair itself is unchanged (`moves` on).
+  again. Repair itself is unchanged (`moves` on). _(Corrected 1.27.1: the
+  last resort could still take one nurse off a full shift for a charge
+  nurse or supervisor; see 2026-12-20.)_
 - **No guard in the closing phase instead.** A guard there ("never free a
   charge nurse while a gap she could take is open") would cover one step;
   the class is any step after repair, so the fill is placed after the last
@@ -1890,3 +1892,34 @@ hand-off, which nothing would then clean up.
 
 If wrong: one call per build path (`index.ts`, `runner.ts` three places);
 `fillOpenGaps` returns its input itself when nothing open can be taken.
+
+## 2026-12-20 — The final fill takes a place only from someone who loses nothing she is owed (1.27.1)
+
+Founder, 2026-12-20 ("Yes, fix it"), after an outside reviewer reproduced
+on a 14-day ICU roster that the final fill's last resort removed a regular
+nurse's 12-hour shift after her hours were balanced. The 1.27.0 entry below
+says the fill adds only a free person and moves nothing: true of the passes,
+false of the last resort, which reuses repair's `pickLeaver` when a charge
+nurse or supervisor joins a shift that already had everyone it needs.
+
+- **Final fill only** (`mayGiveUpPlace`, passed to `pickLeaver` by
+  `tryPastOwnLimit` when the fill gives it a `FinalFillReport`): the nurse
+  who gives up her place must be agency, per-diem, over 40 hours that week
+  with the shift, or regular staff whose period hours without the shift are
+  still at or above her period target (`buildTargets`, `periodHours`: the
+  engine's one definition of "below contract"). Exactly at target stays.
+  `pickLeaver`'s guards and order are unchanged among those allowed. The
+  early repair is unchanged: levelling and the closing phase still run
+  after it.
+- **When nobody may leave, the shift keeps one extra nurse.** A shift
+  without a charge nurse breaks a hard rule; an extra nurse does not, and a
+  manager can send one home.
+- **Shown, not hidden**: the counts go to `figures.finalFill` and one card
+  and audit sentence (`finalFillLine`), as `keptWithAgency` did.
+- **The report is an out-parameter** (`fillOpenGaps(start, context, policy,
+report?)`): the return type and the same-array-when-nothing-changed
+  identity stay as every caller and test already reads them.
+
+Rejected: running levelling again after the fill (it moves shifts, and the
+fill exists because nothing after it may); leaving the charge place open
+when no one may leave (a hard rule broken to spare a soft one).

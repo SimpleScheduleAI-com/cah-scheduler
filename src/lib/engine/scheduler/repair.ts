@@ -18,6 +18,7 @@ import {
 } from "./choice";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import { flagChargeOnShift } from "./charge-flag";
+import { isRegularStaff, periodHours } from "./contract";
 import { recomputeOvertimeFlags } from "./local-search";
 import { shiftNeed, type ShiftNeed } from "@/lib/staffing/need";
 import { computeCoverage, type RoleCounts } from "@/lib/staffing/coverage";
@@ -195,7 +196,9 @@ function tryDirect(
  * floated from another unit, then whoever has the most hours that week. Never
  * the shift's charge nurse, and never someone whose leaving would put the
  * shift short of a role place or leave a Level 1 with no Level 5 when it had
- * one. Null when nobody can leave.
+ * one. With `mayLeave` (the final fill only, `mayGiveUpPlace`) only the
+ * nurses it allows are considered, in the same order. Null when nobody can
+ * leave.
  */
 function pickLeaver(
   onShift: AssignmentDraft[],
@@ -203,6 +206,7 @@ function pickLeaver(
   shift: ShiftInfo,
   state: SchedulerState,
   context: SchedulerContext,
+  mayLeave?: (a: AssignmentDraft) => boolean,
 ): AssignmentDraft | null {
   const need = shiftNeed(shift, { unitConfig: context.unitConfig });
   const before = computeCoverage(
@@ -225,6 +229,7 @@ function pickLeaver(
     );
   const canLeave = onShift.filter((a) => {
     if (a.isChargeNurse) return false;
+    if (mayLeave && !mayLeave(a)) return false;
     if (without(a).shortTotal > before.shortTotal) return false;
     const levels = [
       ...onShift.filter((x) => x !== a).map(levelOf),
@@ -255,6 +260,48 @@ function pickLeaver(
 }
 
 /**
+ * What the final fill's last resort did on shifts that already had everyone
+ * they needed (1.27.1): `gaveUpPlace`, nurses who gave up their place to a
+ * charge nurse or supervisor; `keptExtra`, shifts that kept one extra nurse
+ * because nobody on them could give up the place. Added to by fillOpenGaps
+ * when the caller passes one; stored on the option as `figures.finalFill`.
+ */
+export interface FinalFillReport {
+  gaveUpPlace: number;
+  keptExtra: number;
+}
+
+/**
+ * The final fill only (1.27.1): may this nurse give up her place on `shift`
+ * to a charge nurse or supervisor? Nothing runs after the final fill to
+ * check her hours again, so only someone who loses nothing she is owed:
+ * agency; per-diem; a nurse whose hours that week, this shift counted, are
+ * over 40 (the shift is overtime for her, the week as getWeeklyHours counts
+ * it, outside rows included); or a regular nurse whose own period hours
+ * (`periodHours`) less this shift are still at or above her period target
+ * (`buildTargets`, already less her hours in other units). A nurse exactly
+ * at her target may not: she would end one shift below it. A regular nurse
+ * of another unit has no target here (0), so she may.
+ */
+function mayGiveUpPlace(
+  a: AssignmentDraft,
+  shift: ShiftInfo,
+  state: SchedulerState,
+  context: SchedulerContext,
+  inputs: ChoiceInputs,
+): boolean {
+  const s = context.staffMap.get(a.staffId);
+  if (!s) return false;
+  if (s.employmentType === "agency" || s.employmentType === "per_diem")
+    return true;
+  if (state.getWeeklyHours(a.staffId, shift.date) > 40) return true;
+  if (!isRegularStaff(s)) return false;
+  const target = inputs.targets.get(a.staffId) ?? 0;
+  const after = periodHours(a.staffId, state, inputs.period) - a.durationHours;
+  return after >= target - 1e-9;
+}
+
+/**
  * Last resort for a shift with no charge nurse (`asCharge`) or, in the ICU/ER,
  * no RN Level 4+ (`asLevel4`): a nurse's own days-in-a-row limit gives way, up
  * to the hospital's 5 days (founder, 2026-12-02: her own limit is a
@@ -270,6 +317,13 @@ function pickLeaver(
  * one nurse too many; when it was short, she fills the open place. The
  * schedule shows the exception as a Staff Preference Match flag
  * (rules/preference-match.ts).
+ *
+ * In the final fill (`finalFill` given, 1.27.1) nothing runs afterwards to
+ * check the hours of the nurse who leaves, so only a nurse `mayGiveUpPlace`
+ * allows may leave; when none may, she joins anyway and the shift keeps one
+ * extra nurse (a shift without a charge nurse breaks a hard rule, an extra
+ * nurse does not). Both are counted in `finalFill`. The early repair passes
+ * none and keeps its behaviour.
  */
 function tryPastOwnLimit(
   shift: ShiftInfo,
@@ -279,6 +333,7 @@ function tryPastOwnLimit(
   context: SchedulerContext,
   inputs: ChoiceInputs,
   policy: CostPolicy,
+  finalFill?: FinalFillReport,
 ): AssignmentDraft[] | null {
   const state = buildStateFrom(assignments, context.priorAssignments);
   const onShift = state.getShiftAssignments(shift.id);
@@ -325,7 +380,20 @@ function tryPastOwnLimit(
     ).shortTotal > 0;
   const leaver = wasShort
     ? null
-    : pickLeaver(onShift, best, shift, state, context);
+    : pickLeaver(
+        onShift,
+        best,
+        shift,
+        state,
+        context,
+        finalFill
+          ? (a) => mayGiveUpPlace(a, shift, state, context, inputs)
+          : undefined,
+      );
+  if (finalFill && !wasShort) {
+    if (leaver) finalFill.gaveUpPlace++;
+    else finalFill.keptExtra++;
+  }
   return [...assignments.filter((a) => a !== leaver), joined];
 }
 
@@ -713,7 +781,8 @@ function repairShortfall(
  * a swap), a missing ICU/ER supervisor (a free one, then a swap), then the
  * short places by role (a free person, then a release). `moves` false leaves
  * out the swap and the release, the two steps that move a person off another
- * shift: only a person who is free is added (the final fill, fillOpenGaps).
+ * shift: only a person who is free is added (the final fill, fillOpenGaps,
+ * whose last resort may still take a place on a full shift: mayGiveUpPlace).
  * Up to MAX_PASSES passes, so a supervisor added in one pass lets a Level 2
  * fill a place in the next.
  */
@@ -835,6 +904,7 @@ function pastOwnLimitFill(
   context: SchedulerContext,
   inputs: ChoiceInputs,
   policy: CostPolicy,
+  finalFill?: FinalFillReport,
 ): AssignmentDraft[] {
   let assignments = start;
   for (const { shift, needsCharge, needsLevel4 } of findViolations(
@@ -859,6 +929,7 @@ function pastOwnLimitFill(
         context,
         inputs,
         policy,
+        finalFill,
       );
     // A charge nurse also supervises. When the shift needs one and none can
     // come, a supervisor alone is still tried, so a Level 2 is not left alone.
@@ -943,11 +1014,19 @@ const FINAL_FILL_ROUNDS = 3;
  * It is repair's own passes and last resort, in repair's order and with
  * repair's candidate order (the cost order: a regular nurse without overtime,
  * then per-diem, agency, then staff overtime up to the 60-hour rule; then the
- * order of choice; then the least loaded), with one difference: nobody is
- * moved off another shift (no swap, no release), so nothing a later step
- * settled is moved again. A person who is free and passes every hard rule is
- * added; a nurse on the shift who may be charge is flagged. Rounds repeat
- * while one adds someone (a supervisor added lets a Level 2 fill a place).
+ * order of choice; then the least loaded), with two differences. No swap and
+ * no release: nobody is moved from one shift to another, so nothing a later
+ * step settled is moved again; a person who is free and passes every hard
+ * rule is added, and a nurse on the shift who may be charge is flagged. And
+ * the last resort may still take one nurse off a shift: when a charge nurse
+ * or supervisor joins a shift that already had everyone it needs, one nurse
+ * gives up her place, and here (1.27.1; 1.27.0 said wrongly that nobody was
+ * removed) only an agency or per-diem nurse, a nurse for whom the shift is
+ * overtime that week, or a regular nurse still at or above her period target
+ * without it (`mayGiveUpPlace`); when nobody may, the shift keeps one extra
+ * nurse. Both are added to `report` when one is given (`FinalFillReport`);
+ * the rule holds with or without it. Rounds repeat while one adds someone (a
+ * supervisor added lets a Level 2 fill a place).
  * The same list (the same array) when nothing was open that anyone could
  * take; otherwise a new list with the overtime flags recomputed in calendar
  * order on copies (the input's drafts are not changed).
@@ -956,12 +1035,14 @@ export function fillOpenGaps(
   start: AssignmentDraft[],
   context: SchedulerContext,
   policy: CostPolicy = "balanced",
+  report?: FinalFillReport,
 ): AssignmentDraft[] {
   const inputs = choiceInputs(context);
+  const counts: FinalFillReport = report ?? { gaveUpPlace: 0, keptExtra: 0 };
   let assignments = start;
   for (let round = 0; round < FINAL_FILL_ROUNDS; round++) {
     const passed = fillPasses(assignments, context, inputs, policy, false);
-    const next = pastOwnLimitFill(passed, context, inputs, policy);
+    const next = pastOwnLimitFill(passed, context, inputs, policy, counts);
     if (next === assignments) break;
     assignments = next;
   }

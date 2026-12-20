@@ -1017,6 +1017,21 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   itself. Test stubs that make every build return fixed drafts must stub
   `fillOpenGaps` too, or it fills their open places (holiday-ledger,
   regeneration-write).
+- **A step after levelling that takes a nurse off a shift is never checked
+  again (1.27.1).** The final fill reuses repair's last resort, which takes
+  one nurse off a full shift so a charge nurse or supervisor can join. In
+  repair that is fine (levelling and the closing phase run after it); in
+  the final fill nothing does, and on 1.27.0 a regular nurse could lose a
+  12-hour shift below her contract (1.27.0's text said wrongly that the
+  fill moved nobody). Only agency, per-diem, a nurse on overtime that week
+  or a nurse still at her target may leave there (`mayGiveUpPlace`);
+  otherwise the shift keeps one extra nurse. Any new step placed after
+  levelling that removes someone needs the same check.
+  `integration/final-fill-leavers.test.ts` records every final fill of
+  every build and checks each nurse taken off with its own arithmetic; the
+  rosters of the fillable-gap bound never reach the path, so it also runs
+  an ICU whose charge nurses keep to three days in a row
+  (`generateOwnLimitIcu`), where it does.
 
 ## Nurse portal: two layers decide access (2026-12-13)
 

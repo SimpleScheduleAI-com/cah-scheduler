@@ -5,7 +5,11 @@ import type {
   WeightProfile,
 } from "./types";
 import { greedyConstruct } from "./greedy";
-import { fillOpenGaps, repairHardViolations } from "./repair";
+import {
+  fillOpenGaps,
+  repairHardViolations,
+  type FinalFillReport,
+} from "./repair";
 import { describeUnderstaffed } from "./understaffed";
 import {
   handOffCount,
@@ -245,10 +249,19 @@ export function generateSchedule(
   // duty or supervisor duty that repair left open and a later step freed
   // someone to take is filled by repair's own steps (a free person only; no
   // swap or release), after the last step that moves shifts and before the
-  // charge flag. With callerRunsClosingPhase the caller runs both.
+  // charge flag. With callerRunsClosingPhase the caller runs both. Its last
+  // resort may take a place on a full shift for a charge nurse or supervisor
+  // only from agency, per-diem, a nurse on overtime that week or a nurse who
+  // stays at contract (1.27.1); `finalFill` counts that, for the figures.
+  const finalFill: FinalFillReport = { gaveUpPlace: 0, keptExtra: 0 };
   const finalList = handOff
     ? ensureChargeFlags(
-        fillOpenGaps(handOff.assignments, context, weights.costPolicy),
+        fillOpenGaps(
+          handOff.assignments,
+          context,
+          weights.costPolicy,
+          finalFill,
+        ),
         context,
       )
     : levelled;
@@ -267,6 +280,7 @@ export function generateSchedule(
     ...(handOff && handOffCount(handOff.handedOff) > 0
       ? { weekendHandOffs: handOff.handedOff }
       : {}),
+    ...(finalFill.gaveUpPlace + finalFill.keptExtra > 0 ? { finalFill } : {}),
   };
 }
 

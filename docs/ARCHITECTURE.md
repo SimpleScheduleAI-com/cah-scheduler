@@ -197,8 +197,16 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    resort (`fillPasses`, `pastOwnLimitFill`: the same candidate filter and
    cost order) with `moves` off: only a free person is added and a nurse on
    the shift flagged; no swap and no release, so nothing a later step settled
-   moves again. It returns its input itself when nothing open can be taken,
-   otherwise copies with the overtime flags recomputed.
+   moves again. Its last resort can still take one nurse off a full shift
+   when a charge nurse or supervisor joins it (1.27.1; 1.27.0 said nobody
+   was taken off): only an agency or per-diem nurse, a nurse on overtime that
+   week, or a regular nurse still at or above her period target without the
+   shift (`mayGiveUpPlace`); when none may, the shift keeps one extra nurse.
+   The counts go out through an optional `FinalFillReport` (the return type
+   is unchanged), on to `GenerationResult.finalFill` for the own runs, and
+   into `figures.finalFill` (`measureCandidate`) for all five builds; the
+   card line is `finalFillLine`. It returns its input itself when nothing
+   open can be taken, otherwise copies with the overtime flags recomputed.
 8. **Description**: `understaffed.ts`. `describeUnderstaffed()` is the one
    place the "unfilled" list is made: it runs on the final assignments in
    `generateSchedule` (after levelling and relief in turn), is what

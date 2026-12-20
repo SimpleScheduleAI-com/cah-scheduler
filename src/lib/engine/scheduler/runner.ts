@@ -39,7 +39,7 @@ import {
   compareGoalObjective,
 } from "./closing-phase";
 import { ensureChargeFlags } from "./charge-flag";
-import { fillOpenGaps } from "./repair";
+import { fillOpenGaps, type FinalFillReport } from "./repair";
 import {
   laborCost,
   type CostShift,
@@ -90,6 +90,7 @@ import {
   weekendDaysOffLine,
   weekendHandOffLine,
   weekendKeptWithAgencyLine,
+  finalFillLine,
 } from "@/lib/scenarios/variant-wording";
 import type {
   AssignmentDraft,
@@ -341,6 +342,11 @@ function countOvertimeAndAgency(
   };
 }
 
+/** A final-fill report with nothing counted yet, for one build (1.27.1). */
+function emptyFinalFill(): FinalFillReport {
+  return { gaveUpPlace: 0, keptExtra: 0 };
+}
+
 /** The (shift, nurse) pairs of a schedule as one string: sorted, so equal schedules give equal strings. */
 function pairsKeyOf(drafts: AssignmentDraft[]): string {
   return drafts
@@ -403,6 +409,7 @@ export function measureCandidate(
   context: SchedulerContext,
   rates?: Map<string, CostStaff>,
   handedOff?: WeekendHandOffs,
+  finalFill?: FinalFillReport,
 ): VariantCandidate {
   const raw = rawScoreFromDrafts(assignments, context);
   const figures = fairnessFigures(
@@ -410,6 +417,13 @@ export function measureCandidate(
     context.staffMap,
     figureOptionsOf(context),
   );
+  // What the final fill's last resort did on full shifts (1.27.1): every
+  // build, stored only when it did something.
+  if (finalFill && finalFill.gaveUpPlace + finalFill.keptExtra > 0)
+    figures.finalFill = {
+      gaveUpPlace: finalFill.gaveUpPlace,
+      keptExtra: finalFill.keptExtra,
+    };
   if (figures.weekendLimit && handOffCount(handedOff) > 0)
     figures.weekendLimit = { ...figures.weekendLimit, handedOff };
   // Weekend shifts that stay with agency only for the weekend limits: the
@@ -1050,11 +1064,13 @@ async function runLockedJob(
     // a person is free and legal for is filled, by repair's own steps) and
     // the charge flag (ensureChargeFlags, 1.25.1), as every build does; its
     // list of short shifts is read again when either changes anything.
+    const balancedFill = emptyFinalFill();
     const balancedFlagged = ensureChargeFlags(
       fillOpenGaps(
         freeExchanges.result.assignments,
         context,
         BALANCED.costPolicy,
+        balancedFill,
       ),
       context,
     );
@@ -1071,6 +1087,8 @@ async function runLockedJob(
       balancedResult.understaffed,
       context,
       costRates,
+      undefined,
+      balancedFill,
     );
 
     await yieldToEventLoop();
@@ -1092,6 +1110,7 @@ async function runLockedJob(
       context,
       costRates,
       fairOwnRun.weekendHandOffs,
+      fairOwnRun.finalFill,
     );
 
     // (3) The Fairness build derived from the baseline: the guarded Fairness
@@ -1133,8 +1152,9 @@ async function runLockedJob(
       context,
       FAIR,
     );
+    const fairFill = emptyFinalFill();
     const fairFinal = ensureChargeFlags(
-      fillOpenGaps(fairHandOff.assignments, context, FAIR.costPolicy),
+      fillOpenGaps(fairHandOff.assignments, context, FAIR.costPolicy, fairFill),
       context,
     );
     const fairDerived = measureCandidate(
@@ -1144,6 +1164,7 @@ async function runLockedJob(
       context,
       costRates,
       fairHandOff.handedOff,
+      fairFill,
     );
 
     await yieldToEventLoop();
@@ -1169,6 +1190,8 @@ async function runLockedJob(
       costOwnRun.understaffed,
       context,
       costRates,
+      undefined,
+      costOwnRun.finalFill,
     );
 
     // (5) The Cost build derived from the baseline: overtimeReductionSweep and
@@ -1206,6 +1229,7 @@ async function runLockedJob(
       COST_OPTIMIZED,
     );
     recomputeOvertimeFlags(costAgency, context.priorAssignments ?? []);
+    const costFill = emptyFinalFill();
     const costFinal = ensureChargeFlags(
       fillOpenGaps(
         closingPhase(
@@ -1215,6 +1239,7 @@ async function runLockedJob(
         ),
         costContext,
         COST_OPTIMIZED.costPolicy,
+        costFill,
       ),
       context,
     );
@@ -1224,6 +1249,8 @@ async function runLockedJob(
       describeUnderstaffed(costFinal, context),
       context,
       costRates,
+      undefined,
+      costFill,
     );
 
     await yieldToEventLoop();
@@ -1381,6 +1408,11 @@ async function runLockedJob(
               // Weekend shifts kept with agency for the weekend limits.
               (weekendKeptWithAgencyLine(fairest.figures)
                 ? `. ${weekendKeptWithAgencyLine(fairest.figures)}`
+                : "") +
+              // A charge nurse or supervisor added to a full shift in the
+              // final check (1.27.1), in the card's words.
+              (finalFillLine(fairest.figures)
+                ? `. ${finalFillLine(fairest.figures)}`
                 : ""),
             newState: {
               variant: "fair",
@@ -1419,7 +1451,10 @@ async function runLockedJob(
             entityId: scheduleId,
             action: "schedule_auto_generated",
             description: cheapest
-              ? `Cost Optimized offered: ${cheapest.assignments.length} assignments`
+              ? `Cost Optimized offered: ${cheapest.assignments.length} assignments` +
+                (finalFillLine(cheapest.figures)
+                  ? `. ${finalFillLine(cheapest.figures)}`
+                  : "")
               : `Cost Optimized not offered: ${notOfferedSentence(costVerdict.notOfferedReason!)}`,
             newState: {
               variant: "cost",

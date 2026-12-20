@@ -97,6 +97,13 @@ export interface GenerationResult {
     agency: number;
     traded: number;
   };
+  /**
+   * What the final fill's last resort did on shifts that already had everyone
+   * they needed (`FinalFillReport`, repair.ts, 1.27.1). Absent when both
+   * counts are 0, and when the caller runs the final fill itself
+   * (`callerRunsClosingPhase`).
+   */
+  finalFill?: { gaveUpPlace: number; keptExtra: number };
 }
 
 export interface SchedulerContext {

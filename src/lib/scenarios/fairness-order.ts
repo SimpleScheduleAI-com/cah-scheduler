@@ -126,6 +126,14 @@ export interface FairnessFigures {
   /** Weekend shifts (not part of the order since 1.26.0; kept for the card and for stored figures). */
   mostWeekendShifts: WorstOff;
   regularWeekendShifts: number;
+  /**
+   * Every build (1.27.1): what the final fill's last resort did when a charge
+   * nurse or supervisor joined a shift that already had everyone it needed
+   * (`FinalFillReport`, repair.ts): nurses who gave up their place, and
+   * shifts that keep one extra nurse because nobody on them could. Absent
+   * when both are 0, and on figures stored before. Not a step of the order.
+   */
+  finalFill?: { gaveUpPlace: number; keptExtra: number };
 }
 
 export const FAIRNESS_STEPS = [

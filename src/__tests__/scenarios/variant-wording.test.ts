@@ -23,6 +23,7 @@ import {
   weekendLine,
   weekendRunsLine,
   weekendKeptWithAgencyLine,
+  finalFillLine,
 } from "@/lib/scenarios/variant-wording";
 import type { NotOfferedReason } from "@/lib/scenarios/variants";
 import type {
@@ -378,6 +379,30 @@ describe("weekendKeptWithAgencyLine (1.27.0)", () => {
     expect(weekendKeptWithAgencyLine(kept({ limit: 2, run: 1 }))).toBe(
       "3 weekend shifts stay with agency so that no nurse works more than 2 of 4 weekends or more than 2 weekends in a row",
     );
+  });
+});
+
+describe("finalFillLine (1.27.1)", () => {
+  const filled = (gaveUpPlace: number, keptExtra: number) =>
+    figures({ finalFill: { gaveUpPlace, keptExtra } });
+  it("no line when nothing happened, or for figures stored before", () => {
+    expect(finalFillLine(figures())).toBeNull();
+    expect(finalFillLine(filled(0, 0))).toBeNull();
+  });
+  it("says how many nurses gave up a place and how many shifts keep one extra nurse", () => {
+    expect(finalFillLine(filled(1, 0))).toBe(
+      "Charge nurse or supervisor added in the final check: 1 nurse gave up her shift (agency, per-diem, on overtime that week, or still at contract hours)",
+    );
+    expect(finalFillLine(filled(0, 2))).toBe(
+      "Charge nurse or supervisor added in the final check: 2 shifts keep one extra nurse because nobody on them could give up the place without going below contract hours or leaving the shift short",
+    );
+    expect(finalFillLine(filled(2, 1))).toBe(
+      "Charge nurse or supervisor added in the final check: 2 nurses gave up their shift (agency, per-diem, on overtime that week, or still at contract hours); 1 shift keeps one extra nurse because nobody on it could give up the place without going below contract hours or leaving the shift short",
+    );
+  });
+  it("uses plain words: no em dash, no code names", () => {
+    const line = finalFillLine(filled(2, 1))!;
+    expect(line).not.toMatch(/\u2014|fillOpenGaps|pickLeaver|finalFill/);
   });
 });
 
