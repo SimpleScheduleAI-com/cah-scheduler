@@ -48,7 +48,26 @@ session — that rule is in CLAUDE.md and is not optional.
   (currently 22 pre-existing errors, all in tests/scripts) is the only type
   watchdog. Check the count, not the build.
 - **Build script must stay pure `next build`.** Schema push happens at
-  `prestart` (drizzle-kit push against the mounted volume), not at build.
+  container start (`scripts/start.mjs`: drizzle-kit push against the mounted
+  volume, then `next start`), not at build.
+- **"Deployment crashed" at every deploy was a false alarm** (addressed in
+  1.31.1). Railway stops the old container with SIGTERM; with npm as the parent
+  process that ended as "npm error signal SIGTERM", a non-zero exit, and Railway
+  mailed an alert for each replaced deployment. The app is now started with
+  `node scripts/start.mjs`, not through npm: it forwards the signal, exits 0
+  after a requested stop, and keeps the real code otherwise. Checked by
+  `src/__tests__/deploy/start-launcher.test.ts` (exit codes, and that
+  `railpack.json` and `npm start` run the launcher).
+- **Do not put the start command in `railway.json`.** Railway deprecated that
+  file: only services that already use one still read it, and none do from
+  2027-01-01 (docs.railway.com/infrastructure-as-code, read 2026-12-22).
+  `railpack.json` belongs to the builder, Railpack, and is not affected. A Custom
+  Start Command typed in the Railway dashboard wins over it.
+- **`next/font/google` downloads the fonts during the build.** On 2026-12-22 the
+  download failed and so did the deploy ("Can't resolve
+  '@vercel/turbopack-next/internal/font/google/font'"). The fonts are now files
+  in `src/app/fonts/` (`src/app/fonts.ts`). The same test file fails if a source
+  file imports `next/font/google` or names Google's font servers.
 - **Railway's `npm ci` runs the `prepare` lifecycle script with NO `.git`
   directory** (the build container gets an exported tree, not a checkout), so
   a bare `git config` in `prepare` fails with exit 128 and kills the image
@@ -57,7 +76,7 @@ session — that rule is in CLAUDE.md and is not optional.
 
 - **The `drizzle/` migrations folder is out of date** relative to
   `src/db/schema.ts`. Production applies the schema with `drizzle-kit push`
-  (at `prestart`), not with migration files, so `npm run db:generate` emits
+  (at container start), not with migration files, so `npm run db:generate` emits
   migrations for unrelated tables that already exist. Do not commit that
   output; additive columns (like the three night-number columns on
   `census_band` in 1.12.0) reach production through `push` alone.
@@ -76,7 +95,7 @@ session — that rule is in CLAUDE.md and is not optional.
 - **`npm run dev` does not apply schema changes.** After pulling v1.12.0 run
   `npm run db:push` once on a development database, or every staffing-band
   query fails on the three new night columns on `census_band`. Production's
-  `prestart` does this automatically.
+  start (`scripts/start.mjs`) does this automatically.
 
 ## Data / domain
 
@@ -518,7 +537,7 @@ subagent completes work in the same tree, before building on top of them.
 
 - **A new staff column needs `npm run db:push` on an existing local database and a
   rebuilt sample snapshot.** `staff.hourly_rate` reaches production through
-  `drizzle-kit push` at `prestart`; a local `cah-scheduler.db` made before 1.18.0
+  `drizzle-kit push` at container start; a local `cah-scheduler.db` made before 1.18.0
   has no such column until you run `npm run db:push` (reads of the staff table fail
   with a missing-column error until then). Rebuild `public/sample-hospital-data.xlsx` with
   `npx tsx scripts/build-sample-workbook.ts` when the roster or the sample rates
@@ -629,7 +648,7 @@ subagent completes work in the same tree, before building on top of them.
 - **An existing database needs `npm run db:push` before the two new scenario
   columns exist.** `scenario.offered` and `scenario.not_offered_reason` (1.22.0)
   reach a database through `drizzle-kit push` only: production runs it at
-  `prestart` and the test harness runs it on its template, but a local
+  container start and the test harness runs it on its template, but a local
   `cah-scheduler.db` made before 1.22.0 has neither column, and the Schedule
   Variants page fails on a missing column until you run `npm run db:push`.
 - **Do not run `db:generate` or `db:migrate` for these columns.** The `drizzle/`

@@ -1991,3 +1991,39 @@ unit).
 If wrong: `decideCost` step 2 is one `pickOnPrice` call; removing it gives
 back the rule of 1.25.1 to 1.27.1 (stored options with `contractCuts` keep
 their warning and reason requirement).
+
+## 2026-12-22 — The app is started by a launcher, not npm (1.31.1)
+
+Railway mailed "Deployment crashed" at every deploy: it stops the old container
+with SIGTERM, and npm, the parent process, reports that as an error.
+
+Decided:
+
+- **`scripts/start.mjs`** does what `prestart` and `start` did (schema push, then
+  `next start`), forwards SIGTERM and SIGINT, and exits 0 only after a requested
+  stop. A failed push still stops the start, and a real crash still exits
+  non-zero, so a true alert is not hidden.
+- **The start command is in `railpack.json`** (`deploy.startCommand`, the config
+  file of Railway's builder; nothing else is set there). `npm start` runs the same
+  launcher, so a builder that ignores the file still gets it.
+
+Rejected: `railway.json` (deprecated; not read at all from 2027-01-01, when the
+alerts would silently return); a start command typed in the dashboard (works,
+but is not in the repo and has to be repeated for each service).
+
+## 2026-12-22 — The fonts ship in the repo (1.31.1)
+
+`next/font/google` downloads Inter and Fraunces during the build, and a failed
+download failed a deploy.
+
+Decided: six woff2 files from `@fontsource-variable/inter` and `/fraunces` 5.3.2
+(SIL Open Font License, licence files beside them) in `src/app/fonts/`, loaded
+with `next/font/local`; no npm dependency. The letter widths and outline sizes
+were compared with the files Google served and are the same, as are the CSS
+variables, the weights and the fallback while loading. Three files per typeface
+(Latin, accented Latin, Vietnamese), so accented names keep the same font.
+Google's Greek and Cyrillic files for Inter are not included: such letters show in
+the system font.
+
+Rejected: a dependency on the fontsource packages (their CSS replaces next/font's
+preloading, for files that do not change).

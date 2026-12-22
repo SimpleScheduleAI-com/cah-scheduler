@@ -1,26 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Fraunces } from "next/font/google";
 import "./globals.css";
+import "./fonts.css";
+import { fontVariables } from "./fonts";
 import { AppShell } from "@/components/layout/app-shell";
 import { Providers } from "@/components/layout/providers";
 import { DemoBanner } from "@/components/demo-banner";
 import { ChunkErrorRecovery } from "@/components/chunk-error-recovery";
-
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
-  display: "swap",
-  weight: ["400", "500", "600", "700"],
-});
-
-// Display serif for headings — matches the marketing site's wordmark + headings.
-const fraunces = Fraunces({
-  subsets: ["latin"],
-  variable: "--font-fraunces",
-  display: "swap",
-  weight: ["400", "500", "600"],
-  style: ["normal"],
-});
 
 export const metadata: Metadata = {
   title: "SimpleScheduleAI",
@@ -42,9 +27,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body
-        className={`${inter.variable} ${fraunces.variable} font-sans antialiased`}
-      >
+      <body className={`${fontVariables} font-sans antialiased`}>
         <Providers>
           <ChunkErrorRecovery />
           <DemoBanner />

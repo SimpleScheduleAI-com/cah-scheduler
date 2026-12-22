@@ -900,9 +900,17 @@ Key files: `src/middleware.ts`, `src/lib/auth/session.ts`,
 `package.json` scripts: `build` is a plain `next build` — it does NOT run
 tests or a DB push (that stricter path is the separate `build:checked`
 script: `test && db:push && next build`, used for local/CI verification, not
-the deploy build). `prestart` runs `drizzle-kit push` — schema migration
-happens once at container start, immediately before `next start`, against
-whatever `DATABASE_PATH` points at.
+the deploy build). The app is started by `scripts/start.mjs`, which runs
+`drizzle-kit push` — schema migration happens once at container start,
+immediately before `next start`, against whatever `DATABASE_PATH` points at —
+and does not start the app if the push fails. `railpack.json` makes Railway run
+it as `node scripts/start.mjs`, without npm; `npm start` runs the same file. It
+passes SIGTERM and SIGINT on to the app and exits 0 after such a stop, so a
+deployment that Railway replaces is not reported as crashed; any other end keeps
+its own exit code.
+
+The fonts are files in the repo (`src/app/fonts/`, loaded by `src/app/fonts.ts`
+and `fonts.css`), so a build downloads none.
 
 `next.config.ts` sets `typescript: { ignoreBuildErrors: true }` — the
 production build does not fail on type errors. This is intentional: type
@@ -921,7 +929,8 @@ conversion — surfacing as `SQLITE_BUSY` and killing the build if unguarded.
 Neither defense fires at runtime (single server process, real volume
 already mounted).
 
-Key files: `package.json` (scripts), `next.config.ts`, `src/db/index.ts`.
+Key files: `package.json` (scripts), `scripts/start.mjs`, `railpack.json`,
+`next.config.ts`, `src/db/index.ts`.
 
 ### Demo showroom
 

@@ -1,13 +1,12 @@
 {
   "name": "cah-scheduler-app",
-  "version": "1.31.0",
+  "version": "1.31.1",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "build:checked": "npm run test && npm run db:push && next build",
-    "prestart": "drizzle-kit push",
-    "start": "next start",
+    "start": "node scripts/start.mjs",
     "lint": "eslint",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",

@@ -1,0 +1,31 @@
+/* Joins the files behind each typeface (fonts.ts) into the two variables the
+   app uses. Latin first, so it keeps the marks the other files repeat. */
+body {
+  --font-inter:
+    var(--font-inter-latin), var(--font-inter-latin-ext),
+    var(--font-inter-vietnamese), "Inter Fallback";
+  --font-fraunces:
+    var(--font-fraunces-latin), var(--font-fraunces-latin-ext),
+    var(--font-fraunces-vietnamese), "Fraunces Fallback";
+}
+
+/* Shown until the files arrive: a system font sized like the real one, so the
+   page does not jump. The numbers are the ones next/font/google used; those
+   next/font/local works out from the files are further off. */
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial");
+  ascent-override: 90.44%;
+  descent-override: 22.52%;
+  line-gap-override: 0%;
+  size-adjust: 107.12%;
+}
+
+@font-face {
+  font-family: "Fraunces Fallback";
+  src: local("Times New Roman");
+  ascent-override: 84.71%;
+  descent-override: 22.09%;
+  line-gap-override: 0%;
+  size-adjust: 115.45%;
+}

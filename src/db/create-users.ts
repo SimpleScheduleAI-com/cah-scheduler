@@ -12,7 +12,7 @@ import { provisionAuthUsers } from "../lib/auth/provision-users";
  * Phase 1 auth accounts — a manager and the demo nurse — using
  * onConflictDoNothing on email, so it is safe to run repeatedly on a live DB.
  *
- * Rollout: after the schema is deployed (via the prestart drizzle-kit push) and
+ * Rollout: after the schema is deployed (via the drizzle-kit push in scripts/start.mjs) and
  * staff exist (from db:seed), run this once to create the login accounts.
  */
 

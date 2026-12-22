@@ -6,6 +6,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.31.1] - 2026-12-22
+
+Two deploy fixes; nothing changes on screen. Railway emailed "Deployment crashed"
+at every deploy although the app was fine: it stops the old version when the new
+one is ready, and npm, which had started the app, reported that stop as an error.
+And one build failed on 2026-12-22 because the two fonts could not be downloaded
+from Google.
+
+### Fixed
+
+- **A replaced deployment ends as a normal stop, not a crash** (new
+  `scripts/start.mjs`): the app is started by a small launcher instead of npm. It
+  updates the database schema and then starts the app, as before, passes a stop
+  request on to the app, and ends with "success" when the stop was asked for. A
+  failed schema update still stops the start, and a real crash still counts as
+  one.
+- **Railway runs the launcher directly** (new `railpack.json`, which sets only the
+  start command). `npm start` runs the same launcher (`package.json`; the separate
+  `prestart` step is gone).
+- **A build needs nothing from Google** (`app/layout.tsx`, new `app/fonts.ts`,
+  `app/fonts.css` and `app/fonts/`): Inter and Fraunces are files in the repo, with
+  their licences. Same letter shapes, weights and fallback fonts. Greek and
+  Cyrillic letters now show in the system font.
+- Docs: `docs/KNOWN-TRAPS.md`, `docs/DECISIONS.md`, `docs/ARCHITECTURE.md`,
+  `docs/DEMO-SETUP.md`, `README.md`.
+- Tests: new `deploy/start-launcher.test.ts` (schema first, exit codes for a
+  requested stop, a crash and a kill, the start commands in the repo, and no font
+  loaded from Google).
+
+---
+
 ## [1.31.0] - 2026-12-22
 
 Nurses are told how an open shift ended. Approving leave (or an open swap)

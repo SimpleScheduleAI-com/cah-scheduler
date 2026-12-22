@@ -30,6 +30,12 @@ banner, nurse login with populated calendar, DB sanity).
 4. Deploy. Optionally add a nicer domain (e.g.
    `demo.simplescheduleai.com`) under Settings → Networking.
 
+Leave **Custom Start Command** (Settings → Deploy) empty: the repo sets it
+(`railpack.json` runs `node scripts/start.mjs`, which updates the database on
+the volume and then starts the app). If one has to be typed there, use exactly
+that, not `npm start`: with npm in charge Railway can report every replaced
+deployment as crashed.
+
 Why these flags: `DEMO_MODE` turns on the banner, the reset endpoint, and the
 reset guard; `AUTH_SCOPE=nurse_only` lets prospects into the manager app with
 zero login friction while the nurse portal still demos a real login;

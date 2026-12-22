@@ -54,7 +54,7 @@ No environment variables are required — the SQLite database is a local file cr
 ```bash
 npm run dev          # Start dev server (port 3000, hot reload)
 npm run build        # db:push + db:seed + next build
-npm start            # Production server
+npm start            # Production server: applies the database schema, then starts
 npm run lint         # ESLint
 
 # Database
