@@ -10,8 +10,8 @@ body {
 }
 
 /* Shown until the files arrive: a system font sized like the real one, so the
-   page does not jump. The numbers are the ones next/font/google used; those
-   next/font/local works out from the files are further off. */
+   page does not jump. The numbers are the ones Next used for Google's
+   copy; those it works out from the local files are further off. */
 @font-face {
   font-family: "Inter Fallback";
   src: local("Arial");

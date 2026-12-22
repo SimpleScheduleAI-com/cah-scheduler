@@ -1,8 +1,8 @@
 /**
  * The app's two typefaces, loaded from files in ./fonts (from the npm packages
  * @fontsource-variable/inter and /fraunces 5.3.2, SIL Open Font License), so a
- * build needs no network. Do not go back to next/font/google: it downloads the
- * files during the build, and a failed download fails the deploy.
+ * build needs no network. Do not go back to Next's Google font loader: it
+ * downloads the files during the build, and a failed download fails the deploy.
  *
  * Each typeface comes in three files, as Google serves it: Latin, and two that
  * a browser fetches only when a name needs them (accented letters such as "ł",
