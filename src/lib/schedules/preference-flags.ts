@@ -34,5 +34,5 @@ export function countPreferenceFlags(flags: readonly Flag[]): {
 export function leaveNightsNote(count: number): string | null {
   if (count === 0) return null;
   const subject = count === 1 ? "1 shift ends" : `${count} shifts end`;
-  return `${subject} on the first day of a nurse's approved leave: when the app makes a schedule it swaps such a night away only if that costs nobody a preference, a weekend or overtime.`;
+  return `${subject} on the first day of a nurse's approved leave: when the app makes a schedule it swaps such a night away only if that costs nobody a preference, a weekend, a holiday or overtime.`;
 }

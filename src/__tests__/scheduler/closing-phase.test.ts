@@ -758,6 +758,23 @@ describe("closingPhase: nights that end on the first day of leave (1.32.0)", () 
     expect(nights(out, c)).toBe(0);
   });
 
+  it("stays when the only exchange would give either nurse one more holiday shift", () => {
+    // Monday 01-18 is a holiday, and the only shift Bob has to give.
+    const holidays = (...dates: string[]) =>
+      withLeave([nurse("ann"), nurse("bob")], {
+        publicHolidays: dates.map((date) => ({ date, name: date })),
+      });
+    const input = [night("ann", "01-12"), night("bob", "01-18")];
+    refused(input, holidays("2027-01-18"), "extra holiday");
+    // The night before her leave is the holiday: Bob would gain it.
+    refused(input, holidays("2027-01-12"), "extra holiday");
+    // A holiday for a holiday: nobody has more than before.
+    const both = holidays("2027-01-12", "2027-01-18");
+    const out = closingPhase(input, both, FAIR);
+    expect(shiftsOf(out, "bob")).toEqual(["01-12N"]);
+    expect(nights(out, both)).toBe(0);
+  });
+
   it("stays when the nurse going on leave would get one more weekend for it", () => {
     // Ann (per-diem) could give her Tuesday night only for a Saturday.
     const c = withLeave(

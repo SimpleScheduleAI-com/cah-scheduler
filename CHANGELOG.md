@@ -24,10 +24,10 @@ are still 23 rules.
   exchange works. It comes after preferences, weekends, quick turnarounds and
   weekend days off, and can make none of them worse for the schedule. No nurse in
   the swap, the one going on leave included, ends with more unmet preferences,
-  more worked weekends, more overtime, a week pushed above contract, or more
-  nights before her own leave than she had. The last goal alone refuses any gained
-  weekend; the other goals still refuse one only above the most in the role.
-  Holidays are not checked: a swap can give a nurse a holiday shift.
+  more worked weekends, more shifts on a public holiday, more overtime, a week
+  pushed above contract, or more nights before her own leave than she had. The
+  last goal alone refuses any gained weekend or holiday; the other goals still
+  refuse a weekend only above the most in the role and do not look at holidays.
 - **A flag on a night that stays** (`rules/preference-match.ts`), under Staff
   Preference Match, for full-time, part-time and float staff: "Kevin Turner's
   night shift on 2026-11-24 ends at 7 a.m. on the first day of approved leave
@@ -53,7 +53,7 @@ are still 23 rules.
   so the schedule's last night is recognised.
 
 Measured on 102 generated schedules with leave (24 rosters, two seeds), before
-and after: 108 such nights to 89 in Fairness Optimized and 77 to 69 in Cost
+and after: 108 such nights to 90 in Fairness Optimized and 77 to 69 in Cost
 Optimized. No schedule has less cover, more staff overtime or more agency. The
 fairness order is better in 4, the same in 98 and worse in none. Cost Optimized
 is offered on 61 schedules instead of 63, because a saving just above the $50

@@ -2041,8 +2041,8 @@ Decided:
 - **Only the closing phase moves it**, as its fifth and last goal, with the
   exchanges and three-nurse rotations it already had. No nurse in the move may
   end with one more unmet preference, one more worked weekend (also below the
-  most in her role, stricter than the other goals) or one more night before her
-  own leave. Hours stay the same, so nobody drops below
+  most in her role, stricter than the other goals), one more public-holiday
+  shift or one more night before her own leave. Hours stay the same, so nobody drops below
   contract to be spared a night.
 - **Between equals, the final fill picks the other nurse.** Nothing runs after
   it that would move the night.
@@ -2050,7 +2050,7 @@ Decided:
   new rule, and no figure on the option cards counts it. On-call shifts are
   flagged but never moved, as no move of the phase touches them.
 
-Measured on 102 schedules with leave: 108 nights to 89 in Fairness Optimized, 77
+Measured on 102 schedules with leave: 108 nights to 90 in Fairness Optimized, 77
 to 69 in Cost Optimized. The fairness order was better in 4 schedules and worse
 in none, with no loss of cover and no more staff overtime or agency. Cost
 Optimized was offered on 61 schedules instead of 63: in three its saving, $54,

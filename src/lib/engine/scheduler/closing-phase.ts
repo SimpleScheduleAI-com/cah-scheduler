@@ -64,7 +64,8 @@
  *    under goals 4 and 5, no more of her own weekend days off missed and no
  *    more single-day weekends;
  *  - under goal 5 alone, no nurse ends with more worked weekends than she had
- *    (also below the ceiling) nor with more nights before her own leave;
+ *    (also below the ceiling), more shifts starting on a public holiday, or
+ *    more nights before her own leave;
  *  - under the "cost" policy dollars do not rise; under "fairness" and
  *    "balanced" dollars take no part (with equal lengths and no hours over 40
  *    added they cannot rise anyway).
@@ -269,6 +270,7 @@ export type RefusalReason =
   | "single-day weekend"
   | "weekend day off"
   | "extra weekend"
+  | "extra holiday"
   | "night before leave"
   | "quick turnaround"
   | "supervision"
@@ -835,10 +837,16 @@ function closingPhaseInOrder(
       ? ra.totalOver > 0
       : ra.longest > rb!.longest || ra.totalOver > rb!.totalOver;
 
+  // Shifts that start on a public holiday, from the list Holiday Fairness reads.
+  const holidayDates = new Set(context.publicHolidays.map((h) => h.date));
+  const holidayShifts = (rows: readonly AssignmentDraft[]) =>
+    rows.filter((r) => !r.outside && holidayDates.has(r.date)).length;
+
   /**
    * The night-before-leave goal alone (1.32.0): no nurse in the move ends with
-   * more worked weekends than she had, also below the ceiling, nor with more
-   * nights before her own leave, so a nurse with two cannot hand one on.
+   * more worked weekends than she had, also below the ceiling, with more shifts
+   * starting on a public holiday, or with more nights before her own leave, so
+   * a nurse with two cannot hand one on.
    */
   const leaveGoalRefusal = (
     staff: StaffInfo,
@@ -847,6 +855,7 @@ function closingPhaseInOrder(
   ): RefusalReason | null => {
     if (goal !== "nightsBeforeLeave") return null;
     if (ownWeekends(after) > ownWeekends(before)) return "extra weekend";
+    if (holidayShifts(after) > holidayShifts(before)) return "extra holiday";
     if (beforeLeaveOfRows(staff, after) > beforeLeaveOfRows(staff, before))
       return "night before leave";
     return null;

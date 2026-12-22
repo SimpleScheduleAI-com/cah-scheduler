@@ -973,11 +973,15 @@ Date` then goes through the fake clock (half of a profiled job's time).
   takes a missed Saturday off from one nurse and gives it to another passes it.
   Goals 4 and 5 therefore also hold every nurse to her own weekend days off and
   single-day weekends (`holdsWeekendWishes`). A goal added after them needs the
-  same. Goal 5 alone also refuses any gained weekend and any gained night before
-  leave (`leaveGoalRefusal`): the ceiling lets a nurse below the most in her role
+  same. Goal 5 alone also refuses any gained weekend, public-holiday shift and
+  night before leave (`leaveGoalRefusal`): the ceiling lets a nurse below the most in her role
   gain a weekend, and agency and per-diem nurses have no single-day guard. No
-  goal looks at holidays: on the founder's Med-Surg roster (seed 1) a move for
-  leave gave the nurse a holiday shift and one Holiday Fairness flag.
+  other goal looks at holidays; before its guard, a move for leave on the
+  founder's Med-Surg roster (seed 1) gave the nurse a holiday shift and a
+  Holiday Fairness flag. The guards hold for this goal's own moves only: after
+  one, another round of the earlier goals can take a different move, and that
+  one may give a nurse a holiday shift (4 nurses in 102 stress schedules had one
+  more than before 1.32.0, none from a move of this goal).
 - **A Staff Preference Match flag is not always an unmet preference (1.32.0).**
   Code that counts preference mismatches from flags uses `countPreferenceFlags`
   (`schedules/preference-flags.ts`), which reads the flag's `kind`; matching on
