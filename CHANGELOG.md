@@ -14,6 +14,11 @@ founder had to scroll a list of 44 staff and read it to find Brian, and asked to
 manager picks a person from a list now works that way. Who is listed, what is
 saved and the nurse portal are unchanged.
 
+Also, a table's buttons stay in view. On Open Shifts the founder had to scroll
+the table all the way to the right to reach "Review", and asked for the same to
+be fixed on the other pages. On Rules a long description pushed "Edit" and
+"Disable" off an ordinary laptop screen.
+
 ### Added
 
 - **A searchable staff picker** (new `components/staff/staff-picker.tsx`): a
@@ -38,8 +43,25 @@ saved and the nurse portal are unchanged.
   Record availability
   (`components/prn-availability/record-availability-dialog.tsx`, opened from
   `app/availability/page.tsx` and `components/staff/staff-detail-dialog.tsx`).
-- Docs: `docs/09-using-the-app.md` (choosing a person by typing).
-- Tests: `lib/staff-search.test.ts`.
+- **A row's buttons are pinned to the right edge of the table**
+  (`TableActionsHead` and `TableActionsCell` in `components/ui/table.tsx`): the
+  other columns scroll under them, and the pinned cell keeps the row's own color.
+  Used in every table with row buttons: Open Shifts, Leave, Shift Swaps,
+  Callouts, Staff, Rules (both rule tables and Census Bands), Units (staffing
+  grid and shifts), Holidays, and the "Set Tier" column of Census.
+- **Tables fit an ordinary laptop** (a window 1280 wide) without sideways
+  scrolling, except when a row holds unusually long names; the buttons are in
+  view then too. Rule names and descriptions, recommendation reasons, callout
+  reasons and notes wrap instead of staying on one line; swap and availability
+  notes are shown in full, no longer cut off. The number boxes for editing a
+  census band are narrower (`components/census/band-editor.tsx`).
+- **Open Shifts**: "Cancel" on a row is now an X button named "Cancel request".
+  It asks for confirmation as before.
+- **Callouts**: the buttons have their own Actions column, next to Status.
+- **Rules, Census Bands**: "Edit on the Units page" sits beside the unit's name.
+- Docs: `docs/09-using-the-app.md` (choosing a person by typing; the X button).
+- Tests: `lib/staff-search.test.ts`; `ui/table-actions.test.ts`, which also fails
+  when a table row's button is put in a cell that is not pinned.
 
 ---
 

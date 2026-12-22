@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
+  TableActionsCell,
+  TableActionsHead,
   TableBody,
   TableCell,
   TableHead,
@@ -300,7 +302,7 @@ export default function RulesPage() {
                     <TableHead>Description</TableHead>
                     <TableHead className="w-40">Parameters</TableHead>
                     <TableHead className="w-24">Status</TableHead>
-                    <TableHead className="w-36"></TableHead>
+                    <TableActionsHead />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -314,16 +316,16 @@ export default function RulesPage() {
                     return (
                       <React.Fragment key={r.id}>
                         <TableRow>
-                          <TableCell className="font-medium align-top pt-3">
+                          <TableCell className="min-w-36 font-medium align-top pt-3 whitespace-normal">
                             {ruleText(r).name}
                           </TableCell>
                           <TableCell className="align-top pt-3">
                             <Badge variant="secondary">{r.category}</Badge>
                           </TableCell>
-                          <TableCell className="text-sm text-muted-foreground align-top pt-3">
+                          <TableCell className="min-w-52 text-sm text-muted-foreground align-top pt-3 break-words whitespace-normal">
                             {r.description}
                           </TableCell>
-                          <TableCell className="align-top pt-3">
+                          <TableCell className="align-top pt-3 whitespace-normal">
                             {summary ? (
                               <span className="text-sm font-mono text-primary">
                                 {summary}
@@ -345,7 +347,7 @@ export default function RulesPage() {
                               </Badge>
                             )}
                           </TableCell>
-                          <TableCell className="align-top pt-2">
+                          <TableActionsCell className="align-top pt-2">
                             <div className="flex items-center gap-1">
                               {paramFields && !isEditing && (
                                 <Button
@@ -368,7 +370,7 @@ export default function RulesPage() {
                                 </Button>
                               )}
                             </div>
-                          </TableCell>
+                          </TableActionsCell>
                         </TableRow>
 
                         {isEditing && ruleDraft && paramFields && (
@@ -482,19 +484,19 @@ export default function RulesPage() {
                     <TableHead>Description</TableHead>
                     <TableHead>Weight</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead></TableHead>
+                    <TableActionsHead />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {softRules.map((r) => (
                     <TableRow key={r.id}>
-                      <TableCell className="font-medium">
+                      <TableCell className="min-w-36 font-medium whitespace-normal">
                         {ruleText(r).name}
                       </TableCell>
                       <TableCell>
                         <Badge variant="secondary">{r.category}</Badge>
                       </TableCell>
-                      <TableCell className="max-w-xs text-sm text-muted-foreground">
+                      <TableCell className="min-w-52 text-sm text-muted-foreground break-words whitespace-normal">
                         {ruleText(r).description}
                       </TableCell>
                       <TableCell>
@@ -518,7 +520,7 @@ export default function RulesPage() {
                           {r.isActive ? "Active" : "Disabled"}
                         </Badge>
                       </TableCell>
-                      <TableCell>
+                      <TableActionsCell>
                         <Button
                           variant="ghost"
                           size="sm"
@@ -526,7 +528,7 @@ export default function RulesPage() {
                         >
                           {r.isActive ? "Disable" : "Enable"}
                         </Button>
-                      </TableCell>
+                      </TableActionsCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -560,7 +562,7 @@ export default function RulesPage() {
                         (blank = same as day)
                       </span>
                     </TableHead>
-                    <TableHead rowSpan={2}>
+                    <TableHead rowSpan={2} className="whitespace-normal">
                       Charge Nurses
                       <span className="block text-xs font-normal text-muted-foreground">
                         (in RN count)
@@ -568,7 +570,7 @@ export default function RulesPage() {
                     </TableHead>
                     <TableHead rowSpan={2}>Ratio</TableHead>
                     <TableHead rowSpan={2}>Status</TableHead>
-                    <TableHead rowSpan={2}></TableHead>
+                    <TableActionsHead rowSpan={2} />
                   </TableRow>
                   <TableRow>
                     <TableHead>RNs</TableHead>
@@ -584,7 +586,7 @@ export default function RulesPage() {
                     <React.Fragment key={unitName}>
                       <TableRow className="bg-muted/40 hover:bg-muted/40">
                         <TableCell colSpan={12}>
-                          <span className="flex items-center justify-between gap-4">
+                          <span className="flex items-center gap-4">
                             <span className="font-semibold">{unitName}</span>
                             <Link
                               href="/settings/units"
@@ -599,7 +601,7 @@ export default function RulesPage() {
                         const isEditing = bandEditor.editingId === b.id;
                         return (
                           <TableRow key={b.id}>
-                            <TableCell className="font-medium">
+                            <TableCell className="font-medium whitespace-normal">
                               <BandTierLabel band={b} />
                             </TableCell>
 
@@ -620,7 +622,7 @@ export default function RulesPage() {
                                     {b.isActive ? "Active" : "Disabled"}
                                   </Badge>
                                 </TableCell>
-                                <TableCell>
+                                <TableActionsCell>
                                   <div className="flex items-center gap-1">
                                     <Button
                                       size="sm"
@@ -637,7 +639,7 @@ export default function RulesPage() {
                                       Cancel
                                     </Button>
                                   </div>
-                                </TableCell>
+                                </TableActionsCell>
                               </>
                             ) : (
                               <>
@@ -657,7 +659,7 @@ export default function RulesPage() {
                                     {b.isActive ? "Active" : "Disabled"}
                                   </Badge>
                                 </TableCell>
-                                <TableCell>
+                                <TableActionsCell>
                                   <Button
                                     size="sm"
                                     variant="ghost"
@@ -666,7 +668,7 @@ export default function RulesPage() {
                                   >
                                     Edit
                                   </Button>
-                                </TableCell>
+                                </TableActionsCell>
                               </>
                             )}
                           </TableRow>

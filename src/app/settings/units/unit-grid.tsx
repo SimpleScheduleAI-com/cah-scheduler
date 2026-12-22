@@ -3,6 +3,8 @@
 import { Button } from "@/components/ui/button";
 import {
   Table,
+  TableActionsCell,
+  TableActionsHead,
   TableBody,
   TableCell,
   TableHead,
@@ -58,7 +60,7 @@ export function UnitGrid({
                 <TableHead colSpan={3} className="text-center">
                   Night
                 </TableHead>
-                <TableHead rowSpan={2}></TableHead>
+                <TableActionsHead rowSpan={2} />
               </TableRow>
               <TableRow>
                 <TableHead>RN</TableHead>
@@ -85,7 +87,7 @@ export function UnitGrid({
                           setDraft={editor.setDraft}
                           showExtras={false}
                         />
-                        <TableCell>
+                        <TableActionsCell>
                           <div className="flex items-center gap-1">
                             <Button
                               size="sm"
@@ -102,12 +104,12 @@ export function UnitGrid({
                               Cancel
                             </Button>
                           </div>
-                        </TableCell>
+                        </TableActionsCell>
                       </>
                     ) : (
                       <>
                         <BandViewCells band={b} />
-                        <TableCell>
+                        <TableActionsCell>
                           <Button
                             size="sm"
                             variant="ghost"
@@ -116,7 +118,7 @@ export function UnitGrid({
                           >
                             Edit
                           </Button>
-                        </TableCell>
+                        </TableActionsCell>
                       </>
                     )}
                   </TableRow>

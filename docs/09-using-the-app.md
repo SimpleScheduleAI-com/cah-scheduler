@@ -562,7 +562,7 @@ When you click a staff member's **name** (not the edit button), a calendar opens
 | See requests needing approval | Click "Pending" filter tab                    |
 | Review candidates             | Click "Review" button to see top 3 candidates |
 | Approve a candidate           | Click "Approve" next to your choice           |
-| Cancel a request              | Click "Cancel" button                         |
+| Cancel a request              | Click the X button next to "Review"           |
 
 ### Approval Workflow
 

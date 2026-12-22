@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { TableActionsCell, TableActionsHead } from "@/components/ui/table";
 import {
   Select,
   SelectContent,
@@ -283,7 +284,7 @@ export function UnitShifts({
           add one.
         </p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="relative isolate overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-muted-foreground">
@@ -293,7 +294,7 @@ export function UnitShifts({
                 <th className="py-1 pr-3 font-normal">Hours</th>
                 <th className="py-1 pr-3 font-normal">Charge nurse</th>
                 <th className="py-1 pr-3 font-normal">Status</th>
-                <th className="py-1 font-normal"></th>
+                <TableActionsHead className="h-auto" />
               </tr>
             </thead>
             <tbody>
@@ -321,7 +322,7 @@ export function UnitShifts({
                         {s.isActive ? "Active" : "Inactive"}
                       </Badge>
                     </td>
-                    <td className="py-2">
+                    <TableActionsCell className="align-top whitespace-normal">
                       <div className="flex gap-1">
                         <Button
                           size="sm"
@@ -346,7 +347,7 @@ export function UnitShifts({
                           {LAST_SHIFT_NOTE}
                         </p>
                       )}
-                    </td>
+                    </TableActionsCell>
                   </tr>
                 );
               })}

@@ -6,6 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
+  TableActionsCell,
+  TableActionsHead,
   TableBody,
   TableCell,
   TableHead,
@@ -169,7 +171,7 @@ export default function HolidaysPage() {
                   <TableHead>Holiday</TableHead>
                   <TableHead>Date</TableHead>
                   <TableHead>Day of Week</TableHead>
-                  <TableHead>Actions</TableHead>
+                  <TableActionsHead>Actions</TableActionsHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -196,7 +198,7 @@ export default function HolidaysPage() {
                           {dayOfWeek}
                         </Badge>
                       </TableCell>
-                      <TableCell>
+                      <TableActionsCell>
                         <div className="flex gap-1">
                           <Button
                             size="sm"
@@ -213,7 +215,7 @@ export default function HolidaysPage() {
                             Delete
                           </Button>
                         </div>
-                      </TableCell>
+                      </TableActionsCell>
                     </TableRow>
                   );
                 })}

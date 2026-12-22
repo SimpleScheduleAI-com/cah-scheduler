@@ -42,7 +42,7 @@ export function BandTierLabel({ band }: { band: CensusBand }) {
   return (
     <span className="flex items-center gap-2">
       <span
-        className={`inline-block h-2.5 w-2.5 rounded-full ${
+        className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${
           CENSUS_TIER_DOT[band.color] ?? "bg-gray-400"
         }`}
       />
@@ -137,12 +137,12 @@ export function BandEditCells({
 }) {
   return (
     <>
-      <TableCell>
+      <TableCell className="px-1">
         <div className="flex items-center gap-1">
           <Input
             type="number"
             min={0}
-            className="w-16 h-7 text-sm"
+            className="w-13 h-7 px-1.5 text-sm"
             value={draft?.minPatients ?? band.minPatients}
             onChange={(e) =>
               setDraft((d) => ({ ...d, minPatients: Number(e.target.value) }))
@@ -152,7 +152,7 @@ export function BandEditCells({
           <Input
             type="number"
             min={0}
-            className="w-16 h-7 text-sm"
+            className="w-13 h-7 px-1.5 text-sm"
             value={draft?.maxPatients ?? band.maxPatients}
             onChange={(e) =>
               setDraft((d) => ({ ...d, maxPatients: Number(e.target.value) }))
@@ -161,12 +161,12 @@ export function BandEditCells({
         </div>
       </TableCell>
       {(Object.keys(DAY_TO_NIGHT) as DayField[]).map((field) => (
-        <TableCell key={field}>
+        <TableCell key={field} className="px-1">
           <Input
             type="number"
             step={1}
             min={0}
-            className="w-16 h-7 text-sm"
+            className="w-13 h-7 px-1.5 text-sm"
             value={draft?.[field] ?? band[field]}
             onChange={(e) =>
               setDraft((d) => ({ ...d, [field]: Number(e.target.value) }))
@@ -177,12 +177,12 @@ export function BandEditCells({
       {(Object.keys(DAY_TO_NIGHT) as DayField[]).map((field) => {
         const nightField = DAY_TO_NIGHT[field];
         return (
-          <TableCell key={nightField}>
+          <TableCell key={nightField} className="px-1">
             <Input
               type="number"
               step={1}
               min={0}
-              className="w-16 h-7 text-sm"
+              className="w-13 h-7 px-1.5 text-sm"
               placeholder={String(draft?.[field] ?? band[field])}
               value={draft?.[nightField] ?? ""}
               onChange={(e) =>
@@ -198,11 +198,11 @@ export function BandEditCells({
       })}
       {showExtras && (
         <>
-          <TableCell>
+          <TableCell className="px-1">
             <Input
               type="number"
               min={0}
-              className="w-16 h-7 text-sm"
+              className="w-13 h-7 px-1.5 text-sm"
               value={draft?.requiredChargeNurses ?? band.requiredChargeNurses}
               onChange={(e) =>
                 setDraft((d) => ({
@@ -212,10 +212,10 @@ export function BandEditCells({
               }
             />
           </TableCell>
-          <TableCell>
+          <TableCell className="px-1">
             <Input
               type="text"
-              className="w-16 h-7 text-sm"
+              className="w-13 h-7 px-1.5 text-sm"
               value={draft?.patientToNurseRatio ?? band.patientToNurseRatio}
               onChange={(e) =>
                 setDraft((d) => ({

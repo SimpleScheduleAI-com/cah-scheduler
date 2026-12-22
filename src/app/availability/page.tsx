@@ -188,7 +188,7 @@ export default function AvailabilityPage() {
                         </span>
                       </div>
                     </TableCell>
-                    <TableCell className="max-w-[200px] truncate">
+                    <TableCell className="min-w-40 break-words whitespace-normal">
                       {avail.notes || "—"}
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">

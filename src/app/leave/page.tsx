@@ -8,6 +8,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
+  TableActionsCell,
+  TableActionsHead,
   TableBody,
   TableCell,
   TableHead,
@@ -393,7 +395,7 @@ export default function LeavePage() {
                   <TableHead>Duration</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Submitted</TableHead>
-                  <TableHead>Actions</TableHead>
+                  <TableActionsHead>Actions</TableActionsHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -409,7 +411,7 @@ export default function LeavePage() {
                       }
                     >
                       <TableCell className="font-medium">
-                        <span className="inline-flex items-center gap-2">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           {req.staffFirstName} {req.staffLastName}
                           {isPractice && (
                             <Badge variant="default" className="text-xs">
@@ -421,8 +423,13 @@ export default function LeavePage() {
                       <TableCell>
                         {leaveTypeLabels[req.leaveType] || req.leaveType}
                       </TableCell>
-                      <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
-                        {fmtDate(req.startDate)} — {fmtDate(req.endDate)}
+                      <TableCell className="text-sm text-muted-foreground whitespace-normal">
+                        <span className="whitespace-nowrap">
+                          {fmtDate(req.startDate)} —
+                        </span>{" "}
+                        <span className="whitespace-nowrap">
+                          {fmtDate(req.endDate)}
+                        </span>
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
                         {calcDays(req.startDate, req.endDate)}d
@@ -435,7 +442,7 @@ export default function LeavePage() {
                       <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
                         {fmtStamp(req.submittedAt)}
                       </TableCell>
-                      <TableCell>
+                      <TableActionsCell>
                         <div className="flex gap-1">
                           {req.status === "pending" && (
                             <>
@@ -478,7 +485,7 @@ export default function LeavePage() {
                             title="Leave Request History"
                           />
                         </div>
-                      </TableCell>
+                      </TableActionsCell>
                     </TableRow>
                   );
                 })}

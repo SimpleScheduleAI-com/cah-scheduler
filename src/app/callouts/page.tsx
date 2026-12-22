@@ -8,6 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Table,
+  TableActionsCell,
+  TableActionsHead,
   TableBody,
   TableCell,
   TableHead,
@@ -418,6 +420,7 @@ export default function CalloutsPage() {
                   <TableHead>Replacement</TableHead>
                   <TableHead>Source</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableActionsHead>Actions</TableActionsHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -433,7 +436,7 @@ export default function CalloutsPage() {
                       }
                     >
                       <TableCell className="font-medium">
-                        <span className="inline-flex items-center gap-2">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           {c.staffFirstName} {c.staffLastName}
                           {isPractice && (
                             <Badge variant="default" className="text-xs">
@@ -443,12 +446,14 @@ export default function CalloutsPage() {
                         </span>
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
-                        {c.shiftDate
-                          ? formatDateAs(c.shiftDate, "M/d/yyyy")
-                          : "—"}
-                        {c.shiftName ? ` · ${c.shiftName}` : ""}
+                        <div>
+                          {c.shiftDate
+                            ? formatDateAs(c.shiftDate, "M/d/yyyy")
+                            : "—"}
+                        </div>
+                        {c.shiftName && <div>{c.shiftName}</div>}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="min-w-32 break-words whitespace-normal">
                         {reasonLabels[c.reason] ?? c.reason}
                         {c.reasonDetail &&
                           stripPracticeMarker(c.reasonDetail) && (
@@ -458,7 +463,13 @@ export default function CalloutsPage() {
                           )}
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
-                        {parseDbTime(c.calledOutAt)?.toLocaleString() ?? "—"}
+                        <div>
+                          {parseDbTime(c.calledOutAt)?.toLocaleDateString() ??
+                            "—"}
+                        </div>
+                        <div>
+                          {parseDbTime(c.calledOutAt)?.toLocaleTimeString()}
+                        </div>
                       </TableCell>
                       <TableCell>
                         {c.replacementFirstName
@@ -472,18 +483,20 @@ export default function CalloutsPage() {
                           : "—"}
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-2">
-                          <Badge
-                            variant={
-                              c.status === "filled"
-                                ? "default"
-                                : c.status === "open"
-                                  ? "destructive"
-                                  : "secondary"
-                            }
-                          >
-                            {c.status}
-                          </Badge>
+                        <Badge
+                          variant={
+                            c.status === "filled"
+                              ? "default"
+                              : c.status === "open"
+                                ? "destructive"
+                                : "secondary"
+                          }
+                        >
+                          {c.status}
+                        </Badge>
+                      </TableCell>
+                      <TableActionsCell>
+                        <div className="flex items-center gap-1">
                           {c.status === "open" && (
                             <Button
                               size="sm"
@@ -512,7 +525,7 @@ export default function CalloutsPage() {
                             title="Callout History"
                           />
                         </div>
-                      </TableCell>
+                      </TableActionsCell>
                     </TableRow>
                   );
                 })}

@@ -14,6 +14,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
+  TableActionsCell,
+  TableActionsHead,
   TableBody,
   TableCell,
   TableHead,
@@ -28,6 +30,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { format, parseISO } from "date-fns";
+import { X } from "lucide-react";
 import { EntityHistoryDialog } from "@/components/ui/entity-history-dialog";
 import { GuideNudge } from "@/components/ui/guide-nudge";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
@@ -393,7 +396,7 @@ export default function CoverageRequestsPage() {
                   <TableHead>Top Recommendation</TableHead>
                   <TableHead>Priority</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead></TableHead>
+                  <TableActionsHead />
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -410,7 +413,7 @@ export default function CoverageRequestsPage() {
                       }
                     >
                       <TableCell className="font-medium">
-                        <span className="inline-flex items-center gap-2">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           {format(parseISO(req.shiftDate), "EEE, MMM d")}
                           {isPractice && (
                             <Badge variant="default" className="text-xs">
@@ -429,15 +432,15 @@ export default function CoverageRequestsPage() {
                       <TableCell>
                         {req.originalStaffFirstName} {req.originalStaffLastName}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="min-w-36 break-words whitespace-normal">
                         {topCandidate ? (
                           <div className="space-y-1">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                               <span className="font-medium">
                                 {topCandidate.staffName}
                               </span>
                               <span
-                                className={`text-xs px-2 py-0.5 rounded ${SOURCE_COLORS[topCandidate.source]}`}
+                                className={`text-xs px-2 py-0.5 rounded whitespace-nowrap ${SOURCE_COLORS[topCandidate.source]}`}
                               >
                                 {SOURCE_LABELS[topCandidate.source]}
                               </span>
@@ -458,7 +461,7 @@ export default function CoverageRequestsPage() {
                         </Badge>
                       </TableCell>
                       <TableCell>
-                        <div className="space-y-0.5">
+                        <div className="flex flex-col items-start gap-1">
                           <Badge variant={STATUS_VARIANTS[req.status]}>
                             {req.status === "cancelled" &&
                             req.reason === "leave_approved"
@@ -478,7 +481,7 @@ export default function CoverageRequestsPage() {
                             )}
                         </div>
                       </TableCell>
-                      <TableCell>
+                      <TableActionsCell>
                         <div className="flex gap-1 items-center">
                           {(req.status === "pending_approval" ||
                             req.status === "no_candidates") && (
@@ -495,15 +498,17 @@ export default function CoverageRequestsPage() {
                                 Review
                               </Button>
                               <Button
-                                size="sm"
+                                size="icon-sm"
                                 variant="outline"
+                                title="Cancel request"
+                                aria-label="Cancel request"
                                 onClick={() =>
                                   guardRealAction(req, () =>
                                     handleCancelClick(req),
                                   )
                                 }
                               >
-                                Cancel
+                                <X />
                               </Button>
                             </>
                           )}
@@ -513,7 +518,7 @@ export default function CoverageRequestsPage() {
                             title="Coverage Request History"
                           />
                         </div>
-                      </TableCell>
+                      </TableActionsCell>
                     </TableRow>
                   );
                 })}

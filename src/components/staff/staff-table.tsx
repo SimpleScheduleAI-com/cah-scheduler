@@ -11,6 +11,8 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   Table,
+  TableActionsCell,
+  TableActionsHead,
   TableBody,
   TableCell,
   TableHead,
@@ -103,7 +105,7 @@ export function StaffTable({
           </TableHead>
           <TableHead>Charge RN</TableHead>
           <TableHead>Status</TableHead>
-          <TableHead></TableHead>
+          <TableActionsHead />
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -226,11 +228,11 @@ export function StaffTable({
                 )}
               </div>
             </TableCell>
-            <TableCell>
+            <TableActionsCell>
               <Button variant="ghost" size="sm" onClick={() => onEdit(s.id)}>
                 Edit
               </Button>
-            </TableCell>
+            </TableActionsCell>
           </TableRow>
         ))}
       </TableBody>

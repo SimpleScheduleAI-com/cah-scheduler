@@ -7,6 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
+  TableActionsCell,
+  TableActionsHead,
   TableBody,
   TableCell,
   TableHead,
@@ -477,7 +479,7 @@ export default function SwapsPage() {
                   <TableHead>Target Shift</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Notes</TableHead>
-                  <TableHead>Actions</TableHead>
+                  <TableActionsHead>Actions</TableActionsHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -493,7 +495,7 @@ export default function SwapsPage() {
                       }
                     >
                       <TableCell className="font-medium">
-                        <span className="inline-flex items-center gap-2">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           {req.requestor?.firstName} {req.requestor?.lastName}
                           {isPractice && (
                             <Badge variant="default" className="text-xs">
@@ -529,10 +531,10 @@ export default function SwapsPage() {
                           {req.status}
                         </Badge>
                       </TableCell>
-                      <TableCell className="max-w-50 truncate">
+                      <TableCell className="min-w-40 break-words whitespace-normal">
                         {stripPracticeMarker(req.notes)}
                       </TableCell>
-                      <TableCell>
+                      <TableActionsCell>
                         <div className="flex gap-1 items-center">
                           {req.status === "pending" && (
                             <>
@@ -564,7 +566,7 @@ export default function SwapsPage() {
                             title="Swap Request History"
                           />
                         </div>
-                      </TableCell>
+                      </TableActionsCell>
                     </TableRow>
                   );
                 })}

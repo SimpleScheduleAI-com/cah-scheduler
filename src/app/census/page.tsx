@@ -16,6 +16,8 @@ import {
 } from "@/components/ui/select";
 import {
   Table,
+  TableActionsCell,
+  TableActionsHead,
   TableBody,
   TableCell,
   TableHead,
@@ -359,7 +361,7 @@ export default function CensusPage() {
                         <TableHead>Hours</TableHead>
                         <TableHead>Unit</TableHead>
                         <TableHead>Current Tier</TableHead>
-                        <TableHead>Set Tier</TableHead>
+                        <TableActionsHead>Set Tier</TableActionsHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -395,7 +397,7 @@ export default function CensusPage() {
                             <TableCell>
                               <TierDot color={s.acuityLevel} />
                             </TableCell>
-                            <TableCell>
+                            <TableActionsCell>
                               <Select
                                 value={displayColor ?? ""}
                                 onValueChange={(v) =>
@@ -427,7 +429,7 @@ export default function CensusPage() {
                                   ))}
                                 </SelectContent>
                               </Select>
-                            </TableCell>
+                            </TableActionsCell>
                           </TableRow>
                         );
                       })}
