@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
+import { showsManagerLogout } from "@/lib/layout/chrome";
 import { useSession } from "@/lib/auth/use-session";
 // Single source of truth for the footer version — package.json.version is
 // kept in lockstep with CHANGELOG.md's latest entry (a hardcoded string here
@@ -508,7 +509,7 @@ export function Sidebar() {
           ))}
         </nav>
         <div className="border-t p-4">
-          {user && (
+          {showsManagerLogout(user) && (
             <button
               type="button"
               onClick={() => logout()}

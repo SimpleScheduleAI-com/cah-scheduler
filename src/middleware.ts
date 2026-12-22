@@ -8,7 +8,11 @@ import {
   SESSION_MAX_AGE_SECONDS,
   SESSION_DURATION_MS,
 } from "@/lib/auth/session";
-import { authorize } from "@/lib/auth/roles";
+import {
+  authorize,
+  isNursePortalRequest,
+  isNurseSurface,
+} from "@/lib/auth/roles";
 
 // EDGE-PURITY: this module and its imports (session.ts, roles.ts) must contain
 // NO node:crypto, NO Buffer, NO "@/db". Do not add server-only imports here.
@@ -58,14 +62,29 @@ function isApiPath(pathname: string): boolean {
   return pathname === "/api" || pathname.startsWith("/api/");
 }
 
-/** True for the nurse portal surface: /my, /my/*, /api/my, /api/my/*. */
-function isNurseSurface(pathname: string): boolean {
-  return (
-    pathname === "/my" ||
-    pathname.startsWith("/my/") ||
-    pathname === "/api/my" ||
-    pathname.startsWith("/api/my/")
-  );
+/**
+ * The origin the browser sees. Behind Railway's proxy, nextUrl carries the
+ * container's own host, while the Referer carries the public domain.
+ */
+function browserOrigin(request: NextRequest): string {
+  const { headers, nextUrl } = request;
+  const first = (name: string) => headers.get(name)?.split(",")[0].trim();
+  const host = first("x-forwarded-host") || first("host") || nextUrl.host;
+  const protocol =
+    first("x-forwarded-proto") || nextUrl.protocol.replace(":", "");
+  return `${protocol}://${host}`;
+}
+
+/**
+ * Lets the request through with no identity. Incoming identity headers are
+ * stripped so nobody can spoof them: only the enforced path below sets them.
+ */
+function passThroughAsAnonymous(request: NextRequest): NextResponse {
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.delete("x-user-id");
+  requestHeaders.delete("x-user-role");
+  requestHeaders.delete("x-staff-id");
+  return NextResponse.next({ request: { headers: requestHeaders } });
 }
 
 export async function middleware(request: NextRequest) {
@@ -81,22 +100,33 @@ export async function middleware(request: NextRequest) {
   // Invalid / missing session.
   if (!payload) {
     // Demo/local mode: manager surfaces are open with no login; only the
-    // nurse portal stays enforced. Anonymous requests must not be able to
-    // spoof identity headers, so strip any incoming ones before passing
-    // through — the enforced (nurse) path below is the only one allowed to
-    // set them.
+    // nurse portal stays enforced.
     if (AUTH_SCOPE === "nurse_only" && !isNurseSurface(pathname)) {
-      const requestHeaders = new Headers(request.headers);
-      requestHeaders.delete("x-user-id");
-      requestHeaders.delete("x-user-role");
-      requestHeaders.delete("x-staff-id");
-      return NextResponse.next({ request: { headers: requestHeaders } });
+      return passThroughAsAnonymous(request);
     }
 
     if (isApiPath(pathname)) return unauthorizedJson();
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", pathname);
     return NextResponse.redirect(loginUrl);
+  }
+
+  // Demo/local mode: a signed-in nurse is an anonymous visitor outside the
+  // nurse portal, so the manager pages open in another tab of the same browser
+  // (one session cookie). Safe: in this scope those routes are already open to
+  // anyone with no cookie, so she gains nothing a stranger lacks. A call from a
+  // nurse page keeps her identity: the shared APIs scope their data by it, and
+  // must return the manager's full data to a manager page.
+  if (
+    AUTH_SCOPE === "nurse_only" &&
+    payload.role === "nurse" &&
+    !isNursePortalRequest(
+      pathname,
+      request.headers.get("referer"),
+      browserOrigin(request),
+    )
+  ) {
+    return passThroughAsAnonymous(request);
   }
 
   // Authorize the route for the role.

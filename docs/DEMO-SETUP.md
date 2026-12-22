@@ -39,6 +39,10 @@ to Olivia or the manager without typing. The nurses are listed only after the
 sample roster is imported, and the manager only while `SEED_MANAGER_PASSWORD`
 is not set.
 
+To show both sides at once, sign in as a nurse in one tab and open `/dashboard`
+in another tab of the same browser (or use **Manager view (no sign-in needed)**
+on the login page). The nurse stays signed in.
+
 **Pay rates are open in the demo.** The rates and dollar figures are hidden from
 nurses only when the app runs with full sign-in (`AUTH_ENABLED=true` and no
 `AUTH_SCOPE`). The demo runs with `AUTH_SCOPE=nurse_only`, so anyone who can open

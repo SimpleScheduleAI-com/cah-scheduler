@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -14,12 +15,15 @@ interface LoginFormProps {
   defaultPassword: string;
   /** The demo logins to offer; empty (no picker) unless DEMO_PREFILL is on. */
   demoAccounts: DemoAccount[];
+  /** The manager pages are open without a login (AUTH_SCOPE=nurse_only). */
+  managerViewOpen: boolean;
 }
 
 function LoginFormInner({
   defaultEmail,
   defaultPassword,
   demoAccounts,
+  managerViewOpen,
 }: LoginFormProps) {
   const router = useRouter();
   const { refresh } = useSession();
@@ -161,6 +165,16 @@ function LoginFormInner({
             </button>
           </div>
         </form>
+        {managerViewOpen && (
+          <p className="mt-4 text-center">
+            <Link
+              href="/dashboard"
+              className="text-primary text-sm underline-offset-4 hover:underline"
+            >
+              Manager view (no sign-in needed)
+            </Link>
+          </p>
+        )}
       </CardContent>
     </Card>
   );

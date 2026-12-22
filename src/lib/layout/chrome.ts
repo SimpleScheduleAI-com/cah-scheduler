@@ -9,3 +9,14 @@ export function hasManagerChrome(pathname: string | null): boolean {
   const isNursePortal = pathname === "/my" || pathname.startsWith("/my/");
   return !isLogin && !isNursePortal;
 }
+
+/**
+ * The sidebar's Log out button is the manager's. On the demo a nurse signed in
+ * on another tab shares the browser's one session; she is not the signed-in
+ * manager, and logging out here would end her session there.
+ */
+export function showsManagerLogout(
+  user: { role: "manager" | "nurse" } | null,
+): boolean {
+  return user?.role === "manager";
+}

@@ -35,6 +35,17 @@ decisions get appended in the same session they are made (CLAUDE.md rule).
   portal enforced; chosen so the founder can demo the manager app without
   login while nurse logins stay real. Anonymous pass-through strips identity
   headers to prevent spoofing. Local/demo only.
+  - **2026-12-22 — In this scope a nurse session is an anonymous visitor outside
+    the nurse portal.** Before, a signed-in nurse was sent from every manager
+    page to `/my`, so she had less access than a stranger, and the founder could
+    not show the nurse page and the manager pages side by side in one browser
+    (one session cookie). Now the request says which side it belongs to: its
+    path (`/my*`, `/api/my*`), or, for an API call, a same-origin Referer under
+    `/my` (`isNursePortalRequest`, `src/lib/auth/roles.ts`). Nurse-portal
+    requests keep her identity and the nurse allow-list; everything else passes
+    through with no identity, which those routes already allow to anyone. Not
+    changed: full sign-in (scope "all"), manager sessions, and requests with no
+    session.
 - **2026-07 — Demo showroom as separate service.** Second Railway service +
   `DEMO_MODE` flag + guarded reset endpoint (bearer secret or same-origin;
   60s limit; `resetDemoData()` throws outside demo mode); becomes a `demo`

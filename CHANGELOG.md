@@ -15,6 +15,12 @@ password; only James Wilson was filled in, so Olivia Bennett and the manager
 had to be typed. Demo only: it shows when `DEMO_PREFILL` is `"true"`, and with
 it off the login page is as before.
 
+Also, on the demo a signed-in nurse can open the manager pages in another tab.
+The founder wants to put in a leave request as a nurse and watch it appear on
+the manager's Leave page, side by side; before, signing in as a nurse sent every
+manager page back to `/my`, so a signed-in nurse had less access than a visitor
+with no login. Only with `AUTH_SCOPE=nurse_only`; full sign-in is unchanged.
+
 ### Added
 
 - **"Demo sign-in" on `/login`** (`components/auth/login-form.tsx`,
@@ -33,9 +39,25 @@ it off the login page is as before.
   imported again, so only the manager is listed and filled in. With
   nobody to list there is no drop-down and the fields are empty (before, James
   was filled in though his login did not exist and was refused).
+- **"Manager view (no sign-in needed)" on `/login`**
+  (`components/auth/login-form.tsx`, `app/login/page.tsx`): a link to
+  `/dashboard` under the form, only with sign-in on and `AUTH_SCOPE=nurse_only`.
 
 ### Changed
 
+- **A nurse session is an anonymous visitor outside the nurse portal, on the
+  demo only** (`middleware.ts`, `isNursePortalRequest` in `lib/auth/roles.ts`):
+  the manager pages and their API calls pass through without her identity,
+  where before they redirected to `/my` or answered 403. She gains nothing a
+  visitor with no login lacks. `/my`, `/api/my` and any API call made from a
+  page under `/my` (told by the Referer header) keep her identity and limits,
+  so approving leave from the nurse portal is still 403. The Referer is compared
+  with the public address (`x-forwarded-host`, then `host`), because behind
+  Railway the app's own idea of its address is the container's.
+- **The sidebar's Log out button shows only for a signed-in manager**
+  (`components/layout/sidebar.tsx`, `showsManagerLogout` in
+  `lib/layout/chrome.ts`), so it cannot end the nurse's session in the other
+  tab.
 - **One list of demo accounts** (`lib/auth/demo-accounts.ts`): the nurse
   logins and the manager's defaults moved there from
   `lib/auth/provision-users.ts`; `provisionAuthUsers`, `db/create-users.ts`
@@ -45,7 +67,8 @@ it off the login page is as before.
 - Docs: `DEMO-LOGINS.md` (the drop-down; corrected: a demo reset removes the
   nurse accounts, and they come back only after the sample roster is imported
   again), `docs/DEMO-SETUP.md`, `docs/ARCHITECTURE.md`,
-  `docs/nurse-auth-phase1-spec.md`.
+  `docs/nurse-auth-phase1-spec.md`; for the nurse session on the demo also
+  `docs/DECISIONS.md` and `docs/KNOWN-TRAPS.md`.
 
 ### Tests
 
@@ -57,7 +80,12 @@ it off the login page is as before.
   server renders it): with the flag off no demo email or password in the props
   or the HTML; with it on the labelled drop-down with James filled in; with
   the manager's own password set, neither the manager nor the password on the page; before the
-  roster is imported; inactive accounts.
+  roster is imported; inactive accounts. The manager-view link is on the page
+  only with `AUTH_SCOPE=nurse_only`.
+- `auth/roles.test.ts`, `auth/middleware.test.ts`, `lib/chrome.test.ts`: which
+  requests belong to the nurse portal; what a nurse session gets on each side,
+  also behind a proxy; full sign-in still redirects and answers 403; who gets
+  the Log out button.
 
 ## [1.28.0] - 2026-12-20
 

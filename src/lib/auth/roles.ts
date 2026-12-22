@@ -144,3 +144,37 @@ export function authorize(
   // Non-API pages.
   return nursePageAllowed(pathname) ? "allow" : "deny";
 }
+
+/** True for the nurse portal surface: /my, /my/*, /api/my, /api/my/*. */
+export function isNurseSurface(pathname: string): boolean {
+  return (
+    pathname === "/my" ||
+    pathname.startsWith("/my/") ||
+    pathname === "/api/my" ||
+    pathname.startsWith("/api/my/")
+  );
+}
+
+/**
+ * Does this request belong to the nurse portal? Its own paths do, and so does
+ * an API call made by a page under /my: the nurse pages also use APIs the
+ * manager pages share (/api/staff-leave, /api/swap-requests, ...), and only
+ * the Referer tells the two apart. `origin` is the one the browser sees.
+ */
+export function isNursePortalRequest(
+  pathname: string,
+  referer: string | null,
+  origin: string,
+): boolean {
+  if (isNurseSurface(pathname)) return true;
+  if (!isApiPath(pathname) || !referer) return false;
+  try {
+    const page = new URL(referer);
+    return (
+      page.origin === origin &&
+      (page.pathname === "/my" || page.pathname.startsWith("/my/"))
+    );
+  } catch {
+    return false;
+  }
+}

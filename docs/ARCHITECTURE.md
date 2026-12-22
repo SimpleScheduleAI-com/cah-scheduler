@@ -593,7 +593,8 @@ is `RULES_SPECIFICATION.md` §12.14):
   `src/app/api/my` is in its walk. Add any new cost key name to that test's
   list. This holds only with full sign-in (`AUTH_ENABLED=true`, no
   `AUTH_SCOPE`); with sign-in off or `AUTH_SCOPE=nurse_only` the manager routes
-  are open, so every rate shows and the exported workbook carries pay rates.
+  are open, also to a signed-in nurse, so every rate shows and the exported
+  workbook carries pay rates.
 - Schema: `staff.hourly_rate` (nullable real) reaches a database through
   `drizzle-kit push`, not a migration file (see KNOWN-TRAPS). So do the
   verdict columns `scenario.offered` and `scenario.not_offered_reason`
@@ -767,7 +768,10 @@ startup rather than silently running unsigned sessions.
 nurse portal (`/my*`, `/api/my*`): manager surfaces become reachable with no
 login, and anonymous requests to them have any incoming `x-user-id` /
 `x-user-role` / `x-staff-id` headers stripped before passing through, so a
-client can't spoof identity on the open path.
+client can't spoof identity on the open path. A signed-in nurse is treated the
+same way outside the nurse portal; an API call keeps her identity only when it
+is under `/api/my` or its Referer is a page under `/my` on the same origin
+(`isNursePortalRequest`, `src/lib/auth/roles.ts`).
 
 `provisionAuthUsers()` (`src/lib/auth/provision-users.ts`) re-creates the
 demo manager login (`SEED_MANAGER_EMAIL`/`SEED_MANAGER_PASSWORD`, defaulting

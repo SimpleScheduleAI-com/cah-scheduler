@@ -1,9 +1,10 @@
 /**
  * Which routes get the manager chrome (sidebar, menu button, first-schedule
- * pop-up). /login and the nurse portal /my* do not.
+ * pop-up). /login and the nurse portal /my* do not. And who gets the sidebar's
+ * Log out button.
  */
 import { describe, it, expect } from "vitest";
-import { hasManagerChrome } from "@/lib/layout/chrome";
+import { hasManagerChrome, showsManagerLogout } from "@/lib/layout/chrome";
 
 describe("hasManagerChrome", () => {
   it("is true for manager pages", () => {
@@ -30,5 +31,13 @@ describe("hasManagerChrome", () => {
   });
   it("treats a missing path as manager chrome", () => {
     expect(hasManagerChrome(null)).toBe(true);
+  });
+});
+
+describe("showsManagerLogout", () => {
+  it("is true only for a signed-in manager", () => {
+    expect(showsManagerLogout({ role: "manager" })).toBe(true);
+    expect(showsManagerLogout({ role: "nurse" })).toBe(false);
+    expect(showsManagerLogout(null)).toBe(false);
   });
 });

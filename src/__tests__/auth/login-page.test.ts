@@ -1,7 +1,8 @@
 /**
  * The login page as the server renders it (scratch database): the demo
  * sign-in picker with DEMO_PREFILL on, and no demo email or password in the
- * props or the HTML with it off.
+ * props or the HTML with it off; the manager-view link only with
+ * AUTH_SCOPE=nurse_only.
  */
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
@@ -30,6 +31,8 @@ const SECRETS = [MANAGER, JAMES, OLIVIA].flatMap((a) => [a.email, a.password]);
 
 beforeEach(() => {
   delete process.env.DEMO_PREFILL;
+  delete process.env.AUTH_ENABLED;
+  delete process.env.AUTH_SCOPE;
   delete process.env.SEED_MANAGER_EMAIL;
   delete process.env.SEED_MANAGER_PASSWORD;
 });
@@ -152,4 +155,23 @@ describe("login page", () => {
       expect(html).not.toContain(secret);
     }
   });
+
+  it.each([
+    ["true", "nurse_only", true],
+    ["true", "all", false],
+    ["true", undefined, false],
+    [undefined, "nurse_only", false],
+  ])(
+    "AUTH_ENABLED %s, AUTH_SCOPE %s: link to the manager view shown: %s",
+    async (enabled, scope, shown) => {
+      await setUp(false);
+      if (enabled) process.env.AUTH_ENABLED = enabled;
+      if (scope) process.env.AUTH_SCOPE = scope;
+      const { html } = await renderPage();
+      const link =
+        /<a[^>]*href="\/dashboard"[^>]*>Manager view \(no sign-in needed\)<\/a>/;
+      expect(link.test(html)).toBe(shown);
+      expect(html).toContain("Log in as manager");
+    },
+  );
 });

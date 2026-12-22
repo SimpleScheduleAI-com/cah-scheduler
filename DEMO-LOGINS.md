@@ -36,6 +36,10 @@ while the nurse portal (`/my`, `/api/my/*`) still requires a real nurse login:
 
 `AUTH_ENABLED=true AUTH_SCOPE=nurse_only DEMO_PREFILL=true AUTH_SECRET=local-test-secret npm run dev`
 
+In this mode you can stay signed in as a nurse in one tab and open the manager
+pages in another tab of the same browser, for example to watch a leave request
+arrive. The login page has a **Manager view (no sign-in needed)** link.
+
 This is for local/demo use only — a real pilot always runs with full scope
 (`AUTH_SCOPE` unset or any value other than `nurse_only`), which requires a
 login for every surface as documented above.

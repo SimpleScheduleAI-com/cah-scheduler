@@ -7,7 +7,7 @@ import {
   demoSignInAccounts,
 } from "@/lib/auth/demo-accounts";
 
-// Read at request time so DEMO_PREFILL toggles without a rebuild.
+// Read at request time so DEMO_PREFILL and AUTH_SCOPE toggle without a rebuild.
 export const dynamic = "force-dynamic";
 
 /** Emails that can sign in now (a demo reset removes the nurse logins). */
@@ -31,6 +31,10 @@ export default function LoginPage() {
       defaultEmail={preselected?.email ?? ""}
       defaultPassword={preselected?.password ?? ""}
       demoAccounts={demoAccounts}
+      managerViewOpen={
+        process.env.AUTH_ENABLED === "true" &&
+        process.env.AUTH_SCOPE === "nurse_only"
+      }
     />
   );
 }

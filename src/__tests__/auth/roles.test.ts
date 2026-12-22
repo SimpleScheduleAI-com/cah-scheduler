@@ -2,7 +2,7 @@
  * Unit tests for src/lib/auth/roles.ts — pure authorization matrix.
  */
 import { describe, it, expect } from "vitest";
-import { authorize } from "@/lib/auth/roles";
+import { authorize, isNursePortalRequest } from "@/lib/auth/roles";
 
 describe("authorize — nurse allow-list", () => {
   const allow: [string, string][] = [
@@ -116,5 +116,35 @@ describe("authorize — manager allow-all", () => {
 
   it.each(samples)("allows manager %s %s", (path, method) => {
     expect(authorize(path, method, "manager")).toBe("allow");
+  });
+});
+
+describe("isNursePortalRequest", () => {
+  const ORIGIN = "https://demo.example.com";
+  const cases: [string, string | null, boolean][] = [
+    // The nurse surface itself, whatever the referer.
+    ["/my", null, true],
+    ["/my/leave", null, true],
+    ["/api/my", null, true],
+    ["/api/my/notifications", `${ORIGIN}/dashboard`, true],
+    // Shared APIs: the page that called them decides.
+    ["/api/staff-leave", `${ORIGIN}/my`, true],
+    ["/api/staff-leave", `${ORIGIN}/my/leave`, true],
+    ["/api/staff-leave", `${ORIGIN}/my/leave?tab=1`, true],
+    ["/api/staff-leave", `${ORIGIN}/leave`, false],
+    ["/api/staff-leave", `${ORIGIN}/mystery`, false],
+    ["/api/staff-leave", "https://evil.example/my", false],
+    ["/api/staff-leave", "http://demo.example.com/my", false],
+    ["/api/staff-leave", null, false],
+    ["/api/staff-leave", "", false],
+    ["/api/staff-leave", "not a url", false],
+    // Pages are decided by their own path only.
+    ["/dashboard", `${ORIGIN}/my`, false],
+    ["/mystery", null, false],
+    ["/api/mystery", null, false],
+  ];
+
+  it.each(cases)("%s with referer %s → %s", (pathname, referer, expected) => {
+    expect(isNursePortalRequest(pathname, referer, ORIGIN)).toBe(expected);
   });
 });

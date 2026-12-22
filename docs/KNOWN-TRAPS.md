@@ -1044,3 +1044,14 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   session with no staff id (a sign-in not linked to a staff record) must be
   refused (`nurseWithoutStaff`, `src/lib/auth/nurse-scope.ts`), never fall back
   to the id in the body or query.
+- **With `AUTH_SCOPE=nurse_only`, the Referer decides whose data a shared API
+  returns (2026-12-22, 1.29.0).** The nurse pages call APIs outside `/api/my`
+  (`/api/staff-leave`, `/api/swap-requests`, `/api/prn-availability`,
+  `/api/staff/[id]/schedule`), which the manager pages use too. The middleware
+  forwards the nurse's identity only when the Referer is a page under `/my` on
+  the same origin. A nurse-page fetch sent with no referrer (for example
+  `referrerPolicy: "no-referrer"`, or a site-wide `Referrer-Policy` that drops
+  the path) is answered as an anonymous visitor: everyone's data, not hers.
+  Compare the Referer with the forwarded host, never `nextUrl.origin`: behind
+  Railway that is the container's own address (`browserOrigin`,
+  `src/middleware.ts`).
