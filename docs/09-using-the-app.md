@@ -572,6 +572,19 @@ When you click a staff member's **name** (not the edit button), a calendar opens
 4. Manager clicks "Approve" on their choice
 5. Assignment is created automatically
 
+### Messages to Nurses
+
+Nurses see these under the bell in the nurse app. You do not have to send anything.
+
+| When                                      | Who gets a message                                          | What it says                                                                       |
+| ----------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| The shift opens                           | Every nurse who could cover it                              | "Open shift you could pick up". She can raise her hand to show interest            |
+| You approve a nurse                       | The nurse you chose, whether or not she raised her hand     | "You were picked for an open shift"                                                |
+| You approve a nurse, or choose the agency | Everyone else who was told about the shift or raised a hand | "Open shift filled". Nurses who raised a hand are also thanked for being available |
+| You cancel the request                    | Everyone who was told about the shift or raised a hand      | "Open shift no longer needs cover"                                                 |
+
+The nurse whose shift it was gets none of these. If you choose the agency and later find a nurse of your own, that nurse is told she was picked; the others are not told a second time.
+
 ### Reading a Candidate Card
 
 Each candidate card lists what is in their favour with a green tick and what is against them with an amber cross. Each point appears once, in one place. The crosses tell you why someone ranks lower: a short rest before the shift, several days in a row already, already working several weekends this period (this one only appears when the shift you are covering is on a weekend), or having covered extra shifts recently or already covering a callout this week. Weekends are counted as weekends: a Saturday and the Sunday after it count as one.

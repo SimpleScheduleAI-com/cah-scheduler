@@ -420,6 +420,9 @@ export async function PUT(
           Infinity,
         );
 
+        // Named here so the notifications below can point at this posting.
+        const openShiftId = crypto.randomUUID();
+
         db.transaction(() => {
           // Mark the requesting assignment as swapped so it's hidden from the grid
           db.update(assignment)
@@ -432,6 +435,7 @@ export async function PUT(
           // Create an open_shift coverage request so the manager can find a replacement
           db.insert(openShift)
             .values({
+              id: openShiftId,
               shiftId: requestingAssignment.shiftId,
               originalStaffId: existing.requestingStaffId,
               originalAssignmentId: requestingAssignment.id,
@@ -484,6 +488,7 @@ export async function PUT(
               notification,
               composeOpenShiftPosted({
                 staffId: c.staffId,
+                openShiftId,
                 date: swapShiftInfo?.date ?? "",
                 shiftLabel:
                   swapShiftInfo?.name ?? swapShiftInfo?.shiftType ?? "Shift",

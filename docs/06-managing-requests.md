@@ -99,6 +99,8 @@ Manager approves one → Assignment created!
 - Click "Approve" on chosen candidate
 - Assignment is created automatically
 
+**What the nurses are told:** every nurse who could cover the shift gets a message in the nurse app when it opens, and another when you decide. See [Messages to nurses](./09-using-the-app.md#messages-to-nurses).
+
 #### If Leave is Last-Minute (≤ 7 days)
 
 This is treated as a **callout** situation:
@@ -255,6 +257,7 @@ Log this as an **open swap request** (leave Target Staff blank). When you approv
 1. The requesting staff member's assignment is marked as unavailable (hidden from the grid)
 2. A **Coverage Request** is automatically created for that shift — it appears on the Coverage page exactly like a leave or callout replacement request
 3. Use the Coverage page to find a replacement through the normal escalation workflow
+4. Nurses who could cover it are told that it is open, and told again when you fill or cancel it
 
 ---
 

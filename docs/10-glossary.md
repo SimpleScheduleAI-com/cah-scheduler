@@ -209,7 +209,7 @@ A type of shift where staff isn't at the hospital but must be available to come 
 
 ### Open Shift
 
-A shift that needs coverage, created when leave is approved in advance. Less urgent than a callout. Staff can view and claim open shifts on the Open Shifts page.
+A shift that needs coverage, created when leave is approved in advance. Less urgent than a callout. Nurses who could cover it are told in the nurse app and can raise a hand; the manager chooses who works it on the Open Shifts page, and the nurses are told how it ended.
 
 ### Orientee
 

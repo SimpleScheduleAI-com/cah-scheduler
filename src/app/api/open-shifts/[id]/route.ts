@@ -14,6 +14,7 @@ import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import { checkStaffAvailability } from "@/lib/coverage/find-candidates";
 import { reflagOvertimeForStaffWeek } from "@/lib/staffing/overtime-flag";
 import { canBeCharge } from "@/lib/staffing/qualifications";
+import { notifyOpenShiftDecided } from "@/lib/notifications/open-shift-outcome";
 
 /** Whether this person may hold the charge flag (RN, charge-qualified, Level 4+). */
 function staffCanBeCharge(staffId: string): boolean {
@@ -167,6 +168,8 @@ export async function PUT(
         })
         .run();
 
+      notifyOpenShiftDecided(existing, "agency", null);
+
       return NextResponse.json(updated);
     }
 
@@ -299,6 +302,8 @@ export async function PUT(
       return updatedRow;
     });
 
+    notifyOpenShiftDecided(existing, "filled", body.selectedStaffId);
+
     return NextResponse.json(updated);
   }
 
@@ -425,6 +430,8 @@ export async function PUT(
       return updatedRow;
     });
 
+    notifyOpenShiftDecided(existing, "filled", body.filledByStaffId);
+
     return NextResponse.json(updated);
   }
 
@@ -453,6 +460,8 @@ export async function PUT(
         createdAt: new Date().toISOString(),
       })
       .run();
+
+    notifyOpenShiftDecided(existing, "cancelled", null);
 
     return NextResponse.json(updated);
   }

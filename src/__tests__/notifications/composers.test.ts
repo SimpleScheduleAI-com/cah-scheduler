@@ -13,6 +13,8 @@ import {
   composeLeaveDecided,
   composeCalloutPosted,
   composeAssignmentAmended,
+  composeOpenShiftDecided,
+  composeOpenShiftPosted,
   insertNotification,
 } from "@/lib/notifications/notify";
 
@@ -210,5 +212,120 @@ describe("composeAssignmentAmended", () => {
     });
     expect(d.title).toBe("You were removed from a published shift");
     expect(d.body).toBe("Night on 2026-09-20 (ICU). Reason: Low census");
+  });
+});
+
+describe("composeOpenShiftPosted", () => {
+  it("links to the schedule page and names the posting it is about", () => {
+    const d = composeOpenShiftPosted({
+      staffId: "s1",
+      openShiftId: "os-1",
+      date: "2027-02-20",
+      shiftLabel: "Night Shift",
+      unit: "Med-Surg",
+    });
+    expect(d.type).toBe("open_shift_posted");
+    expect(d.href).toBe("/my?openShift=os-1");
+    expect(d.body).toContain("Night Shift on 2027-02-20 (Med-Surg)");
+  });
+});
+
+describe("composeOpenShiftDecided: who hears what", () => {
+  const decide = (
+    over: Partial<Parameters<typeof composeOpenShiftDecided>[0]>,
+  ) =>
+    composeOpenShiftDecided({
+      outcome: "filled",
+      assignedStaffId: null,
+      originalStaffId: "away",
+      toldStaffIds: [],
+      raisedHandStaffIds: [],
+      date: "2027-02-20",
+      shiftLabel: "Night Shift",
+      unit: "Med-Surg",
+      ...over,
+    });
+  const SHIFT = "Night Shift on 2027-02-20 (Med-Surg)";
+  const picked = (staffId: string) => ({
+    staffId,
+    type: "open_shift_decided",
+    title: "You were picked for an open shift",
+    body: `${SHIFT}. Your manager assigned you to this shift.`,
+    href: "/my",
+  });
+  const covered = (staffId: string, thanks: boolean) => ({
+    staffId,
+    type: "open_shift_decided",
+    title: "Open shift filled",
+    body: `${SHIFT} has been covered.${thanks ? " Thank you for being available." : ""}`,
+    href: "/my",
+  });
+
+  it("a picked nurse who raised a hand hears once, that she was picked", () => {
+    expect(
+      decide({
+        assignedStaffId: "ann",
+        toldStaffIds: ["ann"],
+        raisedHandStaffIds: ["ann"],
+      }),
+    ).toEqual([picked("ann")]);
+  });
+
+  it("a picked nurse who did not raise a hand, or was never told, hears the same", () => {
+    expect(decide({ assignedStaffId: "ann", toldStaffIds: ["ann"] })).toEqual([
+      picked("ann"),
+    ]);
+    expect(decide({ assignedStaffId: "ann" })).toEqual([picked("ann")]);
+  });
+
+  it("a volunteer who was not picked is thanked; a told-only nurse hears it is covered", () => {
+    expect(
+      decide({
+        assignedStaffId: "ann",
+        toldStaffIds: ["ann", "bea", "cat"],
+        raisedHandStaffIds: ["bea"],
+      }),
+    ).toEqual([picked("ann"), covered("bea", true), covered("cat", false)]);
+  });
+
+  it("the nurse whose shift it was hears nothing, in every outcome", () => {
+    for (const outcome of ["filled", "agency", "cancelled"] as const) {
+      expect(
+        decide({
+          outcome,
+          assignedStaffId: "away",
+          toldStaffIds: ["away"],
+          raisedHandStaffIds: ["away"],
+        }),
+      ).toEqual([]);
+    }
+  });
+
+  it("cancelled: everyone told or volunteering hears it no longer needs cover", () => {
+    const drafts = decide({
+      outcome: "cancelled",
+      toldStaffIds: ["bea", "cat"],
+      raisedHandStaffIds: ["bea"],
+    });
+    expect(drafts.map((d) => d.staffId)).toEqual(["bea", "cat"]);
+    for (const d of drafts) {
+      expect(d.title).toBe("Open shift no longer needs cover");
+      expect(d.body).toBe(`${SHIFT} no longer needs cover.`);
+    }
+  });
+
+  it("agency: covered for everyone, nobody is picked", () => {
+    expect(
+      decide({
+        outcome: "agency",
+        toldStaffIds: ["bea", "cat"],
+        raisedHandStaffIds: ["bea"],
+      }),
+    ).toEqual([covered("bea", true), covered("cat", false)]);
+  });
+
+  it("nobody told and nobody assigned: no messages", () => {
+    expect(decide({ outcome: "agency" })).toEqual([]);
+    expect(decide({ outcome: "cancelled" })).toEqual([]);
   });
 });

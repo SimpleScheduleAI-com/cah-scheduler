@@ -255,6 +255,9 @@ async function handleLeaveApproval(
       );
     }
 
+    // Named here so the notifications below can point at this posting.
+    const openShiftId = crypto.randomUUID();
+
     // All mutations for one affected assignment commit atomically: a crash
     // mid-loop previously left the assignment cancelled with no coverage
     // record — the nurse vanished from the grid with nothing to replace her.
@@ -348,6 +351,7 @@ async function handleLeaveApproval(
         const newCoverageRequest = db
           .insert(openShift)
           .values({
+            id: openShiftId,
             shiftId: a.shiftId,
             originalStaffId: staffId,
             originalAssignmentId: a.assignmentId,
@@ -418,6 +422,7 @@ async function handleLeaveApproval(
                 })
               : composeOpenShiftPosted({
                   staffId: c.staffId,
+                  openShiftId,
                   date: a.shiftDate,
                   shiftLabel,
                   unit: defInfo?.unit ?? a.scheduleUnit,

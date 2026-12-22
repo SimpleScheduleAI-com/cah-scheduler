@@ -195,6 +195,16 @@ export function composeLeaveDecided(params: {
 }
 
 /**
+ * The link stored on an "open shift posted" notification. It opens the nurse's
+ * schedule page like "/my" does (the page ignores the query), and it is also
+ * the only record of WHICH posting she was told about, so that she can be told
+ * how that posting ended (open-shift-outcome.ts).
+ */
+export function openShiftPostedHref(openShiftId: string): string {
+  return `/my?openShift=${openShiftId}`;
+}
+
+/**
  * An open shift was posted that this nurse is rule-eligible to cover. Sent to
  * EVERY eligible nurse, not a top-3 — visibility is not a recommendation
  * (founder direction 2026-08-15). Raising a hand is interest only; the
@@ -202,6 +212,7 @@ export function composeLeaveDecided(params: {
  */
 export function composeOpenShiftPosted(params: {
   staffId: string;
+  openShiftId: string;
   date: string;
   shiftLabel: string;
   unit: string;
@@ -211,8 +222,78 @@ export function composeOpenShiftPosted(params: {
     type: "open_shift_posted",
     title: "Open shift you could pick up",
     body: `${params.shiftLabel} on ${params.date} (${params.unit}) needs coverage. Interested? Raise your hand from your schedule page.`,
-    href: "/my",
+    href: openShiftPostedHref(params.openShiftId),
   };
+}
+
+/** How the manager closed an open shift. */
+export type OpenShiftOutcome = "filled" | "agency" | "cancelled";
+
+/**
+ * Who hears what when the manager decides an open shift. One draft per person:
+ * - the nurse assigned to it: "You were picked" (raised hand or not);
+ * - everyone else who was told about it or raised a hand: it has been covered
+ *   (by a colleague or by agency), or it no longer needs cover (cancelled);
+ * - the nurse whose shift it was: nothing.
+ */
+export function composeOpenShiftDecided(params: {
+  outcome: OpenShiftOutcome;
+  /** The staff member assigned to the shift; null for agency and cancel. */
+  assignedStaffId: string | null;
+  originalStaffId: string;
+  toldStaffIds: string[];
+  raisedHandStaffIds: string[];
+  date: string;
+  shiftLabel: string;
+  unit: string;
+}): NotificationDraft[] {
+  const { assignedStaffId, originalStaffId } = params;
+  const shiftText = `${params.shiftLabel} on ${params.date} (${params.unit})`;
+  const draft = (
+    staffId: string,
+    title: string,
+    body: string,
+  ): NotificationDraft => ({
+    staffId,
+    type: "open_shift_decided",
+    title,
+    body,
+    href: "/my",
+  });
+
+  const drafts: NotificationDraft[] = [];
+  if (assignedStaffId && assignedStaffId !== originalStaffId) {
+    drafts.push(
+      draft(
+        assignedStaffId,
+        "You were picked for an open shift",
+        `${shiftText}. Your manager assigned you to this shift.`,
+      ),
+    );
+  }
+
+  const raised = new Set(params.raisedHandStaffIds);
+  for (const staffId of new Set([...raised, ...params.toldStaffIds])) {
+    if (staffId === assignedStaffId || staffId === originalStaffId) continue;
+    if (params.outcome === "cancelled") {
+      drafts.push(
+        draft(
+          staffId,
+          "Open shift no longer needs cover",
+          `${shiftText} no longer needs cover.`,
+        ),
+      );
+    } else {
+      drafts.push(
+        draft(
+          staffId,
+          "Open shift filled",
+          `${shiftText} has been covered.${raised.has(staffId) ? " Thank you for being available." : ""}`,
+        ),
+      );
+    }
+  }
+  return drafts;
 }
 
 /**

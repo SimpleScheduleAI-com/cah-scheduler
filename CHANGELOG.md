@@ -6,6 +6,52 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.31.0] - 2026-12-22
+
+Nurses are told how an open shift ended. Approving leave (or an open swap)
+already told every nurse who could cover the shift that it was open, but when
+the manager filled or cancelled it nobody heard: the nurse who was picked got no
+message, and the ones who had raised a hand only saw it disappear from their
+page. Only notifications are added; who is offered, who is assigned, and the
+checks, statuses and audit entries are unchanged.
+
+### Added
+
+- **Three messages when the manager decides an open shift**
+  (`composeOpenShiftDecided` in `lib/notifications/notify.ts`, sent by the new
+  `lib/notifications/open-shift-outcome.ts` from
+  `app/api/open-shifts/[id]/route.ts`):
+  - the nurse assigned to it, whether or not she raised a hand: "You were picked
+    for an open shift";
+  - everyone else who was told about it or raised a hand: "Open shift filled"
+    ("... has been covered.", with "Thank you for being available." for a nurse
+    who raised a hand). Choosing agency sends this too, and nobody is "picked";
+  - on cancel, everyone who was told or raised a hand: "Open shift no longer
+    needs cover".
+- The nurse whose shift it was, inactive staff and the agency line get nothing.
+  A shift decided twice (agency first and a nurse found later, or the same
+  request sent again) does not repeat the message: only a newly assigned nurse,
+  and anyone who raised a hand since the agency choice, is told then.
+- A failed notification is logged and never fails the fill or the cancel.
+
+### Changed
+
+- **An "Open shift you could pick up" notification now carries the posting it is
+  about** in its link (`/my?openShift=<id>`, set in
+  `app/api/staff-leave/[id]/route.ts` and `app/api/swap-requests/[id]/route.ts`);
+  it opens the same page. This is how the app knows who was told, instead of
+  working out again who is eligible, which changes as the week fills up. Shifts
+  posted before this version are matched on the notification's text. No database
+  change.
+- Docs: `docs/06-managing-requests.md`, `docs/09-using-the-app.md`,
+  `docs/10-glossary.md`, `docs/ARCHITECTURE.md`.
+- Tests: `notifications/composers.test.ts` (who gets which message); new
+  `notifications/open-shift-outcome.test.ts` (the real routes on a scratch
+  database: approve, fill, cancel, agency, sent twice, open swap, a failing
+  notification).
+
+---
+
 ## [1.30.0] - 2026-12-22
 
 A manager can find a person by typing her name. In "New Leave Request" the

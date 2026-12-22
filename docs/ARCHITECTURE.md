@@ -848,10 +848,21 @@ design: notifications are a best-effort side effect, and callers wrap every
 notify call in try/catch that logs — a failure to notify must never block or
 roll back the underlying business action. Call sites: schedule publish
 (`/api/schedules/[id]`), the swap lifecycle (`/api/swap-requests`,
-`/api/swap-requests/[id]`), and leave decisions (`/api/staff-leave/[id]`).
+`/api/swap-requests/[id]`), leave decisions (`/api/staff-leave/[id]`), and
+open shifts: posted from an approved leave or open swap (`open_shift_posted`),
+then filled, given to agency or cancelled (`open_shift_decided`,
+`/api/open-shifts/[id]` through `notifyOpenShiftDecided`).
+
+Who hears how an open shift ended is read from stored data, never from
+eligibility recomputed at that moment: the raised hands (`open_shift_interest`)
+and the `open_shift_posted` rows, whose `href` (`/my?openShift=<id>`,
+`openShiftPostedHref`) is the only link from a notification to its posting. Keep
+that link if the page it opens ever changes.
+
 Nurses read their own notifications via `GET /api/my/notifications`.
 
-Key files: `src/lib/notifications/notify.ts`, `src/db/schema.ts`
+Key files: `src/lib/notifications/notify.ts`,
+`src/lib/notifications/open-shift-outcome.ts`, `src/db/schema.ts`
 (`notification` table), `src/app/api/my/notifications/`.
 
 ## Env flags
