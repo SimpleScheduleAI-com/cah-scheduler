@@ -63,16 +63,12 @@ function isApiPath(pathname: string): boolean {
 }
 
 /**
- * The origin the browser sees. Behind Railway's proxy, nextUrl carries the
+ * The host the browser sees. Behind Railway's proxy, nextUrl carries the
  * container's own host, while the Referer carries the public domain.
  */
-function browserOrigin(request: NextRequest): string {
-  const { headers, nextUrl } = request;
-  const first = (name: string) => headers.get(name)?.split(",")[0].trim();
-  const host = first("x-forwarded-host") || first("host") || nextUrl.host;
-  const protocol =
-    first("x-forwarded-proto") || nextUrl.protocol.replace(":", "");
-  return `${protocol}://${host}`;
+function browserHost({ headers, nextUrl }: NextRequest): string {
+  const forwardedHost = headers.get("x-forwarded-host")?.split(",")[0].trim();
+  return forwardedHost || headers.get("host") || nextUrl.host;
 }
 
 /**
@@ -123,7 +119,7 @@ export async function middleware(request: NextRequest) {
     !isNursePortalRequest(
       pathname,
       request.headers.get("referer"),
-      browserOrigin(request),
+      browserHost(request),
     )
   ) {
     return passThroughAsAnonymous(request);

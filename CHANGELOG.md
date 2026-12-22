@@ -52,8 +52,10 @@ with no login. Only with `AUTH_SCOPE=nurse_only`; full sign-in is unchanged.
   visitor with no login lacks. `/my`, `/api/my` and any API call made from a
   page under `/my` (told by the Referer header) keep her identity and limits,
   so approving leave from the nurse portal is still 403. The Referer is compared
-  with the public address (`x-forwarded-host`, then `host`), because behind
-  Railway the app's own idea of its address is the container's.
+  with the public host (`x-forwarded-host`, then `host`), because behind
+  Railway the app's own idea of its address is the container's. Only the host
+  is compared, not http or https, so it does not depend on the proxy's protocol
+  header.
 - **The sidebar's Log out button shows only for a signed-in manager**
   (`components/layout/sidebar.tsx`, `showsManagerLogout` in
   `lib/layout/chrome.ts`), so it cannot end the nurse's session in the other

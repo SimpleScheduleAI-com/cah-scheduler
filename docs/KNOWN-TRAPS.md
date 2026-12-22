@@ -1049,9 +1049,10 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   (`/api/staff-leave`, `/api/swap-requests`, `/api/prn-availability`,
   `/api/staff/[id]/schedule`), which the manager pages use too. The middleware
   forwards the nurse's identity only when the Referer is a page under `/my` on
-  the same origin. A nurse-page fetch sent with no referrer (for example
+  the same host. A nurse-page fetch sent with no referrer (for example
   `referrerPolicy: "no-referrer"`, or a site-wide `Referrer-Policy` that drops
   the path) is answered as an anonymous visitor: everyone's data, not hers.
-  Compare the Referer with the forwarded host, never `nextUrl.origin`: behind
-  Railway that is the container's own address (`browserOrigin`,
-  `src/middleware.ts`).
+  Compare the Referer with the forwarded host, never `nextUrl.host`: behind
+  Railway that is the container's own address (`browserHost`,
+  `src/middleware.ts`). Do not compare http or https either: a proxy that sends
+  no `x-forwarded-proto` would make every nurse page anonymous.

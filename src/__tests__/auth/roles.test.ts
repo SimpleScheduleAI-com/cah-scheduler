@@ -120,7 +120,8 @@ describe("authorize — manager allow-all", () => {
 });
 
 describe("isNursePortalRequest", () => {
-  const ORIGIN = "https://demo.example.com";
+  const HOST = "demo.example.com";
+  const ORIGIN = `https://${HOST}`;
   const cases: [string, string | null, boolean][] = [
     // The nurse surface itself, whatever the referer.
     ["/my", null, true],
@@ -134,7 +135,9 @@ describe("isNursePortalRequest", () => {
     ["/api/staff-leave", `${ORIGIN}/leave`, false],
     ["/api/staff-leave", `${ORIGIN}/mystery`, false],
     ["/api/staff-leave", "https://evil.example/my", false],
-    ["/api/staff-leave", "http://demo.example.com/my", false],
+    // The host decides, port included; the scheme does not.
+    ["/api/staff-leave", "http://demo.example.com/my", true],
+    ["/api/staff-leave", "https://demo.example.com:8443/my", false],
     ["/api/staff-leave", null, false],
     ["/api/staff-leave", "", false],
     ["/api/staff-leave", "not a url", false],
@@ -145,6 +148,6 @@ describe("isNursePortalRequest", () => {
   ];
 
   it.each(cases)("%s with referer %s → %s", (pathname, referer, expected) => {
-    expect(isNursePortalRequest(pathname, referer, ORIGIN)).toBe(expected);
+    expect(isNursePortalRequest(pathname, referer, HOST)).toBe(expected);
   });
 });

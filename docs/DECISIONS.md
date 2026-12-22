@@ -40,7 +40,7 @@ decisions get appended in the same session they are made (CLAUDE.md rule).
     page to `/my`, so she had less access than a stranger, and the founder could
     not show the nurse page and the manager pages side by side in one browser
     (one session cookie). Now the request says which side it belongs to: its
-    path (`/my*`, `/api/my*`), or, for an API call, a same-origin Referer under
+    path (`/my*`, `/api/my*`), or, for an API call, a Referer on the same host under
     `/my` (`isNursePortalRequest`, `src/lib/auth/roles.ts`). Nurse-portal
     requests keep her identity and the nurse allow-list; everything else passes
     through with no identity, which those routes already allow to anyone. Not

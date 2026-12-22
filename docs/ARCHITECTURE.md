@@ -770,7 +770,7 @@ login, and anonymous requests to them have any incoming `x-user-id` /
 `x-user-role` / `x-staff-id` headers stripped before passing through, so a
 client can't spoof identity on the open path. A signed-in nurse is treated the
 same way outside the nurse portal; an API call keeps her identity only when it
-is under `/api/my` or its Referer is a page under `/my` on the same origin
+is under `/api/my` or its Referer is a page under `/my` on the same host
 (`isNursePortalRequest`, `src/lib/auth/roles.ts`).
 
 `provisionAuthUsers()` (`src/lib/auth/provision-users.ts`) re-creates the

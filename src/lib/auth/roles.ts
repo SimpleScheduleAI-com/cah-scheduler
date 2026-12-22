@@ -159,19 +159,20 @@ export function isNurseSurface(pathname: string): boolean {
  * Does this request belong to the nurse portal? Its own paths do, and so does
  * an API call made by a page under /my: the nurse pages also use APIs the
  * manager pages share (/api/staff-leave, /api/swap-requests, ...), and only
- * the Referer tells the two apart. `origin` is the one the browser sees.
+ * the Referer tells the two apart. `host` (with any port) is the one the
+ * browser sees. The scheme is not compared: a proxy may not say which it was.
  */
 export function isNursePortalRequest(
   pathname: string,
   referer: string | null,
-  origin: string,
+  host: string,
 ): boolean {
   if (isNurseSurface(pathname)) return true;
   if (!isApiPath(pathname) || !referer) return false;
   try {
     const page = new URL(referer);
     return (
-      page.origin === origin &&
+      page.host === host &&
       (page.pathname === "/my" || page.pathname.startsWith("/my/"))
     );
   } catch {

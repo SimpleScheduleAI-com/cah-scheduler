@@ -220,24 +220,30 @@ describe("middleware — nurse_only, signed in as a nurse", () => {
   });
 
   // Behind a proxy nextUrl carries the container's own host, while the
-  // browser's Referer carries the public one.
-  it.each([
+  // browser's Referer carries the public one. No x-forwarded-proto is sent:
+  // the check must not depend on the proxy adding it.
+  describe.each([
     [
       "x-forwarded-host",
-      { host: "internal:8080", "x-forwarded-host": "demo.example.com" },
+      { host: "10.0.0.5:8080", "x-forwarded-host": "demo.example" },
     ],
-    ["host", { host: "demo.example.com" }],
-  ])("behind a proxy, compares the referer with %s", async (_, proxy) => {
-    const send = (page: string) =>
-      asNurse("nurse_only", "/api/staff-leave", {
-        headers: {
-          ...proxy,
-          "x-forwarded-proto": "https",
-          referer: `https://demo.example.com${page}`,
-        } as Record<string, string>,
-      });
-    expect(forwarded(await send("/my/leave"))).toEqual(NURSE);
-    expect(forwarded(await send("/leave"))).toEqual(ANONYMOUS);
+    ["host", { host: "demo.example" }],
+  ])("behind a proxy that sends the public host in %s", (_, proxy) => {
+    it.each([
+      ["https://demo.example/my/leave", NURSE],
+      ["http://demo.example/my/leave", NURSE],
+      ["https://demo.example/leave", ANONYMOUS],
+      ["https://evil.example/my/leave", ANONYMOUS],
+      ["https://demo.example:8443/my/leave", ANONYMOUS],
+    ])("GET /api/staff-leave with referer %s", async (referer, identity) => {
+      const response = await asNurse(
+        "nurse_only",
+        "http://10.0.0.5:8080/api/staff-leave",
+        { headers: { ...proxy, referer } as Record<string, string> },
+      );
+      expect(response.status).toBe(200);
+      expect(forwarded(response)).toEqual(identity);
+    });
   });
 });
 
