@@ -25,6 +25,7 @@ import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
 import { shiftCostFor } from "@/lib/cost/labor-cost";
 import type { CostPolicy, SchedulerContext } from "./types";
 import type { SchedulerState } from "./state";
+import { endsOnLeave } from "./night-before-leave";
 import {
   buildTargets,
   isRegularStaff,
@@ -38,10 +39,23 @@ import {
 export interface ChoiceInputs {
   targets: Map<string, number>;
   period: PeriodInfo;
+  /** Set by the final fill only (finalFillInputs). */
+  avoidNightBeforeLeave?: boolean;
 }
 
 export function choiceInputs(context: SchedulerContext): ChoiceInputs {
   return { targets: buildTargets(context), period: periodInfo(context) };
+}
+
+/**
+ * The inputs of the final fill (fillOpenGaps): the same, and between nurses the
+ * order of choice leaves equal, one for whom the shift does not end on the
+ * first day of her leave comes first (1.32.0). Construction and repair do not
+ * ask: tried there, one ICU shift ended without its charge nurse
+ * (docs/DECISIONS.md, 2026-12-22); the closing phase moves those nights.
+ */
+export function finalFillInputs(context: SchedulerContext): ChoiceInputs {
+  return { ...choiceInputs(context), avoidNightBeforeLeave: true };
 }
 
 /**
@@ -187,6 +201,17 @@ export function shiftPreferenceFits(
 function tier(list: StaffInfo[], keep: (s: StaffInfo) => boolean): StaffInfo[] {
   const preferred = list.filter(keep);
   return preferred.length > 0 ? preferred : list;
+}
+
+/** The last step of the order of choice, in the final fill only (finalFillInputs). */
+function preferNotBeforeLeave(
+  list: StaffInfo[],
+  shift: ShiftInfo,
+  context: SchedulerContext,
+  inputs: ChoiceInputs,
+): StaffInfo[] {
+  if (!inputs.avoidNightBeforeLeave) return list;
+  return tier(list, (s) => !endsOnLeave(s.id, shift, context.staffLeaves));
 }
 
 /**
@@ -369,7 +394,8 @@ export function spreadExtraShifts(
  * tier) by the design's preferences, in order: weekend-exempt staff last on
  * weekend shifts, extra shifts spread among those left (spreadExtraShifts),
  * within contract, shift preference fits, and charge-qualified nurses held
- * back only when one is already on the shift.
+ * back only when one is already on the shift. In the final fill, last, a nurse
+ * whose leave does not start as the shift ends (preferNotBeforeLeave).
  */
 export function narrowForPlace(
   candidates: StaffInfo[],
@@ -397,12 +423,13 @@ export function narrowForPlace(
   if (chargeAlready) {
     list = tier(list, (s) => !s.isChargeNurseQualified);
   }
-  return list;
+  return preferNotBeforeLeave(list, shift, context, inputs);
 }
 
 /**
  * The same for the charge place: the cost order (preferByCost), within
- * contract, shift preference fits, Level 5 before Level 4.
+ * contract, shift preference fits, Level 5 before Level 4, and in the final
+ * fill a nurse whose leave does not start as the shift ends.
  *
  * The charge place is not spread (spreadExtraShifts is not called here). What
  * was observed: on the short-roster gate (fair-hours.test.ts, seeds 1-3)
@@ -427,7 +454,7 @@ export function narrowForCharge(
   list = tier(list, (s) => shiftPreferenceFits(s, shift));
   list = preferWeekendRoom(list, shift, state, context);
   list = tier(list, (s) => s.icuCompetencyLevel === 5);
-  return list;
+  return preferNotBeforeLeave(list, shift, context, inputs);
 }
 
 /**

@@ -12,6 +12,7 @@
  */
 import { describe, it, expect } from "vitest";
 import {
+  CLOSING_GOALS,
   closingObjectives,
   closingPhase,
   compareClosingObjectives,
@@ -33,7 +34,12 @@ import type {
 } from "@/lib/engine/scheduler/types";
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
 import { addDays, getWeekendId, isWeekend } from "@/lib/date/week";
-import { defaultUnitConfig, makeShift, makeStaff } from "../helpers/context";
+import {
+  defaultUnitConfig,
+  makeNeed,
+  makeShift,
+  makeStaff,
+} from "../helpers/context";
 
 const UNIT = "Med-Surg";
 const START = "2027-01-04";
@@ -642,6 +648,201 @@ describe("closingPhase: weekends worked, pairs, and Saturday/Sunday days off tha
   });
 });
 
+describe("closingPhase: nights that end on the first day of leave (1.32.0)", () => {
+  // Ann works the night of Tuesday 01-12, which ends at 07:00 on Wednesday
+  // 01-13, the first day of her approved leave.
+  const annsLeave = {
+    staffId: "ann",
+    startDate: "2027-01-13",
+    endDate: "2027-01-15",
+    status: "approved",
+  };
+  const withLeave = (
+    staff: StaffInfo[],
+    overrides: Partial<SchedulerContext> = {},
+  ) => ctx(staff, { staffLeaves: [annsLeave], ...overrides });
+  const nights = (list: AssignmentDraft[], c: SchedulerContext) =>
+    closingObjectives(list, c).nightsBeforeLeave.total;
+  /** The phase leaves the input as it is, and `reason` is among its refusals. */
+  const refused = (
+    input: AssignmentDraft[],
+    c: SchedulerContext,
+    reason: RefusalReason,
+  ) => {
+    const { out, reasons } = withRefusals(input, c);
+    expect(out).toBe(input);
+    expect(nights(out, c)).toBe(1);
+    expect([...reasons]).toContain(reason);
+  };
+  const charge = { isChargeNurseQualified: true, icuCompetencyLevel: 5 };
+
+  it("is the last goal: it never outranks preferences, weekends or turnarounds", () => {
+    expect(CLOSING_GOALS.at(-1)).toBe("nightsBeforeLeave");
+    expect(CLOSING_GOALS).toHaveLength(5);
+  });
+
+  it("the night is exchanged when another nurse is free to take it", () => {
+    const c = withLeave([nurse("ann"), nurse("bob")]);
+    const input = [night("ann", "01-12"), night("bob", "01-19")];
+    expect(nights(input, c)).toBe(1);
+    const out = closingPhase(input, c, FAIR);
+    expect(shiftsOf(out, "ann")).toEqual(["01-19N"]);
+    expect(shiftsOf(out, "bob")).toEqual(["01-12N"]);
+    expect(nights(out, c)).toBe(0);
+    everyRowPasses(out, c);
+  });
+
+  it("the night is not handed to a nurse whose own leave starts then", () => {
+    const c = withLeave([nurse("ann"), nurse("bob")], {
+      staffLeaves: [annsLeave, { ...annsLeave, staffId: "bob" }],
+    });
+    const input = [night("ann", "01-12"), night("bob", "01-19")];
+    refused(input, c, "not better");
+  });
+
+  it("three nurses: the night goes by a rotation when only a rotation works", () => {
+    // Bob holds only a charge place, which Ann cannot take; Cal could take it
+    // but is on leave on 01-12 and cannot take Ann's night. Ann's night goes
+    // to Bob, Bob's charge night to Cal, Cal's night to Ann.
+    const c = withLeave(
+      [nurse("ann"), nurse("bob", charge), nurse("cal", charge)],
+      {
+        staffLeaves: [
+          annsLeave,
+          {
+            staffId: "cal",
+            startDate: "2027-01-12",
+            endDate: "2027-01-12",
+            status: "approved",
+          },
+        ],
+      },
+    );
+    const input = [
+      night("ann", "01-12"),
+      night("bob", "01-19", { isChargeNurse: true }),
+      night("cal", "01-20"),
+    ];
+    const out = closingPhase(input, c, FAIR);
+    expect(shiftsOf(out, "ann")).toEqual(["01-20N"]);
+    expect(shiftsOf(out, "bob")).toEqual(["01-12N"]);
+    expect(shiftsOf(out, "cal")).toEqual(["01-19N"]);
+    expect(nights(out, c)).toBe(0);
+    everyRowPasses(out, c);
+  });
+
+  it("stays when it would cost the other nurse a preference", () => {
+    const c = withLeave([
+      nurse("ann"),
+      nurse("bob", { preferences: prefs({ preferredDaysOff: ["Tuesday"] }) }),
+    ]);
+    refused([night("ann", "01-12"), night("bob", "01-21")], c, "preferences");
+  });
+
+  it("stays when it would cost the other nurse the Saturday off she asked for, even when it gives Ann hers", () => {
+    // The total of weekend days off missed would stay at 1: Bob, not Ann,
+    // would be the one who misses it.
+    const saturdays = prefs({ preferredDaysOff: ["Saturday"] });
+    const c = withLeave(
+      [
+        nurse("ann", { preferences: saturdays }),
+        nurse("bob", { preferences: saturdays }),
+      ],
+      {
+        staffLeaves: [
+          { ...annsLeave, startDate: "2027-01-17", endDate: "2027-01-18" },
+        ],
+      },
+    );
+    const input = [night("ann", "01-16"), night("bob", "01-20")];
+    const { out, reasons } = withRefusals(input, c);
+    expect(out).toBe(input);
+    expect(
+      reasons.has("weekend day off") || reasons.has("single-day weekend"),
+    ).toBe(true);
+  });
+
+  it("stays when it would give the other nurse a weekend over her limit", () => {
+    // One weekend each in the period; Bob already works 01-23.
+    const c = withLeave([nurse("ann"), nurse("bob")], {
+      unitConfig: {
+        ...defaultUnitConfig,
+        name: UNIT,
+        maxConsecutiveWeekends: 2,
+        weekendShiftsRequired: 1,
+      },
+      staffLeaves: [
+        { ...annsLeave, startDate: "2027-01-17", endDate: "2027-01-18" },
+      ],
+    });
+    const input = [
+      night("ann", "01-16"),
+      night("bob", "01-23"),
+      night("bob", "01-24"),
+      night("bob", "01-20"),
+    ];
+    const { out, reasons } = withRefusals(input, c);
+    expect(nights(out, c)).toBe(1);
+    expect(closingObjectives(out, c).weekendLimit.total).toBe(0);
+    expect(reasons.has("weekend limit") || reasons.has("weekend ceiling")).toBe(
+      true,
+    );
+  });
+
+  it("stays when the charge place, the preceptor or the role mix would be lost", () => {
+    // The charge place, and Bob cannot be charge.
+    refused(
+      [night("ann", "01-12", { isChargeNurse: true }), night("bob", "01-19")],
+      withLeave([nurse("ann", charge), nurse("bob")]),
+      "charge place",
+    );
+    // Ann precepts Lou (Level 1) that night; Bob is not a Level 5.
+    refused(
+      [night("ann", "01-12"), night("lou", "01-12"), night("bob", "01-19")],
+      withLeave([
+        nurse("ann", { icuCompetencyLevel: 5 }),
+        nurse("lou", { icuCompetencyLevel: 1 }),
+        nurse("bob"),
+      ]),
+      "supervision",
+    );
+    // The night needs an RN; Bob is a CNA.
+    const c = withLeave([nurse("ann"), nurse("bob", { role: "CNA" })]);
+    const shift = c.shiftMap.get("n-2027-01-12")!;
+    shift.need = makeNeed(1, 0, 0);
+    refused([night("ann", "01-12"), night("bob", "01-19")], c, "role mix");
+  });
+
+  it("stays when it would add hours over 40, or a week above contract", () => {
+    // Bob works three shifts in the week of 01-11 and offers one of another week.
+    const threeThatWeek = ["01-11", "01-14", "01-15"].map((d) =>
+      icuNight("bob", d),
+    );
+    refused(
+      [night("ann", "01-12"), night("bob", "01-19")],
+      withLeave([nurse("ann"), nurse("bob")], {
+        priorAssignments: threeThatWeek,
+      }),
+      "overtime",
+    );
+    // Part-time at 24 hours a week, two shifts that week: 36 would be above it.
+    refused(
+      [night("ann", "01-12"), night("bob", "01-19")],
+      withLeave(
+        [nurse("ann"), nurse("bob", { employmentType: "part_time", fte: 0.6 })],
+        { priorAssignments: threeThatWeek.slice(0, 2) },
+      ),
+      "contract week",
+    );
+  });
+
+  it("nobody going on leave: the input itself is returned", () => {
+    const c = ctx([nurse("ann"), nurse("bob")]);
+    const input = [night("ann", "01-12"), night("bob", "01-19")];
+    expect(closingPhase(input, c, FAIR)).toBe(input);
+  });
+});
+
 describe("closingPhase: order and termination", () => {
   it("every move lowers the three objectives, compared in the goals' order, so the phase ends", () => {
     // A missed Wednesday, a run of three Saturdays and a quick turnaround,
@@ -687,6 +888,7 @@ describe("closingPhase: order and termination", () => {
       singleDays: 3,
       quickTurnarounds: { most: 0, total: 0 },
       weekendDaysOff: { most: 0, total: 0 },
+      nightsBeforeLeave: { most: 0, total: 0 },
     });
     for (const id of ["ann", "raymond", "cara", "p1", "p2", "p3"])
       expect(hoursOf(out, id), id).toBe(hoursOf(input, id));
@@ -750,6 +952,7 @@ describe("closingPhase: order and termination", () => {
       singleDays: 3,
       quickTurnarounds: { most: 0, total: 0 },
       weekendDaysOff: { most: 0, total: 0 },
+      nightsBeforeLeave: { most: 0, total: 0 },
     });
     everyRowPasses(out, c);
   });

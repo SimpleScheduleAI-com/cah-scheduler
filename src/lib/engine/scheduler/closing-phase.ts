@@ -1,7 +1,7 @@
 /**
  * The closing phase (1.25.0): the last step of every build. It repairs what
  * the earlier steps leave, with one set of moves and one set of guards, for
- * three goals in the founder's order:
+ * five goals in this order:
  *
  *  1. preferences: the most unmet preferences on one nurse, then unmet
  *     preferences in all (`preferenceChecks`, the counts of the fairness
@@ -14,13 +14,19 @@
  *     nurse, then their total (`quick-turnarounds.ts`: a day shift starting
  *     less than 48 hours after a night ends; regular and per-diem staff,
  *     never agency). Not in the fairness order (the founder has not been
- *     asked); this phase only removes them.
+ *     asked); this phase only removes them;
+ *  4. regular nurses' preferred Saturday/Sunday days off not met (1.26.0);
+ *  5. nights that end on the first day of a nurse's approved leave (1.32.0;
+ *     `night-before-leave.ts`; founder, 2026-12-22: avoid it, do not forbid
+ *     it): the most on one nurse, then their total, agency nurses' own left
+ *     alone. Last, so it never costs anybody a preference or a weekend. What
+ *     stays is flagged to the manager (rules/preference-match.ts).
  *
  * Why one phase: greedy, local search, the weekend sweep and levelling each
  * leave misses, runs and turnarounds behind (the audit of 2026-12-13 found 10
  * of the 13 missed days off on the founder's Med-Surg schedule removable by
  * harmless two-nurse swaps); a repair at the end sees the schedule the manager
- * gets, and the three goals share their moves and guards, so a fix for one can
+ * gets, and the goals share their moves and guards, so a fix for one can
  * never undo another. Founder, 2026-12-13: "When we are talking about
  * fairness, only think about fairness. Cost can be secondary."
  *
@@ -51,10 +57,10 @@
  *  - a weekend-exempt nurse never takes a weekend shift; no nurse ends with
  *    more weekend shifts than the most any regular nurse of her role held when
  *    the phase began (unless she holds no more than before);
- *  - no nurse ends worse on any of the three measures: no more unmet
- *    preferences; no run over the maximum where she had none, and, if she was
- *    over, no longer run and no more weekends over it; no more quick
- *    turnarounds;
+ *  - no nurse ends worse on goals 1 to 3: no more unmet preferences; no run
+ *    over the maximum where she had none, and, if she was over, no longer run
+ *    and no more weekends over it; no more quick turnarounds; and, under goals 4 and 5, no more of her own weekend days off
+ *    missed and no more single-day weekends;
  *  - under the "cost" policy dollars do not rise; under "fairness" and
  *    "balanced" dollars take no part (with equal lengths and no hours over 40
  *    added they cannot rise anyway).
@@ -62,18 +68,18 @@
  * (which the guard on every nurse already ensures).
  *
  * Order and termination: the goals run in order, each in passes until a pass
- * moves nothing; the three are run again while any moved something (a move for
+ * moves nothing; they are run again while any moved something (a move for
  * one goal can open a move for another), at most `maxRounds` rounds. When
  * that leaves a nurse over the weekend maximum, the phase is pursued once more
  * from the same input with the run goal first, and the result fairer by the
  * founder's fairness order is kept, the closing objectives breaking a tie
  * (`compareClosingResults`). In each pursuit every
- * move taken strictly lowers the triple (preferences objective, run objective,
- * turnaround objective) compared in that order: its own goal's objective
- * falls and no nurse ends worse on any measure, so no objective rises. Each
- * objective is made of whole numbers that are never negative, so the triple
- * can fall only finitely often and the phase ends; the move cap is a second
- * stop, and the search bound caps the rotations and both-day exchanges tried.
+ * move taken strictly lowers the list of objectives, one per goal, compared in
+ * the goals' order: its own goal's objective falls and no earlier one rises (a
+ * move for an earlier goal may add a night before leave, the last and lowest in
+ * the list). Each objective is made of whole numbers that are never negative,
+ * so the list can fall only finitely often and the phase ends; the move cap is
+ * a second stop, and the search bound caps the rotations and both-day exchanges tried.
  *
  * Not built (docs/DECISIONS.md): booking agency so that a nurse can drop a
  * shift she did not want, or a weekend; it would take paid hours from staff
@@ -102,6 +108,7 @@ import { shiftNeed } from "@/lib/staffing/need";
 import { OVERTIME_MULTIPLIER } from "@/lib/cost/labor-cost";
 import type { AssignmentDraft, SchedulerContext, WeightProfile } from "./types";
 import { passesHardRules } from "./eligibility";
+import { endsOnLeave } from "./night-before-leave";
 import { buildStateFrom } from "./understaffed";
 import { isRegularStaff, weeklyContractHours } from "./contract";
 import { keepsSupervision } from "./levelling";
@@ -157,12 +164,17 @@ const isWeekend = memo(isWeekendDay);
 
 /** The phase's goals, in the order they are pursued and compared. */
 export type ClosingGoal =
-  "preferences" | "weekendRuns" | "quickTurnarounds" | "weekendDaysOff";
+  | "preferences"
+  | "weekendRuns"
+  | "quickTurnarounds"
+  | "weekendDaysOff"
+  | "nightsBeforeLeave";
 export const CLOSING_GOALS: readonly ClosingGoal[] = [
   "preferences",
   "weekendRuns",
   "quickTurnarounds",
   "weekendDaysOff",
+  "nightsBeforeLeave",
 ];
 
 /** The most on one nurse, then the total; lower is better on each. */
@@ -201,6 +213,8 @@ export interface ClosingObjectives {
   quickTurnarounds: WorstAndTotal;
   /** Regular nurses' preferred Saturday/Sunday days off not met (1.26.0). */
   weekendDaysOff: WorstAndTotal;
+  /** Nights that end on the first day of the nurse's approved leave (1.32.0). */
+  nightsBeforeLeave: WorstAndTotal;
 }
 
 /** Negative when `a` is better on `goal`'s objective, 0 when equal. */
@@ -219,10 +233,12 @@ export function compareGoalObjective(
     );
   if (goal === "weekendDaysOff")
     return compareWorstAndTotal(a.weekendDaysOff, b.weekendDaysOff);
+  if (goal === "nightsBeforeLeave")
+    return compareWorstAndTotal(a.nightsBeforeLeave, b.nightsBeforeLeave);
   return compareWorstAndTotal(a.quickTurnarounds, b.quickTurnarounds);
 }
 
-/** The triple, compared in the goals' order: negative when `a` is better. */
+/** The objectives, compared in the goals' order: negative when `a` is better. */
 export function compareClosingObjectives(
   a: ClosingObjectives,
   b: ClosingObjectives,
@@ -258,7 +274,7 @@ export type RefusalReason =
   | "search bound";
 
 export interface ClosingPhaseOptions {
-  /** The goals to pursue (always in the order of CLOSING_GOALS); all three by default. Every guard holds whichever are pursued. */
+  /** The goals to pursue (always in the order of CLOSING_GOALS); all by default. Every guard holds whichever are pursued. */
   goals?: readonly ClosingGoal[];
   /** Called after each move taken, with its goal and the objectives it leaves (tests). */
   onMove?: (goal: ClosingGoal, objectives: ClosingObjectives) => void;
@@ -284,7 +300,7 @@ export interface ClosingPhaseOptions {
    * move the unbounded search finds).
    */
   maxCompoundTries?: number;
-  /** Most rounds of the three goals. Default 10. */
+  /** Most rounds of the goals. Default 10. */
   maxRounds?: number;
 }
 
@@ -370,6 +386,7 @@ export function closingObjectives(
   const prior = context.priorAssignments ?? [];
   const unmet = new Map<string, number>();
   const daysOff = new Map<string, number>();
+  const beforeLeave = new Map<string, number>();
   for (const a of assignments) {
     const s = context.staffMap.get(a.staffId);
     unmet.set(
@@ -380,6 +397,8 @@ export function closingObjectives(
       a.staffId,
       (daysOff.get(a.staffId) ?? 0) + dayOffMiss(s, a.date),
     );
+    if (endsOnLeave(a.staffId, a, context.staffLeaves))
+      beforeLeave.set(a.staffId, (beforeLeave.get(a.staffId) ?? 0) + 1);
   }
   const facts = weekendLimitFacts(context);
   const weekends = weekendsByStaff(assignments, prior, facts.period, (id) =>
@@ -422,13 +441,15 @@ export function closingObjectives(
     singleDays,
     quickTurnarounds: worstAndTotal(quick),
     weekendDaysOff: worstAndTotal(daysOff.values()),
+    nightsBeforeLeave: worstAndTotal(beforeLeave.values()),
   };
 }
 
 /**
  * Per nurse: unmet preferences (less weekend days off), runs (regular staff),
  * quick turnarounds (not agency), weekends over the limit and single-day
- * weekends (regular, non-exempt), weekend days off not met (regular).
+ * weekends (regular, non-exempt), weekend days off not met (regular), nights
+ * that end on the first day of her leave.
  */
 interface Measures {
   unmet: Map<string, number>;
@@ -437,6 +458,7 @@ interface Measures {
   over: Map<string, number>;
   singles: Map<string, number>;
   daysOff: Map<string, number>;
+  beforeLeave: Map<string, number>;
 }
 
 const setCount = (m: Map<string, number>, id: string, n: number) => {
@@ -460,7 +482,7 @@ export function closingPhase(
   // likewise take a preference's room (the cost own run there: one more unmet
   // preference). Neither order is better on every schedule, so when both
   // goals have work the phase pursues both orders and keeps the result fairer
-  // by the founder's fairness order, the three objectives breaking a tie
+  // by the founder's fairness order, the objectives breaking a tie
   // (`compareClosingResults`), and the first pursuit on a full tie. Every move of either order passes every guard, so either result is
   // a legal outcome of this phase. The second order is pursued only when the
   // first leaves a nurse over the maximum (it is there to rescue runs; it
@@ -574,6 +596,7 @@ function closingPhaseInOrder(
       start.singleDays > 0,
     quickTurnarounds: start.quickTurnarounds.total > 0,
     weekendDaysOff: start.weekendDaysOff.total > 0,
+    nightsBeforeLeave: start.nightsBeforeLeave.total > 0,
   };
   if (!goals.some((g) => work[g])) return assignments;
 
@@ -605,6 +628,14 @@ function closingPhaseInOrder(
     rows
       .filter((r) => !r.outside)
       .reduce((sum, r) => sum + dayOffMiss(staff, r.date), 0);
+
+  const beforeLeaveOfRows = (
+    staff: StaffInfo,
+    rows: readonly AssignmentDraft[],
+  ) =>
+    rows.filter(
+      (r) => !r.outside && endsOnLeave(staff.id, r, context.staffLeaves),
+    ).length;
 
   // The weekend limit (weekends-worked.ts): one nurse's weekends from her rows
   // (this schedule's, and other units' inside the period).
@@ -640,6 +671,7 @@ function closingPhaseInOrder(
     over: new Map(),
     singles: new Map(),
     daysOff: new Map(),
+    beforeLeave: new Map(),
   };
   for (const s of context.staffList) {
     const rows = allRows(s.id);
@@ -647,6 +679,7 @@ function closingPhaseInOrder(
     setCount(m.over, s.id, overOfRows(s, rows));
     setCount(m.singles, s.id, singlesOfRows(s, rows));
     setCount(m.daysOff, s.id, daysOffOfRows(s, rows));
+    setCount(m.beforeLeave, s.id, beforeLeaveOfRows(s, rows));
     if (isRegularStaff(s)) {
       const r = runsOfRows(rows);
       if (r) m.runs.set(s.id, r);
@@ -661,6 +694,7 @@ function closingPhaseInOrder(
     singleDays: [...x.singles.values()].reduce((a, b) => a + b, 0),
     quickTurnarounds: worstAndTotal(x.quick.values()),
     weekendDaysOff: worstAndTotal(x.daysOff.values()),
+    nightsBeforeLeave: worstAndTotal(x.beforeLeave.values()),
   });
   let objectives = objectivesOf(m);
 
@@ -676,6 +710,7 @@ function closingPhaseInOrder(
       over: new Map(m.over),
       singles: new Map(m.singles),
       daysOff: new Map(m.daysOff),
+      beforeLeave: new Map(m.beforeLeave),
     };
     for (const id of ids) {
       const s = staffOf(id);
@@ -685,6 +720,7 @@ function closingPhaseInOrder(
       setCount(next.over, id, overOfRows(s, rows));
       setCount(next.singles, id, singlesOfRows(s, rows));
       setCount(next.daysOff, id, daysOffOfRows(s, rows));
+      setCount(next.beforeLeave, id, beforeLeaveOfRows(s, rows));
       if (isRegularStaff(s)) {
         const r = runsOfRows(rows);
         if (r) next.runs.set(id, r);
@@ -718,6 +754,12 @@ function closingPhaseInOrder(
   let goal: ClosingGoal = goals[0];
   let weekendPart: WeekendPart = "runs";
   let forNurse = "";
+  /**
+   * The weekend-days-off goal and the one after it hold every nurse to her own
+   * weekend days off and single-day weekends, not only the schedule's totals.
+   */
+  const holdsWeekendWishes = (): boolean =>
+    goal === "weekendDaysOff" || goal === "nightsBeforeLeave";
   let currentMove: Transfer[] | null = null;
   const refuse = (
     reason: RefusalReason,
@@ -813,7 +855,7 @@ function closingPhaseInOrder(
     if (unmetOfRows(staff, after) > unmetOfRows(staff, before))
       return fail("preferences");
     if (
-      goal === "weekendDaysOff" &&
+      holdsWeekendWishes() &&
       daysOffOfRows(staff, after) > daysOffOfRows(staff, before)
     )
       return fail("weekend day off");
@@ -832,7 +874,7 @@ function closingPhaseInOrder(
     )
       return fail("weekend limit");
     if (
-      goal === "weekendDaysOff" &&
+      holdsWeekendWishes() &&
       singlesOfRows(staff, after) > singlesOfRows(staff, before)
     )
       return fail("single-day weekend");
@@ -892,7 +934,7 @@ function closingPhaseInOrder(
       const after = rowsAfter(id, transfers);
       if (overOfRows(staff, after) > (m.over.get(id) ?? 0))
         return refuse("weekend limit");
-      if (goal !== "weekendDaysOff") continue;
+      if (!holdsWeekendWishes()) continue;
       if (singlesOfRows(staff, after) > (m.singles.get(id) ?? 0))
         return refuse("single-day weekend");
       if (daysOffOfRows(staff, after) > (m.daysOff.get(id) ?? 0))
@@ -923,7 +965,7 @@ function closingPhaseInOrder(
       const sum = (rows: AssignmentDraft[]) =>
         rows.reduce((n, x) => n + ordinary(staff, x.date, x.shiftType), 0);
       if (sum(r) > sum(g)) return refuse("preferences");
-      if (goal === "weekendDaysOff") {
+      if (holdsWeekendWishes()) {
         const off = (rows: AssignmentDraft[]) =>
           rows.reduce((n, x) => n + dayOffMiss(staff, x.date), 0);
         if (off(r) > off(g)) return refuse("weekend day off");
@@ -944,7 +986,7 @@ function closingPhaseInOrder(
       )
         return refuse("weekend limit");
       if (
-        goal === "weekendDaysOff" &&
+        holdsWeekendWishes() &&
         singlesOfRows(staff, after) > (m.singles.get(id) ?? 0)
       )
         return refuse("single-day weekend");
@@ -1065,6 +1107,7 @@ function closingPhaseInOrder(
       setCount(m.over, id, next.over.get(id) ?? 0);
       setCount(m.singles, id, next.singles.get(id) ?? 0);
       setCount(m.daysOff, id, next.daysOff.get(id) ?? 0);
+      setCount(m.beforeLeave, id, next.beforeLeave.get(id) ?? 0);
     }
     transfers.forEach((t, i) => {
       list[list.indexOf(t.row)] = added[i];
@@ -1080,6 +1123,7 @@ function closingPhaseInOrder(
     weekendRuns: bound,
     quickTurnarounds: bound,
     weekendDaysOff: bound,
+    nightsBeforeLeave: bound,
   };
   /** One more compound move looked at for the current goal; false when the bound is reached. */
   const tryCompound = (): boolean => triesLeft[goal]-- > 0;
@@ -1553,6 +1597,21 @@ function closingPhaseInOrder(
     return tryRows(nurse, rows, dayOffOffer);
   }
 
+  /** The night-before-leave goal: no more misses, and not another such night. */
+  const beforeLeaveOffer: Offer = (nurse, given, b) =>
+    ordinary(nurse, b.date, b.shiftType) <=
+      ordinary(nurse, given.date, given.shiftType) &&
+    !endsOnLeave(nurse.id, b, context.staffLeaves);
+
+  /** One move for `id`: one of her nights that end on her leave goes. */
+  function tryNightBeforeLeave(id: string): boolean {
+    const rows = ownRows(id).filter(
+      (r) =>
+        r.shiftType !== "on_call" && endsOnLeave(id, r, context.staffLeaves),
+    );
+    return tryRows(staffOf(id)!, rows, beforeLeaveOffer);
+  }
+
   let moves = 0;
   const cap = 4 * assignments.length;
 
@@ -1651,6 +1710,12 @@ function closingPhaseInOrder(
         weekendPart = "runs";
       } else if (g === "weekendDaysOff")
         pursueWorstFirst(m.daysOff, counted, tryDayOffNurse);
+      else if (g === "nightsBeforeLeave")
+        pursueWorstFirst(
+          m.beforeLeave,
+          (id) => staffOf(id)?.employmentType !== "agency",
+          tryNightBeforeLeave,
+        );
       else pursueWorstFirst(m.quick, turnaroundsCount, tryTurnaroundNurse);
       endedAt[g] = moves;
     }

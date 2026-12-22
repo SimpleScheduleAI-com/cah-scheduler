@@ -274,7 +274,10 @@ export function buildContext(scheduleId: string): RuleContext {
     ...prnDatesByStaff.entries(),
   ].map(([staffId, dates]) => ({ staffId, availableDates: [...dates] }));
 
-  // Fetch approved staff leaves that overlap with schedule dates
+  // Fetch approved staff leaves that overlap with schedule dates, and those
+  // that start the day after it ends: the schedule's last night ends on that
+  // day (endsOnLeave, scheduler/night-before-leave.ts). No shift starts on it,
+  // so the leave rule and the contract targets read nothing from them.
   const staffLeaveRecords = db
     .select()
     .from(staffLeave)
@@ -282,7 +285,10 @@ export function buildContext(scheduleId: string): RuleContext {
     .all()
     .filter((l) => {
       // Check if leave overlaps with schedule
-      return l.startDate <= scheduleEndDate && l.endDate >= scheduleStartDate;
+      return (
+        l.startDate <= addDays(scheduleEndDate, 1) &&
+        l.endDate >= scheduleStartDate
+      );
     });
 
   const staffLeaveInfos: StaffLeaveInfo[] = staffLeaveRecords.map((l) => ({

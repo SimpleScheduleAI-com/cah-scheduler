@@ -1,8 +1,16 @@
 import type { RuleEvaluator, RuleContext, RuleViolation } from "./types";
-import { utcDayOfWeek, weekdayName } from "@/lib/date/week";
+import { addDays, utcDayOfWeek, weekdayName } from "@/lib/date/week";
 import { runDays } from "./consecutive-runs";
 import { weekendDayOffMiss } from "@/lib/scenarios/preference-misses";
 import { isRegularStaff } from "@/lib/engine/scheduler/contract";
+import { endsOnLeave } from "@/lib/engine/scheduler/night-before-leave";
+
+/** "07:00" as "7 a.m.", "00:30" as "12:30 a.m.". */
+function clockTime(time: string): string {
+  const [h, m] = time.split(":").map(Number);
+  const minutes = m ? `:${String(m).padStart(2, "0")}` : "";
+  return `${h % 12 || 12}${minutes} ${h < 12 ? "a.m." : "p.m."}`;
+}
 
 export const preferenceMatchRule: RuleEvaluator = {
   id: "preference-match",
@@ -92,6 +100,26 @@ export const preferenceMatchRule: RuleEvaluator = {
         shiftId: day.shiftId,
         staffId: day.staffId,
         description: `${staff.firstName} ${staff.lastName} works ${day.length} days in a row (${day.start} to ${day.date}); own limit is ${limit}`,
+        penaltyScore: 0.7,
+      });
+    }
+
+    // A shift that ends on the first day of her approved leave: allowed (leave
+    // blocks by the date a shift starts), avoided by the generator where it
+    // can be (closing-phase.ts), and shown here when it stays, for regular
+    // staff. Only the manager's flag: the fairness figures and the option
+    // cards count preferences themselves (preference-misses.ts), not flags.
+    for (const a of context.assignments) {
+      const staff = context.staffMap.get(a.staffId);
+      if (!staff || !isRegularStaff(staff)) continue;
+      if (!endsOnLeave(staff.id, a, context.staffLeaves)) continue;
+      violations.push({
+        ruleId: "preference-match",
+        ruleName: "Staff Preference Match",
+        ruleType: "soft",
+        shiftId: a.shiftId,
+        staffId: a.staffId,
+        description: `${staff.firstName} ${staff.lastName}'s ${a.shiftType.replace("_", "-")} shift on ${a.date} ends at ${clockTime(a.endTime)} on the first day of approved leave (${addDays(a.date, 1)})`,
         penaltyScore: 0.7,
       });
     }

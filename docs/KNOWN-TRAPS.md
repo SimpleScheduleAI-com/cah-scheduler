@@ -954,6 +954,26 @@ for the closing phase.
   brings the cost back. Timing in a test is inflated further: the
   integration harness fakes `Date` (`vi.useFakeTimers`), and every `new
 Date` then goes through the fake clock (half of a profiled job's time).
+- **Leave blocks by the date a shift starts, so a night can end inside leave
+  (1.32.0).** A 19:00 night the evening before leave passes the leave rule and
+  ends at 07:00 on the first leave day. That is on purpose (founder: avoid it,
+  do not forbid it). Ask `endsOnLeave` (`night-before-leave.ts`), never a
+  second comparison of dates (a test reads the source for one). Three things to
+  know: (a) `buildContext` loads leave up to one day past the schedule's end,
+  only so that the last night is recognised; a filter put back to the
+  schedule's own dates loses it silently. (b) Only the closing phase's last
+  goal removes such a night. The steps after it (the weekend hand-off, the final
+  fill) can still make one, the fill only when no equal nurse is free; neither
+  is a fault, the manager sees the flag. (c) The flag is a Staff Preference
+  Match flag but not an unmet preference: the figures count preferences in
+  `preference-misses.ts`. Counting it there would change which option is
+  picked.
+- **The last goal holds each nurse, not only the totals (1.32.0).** The guard on
+  earlier goals compares the most on one nurse and the total, so a move that
+  takes a missed Saturday off from one nurse and gives it to another passes it.
+  Goals 4 and 5 therefore also hold every nurse to her own weekend days off and
+  single-day weekends (`holdsWeekendWishes`). A goal added after them needs the
+  same.
 - **The step runs on every build, so it can change which build wins.** It
   lowers runs in each build by different amounts; the fairness order now
   compares runs before weekend shifts. The 1.24.0 pins of the builds moved

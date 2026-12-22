@@ -10,6 +10,7 @@ import { passesHardRules, isICUUnit } from "./eligibility";
 import { buildStateFrom, describeUnderstaffed } from "./understaffed";
 import {
   choiceInputs,
+  finalFillInputs,
   narrowForCharge,
   narrowForPlace,
   preferByCost,
@@ -1017,7 +1018,10 @@ const FINAL_FILL_ROUNDS = 3;
  * It is repair's own passes and last resort, in repair's order and with
  * repair's candidate order (the cost order: a regular nurse without overtime,
  * then per-diem, agency, then staff overtime up to the 60-hour rule; then the
- * order of choice; then the least loaded), with two differences. No swap and
+ * order of choice; then the least loaded), with three differences. Between
+ * nurses that order leaves equal, one for whom the shift would end on the first
+ * day of her approved leave comes after the others (1.32.0, `finalFillInputs`);
+ * alone, she still takes it. No swap and
  * no release: nobody is moved from one shift to another, so nothing a later
  * step settled is moved again; a person who is free and passes every hard
  * rule is added, and a nurse on the shift who may be charge is flagged. And
@@ -1040,7 +1044,7 @@ export function fillOpenGaps(
   policy: CostPolicy = "balanced",
   report?: FinalFillReport,
 ): AssignmentDraft[] {
-  const inputs = choiceInputs(context);
+  const inputs = finalFillInputs(context);
   const counts: FinalFillReport = report ?? { gaveUpPlace: 0, keptExtra: 0 };
   let assignments = start;
   for (let round = 0; round < FINAL_FILL_ROUNDS; round++) {

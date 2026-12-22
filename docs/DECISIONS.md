@@ -2027,3 +2027,46 @@ the system font.
 
 Rejected: a dependency on the fontsource packages (their CSS replaces next/font's
 preloading, for files that do not change).
+
+## 2026-12-22 — A night that ends on leave is avoided, not forbidden (1.32.0)
+
+Approved leave blocks a shift by the date it starts, so a nurse can work the
+night before her leave and finish at 7 a.m. on her first day off. Founder: avoid
+it, do not forbid it ("Build A only").
+
+Decided:
+
+- **The leave rule stays as it is.** Forbidding the night would leave places open
+  or bring in agency nurses.
+- **Only the closing phase moves it**, as its fifth and last goal, with the
+  exchanges and three-nurse rotations it already had. Being last, it costs no
+  nurse a preference or a weekend. Hours stay the same, so nobody drops below
+  contract to be spared a night.
+- **Between equals, the final fill picks the other nurse.** Nothing runs after
+  it that would move the night.
+- **What stays is flagged** under Staff Preference Match, for regular staff. No
+  new rule, and no figure on the option cards counts it.
+
+Measured on 102 schedules with leave: 108 nights to 89 in Fairness Optimized, 77
+to 69 in Cost Optimized. The fairness order was better in 4 schedules and worse
+in none, with no loss of cover and no more staff overtime or agency. Cost
+Optimized was offered on 61 schedules instead of 63: in three its saving, $54,
+just above the $50 minimum, went to $0, and in one a saving of $54 appeared. An
+exhaustive search on the prototype found no legal exchange or rotation left for
+any night that stays.
+
+Rejected:
+
+- **Preferring another nurse during construction.** It left 62 nights, but one
+  ICU shift lost its charge nurse and supervisor, agency use rose in 8 schedules
+  and the fairness order got worse in 40.
+- **Guards in local search, levelling and the hand-off.** 77 nights, but the
+  search took another path and the fairness order got worse in 12 schedules.
+- **A penalty weight.** No single number stays below overtime and agency and
+  above the weekend-pair bonus under all three profiles, and levelling and the
+  closing phase do not read the score.
+- **A 24th rule.** The founder's count stays at 23; the flag fits a rule the
+  manager already knows.
+
+If wrong: remove `nightsBeforeLeave` from `CLOSING_GOALS` and
+`avoidNightBeforeLeave` from `finalFillInputs`; the flag can stay by itself.

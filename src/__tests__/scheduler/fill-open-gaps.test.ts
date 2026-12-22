@@ -17,6 +17,12 @@ import {
   periodHours,
   periodInfo,
 } from "@/lib/engine/scheduler/contract";
+import {
+  choiceInputs,
+  finalFillInputs,
+  narrowForPlace,
+  type ChoiceInputs,
+} from "@/lib/engine/scheduler/choice";
 import { passesHardRules } from "@/lib/engine/scheduler/eligibility";
 import { buildStateFrom } from "@/lib/engine/scheduler/understaffed";
 import type {
@@ -427,3 +433,87 @@ function chargeOn(
     )?.staffId ?? null
   );
 }
+
+describe("fillOpenGaps: the night before leave (1.32.0)", () => {
+  // One open place on the night of 01-21. Ann's leave starts on 01-22; Bea is
+  // as good a choice, but busier (a day shift three days before), so without
+  // the preference the least loaded nurse, Ann, is taken.
+  const open = { ...night, requiredStaffCount: 1, need: makeNeed(1, 0, 0) };
+  const early = {
+    ...day,
+    id: "early",
+    date: "2027-01-18",
+    requiredStaffCount: 1,
+    requiresChargeNurse: false,
+    need: makeNeed(1, 0, 0),
+  };
+  const ann = makeStaff({ id: "ann", icuCompetencyLevel: 4 });
+  const bea = makeStaff({ id: "bea", icuCompetencyLevel: 4 });
+  const onLeave = (staffId: string) => ({
+    staffId,
+    startDate: "2027-01-22",
+    endDate: "2027-01-24",
+    status: "approved",
+  });
+  const run = (
+    staff: StaffInfo[],
+    opts: { charge?: boolean; leaves?: string[]; policy?: "cost" } = {},
+  ) => {
+    const shift = { ...open, requiresChargeNurse: opts.charge ?? false };
+    const ctx = {
+      ...ctxOf([early, shift], staff),
+      staffLeaves: (opts.leaves ?? ["ann"]).map(onLeave),
+      hourlyRates: new Map(staff.map((s) => [s.id, 50])),
+    };
+    const out = fillOpenGaps(
+      [on("bea", early)],
+      ctx,
+      opts.policy ?? "fairness",
+    );
+    return out.filter((a) => a.shiftId === "night").map((a) => a.staffId);
+  };
+
+  it("an open night goes to the nurse who is not starting leave", () => {
+    expect(run([ann, bea], { leaves: [] })).toEqual(["ann"]);
+    expect(run([ann, bea])).toEqual(["bea"]);
+    expect(run([ann, bea], { policy: "cost" })).toEqual(["bea"]);
+  });
+
+  it("the charge place too", () => {
+    const can = { isChargeNurseQualified: true };
+    const staff = [
+      { ...ann, ...can },
+      { ...bea, ...can },
+    ];
+    expect(run(staff, { charge: true, leaves: [] })).toEqual(["ann"]);
+    expect(run(staff, { charge: true })).toEqual(["bea"]);
+  });
+
+  it("she still takes it when she is the only one, or everyone starts leave", () => {
+    const off = { ...bea, isActive: false };
+    expect(run([ann, off])).toEqual(["ann"]);
+    expect(run([ann, bea], { leaves: ["ann", "bea"] })).toEqual(["ann"]);
+  });
+
+  it("agency stays last: she takes it before an agency nurse does", () => {
+    const agency = makeStaff({
+      id: "bea",
+      icuCompetencyLevel: 4,
+      employmentType: "agency",
+    });
+    expect(run([ann, agency])).toEqual(["ann"]);
+    expect(run([ann, agency], { policy: "cost" })).toEqual(["ann"]);
+  });
+
+  it("only the final fill asks: construction and repair choose as before", () => {
+    const ctx = {
+      ...ctxOf([open], [ann, bea]),
+      staffLeaves: [onLeave("ann")],
+    };
+    const state = buildStateFrom([], []);
+    const ids = (inputs: ChoiceInputs) =>
+      narrowForPlace([ann, bea], open, state, ctx, inputs).map((s) => s.id);
+    expect(ids(choiceInputs(ctx))).toEqual(["ann", "bea"]);
+    expect(ids(finalFillInputs(ctx))).toEqual(["bea"]);
+  });
+});

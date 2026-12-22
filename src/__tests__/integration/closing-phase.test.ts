@@ -331,6 +331,7 @@ const PINNED: Record<"off" | "runsOnly" | "on", ClosingObjectives> = {
     singleDays: 18,
     quickTurnarounds: { most: 2, total: 4 },
     weekendDaysOff: { most: 3, total: 8 },
+    nightsBeforeLeave: { most: 0, total: 0 },
   },
   runsOnly: {
     preferences: { most: 2, total: 9 },
@@ -339,6 +340,7 @@ const PINNED: Record<"off" | "runsOnly" | "on", ClosingObjectives> = {
     singleDays: 5,
     quickTurnarounds: { most: 2, total: 3 },
     weekendDaysOff: { most: 3, total: 13 },
+    nightsBeforeLeave: { most: 0, total: 0 },
   },
   on: {
     preferences: { most: 0, total: 0 },
@@ -347,5 +349,6 @@ const PINNED: Record<"off" | "runsOnly" | "on", ClosingObjectives> = {
     singleDays: 3,
     quickTurnarounds: { most: 0, total: 0 },
     weekendDaysOff: { most: 2, total: 11 },
+    nightsBeforeLeave: { most: 0, total: 0 },
   },
 };

@@ -6,6 +6,60 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.32.0] - 2026-12-22
+
+The night before a nurse's leave. Approved leave blocks every shift that starts
+on a leave day, but a night shift that starts the evening before ends at 7 a.m.
+on her first day off, and nothing noticed. The founder's decision is to avoid
+such a night, not to forbid it: the app now swaps it away when nobody else pays
+for it, and shows the manager the ones that stay. Leave approval, the hard
+rules, staffing levels, swaps, callouts and open shifts are unchanged, and there
+are still 23 rules.
+
+### Added
+
+- **A last step in the final clean-up pass** (`closing-phase.ts`, goal
+  `nightsBeforeLeave`): a night that ends on the first day of approved leave goes
+  to another nurse by a two-nurse exchange, or a three-nurse rotation when no
+  exchange works. It comes after preferences, weekends, quick turnarounds and
+  weekend days off, and can make none of them worse, for the schedule or for any
+  one nurse. Nobody gets overtime or a week above contract from it.
+- **A flag on a night that stays** (`rules/preference-match.ts`), under Staff
+  Preference Match, for full-time, part-time and float staff: "Kevin Turner's
+  night shift on 2026-11-24 ends at 7 a.m. on the first day of approved leave
+  (2026-11-25)". It shows on the shift in the schedule, in the shift's list of
+  flags and in the Fairness Flags card. It also appears when leave is approved
+  after the schedule was made. It changes no number on the two option cards and
+  not which option is offered.
+- One definition of such a night, `endsOnLeave`
+  (`scheduler/night-before-leave.ts`), used by all of these.
+
+### Changed
+
+- **The final check for open places** (`fillOpenGaps`): between nurses who are
+  otherwise equal, one whose leave does not start that morning is chosen first.
+  When only she can take the shift, she still does, and before an agency nurse
+  (`finalFillInputs`, `choice.ts`).
+- **Leave that starts the day after a schedule ends is read** (`rule-engine.ts`),
+  so the schedule's last night is recognised.
+
+Measured on 102 generated schedules with leave (24 rosters, two seeds), before
+and after: 108 such nights to 89 in Fairness Optimized and 77 to 69 in Cost
+Optimized. No schedule has less cover, more staff overtime or more agency. The
+fairness order is better in 4, the same in 98 and worse in none. Cost Optimized
+is offered on 61 schedules instead of 63, because a saving just above the $50
+minimum disappeared.
+
+- Docs: `RULES_SPECIFICATION.md` (1.24.0: §3.11, §4.5, §12.2),
+  `docs/05-scheduling-rules.md`, `docs/DECISIONS.md`, `docs/KNOWN-TRAPS.md`.
+- Tests: new `scheduler/night-before-leave.test.ts` (the definition, and that it
+  is the only one), `rules/night-before-leave-flag.test.ts` and
+  `integration/night-before-leave.test.ts` (the option cards are identical with
+  and without the flag); `scheduler/closing-phase.test.ts` and
+  `scheduler/fill-open-gaps.test.ts` extended.
+
+---
+
 ## [1.31.1] - 2026-12-22
 
 Two deploy fixes; nothing changes on screen. Railway emailed "Deployment crashed"
