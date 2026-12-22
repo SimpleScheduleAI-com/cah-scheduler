@@ -22,15 +22,24 @@ are still 23 rules.
   `nightsBeforeLeave`): a night that ends on the first day of approved leave goes
   to another nurse by a two-nurse exchange, or a three-nurse rotation when no
   exchange works. It comes after preferences, weekends, quick turnarounds and
-  weekend days off, and can make none of them worse, for the schedule or for any
-  one nurse. Nobody gets overtime or a week above contract from it.
+  weekend days off, and can make none of them worse for the schedule. No nurse in
+  the swap, the one going on leave included, ends with more unmet preferences,
+  more worked weekends, more overtime, a week pushed above contract, or more
+  nights before her own leave than she had. The last goal alone refuses any gained
+  weekend; the other goals still refuse one only above the most in the role.
+  Holidays are not checked: a swap can give a nurse a holiday shift.
 - **A flag on a night that stays** (`rules/preference-match.ts`), under Staff
   Preference Match, for full-time, part-time and float staff: "Kevin Turner's
   night shift on 2026-11-24 ends at 7 a.m. on the first day of approved leave
   (2026-11-25)". It shows on the shift in the schedule, in the shift's list of
   flags and in the Fairness Flags card. It also appears when leave is approved
   after the schedule was made. It changes no number on the two option cards and
-  not which option is offered.
+  not which option is offered. An on-call shift that runs past midnight into leave
+  is flagged too, but never swapped.
+- **The Fairness Flags card counts these shifts by themselves**
+  (`schedules/preference-flags.ts`, `schedule/[id]/page.tsx`): in one sentence of
+  their own, not among the preference mismatches. The flag carries a marker for
+  this (`kind: "night-before-leave"`).
 - One definition of such a night, `endsOnLeave`
   (`scheduler/night-before-leave.ts`), used by all of these.
 
@@ -53,8 +62,8 @@ minimum disappeared.
 - Docs: `RULES_SPECIFICATION.md` (1.24.0: §3.11, §4.5, §12.2),
   `docs/05-scheduling-rules.md`, `docs/DECISIONS.md`, `docs/KNOWN-TRAPS.md`.
 - Tests: new `scheduler/night-before-leave.test.ts` (the definition, and that it
-  is the only one), `rules/night-before-leave-flag.test.ts` and
-  `integration/night-before-leave.test.ts` (the option cards are identical with
+  is the only one), `rules/night-before-leave-flag.test.ts`,
+  `schedules/preference-flags.test.ts` and `integration/night-before-leave.test.ts` (the option cards are identical with
   and without the flag); `scheduler/closing-phase.test.ts` and
   `scheduler/fill-open-gaps.test.ts` extended.
 

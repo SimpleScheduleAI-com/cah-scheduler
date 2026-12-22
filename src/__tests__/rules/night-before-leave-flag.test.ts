@@ -57,6 +57,7 @@ describe("preference-match: a night that ends on the first day of approved leave
         ruleId: "preference-match",
         ruleName: "Staff Preference Match",
         ruleType: "soft",
+        kind: "night-before-leave",
         shiftId: "n12",
         staffId: "k",
         description:
@@ -95,6 +96,28 @@ describe("preference-match: a night that ends on the first day of approved leave
         }),
       ),
     ).toEqual([]);
+  });
+
+  it("an on-call shift that runs past midnight into leave is flagged too", () => {
+    const onCall = { ...night, shiftType: "on_call" };
+    const found = flags(contextOf(kevin, undefined, onCall));
+    expect(found).toHaveLength(1);
+    expect(found[0].description).toContain("on-call shift on 2026-02-12");
+  });
+
+  it("the other flags of this rule carry no marker", () => {
+    const wantsDays = {
+      ...kevin,
+      preferences: {
+        preferredShift: "day",
+        maxHoursPerWeek: 40,
+        maxConsecutiveDays: 5,
+        preferredDaysOff: [],
+        avoidWeekends: false,
+      },
+    };
+    const all = preferenceMatchRule.evaluate(contextOf(wantsDays));
+    expect(all.map((v) => v.kind)).toEqual([undefined, "night-before-leave"]);
   });
 
   it("regular staff only", () => {

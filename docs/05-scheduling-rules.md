@@ -206,10 +206,12 @@ The patient count range and staffing requirements for each tier are configured u
 
 **The night before leave (version 1.32).** Leave blocks every shift that _starts_ on a leave day. A night shift that starts the evening before is allowed, but it ends at 7 a.m. on her first day off. The app avoids this where it can and does not forbid it:
 
-- When the schedule is finished, the app looks for another nurse to swap that night with (see the final clean-up pass under "Staff Preferences"). It swaps only when nobody loses a preference or a weekend, goes into overtime or goes over her contract hours because of it.
+- When the schedule is finished, the app looks for another nurse to swap that night with (see the final clean-up pass under "Staff Preferences"). It swaps only when, for every nurse in the swap, all of this holds: no more unmet preferences, no more weekends worked than before, no more overtime, no week pushed above her contract hours, and no more nights before her own leave than before. It does not look at holidays, so a swap can give a nurse a holiday shift.
 - When no such swap exists, she keeps the night and you see a yellow flag on that shift: "Maria Lopez's night shift on 2026-02-09 ends at 7 a.m. on the first day of approved leave (2026-02-10)". You can leave it, or change the shift by hand.
 
-The flag is only for you to see. It changes no number on the two option cards. It is shown for your regular staff (full-time, part-time, float).
+The flag is only for you to see. It changes no number on the two option cards. It is shown for your regular staff (full-time, part-time, float). On the schedule page these shifts are counted in a sentence of their own, not as preference mismatches.
+
+An on-call shift that runs past midnight into her leave is flagged too, but the app never swaps on-call shifts. If you want it changed, change it by hand.
 
 **Why it matters:** We approved their time off. We must honor it.
 
@@ -397,7 +399,7 @@ A night shift that ends on the first morning of a nurse's approved leave is also
 2. **Weekends** (version 1.26): runs of weekends in a row beyond your unit's limit first, then weekends over the weekend number, then single-day weekends (see "Weekends Over the Limit" above).
 3. **Quick turnarounds from nights to days.** A day or evening shift that starts less than 48 hours after the end of the same nurse's night shift is hard on her sleep. The app swaps one of the two shifts away when it can. Nights she works in another unit, or just before this schedule, count. Agency nurses are not counted.
 4. **Saturday and Sunday days off** of regular nurses (they give way to the weekend steps above).
-5. **Nights before leave** (version 1.32), last: a night shift that ends on the first morning of a nurse's approved leave goes to another nurse. It never costs anyone something from the steps above.
+5. **Nights before leave** (version 1.32), last: a night shift that ends on the first morning of a nurse's approved leave goes to another nurse. It never costs anyone something from the steps above, and nobody in the swap ends up with one more weekend, or one more night before her own leave, than she had.
 
 Two nurses swap one shift each, or, when no such swap works, three nurses pass shifts around. Every shift swapped is the same length, so nobody's hours or pay change. A swap is made only when every rule still holds and **nobody ends up worse off on an earlier step**: no nurse gets more unmet preferences, a longer run of weekends, a weekend over the number (except where a Saturday or Sunday day off gives way, above), or more quick turnarounds. The usual checks also apply: no overtime added, nobody over her contract hours in a week, no weekend for a nurse exempt from weekends, charge and supervision kept, and nobody with more weekend shifts than the most anyone of her role already had. The app keeps going until no swap helps.
 

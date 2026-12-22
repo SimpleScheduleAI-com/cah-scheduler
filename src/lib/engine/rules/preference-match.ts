@@ -107,7 +107,8 @@ export const preferenceMatchRule: RuleEvaluator = {
     // A shift that ends on the first day of her approved leave: allowed (leave
     // blocks by the date a shift starts), avoided by the generator where it
     // can be (closing-phase.ts), and shown here when it stays, for regular
-    // staff. Only the manager's flag: the fairness figures and the option
+    // staff, on call included (the generator never moves an on-call shift).
+    // Only the manager's flag: the fairness figures and the option
     // cards count preferences themselves (preference-misses.ts), not flags.
     for (const a of context.assignments) {
       const staff = context.staffMap.get(a.staffId);
@@ -121,6 +122,7 @@ export const preferenceMatchRule: RuleEvaluator = {
         staffId: a.staffId,
         description: `${staff.firstName} ${staff.lastName}'s ${a.shiftType.replace("_", "-")} shift on ${a.date} ends at ${clockTime(a.endTime)} on the first day of approved leave (${addDays(a.date, 1)})`,
         penaltyScore: 0.7,
+        kind: "night-before-leave",
       });
     }
 

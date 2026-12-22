@@ -19,8 +19,9 @@
  *  5. nights that end on the first day of a nurse's approved leave (1.32.0;
  *     `night-before-leave.ts`; founder, 2026-12-22: avoid it, do not forbid
  *     it): the most on one nurse, then their total, agency nurses' own left
- *     alone. Last, so it never costs anybody a preference or a weekend. What
- *     stays is flagged to the manager (rules/preference-match.ts).
+ *     alone and on-call shifts never moved. Last, so it never costs anybody a
+ *     preference or a weekend. What stays is flagged to the manager
+ *     (rules/preference-match.ts).
  *
  * Why one phase: greedy, local search, the weekend sweep and levelling each
  * leave misses, runs and turnarounds behind (the audit of 2026-12-13 found 10
@@ -59,8 +60,11 @@
  *    the phase began (unless she holds no more than before);
  *  - no nurse ends worse on goals 1 to 3: no more unmet preferences; no run
  *    over the maximum where she had none, and, if she was over, no longer run
- *    and no more weekends over it; no more quick turnarounds; and, under goals 4 and 5, no more of her own weekend days off
- *    missed and no more single-day weekends;
+ *    and no more weekends over it; no more quick turnarounds; and,
+ *    under goals 4 and 5, no more of her own weekend days off missed and no
+ *    more single-day weekends;
+ *  - under goal 5 alone, no nurse ends with more worked weekends than she had
+ *    (also below the ceiling) nor with more nights before her own leave;
  *  - under the "cost" policy dollars do not rise; under "fairness" and
  *    "balanced" dollars take no part (with equal lengths and no hours over 40
  *    added they cannot rise anyway).
@@ -264,6 +268,8 @@ export type RefusalReason =
   | "weekend limit"
   | "single-day weekend"
   | "weekend day off"
+  | "extra weekend"
+  | "night before leave"
   | "quick turnaround"
   | "supervision"
   | "role mix"
@@ -829,6 +835,23 @@ function closingPhaseInOrder(
       ? ra.totalOver > 0
       : ra.longest > rb!.longest || ra.totalOver > rb!.totalOver;
 
+  /**
+   * The night-before-leave goal alone (1.32.0): no nurse in the move ends with
+   * more worked weekends than she had, also below the ceiling, nor with more
+   * nights before her own leave, so a nurse with two cannot hand one on.
+   */
+  const leaveGoalRefusal = (
+    staff: StaffInfo,
+    before: readonly AssignmentDraft[],
+    after: readonly AssignmentDraft[],
+  ): RefusalReason | null => {
+    if (goal !== "nightsBeforeLeave") return null;
+    if (ownWeekends(after) > ownWeekends(before)) return "extra weekend";
+    if (beforeLeaveOfRows(staff, after) > beforeLeaveOfRows(staff, before))
+      return "night before leave";
+    return null;
+  };
+
   /** Every guard on one nurse, her rows before and after the move (state applied). */
   function nurseKeeps(
     staff: StaffInfo,
@@ -883,6 +906,8 @@ function closingPhaseInOrder(
       quickTurnaroundCount(after) > quickTurnaroundCount(before)
     )
       return fail("quick turnaround");
+    const leaveGoal = leaveGoalRefusal(staff, before, after);
+    if (leaveGoal) return fail(leaveGoal);
     return { refused: null, premiumChange };
   }
 
@@ -995,6 +1020,8 @@ function closingPhaseInOrder(
         quickTurnaroundCount(after) > (m.quick.get(id) ?? 0)
       )
         return refuse("quick turnaround");
+      const leaveGoal = leaveGoalRefusal(staff, allRows(id), after);
+      if (leaveGoal) return refuse(leaveGoal);
     }
     return true;
   }

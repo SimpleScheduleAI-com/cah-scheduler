@@ -180,9 +180,11 @@ function everyRowPasses(list: AssignmentDraft[], c: SchedulerContext): void {
 function withRefusals(
   input: AssignmentDraft[],
   c: SchedulerContext,
+  goals?: readonly ClosingGoal[],
 ): { out: AssignmentDraft[]; reasons: Set<RefusalReason> } {
   const reasons = new Set<RefusalReason>();
   const out = closingPhase(input, c, FAIR, {
+    goals,
     onRefused: (_goal, _id, r) => reasons.add(r),
   });
   return { out, reasons };
@@ -668,8 +670,9 @@ describe("closingPhase: nights that end on the first day of leave (1.32.0)", () 
     input: AssignmentDraft[],
     c: SchedulerContext,
     reason: RefusalReason,
+    goals?: readonly ClosingGoal[],
   ) => {
-    const { out, reasons } = withRefusals(input, c);
+    const { out, reasons } = withRefusals(input, c, goals);
     expect(out).toBe(input);
     expect(nights(out, c)).toBe(1);
     expect([...reasons]).toContain(reason);
@@ -697,7 +700,80 @@ describe("closingPhase: nights that end on the first day of leave (1.32.0)", () 
       staffLeaves: [annsLeave, { ...annsLeave, staffId: "bob" }],
     });
     const input = [night("ann", "01-12"), night("bob", "01-19")];
-    refused(input, c, "not better");
+    refused(input, c, "night before leave");
+  });
+
+  it("two nurses' leave starts the same morning: a nurse with two such nights cannot hand one to the other", () => {
+    // Ann's nights 01-12 and 01-19 both end on leave of hers. Bob's leave
+    // starts on 01-13 too: his taking 01-12 would lower the most on one nurse
+    // from 2 to 1, but he had none and would have one. He is away on 01-19.
+    const c = withLeave([nurse("ann"), nurse("bob")], {
+      staffLeaves: [
+        annsLeave,
+        { ...annsLeave, startDate: "2027-01-20", endDate: "2027-01-21" },
+        { ...annsLeave, staffId: "bob", endDate: "2027-01-22" },
+      ],
+    });
+    const input = [
+      night("ann", "01-12"),
+      night("ann", "01-19"),
+      night("bob", "01-27"),
+    ];
+    expect(closingObjectives(input, c).nightsBeforeLeave).toEqual({
+      most: 2,
+      total: 2,
+    });
+    const { out, reasons } = withRefusals(input, c);
+    expect(out).toBe(input);
+    expect([...reasons]).toContain("night before leave");
+  });
+
+  it("stays when it would give the other nurse one more weekend, also below the most of her role", () => {
+    // Ann's Saturday night ends on her leave. Bob (agency, so no weekend
+    // limit of his own) works no weekend; the most in the role is 1 (Ann's).
+    // This goal alone: the weekend goal may move a single Saturday for its own
+    // sake, with the guard it always had.
+    const c = withLeave(
+      [nurse("ann"), nurse("bob", { employmentType: "agency" })],
+      {
+        staffLeaves: [
+          { ...annsLeave, startDate: "2027-01-17", endDate: "2027-01-18" },
+        ],
+      },
+    );
+    refused(
+      [night("ann", "01-16"), night("bob", "01-20")],
+      c,
+      "extra weekend",
+      ["nightsBeforeLeave"],
+    );
+    // With a weekend shift of his own to give, his weekends stay at one.
+    const out = closingPhase(
+      [night("ann", "01-16"), night("bob", "01-23")],
+      c,
+      FAIR,
+      { goals: ["nightsBeforeLeave"] },
+    );
+    expect(shiftsOf(out, "bob")).toEqual(["01-16N"]);
+    expect(nights(out, c)).toBe(0);
+  });
+
+  it("stays when the nurse going on leave would get one more weekend for it", () => {
+    // Ann (per-diem) could give her Tuesday night only for a Saturday.
+    const c = withLeave(
+      [nurse("ann", { employmentType: "per_diem" }), nurse("bob")],
+      {
+        prnAvailability: [
+          { staffId: "ann", availableDates: ["2027-01-12", "2027-01-23"] },
+        ],
+      },
+    );
+    refused(
+      [night("ann", "01-12"), night("bob", "01-23")],
+      c,
+      "extra weekend",
+      ["nightsBeforeLeave"],
+    );
   });
 
   it("three nurses: the night goes by a rotation when only a rotation works", () => {

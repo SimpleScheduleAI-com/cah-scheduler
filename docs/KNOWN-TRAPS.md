@@ -973,7 +973,15 @@ Date` then goes through the fake clock (half of a profiled job's time).
   takes a missed Saturday off from one nurse and gives it to another passes it.
   Goals 4 and 5 therefore also hold every nurse to her own weekend days off and
   single-day weekends (`holdsWeekendWishes`). A goal added after them needs the
-  same.
+  same. Goal 5 alone also refuses any gained weekend and any gained night before
+  leave (`leaveGoalRefusal`): the ceiling lets a nurse below the most in her role
+  gain a weekend, and agency and per-diem nurses have no single-day guard. No
+  goal looks at holidays: on the founder's Med-Surg roster (seed 1) a move for
+  leave gave the nurse a holiday shift and one Holiday Fairness flag.
+- **A Staff Preference Match flag is not always an unmet preference (1.32.0).**
+  Code that counts preference mismatches from flags uses `countPreferenceFlags`
+  (`schedules/preference-flags.ts`), which reads the flag's `kind`; matching on
+  the rule's name or the text counts a night before leave as one.
 - **The step runs on every build, so it can change which build wins.** It
   lowers runs in each build by different amounts; the fairness order now
   compares runs before weekend shifts. The 1.24.0 pins of the builds moved

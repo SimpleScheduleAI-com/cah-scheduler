@@ -12,6 +12,12 @@ export interface RuleViolation {
   staffId?: string;
   description: string;
   penaltyScore?: number;
+  /**
+   * Set when a flag is not what its rule's name says, so that a reader can
+   * tell it apart without its text: a shift that ends on the first day of
+   * approved leave is a Staff Preference Match flag but no unmet preference.
+   */
+  kind?: "night-before-leave";
 }
 
 export interface AssignmentInfo {

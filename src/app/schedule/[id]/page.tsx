@@ -25,6 +25,10 @@ import { format, parseISO } from "date-fns";
 import { isWeekend as isWeekendDate } from "@/lib/date/week";
 import { fetchJson, FetchJsonError } from "@/lib/fetch-json";
 import { staffNameFor, staffNamesOf } from "@/lib/schedules/staff-names";
+import {
+  countPreferenceFlags,
+  leaveNightsNote,
+} from "@/lib/schedules/preference-flags";
 import { errorTextFrom } from "@/lib/api-error";
 import type { Coverage } from "@/lib/staffing/coverage";
 import type { ShiftNeed } from "@/lib/staffing/need";
@@ -109,6 +113,7 @@ interface RuleViolation {
   staffId?: string;
   description: string;
   penaltyScore?: number;
+  kind?: "night-before-leave";
 }
 
 interface EvalResult {
@@ -871,11 +876,9 @@ export default function ScheduleBuilderPage() {
           for (const v of evaluation.softViolations) {
             softGroups.set(v.ruleName, (softGroups.get(v.ruleName) ?? 0) + 1);
           }
-          const prefViolations = evaluation.softViolations.filter(
-            (v) =>
-              v.ruleId?.includes("preference") ||
-              v.ruleName?.toLowerCase().includes("preference"),
-          ).length;
+          const { mismatches: prefViolations, nightsBeforeLeave } =
+            countPreferenceFlags(evaluation.softViolations);
+          const leaveNote = leaveNightsNote(nightsBeforeLeave);
 
           // Build staff name lookup from all assignments
           const staffNames = staffNamesOf(schedule.shifts);
@@ -1016,6 +1019,7 @@ export default function ScheduleBuilderPage() {
                           offered, may trade some preferences for a lower cost.
                         </>
                       )}
+                      {leaveNote && <> {leaveNote}</>}
                     </p>
                   </CardContent>
                 </Card>
