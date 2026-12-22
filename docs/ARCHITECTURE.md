@@ -862,11 +862,12 @@ Key files: `src/lib/notifications/notify.ts`, `src/db/schema.ts`
 - `AUTH_SECRET` — HMAC signing key for the session cookie
   (`src/lib/auth/session.ts`); required in production when `AUTH_ENABLED`
   is true (middleware throws at startup otherwise).
-- `DEMO_PREFILL` — `"true"` prefills demo credentials on the login form
-  (`src/app/login/page.tsx`); also triggers a startup warning if true in
+- `DEMO_PREFILL` — `"true"` prefills demo credentials on the login form and
+  shows the "Demo sign-in" picker (`src/app/login/page.tsx`; the accounts are
+  in `src/lib/auth/demo-accounts.ts`); also triggers a startup warning if true in
   production.
 - `SEED_MANAGER_EMAIL` / `SEED_MANAGER_PASSWORD` — override the seeded demo
-  manager identity (`src/db/seed.ts`, `src/lib/auth/provision-users.ts`,
+  manager identity (`src/lib/auth/demo-accounts.ts`, used by `provision-users.ts`,
   `src/db/create-users.ts`); default to `admin@cah.local` /
   `changeme-dev`.
 - `DATABASE_PATH` — absolute path to the SQLite file (`src/db/index.ts`);

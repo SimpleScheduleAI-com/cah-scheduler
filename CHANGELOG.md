@@ -6,6 +6,59 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.29.0] - 2026-12-22
+
+The demo sign-in page offers a drop-down of the demo logins. The founder
+shows the app from his phone and, 2026-12-22, asked to "just select from the
+drop down which user I want to access" instead of typing an email and a
+password; only James Wilson was filled in, so Olivia Bennett and the manager
+had to be typed. Demo only: it shows when `DEMO_PREFILL` is `"true"`, and with
+it off the login page is as before.
+
+### Added
+
+- **"Demo sign-in" on `/login`** (`components/auth/login-form.tsx`,
+  `app/login/page.tsx`): a native drop-down above the email field with the
+  nurse manager, James Wilson (full-time RN) and Olivia Bennett (per-diem RN).
+  Choosing one fills in the email and password; "Log in" is pressed as before
+  and signs in the same way. James is still filled in when the page opens. The
+  drop-down and the caption under the password follow the fields: typing over
+  them, or "Log in as manager" (which still empties both fields), sets the
+  drop-down back to "Choose a demo user".
+- **Who is listed** (`demoSignInAccounts`, new `lib/auth/demo-accounts.ts`):
+  only accounts that exist and are active. The manager is left out whenever
+  `SEED_MANAGER_PASSWORD` is set, so a password a hospital chose never reaches
+  the page; with only `SEED_MANAGER_EMAIL` set the manager is listed under that email.
+  After a demo reset the nurse logins do not exist until the sample roster is
+  imported again, so only the manager is listed and filled in. With
+  nobody to list there is no drop-down and the fields are empty (before, James
+  was filled in though his login did not exist and was refused).
+
+### Changed
+
+- **One list of demo accounts** (`lib/auth/demo-accounts.ts`): the nurse
+  logins and the manager's defaults moved there from
+  `lib/auth/provision-users.ts`; `provisionAuthUsers`, `db/create-users.ts`
+  and the login page all read it, so what is created and what is offered
+  cannot differ. The login form imports only its types, so no demo password is
+  in the browser script. The accounts created are the same.
+- Docs: `DEMO-LOGINS.md` (the drop-down; corrected: a demo reset removes the
+  nurse accounts, and they come back only after the sample roster is imported
+  again), `docs/DEMO-SETUP.md`, `docs/ARCHITECTURE.md`,
+  `docs/nurse-auth-phase1-spec.md`.
+
+### Tests
+
+- New `auth/demo-accounts.test.ts`: the list with the flag on and off, with
+  the manager's password or only the email overridden, and with accounts
+  missing; the entry filled in on load; the login form imports only types from
+  the accounts file.
+- New `auth/login-page.test.ts` (scratch database, the page rendered as the
+  server renders it): with the flag off no demo email or password in the props
+  or the HTML; with it on the labelled drop-down with James filled in; with
+  the manager's own password set, neither the manager nor the password on the page; before the
+  roster is imported; inactive accounts.
+
 ## [1.28.0] - 2026-12-20
 
 Cost Optimized is offered when it cuts a nurse who is under contract, with

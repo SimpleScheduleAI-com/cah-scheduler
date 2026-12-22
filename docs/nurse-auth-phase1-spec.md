@@ -20,8 +20,8 @@ existing behavior when auth is switched off.
   (`src/lib/auth/password.ts`, scrypt) is **Node-only** and never imported by
   middleware.
 - **Two-layer authorization.** `roles.ts` (pure, DB-free, first-match-wins rule
-  table) decides whether a role may reach a *route*. Handlers enforce *row-level
-  ownership* using the `x-staff-id` request header the middleware attaches. When
+  table) decides whether a role may reach a _route_. Handlers enforce _row-level
+  ownership_ using the `x-staff-id` request header the middleware attaches. When
   auth is off, that header is absent and handlers behave as before.
 - **Least-invasive login chrome.** The root layout delegates chrome to a small
   client `AppShell` that renders the manager Sidebar + `<main>` for every route
@@ -33,18 +33,18 @@ existing behavior when auth is switched off.
 Managers may do everything. Nurses are **default-deny** with this allow-list
 (first match wins); everything else is denied.
 
-| Route                                | Methods    | Nurse |
-| ------------------------------------ | ---------- | ----- |
-| `/api/auth/*`                        | any        | allow |
-| `/api/staff/[id]/schedule`           | GET        | allow (handler enforces `id === self`) |
-| `/api/staff-leave`                   | GET, POST  | allow (POST forces `staffId = self`) |
-| `/api/callouts`                      | POST       | allow (must own the assignment, else 403) |
-| `/api/swap-requests`                 | GET, POST  | allow (POST forces `requestingStaffId = self`) |
-| `/api/prn-availability`              | GET, POST  | allow |
-| `/api/schedules`, `/api/schedules/[id]` | GET     | allow (Phase 2 TODO: published-only) |
-| everything else under `/api/*`       | any        | **deny (403)** |
-| `/my*`, `/login`                     | pages      | allow |
-| every other page (manager pages)     | pages      | **deny → redirect `/my`** |
+| Route                                   | Methods   | Nurse                                          |
+| --------------------------------------- | --------- | ---------------------------------------------- |
+| `/api/auth/*`                           | any       | allow                                          |
+| `/api/staff/[id]/schedule`              | GET       | allow (handler enforces `id === self`)         |
+| `/api/staff-leave`                      | GET, POST | allow (POST forces `staffId = self`)           |
+| `/api/callouts`                         | POST      | allow (must own the assignment, else 403)      |
+| `/api/swap-requests`                    | GET, POST | allow (POST forces `requestingStaffId = self`) |
+| `/api/prn-availability`                 | GET, POST | allow                                          |
+| `/api/schedules`, `/api/schedules/[id]` | GET       | allow (Phase 2 TODO: published-only)           |
+| everything else under `/api/*`          | any       | **deny (403)**                                 |
+| `/my*`, `/login`                        | pages     | allow                                          |
+| every other page (manager pages)        | pages     | **deny → redirect `/my`**                      |
 
 Invalid/missing session: `/api/*` → `401 {error:"unauthorized"}`; pages →
 redirect `/login?next=<path>`.
@@ -100,8 +100,9 @@ At middleware module load: production + `AUTH_ENABLED=true` + no `AUTH_SECRET`
 - **Demo nurse (per diem)** — `olivia.bennett@cah.local` / `demo1234`, linked to
   Olivia Bennett's staff row. She is a `per_diem` nurse, so her portal shows the
   4th **Availability** tab and the `/my/availability` page (James, being
-  full-time, does not). She is **never** pre-filled on the login form — sign in
-  manually to exercise the PRN self-service flow.
+  full-time, does not). She is not pre-filled on the login form; choose
+  her in its "Demo sign-in" drop-down (`DEMO_PREFILL=true`, since 1.29.0) to
+  exercise the PRN self-service flow.
 
 Both demo nurses share the password `demo1234` until rotation.
 

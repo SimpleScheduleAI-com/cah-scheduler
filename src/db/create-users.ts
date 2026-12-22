@@ -2,6 +2,7 @@ import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import * as schema from "./schema";
 import path from "path";
+import { managerSeed } from "../lib/auth/demo-accounts";
 import { provisionAuthUsers } from "../lib/auth/provision-users";
 
 /**
@@ -23,24 +24,24 @@ sqlite.pragma("foreign_keys = ON");
 const db = drizzle(sqlite, { schema });
 
 async function main() {
-  const managerEmail = process.env.SEED_MANAGER_EMAIL ?? "admin@cah.local";
+  const managerEmail = managerSeed(process.env).email;
   const result = provisionAuthUsers(db);
 
   console.log(
     result.managerCreated
       ? `✓ Created manager user ${managerEmail}`
-      : `• Manager user ${managerEmail} already exists — skipped`
+      : `• Manager user ${managerEmail} already exists — skipped`,
   );
   for (const nurse of result.nurses) {
     if (nurse.skippedNoStaff) {
       console.log(
-        `• Matching staff for ${nurse.email} not found — demo nurse user not created. Run db:seed first.`
+        `• Matching staff for ${nurse.email} not found — demo nurse user not created. Run db:seed first.`,
       );
     } else {
       console.log(
         nurse.created
           ? `✓ Created demo nurse user ${nurse.email}`
-          : `• Demo nurse user ${nurse.email} already exists — skipped`
+          : `• Demo nurse user ${nurse.email} already exists — skipped`,
       );
     }
   }

@@ -34,7 +34,10 @@ Why these flags: `DEMO_MODE` turns on the banner, the reset endpoint, and the
 reset guard; `AUTH_SCOPE=nurse_only` lets prospects into the manager app with
 zero login friction while the nurse portal still demos a real login;
 `DEMO_PREFILL` pre-fills James's credentials on the login page so the mobile
-portal demo is one tap.
+portal demo is one tap, and shows a **Demo sign-in** drop-down there to switch
+to Olivia or the manager without typing. The nurses are listed only after the
+sample roster is imported, and the manager only while `SEED_MANAGER_PASSWORD`
+is not set.
 
 **Pay rates are open in the demo.** The rates and dollar figures are hidden from
 nurses only when the app runs with full sign-in (`AUTH_ENABLED=true` and no

@@ -12,8 +12,12 @@ needs no login at all.
 
 Notes:
 
-- James's credentials are pre-filled on the login form when `DEMO_PREFILL=true`.
-  Olivia's are not — type them manually.
+- When `DEMO_PREFILL=true`, the login page has a **Demo sign-in** drop-down with
+  these accounts. Choose one and its email and password are filled in; then
+  press **Log in**. James is chosen when the page opens.
+- The drop-down lists only accounts that exist and are active. The manager is
+  left out when `SEED_MANAGER_PASSWORD` is set, so a password you chose never
+  appears on the page.
 - The manager email/password can be overridden with `SEED_MANAGER_EMAIL` /
   `SEED_MANAGER_PASSWORD` env vars (do this on Railway; never commit real
   credentials).
@@ -39,8 +43,10 @@ login for every surface as documented above.
 ## Demo showroom instance
 
 The shareable demo service (see `docs/DEMO-SETUP.md`) uses these same three
-accounts, recreated on every demo reset. Prospects reach the manager app with
+accounts. A demo reset removes the two nurse accounts, and they come back only
+after the sample roster is imported again; the manager account stays. Prospects reach the manager app with
 no login (`AUTH_SCOPE=nurse_only`); the nurse portal demo uses James
-(pre-filled on the login page) or Olivia for the per-diem availability flow.
-Note: a demo reset recreates accounts with new internal ids, so anyone logged
-in before the reset must simply log in again.
+(pre-filled on the login page) or Olivia for the per-diem availability flow;
+pick either in the **Demo sign-in** drop-down.
+Note: the nurse accounts come back with new internal ids, so a nurse logged in
+before the reset must log in again after the import.

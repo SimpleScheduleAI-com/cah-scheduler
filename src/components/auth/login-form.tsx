@@ -6,18 +6,20 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import type { DemoAccount } from "@/lib/auth/demo-accounts";
 import { useSession } from "@/lib/auth/use-session";
 
 interface LoginFormProps {
   defaultEmail: string;
   defaultPassword: string;
-  prefilled: boolean;
+  /** The demo logins to offer; empty (no picker) unless DEMO_PREFILL is on. */
+  demoAccounts: DemoAccount[];
 }
 
 function LoginFormInner({
   defaultEmail,
   defaultPassword,
-  prefilled,
+  demoAccounts,
 }: LoginFormProps) {
   const router = useRouter();
   const { refresh } = useSession();
@@ -28,8 +30,11 @@ function LoginFormInner({
   const [password, setPassword] = useState(defaultPassword);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  // Show the demo caption only until the manager link clears the fields.
-  const [showDemoCaption, setShowDemoCaption] = useState(prefilled);
+  // The demo login now in the fields. Read from the fields, so the picker and
+  // the caption clear by themselves when someone types or clears them.
+  const selectedDemo = demoAccounts.find(
+    (a) => a.email === email && a.password === password,
+  );
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -62,7 +67,13 @@ function LoginFormInner({
   function loginAsManager() {
     setEmail("");
     setPassword("");
-    setShowDemoCaption(false);
+    setError(null);
+  }
+
+  function chooseDemoAccount(chosenEmail: string) {
+    const account = demoAccounts.find((a) => a.email === chosenEmail);
+    setEmail(account?.email ?? "");
+    setPassword(account?.password ?? "");
     setError(null);
   }
 
@@ -81,6 +92,24 @@ function LoginFormInner({
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4">
+          {demoAccounts.length > 0 && (
+            <div className="space-y-2">
+              <Label htmlFor="demo-account">Demo sign-in</Label>
+              <select
+                id="demo-account"
+                value={selectedDemo?.email ?? ""}
+                onChange={(e) => chooseDemoAccount(e.target.value)}
+                className="border-input dark:bg-input/30 focus-visible:border-primary focus-visible:ring-primary/20 h-10 w-full min-w-0 rounded-lg border-2 bg-transparent px-3 text-base shadow-sm outline-none focus-visible:ring-4 md:text-sm"
+              >
+                <option value="">Choose a demo user</option>
+                {demoAccounts.map((a) => (
+                  <option key={a.email} value={a.email}>
+                    {a.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
             <Input
@@ -106,9 +135,9 @@ function LoginFormInner({
             />
           </div>
 
-          {showDemoCaption && (
+          {selectedDemo && (
             <p className="text-muted-foreground text-xs">
-              Demo nurse — credentials pre-filled
+              {`Demo ${selectedDemo.role} — credentials pre-filled`}
             </p>
           )}
 

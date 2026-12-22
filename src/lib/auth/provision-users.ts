@@ -3,26 +3,8 @@
 import { and, eq } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import * as schema from "../../db/schema";
+import { DEMO_NURSES, managerSeed } from "./demo-accounts";
 import { hashPassword } from "./password";
-
-/** Shared demo-nurse password. Both demo logins use it until rotation. */
-const DEMO_NURSE_PASSWORD = "demo1234";
-
-/**
- * The demo nurse logins provisioned alongside the manager. Each binds to a
- * staff row by name when the roster contains that person.
- * - James Wilson (full_time) — the pre-fillable demo login on /login.
- * - Olivia Bennett (per_diem) — a second demo login exercising the PRN
- *   availability surface; never pre-filled on the login form.
- */
-const DEMO_NURSES = [
-  { firstName: "James", lastName: "Wilson", email: "james.wilson@cah.local" },
-  {
-    firstName: "Olivia",
-    lastName: "Bennett",
-    email: "olivia.bennett@cah.local",
-  },
-] as const;
 
 /** Per-demo-nurse provisioning outcome. */
 export interface DemoNurseResult {
@@ -47,17 +29,16 @@ export function provisionAuthUsers(db: BetterSQLite3Database<typeof schema>): {
   managerCreated: boolean;
   nurses: DemoNurseResult[];
 } {
-  const managerEmail = process.env.SEED_MANAGER_EMAIL ?? "admin@cah.local";
-  const managerPassword = process.env.SEED_MANAGER_PASSWORD ?? "changeme-dev";
+  const manager = managerSeed(process.env);
 
   const managerResult = db
     .insert(schema.user)
     .values({
       id: crypto.randomUUID(),
-      email: managerEmail,
+      email: manager.email,
       role: "manager",
       staffId: null,
-      passwordHash: hashPassword(managerPassword),
+      passwordHash: hashPassword(manager.password),
     })
     .onConflictDoNothing({ target: schema.user.email })
     .run();
@@ -69,8 +50,8 @@ export function provisionAuthUsers(db: BetterSQLite3Database<typeof schema>): {
       .where(
         and(
           eq(schema.staff.firstName, demo.firstName),
-          eq(schema.staff.lastName, demo.lastName)
-        )
+          eq(schema.staff.lastName, demo.lastName),
+        ),
       )
       .get();
 
@@ -85,7 +66,7 @@ export function provisionAuthUsers(db: BetterSQLite3Database<typeof schema>): {
         email: demo.email,
         role: "nurse",
         staffId: staffRow.id,
-        passwordHash: hashPassword(DEMO_NURSE_PASSWORD),
+        passwordHash: hashPassword(demo.password),
       })
       .onConflictDoNothing({ target: schema.user.email })
       .run();
