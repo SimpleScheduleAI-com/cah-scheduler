@@ -238,7 +238,6 @@ describe("composeOpenShiftDecided: who hears what", () => {
       outcome: "filled",
       assignedStaffId: null,
       originalStaffId: "away",
-      toldStaffIds: [],
       raisedHandStaffIds: [],
       date: "2027-02-20",
       shiftLabel: "Night Shift",
@@ -253,39 +252,28 @@ describe("composeOpenShiftDecided: who hears what", () => {
     body: `${SHIFT}. Your manager assigned you to this shift.`,
     href: "/my",
   });
-  const covered = (staffId: string, thanks: boolean) => ({
+  const covered = (staffId: string) => ({
     staffId,
     type: "open_shift_decided",
     title: "Open shift filled",
-    body: `${SHIFT} has been covered.${thanks ? " Thank you for being available." : ""}`,
+    body: `${SHIFT} has been covered. Thank you for being available.`,
     href: "/my",
   });
 
   it("a picked nurse who raised a hand hears once, that she was picked", () => {
     expect(
-      decide({
-        assignedStaffId: "ann",
-        toldStaffIds: ["ann"],
-        raisedHandStaffIds: ["ann"],
-      }),
+      decide({ assignedStaffId: "ann", raisedHandStaffIds: ["ann"] }),
     ).toEqual([picked("ann")]);
   });
 
-  it("a picked nurse who did not raise a hand, or was never told, hears the same", () => {
-    expect(decide({ assignedStaffId: "ann", toldStaffIds: ["ann"] })).toEqual([
-      picked("ann"),
-    ]);
+  it("a picked nurse who did not raise a hand hears the same", () => {
     expect(decide({ assignedStaffId: "ann" })).toEqual([picked("ann")]);
   });
 
-  it("a volunteer who was not picked is thanked; a told-only nurse hears it is covered", () => {
+  it("a volunteer who was not picked hears it is covered, with thanks", () => {
     expect(
-      decide({
-        assignedStaffId: "ann",
-        toldStaffIds: ["ann", "bea", "cat"],
-        raisedHandStaffIds: ["bea"],
-      }),
-    ).toEqual([picked("ann"), covered("bea", true), covered("cat", false)]);
+      decide({ assignedStaffId: "ann", raisedHandStaffIds: ["ann", "bea"] }),
+    ).toEqual([picked("ann"), covered("bea")]);
   });
 
   it("the nurse whose shift it was hears nothing, in every outcome", () => {
@@ -294,37 +282,31 @@ describe("composeOpenShiftDecided: who hears what", () => {
         decide({
           outcome,
           assignedStaffId: "away",
-          toldStaffIds: ["away"],
           raisedHandStaffIds: ["away"],
         }),
       ).toEqual([]);
     }
   });
 
-  it("cancelled: everyone told or volunteering hears it no longer needs cover", () => {
-    const drafts = decide({
-      outcome: "cancelled",
-      toldStaffIds: ["bea", "cat"],
-      raisedHandStaffIds: ["bea"],
-    });
-    expect(drafts.map((d) => d.staffId)).toEqual(["bea", "cat"]);
-    for (const d of drafts) {
-      expect(d.title).toBe("Open shift no longer needs cover");
-      expect(d.body).toBe(`${SHIFT} no longer needs cover.`);
-    }
-  });
-
-  it("agency: covered for everyone, nobody is picked", () => {
+  it("cancelled: a volunteer hears it no longer needs cover", () => {
     expect(
-      decide({
-        outcome: "agency",
-        toldStaffIds: ["bea", "cat"],
-        raisedHandStaffIds: ["bea"],
-      }),
-    ).toEqual([covered("bea", true), covered("cat", false)]);
+      decide({ outcome: "cancelled", raisedHandStaffIds: ["bea"] }),
+    ).toEqual([
+      {
+        ...covered("bea"),
+        title: "Open shift no longer needs cover",
+        body: `${SHIFT} no longer needs cover. Thank you for being available.`,
+      },
+    ]);
   });
 
-  it("nobody told and nobody assigned: no messages", () => {
+  it("agency: covered for a volunteer, nobody is picked", () => {
+    expect(decide({ outcome: "agency", raisedHandStaffIds: ["bea"] })).toEqual([
+      covered("bea"),
+    ]);
+  });
+
+  it("nobody volunteered and nobody assigned: no messages", () => {
     expect(decide({ outcome: "agency" })).toEqual([]);
     expect(decide({ outcome: "cancelled" })).toEqual([]);
   });

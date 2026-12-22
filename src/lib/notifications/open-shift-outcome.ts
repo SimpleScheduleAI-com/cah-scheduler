@@ -1,7 +1,10 @@
 /**
- * Tells nurses how an open shift ended: who was picked, and that everyone else
- * who knew about it need not wait. Called by the open-shift route after its
- * own writes have succeeded; it only adds notifications.
+ * What nurses see once an open shift is decided. The nurse assigned to it and
+ * those who raised a hand get a message (`notifyOpenShiftDecided`, called by the
+ * open-shift route after its own writes have succeeded; it only adds
+ * notifications). For everyone, the earlier "Open shift you could pick up"
+ * notice stops showing (`withoutClosedOpenShifts`, applied when a nurse's
+ * notifications are read).
  */
 import { db } from "@/db";
 import {
@@ -12,12 +15,11 @@ import {
   shiftDefinition,
   staff,
 } from "@/db/schema";
-import { and, eq, gte, inArray, or } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import {
   composeOpenShiftDecided,
   composeOpenShiftPosted,
   insertNotification,
-  openShiftPostedHref,
   type OpenShiftOutcome,
 } from "@/lib/notifications/notify";
 
@@ -31,46 +33,58 @@ function toMillis(stamp: string): number {
 }
 
 /**
- * The staff who got an "open shift posted" notification for this posting, read
- * from the notifications themselves: eligibility is not recomputed, because it
- * drifts as the week fills up. Postings made since 1.31.0 are found by the link
- * on the notification; older ones carry the plain "/my" link, so they are
- * matched on the exact text written for this shift.
+ * `rows` without the "open shift posted" notices whose posting is filled, given
+ * to agency, cancelled or deleted. Worked out from the posting each time instead
+ * of marking or deleting the notices, so there is no second record that can
+ * disagree with the posting.
+ *
+ * Notices written since 1.31.0 name their posting in the link. Older ones carry
+ * the plain "/my" link: they are matched on the exact text written for the
+ * shift, and only to a posting that already existed when they were written, so
+ * an old notice does not come back when the same shift is posted again.
  */
-function staffToldAbout(
-  posting: Posting,
-  shiftInfo: { date: string; shiftLabel: string; unit: string },
-): string[] {
-  const postedText = composeOpenShiftPosted({
-    staffId: "",
-    openShiftId: posting.id,
-    ...shiftInfo,
-  }).body!;
-  return db
-    .select({ staffId: notification.staffId })
-    .from(notification)
-    .where(
-      and(
-        eq(notification.type, "open_shift_posted"),
-        or(
-          eq(notification.href, openShiftPostedHref(posting.id)),
-          and(
-            eq(notification.href, "/my"),
-            eq(notification.body, postedText),
-            gte(notification.createdAt, posting.createdAt),
-          ),
-        ),
-      ),
-    )
+export function withoutClosedOpenShifts<
+  T extends Pick<
+    typeof notification.$inferSelect,
+    "type" | "href" | "body" | "createdAt"
+  >,
+>(rows: T[]): T[] {
+  if (!rows.some((r) => r.type === "open_shift_posted")) return rows;
+  const open = db
+    .select({
+      id: openShift.id,
+      createdAt: openShift.createdAt,
+      date: shift.date,
+      shiftLabel: shiftDefinition.name,
+      unit: shiftDefinition.unit,
+    })
+    .from(openShift)
+    .innerJoin(shift, eq(openShift.shiftId, shift.id))
+    .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
+    .where(inArray(openShift.status, ["pending_approval", "no_candidates"]))
     .all()
-    .map((r) => r.staffId);
+    .map((p) => ({
+      createdAt: toMillis(p.createdAt),
+      notice: composeOpenShiftPosted({ staffId: "", openShiftId: p.id, ...p }),
+    }));
+  return rows.filter(
+    (r) =>
+      r.type !== "open_shift_posted" ||
+      open.some(
+        (p) =>
+          r.href === p.notice.href ||
+          (r.href === "/my" &&
+            r.body === p.notice.body &&
+            toMillis(r.createdAt) >= p.createdAt),
+      ),
+  );
 }
 
 /**
  * `posting` is the open-shift row as it was BEFORE this decision. When it had
  * already been decided (agency chosen and a nurse found afterwards, or the same
- * request sent twice), the others were told then: only a newly assigned nurse
- * and anyone who raised a hand since are told now.
+ * request sent twice), the volunteers were told then: only a newly assigned
+ * nurse and anyone who raised a hand since are told now.
  *
  * Best-effort: never throws, so a failed notification cannot fail the fill.
  */
@@ -94,7 +108,6 @@ export function notifyOpenShiftDecided(
       .where(eq(shift.id, posting.shiftId))
       .get();
     if (!row) return;
-    const shiftInfo = { date: row.date, shiftLabel: row.name, unit: row.unit };
 
     const decidedBefore =
       posting.status === "approved" ||
@@ -125,9 +138,10 @@ export function notifyOpenShiftDecided(
       outcome,
       assignedStaffId: alreadyPicked ? null : assignedStaffId,
       originalStaffId: posting.originalStaffId,
-      toldStaffIds: decidedBefore ? [] : staffToldAbout(posting, shiftInfo),
       raisedHandStaffIds,
-      ...shiftInfo,
+      date: row.date,
+      shiftLabel: row.name,
+      unit: row.unit,
     });
     if (drafts.length === 0) return;
 

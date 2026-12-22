@@ -12,43 +12,47 @@ Nurses are told how an open shift ended. Approving leave (or an open swap)
 already told every nurse who could cover the shift that it was open, but when
 the manager filled or cancelled it nobody heard: the nurse who was picked got no
 message, and the ones who had raised a hand only saw it disappear from their
-page. Only notifications are added; who is offered, who is assigned, and the
-checks, statuses and audit entries are unchanged.
+page. Only nurses with a stake in the shift get a message; for the rest the
+founder asked that the old notice "should go away". Who is offered, who is
+assigned, and the checks, statuses and audit entries are unchanged.
 
 ### Added
 
-- **Three messages when the manager decides an open shift**
+- **Messages when the manager decides an open shift**
   (`composeOpenShiftDecided` in `lib/notifications/notify.ts`, sent by the new
   `lib/notifications/open-shift-outcome.ts` from
   `app/api/open-shifts/[id]/route.ts`):
   - the nurse assigned to it, whether or not she raised a hand: "You were picked
     for an open shift";
-  - everyone else who was told about it or raised a hand: "Open shift filled"
-    ("... has been covered.", with "Thank you for being available." for a nurse
-    who raised a hand). Choosing agency sends this too, and nobody is "picked";
-  - on cancel, everyone who was told or raised a hand: "Open shift no longer
-    needs cover".
-- The nurse whose shift it was, inactive staff and the agency line get nothing.
-  A shift decided twice (agency first and a nurse found later, or the same
-  request sent again) does not repeat the message: only a newly assigned nurse,
-  and anyone who raised a hand since the agency choice, is told then.
+  - the other nurses whose hand is raised at that moment: "Open shift filled"
+    (also when the agency is chosen; nobody is "picked" then), or "Open shift no
+    longer needs cover" when it is cancelled, both with thanks for being
+    available.
+- Nurses who were only told about the shift, or took their hand back, the nurse
+  whose shift it was, inactive staff and the agency line get no message. A shift
+  decided twice (agency first and a nurse found later, or the same request sent
+  again) does not repeat one: only a newly assigned nurse, and anyone who raised a
+  hand since the agency choice, is told then.
 - A failed notification is logged and never fails the fill or the cancel.
 
 ### Changed
 
-- **An "Open shift you could pick up" notification now carries the posting it is
-  about** in its link (`/my?openShift=<id>`, set in
-  `app/api/staff-leave/[id]/route.ts` and `app/api/swap-requests/[id]/route.ts`);
-  it opens the same page. This is how the app knows who was told, instead of
-  working out again who is eligible, which changes as the week fills up. Shifts
-  posted before this version are matched on the notification's text. No database
-  change.
+- **"Open shift you could pick up" goes away once that shift is decided**
+  (`withoutClosedOpenShifts`, used by `app/api/my/notifications/route.ts`): when it
+  is filled, given to the agency or cancelled, the notice leaves every nurse's
+  list and the number on her bell. Notices for shifts that are still open stay.
+  The app checks this each time a nurse's notifications load; nothing is deleted.
+  It works for notices sent before this version too.
+- **The notice now carries the posting it is about** in its link
+  (`/my?openShift=<id>`, set in `app/api/staff-leave/[id]/route.ts` and
+  `app/api/swap-requests/[id]/route.ts`); it opens the same page. Older notices are
+  matched on their text. No database change.
 - Docs: `docs/06-managing-requests.md`, `docs/09-using-the-app.md`,
   `docs/10-glossary.md`, `docs/ARCHITECTURE.md`.
 - Tests: `notifications/composers.test.ts` (who gets which message); new
   `notifications/open-shift-outcome.test.ts` (the real routes on a scratch
-  database: approve, fill, cancel, agency, sent twice, open swap, a failing
-  notification).
+  database: approve, fill, cancel, agency, a hand withdrawn, sent twice, a second
+  open posting, notices from before, open swap, a failing notification).
 
 ---
 

@@ -197,8 +197,8 @@ export function composeLeaveDecided(params: {
 /**
  * The link stored on an "open shift posted" notification. It opens the nurse's
  * schedule page like "/my" does (the page ignores the query), and it is also
- * the only record of WHICH posting she was told about, so that she can be told
- * how that posting ended (open-shift-outcome.ts).
+ * the only record of WHICH posting the notice is about, so that the notice can
+ * go away when that posting closes (open-shift-outcome.ts).
  */
 export function openShiftPostedHref(openShiftId: string): string {
   return `/my?openShift=${openShiftId}`;
@@ -232,16 +232,16 @@ export type OpenShiftOutcome = "filled" | "agency" | "cancelled";
 /**
  * Who hears what when the manager decides an open shift. One draft per person:
  * - the nurse assigned to it: "You were picked" (raised hand or not);
- * - everyone else who was told about it or raised a hand: it has been covered
- *   (by a colleague or by agency), or it no longer needs cover (cancelled);
- * - the nurse whose shift it was: nothing.
+ * - everyone else with a raised hand: it has been covered (by a colleague or by
+ *   agency), or it no longer needs cover (cancelled);
+ * - the nurse whose shift it was, and nurses who were only told about it:
+ *   nothing (founder, 2026-12-22). Their notice goes away instead.
  */
 export function composeOpenShiftDecided(params: {
   outcome: OpenShiftOutcome;
   /** The staff member assigned to the shift; null for agency and cancel. */
   assignedStaffId: string | null;
   originalStaffId: string;
-  toldStaffIds: string[];
   raisedHandStaffIds: string[];
   date: string;
   shiftLabel: string;
@@ -272,26 +272,19 @@ export function composeOpenShiftDecided(params: {
     );
   }
 
-  const raised = new Set(params.raisedHandStaffIds);
-  for (const staffId of new Set([...raised, ...params.toldStaffIds])) {
+  const [title, body] =
+    params.outcome === "cancelled"
+      ? ["Open shift no longer needs cover", "no longer needs cover"]
+      : ["Open shift filled", "has been covered"];
+  for (const staffId of new Set(params.raisedHandStaffIds)) {
     if (staffId === assignedStaffId || staffId === originalStaffId) continue;
-    if (params.outcome === "cancelled") {
-      drafts.push(
-        draft(
-          staffId,
-          "Open shift no longer needs cover",
-          `${shiftText} no longer needs cover.`,
-        ),
-      );
-    } else {
-      drafts.push(
-        draft(
-          staffId,
-          "Open shift filled",
-          `${shiftText} has been covered.${raised.has(staffId) ? " Thank you for being available." : ""}`,
-        ),
-      );
-    }
+    drafts.push(
+      draft(
+        staffId,
+        title,
+        `${shiftText} ${body}. Thank you for being available.`,
+      ),
+    );
   }
   return drafts;
 }

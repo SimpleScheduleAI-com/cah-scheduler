@@ -576,14 +576,16 @@ When you click a staff member's **name** (not the edit button), a calendar opens
 
 Nurses see these under the bell in the nurse app. You do not have to send anything.
 
-| When                                      | Who gets a message                                          | What it says                                                                       |
-| ----------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| The shift opens                           | Every nurse who could cover it                              | "Open shift you could pick up". She can raise her hand to show interest            |
-| You approve a nurse                       | The nurse you chose, whether or not she raised her hand     | "You were picked for an open shift"                                                |
-| You approve a nurse, or choose the agency | Everyone else who was told about the shift or raised a hand | "Open shift filled". Nurses who raised a hand are also thanked for being available |
-| You cancel the request                    | Everyone who was told about the shift or raised a hand      | "Open shift no longer needs cover"                                                 |
+| When                                      | Who gets a message                                      | What it says                                                            |
+| ----------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------- |
+| The shift opens                           | Every nurse who could cover it                          | "Open shift you could pick up". She can raise her hand to show interest |
+| You approve a nurse                       | The nurse you chose, whether or not she raised her hand | "You were picked for an open shift"                                     |
+| You approve a nurse, or choose the agency | The other nurses who raised a hand                      | "Open shift filled", with thanks for being available                    |
+| You cancel the request                    | The nurses who raised a hand                            | "Open shift no longer needs cover", with thanks for being available     |
 
-The nurse whose shift it was gets none of these. If you choose the agency and later find a nurse of your own, that nurse is told she was picked; the others are not told a second time.
+As soon as you approve a nurse, choose the agency or cancel, the "Open shift you could pick up" notice for that shift disappears from every nurse's list and no longer counts on her bell. Notices for other shifts that are still open stay. A nurse who did not raise a hand, or took it back, gets no further message, and neither does the nurse whose shift it was.
+
+If you choose the agency and later find a nurse of your own, that nurse is told she was picked; the others are not told a second time.
 
 ### Reading a Candidate Card
 

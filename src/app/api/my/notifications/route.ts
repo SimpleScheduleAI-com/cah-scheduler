@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { notification } from "@/db/schema";
 import { eq, and, isNull, desc } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { withoutClosedOpenShifts } from "@/lib/notifications/open-shift-outcome";
 
 /**
  * Nurse-facing notifications. Identity comes from the x-staff-id header the
@@ -18,20 +19,22 @@ function resolveStaffId(request: Request): string | null {
   return headerStaffId ?? searchParams.get("staffId");
 }
 
-// GET — latest 50 notifications for the caller + unread count.
+// GET — latest 50 notifications for the caller + unread count. A notice about an
+// open shift that is no longer open is left out of both.
 export async function GET(request: Request) {
   const staffId = resolveStaffId(request);
   if (!staffId) {
     return NextResponse.json({ notifications: [], unreadCount: 0 });
   }
 
-  const notifications = db
-    .select()
-    .from(notification)
-    .where(eq(notification.staffId, staffId))
-    .orderBy(desc(notification.createdAt))
-    .limit(50)
-    .all();
+  const notifications = withoutClosedOpenShifts(
+    db
+      .select()
+      .from(notification)
+      .where(eq(notification.staffId, staffId))
+      .orderBy(desc(notification.createdAt))
+      .all(),
+  ).slice(0, 50);
 
   const unreadCount = notifications.filter((n) => n.readAt === null).length;
 
@@ -47,10 +50,7 @@ export async function PUT(request: Request) {
 
   const body = await request.json().catch(() => ({}));
   if (body?.action !== "mark-all-read") {
-    return NextResponse.json(
-      { error: "Unsupported action" },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
   }
 
   db.update(notification)

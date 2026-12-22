@@ -853,11 +853,14 @@ open shifts: posted from an approved leave or open swap (`open_shift_posted`),
 then filled, given to agency or cancelled (`open_shift_decided`,
 `/api/open-shifts/[id]` through `notifyOpenShiftDecided`).
 
-Who hears how an open shift ended is read from stored data, never from
-eligibility recomputed at that moment: the raised hands (`open_shift_interest`)
-and the `open_shift_posted` rows, whose `href` (`/my?openShift=<id>`,
-`openShiftPostedHref`) is the only link from a notification to its posting. Keep
-that link if the page it opens ever changes.
+Only the assigned nurse and the nurses with a raised hand (`open_shift_interest`)
+hear how an open shift ended. For everyone the `open_shift_posted` notice stops
+showing once its posting is no longer open: `withoutClosedOpenShifts` filters it
+out when the notifications are read (list and unread count), from the posting's
+status, so nothing is marked or deleted. The notice's `href`
+(`/my?openShift=<id>`, `openShiftPostedHref`) is the only link from a
+notification to its posting; keep it if the page it opens ever changes. Notices
+from before 1.31.0 have the plain `/my` link and are matched on their exact text.
 
 Nurses read their own notifications via `GET /api/my/notifications`.
 
