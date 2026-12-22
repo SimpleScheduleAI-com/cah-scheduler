@@ -43,6 +43,8 @@ interface StaffMember {
   firstName: string;
   lastName: string;
   employmentType: string;
+  role: string;
+  homeUnit: string | null;
 }
 
 export default function AvailabilityPage() {

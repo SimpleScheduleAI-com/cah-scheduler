@@ -31,6 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { StaffPicker } from "@/components/staff/staff-picker";
 import { GuideNudge } from "@/components/ui/guide-nudge";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
 import {
@@ -64,6 +65,8 @@ interface StaffMember {
   id: string;
   firstName: string;
   lastName: string;
+  role: string;
+  homeUnit: string | null;
 }
 
 const leaveTypeLabels: Record<string, string> = {
@@ -669,25 +672,18 @@ export default function LeavePage() {
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <Label>Staff Member</Label>
-              <Select
+              <Label htmlFor="leave-staff">Staff Member</Label>
+              <StaffPicker
+                id="leave-staff"
+                label="Staff member"
+                staff={staff}
                 value={form.staffId}
-                onValueChange={(v) => {
+                onChange={(v) => {
                   setForm({ ...form, staffId: v });
                   setFormError("");
                 }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select staff" />
-                </SelectTrigger>
-                <SelectContent>
-                  {staff.map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      {s.firstName} {s.lastName}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                placeholder="Select staff"
+              />
             </div>
             <div>
               <Label>Leave Type</Label>

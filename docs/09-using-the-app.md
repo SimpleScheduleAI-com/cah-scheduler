@@ -616,7 +616,7 @@ Candidates are found in this order (escalation ladder):
 
 1. Click "Log Callout"
 2. Select the **schedule** the staff member is on
-3. Select the **staff member** from the alphabetically sorted list
+3. Select the **staff member**: click the box and type part of the name (see "Finding a person by name" under Leave Management)
 4. Select the **specific shift** from that person's assignments
 5. Select the **reason** (sick, emergency, etc.)
 6. Add optional details, then click **Log Callout**
@@ -653,6 +653,10 @@ Click **View** on any filled callout to see the complete record: shift date and 
 | Deny a request                   | Click "Deny" — a dialog opens requiring a written reason |
 | View full details of any request | Click "View" on the row                                  |
 | Create request for staff         | Click "New Leave Request"                                |
+
+### Finding a Person by Name
+
+Click **Select staff** and start typing. The list gets shorter with every letter: "bri" leaves only the names with "bri" in them, such as Brian Sanders. You can type the first name, the last name or a bit of both, in any order, and capital letters do not matter. Each line also shows the role and home unit, so you can tell two people with the same name apart. Click the name, or press Enter when it is highlighted. The same box is used when you log a callout, log a shift swap or record PRN availability.
 
 ### What Happens When You Approve Leave
 
@@ -704,7 +708,7 @@ Click **View** on any request to see: submission timestamp, leave type and date 
 ### Logging a Swap Request
 
 1. Click **"Log Swap Request"**
-2. Under **Requesting Staff**: pick a staff member, then choose one of their upcoming assignments as the shift they want to give up
+2. Under **Requesting Staff**: pick a staff member (type part of the name to find them), then choose one of their upcoming assignments as the shift they want to give up
 3. Under **Target Staff** (optional): pick another staff member and their shift for a directed swap — or leave blank to create an open request
 4. Add optional notes, then click **Submit Request**
 

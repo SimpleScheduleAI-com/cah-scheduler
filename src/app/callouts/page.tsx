@@ -29,6 +29,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
+import { StaffPicker } from "@/components/staff/staff-picker";
 import { GuideNudge } from "@/components/ui/guide-nudge";
 import { Label } from "@/components/ui/label";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
@@ -108,6 +109,8 @@ interface ScheduleInfo {
       staffId: string;
       staffFirstName: string;
       staffLastName: string;
+      staffRole: string;
+      staffHomeUnit: string | null;
     }[];
   }[];
 }
@@ -321,10 +324,20 @@ export default function CalloutsPage() {
     new Map(
       allScheduleAssignments.map((a) => [
         a.staffId,
-        { staffId: a.staffId, name: `${a.staffFirstName} ${a.staffLastName}` },
+        {
+          id: a.staffId,
+          firstName: a.staffFirstName,
+          lastName: a.staffLastName,
+          role: a.staffRole,
+          homeUnit: a.staffHomeUnit,
+        },
       ]),
     ).values(),
-  ).sort((a, b) => a.name.localeCompare(b.name));
+  ).sort((a, b) =>
+    `${a.firstName} ${a.lastName}`.localeCompare(
+      `${b.firstName} ${b.lastName}`,
+    ),
+  );
 
   // Assignments filtered to the selected staff member
   const scheduleAssignments = staffFilter
@@ -673,25 +686,18 @@ export default function CalloutsPage() {
 
             {staffInSchedule.length > 0 && (
               <div>
-                <Label>Staff member</Label>
-                <Select
+                <Label htmlFor="callout-staff">Staff member</Label>
+                <StaffPicker
+                  id="callout-staff"
+                  label="Staff member"
+                  staff={staffInSchedule}
                   value={staffFilter}
-                  onValueChange={(v) => {
+                  onChange={(v) => {
                     setStaffFilter(v);
                     setSelectedAssignment(null);
                   }}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select staff member" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {staffInSchedule.map((s) => (
-                      <SelectItem key={s.staffId} value={s.staffId}>
-                        {s.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  placeholder="Select staff member"
+                />
               </div>
             )}
 

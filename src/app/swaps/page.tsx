@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { roleLabel } from "@/lib/staffing/labels";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,6 +32,7 @@ import {
 } from "@/components/ui/select";
 import { format, parseISO } from "date-fns";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { StaffPicker } from "@/components/staff/staff-picker";
 import { GuideNudge } from "@/components/ui/guide-nudge";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
 import {
@@ -71,6 +71,7 @@ interface StaffMember {
   lastName: string;
   role: string;
   employmentType: string;
+  homeUnit: string | null;
 }
 
 /** Empty-state copy for the assignment picker: per-diem staff legitimately
@@ -589,22 +590,15 @@ export default function SwapsPage() {
             <div className="space-y-3">
               <h4 className="text-sm font-semibold">Requesting Staff</h4>
               <div className="space-y-1.5">
-                <Label>Staff member</Label>
-                <Select
+                <Label htmlFor="swap-requesting-staff">Staff member</Label>
+                <StaffPicker
+                  id="swap-requesting-staff"
+                  label="Requesting staff member"
+                  staff={allStaff}
                   value={requestingStaffId}
-                  onValueChange={onRequestingStaffChange}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select staff…" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {allStaff.map((s) => (
-                      <SelectItem key={s.id} value={s.id}>
-                        {s.firstName} {s.lastName} ({roleLabel(s.role)})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  onChange={onRequestingStaffChange}
+                  placeholder="Select staff…"
+                />
               </div>
 
               {requestingStaffId && (
@@ -645,27 +639,19 @@ export default function SwapsPage() {
                 </span>
               </h4>
               <div className="space-y-1.5">
-                <Label>Staff member</Label>
-                <Select
+                <Label htmlFor="swap-target-staff">Staff member</Label>
+                <StaffPicker
+                  id="swap-target-staff"
+                  label="Target staff member"
+                  staff={allStaff.filter((s) => s.id !== requestingStaffId)}
                   value={targetStaffId}
-                  onValueChange={onTargetStaffChange}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Leave blank for open request…" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">
-                      — Open request (no specific target) —
-                    </SelectItem>
-                    {allStaff
-                      .filter((s) => s.id !== requestingStaffId)
-                      .map((s) => (
-                        <SelectItem key={s.id} value={s.id}>
-                          {s.firstName} {s.lastName} ({roleLabel(s.role)})
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
+                  onChange={onTargetStaffChange}
+                  placeholder="Leave blank for open request…"
+                  noneOption={{
+                    id: "none",
+                    label: "— Open request (no specific target) —",
+                  }}
+                />
               </div>
 
               {targetStaffId && targetStaffId !== "none" && (

@@ -301,6 +301,8 @@ export function StaffDetailDialog({
               id: staff.id,
               firstName: staff.firstName,
               lastName: staff.lastName,
+              role: staff.role,
+              homeUnit: staff.homeUnit,
             },
           ]}
           preselectedStaffId={staff.id}

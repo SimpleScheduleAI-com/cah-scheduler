@@ -15,19 +15,15 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { StaffPicker } from "@/components/staff/staff-picker";
 import { serializeAvailableDates, toIsoDate } from "@/lib/prn-availability";
 
 interface StaffOption {
   id: string;
   firstName: string;
   lastName: string;
+  role?: string | null;
+  homeUnit?: string | null;
 }
 
 interface ExistingAvailability {
@@ -89,11 +85,11 @@ export function RecordAvailabilityDialog({
 
   function applyStaffRecord(
     staffId: string,
-    map: Map<string, ExistingAvailability>
+    map: Map<string, ExistingAvailability>,
   ) {
     const current = staffId ? map.get(staffId) : undefined;
     setSelectedDates(
-      (current?.availableDates ?? []).map((d) => new Date(d + "T00:00:00"))
+      (current?.availableDates ?? []).map((d) => new Date(d + "T00:00:00")),
     );
     setNotes(current?.notes ?? "");
   }
@@ -144,7 +140,7 @@ export function RecordAvailabilityDialog({
 
   const selectedIso = useMemo(
     () => serializeAvailableDates(selectedDates.map(toIsoDate)),
-    [selectedDates]
+    [selectedDates],
   );
 
   const canSubmit = !!selectedStaffId && !submitting;
@@ -206,18 +202,14 @@ export function RecordAvailabilityDialog({
         <div className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="prn-staff">PRN staff</Label>
-            <Select value={selectedStaffId} onValueChange={onStaffChange}>
-              <SelectTrigger id="prn-staff" className="w-full">
-                <SelectValue placeholder="Select a PRN nurse" />
-              </SelectTrigger>
-              <SelectContent>
-                {staff.map((s) => (
-                  <SelectItem key={s.id} value={s.id}>
-                    {s.firstName} {s.lastName}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <StaffPicker
+              id="prn-staff"
+              label="PRN staff"
+              staff={staff}
+              value={selectedStaffId}
+              onChange={onStaffChange}
+              placeholder="Select a PRN nurse"
+            />
           </div>
 
           <div className="space-y-1.5">

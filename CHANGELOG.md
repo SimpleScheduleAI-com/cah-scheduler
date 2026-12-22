@@ -6,6 +6,43 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.30.0] - 2026-12-22
+
+A manager can find a person by typing her name. In "New Leave Request" the
+founder had to scroll a list of 44 staff and read it to find Brian, and asked to
+"maybe type his names and the drop down gets filtered". Every place where a
+manager picks a person from a list now works that way. Who is listed, what is
+saved and the nurse portal are unchanged.
+
+### Added
+
+- **A searchable staff picker** (new `components/staff/staff-picker.tsx`): a
+  button that opens a text box, ready to type in, with the list under it. Each
+  row shows the name, role and home unit ("Brian Sanders · RN · Med-Surg"), so
+  two people with the same name can be told apart. Up and Down move, Enter
+  chooses, Escape closes, and "No staff found" shows when nobody matches.
+- **How a name is matched** (`searchStaff`, new `lib/staff/search.ts`): every
+  typed word must be in the name, in any order; capital letters, accents, extra
+  spaces, commas and apostrophes do not matter ("san b" and "sanders, brian"
+  both find Brian Sanders). Names with a word that starts with the text come
+  before names that only contain it; otherwise the list keeps its order. Before
+  anything is typed Enter chooses nobody new, so a stray key cannot pick the
+  first person on the list.
+
+### Changed
+
+- **The picker replaces the drop-down in five places**: New Leave Request
+  (`app/leave/page.tsx`), Requesting Staff and Target Staff in Log Swap Request
+  (`app/swaps/page.tsx`; the target list still leaves out the requesting nurse
+  and still offers "Open request"), Log a Callout (`app/callouts/page.tsx`) and
+  Record availability
+  (`components/prn-availability/record-availability-dialog.tsx`, opened from
+  `app/availability/page.tsx` and `components/staff/staff-detail-dialog.tsx`).
+- Docs: `docs/09-using-the-app.md` (choosing a person by typing).
+- Tests: `lib/staff-search.test.ts`.
+
+---
+
 ## [1.29.0] - 2026-12-22
 
 The demo sign-in page offers a drop-down of the demo logins. The founder
