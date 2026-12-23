@@ -6,6 +6,7 @@ import type {
   UnitConfig,
   PublicHolidayInfo,
 } from "@/lib/engine/rules/types";
+import type { FairnessHistory } from "@/lib/history/fairness-history";
 import type { WeekendShareOutcome } from "./weekend-share-step";
 
 /**
@@ -138,6 +139,11 @@ export interface SchedulerContext {
    *  results) so overlap, rest, consecutive-days, weekly and 60h-window checks
    *  see across the schedule boundary and across units. */
   priorAssignments?: AssignmentDraft[];
+  /** What earlier schedules say about each nurse's weekends (1.34.0). Read
+   *  only by the counts of weekends in a row; its weekends are never rows in
+   *  SchedulerState, so hours, rest and cost do not see them. The same object
+   *  for every build of a generation. */
+  fairnessHistory?: FairnessHistory;
   /** Hourly rate per staff id (null = no rate on file). Present only for a run
    *  under the "cost" policy that was given rates (generateSchedule's
    *  `opts.hourlyRates`); absent = the generator has no rates and "cost"

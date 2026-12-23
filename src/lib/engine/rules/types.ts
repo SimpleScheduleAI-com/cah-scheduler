@@ -1,3 +1,4 @@
+import type { FairnessHistory } from "@/lib/history/fairness-history";
 import type { ShiftNeed } from "@/lib/staffing/need";
 
 export type RuleCategory =
@@ -176,6 +177,10 @@ export interface RuleContext {
    *  assignments the person already holds. The name is kept from when it held
    *  only the 7 days before the schedule. Optional — absent in legacy callers/tests. */
   priorAssignments?: PriorAssignmentInfo[];
+  /** What earlier schedules say about each nurse's weekends (1.34.0): read by
+   *  everything that counts weekends in a row, and by nothing that counts
+   *  hours, rest or cost. Absent in legacy callers/tests. */
+  fairnessHistory?: FairnessHistory;
   /** The hospital's limit on days in a row as the Rules page stores it (see
    *  `hospitalMaxConsecutiveDays` in rule-engine.ts). Not read by any rule
    *  evaluator (each reads its own `ruleParameters`); carried here so the

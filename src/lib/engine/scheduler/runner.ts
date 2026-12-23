@@ -1053,11 +1053,14 @@ async function runLockedJob(
     // and its holiday-ledger rows) stays in place until the new one is
     // written in one transaction (step 4), so a failed run leaves it as it
     // was. No build reads those rows: the context drops this schedule's own
-    // assignments, the outside rows skip this schedule, the weekend history
-    // ends seven days before the period starts, and nothing in the builds
+    // assignments, the outside rows skip this schedule, the record of earlier
+    // schedules never reads this one and ends the day before it starts (the
+    // count of earlier weekends seven days before), and nothing in the builds
     // reads the stored options or the holiday ledger (docs/KNOWN-TRAPS.md,
     // "Two cards").
     const context = buildSchedulerContext(scheduleId);
+    // Every build reads the one record of earlier schedules loaded here.
+    const { fairnessHistory } = context;
 
     // ── 2. The five builds ────────────────────────────────────────────────
     // Built by the same steps, with the same seeds and in the same order as
@@ -1093,7 +1096,7 @@ async function runLockedJob(
       1500,
       undefined,
       balancedSeed,
-      { callerRunsClosingPhase: true },
+      { callerRunsClosingPhase: true, fairnessHistory },
     );
     const freeExchanges = freeExchangesAndRuns(balancedGenerated, context);
     // The build ends with the final fill (fillOpenGaps, 1.27.0: an open place
@@ -1143,6 +1146,7 @@ async function runLockedJob(
       1500,
       undefined,
       fairSeed,
+      { fairnessHistory },
     );
     const fairOwn = measureCandidate(
       "fairness own run",
@@ -1231,7 +1235,7 @@ async function runLockedJob(
       1500,
       BALANCED,
       costSeed,
-      { hourlyRates },
+      { hourlyRates, fairnessHistory },
     );
     const costOwn = measureCandidate(
       "cost own run",

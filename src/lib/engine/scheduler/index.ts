@@ -1,4 +1,5 @@
 import { buildContext } from "@/lib/engine/rule-engine";
+import type { FairnessHistory } from "@/lib/history/fairness-history";
 import type {
   AssignmentDraft,
   GenerationResult,
@@ -35,11 +36,15 @@ import {
 /**
  * Build a SchedulerContext from a schedule ID using the existing rule-engine
  * context builder. The returned context has an empty `assignments` array so
- * the scheduler starts from a blank slate.
+ * the scheduler starts from a blank slate. `opts.fairnessHistory`: the record
+ * of earlier schedules when the caller already holds it; loaded otherwise.
  */
-export function buildSchedulerContext(scheduleId: string): SchedulerContext {
+export function buildSchedulerContext(
+  scheduleId: string,
+  opts: { fairnessHistory?: FairnessHistory } = {},
+): SchedulerContext {
   // Reuse the rule-engine's context builder — it fetches all schedule data
-  const ruleContext = buildContext(scheduleId);
+  const ruleContext = buildContext(scheduleId, opts);
 
   const staffList = [...ruleContext.staffMap.values()];
   const shifts = [...ruleContext.shiftMap.values()];
@@ -84,6 +89,7 @@ export function buildSchedulerContext(scheduleId: string): SchedulerContext {
     publicHolidays: ruleContext.publicHolidays,
     historicalWeekendCounts: ruleContext.historicalWeekendCounts,
     priorAssignments,
+    fairnessHistory: ruleContext.fairnessHistory,
     hospitalMaxConsecutiveDays: ruleContext.hospitalMaxConsecutiveDays,
   };
 }
@@ -129,13 +135,17 @@ export function generateSchedule(
      * exchanges in runner.ts).
      */
     callerRunsClosingPhase?: boolean;
+    /** The record of earlier schedules, when the caller already holds it. */
+    fairnessHistory?: FairnessHistory;
   },
 ): GenerationResult {
   // Generate a seed if not provided (time-based — not reproducible, but fine for
   // ad-hoc use; runner.ts always passes an explicit seed that it records).
   const resolvedSeed = seed ?? Date.now() & 0x7fffffff;
 
-  const context = buildSchedulerContext(scheduleId);
+  const context = buildSchedulerContext(scheduleId, {
+    fairnessHistory: opts?.fairnessHistory,
+  });
   if (opts?.hourlyRates) context.hourlyRates = opts.hourlyRates;
 
   const _t0 = Date.now();
