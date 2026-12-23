@@ -233,6 +233,8 @@ If you prefer Cost Optimized:
 3. Click **Apply**. This replaces the current assignments with that option's roster.
 4. The schedule page refreshes automatically.
 
+If you approved leave after the options were made, applying one does not put that nurse back on her leave days. Those places are left open, and the message says how many: "2 shifts were left open: leave was approved after this option was made." Fill them before you post the schedule, or generate again.
+
 You can switch back at any time: every option that is not active shows an **Apply** button, whether it was applied before or set aside. An option that is not on the schedule is marked **not applied**. When Cost Optimized was not offered there is only the "Cost check:" line and nothing to apply.
 
 ---

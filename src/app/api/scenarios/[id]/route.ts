@@ -21,7 +21,11 @@ import {
 import { recomputeOvertimeFlags } from "@/lib/engine/scheduler/local-search";
 import { evaluateSchedule } from "@/lib/engine/rule-engine";
 import type { AssignmentDraft } from "@/lib/engine/scheduler/types";
-import { applyReasonRefusal } from "@/lib/scenarios/variants";
+import { approvedLeaveCheck } from "@/lib/leave/approved-leave";
+import {
+  applyReasonRefusal,
+  leftOpenForLeaveSentence,
+} from "@/lib/scenarios/variants";
 import {
   contractCutLine,
   contractCutsHeading,
@@ -134,6 +138,42 @@ export async function PUT(
         .map((row) => [row.id, row]),
     );
 
+    const shiftById = new Map(
+      db
+        .select({
+          id: shift.id,
+          date: shift.date,
+          shiftType: shiftDefinition.shiftType,
+          startTime: shiftDefinition.startTime,
+          endTime: shiftDefinition.endTime,
+          durationHours: shiftDefinition.durationHours,
+          unit: shiftDefinition.unit,
+        })
+        .from(shift)
+        .innerJoin(
+          shiftDefinition,
+          eq(shift.shiftDefinitionId, shiftDefinition.id),
+        )
+        .where(
+          inArray(shift.id, [
+            ...new Set(s.assignmentSnapshot.map((x) => x.shiftId)),
+          ]),
+        )
+        .all()
+        .map((row) => [row.id, row]),
+    );
+
+    // Leave approved since the option was made: she is not put back on her leave
+    // days. Those places stay open and the answer says how many. Nothing is
+    // awaited from here to the write, so no leave can be approved in between.
+    const onLeave = approvedLeaveCheck(snapshotStaffIds);
+    const placed = s.assignmentSnapshot.filter((snap) => {
+      const date = shiftById.get(snap.shiftId)?.date;
+      return !date || !onLeave(snap.staffId, date);
+    });
+    const leftOpenForLeave = s.assignmentSnapshot.length - placed.length;
+    const leftOpenReason = leftOpenForLeaveSentence(leftOpenForLeave);
+
     // The overtime flags in a stored snapshot are as of when it was made. Other
     // units' schedules may have changed since, so the flags are recomputed now,
     // from the CURRENT outside assignments, the way the generator does.
@@ -144,29 +184,8 @@ export async function PUT(
       .where(eq(schedule.id, scheduleId))
       .get();
     if (targetSchedule) {
-      const shiftIds = [...new Set(s.assignmentSnapshot.map((x) => x.shiftId))];
-      const shiftById = new Map(
-        db
-          .select({
-            id: shift.id,
-            date: shift.date,
-            shiftType: shiftDefinition.shiftType,
-            startTime: shiftDefinition.startTime,
-            endTime: shiftDefinition.endTime,
-            durationHours: shiftDefinition.durationHours,
-            unit: shiftDefinition.unit,
-          })
-          .from(shift)
-          .innerJoin(
-            shiftDefinition,
-            eq(shift.shiftDefinitionId, shiftDefinition.id),
-          )
-          .where(inArray(shift.id, shiftIds))
-          .all()
-          .map((row) => [row.id, row]),
-      );
       const drafts: (AssignmentDraft & { row: number })[] = [];
-      s.assignmentSnapshot.forEach((snap, row) => {
+      placed.forEach((snap, row) => {
         const sh = shiftById.get(snap.shiftId);
         if (!sh) return;
         drafts.push({
@@ -202,7 +221,7 @@ export async function PUT(
           .run();
 
         // Insert snapshot assignments
-        for (const [row, snap] of s.assignmentSnapshot!.entries()) {
+        for (const [row, snap] of placed.entries()) {
           tx.insert(assignment)
             .values({
               shiftId: snap.shiftId,
@@ -244,7 +263,8 @@ export async function PUT(
         entityId: id,
         action: "scenario_applied",
         description:
-          `Scenario "${s.name}" applied to schedule: replaced ${prevCount} assignments with ${s.assignmentSnapshot.length}` +
+          `Scenario "${s.name}" applied to schedule: replaced ${prevCount} assignments with ${placed.length}` +
+          (leftOpenReason ? `. ${leftOpenReason.replace(/\.$/, "")}` : "") +
           // With contract cuts (1.28.0): who, in the card's words, and why.
           (applyReason
             ? `. ${contractCutsHeading(cuts.length)} ${cutsListed
@@ -254,7 +274,8 @@ export async function PUT(
         justification: applyReason ?? undefined,
         previousState: { assignmentCount: prevCount },
         newState: {
-          assignmentCount: s.assignmentSnapshot.length,
+          assignmentCount: placed.length,
+          ...(leftOpenForLeave > 0 ? { leftOpenForLeave } : {}),
           scenarioName: s.name,
           ...(applyReason
             ? {
@@ -284,8 +305,10 @@ export async function PUT(
 
     return NextResponse.json({
       success: true,
-      assignmentsApplied: s.assignmentSnapshot.length,
+      assignmentsApplied: placed.length,
       complianceIssues,
+      leftOpenForLeave,
+      leftOpenReason,
     });
   }
 

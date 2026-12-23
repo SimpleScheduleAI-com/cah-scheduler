@@ -682,10 +682,11 @@ Click **Select staff** and start typing. The list gets shorter with every letter
 
 When you approve a leave request, the system automatically:
 
-1. **Cancels the staff member's assignments** on every affected date, in posted and draft schedules. Archived schedules stay as they were
+1. **Cancels the staff member's assignments** on every affected date, in posted and draft schedules. Her shifts in archived schedules stay
 2. **Updates the Schedule grid**: the staff member's name appears with a strikethrough and an orange **"Leave"** badge on each affected shift — and the shift's coverage line shows the gap (e.g., "Short 1 RN") so you can immediately see it
-3. **Creates coverage requests** for each date in a posted schedule — either a Callout (if the shift is within 7 days) or an Open Shift with replacement candidates (if more than 7 days away). A draft gets none: the place shows as open, and generating again fills it. A date that has already passed gets none either
+3. **Creates coverage requests** for each date in a posted schedule — either a Callout (if the shift is within 7 days) or an Open Shift with replacement candidates (if more than 7 days away). A draft gets none: the place shows as open, and generating again fills it. A shift that is already over gets none either; a night shift still running after midnight is not over
 4. **Works out her overtime marks again** for the weeks she loses a shift
+5. **Tells you what it did**, in the message after you click Approve: how many posted shifts were cancelled and cover requested, how many were removed from which draft (fill those before you post it), and how many were already over
 
 If something goes wrong, nothing is changed and the request stays pending, so you can click Approve again. A request that is already approved or denied cannot be decided again.
 

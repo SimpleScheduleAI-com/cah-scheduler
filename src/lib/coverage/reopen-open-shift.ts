@@ -8,7 +8,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { openShift } from "@/db/schema";
 import { logAuditEvent } from "@/lib/audit/logger";
-import { shiftDateHasPassed } from "@/lib/leave/approve-leave";
+import { hospitalToday } from "@/lib/date/hospital-time";
 import type { findCandidatesForShift } from "@/lib/coverage/find-candidates";
 
 /** True when the open shift was reopened by this call. */
@@ -20,8 +20,7 @@ export function reopenIfCoverable(
   if (row.status !== "no_candidates") return false;
   // The agency line is a phone call, not a candidate (as for a new posting).
   const own = found.candidates.filter((c) => c.staffId !== "agency");
-  if (own.length === 0 || shiftDateHasPassed(shiftDate, new Date()))
-    return false;
+  if (own.length === 0 || shiftDate < hospitalToday()) return false;
 
   return db.transaction(() => {
     const stillClosed = and(

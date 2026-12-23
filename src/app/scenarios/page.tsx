@@ -484,6 +484,9 @@ function ScenariosPageContent() {
       title: applied?.name
         ? `${applied.name} variant applied to the schedule`
         : "Variant applied to the schedule",
+      description: appliedBody?.leftOpenReason ?? undefined,
+      // Longer than the usual 3 seconds when there is something to read.
+      duration: appliedBody?.leftOpenReason ? 10_000 : undefined,
       variant: "success",
     });
     // Applying a variant changes assignments — advance the onboarding beacon.

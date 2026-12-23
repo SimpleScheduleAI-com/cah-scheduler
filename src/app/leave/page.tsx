@@ -42,6 +42,10 @@ import {
 } from "@/lib/onboarding/practice-marker";
 import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dialog";
 import { fetchJson } from "@/lib/fetch-json";
+import {
+  type LeaveOutcome,
+  leaveOutcomeSentence,
+} from "@/lib/leave/leave-outcome";
 import { parseDbTime } from "@/lib/date/db-time";
 import { endBeforeStart } from "@/lib/date/period";
 
@@ -239,13 +243,18 @@ export default function LeavePage() {
         description: data.error ?? "Unknown error",
         variant: "error",
       });
+      // Perhaps decided or withdrawn meanwhile: no stale Approve button stays.
+      fetchData();
       return;
     }
+    const { outcome } = (await res.json()) as { outcome: LeaveOutcome };
     if (req) {
       addToast({
         title: "Leave approved",
-        description: `${req.staffFirstName} ${req.staffLastName} — ${fmtDate(req.startDate)} to ${fmtDate(req.endDate)}`,
+        description: `${req.staffFirstName} ${req.staffLastName}, ${fmtDate(req.startDate)} to ${fmtDate(req.endDate)}. ${leaveOutcomeSentence(outcome)}`,
         variant: "success",
+        // Longer than the usual 3 seconds: there is something to read.
+        duration: 10_000,
       });
     }
     window.dispatchEvent(new Event("onboarding-refresh"));
@@ -269,6 +278,7 @@ export default function LeavePage() {
     if (!res.ok) {
       const data = await res.json();
       setDenyError(data.error ?? "Failed to deny request.");
+      fetchData();
       return;
     }
     addToast({

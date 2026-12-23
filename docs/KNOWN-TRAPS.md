@@ -1183,8 +1183,20 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   approved, and that path did nothing to her shifts. Everything that makes a leave
   approved goes through `approveLeave`. The Excel import does not: it clears every
   assignment first.
-- **"The date has passed" depends on whose clock.** A server on UTC is already in
-  tomorrow when a Texas nurse calls in at 7 pm for tonight. `shiftDateHasPassed`
-  wants the date to be over on the server's clock and in US Central time.
+- **"The shift has passed" depends on whose clock, and midnight is not the end.** A
+  server on UTC is already in tomorrow when a Texas nurse calls in at 7 pm for
+  tonight, and a night shift has hours to go after midnight. Ask `shiftHasEnded` or
+  `hospitalToday` (`src/lib/date/hospital-time.ts`): the shift's start plus its
+  length on the hospital's wall clock, in the zone of `HOSPITAL_TIME_ZONE` (US
+  Central when it is not set; a hospital elsewhere must set it). The dashboard, the
+  swap options, the nurses' board and the leave request form still use the server's
+  date.
+- **What an awaited search found can be out of date when the transaction starts.**
+  Two leaves approved at the same moment recommended each other's nurse. Check each
+  candidate again, synchronously, inside the transaction (1.32.5).
+- **A saved option is a picture of an earlier day.** Whatever writes one into a
+  schedule must ask approved leave again (`approvedLeaveCheck`, 1.32.5).
+- **The overtime re-mark works in every schedule she has that week**, archived ones
+  included. Her shifts there stay; a mark can change.
 - **What approval does, the practice examples' removal must undo**, the overtime mark
   included (`DELETE /api/practice-examples`).

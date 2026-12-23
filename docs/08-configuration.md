@@ -17,6 +17,20 @@ Every hospital is different. The CAH Scheduler lets you customize:
 
 ---
 
+## The Hospital's Time Zone
+
+The app needs to know what time it is at your hospital, for example to tell whether a shift is already over when you approve leave. The computer it runs on may be in another time zone.
+
+The app uses US Central time (Texas) unless the person who runs the server sets another one. The setting is an environment variable, not a page in the app:
+
+| Setting              | Example          | When it is not set            |
+| -------------------- | ---------------- | ----------------------------- |
+| `HOSPITAL_TIME_ZONE` | `America/Denver` | `America/Chicago`: US Central |
+
+Use a name from the standard time zone list, such as `America/New_York`, `America/Denver` or `America/Los_Angeles`. Summer and winter time are handled for you. If the name is not a real time zone, the app uses US Central and writes a line in the server log.
+
+---
+
 ## Unit Configuration
 
 ### What Is a Unit?

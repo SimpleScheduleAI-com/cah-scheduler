@@ -154,7 +154,7 @@ describe("the hospital's date, not the server's, says a shift has passed", () =>
       // 19:30 on 4 March in Texas is 01:30 on 5 March for a server on UTC.
       vi.setSystemTime(new Date("2026-03-05T01:30:00Z"));
       const w = await world();
-      const tonight = w.work("away", day(4));
+      const tonight = w.put("away", day(4), "ms-night");
       const yesterday = w.work("away", day(3));
       await w.approve(w.leave("away", day(3), day(4)));
       expect(w.statusOf(yesterday)).toBe("cancelled");

@@ -160,6 +160,8 @@ describe("applying a variant when the checker throws", () => {
         success: true,
         assignmentsApplied: 1,
         complianceIssues: null,
+        leftOpenForLeave: 0,
+        leftOpenReason: null,
       });
     } finally {
       error.mockRestore();

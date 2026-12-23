@@ -816,6 +816,12 @@ export function changesSentence(changed: number, total: number): string {
   return `Changes ${changed} of ${total} assignments compared with Fairness Optimized.`;
 }
 
+/** The places applying an option left open for approved leave; null when none. */
+export function leftOpenForLeaveSentence(places: number): string | null {
+  if (!(places > 0)) return null;
+  return `${places} ${places === 1 ? "shift was" : "shifts were"} left open: leave was approved after this option was made.`;
+}
+
 /**
  * What the Schedule Variants page says after applying a variant whose schedule
  * now has compliance issues (other units may have changed since the variant was

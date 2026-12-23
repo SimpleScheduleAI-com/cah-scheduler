@@ -64,11 +64,15 @@ she already has a pending or approved request for.
 
 When a manager approves leave, the system **automatically handles affected shifts**. What it does depends on the schedule the shift is in:
 
-| Schedule     | What happens to her shifts on the leave days                                                                                                             |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Posted**   | She is taken off, and the app asks for a replacement as described below. If the day has already passed, she is taken off and no replacement is asked for |
-| **Draft**    | She is taken off and the place shows as open. Nobody is told, because nobody has seen the draft. Generate again to fill the place                        |
-| **Archived** | Nothing. Old schedules stay as they were                                                                                                                 |
+| Schedule     | What happens to her shifts on the leave days                                                                                                            |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Posted**   | She is taken off, and the app asks for a replacement as described below. If the shift is already over, she is taken off and no replacement is asked for |
+| **Draft**    | She is taken off and the place shows as open. Nobody is told, because nobody has seen the draft. Generate again to fill the place                       |
+| **Archived** | Her shifts stay as they were. Only an overtime mark can change                                                                                          |
+
+A shift is over when it ends, not at midnight: for a night shift that is still running at 1 am, the app still asks for a replacement.
+
+After you approve, a message says what was done, for example: "2 posted shifts were cancelled and cover requested; 1 shift was removed from the draft "ICU April" (fill it before posting)."
 
 Either all of this happens or none of it. If something goes wrong, the app says that nothing was changed, the request stays pending, and you can click Approve again.
 

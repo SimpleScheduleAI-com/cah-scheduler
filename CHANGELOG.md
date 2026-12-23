@@ -6,6 +6,52 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.32.5] - 2026-12-23
+
+Follow-ups to 1.32.3 (approving leave), from an independent review of it. The
+schedule generator, swaps and the database are unchanged.
+
+### Fixed
+
+- **Applying a saved option no longer puts a nurse back on her leave days**
+  (`PUT /api/scenarios/[id]`). An option holds the nurses as they were when it was
+  made. With a leave approved since, applying it placed her on her leave again, and
+  the schedule was then refused at posting ("Staff On Leave"). Those places are now
+  left open and the message says so: "2 shifts were left open: leave was approved
+  after this option was made." The history entry has the same sentence, and the
+  overtime marks are worked out without those shifts.
+- **A shift is over when it ends, on the hospital's clock** (new
+  `lib/date/hospital-time.ts`). 1.32.3 went by the date, so a night shift still
+  running at 1 am counted as over and got no callout. It now goes by the shift's
+  start plus its length, in the hospital's time zone. The days until a shift are
+  counted from the hospital's date too.
+- **A nurse whose own leave was approved at the same moment is not recommended.**
+  The candidates are looked up first and the leave is saved after that; each one is
+  now checked again while saving. One who can no longer take the shift is not
+  recommended and not told. If nobody is left, the open shift says No Candidates.
+- **The Leave Management page reloads its list when a decision is refused**, so a
+  request someone else has decided does not keep its Approve button.
+
+### Added
+
+- **The message after approving leave says what happened to her shifts**, for example
+  "2 posted shifts were cancelled and cover requested; 1 shift was removed from the
+  draft "ICU April" (fill it before posting)." The answer of the approve call has the
+  numbers in `outcome`. A schedule that was posted and moved back to draft counts as a
+  draft: no cover is requested, and the message names it.
+- **`HOSPITAL_TIME_ZONE`**, an optional server setting: the hospital's time zone, for
+  example `America/Denver`. Without it the app uses US Central (`America/Chicago`).
+
+### Files
+
+- `src/lib/date/hospital-time.ts`, `src/lib/leave/leave-outcome.ts`,
+  `src/lib/leave/approved-leave.ts` (new), `src/lib/leave/approve-leave.ts`,
+  `src/app/api/scenarios/[id]/route.ts`, `src/lib/scenarios/variants.ts`,
+  `src/lib/coverage/reopen-open-shift.ts`, `src/app/leave/page.tsx`,
+  `src/app/scenarios/page.tsx`.
+
+---
+
 ## [1.32.4] - 2026-12-23
 
 Follow-ups to 1.32.2 (who may take a shift after posting), from an independent
@@ -58,12 +104,14 @@ rules for who may take a shift are unchanged, and so is the database.
   `lib/leave/approve-leave.ts`). Posted: the shift is cancelled and a callout or an
   open shift is opened, and nurses who could cover it are told, as before. Draft:
   the shift is only cancelled, with an audit entry; the draft shows the place as
-  open and generating again fills it. Archived: nothing changes. Shifts with the
-  status "confirmed" are now included; they were skipped.
+  open and generating again fills it. Archived: her shifts stay; only the overtime
+  marks of those weeks can change (see below). Shifts with the status "confirmed"
+  are now included; they were skipped.
 - **A shift whose date has passed opens no coverage.** It is still cancelled. The
   date must be over in Texas (US Central) as well as on the server's clock, so a
   nurse calling in at 7 pm for tonight still gets a callout when the server runs
-  on UTC.
+  on UTC. (A night shift still running after midnight got none either; corrected
+  in 1.32.5.)
 - **All or nothing.** The leave was saved as approved first and each shift was
   handled afterwards on its own. An error half way left the leave approved with
   some shifts untouched, and approving again did nothing. Now the leave and every
@@ -81,7 +129,7 @@ rules for who may take a shift are unchanged, and so is the database.
   is refused (HTTP 400).
 - **The overtime mark is right after leave.** When leave takes a shift out of a
   nurse's week, her other shifts that week are marked again in every schedule she
-  has, as callouts and swaps already did. Removing the practice examples does this
+  has, archived ones included, as callouts and swaps already did. Removing the practice examples does this
   too.
 - **The nurse sees why her leave was denied.** The manager's reason is on her Time
   off page ("Why it was denied: ...") and in her message, after the dates ("Denied:

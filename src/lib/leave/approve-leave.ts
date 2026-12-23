@@ -5,7 +5,7 @@
  * Every shift the nurse works in the leave dates is dealt with by the status of
  * its schedule: posted, the shift is cancelled and coverage is opened; draft,
  * the shift is only cancelled (nobody was told of it, and generating again
- * fills the place); archived, nothing.
+ * fills the place); archived, she stays (only an overtime mark can change).
  *
  * All or nothing. The candidate searches are awaited first; then one synchronous
  * transaction saves the leave and every change that follows from it, so a leave
@@ -37,7 +37,10 @@ import {
   insertNotification,
   type NotificationDraft,
 } from "@/lib/notifications/notify";
-import { localToday } from "@/lib/schedules/current";
+import { placeCheckFor } from "@/lib/coverage/place-check";
+import { hospitalToday, shiftHasEnded } from "@/lib/date/hospital-time";
+import { parseUTC } from "@/lib/date/week";
+import type { LeaveOutcome } from "@/lib/leave/leave-outcome";
 import {
   GENERATION_IN_PROGRESS_MESSAGE,
   generationBlockForLeave,
@@ -66,22 +69,6 @@ export function staffNameFor(staffId: string): string {
   return row ? `${row.firstName} ${row.lastName}` : staffId;
 }
 
-/**
- * Whether a shift's date is over at the hospital. The server may run on UTC,
- * where an evening in Texas is already tomorrow: a nurse calling in at 7 pm for
- * tonight still needs cover. So the date must be over on the server's clock and
- * in Texas (US Central) both.
- */
-export function shiftDateHasPassed(date: string, now: Date): boolean {
-  const texasToday = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Chicago",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-  return date < localToday(now) && date < texasToday;
-}
-
 /** Her working shifts in these dates, in posted and draft schedules. */
 function affectedShifts(staffId: string, startDate: string, endDate: string) {
   return db
@@ -90,12 +77,16 @@ function affectedShifts(staffId: string, startDate: string, endDate: string) {
       status: assignment.status,
       shiftId: shift.id,
       date: shift.date,
+      startTime: shiftDefinition.startTime,
+      durationHours: shiftDefinition.durationHours,
+      scheduleId: schedule.id,
       scheduleStatus: schedule.status,
       scheduleName: schedule.name,
       scheduleUnit: schedule.unit,
     })
     .from(assignment)
     .innerJoin(shift, eq(assignment.shiftId, shift.id))
+    .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
     .innerJoin(schedule, eq(assignment.scheduleId, schedule.id))
     .where(
       and(
@@ -111,9 +102,9 @@ function affectedShifts(staffId: string, startDate: string, endDate: string) {
 }
 type AffectedShift = ReturnType<typeof affectedShifts>[number];
 
-/** Only a posted shift that is still to come (or today's) is covered. */
+/** Only a posted shift that is still to come, or still running, is covered. */
 function needsCoverage(a: AffectedShift, now: Date): boolean {
-  return a.scheduleStatus === "published" && !shiftDateHasPassed(a.date, now);
+  return a.scheduleStatus === "published" && !shiftHasEnded(a, now);
 }
 
 /** What the awaited part finds out about one shift that needs coverage. */
@@ -134,12 +125,9 @@ async function planCoverage(
   staffId: string,
   now: Date,
 ): Promise<CoveragePlan> {
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
-  const daysUntilShift = Math.ceil(
-    (new Date(a.date + "T00:00:00").getTime() - today.getTime()) /
-      (1000 * 60 * 60 * 24),
-  );
+  const daysUntilShift =
+    (parseUTC(a.date).getTime() - parseUTC(hospitalToday(now)).getTime()) /
+    (1000 * 60 * 60 * 24);
   const threshold =
     db
       .select({ days: unit.calloutThresholdDays })
@@ -241,6 +229,23 @@ function openCoverage(
   });
 }
 
+/**
+ * The candidates were looked up before the transaction. One whose own leave was
+ * approved since, or who took another shift, may no longer take this one: asked
+ * again here with the save check, so she is neither recommended nor told.
+ */
+function dropUnavailable(
+  a: AffectedShift,
+  plan: CoveragePlan,
+  staffId: string,
+): void {
+  if (!plan.search) return;
+  const place = placeCheckFor(a.shiftId, staffId);
+  plan.search.candidates = plan.search.candidates.filter(
+    (c) => c.staffId === "agency" || place?.check(c.staffId).allowed,
+  );
+}
+
 /** Cancels one shift and does what follows from it. Runs inside the transaction. */
 function cancelForLeave(
   a: AffectedShift,
@@ -262,6 +267,7 @@ function cancelForLeave(
   });
 
   if (plan) {
+    dropUnavailable(a, plan, staffId);
     openCoverage(a, plan, staffId, staffName);
     return;
   }
@@ -272,7 +278,7 @@ function cancelForLeave(
     description:
       a.scheduleStatus === "draft"
         ? `Shift on ${a.date} in the draft schedule ${a.scheduleName} cancelled due to approved leave for ${staffName}`
-        : `Shift on ${a.date} cancelled due to approved leave for ${staffName}. The date has passed, so no replacement was asked for`,
+        : `Shift on ${a.date} cancelled due to approved leave for ${staffName}. The shift was already over, so no replacement was asked for`,
     previousState: { status: a.status },
     newState: { status: "cancelled" },
     performedBy: "system",
@@ -317,7 +323,7 @@ export async function approveLeave(params: {
   /** For the audit entry: "pending", or null for leave recorded as approved. */
   previousStatus: "pending" | null;
   save: () => LeaveRow;
-}): Promise<LeaveRow> {
+}): Promise<LeaveRow & { outcome: LeaveOutcome }> {
   const { staffId } = params;
   const now = new Date();
   const staffName = staffNameFor(staffId);
@@ -370,6 +376,17 @@ export async function approveLeave(params: {
     return { leave, shifts };
   });
 
+  const inDrafts = shifts.filter(({ a }) => a.scheduleStatus === "draft");
+  const covered = shifts.filter(({ plan }) => plan).length;
+  const outcome: LeaveOutcome = {
+    coverRequested: covered,
+    drafts: [...new Set(inDrafts.map(({ a }) => a.scheduleId))].map((id) => {
+      const rows = inDrafts.filter(({ a }) => a.scheduleId === id);
+      return { name: rows[0].a.scheduleName, shifts: rows.length };
+    }),
+    alreadyOver: shifts.length - inDrafts.length - covered,
+  };
+
   sendLeaveNotice(
     composeLeaveDecided({
       staffId,
@@ -379,5 +396,5 @@ export async function approveLeave(params: {
     }),
   );
   for (const { a, plan } of shifts) if (plan) announce(a, plan, staffId);
-  return leave;
+  return { ...leave, outcome };
 }
