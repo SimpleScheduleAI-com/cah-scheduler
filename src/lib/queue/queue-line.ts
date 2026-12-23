@@ -101,3 +101,7 @@ export function waitedFor(since: Date | null, now: Date): string | null {
   if (hours < 48) return countOf(hours, "hour");
   return countOf(Math.floor(hours / 24), "day");
 }
+
+/** How the menu's numbers go together, for the To do page. */
+export const QUEUE_COUNT_HELP =
+  "The number beside To do counts what you can act on now, shifts with a gap included. The numbers beside Callouts, Open Shifts and Leave also count records of shifts that are over and were never closed. Swaps waiting for a nurse, and anything in an archived schedule, are in no number.";

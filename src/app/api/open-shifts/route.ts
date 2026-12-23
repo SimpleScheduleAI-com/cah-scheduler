@@ -17,6 +17,8 @@ import {
   STILL_OPEN_STATUSES,
   stillNeedsNurse,
 } from "@/lib/coverage/open-shift-status";
+import { countsForUnit } from "@/lib/schedules/current";
+import { loadSchedules } from "@/lib/schedules/current-db";
 import { isReplacedRecord } from "@/lib/schedules/replaced-record";
 import { nurseName } from "@/lib/swap/record-agreement";
 import { reopenIfCoverable } from "@/lib/coverage/reopen-open-shift";
@@ -46,6 +48,7 @@ export async function GET() {
       notes: openShift.notes,
       // Shift details
       shiftDate: shift.date,
+      scheduleId: shift.scheduleId,
       shiftType: shiftDefinition.shiftType,
       shiftName: shiftDefinition.name,
       startTime: shiftDefinition.startTime,
@@ -143,8 +146,11 @@ export async function GET() {
           .all()
       : [];
 
+  const counts = countsForUnit(loadSchedules());
   const withInterests = enriched.map(({ everyone, ...r }) => ({
     ...r,
+    // In the counts here, on the dashboard and in the menu.
+    counted: counts({ scheduleId: r.scheduleId, date: r.shiftDate }),
     interests: allInterests
       .filter((i) => i.openShiftId === r.id)
       .map((i) => ({

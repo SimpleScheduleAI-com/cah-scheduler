@@ -225,6 +225,8 @@ shift." You can still assign her, but choose someone more experienced if you can
 nurse is back on the shift, and open shifts posted for the place are closed. If somebody
 else already has the place, or a rule keeps the nurse off the shift now, the app says so
 and the callout stays open. With any other reason the nurse stays called out.
+If the shift is already over, the window says so first: the nurse is then recorded as
+having worked it. In an archived schedule nobody is put back; choose another reason.
 
 **A shift is called out once.** A shift that is already called out, cancelled or
 swapped away is not in the Log Callout list. If two nurses call out of the same

@@ -90,6 +90,8 @@ interface CoverageRequestData {
   filledAt: string | null;
   filledByStaffId: string | null;
   shiftDate: string;
+  /** Its schedule still counts. */
+  counted: boolean;
   shiftType: string;
   shiftName: string;
   startTime: string;
@@ -349,7 +351,9 @@ export default function CoverageRequestsPage() {
     return r.status === filter;
   });
 
-  const pendingCount = requests.filter((r) => stillNeedsNurse(r.status)).length;
+  const pendingCount = requests.filter(
+    (r) => r.counted && stillNeedsNurse(r.status),
+  ).length;
 
   // An agency is a phone call, not a person: it has its own line in the window.
   const ownStaff = (selectedRequest?.recommendations ?? []).filter(

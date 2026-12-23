@@ -16,7 +16,7 @@ import {
   isLoggedByMistake,
   withCloseReason,
 } from "@/lib/callout/close-callout";
-import { undoCallout } from "@/lib/callout/undo-callout";
+import { OVER_NOTE, undoCallout } from "@/lib/callout/undo-callout";
 import type { OpenShiftRow } from "@/lib/coverage/cancel-open-shifts";
 import { notifyOpenShiftDecided } from "@/lib/notifications/open-shift-outcome";
 import { decidePlace } from "@/lib/coverage/place-check";
@@ -146,7 +146,7 @@ export async function PUT(
           entityType: "callout",
           entityId: id,
           action: "updated",
-          description: `Callout closed without a replacement: ${closeReason}`,
+          description: `Callout closed without a replacement: ${closeReason}${undone?.shiftOver ? OVER_NOTE : ""}`,
           justification: closeReason,
           previousState: { status: current.status },
           newState: saved as unknown as Record<string, unknown>,

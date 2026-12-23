@@ -15,6 +15,11 @@ export function loadSchedules(): ScheduleRow[] {
     .all();
 }
 
+/** With the archived ones too: for a reader of the past. */
+export function loadAllSchedules(): ScheduleRow[] {
+  return db.select().from(schedule).all();
+}
+
 /** The schedule a unit shows today (null: every unit), read from the database. */
 export function loadShownSchedule(
   unitName: string | null,

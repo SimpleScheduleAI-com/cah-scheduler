@@ -15,7 +15,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { CLOSE_REASONS, isLoggedByMistake } from "@/lib/callout/close-callout";
 
 /** What closing does, for the reason chosen so far. */
-export function closeEffect(staffName: string, reason: string): string {
+export function closeEffect(
+  staffName: string,
+  reason: string,
+  shiftOver = false,
+): string {
+  if (isLoggedByMistake(reason) && shiftOver)
+    return `This shift is already over. ${staffName} is recorded as having worked it. If somebody was already put in this place, nothing changes and the app tells you.`;
   return isLoggedByMistake(reason)
     ? `${staffName} goes back on the shift, and the app stops asking for a replacement. If somebody was already put in this place, nothing changes and the app tells you.`
     : `The app stops asking for a replacement and adds nobody to the shift. ${staffName} stays marked as called out. The callout cannot be opened again.`;
@@ -28,6 +34,7 @@ export function closeEffect(staffName: string, reason: string): string {
 export function CloseCalloutDialog({
   staffName,
   shift,
+  shiftOver,
   saving,
   error,
   onCancel,
@@ -35,6 +42,7 @@ export function CloseCalloutDialog({
 }: {
   staffName: string;
   shift: string;
+  shiftOver: boolean;
   saving: boolean;
   /** Why the server refused; shown above the buttons. */
   error: string | null;
@@ -49,7 +57,7 @@ export function CloseCalloutDialog({
         <DialogHeader>
           <DialogTitle>Close without a replacement</DialogTitle>
           <DialogDescription>
-            {staffName}, {shift}. {closeEffect(staffName, trimmed)}
+            {staffName}, {shift}. {closeEffect(staffName, trimmed, shiftOver)}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2">

@@ -45,6 +45,7 @@ import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dia
 import { fetchJson } from "@/lib/fetch-json";
 import { errorTextFrom } from "@/lib/api-error";
 import { CloseCalloutDialog } from "@/components/callouts/close-callout-dialog";
+import { calloutCounts } from "@/lib/callout/callout-counts";
 import {
   CALLOUT_STATUS_LABELS,
   closeReasonOf,
@@ -84,6 +85,10 @@ interface CalloutRecord {
   replacementLastName: string | null;
   shiftDate: string | null;
   shiftName: string | null;
+  /** Its schedule still counts: in the open count. */
+  counted: boolean;
+  shiftOver: boolean;
+  scheduleArchived: boolean;
 }
 
 interface ReplacementCandidate {
@@ -522,7 +527,7 @@ export default function CalloutsPage() {
           <h1 className="text-2xl font-bold">Callout Management</h1>
           <p className="mt-1 text-muted-foreground">
             {countOf(
-              callouts.filter((c) => c.status === "open").length,
+              calloutCounts(callouts.filter((c) => c.counted)).stillOpen,
               "open callout",
             )}
           </p>
@@ -664,6 +669,11 @@ export default function CalloutsPage() {
                         >
                           {CALLOUT_STATUS_LABELS[c.status] ?? c.status}
                         </Badge>
+                        {c.scheduleArchived && (
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Archived schedule, not counted
+                          </p>
+                        )}
                         {closeReasonOf(c.escalationStepsTaken) && (
                           <p className="mt-1 text-xs text-muted-foreground">
                             {closeReasonOf(c.escalationStepsTaken)}
@@ -869,6 +879,7 @@ export default function CalloutsPage() {
           ]
             .filter(Boolean)
             .join(" on ")}
+          shiftOver={closing.shiftOver}
           saving={saving}
           error={closeError}
           onCancel={() => setClosing(null)}

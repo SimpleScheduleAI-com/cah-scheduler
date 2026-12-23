@@ -72,6 +72,8 @@ interface SwapRequest {
   target: { firstName: string; lastName: string } | null;
   requestorShiftDate: string | null;
   targetShiftDate: string | null;
+  /** Its schedule still counts. */
+  counted: boolean;
   createdAt: string;
 }
 
@@ -525,8 +527,9 @@ export default function SwapsPage() {
       : swapRequests.filter((r) => r.status === filter);
 
   const standingCount = (standing: "ready" | "waiting") =>
-    swapRequests.filter((r) => swapStanding(r, "manager").standing === standing)
-      .length;
+    swapRequests.filter(
+      (r) => r.counted && swapStanding(r, "manager").standing === standing,
+    ).length;
   const readyCount = standingCount("ready");
   const waitingCount = standingCount("waiting");
   const pendingCount = readyCount + waitingCount;

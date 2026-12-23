@@ -8,7 +8,6 @@ import {
   loadManagerQueue,
   queueCounts,
   queueOfUnit,
-  scheduleTotals,
 } from "@/lib/queue/manager-queue";
 import {
   shownSchedule,
@@ -18,10 +17,18 @@ import {
 import { loadSchedules, type ScheduleRow } from "@/lib/schedules/current-db";
 import { scheduleAlerts } from "@/lib/schedules/ended-notice";
 import { prnWithoutDates } from "@/lib/staffing/prn-readiness";
-import { addTotals, type CountTotals } from "@/lib/staffing/shift-counts";
+import {
+  scheduleWork,
+  workCost,
+  type ScheduleWork,
+} from "@/lib/staffing/schedule-work";
+import {
+  addTotals,
+  totalsOf,
+  type CountTotals,
+} from "@/lib/staffing/shift-counts";
 import { isUnschedulable } from "@/lib/staffing/unit-qualification";
 import { matchUnitName } from "@/lib/units/names";
-import { scheduleCost } from "@/lib/cost/schedule-cost";
 
 /** How many lines of the To do list "Needs attention" shows. */
 const ATTENTION_LINES = 8;
@@ -58,9 +65,12 @@ interface DashboardCost {
 }
 
 /** The unit's current schedule's cost, by the one cost rule; null with no schedule. */
-function laborCostOf(sched: ScheduleRow | null): DashboardCost | null {
-  if (!sched) return null;
-  const c = scheduleCost(sched.id);
+function laborCostOf(
+  sched: ScheduleRow | null,
+  work: ScheduleWork | null,
+): DashboardCost | null {
+  if (!sched || !work) return null;
+  const c = workCost(sched.id, work.rows).all;
   return {
     total: c.total,
     overtimePremium: c.overtimePremium,
@@ -118,7 +128,7 @@ function scheduleInfoOf(shown: ShownSchedule<ScheduleRow> | null) {
  * matches no unit falls back to the default; `selectedUnit` says what was shown.
  *
  * Nothing is counted here: staffing numbers come from
- * src/lib/staffing/shift-counts.ts, what waits for the manager from
+ * src/lib/staffing/shift-counts.ts (the shifts that count: schedule-work.ts), what waits for the manager from
  * src/lib/queue/manager-queue.ts.
  */
 export async function GET(request?: Request) {
@@ -179,12 +189,16 @@ export async function GET(request?: Request) {
   /** What one unit shows (null: a hospital with one unit). */
   const unitView = (name: string | null) => {
     const shown = shownSchedule(name, allSchedules, today);
+    const work = shown
+      ? scheduleWork(shown.schedule.id, allSchedules, now)
+      : null;
+    const none = totalsOf([]);
     return {
-      totals: scheduleTotals(shown?.schedule.id ?? null, now),
+      totals: work ?? { period: none, toCome: none },
       shared: {
         scheduleInfo: scheduleInfoOf(shown),
         scheduleNote: shownScheduleNote(name, shown),
-        laborCost: laborCostOf(shown?.schedule ?? null),
+        laborCost: laborCostOf(shown?.schedule ?? null, work),
         ...scheduleAlerts(name, shown, allSchedules, today),
       },
     };

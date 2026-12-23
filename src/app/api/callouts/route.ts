@@ -3,21 +3,31 @@ import { generationBlock } from "@/lib/schedules/generation-status";
 import {
   callout,
   assignment,
+  schedule,
   staff,
   shift,
   shiftDefinition,
 } from "@/db/schema";
-import { and, eq, aliasedTable } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
+import { alias } from "drizzle-orm/sqlite-core";
 import { logAuditEvent } from "@/lib/audit/logger";
 import { getEscalationOptions } from "@/lib/callout/escalation";
 import { isWorkingStatus } from "@/lib/staffing/load";
+import { shiftHasEnded } from "@/lib/date/hospital-time";
+import { countsForUnit } from "@/lib/schedules/current";
+import { loadSchedules } from "@/lib/schedules/current-db";
 import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
 
-const replacementStaffAlias = aliasedTable(staff, "replacement_staff");
+const replacementStaffAlias = alias(staff, "replacement_staff");
 
+/**
+ * Every callout. `counted`: its schedule still counts (not archived, not replaced
+ * on the date), so it is in the open count here, on the dashboard and in the menu.
+ */
 export async function GET() {
+  const counts = countsForUnit(loadSchedules());
   const callouts = db
     .select({
       id: callout.id,
@@ -39,6 +49,10 @@ export async function GET() {
       replacementLastName: replacementStaffAlias.lastName,
       shiftDate: shift.date,
       shiftName: shiftDefinition.name,
+      scheduleId: shift.scheduleId,
+      startTime: shiftDefinition.startTime,
+      durationHours: shiftDefinition.durationHours,
+      scheduleStatus: schedule.status,
     })
     .from(callout)
     .innerJoin(staff, eq(callout.staffId, staff.id))
@@ -48,8 +62,23 @@ export async function GET() {
     )
     .innerJoin(shift, eq(callout.shiftId, shift.id))
     .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
+    .innerJoin(schedule, eq(shift.scheduleId, schedule.id))
     .orderBy(callout.createdAt)
-    .all();
+    .all()
+    .map((c) => {
+      const s = {
+        scheduleId: c.scheduleId,
+        date: c.shiftDate,
+        startTime: c.startTime,
+        durationHours: c.durationHours,
+      };
+      return {
+        ...c,
+        counted: counts(s),
+        shiftOver: shiftHasEnded(s),
+        scheduleArchived: c.scheduleStatus === "archived",
+      };
+    });
 
   return NextResponse.json(callouts);
 }

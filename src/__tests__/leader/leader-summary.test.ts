@@ -157,6 +157,7 @@ describe("the leader summary", () => {
       byAgency: 1,
       notFilled: 1,
       stillOpen: 1,
+      withdrawn: 1,
     });
     expect(figures!.agency).toEqual({ shifts: 1, hours: 12 });
     // The week of Mar 9: Ann works Mon-Thu and Sat, 60 hours.

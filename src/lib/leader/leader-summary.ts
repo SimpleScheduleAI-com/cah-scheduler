@@ -1,26 +1,17 @@
 /**
  * The leader summary: one period of the hospital, each unit beside the others
  * and the hospital's total. It only reads, and it works nothing out by itself:
- * staffing numbers come from shift-counts.ts, dollars and overtime hours from
- * the one labor cost rule, weekends and holidays from the functions behind the
+ * staffing numbers, agency and overtime come from schedule-work.ts (shift-counts.ts
+ * and the one labor cost rule behind it), callouts from callout-counts.ts, weekends and holidays from the functions behind the
  * schedule page and the option cards.
  */
 import { db } from "@/db";
+import { callout, exceptionLog, publicHoliday, shift, unit } from "@/db/schema";
+import { and, desc, eq, gte, lte } from "drizzle-orm";
 import {
-  assignment,
-  callout,
-  exceptionLog,
-  publicHoliday,
-  schedule,
-  shift,
-  shiftDefinition,
-  staff,
-  unit,
-} from "@/db/schema";
-import { and, desc, eq, gte, inArray, lte } from "drizzle-orm";
-import { closeReasonOf, isLoggedByMistake } from "@/lib/callout/close-callout";
-import { payTypeOf } from "@/lib/cost/labor-cost";
-import { scheduleCost } from "@/lib/cost/schedule-cost";
+  calloutCounts,
+  type CalloutCounts,
+} from "@/lib/callout/callout-counts";
 import { parseDbTime } from "@/lib/date/db-time";
 import { formatDateAs } from "@/lib/date/display";
 import { hospitalToday } from "@/lib/date/hospital-time";
@@ -36,15 +27,15 @@ import { loadHolidayWork } from "@/lib/holidays/holiday-tracking";
 import { PRN_TEMPLATE_SCHEDULE_ID } from "@/lib/prn-availability";
 import { fairnessFigures } from "@/lib/scenarios/fairness-order";
 import { shownSchedule } from "@/lib/schedules/current";
-import type { ScheduleRow } from "@/lib/schedules/current-db";
+import { loadAllSchedules, type ScheduleRow } from "@/lib/schedules/current-db";
 import {
-  addTotals,
-  shiftCounts,
-  splitByNow,
-  totalsOf,
-  type CountTotals,
-} from "@/lib/staffing/shift-counts";
-import { isWorkingStatus } from "@/lib/staffing/working-status";
+  scheduleWork,
+  workCost,
+  workCounts,
+  type ScheduleWork,
+  type WorkCost,
+} from "@/lib/staffing/schedule-work";
+import { addTotals, type CountTotals } from "@/lib/staffing/shift-counts";
 
 /** The lowest and the highest count, and who has it. */
 export interface Ends {
@@ -68,6 +59,8 @@ export interface LeaderCost {
   total: number;
   /** People with no pay rate and their hours: not in the dollars. */
   uncosted: { staffCount: number; hours: number };
+  /** The same hours by who worked them. */
+  noRate: WorkCost["noRate"];
 }
 
 /** The figures that add up over units. */
@@ -77,15 +70,7 @@ export interface LeaderFigures {
     /** Only when the period holds today. */
     split: { soFar: CountTotals; toCome: CountTotals } | null;
   };
-  callouts: {
-    total: number;
-    byStaff: number;
-    byAgency: number;
-    /** Closed without a replacement. */
-    notFilled: number;
-    /** Nobody assigned yet. */
-    stillOpen: number;
-  };
+  callouts: CalloutCounts;
   agency: { shifts: number; hours: number };
   /** Staff only: agency overtime is in the agency's figures. */
   overtime: { shifts: number; hours: number };
@@ -156,12 +141,7 @@ function endsOf(counts: [name: string, count: number][]): Ends | null {
 
 function fairnessOf(
   s: ScheduleRow,
-  rows: {
-    staffId: string;
-    date: string;
-    shiftType: string;
-    isOvertime: boolean;
-  }[],
+  { rows, shiftIds }: Pick<ScheduleWork, "rows" | "shiftIds">,
 ): LeaderFairness | null {
   if (rows.length === 0) return null;
   const context = buildSchedulerContext(s.id);
@@ -192,7 +172,7 @@ function fairnessOf(
   const holidays = new Map<string, Set<string>>();
   if (hasHoliday)
     for (const h of loadHolidayWork()) {
-      if (h.scheduleId !== s.id) continue;
+      if (h.scheduleId !== s.id || !shiftIds.has(h.shiftId)) continue;
       const mine = holidays.get(h.staffId) ?? new Set<string>();
       holidays.set(h.staffId, mine.add(`${h.holidayName}|${h.year}`));
     }
@@ -220,90 +200,52 @@ function fairnessOf(
 
 function figuresAndFairness(
   s: ScheduleRow,
+  schedules: readonly ScheduleRow[],
   now: Date,
   split: boolean,
 ): { figures: LeaderFigures; fairness: LeaderFairness | null } {
-  const shifts = shiftCounts([s.id]);
-  const { over, toCome } = splitByNow(shifts, now);
+  const work = scheduleWork(s.id, schedules, now);
+  const { agency, overtimeShifts } = workCounts(work.rows);
+  const cost = workCost(s.id, work.rows);
 
-  const rows = db
-    .select({
-      shiftId: assignment.shiftId,
-      staffId: assignment.staffId,
-      status: assignment.status,
-      isOvertime: assignment.isOvertime,
-      employmentType: staff.employmentType,
-      date: shift.date,
-      shiftType: shiftDefinition.shiftType,
-      durationHours: shiftDefinition.durationHours,
-    })
-    .from(assignment)
-    .innerJoin(staff, eq(assignment.staffId, staff.id))
-    .innerJoin(shift, eq(assignment.shiftId, shift.id))
-    .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
-    .where(eq(assignment.scheduleId, s.id))
-    .all()
-    .filter((r) => isWorkingStatus(r.status));
-  const isAgency = (r: { employmentType: string }) =>
-    payTypeOf(r.employmentType) === "agency";
-  const agencyRows = rows.filter(isAgency);
-  const staffRows = rows.filter((r) => !isAgency(r));
-
-  const all = scheduleCost(s.id);
-  // Each person's week stands alone, so the staff's cost is the rule on their rows.
-  const own = scheduleCost(s.id, staffRows);
-
-  const calls = db
-    .select({ call: callout })
-    .from(callout)
-    .innerJoin(shift, eq(callout.shiftId, shift.id))
-    .where(eq(shift.scheduleId, s.id))
-    .all()
-    .map((c) => c.call)
-    // One logged by mistake was no callout.
-    .filter(
-      (c) => !isLoggedByMistake(closeReasonOf(c.escalationStepsTaken) ?? ""),
-    );
-  const howMany = (is: (c: (typeof calls)[number]) => boolean) =>
-    calls.filter(is).length;
-  const byAgency = howMany(
-    (c) => c.status === "filled" && c.replacementSource === "agency",
+  const callouts = calloutCounts(
+    db
+      .select({ call: callout })
+      .from(callout)
+      .innerJoin(shift, eq(callout.shiftId, shift.id))
+      .where(eq(shift.scheduleId, s.id))
+      .all()
+      .map((c) => c.call)
+      .filter((c) => work.shiftIds.has(c.shiftId)),
   );
+  // Nothing of an archived schedule waits: one never closed found nobody.
+  if (s.status === "archived") {
+    callouts.notFilled += callouts.stillOpen;
+    callouts.stillOpen = 0;
+  }
 
   return {
     figures: {
       coverage: {
-        period: totalsOf(shifts),
-        split: split
-          ? { soFar: totalsOf(over), toCome: totalsOf(toCome) }
-          : null,
+        period: work.period,
+        split: split ? { soFar: work.soFar, toCome: work.toCome } : null,
       },
-      callouts: {
-        total: calls.length,
-        byStaff: howMany((c) => c.status === "filled") - byAgency,
-        byAgency,
-        notFilled: howMany((c) => c.status === "unfilled_approved"),
-        stillOpen: howMany((c) => c.status === "open"),
-      },
-      agency: {
-        shifts: agencyRows.length,
-        hours: round2(agencyRows.reduce((h, r) => h + r.durationHours, 0)),
-      },
+      callouts,
+      agency,
       overtime: {
-        shifts: staffRows.filter((r) => r.isOvertime).length,
-        hours: round2(
-          [...own.overtimeHoursByShift.values()].reduce((h, n) => h + n, 0),
-        ),
+        shifts: overtimeShifts.staff,
+        hours: cost.staffOvertimeHours,
       },
       cost: {
-        staffRegular: own.straightTime,
-        staffOvertime: own.overtimePremium,
-        agency: all.byPayType.agency,
-        total: all.total,
-        uncosted: all.uncosted,
+        staffRegular: cost.staff.straightTime,
+        staffOvertime: cost.staff.overtimePremium,
+        agency: cost.all.byPayType.agency,
+        total: cost.all.total,
+        uncosted: cost.all.uncosted,
+        noRate: cost.noRate,
       },
     },
-    fairness: fairnessOf(s, rows),
+    fairness: fairnessOf(s, work),
   };
 }
 
@@ -329,6 +271,7 @@ function addFigures(parts: LeaderFigures[]): LeaderFigures | null {
       byAgency: sum((f) => f.callouts.byAgency),
       notFilled: sum((f) => f.callouts.notFilled),
       stillOpen: sum((f) => f.callouts.stillOpen),
+      withdrawn: sum((f) => f.callouts.withdrawn),
     },
     agency: {
       shifts: sum((f) => f.agency.shifts),
@@ -347,6 +290,11 @@ function addFigures(parts: LeaderFigures[]): LeaderFigures | null {
         staffCount: sum((f) => f.cost.uncosted.staffCount),
         hours: sum((f) => f.cost.uncosted.hours),
       },
+      noRate: {
+        staffHours: sum((f) => f.cost.noRate.staffHours),
+        staffOvertimeHours: sum((f) => f.cost.noRate.staffOvertimeHours),
+        agencyHours: sum((f) => f.cost.noRate.agencyHours),
+      },
     },
   };
 }
@@ -364,18 +312,12 @@ export function loadLeaderSummary(
     .all()
     .map((u) => u.name);
   // Drafts, published schedules, and archived ones that nurses once saw.
-  const schedules = db
-    .select()
-    .from(schedule)
-    .where(
-      inArray(schedule.unit, unitNames.length > 0 ? unitNames : ["(none)"]),
-    )
-    .all()
-    .filter(
-      (s) =>
-        s.id !== PRN_TEMPLATE_SCHEDULE_ID &&
-        (s.status === "draft" || isPosted(s)),
-    );
+  const schedules = loadAllSchedules().filter(
+    (s) =>
+      unitNames.includes(s.unit) &&
+      s.id !== PRN_TEMPLATE_SCHEDULE_ID &&
+      (s.status === "draft" || isPosted(s)),
+  );
 
   const byKey = new Map(schedules.map((s) => [keyOf(s), s]));
   const periods = [...byKey.values()].sort(
@@ -430,6 +372,8 @@ export function loadLeaderSummary(
               Number(keyOf(a) === keyOf(chosen)) ||
             rank(b) - rank(a) ||
             days(b) - days(a) ||
+            // Published last is the real one, as in `realSchedule`.
+            (b.publishedAt ?? "").localeCompare(a.publishedAt ?? "") ||
             b.createdAt.localeCompare(a.createdAt) ||
             b.id.localeCompare(a.id),
         )
@@ -445,7 +389,7 @@ export function loadLeaderSummary(
       status: statusOf(s),
       otherDates: s && keyOf(s) !== keyOf(chosen) ? labelOf(s) : null,
       ...(s
-        ? figuresAndFairness(s, now, holdsToday)
+        ? figuresAndFairness(s, schedules, now, holdsToday)
         : { figures: null, fairness: null }),
     };
   });

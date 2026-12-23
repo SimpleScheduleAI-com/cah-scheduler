@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { QueueLineCard } from "@/components/queue/queue-line-card";
 import { fetchJson } from "@/lib/fetch-json";
 import {
+  QUEUE_COUNT_HELP,
   QUEUE_KINDS,
   type ManagerQueue,
   type QueueKind,
@@ -126,6 +127,7 @@ export default function QueuePage() {
       <p className="mt-1 text-sm text-muted-foreground">
         Everything that waits for you, the soonest shift first.
       </p>
+      <p className="mt-1 text-xs text-muted-foreground">{QUEUE_COUNT_HELP}</p>
       <div className="my-4 flex flex-wrap items-center gap-4">
         {queue && queue.units.length > 1 && (
           <Filter

@@ -1,4 +1,6 @@
 import { db } from "@/db";
+import { countsForUnit, swapCounts } from "@/lib/schedules/current";
+import { loadSchedules } from "@/lib/schedules/current-db";
 import {
   shiftSwapRequest,
   staff,
@@ -60,6 +62,7 @@ export async function GET(request: Request) {
 
   // Get all requests
   const allRequests = db.select().from(shiftSwapRequest).all();
+  const counts = countsForUnit(loadSchedules());
 
   // Enrich with staff and assignment details
   const enriched = allRequests.map((req) => {
@@ -102,6 +105,8 @@ export async function GET(request: Request) {
 
     return {
       ...req,
+      /** In the counts here, on the dashboard and in the menu. */
+      counted: swapCounts(counts, [requestorShift, targetShift]),
       requestor: requestor
         ? { firstName: requestor.firstName, lastName: requestor.lastName }
         : null,

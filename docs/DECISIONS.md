@@ -2203,6 +2203,10 @@ one place that reads what waits for the manager. A shift needs attention when it
 has an open place, no charge nurse or no supervisor; the three are shown apart,
 and fill rate keeps its meaning (places only).
 
+- The schedule page still counts in a loop of its own
+  (`src/app/schedule/[id]/page.tsx`): that file was being changed on another
+  branch. It moves to `shift-counts.ts` when the two branches are merged; until
+  then `one-count.test.ts` is what holds the numbers equal.
 - Charge and supervision are answered by the rule evaluators, not written again,
   so the count equals the schedule page's flags. For the ICU and ER that includes
   the rule's wider half: a staffed shift with no RN of Level 4 or above, with or
@@ -2213,7 +2217,19 @@ and fill rate keeps its meaning (places only).
   is shown says which of the four cases it is.
 - A badge by kind (Callouts, Leave) counts every open record of the kind, as that
   page lists them, also for shifts that are over. The To do number counts only
-  what the manager can act on now.
+  what the manager can act on now. The To do page says so under its title.
+- **Archived schedules** (`countsForUnit`, `src/lib/schedules/current.ts`): nothing
+  in one ever waits. One that was published counts, on the leader summary only,
+  for its shifts that are over, since nurses worked them; one never published
+  counts nowhere. An open callout left in an archived one reads "closed without a
+  replacement" there.
+- **Two published schedules over the same dates** (possible in old data): the one
+  published last is the real one for a date (`realSchedule`, which asks
+  `recordScheduleFor`). The other's shifts on those dates are neither counted nor
+  listed.
+- **A withdrawn callout is not a callout** (`src/lib/callout/callout-counts.ts`):
+  closed as logged by mistake, or because the leave behind it was cancelled. It is
+  outside the total and shown as withdrawn.
 
 If wrong: a hospital that does not want the wider ICU/ER rule switches the rule
 off, and the count follows.
@@ -2223,5 +2239,11 @@ off, and the count follows.
 A page for the CNO invites a second set of figures. `/leader` has no button that
 changes anything and no definition of its own: each line comes from the function
 another page already uses, and a line without such a function is left out. Dollars
-show only when pay rates are set. It sits behind the manager's login; a leader's
-own read-only login is a separate decision (tracker item 33).
+show only when pay rates are set; hours without a rate are shown as such, and a
+total that leaves them out says so.
+
+It is a manager page and no more protected than the others. With full sign-in only
+a manager opens it. With `AUTH_SCOPE=nurse_only`, the demo's setting (manager pages
+open by the founder's choice), anyone with the link can open it, pay totals
+included, and so can a signed-in nurse who types the address. A leader's own
+read-only login is a separate decision (tracker item 33).

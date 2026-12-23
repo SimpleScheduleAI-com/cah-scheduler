@@ -556,13 +556,22 @@ ordinary per-schedule job and reads the earlier ones as outside assignments.
   "has ended" are `scheduleAlerts` (`ended-notice.ts`). The dashboard shows a unit
   switcher (a unit's view or "All units" with one card per unit and hospital
   totals), kept in the browser.
+- **Which shifts count** — `countsForUnit` (`current.ts`), used by the dashboard,
+  the badges, To do, the leader summary and the Callouts, Open Shifts and Swaps
+  counts: none of an archived schedule (the leader summary passes the archived ones
+  in, and then a published one's shifts that are over count), and none that another
+  published schedule of the unit replaces on the date (`realSchedule`, the rule of
+  `recordScheduleFor`). `src/lib/staffing/schedule-work.ts` gives the shifts, rows,
+  agency and overtime counts and cost of what is left; callouts are counted in
+  `src/lib/callout/callout-counts.ts`. `src/__tests__/queue/readers-agree.test.ts`
+  compares every reader.
 - **One way of counting** — `src/lib/staffing/shift-counts.ts`: `shiftCounts`
   gives every shift of a schedule its need, coverage, open places, `noCharge`,
   `noSupervisor` and the same in words; `totalsOf`/`addTotals` add them up;
   `splitByNow` parts shifts that are over from those to come. Need and coverage are
   `needForShiftRow`/`computeCoverage`; charge and supervision are the rule
   evaluators themselves. Dashboard, analytics, To do and leader summary count
-  nowhere else. What waits for the manager is read once, in
+  nowhere else; the schedule page still has its own loop. What waits for the manager is read once, in
   `loadManagerQueue` (`src/lib/queue/manager-queue.ts`), by the dashboard, the
   menu's badges and the To do page. `src/__tests__/queue/one-count.test.ts` holds
   the pages to equal numbers.
@@ -572,10 +581,10 @@ ordinary per-schedule job and reads the earlier ones as outside assignments.
   at the last check. Lines link to the page where they are decided; those pages
   do not open one item from the address yet.
 - **The leader summary** — `/leader`, read by `GET /api/leader?period=<start>_<end>`
-  (`loadLeaderSummary`, `src/lib/leader/leader-summary.ts`; managers only, it
-  only reads). Per unit: the schedule the dashboard shows when the period holds
-  today, else the best match by dates. Figures: `shiftCounts`, `scheduleCost`
-  (once for everyone, once for the staff's rows alone), `weekendShares`,
+  (`loadLeaderSummary`, `src/lib/leader/leader-summary.ts`; a manager
+  page, open to anyone under `AUTH_SCOPE=nurse_only`; it only reads). Per unit: the schedule the dashboard shows when the period holds
+  today, else the best match by dates. Figures: `scheduleWork`, `workCounts`,
+  `workCost`, `calloutCounts`, `weekendShares`,
   `fairnessFigures`, `loadHolidayWork`. Printing: `data-print-page` in
   `globals.css`.
 

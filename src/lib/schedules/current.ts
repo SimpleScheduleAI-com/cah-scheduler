@@ -1,13 +1,19 @@
 /**
- * The one rule for which schedule a unit shows, and what it is: the dashboard,
- * the To do page, the leader summary and the analytics default go through it,
- * so they cannot disagree, and a schedule of the future or the past is never
- * shown as if it were now.
+ * The one rule for which schedule a unit shows, what it is, and which shifts
+ * count: the dashboard, the menu's badges, the To do page, the leader summary and
+ * the analytics default go through it, so they cannot disagree, and a schedule
+ * of the future or the past is never shown as if it were now.
  *
  * Pure: no database access. `today` is the hospital's date (`hospitalToday`).
  */
 
 import { formatDateAs } from "@/lib/date/display";
+import {
+  isPosted,
+  recordScheduleFor,
+  type HistorySchedule,
+  type HistoryStatus,
+} from "@/lib/history/record-schedules";
 import { PRN_TEMPLATE_SCHEDULE_ID } from "@/lib/prn-availability";
 
 export interface CurrentCandidate {
@@ -17,6 +23,7 @@ export interface CurrentCandidate {
   startDate: string;
   endDate: string;
   createdAt?: string | null;
+  publishedAt?: string | null;
 }
 
 /**
@@ -27,14 +34,63 @@ export function isCurrentCandidate(s: CurrentCandidate): boolean {
   return s.status !== "archived" && s.id !== PRN_TEMPLATE_SCHEDULE_ID;
 }
 
-/** Newest period first; creation time and id break ties so the pick is stable. */
-function newestFirst(a: CurrentCandidate, b: CurrentCandidate): number {
-  return (
-    b.startDate.localeCompare(a.startDate) ||
-    b.endDate.localeCompare(a.endDate) ||
-    (b.createdAt ?? "").localeCompare(a.createdAt ?? "") ||
-    b.id.localeCompare(a.id)
+const asHistory = (s: CurrentCandidate): HistorySchedule => ({
+  ...s,
+  name: s.id,
+  status: s.status as HistoryStatus,
+  publishedAt: s.publishedAt ?? null,
+  createdAt: s.createdAt ?? "",
+});
+
+/**
+ * Which schedule is the real one for a unit on a date when several cover it: the
+ * one published last, else the newest draft. The rule of the earlier schedules
+ * (`recordScheduleFor`) asked without the archived ones, which no longer hold.
+ */
+export function realSchedule<T extends CurrentCandidate>(
+  schedules: readonly T[],
+  unitName: string,
+  date: string,
+): T | null {
+  const real = recordScheduleFor(
+    schedules.filter(isCurrentCandidate).map(asHistory),
+    unitName,
+    date,
   );
+  return schedules.find((s) => s.id === real?.id) ?? null;
+}
+
+/** A shift as `countsForUnit` asks about it. */
+export interface CountedShift {
+  scheduleId: string;
+  date: string;
+  /** Only asked for an archived schedule. */
+  isOver?: boolean;
+}
+
+/**
+ * Whether a shift counts anywhere:
+ * - of an archived schedule: only when nurses had seen it (it was published) and
+ *   the shift is over. That is history: give the archived schedules only to a
+ *   reader of the past. Without them nothing archived counts or waits;
+ * - of any other: unless another, published schedule of the unit is the real one
+ *   for the date.
+ */
+export function countsForUnit(
+  schedules: readonly CurrentCandidate[],
+): (shift: CountedShift) => boolean {
+  const byId = new Map(schedules.map((s) => [s.id, s]));
+  const known = new Map<string, CurrentCandidate | null>();
+  return ({ scheduleId, date, isOver = false }) => {
+    const own = byId.get(scheduleId);
+    if (!own || own.id === PRN_TEMPLATE_SCHEDULE_ID) return false;
+    if (own.status === "archived") return isOver && isPosted(asHistory(own));
+    const key = `${own.unit}|${date}`;
+    if (!known.has(key))
+      known.set(key, realSchedule(schedules, own.unit, date));
+    const real = known.get(key);
+    return !real || real.id === own.id || real.status !== "published";
+  };
 }
 
 /**
@@ -59,36 +115,49 @@ export function shownSchedule<T extends CurrentCandidate>(
   schedules: readonly T[],
   today: string,
 ): ShownSchedule<T> | null {
-  const isPublished = (s: T) => s.status === "published";
-  const publishedFirst = (a: T, b: T) =>
-    Number(isPublished(b)) - Number(isPublished(a));
-  const candidates = schedules
-    .filter(
-      (s) =>
-        isCurrentCandidate(s) && (unitName === null || s.unit === unitName),
-    )
-    .sort((a, b) => publishedFirst(a, b) || newestFirst(a, b));
-
-  const covering = candidates.find(
-    (s) => s.startDate <= today && today <= s.endDate,
+  const candidates = schedules.filter(
+    (s) => isCurrentCandidate(s) && (unitName === null || s.unit === unitName),
   );
+  // Several may cover the date: the real one is asked for, here and everywhere.
+  const realOn = (date: string): T | null => {
+    const real = realSchedule(
+      candidates.map((s) => ({ ...s, unit: "" })),
+      "",
+      date,
+    );
+    return candidates.find((s) => s.id === real?.id) ?? null;
+  };
+
+  const covering = realOn(today);
   if (covering)
     return {
       schedule: covering,
-      state: isPublished(covering) ? "current" : "draft",
+      state: covering.status === "published" ? "current" : "draft",
     };
-  // The sorts are stable: a published schedule stays before a draft on a tie.
-  const next = candidates
-    .filter((s) => s.startDate > today)
-    .sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
+  const starts = candidates.map((s) => s.startDate).filter((d) => d > today);
+  const next = starts.length > 0 ? realOn(starts.sort()[0]) : null;
   if (next) return { schedule: next, state: "next" };
-  const ended = [...candidates].sort((a, b) =>
-    b.endDate.localeCompare(a.endDate),
-  )[0];
+  const lastDay = candidates
+    .map((s) => s.endDate)
+    .sort()
+    .at(-1);
+  const ended = lastDay ? realOn(lastDay) : null;
   return ended ? { schedule: ended, state: "ended" } : null;
 }
 
 const longDate = (iso: string) => formatDateAs(iso, "EEE, MMM d");
+
+/**
+ * Whether a swap request counts, by the shifts it names that still exist: one of
+ * them must count. Without any shift it is a leftover to close, and does.
+ */
+export function swapCounts<T extends CountedShift>(
+  counts: (shift: T) => boolean,
+  shifts: readonly (T | null | undefined)[],
+): boolean {
+  const known = shifts.filter((s): s is T => s != null);
+  return known.length === 0 || known.some(counts);
+}
 
 /** What the screens say beside the schedule; null when it is published and covers today. */
 export function shownScheduleNote(

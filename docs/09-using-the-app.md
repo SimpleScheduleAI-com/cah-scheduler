@@ -567,12 +567,13 @@ When you click a staff member's **name** (not the edit button), a calendar opens
 - **Waiting for a nurse** — Swaps you can decide once both nurses have agreed.
 - **The shift is over** — Records nobody closed. Close them on their page.
 
-The number beside **To do** in the menu is the number of lines that wait for you. The two quiet groups at the bottom are not in it. The page brings itself up to date every minute.
+The number beside **To do** in the menu is the number of lines that wait for you. The two quiet groups at the bottom are not in it. The numbers beside Callouts, Open Shifts and Leave can be higher: they also count records of shifts that are over and were never closed. The page brings itself up to date every minute.
 
 ### Good to Know
 
 - Shifts come from published schedules, and from a draft that covers today when nothing is published for today. A draft nobody is on yet is one line.
 - When a callout or an open shift already asks for somebody for every open place, the shift is not listed a second time.
+- Nothing in an archived schedule is listed or counted.
 - When two things concern shifts that start at the same time, the more serious one comes first.
 
 ---
@@ -970,14 +971,14 @@ If the New Schedule box refuses, see "Creating a New Schedule" above. The ICU an
 - **Period** — Opens on the period that covers today. Choose any other schedule period by its dates.
 - **Under each unit's name** — When its schedule was published, or "Draft, not published", or "No schedule". If a unit's schedule has other dates than the period, they are shown.
 - **Coverage** — Places needed, filled and open, the fill rate, shifts with no charge nurse, shifts missing a supervisor, and shifts that need attention. When the period holds today you also see the same numbers for the days so far and for what is still to come.
-- **Callouts** — How many, and how many were filled by your own staff, filled by agency, closed without a replacement, or are still open. One logged by mistake is not counted.
+- **Callouts** — How many, and how many were filled by your own staff, filled by agency, closed without a replacement, or are still open. One that was withdrawn (logged by mistake, or the leave behind it was cancelled) is not in the count and has its own line.
 - **Agency and overtime** — Shifts and hours. Overtime is your own staff's; agency hours are in the agency line.
-- **Labor cost** — Staff at regular pay, the extra paid for overtime, agency, and the total. If no pay rate is entered the page says "Pay rates not set" and shows hours only. If some people have no rate, a note says how many hours are missing from the dollars.
+- **Labor cost** — Staff at regular pay, the extra paid for overtime, agency, and the total. If no pay rate is entered the page says "Pay rates not set" and shows hours only. Work with no rate shows its hours and "rate not set", and a total that leaves such work out says so beside it. If some people have no rate, a note says how many hours are missing from the dollars.
 - **Fairness** — For your regular nurses: weekends worked, from the fewest to the most with the names at each end; who is over the weekend limit; who works more weekends in a row than the unit allows; and holidays worked. These are the same counts as on the schedule page.
 
 **Print** gives the page alone on paper, without the menu.
 
-The numbers are the same as on the Dashboard for the same schedule.
+The numbers are the same as on the Dashboard for the same schedule. An archived schedule counts only if it had been published, and only for the shifts that are over.
 
 ---
 

@@ -9,13 +9,9 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  ESTIMATE_LINE,
-  costFigure,
-  formatDollars,
-  missingRateNote,
-} from "@/lib/cost/format";
+import { ESTIMATE_LINE, costFigure, missingRateNote } from "@/lib/cost/format";
 import { fetchJson } from "@/lib/fetch-json";
+import { leaderCostText } from "@/lib/leader/cost-text";
 import type {
   Ends,
   LeaderFairness,
@@ -86,25 +82,24 @@ const calloutRows: Row<LeaderFigures["callouts"]>[] = [
     cell: (c) => orNone(c.notFilled),
   },
   { label: "Still open", sub: true, cell: (c) => orNone(c.stillOpen) },
+  {
+    label: "Withdrawn, not in the count",
+    sub: true,
+    cell: (c) => orNone(c.withdrawn),
+  },
 ];
 
-function costCell(
-  f: LeaderFigures,
-  part: "staffRegular" | "staffOvertime" | "agency" | "total",
-): ReactNode {
-  const { kind } = costFigure(f.cost);
-  if (kind === "add-rates") return part === "total" ? "Pay rates not set" : "—";
-  if (kind === "dash") return "—";
-  return f.cost[part] === 0 ? "none" : formatDollars(f.cost[part]);
-}
 const costRows: Row<LeaderFigures>[] = [
-  { label: "Staff, regular pay", cell: (f) => costCell(f, "staffRegular") },
+  {
+    label: "Staff, regular pay",
+    cell: (f) => leaderCostText(f, "staffRegular"),
+  },
   {
     label: "Staff, overtime extra",
-    cell: (f) => costCell(f, "staffOvertime"),
+    cell: (f) => leaderCostText(f, "staffOvertime"),
   },
-  { label: "Agency", cell: (f) => costCell(f, "agency") },
-  { label: "Total", cell: (f) => costCell(f, "total") },
+  { label: "Agency", cell: (f) => leaderCostText(f, "agency") },
+  { label: "Total", cell: (f) => leaderCostText(f, "total") },
 ];
 
 const fairnessRows: Row<LeaderFairness>[] = [
