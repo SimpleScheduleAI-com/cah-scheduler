@@ -2,11 +2,13 @@
  * "This approved leave is cancelled": the one function for it, the mirror of
  * `approveLeave`. Every shift the approval took the nurse off is looked at again:
  *
- * - her place is still empty and no rule stands in the way: she is back on it,
- *   and an open request for cover is closed;
- * - somebody else has it: that nurse stays;
+ * - nobody holds her place now (`placeNow`; who once covered it does not count)
+ *   and no rule stands in the way: she is back on it with the status she had, and
+ *   every open request for the place is closed;
+ * - somebody works in it: that nurse stays;
  * - a rule stands in the way (she took other work meanwhile): she stays off, and
- *   the request for cover stays open;
+ *   the place is still asked for. When the nurse who covered it is gone, that
+ *   request opens again;
  * - the shift is over, or its schedule is archived: nothing changes.
  *
  * One synchronous transaction, so all of it happens or nothing. Messages go out
@@ -24,12 +26,7 @@ import {
 } from "@/db/schema";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { logAuditEvent } from "@/lib/audit/logger";
-import { withCloseReason } from "@/lib/callout/close-callout";
-import {
-  cancelOpenShifts,
-  type OpenShiftRow,
-} from "@/lib/coverage/cancel-open-shifts";
-import { stillNeedsNurse } from "@/lib/coverage/open-shift-status";
+import type { OpenShiftRow } from "@/lib/coverage/cancel-open-shifts";
 import { shiftHasEnded } from "@/lib/date/hospital-time";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import {
@@ -47,14 +44,22 @@ import {
   generationBlockForLeave,
 } from "@/lib/schedules/generation-status";
 import {
+  closeRequests,
+  placeIsNeeded,
+  placeNow,
+  reopenRequest,
+} from "@/lib/schedules/place-now";
+import {
   logPosition,
-  placeTakenBy,
   putBack,
   returnProblems,
   statusBefore,
 } from "@/lib/schedules/put-back";
 import { isReplacedRecord } from "@/lib/schedules/replaced-record";
-import { leaveCancelledReason } from "@/lib/schedules/replace-reasons";
+import {
+  leaveCancelledReason,
+  putBackReason,
+} from "@/lib/schedules/replace-reasons";
 import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
 
 type LeaveRow = typeof staffLeave.$inferSelect;
@@ -94,20 +99,15 @@ function cancelledShifts(leave: LeaveRow) {
     );
 }
 
-/** How this leave's approval took her off a shift. */
-interface TakenOff {
-  /** Where it stands in the change log. */
-  since: number;
-  callout?: typeof callout.$inferSelect;
-  openShift?: OpenShiftRow;
-}
-
 /**
- * What the approval at `approvedAt` in the log did to this record; null when
+ * Where the approval at `approvedAt` in the log took her off this shift; null when
  * something else cancelled it. A request without a log entry is from before the
  * log named it, and is taken as this leave's.
  */
-function takenOffBy(assignmentId: string, approvedAt: number): TakenOff | null {
+function takenOffBy(
+  assignmentId: string,
+  approvedAt: number,
+): { since: number } | null {
   const ours = (position: number) => position === 0 || position > approvedAt;
   for (const c of db
     .select()
@@ -116,7 +116,7 @@ function takenOffBy(assignmentId: string, approvedAt: number): TakenOff | null {
     .all()) {
     const since = logPosition(c.id, "callout_logged");
     if (c.reasonDetail === LEAVE_CALLOUT_DETAIL && ours(since))
-      return { since, callout: c };
+      return { since };
   }
   for (const o of db
     .select()
@@ -124,40 +124,10 @@ function takenOffBy(assignmentId: string, approvedAt: number): TakenOff | null {
     .where(eq(openShift.originalAssignmentId, assignmentId))
     .all()) {
     const since = logPosition(o.id, "open_shift_created");
-    if (o.reason === "leave_approved" && ours(since))
-      return { since, openShift: o };
+    if (o.reason === "leave_approved" && ours(since)) return { since };
   }
   const since = logPosition(assignmentId, "assignment_cancelled_for_leave");
   return since > approvedAt ? { since } : null;
-}
-
-/** Closes the request for cover that the leave opened; returns a closed open shift. */
-function closeRequest(taken: TakenOff, reason: string): OpenShiftRow[] {
-  if (taken.openShift)
-    return cancelOpenShifts(eq(openShift.id, taken.openShift.id), reason);
-  if (taken.callout?.status === "open") {
-    const { id, escalationStepsTaken } = taken.callout;
-    db.update(callout)
-      .set({
-        status: "unfilled_approved",
-        escalationStepsTaken: withCloseReason(escalationStepsTaken, reason),
-        resolvedAt: new Date().toISOString(),
-        resolvedBy: "system",
-      })
-      .where(eq(callout.id, id))
-      .run();
-    logAuditEvent({
-      entityType: "callout",
-      entityId: id,
-      action: "updated",
-      description: `Callout closed without a replacement: ${reason}`,
-      justification: reason,
-      previousState: { status: "open" },
-      newState: { status: "unfilled_approved" },
-      performedBy: "system",
-    });
-  }
-  return [];
 }
 
 /**
@@ -234,37 +204,39 @@ export function cancelLeave(params: {
         shift: `${s.shiftName}, ${s.unit}`,
         draft: s.scheduleStatus === "draft" ? s.scheduleName : null,
       };
-      const replacement =
-        taken.callout?.status === "filled"
-          ? taken.callout.replacementStaffId
-          : taken.openShift?.status === "filled"
-            ? taken.openShift.filledByStaffId
-            : null;
-      const coveredBy = replacement
-        ? staffNameFor(replacement)
-        : placeTakenBy(s.row, taken.since);
-      if (coveredBy) {
-        closed.push(...closeRequest(taken, why));
+      const place = placeNow(s.row, taken.since);
+      const hers = place.open.filter((r) =>
+        "callout" in r
+          ? r.callout.assignmentId === s.row.id
+          : r.openShift.originalAssignmentId === s.row.id,
+      );
+      if (place.heldBy) {
+        closed.push(...closeRequests(hers, () => why));
         outcome.notPutBack.push({
           ...about,
-          why: `covered by ${coveredBy}`,
+          why: `covered by ${place.heldBy}`,
           coverOpen: false,
         });
         continue;
       }
       const problems = returnProblems(s.row);
       if (problems.length > 0) {
+        const needed = placeIsNeeded(s.row);
+        // Whoever covered it is gone and nobody has asked for cover since.
+        if (needed && place.lapsed) reopenRequest(place.lapsed);
         outcome.notPutBack.push({
           ...about,
           why: problems.join(" ").replace(/\.$/, ""),
-          coverOpen:
-            taken.callout?.status === "open" ||
-            (taken.openShift ? stillNeedsNurse(taken.openShift.status) : false),
+          coverOpen: needed || place.open.length > 0,
         });
         continue;
       }
       putBack(s.row, statusBefore(taken.since), why);
-      closed.push(...closeRequest(taken, why));
+      closed.push(
+        ...closeRequests(place.open, (leaver) =>
+          leaver === staffId ? why : putBackReason(name),
+        ),
+      );
       outcome.putBack.push(about);
       back.push({ shiftId: s.row.shiftId, date: s.date });
     }

@@ -153,9 +153,9 @@ A denied request stays denied: for different dates, make a new request. An appro
 
 1. On the Leave page, click **Cancel leave** on the approved request and write the reason. The nurse sees it.
 2. The app looks at each shift the leave took the nurse off:
-   - The place is still empty: the nurse is back on the shift, and the request for cover is closed.
-   - Somebody else has the place: that person keeps it.
-   - The nurse took other work meanwhile, so a rule stands in the way: the nurse stays off, and the request for cover stays open.
+   - Nobody works in the place now: the nurse is back on the shift, and every open request for the place is closed. This is also so when somebody covered it earlier but was removed, called out or gave the shift away.
+   - Somebody works in the place now: that person keeps it. The message names them.
+   - The nurse took other work meanwhile, so a rule stands in the way: the nurse stays off, and the place stays on your list as a request for cover. If the person who covered it has left, that request opens again.
    - The shift is over: nothing changes.
 3. A message tells you which shifts came back and which did not, and why. The nurse gets a message too.
 

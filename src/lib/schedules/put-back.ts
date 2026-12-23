@@ -19,7 +19,10 @@ import { getStaffingSnapshot } from "@/lib/audit/staffing-context";
 import { blockSentence, createPlaceCheck } from "@/lib/coverage/place-check";
 import { loadPlaceData } from "@/lib/coverage/place-data";
 import { canBeCharge } from "@/lib/staffing/qualifications";
-import { isWorkingStatus } from "@/lib/staffing/working-status";
+import {
+  isWorkingStatus,
+  WORKING_STATUS_EXCLUDED,
+} from "@/lib/staffing/working-status";
 
 type AssignmentRow = typeof assignment.$inferSelect;
 
@@ -45,8 +48,17 @@ export function logPosition(
   );
 }
 
-/** The status she had before she left the shift, from that entry of the change log. */
-export function statusBefore(position: number): "assigned" | "confirmed" {
+/** The statuses of somebody who works the shift. */
+export type WorkingStatus = Exclude<
+  AssignmentRow["status"],
+  (typeof WORKING_STATUS_EXCLUDED)[number]
+>;
+
+/**
+ * The status she had before she left the shift, from that entry of the change
+ * log; "assigned" when the log does not say.
+ */
+export function statusBefore(position: number): WorkingStatus {
   const entry = db
     .select({ state: exceptionLog.previousState })
     .from(exceptionLog)
@@ -56,8 +68,9 @@ export function statusBefore(position: number): "assigned" | "confirmed" {
     status?: string;
     assignmentStatus?: string;
   } | null;
-  return (state?.assignmentStatus ?? state?.status) === "confirmed"
-    ? "confirmed"
+  const before = state?.assignmentStatus ?? state?.status;
+  return before && isWorkingStatus(before)
+    ? (before as WorkingStatus)
     : "assigned";
 }
 
@@ -65,7 +78,7 @@ export function statusBefore(position: number): "assigned" | "confirmed" {
  * Who was put on the shift by hand after she left it, when the shift needs
  * nobody more; null when her place is still empty. `since` is where her leaving
  * stands in the change log. A replacement chosen through a callout or an open
- * shift is not asked here: that request names her.
+ * shift is not asked here: `placeNow` follows those requests, and asks this.
  */
 export function placeTakenBy(row: AssignmentRow, since: number): string | null {
   const others = db
@@ -149,7 +162,7 @@ export function returnProblems(row: AssignmentRow): string[] {
  */
 export function putBack(
   row: AssignmentRow,
-  status: "assigned" | "confirmed",
+  status: WorkingStatus,
   why: string,
 ): void {
   const person = db

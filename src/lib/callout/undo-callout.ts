@@ -4,18 +4,19 @@
  * inside the transaction that closes the callout. A refusal writes nothing.
  */
 import { db } from "@/db";
-import { assignment, callout, openShift, shift, staff } from "@/db/schema";
-import { and, eq } from "drizzle-orm";
+import { assignment, callout, shift, staff } from "@/db/schema";
+import { eq } from "drizzle-orm";
 import type { OpenShiftRow } from "@/lib/coverage/cancel-open-shifts";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import { closeHerOpenShifts } from "@/lib/schedules/hand-change";
+import { closeRequests, placeNow } from "@/lib/schedules/place-now";
 import {
   logPosition,
-  placeTakenBy,
   putBack,
   returnProblems,
   statusBefore,
 } from "@/lib/schedules/put-back";
+import { putBackReason } from "@/lib/schedules/replace-reasons";
 import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
 import { isWorkingStatus } from "@/lib/staffing/working-status";
 
@@ -26,21 +27,6 @@ function nameOf(staffId: string): string {
     .where(eq(staff.id, staffId))
     .get();
   return s ? `${s.firstName} ${s.lastName}` : "This nurse";
-}
-
-/** Who fills an open shift that was posted for her place, if anybody. */
-function filledBy(assignmentId: string): string | null {
-  const filled = db
-    .select({ staffId: openShift.filledByStaffId })
-    .from(openShift)
-    .where(
-      and(
-        eq(openShift.originalAssignmentId, assignmentId),
-        eq(openShift.status, "filled"),
-      ),
-    )
-    .get();
-  return filled?.staffId ? nameOf(filled.staffId) : null;
 }
 
 /**
@@ -69,7 +55,8 @@ export function undoCallout(
   if (isWorkingStatus(row.status)) return { name, closed: [] };
 
   const since = logPosition(current.id, "callout_logged");
-  const taken = filledBy(row.id) ?? placeTakenBy(row, since);
+  const place = placeNow(row, since);
+  const taken = place.heldBy;
   if (taken)
     return {
       status: 409,
@@ -83,7 +70,16 @@ export function undoCallout(
     };
 
   putBack(row, statusBefore(since), "the callout was logged by mistake");
-  const closed = closeHerOpenShifts(row.shiftId, row.staffId);
+  // This callout is closed by the caller, with the manager's reason.
+  const closed = [
+    ...closeRequests(
+      place.open.filter(
+        (r) => !("callout" in r && r.callout.id === current.id),
+      ),
+      () => putBackReason(name),
+    ),
+    ...closeHerOpenShifts(row.shiftId, row.staffId),
+  ];
   syncHolidayRowsForShifts([row.shiftId]);
   reflagOvertimeForWeeks([row.staffId], [date]);
   return { name, closed };

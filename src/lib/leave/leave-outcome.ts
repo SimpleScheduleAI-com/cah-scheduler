@@ -51,7 +51,7 @@ export interface LeaveCancelOutcome {
   /** She does not, and why, to read after the date in brackets. */
   notPutBack: (LeaveShift & {
     why: string;
-    /** The request for cover is still open. */
+    /** Nobody works in the place and the shift still needs somebody. */
     coverOpen: boolean;
   })[];
   /** Already over: left as they are. */

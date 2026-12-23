@@ -126,6 +126,8 @@ describe('closing a callout as "Logged by mistake"', () => {
   it("changes nothing when an open shift for her place was filled", async () => {
     const w = await world();
     const id = await w.log();
+    // Bea really works there: who was once chosen is not enough.
+    w.put("bea", D);
     w.db
       .insert(w.schema.openShift)
       .values({

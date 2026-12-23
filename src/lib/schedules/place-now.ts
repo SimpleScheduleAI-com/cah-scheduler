@@ -1,0 +1,327 @@
+/**
+ * Who holds a nurse's place on a shift NOW, after she left it. A request for
+ * cover remembers who was chosen, not who is still there: the replacement may
+ * have been removed, called out, on leave or swapped away since. So the chain is
+ * followed from request to person to that person's own request, and only a
+ * working row on the shift counts as holding the place.
+ *
+ * Synchronous: call it inside the transaction of the change.
+ */
+import { db } from "@/db";
+import {
+  assignment,
+  callout,
+  openShift,
+  shiftSwapRequest,
+  staff,
+} from "@/db/schema";
+import { and, eq, or } from "drizzle-orm";
+import { logAuditEvent } from "@/lib/audit/logger";
+import { getStaffingSnapshot } from "@/lib/audit/staffing-context";
+import { withCloseReason } from "@/lib/callout/close-callout";
+import {
+  cancelOpenShifts,
+  type OpenShiftRow,
+} from "@/lib/coverage/cancel-open-shifts";
+import { stillNeedsNurse } from "@/lib/coverage/open-shift-status";
+import { logPosition, placeTakenBy } from "@/lib/schedules/put-back";
+import { isReplacedRecord } from "@/lib/schedules/replaced-record";
+import { isWorkingStatus } from "@/lib/staffing/working-status";
+
+type AssignmentRow = typeof assignment.$inferSelect;
+type CalloutRow = typeof callout.$inferSelect;
+
+/** A request for cover: a callout or an open shift. */
+type Request = {
+  /** Where it was made in the change log; 0 when the log does not have it. */
+  at: number;
+  open: boolean;
+  /** Who was chosen, when somebody was. */
+  filledBy: string | null;
+} & ({ callout: CalloutRow } | { openShift: OpenShiftRow });
+
+export interface PlaceNow {
+  /** Who works in the place now; null when it is empty. */
+  heldBy: string | null;
+  /** The requests for the place nobody answered yet. */
+  open: Request[];
+  /**
+   * The last request, when it was filled and that person is gone: nobody has
+   * asked for cover since.
+   */
+  lapsed: Request | null;
+}
+
+const asCallout = (c: CalloutRow): Request => ({
+  at: logPosition(c.id, "callout_logged"),
+  open: c.status === "open",
+  filledBy: c.status === "filled" ? c.replacementStaffId : null,
+  callout: c,
+});
+const asOpenShift = (o: OpenShiftRow): Request => ({
+  at: logPosition(o.id, "open_shift_created"),
+  open: stillNeedsNurse(o.status),
+  filledBy: o.status === "filled" ? o.filledByStaffId : null,
+  openShift: o,
+});
+const filledAt = (r: Request) =>
+  "callout" in r
+    ? logPosition(r.callout.id, "callout_filled")
+    : logPosition(r.openShift.id, "open_shift_filled");
+const idOf = (r: Request) => ("callout" in r ? r.callout.id : r.openShift.id);
+
+/** The requests made when this record left the shift at `since` or later, newest first. */
+function requestsFor(assignmentId: string, since: number): Request[] {
+  return [
+    ...db
+      .select()
+      .from(callout)
+      .where(eq(callout.assignmentId, assignmentId))
+      .all()
+      .map(asCallout),
+    ...db
+      .select()
+      .from(openShift)
+      .where(eq(openShift.originalAssignmentId, assignmentId))
+      .all()
+      .map(asOpenShift),
+  ]
+    .filter((r) => r.at === 0 || r.at >= since)
+    .sort((a, b) => b.at - a.at);
+}
+
+/** Whether this is the last place on the shift the person was chosen for. */
+function isLatestFill(request: Request, shiftId: string): boolean {
+  const mine = [
+    ...db
+      .select()
+      .from(callout)
+      .where(eq(callout.shiftId, shiftId))
+      .all()
+      .map(asCallout),
+    ...db
+      .select()
+      .from(openShift)
+      .where(eq(openShift.shiftId, shiftId))
+      .all()
+      .map(asOpenShift),
+  ].filter((r) => r.filledBy === request.filledBy);
+  return mine.every(
+    (r) => idOf(r) === idOf(request) || filledAt(r) <= filledAt(request),
+  );
+}
+
+/** Who took this person's place on the shift in an approved swap after `since`. */
+function swappedTo(
+  shiftId: string,
+  staffId: string,
+  since: number,
+): { staffId: string; at: number } | null {
+  const onShift = new Set(
+    db
+      .select({ id: assignment.id })
+      .from(assignment)
+      .where(eq(assignment.shiftId, shiftId))
+      .all()
+      .map((a) => a.id),
+  );
+  const swaps = db
+    .select()
+    .from(shiftSwapRequest)
+    .where(
+      and(
+        eq(shiftSwapRequest.status, "approved"),
+        or(
+          eq(shiftSwapRequest.requestingStaffId, staffId),
+          eq(shiftSwapRequest.targetStaffId, staffId),
+        ),
+      ),
+    )
+    .all()
+    .flatMap((r) => {
+      const at = logPosition(r.id, "swap_approved");
+      if (at !== 0 && at < since) return [];
+      if (
+        r.requestingStaffId === staffId &&
+        onShift.has(r.requestingAssignmentId) &&
+        r.targetStaffId
+      )
+        return [{ staffId: r.targetStaffId, at }];
+      if (
+        r.targetStaffId === staffId &&
+        r.targetAssignmentId &&
+        onShift.has(r.targetAssignmentId)
+      )
+        return [{ staffId: r.requestingStaffId, at }];
+      return [];
+    })
+    .sort((a, b) => b.at - a.at);
+  return swaps[0] ?? null;
+}
+
+const nameOf = (staffId: string): string => {
+  const s = db
+    .select({ firstName: staff.firstName, lastName: staff.lastName })
+    .from(staff)
+    .where(eq(staff.id, staffId))
+    .get();
+  return s ? `${s.firstName} ${s.lastName}` : "Another nurse";
+};
+
+/** The place `row` left at `since` in the change log, as it is now. */
+export function placeNow(row: AssignmentRow, since: number): PlaceNow {
+  const seen = new Set<string>([row.staffId]);
+  const all: Request[] = [];
+
+  /** The working person at the end of the chain that starts with this person. */
+  const holder = (staffId: string, from: number): string | null => {
+    if (seen.has(staffId)) return null;
+    seen.add(staffId);
+    const held = db
+      .select()
+      .from(assignment)
+      .where(
+        and(
+          eq(assignment.shiftId, row.shiftId),
+          eq(assignment.staffId, staffId),
+        ),
+      )
+      .get();
+    if (held && isWorkingStatus(held.status)) return staffId;
+    if (held && !isReplacedRecord(held)) return coverOf(held.id, from);
+    const next = swappedTo(row.shiftId, staffId, from);
+    return next && holder(next.staffId, next.at);
+  };
+  const coverOf = (assignmentId: string, from: number): string | null => {
+    const requests = requestsFor(assignmentId, from);
+    all.push(...requests);
+    for (const r of requests) {
+      if (!r.filledBy || !isLatestFill(r, row.shiftId)) continue;
+      const found = holder(r.filledBy, filledAt(r));
+      if (found) return found;
+    }
+    return null;
+  };
+
+  const found = coverOf(row.id, since);
+  const last = all.reduce<Request | null>(
+    (a, r) => (a === null || r.at > a.at ? r : a),
+    null,
+  );
+  const open = all.filter((r) => r.open);
+  return {
+    // Somebody put on by hand holds the place too, when nobody more is needed.
+    heldBy: found ? nameOf(found) : placeTakenBy(row, since),
+    open,
+    lapsed: open.length === 0 && last?.filledBy ? last : null,
+  };
+}
+
+/** The shift is short of staff, or of the charge nurse this record was. */
+export function placeIsNeeded(row: AssignmentRow): boolean {
+  if (getStaffingSnapshot(row.shiftId)?.shortByRole) return true;
+  if (!row.isChargeNurse) return false;
+  return !db
+    .select({ status: assignment.status })
+    .from(assignment)
+    .where(
+      and(
+        eq(assignment.shiftId, row.shiftId),
+        eq(assignment.isChargeNurse, true),
+      ),
+    )
+    .all()
+    .some((a) => isWorkingStatus(a.status));
+}
+
+/**
+ * Closes these requests: nobody is needed for the place any more. Returns the
+ * open shifts that closed, for `notifyOpenShiftDecided` after the commit.
+ */
+export function closeRequests(
+  requests: readonly Request[],
+  reasonFor: (leaverId: string) => string,
+): OpenShiftRow[] {
+  const closed: OpenShiftRow[] = [];
+  for (const r of requests) {
+    if ("openShift" in r) {
+      const { id, originalStaffId } = r.openShift;
+      closed.push(
+        ...cancelOpenShifts(eq(openShift.id, id), reasonFor(originalStaffId)),
+      );
+      continue;
+    }
+    const { id, staffId, escalationStepsTaken } = r.callout;
+    const reason = reasonFor(staffId);
+    db.update(callout)
+      .set({
+        status: "unfilled_approved",
+        escalationStepsTaken: withCloseReason(escalationStepsTaken, reason),
+        resolvedAt: new Date().toISOString(),
+        resolvedBy: "system",
+      })
+      .where(eq(callout.id, id))
+      .run();
+    logAuditEvent({
+      entityType: "callout",
+      entityId: id,
+      action: "updated",
+      description: `Callout closed without a replacement: ${reason}`,
+      justification: reason,
+      previousState: { status: "open" },
+      newState: { status: "unfilled_approved" },
+      performedBy: "system",
+    });
+  }
+  return closed;
+}
+
+/** Asks for cover again: the person chosen for this request is gone. */
+export function reopenRequest(r: Request): void {
+  const who = r.filledBy ? nameOf(r.filledBy) : "The replacement";
+  const description = `Cover is asked for again: ${who} no longer works the shift`;
+  if ("callout" in r) {
+    db.update(callout)
+      .set({
+        status: "open",
+        replacementStaffId: null,
+        replacementSource: null,
+        resolvedAt: null,
+        resolvedBy: null,
+      })
+      .where(eq(callout.id, r.callout.id))
+      .run();
+    logAuditEvent({
+      entityType: "callout",
+      entityId: r.callout.id,
+      action: "updated",
+      description,
+      previousState: { status: "filled", replacementStaffId: r.filledBy },
+      newState: { status: "open" },
+      performedBy: "system",
+    });
+    return;
+  }
+  db.update(openShift)
+    .set({
+      status: "pending_approval",
+      selectedStaffId: null,
+      selectedSource: null,
+      approvedAt: null,
+      approvedBy: null,
+      filledAt: null,
+      filledByStaffId: null,
+      filledByAssignmentId: null,
+    })
+    .where(eq(openShift.id, r.openShift.id))
+    .run();
+  logAuditEvent({
+    entityType: "open_shift",
+    entityId: r.openShift.id,
+    action: "updated",
+    description,
+    previousState: { status: "filled", filledByStaffId: r.filledBy },
+    newState: { status: "pending_approval" },
+    performedBy: "system",
+  });
+}

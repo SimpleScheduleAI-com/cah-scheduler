@@ -740,7 +740,7 @@ If something goes wrong, nothing is changed and the request stays pending, so yo
 
 ### Cancelling an Approved Leave
 
-Click **Cancel leave** on an approved request and write the reason. The nurse is put back on every shift whose place is still empty. A shift somebody else covers stays with that person, and a shift the nurse can no longer take (for example, too little rest) stays open for cover. The message afterwards lists each one.
+Click **Cancel leave** on an approved request and write the reason. The nurse is put back on every shift where nobody works in the place now. A shift somebody else works stays with that person, and a shift the nurse can no longer take (for example, too little rest) stays open for cover. The message afterwards lists each one.
 
 ### Approving/Denying
 

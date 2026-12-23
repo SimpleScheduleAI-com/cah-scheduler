@@ -1287,6 +1287,9 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
 - **Order in the change log is the row number, not the time.** Entries of one action
   share a second, and `created_at` holds two formats. `logPosition` (`put-back.ts`) uses
   rowid to tell what came after an approval or a callout.
+- **A filled request names who was chosen, not who works.** `replacementStaffId` and
+  `filledByStaffId` stay after that nurse was removed, called out or swapped away. To
+  know who holds a place now, ask `placeNow` (`src/lib/schedules/place-now.ts`).
 - **A cancelled leave is `denied` with `approvedAt`.** Ask `shownLeaveStatus`; the raw
   status alone says "denied".
 - **Raw error text of a failed generation is still in the job row** (`String(err)` in
