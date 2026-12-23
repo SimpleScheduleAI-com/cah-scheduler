@@ -566,6 +566,11 @@ ordinary per-schedule job and reads the earlier ones as outside assignments.
   `loadManagerQueue` (`src/lib/queue/manager-queue.ts`), by the dashboard, the
   menu's badges and the To do page. `src/__tests__/queue/one-count.test.ts` holds
   the pages to equal numbers.
+- **The To do page** — `/queue`, read by `GET /api/queue`. `loadManagerQueue` only
+  reads. It does not call `GET /api/open-shifts`, which can reopen a request
+  while it lists them; so "none of your staff could take it" is the answer stored
+  at the last check. Lines link to the page where they are decided; those pages
+  do not open one item from the address yet.
 
 Key files: `src/lib/engine/scheduler/group.ts`, `src/lib/schedules/generation-status.ts`,
 `src/lib/schedules/current.ts`, `src/lib/schedules/create-for-unit.ts`.

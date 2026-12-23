@@ -4,6 +4,7 @@
  * hospital, when a server on UTC is already in tomorrow.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ManagerQueue } from "@/lib/queue/queue-line";
 import { request, swapWorld, useSwapDatabase } from "../helpers/swap-world";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -90,8 +91,8 @@ const badges = async () => {
   return (await route.GET()).json();
 };
 const queueOf = async () => {
-  const { loadManagerQueue } = await import("@/lib/queue/manager-queue");
-  return loadManagerQueue();
+  const route = await import("@/app/api/queue/route");
+  return (await (await route.GET()).json()) as ManagerQueue;
 };
 
 describe("the staffing numbers", () => {

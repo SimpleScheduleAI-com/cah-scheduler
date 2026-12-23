@@ -10,13 +10,13 @@ The CAH Scheduler is a web application. You access it through a browser (Chrome,
 
 **Main navigation:** A sidebar on the left shows all available pages, organized into groups:
 
-| Group                | Pages                                                       |
-| -------------------- | ----------------------------------------------------------- |
-| _(top)_              | Dashboard                                                   |
-| **Scheduling**       | Schedule, Census, Schedule Variants                         |
-| **Daily Management** | Callouts, Open Shifts, Leave, Shift Swaps, PRN Availability |
-| **Configuration**    | Staff, Rules, Units, Holidays                               |
-| **System**           | Import / Export, Analytics, Audit Trail                     |
+| Group                | Pages                                                              |
+| -------------------- | ------------------------------------------------------------------ |
+| _(top)_              | Dashboard                                                          |
+| **Scheduling**       | Schedule, Census, Schedule Variants                                |
+| **Daily Management** | To do, Callouts, Open Shifts, Leave, Shift Swaps, PRN Availability |
+| **Configuration**    | Staff, Rules, Units, Holidays                                      |
+| **System**           | Import / Export, Analytics, Audit Trail                            |
 
 ---
 
@@ -551,6 +551,29 @@ When you click a staff member's **name** (not the edit button), a calendar opens
 - Navigate between months using arrows
 - Default view: current schedule period
 - Shows staff summary (role, FTE, home unit)
+
+---
+
+## To do (`/queue`)
+
+**Purpose:** Everything that waits for you, on one page, the soonest shift first.
+
+### What You'll See
+
+- **One line for each thing** that needs you: a callout with nobody assigned, an open shift (with the nurses who raised a hand), an agency request that has nobody yet, a leave request, a swap ready for your decision, or a shift with an open place, no charge nurse or no supervisor.
+- **On each line:** what it is, the unit, the shift's date and time, how soon it starts and how long it has waited. "Starts in 5 hours" is red when the shift starts within 24 hours. A red edge means the shift starts within 24 hours or has no charge nurse or supervisor; amber means within 7 days.
+- **One button** that takes you to the page where you decide. This page only shows; it changes nothing.
+- **Unit** and **Show** choose one unit or one kind.
+- **Waiting for a nurse** — Swaps you can decide once both nurses have agreed.
+- **The shift is over** — Records nobody closed. Close them on their page.
+
+The number beside **To do** in the menu is the number of lines that wait for you. The two quiet groups at the bottom are not in it. The page brings itself up to date every minute.
+
+### Good to Know
+
+- Shifts come from published schedules, and from a draft that covers today when nothing is published for today. A draft nobody is on yet is one line.
+- When a callout or an open shift already asks for somebody for every open place, the shift is not listed a second time.
+- When two things concern shifts that start at the same time, the more serious one comes first.
 
 ---
 
