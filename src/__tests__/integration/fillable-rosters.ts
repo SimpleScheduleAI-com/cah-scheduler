@@ -31,11 +31,9 @@ const K_REMOVE = [
   // ICU: 2 of 9 full-time RNs (one charge)
   "Andre Castillo",
   "Dominic Rhodes",
-  // The sample's agency charge nurses: K has none
-  "Yvonne Marsh",
-  "Zachary Nolan",
-  "Abigail Owens",
 ];
+/** The sample's agency charge nurses: K has none, D has all three. */
+const AGENCY_CHARGE = ["Yvonne Marsh", "Zachary Nolan", "Abigail Owens"];
 const K_ADD: {
   like: string;
   first: string;
@@ -111,6 +109,14 @@ const K_LEAVE: string[][] = [
 
 /** The default sample workbook with K's vacancies, reserve and leave. */
 export function rosterK(): Buffer {
+  return stressRoster([...K_REMOVE, ...AGENCY_CHARGE]);
+}
+/** Stress roster D: K with the sample's agency charge nurses. */
+export function rosterD(): Buffer {
+  return stressRoster(K_REMOVE);
+}
+
+function stressRoster(remove: string[]): Buffer {
   const wb = XLSX.read(buildSampleWorkbook(TODAY), { type: "buffer" });
   const staff = XLSX.utils.sheet_to_json(wb.Sheets["Staff"], {
     header: 1,
@@ -120,7 +126,7 @@ export function rosterK(): Buffer {
   const col = (name: string) => header.indexOf(name);
   const nameOf = (r: Row) => `${r[0]} ${r[1]}`;
   const body = staff.slice(1);
-  const kept = body.filter((r) => !K_REMOVE.includes(nameOf(r)));
+  const kept = body.filter((r) => !remove.includes(nameOf(r)));
   const added = K_ADD.map((a, i) => {
     const r = [...body.find((x) => nameOf(x) === a.like)!];
     r[0] = a.first;
@@ -137,7 +143,7 @@ export function rosterK(): Buffer {
   }) as Row[];
   wb.Sheets["Staff Leave"] = XLSX.utils.aoa_to_sheet([
     leave[0],
-    ...leave.slice(1).filter((r) => !K_REMOVE.includes(nameOf(r))),
+    ...leave.slice(1).filter((r) => !remove.includes(nameOf(r))),
     ...K_LEAVE,
   ]);
   return XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;

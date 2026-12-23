@@ -106,8 +106,13 @@ describe("the agency pass runs in every variant path", () => {
     expect(count(BALANCED)).toBe(1);
     expect(count(FAIR)).toBe(2);
     expect(count(COST_OPTIMIZED)).toBe(2);
-    // The hand-over step runs once, on the derived Fairness candidate.
-    expect(handCalls.calls).toHaveLength(1);
+    // The hand-over step runs once early, on the derived Fairness candidate,
+    // and with the charge places as the last step of both Fairness builds
+    // (1.34.1; twice in a build that also finishes with weekend trades).
+    expect(handCalls.calls.filter((c) => !c[2])).toHaveLength(1);
+    expect(handCalls.calls.filter((c) => c[2]).length).toBeGreaterThanOrEqual(
+      2,
+    );
 
     // The preference guard is on the weekend sweeps of one definition
     // (guardedFairnessSweep) and no others: Balanced's free exchanges
@@ -144,11 +149,10 @@ describe("the agency pass runs in every variant path", () => {
         i,
         order,
       })),
-      ...handCalls.invocationCallOrder.map((order, i) => ({
-        kind: "S" as const,
-        i,
-        order,
-      })),
+      // The early hand-over only; the last step comes after the closing phase.
+      ...handCalls.invocationCallOrder.flatMap((order, i) =>
+        handCalls.calls[i][2] ? [] : [{ kind: "S" as const, i, order }],
+      ),
       ...agencyCalls.invocationCallOrder.map((order, i) => ({
         kind: "A" as const,
         i,
@@ -186,7 +190,7 @@ describe("the agency pass runs in every variant path", () => {
       expect(JSON.stringify(reliefCalls.calls[steps[p].i][2])).toBe(weights);
       // Path 2 is the Fairness candidate derived from Balanced.
       if (k === 2) {
-        expect(steps[p + 1]).toMatchObject({ kind: "S", i: 0 });
+        expect(steps[p + 1]).toMatchObject({ kind: "S" });
         expect(input(steps[p + 1])).toBe(output(steps[p]));
         p += 1;
       }

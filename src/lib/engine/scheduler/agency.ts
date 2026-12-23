@@ -14,8 +14,9 @@
  * shift (not a charge place) to an agency nurse who can take it at 40 hours or
  * under, with no soft-penalty test. Called only on the Fairness candidate
  * derived from Balanced (runner.ts), between overtime relief and the agency
- * pass: under Fairness nobody is asked to stay while agency can work. Its own
- * doc comment below has the details.
+ * pass, and (1.34.1) as the last step of both Fairness builds, there with the
+ * charge places too: under Fairness nobody is asked to stay while agency can
+ * work. Its own doc comment below has the details.
  *
  * The rest of this header is about the agency pass.
  *
@@ -372,26 +373,33 @@ export function replaceAgencyShifts(
  * same role, not on the shift, at 40 hours or under that week with it (hours
  * from the state, prior period included), passes every hard rule with the
  * assignment removed, and keeps supervision (keepsSupervision). The charge
- * place is not moved, and no soft-penalty test is made: handing overtime to
+ * place is not moved unless `chargeToo` (then only to an agency nurse who can
+ * be charge), and no soft-penalty test is made: handing overtime to
  * agency is what Fairness wants. Coverage never changes: one person replaces
  * another on the same shift.
+ *
+ * `chargeToo` (1.34.1): the same hand-over as the last step of every Fairness
+ * build, the charge place included. Staff overtime comes first in the fairness
+ * order, and a later step can free an agency nurse after the first pass.
  *
  * It ends: every hand-over takes one assignment from a staff nurse to an
  * agency nurse, and agency assignments are never moved again.
  *
- * Returns a new list; the input list and its assignments are not changed.
+ * Returns a new list, or the input list when nothing is handed over; the
+ * input is not changed.
  * isOvertime flags are for the caller to recompute.
  */
 export function replaceStaffOvertimeWithAgency(
   assignments: AssignmentDraft[],
   context: SchedulerContext,
+  chargeToo = false,
 ): AssignmentDraft[] {
   const list = assignments.map((a) => ({ ...a }));
   const prior = context.priorAssignments ?? [];
   const agencyNurses = context.staffList.filter(
     (s) => s.isActive && s.employmentType === "agency",
   );
-  if (agencyNurses.length === 0) return list;
+  if (agencyNurses.length === 0) return assignments;
   const isStaff = (staffId: string) => {
     const s = context.staffMap.get(staffId);
     return !!s && s.employmentType !== "agency";
@@ -400,6 +408,7 @@ export function replaceStaffOvertimeWithAgency(
   const state = buildStateFrom(list, context);
   // Overtime assignments with no taker, left alone for the rest of the pass.
   const stuck = new Set<number>();
+  let handed = false;
 
   for (;;) {
     recomputeOvertimeFlags(list, prior);
@@ -408,7 +417,7 @@ export function replaceStaffOvertimeWithAgency(
       .filter(
         (i) =>
           list[i].isOvertime &&
-          !list[i].isChargeNurse &&
+          (chargeToo || !list[i].isChargeNurse) &&
           isStaff(list[i].staffId) &&
           !stuck.has(i),
       )
@@ -417,7 +426,7 @@ export function replaceStaffOvertimeWithAgency(
           list[i].date.localeCompare(list[j].date) ||
           list[i].startTime.localeCompare(list[j].startTime),
       )[0];
-    if (next === undefined) return list;
+    if (next === undefined) return handed ? list : assignments;
 
     const booked = list[next];
     const holder = context.staffMap.get(booked.staffId);
@@ -440,19 +449,28 @@ export function replaceStaffOvertimeWithAgency(
         (s) =>
           s.role === holder.role &&
           !onShift.has(s.id) &&
+          (!booked.isChargeNurse || canBeCharge(s)) &&
           state.getWeeklyHours(s.id, shift.date) + shift.durationHours <=
             WEEK_HOURS + EPS &&
           keepsSupervision(shift, before, [...peopleNow, s]) &&
           passesHardRules(s, shift, state, context),
       );
       if (taker) {
-        replacement = makeDraft(taker.id, shift, false, state, context);
+        replacement = makeDraft(
+          taker.id,
+          shift,
+          booked.isChargeNurse,
+          state,
+          context,
+        );
       }
     } finally {
       state.addAssignment(replacement ?? booked);
     }
-    if (replacement) list[next] = replacement;
-    else stuck.add(next);
+    if (replacement) {
+      list[next] = replacement;
+      handed = true;
+    } else stuck.add(next);
   }
 }
 

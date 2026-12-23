@@ -42,12 +42,13 @@ import {
 /**
  * Everything the rules and the generator read about one schedule. The record
  * of earlier schedules is loaded here unless the caller already holds it
- * (`opts.fairnessHistory`): a generation makes four contexts of the same
- * schedule and reads the record once.
+ * (`opts.fairnessHistory`): a generation makes several contexts of the same
+ * schedule and reads the record once. Null leaves it out: the builds that do
+ * not count the runs nurses arrive with (1.34.1, runner.ts).
  */
 export function buildContext(
   scheduleId: string,
-  opts: { fairnessHistory?: FairnessHistory } = {},
+  opts: { fairnessHistory?: FairnessHistory | null } = {},
 ): RuleContext {
   // Fetch the schedule to get unit and date range
   const scheduleRecord = db
@@ -321,15 +322,16 @@ export function buildContext(
   // always landing on weekends in every successive schedule generation.
   const historicalWeekendCounts = new Map<string, number>();
   const priorAssignments: PriorAssignmentInfo[] = [];
-  let fairnessHistory = opts.fairnessHistory;
+  let fairnessHistory = opts.fairnessHistory ?? undefined;
   if (scheduleStartDate) {
     // The record of earlier schedules: weekends worked over 26 weeks, for the
     // counts of weekends in a row. Apart from priorAssignments below, which
     // feed hours, rest and cost and stay the 7 days they always were.
-    fairnessHistory ??= loadFairnessHistory(
-      { id: scheduleId, unit: scheduleUnit, startDate: scheduleStartDate },
-      staffMap.values(),
-    );
+    if (opts.fairnessHistory === undefined)
+      fairnessHistory = loadFairnessHistory(
+        { id: scheduleId, unit: scheduleUnit, startDate: scheduleStartDate },
+        staffMap.values(),
+      );
     const lookbackWeeks = unitConfig?.schedulePeriodWeeks ?? 6;
     const lookbackStartStr = addDays(scheduleStartDate, -lookbackWeeks * 7);
     // The 7 days immediately before the schedule are returned as

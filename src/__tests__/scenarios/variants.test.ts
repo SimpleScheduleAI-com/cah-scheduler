@@ -29,6 +29,8 @@ import {
   withoutCoverageSentence,
   withReference,
   type BuildSource,
+  RUNS_NOT_COUNTED,
+  costPool,
   type CandidateMeasure,
   type NotOfferedReason,
   type PoolCandidate,
@@ -1747,5 +1749,71 @@ describe("appliedIssuesSentence", () => {
     expect(appliedIssuesSentence(null)).toBe(
       "Applied. The schedule could not be re-checked: open it and press Re-evaluate.",
     );
+  });
+});
+
+describe("the builds that do not count the runs nurses arrive with (1.34.1)", () => {
+  // Figures of the finished builds of the later schedules traced on 1.34.0:
+  // staff overtime, most on one nurse, most unmet, unmet, longest run over,
+  // nurses over their run, most weekend shifts, weekend shifts.
+  const pick = (counts: number[], plain: number[]) => {
+    const pool = eligiblePool([
+      member("counts", { f: counts }),
+      member("plain", {
+        source: `fairness own run${RUNS_NOT_COUNTED}`,
+        f: plain,
+      }),
+    ]);
+    return pickFairest(pool).tag;
+  };
+  it.each([
+    [
+      "B3 seed 1 Med-Surg: 6 unmet on one nurse, not 7",
+      [0, 0, 7, 7, 0, 0, 4, 40],
+      [0, 0, 6, 7, 1, 1, 4, 40],
+    ],
+    [
+      "B3 seed 3 ICU: 5 unmet, not 6",
+      [0, 0, 2, 6, 0, 0, 4, 40],
+      [0, 0, 2, 5, 1, 1, 4, 40],
+    ],
+    [
+      "B3 seed 3 Med-Surg: 3 on one nurse, not 4",
+      [0, 0, 4, 8, 0, 0, 4, 40],
+      [0, 0, 3, 8, 1, 1, 4, 40],
+    ],
+    [
+      "K seed 1 Med-Surg: 22 unmet, not 24",
+      [12, 4, 13, 24, 4, 2, 4, 40],
+      [12, 4, 13, 22, 4, 3, 4, 40],
+    ],
+  ])("preferences come before a shorter run: %s", (_, counts, plain) => {
+    expect(pick(counts, plain)).toBe("plain");
+  });
+
+  it("equal on overtime and preferences, the shorter run wins; equal on all, the build that counts them", () => {
+    expect(pick([0, 0, 2, 5, 0, 0, 4, 40], [0, 0, 2, 5, 1, 1, 4, 40])).toBe(
+      "counts",
+    );
+    expect(pick([0, 0, 2, 5, 0, 0, 4, 40], [0, 0, 2, 5, 0, 0, 4, 40])).toBe(
+      "counts",
+    );
+  });
+
+  it("Cost is chosen among the builds that count them, and the Fairness pick; among all when none is in the pool", () => {
+    const counts = member("counts", { dollars: 101_000 });
+    const plain = member("plain", {
+      source: `cost derived${RUNS_NOT_COUNTED}`,
+      dollars: 90_000,
+    });
+    const other = member("other", {
+      source: `baseline${RUNS_NOT_COUNTED}`,
+      dollars: 95_000,
+    });
+    const tags = (pool: Tagged[], fair: Tagged) =>
+      costPool(pool, fair).map((m) => m.tag);
+    expect(tags([counts, plain, other], counts)).toEqual(["counts"]);
+    expect(tags([counts, plain, other], other)).toEqual(["counts", "other"]);
+    expect(tags([plain, other], other)).toEqual(["plain", "other"]);
   });
 });

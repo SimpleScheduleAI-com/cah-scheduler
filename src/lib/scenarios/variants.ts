@@ -58,13 +58,23 @@ export const SAME_AS_FAIRNESS_SENTENCE =
 
 // ─── The pool and the two picks (runner) ────────────────────────────────────
 
-/** Which of the run's five builds a schedule is, in build order. */
-export type BuildSource =
+/** The five ways a schedule is built, in build order. */
+export type BuildWay =
   | "baseline"
   | "fairness own run"
   | "fairness derived"
   | "cost own run"
   | "cost derived";
+
+/** Added to the way of a build made without the runs nurses arrive with. */
+export const RUNS_NOT_COUNTED = ", earlier runs not counted";
+
+/**
+ * Which of the run's builds a schedule is. When a nurse arrives with a run of
+ * weekends from an earlier schedule, the five ways are made twice (1.34.1):
+ * once counting that run, once not.
+ */
+export type BuildSource = BuildWay | `${BuildWay}${typeof RUNS_NOT_COUNTED}`;
 
 /** What a built schedule is measured on, for the pool and the stored row. */
 export interface CandidateMeasure {
@@ -240,6 +250,19 @@ export function eligiblePool<T extends PoolCandidate>(builds: T[]): T[] {
     pool.push(build);
   }
   return pool;
+}
+
+/**
+ * The builds Cost Optimized may be: of the pool, those that count the runs
+ * nurses arrive with, and the Fairness pick. The builds that do not count them
+ * are there so that Fairness never pays for a shorter run with cover, overtime
+ * or preferences (1.34.1); Cost may take one only when no build that counts
+ * them covers as well. In pool order.
+ */
+export function costPool<T extends PoolCandidate>(pool: T[], fairest: T): T[] {
+  const counts = (m: T) => !m.source.endsWith(RUNS_NOT_COUNTED);
+  if (!pool.some(counts)) return pool;
+  return pool.filter((m) => m === fairest || counts(m));
 }
 
 /** True when every member carries dollars. */

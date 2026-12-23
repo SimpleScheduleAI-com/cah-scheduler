@@ -14,6 +14,7 @@
  * and applying it needs a reason. (Seed 2 until 1.33.0: with the weekend trade
  * two cheaper builds there cut nobody, and Cost Optimized offers one of those.)
  */
+import { RUNS_NOT_COUNTED } from "@/lib/scenarios/variants";
 import { describe, it, expect, vi } from "vitest";
 import * as XLSX from "xlsx";
 import { buildSampleWorkbook } from "@/lib/demo/sample-hospital";
@@ -165,6 +166,12 @@ describe("Cost Optimized with contract cuts on an overstaffed unit (1.28.0)", ()
     const fairSum = fair.candidates![fair.storedCandidate];
     for (const [source, c] of Object.entries(fair.candidates!)) {
       if (!c.inPool || source === fair.storedCandidate) continue;
+      // Cost is chosen among the builds that count the runs nurses arrive with
+      // (costPool, 1.34.1); the others are only for Fairness.
+      if (!cost.cutsBySource![source]) {
+        expect(source.endsWith(RUNS_NOT_COUNTED)).toBe(true);
+        continue;
+      }
       if (
         cost.cutsBySource![source].length === 0 &&
         c.placesShort <= fairSum.placesShort &&

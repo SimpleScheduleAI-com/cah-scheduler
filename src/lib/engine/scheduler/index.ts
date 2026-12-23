@@ -17,6 +17,7 @@ import {
   handOffCount,
   handOffExtraWeekends,
   replaceAgencyShifts,
+  replaceStaffOvertimeWithAgency,
 } from "./agency";
 import { relieveOvertime } from "./overtime-relief";
 import { levelAndRelieve } from "./level-and-relieve";
@@ -37,11 +38,12 @@ import {
  * Build a SchedulerContext from a schedule ID using the existing rule-engine
  * context builder. The returned context has an empty `assignments` array so
  * the scheduler starts from a blank slate. `opts.fairnessHistory`: the record
- * of earlier schedules when the caller already holds it; loaded otherwise.
+ * of earlier schedules when the caller already holds it, null to leave it out;
+ * loaded otherwise.
  */
 export function buildSchedulerContext(
   scheduleId: string,
-  opts: { fairnessHistory?: FairnessHistory } = {},
+  opts: { fairnessHistory?: FairnessHistory | null } = {},
 ): SchedulerContext {
   // Reuse the rule-engine's context builder — it fetches all schedule data
   const ruleContext = buildContext(scheduleId, opts);
@@ -135,8 +137,8 @@ export function generateSchedule(
      * exchanges in runner.ts).
      */
     callerRunsClosingPhase?: boolean;
-    /** The record of earlier schedules, when the caller already holds it. */
-    fairnessHistory?: FairnessHistory;
+    /** The record of earlier schedules, when the caller already holds it; null: not counted. */
+    fairnessHistory?: FairnessHistory | null;
   },
 ): GenerationResult {
   // Generate a seed if not provided (time-based — not reproducible, but fine for
@@ -254,15 +256,25 @@ export function generateSchedule(
   // duty or supervisor duty that repair left open and a later step freed
   // someone to take is filled by repair's own steps (a free person only; no
   // swap or release), after the last step that moves shifts and before the
-  // charge flag. With callerRunsClosingPhase the caller runs both. Its last
+  // charge flag. Under the fairness policy staff overtime an agency nurse can
+  // take goes to her last, the charge place included (1.34.1).
+  // With callerRunsClosingPhase the caller runs all of it. Its last
   // resort may take a place on a full shift for a charge nurse or supervisor
   // only from agency, per-diem, a nurse on overtime that week or a nurse who
   // stays at contract (1.27.1); `finalFill` counts that, for the figures.
   const finish = (closed: AssignmentDraft[]) => {
     const handOff = handOffExtraWeekends(closed, context, weights);
     const finalFill: FinalFillReport = { gaveUpPlace: 0, keptExtra: 0 };
+    const filled = fillOpenGaps(
+      handOff.assignments,
+      context,
+      weights.costPolicy,
+      finalFill,
+    );
     const assignments = ensureChargeFlags(
-      fillOpenGaps(handOff.assignments, context, weights.costPolicy, finalFill),
+      weights.costPolicy === "fairness"
+        ? replaceStaffOvertimeWithAgency(filled, context, true)
+        : filled,
       context,
     );
     return { assignments, handedOff: handOff.handedOff, finalFill };

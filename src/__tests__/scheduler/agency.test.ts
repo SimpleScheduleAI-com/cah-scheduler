@@ -797,6 +797,27 @@ describe("replaceStaffOvertimeWithAgency", () => {
     expect(whoOn(out, THURSDAY)).toEqual(["r"]);
   });
 
+  it("as the last step it moves a charge place too, only to an agency nurse who can be charge (1.34.1)", () => {
+    // Roster D, seed 1: a staff nurse kept a charge night as overtime while an
+    // agency charge nurse was free.
+    const start = holds("r", 0, 1, 2, 3);
+    start[3].isChargeNurse = true;
+    const handed = (over: Partial<StaffInfo>) =>
+      replaceStaffOvertimeWithAgency(
+        start,
+        buildCtx([nurse("r", { fte: 1 }), { ...agencyRN("x"), ...over }]),
+        true,
+      );
+    const charge = { isChargeNurseQualified: true, icuCompetencyLevel: 4 };
+    const thursday = handed(charge).filter((a) => a.date === THURSDAY);
+    expect(thursday.map((a) => [a.staffId, a.isChargeNurse])).toEqual([
+      ["x", true],
+    ]);
+    expect(
+      whoOn(handed({ ...charge, isChargeNurseQualified: false }), THURSDAY),
+    ).toEqual(["r"]);
+  });
+
   it("does not use an agency nurse who would pass 40 hours that week", () => {
     // x already works Friday to Sunday (36 h); Thursday would take her to 48.
     const ctx = buildCtx([nurse("r", { fte: 1 }), agencyRN("x")]);

@@ -216,8 +216,9 @@ describe("bound: the final fill takes a place only from agency, per-diem, overti
     } finally {
       log.mockRestore();
     }
-    // Five builds per run, four runs: the record saw every final fill.
-    expect(builds).toBe(20);
+    // Five builds per run in the first period, ten in the second (nurses arrive
+    // with a run of weekends, 1.34.1): the record saw every final fill.
+    expect(builds).toBe(30);
     expect(refused).toEqual([]);
   });
 
