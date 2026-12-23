@@ -159,7 +159,27 @@ describe("staff-leave DELETE — nurse withdraw guard", () => {
     expect(mockDeleteRun).not.toHaveBeenCalled();
   });
 
-  it("a manager may still delete one that is not approved", async () => {
+  it.each([
+    ["denied", { status: "denied" }, "This request was denied."],
+    [
+      "cancelled",
+      { status: "denied", approvedAt: "2026-08-20T10:00:00Z" },
+      "This request was cancelled.",
+    ],
+  ])("a %s leave is kept as a record (409)", async (_, over, says) => {
+    mockSelectGet.mockReset();
+    mockSelectGet
+      .mockReturnValueOnce({ ...pendingLeave, ...over })
+      .mockReturnValue({ firstName: "Jane", lastName: "Doe" });
+    const res = await DELETE(makeDelete(), makeParams());
+    expect((res as { status: number }).status).toBe(409);
+    expect((await res.json()).error).toBe(
+      `${says} It is kept as a record and cannot be deleted.`,
+    );
+    expect(mockDeleteRun).not.toHaveBeenCalled();
+  });
+
+  it("a manager may still delete one that waits", async () => {
     const res = await DELETE(makeDelete(), makeParams());
     expect((res as { status: number }).status).toBe(200);
     expect(mockDeleteRun).toHaveBeenCalled();

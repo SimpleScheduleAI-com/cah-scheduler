@@ -159,7 +159,7 @@ A denied request stays denied: for different dates, make a new request. An appro
    - The shift is over: nothing changes.
 3. A message tells you which shifts came back and which did not, and why. The nurse gets a message too.
 
-The request then shows as "Cancelled". An approved leave cannot be deleted, only cancelled. Swap requests that were denied because of the leave are not opened again.
+The request then shows as "Cancelled". A decided request is kept as a record and cannot be deleted; an approved leave can only be cancelled. Swap requests that were denied because of the leave are not opened again.
 
 ### Who Can Approve Leave?
 

@@ -14,6 +14,7 @@ import {
   leaveDatesProblem,
   leaveErrorResponse,
 } from "@/lib/leave/leave-decision";
+import { shownLeaveStatus } from "@/lib/leave/leave-status";
 import { composeLeaveDecided } from "@/lib/notifications/notify";
 
 function leaveById(id: string) {
@@ -217,13 +218,22 @@ export async function DELETE(
     }
   }
 
-  // Deleting an approved leave would leave her shifts cancelled and the requests
-  // for cover open. "Cancel leave" undoes them.
+  // A decision is a record. Deleting an approved leave would also leave her shifts
+  // cancelled and the requests for cover open; "Cancel leave" undoes them.
   if (existing?.status === "approved") {
     return NextResponse.json(
       {
         error:
           'Approved leave cannot be deleted. Choose "Cancel leave" on the Leave page: it also gives the shifts back.',
+      },
+      { status: 409 },
+    );
+  }
+
+  if (existing && existing.status !== "pending") {
+    return NextResponse.json(
+      {
+        error: `This request was ${shownLeaveStatus(existing)}. It is kept as a record and cannot be deleted.`,
       },
       { status: 409 },
     );
