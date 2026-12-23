@@ -12,7 +12,13 @@ import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import { logAuditEvent } from "@/lib/audit/logger";
 import { getEscalationOptions } from "@/lib/callout/escalation";
-import { withCloseReason } from "@/lib/callout/close-callout";
+import {
+  isLoggedByMistake,
+  withCloseReason,
+} from "@/lib/callout/close-callout";
+import { undoCallout } from "@/lib/callout/undo-callout";
+import type { OpenShiftRow } from "@/lib/coverage/cancel-open-shifts";
+import { notifyOpenShiftDecided } from "@/lib/notifications/open-shift-outcome";
 import { decidePlace } from "@/lib/coverage/place-check";
 import { assignedText } from "@/lib/coverage/fill-text";
 import { canBeCharge } from "@/lib/staffing/qualifications";
@@ -92,7 +98,12 @@ export async function PUT(
   // writes nothing; an error rolls everything back.
   let result:
     | { refused: { status: number; body: { error: string } } }
-    | { saved: typeof callout.$inferSelect; cautions?: string[] };
+    | {
+        saved: typeof callout.$inferSelect;
+        cautions?: string[];
+        /** The nurse who is back on her shift, and the postings that closed. */
+        undone?: { name: string; closed: OpenShiftRow[] };
+      };
   try {
     result = db.transaction(() => {
       const current = db.select().from(callout).where(eq(callout.id, id)).get();
@@ -111,6 +122,13 @@ export async function PUT(
       };
 
       if (!replacementId) {
+        const undone = isLoggedByMistake(closeReason)
+          ? undoCallout(current)
+          : undefined;
+        if (undone && "status" in undone)
+          return {
+            refused: { status: undone.status, body: { error: undone.error } },
+          };
         const saved = db
           .update(callout)
           .set({
@@ -133,7 +151,7 @@ export async function PUT(
           previousState: { status: current.status },
           newState: saved as unknown as Record<string, unknown>,
         });
-        return { saved };
+        return { saved, undone };
       }
 
       const { refusal, cautions } = decidePlace(
@@ -169,9 +187,12 @@ export async function PUT(
     return NextResponse.json(result.refused.body, {
       status: result.refused.status,
     });
+  for (const o of result.undone?.closed ?? [])
+    notifyOpenShiftDecided(o, "cancelled", null);
   return NextResponse.json({
     ...result.saved,
     cautions: result.cautions ?? [],
+    putBack: result.undone?.name,
   });
 }
 

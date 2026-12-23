@@ -45,6 +45,22 @@ export function logPosition(
   );
 }
 
+/** The status she had before she left the shift, from that entry of the change log. */
+export function statusBefore(position: number): "assigned" | "confirmed" {
+  const entry = db
+    .select({ state: exceptionLog.previousState })
+    .from(exceptionLog)
+    .where(sql`rowid = ${position}`)
+    .get();
+  const state = entry?.state as {
+    status?: string;
+    assignmentStatus?: string;
+  } | null;
+  return (state?.assignmentStatus ?? state?.status) === "confirmed"
+    ? "confirmed"
+    : "assigned";
+}
+
 /**
  * Who was put on the shift by hand after she left it, when the shift needs
  * nobody more; null when her place is still empty. `since` is where her leaving

@@ -16,14 +16,13 @@ import { db } from "@/db";
 import {
   assignment,
   callout,
-  exceptionLog,
   openShift,
   schedule,
   shift,
   shiftDefinition,
   staffLeave,
 } from "@/db/schema";
-import { and, eq, gte, lte, sql } from "drizzle-orm";
+import { and, eq, gte, lte } from "drizzle-orm";
 import { logAuditEvent } from "@/lib/audit/logger";
 import { withCloseReason } from "@/lib/callout/close-callout";
 import {
@@ -52,6 +51,7 @@ import {
   placeTakenBy,
   putBack,
   returnProblems,
+  statusBefore,
 } from "@/lib/schedules/put-back";
 import { isReplacedRecord } from "@/lib/schedules/replaced-record";
 import { leaveCancelledReason } from "@/lib/schedules/replace-reasons";
@@ -92,22 +92,6 @@ function cancelledShifts(leave: LeaveRow) {
           Number(b.scheduleStatus === "draft") ||
         `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`),
     );
-}
-
-/** The status the shift had before the leave, from that entry of the change log. */
-function statusBefore(position: number): "assigned" | "confirmed" {
-  const entry = db
-    .select({ state: exceptionLog.previousState })
-    .from(exceptionLog)
-    .where(sql`rowid = ${position}`)
-    .get();
-  const state = entry?.state as {
-    status?: string;
-    assignmentStatus?: string;
-  } | null;
-  return (state?.assignmentStatus ?? state?.status) === "confirmed"
-    ? "confirmed"
-    : "assigned";
 }
 
 /** How this leave's approval took her off a shift. */

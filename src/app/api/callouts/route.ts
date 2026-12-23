@@ -160,6 +160,8 @@ export async function POST(request: Request) {
         entityId: logged.id,
         action: "callout_logged",
         description: `Callout logged for ${name} (${body.reason})${detail}`,
+        // What she goes back to if it was logged by mistake.
+        previousState: { assignmentStatus: held.status },
         newState: logged as unknown as Record<string, unknown>,
       });
       return { logged, chargeNurseRequired: held.isChargeNurse };

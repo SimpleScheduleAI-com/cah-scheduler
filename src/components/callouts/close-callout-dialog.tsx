@@ -12,7 +12,14 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { CLOSE_REASONS } from "@/lib/callout/close-callout";
+import { CLOSE_REASONS, isLoggedByMistake } from "@/lib/callout/close-callout";
+
+/** What closing does, for the reason chosen so far. */
+export function closeEffect(staffName: string, reason: string): string {
+  return isLoggedByMistake(reason)
+    ? `${staffName} goes back on the shift, and the app stops asking for a replacement. If somebody was already put in this place, nothing changes and the app tells you.`
+    : `The app stops asking for a replacement and adds nobody to the shift. ${staffName} stays marked as called out. The callout cannot be opened again.`;
+}
 
 /**
  * Asks why a callout is closed with nobody chosen, and says what closing does.
@@ -42,9 +49,7 @@ export function CloseCalloutDialog({
         <DialogHeader>
           <DialogTitle>Close without a replacement</DialogTitle>
           <DialogDescription>
-            {staffName}, {shift}. The app stops asking for a replacement and
-            adds nobody to the shift. {staffName} stays marked as called out.
-            The callout cannot be opened again.
+            {staffName}, {shift}. {closeEffect(staffName, trimmed)}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2">

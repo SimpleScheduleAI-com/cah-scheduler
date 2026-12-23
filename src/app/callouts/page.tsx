@@ -406,12 +406,18 @@ export default function CalloutsPage() {
           errorTextFrom(await res.json().catch(() => null), failed),
         );
       } else {
+        const saved = await res.json().catch(() => null);
         setClosing(null);
         addToast({
-          title: "Callout closed without a replacement",
-          description: reason,
+          title: saved?.putBack
+            ? "Callout closed"
+            : "Callout closed without a replacement",
+          description: saved?.putBack
+            ? `${saved.putBack} is back on the shift.`
+            : reason,
           variant: "success",
         });
+        if (saved?.putBack) fetchSchedules();
         window.dispatchEvent(new Event("onboarding-refresh"));
       }
     } catch {
