@@ -13,7 +13,6 @@ import {
   notification,
 } from "@/db/schema";
 import { eq, and, ne, lte, gte } from "drizzle-orm";
-import { weekBounds } from "@/lib/date/week";
 import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import {
@@ -35,6 +34,7 @@ import {
   voidPendingSwaps,
 } from "@/lib/swap/swap-request-state";
 import { prnMayWork } from "@/lib/staffing/prn-dates";
+import { reflagOvertimeForSwap } from "@/lib/staffing/overtime-flag";
 
 export async function GET(
   _request: Request,
@@ -55,31 +55,6 @@ export async function GET(
   }
 
   return NextResponse.json(request);
-}
-
-// ---------------------------------------------------------------------------
-// Helper: compute total scheduled hours for a staff member in the Mon-Sun
-// week containing shiftDate. Matches the week window used by the assignment
-// dialog display so isOvertime flags stay consistent.
-// ---------------------------------------------------------------------------
-function computeWeeklyHours(staffId: string, shiftDate: string): number {
-  const { weekStart, weekEnd } = weekBounds(shiftDate);
-  const rows = db
-    .select({ durationHours: shiftDefinition.durationHours })
-    .from(assignment)
-    .innerJoin(shift, eq(assignment.shiftId, shift.id))
-    .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
-    .where(
-      and(
-        eq(assignment.staffId, staffId),
-        gte(shift.date, weekStart),
-        lte(shift.date, weekEnd),
-        ne(assignment.status, "called_out"),
-        ne(assignment.status, "cancelled"),
-      ),
-    )
-    .all();
-  return rows.reduce((sum, r) => sum + r.durationHours, 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -487,6 +462,19 @@ export async function PUT(
             .run();
           // The requester gives the shift up — and any holiday credit on it.
           syncHolidayRowsForShifts([requestingAssignment.shiftId]);
+          // Her week is one shift shorter.
+          const givenUp = getShiftDetails(requestingAssignment);
+          if (givenUp) {
+            reflagOvertimeForSwap(
+              [existing.requestingStaffId],
+              [
+                {
+                  scheduleId: requestingAssignment.scheduleId,
+                  date: givenUp.date,
+                },
+              ],
+            );
+          }
 
           // Create an open_shift coverage request so the manager can find a replacement
           db.insert(openShift)
@@ -673,8 +661,7 @@ export async function PUT(
             targetAssignment.id,
           );
 
-          // Shift durations — needed for the 60h rolling-window check and the
-          // post-validation isOvertime computation.
+          // Shift durations — needed for the 60h rolling-window check.
           const reqNewDuration =
             db
               .select({ durationHours: shiftDefinition.durationHours })
@@ -787,20 +774,6 @@ export async function PUT(
             );
           }
 
-          // All checks passed — compute isOvertime for each staff member's new shift
-          // before performing the swap, so the DB flag stays in sync with the display.
-          const reqIsOvertime =
-            computeWeeklyHours(
-              existing.requestingStaffId,
-              tgtShiftDetails.date,
-            ) +
-              reqNewDuration >
-            40;
-          const tgtIsOvertime =
-            computeWeeklyHours(existing.targetStaffId, reqShiftDetails.date) +
-              tgtNewDuration >
-            40;
-
           // Perform the swap atomically — a crash between the two updates
           // would otherwise leave both shifts assigned to the same nurse.
           const result = db.transaction(() => {
@@ -813,7 +786,6 @@ export async function PUT(
                 // `if (!existing.targetStaffId || !existing.targetAssignmentId)`).
                 staffId: existing.targetStaffId!,
                 assignmentSource: "swap",
-                isOvertime: reqIsOvertime,
                 updatedAt: new Date().toISOString(),
               })
               .where(eq(assignment.id, requestingAssignment.id))
@@ -823,7 +795,6 @@ export async function PUT(
               .set({
                 staffId: existing.requestingStaffId,
                 assignmentSource: "swap",
-                isOvertime: tgtIsOvertime,
                 updatedAt: new Date().toISOString(),
               })
               .where(eq(assignment.id, targetAssignment.id))
@@ -834,6 +805,22 @@ export async function PUT(
               requestingAssignment.shiftId,
               targetAssignment.shiftId,
             ]);
+
+            // Hours moved between the two nurses: mark overtime from the weeks
+            // as they are now, never from the hours before the move.
+            reflagOvertimeForSwap(
+              [existing.requestingStaffId, existing.targetStaffId!],
+              [
+                {
+                  scheduleId: requestingAssignment.scheduleId,
+                  date: reqShiftDetails.date,
+                },
+                {
+                  scheduleId: targetAssignment.scheduleId,
+                  date: tgtShiftDetails.date,
+                },
+              ],
+            );
 
             db.insert(exceptionLog)
               .values({

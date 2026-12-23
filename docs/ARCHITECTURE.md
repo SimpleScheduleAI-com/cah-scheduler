@@ -564,7 +564,8 @@ is `RULES_SPECIFICATION.md` §12.14):
   it does not import the engine): `isOvertime` is set to "has premium hours in
   `scheduleCost`". Called by the callout log and fill, the open-shift approve and
   fill, and manual assignment add and remove, inside the write's transaction, so
-  the badge always agrees with `laborCost`. Swap approval is not re-flagged.
+  the badge always agrees with `laborCost`. Swap approval calls it for each
+  nurse, week and schedule in the swap (`reflagOvertimeForSwap`).
 - Readers: the manager-only `GET /api/schedules/[id]/cost` (schedule page card,
   `src/components/cost/labor-cost-card.tsx`), `GET /api/scenarios` (each
   scenario's `estimatedCost`, as generated, `costDifferenceFromFairness` and

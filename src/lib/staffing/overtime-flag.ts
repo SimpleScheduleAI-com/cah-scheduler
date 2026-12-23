@@ -1,6 +1,6 @@
 /**
  * The stored overtime flag after a hand change (a call-out logged, a call-out or
- * open shift filled, a manual assignment added or removed). The nurse's whole
+ * open shift filled, a swap approved, a manual assignment added or removed). The nurse's whole
  * Monday-to-Sunday week in THAT schedule is re-flagged from the cost rule:
  * `isOvertime` is set to whether the shift has premium hours in
  * `scheduleCost(scheduleId)`. So the stored flag equals the cost by construction
@@ -10,7 +10,7 @@
  * "per_diem"): a nurse at 24 hours is not in overtime however she was found.
  *
  * One function for every hand change. No dependency on the scheduling engine.
- * Swap approval does not call it (it flags its two shifts its own way).
+ * A swap calls it for each nurse, week and schedule (`reflagOvertimeForSwap`).
  */
 import { db } from "@/db";
 import { assignment, shift, shiftDefinition } from "@/db/schema";
@@ -65,6 +65,27 @@ export function reflagOvertimeForStaffWeek(
         .set({ isOvertime: flag })
         .where(eq(assignment.id, r.id))
         .run();
+    }
+  }
+}
+
+/**
+ * After an approved swap: re-flag every nurse in it, for the week of every shift
+ * in it, in every schedule in it. All combinations, because hours that move into
+ * or out of one schedule also change which shift crosses 40 hours in the other.
+ * Call it after the shifts have moved, inside the same transaction.
+ */
+export function reflagOvertimeForSwap(
+  staffIds: string[],
+  shifts: { scheduleId: string; date: string }[],
+): void {
+  const scheduleIds = new Set(shifts.map((s) => s.scheduleId));
+  const weeks = new Set(shifts.map((s) => weekBounds(s.date).weekStart));
+  for (const scheduleId of scheduleIds) {
+    for (const staffId of new Set(staffIds)) {
+      for (const week of weeks) {
+        reflagOvertimeForStaffWeek(scheduleId, staffId, week);
+      }
     }
   }
 }

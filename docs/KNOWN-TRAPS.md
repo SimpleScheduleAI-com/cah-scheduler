@@ -579,11 +579,10 @@ subagent completes work in the same tree, before building on top of them.
   by that, but if her ICU shifts come later in the week the premium falls on them
   and the ICU's cost rises instead.
 - **Some changes do not re-flag the overtime badge.** After a hand change in a
-  schedule (callout logged or filled, open shift filled, manual add or remove) the
-  nurse's week in THAT schedule is re-flagged from the cost rule
-  (`reflagOvertimeForStaffWeek`). Two things still leave a badge behind: swap
-  approval flags its two shifts its own way and does not re-flag the rest of the
-  week; and a change in ANOTHER unit's schedule does not re-flag this one (a nurse
+  schedule (callout logged or filled, open shift filled, swap approved, manual add
+  or remove) the nurse's week in THAT schedule is re-flagged from the cost rule
+  (`reflagOvertimeForStaffWeek`). One thing still leaves a badge behind: a change
+  in ANOTHER unit's schedule does not re-flag this one (a nurse
   whose ICU shifts change keeps her Med-Surg flags) until the next change here or
   a generation. The dollars are computed fresh by `scheduleCost` and are right;
   only a badge can lag.
@@ -1118,6 +1117,11 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   check; the open-swap path awaits a candidate search first, so a check made only
   before that search is not enough. A new route that changes the holder of an
   assignment should also call `voidPendingSwaps`.
+- **The overtime mark is recomputed after the assignments move, never worked out
+  before.** Approval added the new shift to a week that still held the old one, so
+  two nurses at 36 hours who traded equal shifts were both marked. Use
+  `reflagOvertimeForSwap` (all nurses, weeks and schedules of the swap) or
+  `reflagOvertimeForStaffWeek`, after the write.
 - **A nurse cannot withdraw her own swap request** (`roles.ts` gives her no
   DELETE). With one waiting request per shift, a request nobody answers holds that
   shift until the manager denies it.

@@ -39,15 +39,24 @@ schedule generator are unchanged.
   found".
 - **A PRN nurse takes a shift in a swap only on a date she offered**
   (`lib/swap/validate-swap.ts`). The generator and the rule already required it;
-  swaps did not. All read the dates from one loader (new
+  swaps did not. The three read the dates from one loader (new
   `lib/staffing/prn-dates.ts`). Agency staff are not subject to it.
+- **A swap no longer marks overtime that is not there**
+  (`lib/staffing/overtime-flag.ts`). Approval counted the shift a nurse was giving
+  away as well as the one she took, so two nurses at 36 hours trading equal
+  shifts were both marked. The mark shows in the schedule, on the nurse's page, in
+  Analytics and in the Excel export's Overtime column. It is now recomputed after
+  the shifts have moved, for both nurses and both weeks, by the function every
+  other change by hand uses, so a nurse who drops below 40 hours also loses her
+  mark. Marks stored by earlier swaps are corrected at the next change in that
+  nurse's week or the next generation, not by this update.
 - **A refused denial is shown** (`app/swaps/page.tsx`): the page said "Swap
   denied" whatever the server answered.
-- Docs: `RULES_SPECIFICATION.md` (1.24.1: §3.10, §10.1),
+- Docs: `RULES_SPECIFICATION.md` (1.24.1: §3.10, §10.1, labor cost),
   `docs/05-scheduling-rules.md`, `docs/06-managing-requests.md`,
-  `docs/09-using-the-app.md`, `docs/KNOWN-TRAPS.md`.
-- Tests: new `swap/swap-ownership.test.ts` (the real routes on a scratch
-  database); `swap/approve-stale-assignment.test.ts` and
+  `docs/09-using-the-app.md`, `docs/ARCHITECTURE.md`, `docs/KNOWN-TRAPS.md`.
+- Tests: new `swap/swap-ownership.test.ts` and `swap/swap-overtime.test.ts` (the
+  real routes on a scratch database); `swap/approve-stale-assignment.test.ts` and
   `swap/create-ownership.test.ts` adjusted.
 
 ---

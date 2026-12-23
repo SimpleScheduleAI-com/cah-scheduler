@@ -222,7 +222,7 @@ When you approve a swap, the app denies every other waiting request for either o
 
 A request that was already approved or denied cannot be changed. Log a new one instead.
 
-> **Note on overtime after a swap:** Overtime is not a hard block — a swap will still be approved even if one staff member ends up over 40 hours for the week. However, after approval the system recalculates weekly hours for both staff members and updates the **OT** badge (red) on their assignments in the schedule grid and assignment dialog. If the swap pushes someone over 40 hours, the badge will appear so you can see it at a glance.
+> **Note on overtime after a swap:** Overtime is not a hard block — a swap will still be approved even if one staff member ends up over 40 hours for the week. However, after approval the system recalculates weekly hours for both staff members and updates the **OT** badge (red) on their assignments in the schedule grid and assignment dialog. If the swap pushes someone over 40 hours, the badge will appear so you can see it at a glance; if it brings someone back to 40 hours or less that week, the badge goes away. A trade of equal shifts in the same week changes nobody's hours, so it adds no badge.
 
 ### Example: Valid Swap
 
