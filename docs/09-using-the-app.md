@@ -727,7 +727,7 @@ Click **View** on any request to see: submission timestamp, leave type and date 
 3. Under **Target Staff** (optional): pick another staff member and their shift for a directed swap — or leave blank to create an open request
 4. Add optional notes, then click **Submit Request**
 
-If a request for the same shift is already waiting, the new one is refused. Approve or deny the waiting one first.
+You can log requests to several colleagues for the same shift; approving one denies the others. An exact repeat of a waiting request is refused.
 
 ### Approving a Directed Swap
 

@@ -49,9 +49,9 @@ vi.mock("@/db", () => ({
     select: () => ({
       from: (table: { _name: string }) => ({
         where: (cond: { _eq: [unknown, string] }) => ({
+          // No other request is waiting here (that rule: swap-ownership.test.ts).
+          all: () => [],
           get: () => {
-            // No other request is waiting here (that rule: swap-ownership.test.ts).
-            if (table._name === "swap") return undefined;
             const id = cond._eq[1];
             if (table._name === "assignment") return assignments[id];
             if (table._name === "staff")

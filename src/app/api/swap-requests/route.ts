@@ -17,6 +17,7 @@ import {
   insertNotification,
   composeSwapRequested,
 } from "@/lib/notifications/notify";
+import { isOpenSwap } from "@/lib/swap/swap-request-state";
 
 export async function GET(request: Request) {
   if (nurseWithoutStaff(request)) return nurseWithoutStaffResponse();
@@ -178,11 +179,15 @@ export async function POST(request: Request) {
     }
   }
 
-  // One waiting request per shift given up: with two, approving both would hand
-  // the same shift to two colleagues. A colleague's shift may be asked for in
-  // several requests (approving one voids the others).
-  const waiting = db
-    .select({ id: shiftSwapRequest.id })
+  // The same request may not wait twice: the same two shifts, or a second open
+  // request for one shift. Asking several colleagues about one shift is allowed;
+  // approving one of the requests voids the others.
+  const newIsOpen = isOpenSwap({
+    targetStaffId: body.targetStaffId || null,
+    targetAssignmentId: body.targetAssignmentId || null,
+  });
+  const alreadyWaiting = db
+    .select()
     .from(shiftSwapRequest)
     .where(
       and(
@@ -193,13 +198,15 @@ export async function POST(request: Request) {
         eq(shiftSwapRequest.status, "pending"),
       ),
     )
-    .get();
-  if (waiting) {
+    .all()
+    .some((r) =>
+      newIsOpen
+        ? isOpenSwap(r)
+        : !isOpenSwap(r) && r.targetAssignmentId === body.targetAssignmentId,
+    );
+  if (alreadyWaiting) {
     return NextResponse.json(
-      {
-        error:
-          "There is already a swap request waiting for this shift. It must be approved or denied before a new one can be made.",
-      },
+      { error: "This swap request is already waiting for a decision." },
       { status: 409 },
     );
   }

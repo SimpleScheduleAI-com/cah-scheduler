@@ -5,7 +5,12 @@
  * Real route handlers on a scratch database.
  */
 import { describe, it, expect, vi } from "vitest";
-import { swapWorld, useSwapDatabase, NURSE } from "../helpers/swap-world";
+import {
+  NURSE,
+  request,
+  swapWorld,
+  useSwapDatabase,
+} from "../helpers/swap-world";
 
 vi.setConfig({ testTimeout: 60_000 });
 useSwapDatabase();
@@ -192,30 +197,39 @@ describe("a decided request is final", () => {
   });
 });
 
-describe("one waiting request per shift given up", () => {
+describe("the same request cannot wait twice", () => {
   const REFUSAL = {
-    error:
-      "There is already a swap request waiting for this shift. It must be approved or denied before a new one can be made.",
-  };
-  const directed = {
-    requestingStaffId: "ann",
-    requestingAssignmentId: `ann-${MON}`,
-    targetStaffId: "cat",
-    targetAssignmentId: `cat-${FRI}`,
+    error: "This swap request is already waiting for a decision.",
   };
   const open = {
     requestingStaffId: "ann",
     requestingAssignmentId: `ann-${MON}`,
   };
+  const withBea = {
+    ...open,
+    targetStaffId: "bea",
+    targetAssignmentId: `bea-${WED}`,
+  };
+  const withCat = {
+    ...open,
+    targetStaffId: "cat",
+    targetAssignmentId: `cat-${FRI}`,
+  };
 
   it.each([
-    ["a directed request from the manager's dialog", directed, {}],
-    ["an open request from the manager's dialog", open, {}],
-    ["a directed request from the nurse page", directed, NURSE("ann")],
-    ["an open request from the nurse page", open, NURSE("ann")],
-  ])("refuses %s when one is waiting", async (_name, body, headers) => {
+    ["the same colleague's shift, manager's dialog", withBea, {}],
+    ["the same colleague's shift, nurse page", withBea, NURSE("ann")],
+    ["a second open request, manager's dialog", open, {}],
+    ["a second open request, nurse page", open, NURSE("ann")],
+    [
+      "a second open request that names a colleague but no shift",
+      { ...open, targetStaffId: "bea" },
+      {},
+    ],
+  ])("refuses %s", async (_name, body, headers) => {
     const w = await threeNurses();
-    w.ask("ab", [w.ann, "ann"], [w.bea, "bea"]);
+    w.ask("directed", [w.ann, "ann"], [w.bea, "bea"]);
+    w.ask("open", [w.ann, "ann"]);
     const before = w.everything();
     const res = await w.create(body, headers);
     expect(res.status).toBe(409);
@@ -223,16 +237,84 @@ describe("one waiting request per shift given up", () => {
     expect(w.everything()).toEqual(before);
   });
 
-  it("accepts a new request once the earlier one was denied", async () => {
+  it("accepts the same shift for two colleagues; approving one voids the other", async () => {
+    const w = await threeNurses();
+    const first = await w.create(withBea, NURSE("ann"));
+    const second = await w.create(withCat, NURSE("ann"));
+    expect([first.status, second.status]).toEqual([201, 201]);
+    expect((await w.approve(first.body.id)).status).toBe(200);
+    expect(w.swapRow(second.body.id)).toMatchObject({
+      status: "denied",
+      denialReason: "Another swap for this shift was approved.",
+    });
+    expect((await w.approve(second.body.id)).status).toBe(409);
+    expect(w.assignmentRow(w.ann).staffId).toBe("bea");
+  });
+
+  it.each([
+    ["open, then directed", open, withBea],
+    ["directed, then open", withBea, open],
+  ])("accepts both kinds for one shift: %s", async (_name, one, two) => {
+    const w = await threeNurses();
+    expect((await w.create(one)).status).toBe(201);
+    expect((await w.create(two)).status).toBe(201);
+  });
+
+  it("accepts the same request again once the earlier one was denied", async () => {
     const w = await threeNurses();
     w.ask("ab", [w.ann, "ann"], [w.bea, "bea"], "denied");
-    expect((await w.create(directed)).status).toBe(201);
+    expect((await w.create(withBea)).status).toBe(201);
   });
 
   it("accepts a request for a colleague's shift that another request also asks for", async () => {
     const w = await threeNurses();
-    w.ask("bc", [w.bea, "bea"], [w.cat, "cat"]);
-    expect((await w.create(directed)).status).toBe(201);
+    w.ask("cb", [w.cat, "cat"], [w.bea, "bea"]);
+    expect((await w.create(withBea)).status).toBe(201);
+  });
+});
+
+describe("leave approval voids waiting swaps with its own words", () => {
+  // The texts are those of leave approval before the shared function (1.32.0).
+  it("writes the same status, reason, reviewer and audit entry as before", async () => {
+    const w = await threeNurses();
+    w.ask("given", [w.ann, "ann"], [w.bea, "bea"]);
+    w.ask("asked", [w.cat, "cat"], [w.ann, "ann"]);
+    w.ask("unrelated", [w.bea, "bea"], [w.cat, "cat"]);
+    w.db
+      .insert(w.schema.staffLeave)
+      .values({
+        id: "leave",
+        staffId: "ann",
+        leaveType: "vacation",
+        startDate: MON,
+        endDate: MON,
+        status: "pending",
+      })
+      .run();
+    const route = await import("@/app/api/staff-leave/[id]/route");
+    const res = await route.PUT(
+      request("PUT", "/api/staff-leave/leave", { status: "approved" }),
+      { params: Promise.resolve({ id: "leave" }) },
+    );
+    expect(res.status).toBe(200);
+    for (const id of ["given", "asked"]) {
+      const row = w.swapRow(id);
+      expect(row).toMatchObject({
+        status: "denied",
+        denialReason: "Assignment cancelled due to approved leave for ann Test",
+        reviewedBy: "system",
+      });
+      expect(row.reviewedAt).toBeTruthy();
+      expect(w.auditOf(id)).toEqual([
+        expect.objectContaining({
+          entityType: "swap_request",
+          action: "swap_denied",
+          description: `Swap request automatically denied — assignment on ${MON} was cancelled by approved leave for ann Test`,
+          performedBy: "system",
+        }),
+      ]);
+    }
+    expect(w.swapRow("unrelated").status).toBe("pending");
   });
 });
 
