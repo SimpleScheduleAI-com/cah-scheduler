@@ -172,6 +172,21 @@ describe("removing a nurse from a shift", () => {
     expect((await w.approve("open")).status).toBe(200);
     const shown = await w.shownOn(w.assignmentRow(ann).shiftId);
     expect(shown.assignments).toEqual([]);
+    // Her place counts as empty until somebody takes it.
+    expect(shown.coverage.shortTotal).toBe(1);
+    // Her calendar gets it as given away, not as a shift.
+    const own = await import("@/app/api/staff/[id]/schedule/route");
+    const res = await own.GET(
+      request(
+        "GET",
+        `/api/staff/ann/schedule?startDate=${day(3)}&endDate=${day(3)}`,
+      ),
+      { params: Promise.resolve({ id: "ann" }) },
+    );
+    const { calendarMarks } = await import("@/lib/nurse/schedule-helpers");
+    expect(
+      calendarMarks((await res.json()).days[0]).map((m) => m.kind),
+    ).toEqual(["givenAway"]);
   });
 });
 

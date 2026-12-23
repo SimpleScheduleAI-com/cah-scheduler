@@ -41,7 +41,7 @@ import {
   nextShift,
   upcomingShifts,
   countdownLabel,
-  cancelledShiftText,
+  leftShiftNote,
   type NurseDay,
   type NurseShift,
 } from "@/lib/nurse/schedule-helpers";
@@ -139,6 +139,8 @@ export default function MySchedulePage() {
     if (staffId) fetchSchedule();
   }, [staffId, fetchSchedule]);
 
+  // Set when the shift that is open is not hers any more.
+  const left = selected && leftShiftNote(selected);
   const next = useMemo(() => nextShift(days, todayStr), [days, todayStr]);
   const upcoming = useMemo(
     () => upcomingShifts(days, todayStr, 10),
@@ -426,26 +428,12 @@ export default function MySchedulePage() {
                         : ""}
                     </Badge>
                   )}
-                  {selected.status === "called_out" && (
-                    <Badge variant="destructive">Called out</Badge>
-                  )}
-                  {selected.status === "cancelled" && (
-                    <Badge variant="destructive">
-                      {selected.cancelled?.by === "leave"
-                        ? "Released"
-                        : "Taken off"}
-                    </Badge>
-                  )}
+                  {left && <Badge variant="destructive">{left.badge}</Badge>}
                 </div>
 
-                {selected.status === "called_out" ? (
+                {left ? (
                   <div className="rounded-lg border border-border bg-muted/50 p-3 text-sm text-muted-foreground">
-                    You&apos;ve already called out of this shift. Your manager
-                    is arranging coverage.
-                  </div>
-                ) : selected.status === "cancelled" ? (
-                  <div className="rounded-lg border border-border bg-muted/50 p-3 text-sm text-muted-foreground">
-                    {cancelledShiftText(selected)}
+                    {left.text}
                   </div>
                 ) : hasPendingForSelected ? (
                   <div className="rounded-lg border border-border bg-muted/50 p-3 text-sm text-muted-foreground">

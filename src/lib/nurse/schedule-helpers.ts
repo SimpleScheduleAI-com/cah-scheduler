@@ -63,17 +63,52 @@ export function cancelledShiftText(
   }
 }
 
+/**
+ * The badge and the sentence for a shift that is not hers any more; null for one
+ * she works.
+ */
+export function leftShiftNote(
+  shift: Pick<NurseShift, "status" | "cancelled">,
+): { badge: string; text: string } | null {
+  switch (shift.status) {
+    case "called_out":
+      return {
+        badge: "Called out",
+        text: "You've already called out of this shift. Your manager is arranging coverage.",
+      };
+    case "swapped":
+      return {
+        badge: "Given away",
+        text: "You gave this shift away in a swap your manager approved. You do not work it.",
+      };
+    case "cancelled":
+      return {
+        badge: shift.cancelled?.by === "leave" ? "Released" : "Taken off",
+        text: cancelledShiftText(shift),
+      };
+    default:
+      return null;
+  }
+}
+
 export interface CalendarMark<S> {
   shift: S;
-  /** "shift" is worked; the other two are a word on the day, not a shift. */
-  kind: "shift" | "calledOut" | "takenOff";
+  /** "shift" is worked; the others are a word on the day, not a shift. */
+  kind: "shift" | keyof typeof MARK_WORDS;
 }
+
+/** The word on the day for a shift she does not work. */
+export const MARK_WORDS = {
+  calledOut: "Called out",
+  givenAway: "Given away",
+  takenOff: "Taken off",
+} as const;
 
 /**
  * What a calendar shows of a day's assignments. Only a shift she works is drawn as
- * one, and it comes first. A call-out is named. A shift her manager took her off is
- * named too, unless leave covers the day: the leave says it. A shift given away in
- * a swap is not shown.
+ * one, and it comes first. A call-out is named. A shift given away in an open swap,
+ * or one her manager took her off, is named too, unless leave covers the day: the
+ * leave says it.
  */
 export function calendarMarks<S extends { status: string }>(day: {
   shifts: S[];
@@ -89,7 +124,12 @@ export function calendarMarks<S extends { status: string }>(day: {
   return [
     ...of("shift", isWorkingStatus),
     ...of("calledOut", (status) => status === "called_out"),
-    ...(day.leave ? [] : of("takenOff", (status) => status === "cancelled")),
+    ...(day.leave
+      ? []
+      : [
+          ...of("givenAway", (status) => status === "swapped"),
+          ...of("takenOff", (status) => status === "cancelled"),
+        ]),
   ];
 }
 

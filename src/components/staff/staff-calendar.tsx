@@ -4,7 +4,11 @@ import { useState, useEffect, useCallback } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { calendarMarks } from "@/lib/nurse/schedule-helpers";
+import {
+  MARK_WORDS,
+  calendarMarks,
+  type CalendarMark,
+} from "@/lib/nurse/schedule-helpers";
 import {
   format,
   parseISO,
@@ -234,63 +238,60 @@ function DayCell({
         </div>
       )}
 
-      {hasShifts && (
-        <div className="space-y-0.5">
-          {marks.map(({ shift, kind }) =>
-            kind === "calledOut" ? (
-              <div
-                key={shift.assignmentId}
-                className="px-1 text-[10px] text-muted-foreground"
-              >
-                Called out
-              </div>
-            ) : (
-              <div
-                key={shift.assignmentId}
-                className={`rounded px-1 py-0.5 text-[10px] text-white ${
-                  shift.shiftType === "day"
-                    ? "bg-[#2d5a4a]"
-                    : shift.shiftType === "night"
-                      ? "bg-[#1a2332]"
-                      : "bg-gray-500"
-                }`}
-              >
-                <div className="flex items-center gap-0.5">
-                  <span>
-                    {shift.shiftType === "day"
-                      ? "D"
-                      : shift.shiftType === "night"
-                        ? "N"
-                        : "E"}
-                  </span>
-                  {shift.isChargeNurse && (
-                    <Badge
-                      variant="secondary"
-                      className="h-3 px-0.5 text-[8px]"
-                    >
-                      C
-                    </Badge>
-                  )}
-                  {shift.isOvertime && (
-                    <Badge
-                      variant="destructive"
-                      className="h-3 px-0.5 text-[8px]"
-                    >
-                      OT
-                    </Badge>
-                  )}
-                </div>
-                <div className="truncate text-[9px] opacity-90">
-                  {shift.unit}
-                </div>
-              </div>
-            ),
-          )}
-        </div>
-      )}
+      {hasShifts && <StaffDayMarks marks={marks} />}
 
       {isOff && (
         <div className="text-[10px] italic text-muted-foreground">Off</div>
+      )}
+    </div>
+  );
+}
+
+/** The shifts of a day; one she does not work is a word, not a coloured chip. */
+export function StaffDayMarks({ marks }: { marks: CalendarMark<ShiftData>[] }) {
+  return (
+    <div className="space-y-0.5">
+      {marks.map(({ shift, kind }) =>
+        kind !== "shift" ? (
+          <div
+            key={shift.assignmentId}
+            className="px-1 text-[10px] text-muted-foreground"
+          >
+            {MARK_WORDS[kind]}
+          </div>
+        ) : (
+          <div
+            key={shift.assignmentId}
+            className={`rounded px-1 py-0.5 text-[10px] text-white ${
+              shift.shiftType === "day"
+                ? "bg-[#2d5a4a]"
+                : shift.shiftType === "night"
+                  ? "bg-[#1a2332]"
+                  : "bg-gray-500"
+            }`}
+          >
+            <div className="flex items-center gap-0.5">
+              <span>
+                {shift.shiftType === "day"
+                  ? "D"
+                  : shift.shiftType === "night"
+                    ? "N"
+                    : "E"}
+              </span>
+              {shift.isChargeNurse && (
+                <Badge variant="secondary" className="h-3 px-0.5 text-[8px]">
+                  C
+                </Badge>
+              )}
+              {shift.isOvertime && (
+                <Badge variant="destructive" className="h-3 px-0.5 text-[8px]">
+                  OT
+                </Badge>
+              )}
+            </div>
+            <div className="truncate text-[9px] opacity-90">{shift.unit}</div>
+          </div>
+        ),
       )}
     </div>
   );
