@@ -35,6 +35,7 @@ vi.mock("@/db", () => {
         calls.insert++;
         return q;
       },
+      transaction: (fn: () => unknown) => fn(),
     },
   };
 });

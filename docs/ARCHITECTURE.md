@@ -813,13 +813,15 @@ Key files: `src/app/my/layout.tsx`, `src/app/my/page.tsx`,
 ## PRN availability
 
 PRN (per-diem) staff record which dates they're available against one
-shared template schedule, not per real schedule period. `POST
-/api/prn-availability` (`src/app/api/prn-availability/route.ts`) upserts on
-the `(staffId, scheduleId)` pair: if a row already exists for that staff +
-schedule it updates in place, otherwise it inserts — so a nurse always has
-exactly one availability row per schedule. UI callers omit `scheduleId` and
-the route defaults it to `PRN_TEMPLATE_SCHEDULE_ID`; only the Excel importer
-sends an explicit one.
+shared template schedule (archived, `PRN_TEMPLATE_SCHEDULE_ID`), not per real
+schedule period. `ensurePrnTemplateSchedule`
+(`src/lib/staffing/prn-template.ts`) creates that record when it is missing;
+the import, the development seed and every save call it. `POST
+/api/prn-availability` and `PUT`/`DELETE /api/prn-availability/[id]` go through
+`src/lib/staffing/prn-save.ts`: one transaction that checks the person, the
+dates and that no date with a working shift is dropped (409), then leaves the
+nurse with exactly one row, writing an audit entry. Readers merge all of a
+nurse's rows and ignore the schedule id (`loadPrnDatesByStaff`).
 
 The dialog component `RecordAvailabilityDialog`
 (`src/components/prn-availability/record-availability-dialog.tsx`) backs

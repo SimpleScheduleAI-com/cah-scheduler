@@ -257,6 +257,13 @@ session — that rule is in CLAUDE.md and is not optional.
   shift per unit. An evening or on-call definition left from older data is not
   shown in the grid. Its two column headings take their times from the
   schedule's own shifts (2026-11-16).
+- **A per-diem nurse's dates are read from all her rows, whatever schedule they
+  are tied to** (`loadPrnDatesByStaff` merges them), so a second row brings back
+  every date she removed. Never insert a `prn_availability` row next to another:
+  save through `saveAvailability` (`src/lib/staffing/prn-save.ts`), which leaves
+  one. The row must name a schedule that exists; call
+  `ensurePrnTemplateSchedule` for it. Only the import used to create that record,
+  so on a seeded database the first save answered 500 (2026-12-23).
 
 ## Process
 

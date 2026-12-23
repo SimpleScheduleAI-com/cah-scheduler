@@ -197,6 +197,8 @@ The patient count range and staffing requirements for each tier are configured u
 
 **In a shift swap too:** a PRN nurse can take a colleague's shift only on a date she marked as available. Otherwise the swap cannot be approved.
 
+**Changing the days later:** a PRN nurse can add days at any time, and can take back a day as long as she is not scheduled to work on it. If she is, the app says which days, and the manager takes her off those shifts first.
+
 ### 11. Staff On Leave
 
 **What it means:** Staff with approved leave cannot be scheduled during their leave.

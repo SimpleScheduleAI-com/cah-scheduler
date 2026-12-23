@@ -346,6 +346,13 @@ Managers can see:
 - Which PRN staff have NOT submitted (need a reminder?)
 - A calendar view of who's available when
 
+### Changing Availability Later
+
+- A PRN nurse changes her days on her own **Availability** page. A manager can do it for her with **Record availability**.
+- Saving replaces the days she had marked before.
+- **A day she is already scheduled to work cannot be removed.** The app names the days and saves nothing. This counts draft schedules too. Take her off those shifts first, then change the days.
+- After such a message the scheduled days are marked again in the calendar and the other changes are kept, so saving once more goes through.
+
 ### Example Scenario
 
 > **Schedule Period:** March 1 - April 15 (6 weeks)

@@ -8,10 +8,8 @@ import {
   type ImportResult,
 } from "@/lib/import/parse-excel";
 import { provisionAuthUsers } from "@/lib/auth/provision-users";
-import {
-  PRN_TEMPLATE_SCHEDULE_ID,
-  expandWeekdayNamesToDates,
-} from "@/lib/prn-availability";
+import { expandWeekdayNamesToDates } from "@/lib/prn-availability";
+import { ensurePrnTemplateSchedule } from "@/lib/staffing/prn-template";
 import { roleLabel } from "@/lib/staffing/labels";
 import * as XLSX from "xlsx";
 import { buildSampleWorkbook } from "@/lib/demo/sample-hospital";
@@ -320,23 +318,13 @@ function importData(data: ImportResult) {
   );
 
   // 3b. Create PRN availability records for per_diem staff that have available days defined.
-  //     A lightweight "PRN Import Template" schedule is created once as the FK anchor —
-  //     the scheduling engine loads PRN availability from ALL schedules regardless of ID.
+  //     They are tied to the shared template schedule; the scheduling engine loads PRN
+  //     availability from ALL schedules regardless of ID.
   const prnStaff = data.staff.filter(
     (s) => s.employmentType === "per_diem" && s.prnAvailableDays.length > 0,
   );
   if (prnStaff.length > 0) {
-    const firstUnit = data.units[0]?.name ?? "ICU";
-    db.insert(schema.schedule)
-      .values({
-        id: PRN_TEMPLATE_SCHEDULE_ID,
-        name: "PRN Import Template",
-        startDate: "2026-01-01",
-        endDate: "2027-12-31",
-        unit: firstUnit,
-        status: "archived",
-      })
-      .run();
+    const scheduleId = ensurePrnTemplateSchedule(db);
 
     for (const s of prnStaff) {
       const staffId = staffIdByFullName.get(`${s.firstName} ${s.lastName}`);
@@ -346,7 +334,7 @@ function importData(data: ImportResult) {
       db.insert(schema.prnAvailability)
         .values({
           staffId,
-          scheduleId: PRN_TEMPLATE_SCHEDULE_ID,
+          scheduleId,
           availableDates,
         })
         .run();

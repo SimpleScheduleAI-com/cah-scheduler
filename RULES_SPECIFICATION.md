@@ -194,6 +194,8 @@ Hard rules are constraints that **cannot be broken**. The scheduler will not cre
 - **Process:** PRN staff submit their availability for each schedule period (6 weeks out)
 - **Note:** If a PRN staff member has not submitted availability, they cannot be scheduled
 - **Swaps (v1.24.1):** the same rule applies to a shift taken in a swap (§10.1). The dates are read by one loader, `loadPrnDatesByStaff` (`src/lib/staffing/prn-dates.ts`): all of a person's submissions, across schedules, merged
+- **Saving the dates:** a save replaces everything the person had offered, and leaves one submission. Submissions are tied to one shared archived schedule record, which the first save creates if it is missing (`ensurePrnTemplateSchedule`); the schedule a submission is tied to has no effect on the rule. Only an active per-diem staff member can have dates, each a real date listed once
+- **A scheduled date cannot be taken back:** a save or a deletion that drops an offered date on which the person has a working shift (assigned or confirmed; not called out, cancelled or swapped away) in a posted or draft schedule is refused as a whole (HTTP 409, naming the dates). The manager takes the person off the shift first. Shifts in archived schedules do not count
 
 ### 3.11 Staff On Leave _(NEW)_
 

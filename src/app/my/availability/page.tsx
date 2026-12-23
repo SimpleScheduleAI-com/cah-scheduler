@@ -11,7 +11,12 @@ import { Badge } from "@/components/ui/badge";
 import { Calendar } from "@/components/ui/calendar";
 import { SignedOutCard } from "@/components/nurse/signed-out-card";
 import { PresetChips } from "@/components/prn-availability/preset-chips";
-import { serializeAvailableDates, toIsoDate } from "@/lib/prn-availability";
+import { SaveRefusedNote } from "@/components/prn-availability/save-refused-note";
+import {
+  serializeAvailableDates,
+  toIsoDate,
+  withDatesSelected,
+} from "@/lib/prn-availability";
 
 interface PRNAvailability {
   id: string;
@@ -38,6 +43,8 @@ export default function MyAvailabilityPage() {
   const [selected, setSelected] = useState<Date[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const [daysPutBack, setDaysPutBack] = useState(false);
 
   const staffId = user?.staffId ?? null;
   const { from, to } = useMemo(availabilityBounds, []);
@@ -54,7 +61,7 @@ export default function MyAvailabilityPage() {
         Array.isArray(data) && data.length > 0 ? data[0] : null;
       setExisting(mine);
       setSelected(
-        (mine?.availableDates ?? []).map((d) => new Date(d + "T00:00:00"))
+        (mine?.availableDates ?? []).map((d) => new Date(d + "T00:00:00")),
       );
     } catch {
       setExisting(null);
@@ -69,12 +76,14 @@ export default function MyAvailabilityPage() {
 
   const selectedIso = useMemo(
     () => serializeAvailableDates(selected.map(toIsoDate)),
-    [selected]
+    [selected],
   );
 
   async function save() {
     if (!staffId || submitting) return;
     setSubmitting(true);
+    setRefused(null);
+    setDaysPutBack(false);
     try {
       const res = await fetch("/api/prn-availability", {
         method: "POST",
@@ -89,11 +98,13 @@ export default function MyAvailabilityPage() {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        addToast({
-          title: "Could not save availability",
-          description: err.error ?? "Please try again.",
-          variant: "error",
-        });
+        setRefused(err.error ?? "Please try again.");
+        // Days with a shift cannot be removed: mark them again and keep the
+        // other choices, so the next save goes through.
+        if (Array.isArray(err.scheduledDates)) {
+          setSelected((days) => withDatesSelected(days, err.scheduledDates));
+          setDaysPutBack(true);
+        }
         return;
       }
       addToast({
@@ -103,11 +114,7 @@ export default function MyAvailabilityPage() {
       });
       await fetchAvailability();
     } catch {
-      addToast({
-        title: "Could not save availability",
-        description: "Please try again.",
-        variant: "error",
-      });
+      setRefused("Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -211,11 +218,8 @@ export default function MyAvailabilityPage() {
           <p className="w-full rounded-md bg-accent/60 p-2 text-xs text-muted-foreground">
             Your manager can only schedule you on days you mark available.
           </p>
-          <Button
-            onClick={save}
-            disabled={submitting}
-            className="w-full"
-          >
+          <SaveRefusedNote message={refused} daysPutBack={daysPutBack} />
+          <Button onClick={save} disabled={submitting} className="w-full">
             {submitting
               ? "Saving…"
               : `Save availability (${selectedIso.length} day${selectedIso.length === 1 ? "" : "s"})`}

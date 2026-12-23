@@ -12,13 +12,12 @@
  * The rule engine loads PRN availability across every schedule (it never
  * filters by scheduleId), so this single anchor has no scheduling impact — it
  * only satisfies the `prn_availability.schedule_id` NOT NULL foreign key. The
- * Excel import route, the manager quick-entry dialog, and the nurse
- * self-service page all key their submissions to this same ID, which is why the
- * POST handler's upsert on (staffId, scheduleId) reliably de-dupes a nurse to a
- * single availability row.
+ * Excel import, the seed, the manager quick-entry dialog and the nurse
+ * self-service page all tie their rows to this ID.
  *
- * A matching schedule row ("PRN Import Template") is created by the seed and by
- * the import route; do not remove it.
+ * The matching schedule row ("PRN Import Template") is created when it is first
+ * needed by `ensurePrnTemplateSchedule` (`src/lib/staffing/prn-template.ts`):
+ * call that before writing an availability row, never insert the record by hand.
  */
 export const PRN_TEMPLATE_SCHEDULE_ID = "00000000-0000-0000-0000-000000000001";
 
@@ -40,6 +39,26 @@ export function serializeAvailableDates(dates: readonly string[]): string[] {
     }
   }
   return Array.from(seen).sort();
+}
+
+/** A YYYY-MM-DD string for a day that exists (not 2026-02-30). */
+function isRealIsoDate(value: unknown): value is string {
+  if (typeof value !== "string" || !ISO_DATE_RE.test(value)) return false;
+  const time = Date.parse(`${value}T00:00:00Z`);
+  return (
+    !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value
+  );
+}
+
+/** Why a submitted date list cannot be saved, in plain words; null when it can. */
+export function availableDatesProblem(dates: unknown): string | null {
+  if (!Array.isArray(dates)) return "Send the list of available dates.";
+  const wrong = dates.findIndex((d) => !isRealIsoDate(d));
+  if (wrong !== -1) {
+    return `"${String(dates[wrong])}" is not a valid date. Use year-month-day, for example 2026-07-04.`;
+  }
+  const twice = dates.find((d, i) => dates.indexOf(d) !== i);
+  return twice ? `The date ${twice} is in the list twice.` : null;
 }
 
 const DAY_NAME_TO_INDEX: Record<string, number> = {
@@ -144,4 +163,21 @@ export function togglePreset(current: Date[], presetDates: Date[]): Date[] {
 
   const additions = presetDates.filter((d) => !currentIso.has(toIsoDate(d)));
   return [...current, ...additions];
+}
+
+/**
+ * The selection with these YYYY-MM-DD dates in it: puts back the days a refused
+ * save would have removed, keeping the person's other choices.
+ */
+export function withDatesSelected(
+  current: Date[],
+  isoDates: readonly string[],
+): Date[] {
+  const have = new Set(current.map(toIsoDate));
+  return [
+    ...current,
+    ...isoDates
+      .filter((d) => !have.has(d))
+      .map((d) => new Date(d + "T00:00:00")),
+  ];
 }

@@ -6,6 +6,7 @@ import {
   WEEKEND_LIMIT_RULE_DESCRIPTION,
   WEEKEND_LIMIT_RULE_NAME,
 } from "../lib/engine/rules/rule-names";
+import { ensurePrnTemplateSchedule } from "../lib/staffing/prn-template";
 
 function uuid() {
   return crypto.randomUUID();
@@ -1309,6 +1310,9 @@ export async function seedDatabase(
   // ============================================================
   // PRN AVAILABILITY
   // ============================================================
+  // Tied to the shared template record, like every other submission.
+  const prnScheduleId = ensurePrnTemplateSchedule(db);
+
   // Patricia (PRN RN) - available Tue/Thu/Sat
   const patriciaAvailable: string[] = [];
   for (let i = 0; i < 42; i++) {
@@ -1322,7 +1326,7 @@ export async function seedDatabase(
   db.insert(schema.prnAvailability)
     .values({
       staffId: staffData[16].id, // Patricia
-      scheduleId,
+      scheduleId: prnScheduleId,
       availableDates: patriciaAvailable,
       notes: "Available Tuesdays, Thursdays, and Saturdays",
     })
@@ -1339,7 +1343,7 @@ export async function seedDatabase(
   db.insert(schema.prnAvailability)
     .values({
       staffId: staffData[17].id, // Mark
-      scheduleId,
+      scheduleId: prnScheduleId,
       availableDates: markAvailable,
       notes: "Weekends only",
     })
@@ -1357,7 +1361,7 @@ export async function seedDatabase(
   db.insert(schema.prnAvailability)
     .values({
       staffId: staffData[18].id, // Nancy
-      scheduleId,
+      scheduleId: prnScheduleId,
       availableDates: nancyAvailable,
       notes: "Mondays, Wednesdays, Fridays",
     })
@@ -1376,7 +1380,7 @@ export async function seedDatabase(
   db.insert(schema.prnAvailability)
     .values({
       staffId: staffData[19].id, // Thomas
-      scheduleId,
+      scheduleId: prnScheduleId,
       availableDates: thomasAvailable,
       notes: "Every other weekend",
     })

@@ -9,6 +9,7 @@ import {
   toIsoDate,
   datesForWeekdays,
   togglePreset,
+  withDatesSelected,
 } from "@/lib/prn-availability";
 
 describe("serializeAvailableDates", () => {
@@ -19,7 +20,7 @@ describe("serializeAvailableDates", () => {
         "2026-07-04",
         "2026-07-09",
         "2026-07-01",
-      ])
+      ]),
     ).toEqual(["2026-07-01", "2026-07-04", "2026-07-09"]);
   });
 
@@ -31,7 +32,7 @@ describe("serializeAvailableDates", () => {
         "",
         "2026-7-4",
         "  2026-07-05  ",
-      ])
+      ]),
     ).toEqual(["2026-07-04", "2026-07-05"]);
   });
 
@@ -68,7 +69,7 @@ describe("toIsoDate", () => {
 describe("PRN_TEMPLATE_SCHEDULE_ID", () => {
   it("is the fixed FK anchor shared across import + UI submissions", () => {
     expect(PRN_TEMPLATE_SCHEDULE_ID).toBe(
-      "00000000-0000-0000-0000-000000000001"
+      "00000000-0000-0000-0000-000000000001",
     );
   });
 });
@@ -118,20 +119,14 @@ describe("togglePreset", () => {
   it("adds all preset dates when none are currently selected", () => {
     const preset = [new Date(2026, 6, 6), new Date(2026, 6, 7)];
     const result = togglePreset([], preset);
-    expect(result.map(toIsoDate).sort()).toEqual([
-      "2026-07-06",
-      "2026-07-07",
-    ]);
+    expect(result.map(toIsoDate).sort()).toEqual(["2026-07-06", "2026-07-07"]);
   });
 
   it("adds only the missing dates when the preset is partially selected", () => {
     const current = [new Date(2026, 6, 6)];
     const preset = [new Date(2026, 6, 6), new Date(2026, 6, 7)];
     const result = togglePreset(current, preset);
-    expect(result.map(toIsoDate).sort()).toEqual([
-      "2026-07-06",
-      "2026-07-07",
-    ]);
+    expect(result.map(toIsoDate).sort()).toEqual(["2026-07-06", "2026-07-07"]);
   });
 
   it("removes all preset dates when the full preset is already selected", () => {
@@ -152,15 +147,21 @@ describe("togglePreset", () => {
       new Date(2026, 6, 7),
     ];
     const result = togglePreset(current, preset);
-    expect(result.map(toIsoDate).sort()).toEqual([
-      "2026-07-06",
-      "2026-07-07",
-    ]);
+    expect(result.map(toIsoDate).sort()).toEqual(["2026-07-06", "2026-07-07"]);
     // No duplicate entries for the already-selected day.
     expect(result.map(toIsoDate)).toHaveLength(2);
   });
 
   it("no-ops (returns empty) when toggling an empty preset against an empty selection", () => {
     expect(togglePreset([], [])).toEqual([]);
+  });
+});
+
+describe("withDatesSelected", () => {
+  it("adds back the dates that are missing and keeps the other choices", () => {
+    const mine = [new Date(2026, 6, 1), new Date(2026, 6, 4)];
+    expect(
+      withDatesSelected(mine, ["2026-07-04", "2026-07-12"]).map(toIsoDate),
+    ).toEqual(["2026-07-01", "2026-07-04", "2026-07-12"]);
   });
 });

@@ -162,7 +162,7 @@ async function seededDb() {
   const scheduleId = (
     dbMod.sqlite
       .prepare(
-        "SELECT id FROM schedule WHERE start_date <= ? AND end_date >= ?",
+        "SELECT id FROM schedule WHERE status <> 'archived' AND start_date <= ? AND end_date >= ?",
       )
       .get(PRESIDENTS_DAY, PRESIDENTS_DAY) as { id: string }
   ).id;

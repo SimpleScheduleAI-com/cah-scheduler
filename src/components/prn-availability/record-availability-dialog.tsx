@@ -16,7 +16,12 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { StaffPicker } from "@/components/staff/staff-picker";
-import { serializeAvailableDates, toIsoDate } from "@/lib/prn-availability";
+import { SaveRefusedNote } from "@/components/prn-availability/save-refused-note";
+import {
+  serializeAvailableDates,
+  toIsoDate,
+  withDatesSelected,
+} from "@/lib/prn-availability";
 
 interface StaffOption {
   id: string;
@@ -73,6 +78,8 @@ export function RecordAvailabilityDialog({
   const [selectedDates, setSelectedDates] = useState<Date[]>([]);
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const [daysPutBack, setDaysPutBack] = useState(false);
   const [availabilityByStaff, setAvailabilityByStaff] = useState<
     Map<string, ExistingAvailability>
   >(new Map());
@@ -82,6 +89,11 @@ export function RecordAvailabilityDialog({
   const selectedStaffIdRef = useRef("");
 
   const { from, to } = useMemo(availabilityBounds, []);
+
+  function clearRefusal() {
+    setRefused(null);
+    setDaysPutBack(false);
+  }
 
   function applyStaffRecord(
     staffId: string,
@@ -104,6 +116,7 @@ export function RecordAvailabilityDialog({
     setSelectedStaffId(targetId);
     setSelectedDates([]);
     setNotes("");
+    clearRefusal();
 
     (async () => {
       try {
@@ -135,6 +148,7 @@ export function RecordAvailabilityDialog({
   function onStaffChange(staffId: string) {
     selectedStaffIdRef.current = staffId;
     setSelectedStaffId(staffId);
+    clearRefusal();
     applyStaffRecord(staffId, availabilityByStaff);
   }
 
@@ -148,6 +162,7 @@ export function RecordAvailabilityDialog({
   async function submit() {
     if (!canSubmit) return;
     setSubmitting(true);
+    clearRefusal();
     try {
       const res = await fetch("/api/prn-availability", {
         method: "POST",
@@ -160,11 +175,15 @@ export function RecordAvailabilityDialog({
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        addToast({
-          title: "Could not save availability",
-          description: err.error ?? "Please try again.",
-          variant: "error",
-        });
+        setRefused(err.error ?? "Please try again.");
+        // Days with a shift cannot be removed: mark them again and keep the
+        // other choices, so the next save goes through.
+        if (Array.isArray(err.scheduledDates)) {
+          setSelectedDates((days) =>
+            withDatesSelected(days, err.scheduledDates),
+          );
+          setDaysPutBack(true);
+        }
         return;
       }
       const staffName = staff.find((s) => s.id === selectedStaffId);
@@ -178,11 +197,7 @@ export function RecordAvailabilityDialog({
       onOpenChange(false);
       await onSaved?.();
     } catch {
-      addToast({
-        title: "Could not save availability",
-        description: "Please try again.",
-        variant: "error",
-      });
+      setRefused("Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -247,6 +262,8 @@ export function RecordAvailabilityDialog({
             />
           </div>
         </div>
+
+        <SaveRefusedNote message={refused} daysPutBack={daysPutBack} />
 
         <DialogFooter>
           <Button
