@@ -145,6 +145,64 @@ describe("the first save on a database with no template record", () => {
   });
 });
 
+describe("the manager's note", () => {
+  const NOTE = "Days only";
+  async function noted() {
+    const w = await world();
+    const first = await w.post({
+      staffId: "pam",
+      availableDates: [SAT],
+      notes: NOTE,
+    });
+    return { ...w, id: first.body.id as string };
+  }
+
+  it("stays when the nurse saves, whatever she sends", async () => {
+    const w = await noted();
+    for (const extra of [{}, { notes: "" }, { notes: null }, { notes: "x" }]) {
+      const body = { staffId: "pam", availableDates: [TUE], ...extra };
+      await w.post(body, NURSE("pam"));
+      expect(w.rows()).toMatchObject([{ availableDates: [TUE], notes: NOTE }]);
+      await w.put(w.id, body, NURSE("pam"));
+      expect(w.rows()[0].notes).toBe(NOTE);
+    }
+  });
+
+  it("stays when a manager's request has no note, by POST or PUT", async () => {
+    const w = await noted();
+    await w.post({ staffId: "pam", availableDates: [TUE] });
+    expect(w.rows()[0].notes).toBe(NOTE);
+    await w.put(w.id, { availableDates: [SAT] });
+    expect(w.rows()[0].notes).toBe(NOTE);
+  });
+
+  it.each([[""], ["  "], [null]])(
+    "a manager clears it with %j, and changes it with text",
+    async (notes) => {
+      const w = await noted();
+      const save = (n: string | null) =>
+        w.post({ staffId: "pam", availableDates: [SAT], notes: n });
+      await save(" Nights only ");
+      expect(w.rows()[0].notes).toBe("Nights only");
+      await save(notes);
+      expect(w.rows()[0].notes).toBeNull();
+    },
+  );
+
+  it("is not lost when two rows become one", async () => {
+    const w = await world();
+    w.offers("pam", [TUE]);
+    w.offersIn("icu", "pam", [SAT]);
+    w.db
+      .update(w.schema.prnAvailability)
+      .set({ notes: NOTE })
+      .where(w.eq(w.schema.prnAvailability.scheduleId, "icu"))
+      .run();
+    await w.post({ staffId: "pam", availableDates: [SAT] }, NURSE("pam"));
+    expect(w.rows()).toMatchObject([{ availableDates: [SAT], notes: NOTE }]);
+  });
+});
+
 describe("a row tied to a real schedule (databases seeded before)", () => {
   it("is replaced by the save, so a removed date does not come back", async () => {
     const w = await world();

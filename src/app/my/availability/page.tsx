@@ -11,7 +11,13 @@ import { Badge } from "@/components/ui/badge";
 import { Calendar } from "@/components/ui/calendar";
 import { SignedOutCard } from "@/components/nurse/signed-out-card";
 import { PresetChips } from "@/components/prn-availability/preset-chips";
+import { LoadFailedNote } from "@/components/prn-availability/load-failed-note";
 import { SaveRefusedNote } from "@/components/prn-availability/save-refused-note";
+import {
+  loadAvailabilityRows,
+  maySaveAvailability,
+  type AvailabilityLoad,
+} from "@/lib/prn-availability-load";
 import {
   serializeAvailableDates,
   toIsoDate,
@@ -41,7 +47,7 @@ export default function MyAvailabilityPage() {
 
   const [existing, setExisting] = useState<PRNAvailability | null>(null);
   const [selected, setSelected] = useState<Date[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [load, setLoad] = useState<AvailabilityLoad>("loading");
   const [submitting, setSubmitting] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const [daysPutBack, setDaysPutBack] = useState(false);
@@ -51,23 +57,20 @@ export default function MyAvailabilityPage() {
 
   const fetchAvailability = useCallback(async () => {
     if (!staffId) return;
-    setLoading(true);
+    setLoad("loading");
     try {
       // The server scopes a nurse to their own rows via x-staff-id; the
       // staffId param is a harmless hint (ignored for nurse callers).
-      const res = await fetch(`/api/prn-availability?staffId=${staffId}`);
-      const data = await res.json();
-      const mine: PRNAvailability | null =
-        Array.isArray(data) && data.length > 0 ? data[0] : null;
+      const rows = await loadAvailabilityRows<PRNAvailability>(staffId);
+      const mine = rows.find((r) => r.staffId === staffId) ?? null;
       setExisting(mine);
       setSelected(
         (mine?.availableDates ?? []).map((d) => new Date(d + "T00:00:00")),
       );
+      setLoad("loaded");
     } catch {
-      setExisting(null);
-      setSelected([]);
+      setLoad("failed");
     }
-    setLoading(false);
   }, [staffId]);
 
   useEffect(() => {
@@ -79,8 +82,10 @@ export default function MyAvailabilityPage() {
     [selected],
   );
 
+  const canSave = maySaveAvailability({ load, staffId, submitting });
+
   async function save() {
-    if (!staffId || submitting) return;
+    if (!canSave) return;
     setSubmitting(true);
     setRefused(null);
     setDaysPutBack(false);
@@ -158,7 +163,9 @@ export default function MyAvailabilityPage() {
         <CalendarCheck className="size-5 text-muted-foreground" />
       </div>
 
-      {loading ? (
+      {load === "failed" ? (
+        <LoadFailedNote onRetry={fetchAvailability} />
+      ) : load === "loading" ? (
         <div className="h-24 animate-pulse rounded-xl bg-muted" />
       ) : existing && existing.availableDates.length > 0 ? (
         <Card>
@@ -200,29 +207,35 @@ export default function MyAvailabilityPage() {
 
       <Card>
         <CardContent className="flex flex-col items-center gap-4 p-4">
-          <PresetChips
-            selected={selected}
-            onChange={setSelected}
-            from={from}
-            to={to}
-          />
-          <Calendar
-            mode="multiple"
-            selected={selected}
-            onSelect={(days) => setSelected(days ?? [])}
-            disabled={{ before: from, after: to }}
-            startMonth={from}
-            endMonth={to}
-            className="w-full"
-          />
+          {load === "loaded" && (
+            <>
+              <PresetChips
+                selected={selected}
+                onChange={setSelected}
+                from={from}
+                to={to}
+              />
+              <Calendar
+                mode="multiple"
+                selected={selected}
+                onSelect={(days) => setSelected(days ?? [])}
+                disabled={{ before: from, after: to }}
+                startMonth={from}
+                endMonth={to}
+                className="w-full"
+              />
+            </>
+          )}
           <p className="w-full rounded-md bg-accent/60 p-2 text-xs text-muted-foreground">
             Your manager can only schedule you on days you mark available.
           </p>
           <SaveRefusedNote message={refused} daysPutBack={daysPutBack} />
-          <Button onClick={save} disabled={submitting} className="w-full">
+          <Button onClick={save} disabled={!canSave} className="w-full">
             {submitting
               ? "Saving…"
-              : `Save availability (${selectedIso.length} day${selectedIso.length === 1 ? "" : "s"})`}
+              : load === "loaded"
+                ? `Save availability (${selectedIso.length} day${selectedIso.length === 1 ? "" : "s"})`
+                : "Save availability"}
           </Button>
         </CardContent>
       </Card>

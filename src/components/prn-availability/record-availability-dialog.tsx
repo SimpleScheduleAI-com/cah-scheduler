@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,7 +16,13 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { StaffPicker } from "@/components/staff/staff-picker";
+import { LoadFailedNote } from "@/components/prn-availability/load-failed-note";
 import { SaveRefusedNote } from "@/components/prn-availability/save-refused-note";
+import {
+  loadAvailabilityRows,
+  maySaveAvailability,
+  type AvailabilityLoad,
+} from "@/lib/prn-availability-load";
 import {
   serializeAvailableDates,
   toIsoDate,
@@ -84,9 +90,13 @@ export function RecordAvailabilityDialog({
     Map<string, ExistingAvailability>
   >(new Map());
 
-  // Tracks the current selection so the async availability fetch never
-  // clobbers a nurse the manager switched to mid-flight.
+  const [load, setLoad] = useState<AvailabilityLoad>("loading");
+
+  // The nurse chosen now, so a load that ends later fills in her days, even if
+  // the manager switched while it ran.
   const selectedStaffIdRef = useRef("");
+  // Only the latest load may answer (the dialog can be closed and opened).
+  const loadIdRef = useRef(0);
 
   const { from, to } = useMemo(availabilityBounds, []);
 
@@ -106,42 +116,33 @@ export function RecordAvailabilityDialog({
     setNotes(current?.notes ?? "");
   }
 
+  const loadRecords = useCallback(async () => {
+    const loadId = ++loadIdRef.current;
+    setLoad("loading");
+    try {
+      const rows = await loadAvailabilityRows<ExistingAvailability>();
+      if (loadId !== loadIdRef.current) return;
+      const map = new Map(rows.map((row) => [row.staffId, row]));
+      setAvailabilityByStaff(map);
+      applyStaffRecord(selectedStaffIdRef.current, map);
+      setLoad("loaded");
+    } catch {
+      if (loadId === loadIdRef.current) setLoad("failed");
+    }
+  }, []);
+
   // On open: reset to the preselected nurse (if any) and fetch existing
   // availability so an edit replaces rather than blanks their record.
   useEffect(() => {
     if (!open) return;
-    let cancelled = false;
     const targetId = preselectedStaffId ?? "";
     selectedStaffIdRef.current = targetId;
     setSelectedStaffId(targetId);
     setSelectedDates([]);
     setNotes("");
     clearRefusal();
-
-    (async () => {
-      try {
-        const res = await fetch("/api/prn-availability");
-        const data: ExistingAvailability[] = await res.json();
-        if (cancelled) return;
-        const map = new Map<string, ExistingAvailability>();
-        if (Array.isArray(data)) {
-          for (const row of data) map.set(row.staffId, row);
-        }
-        setAvailabilityByStaff(map);
-        // Pre-load the target nurse's record unless the manager has already
-        // switched to someone else while the fetch was in flight.
-        if (selectedStaffIdRef.current === targetId) {
-          applyStaffRecord(targetId, map);
-        }
-      } catch {
-        if (!cancelled) setAvailabilityByStaff(new Map());
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [open, preselectedStaffId]);
+    void loadRecords();
+  }, [open, preselectedStaffId, loadRecords]);
 
   // When the manager picks a different nurse mid-dialog, reload that nurse's
   // existing dates/notes.
@@ -157,7 +158,11 @@ export function RecordAvailabilityDialog({
     [selectedDates],
   );
 
-  const canSubmit = !!selectedStaffId && !submitting;
+  const canSubmit = maySaveAvailability({
+    load,
+    staffId: selectedStaffId,
+    submitting,
+  });
 
   async function submit() {
     if (!canSubmit) return;
@@ -227,40 +232,48 @@ export function RecordAvailabilityDialog({
             />
           </div>
 
-          <div className="space-y-1.5">
-            <Label>Available days</Label>
-            <PresetChips
-              selected={selectedDates}
-              onChange={setSelectedDates}
-              from={from}
-              to={to}
-            />
-            <div className="flex justify-center rounded-md border">
-              <Calendar
-                mode="multiple"
-                selected={selectedDates}
-                onSelect={(days) => setSelectedDates(days ?? [])}
-                disabled={{ before: from, after: to }}
-                startMonth={from}
-                endMonth={to}
-              />
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {selectedIso.length} day{selectedIso.length === 1 ? "" : "s"}{" "}
-              selected
-            </p>
-          </div>
+          {load === "failed" && <LoadFailedNote onRetry={loadRecords} />}
+          {load === "loading" && (
+            <div className="h-72 animate-pulse rounded-md bg-muted" />
+          )}
+          {load === "loaded" && (
+            <>
+              <div className="space-y-1.5">
+                <Label>Available days</Label>
+                <PresetChips
+                  selected={selectedDates}
+                  onChange={setSelectedDates}
+                  from={from}
+                  to={to}
+                />
+                <div className="flex justify-center rounded-md border">
+                  <Calendar
+                    mode="multiple"
+                    selected={selectedDates}
+                    onSelect={(days) => setSelectedDates(days ?? [])}
+                    disabled={{ before: from, after: to }}
+                    startMonth={from}
+                    endMonth={to}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {selectedIso.length} day{selectedIso.length === 1 ? "" : "s"}{" "}
+                  selected
+                </p>
+              </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="prn-notes">Notes (optional)</Label>
-            <Textarea
-              id="prn-notes"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Anything worth noting about this availability"
-              rows={2}
-            />
-          </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="prn-notes">Notes (optional)</Label>
+                <Textarea
+                  id="prn-notes"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Anything worth noting about this availability"
+                  rows={2}
+                />
+              </div>
+            </>
+          )}
         </div>
 
         <SaveRefusedNote message={refused} daysPutBack={daysPutBack} />

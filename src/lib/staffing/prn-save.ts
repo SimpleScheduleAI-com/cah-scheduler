@@ -151,7 +151,10 @@ export function saveAvailability(params: {
   const availableDates = serializeAvailableDates(
     body?.availableDates as string[],
   );
-  const notes =
+  // The note is the manager's: a nurse's save keeps it, and so does a request
+  // that does not mention it. An empty one from a manager clears it.
+  const keepNotes = callerStaffId !== null || body?.notes === undefined;
+  const sentNotes =
     typeof body?.notes === "string" && body.notes.trim()
       ? body.notes.trim()
       : null;
@@ -191,6 +194,9 @@ export function saveAvailability(params: {
         .where(inArray(prnAvailability.id, others))
         .run();
     }
+    const storedNotes =
+      kept?.notes ?? rows.find((r) => r.notes !== null)?.notes ?? null;
+    const notes = keepNotes ? storedNotes : sentNotes;
     const values = { scheduleId, availableDates, notes };
     const row = kept
       ? db
@@ -214,7 +220,7 @@ export function saveAvailability(params: {
         ? `PRN availability changed for ${fullName(person)}: ${count(availableDates.length)} (was ${before.size})`
         : `PRN availability recorded for ${fullName(person)}: ${count(availableDates.length)}`,
       previousState: kept
-        ? { availableDates: [...before].sort(), notes: kept.notes }
+        ? { availableDates: [...before].sort(), notes: storedNotes }
         : undefined,
       newState: row as unknown as Record<string, unknown>,
       performedBy: performer(person, callerStaffId),
