@@ -268,7 +268,7 @@ describe("decisions are final and valid", () => {
     expect(w.leaveRow().endDate).toBe(PLANNED);
   });
 
-  it.each(["cancelled", "aproved", "", 7, null])(
+  it.each(["canceled", "aproved", "", 7, null])(
     "status %j answers 400",
     async (status) => {
       const w = await world();

@@ -3,7 +3,7 @@
  *
  * Design:
  * - The composers are PURE: given the event facts they return a NotificationDraft
- *   (staffId, type, title, body, href). They import nothing and touch no DB, so
+ *   (staffId, type, title, body, href). They touch no DB, so
  *   they are fully unit-testable (title/body wording is what tends to regress).
  * - `insertNotification` is the only DB touch. It is db-agnostic: it takes a
  *   drizzle-style `db` with `.insert(table).values(row).run()` and the
@@ -13,6 +13,8 @@
  *   in try/catch that logs — a failure to notify must never break the main
  *   mutation (a published schedule, an approved swap, a decided leave).
  */
+
+import { formatDateAs } from "@/lib/date/display";
 
 export type NotificationType =
   | "schedule_published"
@@ -260,6 +262,42 @@ export function composeLeaveDecided(params: {
     type: "leave_decided",
     title: approved ? "Leave approved" : "Leave denied",
     body: `${params.startDate} – ${params.endDate}${why}`,
+    href: "/my/leave",
+  };
+}
+
+/**
+ * An approved leave was cancelled → its nurse, once. Only posted shifts are
+ * named: she was never told of a draft.
+ */
+export function composeLeaveCancelled(params: {
+  staffId: string;
+  startDate: string;
+  endDate: string;
+  reason: string;
+  backOn: { date: string; shift: string }[];
+  notPutBack: { date: string; shift: string }[];
+}): NotificationDraft {
+  const day = (d: string) => formatDateAs(d, "EEE, MMM d");
+  const list = (shifts: { date: string; shift: string }[]) =>
+    shifts.map((s) => `${day(s.date)} (${s.shift})`).join("; ");
+  const dates =
+    params.startDate === params.endDate
+      ? day(params.startDate)
+      : `${day(params.startDate)} to ${day(params.endDate)}`;
+  return {
+    staffId: params.staffId,
+    type: "leave_decided",
+    title: "Leave cancelled",
+    body: [
+      `Your leave for ${dates} was cancelled. Reason: ${params.reason.replace(/\.+$/, "")}.`,
+      ...(params.backOn.length
+        ? [`You are back on: ${list(params.backOn)}.`]
+        : []),
+      ...(params.notPutBack.length
+        ? [`Not put back: ${list(params.notPutBack)}.`]
+        : []),
+    ].join(" "),
     href: "/my/leave",
   };
 }

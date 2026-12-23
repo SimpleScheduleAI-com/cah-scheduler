@@ -6,6 +6,7 @@
  * the place still needs a nurse until it is filled or cancelled.
  */
 import {
+  isLeaveCancelledReason,
   isPutBackReason,
   replaceReasonOf,
 } from "@/lib/schedules/replace-reasons";
@@ -39,9 +40,10 @@ export function openShiftStatusBadge(row: {
     case "filled":
       return { label: "Filled", variant: "secondary" };
     case "cancelled": {
-      const closed = isPutBackReason(row.notes)
-        ? row.notes
-        : replaceReasonOf(row.notes);
+      const closed =
+        isPutBackReason(row.notes) || isLeaveCancelledReason(row.notes)
+          ? row.notes
+          : replaceReasonOf(row.notes);
       if (closed)
         return { label: "Cancelled", variant: "outline", detail: closed };
       return row.reason === "leave_approved"

@@ -53,6 +53,10 @@ import {
 } from "@/lib/swap/swap-request-state";
 import { tellVoidedSwaps } from "@/lib/swap/voided-swap-notices";
 
+/** Marks a callout that an approved leave opened, not a phone call. */
+export const LEAVE_CALLOUT_DETAIL =
+  "Leave approved - urgent replacement needed";
+
 type LeaveRow = typeof staffLeave.$inferSelect;
 
 /** Best-effort: a message that cannot be written never breaks the decision. */
@@ -183,7 +187,7 @@ function openCoverage(
         staffId,
         shiftId: a.shiftId,
         reason: "other",
-        reasonDetail: "Leave approved - urgent replacement needed",
+        reasonDetail: LEAVE_CALLOUT_DETAIL,
         status: "open",
       })
       .returning()
@@ -193,6 +197,7 @@ function openCoverage(
       entityId: created.id,
       action: "callout_logged",
       description: `Callout created due to approved leave for ${staffName}, shift on ${a.date}`,
+      previousState: { assignmentStatus: a.status },
       performedBy: "system",
     });
     return;
@@ -221,6 +226,7 @@ function openCoverage(
     entityId: plan.openShiftId,
     action: "open_shift_created",
     description: `Coverage request created for shift on ${a.date}. At that time ${ownStaff === 0 ? "none" : ownStaff} of your staff could take it.`,
+    previousState: { assignmentStatus: a.status },
     newState: {
       candidates: candidates.map((c) => ({
         staffId: c.staffId,

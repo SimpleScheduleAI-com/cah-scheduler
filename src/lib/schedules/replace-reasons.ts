@@ -11,6 +11,13 @@ export const putBackReason = (name: string) => `${name}${PUT_BACK}`;
 export const isPutBackReason = (note: string | null | undefined) =>
   note?.endsWith(PUT_BACK) ?? false;
 
+/** Why a coverage request was closed when the leave behind it was cancelled. */
+const LEAVE_CANCELLED = "'s leave was cancelled";
+export const leaveCancelledReason = (name: string) =>
+  `${name}${LEAVE_CANCELLED}`;
+export const isLeaveCancelledReason = (note: string | null | undefined) =>
+  note?.endsWith(LEAVE_CANCELLED) ?? false;
+
 const NOT_A_DRAFT = "Only a draft schedule can take another option.";
 
 /**

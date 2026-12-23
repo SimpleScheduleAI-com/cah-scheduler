@@ -1,5 +1,6 @@
 /** What may be done to a leave request, and how a refusal is answered. */
 import { NextResponse } from "next/server";
+import { shownLeaveStatus } from "@/lib/leave/leave-status";
 
 /** Thrown inside the write's transaction: nothing is saved, the manager reads why. */
 export class LeaveRefused extends Error {
@@ -26,11 +27,13 @@ export function leaveErrorResponse(err: unknown): NextResponse {
 }
 
 /** Only a waiting request can be decided or edited. Call it inside the transaction. */
-export function assertPending(leave: { status: string } | undefined): void {
+export function assertPending(
+  leave: { status: string; approvedAt?: string | null } | undefined,
+): void {
   if (!leave) throw new LeaveRefused("Leave not found", 404);
   if (leave.status !== "pending")
     throw new LeaveRefused(
-      `This leave request was already ${leave.status}, so it cannot be changed.`,
+      `This leave request was already ${shownLeaveStatus(leave)}, so it cannot be changed.`,
     );
 }
 

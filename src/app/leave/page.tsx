@@ -46,9 +46,17 @@ import { fetchJson } from "@/lib/fetch-json";
 import { errorTextFrom } from "@/lib/api-error";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import {
+  type LeaveCancelOutcome,
   type LeaveOutcome,
+  leaveCancelledSentence,
   leaveOutcomeSentence,
 } from "@/lib/leave/leave-outcome";
+import {
+  LEAVE_STATUS_LABELS,
+  type ShownLeaveStatus,
+  shownLeaveStatus,
+} from "@/lib/leave/leave-status";
+import { CancelLeaveDialog } from "@/components/leave/cancel-leave-dialog";
 import { parseDbTime } from "@/lib/date/db-time";
 import { endBeforeStart } from "@/lib/date/period";
 
@@ -89,12 +97,13 @@ const leaveTypeLabels: Record<string, string> = {
 };
 
 const statusColors: Record<
-  string,
+  ShownLeaveStatus,
   "default" | "secondary" | "destructive" | "warning"
 > = {
   pending: "warning",
   approved: "default",
   denied: "destructive",
+  cancelled: "secondary",
 };
 
 function calcDays(startDate: string, endDate: string): number {
@@ -135,9 +144,7 @@ export default function LeavePage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [filter, setFilter] = useState<
-    "all" | "pending" | "approved" | "denied"
-  >("all");
+  const [filter, setFilter] = useState<"all" | ShownLeaveStatus>("all");
 
   // Guard: acting on a REAL request while the tutorial is active asks first.
   const [confirmRealOpen, setConfirmRealOpen] = useState(false);
@@ -152,6 +159,10 @@ export default function LeavePage() {
   const [denyTarget, setDenyTarget] = useState<LeaveRequest | null>(null);
   const [denialReason, setDenialReason] = useState("");
   const [denyError, setDenyError] = useState("");
+
+  // The approved leave being cancelled, and why that failed.
+  const [cancelTarget, setCancelTarget] = useState<LeaveRequest | null>(null);
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
   const [form, setForm] = useState({
     staffId: "",
@@ -319,6 +330,41 @@ export default function LeavePage() {
     fetchData();
   }
 
+  async function handleCancelLeave(cancelReason: string) {
+    if (!cancelTarget || saving) return;
+    setCancelError(null);
+    const { data, error } = await send(
+      "PUT",
+      `/api/staff-leave/${cancelTarget.id}`,
+      { status: "cancelled", cancelReason },
+    );
+    if (error) {
+      setCancelError(error);
+      fetchData();
+      return;
+    }
+    const { outcome } = data as { outcome: LeaveCancelOutcome };
+    addToast({
+      title: "Leave cancelled",
+      description: leaveCancelledSentence(
+        outcome,
+        `${cancelTarget.staffFirstName} ${cancelTarget.staffLastName}`,
+      ),
+      variant: outcome.notPutBack.length > 0 ? "warning" : "success",
+      duration: 10_000,
+    });
+    setCancelTarget(null);
+    setDetailRequest(null);
+    window.dispatchEvent(new Event("onboarding-refresh"));
+    fetchData();
+  }
+
+  const askToCancel = (req: LeaveRequest) =>
+    guardRealAction(req, () => {
+      setCancelError(null);
+      setCancelTarget(req);
+    });
+
   // While practice is active, acting on a NON-practice (real) row confirms first.
   // Practice rows act immediately. Never blocks — just a guardrail.
   function guardRealAction(req: LeaveRequest, act: () => void) {
@@ -333,7 +379,7 @@ export default function LeavePage() {
   const filteredRequests =
     filter === "all"
       ? leaveRequests
-      : leaveRequests.filter((r) => r.status === filter);
+      : leaveRequests.filter((r) => shownLeaveStatus(r) === filter);
 
   const pendingCount = leaveRequests.filter(
     (r) => r.status === "pending",
@@ -355,21 +401,23 @@ export default function LeavePage() {
       <GuideNudge />
 
       <div className="mb-4 flex gap-2">
-        {(["all", "pending", "approved", "denied"] as const).map((f) => (
-          <Button
-            key={f}
-            variant={filter === f ? "default" : "outline"}
-            size="sm"
-            onClick={() => setFilter(f)}
-          >
-            {f.charAt(0).toUpperCase() + f.slice(1)}
-            {f === "pending" && pendingCount > 0 && (
-              <Badge variant="secondary" className="ml-2">
-                {pendingCount}
-              </Badge>
-            )}
-          </Button>
-        ))}
+        {(["all", "pending", "approved", "denied", "cancelled"] as const).map(
+          (f) => (
+            <Button
+              key={f}
+              variant={filter === f ? "default" : "outline"}
+              size="sm"
+              onClick={() => setFilter(f)}
+            >
+              {f.charAt(0).toUpperCase() + f.slice(1)}
+              {f === "pending" && pendingCount > 0 && (
+                <Badge variant="secondary" className="ml-2">
+                  {pendingCount}
+                </Badge>
+              )}
+            </Button>
+          ),
+        )}
       </div>
 
       <Card>
@@ -472,8 +520,8 @@ export default function LeavePage() {
                         {calcDays(req.startDate, req.endDate)}d
                       </TableCell>
                       <TableCell>
-                        <Badge variant={statusColors[req.status]}>
-                          {req.status}
+                        <Badge variant={statusColors[shownLeaveStatus(req)]}>
+                          {LEAVE_STATUS_LABELS[shownLeaveStatus(req)]}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
@@ -509,6 +557,16 @@ export default function LeavePage() {
                                 Deny
                               </Button>
                             </>
+                          )}
+                          {req.status === "approved" && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={saving}
+                              onClick={() => askToCancel(req)}
+                            >
+                              Cancel leave
+                            </Button>
                           )}
                           <Button
                             size="sm"
@@ -576,10 +634,10 @@ export default function LeavePage() {
                   Status
                 </span>
                 <Badge
-                  variant={statusColors[detailRequest.status]}
+                  variant={statusColors[shownLeaveStatus(detailRequest)]}
                   className="w-fit"
                 >
-                  {detailRequest.status}
+                  {LEAVE_STATUS_LABELS[shownLeaveStatus(detailRequest)]}
                 </Badge>
 
                 <span className="font-medium text-muted-foreground">
@@ -587,29 +645,30 @@ export default function LeavePage() {
                 </span>
                 <span>{fmtStamp(detailRequest.submittedAt)}</span>
 
-                {detailRequest.status === "approved" &&
-                  detailRequest.approvedAt && (
-                    <>
-                      <span className="font-medium text-muted-foreground">
-                        Approved
-                      </span>
-                      <span>{fmtStamp(detailRequest.approvedAt)}</span>
-                      {detailRequest.approvedBy && (
-                        <>
-                          <span className="font-medium text-muted-foreground">
-                            Approved By
-                          </span>
-                          <span>{detailRequest.approvedBy}</span>
-                        </>
-                      )}
-                    </>
-                  )}
+                {detailRequest.approvedAt && (
+                  <>
+                    <span className="font-medium text-muted-foreground">
+                      Approved
+                    </span>
+                    <span>{fmtStamp(detailRequest.approvedAt)}</span>
+                    {detailRequest.approvedBy && (
+                      <>
+                        <span className="font-medium text-muted-foreground">
+                          Approved By
+                        </span>
+                        <span>{detailRequest.approvedBy}</span>
+                      </>
+                    )}
+                  </>
+                )}
 
                 {detailRequest.status === "denied" &&
                   detailRequest.denialReason && (
                     <>
                       <span className="font-medium text-muted-foreground">
-                        Denial Reason
+                        {shownLeaveStatus(detailRequest) === "cancelled"
+                          ? "Why Cancelled"
+                          : "Denial Reason"}
                       </span>
                       <span className="text-destructive">
                         {detailRequest.denialReason}
@@ -637,10 +696,36 @@ export default function LeavePage() {
                     </>
                   )}
               </div>
+              {detailRequest.status === "approved" && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={saving}
+                  onClick={() => askToCancel(detailRequest)}
+                >
+                  Cancel leave
+                </Button>
+              )}
             </div>
           )}
         </DialogContent>
       </Dialog>
+
+      {cancelTarget && (
+        <CancelLeaveDialog
+          key={cancelTarget.id}
+          staffName={`${cancelTarget.staffFirstName} ${cancelTarget.staffLastName}`}
+          dates={
+            cancelTarget.startDate === cancelTarget.endDate
+              ? fmtDate(cancelTarget.startDate)
+              : `${fmtDate(cancelTarget.startDate)} to ${fmtDate(cancelTarget.endDate)}`
+          }
+          saving={saving}
+          error={cancelError}
+          onCancel={() => setCancelTarget(null)}
+          onConfirm={handleCancelLeave}
+        />
+      )}
 
       {/* Deny Dialog */}
       <Dialog

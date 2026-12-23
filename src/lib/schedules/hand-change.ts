@@ -12,9 +12,11 @@ import {
   shift,
   shiftSwapRequest,
   staff,
+  staffLeave,
 } from "@/db/schema";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { approvedLeaveCheck } from "@/lib/leave/approved-leave";
+import { shownLeaveStatus } from "@/lib/leave/leave-status";
 import { STILL_OPEN_STATUSES } from "@/lib/coverage/open-shift-status";
 import { putBackReason } from "@/lib/schedules/replace-reasons";
 import {
@@ -191,6 +193,21 @@ function removalReason(assignmentId: string): string | null {
   );
 }
 
+/** A leave of hers over this date was approved and later cancelled. */
+function leaveWasCancelled(staffId: string, date: string): boolean {
+  return db
+    .select()
+    .from(staffLeave)
+    .where(eq(staffLeave.staffId, staffId))
+    .all()
+    .some(
+      (l) =>
+        shownLeaveStatus(l) === "cancelled" &&
+        l.startDate <= date &&
+        date <= l.endDate,
+    );
+}
+
 /**
  * The record this nurse already has on the shift (there is one per nurse and
  * shift); null when there is none. Her own shift that Remove took off can be put
@@ -223,6 +240,13 @@ export function heldRecord(
     return approvedLeaveCheck([staffId])(staffId, held.date)
       ? { refused: `${name} is on approved leave that day.` }
       : { reuse: held.id };
+  // The leave that took her off was cancelled: nothing keeps her off it now.
+  if (
+    held.status === "cancelled" &&
+    leaveWasCancelled(staffId, held.date) &&
+    !approvedLeaveCheck([staffId])(staffId, held.date)
+  )
+    return { reuse: held.id };
   const what =
     held.status === "called_out"
       ? "called out of this shift"
