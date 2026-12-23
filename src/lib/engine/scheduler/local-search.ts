@@ -5,7 +5,8 @@ import type {
   SchedulerContext,
   WeightProfile,
 } from "./types";
-import { SchedulerState, getWeekStart } from "./state";
+import { getWeekStart, type SchedulerState } from "./state";
+import { buildStateFrom } from "./understaffed";
 import { passesHardRules, isICUUnit } from "./eligibility";
 import { softPenalty } from "./scoring";
 import { addDays, getWeekendId, isWeekend } from "@/lib/date/week";
@@ -297,6 +298,10 @@ function totalStreakPenalty(
  * holds in it. (It used to leave always, so handing over the Saturday of a
  * weekend she also works the Sunday of read as a broken streak: a phantom gain
  * of a whole streak penalty, in both directions of the same swap.)
+ *
+ * The weekends before the schedule come from the record of earlier schedules
+ * when the state has one (1.34.0), in place of her seeded rows of those days:
+ * what she gives up here never takes one of them away.
  */
 export function staffConsecWeekendDelta(
   staffId: string,
@@ -309,7 +314,10 @@ export function staffConsecWeekendDelta(
   // Shifts held per weekend: a nurse who works Saturday and Sunday and gives up
   // one of them still works that weekend.
   const shiftsInWeekend = new Map<string, number>();
+  const earlier = state.weekendsBeforeSchedule(staffId);
+  for (const wid of earlier?.weekends ?? []) shiftsInWeekend.set(wid, Infinity);
   for (const a of state.getStaffAssignments(staffId)) {
+    if (earlier && a.date < earlier.before) continue;
     const wid = weekendIdForDate(a.date);
     if (wid) shiftsInWeekend.set(wid, (shiftsInWeekend.get(wid) ?? 0) + 1);
   }
@@ -765,10 +773,8 @@ export function localSearch(
   const assignments = [...result.assignments];
 
   // Build state once — updated incrementally on every accepted swap
-  const state = new SchedulerState();
-  for (const a of assignments) state.addAssignment(a);
-  // Prior-period seed: keeps boundary rest/consecutive/60h checks valid in swaps
-  for (const p of context.priorAssignments ?? []) state.addAssignment(p);
+  // (with the outside rows and the record of earlier schedules)
+  const state = buildStateFrom(assignments, context);
 
   let currentPenalty = computeTotalPenalty(
     assignments,
@@ -951,10 +957,8 @@ export function overtimeReductionSweep(
   const assignments = [...initialAssignments];
 
   // Build state once — updated incrementally on each accepted swap
-  const state = new SchedulerState();
-  for (const a of assignments) state.addAssignment(a);
-  // Prior-period seed: keeps boundary rest/consecutive/60h checks valid in swaps
-  for (const p of context.priorAssignments ?? []) state.addAssignment(p);
+  // (with the outside rows and the record of earlier schedules)
+  const state = buildStateFrom(assignments, context);
 
   let currentPenalty = computeTotalPenalty(
     assignments,
@@ -1347,10 +1351,8 @@ export function weekendRedistributionSweep(
   const assignments = [...initialAssignments];
 
   // Build state once — updated incrementally on each accepted swap
-  const state = new SchedulerState();
-  for (const a of assignments) state.addAssignment(a);
-  // Prior-period seed: keeps boundary rest/consecutive/60h checks valid in swaps
-  for (const p of context.priorAssignments ?? []) state.addAssignment(p);
+  // (with the outside rows and the record of earlier schedules)
+  const state = buildStateFrom(assignments, context);
 
   let currentPenalty = computeTotalPenalty(
     assignments,
@@ -1566,19 +1568,11 @@ export function weekendRedistributionSweep(
         const exDate = assignments[exIdx].date;
         // (date arithmetic through the UTC-safe helpers of lib/date/week)
         const exSat = getWeekendId(exDate);
-        let streakBack = 0;
-        for (let i = 1; i <= lookBound; i++) {
-          const prevSat = addDays(exSat, -7 * i);
-          const prevSun = addDays(prevSat, 1);
-          if (
-            state.hasWorkedDate(exStaffId, prevSat) ||
-            state.hasWorkedDate(exStaffId, prevSun)
-          ) {
-            streakBack++;
-          } else {
-            break;
-          }
-        }
+        const streakBack = state.weekendsInARowBefore(
+          exStaffId,
+          exSat,
+          lookBound,
+        );
         if (1 + streakBack <= maxConsecutiveWknd) continue; // no streak violation here
 
         // Candidate partners: any other nurse who counts, lowest weekend share

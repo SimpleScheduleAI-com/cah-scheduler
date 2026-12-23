@@ -12,17 +12,31 @@ import { computeCoverage, formatCounts } from "@/lib/staffing/coverage";
 import { canFillPlace, type PlaceKind } from "@/lib/staffing/places";
 import { roleLabel } from "@/lib/staffing/labels";
 
-/** One state holding `assignments` plus the prior period's seeded final week, so
- *  boundary rest/consecutive/60h checks stay valid. */
+/**
+ * One state holding `assignments` and, from the context, the outside rows (so
+ * boundary rest/consecutive/60h checks stay valid) and the record of earlier
+ * schedules (so runs of weekends are seen across the start). Hand it the
+ * context: a state made from the rows alone does not know the earlier weekends
+ * (a test holds the scheduler to it). A bare list of outside rows is for tests.
+ */
 export function buildStateFrom(
-  assignments: AssignmentDraft[],
-  priorAssignments?: AssignmentDraft[],
+  assignments: readonly AssignmentDraft[],
+  context?:
+    | Pick<SchedulerContext, "priorAssignments" | "fairnessHistory">
+    | readonly AssignmentDraft[],
 ): SchedulerState {
+  const { priorAssignments, fairnessHistory } = isRows(context)
+    ? { priorAssignments: context, fairnessHistory: undefined }
+    : (context ?? {});
   const s = new SchedulerState();
+  s.useHistory(fairnessHistory);
   for (const a of assignments) s.addAssignment(a);
   for (const p of priorAssignments ?? []) s.addAssignment(p);
   return s;
 }
+
+const isRows = (x: unknown): x is readonly AssignmentDraft[] =>
+  Array.isArray(x);
 
 /** Prefix for reasons recorded against a place, e.g. "RN: ". */
 export function placeLabel(place: PlaceKind): string {
@@ -128,7 +142,7 @@ export function countCoverFlags(
   supervisorCovered: number;
   supervisorMissing: number;
 } {
-  const state = buildStateFrom(assignments, context.priorAssignments);
+  const state = buildStateFrom(assignments, context);
   let chargeCovered = 0;
   let chargeMissing = 0;
   let supervisorCovered = 0;
@@ -153,7 +167,7 @@ export function describeUnderstaffed(
   assignments: AssignmentDraft[],
   context: SchedulerContext,
 ): UnderstaffedShift[] {
-  const state = buildStateFrom(assignments, context.priorAssignments);
+  const state = buildStateFrom(assignments, context);
   return context.shifts.flatMap((shift): UnderstaffedShift[] => {
     const sa = state.getShiftAssignments(shift.id);
     const need = shiftNeed(shift, { unitConfig: context.unitConfig });

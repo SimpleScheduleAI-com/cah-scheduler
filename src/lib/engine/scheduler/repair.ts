@@ -107,7 +107,7 @@ function findViolations(
   assignments: AssignmentDraft[],
   context: SchedulerContext,
 ): ViolatedShift[] {
-  const state = buildStateFrom(assignments, context.priorAssignments);
+  const state = buildStateFrom(assignments, context);
   const result: ViolatedShift[] = [];
 
   for (const shift of context.shifts) {
@@ -161,7 +161,7 @@ function tryDirect(
   inputs: ChoiceInputs,
   policy: CostPolicy,
 ): AssignmentDraft[] | null {
-  const state = buildStateFrom(assignments, context.priorAssignments);
+  const state = buildStateFrom(assignments, context);
   const onShift = new Set(
     state.getShiftAssignments(shift.id).map((a) => a.staffId),
   );
@@ -339,7 +339,7 @@ function tryPastOwnLimit(
   policy: CostPolicy,
   finalFill?: FinalFillReport,
 ): AssignmentDraft[] | null {
-  const state = buildStateFrom(assignments, context.priorAssignments);
+  const state = buildStateFrom(assignments, context);
   const onShift = state.getShiftAssignments(shift.id);
   const onShiftIds = new Set(onShift.map((a) => a.staffId));
 
@@ -459,7 +459,7 @@ function trySwap(
 
     // Build temporary state without the donor assignment
     const tempAssignments = assignments.filter((a) => a !== donor);
-    const tempState = buildStateFrom(tempAssignments, context.priorAssignments);
+    const tempState = buildStateFrom(tempAssignments, context);
 
     // Can this nurse fill the violated shift in this new state?
     const staff = context.staffMap.get(donor.staffId)!;
@@ -502,7 +502,7 @@ function trySwap(
 
     // Back-fill the vacated donor slot (best-effort)
     // This restores the donor shift's staffing so it doesn't stay understaffed.
-    const backfillState = buildStateFrom(result, context.priorAssignments);
+    const backfillState = buildStateFrom(result, context);
     const donorOnShift = new Set(
       backfillState.getShiftAssignments(donorShift.id).map((a) => a.staffId),
     );
@@ -548,7 +548,7 @@ function tryDirectPlace(
   inputs: ChoiceInputs,
   policy: CostPolicy,
 ): AssignmentDraft[] | null {
-  const state = buildStateFrom(assignments, context.priorAssignments);
+  const state = buildStateFrom(assignments, context);
   const onShift = new Set(
     state.getShiftAssignments(shift.id).map((a) => a.staffId),
   );
@@ -616,7 +616,7 @@ function tryRelease(
   inputs: ChoiceInputs,
   policy: CostPolicy,
 ): AssignmentDraft[] | null {
-  const state = buildStateFrom(assignments, context.priorAssignments);
+  const state = buildStateFrom(assignments, context);
   const onShift = new Set(
     state.getShiftAssignments(shift.id).map((a) => a.staffId),
   );

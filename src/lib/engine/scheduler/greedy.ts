@@ -6,9 +6,9 @@ import type {
   SchedulerContext,
   WeightProfile,
 } from "./types";
-import { SchedulerState, shiftEndDateTime } from "./state";
+import { shiftEndDateTime, type SchedulerState } from "./state";
 import { passesHardRules, isICUUnit } from "./eligibility";
-import { placeShortReasons } from "./understaffed";
+import { buildStateFrom, placeShortReasons } from "./understaffed";
 import { softPenalty } from "./scoring";
 import {
   choiceInputs,
@@ -144,13 +144,11 @@ export function greedyConstruct(
   weights: WeightProfile,
   policy: CostPolicy = weights.costPolicy,
 ): GenerationResult {
-  const state = new SchedulerState();
-  // Seed the prior period's final week so rest-hours, consecutive-days, and
-  // 60h-window checks see across the schedule boundary. These drafts live
-  // only in state (synthetic shiftIds) — never in the returned assignments.
-  for (const p of context.priorAssignments ?? []) {
-    state.addAssignment(p);
-  }
+  // Seeded with the prior period's final week so rest-hours, consecutive-days,
+  // and 60h-window checks see across the schedule boundary (these drafts live
+  // only in state, with synthetic shiftIds, never in the returned assignments),
+  // and with the record of earlier schedules for runs of weekends.
+  const state = buildStateFrom([], context);
   const assignments: AssignmentDraft[] = [];
   const understaffed: GenerationResult["understaffed"] = [];
 

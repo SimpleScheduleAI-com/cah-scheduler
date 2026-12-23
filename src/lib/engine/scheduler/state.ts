@@ -6,6 +6,10 @@ import {
   getWeekEnd,
   getWeekendId,
 } from "@/lib/date/week";
+import {
+  incomingRun,
+  type EarlierWeekends,
+} from "@/lib/history/fairness-history";
 
 // Canonical Mon–Sun, UTC-safe week helpers live in @/lib/date/week. Re-exported
 // here so existing importers of these names from this module keep working.
@@ -46,6 +50,18 @@ export class SchedulerState {
   private _totalCount = 0;
   /** Outside rows that are not in the 7 days before the period (see totalAssignmentCount). */
   private _outsideCount = 0;
+  /** The record of earlier schedules (1.34.0); see useHistory. */
+  private history: EarlierWeekends | undefined;
+
+  /**
+   * Gives the state the record of earlier schedules. It answers the questions
+   * about whole weekends below for the days before the schedule; it adds no
+   * rows, so hours, rest and days in a row see nothing of it. `buildStateFrom`
+   * calls it; clones share it.
+   */
+  useHistory(history: EarlierWeekends | undefined): void {
+    this.history = history;
+  }
 
   addAssignment(draft: AssignmentDraft): void {
     // Staff list — maintain sorted order by date then startTime for predictable retrieval
@@ -316,6 +332,78 @@ export class SchedulerState {
   }
 
   /**
+   * Whether she works on `date`, for a weekend measure: the record of earlier
+   * schedules answers for a weekend day before the schedule (a Sunday start
+   * asks about the Saturday before), her rows for every other day. Without a
+   * record this is `hasWorkedDate`.
+   */
+  worksWeekendDay(staffId: string, date: string): boolean {
+    if (this.history && date < this.history.before)
+      return (
+        this.history.earlierWeekends.get(staffId)?.has(getWeekendId(date)) ??
+        false
+      );
+    return this.hasWorkedDate(staffId, date);
+  }
+
+  /**
+   * True when she works a day of the weekend whose Saturday is `saturday`. The
+   * one way to ask it: the rows seeded for the 7 days before the schedule are
+   * for hours and rest, and hold neither the weekends further back nor only
+   * the schedules that count (src/lib/history/record-schedules.ts).
+   */
+  worksWeekend(staffId: string, saturday: string): boolean {
+    return (
+      this.worksWeekendDay(staffId, saturday) ||
+      this.worksWeekendDay(staffId, addDays(saturday, 1))
+    );
+  }
+
+  /** Weekends in a row she works just before the one of `saturday`, looking at most `most` back. */
+  weekendsInARowBefore(
+    staffId: string,
+    saturday: string,
+    most: number,
+  ): number {
+    let n = 0;
+    while (
+      n < most &&
+      this.worksWeekend(staffId, addDays(saturday, -7 * (n + 1)))
+    )
+      n++;
+    return n;
+  }
+
+  /**
+   * How long a run of weekends the one of `saturday` would be in if she worked
+   * it (itself counted), looking at most `most` weekends to either side.
+   */
+  weekendRunWith(staffId: string, saturday: string, most: number): number {
+    let after = 0;
+    while (
+      after < most &&
+      this.worksWeekend(staffId, addDays(saturday, 7 * (after + 1)))
+    )
+      after++;
+    return 1 + this.weekendsInARowBefore(staffId, saturday, most) + after;
+  }
+
+  /**
+   * The weekends she arrives with from earlier schedules (`incomingRun`), and
+   * the date they end before; null when the state has no record.
+   */
+  weekendsBeforeSchedule(
+    staffId: string,
+  ): { before: string; weekends: readonly string[] } | null {
+    return this.history
+      ? {
+          before: this.history.before,
+          weekends: incomingRun(this.history, staffId),
+        }
+      : null;
+  }
+
+  /**
    * The weekends `staffId` works in the period so far: distinct
    * Saturday-anchored weekends (Saturday + Sunday = one weekend) of her rows in
    * this schedule and her other units' rows inside the period. The 7 days
@@ -404,6 +492,7 @@ export class SchedulerState {
     const copy = new SchedulerState();
     copy._totalCount = this._totalCount;
     copy._outsideCount = this._outsideCount;
+    copy.history = this.history;
     for (const [id, list] of this.assignmentsByStaff) {
       copy.assignmentsByStaff.set(id, [...list]);
     }

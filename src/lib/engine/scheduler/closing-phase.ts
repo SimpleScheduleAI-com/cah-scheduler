@@ -691,7 +691,7 @@ function closingPhaseInOrder(
   const rank = (id: string) => order.get(id) ?? Number.MAX_SAFE_INTEGER;
 
   const list = [...assignments];
-  const state = buildStateFrom(list, prior);
+  const state = buildStateFrom(list, context);
   const allRows = (id: string) => state.getStaffAssignments(id);
   const ownRows = (id: string) => allRows(id).filter((r) => !r.outside);
 

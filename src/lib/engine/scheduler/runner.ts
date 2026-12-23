@@ -463,10 +463,7 @@ export function measureCandidate(
   const score = roundScores(raw);
   const short = countShortShifts(assignments, context);
   const cover = countCoverFlags(assignments, context);
-  const contract = contractHours(
-    buildStateFrom(assignments, context.priorAssignments),
-    context,
-  );
+  const contract = contractHours(buildStateFrom(assignments, context), context);
   return {
     source,
     assignments,

@@ -137,7 +137,7 @@ export function replaceAgencyShifts(
     );
   if (agencyIndices.length === 0) return list;
 
-  const state = buildStateFrom(list, context.priorAssignments);
+  const state = buildStateFrom(list, context);
   const inputs = choiceInputs(context);
   const holidays = context.publicHolidays.map((h) => h.date);
   const historical = context.historicalWeekendCounts ?? new Map();
@@ -397,7 +397,7 @@ export function replaceStaffOvertimeWithAgency(
     return !!s && s.employmentType !== "agency";
   };
 
-  const state = buildStateFrom(list, context.priorAssignments);
+  const state = buildStateFrom(list, context);
   // Overtime assignments with no taker, left alone for the rest of the pass.
   const stuck = new Set<number>();
 
@@ -551,7 +551,7 @@ export function handOffExtraWeekends(
   if (over(assignments, new Set()).length === 0) return nothing;
 
   const list = assignments.map((a) => ({ ...a }));
-  const state = buildStateFrom(list, prior);
+  const state = buildStateFrom(list, context);
   const targets = buildTargets(context);
   const period = periodInfo(context);
   const handedOff = { ...NO_HAND_OFFS };
@@ -595,9 +595,7 @@ export function handOffExtraWeekends(
     const lost = rows.reduce((sum, { a }) => sum + a.durationHours, 0);
     const kinds: TakerKind[] = ["perDiem", "staff", "agency"];
     for (const kind of kinds) {
-      const works = (s: StaffInfo) =>
-        state.hasWorkedDate(s.id, saturday) ||
-        state.hasWorkedDate(s.id, addDays(saturday, 1));
+      const works = (s: StaffInfo) => state.worksWeekend(s.id, saturday);
       const ofKind = context.staffList.filter(
         (s) =>
           s.isActive &&
@@ -818,7 +816,7 @@ export function weekendsKeptWithAgency(
       context.staffMap.get(a.staffId)?.employmentType === "agency",
   );
   if (bookings.length === 0) return kept;
-  const state = buildStateFrom(assignments, context.priorAssignments);
+  const state = buildStateFrom(assignments, context);
   const below = belowContractOn(context);
   for (const booked of bookings) {
     const agent = context.staffMap.get(booked.staffId);

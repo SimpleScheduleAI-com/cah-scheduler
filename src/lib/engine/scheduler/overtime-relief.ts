@@ -141,7 +141,7 @@ export function relievableOvertime(
 ): AssignmentDraft[] {
   const list = assignments.map((a) => ({ ...a }));
   recomputeOvertimeFlags(list, context.priorAssignments ?? []);
-  const state = buildStateFrom(list, context.priorAssignments);
+  const state = buildStateFrom(list, context);
   return overtimeIndices(list)
     .filter((i) => findMove(list, i, state, context, null) !== null)
     .map((i) => assignments[i]);
@@ -162,7 +162,7 @@ export function relieveOvertime(
 ): AssignmentDraft[] {
   const list = assignments.map((a) => ({ ...a }));
   const prior = context.priorAssignments ?? [];
-  const state = buildStateFrom(list, prior);
+  const state = buildStateFrom(list, context);
   const inputs = choiceInputs(context);
   const pick: Pick = (takers, placed, shift, without) => {
     const byCost = preferByCost(takers, shift, without, weights.costPolicy, {

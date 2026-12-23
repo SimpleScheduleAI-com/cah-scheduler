@@ -45,8 +45,7 @@ export function buildShares(
   heldState?: SchedulerState,
 ): Map<string, number> {
   const period = periodInfo(context);
-  const state =
-    heldState ?? buildStateFrom(assignments, context.priorAssignments);
+  const state = heldState ?? buildStateFrom(assignments, context);
   const held = new Map<string, number>(); // role -> H
   const targetSum = new Map<string, number>(); // role -> T
   for (const staff of context.staffList) {
@@ -206,7 +205,7 @@ export function levelHours(
   const { period } = inputs;
   // Moves stay inside one role among non-agency staff, so H never changes and
   // the shares hold for the whole pass.
-  const state = buildStateFrom(list, context.priorAssignments);
+  const state = buildStateFrom(list, context);
   const shares = buildShares(assignments, context, inputs.targets, state);
   const inList = new Set<AssignmentDraft>(list);
 

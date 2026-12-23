@@ -30,13 +30,7 @@ function inRunOverMaximum(
   unitConfig: UnitConfig | null,
 ): boolean {
   const max = Math.max(1, unitConfig?.maxConsecutiveWeekends ?? 2);
-  const works = (sat: string) =>
-    state.hasWorkedDate(staffId, sat) ||
-    state.hasWorkedDate(staffId, addDays(sat, 1));
-  let run = 1;
-  for (let i = 1; i <= max && works(addDays(saturday, -7 * i)); i++) run++;
-  for (let i = 1; i <= max && works(addDays(saturday, 7 * i)); i++) run++;
-  return run > max;
+  return state.weekendRunWith(staffId, saturday, max) > max;
 }
 
 /**
@@ -115,7 +109,8 @@ export function softPenalty(
     isWeekendShift && state.hasWorkedDate(staffInfo.id, otherDay);
   // Rescoring a row already in the state sees its own date: only the other
   // day says the weekend was already hers before this shift.
-  const worksThisWeekend = worksOtherDay;
+  const worksThisWeekend =
+    isWeekendShift && state.worksWeekendDay(staffInfo.id, otherDay);
   const pairsSameType =
     worksOtherDay &&
     state
@@ -253,59 +248,26 @@ export function softPenalty(
   // For BALANCED (weight=1.0) the net effect at streak=3 is +0.5 (1.0 penalty
   // − 0.5 quota bonus), a mild deterrence that does not break quota filling.
   //
-  // Implementation: O(maxConsecutive) bounded backward/forward date checks
-  // using hasWorkedDate() (O(1) Set lookup) — avoids the O(n) full-assignment
-  // scan that caused the 14.7× regression on 28-day schedules.
+  // Implementation: bounded backward/forward checks, each an O(1) Set lookup
+  // (state.weekendRunWith, which also sees the weekends of earlier schedules),
+  // not the O(n) full-assignment scan that caused the 14.7× regression on
+  // 28-day schedules.
   if (isWeekendShift && !staffInfo.weekendExempt) {
     const maxConsecutive = unitConfig?.maxConsecutiveWeekends ?? 2;
 
-    // Saturday/Sunday of the proposed weekend (UTC-safe shared helpers)
-    const newSatStr = getWeekendId(shiftInfo.date);
-    const newSunStr = addDays(newSatStr, 1);
-
     // Skip if staff already works this same weekend (Sat or Sun already assigned)
-    const alreadyThisWeekend =
-      state.hasWorkedDate(staffInfo.id, newSatStr) ||
-      state.hasWorkedDate(staffInfo.id, newSunStr);
-
-    if (!alreadyThisWeekend) {
+    if (!state.worksWeekend(staffInfo.id, saturday)) {
       // Streak look-back/forward bound: use schedule period length, not maxConsecutive.
       // maxConsecutive = the LIMIT (e.g. 2); streakLookBound = how far to scan.
       // The old bound (maxConsecutive=2) meant streak=4 and streak=5 both appeared
       // as streak=3 — underestimating the penalty by 33–50%.
       const streakLookBound = unitConfig?.schedulePeriodWeeks ?? 6;
 
-      // Count consecutive weekends backward (UTC string arithmetic)
-      let back = 0;
-      for (let i = 1; i <= streakLookBound; i++) {
-        const prevSatStr = addDays(newSatStr, -7 * i);
-        const prevSunStr = addDays(prevSatStr, 1);
-        if (
-          state.hasWorkedDate(staffInfo.id, prevSatStr) ||
-          state.hasWorkedDate(staffInfo.id, prevSunStr)
-        ) {
-          back++;
-        } else {
-          break;
-        }
-      }
-
-      // Count consecutive weekends forward
-      let fwd = 0;
-      for (let i = 1; i <= streakLookBound; i++) {
-        const nextSatStr = addDays(newSatStr, 7 * i);
-        const nextSunStr = addDays(nextSatStr, 1);
-        if (
-          state.hasWorkedDate(staffInfo.id, nextSatStr) ||
-          state.hasWorkedDate(staffInfo.id, nextSunStr)
-        ) {
-          fwd++;
-        } else {
-          break;
-        }
-      }
-
-      const streak = 1 + back + fwd;
+      const streak = state.weekendRunWith(
+        staffInfo.id,
+        saturday,
+        streakLookBound,
+      );
       if (streak > maxConsecutive) {
         const excess = streak - maxConsecutive;
         penalty += weights.consecutiveWeekends * (0.5 + excess * 0.5);

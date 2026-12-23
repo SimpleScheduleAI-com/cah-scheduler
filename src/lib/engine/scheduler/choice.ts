@@ -503,17 +503,11 @@ export function hasWeekendRoom(
   if (!isRegularStaff(staff)) return true;
   if (staff.weekendExempt || staff.preferences?.avoidWeekends) return false;
   const saturday = getWeekendId(shift.date);
-  const works = (sat: string) =>
-    state.hasWorkedDate(staff.id, sat) ||
-    state.hasWorkedDate(staff.id, addDays(sat, 1));
-  if (works(saturday)) return true; // a weekend she already works
+  if (state.worksWeekend(staff.id, saturday)) return true; // a weekend she already works
   const limit = Math.max(1, context.unitConfig?.weekendShiftsRequired ?? 3);
   if (state.getWeekendCount(staff.id) + 1 > limit) return false;
   const max = Math.max(1, context.unitConfig?.maxConsecutiveWeekends ?? 2);
-  let run = 1;
-  for (let i = 1; i <= max && works(addDays(saturday, -7 * i)); i++) run++;
-  for (let i = 1; i <= max && works(addDays(saturday, 7 * i)); i++) run++;
-  return run <= max;
+  return state.weekendRunWith(staff.id, saturday, max) <= max;
 }
 
 /**

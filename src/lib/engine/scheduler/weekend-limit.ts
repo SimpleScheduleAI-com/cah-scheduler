@@ -1,7 +1,7 @@
 import { isWeekend } from "@/lib/date/week";
 import type { StaffInfo } from "@/lib/engine/rules/types";
 import type { CostPolicy, SchedulerContext } from "./types";
-import { addDays, getWeekendId, type SchedulerState } from "./state";
+import { getWeekendId, type SchedulerState } from "./state";
 import {
   buildTargets,
   isRegularStaff,
@@ -25,8 +25,9 @@ import {
  * regular nurse below her contract hours for the period); the run maximum
  * still does.
  *
- * A weekend counts as worked when either of its two days is (the same reading
- * as the consecutive-weekends penalty in scoring.ts). The maximum is the
+ * A weekend counts as worked when either of its two days is, and the weekends
+ * of earlier schedules count (`state.weekendRunWith`, which the
+ * consecutive-weekends penalty in scoring.ts reads too). The maximum is the
  * unit's `maxConsecutiveWeekends`, 2 when the unit has no config, and read as
  * at least 1 (a maximum of 0 would keep every weekend shift with agency).
  */
@@ -34,7 +35,7 @@ export function handBackBreaksWeekendLimit(
   policy: CostPolicy,
   staff: StaffInfo,
   date: string,
-  state: Pick<SchedulerState, "hasWorkedDate"> &
+  state: Pick<SchedulerState, "worksWeekend" | "weekendRunWith"> &
     Partial<Pick<SchedulerState, "getWeekendCount">>,
   context: Pick<SchedulerContext, "unitConfig">,
   belowContract?: (staff: StaffInfo) => boolean,
@@ -44,12 +45,8 @@ export function handBackBreaksWeekendLimit(
 
   const staffId = staff.id;
   const max = Math.max(1, context.unitConfig?.maxConsecutiveWeekends ?? 2);
-  const worksWeekend = (saturday: string): boolean =>
-    state.hasWorkedDate(staffId, saturday) ||
-    state.hasWorkedDate(staffId, addDays(saturday, 1));
-
   const saturday = getWeekendId(date);
-  if (worksWeekend(saturday)) return false;
+  if (state.worksWeekend(staffId, saturday)) return false;
 
   const limit = Math.max(1, context.unitConfig?.weekendShiftsRequired ?? 3);
   if (
@@ -60,14 +57,7 @@ export function handBackBreaksWeekendLimit(
     return true;
 
   // Counting more than `max` weekends on either side cannot change the answer.
-  let run = 1;
-  for (let i = 1; i <= max && worksWeekend(addDays(saturday, -7 * i)); i++) {
-    run++;
-  }
-  for (let i = 1; i <= max && worksWeekend(addDays(saturday, 7 * i)); i++) {
-    run++;
-  }
-  return run > max;
+  return state.weekendRunWith(staffId, saturday, max) > max;
 }
 
 /** Floating-point guard for hour comparisons. */

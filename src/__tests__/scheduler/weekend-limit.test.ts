@@ -7,19 +7,39 @@
  */
 import { describe, it, expect } from "vitest";
 import { handBackBreaksWeekendLimit } from "@/lib/engine/scheduler/weekend-limit";
-import type { CostPolicy } from "@/lib/engine/scheduler/types";
+import { SchedulerState } from "@/lib/engine/scheduler/state";
+import type { AssignmentDraft, CostPolicy } from "@/lib/engine/scheduler/types";
 import type { StaffInfo } from "@/lib/engine/rules/types";
 import { defaultUnitConfig, makeStaff } from "../helpers/context";
 
+const draft: AssignmentDraft = {
+  shiftId: "",
+  staffId: "n1",
+  date: "",
+  shiftType: "day",
+  startTime: "07:00",
+  endTime: "19:00",
+  durationHours: 12,
+  unit: "ICU",
+  isChargeNurse: false,
+  isOvertime: false,
+  isFloat: false,
+  floatFromUnit: null,
+};
+
 const fullTime = makeStaff({ id: "n1", employmentType: "full_time" });
 
+/** The real state's answers about weekends, over these worked dates (its weekend count apart). */
 function state(workedDates: string[], staffId = "n1") {
-  const worked = new Set(
-    workedDates.map(
-      (d) => `${staffId}|${d.startsWith("12-") ? 2026 : 2027}-${d}`,
-    ),
-  );
-  return { hasWorkedDate: (id: string, d: string) => worked.has(`${id}|${d}`) };
+  const s = new SchedulerState();
+  for (const d of workedDates) {
+    const date = `${d.startsWith("12-") ? 2026 : 2027}-${d}`;
+    s.addAssignment({ ...draft, shiftId: `d-${date}`, staffId, date });
+  }
+  return {
+    worksWeekend: s.worksWeekend.bind(s),
+    weekendRunWith: s.weekendRunWith.bind(s),
+  };
 }
 
 function f(
