@@ -432,6 +432,18 @@ Three small pieces carry this; each is the only place its job is done.
   `outsideConflictReasons`) are in `src/lib/staffing/outside-conflicts.ts`, which
   `getRejectionReasons` (`eligibility.ts`) calls, so the assignment dialog and the
   unfilled-place lines say `working <Unit> <Shift name>` from one place.
+- **Earlier schedules: the fairness record** (spec §5.3, 1.34.0).
+  `src/lib/history/`: `record-schedules.ts` (which schedule is the record of a
+  unit's date), `fairness-history.ts` (pure: per nurse the weekends worked and
+  available in the 26 weeks before the start, and which schedules were read) and
+  `load-fairness-history.ts` (the queries). `buildContext` loads it once and
+  carries it as `fairnessHistory` beside `priorAssignments`; the runner hands
+  its own to the other builds. Weekends in a row reach it by two entry points
+  only: `runOutsideRows` (`weekend-run-facts.ts`: closing phase, weekend trade,
+  rule, figures, export) and `SchedulerState.useHistory` (`buildStateFrom`,
+  greedy and local-search seeding: `worksWeekend`, `weekendRunWith`). It is not
+  in `priorAssignments`, so rest, hours and cost cannot see it. The coverage
+  check and the assignment dialog build states for hard rules only and have none.
 - **Where outside rows enter the generator.** `src/lib/engine/scheduler/index.ts`
   maps `ruleContext.priorAssignments` to `AssignmentDraft` rows with
   `outsideAssignmentDrafts`: `outside: true`, an `outsideWindow` and a synthetic shift id (`prior:` for the

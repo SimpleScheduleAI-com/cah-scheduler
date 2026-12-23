@@ -6,6 +6,74 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.34.0] - 2026-12-23
+
+Fairness across schedules, stage 1: weekends in a row. A schedule now knows who worked the
+weekends before it. The founder gave the go on 2026-12-23. No database change.
+
+### Fixed
+
+- **A third weekend in a row across two schedules.** A build could see only the 7 days
+  before its first day. So a nurse who worked the last two weekends of January could get
+  the first weekend of February too, and the card said "none over 2". In 6 of 6 chained
+  tests this happened to regular nurses. The run is now counted from the schedules before,
+  over every unit the nurse works in, at every step of the generator, in the rule, on the
+  cards, on the schedule page and in the export.
+- **Unpublishing clears the posting date.** A schedule that was withdrawn and then archived
+  looked like one that had been worked. Archiving a draft clears a date left from before.
+
+### Added
+
+- **"Looked back at: Med-Surg Jan 2027 (draft), ICU Jan 2027 (published)"** on the page
+  where schedules are generated, on both option cards and on the schedule page: which
+  earlier schedules were read. Without any: "No earlier schedule found: everyone starts
+  level." Options made before this version show nothing new.
+- **Which schedule counts.** For each unit and day: the newest published one (also when it
+  was archived later), else the newest draft. A schedule archived without ever being
+  published does not count. Cancelled records are not work.
+- **"counting the weekends before this schedule"** on the card, the schedule page and the
+  flag, when a nurse's run began in an earlier schedule.
+- **The schedule page shows weekends in a row** as the schedule stands now, changes by hand
+  included.
+- **Export:** a last column, "Most Weekends in a Row (Earlier Schedules Counted)".
+- **Import and demo reset say** that the record of weekends and holidays worked goes too.
+
+### Unchanged
+
+- Rest, days in a row, 60 hours, overtime, contract hours and cost read the same 7 days as
+  before; a test compares every other rule with and without the earlier schedules.
+- The limit stays a wish, not a rule: a place is never left open for it.
+- The fair number of weekends is still about one schedule. Weekends and holidays over
+  several schedules are the next two stages.
+
+### Measured
+
+18 chains of two or three schedules, six kinds of roster, 60 later schedules, against
+1.33.2, Fairness Optimized unless said:
+
+- Nurses over the limit across a join: 49 before, 6 now; 5 of the 6 are on the roster that
+  is short of nurses. Cost Optimized: 31 before, 12 now. The cards now count every one of
+  them; before, 49 cards of the 205 checked were wrong.
+- Places filled: the same, all of them. Shifts without a charge nurse: 2 before, 1 now, all
+  on the short roster (one chain gained one, two chains lost one).
+- Staff overtime: 79 shifts before, 82 now. Unmet preferences: 184 before, 175 now.
+- Agency shifts: 190 before, 192 now. More of them are at a schedule's start: weekend
+  agency shifts in the first two weeks went from 21 to 31.
+- A schedule with none before it is the same as in 1.33.2, all 78 of them.
+- Cost Optimized never beat Fairness Optimized on the fairness order.
+
+### Files
+
+- `src/lib/history/record-schedules.ts`, `fairness-history.ts`, `load-fairness-history.ts`
+  (new), `src/lib/engine/rule-engine.ts`, `src/lib/engine/rules/weekend-holiday-fairness.ts`,
+  `src/lib/engine/scheduler/`: `state.ts`, `understaffed.ts`, `weekend-run-facts.ts`,
+  `weekend-runs.ts`, `weekends-worked.ts`, `weekend-limit.ts`, `closing-phase.ts`,
+  `choice.ts`, `scoring.ts`, `greedy.ts`, `local-search.ts`, `repair.ts`, `agency.ts`,
+  `levelling.ts`, `overtime-relief.ts`, `index.ts`, `runner.ts`;
+  `src/lib/scenarios/fairness-order.ts`, `variant-wording.ts`; the schedule, schedule
+  history (new) and export routes; the scenarios, schedule and import pages and the demo
+  banner.
+
 ## [1.33.2] - 2026-12-23
 
 The weekend share says the same thing everywhere, and gives the real reason. From an

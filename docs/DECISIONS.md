@@ -2142,3 +2142,30 @@ who gets too few.
 
 If wrong: call `finish(closed)` directly in place of `finishWithWeekendTrade` (one
 place in `index.ts`, three in `runner.ts`); the card line can stay.
+
+## 2026-12-23 — A build reads the schedules before it; first for weekends in a row (founder)
+
+Until 1.33.2 a schedule knew only the 7 days before it. On six of six chained tests
+regular nurses got a third weekend in a row across the start, and the card said nobody
+had. The founder gave the go on 2026-12-23 to build fairness across schedules in stages.
+This is stage 1: weekends in a row. The share of weekends over time (stage 2) and
+holidays (stage 3) will read the same record.
+
+- **What nurses were told wins.** The newest posted schedule is the record of its unit's
+  dates; a draft counts only where nothing was posted, because a manager plans February
+  before January is posted. A draft that was archived was never worked.
+- **Unpublishing clears the posting date.** Otherwise a withdrawn schedule, once
+  archived, would count as worked. The audit trail keeps when it was published.
+- **A record beside the 7-day window, not a longer window.** Rest, hours and cost must
+  not change because fairness remembers more.
+- **Still soft.** A place is never left open to break a run, and the run is then named
+  on the card, on the page and in the flag. More weekend shifts can stay with agency in
+  the first two weeks of a schedule; the changelog has the count.
+- **A week without a schedule ends a run.** The app does not know who worked it; to assume
+  she did would take weekends from the wrong nurse.
+- **The manager is told what was read,** because a missing schedule changes the answer
+  and nothing else on the screen would show it.
+- **The fair number of weekends stays inside one schedule** until stage 2.
+
+If wrong: stop passing `fairnessHistory` in `buildContext`; everything then counts from
+the 7 days again.

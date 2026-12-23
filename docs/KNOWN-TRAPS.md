@@ -1261,3 +1261,23 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   included. Her shifts there stay; a mark can change.
 - **What approval does, the practice examples' removal must undo**, the overtime mark
   included (`DELETE /api/practice-examples`).
+
+## Fairness across schedules: limits to know (2026-12-23, 1.34.0)
+
+- **Do not widen the 7-day window to give a check more memory.**
+  `priorAssignments` feeds rest, hours, overtime and cost. What fairness needs from
+  earlier schedules goes in the record (`src/lib/history/`), beside it.
+- **A new state must be given the record.** Build it with `buildStateFrom(rows,
+context)`; `new SchedulerState()` seeded with the prior rows alone stops counting
+  runs 7 days before the start. `earlier-weekends.test.ts` scans the source for it.
+- **"Weekends" and "weekend dates" differ at the start.** A question about one day (does
+  she work the other day of this weekend?) reads the rows; a question about runs reads
+  the record. A schedule that starts on a Sunday has half a weekend in each.
+- **An empty newer draft is the record of its dates.** A second draft for last month
+  with nobody on it hides the first one, so everyone looks free. "Looked back at" names
+  the draft that was read; archive the empty one.
+- **A posting date from before 1.34.0 can be stale.** Unpublishing did not clear it. A
+  schedule withdrawn AND archived before 1.34.0 still counts as posted. "Looked back at"
+  names it as published.
+- **A test that counts loads must not mock the loader module.** The mock kept a database
+  handle of an earlier test file open. Count at the pure `buildFairnessHistory`.
