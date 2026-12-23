@@ -52,6 +52,7 @@ import { AgreementPanel } from "@/components/swaps/agreement-panel";
 import type { SwapColleagues } from "@/lib/swap/swap-colleagues";
 import { approvalWindow } from "@/lib/swap/approval-window";
 import {
+  denialNotes,
   denialText,
   swapStanding,
   type NotAgreed,
@@ -353,9 +354,7 @@ export default function SwapsPage() {
       const vRes = await fetch(`/api/swap-requests/${id}/validate`);
       const vData = await vRes.json();
       if (Array.isArray(vData.violations) && vData.violations.length > 0) {
-        validationNotes = vData.violations
-          .map((v: { description: string }) => v.description)
-          .join("; ");
+        validationNotes = denialNotes(vData.violations);
       }
     } catch {
       // validation failure does not block the denial

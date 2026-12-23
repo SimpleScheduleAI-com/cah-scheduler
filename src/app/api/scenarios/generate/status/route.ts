@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { generationJob } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { GENERATION_FAILED, plainStoredError } from "@/lib/plain-error";
 import { reportedJob } from "@/lib/schedules/generation-status";
 
 export async function GET(request: Request) {
@@ -33,7 +34,7 @@ export async function GET(request: Request) {
     status: job.status,
     progress: job.progress,
     currentPhase: job.currentPhase,
-    error: job.error,
+    error: plainStoredError(job.error, GENERATION_FAILED),
     warnings: job.warnings,
     startedAt: job.startedAt,
     completedAt: job.completedAt,

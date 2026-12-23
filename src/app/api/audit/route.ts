@@ -3,6 +3,7 @@ import { exceptionLog } from "@/db/schema";
 import { eq, and, gte, lte } from "drizzle-orm";
 import type { InferSelectModel } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { inPlainWords } from "@/lib/audit/entry-names";
 import { parseDbTime } from "@/lib/date/db-time";
 
 type EntityType = InferSelectModel<typeof exceptionLog>["entityType"];
@@ -53,5 +54,5 @@ export async function GET(request: Request) {
     )
     .slice(0, Number.isNaN(limit) ? 100 : limit);
 
-  return NextResponse.json(logs);
+  return NextResponse.json(inPlainWords(logs));
 }

@@ -61,6 +61,25 @@ export function openShiftStatusBadge(row: {
   }
 }
 
+/** Whom to ask an agency for: a charge place needs an RN who can be charge. */
+export const agencyRole = (role: string, charge: boolean): string =>
+  charge ? "charge-qualified RN" : role;
+
+/** The line beside "Contact Agency". */
+export function agencyAskText(place: {
+  charge: boolean;
+  nobodyOnStaff: boolean;
+  unit: string;
+  date: string;
+}): string {
+  const records = "This records the request; it does not assign anybody.";
+  if (!place.charge) return `Ask an agency for a nurse. ${records}`;
+  const ask = `Ask an agency for: ${agencyRole("RN", true)}, ${place.unit}, ${place.date}. ${records}`;
+  return place.nobodyOnStaff
+    ? `Nobody on your staff can take this charge place. ${ask}`
+    : ask;
+}
+
 /** The message after "Contact Agency": what was recorded, not a replacement. */
 export function agencyRequestedText(shift: {
   role: string;

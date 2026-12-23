@@ -551,6 +551,23 @@ describe("GET /api/notifications onboarding counts", () => {
     });
   });
 
+  it("a schedule that holds only cancelled records is not generated", async () => {
+    await seed({
+      units: ["Med-Surg"],
+      schedules: [
+        { id: "ms1", unit: "Med-Surg", status: "draft", start: -5, end: 30 },
+      ],
+      withShifts: ["ms1"],
+    });
+    expect((await onboarding()).activeSchedule.hasAssignments).toBe(true);
+    const { db } = await import("@/db");
+    const { assignment } = await import("@/db/schema");
+    db.update(assignment).set({ status: "cancelled" }).run();
+    const o = await onboarding();
+    expect(o.generatedCount).toBe(0);
+    expect(o.activeSchedule.hasAssignments).toBe(false);
+  });
+
   it("with one unit the newest non-archived schedule drives the guide, as before", async () => {
     await seed({
       units: ["Med-Surg"],

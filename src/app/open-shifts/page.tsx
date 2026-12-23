@@ -40,7 +40,9 @@ import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dia
 import { fetchJson } from "@/lib/fetch-json";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import {
+  agencyAskText,
   agencyRequestedText,
+  agencyRole,
   openShiftStatusBadge,
   stillNeedsNurse,
 } from "@/lib/coverage/open-shift-status";
@@ -113,6 +115,8 @@ interface CoverageRequestData {
   }[];
   /** Why none of the hospital's own staff can take it; absent when somebody can. */
   nobodyReason?: string;
+  /** The place needs a nurse who can be charge. */
+  chargePlace?: boolean;
   /** The live check failed: nothing is known about who can take it. */
   notChecked?: boolean;
   filledByName?: string | null;
@@ -271,7 +275,10 @@ export default function CoverageRequestsPage() {
       addToast({
         title: "Agency requested",
         description: agencyRequestedText({
-          role: roleLabel(selectedRequest.originalStaffRole),
+          role: agencyRole(
+            roleLabel(selectedRequest.originalStaffRole),
+            selectedRequest.chargePlace === true,
+          ),
           unit: selectedRequest.unit,
           date: format(parseISO(selectedRequest.shiftDate), "MMM d, yyyy"),
         }),
@@ -849,7 +856,16 @@ export default function CoverageRequestsPage() {
                   <p className="text-sm text-muted-foreground">
                     {selectedRequest.status === "approved"
                       ? "An agency was requested. Nobody is assigned yet."
-                      : "Ask an agency for a nurse. This records the request; it does not assign anybody."}
+                      : agencyAskText({
+                          charge: selectedRequest.chargePlace === true,
+                          nobodyOnStaff:
+                            selectedRequest.nobodyReason !== undefined,
+                          unit: selectedRequest.unit,
+                          date: format(
+                            parseISO(selectedRequest.shiftDate),
+                            "EEE, MMM d",
+                          ),
+                        })}
                   </p>
                   {selectedRequest.status !== "approved" && (
                     <Button

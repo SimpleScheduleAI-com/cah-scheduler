@@ -14,6 +14,7 @@ import {
 } from "@/db/schema";
 import { eq, desc, inArray, and, gt, count, ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { inPlainWords } from "@/lib/audit/entry-names";
 import { readySwapCount } from "@/lib/swap/swap-request-state";
 import {
   loadStaffingInputs,
@@ -522,7 +523,7 @@ export async function GET(request?: Request) {
     scheduleEndingSoon: alertSoon,
     scheduleEnded: alertEnded,
     unitsCount,
-    recentAudit,
+    recentAudit: inPlainWords(recentAudit),
     // Several units only: what the switcher offers, what is shown, one card
     // per unit (with "all units").
     ...(multiUnit

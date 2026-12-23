@@ -83,6 +83,8 @@ export async function findCandidatesForShift(
   escalationStepsChecked: string[];
   /** Set when none of the hospital's own staff can take the shift: why, in one line. */
   nobodyReason?: string;
+  /** The place needs a nurse who can be charge: what an agency is asked for. */
+  chargePlace?: boolean;
 }> {
   const place = placeCheckFor(shiftId, excludeStaffId);
   if (!place) {
@@ -165,6 +167,7 @@ export async function findCandidatesForShift(
     candidates: sortedCandidates,
     escalationStepsChecked,
     ...(nobodyReason ? { nobodyReason } : {}),
+    ...(place.chargeRequired ? { chargePlace: true } : {}),
   };
 }
 

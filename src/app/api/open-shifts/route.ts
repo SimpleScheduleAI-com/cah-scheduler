@@ -99,6 +99,7 @@ export async function GET() {
           recommendations: found.candidates,
           escalationStepsChecked: found.escalationStepsChecked,
           nobodyReason: found.nobodyReason,
+          chargePlace: found.chargePlace,
           everyone: found.candidates,
         };
       } catch {

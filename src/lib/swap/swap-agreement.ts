@@ -143,6 +143,10 @@ function declinedBy(reason: string | null): string | null {
   );
 }
 
+/** The rules a denied swap would break, kept with the request: full sentences. */
+export const denialNotes = (violations: { description: string }[]): string =>
+  violations.map((v) => v.description).join(" ");
+
 /** Why a request was denied, or null. A recorded agreement is not a reason. */
 export function denialText(request: {
   status: string;

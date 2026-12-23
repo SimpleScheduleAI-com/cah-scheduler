@@ -40,11 +40,12 @@ describe("the agency line", () => {
   });
 
   it("a charge place has no agency line, so its empty list says whom to ask for", async () => {
-    const { candidates, nobodyReason } = await listFor(
+    const { candidates, nobodyReason, chargePlace } = await listFor(
       { isChargeNurseQualified: true, icuCompetencyLevel: 5 },
       { charge: true },
     );
     expect(candidates).toEqual([]);
+    expect(chargePlace).toBe(true);
     expect(nobodyReason).toContain(
       "If you call an agency: ask for an RN trained for Med-Surg who can be charge nurse (charge-qualified, Level 4 or above).",
     );

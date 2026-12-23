@@ -11,8 +11,18 @@ import {
 } from "@/db/schema";
 import { STILL_OPEN_STATUSES } from "@/lib/coverage/open-shift-status";
 import { PRN_TEMPLATE_SCHEDULE_ID } from "@/lib/prn-availability";
-import { eq, inArray, count, countDistinct, and, ne, desc } from "drizzle-orm";
+import {
+  eq,
+  inArray,
+  notInArray,
+  count,
+  countDistinct,
+  and,
+  ne,
+  desc,
+} from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { WORKING_STATUS_EXCLUDED } from "@/lib/staffing/working-status";
 import { readySwapCount } from "@/lib/swap/swap-request-state";
 
 export async function GET() {
@@ -80,10 +90,13 @@ export async function GET() {
       ),
     )
     .get();
-  // Schedules that have at least one assignment — i.e. generation has been run.
+  // Schedules that have at least one working assignment — i.e. generation has
+  // been run. Records kept as history (cancelled, given away) do not count.
+  const working = notInArray(assignment.status, [...WORKING_STATUS_EXCLUDED]);
   const generatedCount = db
     .select({ count: countDistinct(assignment.scheduleId) })
     .from(assignment)
+    .where(working)
     .get();
 
   // Every non-archived schedule (the PRN template aside), newest created first:
@@ -121,6 +134,7 @@ export async function GET() {
       db
         .select({ id: assignment.scheduleId })
         .from(assignment)
+        .where(working)
         .all()
         .map((r) => r.id),
     );
@@ -141,7 +155,7 @@ export async function GET() {
     const assignmentForSchedule = db
       .select({ count: count() })
       .from(assignment)
-      .where(eq(assignment.scheduleId, newestSchedule.id))
+      .where(and(eq(assignment.scheduleId, newestSchedule.id), working))
       .get();
     activeSchedule = {
       id: newestSchedule.id,
