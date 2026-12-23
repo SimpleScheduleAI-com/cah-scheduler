@@ -28,7 +28,6 @@ import {
   unit,
 } from "@/db/schema";
 import { eq, inArray } from "drizzle-orm";
-import { calloutOutcome } from "@/lib/callout/callout-counts";
 import { coverageReason } from "@/lib/coverage/request-view";
 import { STILL_OPEN_STATUSES } from "@/lib/coverage/open-shift-status";
 import { parseDbTime } from "@/lib/date/db-time";
@@ -199,7 +198,7 @@ export function loadManagerQueue(now: Date = new Date()): ManagerQueue {
     .innerJoin(schedule, eq(shift.scheduleId, schedule.id))
     .where(eq(callout.status, "open"))
     .all()
-    .filter((c) => calloutOutcome(c.call) === "stillOpen" && counts(c.shift));
+    .filter((c) => counts(c.shift));
   for (const { call, shift: s } of calls) {
     lines.push({
       group: isOver(s) ? "over" : "toDo",

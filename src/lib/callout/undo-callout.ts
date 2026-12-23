@@ -104,7 +104,7 @@ export function undoCallout(
   // This callout is closed by the caller, with the manager's reason.
   const closed = [
     ...closeRequests(
-      place.open.filter(
+      [...place.open, ...place.gone].filter(
         (r) => !("callout" in r && r.callout.id === current.id),
       ),
       () => putBackReason(name),

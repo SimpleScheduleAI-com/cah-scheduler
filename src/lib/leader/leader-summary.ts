@@ -12,6 +12,7 @@ import {
   calloutCounts,
   type CalloutCounts,
 } from "@/lib/callout/callout-counts";
+import { calloutCover } from "@/lib/schedules/place-now";
 import { parseDbTime } from "@/lib/date/db-time";
 import { formatDateAs, formatDateRange } from "@/lib/date/display";
 import { hospitalToday } from "@/lib/date/hospital-time";
@@ -216,7 +217,8 @@ function figuresAndFairness(
       .where(eq(shift.scheduleId, s.id))
       .all()
       .map((c) => c.call)
-      .filter((c) => work.shiftIds.has(c.shiftId)),
+      .filter((c) => work.shiftIds.has(c.shiftId))
+      .map((c) => ({ ...c, coveredBy: calloutCover(c) })),
   );
   // Nothing of an archived schedule waits: one never closed found nobody.
   if (s.status === "archived") {

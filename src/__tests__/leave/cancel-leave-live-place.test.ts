@@ -204,6 +204,155 @@ describe.each(PATHS)("covered through %s, then", (path, date) => {
   );
 });
 
+/** What the page and the counts say about Away's request for cover. */
+async function said(path: (typeof PATHS)[number][0], vacancy: string) {
+  if (path === "callout") {
+    const route = await import("@/app/api/callouts/route");
+    const { calloutAnswer, calloutCounts } =
+      await import("@/lib/callout/callout-counts");
+    const list = await (await route.GET()).json();
+    const row = list.find((c: { id: string }) => c.id === vacancy);
+    const leader = await import("@/app/api/leader/route");
+    const { units } = await (
+      await leader.GET(request("GET", "/api/leader"))
+    ).json();
+    const counts = calloutCounts(list);
+    expect(units[0].figures.callouts).toEqual(counts);
+    const { label, line } = calloutAnswer(row);
+    return { label, line, counts };
+  }
+  const route = await import("@/app/api/open-shifts/route");
+  const { coverageAnswer } = await import("@/lib/coverage/request-view");
+  const { openShiftStatusBadge } =
+    await import("@/lib/coverage/open-shift-status");
+  const row = (await (await route.GET()).json()).find(
+    (o: { id: string }) => o.id === vacancy,
+  );
+  const badge = openShiftStatusBadge(row);
+  return {
+    label: badge.label,
+    line: badge.detail ?? coverageAnswer(row).line,
+    counts: null,
+  };
+}
+
+describe.each(PATHS)(
+  "what is said of a place filled through %s",
+  (path, date) => {
+    const none = {
+      total: 0,
+      byStaff: 0,
+      byAgency: 0,
+      notFilled: 0,
+      stillOpen: 0,
+      withdrawn: 0,
+    };
+    const counts = (over: Partial<typeof none>) =>
+      path === "callout" ? { ...none, ...over } : null;
+
+    it("names the replacement only while she holds it", async () => {
+      const w = await covered(path, date);
+      expect(await said(path, w.vacancy)).toEqual({
+        label: "Filled",
+        line:
+          path === "callout" ? "bea Test, Extra Shift" : "Filled by bea Test",
+        counts: counts({ total: 1, byStaff: 1 }),
+      });
+      await w.remove("bea");
+      expect(await said(path, w.vacancy)).toEqual({
+        label: "Replacement left",
+        line: "bea Test no longer works this shift",
+        counts: counts({ total: 1, notFilled: 1 }),
+      });
+    });
+
+    it("names the colleague who took the shift in a swap", async () => {
+      const w = await covered(path, date);
+      const cyds = w.work("cyd", day(25));
+      w.ask("s", [w.rowOf("bea").id, "bea"], [cyds, "cyd"]);
+      await w.approveSwap("s");
+      const now = await said(path, w.vacancy);
+      expect(now.label).toBe("Filled");
+      expect(now.line).toBe(
+        path === "callout"
+          ? "cyd Test, took over from bea Test"
+          : "Filled by cyd Test",
+      );
+      expect(now.counts).toEqual(counts({ total: 1, byStaff: 1 }));
+    });
+
+    it("is withdrawn when the replacement was removed and the leave is cancelled", async () => {
+      const w = await covered(path, date);
+      if (path !== "callout")
+        w.db
+          .insert(w.schema.openShiftInterest)
+          .values({ openShiftId: w.vacancy, staffId: "dan" })
+          .run();
+      await w.remove("bea");
+      w.db.delete(w.schema.notification).run();
+      expect((await w.cancel()).body.outcome.putBack).toHaveLength(1);
+      expect(await said(path, w.vacancy)).toEqual({
+        label: path === "callout" ? "Withdrawn" : "Cancelled",
+        line: "away Test's leave was cancelled",
+        counts: counts({ withdrawn: 1 }),
+      });
+      const closing = w
+        .snapshot()
+        .audit.filter((a) => a.entityId === w.vacancy)
+        .at(-1)!;
+      expect(closing.previousState).toMatchObject({ status: "filled" });
+      // The raised hands heard when it was filled.
+      expect(w.notes("open_shift_decided")).toEqual([]);
+    });
+
+    it("is withdrawn too when somebody added by hand holds the place", async () => {
+      const w = await covered(path, date);
+      await w.remove("bea");
+      const route = await import("@/app/api/schedules/[id]/assignments/route");
+      const res = await route.POST(
+        request("POST", "/api/schedules/ms/assignments", {
+          shiftId: w.shiftId,
+          staffId: "cyd",
+          reason: "Extra hands",
+        }),
+        ctx("ms"),
+      );
+      expect(res.status).toBe(201);
+      const { body } = await w.cancel();
+      expect(body.outcome.notPutBack).toMatchObject([
+        { why: "covered by cyd Test" },
+      ]);
+      expect((await said(path, w.vacancy)).line).toBe(
+        "away Test's leave was cancelled",
+      );
+    });
+
+    it("stays filled when the replacement still works the shift", async () => {
+      const w = await covered(path, date);
+      await w.cancel();
+      expect((await said(path, w.vacancy)).label).toBe("Filled");
+    });
+  },
+);
+
+it("a filled callout the app never filled itself stands as it was recorded", async () => {
+  const w = await leaveWorld();
+  w.person("away");
+  w.person("bea");
+  const id = w.calloutRow(w.work("away", day(5)));
+  w.db
+    .update(w.schema.callout)
+    .set({
+      status: "filled",
+      replacementStaffId: "bea",
+      replacementSource: "float",
+    })
+    .where(w.eq(w.schema.callout.id, id))
+    .run();
+  const s = await said("callout", id);
+  expect(s).toMatchObject({ label: "Filled", line: "bea Test, Float Pool" });
+});
+
 describe("one shift with two places", () => {
   it("the replacement later covers somebody else's place: hers is empty", async () => {
     const date = day(5);

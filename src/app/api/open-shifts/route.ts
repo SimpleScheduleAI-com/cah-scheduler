@@ -20,6 +20,7 @@ import {
 import { countsForUnit } from "@/lib/schedules/current";
 import { loadSchedules } from "@/lib/schedules/current-db";
 import { isReplacedRecord } from "@/lib/schedules/replaced-record";
+import { openShiftCover } from "@/lib/schedules/place-now";
 import { nurseName } from "@/lib/swap/record-agreement";
 import { reopenIfCoverable } from "@/lib/coverage/reopen-open-shift";
 
@@ -81,13 +82,19 @@ export async function GET() {
   const enriched = await Promise.all(
     coverageRequests.map(async (r) => {
       // Closed: what was recommended then says nothing now.
-      if (!stillNeedsNurse(r.status))
+      if (!stillNeedsNurse(r.status)) {
+        const cover = r.status === "filled" ? openShiftCover(r) : null;
         return {
           ...r,
           recommendations: [],
-          filledByName: r.filledByStaffId ? nurseName(r.filledByStaffId) : null,
+          filledByName: cover?.name ?? null,
+          replacementLeft:
+            r.status === "filled" && !cover && r.filledByStaffId
+              ? nurseName(r.filledByStaffId)
+              : null,
           everyone: null,
         };
+      }
       try {
         const found = await findCandidatesForShift(
           r.shiftId,

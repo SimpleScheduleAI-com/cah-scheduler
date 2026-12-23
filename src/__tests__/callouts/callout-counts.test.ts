@@ -4,11 +4,11 @@ import { withCloseReason } from "@/lib/callout/close-callout";
 
 const c = (
   status: string,
-  replacementSource: string | null = null,
+  coveredBy: { agency: boolean } | null = null,
   reason?: string,
 ) => ({
   status,
-  replacementSource,
+  coveredBy,
   escalationStepsTaken: reason ? withCloseReason([], reason) : null,
 });
 
@@ -16,8 +16,10 @@ describe("what became of a callout", () => {
   it("has one answer each, and a withdrawn one was no callout", () => {
     const all = [
       c("open"),
-      c("filled", "overtime"),
-      c("filled", "agency"),
+      c("filled", { agency: false }),
+      c("filled", { agency: true }),
+      // Whoever was chosen is off the shift again.
+      c("filled"),
       c("unfilled_approved"),
       c("unfilled_approved", null, "The shift runs short"),
       // The nurse did call out; somebody else came back into the place.
@@ -32,11 +34,12 @@ describe("what became of a callout", () => {
       "notFilled",
       "notFilled",
       "notFilled",
+      "notFilled",
       "withdrawn",
       "withdrawn",
     ]);
     const { total, withdrawn, ...parts } = calloutCounts(all);
-    expect([total, withdrawn]).toEqual([6, 2]);
+    expect([total, withdrawn]).toEqual([7, 2]);
     expect(Object.values(parts).reduce((a, b) => a + b, 0)).toBe(total);
   });
 });

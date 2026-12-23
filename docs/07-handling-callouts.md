@@ -149,11 +149,13 @@ Request available nurse
 
 Every callout ends in one of these states:
 
-| Status                           | Meaning                                                                                                                         |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| **Filled**                       | Replacement found! Shift is covered.                                                                                            |
-| **Closed without a replacement** | Nobody was chosen: the shift runs short, a nurse you added by hand covers it, or it was logged by mistake. The reason is shown. |
-| **Open**                         | Still looking for coverage                                                                                                      |
+| Status                           | Meaning                                                                                                         |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **Filled**                       | Replacement found! Shift is covered.                                                                            |
+| **Closed without a replacement** | Nobody was chosen: the shift runs short, or a nurse you added by hand covers it. The reason is shown.           |
+| **Withdrawn**                    | It was no callout after all: it was logged by mistake, or the leave behind it was cancelled. It is in no count. |
+| **Replacement left**             | Somebody was found but is off the shift again, and nobody else took it. Check the shift on the schedule.        |
+| **Open**                         | Still looking for coverage                                                                                      |
 
 ---
 
@@ -274,15 +276,13 @@ history with their date and names.
 
 The callout history table shows one row per callout with:
 
-| Column          | What It Shows                                            |
-| --------------- | -------------------------------------------------------- |
-| **Staff**       | Who called out                                           |
-| **Shift**       | Date and shift type (Day, Night, etc.)                   |
-| **Reason**      | Why they called out, with any extra detail below         |
-| **Called Out**  | Date and time the callout was logged                     |
-| **Replacement** | Full name of the nurse who covered (or "—" if open)      |
-| **Source**      | How they were found — Float Pool, Overtime, Agency, etc. |
-| **Status**      | Open / Filled / Closed without a replacement (with why)  |
+| Column         | What It Shows                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------------ |
+| **Staff**      | Who called out                                                                                   |
+| **Shift**      | Date and shift type (Day, Night, etc.)                                                           |
+| **Reason**     | Why they called out, with any extra detail below                                                 |
+| **Called Out** | Date and time the callout was logged                                                             |
+| **Status**     | One of the states above, with who covers the shift and how they were found, or why it was closed |
 
 ### What You Can Do
 

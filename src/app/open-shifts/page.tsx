@@ -122,6 +122,7 @@ interface CoverageRequestData {
   /** The live check failed: nothing is known about who can take it. */
   notChecked?: boolean;
   filledByName?: string | null;
+  replacementLeft?: string | null;
 }
 
 const PRIORITY_VARIANTS: Record<

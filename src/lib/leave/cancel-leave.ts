@@ -45,6 +45,7 @@ import {
 } from "@/lib/schedules/generation-status";
 import {
   closeRequests,
+  isRequestOf,
   placeIsNeeded,
   placeNow,
   reopenRequest,
@@ -205,13 +206,12 @@ export function cancelLeave(params: {
         draft: s.scheduleStatus === "draft" ? s.scheduleName : null,
       };
       const place = placeNow(s.row, taken.since);
-      const hers = place.open.filter((r) =>
-        "callout" in r
-          ? r.callout.assignmentId === s.row.id
-          : r.openShift.originalAssignmentId === s.row.id,
-      );
+      const hers = (requests: typeof place.open) =>
+        requests.filter((r) => isRequestOf(r, s.row.id));
       if (place.heldBy) {
-        closed.push(...closeRequests(hers, () => why));
+        closed.push(
+          ...closeRequests(hers([...place.open, ...place.gone]), () => why),
+        );
         outcome.notPutBack.push({
           ...about,
           why: `covered by ${place.heldBy}`,
@@ -223,7 +223,12 @@ export function cancelLeave(params: {
       if (problems.length > 0) {
         const needed = placeIsNeeded(s.row);
         // Whoever covered it is gone and nobody has asked for cover since.
-        if (needed && place.lapsed) reopenRequest(place.lapsed);
+        const reopened = needed ? place.lapsed : null;
+        if (reopened) reopenRequest(reopened);
+        closeRequests(
+          hers(place.gone.filter((r) => r !== reopened)),
+          () => why,
+        );
         outcome.notPutBack.push({
           ...about,
           why: problems.join(" ").replace(/\.$/, ""),
@@ -233,7 +238,8 @@ export function cancelLeave(params: {
       }
       putBack(s.row, statusBefore(taken.since), why);
       closed.push(
-        ...closeRequests(place.open, (leaver) =>
+        // Also a filled one: whoever covered it left, and she works it herself.
+        ...closeRequests([...place.open, ...place.gone], (leaver) =>
           leaver === staffId ? why : putBackReason(name),
         ),
       );

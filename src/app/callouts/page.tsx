@@ -45,12 +45,12 @@ import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dia
 import { fetchJson } from "@/lib/fetch-json";
 import { errorTextFrom } from "@/lib/api-error";
 import { CloseCalloutDialog } from "@/components/callouts/close-callout-dialog";
-import { calloutCounts } from "@/lib/callout/callout-counts";
 import {
-  CALLOUT_STATUS_LABELS,
-  closeReasonOf,
-  searchSteps,
-} from "@/lib/callout/close-callout";
+  CALLOUT_SOURCE_LABELS,
+  calloutAnswer,
+  calloutCounts,
+} from "@/lib/callout/callout-counts";
+import { searchSteps } from "@/lib/callout/close-callout";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { formatDay, formatDateOnly, formatStamp } from "@/lib/date/display";
 import { postedSchedules } from "@/lib/callout/posted-schedules";
@@ -84,6 +84,8 @@ interface CalloutRecord {
   replacementLastName: string | null;
   shiftDate: string | null;
   shiftName: string | null;
+  /** Who holds the place now. */
+  coveredBy: { staffId: string; name: string; agency: boolean } | null;
   /** Its schedule still counts: in the open count. */
   counted: boolean;
   shiftOver: boolean;
@@ -140,13 +142,6 @@ const reasonLabels: Record<string, string> = {
   personal: "Personal",
   no_show: "No Show",
   other: "Other",
-};
-
-const sourceLabels: Record<string, string> = {
-  float: "Float Pool",
-  per_diem: "Per Diem",
-  overtime: "Extra Shift",
-  agency: "Agency",
 };
 
 /** A "[PRACTICE]" marker in the callout's own reason text (either field). */
@@ -377,7 +372,7 @@ export default function CalloutsPage() {
     addToast({
       title: "Replacement assigned",
       description: [
-        `${candidate.firstName} ${candidate.lastName} (${sourceLabels[candidate.source] || candidate.source}).`,
+        `${candidate.firstName} ${candidate.lastName} (${CALLOUT_SOURCE_LABELS[candidate.source] || candidate.source}).`,
         ...(saved.cautions ?? []),
       ].join(" "),
       variant: saved.cautions?.length ? "warning" : "success",
@@ -591,8 +586,6 @@ export default function CalloutsPage() {
                   <TableHead>Shift</TableHead>
                   <TableHead>Reason</TableHead>
                   <TableHead>Called Out</TableHead>
-                  <TableHead>Replacement</TableHead>
-                  <TableHead>Source</TableHead>
                   <TableHead>Status</TableHead>
                   <TableActionsHead>Actions</TableActionsHead>
                 </TableRow>
@@ -600,6 +593,7 @@ export default function CalloutsPage() {
               <TableBody>
                 {callouts.map((c) => {
                   const isPractice = isPracticeCallout(c);
+                  const answer = calloutAnswer(c);
                   return (
                     <TableRow
                       key={c.id}
@@ -648,37 +642,16 @@ export default function CalloutsPage() {
                       >
                         {formatStamp(c.calledOutAt)}
                       </TableCell>
-                      <TableCell label="Replacement">
-                        {c.replacementFirstName
-                          ? `${c.replacementFirstName} ${c.replacementLastName}`
-                          : "—"}
-                      </TableCell>
-                      <TableCell label="Source">
-                        {c.replacementSource
-                          ? (sourceLabels[c.replacementSource] ??
-                            c.replacementSource)
-                          : "—"}
-                      </TableCell>
                       <TableCell label="Status">
-                        <Badge
-                          variant={
-                            c.status === "filled"
-                              ? "default"
-                              : c.status === "open"
-                                ? "destructive"
-                                : "secondary"
-                          }
-                        >
-                          {CALLOUT_STATUS_LABELS[c.status] ?? c.status}
-                        </Badge>
+                        <Badge variant={answer.variant}>{answer.label}</Badge>
+                        {answer.line && (
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {answer.line}
+                          </p>
+                        )}
                         {c.scheduleArchived && (
                           <p className="mt-1 text-xs text-muted-foreground">
                             Archived schedule, not counted
-                          </p>
-                        )}
-                        {closeReasonOf(c.escalationStepsTaken) && (
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            {closeReasonOf(c.escalationStepsTaken)}
                           </p>
                         )}
                       </TableCell>
@@ -784,34 +757,16 @@ export default function CalloutsPage() {
                 <span>{formatStamp(detailCallout.calledOutAt)}</span>
 
                 <span className="font-medium text-muted-foreground">
-                  Replacement
+                  Status
                 </span>
                 <span>
-                  {detailCallout.replacementFirstName
-                    ? `${detailCallout.replacementFirstName} ${detailCallout.replacementLastName}`
-                    : "—"}
+                  {[
+                    calloutAnswer(detailCallout).label,
+                    calloutAnswer(detailCallout).line,
+                  ]
+                    .filter(Boolean)
+                    .join(": ")}
                 </span>
-
-                <span className="font-medium text-muted-foreground">
-                  Source
-                </span>
-                <span>
-                  {detailCallout.replacementSource
-                    ? (sourceLabels[detailCallout.replacementSource] ??
-                      detailCallout.replacementSource)
-                    : "—"}
-                </span>
-
-                {closeReasonOf(detailCallout.escalationStepsTaken) && (
-                  <>
-                    <span className="font-medium text-muted-foreground">
-                      Closed without a replacement
-                    </span>
-                    <span>
-                      {closeReasonOf(detailCallout.escalationStepsTaken)}
-                    </span>
-                  </>
-                )}
 
                 {detailCallout.resolvedAt && (
                   <>
@@ -1088,7 +1043,7 @@ export default function CalloutsPage() {
                             {roleLabel(c.role)}
                           </Badge>
                           <Badge variant="outline" className="text-xs">
-                            {sourceLabels[c.source] ?? c.source}
+                            {CALLOUT_SOURCE_LABELS[c.source] ?? c.source}
                           </Badge>
                           <span className="text-xs text-muted-foreground">
                             Lv {c.icuCompetencyLevel}/5

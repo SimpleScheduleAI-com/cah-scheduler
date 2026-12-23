@@ -510,9 +510,10 @@ When a staff member calls out, or approved leave takes a nurse off a **posted** 
 **Callout Statuses:**
 
 - **Open** - Not yet filled
-- **Filled** - Replacement found
+- **Filled** - Replacement found. Read as filled only while somebody holds the place through it: the replacement, or a colleague who took the shift from the replacement in a swap or a later callout (`calloutCover`, `src/lib/schedules/place-now.ts`). When nobody does, the page says "Replacement left" and the callout counts as closed without a replacement. Nobody is asked again by itself
 - **Unfilled Approved** - Closed without a replacement, with a reason (v1.24.8): the shift runs short, a nurse added by hand covers it, or it was logged by mistake. The nurse who called out stays called out; a closed callout is not opened again
   - **Logged by mistake (founder, 2026-12-23):** closing with this reason puts her back on the shift, with the charge duty if she had it and nobody else has it now (`src/lib/callout/undo-callout.ts`). It is refused, and the callout stays open, when somebody else has her place (HTTP 409, with the name) or a rule keeps her off the shift now (HTTP 422, with the reasons). Who has her place is read from the working rows (`placeNow`), as when a leave is cancelled. Open requests for her place close. A callout of an archived schedule is refused (HTTP 409). When the shift is already over the confirmation says so, and so do both log entries, since it changes the record of who worked. With any other reason she stays called out
+  - **Withdrawn:** logged by mistake, or the leave behind it was cancelled. Cancelling a leave closes the callouts and open shifts for her place that are open, and also those that were filled and whose replacement has left the shift, with "<Name>'s leave was cancelled". A withdrawn callout is in no total
 
 ### 7.2 Coverage Requests (Advance Notice - Beyond 7 Days) _(NEW in v1.2.1)_
 

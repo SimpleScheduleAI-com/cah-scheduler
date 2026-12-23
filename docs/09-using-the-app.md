@@ -662,7 +662,7 @@ Candidates are found in this order (escalation ladder):
 
 ### What You'll See
 
-- **Callout History** — One row per callout showing: staff name, shift date and type, reason, called-out timestamp, replacement name, replacement source, and status
+- **Callout History** — One row per callout showing: staff name, shift date and type, reason, when it was called out, and the status with who covers the shift now or why it was closed
 - **Open callouts** — Shown at the top of the count; have a "Find Replacement" button
 - **Resolved callouts** — Have a "View" button to open the full detail record
 

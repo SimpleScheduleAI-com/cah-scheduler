@@ -6,6 +6,10 @@
  * the place still needs a nurse until it is filled or cancelled.
  */
 import {
+  REPLACEMENT_LEFT,
+  replacementLeftText,
+} from "@/lib/coverage/replacement-left";
+import {
   isLeaveCancelledReason,
   isPutBackReason,
   replaceReasonOf,
@@ -33,11 +37,19 @@ export function openShiftStatusBadge(row: {
   reason: string;
   notes?: string | null;
   nobodyReason?: string;
+  /** A filled one whose nurse is off the shift again: who that was. */
+  replacementLeft?: string | null;
 }): { label: string; variant: BadgeVariant; detail?: string } {
   switch (row.status) {
     case "approved":
       return { label: "Agency requested", variant: "default" };
     case "filled":
+      if (row.replacementLeft)
+        return {
+          label: REPLACEMENT_LEFT,
+          variant: "destructive",
+          detail: replacementLeftText(row.replacementLeft),
+        };
       return { label: "Filled", variant: "secondary" };
     case "cancelled": {
       const closed =

@@ -5,6 +5,7 @@
  * soon as a nurse's week changes and is not shown. No database, so the page uses it.
  */
 import { stillNeedsNurse } from "@/lib/coverage/open-shift-status";
+import { replacementLeftText } from "@/lib/coverage/replacement-left";
 import { stripPracticeMarker } from "@/lib/onboarding/practice-marker";
 
 const REASON_LABELS: Record<string, string> = {
@@ -32,8 +33,10 @@ interface CoverageFacts<C> {
   nobodyReason?: string;
   /** The check failed. */
   notChecked?: boolean;
-  /** Who took a filled place. */
+  /** Who holds a filled place now. */
   filledByName?: string | null;
+  /** Who was chosen for a filled place and is off the shift again. */
+  replacementLeft?: string | null;
 }
 
 /** The best nurse to propose, or a line that says why there is none. Never both. */
@@ -43,6 +46,8 @@ export function coverageAnswer<C extends { staffId: string }>(
   const say = (line: string) => ({ candidate: null, line });
   if (!stillNeedsNurse(request.status)) {
     if (request.status !== "filled") return say("Nobody was assigned");
+    if (request.replacementLeft)
+      return say(replacementLeftText(request.replacementLeft));
     return say(
       request.filledByName ? `Filled by ${request.filledByName}` : "Filled",
     );

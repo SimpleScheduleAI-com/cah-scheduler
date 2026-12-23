@@ -45,6 +45,8 @@ export interface PlaceNow {
   heldBy: string | null;
   /** The requests for the place nobody answered yet. */
   open: Request[];
+  /** The filled ones whose place nobody holds any more through them. */
+  gone: Request[];
   /**
    * The last request, when it was filled and that person is gone: nobody has
    * asked for cover since.
@@ -58,6 +60,11 @@ const asCallout = (c: CalloutRow): Request => ({
   filledBy: c.status === "filled" ? c.replacementStaffId : null,
   callout: c,
 });
+/** What a reader needs of an open shift to ask who covers it. */
+type OpenShiftFill = Pick<
+  OpenShiftRow,
+  "id" | "shiftId" | "originalStaffId" | "status" | "filledByStaffId"
+>;
 const asOpenShift = (o: OpenShiftRow): Request => ({
   at: logPosition(o.id, "open_shift_created"),
   open: stillNeedsNurse(o.status),
@@ -168,10 +175,12 @@ const nameOf = (staffId: string): string => {
   return s ? `${s.firstName} ${s.lastName}` : "Another nurse";
 };
 
-/** The place `row` left at `since` in the change log, as it is now. */
-export function placeNow(row: AssignmentRow, since: number): PlaceNow {
-  const seen = new Set<string>([row.staffId]);
-  const all: Request[] = [];
+/**
+ * Follows who took a place from one nurse to the next. `gone` are the nurses
+ * already followed; `all` collects the requests met on the way.
+ */
+function follow(shiftId: string, gone: string, all: Request[] = []) {
+  const seen = new Set<string>([gone]);
 
   /** The working person at the end of the chain that starts with this person. */
   const holder = (staffId: string, from: number): string | null => {
@@ -181,29 +190,34 @@ export function placeNow(row: AssignmentRow, since: number): PlaceNow {
       .select()
       .from(assignment)
       .where(
-        and(
-          eq(assignment.shiftId, row.shiftId),
-          eq(assignment.staffId, staffId),
-        ),
+        and(eq(assignment.shiftId, shiftId), eq(assignment.staffId, staffId)),
       )
       .get();
     if (held && isWorkingStatus(held.status)) return staffId;
     if (held && !isReplacedRecord(held)) return coverOf(held.id, from);
-    const next = swappedTo(row.shiftId, staffId, from);
+    const next = swappedTo(shiftId, staffId, from);
     return next && holder(next.staffId, next.at);
   };
+  const filled = (r: Request): string | null =>
+    r.filledBy && isLatestFill(r, shiftId)
+      ? holder(r.filledBy, filledAt(r))
+      : null;
   const coverOf = (assignmentId: string, from: number): string | null => {
     const requests = requestsFor(assignmentId, from);
     all.push(...requests);
     for (const r of requests) {
-      if (!r.filledBy || !isLatestFill(r, row.shiftId)) continue;
-      const found = holder(r.filledBy, filledAt(r));
+      const found = filled(r);
       if (found) return found;
     }
     return null;
   };
+  return { filled, coverOf };
+}
 
-  const found = coverOf(row.id, since);
+/** The place `row` left at `since` in the change log, as it is now. */
+export function placeNow(row: AssignmentRow, since: number): PlaceNow {
+  const all: Request[] = [];
+  const found = follow(row.shiftId, row.staffId, all).coverOf(row.id, since);
   const last = all.reduce<Request | null>(
     (a, r) => (a === null || r.at > a.at ? r : a),
     null,
@@ -213,9 +227,57 @@ export function placeNow(row: AssignmentRow, since: number): PlaceNow {
     // Somebody put on by hand holds the place too, when nobody more is needed.
     heldBy: found ? nameOf(found) : placeTakenBy(row, since),
     open,
+    gone: found ? [] : all.filter((r) => r.filledBy),
     lapsed: open.length === 0 && last?.filledBy ? last : null,
   };
 }
+
+/** Who holds the place of a filled request now. */
+export interface Cover {
+  staffId: string;
+  name: string;
+  agency: boolean;
+}
+
+function coverNow(r: Request, shiftId: string, leaver: string): Cover | null {
+  if (!r.filledBy) return null;
+  const onShift = db
+    .select({ id: assignment.id })
+    .from(assignment)
+    .where(
+      and(eq(assignment.shiftId, shiftId), eq(assignment.staffId, r.filledBy)),
+    )
+    .get();
+  // Written without a fill (the sample data): there is nobody to follow, so it
+  // stands as it was recorded.
+  const holder =
+    !onShift && filledAt(r) === 0
+      ? r.filledBy
+      : follow(shiftId, leaver).filled(r);
+  if (!holder) return null;
+  const s = db
+    .select({ employmentType: staff.employmentType })
+    .from(staff)
+    .where(eq(staff.id, holder))
+    .get();
+  return {
+    staffId: holder,
+    name: nameOf(holder),
+    agency: s?.employmentType === "agency",
+  };
+}
+/** Who covers this callout now; null when nobody does (also when it was filled). */
+export const calloutCover = (c: CalloutRow): Cover | null =>
+  coverNow(asCallout(c), c.shiftId, c.staffId);
+/** Who covers this open shift now; null when nobody does. */
+export const openShiftCover = (o: OpenShiftFill): Cover | null =>
+  coverNow(asOpenShift(o as OpenShiftRow), o.shiftId, o.originalStaffId);
+
+/** Whether a request was made because this record left the shift. */
+export const isRequestOf = (r: Request, assignmentId: string): boolean =>
+  ("callout" in r
+    ? r.callout.assignmentId
+    : r.openShift.originalAssignmentId) === assignmentId;
 
 /** The shift is short of staff, or of the charge nurse this record was. */
 export function placeIsNeeded(row: AssignmentRow): boolean {
@@ -235,8 +297,10 @@ export function placeIsNeeded(row: AssignmentRow): boolean {
 }
 
 /**
- * Closes these requests: nobody is needed for the place any more. Returns the
- * open shifts that closed, for `notifyOpenShiftDecided` after the commit.
+ * Closes these requests: nobody is needed for the place any more. One that was
+ * filled no longer names the person who left. Returns the open shifts that were
+ * still waiting, for `notifyOpenShiftDecided` after the commit; those who raised
+ * a hand for a filled one heard then.
  */
 export function closeRequests(
   requests: readonly Request[],
@@ -246,16 +310,21 @@ export function closeRequests(
   for (const r of requests) {
     if ("openShift" in r) {
       const { id, originalStaffId } = r.openShift;
-      closed.push(
-        ...cancelOpenShifts(eq(openShift.id, id), reasonFor(originalStaffId)),
+      const waiting = cancelOpenShifts(
+        eq(openShift.id, id),
+        reasonFor(originalStaffId),
+        r.filledBy !== null,
       );
+      if (r.open) closed.push(...waiting);
       continue;
     }
-    const { id, staffId, escalationStepsTaken } = r.callout;
+    const { id, staffId, status, escalationStepsTaken } = r.callout;
     const reason = reasonFor(staffId);
     db.update(callout)
       .set({
         status: "unfilled_approved",
+        replacementStaffId: null,
+        replacementSource: null,
         escalationStepsTaken: withCloseReason(escalationStepsTaken, reason),
         resolvedAt: new Date().toISOString(),
         resolvedBy: "system",
@@ -268,7 +337,10 @@ export function closeRequests(
       action: "updated",
       description: `Callout closed without a replacement: ${reason}`,
       justification: reason,
-      previousState: { status: "open" },
+      previousState: {
+        status,
+        ...(r.filledBy && { replacementStaffId: r.filledBy }),
+      },
       newState: { status: "unfilled_approved" },
       performedBy: "system",
     });

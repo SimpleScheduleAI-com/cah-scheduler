@@ -18,6 +18,7 @@ import { isWorkingStatus } from "@/lib/staffing/load";
 import { shiftHasEnded } from "@/lib/date/hospital-time";
 import { countsForUnit } from "@/lib/schedules/current";
 import { loadSchedules } from "@/lib/schedules/current-db";
+import { calloutCover } from "@/lib/schedules/place-now";
 import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
 
 const replacementStaffAlias = alias(staff, "replacement_staff");
@@ -25,11 +26,13 @@ const replacementStaffAlias = alias(staff, "replacement_staff");
 /**
  * Every callout. `counted`: its schedule still counts (not archived, not replaced
  * on the date), so it is in the open count here, on the dashboard and in the menu.
+ * `coveredBy`: who holds the place now.
  */
 export async function GET() {
   const counts = countsForUnit(loadSchedules());
   const callouts = db
     .select({
+      row: callout,
       id: callout.id,
       assignmentId: callout.assignmentId,
       staffId: callout.staffId,
@@ -65,7 +68,7 @@ export async function GET() {
     .innerJoin(schedule, eq(shift.scheduleId, schedule.id))
     .orderBy(callout.createdAt)
     .all()
-    .map((c) => {
+    .map(({ row, ...c }) => {
       const s = {
         scheduleId: c.scheduleId,
         date: c.shiftDate,
@@ -74,6 +77,7 @@ export async function GET() {
       };
       return {
         ...c,
+        coveredBy: calloutCover(row),
         counted: counts(s),
         shiftOver: shiftHasEnded(s),
         scheduleArchived: c.scheduleStatus === "archived",

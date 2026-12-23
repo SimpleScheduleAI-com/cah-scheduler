@@ -14,7 +14,7 @@ import { sql, eq, and, desc, inArray, notInArray, ne } from "drizzle-orm";
 import { WORKING_STATUS_EXCLUDED } from "@/lib/staffing/working-status";
 import { shiftCounts, totalsOf } from "@/lib/staffing/shift-counts";
 import { evaluateSchedule } from "@/lib/engine/rule-engine";
-import { calloutOutcome } from "@/lib/callout/callout-counts";
+import { isWithdrawnCallout } from "@/lib/callout/callout-counts";
 import { loadShownSchedule } from "@/lib/schedules/current-db";
 import { matchUnitName } from "@/lib/units/names";
 import { scheduleCost } from "@/lib/cost/schedule-cost";
@@ -187,7 +187,7 @@ export async function GET(request: Request) {
       .where(eq(shift.scheduleId, scheduleId))
       .orderBy(desc(shift.date))
       .all()
-      .filter((c) => calloutOutcome(c.call) !== "withdrawn")
+      .filter((c) => !isWithdrawnCallout(c.call))
       .slice(0, 100);
 
     const weeklyCallouts: { [key: string]: number } = {};
