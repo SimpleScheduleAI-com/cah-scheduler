@@ -378,4 +378,49 @@ describe("PUT /api/schedules/[id]: publishing with open gaps", () => {
     ).toBe(200);
     expect(await statusOf(w, "gap")).toBe("draft");
   });
+
+  /** The stored posting date: it decides whether an archived schedule was posted (1.34.0). */
+  async function postedAt(w: Awaited<ReturnType<typeof world>>, id: string) {
+    const { eq } = await import("drizzle-orm");
+    return w.db
+      .select()
+      .from(w.schema.schedule)
+      .where(eq(w.schema.schedule.id, id))
+      .get()?.publishedAt;
+  }
+
+  it("withdrawing a posted schedule clears its posting date; archiving it afterwards does not bring it back", async () => {
+    const w = await world();
+    w.draft("ok", [{ staffId: "charge", isChargeNurse: true }]);
+    await put("ok", { status: "published" });
+    expect(await postedAt(w, "ok")).toEqual(expect.any(String));
+    expect(
+      (await put("ok", { status: "draft", reason: "rework" })).status,
+    ).toBe(200);
+    expect(await postedAt(w, "ok")).toBeNull();
+    await put("ok", { status: "archived" });
+    expect(await postedAt(w, "ok")).toBeNull();
+  });
+
+  it("archiving a posted schedule, or renaming it, keeps its posting date", async () => {
+    const w = await world();
+    w.draft("ok", [{ staffId: "charge", isChargeNurse: true }]);
+    await put("ok", { status: "published" });
+    const at = await postedAt(w, "ok");
+    await put("ok", { name: "Renamed" });
+    expect(await postedAt(w, "ok")).toBe(at);
+    await put("ok", { status: "archived" });
+    expect(await postedAt(w, "ok")).toBe(at);
+  });
+
+  it("a draft withdrawn before 1.34.0 still holds its old posting date: archiving it clears it", async () => {
+    const w = await world();
+    w.draft("ok", [{ staffId: "charge", isChargeNurse: true }]);
+    w.db
+      .update(w.schema.schedule)
+      .set({ publishedAt: "2026-12-01T08:00:00.000Z" })
+      .run();
+    await put("ok", { status: "archived" });
+    expect(await postedAt(w, "ok")).toBeNull();
+  });
 });

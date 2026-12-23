@@ -364,6 +364,19 @@ export async function PUT(
     );
   }
 
+  // The posting date says whether a schedule was ever the version nurses saw:
+  // an archived schedule with one counts as earlier work, one without never
+  // does (src/lib/history/record-schedules.ts). Going back to a draft clears
+  // it, and so does archiving a draft: a draft withdrawn before 1.34.0 still
+  // holds the old date.
+  const publishedAt =
+    body.status === "published"
+      ? new Date().toISOString()
+      : body.status === "draft" ||
+          (body.status === "archived" && existing?.status === "draft")
+        ? null
+        : undefined;
+
   const updated = db
     .update(schedule)
     .set({
@@ -371,8 +384,7 @@ export async function PUT(
       status: body.status,
       notes: body.notes,
       updatedAt: new Date().toISOString(),
-      publishedAt:
-        body.status === "published" ? new Date().toISOString() : undefined,
+      publishedAt,
     })
     .where(eq(schedule.id, id))
     .returning()
