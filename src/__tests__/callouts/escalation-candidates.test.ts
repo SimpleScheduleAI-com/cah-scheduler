@@ -32,6 +32,7 @@ vi.mock("drizzle-orm", () => ({
   gte: vi.fn(),
   lte: vi.fn(),
   isNotNull: vi.fn(),
+  inArray: vi.fn(),
 }));
 
 // The shared scoring module's countRecentPickups touches the DB with its own

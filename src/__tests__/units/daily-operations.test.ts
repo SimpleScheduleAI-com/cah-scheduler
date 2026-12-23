@@ -9,6 +9,7 @@
  *
  * Week used: Monday 2026-03-02 to Sunday 2026-03-08.
  */
+import { formatDateAs } from "@/lib/date/display";
 import {
   describe,
   it,
@@ -221,7 +222,7 @@ describe("assignment dialog list (eligible-staff)", () => {
     ]);
   });
 
-  it("lists a nurse working another unit's overlapping shift as `working <Unit> <Shift name>` (and not as the generic overlap)", async () => {
+  it("lists a nurse working another unit's overlapping shift with that shift and its schedule named (and not as the generic overlap)", async () => {
     const w = await world();
     w.sched("ms", "Med-Surg");
     w.sched("icu", "ICU");
@@ -234,7 +235,9 @@ describe("assignment dialog list (eligible-staff)", () => {
       (r) => r.id === "float",
     )!;
     expect(row.eligible).toBe(false);
-    expect(row.ineligibleReasons).toEqual(["working ICU Day Shift"]);
+    expect(row.ineligibleReasons).toEqual([
+      `already working ICU Day Shift on ${formatDateAs(WED, "EEE, MMM d")}, in "icu"`,
+    ]);
   });
 
   it("names the other unit in the rest wording when its shift breaks the 10 hours", async () => {
@@ -251,7 +254,7 @@ describe("assignment dialog list (eligible-staff)", () => {
     )!;
     expect(row.eligible).toBe(false);
     expect(row.ineligibleReasons).toEqual([
-      `insufficient rest (0.0h, need 10h) after working ICU Night Shift on ${TUE}`,
+      `insufficient rest (0.0h, need 10h) after working ICU Night Shift on ${formatDateAs(TUE, "EEE, MMM d")}, in "icu"`,
     ]);
   });
 
@@ -386,7 +389,9 @@ describe("callout candidates (getEscalationOptions)", () => {
       (x) => x.staffId === "float",
     )!;
     expect(c.isEligible).toBe(false);
-    expect(c.ineligibilityReasons).toEqual(["Only 0h rest before this shift"]);
+    expect(c.ineligibilityReasons).toEqual([
+      'Only 0h rest before this shift, after ICU Night Shift on Tue, Mar 3, in "icu"',
+    ]);
   });
 
   it("hours held in the other unit make the shift overtime", async () => {

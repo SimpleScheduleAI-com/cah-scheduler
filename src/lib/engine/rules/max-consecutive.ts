@@ -1,4 +1,5 @@
 import type { RuleEvaluator, RuleContext, RuleViolation } from "./types";
+import { inSchedulesNamed } from "@/lib/staffing/outside-conflicts";
 import { runDays } from "./consecutive-runs";
 
 export const maxConsecutiveRule: RuleEvaluator = {
@@ -26,7 +27,7 @@ export const maxConsecutiveRule: RuleEvaluator = {
         ruleType: "hard",
         shiftId: day.shiftId,
         staffId: day.staffId,
-        description: `${staff?.firstName} ${staff?.lastName} working ${day.length} consecutive days (${day.start} to ${day.date}), max allowed: ${maxDays}${day.outsideDays > 0 ? ` (${day.outsideDays} of them in other schedules)` : ""}`,
+        description: `${staff?.firstName} ${staff?.lastName} working ${day.length} consecutive days (${day.start} to ${day.date}), max allowed: ${maxDays}${day.outsideDays > 0 ? ` (${day.outsideDays} of them ${inSchedulesNamed(day.outsideSchedules)})` : ""}`,
       });
     }
 

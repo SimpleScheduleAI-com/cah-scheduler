@@ -5,17 +5,18 @@
  * the assignment dialog all read it.
  *
  * For a schedule S: every working assignment (not cancelled, called out or
- * swapped) that is (a) in a draft or published schedule of a different unit,
- * dated within S's dates, or (b) in any schedule at all, dated in the 7 days
- * before S starts or the 7 days after S ends. Another schedule of the same
- * unit overlapping S is an alternative draft and is ignored inside S's dates;
- * archived schedules are not counted inside S's dates. S's own rows are never
+ * swapped) dated within S's dates or in the 7 days before S starts or after S
+ * ends, that is real work seen from S (`realWorkSeenFrom`,
+ * src/lib/history/record-schedules.ts): in the schedule that is the record for
+ * its unit and date. An archived draft, or a draft that a newer draft or a
+ * posted schedule replaced, is nobody's work (1.34.1). S's own rows are never
  * outside.
  */
 import { db } from "@/db";
 import { assignment, shift, shiftDefinition, schedule } from "@/db/schema";
 import { and, eq, gte, lte, ne, inArray } from "drizzle-orm";
 import { addDays } from "@/lib/engine/scheduler/state";
+import { loadRealWork } from "@/lib/history/load-real-work";
 import type { PriorAssignmentInfo } from "@/lib/engine/rules/types";
 import type { AssignmentDraft } from "@/lib/engine/scheduler/types";
 
@@ -41,6 +42,8 @@ export function loadOutsideAssignments(
   const priorWindowStart = addDays(scheduleStartDate, -7);
   const afterWindowEnd = addDays(scheduleEndDate || scheduleStartDate, 7);
 
+  const real = loadRealWork(sched);
+
   const outsideRows = db
     .select({
       staffId: assignment.staffId,
@@ -53,8 +56,7 @@ export function loadOutsideAssignments(
       shiftName: shiftDefinition.name,
       countsTowardStaffing: shiftDefinition.countsTowardStaffing,
       otherScheduleId: assignment.scheduleId,
-      otherScheduleUnit: schedule.unit,
-      otherScheduleStatus: schedule.status,
+      otherScheduleName: schedule.name,
     })
     .from(assignment)
     .innerJoin(shift, eq(assignment.shiftId, shift.id))
@@ -81,13 +83,7 @@ export function loadOutsideAssignments(
         : scheduleEndDate && r.date > scheduleEndDate
           ? "after"
           : "inside";
-    if (
-      window === "inside" &&
-      (r.otherScheduleUnit === sched.unit ||
-        r.otherScheduleStatus === "archived")
-    ) {
-      continue;
-    }
+    if (!real.counts({ scheduleId: r.otherScheduleId, date: r.date })) continue;
     result.push({
       staffId: r.staffId,
       date: r.date,
@@ -98,6 +94,7 @@ export function loadOutsideAssignments(
       unit: r.unit,
       outside: true,
       shiftName: r.shiftName,
+      scheduleName: r.otherScheduleName,
       window,
       countsTowardStaffing: r.countsTowardStaffing,
     });
@@ -126,6 +123,7 @@ export function outsideAssignmentDrafts(
     outside: true as const,
     outsideWindow: p.window ?? "before",
     shiftName: p.shiftName,
+    scheduleName: p.scheduleName,
     countsTowardStaffing: p.countsTowardStaffing,
   }));
 }

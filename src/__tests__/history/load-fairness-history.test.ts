@@ -102,7 +102,9 @@ describe("loadFairnessHistory", () => {
 
   it("reads approved leave before the schedule for the weekends she could have worked, and no other leave", async () => {
     const w = await world();
-    const [a, b] = w.nurses.filter((n) => !n.weekendExempt);
+    const [a, b, c] = w.nurses.filter((n) => !n.weekendExempt);
+    // Somebody works in January, else it is not the record (1.34.1).
+    w.work(c.id, "2027-01-23");
     for (const [staffId, status] of [
       [a.id, "approved"],
       [b.id, "pending"],

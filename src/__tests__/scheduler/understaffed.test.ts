@@ -1,3 +1,4 @@
+import { formatDateAs } from "@/lib/date/display";
 import {
   describe,
   it,
@@ -155,7 +156,7 @@ describe("describeUnderstaffed", () => {
     expect(out[0].reasons).toEqual(["RN: not trained for Med-Surg"]);
   });
 
-  it("a short RN place whose only free RN holds another unit's overlapping shift says `working <Unit> <Shift name>`", () => {
+  it("a short RN place whose only free RN holds another unit's overlapping shift names that shift", () => {
     const shift = msShift("A", makeNeed(2, 0, 0));
     const staff = [
       person("rn1"),
@@ -174,7 +175,9 @@ describe("describeUnderstaffed", () => {
     });
     const out = describeUnderstaffed([draft("rn1", "A")], ctx);
     expect(out).toHaveLength(1);
-    expect(out[0].reasons).toEqual(["RN: working ICU Day Shift"]);
+    expect(out[0].reasons).toEqual([
+      `RN: already working ICU Day Shift on ${formatDateAs(shift.date, "EEE, MMM d")}`,
+    ]);
   });
 
   it("a short CNA place on a roster with no CNA names the CNA place", () => {

@@ -3,6 +3,8 @@ import { schedule, unit as unitTable } from "@/db/schema";
 import { ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { matchUnitName } from "@/lib/units/names";
+import { loadHistorySchedules } from "@/lib/history/load-real-work";
+import { notCountedLine } from "@/lib/history/record-schedules";
 import { periodEndError } from "@/lib/date/period";
 import {
   activeDefinitionsFor,
@@ -17,7 +19,14 @@ export async function GET() {
     .where(ne(schedule.status, "archived"))
     .orderBy(schedule.startDate)
     .all();
-  return NextResponse.json(schedules);
+  const all = loadHistorySchedules();
+  const byId = new Map(all.map((s) => [s.id, s]));
+  return NextResponse.json(
+    schedules.map((s) => ({
+      ...s,
+      notCounted: notCountedLine(all, byId.get(s.id)!),
+    })),
+  );
 }
 
 export async function POST(request: Request) {

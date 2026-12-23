@@ -739,12 +739,12 @@ describe("getRejectionReasons names a shift held in another schedule", () => {
     ...over,
   });
 
-  it("an overlap with another unit's shift says `working <Unit> <Shift name>`, not the generic overlap", () => {
+  it("an overlap with another unit's shift names that shift, not the generic overlap", () => {
     const state = new SchedulerState();
     state.addAssignment(held());
     expect(
       getRejectionReasons(makeStaff(), makeShift(), state, makeContext()),
-    ).toEqual(["working ICU Day Shift"]);
+    ).toEqual(["already working ICU Day Shift on Mon, Feb 9"]);
   });
 
   it("too little rest after another unit's night shift names that shift and its date", () => {
@@ -761,7 +761,7 @@ describe("getRejectionReasons names a shift held in another schedule", () => {
     expect(
       getRejectionReasons(makeStaff(), makeShift(), state, makeContext()),
     ).toEqual([
-      "insufficient rest (0.0h, need 10h) after working ICU Night Shift on 2026-02-08",
+      "insufficient rest (0.0h, need 10h) after working ICU Night Shift on Sun, Feb 8",
     ]);
   });
 
@@ -776,7 +776,7 @@ describe("getRejectionReasons names a shift held in another schedule", () => {
     expect(
       getRejectionReasons(makeStaff(), night, state, makeContext()),
     ).toEqual([
-      "next shift starts too soon after this one (0.0h gap, need 10h): working ICU Day Shift on 2026-02-10",
+      "next shift starts too soon after this one (0.0h gap, need 10h): working ICU Day Shift on Tue, Feb 10",
     ]);
   });
 
@@ -794,6 +794,9 @@ describe("getRejectionReasons names a shift held in another schedule", () => {
     state.addAssignment(held());
     expect(
       getRejectionReasons(makeStaff(), makeShift(), state, makeContext()),
-    ).toEqual(["overlapping shift already assigned", "working ICU Day Shift"]);
+    ).toEqual([
+      "overlapping shift already assigned",
+      "already working ICU Day Shift on Mon, Feb 9",
+    ]);
   });
 });

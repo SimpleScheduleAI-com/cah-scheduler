@@ -1,9 +1,11 @@
 /**
  * How another shift of the same person relates to a shift being considered
  * (overlap, rest before, rest after), and the wording that names a shift in
- * another unit. Pure: no database access, so the generator's eligibility
- * reasons can use it.
+ * another schedule, for every reason and rule message (1.34.1). Pure: no
+ * database access, so the generator's eligibility reasons can use it.
  */
+import { formatDateAs } from "@/lib/date/display";
+import { addDays } from "@/lib/date/week";
 import { toDateTime, shiftEndDateTime } from "@/lib/engine/scheduler/state";
 
 interface ShiftTimes {
@@ -73,12 +75,75 @@ export interface OutsideShiftRow extends RowTimes {
   unit: string;
   shiftType: string;
   shiftName?: string;
+  scheduleName?: string;
+}
+
+/** A shift in another schedule, named: `ICU Night Shift on Mon, Jan 4, in "ICU Jan"`. */
+export function otherShiftLabel(
+  r: Pick<
+    OutsideShiftRow,
+    "unit" | "shiftType" | "shiftName" | "scheduleName" | "date"
+  >,
+): string {
+  const where = r.scheduleName ? `, in "${r.scheduleName}"` : "";
+  return `${r.unit} ${r.shiftName ?? r.shiftType} on ${formatDateAs(r.date, "EEE, MMM d")}${where}`;
+}
+
+const listed = (items: string[]) =>
+  items.length < 2
+    ? (items[0] ?? "")
+    : `${items.slice(0, -1).join("; ")} and ${items[items.length - 1]}`;
+
+/** Several of them, in date order, each once. */
+export function otherShiftLabels(rows: readonly OutsideShiftRow[]): string {
+  const sorted = [...rows].sort((a, b) => a.date.localeCompare(b.date));
+  return listed([...new Set(sorted.map(otherShiftLabel))]);
+}
+
+/** `in "ICU Jan" and "Med-Surg Jan"`, for a count of days or hours held elsewhere. */
+export function inSchedulesNamed(names: Iterable<string | undefined>): string {
+  const known = [...new Set(names)].filter((n): n is string => !!n).sort();
+  return known.length === 0
+    ? "in other schedules"
+    : `in ${listed(known.map((n) => `"${n}"`))}`;
+}
+
+/** Of the rows she holds, those of other schedules in the run of days that `date` joins. */
+export function othersInRun<T extends RowTimes>(
+  date: string,
+  held: readonly T[],
+  isOther: (r: T) => boolean,
+): T[] {
+  const worked = new Set(held.map((r) => r.date));
+  let from = date;
+  while (worked.has(addDays(from, -1))) from = addDays(from, -1);
+  let to = date;
+  while (worked.has(addDays(to, 1))) to = addDays(to, 1);
+  return held.filter((r) => isOther(r) && from <= r.date && r.date <= to);
+}
+
+/** Of the rows she holds, those of other schedules in the fullest 7 days that hold `date`. */
+export function othersInFullestWeek<T extends RowTimes>(
+  date: string,
+  held: readonly T[],
+  isOther: (r: T) => boolean,
+): T[] {
+  let best: T[] = [];
+  let most = -1;
+  for (let back = 6; back >= 0; back--) {
+    const from = addDays(date, -back);
+    const to = addDays(from, 6);
+    const inside = held.filter((r) => from <= r.date && r.date <= to);
+    const hours = inside.reduce((sum, r) => sum + r.durationHours, 0);
+    if (hours > most) [most, best] = [hours, inside];
+  }
+  return best.filter(isOther);
 }
 
 /**
  * The reasons an outside row makes someone unavailable for the target shift,
- * naming the other unit: `working <Unit> <Shift name>` for an overlap, and the
- * generator's rest wording followed by the other unit's shift for rest.
+ * naming the other shift and its schedule: `already working ...` for an
+ * overlap, and the generator's rest wording followed by the other shift.
  */
 export function outsideConflictReasons(
   target: ShiftTimes,
@@ -92,14 +157,14 @@ export function outsideConflictReasons(
   for (const r of rows) {
     const c = conflictBetween(target, r);
     if (!c) continue;
-    const label = `${r.unit} ${r.shiftName ?? r.shiftType}`;
+    const label = otherShiftLabel(r);
     const list = out[c.kind];
     let text: string;
-    if (c.kind === "overlap") text = `working ${label}`;
+    if (c.kind === "overlap") text = `already working ${label}`;
     else if (c.kind === "restBefore")
-      text = `insufficient rest (${c.gapHours.toFixed(1)}h, need 10h) after working ${label} on ${r.date}`;
+      text = `insufficient rest (${c.gapHours.toFixed(1)}h, need 10h) after working ${label}`;
     else
-      text = `next shift starts too soon after this one (${c.gapHours.toFixed(1)}h gap, need 10h): working ${label} on ${r.date}`;
+      text = `next shift starts too soon after this one (${c.gapHours.toFixed(1)}h gap, need 10h): working ${label}`;
     if (!list.includes(text)) list.push(text);
   }
   return out;

@@ -302,8 +302,13 @@ function findTierCandidates(place: PlaceCheck, tier: Tier): RankedCandidate[] {
       s.id,
       scheduleId,
       date,
+      place.realWork,
     );
-    const consecutiveDaysBeforeShift = countConsecutiveDaysBefore(s.id, date);
+    const consecutiveDaysBeforeShift = countConsecutiveDaysBefore(
+      s.id,
+      date,
+      place.realWork,
+    );
     const licenseAdj = sameLicenseAdjustment(s.role, place.openRole);
     if (licenseAdj.reason) reasons.push(licenseAdj.reason);
     const recentPickups = countRecentPickups(s.id);

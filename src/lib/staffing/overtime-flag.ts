@@ -17,8 +17,9 @@
  */
 import { db } from "@/db";
 import { assignment, schedule, shift, shiftDefinition } from "@/db/schema";
-import { and, eq, gte, lte, ne } from "drizzle-orm";
+import { and, eq, gte, lte } from "drizzle-orm";
 import { weekBounds } from "@/lib/date/week";
+import { loadRealWork } from "@/lib/history/load-real-work";
 import { isWorkingStatus } from "@/lib/staffing/load";
 import { scheduleCost } from "@/lib/cost/schedule-cost";
 
@@ -75,7 +76,9 @@ export function reflagOvertimeForStaffWeek(
  * After a hand change: re-flag every nurse in it, for the week of every shift in
  * it, in EVERY schedule where she has a row that week, not only the changed one.
  * Hours that leave a Med-Surg week can end the overtime of a shift in the ICU
- * schedule. Call it after the rows are written, inside the same transaction.
+ * schedule. Each schedule is marked as seen from itself: its own shifts and the
+ * hours of the schedules that are real work next to it, never those of an
+ * archived or replaced draft (loadOutsideAssignments). Call it after the rows are written, inside the same transaction.
  */
 export function reflagOvertimeForWeeks(
   staffIds: string[],
@@ -106,30 +109,40 @@ export function reflagOvertimeForWeeks(
 
 /**
  * Her overtime hours in the Monday-to-Sunday week of `date`, by the cost rule that
- * sets the marks, over every schedule of that week that is not archived. Read it
- * before and after a change to say what the change adds.
+ * sets the marks, over the schedules that are real work seen from the schedule
+ * being changed. Read it before and after a change to say what the change adds.
  */
-export function overtimeHoursInWeek(staffId: string, date: string): number {
+export function overtimeHoursInWeek(
+  staffId: string,
+  date: string,
+  changedScheduleId: string,
+): number {
   const { weekStart, weekEnd } = weekBounds(date);
   const schedules = db
     .selectDistinct({ id: assignment.scheduleId })
     .from(assignment)
     .innerJoin(shift, eq(assignment.shiftId, shift.id))
-    .innerJoin(schedule, eq(assignment.scheduleId, schedule.id))
     .where(
       and(
         eq(assignment.staffId, staffId),
         gte(shift.date, weekStart),
         lte(shift.date, weekEnd),
-        ne(schedule.status, "archived"),
       ),
     )
     .all();
+  const real = loadRealWork(
+    db.select().from(schedule).where(eq(schedule.id, changedScheduleId)).get(),
+  );
   let hours = 0;
   for (const s of schedules) {
     for (const [key, premium] of scheduleCost(s.id).overtimeHoursByShift) {
       const [who, day] = key.split("|");
-      if (who === staffId && day >= weekStart && day <= weekEnd)
+      if (
+        who === staffId &&
+        day >= weekStart &&
+        day <= weekEnd &&
+        real.counts({ scheduleId: s.id, date: day })
+      )
         hours += premium;
     }
   }

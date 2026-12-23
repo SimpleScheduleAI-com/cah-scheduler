@@ -150,6 +150,8 @@ export interface PriorAssignmentInfo {
   outside?: boolean;
   /** the shift definition's name, for messages ("Day Shift") */
   shiftName?: string;
+  /** the name of the schedule the shift is in, for messages */
+  scheduleName?: string;
   /** before the schedule starts, inside its dates, or after it ends */
   window?: "before" | "inside" | "after";
   /** whether the shift counts toward staffing (overtime and 60-hour rules only count those) */

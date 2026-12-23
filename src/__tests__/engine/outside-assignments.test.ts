@@ -139,10 +139,11 @@ async function world() {
     status: Status = "draft",
     startDate = MON,
     endDate = SUN,
+    publishedAt: string | null = null,
   ) =>
     db
       .insert(schema.schedule)
-      .values({ id, name: id, startDate, endDate, unit, status })
+      .values({ id, name: id, startDate, endDate, unit, status, publishedAt })
       .run();
 
   let shiftSeq = 0;
@@ -197,8 +198,8 @@ describe("buildContext: which assignments are outside", () => {
     const w = await world();
     w.person("cross", { crossTrainedUnits: ["ICU"] });
     w.sched("ms", "Med-Surg");
-    w.sched("icu", "ICU");
-    w.sched("icu-pub", "ICU", "published");
+    w.sched("icu", "ICU", "draft", MON, TUE);
+    w.sched("icu-pub", "ICU", "published", WED, SUN);
     const d = w.addShift("icu", "icu-day", TUE);
     const p = w.addShift("icu-pub", "icu-night", WED);
     w.give("cross", d, "icu");
@@ -242,12 +243,14 @@ describe("buildContext: which assignments are outside", () => {
     expect(await outsideOf("ms")).toEqual([]);
   });
 
-  it("an ICU shift the day after the schedule ends, and one the day before it starts, are outside from any schedule, archived included", async () => {
+  it("an ICU shift the day after the schedule ends, and one the day before it starts, are outside, from an archived schedule only when it was posted", async () => {
     const w = await world();
     w.person("cross", { crossTrainedUnits: ["ICU"] });
     w.sched("ms", "Med-Surg");
     w.sched("icu-next", "ICU", "draft", NEXT_MON, "2026-03-15");
-    w.sched("icu-old", "ICU", "archived", "2026-02-23", PREV_SUN);
+    w.sched("icu-old", "ICU", "archived", "2026-02-23", PREV_SUN, "2026-02-20");
+    w.sched("ms-never", "Med-Surg", "archived", "2026-02-16", "2026-02-28");
+    w.give("cross", w.addShift("ms-never", "ms-day", "2026-02-28"), "ms-never");
     w.sched("ms-prev", "Med-Surg", "published", "2026-02-23", PREV_SUN);
     w.give("cross", w.addShift("icu-next", "icu-day", NEXT_MON), "icu-next");
     w.give("cross", w.addShift("icu-old", "icu-night", PREV_SUN), "icu-old");
@@ -473,7 +476,7 @@ describe("the checker counts outside assignments, against the checked schedule o
     expect(ms).toHaveLength(1);
     expect(ms[0].shiftId).toBe(msShift);
     expect(ms[0].description).toContain(
-      "also working ICU Day Shift on 2026-03-03",
+      'also working ICU Day Shift on 2026-03-03 (07:00-19:00), in "icu"',
     );
 
     // Checked from the other side the same: the violation is on ICU's own row.
@@ -483,7 +486,7 @@ describe("the checker counts outside assignments, against the checked schedule o
     expect(icu).toHaveLength(1);
     expect(icu[0].shiftId).toBe(icuShift);
     expect(icu[0].description).toContain(
-      "also working Med-Surg Day Shift on 2026-03-03",
+      'also working Med-Surg Day Shift on 2026-03-03 (07:00-19:00), in "ms"',
     );
   });
 
@@ -538,7 +541,7 @@ describe("the checker counts outside assignments, against the checked schedule o
     );
     expect(hours).toHaveLength(1);
     expect(hours[0].description).toContain("72 hours");
-    expect(hours[0].description).toContain("48 of them in other schedules");
+    expect(hours[0].description).toContain('48 of them in "icu"');
   });
 
   it("counts a week's outside hours toward overtime and flags only this schedule's shift", async () => {
@@ -622,9 +625,7 @@ describe("overtime flags count the hours held in other units", () => {
       (v) => v.ruleId === "overtime-v2",
     );
     expect(ot.map((v) => v.shiftId)).toEqual([a.fri]);
-    expect(ot[0].description).toContain(
-      "(36 h of the week in other schedules)",
-    );
+    expect(ot[0].description).toContain('(36 h of the week in "icu")');
   });
 
   it("without outside rows the same shift is not flagged", async () => {
@@ -735,7 +736,7 @@ describe("one mapper for outside rows", () => {
     const w = await world();
     w.person("cross", { crossTrainedUnits: ["ICU"] });
     w.sched("ms", "Med-Surg");
-    w.sched("icu", "ICU");
+    w.sched("icu", "ICU", "draft", PREV_SUN);
     w.give("cross", w.addShift("icu", "icu-day", TUE), "icu");
     w.give("cross", w.addShift("icu", "icu-night", PREV_SUN), "icu");
     const { buildSchedulerContext } = await import("@/lib/engine/scheduler");

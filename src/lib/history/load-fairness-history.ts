@@ -1,6 +1,6 @@
 /**
  * Reads the record of earlier schedules from the database (1.34.0): three
- * queries (schedules, the window's working shifts, approved leave), once per
+ * things (schedules, the window's working shifts, approved leave), once per
  * generation and once per rule evaluation. `buildFairnessHistory` decides what
  * they mean.
  */
@@ -15,13 +15,14 @@ import {
   type FairnessHistory,
   type HistoryStaff,
 } from "./fairness-history";
+import { loadHistorySchedules } from "./load-real-work";
 
 export function loadFairnessHistory(
   target: { id: string; unit: string; startDate: string },
   staff: Iterable<HistoryStaff>,
 ): FairnessHistory {
   const from = historyWindowStart(target.startDate);
-  const schedules = db.select().from(schedule).all();
+  const schedules = loadHistorySchedules();
   const rows = db
     .select({
       staffId: assignment.staffId,

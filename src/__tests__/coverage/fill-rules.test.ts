@@ -259,19 +259,24 @@ describe.each(WRITE_PATHS)("rules at save: %s", (path) => {
       );
   });
 
-  it("her shifts in an archived schedule still count (the coverage policy, unchanged)", async () => {
+  it("her shift in another unit's real schedule refuses her and is named; in an archived draft it is nobody's work (founder, 2026-12-23)", async () => {
     const w = await fillWorld();
     w.person("out");
     w.person("ann", { crossTrainedUnits: ["ICU"] });
     w.put("ann", day(4), "icu-day");
+    const place = w.put("out", day(4));
+    expect(await offered(w, place, "ann")).toBe(false);
+    expect(await tryFill(w, path, place, "ann")).toContain(
+      'ann Test is already working ICU Day Shift on Wed, Mar 4, in "icu"',
+    );
     w.db
       .update(w.schema.schedule)
       .set({ status: "archived" })
       .where(w.eq(w.schema.schedule.id, "icu"))
       .run();
-    const place = w.put("out", day(4));
-    expect(await offered(w, place, "ann")).toBe(false);
-    expect(await tryFill(w, path, place, "ann")).toContain("overlapping");
+    const second = w.put("out", day(4), "ms-short");
+    expect(await offered(w, second, "ann")).toBe(true);
+    expect(await tryFill(w, path, second, "ann")).toBeNull();
   });
 
   it("a nurse whose row on this very shift was cancelled is refused with the reason, never counted as added", async () => {

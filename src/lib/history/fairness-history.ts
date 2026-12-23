@@ -58,6 +58,8 @@ export interface FairnessHistory {
    * they count.
    */
   earlierWeekends: Map<string, Set<string>>;
+  /** The names of the schedules those weekends were worked in: `<staff id> <Saturday>` to names, for messages. */
+  workedIn?: Map<string, string[]>;
   /**
    * Weekends she could have worked, for each active regular nurse who may work
    * the schedule's unit and is not weekend-exempt: a record schedule exists in
@@ -128,11 +130,16 @@ export function buildFairnessHistory(
   // A weekend whose Saturday is before the window is left out whole, so the
   // window always holds the same number of weekends.
   const earlierWeekends = new Map<string, Set<string>>();
+  const workedIn = new Map<string, string[]>();
   for (const r of rows) {
     if (r.date >= before || !isWeekend(r.date)) continue;
     const saturday = getWeekendId(r.date);
     if (saturday < from) continue;
-    if (recordOf.get(key(r.unit, r.date))?.id !== r.scheduleId) continue;
+    const record = recordOf.get(key(r.unit, r.date));
+    if (record?.id !== r.scheduleId) continue;
+    const at = `${r.staffId} ${saturday}`;
+    const names = workedIn.get(at) ?? [];
+    if (!names.includes(record.name)) workedIn.set(at, [...names, record.name]);
     const worked = earlierWeekends.get(r.staffId) ?? new Set<string>();
     worked.add(saturday);
     earlierWeekends.set(r.staffId, worked);
@@ -184,6 +191,7 @@ export function buildFairnessHistory(
         posted: isPosted(s),
       })),
     earlierWeekends,
+    workedIn,
     available,
   };
 }

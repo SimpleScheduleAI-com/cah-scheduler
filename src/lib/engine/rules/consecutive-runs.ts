@@ -13,6 +13,8 @@ export interface RunDay {
   start: string;
   /** Days of the run, up to this day, that she works only in another schedule. */
   outsideDays: number;
+  /** The schedules those days are in, by name. */
+  outsideSchedules: string[];
   /** Her shift on this day in the schedule being checked ("" when none is found). */
   shiftId: string;
 }
@@ -40,10 +42,15 @@ export function runDays(context: RuleContext): RunDay[] {
     dates.add(a.date);
     allDates.set(a.staffId, dates);
   }
+  const schedulesOn = new Map<string, string[]>();
   for (const p of context.priorAssignments ?? []) {
     // Outside dates only extend runs for staff with current assignments.
     const dates = allDates.get(p.staffId);
-    if (dates) dates.add(p.date);
+    if (!dates) continue;
+    dates.add(p.date);
+    const key = `${p.staffId} ${p.date}`;
+    if (p.scheduleName)
+      schedulesOn.set(key, [...(schedulesOn.get(key) ?? []), p.scheduleName]);
   }
 
   const result: RunDay[] = [];
@@ -53,6 +60,7 @@ export function runDays(context: RuleContext): RunDay[] {
     let length = 0;
     let start = dates[0];
     let outsideDays = 0;
+    let outsideSchedules: string[] = [];
     for (let i = 0; i < dates.length; i++) {
       const joins =
         i > 0 &&
@@ -66,9 +74,14 @@ export function runDays(context: RuleContext): RunDay[] {
         length = 1;
         start = dates[i];
         outsideDays = 0;
+        outsideSchedules = [];
       }
       if (!own.has(dates[i])) {
         outsideDays++;
+        outsideSchedules = [
+          ...outsideSchedules,
+          ...(schedulesOn.get(`${staffId} ${dates[i]}`) ?? []),
+        ];
         continue;
       }
       result.push({
@@ -77,6 +90,7 @@ export function runDays(context: RuleContext): RunDay[] {
         length,
         start,
         outsideDays,
+        outsideSchedules,
         shiftId:
           context.assignments.find(
             (a) => a.staffId === staffId && a.date === dates[i],

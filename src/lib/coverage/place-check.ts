@@ -16,8 +16,14 @@ import {
   type HardRuleContext,
 } from "@/lib/engine/scheduler/eligibility";
 import { SchedulerState, toDateTime } from "@/lib/engine/scheduler/state";
-import { addDays, weekBounds } from "@/lib/date/week";
+import { addDays, isWeekend, weekBounds } from "@/lib/date/week";
 import { roleLabel } from "@/lib/staffing/labels";
+import {
+  conflictBetween,
+  otherShiftLabels,
+  othersInFullestWeek,
+  othersInRun,
+} from "@/lib/staffing/outside-conflicts";
 import { isWorkingStatus } from "@/lib/staffing/load";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import {
@@ -28,10 +34,15 @@ import { ROLE_RANK } from "@/lib/coverage/staff-history";
 import {
   loadPlaceData,
   type PlaceData,
+  type PlaceRow,
   type ShiftDetails,
 } from "@/lib/coverage/place-data";
 
-export type PlaceBlock =
+/**
+ * `elsewhere`: her shifts in other schedules that the block comes from, named
+ * (1.34.1), so the manager knows where to look.
+ */
+export type PlaceBlock = (
   | HardRuleBlock
   | {
       rule:
@@ -42,7 +53,8 @@ export type PlaceBlock =
         | "calledOut"
         | "charge";
     }
-  | { rule: "role"; role: string; openRole: string };
+  | { rule: "role"; role: string; openRole: string }
+) & { elsewhere?: string };
 
 export interface PlaceAnswer {
   allowed: boolean;
@@ -72,6 +84,8 @@ export interface PlaceCheck {
   openLevel: number;
   /** She was the shift's charge nurse, so her replacement must be able to be. */
   chargeRequired: boolean;
+  /** What counts as real work, seen from the shift's schedule. */
+  realWork: PlaceData["realWork"];
   /** Whether the shift's unit is this person's home unit. */
   isHomeUnit: (person: PlaceData["staff"][number]) => boolean;
   check: (staffId: string) => PlaceAnswer;
@@ -201,6 +215,7 @@ export function createPlaceCheck(
     // A callout means she is not coming in that day, for any shift of the date.
     if (own.some((r) => r.status === "called_out" && r.date === target.date))
       blocks.push({ rule: "calledOut" });
+    const held = own.filter((r) => isWorkingStatus(r.status));
     blocks.push(
       ...hardRuleBlocks(
         { ...person, ...resolveQualificationUnits(person, data.unitNames) },
@@ -210,7 +225,7 @@ export function createPlaceCheck(
         // The hospital's limit on days in a row is the rule; her own lower
         // number is a preference the lists already rank by.
         { personalConsecutiveGivesWay: true },
-      ),
+      ).map((block) => nameElsewhere(block, target, held)),
     );
     return answer(blocks);
   }
@@ -218,6 +233,7 @@ export function createPlaceCheck(
   return {
     shift: target,
     staff: data.staff,
+    realWork: data.realWork,
     openRole: original?.role,
     openLevel: original?.icuCompetencyLevel ?? 1,
     chargeRequired,
@@ -230,6 +246,50 @@ export function createPlaceCheck(
       (s) => `Ask for a ${s.needs}: ${s.who} would have none on this shift`,
     ),
   };
+}
+
+/** The block with the shifts in other schedules it comes from, when there are any. */
+function nameElsewhere(
+  block: HardRuleBlock,
+  target: ShiftDetails,
+  held: PlaceRow[],
+): PlaceBlock {
+  const isOther = (r: PlaceRow) => r.scheduleName !== undefined;
+  const sameMonth = (r: PlaceRow) =>
+    r.date.slice(0, 7) === target.date.slice(0, 7) && isWeekend(r.date);
+  const { weekStart, weekEnd } = weekBounds(target.date);
+  const from = (): PlaceRow[] => {
+    switch (block.rule) {
+      case "overlap":
+      case "restBefore":
+      case "restAfter":
+        return held.filter(
+          (r) => isOther(r) && conflictBetween(target, r)?.kind === block.rule,
+        );
+      case "consecutiveDays":
+        return othersInRun(target.date, held, isOther);
+      case "hours7Days":
+        return othersInFullestWeek(target.date, held, isOther);
+      case "onCallWeek":
+        return held.filter(
+          (r) =>
+            isOther(r) &&
+            r.shiftType === "on_call" &&
+            r.date >= weekStart &&
+            r.date <= weekEnd,
+        );
+      case "onCallWeekend":
+        return held.filter(
+          (r) => isOther(r) && r.shiftType === "on_call" && sameMonth(r),
+        );
+      default:
+        return [];
+    }
+  };
+  const rows = from();
+  return rows.length === 0
+    ? block
+    : { ...block, elsewhere: otherShiftLabels(rows) };
 }
 
 type Person = PlaceData["staff"][number];
@@ -280,6 +340,10 @@ export function placeCheckFor(
 const withArticle = (role: string) =>
   `${role === "CNA" ? "a" : "an"} ${roleLabel(role)}`;
 
+/** `, counting ICU Night Shift on Mon, Jan 4, in "ICU Jan"`, or nothing. */
+const elsewhere = (block: PlaceBlock, word = "counting") =>
+  block.elsewhere ? `, ${word} ${block.elsewhere}` : "";
+
 const tenths = (hours: number) => Math.round(hours * 10) / 10;
 
 /** The reason as the Callouts list shows it under a nurse's name. */
@@ -312,19 +376,19 @@ export function blockLabel(block: PlaceBlock, unit: string): string {
     case "supervisor":
       return "Level 2: needs a Level 4 or above RN on the shift";
     case "overlap":
-      return "Already working an overlapping shift";
+      return `Already working ${block.elsewhere ?? "an overlapping shift"}`;
     case "restBefore":
-      return `Only ${tenths(block.hours)}h rest before this shift`;
+      return `Only ${tenths(block.hours)}h rest before this shift${elsewhere(block, "after")}`;
     case "restAfter":
-      return `Only ${tenths(block.hours)}h rest after this shift`;
+      return `Only ${tenths(block.hours)}h rest after this shift${elsewhere(block, "before")}`;
     case "consecutiveDays":
-      return `More than ${block.limit} days in a row`;
+      return `More than ${block.limit} days in a row${elsewhere(block)}`;
     case "hours7Days":
-      return `More than ${block.limit} hours in 7 days`;
+      return `More than ${block.limit} hours in 7 days${elsewhere(block)}`;
     case "onCallWeek":
-      return `Already on call this week (limit ${block.limit} a week)`;
+      return `Already on call this week (limit ${block.limit} a week)${elsewhere(block)}`;
     case "onCallWeekend":
-      return `Already on call on a weekend this month (limit ${block.limit} a month)`;
+      return `Already on call on a weekend this month (limit ${block.limit} a month)${elsewhere(block)}`;
   }
 }
 
@@ -371,19 +435,19 @@ export function blockSentence(
     case "supervisor":
       return `${is} competency Level 2 and ${needs} a Level 4 or above RN on the shift.`;
     case "overlap":
-      return `${is} already working an overlapping shift.`;
+      return `${is} already working ${block.elsewhere ?? "an overlapping shift"}.`;
     case "restBefore":
-      return `${who} would have only ${tenths(block.hours)} hours of rest before this shift (10 needed).`;
+      return `${who} would have only ${tenths(block.hours)} hours of rest before this shift (10 needed)${elsewhere(block, "after")}.`;
     case "restAfter":
-      return `${who} would have only ${tenths(block.hours)} hours of rest after this shift (10 needed).`;
+      return `${who} would have only ${tenths(block.hours)} hours of rest after this shift (10 needed)${elsewhere(block, "before")}.`;
     case "consecutiveDays":
-      return `${who} would work more than ${block.limit} days in a row.`;
+      return `${who} would work more than ${block.limit} days in a row${elsewhere(block)}.`;
     case "hours7Days":
-      return `${who} would work more than ${block.limit} hours in 7 days.`;
+      return `${who} would work more than ${block.limit} hours in 7 days${elsewhere(block)}.`;
     case "onCallWeek":
-      return `${alreadyHas} an on-call shift this week (limit ${block.limit} a week).`;
+      return `${alreadyHas} an on-call shift this week (limit ${block.limit} a week)${elsewhere(block)}.`;
     case "onCallWeekend":
-      return `${alreadyHas} an on-call weekend this month (limit ${block.limit} a month).`;
+      return `${alreadyHas} an on-call weekend this month (limit ${block.limit} a month)${elsewhere(block)}.`;
   }
 }
 

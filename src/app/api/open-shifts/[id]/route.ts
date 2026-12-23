@@ -111,7 +111,11 @@ function fillOpenShift(
       .get();
     const filler = db.select().from(staff).where(eq(staff.id, staffId)).get();
 
-    const overtimeBefore = overtimeHoursInWeek(staffId, target.date);
+    const overtimeBefore = overtimeHoursInWeek(
+      staffId,
+      target.date,
+      target.scheduleId,
+    );
     // The row of the nurse who left stays as it is: "cancelled" for a leave,
     // "swapped" for a shift she gave away. She called out of nothing.
     const added = putOnShift({
@@ -143,7 +147,8 @@ function fillOpenShift(
       .returning()
       .get();
     const addedOvertime =
-      overtimeHoursInWeek(staffId, target.date) - overtimeBefore;
+      overtimeHoursInWeek(staffId, target.date, target.scheduleId) -
+      overtimeBefore;
     db.insert(exceptionLog)
       .values({
         entityType: "open_shift",

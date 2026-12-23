@@ -12,6 +12,7 @@
  * - weekend-fairness and consecutive-day counts ignore not-worked days
  * - a called-out D-1 shift manufactures no phantom short-rest exclusion
  */
+import { onlySchedule } from "@/__tests__/helpers/place-data";
 import {
   describe,
   it,
@@ -253,18 +254,36 @@ describe("availability fluidity — the James Wilson scenario", () => {
         status: "assigned",
       })
       .run();
-    expect(history.countWeekendsInSchedulePeriod(JAMES, "sch1")).toBe(1);
+    expect(
+      history.countWeekendsInSchedulePeriod(
+        JAMES,
+        "sch1",
+        undefined,
+        onlySchedule("sch1"),
+      ),
+    ).toBe(1);
     setStatus(db, schema, "a-sat", "called_out");
-    expect(history.countWeekendsInSchedulePeriod(JAMES, "sch1")).toBe(0);
+    expect(
+      history.countWeekendsInSchedulePeriod(
+        JAMES,
+        "sch1",
+        undefined,
+        onlySchedule("sch1"),
+      ),
+    ).toBe(0);
   });
 
   it("consecutive-day streak breaks at a called-out day", async () => {
     const { db, schema, history } = await seed();
     // Tue+Wed+Thu worked → 3 consecutive days before Friday.
-    expect(history.countConsecutiveDaysBefore(JAMES, FRI)).toBe(3);
+    expect(
+      history.countConsecutiveDaysBefore(JAMES, FRI, onlySchedule("sch1")),
+    ).toBe(3);
     // Wednesday called out → the streak seen from Friday is just Thursday.
     setStatus(db, schema, "a1", "called_out");
-    expect(history.countConsecutiveDaysBefore(JAMES, FRI)).toBe(1);
+    expect(
+      history.countConsecutiveDaysBefore(JAMES, FRI, onlySchedule("sch1")),
+    ).toBe(1);
   });
 
   it("a called-out night shift manufactures no phantom short-rest block", async () => {

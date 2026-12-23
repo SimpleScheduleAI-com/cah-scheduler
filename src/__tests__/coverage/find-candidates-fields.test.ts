@@ -35,6 +35,7 @@ vi.mock("drizzle-orm", () => ({
   lte: vi.fn(),
   or: vi.fn(),
   isNotNull: vi.fn(),
+  inArray: vi.fn(),
 }));
 
 // Stub the DB-touching fairness query; the adjustment math has its own tests

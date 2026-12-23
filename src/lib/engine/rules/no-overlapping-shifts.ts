@@ -170,7 +170,7 @@ export const noOverlappingShiftsRule: RuleEvaluator = {
                 ruleType: "hard",
                 shiftId: own.shiftId,
                 staffId,
-                description: `${staffName} is assigned to ${ownShift?.shiftType ?? "shift"} on ${own.date} (${own.startTime}-${own.endTime}) and is also working ${p.unit} ${p.shiftName ?? p.shiftType} on ${p.date} (${p.startTime}-${p.endTime})`,
+                description: `${staffName} is assigned to ${ownShift?.shiftType ?? "shift"} on ${own.date} (${own.startTime}-${own.endTime}) and is also working ${p.unit} ${p.shiftName ?? p.shiftType} on ${p.date} (${p.startTime}-${p.endTime})${p.scheduleName ? `, in "${p.scheduleName}"` : ""}`,
               });
               continue;
             }

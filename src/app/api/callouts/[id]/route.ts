@@ -228,7 +228,11 @@ function fillPlace(
   const isFloat =
     replacement.homeUnit !== null && replacement.homeUnit !== target.unit;
 
-  const overtimeBefore = overtimeHoursInWeek(replacementId, target.date);
+  const overtimeBefore = overtimeHoursInWeek(
+    replacementId,
+    target.date,
+    target.scheduleId,
+  );
   putOnShift({
     shiftId: filled.shiftId,
     staffId: replacementId,
@@ -260,7 +264,8 @@ function fillPlace(
   syncHolidayRowsForShifts([filled.shiftId]);
 
   const addedOvertime =
-    overtimeHoursInWeek(replacementId, target.date) - overtimeBefore;
+    overtimeHoursInWeek(replacementId, target.date, target.scheduleId) -
+    overtimeBefore;
   logAuditEvent({
     entityType: "callout",
     entityId: filled.id,

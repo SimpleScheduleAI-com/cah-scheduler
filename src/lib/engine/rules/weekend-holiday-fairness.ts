@@ -1,3 +1,4 @@
+import { inSchedulesNamed } from "@/lib/staffing/outside-conflicts";
 import type { RuleEvaluator, RuleContext, RuleViolation } from "./types";
 import { db } from "@/db";
 import { staffHolidayAssignment } from "@/db/schema";
@@ -139,7 +140,17 @@ export const weekendCountRule: RuleEvaluator = {
           staffId,
           description:
             `${name} works ${w.all.size} of the ${inSchedule} weekends in this schedule` +
-            `${elsewhere > 0 ? ` (${elsewhere} of them in another unit)` : ""}; ` +
+            `${
+              elsewhere > 0
+                ? ` (${elsewhere} of them ${inSchedulesNamed(
+                    weekendSchedules(
+                      context,
+                      staffId,
+                      [...w.all].filter((d) => !w.own.has(d)),
+                    ),
+                  )})`
+                : ""
+            }; ` +
             `the unit's limit is ${limit}${weeks > 0 ? ` for ${weeks} weeks` : ""}. ` +
             `Extra weekend: ${weekendLabel(saturday)}.`,
           penaltyScore: 0.5,
@@ -150,6 +161,29 @@ export const weekendCountRule: RuleEvaluator = {
     return violations;
   },
 };
+
+/** The names of the other schedules in which she works the given weekends (Saturdays). */
+function weekendSchedules(
+  context: RuleContext,
+  staffId: string,
+  saturdays: readonly string[],
+): string[] {
+  const wanted = new Set(saturdays);
+  const history = context.fairnessHistory;
+  return [
+    ...(context.priorAssignments ?? []).flatMap((p) =>
+      p.staffId === staffId &&
+      p.scheduleName &&
+      isWeekend(p.date) &&
+      wanted.has(saturdayOfWeekend(p.date))
+        ? [p.scheduleName]
+        : [],
+    ),
+    ...saturdays.flatMap(
+      (saturday) => history?.workedIn?.get(`${staffId} ${saturday}`) ?? [],
+    ),
+  ];
+}
 
 /**
  * Consecutive Weekend Rule (Soft)
@@ -188,7 +222,7 @@ export const consecutiveWeekendRule: RuleEvaluator = {
       const before = context.fairnessHistory?.before ?? "";
       const where =
         elsewhere.length > 0
-          ? ` (${elsewhere.length} of them in other schedules${elsewhere.some((w) => w < before) ? ", counting the weekends before this schedule" : ""})`
+          ? ` (${elsewhere.length} of them ${inSchedulesNamed(weekendSchedules(context, staffId, elsewhere))}${elsewhere.some((w) => w < before) ? ", counting the weekends before this schedule" : ""})`
           : "";
       violations.push({
         ruleId: "consecutive-weekends",

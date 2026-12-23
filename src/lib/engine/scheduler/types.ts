@@ -68,6 +68,8 @@ export interface AssignmentDraft {
   outsideWindow?: "before" | "inside" | "after";
   /** Outside rows only: the shift definition's name, for messages. */
   shiftName?: string;
+  /** The name of the other schedule it is in, for messages. */
+  scheduleName?: string;
   /** Outside rows only: false when the shift does not count toward staffing
    *  (the overtime rule leaves such rows out of the week's hours). */
   countsTowardStaffing?: boolean;

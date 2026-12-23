@@ -4,6 +4,8 @@ import { db } from "@/db";
 import { schedule } from "@/db/schema";
 import { buildContext } from "@/lib/engine/rule-engine";
 import { schedulesReadOf } from "@/lib/history/fairness-history";
+import { loadHistorySchedules } from "@/lib/history/load-real-work";
+import { draftsPassedOver } from "@/lib/history/record-schedules";
 import { historyLine } from "@/lib/scenarios/variant-wording";
 
 /**
@@ -21,5 +23,11 @@ export async function GET(
     return NextResponse.json({ error: "Schedule not found" }, { status: 404 });
   const { fairnessHistory } = buildContext(id);
   const schedules = fairnessHistory ? schedulesReadOf(fairnessHistory) : [];
-  return NextResponse.json({ schedules, line: historyLine({ schedules }) });
+  const passedOver = fairnessHistory
+    ? draftsPassedOver(loadHistorySchedules(), exists, fairnessHistory.from)
+    : null;
+  const line = [historyLine({ schedules }), passedOver]
+    .filter(Boolean)
+    .join(". ");
+  return NextResponse.json({ schedules, line: line || null });
 }

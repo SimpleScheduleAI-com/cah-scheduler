@@ -33,6 +33,11 @@ import { weekendRunFigures } from "@/lib/scenarios/fairness-order";
 import { historyLine, weekendRunsLine } from "@/lib/scenarios/variant-wording";
 import { hoursAgainstContract } from "@/lib/staffing/hours-against-contract";
 import { evaluateSchedule } from "@/lib/engine/rule-engine";
+import { loadHistorySchedules } from "@/lib/history/load-real-work";
+import {
+  draftsPassedOver,
+  notCountedLine,
+} from "@/lib/history/record-schedules";
 import { publishGate, summariseGaps } from "@/lib/schedules/publish-gate";
 
 export async function GET(
@@ -240,13 +245,25 @@ export async function GET(
     }),
   );
 
+  const allSchedules = loadHistorySchedules();
+  const passedOver = context.fairnessHistory
+    ? draftsPassedOver(allSchedules, sched, context.fairnessHistory.from)
+    : null;
+
   return NextResponse.json({
     ...sched,
+    notCounted: notCountedLine(
+      allSchedules,
+      allSchedules.find((s) => s.id === id)!,
+    ),
     weekendRunsLine:
       workingRows.length > 0
         ? weekendRunsLine({ weekendRuns }, runNames)
         : null,
-    historyLine: historyLine(runOptions.history),
+    historyLine:
+      [historyLine(runOptions.history), passedOver]
+        .filter(Boolean)
+        .join(". ") || null,
     generationInProgress: generationInProgress(id),
     amendmentCount,
     hoursAgainstContract: hoursList,

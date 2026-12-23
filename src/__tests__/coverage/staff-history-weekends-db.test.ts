@@ -5,6 +5,7 @@
  *
  * Same scratch-DB pattern as src/__tests__/staffing/readers-agree.test.ts.
  */
+import { onlySchedule } from "@/__tests__/helpers/place-data";
 import {
   describe,
   it,
@@ -140,7 +141,14 @@ describe("countWeekendsInSchedulePeriod (scratch database)", () => {
       { date: "2026-03-08", status: "assigned" },
       { date: "2026-03-14", status: "assigned" },
     ]);
-    expect(countWeekendsInSchedulePeriod("rn1", "sch1")).toBe(2);
+    expect(
+      countWeekendsInSchedulePeriod(
+        "rn1",
+        "sch1",
+        undefined,
+        onlySchedule("sch1"),
+      ),
+    ).toBe(2);
   });
 
   it("a called-out, cancelled or swapped weekend shift is not counted", async () => {
@@ -150,7 +158,14 @@ describe("countWeekendsInSchedulePeriod (scratch database)", () => {
       { date: "2026-03-21", status: "swapped" },
       { date: "2026-03-28", status: "assigned" },
     ]);
-    expect(countWeekendsInSchedulePeriod("rn1", "sch1")).toBe(1);
+    expect(
+      countWeekendsInSchedulePeriod(
+        "rn1",
+        "sch1",
+        undefined,
+        onlySchedule("sch1"),
+      ),
+    ).toBe(1);
   });
 
   it("excludeShiftDate on a Sunday removes that weekend", async () => {
@@ -158,6 +173,13 @@ describe("countWeekendsInSchedulePeriod (scratch database)", () => {
       { date: "2026-03-07", status: "assigned" },
       { date: "2026-03-14", status: "assigned" },
     ]);
-    expect(countWeekendsInSchedulePeriod("rn1", "sch1", "2026-03-08")).toBe(1);
+    expect(
+      countWeekendsInSchedulePeriod(
+        "rn1",
+        "sch1",
+        "2026-03-08",
+        onlySchedule("sch1"),
+      ),
+    ).toBe(1);
   });
 });

@@ -1,6 +1,10 @@
 /** Which earlier schedule is the record for a unit on a date (1.34.0). */
 import { describe, expect, it } from "vitest";
 import {
+  datesNotCounted,
+  draftsPassedOver,
+  notCountedLine,
+  realWorkSeenFrom,
   recordScheduleFor,
   type HistorySchedule,
 } from "@/lib/history/record-schedules";
@@ -14,6 +18,7 @@ const sched = (over: Partial<HistorySchedule>): HistorySchedule => ({
   status: "draft",
   publishedAt: null,
   createdAt: "2026-12-01 08:00:00",
+  hasWork: true,
   ...over,
 });
 const record = (
@@ -91,5 +96,122 @@ describe("recordScheduleFor", () => {
     const draft = sched({ id: "draft" });
     expect(record([half, draft], "2027-01-16")).toBe("posted");
     expect(record([half, draft], "2027-01-24")).toBe("draft");
+  });
+
+  it("a draft nobody works in is never the record; a posted one still is (1.34.1)", () => {
+    const empty = sched({
+      id: "z-empty",
+      createdAt: "2027-01-02 08:00:00",
+      hasWork: false,
+    });
+    expect(record([sched({ id: "full" }), empty])).toBe("full");
+    expect(record([empty])).toBeNull();
+    expect(record([sched({ id: "full" }), { ...posted, hasWork: false }])).toBe(
+      "posted",
+    );
+  });
+});
+
+describe("realWorkSeenFrom", () => {
+  const first = sched({ id: "first" });
+  const second = sched({ id: "second", createdAt: "2026-12-05 08:00:00" });
+  const icu = sched({ id: "icu", unit: "ICU" });
+  const feb = sched({
+    id: "feb",
+    startDate: "2027-02-01",
+    endDate: "2027-02-28",
+  });
+  const all = [first, second, icu, feb];
+  const on = (scheduleId: string, date = "2027-01-16") => ({
+    scheduleId,
+    date,
+  });
+
+  it("from another schedule only the record counts, and another unit's in full", () => {
+    const real = realWorkSeenFrom(all, feb);
+    expect(real.counts(on("second"))).toBe(true);
+    expect(real.counts(on("first"))).toBe(false);
+    expect(real.counts(on("icu"))).toBe(true);
+    expect(real.schedulesOn("2027-01-16")).toEqual(["second", "icu", "feb"]);
+  });
+
+  it("the schedule being worked on counts its own shifts, and no other of its unit counts on its dates", () => {
+    const real = realWorkSeenFrom(all, first);
+    expect(real.counts(on("first"))).toBe(true);
+    expect(real.counts(on("second"))).toBe(false);
+    expect(real.counts(on("icu"))).toBe(true);
+    expect(real.counts(on("feb", "2027-02-02"))).toBe(true);
+  });
+
+  it("an archived draft never counts, except for itself", () => {
+    const gone = { ...second, status: "archived" as const };
+    expect(realWorkSeenFrom([first, gone], feb).counts(on("second"))).toBe(
+      false,
+    );
+    expect(realWorkSeenFrom([first, gone], gone).counts(on("second"))).toBe(
+      true,
+    );
+  });
+
+  it("without a schedule being worked on, the record decides everywhere", () => {
+    const real = realWorkSeenFrom(all);
+    expect(real.schedulesOn("2027-01-16")).toEqual(["second", "icu"]);
+    expect(real.counts(on("unknown"))).toBe(false);
+  });
+});
+
+describe("draftsPassedOver", () => {
+  it("names the earlier drafts that count on no date before the new schedule, and why", () => {
+    const target = { id: "feb", startDate: "2027-02-01" };
+    const old = sched({ id: "old", name: "First try" });
+    const kept = sched({ id: "new", createdAt: "2026-12-05 08:00:00" });
+    const empty = sched({ id: "e", name: "Copy", hasWork: false });
+    const over = (all: HistorySchedule[]) =>
+      draftsPassedOver(all, target, "2026-08-17");
+    expect(over([kept])).toBeNull();
+    expect(over([old, kept, empty, { ...old, status: "archived" }])).toBe(
+      "Not counted: Copy, Med-Surg (nobody is scheduled in it); First try, Med-Surg (replaced)",
+    );
+  });
+});
+
+describe("notCountedLine", () => {
+  const draft = sched({ id: "a" });
+  const newer = sched({ id: "b", createdAt: "2026-12-05 08:00:00" });
+  const line = (all: HistorySchedule[], s = draft) => notCountedLine(all, s);
+
+  it("says nothing when it counts; an empty draft says so and replaces nothing", () => {
+    expect(line([draft])).toBeNull();
+    expect(line([draft, newer], newer)).toBeNull();
+    const empty = { ...draft, hasWork: false };
+    expect(line([empty, newer], empty)).toBe(
+      "Not counted for cover or history: nobody is scheduled in it yet.",
+    );
+    expect(line([draft, { ...newer, hasWork: false }])).toBeNull();
+  });
+
+  it("names a newer draft, a published schedule, and archiving", () => {
+    expect(line([draft, newer])).toBe(
+      "Not counted for cover or history: a newer draft covers these dates.",
+    );
+    expect(
+      line([draft, { ...newer, status: "published", publishedAt: "2026" }]),
+    ).toBe(
+      "Not counted for cover or history: a published schedule covers these dates.",
+    );
+    const gone = { ...draft, status: "archived" as const };
+    expect(line([gone], gone)).toBe(
+      "Not counted for cover or history: archived without being published.",
+    );
+  });
+
+  it("a partly overlapping draft says which dates", () => {
+    const part = { ...newer, startDate: "2027-01-25", endDate: "2027-02-07" };
+    expect(datesNotCounted([draft, part], draft)).toEqual([
+      { from: "2027-01-25", to: "2027-01-31", why: "newer draft" },
+    ]);
+    expect(line([draft, part])).toBe(
+      "Not counted for cover or history: a newer draft covers Jan 25 to Jan 31.",
+    );
   });
 });

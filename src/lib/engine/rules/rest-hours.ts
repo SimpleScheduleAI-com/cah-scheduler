@@ -26,6 +26,7 @@ export const restHoursRule: RuleEvaluator = {
     type Entry = (typeof context.assignments)[number] & {
       isPrior?: boolean;
       otherUnitShift?: string;
+      scheduleName?: string;
     };
     const staffAssignments = new Map<string, Entry[]>();
     for (const a of context.assignments) {
@@ -47,6 +48,7 @@ export const restHoursRule: RuleEvaluator = {
         shiftType: p.shiftType,
         isPrior: true,
         otherUnitShift: `${p.unit} ${p.shiftName ?? p.shiftType}`,
+        scheduleName: p.scheduleName,
       } as Entry);
     }
 
@@ -87,7 +89,7 @@ export const restHoursRule: RuleEvaluator = {
           // schedule, so the manager knows the fix is not in this unit.
           const other = next.isPrior ? next : current.isPrior ? current : null;
           const otherNote = other
-            ? ` — ${other === current ? "after" : "before"} working ${other.otherUnitShift} on ${other.date}`
+            ? ` — ${other === current ? "after" : "before"} working ${other.otherUnitShift} on ${other.date}${other.scheduleName ? `, in "${other.scheduleName}"` : ""}`
             : "";
           violations.push({
             ruleId: "rest-hours",

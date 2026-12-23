@@ -20,6 +20,7 @@ const sched = (over: Partial<HistorySchedule>): HistorySchedule => ({
   status: "draft",
   publishedAt: null,
   createdAt: "2026-12-01 08:00:00",
+  hasWork: true,
   ...over,
 });
 /** A schedule covering the whole look-back, so a date alone decides. */

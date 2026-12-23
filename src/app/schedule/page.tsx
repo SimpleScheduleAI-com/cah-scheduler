@@ -37,6 +37,8 @@ interface Schedule {
   unit: string;
   status: string;
   createdAt: string;
+  /** Why this schedule does not count for cover or history; null when it does. */
+  notCounted: string | null;
 }
 
 interface Unit {
@@ -280,6 +282,11 @@ export default function SchedulePage() {
                     {format(parseISO(s.endDate), "MMM d, yyyy")}
                   </p>
                   <p className="text-sm text-muted-foreground">{s.unit}</p>
+                  {s.notCounted && (
+                    <p className="mt-2 text-xs text-yellow-700 dark:text-yellow-500">
+                      {s.notCounted}
+                    </p>
+                  )}
                 </CardContent>
               </Card>
             </Link>

@@ -1,3 +1,4 @@
+import { inSchedulesNamed } from "@/lib/staffing/outside-conflicts";
 import type { RuleEvaluator, RuleContext, RuleViolation } from "./types";
 import {
   addDays,
@@ -167,6 +168,7 @@ export const maxHoursRule: RuleEvaluator = {
       // the outside assignments' (other schedules' rows the person holds).
       const dateHours = new Map<string, number>();
       const outsideHours = new Map<string, number>();
+      const outsideNames = new Map<string, (string | undefined)[]>();
       for (const a of assignments) {
         const current = dateHours.get(a.date) ?? 0;
         dateHours.set(a.date, current + a.durationHours);
@@ -179,6 +181,10 @@ export const maxHoursRule: RuleEvaluator = {
           p.date,
           (outsideHours.get(p.date) ?? 0) + p.durationHours,
         );
+        outsideNames.set(p.date, [
+          ...(outsideNames.get(p.date) ?? []),
+          p.scheduleName,
+        ]);
       }
 
       // Check each possible 7-day window (UTC string arithmetic — immune to
@@ -214,7 +220,7 @@ export const maxHoursRule: RuleEvaluator = {
             ruleType: "hard",
             shiftId: assignments[0]?.shiftId ?? "",
             staffId,
-            description: `${staffName} has ${totalHours} hours scheduled in 7-day period starting ${windowDates[0]}, exceeding limit of ${maxHours} hours${fromOutside > 0 ? ` (${fromOutside} of them in other schedules)` : ""}`,
+            description: `${staffName} has ${totalHours} hours scheduled in 7-day period starting ${windowDates[0]}, exceeding limit of ${maxHours} hours${fromOutside > 0 ? ` (${fromOutside} of them ${inSchedulesNamed(windowDates.flatMap((d) => outsideNames.get(d) ?? []))})` : ""}`,
           });
           // Only report once per staff (the first violation found)
           break;

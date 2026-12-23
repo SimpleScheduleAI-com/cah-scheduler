@@ -5,8 +5,15 @@
  */
 import type { PlaceData, PlaceRow } from "@/lib/coverage/place-data";
 import { addDays, weekBounds } from "@/lib/date/week";
+import type { RealWork } from "@/lib/history/record-schedules";
 
 type Row = Record<string, unknown>;
+
+/** For tests with one schedule: its shifts are real work on every date. */
+export const onlySchedule = (id: string): RealWork => ({
+  counts: (r) => r.scheduleId === id,
+  schedulesOn: () => [id],
+});
 
 export function placeData(input: {
   shift: Row;
@@ -67,6 +74,7 @@ export function placeData(input: {
     shift,
     staff: staff as unknown as PlaceData["staff"],
     rows: [...rows, ...(input.extraRows ?? []).map(row)],
+    realWork: { counts: () => true, schedulesOn: () => [] },
     leaves: [],
     prnDatesByStaff: new Map(
       Object.entries(input.prn ?? {}).map(([id, d]) => [id, new Set(d)]),

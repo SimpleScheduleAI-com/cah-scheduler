@@ -192,7 +192,7 @@ describe("weekend rules with outside weekends", () => {
     expect(v).toHaveLength(1);
     expect(v[0].shiftId).toBe("sh-2026-03-15");
     expect(v[0].description).toContain(
-      "works 2 of the 2 weekends in this schedule (1 of them in another unit); the unit's limit is 1",
+      "works 2 of the 2 weekends in this schedule (1 of them in other schedules); the unit's limit is 1",
     );
   });
 

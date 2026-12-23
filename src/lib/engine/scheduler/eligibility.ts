@@ -4,6 +4,9 @@ import { canSupervise } from "@/lib/staffing/qualifications";
 import { isQualifiedForUnit } from "@/lib/staffing/unit-qualification";
 import {
   conflictKinds,
+  otherShiftLabels,
+  othersInFullestWeek,
+  othersInRun,
   outsideConflictReasons,
 } from "@/lib/staffing/outside-conflicts";
 import { SchedulerState, toDateTime, shiftEndDateTime } from "./state";
@@ -346,10 +349,13 @@ export function getRejectionReasons(
   }
 
   // A conflict caused by a shift in ANOTHER schedule (an outside row in the
-  // state) is named, `working <Unit> <Shift name>`, instead of the generic
+  // state) is named with its schedule (otherShiftLabel) instead of the generic
   // wording; one caused by a shift in this schedule keeps the generic wording.
   const held = state.getStaffAssignments(staffInfo.id);
-  const outsideHeld = held.filter((r) => r.outside);
+  const isOther = (r: (typeof held)[number]) => r.outside === true;
+  const countingOthers = (rows: typeof held) =>
+    rows.length > 0 ? `, counting ${otherShiftLabels(rows)}` : "";
+  const outsideHeld = held.filter(isOther);
   const named =
     outsideHeld.length > 0
       ? outsideConflictReasons(shiftInfo, outsideHeld)
@@ -394,7 +400,9 @@ export function getRejectionReasons(
 
   const maxConsec = Math.min(staffInfo.preferences?.maxConsecutiveDays ?? 5, 5);
   if (state.wouldExceedConsecutiveDays(staffInfo.id, shiftInfo.date, maxConsec))
-    reasons.push(`would exceed ${maxConsec} consecutive days`);
+    reasons.push(
+      `would exceed ${maxConsec} consecutive days${countingOthers(othersInRun(shiftInfo.date, held, isOther))}`,
+    );
 
   if (
     state.wouldExceed7DayHours(
@@ -405,7 +413,11 @@ export function getRejectionReasons(
     )
   ) {
     const peak = state.getPeak7DayHours(staffInfo.id, shiftInfo.date);
-    reasons.push(`would exceed 60h in 7 days (peak window currently ${peak}h)`);
+    reasons.push(
+      `would exceed 60h in 7 days (peak window currently ${peak}h)${countingOthers(
+        othersInFullestWeek(shiftInfo.date, held, isOther),
+      )}`,
+    );
   }
 
   if (shiftInfo.shiftType === "on_call") {

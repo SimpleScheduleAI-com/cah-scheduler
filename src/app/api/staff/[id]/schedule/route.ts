@@ -10,6 +10,7 @@ import {
 import { eq, and, gte, lte } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { addDays, parseUTC } from "@/lib/date/week";
+import { loadRealWork } from "@/lib/history/load-real-work";
 import { isReplacedRecord } from "@/lib/schedules/replaced-record";
 import { cancelCauses, type CancelCause } from "@/lib/schedules/hand-change";
 
@@ -58,6 +59,10 @@ export async function GET(
     return NextResponse.json({ error: "Staff not found" }, { status: 404 });
   }
 
+  // Only real work is hers (1.34.1): not a shift in an archived draft, or in a
+  // draft a newer draft or a posted schedule replaced.
+  const real = loadRealWork();
+
   // PHASE 2: a nurse only sees assignments belonging to PUBLISHED schedules —
   // draft/archived schedules are manager-only. Managers (or AUTH_ENABLED off)
   // keep the current behavior (all statuses).
@@ -99,7 +104,9 @@ export async function GET(
     .all()
     // What a schedule held before it was written again was never her shift.
     .flatMap(({ notes, ...a }) =>
-      isReplacedRecord({ status: a.status, notes }) ? [] : [a],
+      isReplacedRecord({ status: a.status, notes }) || !real.counts(a)
+        ? []
+        : [a],
     );
 
   // Get all approved leaves for this staff in the date range

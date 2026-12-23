@@ -1,3 +1,4 @@
+import { inSchedulesNamed } from "@/lib/staffing/outside-conflicts";
 import type {
   RuleEvaluator,
   RuleContext,
@@ -62,7 +63,7 @@ export const overtimeRulesV2: RuleEvaluator = {
     // Outside assignments (other schedules' rows) add to the week's hours of a
     // person who has shifts in this schedule that week, so overtime across
     // units is seen. They are flagged and never reported themselves.
-    const outsideEntries = new Set<AssignmentInfo>();
+    const outsideEntries = new Map<AssignmentInfo, string | undefined>();
     for (const p of context.priorAssignments ?? []) {
       if (p.countsTowardStaffing === false) continue;
       const weekList = staffWeekAssignments
@@ -84,7 +85,7 @@ export const overtimeRulesV2: RuleEvaluator = {
         durationHours: p.durationHours,
         unit: p.unit,
       };
-      outsideEntries.add(entry);
+      outsideEntries.set(entry, p.scheduleName);
       weekList.push(entry);
     }
 
@@ -113,15 +114,19 @@ export const overtimeRulesV2: RuleEvaluator = {
 
         let cumulativeHours = 0;
         let outsideHours = 0; // of the running total, held in other schedules
+        const outsideNames: (string | undefined)[] = [];
         let actualOtFlagged = false;
 
         for (const a of sorted) {
           const prevCumulative = cumulativeHours;
           cumulativeHours += a.durationHours;
-          if (outsideEntries.has(a)) outsideHours += a.durationHours;
+          if (outsideEntries.has(a)) {
+            outsideHours += a.durationHours;
+            outsideNames.push(outsideEntries.get(a));
+          }
           const elsewhere =
             outsideHours > 0
-              ? ` (${+outsideHours.toFixed(1)} h of the week in other schedules)`
+              ? ` (${+outsideHours.toFixed(1)} h of the week ${inSchedulesNamed(outsideNames)})`
               : "";
 
           // An outside shift only adds hours and is never reported here; the

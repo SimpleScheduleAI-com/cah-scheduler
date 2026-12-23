@@ -1,14 +1,15 @@
 /**
  * Everything the place check reads from the database for one vacated place.
  *
- * Coverage reads a nurse's shifts from EVERY schedule, archived ones and
- * alternative drafts included. That is stricter than the generator and the
- * assignment dialog (outside-assignments.ts) on purpose: RULES_SPECIFICATION.md
- * §7.1. Do not reuse the generator's loader here.
+ * A nurse's shifts are read from the shift's own schedule and, for every other
+ * unit and date, from the schedule that is the record there (`loadRealWork`,
+ * RULES_SPECIFICATION.md §7.1; founder, 2026-12-23). Until 1.34.0 every
+ * schedule was read, and a nurse was refused for a shift in an archived draft.
  */
 import { db } from "@/db";
 import {
   assignment,
+  schedule,
   shift,
   shiftDefinition,
   staff,
@@ -19,6 +20,8 @@ import { and, eq, gte, lte } from "drizzle-orm";
 import { addDays, parseUTC } from "@/lib/date/week";
 import { hospitalMaxConsecutiveDays } from "@/lib/engine/rule-engine";
 import type { HardRuleContext } from "@/lib/engine/scheduler/eligibility";
+import { loadRealWork } from "@/lib/history/load-real-work";
+import type { RealWork } from "@/lib/history/record-schedules";
 import { isReplacedRecord } from "@/lib/schedules/replaced-record";
 import { loadPrnDatesByStaff } from "@/lib/staffing/prn-dates";
 
@@ -46,14 +49,19 @@ export interface PlaceRow {
   durationHours: number;
   shiftType: string;
   unit: string;
+  shiftName?: string;
+  /** Set when the row is in another schedule than the shift: that schedule's name. */
+  scheduleName?: string;
 }
 
 export interface PlaceData {
   shift: ShiftDetails;
   /** Every person on file, inactive ones included. */
   staff: (typeof staff.$inferSelect)[];
-  /** Assignments of everyone around the shift, from every schedule. */
+  /** Assignments of everyone around the shift that are real work (`realWork`). */
   rows: PlaceRow[];
+  /** What counts as real work, seen from the shift's schedule. */
+  realWork: RealWork;
   /** Approved leave covering the shift's date. */
   leaves: HardRuleContext["staffLeaves"];
   prnDatesByStaff: Map<string, Set<string>>;
@@ -83,6 +91,9 @@ export function loadPlaceData(shiftId: string): PlaceData | null {
     .where(eq(shift.id, shiftId))
     .get();
   if (!details) return null;
+  const realWork = loadRealWork(
+    db.select().from(schedule).where(eq(schedule.id, details.scheduleId)).get(),
+  );
 
   // The on-call weekend limit is per calendar month, so the whole month is read.
   const d = parseUTC(details.date);
@@ -111,14 +122,22 @@ export function loadPlaceData(shiftId: string): PlaceData | null {
       durationHours: shiftDefinition.durationHours,
       shiftType: shiftDefinition.shiftType,
       unit: shiftDefinition.unit,
+      shiftName: shiftDefinition.name,
+      scheduleId: assignment.scheduleId,
+      scheduleName: schedule.name,
     })
     .from(assignment)
     .innerJoin(shift, eq(assignment.shiftId, shift.id))
     .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
+    .innerJoin(schedule, eq(assignment.scheduleId, schedule.id))
     .where(and(gte(shift.date, from), lte(shift.date, to)))
     .all()
     // What a replaced schedule left is history and stands in nobody's way.
-    .filter((r) => !isReplacedRecord(r));
+    .filter((r) => !isReplacedRecord(r) && realWork.counts(r))
+    .map(({ scheduleId, scheduleName, ...r }) => ({
+      ...r,
+      ...(scheduleId === details.scheduleId ? {} : { scheduleName }),
+    }));
 
   const leaves = db
     .select({
@@ -142,6 +161,7 @@ export function loadPlaceData(shiftId: string): PlaceData | null {
     shift: details,
     staff: db.select().from(staff).all(),
     rows,
+    realWork,
     leaves,
     prnDatesByStaff: loadPrnDatesByStaff(),
     unitNames: units.map((u) => u.name),

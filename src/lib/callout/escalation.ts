@@ -217,10 +217,12 @@ export function getEscalationOptions(
       s.id,
       shiftRow.scheduleId,
       shiftRow.date,
+      place.realWork,
     );
     const consecutiveDaysBeforeShift = countConsecutiveDaysBefore(
       s.id,
       shiftRow.date,
+      place.realWork,
     );
     const adj = bestPickAdjustment({
       restHoursBefore,

@@ -281,6 +281,8 @@ function ScenariosPageContent() {
 
   // Which earlier schedules a build would read: before generating, and again
   // when the options are reloaded (another schedule may have changed since).
+  // The line of the schedule selected before is never shown for this one.
+  useEffect(() => setLookedBackAt(null), [selectedScheduleId]);
   useEffect(() => {
     if (!selectedScheduleId) return;
     let current = true;

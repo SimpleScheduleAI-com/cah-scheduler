@@ -16,6 +16,7 @@ import { eq, and, gte, lt, ne } from "drizzle-orm";
 import { getEvaluator } from "./rules";
 import { matchUnitName } from "@/lib/units/names";
 import { loadOutsideAssignments } from "@/lib/staffing/outside-assignments";
+import { loadRealWork } from "@/lib/history/load-real-work";
 import { computeShiftNeed } from "@/lib/staffing/need";
 import { loadPrnDatesByStaff } from "@/lib/staffing/prn-dates";
 import type { FairnessHistory } from "@/lib/history/fairness-history";
@@ -340,8 +341,19 @@ export function buildContext(
     // otherwise the last pre-schedule weekend would be counted twice.
     const priorWindowStart = addDays(scheduleStartDate, -7);
 
+    const target = {
+      id: scheduleId,
+      unit: scheduleUnit,
+      startDate: scheduleStartDate,
+      endDate: scheduleEndDate,
+    };
+    const real = loadRealWork(target);
     const histRows = db
-      .select({ staffId: assignment.staffId, date: shift.date })
+      .select({
+        staffId: assignment.staffId,
+        scheduleId: assignment.scheduleId,
+        date: shift.date,
+      })
       .from(assignment)
       .innerJoin(shift, eq(assignment.shiftId, shift.id))
       .where(
@@ -353,7 +365,8 @@ export function buildContext(
           ne(assignment.status, "swapped"),
         ),
       )
-      .all();
+      .all()
+      .filter((r) => real.counts(r));
 
     // Count distinct weekend UNITS per staff (Sat+Sun of same week = 1 weekend).
     // Using a Set of Saturday-anchored weekend IDs mirrors the semantics of
@@ -375,14 +388,7 @@ export function buildContext(
 
     // Outside assignments (design 7.5): working assignments of OTHER
     // schedules this schedule has to respect, from the one shared loader.
-    priorAssignments.push(
-      ...loadOutsideAssignments({
-        id: scheduleId,
-        unit: scheduleUnit,
-        startDate: scheduleStartDate,
-        endDate: scheduleEndDate,
-      }),
-    );
+    priorAssignments.push(...loadOutsideAssignments(target));
   }
 
   return {
