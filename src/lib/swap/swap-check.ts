@@ -25,7 +25,7 @@ import {
   type PlaceCheck,
 } from "@/lib/coverage/place-check";
 import { loadPlaceData } from "@/lib/coverage/place-data";
-import { formatDateAs } from "@/lib/date/display";
+import { formatDateAs, formatDay } from "@/lib/date/display";
 import { weekBounds } from "@/lib/date/week";
 import { roleLabel } from "@/lib/staffing/labels";
 import { loadOutsideAssignments } from "@/lib/staffing/outside-assignments";
@@ -148,7 +148,7 @@ function describe(
   giver: SwapSide,
   unit: string,
 ): string {
-  const { date } = giver.shift;
+  const date = formatDay(giver.shift.date);
   switch (block.rule) {
     case "unit":
       return `${taker.name} is not trained for ${unit} and cannot take this shift.`;

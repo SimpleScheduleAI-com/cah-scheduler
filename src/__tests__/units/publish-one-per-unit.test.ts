@@ -152,7 +152,7 @@ describe("publishing: one published schedule per unit and date", () => {
     const { status, body } = await publish("new");
     expect(status).toBe(409);
     expect(body.error).toBe(
-      'Another published schedule for Med-Surg covers some of these dates: "old name" (2026-03-02 to 2026-04-12). Unpublish it first.',
+      'Another published schedule for Med-Surg covers some of these dates: "old name" (Mar 2 – Apr 12, 2026). Unpublish it first.',
     );
     const { eq } = await import("drizzle-orm");
     expect(

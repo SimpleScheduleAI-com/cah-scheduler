@@ -134,6 +134,16 @@ describe("a nurse is told when the manager records her agreement", () => {
     expect(w.messages("bea")).toEqual([TOLD_BEA]);
   });
 
+  it("entered without it: each is asked, with both shifts in words", async () => {
+    const w = await entered(false);
+    expect(w.messages("bea")).toEqual([
+      "Swap with ann Test: do you agree? | Mon, Mar 1 ↔ Wed, Mar 3. Your manager entered this swap.",
+    ]);
+    expect(w.messages("ann")).toEqual([
+      "Swap with bea Test: do you agree? | Mon, Mar 1 ↔ Wed, Mar 3. Your manager entered this swap.",
+    ]);
+  });
+
   it("recorded later: the nurse it was recorded for, once", async () => {
     const w = await entered(false);
     w.db.delete(w.schema.notification).run();

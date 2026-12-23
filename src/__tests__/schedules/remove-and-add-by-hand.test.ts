@@ -86,8 +86,8 @@ describe("removing a nurse from a shift", () => {
       );
       for (const n of told) {
         expect(n.title).toBe("2 swap requests closed");
-        expect(n.body).toContain("2026-03-03 ↔ 2026-03-05");
-        expect(n.body).toContain("2026-03-05 ↔ 2026-03-03");
+        expect(n.body).toContain("Tue, Mar 3 ↔ Thu, Mar 5");
+        expect(n.body).toContain("Thu, Mar 5 ↔ Tue, Mar 3");
         expect(n.body).toContain(
           ". They can no longer go ahead. For each of them, one of its shifts was removed from the schedule.",
         );

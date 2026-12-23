@@ -761,7 +761,7 @@ describe("getRejectionReasons names a shift held in another schedule", () => {
     expect(
       getRejectionReasons(makeStaff(), makeShift(), state, makeContext()),
     ).toEqual([
-      "insufficient rest (0.0h, need 10h) after working ICU Night Shift on 2026-02-08",
+      "insufficient rest (0.0h, need 10h) after working ICU Night Shift on Sun, Feb 8",
     ]);
   });
 
@@ -776,7 +776,7 @@ describe("getRejectionReasons names a shift held in another schedule", () => {
     expect(
       getRejectionReasons(makeStaff(), night, state, makeContext()),
     ).toEqual([
-      "next shift starts too soon after this one (0.0h gap, need 10h): working ICU Day Shift on 2026-02-10",
+      "next shift starts too soon after this one (0.0h gap, need 10h): working ICU Day Shift on Tue, Feb 10",
     ]);
   });
 

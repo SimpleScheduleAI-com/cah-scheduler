@@ -64,7 +64,7 @@ const REFUSED: [name: string, rules: string[], text: RegExp, shape: Shape][] = [
   [
     "a PRN nurse takes a date she did not offer",
     ["bea prn-availability"],
-    /bea Test is PRN and has not offered 2026-03-03/,
+    /bea Test is PRN and has not offered Tue, Mar 3/,
     (w) => {
       w.person("ann");
       w.person("bea", { employmentType: "per_diem" });
@@ -221,7 +221,7 @@ const REFUSED: [name: string, rules: string[], text: RegExp, shape: Shape][] = [
   [
     "approved leave that day",
     ["ann leave-conflict"],
-    /^ann Test has approved leave on 2026-03-05 and cannot be assigned/,
+    /^ann Test has approved leave on Thu, Mar 5 and cannot be assigned/,
     (w) => {
       w.person("ann");
       w.person("bea");
@@ -510,9 +510,9 @@ describe("both nurses hear about a request the app denied by itself", () => {
     const why =
       "It can no longer go ahead: another swap for one of its shifts was approved.";
     expect(closed(w)).toEqual([
-      ["ann", `2026-03-07 ↔ 2026-03-03. ${why}`],
-      ["bea", `2026-03-05. ${why}`],
-      ["cat", `2026-03-07 ↔ 2026-03-03. ${why}`],
+      ["ann", `Sat, Mar 7 ↔ Tue, Mar 3. ${why}`],
+      ["bea", `Thu, Mar 5. ${why}`],
+      ["cat", `Sat, Mar 7 ↔ Tue, Mar 3. ${why}`],
     ]);
   });
 

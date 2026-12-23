@@ -13,7 +13,7 @@ import {
   type CalloutCounts,
 } from "@/lib/callout/callout-counts";
 import { parseDbTime } from "@/lib/date/db-time";
-import { formatDateAs } from "@/lib/date/display";
+import { formatDateAs, formatDateRange } from "@/lib/date/display";
 import { hospitalToday } from "@/lib/date/hospital-time";
 import { buildSchedulerContext } from "@/lib/engine/scheduler";
 import {
@@ -101,7 +101,7 @@ const day = (iso: string) => formatDateAs(iso, "EEE, MMM d");
 const keyOf = (s: { startDate: string; endDate: string }) =>
   `${s.startDate}_${s.endDate}`;
 const labelOf = (s: { startDate: string; endDate: string }) =>
-  `${day(s.startDate)} – ${formatDateAs(s.endDate, "EEE, MMM d, yyyy")}`;
+  formatDateRange(s.startDate, s.endDate);
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 function statusOf(s: ScheduleRow | null): string {

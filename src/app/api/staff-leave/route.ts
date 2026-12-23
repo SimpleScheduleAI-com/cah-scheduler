@@ -9,7 +9,7 @@ import {
 } from "@/lib/auth/nurse-scope";
 import { addDays } from "@/lib/date/week";
 import { hospitalToday } from "@/lib/date/hospital-time";
-import { formatDateOnly } from "@/lib/date/display";
+import { formatDateRange } from "@/lib/date/display";
 import { approveLeave, staffNameFor } from "@/lib/leave/approve-leave";
 import {
   LeaveRefused,
@@ -154,7 +154,7 @@ export async function POST(request: Request) {
       );
     if (overlapping) {
       throw new LeaveRefused(
-        `There is already a time-off request for these dates (${formatDateOnly(overlapping.startDate)} to ${formatDateOnly(overlapping.endDate)}, ${overlapping.status}).`,
+        `There is already a time-off request for these dates (${formatDateRange(overlapping.startDate, overlapping.endDate)}, ${overlapping.status}).`,
       );
     }
 

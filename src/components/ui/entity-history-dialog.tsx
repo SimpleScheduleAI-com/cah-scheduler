@@ -4,7 +4,7 @@ import { useState } from "react";
 import { History, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { parseDbTime } from "@/lib/date/db-time";
+import { formatStamp } from "@/lib/date/display";
 import {
   Dialog,
   DialogContent,
@@ -82,18 +82,6 @@ const ACTION_COLORS: Record<string, BadgeVariant> = {
   callout_created_for_leave: "destructive",
   schedule_auto_generated: "secondary",
 };
-
-function formatTimestamp(iso: string): string {
-  const d = parseDbTime(iso);
-  if (!d) return "—";
-  return d.toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
 
 interface EntityHistoryDialogProps {
   entityId: string;
@@ -185,7 +173,7 @@ export function EntityHistoryDialog({
                         entry.action.replace(/_/g, " ")}
                     </Badge>
                     <span className="text-[11px] text-muted-foreground">
-                      {formatTimestamp(entry.createdAt)}
+                      {formatStamp(entry.createdAt)}
                     </span>
                   </div>
                   <p className="text-sm leading-snug">{entry.description}</p>

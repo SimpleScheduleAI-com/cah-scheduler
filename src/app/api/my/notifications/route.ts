@@ -1,3 +1,4 @@
+import { datesInWords } from "@/lib/date/display";
 import { db } from "@/db";
 import { notification } from "@/db/schema";
 import { eq, and, isNull, desc } from "drizzle-orm";
@@ -40,7 +41,10 @@ export async function GET(request: Request) {
       .where(eq(notification.staffId, staffId))
       .orderBy(desc(notification.createdAt))
       .all(),
-  ).slice(0, 50);
+  )
+    .slice(0, 50)
+    // Messages sent before 24 Dec 2026 hold dates as 2027-01-08.
+    .map((n) => ({ ...n, body: n.body && datesInWords(n.body) }));
 
   const unreadCount = notifications.filter((n) => n.readAt === null).length;
 

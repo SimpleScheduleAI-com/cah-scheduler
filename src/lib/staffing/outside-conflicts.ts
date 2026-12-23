@@ -4,6 +4,7 @@
  * another unit. Pure: no database access, so the generator's eligibility
  * reasons can use it.
  */
+import { formatDay } from "@/lib/date/display";
 import { toDateTime, shiftEndDateTime } from "@/lib/engine/scheduler/state";
 
 interface ShiftTimes {
@@ -97,9 +98,9 @@ export function outsideConflictReasons(
     let text: string;
     if (c.kind === "overlap") text = `working ${label}`;
     else if (c.kind === "restBefore")
-      text = `insufficient rest (${c.gapHours.toFixed(1)}h, need 10h) after working ${label} on ${r.date}`;
+      text = `insufficient rest (${c.gapHours.toFixed(1)}h, need 10h) after working ${label} on ${formatDay(r.date)}`;
     else
-      text = `next shift starts too soon after this one (${c.gapHours.toFixed(1)}h gap, need 10h): working ${label} on ${r.date}`;
+      text = `next shift starts too soon after this one (${c.gapHours.toFixed(1)}h gap, need 10h): working ${label} on ${formatDay(r.date)}`;
     if (!list.includes(text)) list.push(text);
   }
   return out;

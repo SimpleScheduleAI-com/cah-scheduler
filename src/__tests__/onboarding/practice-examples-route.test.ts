@@ -196,7 +196,7 @@ describe("POST /api/practice-examples preconditions", () => {
     });
     const { status, body } = await postAndParse(route);
     expect(status).toBe(422);
-    expect(body.error).toMatch(/ended on \d{4}-\d{2}-\d{2}/);
+    expect(body.error).toMatch(/ended on [A-Z][a-z]{2} \d{1,2}, \d{4}, so/);
     expect(body.error).toMatch(/no schedule covers today/);
     expect(body.error).not.toMatch(/Publish a schedule first/);
   });

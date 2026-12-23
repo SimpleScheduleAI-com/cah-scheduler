@@ -1,3 +1,4 @@
+import { formatDateOnly } from "@/lib/date/display";
 import { db } from "@/db";
 import {
   staffLeave,
@@ -150,7 +151,7 @@ export async function POST() {
     const error = !latestPublished
       ? "Publish a schedule first — practice mode uses your real roster and your live published schedule."
       : daysFromToday(latestPublished.endDate) < 0
-        ? `Your published schedule ended on ${latestPublished.endDate}, so no schedule covers today. Create and publish the next period, then start practice mode.`
+        ? `Your published schedule ended on ${formatDateOnly(latestPublished.endDate, true)}, so no schedule covers today. Create and publish the next period, then start practice mode.`
         : "Your published schedule has no upcoming shifts in the next 14 days. Publish a schedule that covers the coming two weeks (generate drafts and apply one so it has assignments), then start practice mode again.";
     return NextResponse.json({ error }, { status: 422 });
   }

@@ -1,3 +1,4 @@
+import { formatDateRange } from "@/lib/date/display";
 import { db } from "@/db";
 import {
   generationBlock,
@@ -324,7 +325,7 @@ export async function PUT(
     if (clash) {
       return NextResponse.json(
         {
-          error: `Another published schedule for ${existing.unit} covers some of these dates: "${clash.name}" (${clash.startDate} to ${clash.endDate}). Unpublish it first.`,
+          error: `Another published schedule for ${existing.unit} covers some of these dates: "${clash.name}" (${formatDateRange(clash.startDate, clash.endDate)}). Unpublish it first.`,
         },
         { status: 409 },
       );

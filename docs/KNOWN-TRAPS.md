@@ -1295,3 +1295,17 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
 - **Raw error text of a failed generation is still in the job row** (`String(err)` in
   `group.ts` and `runner.ts`). The two status routes change it when it is read
   (`plainStoredError`); a new reader of `generationJob.error` must do the same.
+
+## Pages: tables and dates (2026-12-24)
+
+- **A pinned column covers what is under it.** The buttons pinned to the right edge
+  of a table (`TableActionsCell`) hid names, dates and status on a phone and in a
+  1024 px window. Leave, Callouts, Open Shifts and Swaps use `<Table stacked>`
+  (`src/components/ui/table.tsx`): cards while the table's own box is under 64rem
+  (1024 px; the menu takes 224 px, so that is a window of about 1350), a table that
+  wraps to fit above. Every cell needs a `label`; `table-actions.test.ts` checks it.
+- **Write a date with `src/lib/date/display.ts`.** `formatDay` ("Sat, Jan 16"),
+  `formatDateRange` (both years across a year end), `formatStamp` (a stored time).
+  Notifications are stored as text: those written before 24 Dec 2026 hold raw dates,
+  and `datesInWords` turns them into words when a nurse's list is read. Log entries
+  stay raw and are put in words when read (`entryWords`).

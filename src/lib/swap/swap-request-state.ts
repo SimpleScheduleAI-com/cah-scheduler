@@ -6,6 +6,7 @@
  * A request stores who held each shift when it was made. The shift can change
  * hands afterwards, so approval must ask again, inside its own transaction.
  */
+import { formatDay } from "@/lib/date/display";
 import { db } from "@/db";
 import {
   assignment,
@@ -70,7 +71,9 @@ function shiftProblem(
     .from(shift)
     .where(eq(shift.id, row.shiftId))
     .get()?.date;
-  const theShift = date ? `the shift on ${date}` : "one of the shifts";
+  const theShift = date
+    ? `the shift on ${formatDay(date)}`
+    : "one of the shifts";
   return refuse(
     row.staffId !== holderId
       ? `${theShift} is no longer assigned to ${staffName}`

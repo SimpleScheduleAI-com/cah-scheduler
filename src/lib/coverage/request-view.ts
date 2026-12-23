@@ -16,10 +16,11 @@ const REASON_LABELS: Record<string, string> = {
 
 /** Why the request was made. Before 1.33.1 the text also said what was found. */
 export function coverageReason(reason: string, detail: string | null): string {
-  const note = stripPracticeMarker(detail).replace(
-    / - (replacement candidates found|no candidates available)$/,
-    "",
-  );
+  const note = stripPracticeMarker(detail)
+    .replace(/ - (replacement candidates found|no candidates available)$/, "")
+    // Until 24 Dec 2026 an approved open swap wrote "original notes: none".
+    .replace(/ — original notes: none$/, "")
+    .replace(" — original notes: ", ". Note: ");
   return note || (REASON_LABELS[reason] ?? reason);
 }
 

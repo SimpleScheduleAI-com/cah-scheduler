@@ -11,7 +11,7 @@ import {
   type ShownSchedule,
 } from "@/lib/schedules/current";
 import { addDays } from "@/lib/date/week";
-import { formatDateAs } from "@/lib/date/display";
+import { formatDateAs, formatDateOnly } from "@/lib/date/display";
 
 export interface EndedNoticeJson {
   endDate: string;
@@ -33,7 +33,7 @@ export function endedNoticeText(notice: EndedNoticeJson): string {
   const nothing = `${unit ? `${unit}: no` : "No"} schedule covers today`;
   if (next)
     return `${nothing}. Next: "${next.name}" starts ${formatDateAs(next.startDate, "EEE, MMM d")}${next.published ? "" : ", not published yet"}.`;
-  return `${nothing} — the last one ended ${notice.endDate}. Create and publish the next period`;
+  return `${nothing} — the last one ended ${formatDateOnly(notice.endDate, true)}. Create and publish the next period`;
 }
 
 function daysBetween(from: string, to: string): number {

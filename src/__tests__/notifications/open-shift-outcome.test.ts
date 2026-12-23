@@ -15,7 +15,7 @@ vi.setConfig({ testTimeout: 60_000 });
 useScratchDatabase();
 
 const DATE = "2027-02-20";
-const SHIFT = `Night Shift on ${DATE} (Med-Surg)`;
+const SHIFT = "Night Shift on Sat, Feb 20 (Med-Surg)";
 
 const json = (method: string, body: unknown) =>
   new Request("http://localhost/api/x", {
@@ -340,7 +340,9 @@ describe("the manager decides an open shift", () => {
 
   it("a notice from before 1.31.0 (plain link) goes away too, and does not come back when the shift is posted again", async () => {
     const w = await postedByLeave();
-    w.db.update(w.schema.notification).set({ href: "/my" }).run();
+    // Its text held the date as it is stored.
+    const body = `Night Shift on ${DATE} (Med-Surg) needs coverage. Interested? Raise your hand from your schedule page.`;
+    w.db.update(w.schema.notification).set({ href: "/my", body }).run();
     expect(await w.phone("cat")).toEqual(shows(POSTED));
     await w.put(w.id, { action: "cancel" });
     expect(await w.phone("cat")).toEqual(shows());

@@ -241,7 +241,7 @@ describe("the leader summary", () => {
     const now = await leader();
     expect(now.period).toEqual({
       key: "2026-03-02_2026-03-29",
-      label: "Mon, Mar 2 – Sun, Mar 29, 2026",
+      label: "Mar 2 – Mar 29, 2026",
       holdsToday: true,
     });
     // 02:00 UTC on Feb 20 is still Feb 19 at the hospital.

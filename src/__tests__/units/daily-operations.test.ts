@@ -251,7 +251,7 @@ describe("assignment dialog list (eligible-staff)", () => {
     )!;
     expect(row.eligible).toBe(false);
     expect(row.ineligibleReasons).toEqual([
-      `insufficient rest (0.0h, need 10h) after working ICU Night Shift on ${TUE}`,
+      `insufficient rest (0.0h, need 10h) after working ICU Night Shift on Tue, Mar 3`,
     ]);
   });
 
@@ -816,7 +816,7 @@ describe("POST /api/schedules: overlap with another schedule of the same unit", 
     expect(res.status).toBe(201);
     const body = await res.json();
     expect(body.warning).toBe(
-      'Another schedule for Med-Surg covers some of these dates: "Existing" (2026-03-02 to 2026-03-08). They are treated as alternative drafts.',
+      'Another schedule for Med-Surg covers some of these dates: "Existing" (Mar 2 – Mar 8, 2026). They are treated as alternative drafts.',
     );
     expect(w.db.select().from(w.schema.schedule).all()).toHaveLength(2);
   });

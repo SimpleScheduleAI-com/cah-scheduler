@@ -1,4 +1,5 @@
 import { format, parseISO } from "date-fns";
+import { parseDbTime } from "@/lib/date/db-time";
 
 /**
  * A date-only string (YYYY-MM-DD) as text for the screen: "Nov 16", or
@@ -21,3 +22,35 @@ export function formatDateAs(iso: string, pattern: string): string {
   const date = parseISO(iso);
   return Number.isNaN(date.getTime()) ? iso : format(date, pattern);
 }
+
+/** One day in a sentence or a list: "Sat, Jan 16". */
+export const formatDay = (iso: string): string =>
+  formatDateAs(iso, "EEE, MMM d");
+
+/**
+ * A period: "Jan 4 – Jan 31, 2027", "Dec 21, 2026 – Jan 17, 2027" across a year
+ * end, "Jan 4, 2027" for one day.
+ */
+export function formatDateRange(start: string, end: string): string {
+  const last = formatDateAs(end, "MMM d, yyyy");
+  if (start === end) return last;
+  const sameYear = start.slice(0, 4) === end.slice(0, 4);
+  return `${formatDateAs(start, sameYear ? "MMM d" : "MMM d, yyyy")} – ${last}`;
+}
+
+/** A stored timestamp in the reader's time zone: "Dec 24, 2026, 1:53 AM". */
+export function formatStamp(stamp: string | null | undefined): string {
+  const at = parseDbTime(stamp);
+  return at ? format(at, "MMM d, yyyy, h:mm a") : "—";
+}
+
+const ISO = String.raw`(?<![\w-])(\d{4}-\d{2}-\d{2})(?![\w-])`;
+const RANGE = new RegExp(`${ISO} (?:–|—|to) ${ISO}`, "g");
+
+/** Stored text with the dates in it as above, for messages written before they were. */
+export const datesInWords = (text: string): string =>
+  text
+    .replace(RANGE, (_, start: string, end: string) =>
+      formatDateRange(start, end),
+    )
+    .replace(new RegExp(ISO, "g"), (day) => formatDay(day));

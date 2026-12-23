@@ -1,3 +1,4 @@
+import { formatDateRange } from "@/lib/date/display";
 import { db } from "@/db";
 import {
   schedule,
@@ -63,7 +64,7 @@ function overlapWarning(
     );
   return overlapping.length > 0
     ? `Another schedule for ${unit} covers some of these dates: ${overlapping
-        .map((o) => `"${o.name}" (${o.startDate} to ${o.endDate})`)
+        .map((o) => `"${o.name}" (${formatDateRange(o.startDate, o.endDate)})`)
         .join(", ")}. They are treated as alternative drafts.`
     : undefined;
 }

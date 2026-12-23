@@ -14,7 +14,7 @@
  *   mutation (a published schedule, an approved swap, a decided leave).
  */
 
-import { formatDateAs } from "@/lib/date/display";
+import { formatDateRange, formatDay } from "@/lib/date/display";
 
 export type NotificationType =
   | "schedule_published"
@@ -93,10 +93,13 @@ export function insertNotification(
 // Pure composers — one per event. Each returns a NotificationDraft.
 // ---------------------------------------------------------------------------
 
+const dayOr = (date: string | null, otherwise: string) =>
+  date ? formatDay(date) : otherwise;
+
 /**
  * A draft schedule was published. Notify each staff member with a live
  * assignment in it. `scheduleName`, `startDate`, `endDate` are the schedule's
- * own fields; dates are the raw YYYY-MM-DD strings.
+ * own fields. Composers take YYYY-MM-DD dates and write them in words.
  */
 export function composeSchedulePublished(params: {
   staffId: string;
@@ -108,7 +111,7 @@ export function composeSchedulePublished(params: {
     staffId: params.staffId,
     type: "schedule_published",
     title: "New schedule published",
-    body: `${params.scheduleName}: ${params.startDate} – ${params.endDate}`,
+    body: `${params.scheduleName}: ${formatDateRange(params.startDate, params.endDate)}`,
     href: "/my",
   };
 }
@@ -125,8 +128,8 @@ export function composeSwapRequested(params: {
   /** The manager entered the request, so the other nurse did not ask. */
   enteredByManager?: boolean;
 }): NotificationDraft {
-  const theirs = params.requesterShiftDate ?? "their shift";
-  const yours = params.targetShiftDate ?? "your shift";
+  const theirs = dayOr(params.requesterShiftDate, "their shift");
+  const yours = dayOr(params.targetShiftDate, "your shift");
   return {
     staffId: params.targetStaffId,
     type: "swap_requested",
@@ -152,7 +155,7 @@ export function composeSwapProposed(params: {
     staffId: params.requestingStaffId,
     type: "swap_requested",
     title: `Swap with ${params.colleagueName}: do you agree?`,
-    body: `${params.requesterShiftDate ?? "your shift"} ↔ ${params.targetShiftDate ?? "their shift"}. Your manager entered this swap.`,
+    body: `${dayOr(params.requesterShiftDate, "your shift")} ↔ ${dayOr(params.targetShiftDate, "their shift")}. Your manager entered this swap.`,
     href: "/my/swaps",
   };
 }
@@ -257,7 +260,10 @@ export function composeSwapVoided(params: {
 }): NotificationDraft {
   const dates = params.swaps
     .map((s) =>
-      [s.requesterShiftDate, s.targetShiftDate].filter(Boolean).join(" ↔ "),
+      [s.requesterShiftDate, s.targetShiftDate]
+        .filter((d) => d !== null)
+        .map(formatDay)
+        .join(" ↔ "),
     )
     .filter(Boolean)
     .join("; ");
@@ -291,7 +297,7 @@ export function composeLeaveDecided(params: {
     staffId: params.staffId,
     type: "leave_decided",
     title: approved ? "Leave approved" : "Leave denied",
-    body: `${params.startDate} – ${params.endDate}${why}`,
+    body: `${formatDateRange(params.startDate, params.endDate)}${why}`,
     href: "/my/leave",
   };
 }
@@ -308,13 +314,12 @@ export function composeLeaveCancelled(params: {
   backOn: { date: string; shift: string }[];
   notPutBack: { date: string; shift: string }[];
 }): NotificationDraft {
-  const day = (d: string) => formatDateAs(d, "EEE, MMM d");
   const list = (shifts: { date: string; shift: string }[]) =>
-    shifts.map((s) => `${day(s.date)} (${s.shift})`).join("; ");
+    shifts.map((s) => `${formatDay(s.date)} (${s.shift})`).join("; ");
   const dates =
     params.startDate === params.endDate
-      ? day(params.startDate)
-      : `${day(params.startDate)} to ${day(params.endDate)}`;
+      ? formatDay(params.startDate)
+      : `${formatDay(params.startDate)} to ${formatDay(params.endDate)}`;
   return {
     staffId: params.staffId,
     type: "leave_decided",
@@ -359,7 +364,7 @@ export function composeOpenShiftPosted(params: {
     staffId: params.staffId,
     type: "open_shift_posted",
     title: "Open shift you could pick up",
-    body: `${params.shiftLabel} on ${params.date} (${params.unit}) needs coverage. Interested? Raise your hand from your schedule page.`,
+    body: `${params.shiftLabel} on ${formatDay(params.date)} (${params.unit}) needs coverage. Interested? Raise your hand from your schedule page.`,
     href: openShiftPostedHref(params.openShiftId),
   };
 }
@@ -386,7 +391,7 @@ export function composeOpenShiftDecided(params: {
   unit: string;
 }): NotificationDraft[] {
   const { assignedStaffId, originalStaffId } = params;
-  const shiftText = `${params.shiftLabel} on ${params.date} (${params.unit})`;
+  const shiftText = `${params.shiftLabel} on ${formatDay(params.date)} (${params.unit})`;
   const draft = (
     staffId: string,
     title: string,
@@ -452,7 +457,7 @@ export function composeCalloutPosted(params: {
     staffId: params.staffId,
     type: "callout_posted",
     title: "Urgent: shift needs coverage",
-    body: `${params.shiftLabel} on ${params.date} (${params.unit}) is ${when} and needs coverage. Tell your manager if you can cover it.`,
+    body: `${params.shiftLabel} on ${formatDay(params.date)} (${params.unit}) is ${when} and needs coverage. Tell your manager if you can cover it.`,
     href: "/my",
   };
 }
@@ -477,7 +482,7 @@ export function composeAssignmentAmended(params: {
     title: added
       ? "You were added to a published shift"
       : "You were removed from a published shift",
-    body: `${params.shiftLabel} on ${params.date} (${params.unit}). Reason: ${params.reason}`,
+    body: `${params.shiftLabel} on ${formatDay(params.date)} (${params.unit}). Reason: ${params.reason}`,
     href: "/my",
   };
 }

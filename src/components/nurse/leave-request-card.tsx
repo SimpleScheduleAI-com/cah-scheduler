@@ -1,7 +1,7 @@
 "use client";
 
+import { formatDateRange } from "@/lib/date/display";
 import { useState } from "react";
-import { format } from "date-fns";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -72,8 +72,7 @@ export function LeaveRequestCard({
           <div className="min-w-0 space-y-0.5">
             <div className="font-medium">{typeLabel(r.leaveType)}</div>
             <div className="text-sm text-muted-foreground">
-              {format(new Date(r.startDate + "T00:00:00"), "MMM d")} –{" "}
-              {format(new Date(r.endDate + "T00:00:00"), "MMM d, yyyy")}
+              {formatDateRange(r.startDate, r.endDate)}
             </div>
             {r.reason && (
               <div className="text-xs break-words text-muted-foreground">

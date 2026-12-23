@@ -23,8 +23,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { fetchJson } from "@/lib/fetch-json";
-import { parseDbTime } from "@/lib/date/db-time";
-import { formatDateAs } from "@/lib/date/display";
+import { formatDateAs, formatDateRange, formatStamp } from "@/lib/date/display";
 import { isWeekend as isWeekendDate } from "@/lib/date/week";
 
 interface PRNAvailability {
@@ -142,8 +141,7 @@ export default function AvailabilityPage() {
                   onClick={() => openDialog(s.id)}
                 >
                   <CalendarPlus className="size-3.5" />
-                  {s.firstName} {s.lastName} ({formatDateAs(s.from, "MMM d")} –{" "}
-                  {formatDateAs(s.to, "MMM d")})
+                  {s.firstName} {s.lastName} ({formatDateRange(s.from, s.to)})
                 </Button>
               ))}
             </div>
@@ -200,8 +198,7 @@ export default function AvailabilityPage() {
                       {avail.notes || "—"}
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
-                      {parseDbTime(avail.submittedAt)?.toLocaleDateString() ??
-                        "—"}
+                      {formatStamp(avail.submittedAt)}
                     </TableCell>
                   </TableRow>
                 ))}
