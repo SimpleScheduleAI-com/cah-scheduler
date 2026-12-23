@@ -11,6 +11,8 @@ import {
   type FairnessFigures,
   type FairnessStep,
   type PickBasis,
+  type LowWeekendNurse,
+  type WeekendShareFigures,
   type WorstOff,
 } from "./fairness-order";
 import { costlierAtTodaysRatesLine } from "@/lib/cost/format";
@@ -298,6 +300,73 @@ export function weekendLimitLine(
       ? (names[ids[0]] ?? GONE_NURSE_NAME)
       : `${ids.length} nurses`;
   return `Weekends worked: ${n} ${n === 1 ? "nurse" : "nurses"} over ${ofAll} (most: ${w.most.count}, ${who})${singles}`;
+}
+
+/** How many nurses far below their share of weekends a card names before "and N more" (1.33.0). */
+export const LOW_WEEKENDS_SHOWN = 3;
+
+/**
+ * Weekends per regular nurse, in words (1.33.0): `range` "Weekends worked per
+ * nurse: 1 to 3." and, when somebody is a whole weekend or more below her fair
+ * number, `low` "Still low: Vincent Alvarez, 0 weekends (on leave for 2 of the
+ * 6; prefers Saturdays off; no trade was possible)", at most
+ * LOW_WEEKENDS_SHOWN of them, then `more` "and 2 more" with their lines in
+ * `rest`. `where` "generated": an option as the app made it, so a nurse who
+ * shares in weekends also reads what became of a trade. "now": the schedule as
+ * it stands, after any change by hand, so nothing is said about trades. Null
+ * for options stored before 1.33.0, which have no such figures.
+ */
+export function weekendShareWords(
+  share: WeekendShareFigures | null | undefined,
+  names: Record<string, string>,
+  where: "generated" | "now",
+): {
+  range: string;
+  low: string | null;
+  more: string | null;
+  rest: string[];
+} | null {
+  if (!share) return null;
+  const { fewest, most } = share;
+  const lines = share.low.map((n) => {
+    const count = `${n.worked} ${n.worked === 1 ? "weekend" : "weekends"}`;
+    return `${names[n.staffId] ?? GONE_NURSE_NAME}, ${count} (${lowWeekendReason(n, share, where)})`;
+  });
+  const rest = lines.slice(LOW_WEEKENDS_SHOWN);
+  const shown = lines.slice(0, LOW_WEEKENDS_SHOWN).join("; ");
+  return {
+    range: `Weekends worked per nurse: ${fewest === most ? most : `${fewest} to ${most}`}.`,
+    low:
+      lines.length === 0
+        ? null
+        : `Still low: ${shown}${rest.length > 0 ? ";" : "."}`,
+    more: rest.length > 0 ? `and ${rest.length} more` : null,
+    rest,
+  };
+}
+
+function lowWeekendReason(
+  n: LowWeekendNurse,
+  share: WeekendShareFigures,
+  where: "generated" | "now",
+): string {
+  const reasons: string[] = [];
+  if (n.weekendExempt) reasons.push("weekend-exempt");
+  if (n.avoidsWeekends) reasons.push("asked to avoid weekends");
+  if (n.leaveWeekends > 0)
+    reasons.push(`on leave for ${n.leaveWeekends} of the ${share.weekends}`);
+  if (n.weekendDaysOff.length > 0)
+    reasons.push(
+      `prefers ${n.weekendDaysOff.map((d) => `${d}s`).join(" and ")} off`,
+    );
+  // A nurse who does not share in weekends is never offered a trade.
+  if (where === "generated" && !n.weekendExempt && !n.avoidsWeekends)
+    reasons.push(
+      share.tradeRefused
+        ? "trading weekends would have made the schedule worse in another way"
+        : "no trade was possible",
+    );
+  return reasons.length > 0 ? reasons.join("; ") : "no reason known";
 }
 
 /**

@@ -30,6 +30,8 @@ import {
   countPreferenceFlags,
   leaveNightsNote,
 } from "@/lib/schedules/preference-flags";
+import { weekendShareWords } from "@/lib/scenarios/variant-wording";
+import type { WeekendShareFigures } from "@/lib/scenarios/fairness-order";
 import { errorTextFrom } from "@/lib/api-error";
 import type { Coverage } from "@/lib/staffing/coverage";
 import type { ShiftNeed } from "@/lib/staffing/need";
@@ -98,6 +100,9 @@ interface ScheduleData {
   generationInProgress?: boolean;
   /** Largest absolute difference first; absent from older responses. */
   hoursAgainstContract?: HoursAgainstContractRow[];
+  /** Weekends per regular nurse as the schedule stands, and who is far below her share (1.33.0). */
+  weekendShare?: WeekendShareFigures | null;
+  weekendShareNames?: Record<string, string>;
   shifts: ShiftData[];
 }
 
@@ -906,6 +911,11 @@ export default function ScheduleBuilderPage() {
           const { mismatches: prefViolations, nightsBeforeLeave } =
             countPreferenceFlags(evaluation.softViolations);
           const leaveNote = leaveNightsNote(nightsBeforeLeave);
+          const weekendShare = weekendShareWords(
+            schedule.weekendShare,
+            schedule.weekendShareNames ?? {},
+            "now",
+          );
 
           // Build staff name lookup from all assignments
           const staffNames = staffNamesOf(schedule.shifts);
@@ -1047,6 +1057,25 @@ export default function ScheduleBuilderPage() {
                         </>
                       )}
                       {leaveNote && <> {leaveNote}</>}
+                      {weekendShare && (
+                        <>
+                          {" "}
+                          {weekendShare.range}
+                          {weekendShare.low && <> {weekendShare.low}</>}
+                          {weekendShare.more && (
+                            <>
+                              {" "}
+                              <span
+                                title={weekendShare.rest.join("; ")}
+                                className="underline decoration-dotted"
+                              >
+                                {weekendShare.more}
+                              </span>
+                              .
+                            </>
+                          )}
+                        </>
+                      )}
                     </p>
                   </CardContent>
                 </Card>

@@ -135,6 +135,13 @@ export interface FairnessFigures {
    */
   finalFill?: { gaveUpPlace: number; keptExtra: number };
   /**
+   * Every build (1.33.0): weekends per regular nurse and who is a whole
+   * weekend or more below her fair number (`weekendShareFigures`,
+   * weekend-fair-number.ts). Absent on figures stored before, and when the
+   * unit has no regular nurse. Not a step of the order.
+   */
+  weekendShare?: WeekendShareFigures;
+  /**
    * The Cost option only (1.28.0): the regular nurses it gives fewer hours
    * than Fairness Optimized does while they are below their contract hours
    * in it (`cutBelowContract`), sorted by id. Present only on a Cost option
@@ -153,6 +160,33 @@ export interface FairnessFigures {
 }
 
 export type PickBasis = "price" | "counts";
+
+/** Weekends per regular nurse of the unit, for the cards and the schedule page (1.33.0). */
+export interface WeekendShareFigures {
+  /** Weekends in the schedule. */
+  weekends: number;
+  /** The fewest and the most weekends one regular nurse works (nurses away every weekend left out). */
+  fewest: number;
+  most: number;
+  /** Who is a whole weekend or more below her fair number, furthest below first, nurses who do not share in weekends last. */
+  low: LowWeekendNurse[];
+  /** Generated options only: trades were found, but the finished schedule would have been worse with them. */
+  tradeRefused?: true;
+}
+
+/** One nurse far below her fair number of weekends, with what is known of why (1.33.0). */
+export interface LowWeekendNurse {
+  staffId: string;
+  worked: number;
+  /** Her fair number, to one decimal. */
+  fairNumber: number;
+  /** Weekends of the schedule with a day on her approved leave. */
+  leaveWeekends: number;
+  weekendExempt?: true;
+  avoidsWeekends?: true;
+  /** Her preferred days off that are weekend days. */
+  weekendDaysOff: ("Saturday" | "Sunday")[];
+}
 
 /** One nurse a Cost option cuts below contract (1.28.0), in hours. */
 export interface ContractCut {

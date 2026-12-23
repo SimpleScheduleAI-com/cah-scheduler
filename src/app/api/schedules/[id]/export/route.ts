@@ -12,6 +12,7 @@ import { eq, and, gte, lte, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import * as XLSX from "xlsx";
 import { roleLabel } from "@/lib/staffing/labels";
+import { weekendsWorkedIn } from "@/lib/engine/scheduler/weekend-fair-number";
 import {
   loadStaffingInputs,
   needForShiftRow,
@@ -274,6 +275,7 @@ export async function GET(
     "End",
     "Charge Nurse",
     "Overtime",
+    "Weekends Worked",
   ];
   const staffRows: string[][] = [staffHeaders];
 
@@ -329,7 +331,12 @@ export async function GET(
   );
   for (const s of sortedStaff) {
     s.rows.sort((a, b) => a[2].localeCompare(b[2]));
-    for (const row of s.rows) staffRows.push(row);
+    // Her weekends (Saturday and Sunday count once), the same on each row.
+    const weekends = weekendsWorkedIn(
+      s.rows.map((row) => ({ date: row[2] })),
+      null,
+    );
+    for (const row of s.rows) staffRows.push([...row, String(weekends)]);
   }
 
   const staffSheet = XLSX.utils.aoa_to_sheet(staffRows);
@@ -343,6 +350,7 @@ export async function GET(
     { wch: 8 },
     { wch: 13 },
     { wch: 10 },
+    { wch: 16 },
   ];
   XLSX.utils.book_append_sheet(wb, staffSheet, "Per-Staff List");
 

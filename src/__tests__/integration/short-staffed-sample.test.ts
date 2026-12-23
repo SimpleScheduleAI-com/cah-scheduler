@@ -66,7 +66,7 @@ describe("the short-staffed sample", () => {
     );
   });
 
-  it("the schedule written (the Fairness own run here) has no relievable overtime, covers every place and holds every free weekend exchange; the Fairness row is that build; Cost is offered at least $50 cheaper", async () => {
+  it("the schedule written (the baseline build here) has no relievable overtime, covers every place and holds every free weekend exchange; the Fairness row is that build; Cost is offered at least $50 cheaper", async () => {
     const g = await importAndGenerate(
       buildSampleWorkbook(TODAY, { shortStaffed: true }),
       "Med-Surg",
@@ -170,8 +170,11 @@ describe("the short-staffed sample", () => {
     // ordinary unmet preference or staff overtime; the baseline leaves Angela
     // Torres on a run of 5 weekends, 2 over the limit of 3, and the
     // Fairness build's own run has nobody over either (one agency shift,
-    // $648 more), so it is the pick by the weekend steps.
-    expect(generated.storedCandidate).toBe("fairness own run");
+    // $648 more), so it was the pick by the weekend steps. Since 1.33.0 the
+    // baseline's weekend trades also end Torres's run (its longest is 2) and
+    // it has one single-day weekend against the own run's three, with nobody
+    // a whole weekend below her fair number: the baseline is the pick again.
+    expect(generated.storedCandidate).toBe("baseline");
 
     // Through GET /api/scenarios: no other build is fairer by sharing the
     // same hours more evenly. Until 2026-12-06 a Fairness card was offered

@@ -61,7 +61,11 @@ vi.mock("@/lib/engine/scheduler/closing-phase", async () => {
   const actual = await vi.importActual<
     typeof import("@/lib/engine/scheduler/closing-phase")
   >("@/lib/engine/scheduler/closing-phase");
-  return { ...actual, closingPhase: vi.fn(actual.closingPhase) };
+  return {
+    ...actual,
+    closingPhase: vi.fn(actual.closingPhase),
+    tradeWeekends: vi.fn(actual.tradeWeekends),
+  };
 });
 
 vi.setConfig({ testTimeout: 180_000 });
@@ -76,6 +80,7 @@ describe("the agency pass runs in every variant path", () => {
     const scheduler = await import("@/lib/engine/scheduler");
     const closing = await import("@/lib/engine/scheduler/closing-phase");
     vi.mocked(closing.closingPhase).mockClear();
+    vi.mocked(closing.tradeWeekends).mockClear();
     const localSearch = await import("@/lib/engine/scheduler/local-search");
     vi.mocked(localSearch.weekendRedistributionSweep).mockClear();
     vi.mocked(agency.replaceAgencyShifts).mockClear();
@@ -243,11 +248,16 @@ describe("the agency pass runs in every variant path", () => {
     );
     // What each full run (generateSchedule) returned is its path's final list,
     // through the closing phase (the Balanced run leaves that step to the
-    // runner, after its free exchanges, and returns the list itself).
+    // runner, after its free exchanges, and returns the list itself), and
+    // since 1.33.0 through the weekend trade, which takes that phase's result.
+    const trades = vi.mocked(closing.tradeWeekends).mock;
     const runs = vi.mocked(scheduler.generateSchedule).mock.results;
     expect(runs).toHaveLength(3);
     for (const run of runs) {
-      const returned = run.value.assignments;
+      const t = trades.results.findIndex(
+        (r) => r.value === run.value.assignments,
+      );
+      const returned = t < 0 ? run.value.assignments : trades.calls[t][0];
       const i = breaks.results.findIndex((r) => r.value === returned);
       const final = finals.includes(returned) ? returned : breaks.calls[i]?.[0];
       expect(finals).toContain(final);

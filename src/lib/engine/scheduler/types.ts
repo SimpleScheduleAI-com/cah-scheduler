@@ -6,6 +6,7 @@ import type {
   UnitConfig,
   PublicHolidayInfo,
 } from "@/lib/engine/rules/types";
+import type { WeekendShareOutcome } from "./weekend-share-step";
 
 /**
  * The order in which the generator prefers who works a place: "balanced"
@@ -104,6 +105,12 @@ export interface GenerationResult {
    * (`callerRunsClosingPhase`).
    */
   finalFill?: { gaveUpPlace: number; keptExtra: number };
+  /**
+   * What the weekend trade did on this build (`finishWithWeekendTrade`,
+   * weekend-share-step.ts, 1.33.0). Absent when the caller runs the closing
+   * phase itself (`callerRunsClosingPhase`).
+   */
+  weekendTrade?: WeekendShareOutcome;
 }
 
 export interface SchedulerContext {

@@ -23,6 +23,10 @@
  *     preference or a weekend. What stays is flagged to the manager
  *     (rules/preference-match.ts).
  *
+ * Then, once all five have settled, the weekend trade (1.33.0;
+ * `tradeWeekends`, its own rules there): a nurse a whole weekend or more below
+ * her fair number takes one from a nurse of her role who has more.
+ *
  * Why one phase: greedy, local search, the weekend sweep and levelling each
  * leave misses, runs and turnarounds behind (the audit of 2026-12-13 found 10
  * of the 13 missed days off on the founder's Med-Surg schedule removable by
@@ -146,6 +150,13 @@ import {
   quickTurnarounds,
 } from "./quick-turnarounds";
 
+import {
+  clearlyBelow,
+  weekendSharers,
+  weekendsWorkedIn,
+  type WeekendSharer,
+} from "./weekend-fair-number";
+
 const EPS = 1e-9;
 
 // The phase reads the same few hundred dates millions of times on a long
@@ -172,12 +183,26 @@ export type ClosingGoal =
   | "preferences"
   | "weekendRuns"
   | "quickTurnarounds"
+  | "weekendShare"
   | "weekendDaysOff"
   | "nightsBeforeLeave";
 export const CLOSING_GOALS: readonly ClosingGoal[] = [
   "preferences",
   "weekendRuns",
   "quickTurnarounds",
+  "weekendDaysOff",
+  "nightsBeforeLeave",
+];
+/**
+ * The goals of the phase's last part, the weekend trade (`tradeWeekends`), in
+ * the order they are compared: a nurse's fair number of weekends ranks before
+ * weekend days off, so that goal can never take back a weekend traded.
+ */
+const TRADE_GOALS: readonly ClosingGoal[] = [
+  "preferences",
+  "weekendRuns",
+  "quickTurnarounds",
+  "weekendShare",
   "weekendDaysOff",
   "nightsBeforeLeave",
 ];
@@ -216,11 +241,15 @@ export interface ClosingObjectives {
   /** The weekend goal, third part: single-day weekends (1.26.0). */
   singleDays: number;
   quickTurnarounds: WorstAndTotal;
+  /** Whole weekends below the fair number (weekend-fair-number.ts); measured only while weekends are traded. */
+  weekendShare?: WorstAndTotal;
   /** Regular nurses' preferred Saturday/Sunday days off not met (1.26.0). */
   weekendDaysOff: WorstAndTotal;
   /** Nights that end on the first day of the nurse's approved leave (1.32.0). */
   nightsBeforeLeave: WorstAndTotal;
 }
+
+const NONE: WorstAndTotal = { most: 0, total: 0 };
 
 /** Negative when `a` is better on `goal`'s objective, 0 when equal. */
 export function compareGoalObjective(
@@ -236,6 +265,8 @@ export function compareGoalObjective(
       compareLimitObjective(a.weekendLimit, b.weekendLimit) ||
       a.singleDays - b.singleDays
     );
+  if (goal === "weekendShare")
+    return compareWorstAndTotal(a.weekendShare ?? NONE, b.weekendShare ?? NONE);
   if (goal === "weekendDaysOff")
     return compareWorstAndTotal(a.weekendDaysOff, b.weekendDaysOff);
   if (goal === "nightsBeforeLeave")
@@ -269,6 +300,7 @@ export type RefusalReason =
   | "weekend limit"
   | "single-day weekend"
   | "weekend day off"
+  | "fair number"
   | "extra weekend"
   | "extra holiday"
   | "night before leave"
@@ -463,6 +495,8 @@ interface Measures {
   unmet: Map<string, number>;
   runs: Map<string, NurseRuns>;
   quick: Map<string, number>;
+  /** Weekends worked, for the fair number; kept only while weekends are traded. */
+  worked: Map<string, number>;
   over: Map<string, number>;
   singles: Map<string, number>;
   daysOff: Map<string, number>;
@@ -547,6 +581,38 @@ export function closingPhase(
 }
 
 /**
+ * The closing phase's last part, once every other goal has settled (1.33.0;
+ * founder, 2026-12-23): `assignments` is the phase's result. A regular nurse a
+ * whole weekend or more below her fair number of weekends
+ * (weekend-fair-number.ts) takes one whole weekend, Saturday and Sunday, from
+ * one nurse of her role who shares in the weekends too, in trade for two of
+ * her weekday shifts; a third nurse may carry a leg (`tryShareNurse`). Every
+ * guard of the phase holds, and for these moves also: only the nurse who takes
+ * the weekend may lose a Saturday/Sunday day off by it, nobody else ends a
+ * whole weekend below her own fair number, and nobody ends with another
+ * single-day weekend. No move of this part, of any goal, adds a night before
+ * leave.
+ *
+ * After a trade the other goals run again (a trade can open a move for them),
+ * then the trades, until neither finds anything. None of them may undo a
+ * trade except for a goal ranked before it. The input itself is returned when
+ * no trade is found. Callers go through `finishWithWeekendTrade`
+ * (weekend-share-step.ts), which keeps the result only when the finished build
+ * is no worse for it.
+ */
+export function tradeWeekends(
+  assignments: AssignmentDraft[],
+  context: SchedulerContext,
+  weights: Pick<WeightProfile, "costPolicy">,
+  opts: Omit<ClosingPhaseOptions, "goals"> = {},
+): AssignmentDraft[] {
+  return closingPhaseInOrder(assignments, context, weights, opts, [
+    "weekendShare",
+    ...CLOSING_GOALS,
+  ]);
+}
+
+/**
  * Which of two results of the phase is fairer: negative when `a` is. The
  * founder's fairness order judges first (`compareFairness` on the figures the
  * runner measures: staff overtime, unmet preferences, weekend runs, weekend
@@ -569,7 +635,10 @@ export function compareClosingResults(
   );
 }
 
-/** The phase with the goals pursued in `goals`' order (compared always in CLOSING_GOALS order). */
+/**
+ * The phase with the goals pursued in `goals`' order (compared always in
+ * CLOSING_GOALS order, or TRADE_GOALS order while weekends are traded).
+ */
 function closingPhaseInOrder(
   assignments: AssignmentDraft[],
   context: SchedulerContext,
@@ -579,6 +648,8 @@ function closingPhaseInOrder(
 ): AssignmentDraft[] {
   const max = weekendRunMaximum(context.unitConfig);
   const prior = context.priorAssignments ?? [];
+  const trading = goals.includes("weekendShare");
+  const compared = trading ? TRADE_GOALS : CLOSING_GOALS;
   const staffOf = (id: string) => context.staffMap.get(id);
   const counted = (id: string): boolean => {
     const s = staffOf(id);
@@ -603,6 +674,7 @@ function closingPhaseInOrder(
       start.weekendLimit.total > 0 ||
       start.singleDays > 0,
     quickTurnarounds: start.quickTurnarounds.total > 0,
+    weekendShare: trading,
     weekendDaysOff: start.weekendDaysOff.total > 0,
     nightsBeforeLeave: start.nightsBeforeLeave.total > 0,
   };
@@ -671,11 +743,19 @@ function closingPhaseInOrder(
         )
       : 0;
 
+  // The fair number of weekends (weekend-fair-number.ts), only while trading.
+  const sharers = trading
+    ? weekendSharers(context)
+    : new Map<string, WeekendSharer>();
+  const belowOf = (worked: ReadonlyMap<string, number>) =>
+    clearlyBelow(sharers, (id) => worked.get(id) ?? 0);
+
   // The measures, kept current as moves are taken.
   const m: Measures = {
     unmet: new Map(),
     runs: new Map(),
     quick: new Map(),
+    worked: new Map(),
     over: new Map(),
     singles: new Map(),
     daysOff: new Map(),
@@ -684,6 +764,8 @@ function closingPhaseInOrder(
   for (const s of context.staffList) {
     const rows = allRows(s.id);
     setCount(m.unmet, s.id, unmetOfRows(s, rows));
+    if (trading)
+      setCount(m.worked, s.id, weekendsWorkedIn(rows, limitFacts.period));
     setCount(m.over, s.id, overOfRows(s, rows));
     setCount(m.singles, s.id, singlesOfRows(s, rows));
     setCount(m.daysOff, s.id, daysOffOfRows(s, rows));
@@ -701,6 +783,9 @@ function closingPhaseInOrder(
     weekendLimit: limitObjective(x.over.values()),
     singleDays: [...x.singles.values()].reduce((a, b) => a + b, 0),
     quickTurnarounds: worstAndTotal(x.quick.values()),
+    ...(trading
+      ? { weekendShare: worstAndTotal(belowOf(x.worked).values()) }
+      : {}),
     weekendDaysOff: worstAndTotal(x.daysOff.values()),
     nightsBeforeLeave: worstAndTotal(x.beforeLeave.values()),
   });
@@ -715,6 +800,7 @@ function closingPhaseInOrder(
       unmet: new Map(m.unmet),
       runs: new Map(m.runs),
       quick: new Map(m.quick),
+      worked: new Map(m.worked),
       over: new Map(m.over),
       singles: new Map(m.singles),
       daysOff: new Map(m.daysOff),
@@ -725,6 +811,8 @@ function closingPhaseInOrder(
       if (!s) continue;
       const rows = rowsOf(id);
       setCount(next.unmet, id, unmetOfRows(s, rows));
+      if (trading)
+        setCount(next.worked, id, weekendsWorkedIn(rows, limitFacts.period));
       setCount(next.over, id, overOfRows(s, rows));
       setCount(next.singles, id, singlesOfRows(s, rows));
       setCount(next.daysOff, id, daysOffOfRows(s, rows));
@@ -859,6 +947,28 @@ function closingPhaseInOrder(
     if (beforeLeaveOfRows(staff, after) > beforeLeaveOfRows(staff, before))
       return "night before leave";
     return null;
+  };
+
+  /**
+   * The weekend trade alone (1.33.0), on one nurse of the move. The nurse who
+   * takes the weekend (`forNurse`) may lose a Saturday/Sunday day off by it;
+   * nobody else may. Nobody ends with another single-day weekend, and the
+   * nurse who gives the weekend does not end a whole weekend or more below her
+   * own fair number, read with the move applied.
+   */
+  const tradeRefusal = (
+    staff: StaffInfo,
+    before: readonly AssignmentDraft[],
+    after: readonly AssignmentDraft[],
+    worked: ReadonlyMap<string, number>,
+  ): RefusalReason | null => {
+    if (singlesOfRows(staff, after) > singlesOfRows(staff, before))
+      return "single-day weekend";
+    if (staff.id === forNurse) return null;
+    if (daysOffOfRows(staff, after) > daysOffOfRows(staff, before))
+      return "weekend day off";
+    const gives = (worked.get(staff.id) ?? 0) < (m.worked.get(staff.id) ?? 0);
+    return gives && belowOf(worked).has(staff.id) ? "fair number" : null;
   };
 
   /** Every guard on one nurse, her rows before and after the move (state applied). */
@@ -1125,8 +1235,28 @@ function closingPhaseInOrder(
     if (weights.costPolicy === "cost" && dollars > EPS) return undo("dollars");
 
     const next = measuresWith(moved, allRows);
+    // While weekends are traded no goal's move may add a night before leave:
+    // weekend days off rank before those nights, and what that goal adds the
+    // last one cannot always take away again.
+    if (
+      trading &&
+      moved.some(
+        (id) => (next.beforeLeave.get(id) ?? 0) > (m.beforeLeave.get(id) ?? 0),
+      )
+    )
+      return undo("night before leave");
+    if (goal === "weekendShare")
+      for (const id of moved) {
+        const refused = tradeRefusal(
+          staffOf(id)!,
+          before.get(id)!,
+          allRows(id),
+          next.worked,
+        );
+        if (refused) return undo(refused);
+      }
     const nextObjectives = objectivesOf(next);
-    for (const g of CLOSING_GOALS) {
+    for (const g of compared) {
       if (g === goal) break;
       if (compareGoalObjective(g, nextObjectives, objectives) > 0)
         return undo("earlier goal");
@@ -1140,6 +1270,7 @@ function closingPhaseInOrder(
       if (next.runs.has(id)) m.runs.set(id, next.runs.get(id)!);
       else m.runs.delete(id);
       setCount(m.quick, id, next.quick.get(id) ?? 0);
+      setCount(m.worked, id, next.worked.get(id) ?? 0);
       setCount(m.over, id, next.over.get(id) ?? 0);
       setCount(m.singles, id, next.singles.get(id) ?? 0);
       setCount(m.daysOff, id, next.daysOff.get(id) ?? 0);
@@ -1158,6 +1289,7 @@ function closingPhaseInOrder(
     preferences: bound,
     weekendRuns: bound,
     quickTurnarounds: bound,
+    weekendShare: bound,
     weekendDaysOff: bound,
     nightsBeforeLeave: bound,
   };
@@ -1648,6 +1780,125 @@ function closingPhaseInOrder(
     return tryRows(staffOf(id)!, rows, beforeLeaveOffer);
   }
 
+  /**
+   * One trade for `id`, a whole weekend or more below her fair number: a
+   * weekend she does not work, both days on one shift type, from one nurse of
+   * her role who holds both, the nurse with the most weekends first, for two
+   * of her weekday shifts. First the giver takes the two shifts herself; when
+   * no such trade holds, a third nurse may carry a leg: she takes one of
+   * `id`'s shifts of that week and the giver takes one of hers.
+   */
+  function tryShareNurse(id: string): boolean {
+    const nurse = staffOf(id)!;
+    const weekdays = ownRows(id).filter(
+      (r) => r.shiftType !== "on_call" && !isWeekend(r.date),
+    );
+    const takeable: { giver: StaffInfo; week: string; pair: Transfer[] }[] = [];
+    const givers = context.staffList
+      .filter(
+        (s) =>
+          s.id !== id && s.role === nurse.role && sharers.get(s.id)?.shares,
+      )
+      .sort(
+        (a, b) =>
+          (m.worked.get(b.id) ?? 0) - (m.worked.get(a.id) ?? 0) ||
+          rank(a.id) - rank(b.id),
+      );
+    for (const giver of givers)
+      for (const [saturday, rows] of ownWeekendRows(giver.id)) {
+        if (rows.length !== 2 || rows[0].shiftType !== rows[1].shiftType)
+          continue;
+        if (rows.some((r) => state.hasWorkedDate(id, r.date))) continue;
+        if (rows.some((r) => r.isChargeNurse && !canBeCharge(nurse))) continue;
+        takeable.push({
+          giver,
+          week: getWeekStart(saturday),
+          pair: rows.map((row) => ({ row, to: id })),
+        });
+      }
+
+    for (const { giver, pair } of takeable) {
+      const back = weekdays.filter(
+        (b) =>
+          !state.hasWorkedDate(giver.id, b.date) &&
+          (!b.isChargeNurse || canBeCharge(giver)),
+      );
+      for (let i = 0; i < back.length; i++)
+        for (let j = i + 1; j < back.length; j++) {
+          if (!tryCompound()) return refuse("search bound");
+          if (
+            attempt([
+              ...pair,
+              { row: back[i], to: giver.id },
+              { row: back[j], to: giver.id },
+            ])
+          )
+            return true;
+        }
+    }
+
+    for (const { giver, week, pair } of takeable) {
+      const legs = tradeLegs(nurse, giver, week, weekdays);
+      for (let i = 0; i < legs.length; i++)
+        for (let j = i + 1; j < legs.length; j++) {
+          const used = [...legs[i], ...legs[j]].map((t) => t.row);
+          if (new Set(used).size !== used.length) continue;
+          // The giver gets the last row of each leg: not two on one day.
+          if (legs[i].at(-1)!.row.date === legs[j].at(-1)!.row.date) continue;
+          if (!tryCompound()) return refuse("search bound");
+          const move = [...pair, ...legs[i], ...legs[j]];
+          if (!quickKeeps(move)) continue;
+          if (attempt(move)) return true;
+        }
+    }
+    return false;
+  }
+
+  /**
+   * The ways one weekday shift of `nurse` in `week` can reach `giver`: handed
+   * to her, or handed to a third nurse who hands her one of her own weekday
+   * shifts of that week.
+   */
+  function tradeLegs(
+    nurse: StaffInfo,
+    giver: StaffInfo,
+    week: string,
+    weekdays: readonly AssignmentDraft[],
+  ): Transfer[][] {
+    const legs: Transfer[][] = [];
+    for (const b of weekdays) {
+      if (getWeekStart(b.date) !== week) continue;
+      if (
+        !state.hasWorkedDate(giver.id, b.date) &&
+        (!b.isChargeNurse || canBeCharge(giver))
+      )
+        legs.push([{ row: b, to: giver.id }]);
+      for (const third of context.staffList) {
+        if (third.id === nurse.id || third.id === giver.id || !third.isActive)
+          continue;
+        if (b.isChargeNurse && !canBeCharge(third)) continue;
+        for (const c of ownRows(third.id)) {
+          if (
+            c.shiftType === "on_call" ||
+            isWeekend(c.date) ||
+            getWeekStart(c.date) !== week ||
+            state.hasWorkedDate(giver.id, c.date) ||
+            (c.isChargeNurse && !canBeCharge(giver)) ||
+            (c.date !== b.date && state.hasWorkedDate(third.id, b.date)) ||
+            ordinary(third, b.date, b.shiftType) >
+              ordinary(third, c.date, c.shiftType)
+          )
+            continue;
+          legs.push([
+            { row: b, to: third.id },
+            { row: c, to: giver.id },
+          ]);
+        }
+      }
+    }
+    return legs;
+  }
+
   let moves = 0;
   const cap = 4 * assignments.length;
 
@@ -1722,6 +1973,24 @@ function closingPhaseInOrder(
     }
   }
 
+  /** The weekend trades, the nurse furthest below first, read again after each. */
+  function pursueShare(): void {
+    for (let traded = true; traded && moves < cap;) {
+      traded = false;
+      const below = [...belowOf(m.worked)].sort(
+        ([ia, a], [ib, b]) => b - a || rank(ia) - rank(ib),
+      );
+      for (const [id] of below) {
+        forNurse = id;
+        if (tryShareNurse(id)) {
+          moves++;
+          traded = true;
+          break;
+        }
+      }
+    }
+  }
+
   // Rounds of the goals, in order. A goal whose last turn ended with a pass
   // that found nothing, and since which nothing moved, is skipped: on the
   // same schedule it would find nothing again.
@@ -1744,6 +2013,10 @@ function closingPhaseInOrder(
         weekendPart = "singles";
         pursueWorstFirst(m.singles, counted, tryPairNurse);
         weekendPart = "runs";
+      } else if (g === "weekendShare") {
+        pursueShare();
+        // Nothing traded: the phase's result stands as it is.
+        if (moves === 0) return assignments;
       } else if (g === "weekendDaysOff")
         pursueWorstFirst(m.daysOff, counted, tryDayOffNurse);
       else if (g === "nightsBeforeLeave")

@@ -45,6 +45,11 @@ import {
   compareGoalObjective,
 } from "./closing-phase";
 import { ensureChargeFlags } from "./charge-flag";
+import {
+  finishWithWeekendTrade,
+  type WeekendShareOutcome,
+} from "./weekend-share-step";
+import { weekendShareFigures } from "./weekend-fair-number";
 import { fillOpenGaps, type FinalFillReport } from "./repair";
 import {
   laborCost,
@@ -333,6 +338,8 @@ export interface VariantCandidate extends PoolCandidate {
   };
   /** What the coverage sentence counts: short shifts, missing charge nurses and supervisors. */
   coverGaps: CoverageGaps;
+  /** What the weekend trade did on this build (1.33.0); absent when it was not run. */
+  weekendTrade?: WeekendShareOutcome;
 }
 
 /**
@@ -423,6 +430,7 @@ export function measureCandidate(
   rates?: Map<string, CostStaff>,
   handedOff?: WeekendHandOffs,
   finalFill?: FinalFillReport,
+  weekendTrade?: WeekendShareOutcome,
 ): VariantCandidate {
   const raw = rawScoreFromDrafts(assignments, context);
   const figures = fairnessFigures(
@@ -446,6 +454,14 @@ export function measureCandidate(
     if (kept.limit + kept.run > 0)
       figures.weekendLimit = { ...figures.weekendLimit, keptWithAgency: kept };
   }
+  // Weekends per nurse and who is far below her fair number (1.33.0): every
+  // build, stored with the option so a later edit of a nurse does not change
+  // what its card says.
+  const share = weekendShareFigures(assignments, context);
+  if (share)
+    figures.weekendShare = weekendTrade?.refused
+      ? { ...share, tradeRefused: true }
+      : share;
   const score = roundScores(raw);
   const short = countShortShifts(assignments, context);
   const cover = countCoverFlags(assignments, context);
@@ -480,6 +496,7 @@ export function measureCandidate(
     figures,
     pairsKey: pairsKeyOf(assignments),
     ...(rates ? { dollars: draftsDollars(assignments, context, rates) } : {}),
+    ...(weekendTrade ? { weekendTrade } : {}),
   };
 }
 
@@ -798,6 +815,9 @@ function candidateSummary(c: VariantCandidate, inPool: boolean) {
     weekendScore: c.weekendScore,
     preferenceScore: c.preferenceScore,
     preferenceMisses: c.preferenceMisses,
+    // Whether weekends were traded in this build, and why not when the
+    // finished build would have been worse for it (1.33.0).
+    weekendTrade: c.weekendTrade ?? null,
   };
 }
 
@@ -1082,31 +1102,36 @@ async function runLockedJob(
     // a person is free and legal for is filled, by repair's own steps) and
     // the charge flag (ensureChargeFlags, 1.25.1), as every build does; its
     // list of short shifts is read again when either changes anything.
-    const balancedFill = emptyFinalFill();
-    const balancedFlagged = ensureChargeFlags(
-      fillOpenGaps(
-        freeExchanges.result.assignments,
-        context,
-        BALANCED.costPolicy,
-        balancedFill,
-      ),
+    // Before them, the weekend trade (1.33.0), kept only when the finished
+    // build is no worse for it (finishWithWeekendTrade). `balancedResult`, the
+    // baseline without the trade, is what the two derived builds start from:
+    // each makes its own trades at its own end, so each is compared with the
+    // build it would have been, and no trade here can make them worse.
+    const balancedEnded = finishWithWeekendTrade(
+      freeExchanges.result.assignments,
       context,
+      BALANCED,
+      (closed) => {
+        const fill = emptyFinalFill();
+        const assignments = ensureChargeFlags(
+          fillOpenGaps(closed, context, BALANCED.costPolicy, fill),
+          context,
+        );
+        return { assignments, fill };
+      },
     );
-    const balancedResult =
-      balancedFlagged === freeExchanges.result.assignments
-        ? freeExchanges.result
-        : {
-            assignments: balancedFlagged,
-            understaffed: describeUnderstaffed(balancedFlagged, context),
-          };
+    const balancedResult = balancedEnded.plain;
     const baseline = measureCandidate(
       "baseline",
-      balancedResult.assignments,
-      balancedResult.understaffed,
+      balancedEnded.result.assignments,
+      balancedEnded.result.assignments === freeExchanges.result.assignments
+        ? freeExchanges.result.understaffed
+        : describeUnderstaffed(balancedEnded.result.assignments, context),
       context,
       costRates,
       undefined,
-      balancedFill,
+      balancedEnded.result.fill,
+      balancedEnded.outcome,
     );
 
     await yieldToEventLoop();
@@ -1129,6 +1154,7 @@ async function runLockedJob(
       costRates,
       fairOwnRun.weekendHandOffs,
       fairOwnRun.finalFill,
+      fairOwnRun.weekendTrade,
     );
 
     // (3) The Fairness build derived from the baseline: the guarded Fairness
@@ -1165,24 +1191,31 @@ async function runLockedJob(
     // Last before the charge flag, as in generateSchedule: a regular nurse
     // still over the weekend limit gives a whole weekend to per-diem, a
     // regular nurse with room, or agency (handOffExtraWeekends).
-    const fairHandOff = handOffExtraWeekends(
+    // The weekend trade before it, as in generateSchedule.
+    const fairEnded = finishWithWeekendTrade(
       closingPhase(levelAndRelieve(fairAgency, context, FAIR), context, FAIR),
       context,
       FAIR,
+      (closed) => {
+        const handOff = handOffExtraWeekends(closed, context, FAIR);
+        const fill = emptyFinalFill();
+        const assignments = ensureChargeFlags(
+          fillOpenGaps(handOff.assignments, context, FAIR.costPolicy, fill),
+          context,
+        );
+        return { assignments, handedOff: handOff.handedOff, fill };
+      },
     );
-    const fairFill = emptyFinalFill();
-    const fairFinal = ensureChargeFlags(
-      fillOpenGaps(fairHandOff.assignments, context, FAIR.costPolicy, fairFill),
-      context,
-    );
+    const fairFinal = fairEnded.result.assignments;
     const fairDerived = measureCandidate(
       "fairness derived",
       fairFinal,
       describeUnderstaffed(fairFinal, context),
       context,
       costRates,
-      fairHandOff.handedOff,
-      fairFill,
+      fairEnded.result.handedOff,
+      fairEnded.result.fill,
+      fairEnded.outcome,
     );
 
     await yieldToEventLoop();
@@ -1210,6 +1243,7 @@ async function runLockedJob(
       costRates,
       undefined,
       costOwnRun.finalFill,
+      costOwnRun.weekendTrade,
     );
 
     // (5) The Cost build derived from the baseline: overtimeReductionSweep and
@@ -1247,20 +1281,24 @@ async function runLockedJob(
       COST_OPTIMIZED,
     );
     recomputeOvertimeFlags(costAgency, context.priorAssignments ?? []);
-    const costFill = emptyFinalFill();
-    const costFinal = ensureChargeFlags(
-      fillOpenGaps(
-        closingPhase(
-          levelAndRelieve(costAgency, costContext, COST_OPTIMIZED),
-          costContext,
-          COST_OPTIMIZED,
-        ),
+    const costEnded = finishWithWeekendTrade(
+      closingPhase(
+        levelAndRelieve(costAgency, costContext, COST_OPTIMIZED),
         costContext,
-        COST_OPTIMIZED.costPolicy,
-        costFill,
+        COST_OPTIMIZED,
       ),
-      context,
+      costContext,
+      COST_OPTIMIZED,
+      (closed) => {
+        const fill = emptyFinalFill();
+        const assignments = ensureChargeFlags(
+          fillOpenGaps(closed, costContext, COST_OPTIMIZED.costPolicy, fill),
+          context,
+        );
+        return { assignments, fill };
+      },
     );
+    const costFinal = costEnded.result.assignments;
     const costDerived = measureCandidate(
       "cost derived",
       costFinal,
@@ -1268,7 +1306,8 @@ async function runLockedJob(
       context,
       costRates,
       undefined,
-      costFill,
+      costEnded.result.fill,
+      costEnded.outcome,
     );
 
     await yieldToEventLoop();

@@ -51,6 +51,12 @@ vi.mock("@/lib/engine/scheduler/closing-phase", async (importOriginal) => {
             goals: phase.goals,
           })
         : [...args[0]],
+    // The five goals are measured alone: the weekend trade that follows them
+    // (1.33.0) has its own tests (weekend-floor.test.ts and
+    // scheduler/weekend-share.trade.test.ts).
+    tradeWeekends: (
+      ...args: Parameters<typeof actual.tradeWeekends>
+    ): ReturnType<typeof actual.tradeWeekends> => args[0],
   };
 });
 

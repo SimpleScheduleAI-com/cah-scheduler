@@ -52,7 +52,38 @@ interface FillCall {
   report: { gaveUpPlace: number; keptExtra: number } | null;
 }
 
-const recorded = vi.hoisted(() => ({ calls: [] as FillCall[] }));
+const recorded = vi.hoisted(() => ({
+  calls: [] as FillCall[],
+  /** Per build, in order: the report of the fill whose result it used. */
+  builds: [] as FillCall["report"][],
+}));
+
+// Since 1.33.0 a build with weekend trades is finished twice, without and then
+// with them (finishWithWeekendTrade), so it has two final fills, both checked
+// here; the build uses one.
+vi.mock("@/lib/engine/scheduler/weekend-share-step", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("@/lib/engine/scheduler/weekend-share-step")
+    >();
+  return {
+    ...actual,
+    finishWithWeekendTrade: ((closed, context, weights, finish) => {
+      const first = recorded.calls.length;
+      const ended = actual.finishWithWeekendTrade(
+        closed,
+        context,
+        weights,
+        finish,
+      );
+      const fills = recorded.calls.slice(first);
+      const { kept, refused } = ended.outcome;
+      expect(fills).toHaveLength(kept || refused ? 2 : 1);
+      recorded.builds.push(fills[kept ? 1 : 0].report);
+      return ended;
+    }) as typeof actual.finishWithWeekendTrade,
+  };
+});
 
 vi.mock("@/lib/engine/scheduler/repair", async (importOriginal) => {
   const actual =
@@ -107,8 +138,8 @@ async function leaversOfRecordedCalls() {
     refused: [],
     reports: [],
   };
-  for (const { start, result, context, report } of recorded.calls.splice(0)) {
-    out.reports.push(report);
+  out.reports = recorded.builds.splice(0);
+  for (const { start, result, context } of recorded.calls.splice(0)) {
     const after = new Set(result.map(keyOf));
     const removed = start.filter((a) => !after.has(keyOf(a)));
     if (removed.length === 0) continue;
@@ -166,9 +197,9 @@ async function leaversOfRecordedCalls() {
 describe("bound: the final fill takes a place only from agency, per-diem, overtime or a nurse who stays at contract", () => {
   it("stress roster K, both units, two six-week periods, seed 2", async () => {
     const body = await importWorkbook(rosterK());
-    recorded.calls.length = 0;
+    recorded.calls.length = recorded.builds.length = 0;
     const refused: string[] = [];
-    let calls = 0;
+    let builds = 0;
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
       for (const [from, to] of [
@@ -177,7 +208,7 @@ describe("bound: the final fill takes a place only from agency, per-diem, overti
       ]) {
         for (const unit of ["Med-Surg", "ICU"]) {
           await generateForUnit(unit, 2, { start: D(from), end: D(to) }, body);
-          calls += recorded.calls.length;
+          builds += recorded.builds.length;
           const r = await leaversOfRecordedCalls();
           refused.push(...r.refused.map((f) => `${unit} ${D(from)}: ${f}`));
         }
@@ -186,23 +217,23 @@ describe("bound: the final fill takes a place only from agency, per-diem, overti
       log.mockRestore();
     }
     // Five builds per run, four runs: the record saw every final fill.
-    expect(calls).toBe(20);
+    expect(builds).toBe(20);
     expect(refused).toEqual([]);
   });
 
   for (const seed of [1, 2, 3]) {
     it(`short ICU, four weeks, seed ${seed}`, async () => {
-      recorded.calls.length = 0;
+      recorded.calls.length = recorded.builds.length = 0;
       await generateIcu(seed);
-      expect(recorded.calls.length).toBe(5);
+      expect(recorded.builds.length).toBe(5);
       const r = await leaversOfRecordedCalls();
       expect(r.refused).toEqual([]);
     });
 
     it(`short Med-Surg roster, four weeks, seed ${seed}`, async () => {
-      recorded.calls.length = 0;
+      recorded.calls.length = recorded.builds.length = 0;
       await runShortRoster(seed, 4);
-      expect(recorded.calls.length).toBe(5);
+      expect(recorded.builds.length).toBe(5);
       const r = await leaversOfRecordedCalls();
       expect(r.refused).toEqual([]);
     });
@@ -258,9 +289,9 @@ describe("bound: the final fill takes a place only from agency, per-diem, overti
   }
 
   it("ICU whose charge nurses keep to three days in a row, 8 RNs: the nurse who gives up her place is on overtime that week", async () => {
-    recorded.calls.length = 0;
+    recorded.calls.length = recorded.builds.length = 0;
     const id = await generateOwnLimitIcu(8, 1);
-    expect(recorded.calls.length).toBe(5);
+    expect(recorded.builds.length).toBe(5);
     const r = await leaversOfRecordedCalls();
     expect(r.refused).toEqual([]);
     expect(r.allowed.length).toBeGreaterThan(0);
@@ -273,9 +304,9 @@ describe("bound: the final fill takes a place only from agency, per-diem, overti
   });
 
   it("ICU whose charge nurses keep to three days in a row, 12 RNs: nobody below her target loses the shift; the night keeps one extra nurse, and the option says so", async () => {
-    recorded.calls.length = 0;
+    recorded.calls.length = recorded.builds.length = 0;
     const id = await generateOwnLimitIcu(12, 1);
-    expect(recorded.calls.length).toBe(5);
+    expect(recorded.builds.length).toBe(5);
     const r = await leaversOfRecordedCalls();
     expect(r.refused).toEqual([]);
     expect(r.allowed).toEqual([]);

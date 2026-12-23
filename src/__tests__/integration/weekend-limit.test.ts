@@ -8,7 +8,7 @@
  * shift back to staff and one nurse ended on 10 of the 12 weekend days. With
  * it, weekend shifts stay with agency where the only staff taker would work
  * more weekends in a row than the unit allows. The plain and Cost builds do not
- * use the rule and must not change.
+ * use the rule and must not change by it.
  */
 import { describe, it, expect, vi } from "vitest";
 import { TODAY, importAndGenerate, useScratchDatabase } from "./sample-harness";
@@ -77,20 +77,19 @@ interface Summary {
 // off given way 4 to 5 (preferenceMisses 11 to 12); most weekend shifts 6 to
 // 7 (Denise Walker), regular weekend shifts 84 to 86. The Fairness own run:
 // 3 agency shifts (same), most weekend shifts 6 (same), nobody over.
+// Re-recorded for 1.33.0 (2026-12-23): both builds may end with the weekend
+// trade, and the figures gain weekends per nurse (weekendShare) and the build
+// its weekendTrade. Plain: trades kept; Saturday/Sunday days off given way 6 to
+// 4 (preferenceMisses 12 to 10), Dana Coleman off the longest-run list, weekend
+// score 0.464 to 0.427. Cost: no trade found, every earlier value unchanged.
 const PINNED_PLAIN_BUILD = {
   inPool: true,
   assignmentCount: 378,
   dollars: 138534,
   figures: {
     staffOvertime: 0,
-    mostOvertime: {
-      count: 0,
-      staffIds: [],
-    },
-    mostUnmetPreferences: {
-      count: 5,
-      staffIds: ["Carol Ramirez"],
-    },
+    mostOvertime: { count: 0, staffIds: [] },
+    mostUnmetPreferences: { count: 5, staffIds: ["Carol Ramirez"] },
     unmetPreferences: 6,
     weekendRuns: {
       max: 2,
@@ -102,7 +101,6 @@ const PINNED_PLAIN_BUILD = {
           "Carol Ramirez",
           "Crystal Murphy",
           "Curtis Powell",
-          "Dana Coleman",
           "Gloria Simmons",
           "Hector Morales",
           "Lamar Butler",
@@ -141,7 +139,7 @@ const PINNED_PLAIN_BUILD = {
       totalOver: 0,
       singleDays: 7,
       weekendDaysOff: {
-        misses: 6,
+        misses: 4,
         staffIds: [
           "Dana Coleman",
           "Gloria Simmons",
@@ -155,6 +153,27 @@ const PINNED_PLAIN_BUILD = {
       staffIds: ["Curtis Powell", "Denise Walker"],
     },
     regularWeekendShifts: 72,
+    weekendShare: {
+      weekends: 6,
+      fewest: 0,
+      most: 3,
+      low: [
+        {
+          staffId: "Laura Peterson",
+          worked: 0,
+          fairNumber: 2.7,
+          leaveWeekends: 0,
+          weekendDaysOff: [],
+        },
+        {
+          staffId: "Yolanda Long",
+          worked: 0,
+          fairNumber: 2.8,
+          leaveWeekends: 0,
+          weekendDaysOff: [],
+        },
+      ],
+    },
   },
   placesFilled: 378,
   chargeCovered: 84,
@@ -166,9 +185,10 @@ const PINNED_PLAIN_BUILD = {
   staffOvertime: 0,
   agency: 0,
   costScore: 0.0003968253968253969,
-  weekendScore: 0.4637099395032097,
-  preferenceScore: 0.01702127659574468,
-  preferenceMisses: 12,
+  weekendScore: 0.4270718169425274,
+  preferenceScore: 0.014184397163120567,
+  preferenceMisses: 10,
+  weekendTrade: { kept: true, refused: null },
 };
 const PINNED_COST_BUILD = {
   inPool: true,
@@ -176,30 +196,18 @@ const PINNED_COST_BUILD = {
   dollars: 137874,
   figures: {
     staffOvertime: 0,
-    mostOvertime: {
-      count: 0,
-      staffIds: [],
-    },
-    mostUnmetPreferences: {
-      count: 3,
-      staffIds: ["Carol Ramirez"],
-    },
+    mostOvertime: { count: 0, staffIds: [] },
+    mostUnmetPreferences: { count: 3, staffIds: ["Carol Ramirez"] },
     unmetPreferences: 7,
     weekendRuns: {
       max: 2,
-      longest: {
-        count: 3,
-        staffIds: ["Rebecca Hall"],
-      },
+      longest: { count: 3, staffIds: ["Rebecca Hall"] },
       over: ["Rebecca Hall"],
     },
     weekendLimit: {
       limit: 3,
       weekends: 6,
-      most: {
-        count: 4,
-        staffIds: ["Denise Walker"],
-      },
+      most: { count: 4, staffIds: ["Denise Walker"] },
       over: ["Denise Walker"],
       mostOver: 1,
       totalOver: 1,
@@ -214,11 +222,29 @@ const PINNED_COST_BUILD = {
         ],
       },
     },
-    mostWeekendShifts: {
-      count: 7,
-      staffIds: ["Denise Walker"],
-    },
+    mostWeekendShifts: { count: 7, staffIds: ["Denise Walker"] },
     regularWeekendShifts: 86,
+    weekendShare: {
+      weekends: 6,
+      fewest: 1,
+      most: 4,
+      low: [
+        {
+          staffId: "Tiffany Ross",
+          worked: 1,
+          fairNumber: 2.1,
+          leaveWeekends: 0,
+          weekendDaysOff: ["Sunday"],
+        },
+        {
+          staffId: "Yolanda Long",
+          worked: 2,
+          fairNumber: 3.2,
+          leaveWeekends: 0,
+          weekendDaysOff: [],
+        },
+      ],
+    },
   },
   placesFilled: 378,
   chargeCovered: 84,
@@ -233,6 +259,7 @@ const PINNED_COST_BUILD = {
   weekendScore: 0.31239479281412913,
   preferenceScore: 0.016783216783216783,
   preferenceMisses: 12,
+  weekendTrade: { kept: false, refused: null },
 };
 
 describe("the weekend limit on the vacancy roster (Med-Surg, seed 1)", () => {
@@ -265,7 +292,9 @@ describe("the weekend limit on the vacancy roster (Med-Surg, seed 1)", () => {
       JSON.parse(JSON.stringify(summary), (key, value) =>
         (key === "staffIds" || key === "over") && Array.isArray(value)
           ? (value as string[]).map(name).sort()
-          : value,
+          : key === "staffId"
+            ? name(value as string)
+            : value,
       );
     const raw = (entry!.newState as { candidates: Record<string, Summary> })
       .candidates;

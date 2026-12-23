@@ -104,6 +104,11 @@ async function getScenarios(scheduleId: string): Promise<ScenarioRow[]> {
  * weekend shifts, no longer in the fairness order) 0.221 to 0.338, 0.214 to
  * 0.405, 0.232 to 0.347, 0.181 to 0.405: pairs put two shifts on one nurse's
  * weekend, so shift counts spread wider while weekends worked even out.
+ * Re-recorded for 1.33.0 (2026-12-23, the weekend trade): weekend score
+ * Fairness own run 0.338 to 0.279, fairness derived and cost derived 0.405 to
+ * 0.280, Cost own run 0.347 to 0.258 (weekends spread more evenly);
+ * preferenceMisses 11 to 14, 10 to 9, 10 to 9, 15 to 17: only Saturday or
+ * Sunday days off, which give way to it. Counts, places and dollars unchanged.
  */
 const PINNED_BUILDS = {
   baseline: {
@@ -115,24 +120,24 @@ const PINNED_BUILDS = {
     overtime: 0,
     staffOvertime: 0,
     agency: 0,
-    preferenceMisses: 11,
-    weekendScore: 0.33783506749308634,
+    preferenceMisses: 14,
+    weekendScore: 0.27863761087629435,
   },
   "fairness derived": {
     placesFilled: 378,
     overtime: 0,
     staffOvertime: 0,
     agency: 0,
-    preferenceMisses: 10,
-    weekendScore: 0.4052086703339344,
+    preferenceMisses: 9,
+    weekendScore: 0.28042116781598375,
   },
   "cost own run": {
     placesFilled: 378,
     overtime: 0,
     staffOvertime: 0,
     agency: 0,
-    preferenceMisses: 15,
-    weekendScore: 0.3472911854439988,
+    preferenceMisses: 17,
+    weekendScore: 0.25798406566788695,
     dollars: 137190,
   },
   "cost derived": {
@@ -140,8 +145,8 @@ const PINNED_BUILDS = {
     overtime: 0,
     staffOvertime: 0,
     agency: 0,
-    preferenceMisses: 10,
-    weekendScore: 0.4052086703339344,
+    preferenceMisses: 9,
+    weekendScore: 0.28042116781598375,
     dollars: 137190,
   },
 };
@@ -461,11 +466,13 @@ describe("two rows: the fairest, and the cheapest when it saves $50", () => {
     // 1.26.0 (2026-12-19), paired weekends: own run 0.3378, baseline 0.4052,
     // gap -0.0674 (the own run is now ahead; the weekend score spreads weekend
     // shifts, which pairs widen, and is no longer in the fairness order).
+    // 1.33.0 (2026-12-23), the weekend trade in both builds: own run 0.2786,
+    // baseline 0.2804, gap -0.0018.
     expect(
       fairState.candidates!["fairness own run"].weekendScore -
         baseline.weekendScore,
       "weekend fairness of the Fairness own run, behind the baseline",
-    ).toBeCloseTo(-0.0674, 4);
+    ).toBeCloseTo(-0.0018, 4);
 
     // ── What the API says of the stored verdict ──
     // The Fairness row is the reference: no pair numbers, no comparison.

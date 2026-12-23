@@ -69,6 +69,7 @@ import {
   weekendLimitLine,
   weekendLine,
   weekendRunsLine,
+  weekendShareWords,
 } from "@/lib/scenarios/variant-wording";
 import {
   ESTIMATE_LINE,
@@ -912,6 +913,13 @@ function ScenariosPageContent() {
                 ? (weekendLimitLine(s.fairnessFigures, s.figureNames) ??
                   weekendLine(s.facts, s.fairnessFigures, s.figureNames))
                 : null;
+              // Weekends per nurse and who is still far below her share
+              // (1.33.0); null on options stored before.
+              const weekendShare = weekendShareWords(
+                s.fairnessFigures?.weekendShare,
+                s.figureNames,
+                "generated",
+              );
               const weekendDaysOff = s.fairnessFigures
                 ? weekendDaysOffLine(s.fairnessFigures)
                 : null;
@@ -1012,6 +1020,24 @@ function ScenariosPageContent() {
                           </p>
                           {weekendRuns && <p>{weekendRuns}</p>}
                           {weekend && <p>{weekend}</p>}
+                          {weekendShare && (
+                            <div>
+                              <p>{weekendShare.range}</p>
+                              {weekendShare.low && <p>{weekendShare.low}</p>}
+                              {weekendShare.more && (
+                                <details>
+                                  <summary className="cursor-pointer">
+                                    {weekendShare.more}
+                                  </summary>
+                                  <ul className="text-xs text-muted-foreground">
+                                    {weekendShare.rest.map((line, i) => (
+                                      <li key={i}>{line}</li>
+                                    ))}
+                                  </ul>
+                                </details>
+                              )}
+                            </div>
+                          )}
                           {weekendDaysOff && (
                             <p className="text-xs text-muted-foreground">
                               {weekendDaysOff}

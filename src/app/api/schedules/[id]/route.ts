@@ -27,6 +27,7 @@ import {
 } from "@/lib/staffing/load";
 import { computeCoverage, formatCoverageLine } from "@/lib/staffing/coverage";
 import { buildSchedulerContext } from "@/lib/engine/scheduler";
+import { weekendShareFigures } from "@/lib/engine/scheduler/weekend-fair-number";
 import { hoursAgainstContract } from "@/lib/staffing/hours-against-contract";
 import { evaluateSchedule } from "@/lib/engine/rule-engine";
 import { publishGate, summariseGaps } from "@/lib/schedules/publish-gate";
@@ -199,9 +200,24 @@ export async function GET(
 
   // Period hours against each regular nurse's contract, from the generator's
   // own context and targets (working assignments only).
-  const hoursList = hoursAgainstContract(
-    buildSchedulerContext(id),
-    assignments,
+  const context = buildSchedulerContext(id);
+  const hoursList = hoursAgainstContract(context, assignments);
+
+  // Weekends per regular nurse as the schedule stands now, and who is far
+  // below her fair number (1.33.0), by the same measure as the option cards.
+  const workingRows = assignments.flatMap((a) => {
+    const date = context.shiftMap.get(a.shiftId)?.date;
+    return date && isWorkingStatus(a.status)
+      ? [{ staffId: a.staffId, date }]
+      : [];
+  });
+  const weekendShare =
+    workingRows.length > 0 ? weekendShareFigures(workingRows, context) : null;
+  const weekendShareNames = Object.fromEntries(
+    (weekendShare?.low ?? []).map(({ staffId }) => {
+      const s = context.staffMap.get(staffId)!;
+      return [staffId, `${s.firstName} ${s.lastName}`];
+    }),
   );
 
   return NextResponse.json({
@@ -209,6 +225,8 @@ export async function GET(
     generationInProgress: generationInProgress(id),
     amendmentCount,
     hoursAgainstContract: hoursList,
+    weekendShare,
+    weekendShareNames,
     shifts: shiftsWithAssignments,
   });
 }

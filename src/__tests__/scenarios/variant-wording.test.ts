@@ -20,8 +20,10 @@ import {
   variantGridClass,
   visibleCards,
   weekendHandOffLine,
+  LOW_WEEKENDS_SHOWN,
   weekendLine,
   weekendRunsLine,
+  weekendShareWords,
   weekendKeptWithAgencyLine,
   finalFillLine,
   CONTRACT_CUTS_SHOWN,
@@ -39,6 +41,8 @@ import type {
 import type {
   FairnessFigures,
   FairnessStep,
+  LowWeekendNurse,
+  WeekendShareFigures,
   WorstOff,
 } from "@/lib/scenarios/fairness-order";
 
@@ -1036,5 +1040,103 @@ describe("when pay rates are missing, no dollars are claimed", () => {
     expect(costCheckLine({ ...row, staffWithoutRate: 0 })).toBe(
       `${COST_CHECK_PREFIX} ${notOfferedSentence(reason)}`,
     );
+  });
+});
+
+describe("weekends per nurse (1.33.0)", () => {
+  const low = (
+    staffId: string,
+    over: Partial<LowWeekendNurse> = {},
+  ): LowWeekendNurse => ({
+    staffId,
+    worked: 0,
+    fairNumber: 2,
+    leaveWeekends: 0,
+    weekendDaysOff: [],
+    ...over,
+  });
+  const share = (
+    list: LowWeekendNurse[],
+    over: Partial<WeekendShareFigures> = {},
+  ): WeekendShareFigures => ({
+    weekends: 6,
+    fewest: 0,
+    most: 3,
+    low: list,
+    ...over,
+  });
+  const lowLine = (
+    n: LowWeekendNurse,
+    where: "generated" | "now" = "generated",
+    over: Partial<WeekendShareFigures> = {},
+  ) => weekendShareWords(share([n], over), NAMES, where)!.low;
+
+  it("options stored before have no such figures: nothing is said", () => {
+    expect(weekendShareWords(undefined, NAMES, "generated")).toBeNull();
+    expect(weekendShareWords(null, NAMES, "now")).toBeNull();
+  });
+
+  it("nobody low: the range only", () => {
+    expect(
+      weekendShareWords(share([], { fewest: 1 }), NAMES, "generated"),
+    ).toEqual({
+      range: "Weekends worked per nurse: 1 to 3.",
+      low: null,
+      more: null,
+      rest: [],
+    });
+    expect(
+      weekendShareWords(share([], { fewest: 2, most: 2 }), NAMES, "now")!.range,
+    ).toBe("Weekends worked per nurse: 2.");
+  });
+
+  it("names a low nurse with each reason known", () => {
+    expect(
+      lowLine(
+        low("marcus", { leaveWeekends: 2, weekendDaysOff: ["Saturday"] }),
+      ),
+    ).toBe(
+      "Still low: Marcus Reyes, 0 weekends (on leave for 2 of the 6; prefers Saturdays off; no trade was possible).",
+    );
+    expect(lowLine(low("marcus", { worked: 1, weekendExempt: true }))).toBe(
+      "Still low: Marcus Reyes, 1 weekend (weekend-exempt).",
+    );
+    expect(lowLine(low("marcus", { avoidsWeekends: true }))).toBe(
+      "Still low: Marcus Reyes, 0 weekends (asked to avoid weekends).",
+    );
+    expect(
+      lowLine(low("marcus", { weekendDaysOff: ["Saturday", "Sunday"] }), "now"),
+    ).toBe(
+      "Still low: Marcus Reyes, 0 weekends (prefers Saturdays and Sundays off).",
+    );
+  });
+
+  it("the schedule as it stands now says nothing about trades", () => {
+    expect(lowLine(low("marcus"), "now")).toBe(
+      "Still low: Marcus Reyes, 0 weekends (no reason known).",
+    );
+  });
+
+  it("says so when trades were found but would have made the schedule worse", () => {
+    expect(lowLine(low("marcus"), "generated", { tradeRefused: true })).toBe(
+      "Still low: Marcus Reyes, 0 weekends (trading weekends would have made the schedule worse in another way).",
+    );
+  });
+
+  it("more than three: three names, the rest behind 'and N more'", () => {
+    const words = weekendShareWords(
+      share([low("marcus"), low("carol"), low("angela"), low("x"), low("y")]),
+      { ...NAMES, y: "Yolanda Long" },
+      "now",
+    )!;
+    expect(LOW_WEEKENDS_SHOWN).toBe(3);
+    expect(words.low).toBe(
+      "Still low: Marcus Reyes, 0 weekends (no reason known); Carol Ramirez, 0 weekends (no reason known); Angela Torres, 0 weekends (no reason known);",
+    );
+    expect(words.more).toBe("and 2 more");
+    expect(words.rest).toEqual([
+      `${GONE_NURSE_NAME}, 0 weekends (no reason known)`,
+      "Yolanda Long, 0 weekends (no reason known)",
+    ]);
   });
 });

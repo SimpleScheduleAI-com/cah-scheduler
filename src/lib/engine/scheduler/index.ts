@@ -1,5 +1,6 @@
 import { buildContext } from "@/lib/engine/rule-engine";
 import type {
+  AssignmentDraft,
   GenerationResult,
   SchedulerContext,
   WeightProfile,
@@ -19,6 +20,7 @@ import {
 import { relieveOvertime } from "./overtime-relief";
 import { levelAndRelieve } from "./level-and-relieve";
 import { closingPhase } from "./closing-phase";
+import { finishWithWeekendTrade } from "./weekend-share-step";
 import { ensureChargeFlags } from "./charge-flag";
 import { periodOfDates, scaledWeekendLimit } from "./weekends-worked";
 import { outsideAssignmentDrafts } from "@/lib/staffing/outside-assignments";
@@ -238,13 +240,6 @@ export function generateSchedule(
   // Under the fairness policy only, after the closing phase: a regular nurse
   // still over the weekend limit gives a whole weekend to per-diem, a regular
   // nurse with room, or agency (handOffExtraWeekends, agency.ts, 1.27.0).
-  const handOff = opts?.callerRunsClosingPhase
-    ? null
-    : handOffExtraWeekends(
-        closingPhase(levelled, context, weights),
-        context,
-        weights,
-      );
   // Then the final fill (fillOpenGaps, repair.ts, 1.27.0): a place, charge
   // duty or supervisor duty that repair left open and a later step freed
   // someone to take is filled by repair's own steps (a free person only; no
@@ -253,18 +248,28 @@ export function generateSchedule(
   // resort may take a place on a full shift for a charge nurse or supervisor
   // only from agency, per-diem, a nurse on overtime that week or a nurse who
   // stays at contract (1.27.1); `finalFill` counts that, for the figures.
-  const finalFill: FinalFillReport = { gaveUpPlace: 0, keptExtra: 0 };
-  const finalList = handOff
-    ? ensureChargeFlags(
-        fillOpenGaps(
-          handOff.assignments,
-          context,
-          weights.costPolicy,
-          finalFill,
-        ),
+  const finish = (closed: AssignmentDraft[]) => {
+    const handOff = handOffExtraWeekends(closed, context, weights);
+    const finalFill: FinalFillReport = { gaveUpPlace: 0, keptExtra: 0 };
+    const assignments = ensureChargeFlags(
+      fillOpenGaps(handOff.assignments, context, weights.costPolicy, finalFill),
+      context,
+    );
+    return { assignments, handedOff: handOff.handedOff, finalFill };
+  };
+  // The closing phase's last part (1.33.0): a nurse a whole weekend or more
+  // below her fair number takes one in trade. The build is then finished with
+  // and without the trades, and the one with them is kept only when it is no
+  // worse (weekend-share-step.ts).
+  const ended = opts?.callerRunsClosingPhase
+    ? null
+    : finishWithWeekendTrade(
+        closingPhase(levelled, context, weights),
         context,
-      )
-    : levelled;
+        weights,
+        finish,
+      );
+  const finalList = ended ? ended.result.assignments : levelled;
   const _t7 = Date.now();
 
   console.log(
@@ -277,10 +282,14 @@ export function generateSchedule(
   return {
     assignments: finalList,
     understaffed: describeUnderstaffed(finalList, context),
-    ...(handOff && handOffCount(handOff.handedOff) > 0
-      ? { weekendHandOffs: handOff.handedOff }
+    ...(ended && handOffCount(ended.result.handedOff) > 0
+      ? { weekendHandOffs: ended.result.handedOff }
       : {}),
-    ...(finalFill.gaveUpPlace + finalFill.keptExtra > 0 ? { finalFill } : {}),
+    ...(ended &&
+    ended.result.finalFill.gaveUpPlace + ended.result.finalFill.keptExtra > 0
+      ? { finalFill: ended.result.finalFill }
+      : {}),
+    ...(ended ? { weekendTrade: ended.outcome } : {}),
   };
 }
 
