@@ -544,7 +544,7 @@ export default function SwapsPage() {
 
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Shift Swap Requests</h1>
           <p className="mt-1 text-muted-foreground">
@@ -557,7 +557,7 @@ export default function SwapsPage() {
 
       <GuideNudge />
 
-      <div className="mb-4 flex gap-2">
+      <div className="mb-4 flex flex-wrap gap-2">
         {(["all", "pending", "approved", "denied"] as const).map((f) => (
           <Button
             key={f}
@@ -624,7 +624,7 @@ export default function SwapsPage() {
               </p>
             </div>
           ) : (
-            <Table>
+            <Table stacked>
               <TableHeader>
                 <TableRow>
                   <TableHead>Requesting Staff</TableHead>
@@ -653,7 +653,10 @@ export default function SwapsPage() {
                           : undefined
                       }
                     >
-                      <TableCell className="font-medium">
+                      <TableCell
+                        label="Requesting Staff"
+                        className="font-medium"
+                      >
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           {req.requestor?.firstName} {req.requestor?.lastName}
                           {isPractice && (
@@ -663,7 +666,7 @@ export default function SwapsPage() {
                           )}
                         </span>
                       </TableCell>
-                      <TableCell>
+                      <TableCell label="Their Shift">
                         {req.requestorShiftDate
                           ? format(
                               parseISO(req.requestorShiftDate),
@@ -671,7 +674,7 @@ export default function SwapsPage() {
                             )
                           : SHIFT_GONE}
                       </TableCell>
-                      <TableCell>
+                      <TableCell label="Target Staff">
                         {req.target ? (
                           `${req.target.firstName} ${req.target.lastName}`
                         ) : (
@@ -680,14 +683,14 @@ export default function SwapsPage() {
                           </span>
                         )}
                       </TableCell>
-                      <TableCell>
+                      <TableCell label="Target Shift">
                         {req.targetShiftDate
                           ? format(parseISO(req.targetShiftDate), "MMM d, yyyy")
                           : req.targetAssignmentId
                             ? SHIFT_GONE
                             : "—"}
                       </TableCell>
-                      <TableCell>
+                      <TableCell label="Status">
                         <Badge
                           variant={
                             standing === "waiting"
@@ -704,7 +707,10 @@ export default function SwapsPage() {
                           </p>
                         )}
                       </TableCell>
-                      <TableCell className="min-w-40 break-words whitespace-normal">
+                      <TableCell
+                        label="Notes"
+                        className="min-w-40 break-words whitespace-normal"
+                      >
                         {stripPracticeMarker(req.notes)}
                       </TableCell>
                       <TableActionsCell>

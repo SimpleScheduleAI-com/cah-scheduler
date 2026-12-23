@@ -52,8 +52,7 @@ import {
   searchSteps,
 } from "@/lib/callout/close-callout";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
-import { parseDbTime } from "@/lib/date/db-time";
-import { formatDateAs } from "@/lib/date/display";
+import { formatDay, formatDateOnly, formatStamp } from "@/lib/date/display";
 import { postedSchedules } from "@/lib/callout/posted-schedules";
 import { visibleCandidates } from "@/lib/coverage/visible-candidates";
 import { candidateCostLabel } from "@/lib/cost/format";
@@ -522,7 +521,7 @@ export default function CalloutsPage() {
 
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Callout Management</h1>
           <p className="mt-1 text-muted-foreground">
@@ -585,7 +584,7 @@ export default function CalloutsPage() {
               </p>
             </div>
           ) : (
-            <Table>
+            <Table stacked>
               <TableHeader>
                 <TableRow>
                   <TableHead>Staff</TableHead>
@@ -610,7 +609,7 @@ export default function CalloutsPage() {
                           : undefined
                       }
                     >
-                      <TableCell className="font-medium">
+                      <TableCell label="Staff" className="font-medium">
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           {c.staffFirstName} {c.staffLastName}
                           {isPractice && (
@@ -620,15 +619,21 @@ export default function CalloutsPage() {
                           )}
                         </span>
                       </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
+                      <TableCell
+                        label="Shift"
+                        className="text-sm text-muted-foreground"
+                      >
                         <div>
                           {c.shiftDate
-                            ? formatDateAs(c.shiftDate, "M/d/yyyy")
+                            ? formatDateOnly(c.shiftDate, true)
                             : "—"}
                         </div>
                         {c.shiftName && <div>{c.shiftName}</div>}
                       </TableCell>
-                      <TableCell className="min-w-32 break-words whitespace-normal">
+                      <TableCell
+                        label="Reason"
+                        className="min-w-32 break-words whitespace-normal"
+                      >
                         {reasonLabels[c.reason] ?? c.reason}
                         {c.reasonDetail &&
                           stripPracticeMarker(c.reasonDetail) && (
@@ -637,27 +642,24 @@ export default function CalloutsPage() {
                             </p>
                           )}
                       </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        <div>
-                          {parseDbTime(c.calledOutAt)?.toLocaleDateString() ??
-                            "—"}
-                        </div>
-                        <div>
-                          {parseDbTime(c.calledOutAt)?.toLocaleTimeString()}
-                        </div>
+                      <TableCell
+                        label="Called Out"
+                        className="text-sm text-muted-foreground"
+                      >
+                        {formatStamp(c.calledOutAt)}
                       </TableCell>
-                      <TableCell>
+                      <TableCell label="Replacement">
                         {c.replacementFirstName
                           ? `${c.replacementFirstName} ${c.replacementLastName}`
                           : "—"}
                       </TableCell>
-                      <TableCell>
+                      <TableCell label="Source">
                         {c.replacementSource
                           ? (sourceLabels[c.replacementSource] ??
                             c.replacementSource)
                           : "—"}
                       </TableCell>
-                      <TableCell>
+                      <TableCell label="Status">
                         <Badge
                           variant={
                             c.status === "filled"
@@ -756,7 +758,7 @@ export default function CalloutsPage() {
                 <span className="font-medium text-muted-foreground">Shift</span>
                 <span>
                   {detailCallout.shiftDate
-                    ? formatDateAs(detailCallout.shiftDate, "M/d/yyyy")
+                    ? formatDateOnly(detailCallout.shiftDate, true)
                     : "—"}
                   {detailCallout.shiftName
                     ? ` — ${detailCallout.shiftName}`
@@ -779,10 +781,7 @@ export default function CalloutsPage() {
                 <span className="font-medium text-muted-foreground">
                   Called Out
                 </span>
-                <span>
-                  {parseDbTime(detailCallout.calledOutAt)?.toLocaleString() ??
-                    "—"}
-                </span>
+                <span>{formatStamp(detailCallout.calledOutAt)}</span>
 
                 <span className="font-medium text-muted-foreground">
                   Replacement
@@ -819,11 +818,7 @@ export default function CalloutsPage() {
                     <span className="font-medium text-muted-foreground">
                       Resolved
                     </span>
-                    <span>
-                      {parseDbTime(
-                        detailCallout.resolvedAt,
-                      )?.toLocaleString() ?? "—"}
-                    </span>
+                    <span>{formatStamp(detailCallout.resolvedAt)}</span>
                   </>
                 )}
 
@@ -875,7 +870,7 @@ export default function CalloutsPage() {
           staffName={`${closing.staffFirstName} ${closing.staffLastName}`}
           shift={[
             closing.shiftName,
-            closing.shiftDate && formatDateAs(closing.shiftDate, "M/d/yyyy"),
+            closing.shiftDate && formatDay(closing.shiftDate),
           ]
             .filter(Boolean)
             .join(" on ")}
@@ -965,7 +960,7 @@ export default function CalloutsPage() {
                   <SelectContent>
                     {scheduleAssignments.map((a) => (
                       <SelectItem key={a.id} value={a.id}>
-                        {a.shiftDate} — {a.shiftName}
+                        {formatDay(a.shiftDate)} — {a.shiftName}
                       </SelectItem>
                     ))}
                   </SelectContent>

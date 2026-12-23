@@ -1,7 +1,8 @@
 "use client";
 
+import { formatDateRange } from "@/lib/date/display";
 import { useEffect, useState, useCallback } from "react";
-import { format, parseISO } from "date-fns";
+import { format } from "date-fns";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -115,19 +116,10 @@ function calcDays(startDate: string, endDate: string): number {
   return diff + 1;
 }
 
-// A stored timestamp (submittedAt / approvedAt) shown as a date; fmtDate is for
-// plain YYYY-MM-DD dates.
+// A stored timestamp (submittedAt / approvedAt) shown as a date.
 function fmtStamp(stamp: string) {
   const d = parseDbTime(stamp);
   return d ? format(d, "MMM d, yyyy") : stamp;
-}
-
-function fmtDate(dateStr: string) {
-  try {
-    return format(parseISO(dateStr), "MMM d, yyyy");
-  } catch {
-    return dateStr;
-  }
 }
 
 /** A practice-seeded leave carries the marker in notes (falls back to reason). */
@@ -292,7 +284,7 @@ export default function LeavePage() {
     if (req) {
       addToast({
         title: "Leave approved",
-        description: `${req.staffFirstName} ${req.staffLastName}, ${fmtDate(req.startDate)} to ${fmtDate(req.endDate)}. ${leaveOutcomeSentence(outcome)}`,
+        description: `${req.staffFirstName} ${req.staffLastName}, ${formatDateRange(req.startDate, req.endDate)}. ${leaveOutcomeSentence(outcome)}`,
         variant: "success",
         // Longer than the usual 3 seconds: there is something to read.
         duration: 10_000,
@@ -387,7 +379,7 @@ export default function LeavePage() {
 
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Leave Management</h1>
           <p className="mt-1 text-muted-foreground">
@@ -400,7 +392,7 @@ export default function LeavePage() {
 
       <GuideNudge />
 
-      <div className="mb-4 flex gap-2">
+      <div className="mb-4 flex flex-wrap gap-2">
         {(["all", "pending", "approved", "denied", "cancelled"] as const).map(
           (f) => (
             <Button
@@ -471,7 +463,7 @@ export default function LeavePage() {
               </p>
             </div>
           ) : (
-            <Table>
+            <Table stacked>
               <TableHeader>
                 <TableRow>
                   <TableHead>Staff Member</TableHead>
@@ -495,7 +487,7 @@ export default function LeavePage() {
                           : undefined
                       }
                     >
-                      <TableCell className="font-medium">
+                      <TableCell label="Staff Member" className="font-medium">
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           {req.staffFirstName} {req.staffLastName}
                           {isPractice && (
@@ -505,26 +497,30 @@ export default function LeavePage() {
                           )}
                         </span>
                       </TableCell>
-                      <TableCell>
+                      <TableCell label="Type">
                         {leaveTypeLabels[req.leaveType] || req.leaveType}
                       </TableCell>
-                      <TableCell className="text-sm text-muted-foreground whitespace-normal">
-                        <span className="whitespace-nowrap">
-                          {fmtDate(req.startDate)} —
-                        </span>{" "}
-                        <span className="whitespace-nowrap">
-                          {fmtDate(req.endDate)}
-                        </span>
+                      <TableCell
+                        label="Dates"
+                        className="text-sm text-muted-foreground whitespace-normal"
+                      >
+                        {formatDateRange(req.startDate, req.endDate)}
                       </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
+                      <TableCell
+                        label="Duration"
+                        className="text-sm text-muted-foreground"
+                      >
                         {calcDays(req.startDate, req.endDate)}d
                       </TableCell>
-                      <TableCell>
+                      <TableCell label="Status">
                         <Badge variant={statusColors[shownLeaveStatus(req)]}>
                           {LEAVE_STATUS_LABELS[shownLeaveStatus(req)]}
                         </Badge>
                       </TableCell>
-                      <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
+                      <TableCell
+                        label="Submitted"
+                        className="text-sm text-muted-foreground whitespace-nowrap"
+                      >
                         {fmtStamp(req.submittedAt)}
                       </TableCell>
                       <TableActionsCell>
@@ -618,8 +614,10 @@ export default function LeavePage() {
 
                 <span className="font-medium text-muted-foreground">Dates</span>
                 <span>
-                  {fmtDate(detailRequest.startDate)} —{" "}
-                  {fmtDate(detailRequest.endDate)}
+                  {formatDateRange(
+                    detailRequest.startDate,
+                    detailRequest.endDate,
+                  )}
                   <span className="ml-2 text-muted-foreground">
                     (
                     {countOf(
@@ -715,11 +713,7 @@ export default function LeavePage() {
         <CancelLeaveDialog
           key={cancelTarget.id}
           staffName={`${cancelTarget.staffFirstName} ${cancelTarget.staffLastName}`}
-          dates={
-            cancelTarget.startDate === cancelTarget.endDate
-              ? fmtDate(cancelTarget.startDate)
-              : `${fmtDate(cancelTarget.startDate)} to ${fmtDate(cancelTarget.endDate)}`
-          }
+          dates={formatDateRange(cancelTarget.startDate, cancelTarget.endDate)}
           saving={saving}
           error={cancelError}
           onCancel={() => setCancelTarget(null)}
@@ -751,7 +745,7 @@ export default function LeavePage() {
                 </span>{" "}
                 —{" "}
                 {leaveTypeLabels[denyTarget.leaveType] || denyTarget.leaveType},{" "}
-                {denyTarget.startDate} to {denyTarget.endDate} (
+                {formatDateRange(denyTarget.startDate, denyTarget.endDate)} (
                 {countOf(
                   calcDays(denyTarget.startDate, denyTarget.endDate),
                   "day",

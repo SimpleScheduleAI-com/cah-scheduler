@@ -214,6 +214,16 @@ describe("the staffing numbers", () => {
 });
 
 describe("every page has the same number", () => {
+  it("the dashboard shows eight lines and says how many there are", async () => {
+    const w = await world();
+    // Six more shifts with no charge nurse.
+    for (const d of [11, 12, 13, 14, 15, 16]) w.give("bea", `2026-03-${d}`);
+    const dash = await dashboard();
+    expect(dash.attention).toHaveLength(8);
+    expect(dash.attentionTotal).toBe(12);
+    expect((await queueOf()).toDo).toHaveLength(12);
+  });
+
   it("dashboard, menu and To do list", async () => {
     await world();
     const [dash, menu, queue] = [

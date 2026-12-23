@@ -366,7 +366,7 @@ export default function CoverageRequestsPage() {
 
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Coverage Requests</h1>
           <p className="mt-1 text-muted-foreground">
@@ -379,7 +379,7 @@ export default function CoverageRequestsPage() {
       <GuideNudge />
 
       {/* Filter tabs */}
-      <div className="mb-4 flex gap-2">
+      <div className="mb-4 flex flex-wrap gap-2">
         {(["pending_approval", "filled", "cancelled", "all"] as const).map(
           (status) => (
             <Button
@@ -458,7 +458,7 @@ export default function CoverageRequestsPage() {
               </p>
             </div>
           ) : (
-            <Table>
+            <Table stacked>
               <TableHeader>
                 <TableRow>
                   <TableHead>Date</TableHead>
@@ -485,7 +485,7 @@ export default function CoverageRequestsPage() {
                           : undefined
                       }
                     >
-                      <TableCell className="font-medium">
+                      <TableCell label="Date" className="font-medium">
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           {format(parseISO(req.shiftDate), "EEE, MMM d")}
                           {isPractice && (
@@ -495,17 +495,20 @@ export default function CoverageRequestsPage() {
                           )}
                         </span>
                       </TableCell>
-                      <TableCell>
+                      <TableCell label="Shift">
                         <div>{req.shiftName}</div>
                         <div className="text-xs text-muted-foreground">
                           {req.startTime} - {req.endTime}
                         </div>
                       </TableCell>
-                      <TableCell>{req.unit}</TableCell>
-                      <TableCell>
+                      <TableCell label="Unit">{req.unit}</TableCell>
+                      <TableCell label="Original Staff">
                         {req.originalStaffFirstName} {req.originalStaffLastName}
                       </TableCell>
-                      <TableCell className="min-w-36 break-words whitespace-normal">
+                      <TableCell
+                        label="Recommended or assigned"
+                        className="min-w-36 break-words whitespace-normal"
+                      >
                         {topCandidate ? (
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -528,12 +531,13 @@ export default function CoverageRequestsPage() {
                           <span className="text-muted-foreground">{line}</span>
                         )}
                       </TableCell>
-                      <TableCell>
+                      <TableCell label="Priority">
                         <Badge variant={PRIORITY_VARIANTS[req.priority]}>
-                          {req.priority}
+                          {req.priority.charAt(0).toUpperCase() +
+                            req.priority.slice(1)}
                         </Badge>
                       </TableCell>
-                      <TableCell>
+                      <TableCell label="Status">
                         <div className="flex flex-col items-start gap-1">
                           <Badge variant={badge.variant}>{badge.label}</Badge>
                           {(req.interests?.length ?? 0) > 0 && (
@@ -642,7 +646,7 @@ export default function CoverageRequestsPage() {
                   <strong>Date:</strong>{" "}
                   {format(
                     parseISO(selectedRequest.shiftDate),
-                    "EEEE, MMMM d, yyyy",
+                    "EEE, MMM d, yyyy",
                   )}
                 </p>
                 <p>

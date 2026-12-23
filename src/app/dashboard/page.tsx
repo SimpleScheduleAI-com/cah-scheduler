@@ -15,11 +15,10 @@ import {
   learnProgress,
   isPastStaffReview,
 } from "@/lib/onboarding/guide";
-import { QueueLineCard } from "@/components/queue/queue-line-card";
+import { AttentionList } from "@/components/queue/attention-list";
 import type { QueueLine } from "@/lib/queue/queue-line";
 import type { ShownState } from "@/lib/schedules/current";
 import { fetchJson } from "@/lib/fetch-json";
-import { parseDbTime } from "@/lib/date/db-time";
 import {
   endedNoticeText,
   type EndedNoticeJson,
@@ -30,7 +29,7 @@ import {
   missingRateNote,
   overtimePremiumLine,
 } from "@/lib/cost/format";
-import { formatDateOnly } from "@/lib/date/display";
+import { formatDateRange, formatStamp } from "@/lib/date/display";
 import { entityWords } from "@/lib/audit/words";
 
 /** What the dashboard knows of a schedule's cost; null when there is no current schedule. */
@@ -347,7 +346,10 @@ export default function DashboardPage() {
     data.selectedUnit === "all"
       ? "schedules shown"
       : data.scheduleInfo
-        ? `${formatDateOnly(data.scheduleInfo.startDate)} – ${formatDateOnly(data.scheduleInfo.endDate)}`
+        ? formatDateRange(
+            data.scheduleInfo.startDate,
+            data.scheduleInfo.endDate,
+          )
         : null;
   const unitPrefix = (unit?: string) =>
     unit && unit !== "all" ? `${unit}: ` : "";
@@ -676,9 +678,10 @@ export default function DashboardPage() {
                         {c.scheduleInfo.status}
                       </Badge>
                       <span className="text-sm text-white/90">
-                        {formatDateOnly(c.scheduleInfo.startDate)}
-                        {" – "}
-                        {formatDateOnly(c.scheduleInfo.endDate, true)}
+                        {formatDateRange(
+                          c.scheduleInfo.startDate,
+                          c.scheduleInfo.endDate,
+                        )}
                       </span>
                     </div>
                     {c.scheduleNote && (
@@ -778,9 +781,10 @@ export default function DashboardPage() {
                         {data.scheduleInfo.status}
                       </Badge>
                       <span className="text-sm text-white/90">
-                        {formatDateOnly(data.scheduleInfo.startDate)}
-                        {" – "}
-                        {formatDateOnly(data.scheduleInfo.endDate, true)}
+                        {formatDateRange(
+                          data.scheduleInfo.startDate,
+                          data.scheduleInfo.endDate,
+                        )}
                       </span>
                     </div>
                     {data.scheduleNote && (
@@ -890,18 +894,7 @@ export default function DashboardPage() {
                 </p>
               </div>
             </div>
-            {data.attention.length > 0 && (
-              <ul className="mb-3 space-y-2">
-                {data.attention.map((line) => (
-                  <QueueLineCard key={line.id} line={line} />
-                ))}
-              </ul>
-            )}
-            {data.attentionTotal > data.attention.length && (
-              <Button asChild size="sm" variant="outline" className="mb-3">
-                <Link href="/queue">Show all ({data.attentionTotal})</Link>
-              </Button>
-            )}
+            <AttentionList lines={data.attention} total={data.attentionTotal} />
             <div className="space-y-3">
               {notices.map((item, i) => (
                 <Link
@@ -1267,7 +1260,7 @@ export default function DashboardPage() {
                     <span className="text-sm">{entry.description}</span>
                   </div>
                   <span className="text-xs text-muted-foreground">
-                    {parseDbTime(entry.createdAt)?.toLocaleString() ?? "—"}
+                    {formatStamp(entry.createdAt)}
                   </span>
                 </div>
               ))}
