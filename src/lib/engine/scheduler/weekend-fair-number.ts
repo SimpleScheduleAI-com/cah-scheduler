@@ -387,9 +387,7 @@ export function weekendShareFigures(
   const shares = weekendShares(sharers, worked);
   const counts = [...shares.values()].map((s) => s.worked);
   // With an earlier schedule on record the shares cover six months.
-  const overMonths = [...sharers.values()].some(
-    ({ earlier: e }) => e.had.size + e.onLeave.size + e.beforeHire.size > 0,
-  );
+  const overMonths = countsSixMonths(context);
   const { limit } = weekendLimitFacts(context);
   const low = [...shares]
     .filter(([, s]) => s.belowFair >= 1)
@@ -517,6 +515,12 @@ export interface WeekendCount {
   /** Her fair number for that time, to one decimal; null outside the share. */
   fairNumber: number | null;
 }
+
+/** True when an earlier schedule counts, so that there is something to say over six months. */
+export const countsSixMonths = (context: SchedulerContext): boolean =>
+  [...weekendSharers(context).values()].some(
+    ({ earlier: e }) => e.had.size + e.onLeave.size + e.beforeHire.size > 0,
+  );
 
 /** The weekends of everyone in `rows` and everyone in the share, by the counts the cards use. */
 export function weekendCounts(

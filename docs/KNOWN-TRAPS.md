@@ -1293,6 +1293,10 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
   their weekend trade worked on six months. None of them was the build of the version
   before, and two schedules came out worse on a step above the new one. Check a safety
   build against the old version's output, pair by pair, from a copy of the same database.
+- **A weight cannot promise "less than" (1.35.2).** A swap adds up the terms of several rows,
+  and overtime is weighed by the hour, so a term that is below one whole overtime shift can
+  still beat a real one. To put a term below overtime and preferences, keep it apart and read
+  it only when the choices are equal on them (`PenaltyParts.share`).
 - **Compare two versions from the same start.** Two chains of schedules drift apart after
   the first difference, and every later row then compares two different histories. Copy the
   database before each schedule and let the old version make that one schedule from it.

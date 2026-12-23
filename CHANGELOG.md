@@ -6,6 +6,50 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.35.2] - 2026-12-24
+
+Fixes after an independent check of 1.35.0. What was only said about the six-month share of
+weekends is now true by construction. No database change.
+
+### Fixed
+
+- **Being owed a weekend can no longer outweigh overtime or a wish.** 1.35.0 said it weighed
+  less than an overtime shift and any missed wish. Against 8 hours of overtime, or a Saturday
+  or Sunday off when two shifts were swapped, it did not. Now it is only looked at between
+  nurses, or swaps, that are equal on overtime and on missed wishes.
+- **A weekend trade never takes a week below a nurse's contract hours.** Her hours over the
+  whole schedule already stayed the same, but the trade could move them from one week to
+  another. This holds for both nurses and for a third one in between.
+- **Only a nurse who is behind may get more weekends than anybody of her role worked before
+  the trade.** Any nurse with an earlier schedule could, up to the weekend limit.
+- **Export:** the two columns about six months are left out when there is no earlier schedule,
+  as the line on the cards is.
+
+### Measured
+
+138 schedules, each also made by 1.34.2 from a copy of the same database:
+
+- Every one of the 633 schedules 1.34.2 built and compared is built and compared again, but
+  for 20 that were left out because the fairest found could not be improved, and those where a
+  trade would have taken a week below contract hours.
+- In Fairness Optimized the first step of the fairness order on which a schedule differs from
+  1.34.2 is better in every case, or the only difference is more single-day weekends for a
+  smaller gap over six months. Missed wishes 496 (500), weekends over the limit 48 (53);
+  places filled and staff overtime the same.
+- No Cost Optimized schedule is less fair on any step unless it is cheaper, or fairer on an
+  earlier step. All together, staff overtime is the same, missed wishes are 537 (540), and
+  weekends over the limit are 87 (85), each time in a cheaper schedule.
+- The gap over six months is on average 3.2 weekends, 3.8 with 1.34.2.
+- First schedules differ from 1.34.2 in 23 of 78, only through the contract-hours rule, with
+  the same totals of everything the options are compared on.
+
+The app's cost estimate has no extra pay for weekends, so a trade never changes the cost.
+
+### Files
+
+- `src/lib/engine/scheduler/`: `scoring.ts`, `greedy.ts`, `agency.ts`, `local-search.ts`,
+  `closing-phase.ts`, `weekend-fair-number.ts`; the export route; tests; docs.
+
 ## [1.35.1] - 2026-12-24
 
 Fixes after the review of 1.35.0: sharing weekends over six months never costs a wish or a
@@ -119,6 +163,10 @@ Weekends are shared over six months, not one schedule at a time. Founder decisio
   before 103 and 78.
 - Weekends over the limit 48 (51 before), nurses with too many weekends in a row 27 (31).
   Missed wishes 505 (504): in two schedules that started the same, one and two more.
+- _Corrected in 1.35.2:_ this list was about Fairness Optimized. In Cost Optimized one
+  schedule had one more overtime shift, weekends over the limit went from 83 to 85, and 18
+  schedules were less fair on some step, several of them at the same or a higher price.
+  1.35.1 fixed that.
 - Not every schedule is better: on the rosters that are short of nurses (D and K) the gap
   over six months grew in some, because cover, overtime, wishes and the limit come first.
 - Time, measured side by side: the sample hospital takes as long as before (52 seconds for

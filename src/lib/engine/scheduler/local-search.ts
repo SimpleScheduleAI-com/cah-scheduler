@@ -9,7 +9,7 @@ import type {
 import { getWeekStart, type SchedulerState } from "./state";
 import { buildStateFrom } from "./understaffed";
 import { passesHardRules, isICUUnit } from "./eligibility";
-import { softPenalty } from "./scoring";
+import { penaltyParts, softPenalty, type PenaltyParts } from "./scoring";
 import { addDays, getWeekendId, isWeekend } from "@/lib/date/week";
 import { shareSpread, weekendTallies } from "./weekend-share";
 import { preferenceChecks } from "@/lib/scenarios/preference-misses";
@@ -180,8 +180,8 @@ function scoreSubset(
   context: SchedulerContext,
   weights: WeightProfile,
   holidayAvg?: number,
-): number {
-  let total = 0;
+): PenaltyParts {
+  const total = { base: 0, share: 0 };
   for (const x of subset) {
     const staffInfo = context.staffMap.get(x.staffId);
     const shiftInfo = context.shiftMap.get(x.shiftId);
@@ -189,7 +189,7 @@ function scoreSubset(
     const coworkers = state
       .getShiftAssignments(x.shiftId)
       .filter((c) => c.staffId !== x.staffId);
-    total += softPenalty(
+    const parts = penaltyParts(
       staffInfo,
       shiftInfo,
       state,
@@ -203,9 +203,26 @@ function scoreSubset(
       holidayAvg,
       context.recentWeekends,
     );
+    total.base += parts.base;
+    total.share += parts.share;
   }
   return total;
 }
+
+/**
+ * The change a move is judged by. What is owed from earlier schedules counts
+ * only when the move leaves overtime and missed preferences as they are
+ * (`level`), summed over every row it touches (1.35.2): it neither pays for
+ * them nor stands in the way of removing them.
+ */
+const judged = (
+  before: PenaltyParts,
+  after: PenaltyParts,
+  level: () => boolean,
+): number => {
+  const share = after.share - before.share;
+  return after.base - before.base + (share !== 0 && level() ? share : 0);
+};
 
 // ─── Consecutive-weekend delta helpers ───────────────────────────────────────
 //
@@ -431,7 +448,10 @@ function computeSwapDeltaPenalty(
     ) +
     staffConsecWeekendDelta(b.staffId, b.date, newA.date, state, maxC, weights);
 
-  return newScore - oldScore + cwDelta;
+  return (
+    judged(oldScore, newScore, () => swapStaysLevel(state, a, b, context)) +
+    cwDelta
+  );
 }
 
 /**
@@ -505,7 +525,22 @@ function computeReplacementDeltaPenalty(
       weights,
     );
 
-  return newScore - oldScore + cwDelta;
+  const missesOf = (x: AssignmentDraft) =>
+    preferenceChecks(
+      context.staffMap.get(x.staffId)?.preferences,
+      x.date,
+      x.shiftType,
+    ).misses;
+  // `old` is in the state, `replacement` is not.
+  const hoursOver = (x: AssignmentDraft, held: number) => {
+    const hours = state.getWeeklyHours(x.staffId, x.date) - held;
+    return Math.max(0, hours + x.durationHours - 40) - Math.max(0, hours - 40);
+  };
+  const level = () =>
+    missesOf(old) === missesOf(replacement) &&
+    Math.abs(hoursOver(old, old.durationHours) - hoursOver(replacement, 0)) <
+      SWEEP_EPS;
+  return judged(oldScore, newScore, level) + cwDelta;
 }
 
 /**
@@ -582,6 +617,15 @@ export function wouldAddPreferenceMiss(
   b: AssignmentDraft,
   context: SchedulerContext,
 ): boolean {
+  return preferenceMissChange(a, b, context) > 0;
+}
+
+/** Missed preferences of the two nurses after exchanging the two shifts, less before. */
+function preferenceMissChange(
+  a: AssignmentDraft,
+  b: AssignmentDraft,
+  context: SchedulerContext,
+): number {
   const missesOf = (staffId: string, d: AssignmentDraft) =>
     preferenceChecks(
       context.staffMap.get(staffId)?.preferences,
@@ -589,9 +633,18 @@ export function wouldAddPreferenceMiss(
       d.shiftType,
     ).misses;
   const before = missesOf(a.staffId, a) + missesOf(b.staffId, b);
-  const after = missesOf(b.staffId, a) + missesOf(a.staffId, b);
-  return after > before;
+  return missesOf(b.staffId, a) + missesOf(a.staffId, b) - before;
 }
+
+/** True when the swap changes neither nurse's hours over 40 nor the preferences missed. */
+const swapStaysLevel = (
+  state: SchedulerState,
+  a: AssignmentDraft,
+  b: AssignmentDraft,
+  context: SchedulerContext,
+): boolean =>
+  preferenceMissChange(a, b, context) === 0 &&
+  swapOvertimeChanges(state, a, b).every((c) => Math.abs(c) < SWEEP_EPS);
 
 /**
  * Quick hard-rule check for a proposed swap.

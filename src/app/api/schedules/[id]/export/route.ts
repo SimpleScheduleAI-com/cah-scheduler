@@ -15,7 +15,10 @@ import { roleLabel } from "@/lib/staffing/labels";
 import { buildSchedulerContext } from "@/lib/engine/scheduler";
 import { longestRunByStaff } from "@/lib/engine/scheduler/weekend-run-facts";
 import { figureOptionsOf } from "@/lib/engine/scheduler/weekends-worked";
-import { weekendCounts } from "@/lib/engine/scheduler/weekend-fair-number";
+import {
+  countsSixMonths,
+  weekendCounts,
+} from "@/lib/engine/scheduler/weekend-fair-number";
 import {
   loadStaffingInputs,
   needForShiftRow,
@@ -268,6 +271,8 @@ export async function GET(
   XLSX.utils.book_append_sheet(wb, lcSheet, "Leave & Callouts");
 
   // ── Sheet 3: Per-Staff List ───────────────────────────────────────────────
+  const context = buildSchedulerContext(id);
+  const sixMonths = countsSixMonths(context);
   const staffHeaders = [
     "Staff Name",
     "Role",
@@ -280,8 +285,13 @@ export async function GET(
     "Overtime",
     "Weekends Worked (All Units)",
     "Most Weekends in a Row (Earlier Schedules Counted)",
-    "Weekends Over Six Months (This Schedule Included)",
-    "Fair Number of Weekends Over Six Months",
+    // As on the cards: only when an earlier schedule counts (1.35.2).
+    ...(sixMonths
+      ? [
+          "Weekends Over Six Months (This Schedule Included)",
+          "Fair Number of Weekends Over Six Months",
+        ]
+      : []),
   ];
   const staffRows: string[][] = [staffHeaders];
 
@@ -341,7 +351,6 @@ export async function GET(
   const worked = sortedStaff.flatMap((s) =>
     s.rows.map((row) => ({ staffId: s.id, date: row[2] })),
   );
-  const context = buildSchedulerContext(id);
   const weekendsOf = weekendCounts(worked, context);
   // Her longest run of weekends in a row that holds one of this schedule's,
   // the weekends of earlier schedules counted, as on the cards (1.34.0).
@@ -360,9 +369,13 @@ export async function GET(
         ...row,
         String(weekends?.here ?? 0),
         String(inARow),
-        String(weekends?.sixMonths ?? 0),
-        // Empty for a nurse outside the weekend share.
-        String(weekends?.fairNumber ?? ""),
+        // The fair number is empty for a nurse outside the weekend share.
+        ...(sixMonths
+          ? [
+              String(weekends?.sixMonths ?? 0),
+              String(weekends?.fairNumber ?? ""),
+            ]
+          : []),
       ]);
   }
 

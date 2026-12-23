@@ -280,14 +280,22 @@ describe("three schedules in a row (the stage's gate)", () => {
       const numbers = new Map(
         third.map((l) => [l.name, [l.worked, Math.round(l.fair * 10) / 10]]),
       );
-      const exported = await (
-        await import("@/app/api/schedules/[id]/export/route")
-      ).GET(new Request("http://localhost/api/x"), {
-        params: Promise.resolve({ id: ids[2] }),
-      });
-      const sheet = XLSX.read(await exported.arrayBuffer()).Sheets[
-        "Per-Staff List"
-      ];
+      const perStaffList = async (id: string) => {
+        const exported = await (
+          await import("@/app/api/schedules/[id]/export/route")
+        ).GET(new Request("http://localhost/api/x"), {
+          params: Promise.resolve({ id }),
+        });
+        return XLSX.read(await exported.arrayBuffer()).Sheets["Per-Staff List"];
+      };
+      const sheet = await perStaffList(ids[2]);
+      // Nothing to look back at before the first schedule: no such columns (1.35.2).
+      const headers = (of: XLSX.WorkSheet) =>
+        XLSX.utils.sheet_to_json<string[]>(of, { header: 1 })[0];
+      expect(headers(sheet).join()).toContain("Over Six Months");
+      expect(headers(await perStaffList(ids[0])).join()).not.toContain(
+        "Over Six Months",
+      );
       const inExport = XLSX.utils.sheet_to_json<Record<string, string>>(sheet);
       const analytics = await (
         await import("@/app/api/analytics/route")

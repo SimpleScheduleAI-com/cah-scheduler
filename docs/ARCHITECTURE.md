@@ -454,7 +454,9 @@ Three small pieces carry this; each is the only place its job is done.
   `weekendShares` for the trade, its guard, the cards and the schedule page,
   `weekendCounts` for the export and Analytics. A build without the six-month share
   has `shareOff` on the record and `recentWeekends` on the context, and ends with
-  `finishWithBothTrades` (`weekend-share-step.ts`, 1.35.1). It is not
+  `finishWithBothTrades` (`weekend-share-step.ts`, 1.35.1). The placement term is
+  the `share` part of `penaltyParts` (`scoring.ts`, 1.35.2), read only between choices
+  equal on overtime and preferences. The record is not
   in `priorAssignments`, so rest, hours and cost cannot see it. The coverage
   check and the assignment dialog build states for hard rules only and have none.
 - **Where outside rows enter the generator.** `src/lib/engine/scheduler/index.ts`

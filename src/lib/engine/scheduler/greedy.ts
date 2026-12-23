@@ -10,7 +10,7 @@ import type {
 import { shiftEndDateTime, type SchedulerState } from "./state";
 import { passesHardRules, isICUUnit } from "./eligibility";
 import { buildStateFrom, placeShortReasons } from "./understaffed";
-import { softPenalty } from "./scoring";
+import { penaltyParts, pickByPenalty } from "./scoring";
 import {
   choiceInputs,
   narrowForCharge,
@@ -100,8 +100,8 @@ function pickBest(
   isChargeCandidate: boolean,
   context: SchedulerContext,
 ): StaffInfo {
-  return eligible.reduce((best, candidate) => {
-    const score = softPenalty(
+  return pickByPenalty(eligible, shift, state, (candidate) =>
+    penaltyParts(
       candidate,
       shift,
       state,
@@ -114,23 +114,8 @@ function pickBest(
       context.publicHolidays.map((h) => h.date),
       undefined,
       context.recentWeekends,
-    );
-    const bestScore = softPenalty(
-      best,
-      shift,
-      state,
-      weights,
-      currentShiftAssignments,
-      staffMap,
-      isChargeCandidate,
-      context.unitConfig,
-      weekendTargets(context),
-      context.publicHolidays.map((h) => h.date),
-      undefined,
-      context.recentWeekends,
-    );
-    return score < bestScore ? candidate : best;
-  });
+    ),
+  );
 }
 
 /**

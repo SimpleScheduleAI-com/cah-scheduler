@@ -30,6 +30,7 @@ import {
 import {
   OWED_WEEKEND,
   OWED_WEEKENDS_COUNTED,
+  pickByPenalty,
   softPenalty,
 } from "@/lib/engine/scheduler/scoring";
 import { withTradeRefusal } from "@/lib/engine/scheduler/weekend-share-step";
@@ -369,21 +370,68 @@ describe("the placement score", () => {
       expect(score("b", w)).toBeLessThan(score("a", w));
   });
 
-  it("weighs less than overtime, a missed preference, the weekend limit and a run, and more than the cost terms", () => {
+  it("weighs less than the weekend limit and a run, and more than the cost terms", () => {
     const one = FAIR.weekendCount * OWED_WEEKEND;
     const most = one * OWED_WEEKENDS_COUNTED;
     expect(score("a") - score("b")).toBeCloseTo(most);
-    expect(most).toBeLessThan(FAIR.overtime); // one overtime shift
-    expect(most).toBeLessThan(FAIR.preference * 0.5); // the smallest missed preference
     expect(most).toBeLessThan(FAIR.weekendCount * 0.9); // reaching the weekend limit
     expect(most).toBeLessThan(FAIR.consecutiveWeekends); // a run one over
     expect(one).toBeGreaterThan(FAIR.float * 0.3); // floating a trained nurse
     expect(one).toBeGreaterThan(FAIR.overtime * 0.3); // a shift over contract, under 40
-    // On Cost a tie-break: below the smallest preference and the float.
+    // On Cost a tie-break: below the float.
     const onCost =
       COST_OPTIMIZED.weekendCount * OWED_WEEKEND * OWED_WEEKENDS_COUNTED;
-    expect(onCost).toBeLessThan(COST_OPTIMIZED.preference * 0.5);
     expect(onCost).toBeLessThan(COST_OPTIMIZED.float * 0.3);
+  });
+
+  // 1.35.2: at 0.495 it outweighed 8 hours over 40 (0.333), and over the rows
+  // of one swap a missed preference. It is now read only between equals.
+  describe("never pays for overtime or a missed preference, however small", () => {
+    const parts = (base: Record<string, number>) => (s: StaffInfo) => ({
+      base: base[s.id],
+      share: s.id === "b" ? -5 : 0,
+    });
+    const pick = (
+      staff: StaffInfo[],
+      base: Record<string, number>,
+      held: AssignmentDraft[] = [],
+      duration = 12,
+    ) => {
+      const w = world(staff, { a: 8, b: 0 });
+      const shift = {
+        ...w.shiftMap.get(`d-${HERE[2]}`)!,
+        durationHours: duration,
+      };
+      return pickByPenalty(staff, shift, buildStateFrom(held, w), parts(base))
+        .id;
+    };
+    const [a, b] = [nurse("a"), nurse("b")];
+    const wish = (over: object) =>
+      ({
+        preferredShift: "any",
+        preferredDaysOff: [],
+        maxConsecutiveDays: 5,
+        maxHoursPerWeek: 40,
+        avoidWeekends: false,
+        ...over,
+      }) as StaffInfo["preferences"];
+
+    it("between equals the nurse who is owed goes first", () => {
+      expect(pick([a, b], { a: 0, b: 0.4 })).toBe("b");
+    });
+
+    it("four hours over 40 are enough to stop it", () => {
+      const week = [1, 2, 3].map((n) => addDays(HERE[2], -n));
+      expect(pick([a, b], { a: 0, b: 0.01 }, on("b", week), 8)).toBe("a");
+    });
+
+    it("and so is one missed wish, a Saturday off included", () => {
+      for (const preferences of [
+        wish({ preferredShift: "night" }),
+        wish({ preferredDaysOff: ["Saturday"] }),
+      ])
+        expect(pick([a, { ...b, preferences }], { a: 0, b: 0.01 })).toBe("a");
+    });
   });
 });
 
@@ -450,6 +498,61 @@ describe("a nurse clearly above her number", () => {
     ).toEqual(["b"]);
     // Without a record nothing is traded: half is not a whole weekend out.
     expect(tradeWeekends(rows, world(staff, null), FAIR)).toBe(rows);
+  });
+});
+
+describe("what a trade may not do (1.35.2)", () => {
+  it("only a nurse behind her number goes above the most weekends anybody works here", () => {
+    // a works two weekends here, b and c one: the ceiling is two, the limit
+    // three. b takes a third weekend only when she is behind.
+    const staff = [nurse("a"), nurse("b"), nurse("c")];
+    const refusals = (record: Record<string, number>) => {
+      const seen = new Set<string>();
+      const rows = [
+        ...weekends("a", 2),
+        ...on(
+          "b",
+          [HERE[2], HERE[3]].flatMap((d) => [d, addDays(d, 1)]),
+        ),
+        ...on("b", ["2027-03-02", "2027-03-03", "2027-03-09", "2027-03-10"]),
+        ...on("c", ["2027-03-16", "2027-03-17"]),
+      ];
+      const after = tradeWeekends(rows, world(staff, record), FAIR, {
+        onRefused: (_goal, id, reason) => {
+          if (id === "b") seen.add(reason);
+        },
+      });
+      const b = weekendsWorkedByStaff(after, world(staff, record)).get("b")!;
+      return { seen, weekends: b.size };
+    };
+    expect(refusals({ a: 8, b: 0, c: 6 }).weekends).toBe(3);
+    const level = refusals({ a: 8, b: 6, c: 4 });
+    expect(level.weekends).toBe(2);
+  });
+
+  it("takes no week below a nurse's contract hours, though her hours in all stay the same", () => {
+    // Three shifts a week each. b is owed a weekend and has room for a's only
+    // by giving shifts of another week: her own week, or a's, would lose hours.
+    const staff = [nurse("a", { fte: 0.9 }), nurse("b", { fte: 0.9 })];
+    const c = world(staff, { a: 8, b: 0 });
+    const rows = [
+      ...weekends("a", 1), // week of Mar 1
+      ...on("b", ["2027-03-16", "2027-03-17"]), // week of Mar 15
+    ];
+    const seen = new Set<string>();
+    const after = tradeWeekends(rows, c, FAIR, {
+      onRefused: (_goal, _id, reason) => seen.add(reason),
+    });
+    expect(after).toBe(rows);
+    expect([...seen]).toContain("below contract");
+    // In the same week it is made.
+    const same = [
+      ...weekends("a", 1),
+      ...on("b", ["2027-03-02", "2027-03-03"]),
+    ];
+    expect(
+      weekendsWorkedByStaff(tradeWeekends(same, c, FAIR), c).get("b")!.size,
+    ).toBe(1);
   });
 });
 

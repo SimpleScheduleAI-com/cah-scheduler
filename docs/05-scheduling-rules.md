@@ -337,6 +337,7 @@ This is a firm rule, not just a preference — a 0.5 FTE nurse working 36 hours 
   - Leave is not made up for. A nurse back from four weeks away takes her normal part, no more. A new nurse shares only the weekends since she came.
   - It never comes before a covered shift, less staff overtime, nurses' wishes, the weekend number or the weekends-in-a-row limit. So it can take more than one schedule to even out, and on a short unit it may not.
   - A nurse who is a whole weekend or more above her fair number can also give one away in trade.
+  - A trade never leaves a nurse with fewer hours than her contract in any week because of it (version 1.35.2).
   - The cards and the schedule page then say both: "Weekends worked per nurse in this schedule: 1 to 2. Over the last six months, this schedule included: 5 to 7." and, for example, "Still low over six months: Vincent Alvarez, 3 weekends (fair number 6; on leave for 4 of the 30)."
   - Nurses far above their number are named too, with the reason (version 1.35.1): "Still high over six months: Tamara Hughes, 9 weekends (fair number 6.2; the full-time RNs below their number already work the weekend limit, 3 of 6)." That one means there is nobody left to take a weekend from her: the full-time nurses are at the most weekends you allow.
   - The first schedule you make has nothing to look back at and is counted by itself.

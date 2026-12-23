@@ -305,6 +305,7 @@ export type RefusalReason =
   | "weekend-exempt"
   | "overtime"
   | "contract week"
+  | "below contract"
   | "unequal length"
   | "preferences"
   | "weekend ceiling"
@@ -947,15 +948,29 @@ function closingPhaseInOrder(
    * number is never above it.
    */
   const overCeiling = (staff: StaffInfo, weekends: number): boolean => {
-    const owedFromBefore =
-      goal === "weekendShare" &&
-      staff.id === forNurse &&
-      (sharers.get(staff.id)?.earlier.had.size ?? 0) > 0;
+    const owedFromBefore = () => {
+      if (goal !== "weekendShare" || staff.id !== forNurse) return false;
+      if (!sharers.get(staff.id)?.earlier.had.size) return false;
+      const share = weekendShares(sharers, m.worked).get(staff.id);
+      return !!share && share.total < share.fair - EPS;
+    };
     const most = ceiling.get(staff.role) ?? 0;
-    return (
-      weekends > (owedFromBefore ? Math.max(most, limitFacts.limit) : most)
-    );
+    if (weekends <= most) return false;
+    return weekends > limitFacts.limit || !owedFromBefore();
   };
+
+  /**
+   * A weekend trade takes no week further below a nurse's contract hours
+   * (1.35.2; founder: nobody loses contract hours to move a weekend).
+   */
+  const cutsContractWeek = (
+    staff: StaffInfo,
+    before: number,
+    after: number,
+  ): boolean =>
+    goal === "weekendShare" &&
+    after < before - EPS &&
+    after < weeklyContractHours(staff) - EPS;
 
   const weekHours = (rows: readonly AssignmentDraft[], week: string) =>
     rows
@@ -1041,6 +1056,7 @@ function closingPhaseInOrder(
       const over = Math.max(0, ha - 40) - Math.max(0, hb - 40);
       if (over > EPS) return fail("overtime");
       if (ha > cap + EPS && ha > hb + EPS) return fail("contract week");
+      if (cutsContractWeek(staff, hb, ha)) return fail("below contract");
       premiumChange += over;
     }
     if (unmetOfRows(staff, after) > unmetOfRows(staff, before))
@@ -1102,6 +1118,7 @@ function closingPhaseInOrder(
       const ha = hb - hoursIn(g, week) + hoursIn(r, week);
       if (Math.max(0, ha - 40) > Math.max(0, hb - 40) + EPS) return "overtime";
       if (ha > cap + EPS && ha > hb + EPS) return "contract week";
+      if (cutsContractWeek(staff, hb, ha)) return "below contract";
     }
     return null;
   }

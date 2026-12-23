@@ -101,7 +101,7 @@ import {
   narrowForPlace,
   preferByCost,
 } from "./choice";
-import { softPenalty } from "./scoring";
+import { penaltyParts, pickByPenalty } from "./scoring";
 import { buildStateFrom } from "./understaffed";
 import { makeDraft } from "./repair";
 import { keepsChargeNurse } from "./charge-flag";
@@ -335,8 +335,8 @@ export function replaceAgencyShifts(
             weights.costPolicy,
           )
         : narrowForPlace(byCost, shift, state, context, inputs);
-      const penalty = (s: StaffInfo) =>
-        softPenalty(
+      const best = pickByPenalty(narrowed, shift, state, (s) =>
+        penaltyParts(
           s,
           shift,
           state,
@@ -349,16 +349,8 @@ export function replaceAgencyShifts(
           holidays,
           undefined,
           context.recentWeekends,
-        );
-      let best = narrowed[0];
-      let bestPenalty = penalty(best);
-      for (const s of narrowed.slice(1)) {
-        const p = penalty(s);
-        if (p < bestPenalty) {
-          best = s;
-          bestPenalty = p;
-        }
-      }
+        ),
+      );
       if (best.id === agent.id) continue;
 
       replacement = makeDraft(

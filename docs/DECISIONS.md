@@ -2246,6 +2246,12 @@ when nurses arrive with a run. In 1.35.0 they were not, and two of 60 later sche
 and two more missed preferences. It costs time: later schedules take about half as long again
 as in 1.34.2.
 
+**1.35.2.** Two bounds that were only claimed are now built in. The placement term was said
+to be below one overtime shift and any missed preference; it is not (0.495 against 0.333 for
+8 hours over 40), so it is read only between choices that are equal on both, instead of being
+made smaller: small enough for every sum of rows it would no longer steer anything. And a
+trade keeps every week's contract hours, not only the total (founder's rule for weekends).
+
 ## 2026-12-24 — Nobody works before her hire date
 
 The generator could place an active nurse on a date before her hire date: managers enter a new

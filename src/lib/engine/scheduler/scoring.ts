@@ -10,6 +10,7 @@ import { isICUUnit } from "./eligibility";
 import { canSupervise } from "@/lib/staffing/qualifications";
 import { isRegularStaff, weeklyContractHours } from "./contract";
 import {
+  preferenceChecks,
   splitMisses,
   weekendDayOffMiss,
 } from "@/lib/scenarios/preference-misses";
@@ -22,13 +23,22 @@ export const WEEKEND_DAY_OFF = 0.3;
 /**
  * One weekend still owed to her fair number over six months, times the weekend
  * weight, and how many of them count (1.35.0). On Fairness (weight 3) 0.165 a
- * weekend and at most 0.495: below one overtime shift (0.5), a missed
- * preference (1.0 and up), the step at the weekend limit (2.7) and a run over
- * the maximum (15), above the float premium and extra hours (0.15). On the
- * other weights (1) at most 0.165: a tie-break.
+ * weekend and at most 0.495, on the other weights (1) at most 0.165. As a
+ * number that is more than 8 hours over 40 (0.333), and more than a missed
+ * Saturday/Sunday day off (0.9) when two shifts move, so it is never added to
+ * them (1.35.2): it is kept apart (`PenaltyParts.share`) and read only between
+ * choices that are equal on overtime and on missed preferences
+ * (`pickByPenalty`; `judged` in local-search.ts).
  */
 export const OWED_WEEKEND = 0.055;
 export const OWED_WEEKENDS_COUNTED = 3;
+
+/** A penalty, with what is owed from earlier schedules kept apart. */
+export interface PenaltyParts {
+  base: number;
+  /** 0 or below; read only between choices equal on overtime and preferences. */
+  share: number;
+}
 
 /**
  * True when the weekend of `saturday`, with the weekends she works just before
@@ -52,7 +62,13 @@ function inRunOverMaximum(
  * Negative values are valid and used to incentivize needed assignments
  * (e.g., weekends for staff below their minimum).
  */
-export function softPenalty(
+export function softPenalty(...args: Parameters<typeof penaltyParts>): number {
+  const { base, share } = penaltyParts(...args);
+  return base + share;
+}
+
+/** `softPenalty` in its two parts. */
+export function penaltyParts(
   staffInfo: StaffInfo,
   shiftInfo: ShiftInfo,
   state: SchedulerState,
@@ -65,8 +81,9 @@ export function softPenalty(
   publicHolidays: string[] = [],
   precomputedHolidayAvg?: number,
   recentWeekends?: ReadonlyMap<string, number>,
-): number {
+): PenaltyParts {
   let penalty = 0;
+  let share = 0;
 
   // ── 1. Overtime ─────────────────────────────────────────────────────────────
   // Exclude this shift's own hours from the weekly total so that re-scoring
@@ -200,7 +217,7 @@ export function softPenalty(
     // Weekends over six months (1.35.0): the further she is below what she
     // should work in this schedule (weekendTargets), the sooner it is hers.
     const owed = (weekendTargets.get(staffInfo.id) ?? 0) - weekendCount;
-    penalty -=
+    share -=
       weights.weekendCount *
       OWED_WEEKEND *
       Math.min(OWED_WEEKENDS_COUNTED, Math.max(0, owed));
@@ -437,5 +454,46 @@ export function softPenalty(
     }
   }
 
-  return penalty;
+  return { base: penalty, share };
+}
+
+/** The hours over 40 this shift would add to her week. */
+function addedOvertime(
+  staff: StaffInfo,
+  shift: ShiftInfo,
+  state: SchedulerState,
+): number {
+  const before = state.getWeeklyHoursExcluding(staff.id, shift.date, shift.id);
+  return (
+    Math.max(0, before + shift.durationHours - 40) - Math.max(0, before - 40)
+  );
+}
+
+/**
+ * The nurse with the lowest penalty, the first of equals. What is owed from
+ * earlier schedules decides only between her and the nurses who, like her, add
+ * the same overtime and miss as many preferences on this shift (1.35.2).
+ */
+export function pickByPenalty(
+  list: readonly StaffInfo[],
+  shift: ShiftInfo,
+  state: SchedulerState,
+  partsOf: (staff: StaffInfo) => PenaltyParts,
+): StaffInfo {
+  const scored = list.map((staff) => ({ staff, ...partsOf(staff) }));
+  const lowest = (from: typeof scored, of: (x: PenaltyParts) => number) =>
+    from.reduce((best, x) => (of(x) < of(best) ? x : best));
+  const best = lowest(scored, (x) => x.base);
+  if (scored.every((x) => x.share === 0)) return best.staff;
+  const misses = (s: StaffInfo) =>
+    preferenceChecks(s.preferences, shift.date, shift.shiftType).misses;
+  const overtime = addedOvertime(best.staff, shift, state);
+  return lowest(
+    scored.filter(
+      ({ staff }) =>
+        misses(staff) === misses(best.staff) &&
+        Math.abs(addedOvertime(staff, shift, state) - overtime) < 1e-6,
+    ),
+    (x) => x.base + x.share,
+  ).staff;
 }
