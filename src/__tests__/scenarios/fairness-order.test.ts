@@ -524,9 +524,48 @@ describe("figures stored before 1.26.0 (no weekend-limit figures)", () => {
       mostWeekendShifts: worst(2, "A"),
       weekendLimit: limitFigures({ mostOver: 1, totalOver: 1 }),
     });
-    expect(stepsFor(a, b)).toEqual(FAIRNESS_STEPS);
+    // Without the six-month gap (1.35.0): its step is left out.
+    expect(stepsFor(a, b)).toEqual(
+      FAIRNESS_STEPS.filter((s) => s !== "widestWeekendGap"),
+    );
     expect(decidingStep(a, b)).toBe("mostWeekendsOverLimit");
     expect(compareFairness(a, b)).toBeLessThan(0);
+  });
+});
+
+/** Weekend figures with a six-month gap (1.35.0). */
+const gap = (widestGap: number): Partial<FairnessFigures> => ({
+  weekendLimit: limitFigures(),
+  weekendShare: {
+    weekends: 4,
+    fewest: 1,
+    most: 2,
+    low: [],
+    sixMonths: { fewest: 3, most: 7, widestGap },
+  },
+});
+
+describe("the widest gap in weekends over six months (1.35.0)", () => {
+  it("comes after weekends over the limit and before single-day weekends", () => {
+    const wide = figures(gap(3));
+    const narrow = figures({
+      ...gap(2),
+      weekendLimit: limitFigures({ singleDays: 9 }),
+    });
+    expect(decidingStep(narrow, wide)).toBe("widestWeekendGap");
+    expect(compareFairness(narrow, wide)).toBeLessThan(0);
+    const overLimit = figures({
+      ...gap(0),
+      weekendLimit: limitFigures({ mostOver: 1, totalOver: 1 }),
+    });
+    expect(compareFairness(wide, overLimit)).toBeLessThan(0);
+  });
+
+  it("is not compared unless both options have it: options stored before keep their steps", () => {
+    const stored = figures({ weekendLimit: limitFigures({ singleDays: 1 }) });
+    const now = figures(gap(4));
+    expect(stepsFor(stored, now)).not.toContain("widestWeekendGap");
+    expect(decidingStep(stored, now)).toBe("singleDayWeekends");
   });
 });
 
@@ -559,6 +598,7 @@ describe("decidingStep", () => {
         { weekendLimit: limitFigures({ mostOver: 1, totalOver: 1 }) },
         { weekendLimit: limitFigures({ mostOver: 1, totalOver: 2 }) },
       ],
+      widestWeekendGap: [gap(1), gap(2)],
       singleDayWeekends: [
         { weekendLimit: limitFigures() },
         { weekendLimit: limitFigures({ singleDays: 1 }) },

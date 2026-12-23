@@ -28,6 +28,8 @@ import {
   scaledWeekendLimit,
   weekendsByStaff,
 } from "@/lib/engine/scheduler/weekends-worked";
+import { buildSchedulerContext } from "@/lib/engine/scheduler";
+import { weekendCounts } from "@/lib/engine/scheduler/weekend-fair-number";
 import { isRegularStaff } from "@/lib/engine/scheduler/contract";
 import { filledPercent } from "@/lib/staffing/percent";
 
@@ -76,6 +78,7 @@ export async function GET(request: Request) {
         overtimeByStaff: [],
         calloutTrend: [],
         weekendDistribution: [],
+        weekendsOverSixMonths: null,
         holidayBalance: [],
         costAnalysis: {
           total: 0,
@@ -367,6 +370,24 @@ export async function GET(request: Request) {
         };
       });
 
+    // The same weekends beside the last six months, for the nurses who share
+    // them, from the function the cards and the export use (1.35.0). Null
+    // without an earlier schedule: the panel above says it all then.
+    const context = buildSchedulerContext(scheduleId);
+    const counts = weekendCounts(
+      weekendRows.filter((r) => r.scheduleId === scheduleId),
+      context,
+    );
+    const weekendsOverSixMonths =
+      (context.fairnessHistory?.schedulesRead.length ?? 0) === 0
+        ? null
+        : [...counts].flatMap(([id, c]) => {
+            const s = context.staffMap.get(id);
+            return s && c.fairNumber !== null
+              ? [{ name: `${s.firstName} ${s.lastName}`, ...c }]
+              : [];
+          });
+
     // ─── 5. Holiday Balance (this year) ──────────────────────────────────────
 
     const currentYear = new Date().getFullYear();
@@ -485,6 +506,7 @@ export async function GET(request: Request) {
       overtimeByStaff,
       calloutTrend,
       weekendDistribution,
+      weekendsOverSixMonths,
       holidayBalance,
       costAnalysis,
       staffWorkload,

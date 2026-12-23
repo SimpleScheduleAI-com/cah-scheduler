@@ -171,10 +171,6 @@ export interface RuleContext {
   scheduleEndDate: string;
   scheduleUnit: string;
   ruleParameters: Record<string, unknown>;
-  /** Weekend shifts worked per staff in the prior schedule period. Used to seed
-   *  the scheduler's scoring so nurses who already worked many weekends recently
-   *  are deprioritised for weekend slots in the new period. */
-  historicalWeekendCounts?: Map<string, number>;
   /** Outside assignments (see PriorAssignmentInfo): other schedules' working
    *  assignments the person already holds. The name is kept from when it held
    *  only the 7 days before the schedule. Optional — absent in legacy callers/tests. */

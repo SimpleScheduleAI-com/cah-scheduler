@@ -7,12 +7,13 @@
  * Med-Surg (four weeks each), then Med-Surg for eight weeks (2027-02-01 to
  * 2027-03-28) with James Wilson, Carol Ramirez and Denise Walker on leave
  * 2027-03-08 to 03-21. Every regular nurse is below her contract hours in
- * every build. On seed 7 the cheapest build that covers as well (the Cost own
- * run) takes one shift from Yolanda Long (252 h to 240 h of 288 h) and no
+ * every build. On seed 10 the cheapest build that covers as well (a derived
+ * Cost build) takes one shift from Yolanda Long (252 h to 240 h of 288 h) and no
  * cheaper build cuts nobody: from 1.25.1 to 1.27.1 it was refused
  * (cost_below_contract, one card); since 1.28.0 it is offered with her named,
  * and applying it needs a reason. (Seed 2 until 1.33.0: with the weekend trade
- * two cheaper builds there cut nobody, and Cost Optimized offers one of those.)
+ * two cheaper builds there cut nobody, and Cost Optimized offers one of those.
+ * Seed 7 until 1.35.0: with the weekends of January counted, the same there.)
  */
 import { describe, it, expect, vi } from "vitest";
 import * as XLSX from "xlsx";
@@ -28,7 +29,7 @@ vi.setConfig({ testTimeout: 900_000 });
 
 useScratchDatabase();
 
-const SEED = 7;
+const SEED = 10;
 const PERIOD = { start: "2027-02-01", end: "2027-03-28" };
 const JANUARY = { start: "2027-01-04", end: "2027-01-31" };
 const ON_LEAVE = ["James Wilson", "Carol Ramirez", "Denise Walker"];

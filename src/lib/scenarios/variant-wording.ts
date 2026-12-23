@@ -384,7 +384,11 @@ function namedLine(
  * nurse: 1 to 3.", the nurses in the weekend share only (null when nobody is).
  * `low`: "Still low: Vincent Alvarez, 0 weekends (on leave for 2 of the 6;
  * prefers Saturdays off; no trade was possible)", those a whole weekend or
- * more below their fair number. `outside`: "Not in the weekend share: Emily
+ * more below their fair number. With an earlier schedule on record (1.35.0)
+ * the range gives both counts, "Weekends worked per nurse in this schedule: 1
+ * to 2. Over the last six months, this schedule included: 5 to 7.", and `low`
+ * is over six months: "Still low over six months: Vincent Alvarez, 3 weekends
+ * (fair number 6; on leave for 4 of the 30; no trade was possible)". `outside`: "Not in the weekend share: Emily
  * Cooper (weekend-exempt)" (1.33.2). `where` "generated": an option as the app
  * made it, so a low nurse also reads what became of a trade. "now": the
  * schedule as it stands, after any change by hand, so nothing is said about
@@ -413,13 +417,17 @@ export function weekendShareWords(
     })),
   ];
   const nameOf = (id: string) => names[id] ?? GONE_NURSE_NAME;
+  const spread = (a: number, b: number) => (a === b ? `${b}` : `${a} to ${b}`);
+  const months = share.sixMonths;
   return {
     range:
       fewest === null || most === null
         ? null
-        : `Weekends worked per nurse: ${fewest === most ? most : `${fewest} to ${most}`}.`,
+        : months
+          ? `Weekends worked per nurse in this schedule: ${spread(fewest, most)}. Over the last six months, this schedule included: ${spread(months.fewest, months.most)}.`
+          : `Weekends worked per nurse: ${spread(fewest, most)}.`,
     low: namedLine(
-      "Still low:",
+      months ? "Still low over six months:" : "Still low:",
       low.map((n) => {
         const reasons = lowWeekendReasons(n, share, where).join("; ");
         return `${nameOf(n.staffId)}, ${n.worked} ${n.worked === 1 ? "weekend" : "weekends"}${reasons ? ` (${reasons})` : ""}`;
@@ -453,13 +461,22 @@ function lowWeekendReasons(
   where: WeekendShareWhere,
 ): string[] {
   const reasons: string[] = [];
+  if (share.sixMonths) reasons.push(`fair number ${n.fairNumber}`);
   if (n.startedOn) reasons.push(startedOnWords(n.startedOn));
   if (n.leaveWeekends > 0)
-    reasons.push(`on leave for ${n.leaveWeekends} of the ${share.weekends}`);
+    reasons.push(
+      `on leave for ${n.leaveWeekends} of the ${n.ofWeekends ?? share.weekends}`,
+    );
   if (n.weekendDaysOff.length > 0)
     reasons.push(
       `prefers ${n.weekendDaysOff.map((d) => `${d}s`).join(" and ")} off`,
     );
+  if (n.allSheCould) {
+    reasons.push(
+      "works every weekend she can in this schedule; the rest is from before",
+    );
+    return reasons;
+  }
   // `tradeRefused` was stored without the reason, so nothing is said of it.
   if (where === "generated" && !share.tradeRefused)
     reasons.push(
@@ -487,6 +504,7 @@ const TRADE_WORSE_WORDS: Record<WeekendShareRefusal, string> = {
   staffOverWeekendRuns: "more nurses with too many weekends in a row",
   mostWeekendsOverLimit: "more weekends over the limit for one nurse",
   weekendsOverLimit: "more weekends over the limit",
+  widestWeekendGap: "a wider gap in weekends over six months",
   singleDayWeekends: "more single-day weekends",
   weekendDaysOffNotMet: "more weekend days off not met",
   mostWeekendShifts: "more weekend shifts for one nurse",
@@ -743,6 +761,8 @@ const LESS_FAIR: Record<
     `one nurse works ${counted(c, "weekend", "weekends")} over the unit's weekend limit ${mostEnd(f)}`,
   weekendsOverLimit: (c, f) =>
     `${counted(c, "weekend", "weekends")} over the unit's weekend limit where Fairness Optimized has ${bare(f)}.`,
+  widestWeekendGap: (c, f) =>
+    `over six months ${counted(c, "weekend", "weekends")} between the nurse furthest above her fair number and the one furthest below hers where Fairness Optimized has ${bare(f)}.`,
   singleDayWeekends: (c, f) =>
     `${counted(c, "single-day weekend", "single-day weekends")} not asked for where Fairness Optimized has ${bare(f)}.`,
   // Options stored before 1.26.0 (LEGACY_FAIRNESS_STEPS).

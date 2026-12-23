@@ -55,6 +55,15 @@ interface AnalyticsData {
   overtimeByStaff: { label: string; value: number; color: string }[];
   calloutTrend: { label: string; value: number }[];
   weekendDistribution: { label: string; value: number; color: string }[];
+  /** Null without an earlier schedule on record. */
+  weekendsOverSixMonths:
+    | {
+        name: string;
+        here: number;
+        sixMonths: number;
+        fairNumber: number;
+      }[]
+    | null;
   holidayBalance: { label: string; value: number; color: string }[];
   costAnalysis: {
     total: number;
@@ -469,6 +478,54 @@ export default function AnalyticsPage() {
             )}
           </CardContent>
         </Card>
+
+        {/* Weekends Over Six Months */}
+        {data.weekendsOverSixMonths && (
+          <Card className="md:col-span-2">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Calendar className="h-5 w-5 text-primary" />
+                Weekends Over Six Months
+              </CardTitle>
+              <CardDescription>
+                Regular nurses who share the weekends of this unit, earlier
+                schedules and this one together. The fair number follows each
+                nurse&apos;s hours and the weekends she was here: approved leave
+                and the time before her hire date are not held against her.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b text-left text-xs text-muted-foreground">
+                      <th className="py-2 pr-3 font-medium">Nurse</th>
+                      <th className="px-3 py-2 text-right font-medium">
+                        This schedule
+                      </th>
+                      <th className="px-3 py-2 text-right font-medium">
+                        Six months
+                      </th>
+                      <th className="px-3 py-2 text-right font-medium">
+                        Fair number
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.weekendsOverSixMonths.map((n, i) => (
+                      <tr key={i} className="border-b last:border-0">
+                        <td className="py-2 pr-3">{n.name}</td>
+                        <td className="px-3 py-2 text-right">{n.here}</td>
+                        <td className="px-3 py-2 text-right">{n.sixMonths}</td>
+                        <td className="px-3 py-2 text-right">{n.fairNumber}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Labor Cost Breakdown */}
         <Card className="md:col-span-2">

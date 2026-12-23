@@ -29,6 +29,8 @@
 import {
   compareFairness,
   type ContractCut,
+  FAIRNESS_STEPS,
+  stepValue,
   type FairnessFigures,
 } from "./fairness-order";
 
@@ -70,11 +72,19 @@ export type BuildWay =
 export const RUNS_NOT_COUNTED = ", earlier runs not counted";
 
 /**
- * Which of the run's builds a schedule is. When a nurse arrives with a run of
- * weekends from an earlier schedule, the five ways are made twice (1.34.1):
- * once counting that run, once not.
+ * Added to the way of a build that counts the runs but places nobody by what
+ * she is owed over six months (1.35.0).
  */
-export type BuildSource = BuildWay | `${BuildWay}${typeof RUNS_NOT_COUNTED}`;
+export const SHARE_NOT_COUNTED = ", six-month share not counted";
+
+/**
+ * Which of the run's builds a schedule is. When an earlier schedule has
+ * weekends, the five ways are made twice: once counting them, once not
+ * (1.34.1), and on a tight unit a third time, counting only the runs (1.35.0;
+ * `spotless`).
+ */
+export type BuildSource =
+  BuildWay | `${BuildWay}${typeof RUNS_NOT_COUNTED | typeof SHARE_NOT_COUNTED}`;
 
 /** What a built schedule is measured on, for the pool and the stored row. */
 export interface CandidateMeasure {
@@ -250,6 +260,21 @@ export function eligiblePool<T extends PoolCandidate>(builds: T[]): T[] {
     pool.push(build);
   }
   return pool;
+}
+
+/**
+ * True when nothing can be better than this build on any step above the
+ * six-month gap: no gap in cover and 0 on every one of those steps. No other
+ * build is then worth making to protect them (1.35.0).
+ */
+export function spotless(m: PoolCandidate): boolean {
+  const above = FAIRNESS_STEPS.slice(
+    0,
+    FAIRNESS_STEPS.indexOf("widestWeekendGap"),
+  );
+  return (
+    coverageGaps(m) === 0 && above.every((s) => stepValue(m.figures, s) === 0)
+  );
 }
 
 /** True when every member carries dollars. */

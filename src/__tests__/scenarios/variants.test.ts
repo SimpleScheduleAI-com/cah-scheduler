@@ -30,6 +30,7 @@ import {
   withReference,
   type BuildSource,
   RUNS_NOT_COUNTED,
+  spotless,
   type CandidateMeasure,
   type NotOfferedReason,
   type PoolCandidate,
@@ -1748,6 +1749,25 @@ describe("appliedIssuesSentence", () => {
     expect(appliedIssuesSentence(null)).toBe(
       "Applied. The schedule could not be re-checked: open it and press Re-evaluate.",
     );
+  });
+});
+
+describe("spotless: no other build can be better above the six-month gap (1.35.0)", () => {
+  it("is a build that covers everything with 0 on every step before it, whatever comes after", () => {
+    expect(spotless(member("a", { f: [0, 0, 0, 0, 0, 0, 4, 40] }))).toBe(true);
+    for (let step = 0; step < 6; step++) {
+      const f = [0, 0, 0, 0, 0, 0, 4, 40];
+      f[step] = 1;
+      expect(spotless(member("a", { f })), `step ${step}`).toBe(false);
+    }
+  });
+  it("is never one with a gap in cover", () => {
+    expect(
+      spotless({
+        ...member("a", { f: [0, 0, 0, 0, 0, 0, 4, 40] }),
+        chargeMissing: 1,
+      }),
+    ).toBe(false);
   });
 });
 

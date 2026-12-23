@@ -73,7 +73,7 @@ This application helps nurse managers create fair, compliant, and cost-effective
 
 ### Key Features
 
-- **Auto-generate schedules** — Click "Generate Schedule" on any schedule and the system builds a full roster from scratch in seconds. It makes five schedules (ten when a nurse arrives with weekends in a row) and offers two: Fairness Optimized, the fairest (put on the schedule as the draft), and Cost Optimized, the cheapest, when it is at least $50 cheaper.
+- **Auto-generate schedules** — Click "Generate Schedule" on any schedule and the system builds a full roster from scratch in seconds. It makes five schedules (ten or fifteen when there are schedules before it) and offers two: Fairness Optimized, the fairest (put on the schedule as the draft), and Cost Optimized, the cheapest, when it is at least $50 cheaper.
 - **Hard rule enforcement** — Constraints like rest hours, 60-hour weekly limits, competency requirements, and approved leave are _never_ violated. If a shift can't be filled, it is flagged as understaffed rather than silently breaking a rule.
 - **Automatic hard-violation repair** — After the initial schedule is built, a repair pass automatically resolves remaining hard violations (missing charge nurse, missing Level 4+ ICU supervisor, understaffed slots) using direct assignment and staff-swap strategies. Only genuine staffing shortages reach the manager.
 - **Charge nurse rules** — Only Level 5 nurses (or Level 4 as a stand-in when no Level 5 is available) can be assigned as charge nurse. A Level 2 or Level 3 nurse cannot hold a charge role regardless of how their record is configured.

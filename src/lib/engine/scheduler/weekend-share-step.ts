@@ -26,7 +26,9 @@ import { endsOnLeave } from "./night-before-leave";
 import type { AssignmentDraft, SchedulerContext, WeightProfile } from "./types";
 import { countCoverFlags } from "./understaffed";
 import {
+  clearlyAbove,
   clearlyBelow,
+  weekendShareFigures,
   weekendSharers,
   weekendsWorkedByStaff,
 } from "./weekend-fair-number";
@@ -73,11 +75,20 @@ const belowIn = (
     weekendsWorkedByStaff(assignments, context),
   );
 
-const totalBelow = (
+/** Whole weekends below the fair numbers, and above them over six months (1.35.0), all nurses together. */
+function weekendsOff(
   assignments: readonly AssignmentDraft[],
   context: SchedulerContext,
-): number =>
-  [...belowIn(assignments, context).values()].reduce((a, b) => a + b, 0);
+): { below: number; above: number } {
+  const sharers = weekendSharers(context);
+  const worked = weekendsWorkedByStaff(assignments, context);
+  const sum = (m: Map<string, number>) =>
+    [...m.values()].reduce((a, b) => a + b, 0);
+  return {
+    below: sum(clearlyBelow(sharers, worked)),
+    above: sum(clearlyAbove(sharers, worked)),
+  };
+}
 
 /** Who works which shift that starts on a public holiday. */
 function holidayStaffing(
@@ -97,11 +108,11 @@ function holidayStaffing(
  * build `plain`; null when nothing does. It must cover at least as much
  * (places filled, charge nurses, supervisors), hold no more agency shifts and
  * no more nights that end on a nurse's leave, not be less fair on the fairness
- * order's steps 1 to 9 (the first step on which the two differ decides, as
+ * order's steps 1 to 10 (the first step on which the two differ decides, as
  * everywhere; staff overtime is step 1), staff every public holiday the same
  * (the trades leave those shifts alone and read no holiday count, so a later
  * step may not move them either), and leave nurses closer to their fair
- * number of weekends. Step 10, weekend days off not met, is the one thing it
+ * number of weekends. Step 11, weekend days off not met, is the one thing it
  * may be worse on: the wish that gives way.
  */
 export function weekendShareRefusal(
@@ -121,8 +132,10 @@ export function weekendShareRefusal(
       (a) => context.staffMap.get(a.staffId)?.employmentType === "agency",
     ).length;
   if (agency(traded) > agency(plain)) return "agency shifts";
-  const figuresOf = (list: AssignmentDraft[]) =>
-    fairnessFigures(list, context.staffMap, figureOptionsOf(context));
+  const figuresOf = (list: AssignmentDraft[]) => ({
+    ...fairnessFigures(list, context.staffMap, figureOptionsOf(context)),
+    weekendShare: weekendShareFigures(list, context) ?? undefined,
+  });
   const after = figuresOf(traded);
   const before = figuresOf(plain);
   if (after.staffOvertime > before.staffOvertime) return "staffOvertime";
@@ -138,7 +151,9 @@ export function weekendShareRefusal(
   if (nights(traded) > nights(plain)) return "night before leave";
   if (holidayStaffing(traded, context) !== holidayStaffing(plain, context))
     return "holiday shifts";
-  if (totalBelow(traded, context) >= totalBelow(plain, context))
+  const off = weekendsOff(traded, context);
+  const offBefore = weekendsOff(plain, context);
+  if ((off.below - offBefore.below || off.above - offBefore.above) >= 0)
     return "no nurse helped";
   return null;
 }

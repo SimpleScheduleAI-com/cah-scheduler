@@ -1,3 +1,4 @@
+import { weekendTargets } from "./weekend-fair-number";
 import type { StaffInfo } from "@/lib/engine/rules/types";
 import type {
   AssignmentDraft,
@@ -97,7 +98,7 @@ function computeTotalPenalty(
       context.staffMap,
       a.isChargeNurse,
       context.unitConfig,
-      context.historicalWeekendCounts ?? new Map(),
+      weekendTargets(context),
       context.publicHolidays.map((h) => h.date),
     );
   }
@@ -195,7 +196,7 @@ function scoreSubset(
       context.staffMap,
       x.isChargeNurse,
       context.unitConfig,
-      context.historicalWeekendCounts ?? new Map(),
+      weekendTargets(context),
       context.publicHolidays.map((h) => h.date),
       holidayAvg,
     );

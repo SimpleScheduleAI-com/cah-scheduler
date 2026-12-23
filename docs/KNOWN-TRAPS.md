@@ -1013,10 +1013,10 @@ Date` then goes through the fake clock (half of a profiled job's time).
   weekend over that she works only in another unit is that unit's to flag and
   to fix; counting it here would make the flag and the builder disagree.
 - **`unmetPreferences` in the figures is ordinary misses only.** A regular,
-  non-exempt nurse's Saturday/Sunday day off not met is step 10
+  non-exempt nurse's Saturday/Sunday day off not met is step 11
   (`weekendLimit.weekendDaysOff.misses`); `variantFacts.preferencesNotMet`
   and `preferenceMisses` still count all misses, so the card total is step 4
-  plus step 10. A comparison of `unmetPreferences` before and after 1.26.0 is
+  plus step 11. A comparison of `unmetPreferences` before and after 1.26.0 is
   not like for like: split both the same way (`splitMisses`).
 - **Pairing never adds overtime; filling a gap can.** On the short roster of
   `fair-hours.test.ts` overtime rose 18 to 20 at two weeks with paired
@@ -1279,3 +1279,12 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
   form and the per-diem dates did not).
 - **A test that counts loads must not mock the loader module.** The mock kept a database
   handle of an earlier test file open. Count at the pure `buildFairnessHistory`.
+- **Two numbers for "below" (1.35.0).** `belowFair` is over six months and is what the
+  cards name; `below` is what this schedule can still do about it and is what the trade
+  works on. A nurse can be far below the first and at 0 on the second: she works every
+  weekend she can here.
+- **The six-month share does nothing without an earlier schedule.** `weekendTargets` is
+  empty, `sixMonths` absent and the step left out, so first schedules stay the same. A new
+  use of it must keep that: `sixMonths` missing is not a gap of 0.
+- **The fair number can be out of reach.** When the regular nurses of a role all work the
+  weekend limit, part-timers stay above their number: the limit comes first.

@@ -1,3 +1,4 @@
+import { weekendTargets } from "./weekend-fair-number";
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
 import type {
   AssignmentDraft,
@@ -109,7 +110,7 @@ function pickBest(
       staffMap,
       isChargeCandidate,
       context.unitConfig,
-      context.historicalWeekendCounts ?? new Map(),
+      weekendTargets(context),
       context.publicHolidays.map((h) => h.date),
     );
     const bestScore = softPenalty(
@@ -121,7 +122,7 @@ function pickBest(
       staffMap,
       isChargeCandidate,
       context.unitConfig,
-      context.historicalWeekendCounts ?? new Map(),
+      weekendTargets(context),
       context.publicHolidays.map((h) => h.date),
     );
     return score < bestScore ? candidate : best;

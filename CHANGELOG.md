@@ -6,6 +6,71 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.35.0] - 2026-12-24
+
+Weekends are shared over six months, not one schedule at a time. Founder decision of
+2026-12-23: a part-time nurse's share is in proportion to her hours. No database change.
+
+### Added
+
+- **The fair number of weekends looks back six months.** The app counts the weekends each
+  regular nurse worked in the 26 weeks before the schedule and in the schedule itself, and
+  works out her fair number for that whole time from her hours and the weekends she was
+  here. Approved leave and the time before her hire date are not held against her, so
+  nobody makes up for leave and a new nurse is not loaded with weekends.
+- **It decides who goes first for a weekend.** Among nurses who are otherwise equal, the
+  one furthest behind her number. It weighs less than an overtime shift, a missed wish, the
+  weekend limit and weekends in a row; in the Fairness schedules it weighs more than cost.
+- **A nurse a whole weekend or more above her number can give one away.** Before, the
+  weekend trade only helped nurses clearly below. That left part-time nurses with too many:
+  nobody was a whole weekend behind, but everybody a little.
+- **The fairness order has one more step,** the widest gap in weekends over six months,
+  after "total weekends over the limit". Single-day weekends and weekend days off are now
+  steps 10 and 11.
+- **The cards and the schedule page say both figures:** "Weekends worked per nurse in this
+  schedule: 1 to 2. Over the last six months, this schedule included: 5 to 7." and "Still
+  low over six months: ..." with the reason. Options made before this version keep their
+  words.
+- **Export:** two columns in the Per-Staff List, the weekends over six months and the fair
+  number. **Analytics:** a table with the same numbers.
+
+### Changed
+
+- **Up to fifteen schedules are made and compared** when there are schedules before this
+  one: five that use the record, five that do not use it to choose who goes first, and,
+  when the best of those still has an open place, overtime, a missed wish, or too many
+  weekends, five that count only weekends in a row.
+- The older count of past weekends in the score is gone; the six-month number replaces it.
+
+### Measured
+
+14 rosters with three seeds each, up to three schedules in a row, 138 schedules, against
+1.34.2:
+
+- The first schedule of every roster is exactly the same, both options.
+- Every schedule fills as many places as before. The number of overtime shifts of staff
+  nurses is the same.
+- In Fairness Optimized, the distance between the nurse furthest above her fair number and
+  the one furthest below is on average 3.1 weekends after the second schedule (3.7 before)
+  and 3.3 after the third (4.8 before). Nurses a whole weekend or more below: 50 and 31,
+  before 103 and 78.
+- Weekends over the limit 48 (51 before), nurses with too many weekends in a row 27 (31).
+  Missed wishes 505 (504): in two schedules that started the same, one and two more.
+- Not every schedule is better: on the rosters that are short of nurses (D and K) the gap
+  over six months grew in some, because cover, overtime, wishes and the limit come first.
+- Time, measured side by side: the sample hospital takes as long as before (52 seconds for
+  the second and third schedule of both units, 56 before). A unit short of nurses takes
+  longer, 14 seconds instead of 9, for the third five.
+
+### Files
+
+- `src/lib/engine/scheduler/`: `weekend-fair-number.ts`, `weekend-share-step.ts`,
+  `closing-phase.ts`, `scoring.ts`, `runner.ts`, `index.ts`, `types.ts`, `greedy.ts`,
+  `local-search.ts`, `agency.ts`; `src/lib/engine/rule-engine.ts`, `rules/types.ts`;
+  `src/lib/history/fairness-history.ts`; `src/lib/scenarios/`: `variants.ts`,
+  `fairness-order.ts`, `variant-wording.ts`; the export and `analytics` routes; the
+  Analytics page; tests; docs.
+
 ## [1.34.2] - 2026-12-24
 
 Fixes from the review of 1.34.1, and faster generating. No rule, threshold or weight

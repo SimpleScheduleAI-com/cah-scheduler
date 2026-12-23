@@ -105,6 +105,7 @@ import { softPenalty } from "./scoring";
 import { buildStateFrom } from "./understaffed";
 import { makeDraft } from "./repair";
 import { keepsChargeNurse } from "./charge-flag";
+import { weekendTargets } from "./weekend-fair-number";
 import { keepsSupervision } from "./levelling";
 import { canBeCharge } from "@/lib/staffing/qualifications";
 import { recomputeOvertimeFlags } from "./local-search";
@@ -154,7 +155,7 @@ export function replaceAgencyShifts(
   const state = buildStateFrom(list, context);
   const inputs = choiceInputs(context);
   const holidays = context.publicHolidays.map((h) => h.date);
-  const historical = context.historicalWeekendCounts ?? new Map();
+  const owedWeekends = weekendTargets(context);
 
   const below = belowContractOn(context);
 
@@ -344,7 +345,7 @@ export function replaceAgencyShifts(
           context.staffMap,
           booked.isChargeNurse,
           context.unitConfig,
-          historical,
+          owedWeekends,
           holidays,
         );
       let best = narrowed[0];
@@ -640,9 +641,16 @@ export function handOffExtraWeekends(
               : isRegularStaff(s) && !s.weekendExempt),
       );
       // A taker who already works this weekend first: no new weekend for her.
+      // Then the one furthest below what she should work here (1.35.0).
+      const owed = (s: StaffInfo) =>
+        Math.max(
+          0,
+          (weekendTargets(context).get(s.id) ?? 0) -
+            state.getWeekendCount(s.id),
+        );
       const ordered = [
         ...ofKind.filter(works),
-        ...ofKind.filter((s) => !works(s)),
+        ...ofKind.filter((s) => !works(s)).sort((a, b) => owed(b) - owed(a)),
       ];
       for (const taker of ordered) {
         if (tryTrade(giver, taker, kind, rows, saturday, lost)) return true;

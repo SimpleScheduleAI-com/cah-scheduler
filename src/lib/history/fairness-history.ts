@@ -65,9 +65,18 @@ export interface FairnessHistory {
    * the schedule's unit and is not weekend-exempt: a record schedule exists in
    * a unit she can work, no day of it is before her hire date and she was not
    * on approved leave on either day. A weekend she did work always counts.
-   * Nothing reads it yet: it is what the six-month share needs.
+   * Read by the six-month share of weekends (weekend-fair-number.ts, 1.35.0).
    */
   available: Map<string, Set<string>>;
+  /** The other weekends of such a unit, by why she could not work them: before her hire date, else approved leave. */
+  beforeHire?: Map<string, Set<string>>;
+  onLeave?: Map<string, Set<string>>;
+  /**
+   * True on the copy the builds with `SHARE_NOT_COUNTED` read (variants.ts):
+   * the placement then does not aim at the six-month share (`weekendTargets`
+   * is empty). Everything else, the counts included, is unchanged.
+   */
+  placeWithoutShare?: boolean;
 }
 
 /** What the weekend counts need of the record. */
@@ -155,22 +164,29 @@ export function buildFairnessHistory(
     unitsOf.set(getWeekendId(date), units);
   }
   const available = new Map<string, Set<string>>();
+  const beforeHire = new Map<string, Set<string>>();
+  const onLeave = new Map<string, Set<string>>();
   for (const s of staff) {
     if (!s.isActive || s.weekendExempt || !isRegularStaff(s)) continue;
     if (!isQualifiedForUnit(s, target.unit)) continue;
     const hers = leaves.filter((l) => l.staffId === s.id);
     const could = new Set(earlierWeekends.get(s.id) ?? []);
+    const early = new Set<string>();
+    const away = new Set<string>();
     for (const [saturday, units] of unitsOf) {
       const days = [saturday, addDays(saturday, 1)];
       if (![...units].some((u) => isQualifiedForUnit(s, u))) continue;
-      if (days.some((d) => !!s.hireDate && d < s.hireDate)) continue;
-      if (
+      if (could.has(saturday)) continue;
+      if (days.some((d) => !!s.hireDate && d < s.hireDate)) early.add(saturday);
+      else if (
         days.some((d) => hers.some((l) => l.startDate <= d && d <= l.endDate))
       )
-        continue;
-      could.add(saturday);
+        away.add(saturday);
+      else could.add(saturday);
     }
     available.set(s.id, could);
+    if (early.size > 0) beforeHire.set(s.id, early);
+    if (away.size > 0) onLeave.set(s.id, away);
   }
 
   return {
@@ -193,6 +209,8 @@ export function buildFairnessHistory(
     earlierWeekends,
     workedIn,
     available,
+    beforeHire,
+    onLeave,
   };
 }
 

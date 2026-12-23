@@ -20,6 +20,17 @@ export const PAIR_BONUS = 1.5;
 export const WEEKEND_DAY_OFF = 0.3;
 
 /**
+ * One weekend still owed to her fair number over six months, times the weekend
+ * weight, and how many of them count (1.35.0). On Fairness (weight 3) 0.165 a
+ * weekend and at most 0.495: below one overtime shift (0.5), a missed
+ * preference (1.0 and up), the step at the weekend limit (2.7) and a run over
+ * the maximum (15), above the float premium and extra hours (0.15). On the
+ * other weights (1) at most 0.165: a tie-break.
+ */
+export const OWED_WEEKEND = 0.055;
+export const OWED_WEEKENDS_COUNTED = 3;
+
+/**
  * True when the weekend of `saturday`, with the weekends she works just before
  * and after it, makes a run longer than the unit's maximum.
  */
@@ -50,7 +61,7 @@ export function softPenalty(
   staffMap: Map<string, StaffInfo>,
   isChargeCandidate: boolean,
   unitConfig: UnitConfig | null,
-  historicalWeekendCounts: Map<string, number> = new Map(),
+  weekendTargets: ReadonlyMap<string, number> = new Map(),
   publicHolidays: string[] = [],
   precomputedHolidayAvg?: number,
 ): number {
@@ -169,13 +180,12 @@ export function softPenalty(
   // this schedule and other units inside the period) are compared with the
   // limit for this period (the unit's number scaled, unitConfig as
   // buildSchedulerContext stored it): under it a bonus, at or over it a
-  // penalty that grows with every weekend over. Weekends of earlier periods
-  // (historicalWeekendCounts) only break ties now: until 1.25.1 they were
-  // added to the count and compared with this period's limit, a unit mismatch
-  // that put every nurse with any history over the limit from the first day.
+  // penalty that grows with every weekend over. Weekends of earlier schedules
+  // are never compared with this period's limit (until 1.25.1 they were, which
+  // put every nurse with any history over it from the first day): they set her
+  // target here.
   // UTC day-of-week — local getDay() shifts a day back on servers west of UTC
   if (isWeekendShift && !staffInfo.weekendExempt && !worksThisWeekend) {
-    const historicalWeekends = historicalWeekendCounts.get(staffInfo.id) ?? 0;
     const weekendCount = state.getWeekendCount(staffInfo.id);
     const required = Math.max(1, unitConfig?.weekendShiftsRequired ?? 3);
     if (weekendCount < required) {
@@ -186,7 +196,13 @@ export function softPenalty(
       const excess = weekendCount - required;
       penalty += weights.weekendCount * (0.4 + excess * 0.3);
     }
-    penalty += weights.weekendCount * 0.05 * historicalWeekends;
+    // Weekends over six months (1.35.0): the further she is below what she
+    // should work in this schedule (weekendTargets), the sooner it is hers.
+    const owed = (weekendTargets.get(staffInfo.id) ?? 0) - weekendCount;
+    penalty -=
+      weights.weekendCount *
+      OWED_WEEKEND *
+      Math.min(OWED_WEEKENDS_COUNTED, Math.max(0, owed));
   }
 
   // ── 3c. The pair (1.26.0) ────────────────────────────────────────────────────

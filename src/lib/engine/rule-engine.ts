@@ -12,11 +12,10 @@ import {
   publicHoliday,
   schedule,
 } from "@/db/schema";
-import { eq, and, gte, lt, ne } from "drizzle-orm";
+import { eq, and, ne } from "drizzle-orm";
 import { getEvaluator } from "./rules";
 import { matchUnitName } from "@/lib/units/names";
 import { loadOutsideAssignments } from "@/lib/staffing/outside-assignments";
-import { loadRealWork } from "@/lib/history/load-real-work";
 import { computeShiftNeed } from "@/lib/staffing/need";
 import { loadPrnDatesByStaff } from "@/lib/staffing/prn-dates";
 import type { FairnessHistory } from "@/lib/history/fairness-history";
@@ -34,11 +33,7 @@ import type {
   PublicHolidayInfo,
   PriorAssignmentInfo,
 } from "./rules/types";
-import {
-  addDays,
-  utcDayOfWeek,
-  getWeekendId,
-} from "@/lib/engine/scheduler/state";
+import { addDays } from "@/lib/engine/scheduler/state";
 
 /**
  * Everything the rules and the generator read about one schedule. The record
@@ -317,75 +312,23 @@ export function buildContext(
     }),
   );
 
-  // Historical weekend counts — look back one schedule period before this schedule starts.
-  // Used by the scheduler's scoring function so nurses who worked many weekends recently
-  // are deprioritised for weekend slots in the new period, preventing the same staff from
-  // always landing on weekends in every successive schedule generation.
-  const historicalWeekendCounts = new Map<string, number>();
   const priorAssignments: PriorAssignmentInfo[] = [];
   let fairnessHistory = opts.fairnessHistory ?? undefined;
   if (scheduleStartDate) {
-    // The record of earlier schedules: weekends worked over 26 weeks, for the
-    // counts of weekends in a row. Apart from priorAssignments below, which
-    // feed hours, rest and cost and stay the 7 days they always were.
+    // The record of earlier schedules: weekends over 26 weeks, for the weekends
+    // in a row and the six-month share. Apart from priorAssignments below,
+    // which feed hours, rest and cost and stay the 7 days they always were.
     if (opts.fairnessHistory === undefined)
       fairnessHistory = loadFairnessHistory(
         { id: scheduleId, unit: scheduleUnit, startDate: scheduleStartDate },
         staffMap.values(),
       );
-    const lookbackWeeks = unitConfig?.schedulePeriodWeeks ?? 6;
-    const lookbackStartStr = addDays(scheduleStartDate, -lookbackWeeks * 7);
-    // The 7 days immediately before the schedule are returned as
-    // priorAssignments (and seeded into the scheduler's state), so the
-    // historical weekend window stops where the prior window begins —
-    // otherwise the last pre-schedule weekend would be counted twice.
-    const priorWindowStart = addDays(scheduleStartDate, -7);
-
     const target = {
       id: scheduleId,
       unit: scheduleUnit,
       startDate: scheduleStartDate,
       endDate: scheduleEndDate,
     };
-    const real = loadRealWork(target);
-    const histRows = db
-      .select({
-        staffId: assignment.staffId,
-        scheduleId: assignment.scheduleId,
-        date: shift.date,
-      })
-      .from(assignment)
-      .innerJoin(shift, eq(assignment.shiftId, shift.id))
-      .where(
-        and(
-          gte(shift.date, lookbackStartStr),
-          lt(shift.date, priorWindowStart),
-          ne(assignment.status, "called_out"),
-          ne(assignment.status, "cancelled"),
-          ne(assignment.status, "swapped"),
-        ),
-      )
-      .all()
-      .filter((r) => real.counts(r));
-
-    // Count distinct weekend UNITS per staff (Sat+Sun of same week = 1 weekend).
-    // Using a Set of Saturday-anchored weekend IDs mirrors the semantics of
-    // getWeekendCount() in SchedulerState — a nurse working both Sat and Sun
-    // of the same weekend counts as 1, not 2.
-    const historicalWeekendIds = new Map<string, Set<string>>();
-    for (const row of histRows) {
-      const day = utcDayOfWeek(row.date);
-      if (day === 0 || day === 6) {
-        const weekendId = getWeekendId(row.date);
-        const ids = historicalWeekendIds.get(row.staffId) ?? new Set<string>();
-        ids.add(weekendId);
-        historicalWeekendIds.set(row.staffId, ids);
-      }
-    }
-    for (const [staffId, ids] of historicalWeekendIds) {
-      historicalWeekendCounts.set(staffId, ids.size);
-    }
-
     // Outside assignments (design 7.5): working assignments of OTHER
     // schedules this schedule has to respect, from the one shared loader.
     priorAssignments.push(...loadOutsideAssignments(target));
@@ -404,7 +347,6 @@ export function buildContext(
     scheduleEndDate,
     scheduleUnit,
     ruleParameters: {},
-    historicalWeekendCounts,
     priorAssignments,
     fairnessHistory,
     hospitalMaxConsecutiveDays: hospitalMaxConsecutiveDays(),

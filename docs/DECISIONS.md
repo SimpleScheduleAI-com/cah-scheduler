@@ -2214,3 +2214,28 @@ over for one weekend, the build went another way, and a night had no charge nurs
   with agency rather than take a regular nurse over the limit.
 
 If wrong: `makeFiveBuilds` is called twice in one place in `runner.ts`.
+
+## 2026-12-24 — Weekends are shared over six months, in proportion to hours (founder)
+
+The founder, asked whether a part-time nurse's share over six months should follow her
+hours or equal a full-timer's: "I recommend in proportion to hours- agree" (2026-12-23).
+This replaces the equal share of the design document, and "the fair number of weekends
+stays inside one schedule" of 1.34.0.
+
+- **One fair number.** The one the weekend trade already used, over the 26 weeks before
+  the schedule and the schedule together. No second definition for the longer time.
+- **Not in the order above weekends.** Cover, staff overtime, preferences, runs and the
+  weekend limit all come first; the gap over six months is the step after them.
+- **Leave and the time before a hire are nobody's debt.** A nurse back from leave takes
+  her normal part. The other way round, leave would cost her weekends later.
+- **Finished schedules are compared, again.** The share steers who is placed first, and
+  that can send a build another way. So builds without it are made too, up to fifteen in
+  all; the last five only when the best of the ten is not already free of open places,
+  overtime, missed preferences, runs and weekends over the limit.
+- **A nurse far above gives too.** Helping only those a whole weekend behind left
+  part-timers at twice their number: nobody was a whole weekend behind, each a little.
+- **It evens out over schedules, not in one.** The weekend limit and wishes hold; a unit
+  whose full-timers all work as many weekends as the limit allows cannot even it out.
+
+If wrong: return an empty map from `weekendTargets` for the placement, and set
+`placeWithoutShare` on the record for everything built.

@@ -153,8 +153,10 @@ import {
 } from "./quick-turnarounds";
 
 import {
+  clearlyAbove,
   clearlyBelow,
   weekendSharers,
+  weekendShares,
   weekendsWorkedIn,
   type WeekendSharer,
 } from "./weekend-fair-number";
@@ -245,6 +247,8 @@ export interface ClosingObjectives {
   quickTurnarounds: WorstAndTotal;
   /** Whole weekends below the fair number (weekend-fair-number.ts); measured only while weekends are traded. */
   weekendShare?: WorstAndTotal;
+  /** The same goal, second part: whole weekends above it, over six months (1.35.0). */
+  weekendShareAbove?: WorstAndTotal;
   /** Regular nurses' preferred Saturday/Sunday days off not met (1.26.0). */
   weekendDaysOff: WorstAndTotal;
   /** Nights that end on the first day of the nurse's approved leave (1.32.0). */
@@ -268,7 +272,13 @@ export function compareGoalObjective(
       a.singleDays - b.singleDays
     );
   if (goal === "weekendShare")
-    return compareWorstAndTotal(a.weekendShare ?? NONE, b.weekendShare ?? NONE);
+    return (
+      compareWorstAndTotal(a.weekendShare ?? NONE, b.weekendShare ?? NONE) ||
+      compareWorstAndTotal(
+        a.weekendShareAbove ?? NONE,
+        b.weekendShareAbove ?? NONE,
+      )
+    );
   if (goal === "weekendDaysOff")
     return compareWorstAndTotal(a.weekendDaysOff, b.weekendDaysOff);
   if (goal === "nightsBeforeLeave")
@@ -768,6 +778,8 @@ function closingPhaseInOrder(
     : new Map<string, WeekendSharer>();
   const belowOf = (worked: ReadonlyMap<string, ReadonlySet<string>>) =>
     clearlyBelow(sharers, worked);
+  const aboveOf = (worked: ReadonlyMap<string, ReadonlySet<string>>) =>
+    clearlyAbove(sharers, worked);
 
   // The measures, kept current as moves are taken.
   const m: Measures = {
@@ -802,7 +814,10 @@ function closingPhaseInOrder(
     singleDays: [...x.singles.values()].reduce((a, b) => a + b, 0),
     quickTurnarounds: worstAndTotal(x.quick.values()),
     ...(trading
-      ? { weekendShare: worstAndTotal(belowOf(x.worked).values()) }
+      ? {
+          weekendShare: worstAndTotal(belowOf(x.worked).values()),
+          weekendShareAbove: worstAndTotal(aboveOf(x.worked).values()),
+        }
       : {}),
     weekendDaysOff: worstAndTotal(x.daysOff.values()),
     nightsBeforeLeave: worstAndTotal(x.beforeLeave.values()),
@@ -925,6 +940,22 @@ function closingPhaseInOrder(
     const n = ownWeekends(ownRows(s.id));
     ceiling.set(s.role, Math.max(ceiling.get(s.role) ?? 0, n));
   }
+  /**
+   * The nurse who takes a weekend in trade may go above it, up to the weekend
+   * limit, when she is behind from earlier schedules (1.35.0): what she is owed
+   * can be more than anybody works in this one. Without a record her fair
+   * number is never above it.
+   */
+  const overCeiling = (staff: StaffInfo, weekends: number): boolean => {
+    const owedFromBefore =
+      goal === "weekendShare" &&
+      staff.id === forNurse &&
+      (sharers.get(staff.id)?.earlier.had.size ?? 0) > 0;
+    const most = ceiling.get(staff.role) ?? 0;
+    return (
+      weekends > (owedFromBefore ? Math.max(most, limitFacts.limit) : most)
+    );
+  };
 
   const weekHours = (rows: readonly AssignmentDraft[], week: string) =>
     rows
@@ -969,8 +1000,8 @@ function closingPhaseInOrder(
 
   /**
    * The weekend trade alone (1.33.0), on one nurse of the move. The nurse who
-   * takes the weekend (`forNurse`) may lose a Saturday/Sunday day off by it;
-   * nobody else may. Nobody ends with another single-day weekend, and the
+   * takes the weekend (`forNurse`) may lose a Saturday/Sunday day off by it
+   * when she is clearly below her fair number; nobody else may. Nobody ends with another single-day weekend, and the
    * nurse who gives the weekend does not end a whole weekend or more below her
    * own fair number, read with the move applied.
    */
@@ -982,7 +1013,7 @@ function closingPhaseInOrder(
   ): RefusalReason | null => {
     if (singlesOfRows(staff, after) > singlesOfRows(staff, before))
       return "single-day weekend";
-    if (staff.id === forNurse) return null;
+    if (staff.id === forNurse && belowOf(m.worked).has(staff.id)) return null;
     if (daysOffOfRows(staff, after) > daysOffOfRows(staff, before))
       return "weekend day off";
     const gives = worked.get(staff.id)!.size < m.worked.get(staff.id)!.size;
@@ -1021,8 +1052,7 @@ function closingPhaseInOrder(
       return fail("weekend day off");
     const wb = ownWeekends(before);
     const wa = ownWeekends(after);
-    if (wa > wb && wa > (ceiling.get(staff.role) ?? 0))
-      return fail("weekend ceiling");
+    if (wa > wb && overCeiling(staff, wa)) return fail("weekend ceiling");
     if (isRegularStaff(staff)) {
       const ra = runsOfRows(staff.id, after);
       if (ra && worseRuns(m.runs.get(staff.id) ?? null, ra))
@@ -1135,8 +1165,7 @@ function closingPhaseInOrder(
       const kept = ownRows(id).filter((x) => !g.includes(x));
       const wb = ownWeekends(ownRows(id));
       const wa = ownWeekends([...kept, ...r]);
-      if (wa > wb && wa > (ceiling.get(staff.role) ?? 0))
-        return refuse("weekend ceiling");
+      if (wa > wb && overCeiling(staff, wa)) return refuse("weekend ceiling");
       const after = rowsAfter(id, transfers);
       if (isRegularStaff(staff)) {
         const ra = runsOfRows(id, after);
@@ -1803,9 +1832,10 @@ function closingPhaseInOrder(
    * her role who holds both, the nurse with the most weekends first, for two
    * of her weekday shifts. First the giver takes the two shifts herself; when
    * no such trade holds, a third nurse may carry a leg: she takes one of
-   * `id`'s shifts of that week and the giver takes one of hers.
+   * `id`'s shifts of that week and the giver takes one of hers. `from`: the one
+   * nurse who may give (`pursueShare`, second part).
    */
-  function tryShareNurse(id: string): boolean {
+  function tryShareNurse(id: string, from?: string): boolean {
     const nurse = staffOf(id)!;
     const weekdays = ownRows(id).filter(
       (r) => r.shiftType !== "on_call" && !isWeekend(r.date),
@@ -1814,7 +1844,10 @@ function closingPhaseInOrder(
     const givers = context.staffList
       .filter(
         (s) =>
-          s.id !== id && s.role === nurse.role && sharers.get(s.id)?.shares,
+          s.id !== id &&
+          (from === undefined || s.id === from) &&
+          s.role === nurse.role &&
+          sharers.get(s.id)?.shares,
       )
       .sort(
         (a, b) =>
@@ -1990,8 +2023,37 @@ function closingPhaseInOrder(
     }
   }
 
-  /** The weekend trades, the nurse furthest below first, read again after each. */
+  /**
+   * The weekend trades, the nurse furthest below first, read again after each.
+   * Then, with earlier schedules on record (1.35.0), the nurse furthest above
+   * gives a weekend to a colleague who is not above, the one furthest from her
+   * own number first: a part-time nurse whose few shifts fell on weekends
+   * month after month is above although nobody is a whole weekend below.
+   */
   function pursueShare(): void {
+    const tradeFrom = (): boolean => {
+      const shares = weekendShares(sharers, m.worked);
+      const ahead = (id: string) =>
+        shares.get(id)!.total - shares.get(id)!.fair;
+      const above = [...aboveOf(m.worked)].sort(
+        ([ia, a], [ib, b]) => b - a || rank(ia) - rank(ib),
+      );
+      for (const [giver] of above) {
+        const takers = [...shares.keys()]
+          .filter(
+            (id) =>
+              id !== giver &&
+              staffOf(id)!.role === staffOf(giver)!.role &&
+              ahead(id) < EPS,
+          )
+          .sort((a, b) => ahead(a) - ahead(b) || rank(a) - rank(b));
+        for (const id of takers) {
+          forNurse = id;
+          if (tryShareNurse(id, giver)) return true;
+        }
+      }
+      return false;
+    };
     for (let traded = true; traded && moves < cap;) {
       traded = false;
       const below = [...belowOf(m.worked)].sort(
@@ -2004,6 +2066,10 @@ function closingPhaseInOrder(
           traded = true;
           break;
         }
+      }
+      if (!traded && tradeFrom()) {
+        moves++;
+        traded = true;
       }
     }
   }

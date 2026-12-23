@@ -7,8 +7,8 @@ Nurse portal · PRN availability · Notifications · Env flags · Deploy (Railwa
 
 ## Scheduling engine
 
-> **Two options from five builds (1.23.0, 2026-12-12; ten since 1.34.1 when a
-> nurse arrives with a run of weekends).** A generation job
+> **Two options from five builds (1.23.0, 2026-12-12; ten since 1.34.1, or
+> fifteen since 1.35.0, when earlier schedules have weekends).** A generation job
 > makes the builds and offers two: **Fairness Optimized** (the fairest build
 > on one order, written as the draft) and **Cost Optimized** (the cheapest,
 > offered when at least $50 cheaper). Nothing a manager sees is named
@@ -176,7 +176,7 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    fair number (`weekend-fair-number.ts`) one weekend of a colleague of her
    role for two weekday shifts, finishes the build with and without the trades
    through everything below, and keeps the traded one only when it is no worse
-   on steps 1 to 9 of the fairness order, cover, overtime and agency. The
+   on steps 1 to 10 of the fairness order, cover, overtime and agency. The
    derived builds start from the baseline without its trades. After it, on the Fairness builds only (1.27.0),
    **extra weekends are handed off**: `handOffExtraWeekends()`
    (`agency.ts`), after the closing phase in
@@ -448,7 +448,11 @@ Three small pieces carry this; each is the only place its job is done.
   its own to the other builds. Weekends in a row reach it by two entry points
   only: `runOutsideRows` (`weekend-run-facts.ts`: closing phase, weekend trade,
   rule, figures, export) and `SchedulerState.useHistory` (`buildStateFrom`,
-  greedy and local-search seeding: `worksWeekend`, `weekendRunWith`). It is not
+  greedy and local-search seeding: `worksWeekend`, `weekendRunWith`). The fair
+  number of weekends reaches it in one place, `weekendSharers`
+  (`weekend-fair-number.ts`, 1.35.0): `weekendTargets` for the placement score,
+  `weekendShares` for the trade, its guard, the cards and the schedule page,
+  `weekendCounts` for the export and Analytics. It is not
   in `priorAssignments`, so rest, hours and cost cannot see it. The coverage
   check and the assignment dialog build states for hard rules only and have none.
 - **Where outside rows enter the generator.** `src/lib/engine/scheduler/index.ts`

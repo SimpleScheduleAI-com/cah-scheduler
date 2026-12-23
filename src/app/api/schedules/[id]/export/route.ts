@@ -15,7 +15,7 @@ import { roleLabel } from "@/lib/staffing/labels";
 import { buildSchedulerContext } from "@/lib/engine/scheduler";
 import { longestRunByStaff } from "@/lib/engine/scheduler/weekend-run-facts";
 import { figureOptionsOf } from "@/lib/engine/scheduler/weekends-worked";
-import { weekendsWorkedByStaff } from "@/lib/engine/scheduler/weekend-fair-number";
+import { weekendCounts } from "@/lib/engine/scheduler/weekend-fair-number";
 import {
   loadStaffingInputs,
   needForShiftRow,
@@ -280,6 +280,8 @@ export async function GET(
     "Overtime",
     "Weekends Worked (All Units)",
     "Most Weekends in a Row (Earlier Schedules Counted)",
+    "Weekends Over Six Months (This Schedule Included)",
+    "Fair Number of Weekends Over Six Months",
   ];
   const staffRows: string[][] = [staffHeaders];
 
@@ -340,7 +342,7 @@ export async function GET(
     s.rows.map((row) => ({ staffId: s.id, date: row[2] })),
   );
   const context = buildSchedulerContext(id);
-  const weekendsOf = weekendsWorkedByStaff(worked, context);
+  const weekendsOf = weekendCounts(worked, context);
   // Her longest run of weekends in a row that holds one of this schedule's,
   // the weekends of earlier schedules counted, as on the cards (1.34.0).
   const longestRunOf = longestRunByStaff(
@@ -351,10 +353,17 @@ export async function GET(
   for (const s of sortedStaff) {
     s.rows.sort((a, b) => a[2].localeCompare(b[2]));
     // The same on each of her rows.
-    const weekends = weekendsOf.get(s.id)?.size ?? 0;
+    const weekends = weekendsOf.get(s.id);
     const inARow = longestRunOf.get(s.id)?.weekends.length ?? 0;
     for (const row of s.rows)
-      staffRows.push([...row, String(weekends), String(inARow)]);
+      staffRows.push([
+        ...row,
+        String(weekends?.here ?? 0),
+        String(inARow),
+        String(weekends?.sixMonths ?? 0),
+        // Empty for a nurse outside the weekend share.
+        String(weekends?.fairNumber ?? ""),
+      ]);
   }
 
   const staffSheet = XLSX.utils.aoa_to_sheet(staffRows);
@@ -370,6 +379,8 @@ export async function GET(
     { wch: 10 },
     { wch: 27 },
     { wch: 50 },
+    { wch: 48 },
+    { wch: 40 },
   ];
   XLSX.utils.book_append_sheet(wb, staffSheet, "Per-Staff List");
 

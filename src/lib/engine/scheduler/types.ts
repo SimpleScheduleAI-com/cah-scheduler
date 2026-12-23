@@ -131,9 +131,6 @@ export interface SchedulerContext {
   unitConfig: UnitConfig | null;
   scheduleUnit: string;
   publicHolidays: PublicHolidayInfo[];
-  /** Weekend shifts worked per staff in the prior schedule period.
-   *  Seeded into scoring so nurses with recent high weekend load are deprioritised. */
-  historicalWeekendCounts?: Map<string, number>;
   /** Outside assignments (other schedules' working assignments: the 7 days
    *  before and after the period from any schedule, and other units' draft or
    *  published rows inside it), mapped to draft shape with synthetic shiftIds
@@ -142,7 +139,7 @@ export interface SchedulerContext {
    *  see across the schedule boundary and across units. */
   priorAssignments?: AssignmentDraft[];
   /** What earlier schedules say about each nurse's weekends (1.34.0). Read
-   *  only by the counts of weekends in a row; its weekends are never rows in
+   *  by the counts of weekends in a row and the six-month share; its weekends are never rows in
    *  SchedulerState, so hours, rest and cost do not see them. The same object
    *  for every build of a generation. */
   fairnessHistory?: FairnessHistory;

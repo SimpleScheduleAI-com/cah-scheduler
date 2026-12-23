@@ -88,7 +88,8 @@ describe("roster K, the second period", () => {
       for (const unit of ["Med-Surg", "ICU"]) {
         const run = await generateForUnit(unit, seed, SECOND, body);
         const b = await buildsOf(run.scheduleId);
-        expect(b.counted).toHaveLength(5);
+        // Five more since 1.35.0: the runs counted, the six-month share not.
+        expect(b.counted).toHaveLength(10);
         expect(b.notCounted).toHaveLength(5);
         for (const other of [...b.counted, ...b.notCounted]) {
           expect(gaps(b.stored)).toBeLessThanOrEqual(gaps(other));

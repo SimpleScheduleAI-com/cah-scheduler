@@ -89,7 +89,6 @@ export function buildSchedulerContext(
     unitConfig,
     scheduleUnit: ruleContext.scheduleUnit,
     publicHolidays: ruleContext.publicHolidays,
-    historicalWeekendCounts: ruleContext.historicalWeekendCounts,
     priorAssignments,
     fairnessHistory: ruleContext.fairnessHistory,
     hospitalMaxConsecutiveDays: ruleContext.hospitalMaxConsecutiveDays,
@@ -139,6 +138,8 @@ export function generateSchedule(
     callerRunsClosingPhase?: boolean;
     /** The record of earlier schedules, when the caller already holds it; null: not counted. */
     fairnessHistory?: FairnessHistory | null;
+    /** The record the weekend trade reads when the builds before it did not (1.35.0); without, `fairnessHistory`. */
+    tradeHistory?: FairnessHistory | null;
   },
 ): GenerationResult {
   // Generate a seed if not provided (time-based — not reproducible, but fine for
@@ -287,7 +288,9 @@ export function generateSchedule(
     ? null
     : finishWithWeekendTrade(
         closingPhase(levelled, context, weights),
-        context,
+        opts?.tradeHistory
+          ? { ...context, fairnessHistory: opts.tradeHistory }
+          : context,
         weights,
         finish,
       );

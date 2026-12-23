@@ -50,7 +50,7 @@ import {
   withTradeRefusal,
   type WeekendShareOutcome,
 } from "./weekend-share-step";
-import { weekendShareFigures } from "./weekend-fair-number";
+import { weekendShareFigures, weekendTargets } from "./weekend-fair-number";
 import { fillOpenGaps, type FinalFillReport } from "./repair";
 import {
   laborCost,
@@ -86,6 +86,8 @@ import {
   COST_LEAD,
   SAME_AS_FAIRNESS_SENTENCE,
   RUNS_NOT_COUNTED,
+  SHARE_NOT_COUNTED,
+  spotless,
   comparePairs,
   coverageSentence,
   coversAsWellAs,
@@ -975,6 +977,9 @@ async function makeFiveBuilds({
     [...costRates].map(([id, c]) => [id, c.hourlyRate]),
   );
   const costContext: SchedulerContext = { ...context, hourlyRates };
+  // The weekend trade always reads the record (1.35.0): it works on the
+  // finished build, and its own guard compares with and without the trades.
+  const tradeHistory = measured.fairnessHistory ?? null;
 
   // (1) The baseline build: BALANCED weights, then the weekend exchanges
   // that cost nothing (same hours and no more overtime for everyone,
@@ -1008,7 +1013,7 @@ async function makeFiveBuilds({
   // build it would have been, and no trade here can make them worse.
   const balancedEnded = finishWithWeekendTrade(
     freeExchanges.result.assignments,
-    context,
+    measured,
     BALANCED,
     (closed) => {
       const fill = emptyFinalFill();
@@ -1044,7 +1049,7 @@ async function makeFiveBuilds({
     1500,
     undefined,
     fairSeed,
-    { fairnessHistory },
+    { fairnessHistory, tradeHistory },
   );
   const fairOwn = measureCandidate(
     source("fairness own run"),
@@ -1094,7 +1099,7 @@ async function makeFiveBuilds({
   // The weekend trade before it, as in generateSchedule.
   const fairEnded = finishWithWeekendTrade(
     closingPhase(levelAndRelieve(fairAgency, context, FAIR), context, FAIR),
-    context,
+    measured,
     FAIR,
     (closed) => {
       const handOff = handOffExtraWeekends(closed, context, FAIR);
@@ -1137,7 +1142,7 @@ async function makeFiveBuilds({
     1500,
     BALANCED,
     costSeed,
-    { hourlyRates, fairnessHistory },
+    { hourlyRates, fairnessHistory, tradeHistory },
   );
   const costOwn = measureCandidate(
     source("cost own run"),
@@ -1187,7 +1192,7 @@ async function makeFiveBuilds({
       costContext,
       COST_OPTIMIZED,
     ),
-    costContext,
+    { ...measured, hourlyRates },
     COST_OPTIMIZED,
     (closed) => {
       const fill = emptyFinalFill();
@@ -1364,11 +1369,21 @@ async function runLockedJob(
     // overtime, then preferences, then weekends) decide between the ten.
     // Fairness is therefore never worse than it would have been without the
     // record on any step above weekends in a row.
-    const arrives = context.staffList.some(
-      (s) =>
-        s.isActive && incomingRun(context.fairnessHistory, s.id).length > 0,
+    // The same goes for the weekends over six months, which steer the
+    // placement too (1.35.0): the second five place without them. When both
+    // steer it and the fairest of the ten is not spotless (cover, overtime,
+    // preferences, runs or the weekend limit leave something to gain), five
+    // more count the runs alone, as 1.34.2 did: Fairness is then never worse
+    // on those steps than with the runs alone.
+    const history = context.fairnessHistory;
+    const arrivesWithRun = context.staffList.some(
+      (s) => s.isActive && incomingRun(history, s.id).length > 0,
     );
-    const total = arrives ? 10 : 5;
+    const placesByShare = weekendTargets(context).size > 0;
+    const arrives = placesByShare || arrivesWithRun;
+    let total = arrives ? 10 : 5;
+    // What the progress bar keeps room for, whether the last five are made or not.
+    const room = placesByShare && arrivesWithRun ? 15 : total;
     const seeds = {
       baseline: balancedSeed,
       fairness: fairSeed,
@@ -1378,7 +1393,7 @@ async function runLockedJob(
       const share = (percent - 10) / (82 - 10);
       setProgress(
         jobId,
-        Math.round(10 + ((first + share * 5) / total) * (82 - 10)),
+        Math.round(10 + ((first + share * 5) / room) * (82 - 10)),
         `Building schedules (${first + n} of ${total})`,
       );
     };
@@ -1404,6 +1419,27 @@ async function runLockedJob(
         progress: reportFrom(5),
       });
       builds.push(...plain.builds);
+    }
+    if (
+      history &&
+      placesByShare &&
+      arrivesWithRun &&
+      !spotless(pickFairest(eligiblePool(builds)))
+    ) {
+      total = 15;
+      const runsOnly = await makeFiveBuilds({
+        scheduleId,
+        context: {
+          ...context,
+          fairnessHistory: { ...history, placeWithoutShare: true },
+        },
+        measured: context,
+        costRates,
+        seeds,
+        source: (way) => `${way}${SHARE_NOT_COUNTED}`,
+        progress: reportFrom(10),
+      });
+      builds.push(...runsOnly.builds);
     }
 
     // ── 3. The pool and the two picks ─────────────────────────────────────

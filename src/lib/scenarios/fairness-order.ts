@@ -14,17 +14,20 @@
  *  6. how many nurses have a run over the maximum,
  *  7. the most weekends over the unit's weekend limit on one nurse,
  *  8. weekends over the limit in all,
- *  9. single-day weekends (a nurse working only the Saturday or only the
+ *  9. the widest gap in weekends over six months (1.35.0): whole weekends
+ *     between the nurse furthest above her fair number and the one furthest
+ *     below hers, only when both options were measured with an earlier schedule,
+ * 10. single-day weekends (a nurse working only the Saturday or only the
  *     Sunday, other than her own preferred day off),
- * 10. preferred Saturday or Sunday days off not met (regular nurses).
- * Steps 5-10 are the weekends criterion; it stays after overtime and
+ * 11. preferred Saturday or Sunday days off not met (regular nurses).
+ * Steps 5-11 are the weekends criterion; it stays after overtime and
  * preferences (founder's order, staff overtime, preferences, weekends).
  *
  * Weekend days off (founder, 2026-12-19, "Yes, give way"): a regular nurse's
  * preferred day off that falls on a Saturday or Sunday gives way when
  * honouring it would cost another nurse a weekend (over the limit, over the
  * maximum in a row, or a single-day weekend). So those misses are counted at
- * step 10, after the weekend measures, and not in steps 3-4: counted there,
+ * step 11, after the weekend measures, and not in steps 3-4: counted there,
  * the pick would favour the build in which someone else carries the weekend.
  * Every other wish (other days off, shift type, avoid weekends, and every wish
  * of a per-diem or agency nurse) stays in steps 3-4.
@@ -36,13 +39,13 @@
  * (`splitMisses`). Steps 5-6 count runs of regular (`isRegularStaff`) nurses,
  * exempt or not, measured by `weekend-run-facts.ts` (the measure of the
  * closing phase's weekend goal): weekends worked outside the schedule
- * lengthen a run that holds one of its own. Steps 7-9 count regular,
+ * lengthen a run that holds one of its own. Steps 7, 8 and 10 count regular,
  * non-exempt nurses, measured by `weekends-worked.ts` (the measure of the
  * flag and the closing phase): a weekend is Saturday + Sunday, worked when
  * either day is, other units' shifts inside the period counted. Figures stored
  * before 1.24.0 have no run figures and read as nobody over on steps 5-6;
  * figures stored before 1.26.0 have no weekend-limit figures and read as 0 on
- * steps 7-10 (their steps 3-4 still hold every miss).
+ * steps 7, 8, 10 and 11 (their steps 3-4 still hold every miss).
  */
 import type { ScheduleRead } from "@/lib/history/fairness-history";
 import { isWeekend } from "@/lib/date/week";
@@ -106,7 +109,7 @@ export interface WeekendLimitFigures {
   /** Weekends over the limit in all (step 8). */
   totalOver: number;
   /**
-   * Single-day weekends in all (step 9), less those that follow a nurse's own
+   * Single-day weekends in all (step 10), less those that follow a nurse's own
    * preferred day off (`singleDaysOwnWish`).
    */
   singleDays: number;
@@ -116,7 +119,7 @@ export interface WeekendLimitFigures {
    * count matches the calendar; not a step of the order.
    */
   singleDaysOwnWish?: number;
-  /** Preferred Saturday/Sunday days off not met, and the nurses who worked one (step 10). */
+  /** Preferred Saturday/Sunday days off not met, and the nurses who worked one (step 11). */
   weekendDaysOff: { misses: number; staffIds: string[] };
   /**
    * Fairness builds only: weekend shifts a nurse over the limit gave to
@@ -170,7 +173,7 @@ export interface FairnessFigures {
    * Every build (1.33.0): weekends per regular nurse and who is a whole
    * weekend or more below her fair number (`weekendShareFigures`,
    * weekend-fair-number.ts). Absent on figures stored before, and when the
-   * unit has no regular nurse. Not a step of the order.
+   * unit has no regular nurse. Only its six-month gap is a step of the order.
    */
   weekendShare?: WeekendShareFigures;
   /**
@@ -204,8 +207,25 @@ export interface WeekendShareFigures {
   low: LowWeekendNurse[];
   /** Regular nurses who are not in the share, with why, in roster order (1.33.2). */
   outside?: OutsideWeekendShare[];
+  /**
+   * The same nurses over the look-back window and this schedule together
+   * (1.35.0); `low` is then over that time too. Absent without an earlier
+   * schedule and on options stored before.
+   */
+  sixMonths?: SixMonthWeekends;
   /** Options stored by 1.33.0 and 1.33.1 only: the finished build with the trades was refused, for a reason not stored. */
   tradeRefused?: true;
+}
+
+/** Weekends per nurse in the share over six months, this schedule included (1.35.0). */
+export interface SixMonthWeekends {
+  fewest: number;
+  most: number;
+  /**
+   * Whole weekends between the nurse furthest above her fair number and the
+   * one furthest below hers: step 9 of the order.
+   */
+  widestGap: number;
 }
 
 /** One nurse far below her fair number of weekends, with what is known of why (1.33.0). */
@@ -214,8 +234,12 @@ export interface LowWeekendNurse {
   worked: number;
   /** Her fair number, to one decimal. */
   fairNumber: number;
-  /** Weekends of the schedule she could not work because of approved leave. */
+  /** Weekends she could not work because of approved leave. */
   leaveWeekends: number;
+  /** Over six months only: all the weekends counted for her, leave and dates before her hire included (1.35.0). */
+  ofWeekends?: number;
+  /** She works as many weekends in this schedule as she should or can: what is left is from before (1.35.0). */
+  allSheCould?: true;
   /** Her hire date, when weekends of the schedule fall before it (1.33.2). */
   startedOn?: string;
   /** Her preferred days off that are weekend days. */
@@ -265,9 +289,15 @@ export const FAIRNESS_STEPS = [
   "staffOverWeekendRuns",
   "mostWeekendsOverLimit",
   "weekendsOverLimit",
+  "widestWeekendGap",
   "singleDayWeekends",
   "weekendDaysOffNotMet",
 ] as const;
+
+/** The order for figures without the six-month gap: no earlier schedule, or stored before 1.35.0. */
+const STEPS_WITHOUT_GAP = FAIRNESS_STEPS.filter(
+  (s) => s !== "widestWeekendGap",
+);
 
 /**
  * The order of 1.24.0 to 1.25.1 (weekend shifts, not weekends over the
@@ -289,14 +319,19 @@ export const LEGACY_FAIRNESS_STEPS = [
 export type FairnessStep =
   (typeof FAIRNESS_STEPS)[number] | (typeof LEGACY_FAIRNESS_STEPS)[number];
 
-/** The steps two sets of figures are compared on: the current order, or the older one when either has no weekend-limit figures. */
+/**
+ * The steps two sets of figures are compared on: the current order, without the
+ * six-month gap unless both have it, or the older order when either has no
+ * weekend-limit figures.
+ */
 export function stepsFor(
   a: FairnessFigures,
   b: FairnessFigures,
 ): readonly FairnessStep[] {
-  return a.weekendLimit && b.weekendLimit
+  if (!a.weekendLimit || !b.weekendLimit) return LEGACY_FAIRNESS_STEPS;
+  return a.weekendShare?.sixMonths && b.weekendShare?.sixMonths
     ? FAIRNESS_STEPS
-    : LEGACY_FAIRNESS_STEPS;
+    : STEPS_WITHOUT_GAP;
 }
 
 export interface FigureRow {
@@ -509,6 +544,8 @@ export function stepValue(f: FairnessFigures, step: FairnessStep): number {
       return f.weekendLimit?.mostOver ?? 0;
     case "weekendsOverLimit":
       return f.weekendLimit?.totalOver ?? 0;
+    case "widestWeekendGap":
+      return f.weekendShare?.sixMonths?.widestGap ?? 0;
     case "singleDayWeekends":
       return f.weekendLimit?.singleDays ?? 0;
     case "weekendDaysOffNotMet":
