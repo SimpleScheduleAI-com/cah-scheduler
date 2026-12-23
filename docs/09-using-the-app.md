@@ -338,11 +338,11 @@ Every unit can be scheduled once it has an active shift. If the app refuses, the
 
 Click **"Export"** in the schedule header to download a `.xlsx` file. The file contains three sheets:
 
-| Sheet                | Contents                                                                                                                                                                             |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Schedule Grid**    | Dates as rows, shift names as columns. Each cell lists the nurses assigned (★ = charge nurse). Easy to print or share.                                                               |
-| **Leave & Callouts** | All approved leave overlapping this schedule period, plus any callouts logged for shifts in this schedule. Shows leave type, dates, and status.                                      |
-| **Per-Staff List**   | Every assignment sorted by staff name then date, with shift name, start/end time, and charge/overtime flags. Useful for distributing individual schedules or importing into payroll. |
+| Sheet                | Contents                                                                                                                                                                                                                                 |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Schedule Grid**    | Dates as rows, shift names as columns. Each cell lists the nurses assigned (★ = charge nurse). Easy to print or share.                                                                                                                   |
+| **Leave & Callouts** | All approved leave overlapping this schedule period, plus any callouts logged for shifts in this schedule. Shows leave type, dates, and status.                                                                                          |
+| **Per-Staff List**   | Every assignment sorted by staff name then date, with shift name, start/end time, charge/overtime flags, and how many weekends the nurse works in this schedule. Useful for distributing individual schedules or importing into payroll. |
 
 The export works on both draft and published schedules. Column widths are pre-set so the file is readable without manual adjustment.
 

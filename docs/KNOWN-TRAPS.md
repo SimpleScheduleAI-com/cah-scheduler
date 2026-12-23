@@ -890,6 +890,16 @@ for the closing phase.
   2026-12-13 on the founder's Med-Surg schedule at its logged seed: on the
   baseline, levelling and relief take the nurses over from 4 to 7, with a run
   of 4).
+- **A guard inside a move does not protect the finished build (1.33.0).** The
+  weekend trade keeps every measure move by move, yet the hand-off after it
+  makes other moves on the traded schedule and ended with 23 unmet preferences
+  instead of 19 (stress B and H, seed 2, Med-Surg). A late step that changes
+  which moves the next one finds must be judged on finished builds, as
+  `finishWithWeekendTrade` does (`weekend-share-step.ts`).
+- **The weekend-days-off goal may add a night before leave (1.33.0).** It ranks
+  before that goal, which cannot always take the night away again. When the
+  goals ran again after a trade this added one night on stress S1-12w, seed 1,
+  and cost all of its trades; `attemptOf` refuses such a move while trading.
 - **On the baseline it runs after the free exchanges, not before (1.24.0).**
   Run before them it changed which exchanges were found: on the default
   sample (Med-Surg, seed 1) one nurse went from 1 unmet preference to 3.

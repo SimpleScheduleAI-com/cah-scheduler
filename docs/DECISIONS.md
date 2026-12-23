@@ -2098,3 +2098,32 @@ swapping shifts with each other agree."
   recorded it on the row itself, several colleagues), give them columns.
 
 "Free swaps only" (2026-12-13, provisional) is about the generator and is unchanged.
+
+## 2026-12-23: a nurse far below her share of weekends takes one in trade (1.33.0)
+
+Founder, 2026-12-23: "Yes, build the trade with the guard and card line". In the
+website's ICU sample Vincent Alvarez, full-time and not exempt, worked 0 weekends
+while colleagues worked 2 or 3. The weekend limit is a ceiling; nothing looked at
+who gets too few.
+
+- **What it bends.** A Saturday or Sunday day off gave way only for another
+  nurse's limit, run or single-day weekend (2026-12-19). It now also gives way when
+  the nurse herself is a whole weekend or more below her fair number.
+- **Fair number:** the role's weekends shared by FTE x weekends not on approved
+  leave, one definition in `weekend-fair-number.ts`. Per-diem, agency, exempt and
+  avoid-weekends nurses are left out. The threshold is a whole weekend, because
+  weekends cannot be split finer.
+- **One schedule at a time.** The share does not look at the schedule before. That
+  waits for fairness across schedules, which is not built.
+- **Not a rule, not a step of the fairness order.** The count stays at 23 rules and
+  the picks compare the same ten steps.
+- **Kept only when the finished build is no worse** on steps 1 to 9, cover, staff
+  overtime, agency and nights before leave. Needed because the hand-off runs after
+  the trade and can make different moves on a traded schedule: in the prototype and
+  again in the final code it left more unmet preferences on some rosters.
+- **The derived builds start from the baseline without its trades,** so each build
+  is compared with exactly the build it would have been.
+- **Who stays low is named** on the cards and the schedule page, with the reason.
+
+If wrong: call `finish(closed)` directly in place of `finishWithWeekendTrade` (one
+place in `index.ts`, three in `runner.ts`); the card line can stay.

@@ -44,7 +44,7 @@ These are **preferences**. The scheduler tries to satisfy them but can break the
 **Examples:**
 
 - Try to give people their preferred shift (day vs. night)
-- Distribute weekends evenly among staff
+- Keep each regular nurse within one weekend of her fair share, when a legal trade exists; the option card names anyone who still has fewer
 - Minimize overtime
 
 **The Difference:**
@@ -322,7 +322,16 @@ This is a firm rule, not just a preference — a 0.5 FTE nurse working 36 hours 
 - None of the above ever adds overtime, puts a nurse over her contract hours or breaks a hard rule.
 - **Weekends handed off (version 1.27, Fairness Optimized only).** If a regular nurse is still over the weekend number after all that, the Fairness Optimized schedule gives one of her weekends, both days, to someone else: a per-diem nurse first, then another regular nurse who has room under her own number, then an agency nurse (founder, December 2026: "ideally fairness should have agency shifts and no extra weekend shifts"). Usually it is a trade: the other nurse takes the weekend and gives her weekday shifts of that week back, so nobody's hours change. Without a trade the weekend is only handed over when the nurse keeps at least her contract hours. The other nurse never goes into overtime, never gets a shift type or a weekday she asked not to work, and a regular nurse never goes over her own weekend number, works a Saturday or Sunday she asked off, or is left with a single day of a weekend. Cost Optimized never does this. The card says how many weekend shifts were handed off and to whom, for example "Weekend shifts handed off so that no nurse works more than 2 of 4 weekends: 4 shifts to agency". A nurse who is already below her contract hours and whose weekend nobody can trade for stays over.
 
-**A Saturday or Sunday day off can give way (founder, December 2026).** If a regular nurse asked for Saturday or Sunday off, the app honours it unless keeping it would put another regular nurse over the weekend number or over the weekends-in-a-row limit, or leave another nurse with a single-day weekend. Then the wish gives way and she works that day. She is never pushed over her own weekend number, her own weekends-in-a-row limit, her contract hours or into overtime because of it. Nurses exempt from weekends are not affected. Weekday days off, shift-type wishes and "avoid weekends" are ordinary preferences and do not give way. When a weekend day off gave way, the flag on that shift says so, and the option card shows a "Weekend days off" line.
+**Too few weekends (version 1.33).** The weekend number is only a maximum. The app also works out each regular nurse's fair number: the weekends worked by the regular nurses of her role, shared by how many hours each is hired for and how many weekends each is not on leave. Example: ten nurses work 25 weekends between them, so a full-time nurse's fair number is about 2.5; a nurse on leave for two of the six weekends has a smaller one.
+
+- When a nurse is a whole weekend or more below her fair number, the app looks for a trade: she takes one whole weekend, Saturday and Sunday, from a nurse of her role who has more, and gives two of her weekday shifts back. Sometimes a third nurse swaps a weekday shift to make it fit. Nobody's number of shifts changes.
+- The trade is made only when every rule still holds: no overtime, no one over the weekend number or the weekends-in-a-row limit, charge and supervision kept, no one else's wishes worse, and the nurse who gives the weekend is not left far below her own fair number.
+- The app then finishes the schedule with and without the trades. If the one with them comes out worse in any of the ways that decide fairness, other than Saturday and Sunday days off, it is not used.
+- Nurses exempt from weekends, nurses who asked to avoid weekends, per-diem and agency nurses are not part of this.
+- The option cards and the schedule page say "Weekends worked per nurse: 1 to 3." and name anyone who is still low, with the reason when it is known, for example "Still low: Vincent Alvarez, 0 weekends (on leave for 2 of the 6; no trade was possible)."
+- Each schedule is counted by itself. Weekends worked in the last schedule are not made up for in this one.
+
+**A Saturday or Sunday day off can give way (founder, December 2026).** If a regular nurse asked for Saturday or Sunday off, the app honours it unless keeping it would put another regular nurse over the weekend number or over the weekends-in-a-row limit, or leave another nurse with a single-day weekend. Since version 1.33 it also gives way when the nurse herself is a whole weekend or more below her fair number (above). Then the wish gives way and she works that day. She is never pushed over her own weekend number, her own weekends-in-a-row limit, her contract hours or into overtime because of it. Nurses exempt from weekends are not affected. Weekday days off, shift-type wishes and "avoid weekends" are ordinary preferences and do not give way. When a weekend day off gave way, the flag on that shift says so, and the option card shows a "Weekend days off" line.
 
 **What is flagged:** one flag for each weekend over the number, on her first shift of that weekend (her latest weekends are the ones over). Staff at or below the number have no flag.
 
@@ -404,6 +413,8 @@ A night shift that ends on the first morning of a nurse's approved leave is also
 3. **Quick turnarounds from nights to days.** A day or evening shift that starts less than 48 hours after the end of the same nurse's night shift is hard on her sleep. The app swaps one of the two shifts away when it can. Nights she works in another unit, or just before this schedule, count. Agency nurses are not counted.
 4. **Saturday and Sunday days off** of regular nurses (they give way to the weekend steps above).
 5. **Nights before leave** (version 1.32), last: a night shift that ends on the first morning of a nurse's approved leave goes to another nurse. It never costs anyone something from the steps above, and nobody in the swap ends up with one more weekend, one more holiday shift, or one more night before her own leave, than she had.
+
+After these steps, a nurse who is a whole weekend or more below her fair number of weekends may take one in trade (version 1.33; see "Too few weekends" above).
 
 Two nurses swap one shift each, or, when no such swap works, three nurses pass shifts around. Every shift swapped is the same length, so nobody's hours or pay change. A swap is made only when every rule still holds and **nobody ends up worse off on an earlier step**: no nurse gets more unmet preferences, a longer run of weekends, a weekend over the number (except where a Saturday or Sunday day off gives way, above), or more quick turnarounds. The usual checks also apply: no overtime added, nobody over her contract hours in a week, no weekend for a nurse exempt from weekends, charge and supervision kept, and nobody with more weekend shifts than the most anyone of her role already had. The app keeps going until no swap helps.
 

@@ -169,7 +169,14 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    phase is pursued again with runs first and the better result in the goals'
    order is kept. `breakWeekendRuns()` (`weekend-runs.ts`) is the phase with
    the run goal alone. Any step added after it that moves shifts undoes it
-   (KNOWN-TRAPS). After it, on the Fairness builds only (1.27.0),
+   (KNOWN-TRAPS). Its last part (1.33.0) is **the weekend trade**:
+   `finishWithWeekendTrade()` (`weekend-share-step.ts`) calls `tradeWeekends()`
+   (`closing-phase.ts`), which gives a nurse a whole weekend or more below her
+   fair number (`weekend-fair-number.ts`) one weekend of a colleague of her
+   role for two weekday shifts, finishes the build with and without the trades
+   through everything below, and keeps the traded one only when it is no worse
+   on steps 1 to 9 of the fairness order, cover, overtime and agency. The
+   derived builds start from the baseline without its trades. After it, on the Fairness builds only (1.27.0),
    **extra weekends are handed off**: `handOffExtraWeekends()`
    (`agency.ts`), after the closing phase in
    `generateSchedule` and on the Fairness derived build; it returns its
