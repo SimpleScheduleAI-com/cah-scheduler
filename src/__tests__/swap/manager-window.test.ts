@@ -5,7 +5,12 @@
  * for the manager. Real route handlers on a scratch database.
  */
 import { describe, it, expect, vi } from "vitest";
-import { request, swapWorld, useSwapDatabase } from "../helpers/swap-world";
+import {
+  NURSE,
+  request,
+  swapWorld,
+  useSwapDatabase,
+} from "../helpers/swap-world";
 
 vi.setConfig({ testTimeout: 60_000 });
 useSwapDatabase();
@@ -143,6 +148,21 @@ describe("a nurse is told when the manager records her agreement", () => {
     const w = await entered(false);
     w.db.delete(w.schema.notification).run();
     await w.answer(w.id, "bea", "accept");
+    expect(w.messages("bea")).toEqual([]);
+  });
+});
+
+describe("an open request the manager logs in a nurse's name", () => {
+  it("tells her at once, and only when the manager logged it", async () => {
+    const w = await world();
+    const own = { requestingStaffId: "ann", requestingAssignmentId: w.ann };
+    expect((await w.create(own)).status).toBe(201);
+    expect(w.messages("ann")).toEqual([
+      "Your manager logged a swap request for you | Your manager logged a request to give away your shift on Mon, Mar 1 (Day Shift, Med-Surg). If you did not ask for this, tell your manager.",
+    ]);
+    const bea = w.give("bea", WED);
+    const asked = await w.create({ requestingAssignmentId: bea }, NURSE("bea"));
+    expect(asked.status).toBe(201);
     expect(w.messages("bea")).toEqual([]);
   });
 });

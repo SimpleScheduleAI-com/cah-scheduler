@@ -312,15 +312,16 @@ describe("a swap the manager enters for two nurses", () => {
 
 describe("an open swap needs only the nurse's own request", () => {
   it.each([
-    ["entered by the manager", {}],
-    ["asked by the nurse", NURSE("ann")],
-  ])("%s", async (_name, headers) => {
+    // Nobody asks for her agreement, but she hears that it was logged.
+    ["entered by the manager", {}, ["ann"]],
+    ["asked by the nurse", NURSE("ann"), []],
+  ])("%s", async (_name, headers, told) => {
     const w = await world();
     const { body } = await w.create(
       { requestingStaffId: "ann", requestingAssignmentId: w.ann },
       headers,
     );
-    expect(w.everything().notifications).toEqual([]);
+    expect(w.everything().notifications.map((n) => n.staffId)).toEqual(told);
     expect((await w.validate(body.id)).body).toMatchObject({ valid: true });
     expect((await w.approve(body.id)).status).toBe(200);
     expect(w.assignmentRow(w.ann).status).toBe("swapped");

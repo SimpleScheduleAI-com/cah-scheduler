@@ -178,6 +178,24 @@ export function composeSwapAgreementRecorded(params: {
 }
 
 /**
+ * The manager logged an open request in a nurse's name. It counts as her own, so
+ * nobody asks for her agreement: she hears of it before it is decided.
+ */
+export function composeOpenSwapLogged(params: {
+  staffId: string;
+  /** The shift, as "Mon, Mar 1 (Day Shift, ICU)". */
+  shift: string;
+}): NotificationDraft {
+  return {
+    staffId: params.staffId,
+    type: "swap_requested",
+    title: "Your manager logged a swap request for you",
+    body: `Your manager logged a request to give away your shift on ${params.shift}. If you did not ask for this, tell your manager.`,
+    href: "/my/swaps",
+  };
+}
+
+/**
  * The target nurse accepted or declined a directed swap — notify the REQUESTER.
  * Accept keeps the swap pending for manager approval; decline ends it.
  */

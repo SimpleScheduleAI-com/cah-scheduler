@@ -207,7 +207,7 @@ A swap between two nurses happens only when **both** agree. You cannot approve i
 - If either nurse declines, the request is closed with the reason "Ann Lee declined the swap", and the other nurse is told. A nurse can still decline after saying yes, until you decide.
 - The nurse who asked can take her request back with **Withdraw request** on her own page, until you decide. No shift changes, her colleague is told, and your table shows "Ann Lee withdrew the request". A request that is waiting cannot be edited: withdraw it and ask again.
 
-An **open request** is different: nobody else is in it yet, so the nurse's own request is enough.
+An **open request** is different: nobody else is in it yet, so the nurse's own request is enough. When you log one in a nurse's name, she gets a message at once: "Your manager logged a request to give away your shift on Mon, Mar 1 (Day Shift, ICU). If you did not ask for this, tell your manager."
 
 ### The Swap Request Workflow
 

@@ -20,7 +20,10 @@ import {
   composeSwapRequested,
 } from "@/lib/notifications/notify";
 import { hospitalToday } from "@/lib/date/hospital-time";
-import { tellAgreementRecorded } from "@/lib/swap/record-agreement";
+import {
+  tellAgreementRecorded,
+  tellOpenRequestLogged,
+} from "@/lib/swap/record-agreement";
 import {
   NOBODY_AGREED_NOTE,
   isOpenSwap,
@@ -369,6 +372,8 @@ export async function POST(request: Request) {
     // Each hears that her agreement was recorded, and can object.
     tellAgreementRecorded(newRequest, "requester");
     tellAgreementRecorded(newRequest, "colleague");
+  } else if (role !== "nurse" && newIsOpen) {
+    tellOpenRequestLogged(newRequest);
   } else if (newRequest.targetStaffId) {
     try {
       insertNotification(

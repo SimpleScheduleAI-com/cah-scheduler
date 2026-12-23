@@ -18,6 +18,7 @@ import { eq } from "drizzle-orm";
 import { formatDateAs } from "@/lib/date/display";
 import { hospitalToday } from "@/lib/date/hospital-time";
 import {
+  composeOpenSwapLogged,
   composeSwapAgreementRecorded,
   composeSwapResponse,
   insertNotification,
@@ -93,6 +94,25 @@ export function tellAgreementRecorded(
     );
   } catch (err) {
     console.error("[notify] swap agreement recorded failed", err);
+  }
+}
+
+/**
+ * Tells the nurse that the manager logged an open request in her name.
+ * Best-effort: call it after the commit.
+ */
+export function tellOpenRequestLogged(request: SwapRequestRow): void {
+  try {
+    insertNotification(
+      db,
+      notification,
+      composeOpenSwapLogged({
+        staffId: request.requestingStaffId,
+        shift: shiftWords(request.requestingAssignmentId, "a coming day"),
+      }),
+    );
+  } catch (err) {
+    console.error("[notify] open swap logged failed", err);
   }
 }
 
