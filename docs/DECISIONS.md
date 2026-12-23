@@ -522,7 +522,8 @@ after S, so the edge of a schedule is checked in both directions. Archived
 schedules inside S's dates do not count. Why drafts: the manager generates one
 unit and then the other, and a nurse cannot be promised to two units because the
 first is still a draft; the cost is that a draft that is never used still blocks
-her until it is archived. Another schedule of the same unit is an alternative
+her until it is archived. (Replaced in part on 2026-12-23: only the real schedule of a unit and date
+counts, see "Only the real schedule counts".) Another schedule of the same unit is an alternative
 draft (the Scenarios page, a second try) and is ignored inside S's dates;
 otherwise a manager could not compare two drafts of one unit. The generator
 never moves, swaps or returns outside rows, so generating one unit leaves the
@@ -2169,3 +2170,43 @@ holidays (stage 3) will read the same record.
 
 If wrong: stop passing `fairnessHistory` in `buildContext`; everything then counts from
 the 7 days again.
+
+## 2026-12-23 — Only the real schedule counts (founder)
+
+The founder, asked whether a shift in an archived schedule should keep a nurse from cover:
+"I am okay with the recommendation that you have given." A shift in another schedule is
+real work only when that schedule is the record for its unit and date: posted, or the
+newest draft with people in it when nothing is posted. This replaces "coverage reads every
+schedule on purpose" (1.32.2) and "any schedule at all counts in the 7 days around"
+(2026-11-16).
+
+- **Why other schedules count at all:** a nurse can work in two units, and a shift in the
+  other unit's schedule is a promise. An archived draft, or one a newer draft replaced, is
+  not: nobody will work it.
+- **The rule itself is unchanged.** Rest, overlap, the days in a row and every one of the
+  seven 7-day windows are checked as before, and each day of a long run is still flagged,
+  so the manager decides which day to free. Only which schedules are read changed.
+- **One function** (`realWorkSeenFrom`), the one that says which schedule is the record.
+  The schedule being worked on always counts its own shifts, even when a newer draft exists.
+- **The reason names the schedule,** so a manager can go and look at it.
+- **The screen says when a draft does not count,** because a manager may be working in the
+  wrong one.
+- **A posting date is trusted unless the change log contradicts it.** No entry is not a
+  contradiction.
+
+If wrong: `realWorkSeenFrom` is the only place to change.
+
+## 2026-12-24 — A shorter run of weekends never costs cover, overtime or preferences
+
+The founder's order is cover, then staff overtime, then preferences, then weekends. In
+1.34.0 the count of earlier weekends could break it: one of two equal nurses was passed
+over for one weekend, the build went another way, and a night had no charge nurse.
+
+- **The finished schedule is compared, not the step.** Inside the steps the run already
+  decided only between equals. What follows from such a choice cannot be seen there.
+- **The same five builds without the count, when somebody arrives with a run.** All ten are
+  measured with it and one pool decides. It costs about the same time again.
+- **Agency is the exception the founder accepted:** on Fairness a weekend shift may stay
+  with agency rather than take a regular nurse over the limit.
+
+If wrong: `makeFiveBuilds` is called twice in one place in `runner.ts`.

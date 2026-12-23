@@ -7,8 +7,9 @@ Nurse portal · PRN availability · Notifications · Env flags · Deploy (Railwa
 
 ## Scheduling engine
 
-> **Two options from five builds (1.23.0, 2026-12-12).** A generation job
-> makes five builds and offers two: **Fairness Optimized** (the fairest build
+> **Two options from five builds (1.23.0, 2026-12-12; ten since 1.34.1 when a
+> nurse arrives with a run of weekends).** A generation job
+> makes the builds and offers two: **Fairness Optimized** (the fairest build
 > on one order, written as the draft) and **Cost Optimized** (the cheapest,
 > offered when at least $50 cheaper). Nothing a manager sees is named
 > Balanced; the BALANCED weight profile keeps its name. See "Builds, pool and
@@ -211,7 +212,7 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    her period target without the shift (`mayGiveUpPlace`); when none may, the shift keeps one extra nurse.
    The counts go out through an optional `FinalFillReport` (the return type
    is unchanged), on to `GenerationResult.finalFill` for the own runs, and
-   into `figures.finalFill` (`measureCandidate`) for all five builds; the
+   into `figures.finalFill` (`measureCandidate`) for every build; the
    card line is `finalFillLine`. It returns its input itself when nothing
    open can be taken, otherwise copies with the overtime flags recomputed.
 8. **Description**: `understaffed.ts`. `describeUnderstaffed()` is the one
@@ -432,6 +433,12 @@ Three small pieces carry this; each is the only place its job is done.
   `outsideConflictReasons`) are in `src/lib/staffing/outside-conflicts.ts`, which
   `getRejectionReasons` (`eligibility.ts`) calls, so the assignment dialog and the
   unfilled-place lines say `working <Unit> <Shift name>` from one place.
+- **Real work** (spec §5.2, 1.34.1). `realWorkSeenFrom` in
+  `src/lib/history/record-schedules.ts` is the one answer to "does this shift in another
+  schedule count?", read through `loadRealWork(workingOn)`. Every query for a nurse's
+  shifts across schedules filters with it: `outside-assignments.ts`, `place-data.ts`,
+  `staff-history.ts`, the weekend history in `rule-engine.ts`, `overtimeHoursInWeek` and
+  the staff schedule route.
 - **Earlier schedules: the fairness record** (spec §5.3, 1.34.0).
   `src/lib/history/`: `record-schedules.ts` (which schedule is the record of a
   unit's date), `fairness-history.ts` (pure: per nurse the weekends worked and
@@ -463,7 +470,7 @@ Three small pieces carry this; each is the only place its job is done.
   `complianceIssues` from `evaluateSchedule`.
 - **One check for coverage after posting** (spec §7.3).
   `placeCheckFor(shiftId, originalStaffId)` (`src/lib/coverage/place-check.ts`) loads once
-  (`place-data.ts`: every schedule's rows around the shift) and answers for any
+  (`place-data.ts`: the rows around the shift that are real work, `loadRealWork`) and answers for any
   nurse; the rules are the generator's (`hardRuleBlocks`, `eligibility.ts`, which
   `passesHardRules` also uses). `findCandidatesForShift` and
   `getEscalationOptions` only rank and word its answers. The saves

@@ -6,6 +6,76 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.34.1] - 2026-12-24
+
+Only the real schedule counts, and a shorter run of weekends never costs anything more
+important. Founder decision of 2026-12-23 on archived and duplicate drafts. No database
+change.
+
+### Fixed
+
+- **A night lost its charge nurse to a shorter run of weekends (1.34.0).** On the roster
+  that is short of nurses, one of two equal nurses was passed over for one weekend, and the
+  rest of the schedule went another way. Now, when a nurse arrives with weekends in a row,
+  the app also makes its five schedules without counting them, and compares all ten: cover
+  first, then staff overtime, then preferences, then weekends in a row.
+- **A staff nurse worked overtime while an agency nurse was free.** The last step of a
+  Fairness schedule now gives such a shift to agency, also when it is the charge place.
+- **A shift in an archived or replaced draft no longer keeps a nurse from cover.** A shift
+  in another schedule counts only when that schedule is the real one for its unit and date:
+  the published one, or the newest draft with people in it. The callout and open-shift
+  lists, saving a replacement, swaps, leave approval, adding by hand, the generator, the
+  rules, overtime and cost all ask the same question now. Another unit's real schedule
+  counts in full, as before.
+- **An empty new draft no longer hides the schedule nurses worked.**
+- **Schedules withdrawn before 1.34.0 kept their posting date.** It is cleared once at
+  start, where the change log shows that the schedule was withdrawn.
+- The "Looked back at" line of one schedule could show for a moment under another one.
+
+### Added
+
+- **Reasons name the schedule:** "Already working ICU Night Shift on Mon, Jan 4, in
+  "ICU Jan"", in the lists, the refusals and the rule messages.
+- **"Not counted for cover or history: a newer draft covers these dates."** on the schedule
+  list and at the top of the schedule's page, with the dates when only some are covered.
+  "Looked back at" ends with the drafts that were passed over.
+
+### Unchanged
+
+- The rules: 10 hours of rest, no overlap, days in a row, and 60 hours in every 7 days.
+  Every day of a long run is still flagged, so the manager can choose which one to free.
+- Without archived, duplicate or overlapping drafts every schedule is the same as with the
+  first two fixes alone.
+
+### Measured
+
+18 chains of schedules, 60 later schedules, against 1.33.2, Fairness Optimized:
+
+- Shifts without a charge nurse or an ICU supervisor: 4 before, none now. No schedule is
+  worse than before.
+- Staff overtime: 79 shifts before, 81 now. Two schedules have one more (roster K, seeds 2
+  and 3): each closes a night that had no charge nurse and no supervisor.
+- Unmet preferences: 184 before, 175 now. Regular nurses over the weekend limit: 55 before,
+  18 now.
+- Agency shifts: 190 before, 194 now; weekend agency shifts in a schedule's first two weeks
+  21 before, 31 now. On Fairness a weekend shift may stay with agency rather than take a
+  regular nurse over the limit.
+- Schedules with none before them: 75 of 78 as in 1.33.2; three (roster G) have one nurse
+  fewer over the weekend limit, from the last overtime step.
+- Generating takes about twice as long when a nurse arrives with weekends in a row.
+
+### Files
+
+- `src/lib/history/`: `record-schedules.ts`, `load-real-work.ts` (new),
+  `repair-posting-dates.ts` (new), `fairness-history.ts`, `load-fairness-history.ts`;
+  `src/lib/engine/scheduler/`: `runner.ts`, `index.ts`, `agency.ts`, `eligibility.ts`;
+  `src/lib/scenarios/variants.ts`; `src/lib/engine/rule-engine.ts` and six rules;
+  `src/lib/staffing/`: `outside-assignments.ts`, `outside-conflicts.ts`,
+  `overtime-flag.ts`; `src/lib/coverage/`: `place-data.ts`, `place-check.ts`,
+  `staff-history.ts`, `find-candidates.ts`; `src/lib/callout/escalation.ts`;
+  `src/instrumentation.ts`; the schedule, staff, callout and open-shift routes; the
+  schedule and scenarios pages.
+
 ## [1.34.0] - 2026-12-23
 
 Fairness across schedules, stage 1: weekends in a row. A schedule now knows who worked the

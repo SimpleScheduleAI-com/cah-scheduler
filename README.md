@@ -129,7 +129,7 @@ CHANGELOG.md             # Version history
 
 ### Automated Schedule Generation
 
-Click **Generate Schedule** on any schedule page. The system makes five schedules in slightly different ways in the background and offers two:
+Click **Generate Schedule** on any schedule page. The system makes five schedules (ten when a nurse arrives with weekends in a row) in slightly different ways in the background and offers two:
 
 | Option                 | What it is                                                                                                                                                                                           |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

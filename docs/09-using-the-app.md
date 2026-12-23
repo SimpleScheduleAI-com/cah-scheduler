@@ -305,6 +305,8 @@ The unit dropdown shows the **staff count** for each unit. If a unit has no acti
 
 If another schedule of the same unit already covers some of the same dates, the schedule is still created and the dialog shows a warning instead of closing, naming the other schedule ("Another schedule for ICU covers some of these dates: ... They are treated as alternative drafts."). Click **Open schedule** to go on. This is normal when you build a second draft to compare.
 
+**Which draft counts.** For each unit and date only one schedule is real: the one you published, or, if none is published, your newest draft with people in it. Shifts in any other draft, or in a schedule you archived without publishing it, do not stop a nurse from working somewhere else and do not count for weekends. The schedule list and the top of the schedule's page tell you: "Not counted for cover or history: a newer draft covers these dates." You can still open and change that draft; its own shifts always count while you work in it.
+
 The dialog defaults to the unit used in your most recent non-archived schedule, so returning users don't have to re-select it every time.
 
 **All units.** Pick **All units** to create the period's schedule for every unit in one step: one schedule per unit, with the same dates and each unit's own shifts. Each is named with the unit in front, for example "ICU Feb/Mar" and "Med-Surg Feb/Mar", unless the name you typed already contains the unit's name as a whole word. When it is done the dialog stays open and tells you how many schedules were created. A unit that already has a schedule (not archived) with exactly these dates is skipped, and the dialog says which one and names its existing schedule. If every unit already has one, nothing is created. If a unit that needs a schedule has no shifts set up, nothing is created for any unit and the message names the units: add their shifts under Units, then try again. Picking one unit works as before.
@@ -445,7 +447,7 @@ Once you save a census tier for a shift:
 
 ### What Is a Scenario?
 
-Every time you click **"Generate Schedule"**, the app makes five complete schedules in slightly different ways and offers you two of them:
+Every time you click **"Generate Schedule"**, the app makes five complete schedules in slightly different ways (ten when a nurse arrives with weekends in a row from the schedule before) and offers you two of them:
 
 | Option                 | What it is                                                                       | Put on the schedule?                                             |
 | ---------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
@@ -617,7 +619,7 @@ When the nurse being replaced is an LVN or a CNA, a candidate with the same lice
 
 **The agency line.** It says whom to ask the agency for: the license and the unit, for example "Ask for an LVN trained for Med-Surg". When the nurse who left was the charge nurse there is no agency line. If none of your own staff can take the shift, the message on the shift tells you to ask for an RN who can be charge nurse.
 
-**Units.** Replacement candidates for a callout or an open shift are only nurses trained for the shift's unit. Their rest, availability and hours are checked against every schedule, including other units' schedules. This is stricter than the assignment dialog, which looks only at the schedules that count for this one, so a nurse can be listed as available in the dialog and still not be offered as a candidate.
+**Units.** Replacement candidates for a callout or an open shift are only nurses trained for the shift's unit. Their rest, availability and hours are checked against this schedule and the other schedules that are real, including other units' schedules (see "Which draft counts" above). When a shift somewhere else stops a nurse, the reason names it: "Already working ICU Night Shift on Mon, Jan 4, in "ICU Jan"".
 
 **The same rules when you save.** The list and the save use one check: active, trained for the unit, the right role (an RN may cover an LVN or CNA place), able to be charge when the charge nurse left, not on leave, not called out that day, a PRN nurse only on dates she offered, in the ICU and ER Level 2 or above (with a Level 4 or above RN on the shift for a Level 2 nurse), in any other unit a Level 5 nurse on the shift when she is Level 1, no overlap, 10 hours of rest, 60 hours in any 7 days, days in a row, and the on-call limits for an on-call shift. If something changed since the list was made, the app refuses and gives each reason, for example "Ann Lee is not trained for ICU." Nothing is saved.
 

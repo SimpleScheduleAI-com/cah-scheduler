@@ -436,20 +436,13 @@ subagent completes work in the same tree, before building on top of them.
 
 ## Units aware of each other: limits to know (2026-11-16)
 
-- **Two alternative drafts of the OTHER unit for the same dates both count.**
-  Outside assignments are every working row of a draft or published schedule of
-  a different unit inside the dates, so a nurse's shifts in both drafts are
-  commitments here, and her hours in both are taken off her target. Archive the
-  draft you do not want counted. (Two drafts of the SAME unit are the opposite:
-  they are alternatives and are ignored inside the dates.)
-- **Candidate queries are stricter than the assignment dialog.** Callout and
-  open-shift coverage (`place-data.ts`, lists and saves alike) reads a nurse's
-  availability, rest and hours from every schedule, archived ones and same-unit
-  alternative drafts included. The dialog and the generator use the outside
-  assignments of the schedule (archived rows inside the dates and same-unit
-  alternatives are left out). A nurse can be available in the dialog and not be
-  offered as a candidate. Known inconsistency; the stricter side errs toward
-  not offering someone who may be double-booked.
+- **Of two drafts of the other unit only the newest with people in it counts**
+  (1.34.1; before, both did). So making a second draft for the ICU frees a nurse
+  from the first one at once. The list and the page say which draft is not counted.
+- **Never query a nurse's shifts across schedules without `loadRealWork`.**
+  `assignment` holds the rows of every schedule. Until 1.34.0 callout and open-shift
+  coverage read all of them on purpose, and an archived January draft refused a nurse
+  for a January night. The candidates and the dialog now ask the same function.
 - **Applying an older variant after another unit changed is reported at apply,
   not prevented.** A stored variant is a snapshot. If another unit's schedule
   gained shifts for a nurse since it was generated, applying it can clash with
@@ -566,17 +559,8 @@ subagent completes work in the same tree, before building on top of them.
   replacement candidates' `hoursThisWeek` (and so "Cost of this shift") comes from
   `place-check.ts`, counting the nurse's working assignments in every schedule;
   it does not go through the outside-assignments loader that `scheduleCost` and the
-  generator use. They are two readers, and they differ: the candidate lists count a
-  nurse's hours across every schedule, archived and alternative drafts included,
-  while a schedule's cost counts other schedules as the generator does (alternative
-  drafts of the same unit and archived schedules inside the dates are left out). So a
-  quoted "cost of this shift" can differ from what the schedule's cost rises by when
-  the nurse is filled in.
-- **Two alternative drafts of another unit both count toward a nurse's 40 hours.**
-  The outside-assignments loader (§5.2) reads every other schedule that counts, so
-  a nurse who is on two drafts of the same unit has both counted, in the overtime
-  flag and therefore in the cost's overtime premium. Inherited, not introduced by
-  the cost rule.
+  generator use. They are two readers, and since 1.34.1 both count only
+  the schedules that are real work (`loadRealWork`).
 - **A cross-unit fill's cost is split between the units' costs.** A nurse with
   36 hours in the ICU who covers a Med-Surg shift: the premium lands on whichever
   shift crosses 40 hours in date order, in whichever schedule that shift sits, and
@@ -1258,7 +1242,8 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
 - **A saved option is a picture of an earlier day.** Whatever writes one into a
   schedule must ask approved leave again (`approvedLeaveCheck`, 1.32.5).
 - **The overtime re-mark works in every schedule she has that week**, archived ones
-  included. Her shifts there stay; a mark can change.
+  included. Her shifts there stay; a mark can change. Each schedule is marked as seen
+  from itself: its own shifts plus the real work elsewhere (1.34.1).
 - **What approval does, the practice examples' removal must undo**, the overtime mark
   included (`DELETE /api/practice-examples`).
 
@@ -1273,11 +1258,17 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
 - **"Weekends" and "weekend dates" differ at the start.** A question about one day (does
   she work the other day of this weekend?) reads the rows; a question about runs reads
   the record. A schedule that starts on a Sunday has half a weekend in each.
-- **An empty newer draft is the record of its dates.** A second draft for last month
-  with nobody on it hides the first one, so everyone looks free. "Looked back at" names
-  the draft that was read; archive the empty one.
-- **A posting date from before 1.34.0 can be stale.** Unpublishing did not clear it. A
-  schedule withdrawn AND archived before 1.34.0 still counts as posted. "Looked back at"
-  names it as published.
+- **A posting date from before 1.34.0 could be stale.** Unpublishing did not clear it.
+  `repairPostingDates` clears it at server start where the change log's last posting entry
+  is a withdrawal (1.34.1). A schedule whose log was erased (a second import clears it)
+  keeps its date.
+- **A small tie-break can cost a charge nurse.** Passing over one nurse for one weekend,
+  among equals, sent a whole build another way and left a night without a charge nurse
+  (1.34.0, stress roster K). A choice that is safe where it is made says nothing about the
+  finished schedule: compare finished builds, with and without it, on the fairness order.
+- **The second five builds are measured WITH the record.** Measure them without it and
+  they look better than they are.
+- **`incomingRun` decides if they are made at all.** A new thing the builds read from the
+  record needs the same comparison.
 - **A test that counts loads must not mock the loader module.** The mock kept a database
   handle of an earlier test file open. Count at the pure `buildFairnessHistory`.

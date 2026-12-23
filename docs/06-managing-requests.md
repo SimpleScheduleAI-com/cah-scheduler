@@ -248,6 +248,8 @@ When you click "Approve" on a swap between two nurses, the app checks each nurse
 | **Already off or on it** | She called out that day, or she already has a record on that shift                                        |
 | **Request out of date**  | One of the shifts now belongs to someone else, or was called out or cancelled, since the request was made |
 
+Shifts in other schedules count too, for example in another unit, and the reason names that schedule: "already working ICU Night Shift on Mon, Jan 4, in "ICU Jan"". Only real schedules count: the published one, or your newest draft with people in it. A shift in an archived draft, or in a draft you replaced, stops nobody. The same holds for callouts, open shifts and cover after a leave.
+
 If any check fails, the window lists every reason. The swap is **not** made and the request stays Pending, so you can deny it or look into it.
 
 If every check passes, the window says who takes which shift before you confirm. It may also show a note that does not stop you, for example that a nurse would work 48 hours that week, 8 of them overtime.

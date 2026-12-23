@@ -279,7 +279,7 @@ An on-call shift that runs past midnight into her leave is flagged too, but the 
 
 **Overtime or agency?** When nobody can cover a shift without overtime, the app's usual way is to ask a staff nurse to work one extra shift (up to 48 hours that week) before it books an agency nurse, because the extra shift costs less. Past 48 hours, it books agency instead of asking for more. Overtime the schedule suggests still has to be agreed with the nurse: in Texas a hospital generally cannot require it.
 
-Each time you generate, the app makes five schedules, and not all of them use that order (see "The Two Options" in the Generating Schedules guide):
+Each time you generate, the app makes five schedules (ten when a nurse arrives with weekends in a row from the schedule before), and not all of them use that order (see "The Two Options" in the Generating Schedules guide):
 
 - **The fairness way** books an agency nurse who would not be on overtime before it asks a staff nurse for an extra shift. Nobody is asked to stay while agency can work.
 - **The cost way** keeps the usual order among nurses who would not be on overtime: the right role first, then a nurse within the hours she is hired for, and only then whoever costs least at her hourly rate (for example a part-time nurse at her own rate before a dearer per-diem nurse). When everyone who could take the shift would be on overtime or is agency, it picks whoever costs least for that shift, overtime pay included: an extra shift or agency, whichever is cheaper. It uses dollars only when every nurse who could take the shift has an hourly rate; otherwise it uses the usual order.
@@ -360,7 +360,9 @@ This is a firm rule, not just a preference — a 0.5 FTE nurse working 36 hours 
 
 **Across schedules (version 1.34):** the count goes on from one schedule into the next. If Maria worked the last two weekends of January, the first weekend of February would be her third in a row, and the scheduler looks for somebody else. The weekend is still staffed when there is nobody else: her run is then flagged, and the message says "counting the weekends before this schedule".
 
-**Which earlier schedules count:** for each unit and each day, the one you published. If none was published, your newest draft. An old schedule you archived counts if it had been published, and does not count if it never was. A weekend she did not work ends the run, whether she was off, on leave, or no schedule covered that week. The app tells you which schedules it read: "Looked back at: Med-Surg Jan 2027 (draft)".
+**A shorter run never costs more important things.** The app first makes sure that shifts are covered, that staff do not work more overtime and that no more preferences are missed. Only between schedules that are equal on those does it choose the one with fewer weekends in a row.
+
+**Which earlier schedules count:** for each unit and each day, the one you published. If none was published, your newest draft that has people in it. An old schedule you archived counts if it had been published, and does not count if it never was. A weekend she did not work ends the run, whether she was off, on leave, or no schedule covered that week. The app tells you which schedules it read: "Looked back at: Med-Surg Jan 2027 (draft)".
 
 **Who is flagged:** your regular staff (full-time, part-time and float). Per-diem and agency nurses choose the days they offer, so a nurse who offered every weekend is not flagged for working them.
 
