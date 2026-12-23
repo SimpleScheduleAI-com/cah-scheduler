@@ -545,13 +545,27 @@ ordinary per-schedule job and reads the earlier ones as outside assignments.
   transaction, a unit without an active shift stops everything (400), a unit with a
   non-archived schedule of exactly the same dates is skipped and returned in
   `skipped` (409 when all are).
-- **Current schedule per unit** — `currentScheduleForUnit`
-  (`src/lib/schedules/current.ts`, pure): published covering today, else most
-  recent published, else most recent draft; archived and the PRN template are
-  never candidates. The dashboard route calls it and the analytics default reads
-  it through `loadCurrentSchedule` (`current-db.ts`); the onboarding guide's counts
-  just leave the PRN template out. The dashboard shows a unit switcher (a unit's view
-  or "All units" with one card per unit and hospital totals), kept in the browser.
+- **The schedule a unit shows** — `shownSchedule`
+  (`src/lib/schedules/current.ts`, pure): published covering today, else the draft
+  covering today, else the next to start, else the last ended, always with which
+  of the four it is (`state`) and the words for it (`shownScheduleNote`); archived
+  and the PRN template are never candidates; "today" is `hospitalToday()`. The
+  dashboard, the To do list and the leader summary call it and the analytics
+  default reads it through `loadShownSchedule` (`current-db.ts`); the onboarding
+  guide's counts just leave the PRN template out. The notices "ends soon" and
+  "has ended" are `scheduleAlerts` (`ended-notice.ts`). The dashboard shows a unit
+  switcher (a unit's view or "All units" with one card per unit and hospital
+  totals), kept in the browser.
+- **One way of counting** — `src/lib/staffing/shift-counts.ts`: `shiftCounts`
+  gives every shift of a schedule its need, coverage, open places, `noCharge`,
+  `noSupervisor` and the same in words; `totalsOf`/`addTotals` add them up;
+  `splitByNow` parts shifts that are over from those to come. Need and coverage are
+  `needForShiftRow`/`computeCoverage`; charge and supervision are the rule
+  evaluators themselves. Dashboard, analytics, To do and leader summary count
+  nowhere else. What waits for the manager is read once, in
+  `loadManagerQueue` (`src/lib/queue/manager-queue.ts`), by the dashboard, the
+  menu's badges and the To do page. `src/__tests__/queue/one-count.test.ts` holds
+  the pages to equal numbers.
 
 Key files: `src/lib/engine/scheduler/group.ts`, `src/lib/schedules/generation-status.ts`,
 `src/lib/schedules/current.ts`, `src/lib/schedules/create-for-unit.ts`.

@@ -23,7 +23,8 @@ import { spawnSync } from "child_process";
 import fs from "fs";
 import path from "path";
 import os from "os";
-import { addDays, format } from "date-fns";
+import { hospitalToday } from "@/lib/date/hospital-time";
+import { addDays } from "@/lib/date/week";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -74,7 +75,7 @@ afterAll(() => {
 });
 
 function dayOut(n: number): string {
-  return format(addDays(new Date(), n), "yyyy-MM-dd");
+  return addDays(hospitalToday(), n);
 }
 
 /** Seeds one published schedule spanning the given day offsets, then returns

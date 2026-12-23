@@ -23,7 +23,9 @@ import { spawnSync } from "child_process";
 import fs from "fs";
 import path from "path";
 import os from "os";
-import { addDays, format } from "date-fns";
+import { hospitalToday } from "@/lib/date/hospital-time";
+import { addDays } from "@/lib/date/week";
+import { formatDateAs } from "@/lib/date/display";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -74,7 +76,7 @@ afterAll(() => {
 });
 
 function dayOut(n: number): string {
-  return format(addDays(new Date(), n), "yyyy-MM-dd");
+  return addDays(hospitalToday(), n);
 }
 
 interface SeedOptions {
@@ -355,7 +357,7 @@ describe("GET /api/dashboard with several units", () => {
     expect((await dashboard("?unit=ICU")).scheduleEndingSoon).toBeNull();
   });
 
-  it("an ended published schedule with a draft covering today for the same unit says to publish that draft; the other unit still asks for a next period", async () => {
+  it("an ended published schedule with a draft covering today for the same unit says to publish that draft; the other unit names the next one", async () => {
     const { endedNoticeText } = await import("@/lib/schedules/ended-notice");
     await seed({
       schedules: [
@@ -387,8 +389,12 @@ describe("GET /api/dashboard with several units", () => {
     );
     expect(icu.scheduleEnded.draft).toBeUndefined();
     expect(endedNoticeText(icu.scheduleEnded)).toBe(
-      `ICU: no schedule covers today — the last one ended ${dayOut(-2)}. Create and publish the next period`,
+      `ICU: no schedule covers today. Next: "ICU icu2" starts ${formatDateAs(dayOut(10), "EEE, MMM d")}, not published yet.`,
     );
+    // What each card shows says what it is.
+    expect(ms.scheduleInfo).toMatchObject({ id: "ms2", state: "draft" });
+    expect(ms.scheduleNote).toBe("Draft, not published");
+    expect(icu.scheduleInfo).toMatchObject({ id: "icu2", state: "next" });
     // One unit alone, through the switcher.
     const one = await dashboard("?unit=Med-Surg");
     expect(one.scheduleEnded.draft).toEqual({

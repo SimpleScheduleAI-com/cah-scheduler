@@ -2192,3 +2192,28 @@ the 7 days again.
 - **A person with records is not deleted** (129f), but marked inactive.
 - **Old log entries are put in words when read, not rewritten** (129k): the log is a
   record.
+
+## 2026-12-24 — One counting module, and a schedule is always shown with what it is
+
+The dashboard, the menu, analytics and the schedule page each counted gaps in
+their own code, and "0 understaffed shifts" could stand beside shifts with no
+charge nurse. Now `src/lib/staffing/shift-counts.ts` is the one place that counts
+places, charge nurses and supervisors, and `src/lib/queue/manager-queue.ts` the
+one place that reads what waits for the manager. A shift needs attention when it
+has an open place, no charge nurse or no supervisor; the three are shown apart,
+and fill rate keeps its meaning (places only).
+
+- Charge and supervision are answered by the rule evaluators, not written again,
+  so the count equals the schedule page's flags. For the ICU and ER that includes
+  the rule's wider half: a staffed shift with no RN of Level 4 or above, with or
+  without a Level 2 nurse on it. One addition: a shift with nobody on it has no
+  charge nurse (the rule skips empty shifts).
+- Which schedule is shown changes the rule of 2026-11-16: a draft covering today
+  now comes before a published schedule of the past or the future, and whatever
+  is shown says which of the four cases it is.
+- A badge by kind (Callouts, Leave) counts every open record of the kind, as that
+  page lists them, also for shifts that are over. The To do number counts only
+  what the manager can act on now.
+
+If wrong: a hospital that does not want the wider ICU/ER rule switches the rule
+off, and the count follows.

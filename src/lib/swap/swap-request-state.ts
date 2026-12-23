@@ -145,19 +145,6 @@ export function swapNotAgreed(requestId: string): NotAgreed | null {
   };
 }
 
-/**
- * How many requests wait for the manager: both nurses agreed, or it is an open
- * request. One that still waits for a nurse is not counted.
- */
-export function readySwapCount(): number {
-  return db
-    .select()
-    .from(shiftSwapRequest)
-    .where(eq(shiftSwapRequest.status, "pending"))
-    .all()
-    .filter((r) => sidesStillToAgree(r).length === 0).length;
-}
-
 /** A request the app denied by itself, with what its two nurses are told. */
 export interface VoidedSwap {
   requestingStaffId: string;

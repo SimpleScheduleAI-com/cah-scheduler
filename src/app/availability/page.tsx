@@ -48,9 +48,19 @@ interface StaffMember {
   homeUnit: string | null;
 }
 
+/** Somebody with no date offered from `from` to `to`, counted by the server. */
+interface MissingPerson {
+  id: string;
+  firstName: string;
+  lastName: string;
+  from: string;
+  to: string;
+}
+
 export default function AvailabilityPage() {
   const [availability, setAvailability] = useState<PRNAvailability[]>([]);
   const [prnStaff, setPrnStaff] = useState<StaffMember[]>([]);
+  const [missingSubmissions, setMissing] = useState<MissingPerson[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -64,11 +74,13 @@ export default function AvailabilityPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [availData, staffData] = await Promise.all([
+      const [availData, staffData, missing] = await Promise.all([
         fetchJson<PRNAvailability[]>("/api/prn-availability"),
         fetchJson<StaffMember[]>("/api/staff"),
+        fetchJson<MissingPerson[]>("/api/prn-availability/missing"),
       ]);
       setAvailability(availData);
+      setMissing(missing);
       setPrnStaff(staffData.filter((s) => s.employmentType === "per_diem"));
     } catch {
       setLoadError(
@@ -82,12 +94,6 @@ export default function AvailabilityPage() {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
-
-  // Find PRN staff who haven't submitted
-  const submittedStaffIds = new Set(availability.map((a) => a.staffId));
-  const missingSubmissions = prnStaff.filter(
-    (s) => !submittedStaffIds.has(s.id),
-  );
 
   // Open the dialog, optionally pre-selecting a nurse (from a Missing banner
   // chip). The dialog pre-loads any availability they already have on file.
@@ -123,7 +129,7 @@ export default function AvailabilityPage() {
               Missing Submissions
             </CardTitle>
             <CardDescription>
-              The following PRN staff have not submitted their availability
+              These PRN staff have offered no date for the coming schedule
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -136,7 +142,8 @@ export default function AvailabilityPage() {
                   onClick={() => openDialog(s.id)}
                 >
                   <CalendarPlus className="size-3.5" />
-                  {s.firstName} {s.lastName}
+                  {s.firstName} {s.lastName} ({formatDateAs(s.from, "MMM d")} –{" "}
+                  {formatDateAs(s.to, "MMM d")})
                 </Button>
               ))}
             </div>

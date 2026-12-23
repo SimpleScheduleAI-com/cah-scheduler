@@ -333,7 +333,7 @@ session — that rule is in CLAUDE.md and is not optional.
   deleted, and old case-variant duplicate units.
 - 2026-11-16 — Plan 5 (generate all units, v1.17.0): closed the trap that the
   dashboard and analytics show one "latest" schedule even with two units (a
-  unit's current schedule is one rule, `currentScheduleForUnit`); added five
+  unit's current schedule is one rule, `shownSchedule`); added five
   traps, in "Generating all units: limits to know" below.
 - 2026-11-16 — Stage 3 Dollars (labor cost, v1.18.0): added six traps, in "Labor
   cost: limits to know" below. The `db:generate` trap under Build / deploy was hit

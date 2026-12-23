@@ -157,31 +157,29 @@ When import completes, the page shows a success screen with:
 ### What You'll See
 
 - **Unit switcher** — When your hospital has more than one unit, a row of buttons at the top lets you choose a unit or **All units**. It opens on **All units**, and the app remembers your choice in this browser. With one unit there is no switcher.
-- **All units view** — One card per unit, each headed "ICU · Current Schedule" (or the unit's name): the schedule, the unit's staff, its fill rate, understaffed shifts and open callouts. Under them, hospital totals add the units together. The fill rate is places filled over places needed across all units, not an average of each unit's percentage. A card whose unit has no schedule yet offers **Create Schedule →**.
-- **A unit's view** — Choose a unit and the page shows that unit's current schedule, with the same cards and numbers for that unit alone.
-- **Which schedule is "current"** — For each unit, the published schedule that covers today. If none covers today, its most recent published schedule; if it has none, its most recent draft. Archived schedules never count.
-- **Current Schedule card** — In a unit's view, and in a hospital with one unit, a full-width card at the top showing the active schedule name, status, date range, and fill rate (places filled over places needed, for example 372/420 places filled). Includes a direct button to open the Schedule Builder.
+- **All units view** — One card per unit: the schedule, the unit's staff, its fill rate, the shifts that need attention and the open callouts. Under them, hospital totals add the units together. The fill rate is places filled over places needed across all units, not an average of each unit's percentage. A card whose unit has no schedule yet offers **Create Schedule →**.
+- **A unit's view** — Choose a unit and the page shows that unit's schedule, with the same cards and numbers for that unit alone.
+- **Which schedule is shown** — For each unit, the published schedule that covers today, headed "Current schedule". If none is published for today, the draft that covers today, marked **Draft, not published**. If nothing covers today, the next one to start, with its start date, for example **No schedule covers today for ICU. Next: "ICU Feb–Mar" starts Mon, Feb 1.** If nothing follows, the last one, with the day it ended. "Today" is the date at your hospital. Archived schedules never count.
 - **Getting Started checklist** — Appears on first use (amber card) until three setup steps are complete: import staff, configure units, create a schedule. Dismissible once you've read it.
-- **Needs Attention** — Live alert row that flags items requiring action:
-  - **Shifts with excess staff** (blue dot) — one or more shifts have more active staff than the census tier requires; click the alert to open the schedule grid and use the assignment dialog's flex-home suggestions to decide who to release
-  - Pending leave requests
-  - Open shifts needing coverage
-  - PRN staff who haven't submitted availability
-  - A unit's current schedule ending within 7 days (when no next period exists yet), or no schedule covering today. With several units each notice names the unit, so another unit's later schedule no longer hides it. When the published schedule has ended and the unit already has a draft for the current dates, the notice says so instead of asking for a new period: for example **Med-Surg: "Med-Surg Feb/Mar" has ended. Publish "Med-Surg Apr/May" to put the current period in front of your nurses.** (one unit: without the unit name)
-- Shift swaps are counted when they are ready for your decision, not while they wait for a nurse's answer.
-- Pending leave requests, shift swaps, open shifts and recent activity are the same in every view: they cover the whole hospital, whichever unit you chose.
-- **Metric cards** — Staff count, fill rate, understaffed shifts, **excess-staff shifts**, and open callouts. Fill rate counts places by role, for example **372/420 places filled**: an RN place held by a CNA is not filled, and an extra CNA does not make up for a missing RN. A shift counts as understaffed when any role is short. On-call shifts are left out of both. A shift counts as having excess staff only when every place is filled and someone is left over.
-- **Estimated cost** — What the current schedule costs in dollars, on each unit's card ("Estimated cost") and as a card of its own among the numbers; in **All units** the card is the sum of the units. Under the figure a muted line says which period it covers (the current schedule's dates, for example "Nov 16 – Dec 27"; with **All units**, "current schedules"), and another says how much of it is overtime premium (for example "$1,240 overtime premium" or "No overtime premium"; when some staff have no rate and the premium is $0 the line is left out, because their hours may be overtime). A unit with no schedule shows a dash. When nobody on the schedule has an hourly rate it says "Add hourly rates on the Staff page" instead of a figure, and when some staff have no rate it adds the note "N staff have no hourly rate: H h not costed." One line under the numbers says "Estimate: base pay, with overtime at 1.5× over 40 hours in a Monday–Sunday week. Shift differentials and benefits are not included." See "Labor Cost" under Schedule for how the figure is worked out.
+- **Needs Attention** — The first lines of your **To do** list, the soonest shift first: shifts with an open place, no charge nurse or no supervisor, callouts, open shifts, agency requests, leave waiting for your answer and swaps ready for your decision. Each line says what it is, which unit and when, and has one button to the page where you decide. **Show all** opens the whole list. Shifts that are over are not listed. Under the lines, notices about:
+  - Shifts with excess staff (blue): more people than the shift needs. Open the schedule to decide who can go home
+  - PRN staff who offered no date for the coming schedule (dates they gave for an earlier one do not count)
+  - Staff who cannot be scheduled because they have no unit
+  - A unit's schedule that ends within 7 days with nothing after it, or no schedule covering today. When the published schedule has ended and the unit already has a draft for the current dates, the notice says so: for example **Med-Surg: "Med-Surg Feb/Mar" has ended. Publish "Med-Surg Apr/May" to put the current period in front of your nurses.** (one unit: without the unit name)
+- With a unit chosen, Needs Attention shows that unit's lines. Recent activity always covers the whole hospital.
+- **Metric cards** — Staff count, fill rate, **shifts that need attention**, excess-staff shifts and open callouts. Fill rate counts places by role, for example **372/420 places filled**: an RN place held by a CNA is not filled, and an extra CNA does not make up for a missing RN. It shows 100% only when every place is filled.
+- **Shifts that need attention** — A shift is counted once when it has an open place, no charge nurse, or no supervisor, even if every place is filled. Under the number the three are shown apart: places open, shifts with no charge nurse, shifts missing a supervisor (a Level 1 nurse without a Level 5 on the shift, or an ICU or ER shift with no RN of Level 4 or above). The card also says how many of those shifts are still to come. On-call shifts are left out.
+- **Estimated cost** — What the schedule shown costs in dollars, on each unit's card ("Estimated cost") and as a card of its own among the numbers; in **All units** the card is the sum of the units. Under the figure a muted line says which period it covers (the current schedule's dates, for example "Nov 16 – Dec 27"; with **All units**, "schedules shown"), and another says how much of it is overtime premium (for example "$1,240 overtime premium" or "No overtime premium"; when some staff have no rate and the premium is $0 the line is left out, because their hours may be overtime). A unit with no schedule shows a dash. When nobody on the schedule has an hourly rate it says "Add hourly rates on the Staff page" instead of a figure, and when some staff have no rate it adds the note "N staff have no hourly rate: H h not costed." One line under the numbers says "Estimate: base pay, with overtime at 1.5× over 40 hours in a Monday–Sunday week. Shift differentials and benefits are not included." See "Labor Cost" under Schedule for how the figure is worked out.
 
 ### Common Tasks
 
-| Task                       | How To                                               |
-| -------------------------- | ---------------------------------------------------- |
-| Open the current schedule  | Click "Open Schedule Builder →" on the schedule card |
-| Create your first schedule | Click "Create Schedule →" on the schedule card       |
-| Follow the setup guide     | Check the Getting Started card (amber)               |
-| Jump to an alert           | Click any item in the Needs Attention row            |
-| Dismiss the checklist      | Click the × on the Getting Started card              |
+| Task                       | How To                                         |
+| -------------------------- | ---------------------------------------------- |
+| Open the schedule          | Click "Open Schedule →" on the schedule card   |
+| Create your first schedule | Click "Create Schedule →" on the schedule card |
+| Follow the setup guide     | Check the Getting Started card (amber)         |
+| Act on a line              | Click its button in Needs Attention            |
+| Dismiss the checklist      | Click the × on the Getting Started card        |
 
 ---
 
