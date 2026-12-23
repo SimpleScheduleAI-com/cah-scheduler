@@ -1,6 +1,6 @@
 # CAH Scheduler - Complete Rules Specification
 
-**Document Version:** 1.24.1
+**Document Version:** 1.24.2
 **Last Updated:** December 23, 2026 (v1.24.1)
 **Purpose:** This document describes all scheduling rules and logic implemented in the CAH Scheduler application. Please review and mark any rules that need modification.
 
