@@ -31,9 +31,11 @@ schedule generator are unchanged.
   the reason "Another swap for this shift was approved." and an audit entry. Leave
   approval already did this for the shifts it cancels; both now use one function
   (`voidPendingSwaps`).
-- **One waiting request per shift given up** (`app/api/swap-requests/route.ts`),
-  from the manager's dialog and the nurse page. Two nurses may still ask for the
-  same colleague's shift.
+- **The same swap request cannot wait twice** (`app/api/swap-requests/route.ts`),
+  from the manager's dialog or the nurse page: the same two shifts, or a second
+  open request for one shift, answers "This swap request is already waiting for a
+  decision." (HTTP 409). A nurse may still ask several colleagues about one shift;
+  approving one of the requests denies the others.
 - **The check before approval shows an out-of-date request**
   (`app/api/swap-requests/[id]/validate/route.ts`) instead of "No violations
   found".
@@ -46,10 +48,21 @@ schedule generator are unchanged.
   away as well as the one she took, so two nurses at 36 hours trading equal
   shifts were both marked. The mark shows in the schedule, on the nurse's page, in
   Analytics and in the Excel export's Overtime column. It is now recomputed after
-  the shifts have moved, for both nurses and both weeks, by the function every
-  other change by hand uses, so a nurse who drops below 40 hours also loses her
-  mark. Marks stored by earlier swaps are corrected at the next change in that
-  nurse's week or the next generation, not by this update.
+  the shifts have moved, for each nurse in the swap and each week it touches, in
+  every schedule she has that week (a Med-Surg swap can end the overtime of an ICU
+  shift).
+- **A shift a nurse no longer works does not stay marked as overtime.** The
+  re-check after a swap, a call-out, a fill or a manual add or remove skipped
+  called-out, cancelled and swapped-away shifts, so an old mark stayed on them.
+- **The Excel export no longer lists a swapped-away shift** under the nurse who
+  gave it up, in the grid or in the list by staff member
+  (`app/api/schedules/[id]/export/route.ts`). Called-out and cancelled shifts were
+  already left out.
+- **Overtime marks that can still be out of date:** approving leave does not
+  re-check them, and a call-out, a fill or a manual add or remove re-checks only
+  its own schedule. Marks stored by earlier versions stay until the next such
+  change in that nurse's week and schedule, or the next generation. The labor cost
+  figures are worked out fresh and are not affected.
 - **A nurse sign-in with no staff record is refused** by her notifications and by
   the list of colleagues for a swap (`app/api/my/notifications/route.ts`,
   `app/api/my/swap-options/route.ts`), as the other nurse routes do since 1.23.2.
@@ -62,8 +75,9 @@ schedule generator are unchanged.
   `docs/05-scheduling-rules.md`, `docs/06-managing-requests.md`,
   `docs/09-using-the-app.md`, `docs/ARCHITECTURE.md`, `docs/KNOWN-TRAPS.md`.
 - Tests: new `swap/swap-ownership.test.ts`, `swap/swap-overtime.test.ts` and
-  `nurse/own-data-only.test.ts` (the real routes on a scratch database); `swap/approve-stale-assignment.test.ts` and
-  `swap/create-ownership.test.ts` adjusted.
+  `nurse/own-data-only.test.ts` (the real routes on a scratch database);
+  `cost/schedule-cost.test.ts` extended; `swap/approve-stale-assignment.test.ts`
+  and `swap/create-ownership.test.ts` adjusted.
 
 ---
 

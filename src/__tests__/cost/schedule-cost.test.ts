@@ -665,6 +665,42 @@ describe("scheduleCost on a hand-made database", () => {
     await expectCoherent(w, s.id, "after the call-out");
   });
 
+  it("a called-out shift does not keep its own overtime flag, after the call-out or after a removal by hand", async () => {
+    const w = await world();
+    const ana = w.person("Ana");
+    const s = w.sched("Med-Surg");
+    const day = w.def("Med-Surg");
+    const [mon, , , fri] = [MON, WED, THU, FRI].map((d) => {
+      const sh = w.mkShift(s.id, day.id, d);
+      return { sh, a: w.assign(s.id, sh.id, ana.id) };
+    });
+    const { eq } = await import("drizzle-orm");
+    const flagFriday = () =>
+      w.db
+        .update(w.schema.assignment)
+        .set({ isOvertime: true })
+        .where(eq(w.schema.assignment.id, fri.a.id))
+        .run();
+    flagFriday();
+    const route = await import("@/app/api/callouts/route");
+    const res = await route.POST(
+      jsonReq("POST", "/api/callouts", {
+        assignmentId: fri.a.id,
+        shiftId: fri.sh.id,
+        staffId: ana.id,
+        reason: "sick",
+      }),
+    );
+    expect(res.status).toBeLessThan(300);
+    expect(await flagOf(w, fri.a.id)).toBe(false);
+
+    // A stale flag stored before 1.32.1 goes at the next change in her week.
+    flagFriday();
+    await removeByHand(mon.a.id);
+    expect(await flagOf(w, fri.a.id)).toBe(false);
+    await expectCoherent(w, s.id, "after the removal");
+  });
+
   it("a fill on the same date after an earlier 4 h shift, when she is at 36 h, is flagged", async () => {
     const w = await world();
     const ana = w.person("Ana");

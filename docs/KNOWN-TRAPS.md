@@ -581,10 +581,12 @@ subagent completes work in the same tree, before building on top of them.
 - **Some changes do not re-flag the overtime badge.** After a hand change in a
   schedule (callout logged or filled, open shift filled, swap approved, manual add
   or remove) the nurse's week in THAT schedule is re-flagged from the cost rule
-  (`reflagOvertimeForStaffWeek`). One thing still leaves a badge behind: a change
-  in ANOTHER unit's schedule does not re-flag this one (a nurse
-  whose ICU shifts change keeps her Med-Surg flags) until the next change here or
-  a generation. The dollars are computed fresh by `scheduleCost` and are right;
+  (`reflagOvertimeForStaffWeek`). Only a swap re-flags all her schedules that week.
+  Two things still leave a badge behind, until the next change here or a
+  generation: any other change in ANOTHER unit's schedule (a nurse whose ICU
+  shifts change keeps her Med-Surg flags), and approving leave, which cancels
+  shifts without re-flagging the week (the cancelled shift keeps its flag too).
+  The dollars are computed fresh by `scheduleCost` and are right;
   only a badge can lag.
 - **Option costs are as generated; the Cost check is made at generation.** A card's
   figure costs the option's stored assignments at today's rates, so it is not what
@@ -1123,8 +1125,13 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
 - **The overtime mark is recomputed after the assignments move, never worked out
   before.** Approval added the new shift to a week that still held the old one, so
   two nurses at 36 hours who traded equal shifts were both marked. Use
-  `reflagOvertimeForSwap` (all nurses, weeks and schedules of the swap) or
-  `reflagOvertimeForStaffWeek`, after the write.
+  `reflagOvertimeForSwap` (each nurse and week of the swap, in every schedule she
+  has that week) or `reflagOvertimeForStaffWeek` (one schedule), after the write.
+- **A row that is no longer worked can hold an old mark.** Re-flagging used to
+  skip `swapped` and `called_out` rows, so the shift a nurse gave up stayed marked
+  and the Excel export printed it. A reader of assignments must filter with
+  `isWorkingStatus`, not with its own list of statuses.
 - **A nurse cannot withdraw her own swap request** (`roles.ts` gives her no
-  DELETE). With one waiting request per shift, a request nobody answers holds that
-  shift until the manager denies it.
+  DELETE). A request nobody answers waits until the manager decides it or
+  another swap for one of its shifts is approved, and the same request cannot be
+  made again meanwhile. She can still ask another colleague.

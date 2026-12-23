@@ -27,7 +27,39 @@ async function nurses() {
       )
       .map((a) => a.shiftId)
       .sort();
-  return { ...w, overtimeOf };
+  /** Every row of `staffId` that carries the mark, whatever its status. */
+  const markedRows = (staffId: string) =>
+    w
+      .everything()
+      .assignments.filter((a) => a.staffId === staffId && a.isOvertime)
+      .map((a) => a.id)
+      .sort();
+  /** The exported workbook: the sheet with the Overtime column, and the grid as text. */
+  const exported = async () => {
+    const route = await import("@/app/api/schedules/[id]/export/route");
+    const res = await route.GET(
+      new Request("http://localhost/api/schedules/ms/export"),
+      { params: Promise.resolve({ id: "ms" }) },
+    );
+    const XLSX = await import("xlsx");
+    const wb = XLSX.read(new Uint8Array(await res.arrayBuffer()), {
+      type: "array",
+    });
+    const name = wb.SheetNames.find((n) =>
+      XLSX.utils
+        .sheet_to_json<string[]>(wb.Sheets[n], { header: 1 })[0]
+        ?.includes("Overtime"),
+    )!;
+    return {
+      staff: XLSX.utils
+        .sheet_to_json<Record<string, string>>(wb.Sheets[name], { defval: "" })
+        .map((r) => [Object.values(r)[0], r.Date, r.Overtime]),
+      grid: JSON.stringify(
+        XLSX.utils.sheet_to_json(wb.Sheets["Schedule Grid"], { header: 1 }),
+      ),
+    };
+  };
+  return { ...w, overtimeOf, markedRows, exported };
 }
 
 describe("the overtime mark after an approved swap", () => {
@@ -90,6 +122,60 @@ describe("the overtime mark after an approved swap", () => {
     expect((await w.approve("s")).status).toBe(200);
     expect(w.assignmentRow(`ann-${day(2)}`).status).toBe("swapped");
     expect(w.overtimeOf("ann")).toEqual([]);
+  });
+
+  it("the given-up shift itself loses the mark, and leaves the Excel export", async () => {
+    const w = await nurses();
+    for (const d of [2, 4, 6]) w.give("ann", day(d));
+    const fourth = w.give("ann", day(8), { isOvertime: true });
+    w.ask("s", [fourth, "ann"]);
+    expect((await w.approve("s")).status).toBe(200);
+    expect(w.markedRows("ann")).toEqual([]);
+    const { staff, grid } = await w.exported();
+    expect(staff).toEqual([
+      ["ann Test", day(2), ""],
+      ["ann Test", day(4), ""],
+      ["ann Test", day(6), ""],
+    ]);
+    expect(grid.split("ann Test").length - 1).toBe(3);
+  });
+
+  it("the Excel export shows no overtime after an equal trade", async () => {
+    const w = await nurses();
+    for (const d of [2, 4, 6]) w.give("ann", day(d));
+    for (const d of [3, 5, 7]) w.give("bea", day(d));
+    w.ask("s", [`ann-${day(2)}`, "ann"], [`bea-${day(3)}`, "bea"]);
+    expect((await w.approve("s")).status).toBe(200);
+    const { staff } = await w.exported();
+    expect(staff).toHaveLength(6);
+    expect(staff.filter((r) => r[2] !== "")).toEqual([]);
+    expect([...w.markedRows("ann"), ...w.markedRows("bea")]).toEqual([]);
+  });
+
+  it("a schedule that holds none of the swapped shifts is re-marked too", async () => {
+    const w = await nurses();
+    // Ann: Mon and Tue in Med-Surg, Thu and Fri in the ICU; Friday is marked.
+    // Both swapped shifts are Med-Surg ones.
+    const mon = w.give("ann", day(2));
+    w.give("ann", day(3));
+    w.give("ann", day(5), { scheduleId: "icu" });
+    w.give("ann", day(6), { scheduleId: "icu", isOvertime: true });
+    const bea = w.give("bea", day(11));
+    w.ask("s", [mon, "ann"], [bea, "bea"]);
+    expect((await w.approve("s")).status).toBe(200);
+    expect(w.markedRows("ann")).toEqual([]);
+    expect(w.markedRows("bea")).toEqual([]);
+  });
+
+  it("an open swap re-marks her other unit's schedule too", async () => {
+    const w = await nurses();
+    const mon = w.give("ann", day(2));
+    w.give("ann", day(3));
+    w.give("ann", day(5), { scheduleId: "icu" });
+    w.give("ann", day(6), { scheduleId: "icu", isOvertime: true });
+    w.ask("s", [mon, "ann"]);
+    expect((await w.approve("s")).status).toBe(200);
+    expect(w.markedRows("ann")).toEqual([]);
   });
 
   it("a shift already given up in an open swap is not counted as worked", async () => {

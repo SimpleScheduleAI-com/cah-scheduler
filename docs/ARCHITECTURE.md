@@ -561,11 +561,12 @@ is `RULES_SPECIFICATION.md` §12.14):
 - `week-bars.ts` — widths of the analytics page's stacked bar per week.
 - After a hand change the nurse's week in that schedule is re-flagged from the
   cost rule by `reflagOvertimeForStaffWeek` (`src/lib/staffing/overtime-flag.ts`;
-  it does not import the engine): `isOvertime` is set to "has premium hours in
-  `scheduleCost`". Called by the callout log and fill, the open-shift approve and
+  it does not import the engine): `isOvertime` is set to "is worked and has
+  premium hours in `scheduleCost`". Called by the callout log and fill, the open-shift approve and
   fill, and manual assignment add and remove, inside the write's transaction, so
-  the badge always agrees with `laborCost`. Swap approval calls it for each
-  nurse, week and schedule in the swap (`reflagOvertimeForSwap`).
+  the badges of that week and schedule agree with `laborCost`. Swap approval calls
+  it for each nurse and week in the swap, in every schedule she has that week
+  (`reflagOvertimeForSwap`). Leave approval does not call it.
 - Readers: the manager-only `GET /api/schedules/[id]/cost` (schedule page card,
   `src/components/cost/labor-cost-card.tsx`), `GET /api/scenarios` (each
   scenario's `estimatedCost`, as generated, `costDifferenceFromFairness` and

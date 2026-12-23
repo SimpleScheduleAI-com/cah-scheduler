@@ -84,7 +84,7 @@ export async function GET(
   // Group active assignments by shiftId
   const assignmentsByShift = new Map<string, typeof assignments>();
   for (const a of assignments) {
-    if (a.status === "called_out" || a.status === "cancelled") continue;
+    if (!isWorkingStatus(a.status)) continue;
     const list = assignmentsByShift.get(a.shiftId) ?? [];
     list.push(a);
     assignmentsByShift.set(a.shiftId, list);
@@ -295,7 +295,7 @@ export async function GET(
     { name: string; role: string; rows: string[][] }
   >();
   for (const a of assignments) {
-    if (a.status === "called_out" || a.status === "cancelled") continue;
+    if (!isWorkingStatus(a.status)) continue;
     const shiftInfo = shiftInfoMap.get(a.shiftId);
     if (!shiftInfo) continue;
     const key = a.staffId;

@@ -169,7 +169,7 @@ A shift swap is when two staff members trade shifts with each other.
 
 A swap request must name a shift that belongs to the person asking and is still assigned; a nurse cannot ask to swap another nurse's shift.
 
-A shift can be given up in only one waiting request at a time. If a request for that shift is already waiting, approve or deny it first; the app refuses a second one and says so. Two nurses may still both ask for the same colleague's shift.
+A nurse may ask several colleagues about the same shift, and may also have an open request for it. When you approve one, the app denies the others. Only an exact repeat is refused while the first is waiting: the same two shifts, or a second open request for the same shift. The app then says "This swap request is already waiting for a decision."
 
 ```
 Manager logs swap request (Log Swap Request button)
@@ -222,7 +222,7 @@ When you approve a swap, the app denies every other waiting request for either o
 
 A request that was already approved or denied cannot be changed. Log a new one instead.
 
-> **Note on overtime after a swap:** Overtime is not a hard block — a swap will still be approved even if one staff member ends up over 40 hours for the week. However, after approval the system recalculates weekly hours for both staff members and updates the **OT** badge (red) on their assignments in the schedule grid and assignment dialog. If the swap pushes someone over 40 hours, the badge will appear so you can see it at a glance; if it brings someone back to 40 hours or less that week, the badge goes away. A trade of equal shifts in the same week changes nobody's hours, so it adds no badge.
+> **Note on overtime after a swap:** Overtime is not a hard block — a swap will still be approved even if one staff member ends up over 40 hours for the week. However, after approval the system recalculates the weekly hours of each staff member in the swap and updates the **OT** badge (red) on their assignments that week, in every unit's schedule they work in. If the swap pushes someone over 40 hours, the badge will appear so you can see it at a glance; if it brings someone back to 40 hours or less that week, the badge goes away. A trade of equal shifts in the same week changes nobody's hours, so it adds no badge.
 
 ### Example: Valid Swap
 

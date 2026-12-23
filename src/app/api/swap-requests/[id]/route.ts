@@ -465,15 +465,7 @@ export async function PUT(
           // Her week is one shift shorter.
           const givenUp = getShiftDetails(requestingAssignment);
           if (givenUp) {
-            reflagOvertimeForSwap(
-              [existing.requestingStaffId],
-              [
-                {
-                  scheduleId: requestingAssignment.scheduleId,
-                  date: givenUp.date,
-                },
-              ],
-            );
+            reflagOvertimeForSwap([existing.requestingStaffId], [givenUp.date]);
           }
 
           // Create an open_shift coverage request so the manager can find a replacement
@@ -810,16 +802,7 @@ export async function PUT(
             // as they are now, never from the hours before the move.
             reflagOvertimeForSwap(
               [existing.requestingStaffId, existing.targetStaffId!],
-              [
-                {
-                  scheduleId: requestingAssignment.scheduleId,
-                  date: reqShiftDetails.date,
-                },
-                {
-                  scheduleId: targetAssignment.scheduleId,
-                  date: tgtShiftDetails.date,
-                },
-              ],
+              [reqShiftDetails.date, tgtShiftDetails.date],
             );
 
             db.insert(exceptionLog)
