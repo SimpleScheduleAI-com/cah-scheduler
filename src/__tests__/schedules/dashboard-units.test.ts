@@ -250,7 +250,7 @@ describe("GET /api/dashboard with several units", () => {
     expect(body.totalShifts).toBe(2);
     expect(body.totalSlots).toBe(3);
     expect(body.filledSlots).toBe(2);
-    expect(body.fillRate).toBe(67); // not (50 + 100) / 2
+    expect(body.fillRate).toBe(66); // 2 of 3, rounded down; not (50 + 100) / 2
     expect(body.understaffedShifts).toBe(1);
     expect(body.openCallouts).toBe(1);
     expect(body.scheduleInfo).toBeNull();

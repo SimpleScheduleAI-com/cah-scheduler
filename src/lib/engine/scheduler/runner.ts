@@ -47,6 +47,7 @@ import {
 import { ensureChargeFlags } from "./charge-flag";
 import {
   finishWithWeekendTrade,
+  withTradeRefusal,
   type WeekendShareOutcome,
 } from "./weekend-share-step";
 import { weekendShareFigures } from "./weekend-fair-number";
@@ -458,10 +459,7 @@ export function measureCandidate(
   // build, stored with the option so a later edit of a nurse does not change
   // what its card says.
   const share = weekendShareFigures(assignments, context);
-  if (share)
-    figures.weekendShare = weekendTrade?.refused
-      ? { ...share, tradeRefused: true }
-      : share;
+  if (share) figures.weekendShare = withTradeRefusal(share, weekendTrade);
   const score = roundScores(raw);
   const short = countShortShifts(assignments, context);
   const cover = countCoverFlags(assignments, context);

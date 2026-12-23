@@ -16,7 +16,8 @@ import {
   decidingStep,
   fairnessFigures,
   stepValue,
-  type FairnessStep,
+  type WeekendShareFigures,
+  type WeekendShareRefusal,
 } from "@/lib/scenarios/fairness-order";
 import { computeCoverage } from "@/lib/staffing/coverage";
 import { shiftNeed } from "@/lib/staffing/need";
@@ -27,19 +28,9 @@ import { countCoverFlags } from "./understaffed";
 import {
   clearlyBelow,
   weekendSharers,
-  weekendsWorkedIn,
+  weekendsWorkedByStaff,
 } from "./weekend-fair-number";
-import { figureOptionsOf, weekendLimitFacts } from "./weekends-worked";
-
-/** Why the build with the trades was not kept. */
-export type WeekendShareRefusal =
-  | "places filled"
-  | "charge nurse"
-  | "supervisor"
-  | "agency shifts"
-  | "night before leave"
-  | "no nurse helped"
-  | FairnessStep;
+import { figureOptionsOf } from "./weekends-worked";
 
 /** What the step did on one build, for the audit entry and the card. */
 export interface WeekendShareOutcome {
@@ -47,6 +38,8 @@ export interface WeekendShareOutcome {
   kept: boolean;
   /** Why the build with the trades was refused; null when kept or when there were none. */
   refused: WeekendShareRefusal | null;
+  /** Only when refused: the nurses who are closer to their fair number in the build that was not kept. */
+  wouldHelp?: string[];
 }
 
 /** Places filled by the right kind of person, over the shifts that count. */
@@ -70,24 +63,33 @@ function placesFilled(
   return filled;
 }
 
-/** Whole weekends below their fair number, over all nurses. */
-function totalBelow(
+/** The nurses clearly below their fair number, with their whole weekends below. */
+const belowIn = (
   assignments: readonly AssignmentDraft[],
   context: SchedulerContext,
-): number {
-  const { period } = weekendLimitFacts(context);
-  const rowsOf = new Map<string, AssignmentDraft[]>();
-  for (const a of [...assignments, ...(context.priorAssignments ?? [])]) {
-    const list = rowsOf.get(a.staffId) ?? [];
-    list.push(a);
-    rowsOf.set(a.staffId, list);
-  }
-  let total = 0;
-  for (const n of clearlyBelow(weekendSharers(context), (id) =>
-    weekendsWorkedIn(rowsOf.get(id) ?? [], period),
-  ).values())
-    total += n;
-  return total;
+): Map<string, number> =>
+  clearlyBelow(
+    weekendSharers(context),
+    weekendsWorkedByStaff(assignments, context),
+  );
+
+const totalBelow = (
+  assignments: readonly AssignmentDraft[],
+  context: SchedulerContext,
+): number =>
+  [...belowIn(assignments, context).values()].reduce((a, b) => a + b, 0);
+
+/** Who works which shift that starts on a public holiday. */
+function holidayStaffing(
+  assignments: readonly AssignmentDraft[],
+  context: SchedulerContext,
+): string {
+  const dates = new Set(context.publicHolidays.map((h) => h.date));
+  return assignments
+    .filter((a) => dates.has(a.date))
+    .map((a) => `${a.shiftId}|${a.staffId}`)
+    .sort()
+    .join();
 }
 
 /**
@@ -96,7 +98,9 @@ function totalBelow(
  * (places filled, charge nurses, supervisors), hold no more agency shifts and
  * no more nights that end on a nurse's leave, not be less fair on the fairness
  * order's steps 1 to 9 (the first step on which the two differ decides, as
- * everywhere; staff overtime is step 1), and leave nurses closer to their fair
+ * everywhere; staff overtime is step 1), staff every public holiday the same
+ * (the trades leave those shifts alone and read no holiday count, so a later
+ * step may not move them either), and leave nurses closer to their fair
  * number of weekends. Step 10, weekend days off not met, is the one thing it
  * may be worse on: the wish that gives way.
  */
@@ -132,6 +136,8 @@ export function weekendShareRefusal(
   const nights = (list: AssignmentDraft[]) =>
     list.filter((a) => endsOnLeave(a.staffId, a, context.staffLeaves)).length;
   if (nights(traded) > nights(plain)) return "night before leave";
+  if (holidayStaffing(traded, context) !== holidayStaffing(plain, context))
+    return "holiday shifts";
   if (totalBelow(traded, context) >= totalBelow(plain, context))
     return "no nurse helped";
   return null;
@@ -163,7 +169,34 @@ export function finishWithWeekendTrade<
     plain.assignments,
     context,
   );
-  return refused === null
-    ? { result: traded, plain, outcome: { kept: true, refused: null } }
-    : { result: plain, plain, outcome: { kept: false, refused } };
+  if (refused === null)
+    return { result: traded, plain, outcome: { kept: true, refused: null } };
+  const after = belowIn(traded.assignments, context);
+  const wouldHelp = [...belowIn(plain.assignments, context)]
+    .filter(([id, n]) => (after.get(id) ?? 0) < n)
+    .map(([id]) => id);
+  return {
+    result: plain,
+    plain,
+    outcome: { kept: false, refused, wouldHelp },
+  };
+}
+
+/**
+ * `share` with, on each low nurse a trade would have helped, the way in which
+ * the finished build with the trades was worse. The others read that no trade
+ * was possible, also when the trades helped nobody in the end.
+ */
+export function withTradeRefusal(
+  share: WeekendShareFigures,
+  trade: WeekendShareOutcome | undefined,
+): WeekendShareFigures {
+  const worse = trade?.refused;
+  if (!worse || worse === "no nurse helped") return share;
+  return {
+    ...share,
+    low: share.low.map((n) =>
+      trade.wouldHelp?.includes(n.staffId) ? { ...n, tradeWorse: worse } : n,
+    ),
+  };
 }

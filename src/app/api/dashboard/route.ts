@@ -27,6 +27,7 @@ import { PRN_TEMPLATE_SCHEDULE_ID } from "@/lib/prn-availability";
 import { currentScheduleForUnit, localToday } from "@/lib/schedules/current";
 import { matchUnitName } from "@/lib/units/names";
 import { scheduleCost } from "@/lib/cost/schedule-cost";
+import { filledPercent } from "@/lib/staffing/percent";
 
 type ScheduleRow = typeof schedule.$inferSelect;
 type StaffingInputs = ReturnType<typeof loadStaffingInputs>;
@@ -181,9 +182,7 @@ function sumLaborCosts(
 }
 
 function fillRateOf(stats: ScheduleStats): number {
-  return stats.totalSlots > 0
-    ? Math.round((stats.filledSlots / stats.totalSlots) * 100)
-    : 0;
+  return filledPercent(stats.filledSlots, stats.totalSlots);
 }
 
 function scheduleInfoOf(sched: ScheduleRow | null) {

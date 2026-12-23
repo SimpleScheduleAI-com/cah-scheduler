@@ -429,7 +429,7 @@ export default function SwapsPage() {
     setTargetAssignments(data);
   }
 
-  // A colleague was chosen: the shift she gives in return is part of the swap.
+  // A colleague was chosen: the shift they give in return is part of the swap.
   const hasColleague = !!targetStaffId && targetStaffId !== "none";
   const missingColleagueShift = hasColleague && !targetAssignmentId;
   const nameOf = (id: string) => {
@@ -734,7 +734,7 @@ export default function SwapsPage() {
           <DialogHeader>
             <DialogTitle>Log Swap Request</DialogTitle>
             <DialogDescription>
-              Choose a colleague and the shift she gives in return. Or leave the
+              Choose a colleague and the shift they give in return. Or leave the
               colleague blank: an open request, for a shift the nurse wants to
               give away.
             </DialogDescription>
@@ -831,7 +831,7 @@ export default function SwapsPage() {
                   )}
                   {missingColleagueShift && (
                     <p className="text-sm text-muted-foreground">
-                      Choose the shift she gives in return, or switch to an open
+                      Choose the shift they give in return, or switch to an open
                       request.
                     </p>
                   )}

@@ -512,7 +512,7 @@ function parseStaffSheet(
       warnings.push({
         sheet: "Staff",
         row: rowNum,
-        message: `Staff row ${rowNum} (${firstName} ${lastName}): no home unit and no cross-trained unit, so she cannot be scheduled anywhere`,
+        message: `Staff row ${rowNum} (${firstName} ${lastName}): no home unit and no cross-trained unit, so this person cannot be scheduled anywhere`,
       });
     }
 

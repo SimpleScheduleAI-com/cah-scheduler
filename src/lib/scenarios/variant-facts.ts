@@ -7,6 +7,7 @@
  * Counts are of the stored snapshot rows, as generated. A row whose shift no
  * longer exists (the schedule was regenerated since) is left out of every count.
  */
+import { wholePercent } from "@/lib/staffing/percent";
 import { isWeekend } from "@/lib/date/week";
 import { isRegularStaff } from "@/lib/engine/scheduler/contract";
 import {
@@ -115,11 +116,11 @@ export function variantFacts(
 
 /**
  * A 0-1 penalty score as the whole percent the score bars show: 1 minus the
- * score, times 100, rounded. Null for a missing score. The page's score
+ * score, times 100, rounded down (100 only for a score of 0). Null for a missing score. The page's score
  * bars read it.
  */
 export function scorePercent(score: number | null): number | null {
-  return score === null ? null : Math.round((1 - score) * 100);
+  return score === null ? null : wholePercent(1 - score);
 }
 
 export interface VariantComparison {

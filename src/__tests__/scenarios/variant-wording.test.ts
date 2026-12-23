@@ -21,6 +21,7 @@ import {
   visibleCards,
   weekendHandOffLine,
   LOW_WEEKENDS_SHOWN,
+  weekendLimitLine,
   weekendLine,
   weekendRunsLine,
   weekendShareWords,
@@ -307,6 +308,47 @@ describe("weekendRunsLine", () => {
   });
 });
 
+describe("single-day weekends on the weekend line say what they count (1.33.2)", () => {
+  const line = (singleDays: number, singleDaysOwnWish?: number) =>
+    weekendLimitLine(
+      figures({
+        weekendLimit: {
+          limit: 2,
+          weekends: 4,
+          most: worst(2, ["carol"]),
+          over: [],
+          mostOver: 0,
+          totalOver: 0,
+          singleDays,
+          ...(singleDaysOwnWish === undefined ? {} : { singleDaysOwnWish }),
+          weekendDaysOff: { misses: 0, staffIds: [] },
+        },
+      }),
+      NAMES,
+    );
+  const start = "Weekends worked: nobody over 2 of 4";
+  it("those not asked for, and those that follow a nurse's own day off", () => {
+    expect(line(1, 9)).toBe(
+      `${start} · 1 single-day weekend not asked for; 9 more follow a nurse's own day off`,
+    );
+    expect(line(3, 1)).toBe(
+      `${start} · 3 single-day weekends not asked for; 1 more follows a nurse's own day off`,
+    );
+    expect(line(0, 9)).toBe(
+      `${start} · 9 single-day weekends, each after a nurse's own day off`,
+    );
+    expect(line(0, 1)).toBe(
+      `${start} · 1 single-day weekend, after a nurse's own day off`,
+    );
+    expect(line(2, 0)).toBe(`${start} · 2 single-day weekends not asked for`);
+    expect(line(0, 0)).toBe(start);
+  });
+  it("options stored before have only the first number", () => {
+    expect(line(4)).toBe(`${start} · 4 single-day weekends not asked for`);
+    expect(line(0)).toBe(start);
+  });
+});
+
 describe("weekendHandOffLine (1.27.0)", () => {
   const limit = (handedOff?: {
     perDiem: number;
@@ -494,7 +536,59 @@ describe("lessFairLine", () => {
         ),
       ),
     ).toBe(
-      "Less fair because: 18 staff overtime shifts where Fairness Optimized has none.",
+      "Less fair because: 18 staff overtime shifts where Fairness Optimized has none; one nurse works 6 overtime shifts where Fairness Optimized has none.",
+    );
+  });
+
+  it("names every step on which Cost is worse, in the order's order, and none on which it is not (1.33.2)", () => {
+    const side = (over: Partial<FairnessFigures>, singleDays: number) =>
+      figures({
+        weekendLimit: {
+          limit: 4,
+          weekends: 8,
+          most: worst(4, ["carol"]),
+          over: [],
+          mostOver: 0,
+          totalOver: 0,
+          singleDays,
+          weekendDaysOff: { misses: 3, staffIds: ["carol"] },
+        },
+        ...over,
+      });
+    expect(
+      lessFairLine(
+        comparison(
+          "staffOvertime",
+          side(
+            {
+              staffOvertime: 4,
+              unmetPreferences: 5,
+              weekendRuns: {
+                max: 2,
+                longest: worst(3, ["carol"]),
+                over: ["carol"],
+              },
+            },
+            3,
+          ),
+          side(
+            {
+              staffOvertime: 9,
+              unmetPreferences: 4,
+              weekendRuns: {
+                max: 2,
+                longest: worst(6, ["angela"]),
+                over: ["angela"],
+              },
+            },
+            19,
+          ),
+        ),
+      ),
+    ).toBe(
+      "Less fair because: 9 staff overtime shifts where Fairness Optimized has 4; " +
+        "one nurse works 6 weekends in a row (the unit allows 2) where the longest in Fairness Optimized is 3; " +
+        "19 single-day weekends not asked for where Fairness Optimized has 3.",
     );
   });
 
@@ -641,7 +735,7 @@ describe("lessFairLine", () => {
         ),
       ),
     ).toBe(
-      "Less fair because: one nurse works 4 weekends in a row (the unit allows 2) where the longest in Fairness Optimized is 2.",
+      "Less fair because: one nurse works 4 weekends in a row (the unit allows 2) where the longest in Fairness Optimized is 2; 1 nurse works more weekends in a row than the unit allows where Fairness Optimized has none.",
     );
   });
 
@@ -663,7 +757,7 @@ describe("lessFairLine", () => {
         ),
       ),
     ).toBe(
-      "Less fair because: 1 nurse works more weekends in a row than the unit allows where Fairness Optimized has none.",
+      "Less fair because: one nurse works 3 weekends in a row (the unit allows 2) where the longest in Fairness Optimized is 2; 1 nurse works more weekends in a row than the unit allows where Fairness Optimized has none.",
     );
     expect(
       lessFairLine(
@@ -1069,7 +1163,7 @@ describe("weekends per nurse (1.33.0)", () => {
     n: LowWeekendNurse,
     where: "generated" | "now" = "generated",
     over: Partial<WeekendShareFigures> = {},
-  ) => weekendShareWords(share([n], over), NAMES, where)!.low;
+  ) => weekendShareWords(share([n], over), NAMES, where)!.low!.shown;
 
   it("options stored before have no such figures: nothing is said", () => {
     expect(weekendShareWords(undefined, NAMES, "generated")).toBeNull();
@@ -1082,8 +1176,7 @@ describe("weekends per nurse (1.33.0)", () => {
     ).toEqual({
       range: "Weekends worked per nurse: 1 to 3.",
       low: null,
-      more: null,
-      rest: [],
+      outside: null,
     });
     expect(
       weekendShareWords(share([], { fewest: 2, most: 2 }), NAMES, "now")!.range,
@@ -1098,28 +1191,115 @@ describe("weekends per nurse (1.33.0)", () => {
     ).toBe(
       "Still low: Marcus Reyes, 0 weekends (on leave for 2 of the 6; prefers Saturdays off; no trade was possible).",
     );
-    expect(lowLine(low("marcus", { worked: 1, weekendExempt: true }))).toBe(
-      "Still low: Marcus Reyes, 1 weekend (weekend-exempt).",
-    );
-    expect(lowLine(low("marcus", { avoidsWeekends: true }))).toBe(
-      "Still low: Marcus Reyes, 0 weekends (asked to avoid weekends).",
-    );
     expect(
       lowLine(low("marcus", { weekendDaysOff: ["Saturday", "Sunday"] }), "now"),
     ).toBe(
       "Still low: Marcus Reyes, 0 weekends (prefers Saturdays and Sundays off).",
     );
+    expect(
+      lowLine(low("marcus", { worked: 1, startedOn: "2027-01-17" }), "now"),
+    ).toBe("Still low: Marcus Reyes, 1 weekend (started on Jan 17, 2027).");
   });
 
-  it("the schedule as it stands now says nothing about trades", () => {
+  it("the schedule as it stands now says nothing about trades, and nothing when no reason is known", () => {
     expect(lowLine(low("marcus"), "now")).toBe(
-      "Still low: Marcus Reyes, 0 weekends (no reason known).",
+      "Still low: Marcus Reyes, 0 weekends.",
+    );
+    expect(
+      lowLine(low("marcus", { tradeWorse: "unmetPreferences" }), "now"),
+    ).toBe("Still low: Marcus Reyes, 0 weekends.");
+  });
+
+  it("says in which way trading would have made the schedule worse, only for a nurse it would have helped", () => {
+    const words = weekendShareWords(
+      share([
+        low("marcus", { tradeWorse: "unmetPreferences" }),
+        low("carol", { tradeWorse: "night before leave", leaveWeekends: 1 }),
+        low("angela"),
+      ]),
+      NAMES,
+      "generated",
+    )!;
+    expect(words.low!.shown).toBe(
+      "Still low: Marcus Reyes, 0 weekends (trading weekends would have made the schedule worse in another way: more unmet preferences); " +
+        "Carol Ramirez, 0 weekends (on leave for 1 of the 6; trading weekends would have made the schedule worse in another way: another night shift just before a nurse's leave); " +
+        "Angela Torres, 0 weekends (no trade was possible).",
     );
   });
 
-  it("says so when trades were found but would have made the schedule worse", () => {
-    expect(lowLine(low("marcus"), "generated", { tradeRefused: true })).toBe(
-      "Still low: Marcus Reyes, 0 weekends (trading weekends would have made the schedule worse in another way).",
+  it("nurses outside the share have their own line, with why", () => {
+    const words = weekendShareWords(
+      share([], {
+        outside: [
+          { staffId: "marcus", why: "exempt" },
+          { staffId: "carol", why: "avoids weekends" },
+        ],
+      }),
+      NAMES,
+      "now",
+    )!;
+    expect(words.low).toBeNull();
+    expect(words.outside).toEqual({
+      shown:
+        "Not in the weekend share: Marcus Reyes (weekend-exempt), Carol Ramirez (asked to avoid weekends).",
+      more: null,
+      rest: [],
+    });
+    const four = weekendShareWords(
+      share([], {
+        fewest: null,
+        most: null,
+        outside: [
+          { staffId: "marcus", why: "on leave" },
+          { staffId: "carol", why: "not started", startedOn: "2027-03-01" },
+          { staffId: "angela", why: "exempt" },
+          { staffId: "y", why: "exempt" },
+        ],
+      }),
+      { ...NAMES, y: "Yolanda Long" },
+      "generated",
+    )!;
+    expect(four.range).toBeNull();
+    expect(four.outside).toEqual({
+      shown:
+        "Not in the weekend share: Marcus Reyes (on leave every weekend), Carol Ramirez (started on Mar 1, 2027), Angela Torres (weekend-exempt),",
+      more: "and 1 more",
+      rest: ["Yolanda Long (weekend-exempt)"],
+    });
+  });
+
+  it("options stored by 1.33.0: an exempt nurse is not low, and a refusal without its reason claims nothing", () => {
+    const words = weekendShareWords(
+      share(
+        [
+          low("marcus", { weekendExempt: true }),
+          low("carol", { avoidsWeekends: true }),
+          low("angela"),
+        ],
+        { tradeRefused: true },
+      ),
+      NAMES,
+      "generated",
+    )!;
+    expect(words.low!.shown).toBe("Still low: Angela Torres, 0 weekends.");
+    expect(words.outside!.shown).toBe(
+      "Not in the weekend share: Marcus Reyes (weekend-exempt), Carol Ramirez (asked to avoid weekends).",
+    );
+  });
+
+  it("started within the schedule and on leave for every weekend after", () => {
+    expect(
+      weekendShareWords(
+        share([], {
+          outside: [
+            { staffId: "marcus", why: "on leave", startedOn: "2027-01-17" },
+          ],
+        }),
+        NAMES,
+        "now",
+      )!.outside!.shown,
+    ).toBe(
+      "Not in the weekend share: Marcus Reyes (started on Jan 17, 2027; on leave every weekend after).",
     );
   });
 
@@ -1130,13 +1310,11 @@ describe("weekends per nurse (1.33.0)", () => {
       "now",
     )!;
     expect(LOW_WEEKENDS_SHOWN).toBe(3);
-    expect(words.low).toBe(
-      "Still low: Marcus Reyes, 0 weekends (no reason known); Carol Ramirez, 0 weekends (no reason known); Angela Torres, 0 weekends (no reason known);",
-    );
-    expect(words.more).toBe("and 2 more");
-    expect(words.rest).toEqual([
-      `${GONE_NURSE_NAME}, 0 weekends (no reason known)`,
-      "Yolanda Long, 0 weekends (no reason known)",
-    ]);
+    expect(words.low).toEqual({
+      shown:
+        "Still low: Marcus Reyes, 0 weekends; Carol Ramirez, 0 weekends; Angela Torres, 0 weekends;",
+      more: "and 2 more",
+      rest: [`${GONE_NURSE_NAME}, 0 weekends`, "Yolanda Long, 0 weekends"],
+    });
   });
 });

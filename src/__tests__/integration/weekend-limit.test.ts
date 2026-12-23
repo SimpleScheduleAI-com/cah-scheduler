@@ -138,6 +138,7 @@ const PINNED_PLAIN_BUILD = {
       mostOver: 0,
       totalOver: 0,
       singleDays: 7,
+      singleDaysOwnWish: 13, // 1.33.2: for the card, not a step
       weekendDaysOff: {
         misses: 4,
         staffIds: [
@@ -212,6 +213,7 @@ const PINNED_COST_BUILD = {
       mostOver: 1,
       totalOver: 1,
       singleDays: 7,
+      singleDaysOwnWish: 11, // 1.33.2: for the card, not a step
       weekendDaysOff: {
         misses: 5,
         staffIds: [

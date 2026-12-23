@@ -45,6 +45,7 @@ import {
 } from "@/lib/schedules/publish-wording";
 import { LaborCostCard } from "@/components/cost/labor-cost-card";
 import type { LaborCostJson } from "@/lib/cost/labor-cost";
+import { filledPercent } from "@/lib/staffing/percent";
 
 interface ShiftAssignment {
   id: string;
@@ -671,8 +672,7 @@ export default function ScheduleBuilderPage() {
     totalSlots += s.need.total;
     filledSlots += s.need.total - (s.coverage?.shortTotal ?? 0);
   }
-  const fillRate =
-    totalSlots > 0 ? Math.round((filledSlots / totalSlots) * 100) : 0;
+  const fillRate = filledPercent(filledSlots, totalSlots);
 
   return (
     <div>

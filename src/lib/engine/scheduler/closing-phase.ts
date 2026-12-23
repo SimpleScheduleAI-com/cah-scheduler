@@ -497,7 +497,7 @@ interface Measures {
   runs: Map<string, NurseRuns>;
   quick: Map<string, number>;
   /** Weekends worked, for the fair number; kept only while weekends are traded. */
-  worked: Map<string, number>;
+  worked: Map<string, ReadonlySet<string>>;
   over: Map<string, number>;
   singles: Map<string, number>;
   daysOff: Map<string, number>;
@@ -749,8 +749,8 @@ function closingPhaseInOrder(
   const sharers = trading
     ? weekendSharers(context)
     : new Map<string, WeekendSharer>();
-  const belowOf = (worked: ReadonlyMap<string, number>) =>
-    clearlyBelow(sharers, (id) => worked.get(id) ?? 0);
+  const belowOf = (worked: ReadonlyMap<string, ReadonlySet<string>>) =>
+    clearlyBelow(sharers, worked);
 
   // The measures, kept current as moves are taken.
   const m: Measures = {
@@ -766,8 +766,7 @@ function closingPhaseInOrder(
   for (const s of context.staffList) {
     const rows = allRows(s.id);
     setCount(m.unmet, s.id, unmetOfRows(s, rows));
-    if (trading)
-      setCount(m.worked, s.id, weekendsWorkedIn(rows, limitFacts.period));
+    if (trading) m.worked.set(s.id, weekendsWorkedIn(rows, limitFacts.period));
     setCount(m.over, s.id, overOfRows(s, rows));
     setCount(m.singles, s.id, singlesOfRows(s, rows));
     setCount(m.daysOff, s.id, daysOffOfRows(s, rows));
@@ -814,7 +813,7 @@ function closingPhaseInOrder(
       const rows = rowsOf(id);
       setCount(next.unmet, id, unmetOfRows(s, rows));
       if (trading)
-        setCount(next.worked, id, weekendsWorkedIn(rows, limitFacts.period));
+        next.worked.set(id, weekendsWorkedIn(rows, limitFacts.period));
       setCount(next.over, id, overOfRows(s, rows));
       setCount(next.singles, id, singlesOfRows(s, rows));
       setCount(next.daysOff, id, daysOffOfRows(s, rows));
@@ -962,14 +961,14 @@ function closingPhaseInOrder(
     staff: StaffInfo,
     before: readonly AssignmentDraft[],
     after: readonly AssignmentDraft[],
-    worked: ReadonlyMap<string, number>,
+    worked: ReadonlyMap<string, ReadonlySet<string>>,
   ): RefusalReason | null => {
     if (singlesOfRows(staff, after) > singlesOfRows(staff, before))
       return "single-day weekend";
     if (staff.id === forNurse) return null;
     if (daysOffOfRows(staff, after) > daysOffOfRows(staff, before))
       return "weekend day off";
-    const gives = (worked.get(staff.id) ?? 0) < (m.worked.get(staff.id) ?? 0);
+    const gives = worked.get(staff.id)!.size < m.worked.get(staff.id)!.size;
     return gives && belowOf(worked).has(staff.id) ? "fair number" : null;
   };
 
@@ -1275,7 +1274,7 @@ function closingPhaseInOrder(
       if (next.runs.has(id)) m.runs.set(id, next.runs.get(id)!);
       else m.runs.delete(id);
       setCount(m.quick, id, next.quick.get(id) ?? 0);
-      setCount(m.worked, id, next.worked.get(id) ?? 0);
+      if (trading) m.worked.set(id, next.worked.get(id)!);
       setCount(m.over, id, next.over.get(id) ?? 0);
       setCount(m.singles, id, next.singles.get(id) ?? 0);
       setCount(m.daysOff, id, next.daysOff.get(id) ?? 0);
@@ -1806,7 +1805,7 @@ function closingPhaseInOrder(
       )
       .sort(
         (a, b) =>
-          (m.worked.get(b.id) ?? 0) - (m.worked.get(a.id) ?? 0) ||
+          m.worked.get(b.id)!.size - m.worked.get(a.id)!.size ||
           rank(a.id) - rank(b.id),
       );
     for (const giver of givers)

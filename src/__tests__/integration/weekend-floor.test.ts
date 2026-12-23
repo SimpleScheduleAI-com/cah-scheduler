@@ -180,7 +180,7 @@ describe("a Saturday day off does not zero out a nurse's weekends", () => {
         new Set(
           sheet
             .filter((row) => row["Staff Name"] === r.name)
-            .map((row) => row["Weekends Worked"]),
+            .map((row) => row["Weekends Worked (All Units)"]),
         ),
         r.name,
       ).toEqual(new Set([String(r.weekends)]));
@@ -205,9 +205,45 @@ describe("a Saturday day off does not zero out a nurse's weekends", () => {
       new Set(
         (await readSheet())
           .filter((row) => row["Staff Name"] === one.name)
-          .map((row) => row["Weekends Worked"]),
+          .map((row) => row["Weekends Worked (All Units)"]),
       ),
     ).toEqual(new Set(["0"]));
+
+    // A weekend worked in another unit counts here too, as on the card and
+    // the schedule page (1.33.2).
+    const other = await createScheduleForUnit("Med-Surg", PERIOD);
+    const saturday = db
+      .select({ id: shift.id, date: shift.date })
+      .from(shift)
+      .where(eq(shift.scheduleId, other))
+      .all()
+      .find((s) => s.date === SATURDAYS[0])!;
+    const floated = db
+      .insert(assignment)
+      .values({
+        shiftId: saturday.id,
+        staffId: [...nameOf].find(([, name]) => name === one.name)![0],
+        scheduleId: other,
+        status: "assigned",
+        isFloat: true,
+      })
+      .returning()
+      .get();
+    const inBoth = (await readPage()).weekendShare;
+    expect(inBoth.fewest).toBe(1);
+    expect(
+      inBoth.low.find(
+        (n: { staffId: string }) => n.staffId === floated.staffId,
+      ),
+    ).toMatchObject({ worked: 1 });
+    expect(
+      new Set(
+        (await readSheet())
+          .filter((row) => row["Staff Name"] === one.name)
+          .map((row) => row["Weekends Worked (All Units)"]),
+      ),
+    ).toEqual(new Set(["1"]));
+    db.delete(assignment).where(eq(assignment.id, floated.id)).run();
 
     // Generated again with the same seed: the same schedule.
     const before = rowsOf(run);

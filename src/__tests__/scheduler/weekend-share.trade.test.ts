@@ -19,10 +19,10 @@ import {
   weekendShareRefusal,
 } from "@/lib/engine/scheduler/weekend-share-step";
 import {
-  clearlyBelow,
-  fairNumbers,
   weekendShareFigures,
   weekendSharers,
+  weekendShares,
+  weekendsWorkedByStaff,
   wholeWeekendsBelow,
 } from "@/lib/engine/scheduler/weekend-fair-number";
 import { FAIR } from "@/lib/engine/scheduler/weight-profiles";
@@ -179,19 +179,34 @@ function refused(
   expect(out).toBe(input);
 }
 
+/** Weekends as ids: the first `n` Saturdays of the period. */
+const SATURDAYS = ["2027-01-09", "2027-01-16", "2027-01-23", "2027-01-30"];
+
 describe("the fair number of weekends", () => {
   const numbers = (
     staff: StaffInfo[],
     worked: Record<string, number>,
     over: Partial<SchedulerContext> = {},
   ) => {
-    const sharers = weekendSharers(ctx(staff, over));
-    const of = (id: string) => worked[id] ?? 0;
-    return {
-      fair: Object.fromEntries(fairNumbers(sharers, of)),
-      below: Object.fromEntries(clearlyBelow(sharers, of)),
-    };
+    const shares = weekendShares(
+      weekendSharers(ctx(staff, over)),
+      new Map(
+        Object.entries(worked).map(([id, n]) => [
+          id,
+          new Set(SATURDAYS.slice(0, n)),
+        ]),
+      ),
+    );
+    const pick = (k: "fair" | "below") =>
+      Object.fromEntries([...shares].map(([id, x]) => [id, x[k]]));
+    return { fair: pick("fair"), below: pick("below") };
   };
+  const leave = (
+    staffId: string,
+    startDate: string,
+    endDate: string,
+    status: StaffLeaveInfo["status"] = "approved",
+  ): StaffLeaveInfo => ({ staffId, startDate, endDate, status });
 
   it("shares the weekends worked by FTE", () => {
     const { fair } = numbers([nurse("a"), nurse("b", { fte: 0.5 })], {
@@ -202,24 +217,14 @@ describe("the fair number of weekends", () => {
   });
 
   it("counts only weekends with neither day on approved leave", () => {
-    const leave = (
-      startDate: string,
-      endDate: string,
-      status: StaffLeaveInfo["status"],
-    ): StaffLeaveInfo => ({
-      staffId: "a",
-      startDate,
-      endDate,
-      status,
-    });
     const { fair } = numbers(
       [nurse("a"), nurse("b")],
       { a: 0, b: 3 },
       {
         staffLeaves: [
           // One Sunday takes the weekend 01-09/10; pending leave takes none.
-          leave("2027-01-10", "2027-01-16", "approved"),
-          leave("2027-01-23", "2027-01-24", "pending"),
+          leave("a", "2027-01-10", "2027-01-16"),
+          leave("a", "2027-01-23", "2027-01-24", "pending"),
         ],
       },
     );
@@ -239,9 +244,8 @@ describe("the fair number of weekends", () => {
       ],
       { a: 1, b: 3, perdiem: 4, agency: 4, icu: 4 },
     );
-    // The two who do not share add nothing; their number is the rate they would have.
-    expect(fair).toEqual({ a: 2, b: 2, exempt: 2, avoids: 2 });
-    expect(below).toEqual({ a: 1 });
+    expect(fair).toEqual({ a: 2, b: 2 });
+    expect(below).toEqual({ a: 1, b: 0 });
   });
 
   it("is counted per role", () => {
@@ -260,7 +264,124 @@ describe("the fair number of weekends", () => {
     expect(wholeWeekendsBelow(0.1 + 0.2 + 0.7, 0)).toBe(1);
   });
 
-  it("the figures count a weekend worked in another unit, and list the low with the facts", () => {
+  it("no nurse's number is above the weekends she had: the rest goes to the others", () => {
+    // One FTE would earn 4.5 of the 6; she has 3 (leave), so the 0.5 gets 3.
+    const { fair, below } = numbers(
+      [nurse("a"), nurse("b", { fte: 0.25 })],
+      { a: 2, b: 4 },
+      { staffLeaves: [leave("a", "2027-01-30", "2027-01-31")] },
+    );
+    expect(fair).toEqual({ a: 3, b: 3 });
+    expect(below).toEqual({ a: 1, b: 0 });
+  });
+
+  it("a nurse who worked every weekend she had is never low", () => {
+    const c = ctx([
+      nurse("a"),
+      nurse("b", { fte: 0.1 }),
+      nurse("c", { fte: 0.1 }),
+    ]);
+    const shifts = c.shifts.filter(
+      (s) => s.date >= "2027-01-11" && s.date <= "2027-01-17",
+    );
+    const oneWeekend = { ...c, shifts };
+    const f = weekendShareFigures(
+      ["a", "b", "c"].flatMap((id) => rows(id, "01-16 01-17")),
+      oneWeekend,
+    )!;
+    expect(f).toMatchObject({ weekends: 1, fewest: 1, most: 1, low: [] });
+  });
+
+  /**
+   * c is on leave every Sunday and works the four Saturdays, b three
+   * weekends, a none. A weekend c works is one she had: the seven are shared
+   * by three.
+   */
+  it("a nurse with no free weekend who works Saturdays: card, trade and guard see the same numbers", () => {
+    const c = ctx([nurse("a"), nurse("b"), nurse("c")], {
+      staffLeaves: ["01-10", "01-17", "01-24", "01-31"].map((d) =>
+        leave("c", `2027-${d}`, `2027-${d}`),
+      ),
+    });
+    const list = [
+      ...rows("a", "01-11 01-12"),
+      ...rows("b", "01-16 01-17 01-23 01-24 01-30 01-31"),
+      ...rows("c", "01-09 01-16 01-23 01-30"),
+    ];
+    const shares = weekendShares(
+      weekendSharers(c),
+      weekendsWorkedByStaff(list, c),
+    );
+    expect(
+      Object.fromEntries([...shares].map(([id, x]) => [id, x.below])),
+    ).toEqual({ a: 2, b: 0, c: 0 });
+    for (const x of shares.values()) expect(x.fair).toBeCloseTo(7 / 3);
+    const f = weekendShareFigures(list, c)!;
+    expect(f).toMatchObject({ fewest: 0, most: 4 });
+    expect(f.low.map((n) => [n.staffId, n.fairNumber])).toEqual([["a", 2.3]]);
+    // The trade's own objective starts from the same total.
+    let start: number | undefined;
+    const out = tradeWeekends(list, c, FAIR, {
+      onMove: (_g, o) => (start ??= o.weekendShare!.total),
+    });
+    expect(weekendRowsOf(out, "a")).toBe(2);
+    expect(start).toBe(1); // 2 below before, 1 after one weekend
+  });
+
+  it("only the days inside the schedule count, at both edges", () => {
+    const base = ctx([nurse("a"), nurse("b")]);
+    // Sunday 01-10 to Saturday 01-23: half a weekend at each edge, three in all.
+    const cut = (staffLeaves: StaffLeaveInfo[]) => ({
+      ...base,
+      staffLeaves,
+      shifts: base.shifts.filter(
+        (s) => s.date >= "2027-01-10" && s.date <= "2027-01-23",
+      ),
+    });
+    const list = rows("b", "01-10 01-16 01-17 01-23");
+    const outside = weekendShareFigures(
+      list,
+      cut([
+        leave("a", "2027-01-09", "2027-01-09"),
+        leave("a", "2027-01-24", "2027-01-24"),
+      ]),
+    )!;
+    expect(outside).toMatchObject({ weekends: 3, fewest: 0, most: 3 });
+    expect(outside.low[0]).toMatchObject({ fairNumber: 1.5, leaveWeekends: 0 });
+    // The day inside is on leave: that weekend is gone, at each edge.
+    const inside = weekendSharers(
+      cut([
+        leave("a", "2027-01-10", "2027-01-10"),
+        leave("a", "2027-01-23", "2027-01-23"),
+      ]),
+    );
+    expect([...inside.get("a")!.free]).toEqual(["2027-01-16"]);
+  });
+
+  it("weekends before a nurse's hire date are not held against her", () => {
+    const f = weekendShareFigures(
+      rows("b", "01-09 01-10 01-16 01-17 01-23 01-24 01-30 01-31"),
+      ctx([nurse("a", { hireDate: "2027-01-17" }), nurse("b")]),
+    )!;
+    // Hired on a Sunday: that weekend was not hers whole. 4 x 2 / (2 + 4).
+    expect(f.low).toEqual([
+      {
+        staffId: "a",
+        worked: 0,
+        fairNumber: 1.3,
+        leaveWeekends: 0,
+        startedOn: "2027-01-17",
+        weekendDaysOff: [],
+      },
+    ]);
+    const early = weekendShareFigures(
+      rows("b", "01-09 01-16 01-23"),
+      ctx([nurse("a", { hireDate: "2020-01-01" }), nurse("b")]),
+    )!;
+    expect(early.low[0]).not.toHaveProperty("startedOn");
+  });
+
+  it("the figures count a weekend worked in another unit; nurses outside the share are listed apart, with why", () => {
     const c = ctx(
       [
         nurse("a", {
@@ -268,8 +389,15 @@ describe("the fair number of weekends", () => {
         }),
         nurse("b"),
         nurse("exempt", { weekendExempt: true }),
+        nurse("avoids", { preferences: prefs({ avoidWeekends: true }) }),
+        nurse("away"),
+        nurse("later", { hireDate: "2027-03-01" }),
+        nurse("perdiem", { employmentType: "per_diem" }),
       ],
-      { priorAssignments: icuRows("b", "01-23 01-24") },
+      {
+        priorAssignments: icuRows("b", "01-23 01-24"),
+        staffLeaves: [leave("away", "2027-01-01", "2027-02-10")],
+      },
     );
     expect(
       weekendShareFigures(rows("b", "01-09 01-10 01-16 01-17"), c),
@@ -285,19 +413,26 @@ describe("the fair number of weekends", () => {
           leaveWeekends: 0,
           weekendDaysOff: ["Saturday"],
         },
-        {
-          staffId: "exempt",
-          worked: 0,
-          fairNumber: 1.5,
-          leaveWeekends: 0,
-          weekendExempt: true,
-          weekendDaysOff: [],
-        },
+      ],
+      outside: [
+        { staffId: "exempt", why: "exempt" },
+        { staffId: "avoids", why: "avoids weekends" },
+        { staffId: "away", why: "on leave" },
+        { staffId: "later", why: "not started", startedOn: "2027-03-01" },
       ],
     });
   });
 
-  it("no regular nurse in the unit: no figures", () => {
+  it("nobody in the share: no range, the others still named; no regular nurse at all: no figures", () => {
+    expect(
+      weekendShareFigures([], ctx([nurse("e", { weekendExempt: true })])),
+    ).toEqual({
+      weekends: 4,
+      fewest: null,
+      most: null,
+      low: [],
+      outside: [{ staffId: "e", why: "exempt" }],
+    });
     expect(
       weekendShareFigures(
         [],
@@ -656,7 +791,12 @@ describe("the guard on the whole result", () => {
           ? { assignments: [...assignments, ...rows("hi", "01-08")] }
           : { assignments: [...assignments] },
     );
-    expect(outcome).toEqual({ kept: false, refused: "mostUnmetPreferences" });
+    // Who the trade would have helped: only she reads that as the reason.
+    expect(outcome).toEqual({
+      kept: false,
+      refused: "mostUnmetPreferences",
+      wouldHelp: ["low"],
+    });
     expect(result).toBe(plain);
     expect(result.assignments).toEqual(base());
   });
@@ -695,5 +835,19 @@ describe("the guard on the whole result", () => {
       "singleDayWeekends",
     );
     expect(against([...plain])).toBe("no nurse helped");
+  });
+
+  it("a build that staffs a public holiday differently is not used", () => {
+    const context = {
+      ...c(),
+      publicHolidays: [{ date: "2027-01-18", name: "MLK Day" }],
+    };
+    const plain = [...base(), ...rows("ag", "01-18")];
+    const traded = trade(plain, context).out;
+    expect(weekendShareRefusal(traded, plain, context)).toBeNull();
+    const moved = traded.map((a) =>
+      a.date === "2027-01-18" ? { ...a, staffId: "low" } : a,
+    );
+    expect(weekendShareRefusal(moved, plain, context)).toBe("holiday shifts");
   });
 });

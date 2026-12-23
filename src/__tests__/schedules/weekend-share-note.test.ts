@@ -32,6 +32,26 @@ describe("the weekends-per-nurse note", () => {
     expect(html).toMatch(/<summary[^>]*>and 1 more<\/summary>.*Dee Ray/);
   });
 
+  it("names who is not in the share, with why, and folds the rest too", () => {
+    const html = draw(
+      {
+        weekends: 6,
+        fewest: 1,
+        most: 2,
+        low: [],
+        outside: ["a", "b", "c", "d"].map((staffId) => ({
+          staffId,
+          why: "exempt" as const,
+        })),
+      },
+      { a: "Ann Lee", b: "Bea Hill", c: "Cy Moss", d: "Dee Ray" },
+    );
+    expect(html).toContain(
+      "Not in the weekend share: Ann Lee (weekend-exempt)",
+    );
+    expect(html).toMatch(/<summary[^>]*>and 1 more<\/summary>.*Dee Ray/);
+  });
+
   it("nobody low: only the range; no figures: nothing", () => {
     const html = draw({ weekends: 6, fewest: 2, most: 2, low: [] });
     expect(html).toContain("Weekends worked per nurse: 2.");

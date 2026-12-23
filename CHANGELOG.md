@@ -6,6 +6,64 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.33.2] - 2026-12-23
+
+The weekend share says the same thing everywhere, and gives the real reason. From an
+independent review of 1.33.0 and a browser test of 1.33.1. The database is unchanged.
+
+### Fixed
+
+- **One fair number.** The option cards, the schedule page, the weekend trade and the
+  check on the finished schedule now use one function. Before, a nurse with leave on one
+  day of every weekend was left out of the card's sums and kept in the trade's. A weekend
+  a nurse worked is one she had, even with leave on its other day.
+- **Nobody is measured against weekends she could not work.** A fair number is never above
+  the weekends the nurse had; the rest is shared by the others of her role. Weekends
+  before her hire date are not held against her ("started on Jan 17, 2027").
+- **Leave outside the schedule no longer counts.** At a schedule that starts on a Sunday or
+  ends on a Saturday, the one day inside stands for the weekend, for worked and free alike.
+- **The reason a nurse stays low is the real one.** "Trading weekends would have made the
+  schedule worse in another way" is said only then, only for a nurse a trade would have
+  helped, and with the way ("more unmet preferences"). When the trades helped nobody, the
+  card says "no trade was possible".
+- **The schedule page no longer says "(no reason known)"**: it gives the count alone.
+- **"Less fair because" names every step on which Cost is worse,** not only the first. A
+  card with a longer run of weekends in a row mentioned only its overtime.
+- **"Fill Rate 100%" means every place is filled.** 251 of 252 read 100%; now 99%. The same
+  on the dashboard, Analytics and the score bars.
+- **No pronoun guessed from a name:** "James Wilson can no longer take this shift." The
+  same in the swap check and one import warning.
+- **Plain words for codes** in Recent Activity, the change log and its download, and the
+  history windows: "Open shift", "by the nurse manager".
+
+### Changed
+
+- **Nurses outside the weekend share have their own line:** "Not in the weekend share:
+  Emily Cooper (weekend-exempt)." The range and "Still low" cover only nurses who share,
+  so one exempt nurse no longer makes every range start at 0.
+- **Single-day weekends say what they count:** "1 single-day weekend not asked for; 9 more
+  follow a nurse's own day off", so the numbers add up to what the calendar shows.
+- **The export's column is "Weekends Worked (All Units)"** and counts shifts in other
+  units' schedules, as the cards do.
+- **The check on the finished schedule also compares who works the public holidays.**
+
+### Measured
+
+On the same 102 test schedules, every generated schedule is identical to 1.33.0, both
+options: none of the test rosters has a case the new fair number treats differently in
+the trade. On all 181 option cards the names under "Still low" match the trade's own view
+and a separate recount.
+
+### Files
+
+- `src/lib/engine/scheduler/weekend-fair-number.ts`, `weekend-share-step.ts`,
+  `closing-phase.ts`, `runner.ts`, `src/lib/engine/rule-engine.ts`,
+  `src/lib/engine/rules/types.ts`, `src/lib/scenarios/fairness-order.ts`,
+  `variant-wording.ts`, `variant-facts.ts`, `src/components/schedule/weekend-share-note.tsx`,
+  `src/lib/staffing/percent.ts`, `src/lib/audit/words.ts` (new), the export, schedule,
+  scenarios, dashboard and analytics routes, and the audit, dashboard, schedule, analytics,
+  open shifts and swaps pages.
+
 ## [1.33.1] - 2026-12-23
 
 Three fixes from the browser re-test of 1.32.11. The schedules the generator makes and the

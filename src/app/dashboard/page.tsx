@@ -29,6 +29,7 @@ import {
   overtimePremiumLine,
 } from "@/lib/cost/format";
 import { formatDateOnly } from "@/lib/date/display";
+import { entityWords } from "@/lib/audit/words";
 
 /** What the dashboard knows of a schedule's cost; null when there is no current schedule. */
 interface DashboardLaborCost {
@@ -1273,7 +1274,7 @@ export default function DashboardPage() {
                 >
                   <div className="flex items-center gap-2">
                     <Badge variant="outline" className="text-xs">
-                      {entry.entityType}
+                      {entityWords(entry.entityType)}
                     </Badge>
                     <span className="text-sm">{entry.description}</span>
                   </div>

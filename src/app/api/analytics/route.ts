@@ -28,6 +28,7 @@ import {
   weekendsByStaff,
 } from "@/lib/engine/scheduler/weekends-worked";
 import { isRegularStaff } from "@/lib/engine/scheduler/contract";
+import { filledPercent } from "@/lib/staffing/percent";
 
 /** The default schedule: a unit's current schedule, else the first unit's that has one. */
 function defaultSchedule(unitParam: string | null) {
@@ -207,8 +208,7 @@ export async function GET(request: Request) {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([week, data]) => ({
         label: formatDateOnly(week),
-        value:
-          data.total > 0 ? Math.round((data.filled / data.total) * 100) : 0,
+        value: filledPercent(data.filled, data.total),
       }))
       .slice(0, 6);
 

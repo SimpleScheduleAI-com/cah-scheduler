@@ -7,15 +7,19 @@
  */
 import {
   stepValue,
+  worseSteps,
   type ContractCut,
   type FairnessFigures,
   type FairnessStep,
   type PickBasis,
   type LowWeekendNurse,
+  type OutsideWeekendShare,
   type WeekendShareFigures,
+  type WeekendShareRefusal,
   type WorstOff,
 } from "./fairness-order";
 import { costlierAtTodaysRatesLine } from "@/lib/cost/format";
+import { formatDateOnly } from "@/lib/date/display";
 import type { VariantComparison, VariantFacts } from "./variant-facts";
 import {
   COST_LEAD,
@@ -273,10 +277,29 @@ export function weekendRunsLine(
 }
 
 /**
+ * The single-day weekends, by what they count: those no nurse asked for (step
+ * 9 of the order) and those that follow a nurse's own day off, so together
+ * they are what the calendar shows (1.33.2).
+ */
+function singleDaysPart(notAsked: number, ownWish: number): string {
+  const weekends = (n: number) =>
+    `${n} single-day ${n === 1 ? "weekend" : "weekends"}`;
+  if (notAsked === 0) {
+    if (ownWish === 0) return "";
+    return ` · ${weekends(ownWish)}, ${ownWish === 1 ? "" : "each "}after a nurse's own day off`;
+  }
+  const more =
+    ownWish > 0
+      ? `; ${ownWish} more ${ownWish === 1 ? "follows" : "follow"} a nurse's own day off`
+      : "";
+  return ` · ${weekends(notAsked)} not asked for${more}`;
+}
+
+/**
  * "Weekends worked: nobody over 2 of 4" / "Weekends worked: 3 nurses over 2
  * of 4 (most: 3, Marcus Reyes)" (a tie reads "(most: 3, 2 nurses)", a nurse
- * who is gone GONE_NURSE_NAME), then " · 4 single-day weekends" when there are
- * any. 2 is the unit's weekend limit for this schedule's length, 4 the weekends
+ * who is gone GONE_NURSE_NAME), then the single-day weekends when there are
+ * any (`singleDaysPart`). 2 is the unit's weekend limit for this schedule's length, 4 the weekends
  * in it. A weekend is Saturday + Sunday, worked when either day is. Null for
  * options stored before 1.26.0, which have no weekend-limit figures.
  */
@@ -287,10 +310,7 @@ export function weekendLimitLine(
   const w = figures.weekendLimit;
   if (!w) return null;
   const ofAll = `${w.limit} of ${w.weekends}`;
-  const singles =
-    w.singleDays > 0
-      ? ` · ${w.singleDays} single-day ${w.singleDays === 1 ? "weekend" : "weekends"}`
-      : "";
+  const singles = singleDaysPart(w.singleDays, w.singleDaysOwnWish ?? 0);
   if (w.over.length === 0)
     return `Weekends worked: nobody over ${ofAll}${singles}`;
   const n = w.over.length;
@@ -302,75 +322,147 @@ export function weekendLimitLine(
   return `Weekends worked: ${n} ${n === 1 ? "nurse" : "nurses"} over ${ofAll} (most: ${w.most.count}, ${who})${singles}`;
 }
 
-/** How many nurses far below their share of weekends a card names before "and N more" (1.33.0). */
+/** How many nurses a line on weekend shares names before "and N more" (1.33.0). */
 export const LOW_WEEKENDS_SHOWN = 3;
 
 /** A generated option's card, or the schedule as it stands now. */
 export type WeekendShareWhere = "generated" | "now";
 
+/** A line naming nurses: the first ones, then "and N more" with the others. */
+export interface NamedLine {
+  shown: string;
+  more: string | null;
+  rest: string[];
+}
+
+function namedLine(
+  start: string,
+  parts: string[],
+  separator: "," | ";",
+): NamedLine | null {
+  if (parts.length === 0) return null;
+  const rest = parts.slice(LOW_WEEKENDS_SHOWN);
+  const shown = parts.slice(0, LOW_WEEKENDS_SHOWN).join(`${separator} `);
+  return {
+    shown: `${start} ${shown}${rest.length > 0 ? separator : "."}`,
+    more: rest.length > 0 ? `and ${rest.length} more` : null,
+    rest,
+  };
+}
+
 /**
- * Weekends per regular nurse, in words (1.33.0): `range` "Weekends worked per
- * nurse: 1 to 3." and, when somebody is a whole weekend or more below her fair
- * number, `low` "Still low: Vincent Alvarez, 0 weekends (on leave for 2 of the
- * 6; prefers Saturdays off; no trade was possible)", at most
- * LOW_WEEKENDS_SHOWN of them, then `more` "and 2 more" with their lines in
- * `rest`. `where` "generated": an option as the app made it, so a nurse who
- * shares in weekends also reads what became of a trade. "now": the schedule as
- * it stands, after any change by hand, so nothing is said about trades. Null
- * for options stored before 1.33.0, which have no such figures.
+ * Weekends per regular nurse, in words (1.33.0). `range`: "Weekends worked per
+ * nurse: 1 to 3.", the nurses in the weekend share only (null when nobody is).
+ * `low`: "Still low: Vincent Alvarez, 0 weekends (on leave for 2 of the 6;
+ * prefers Saturdays off; no trade was possible)", those a whole weekend or
+ * more below their fair number. `outside`: "Not in the weekend share: Emily
+ * Cooper (weekend-exempt)" (1.33.2). `where` "generated": an option as the app
+ * made it, so a low nurse also reads what became of a trade. "now": the
+ * schedule as it stands, after any change by hand, so nothing is said about
+ * trades, and without a known reason only her count. Null for options stored
+ * before 1.33.0, which have no such figures.
  */
 export function weekendShareWords(
   share: WeekendShareFigures | null | undefined,
   names: Record<string, string>,
   where: WeekendShareWhere,
 ): {
-  range: string;
-  low: string | null;
-  more: string | null;
-  rest: string[];
+  range: string | null;
+  low: NamedLine | null;
+  outside: NamedLine | null;
 } | null {
   if (!share) return null;
   const { fewest, most } = share;
-  const lines = share.low.map((n) => {
-    const count = `${n.worked} ${n.worked === 1 ? "weekend" : "weekends"}`;
-    return `${names[n.staffId] ?? GONE_NURSE_NAME}, ${count} (${lowWeekendReason(n, share, where)})`;
-  });
-  const rest = lines.slice(LOW_WEEKENDS_SHOWN);
-  const shown = lines.slice(0, LOW_WEEKENDS_SHOWN).join("; ");
+  // Options stored by 1.33.0 and 1.33.1 had nurses outside the share in `low`.
+  const stored = (n: LowWeekendNurse) => n.weekendExempt || n.avoidsWeekends;
+  const low = share.low.filter((n) => !stored(n));
+  const outside: OutsideWeekendShare[] = [
+    ...(share.outside ?? []),
+    ...share.low.filter(stored).map(({ staffId, weekendExempt }) => ({
+      staffId,
+      why: weekendExempt ? ("exempt" as const) : ("avoids weekends" as const),
+    })),
+  ];
+  const nameOf = (id: string) => names[id] ?? GONE_NURSE_NAME;
   return {
-    range: `Weekends worked per nurse: ${fewest === most ? most : `${fewest} to ${most}`}.`,
-    low:
-      lines.length === 0
+    range:
+      fewest === null || most === null
         ? null
-        : `Still low: ${shown}${rest.length > 0 ? ";" : "."}`,
-    more: rest.length > 0 ? `and ${rest.length} more` : null,
-    rest,
+        : `Weekends worked per nurse: ${fewest === most ? most : `${fewest} to ${most}`}.`,
+    low: namedLine(
+      "Still low:",
+      low.map((n) => {
+        const reasons = lowWeekendReasons(n, share, where).join("; ");
+        return `${nameOf(n.staffId)}, ${n.worked} ${n.worked === 1 ? "weekend" : "weekends"}${reasons ? ` (${reasons})` : ""}`;
+      }),
+      ";",
+    ),
+    outside: namedLine(
+      "Not in the weekend share:",
+      outside.map((n) => `${nameOf(n.staffId)} (${outsideReason(n)})`),
+      ",",
+    ),
   };
 }
 
-function lowWeekendReason(
+const startedOnWords = (date: string) =>
+  `started on ${formatDateOnly(date, true)}`;
+
+function outsideReason(n: OutsideWeekendShare): string {
+  if (n.why === "exempt") return "weekend-exempt";
+  if (n.why === "avoids weekends") return "asked to avoid weekends";
+  const started = n.startedOn ? startedOnWords(n.startedOn) : null;
+  if (n.why === "not started" && started) return started;
+  return started
+    ? `${started}; on leave every weekend after`
+    : "on leave every weekend";
+}
+
+function lowWeekendReasons(
   n: LowWeekendNurse,
   share: WeekendShareFigures,
   where: WeekendShareWhere,
-): string {
+): string[] {
   const reasons: string[] = [];
-  if (n.weekendExempt) reasons.push("weekend-exempt");
-  if (n.avoidsWeekends) reasons.push("asked to avoid weekends");
+  if (n.startedOn) reasons.push(startedOnWords(n.startedOn));
   if (n.leaveWeekends > 0)
     reasons.push(`on leave for ${n.leaveWeekends} of the ${share.weekends}`);
   if (n.weekendDaysOff.length > 0)
     reasons.push(
       `prefers ${n.weekendDaysOff.map((d) => `${d}s`).join(" and ")} off`,
     );
-  // A nurse who does not share in weekends is never offered a trade.
-  if (where === "generated" && !n.weekendExempt && !n.avoidsWeekends)
+  // `tradeRefused` was stored without the reason, so nothing is said of it.
+  if (where === "generated" && !share.tradeRefused)
     reasons.push(
-      share.tradeRefused
-        ? "trading weekends would have made the schedule worse in another way"
+      n.tradeWorse
+        ? `trading weekends would have made the schedule worse in another way: ${TRADE_WORSE_WORDS[n.tradeWorse]}`
         : "no trade was possible",
     );
-  return reasons.length > 0 ? reasons.join("; ") : "no reason known";
+  return reasons;
 }
+
+/** What would have been worse with the weekend trades, by the guard's reason. */
+const TRADE_WORSE_WORDS: Record<WeekendShareRefusal, string> = {
+  "places filled": "fewer places filled",
+  "charge nurse": "another shift without a charge nurse",
+  supervisor: "another shift without an RN supervisor",
+  "agency shifts": "more agency shifts",
+  "night before leave": "another night shift just before a nurse's leave",
+  "holiday shifts": "other nurses working a holiday",
+  "no nurse helped": "no nurse closer to a fair share",
+  staffOvertime: "more staff overtime",
+  mostOvertime: "more overtime for one nurse",
+  mostUnmetPreferences: "more unmet preferences for one nurse",
+  unmetPreferences: "more unmet preferences",
+  longestWeekendRunOver: "a longer run of weekends for one nurse",
+  staffOverWeekendRuns: "more nurses with too many weekends in a row",
+  mostWeekendsOverLimit: "more weekends over the limit for one nurse",
+  weekendsOverLimit: "more weekends over the limit",
+  singleDayWeekends: "more single-day weekends",
+  weekendDaysOffNotMet: "more weekend days off not met",
+  mostWeekendShifts: "more weekend shifts for one nurse",
+  regularWeekendShifts: "more weekend shifts",
+};
 
 /**
  * When regular nurses worked a preferred Saturday or Sunday off: "Weekend days
@@ -623,7 +715,7 @@ const LESS_FAIR: Record<
   weekendsOverLimit: (c, f) =>
     `${counted(c, "weekend", "weekends")} over the unit's weekend limit where Fairness Optimized has ${bare(f)}.`,
   singleDayWeekends: (c, f) =>
-    `${counted(c, "single-day weekend", "single-day weekends")} where Fairness Optimized has ${bare(f)}.`,
+    `${counted(c, "single-day weekend", "single-day weekends")} not asked for where Fairness Optimized has ${bare(f)}.`,
   // Options stored before 1.26.0 (LEGACY_FAIRNESS_STEPS).
   mostWeekendShifts: (c, f) =>
     `one nurse works ${counted(c, "weekend shift", "weekend shifts")} ${mostEnd(f)}`,
@@ -634,23 +726,28 @@ const LESS_FAIR: Record<
 };
 
 /**
- * The Cost card's last line: the first step of the fairness order on which it
- * is behind, with both figures, e.g. "Less fair because: 18 staff overtime
- * shifts where Fairness Optimized has none." Null when no step decides (or the
+ * The Cost card's last line: every step of the fairness order on which it is
+ * worse, in that order, with both figures, e.g. "Less fair because: 18 staff
+ * overtime shifts where Fairness Optimized has none; one nurse works 4
+ * weekends in a row (the unit allows 2) where Fairness Optimized has none."
+ * Before 1.33.2 it named the first one only. Null when no step decides (or the
  * rows have no stored figures).
  */
 export function lessFairLine(c: VariantComparison): string | null {
   if (c.decidingStep === null || c.figures === null) return null;
-  const step = c.decidingStep;
+  const { cost, fairness } = c.figures;
   // The run step compares how far over the maximum; the sentence gives the
   // run lengths themselves.
-  const shown = (f: FairnessFigures): number =>
+  const shown = (f: FairnessFigures, step: FairnessStep): number =>
     step === "longestWeekendRunOver"
       ? (f.weekendRuns?.longest.count ?? 0)
       : stepValue(f, step);
-  return `Less fair because: ${LESS_FAIR[step](
-    shown(c.figures.cost),
-    shown(c.figures.fairness),
-    c.figures.cost.weekendRuns?.max ?? c.figures.fairness.weekendRuns?.max ?? 2,
-  )}`;
+  const max = cost.weekendRuns?.max ?? fairness.weekendRuns?.max ?? 2;
+  const parts = worseSteps(fairness, cost).map((step) =>
+    LESS_FAIR[step](shown(cost, step), shown(fairness, step), max).replace(
+      /\.$/,
+      "",
+    ),
+  );
+  return `Less fair because: ${parts.join("; ")}.`;
 }

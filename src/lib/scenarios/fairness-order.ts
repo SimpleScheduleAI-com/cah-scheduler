@@ -88,8 +88,17 @@ export interface WeekendLimitFigures {
   mostOver: number;
   /** Weekends over the limit in all (step 8). */
   totalOver: number;
-  /** Single-day weekends in all (step 9). */
+  /**
+   * Single-day weekends in all (step 9), less those that follow a nurse's own
+   * preferred day off (`singleDaysOwnWish`).
+   */
   singleDays: number;
+  /**
+   * Single-day weekends where the other day is one of the nurse's own preferred
+   * days off (1.33.2; absent on options stored before). For the card, so its
+   * count matches the calendar; not a step of the order.
+   */
+  singleDaysOwnWish?: number;
   /** Preferred Saturday/Sunday days off not met, and the nurses who worked one (step 10). */
   weekendDaysOff: { misses: number; staffIds: string[] };
   /**
@@ -163,14 +172,16 @@ export type PickBasis = "price" | "counts";
 
 /** Weekends per regular nurse of the unit, for the cards and the schedule page (1.33.0). */
 export interface WeekendShareFigures {
-  /** Weekends in the schedule. */
+  /** Weekends in the schedule; one with a single day in it counts. */
   weekends: number;
-  /** The fewest and the most weekends one regular nurse works (nurses away every weekend left out). */
-  fewest: number;
-  most: number;
-  /** Who is a whole weekend or more below her fair number, furthest below first, nurses who do not share in weekends last. */
+  /** The fewest and the most weekends one nurse in the share works; null when nobody is in it. */
+  fewest: number | null;
+  most: number | null;
+  /** Nurses in the share a whole weekend or more below their fair number, furthest below first. */
   low: LowWeekendNurse[];
-  /** Generated options only: trades were found, but the finished schedule would have been worse with them. */
+  /** Regular nurses who are not in the share, with why, in roster order (1.33.2). */
+  outside?: OutsideWeekendShare[];
+  /** Options stored by 1.33.0 and 1.33.1 only: the finished build with the trades was refused, for a reason not stored. */
   tradeRefused?: true;
 }
 
@@ -180,13 +191,36 @@ export interface LowWeekendNurse {
   worked: number;
   /** Her fair number, to one decimal. */
   fairNumber: number;
-  /** Weekends of the schedule with a day on her approved leave. */
+  /** Weekends of the schedule she could not work because of approved leave. */
   leaveWeekends: number;
-  weekendExempt?: true;
-  avoidsWeekends?: true;
+  /** Her hire date, when weekends of the schedule fall before it (1.33.2). */
+  startedOn?: string;
   /** Her preferred days off that are weekend days. */
   weekendDaysOff: ("Saturday" | "Sunday")[];
+  /** Generated options only: a trade would have helped her, but made the finished schedule worse in this way (1.33.2). */
+  tradeWorse?: WeekendShareRefusal;
+  /** Options stored by 1.33.0 and 1.33.1 only: nurses outside the share were in this list, with why. */
+  weekendExempt?: boolean;
+  avoidsWeekends?: boolean;
 }
+
+/** A regular nurse who takes no part in sharing the weekends (1.33.2). */
+export interface OutsideWeekendShare {
+  staffId: string;
+  why: "exempt" | "avoids weekends" | "on leave" | "not started";
+  startedOn?: string;
+}
+
+/** Why a finished build with weekend trades was not kept (`weekendShareRefusal`, weekend-share-step.ts). */
+export type WeekendShareRefusal =
+  | "places filled"
+  | "charge nurse"
+  | "supervisor"
+  | "agency shifts"
+  | "night before leave"
+  | "holiday shifts"
+  | "no nurse helped"
+  | FairnessStep;
 
 /** One nurse a Cost option cuts below contract (1.28.0), in hours. */
 export interface ContractCut {
@@ -391,6 +425,7 @@ function weekendLimitFigures(
   let mostOver = 0;
   let totalOver = 0;
   let singleDays = 0;
+  let allSingles = 0;
   for (const [id, w] of byStaff) {
     worked.set(id, w.all.size);
     const n = overLimit(w, limit);
@@ -402,6 +437,7 @@ function weekendLimitFigures(
       period,
       staff.get(id)?.preferences?.preferredDaysOff ?? [],
     );
+    allSingles += singleDayWeekends(w, period);
   }
   return {
     limit,
@@ -411,6 +447,7 @@ function weekendLimitFigures(
     mostOver,
     totalOver,
     singleDays,
+    singleDaysOwnWish: allSingles - singleDays,
     weekendDaysOff,
   };
 }
@@ -457,6 +494,16 @@ export function compareFairness(
     if (diff !== 0) return diff;
   }
   return 0;
+}
+
+/** Every step on which `other` is worse than `figures`, in the order's order (1.33.2). */
+export function worseSteps(
+  figures: FairnessFigures,
+  other: FairnessFigures,
+): FairnessStep[] {
+  return stepsFor(figures, other).filter(
+    (step) => stepValue(other, step) > stepValue(figures, step),
+  );
 }
 
 /** The first step on which the two differ; null when equal on every step. */

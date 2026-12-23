@@ -904,7 +904,7 @@ export default function CoverageRequestsPage() {
                             )}
                             {i.canTake === false && (
                               <p className="text-xs text-amber-600">
-                                She can no longer take this shift.
+                                {i.staffName} can no longer take this shift.
                               </p>
                             )}
                             {i.cautions?.map((caution) => (

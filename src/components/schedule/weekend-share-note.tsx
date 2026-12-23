@@ -1,12 +1,13 @@
 import {
   weekendShareWords,
+  type NamedLine,
   type WeekendShareWhere,
 } from "@/lib/scenarios/variant-wording";
 import type { WeekendShareFigures } from "@/lib/scenarios/fairness-order";
 
 /**
- * Weekends per regular nurse and who is still far below her share (1.33.0), on
- * the option cards and the schedule page. Nothing when there are no figures
+ * Weekends per regular nurse, who is still far below her share (1.33.0) and who
+ * is not in the share (1.33.2), on the option cards and the schedule page. Nothing when there are no figures
  * (options stored before, or an empty schedule).
  */
 export function WeekendShareNote({
@@ -24,18 +25,28 @@ export function WeekendShareNote({
   if (!words) return null;
   return (
     <div className={className}>
-      <p>{words.range}</p>
-      {words.low && <p>{words.low}</p>}
-      {words.more && (
+      {words.range && <p>{words.range}</p>}
+      <NamedNurses line={words.low} />
+      <NamedNurses line={words.outside} />
+    </div>
+  );
+}
+
+function NamedNurses({ line }: { line: NamedLine | null }) {
+  if (!line) return null;
+  return (
+    <>
+      <p>{line.shown}</p>
+      {line.more && (
         <details>
-          <summary className="cursor-pointer">{words.more}</summary>
+          <summary className="cursor-pointer">{line.more}</summary>
           <ul className="text-xs text-muted-foreground">
-            {words.rest.map((line, i) => (
-              <li key={i}>{line}</li>
+            {line.rest.map((text, i) => (
+              <li key={i}>{text}</li>
             ))}
           </ul>
         </details>
       )}
-    </div>
+    </>
   );
 }

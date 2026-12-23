@@ -149,7 +149,7 @@ describe("import: census band units are matched to the Units sheet", () => {
 
 describe("import: a nurse who qualifies for no unit is warned about", () => {
   const NO_UNIT = (row: number, name: string) =>
-    `Staff row ${row} (${name}): no home unit and no cross-trained unit, so she cannot be scheduled anywhere`;
+    `Staff row ${row} (${name}): no home unit and no cross-trained unit, so this person cannot be scheduled anywhere`;
 
   it("warns for a staff row with no home unit and no cross-trained unit, naming the row", () => {
     const r = parseExcelFile(

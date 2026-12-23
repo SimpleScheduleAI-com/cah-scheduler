@@ -168,7 +168,7 @@ const REFUSED: [name: string, rules: string[], text: RegExp, shape: Shape][] = [
   [
     "a unit she is not trained for",
     ["ann unit-qualification"],
-    /^ann Test is not trained for ICU, so she cannot take this shift\.$/,
+    /^ann Test is not trained for ICU and cannot take this shift\.$/,
     (w) => {
       w.person("ann");
       w.person("bea", { crossTrainedUnits: ["ICU"] });

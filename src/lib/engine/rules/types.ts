@@ -51,6 +51,8 @@ export interface StaffInfo {
   crossTrainedUnits: string[];
   weekendExempt: boolean;
   isActive: boolean;
+  /** YYYY-MM-DD. Read by the fair number of weekends only (1.33.2). */
+  hireDate?: string;
   preferences: {
     preferredShift: string;
     maxHoursPerWeek: number;

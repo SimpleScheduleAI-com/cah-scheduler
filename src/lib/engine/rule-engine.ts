@@ -194,6 +194,7 @@ export function buildContext(scheduleId: string): RuleContext {
       ),
       weekendExempt: s.weekendExempt,
       isActive: s.isActive,
+      hireDate: s.hireDate,
       preferences: pref
         ? {
             preferredShift: pref.preferredShift ?? "any",

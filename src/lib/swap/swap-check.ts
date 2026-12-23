@@ -151,7 +151,7 @@ function describe(
   const { date } = giver.shift;
   switch (block.rule) {
     case "unit":
-      return `${taker.name} is not trained for ${unit}, so she cannot take this shift.`;
+      return `${taker.name} is not trained for ${unit} and cannot take this shift.`;
     case "leave":
       return `${taker.name} has approved leave on ${date} and cannot be assigned this shift.`;
     case "prn":

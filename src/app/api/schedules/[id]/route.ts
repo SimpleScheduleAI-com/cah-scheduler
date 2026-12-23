@@ -214,10 +214,12 @@ export async function GET(
   const weekendShare =
     workingRows.length > 0 ? weekendShareFigures(workingRows, context) : null;
   const weekendShareNames = Object.fromEntries(
-    (weekendShare?.low ?? []).map(({ staffId }) => {
-      const s = context.staffMap.get(staffId)!;
-      return [staffId, `${s.firstName} ${s.lastName}`];
-    }),
+    [...(weekendShare?.low ?? []), ...(weekendShare?.outside ?? [])].map(
+      ({ staffId }) => {
+        const s = context.staffMap.get(staffId)!;
+        return [staffId, `${s.firstName} ${s.lastName}`];
+      },
+    ),
   );
 
   return NextResponse.json({

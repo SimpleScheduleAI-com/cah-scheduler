@@ -13,6 +13,7 @@ import {
   DialogTrigger,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { performerWords } from "@/lib/audit/words";
 
 interface AuditEntry {
   id: string;
@@ -194,7 +195,7 @@ export function EntityHistoryDialog({
                     </p>
                   )}
                   <p className="text-[11px] text-muted-foreground mt-0.5">
-                    by {entry.performedBy}
+                    by {performerWords(entry.performedBy)}
                   </p>
                 </li>
               ))}

@@ -2130,5 +2130,15 @@ who gets too few.
   is compared with exactly the build it would have been.
 - **Who stays low is named** on the cards and the schedule page, with the reason.
 
+- **Settled in 1.33.2, after an independent review.** One function gives the numbers to
+  the card, the page, the trade and the guard. A weekend she worked is one she had, even
+  with leave on its other day: otherwise the same person would be left out of the card's
+  sums and kept in the trade's. Nobody's fair number is above the weekends she had; the
+  rest is shared by the others, not dropped, because those weekends were worked by
+  somebody. Half a weekend at the schedule's edge is a weekend, for worked and free
+  alike. Nurses outside the share are named apart, so the range is about the nurses who
+  share. The export counts all units, as the card does, and its column says so: two
+  columns would ask the reader to add them.
+
 If wrong: call `finish(closed)` directly in place of `finishWithWeekendTrade` (one
 place in `index.ts`, three in `runner.ts`); the card line can stay.

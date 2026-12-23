@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/table";
 import { GuideNudge } from "@/components/ui/guide-nudge";
 import { parseDbTime } from "@/lib/date/db-time";
+import { entityWords, performerWords } from "@/lib/audit/words";
 
 interface AuditEntry {
   id: string;
@@ -114,10 +115,10 @@ function exportToCsv(logs: AuditEntry[]) {
       parseDbTime(e.createdAt)?.toISOString().slice(0, 19).replace("T", " ") ??
         "",
       actionLabels[e.action] ?? e.action,
-      e.entityType,
+      entityWords(e.entityType),
       e.description,
       e.justification ?? "",
-      e.performedBy,
+      performerWords(e.performedBy),
     ].map(csvField),
   );
   const csv =
@@ -316,7 +317,9 @@ export default function AuditPage() {
                       </Badge>
                     </TableCell>
                     <TableCell className="align-top overflow-hidden">
-                      <Badge variant="outline">{entry.entityType}</Badge>
+                      <Badge variant="outline">
+                        {entityWords(entry.entityType)}
+                      </Badge>
                     </TableCell>
                     <TableCell className="text-sm break-words align-top whitespace-normal">
                       <div>{entry.description}</div>
@@ -327,7 +330,7 @@ export default function AuditPage() {
                       )}
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground align-top">
-                      {entry.performedBy}
+                      {performerWords(entry.performedBy)}
                     </TableCell>
                   </TableRow>
                 ))}

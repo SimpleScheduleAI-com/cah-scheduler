@@ -896,6 +896,9 @@ for the closing phase.
   instead of 19 (stress B and H, seed 2, Med-Surg). A late step that changes
   which moves the next one finds must be judged on finished builds, as
   `finishWithWeekendTrade` does (`weekend-share-step.ts`).
+- **Weekend counts must come from `weekend-fair-number.ts` (1.33.2).** The card once
+  filtered nurses before the sums and the trade did not, so one nurse had two fair
+  numbers. Use `weekendShares` and `weekendsWorkedByStaff`; never sum weekends yourself.
 - **The weekend-days-off goal may add a night before leave (1.33.0).** It ranks
   before that goal, which cannot always take the night away again. When the
   goals ran again after a trade this added one night on stress S1-12w, seed 1,

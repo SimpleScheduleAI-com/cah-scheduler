@@ -378,6 +378,8 @@ describe("scorePercent: the percentage the score bars show", () => {
     expect(scorePercent(0.14)).toBe(86);
     expect(scorePercent(0.1)).toBe(90);
     expect(scorePercent(0)).toBe(100);
+    // 100% only when nothing is missing (1.33.2).
+    expect(scorePercent(0.004)).toBe(99);
     expect(scorePercent(1)).toBe(0);
     expect(scorePercent(null)).toBeNull();
   });

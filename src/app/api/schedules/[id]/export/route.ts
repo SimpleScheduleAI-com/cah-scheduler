@@ -12,7 +12,8 @@ import { eq, and, gte, lte, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import * as XLSX from "xlsx";
 import { roleLabel } from "@/lib/staffing/labels";
-import { weekendsWorkedIn } from "@/lib/engine/scheduler/weekend-fair-number";
+import { buildSchedulerContext } from "@/lib/engine/scheduler";
+import { weekendsWorkedByStaff } from "@/lib/engine/scheduler/weekend-fair-number";
 import {
   loadStaffingInputs,
   needForShiftRow,
@@ -275,7 +276,7 @@ export async function GET(
     "End",
     "Charge Nurse",
     "Overtime",
-    "Weekends Worked",
+    "Weekends Worked (All Units)",
   ];
   const staffRows: string[][] = [staffHeaders];
 
@@ -295,7 +296,7 @@ export async function GET(
   // Collect all per-staff rows, grouped by staff name
   const staffAssignments = new Map<
     string,
-    { name: string; role: string; rows: string[][] }
+    { id: string; name: string; role: string; rows: string[][] }
   >();
   for (const a of assignments) {
     if (!isWorkingStatus(a.status)) continue;
@@ -304,6 +305,7 @@ export async function GET(
     const key = a.staffId;
     if (!staffAssignments.has(key)) {
       staffAssignments.set(key, {
+        id: key,
         name: `${a.firstName} ${a.lastName}`,
         role: a.role,
         rows: [],
@@ -329,13 +331,18 @@ export async function GET(
   const sortedStaff = Array.from(staffAssignments.values()).sort((a, b) =>
     a.name.localeCompare(b.name),
   );
+  // Weekends (Saturday and Sunday count once) as the option cards and the
+  // schedule page count them: shifts in other units' schedules included.
+  const weekendsOf = weekendsWorkedByStaff(
+    sortedStaff.flatMap((s) =>
+      s.rows.map((row) => ({ staffId: s.id, date: row[2] })),
+    ),
+    buildSchedulerContext(id),
+  );
   for (const s of sortedStaff) {
     s.rows.sort((a, b) => a[2].localeCompare(b[2]));
-    // Her weekends (Saturday and Sunday count once), the same on each row.
-    const weekends = weekendsWorkedIn(
-      s.rows.map((row) => ({ date: row[2] })),
-      null,
-    );
+    // The same on each of her rows.
+    const weekends = weekendsOf.get(s.id)?.size ?? 0;
     for (const row of s.rows) staffRows.push([...row, String(weekends)]);
   }
 
@@ -350,7 +357,7 @@ export async function GET(
     { wch: 8 },
     { wch: 13 },
     { wch: 10 },
-    { wch: 16 },
+    { wch: 27 },
   ];
   XLSX.utils.book_append_sheet(wb, staffSheet, "Per-Staff List");
 

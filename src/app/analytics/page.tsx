@@ -170,7 +170,8 @@ export default function AnalyticsPage() {
 
   const avgFillRate =
     data.fillRateTrend.length > 0
-      ? Math.round(
+      ? // Rounded down: 100 only when every week is full.
+        Math.floor(
           data.fillRateTrend.reduce((sum, d) => sum + d.value, 0) /
             data.fillRateTrend.length,
         )
