@@ -47,7 +47,11 @@ import {
 } from "@/lib/schedules/generation-status";
 import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
 import { isWorkingStatus } from "@/lib/staffing/working-status";
-import { voidPendingSwaps } from "@/lib/swap/swap-request-state";
+import {
+  voidPendingSwaps,
+  type VoidedSwap,
+} from "@/lib/swap/swap-request-state";
+import { tellVoidedSwaps } from "@/lib/swap/voided-swap-notices";
 
 type LeaveRow = typeof staffLeave.$inferSelect;
 
@@ -246,13 +250,16 @@ function dropUnavailable(
   );
 }
 
-/** Cancels one shift and does what follows from it. Runs inside the transaction. */
+/**
+ * Cancels one shift and does what follows from it; returns the waiting swaps it
+ * denied. Runs inside the transaction.
+ */
 function cancelForLeave(
   a: AffectedShift,
   plan: CoveragePlan | null,
   staffId: string,
   staffName: string,
-): void {
+): VoidedSwap[] {
   db.update(assignment)
     .set({ status: "cancelled", updatedAt: new Date().toISOString() })
     .where(eq(assignment.id, a.assignmentId))
@@ -260,7 +267,7 @@ function cancelForLeave(
 
   // A waiting swap for this shift could otherwise be approved later and move a
   // cancelled assignment.
-  voidPendingSwaps({
+  const voided = voidPendingSwaps({
     assignmentIds: [a.assignmentId],
     denialReason: `Assignment cancelled due to approved leave for ${staffName}`,
     auditDescription: `Swap request automatically denied — assignment on ${a.date} was cancelled by approved leave for ${staffName}`,
@@ -269,7 +276,7 @@ function cancelForLeave(
   if (plan) {
     dropUnavailable(a, plan, staffId);
     openCoverage(a, plan, staffId, staffName);
-    return;
+    return voided;
   }
   logAuditEvent({
     entityType: "assignment",
@@ -283,6 +290,7 @@ function cancelForLeave(
     newState: { status: "cancelled" },
     performedBy: "system",
   });
+  return voided;
 }
 
 /** Tells every nurse who could take the shift that it is open. */
@@ -334,7 +342,7 @@ export async function approveLeave(params: {
       plans.set(a.assignmentId, await planCoverage(a, staffId, now));
   }
 
-  const { leave, shifts } = db.transaction(() => {
+  const { leave, shifts, voided } = db.transaction(() => {
     const leave = params.save();
     // Refused while a schedule that holds one of her shifts is being generated:
     // the run would rewrite what is cancelled here.
@@ -359,12 +367,13 @@ export async function approveLeave(params: {
         plan: needsCoverage(a, now) ? plans.get(a.assignmentId) : null,
       }),
     );
+    const voided: VoidedSwap[] = [];
     for (const { a, plan } of shifts) {
       if (plan === undefined)
         throw new LeaveRefused(
           `${staffName}'s shifts changed while the leave was being saved. Nothing was changed. Please try again.`,
         );
-      cancelForLeave(a, plan, staffId, staffName);
+      voided.push(...cancelForLeave(a, plan, staffId, staffName));
     }
     // On leave = not working the holiday = no holiday credit.
     syncHolidayRowsForShifts(shifts.map(({ a }) => a.shiftId));
@@ -373,7 +382,7 @@ export async function approveLeave(params: {
       [staffId],
       shifts.map(({ a }) => a.date),
     );
-    return { leave, shifts };
+    return { leave, shifts, voided };
   });
 
   const inDrafts = shifts.filter(({ a }) => a.scheduleStatus === "draft");
@@ -396,5 +405,6 @@ export async function approveLeave(params: {
     }),
   );
   for (const { a, plan } of shifts) if (plan) announce(a, plan, staffId);
+  tellVoidedSwaps(voided, "one of its shifts was cancelled");
   return { ...leave, outcome };
 }

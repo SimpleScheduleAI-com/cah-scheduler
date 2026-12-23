@@ -43,6 +43,8 @@ import {
 } from "@/lib/onboarding/practice-marker";
 import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dialog";
 import { fetchJson } from "@/lib/fetch-json";
+import { errorTextFrom } from "@/lib/api-error";
+import { ApprovalPreview } from "@/components/swaps/approval-preview";
 
 interface SwapRequest {
   id: string;
@@ -52,6 +54,8 @@ interface SwapRequest {
   targetAssignmentId: string | null;
   status: "pending" | "approved" | "denied" | "cancelled";
   notes: string | null;
+  validationNotes: string | null;
+  denialReason: string | null;
   requestor: { firstName: string; lastName: string } | null;
   target: { firstName: string; lastName: string } | null;
   requestorShiftDate: string | null;
@@ -145,6 +149,8 @@ export default function SwapsPage() {
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [confirmValid, setConfirmValid] = useState(false);
   const [confirmOpenRequest, setConfirmOpenRequest] = useState(false);
+  const [confirmEffects, setConfirmEffects] = useState<string[]>([]);
+  const [confirmNotes, setConfirmNotes] = useState<string[]>([]);
   const [confirmApproving, setConfirmApproving] = useState(false);
 
   // Log swap dialog state
@@ -162,6 +168,8 @@ export default function SwapsPage() {
   const [targetAssignmentId, setTargetAssignmentId] = useState("");
   const [swapNotes, setSwapNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // Why the last submit was refused, shown while the window is still open.
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -188,6 +196,8 @@ export default function SwapsPage() {
     setConfirmError(null);
     setConfirmValid(false);
     setConfirmOpenRequest(false);
+    setConfirmEffects([]);
+    setConfirmNotes([]);
     setConfirmValidating(true);
     setConfirmDialogOpen(true);
 
@@ -206,6 +216,8 @@ export default function SwapsPage() {
       setConfirmValid(data.valid);
       setConfirmViolations(data.violations ?? []);
       setConfirmOpenRequest(data.openRequest ?? false);
+      setConfirmEffects(data.effects ?? []);
+      setConfirmNotes(data.notes ?? []);
       if (!data.valid && data.error) {
         setConfirmError(data.error);
       }
@@ -221,30 +233,35 @@ export default function SwapsPage() {
   async function handleConfirmApprove() {
     if (!confirmSwapId) return;
     setConfirmApproving(true);
-    const res = await fetch(`/api/swap-requests/${confirmSwapId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "approved" }),
-    });
-    setConfirmApproving(false);
-    setConfirmDialogOpen(false);
-    // Safety net: if the PUT still returns violations (edge case), surface them
-    if (!res.ok) {
-      const data = await res.json();
-      if (res.status === 422 && data.violations) {
-        setConfirmViolations(data.violations);
-        setConfirmValid(false);
-        setConfirmDialogOpen(true);
-      }
-      addToast({
-        title: "Swap approval failed",
-        description: data.error,
-        variant: "error",
+    let res: Response | null = null;
+    let data: { violations?: SwapViolation[] } = {};
+    try {
+      res = await fetch(`/api/swap-requests/${confirmSwapId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "approved" }),
       });
-      // Already decided, or a shift changed hands: show the list as it is now.
-      if (res.status === 409) fetchData();
+      data = await res.json().catch(() => ({}));
+    } catch {
+      // No answer: handled as a failure below.
+    }
+    setConfirmApproving(false);
+    // Refused: say why in the window that is still open, and show the list as
+    // it is now.
+    if (!res?.ok) {
+      setConfirmValid(false);
+      if (data.violations?.length) setConfirmViolations(data.violations);
+      else
+        setConfirmError(
+          errorTextFrom(
+            data,
+            "The swap could not be approved. Please try again.",
+          ),
+        );
+      fetchData();
       return;
     }
+    setConfirmDialogOpen(false);
     const req = swapRequests.find((r) => r.id === confirmSwapId);
     if (req) {
       const reqName = req.requestor
@@ -278,12 +295,12 @@ export default function SwapsPage() {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status: "denied", validationNotes }),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
+    }).catch(() => null);
+    if (!res?.ok) {
+      const data = await res?.json().catch(() => null);
       addToast({
         title: "Could not deny swap",
-        description: data.error ?? "Please try again.",
+        description: errorTextFrom(data, "Please try again."),
         variant: "error",
       });
       fetchData();
@@ -316,6 +333,7 @@ export default function SwapsPage() {
     setTargetAssignments([]);
     setTargetAssignmentId("");
     setSwapNotes("");
+    setSubmitError(null);
     setLogDialogOpen(true);
   }
 
@@ -343,41 +361,52 @@ export default function SwapsPage() {
     setTargetAssignments(data);
   }
 
+  // A colleague was chosen: the shift she gives in return is part of the swap.
+  const hasColleague = !!targetStaffId && targetStaffId !== "none";
+  const missingColleagueShift = hasColleague && !targetAssignmentId;
+
   async function handleSubmitSwap() {
-    if (!requestingStaffId || !requestingAssignmentId) return;
+    if (!requestingStaffId || !requestingAssignmentId || missingColleagueShift)
+      return;
+    const failed = "The request could not be saved. Please try again.";
     setSubmitting(true);
-    const res = await fetch("/api/swap-requests", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        requestingStaffId,
-        requestingAssignmentId,
-        targetStaffId:
-          targetStaffId && targetStaffId !== "none" ? targetStaffId : null,
-        targetAssignmentId: targetAssignmentId || null,
-        notes: swapNotes || null,
-      }),
-    });
-    setSubmitting(false);
-    setLogDialogOpen(false);
-    if (res.ok) {
-      const reqStaff = allStaff.find((s) => s.id === requestingStaffId);
-      const name = reqStaff
-        ? `${reqStaff.firstName} ${reqStaff.lastName}`
-        : "Staff";
-      addToast({
-        title: "Swap request logged",
-        description: `${name}'s request is pending review`,
-        variant: "success",
+    setSubmitError(null);
+    try {
+      const res = await fetch("/api/swap-requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requestingStaffId,
+          requestingAssignmentId,
+          targetStaffId: hasColleague ? targetStaffId : null,
+          targetAssignmentId: hasColleague ? targetAssignmentId : null,
+          notes: swapNotes || null,
+        }),
       });
-    } else {
-      const data = await res.json().catch(() => ({}));
-      addToast({
-        title: "Failed to log swap request",
-        description: data.error,
-        variant: "error",
-      });
+      if (!res.ok) {
+        // Keep the window and what was entered.
+        setSubmitError(
+          errorTextFrom(await res.json().catch(() => null), failed),
+        );
+        fetchData();
+        return;
+      }
+    } catch {
+      setSubmitError(failed);
+      return;
+    } finally {
+      setSubmitting(false);
     }
+    setLogDialogOpen(false);
+    const reqStaff = allStaff.find((s) => s.id === requestingStaffId);
+    const name = reqStaff
+      ? `${reqStaff.firstName} ${reqStaff.lastName}`
+      : "Staff";
+    addToast({
+      title: "Swap request logged",
+      description: `${name}'s request is pending review`,
+      variant: "success",
+    });
     window.dispatchEvent(new Event("onboarding-refresh"));
     fetchData();
   }
@@ -542,6 +571,12 @@ export default function SwapsPage() {
                         <Badge variant={statusColors[req.status]}>
                           {req.status}
                         </Badge>
+                        {req.status === "denied" &&
+                          (req.denialReason || req.validationNotes) && (
+                            <p className="mt-1 min-w-40 text-xs break-words whitespace-normal text-muted-foreground">
+                              {req.denialReason || req.validationNotes}
+                            </p>
+                          )}
                       </TableCell>
                       <TableCell className="min-w-40 break-words whitespace-normal">
                         {stripPracticeMarker(req.notes)}
@@ -594,8 +629,9 @@ export default function SwapsPage() {
           <DialogHeader>
             <DialogTitle>Log Swap Request</DialogTitle>
             <DialogDescription>
-              Record a shift swap request between two staff members. Target
-              staff and assignment are optional for open swap requests.
+              Choose a colleague and the shift she gives in return. Or leave the
+              colleague blank: an open request, for a shift the nurse wants to
+              give away.
             </DialogDescription>
           </DialogHeader>
 
@@ -646,12 +682,7 @@ export default function SwapsPage() {
 
             {/* Target staff (optional) */}
             <div className="space-y-3 border-t pt-4">
-              <h4 className="text-sm font-semibold">
-                Target Staff{" "}
-                <span className="font-normal text-muted-foreground">
-                  (optional)
-                </span>
-              </h4>
+              <h4 className="text-sm font-semibold">Colleague</h4>
               <div className="space-y-1.5">
                 <Label htmlFor="swap-target-staff">Staff member</Label>
                 <StaffPicker
@@ -660,10 +691,10 @@ export default function SwapsPage() {
                   staff={allStaff.filter((s) => s.id !== requestingStaffId)}
                   value={targetStaffId}
                   onChange={onTargetStaffChange}
-                  placeholder="Leave blank for open request…"
+                  placeholder="Open request, no colleague"
                   noneOption={{
                     id: "none",
-                    label: "— Open request (no specific target) —",
+                    label: "Open request, no colleague",
                   }}
                 />
               </div>
@@ -693,6 +724,12 @@ export default function SwapsPage() {
                       </SelectContent>
                     </Select>
                   )}
+                  {missingColleagueShift && (
+                    <p className="text-sm text-muted-foreground">
+                      Choose the shift she gives in return, or switch to an open
+                      request.
+                    </p>
+                  )}
                 </div>
               )}
             </div>
@@ -708,6 +745,13 @@ export default function SwapsPage() {
               />
             </div>
 
+            {submitError && (
+              <Alert variant="destructive">
+                <AlertTitle>Not saved</AlertTitle>
+                <AlertDescription>{submitError}</AlertDescription>
+              </Alert>
+            )}
+
             <div className="flex justify-end gap-2 pt-2 border-t">
               <Button variant="outline" onClick={() => setLogDialogOpen(false)}>
                 Cancel
@@ -715,7 +759,10 @@ export default function SwapsPage() {
               <Button
                 onClick={handleSubmitSwap}
                 disabled={
-                  !requestingStaffId || !requestingAssignmentId || submitting
+                  !requestingStaffId ||
+                  !requestingAssignmentId ||
+                  missingColleagueShift ||
+                  submitting
                 }
               >
                 {submitting ? "Submitting…" : "Submit Request"}
@@ -744,10 +791,10 @@ export default function SwapsPage() {
                 : confirmError
                   ? confirmError
                   : confirmViolations.length > 0
-                    ? "This swap would violate one or more hard scheduling rules. Resolve the issues below before approving."
+                    ? "This swap cannot go ahead, for the reasons below."
                     : confirmOpenRequest
-                      ? "This is an open swap request with no target staff selected. Approving will mark the assignment as swapped and create a coverage request."
-                      : "All scheduling rules pass. Confirm to complete the swap."}
+                      ? "This is an open request: no colleague gives a shift in return."
+                      : "Both nurses may take the other's shift."}
             </DialogDescription>
           </DialogHeader>
 
@@ -769,14 +816,11 @@ export default function SwapsPage() {
           )}
 
           {!confirmValidating && confirmValid && !confirmError && (
-            <Alert className="border-green-500 bg-green-50 dark:bg-green-950/20">
-              <AlertTitle className="text-green-700 dark:text-green-300">
-                No violations found
-              </AlertTitle>
-              <AlertDescription className="text-green-600 dark:text-green-400">
-                This swap is compatible with all scheduling rules.
-              </AlertDescription>
-            </Alert>
+            <ApprovalPreview
+              openRequest={confirmOpenRequest}
+              effects={confirmEffects}
+              notes={confirmNotes}
+            />
           )}
 
           <div className="flex justify-end gap-2 pt-2 border-t">

@@ -723,42 +723,46 @@ Click **View** on any request to see: submission timestamp, leave type and date 
 
 ### Common Tasks
 
-| Task                         | How To                                                      |
-| ---------------------------- | ----------------------------------------------------------- |
-| Log a new swap request       | Click **"Log Swap Request"** (top-right)                    |
-| See requests awaiting action | Click "Pending" filter                                      |
-| Approve a directed swap      | Click "Approve" — system validates hard rules automatically |
-| Deny a swap                  | Click "Deny"                                                |
+| Task                         | How To                                            |
+| ---------------------------- | ------------------------------------------------- |
+| Log a new swap request       | Click **"Log Swap Request"** (top-right)          |
+| See requests awaiting action | Click "Pending" filter                            |
+| Approve a directed swap      | Click "Approve", read who gets what, then confirm |
+| Deny a swap                  | Click "Deny"                                      |
 
 ### Logging a Swap Request
 
 1. Click **"Log Swap Request"**
 2. Under **Requesting Staff**: pick a staff member (type part of the name to find them), then choose one of their upcoming assignments as the shift they want to give up
-3. Under **Target Staff** (optional): pick another staff member and their shift for a directed swap — or leave blank to create an open request
+3. Under **Colleague**: pick another staff member and the shift she gives in return, or leave it blank to create an open request
 4. Add optional notes, then click **Submit Request**
 
 You can log requests to several colleagues for the same shift; approving one denies the others. An exact repeat of a waiting request is refused.
 
 ### Approving a Directed Swap
 
-When you click **Approve**, the system automatically checks these hard rules before making any changes:
+When you click **Approve**, the app checks each nurse against the shift she would take, as if she had already given up her own:
 
-- **Unit training** — each nurse must be trained for the unit of the shift she would move into (agency nurses are exempt)
-- **ICU competency** — both incoming staff must be Level 2 or above
-- **Charge nurse** — if the assignment carries the charge role, the incoming staff must be Level 4+
-- **Level 2 supervision** — a Level 2 nurse requires a Level 4+ coworker to remain on the shift
-- **Leave conflict** — incoming staff cannot have approved leave on the new shift date
-- **Shift overlap** — incoming staff cannot already be assigned to a conflicting shift that day
-- **PRN availability** — a PRN nurse can only take a shift on a date they offered
-- **Request out of date** — both shifts must still belong to the two nurses in the request
+- **Unit training**: she must be trained for the unit (agency nurses are exempt)
+- **Role**: both nurses must have the same role
+- **Charge nurse**: if the shift needs a charge nurse, she must be able to be one
+- **ICU and ER level**: Level 2 or above, with a Level 4 or above RN on the shift for a Level 2 nurse, and a Level 5 for a Level 1 nurse
+- **Leave**: no approved leave on that date
+- **PRN availability**: a PRN nurse can only take a shift on a date she offered
+- **Overlap and rest**: no other shift at that time, and at least 10 hours of rest before and after
+- **Too much work**: no more than 60 hours in 7 days, and no more than 5 days in a row
+- **On-call limits**: no more on-call shifts than allowed
+- **Request out of date**: both shifts must still belong to the two nurses in the request
+
+If every rule is kept, the window says who takes which shift. If a nurse would work more than 40 hours that week, it says so; you can still approve.
 
 If any rule is violated, a **"Swap Cannot Be Approved"** dialog appears listing each issue. The swap is **not** performed — the request stays Pending so you can deny it or investigate further.
 
-Once a swap is approved, other waiting requests for either of its shifts are denied automatically.
+Once a swap is approved, other waiting requests for either of its shifts are denied automatically, and the nurses in them are told. The table shows why each request was denied.
 
 ### Approving an Open Swap Request
 
-If no target staff was selected, approving the request:
+If no colleague was chosen, nobody has taken the shift yet. The window says that the shift is one nurse short until somebody does, and has no charge nurse if she was the charge nurse. Approving the request:
 
 1. Hides the requesting staff member's original assignment from the schedule grid
 2. Automatically creates a **Coverage Request** for that shift — it appears on the Coverage page (`/open-shifts`) where you can use the normal escalation workflow to find a replacement
@@ -1016,7 +1020,7 @@ Use **Unpublish** only when the whole schedule needs redoing (for example, regen
 1. Go to Swaps page
 2. Click "Log Swap Request"
 3. Select requesting staff + shift they want to give up
-4. Select target staff + their shift (leave blank for open swap)
+4. Select a colleague + the shift she gives in return (leave blank for open swap)
 5. Click Submit — request appears as Pending
 6. Click "Approve" to validate and perform the swap
    - If hard rules violated → dialog lists issues, swap blocked

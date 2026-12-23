@@ -405,7 +405,11 @@ Each nurse already on this shift shows:
 | **OT** (red badge)                | This nurse is working overtime this week — their total hours for the week exceed 40h. The badge appears on every shift that falls in the overtime zone, not just the first one to cross the threshold. |
 | **Preference mismatches** (amber) | Shift type conflict, preferred day off, or weekend avoidance — same indicators as for available staff.                                                                                                 |
 
+Click **Remove** to take a nurse off the shift. If the shift was in a swap request, a callout or an open shift, the app keeps her name on it, crossed out, and she cannot be added to that shift again. Waiting swap requests for it are denied, and both nurses are told.
+
 #### Available Staff
+
+If the shift still has an open callout or open shift when you add someone, a note tells you. Close that request if this nurse covers it.
 
 Each eligible staff member shows a detail line to help you make the right choice:
 

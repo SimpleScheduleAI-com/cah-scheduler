@@ -6,6 +6,69 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.32.6] - 2026-12-23
+
+Shift swaps, and two dead ends in the schedule's shift window. The approval window
+and the approval had different ideas of what a swap may do. The schedule generator
+and the database are unchanged.
+
+### Fixed
+
+- **The approval window and the approval ask the same check** (new
+  `lib/swap/swap-check.ts`). The window did not look at the 60 hours in 7 days, the
+  days in a row or the roles, so it could say "No violations found" for a swap the
+  approval then refused. Both now ask, for each nurse, the check that fills after
+  posting use (the generator's hard rules, the role, the charge duty, the per-diem
+  dates), with the shift she gives up already gone. The approval asks it inside the
+  transaction that moves the shifts.
+- **More swaps are refused, for rules the generator has always kept:** a Level 1 nurse
+  without a Level 5 preceptor, the on-call limits, a nurse called out that day, a
+  deactivated nurse, a nurse who already has a record on that shift. **Fewer are
+  refused by mistake:** a shift she has already given away no longer counts against
+  her, and the ICU level and Level 2 supervision are asked in the ICU and ER only.
+- **A request that names a colleague needs one of the colleague's shifts.** Without it
+  the request was saved, and approving it treated it as an open one. The window asks
+  for the shift, and the server refuses the request (400).
+- **A refused swap request keeps its window open**, with what was entered and the
+  reason, for example that the same request is already waiting. The same for a
+  refused approval.
+- **Remove works for a shift named in a swap request.** The database keeps what a
+  request points to, so Remove failed with no message. The record now stays as
+  "cancelled" when a swap request, a callout or an open shift names it, and waiting
+  requests for it are denied. A failure shows its reason in the shift window.
+- **Assign says why it cannot add a nurse who already has a record on the shift**
+  (called out, taken off, given away) instead of failing (409, was 500).
+- **A shift given away in an open swap no longer shows the nurse as working it** on the
+  schedule page.
+
+### Added
+
+- **The approval window says what will happen:** who takes which shift, and who becomes
+  charge nurse. When a nurse ends the week above 40 hours it says so, with the hours,
+  as a note. For an open request it says that the shift is posted as an open shift and
+  is one nurse short until somebody takes it, and when it has no charge nurse.
+- **The reason a request was denied is in the swaps table**, automatic denials included.
+- **Both nurses are told when the app denies their request by itself:** another swap was
+  approved, a leave cancelled the shift, or the shift was removed.
+- **A note after Assign when the shift still has an open request:** "There is still an
+  open request for this shift. Close it on the Callouts page if this nurse covers it."
+  The app does not close it by itself.
+
+### Files
+
+- `src/lib/swap/swap-check.ts`, `src/lib/swap/voided-swap-notices.ts`,
+  `src/lib/schedules/hand-change.ts`, `src/components/swaps/approval-preview.tsx`
+  (new), `src/lib/swap/validate-swap.ts`, `src/lib/swap/swap-qualification.ts`
+  (removed), `src/lib/swap/swap-request-state.ts`, `src/lib/leave/approve-leave.ts`,
+  `src/lib/notifications/notify.ts`, `src/app/api/swap-requests/route.ts`,
+  `src/app/api/swap-requests/[id]/route.ts`,
+  `src/app/api/swap-requests/[id]/validate/route.ts`,
+  `src/app/api/schedules/[id]/route.ts`,
+  `src/app/api/schedules/[id]/assignments/route.ts`, `src/app/swaps/page.tsx`,
+  `src/app/schedule/[id]/page.tsx`, `src/components/schedule/assignment-dialog.tsx`.
+
+---
+
 ## [1.32.5] - 2026-12-23
 
 Follow-ups to 1.32.3 (approving leave), from an independent review of it. The

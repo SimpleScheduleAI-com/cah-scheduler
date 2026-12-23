@@ -407,8 +407,8 @@ Three small pieces carry this; each is the only place its job is done.
   reason is `notTrainedReason`; the generator and the assignment dialog both call
   them), by manual assignment (`/api/schedules/[id]/assignments`), by
   `place-check.ts` (through `hardRuleBlocks`: callout and open-shift coverage)
-  and by swap validation (`src/lib/swap/validate-swap.ts`, input built by
-  `swap-qualification.ts`). The names it gets must already be resolved against
+  and by the swap check (`src/lib/swap/swap-check.ts`, which asks
+  `place-check.ts`). The names it gets must already be resolved against
   the stored unit names (`resolveQualificationUnits` does that for callers that
   read rows directly; `buildContext` does it for the rule context).
   `isUnschedulable` (same file) drives the staff form, the staff API, the staff

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { roleLabel } from "@/lib/staffing/labels";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,12 +14,14 @@ import {
 import { format, parseISO } from "date-fns";
 import { canSupervise } from "@/lib/staffing/qualifications";
 import { formatCounts, overQualifiedLine } from "@/lib/staffing/coverage";
+import { isWorkingStatus } from "@/lib/staffing/working-status";
 import type { Coverage } from "@/lib/staffing/coverage";
 import type { ShiftNeed } from "@/lib/staffing/need";
 
 interface ShiftAssignment {
   id: string;
   staffId: string;
+  status?: string;
   isChargeNurse: boolean;
   isOvertime: boolean;
   staffFirstName: string;
@@ -68,7 +71,8 @@ interface StaffOption {
 export function AssignmentDialog({
   open,
   onOpenChange,
-  shift,
+  shift: shownShift,
+  error,
   scheduleId,
   onAssign,
   onRemove,
@@ -76,6 +80,8 @@ export function AssignmentDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   shift: ShiftData | null;
+  /** Why the last Assign or Remove was refused. */
+  error?: string | null;
   scheduleId: string;
   onAssign: (shiftId: string, staffId: string, isChargeNurse: boolean) => void;
   onRemove: (assignmentId: string) => void;
@@ -84,6 +90,19 @@ export function AssignmentDialog({
   const [assignedContext, setAssignedContext] = useState<
     Map<string, StaffOption>
   >(new Map());
+
+  // Only people who work the shift are "currently assigned": a cancelled record
+  // stays in the schedule as history and there is nothing left to remove.
+  const shift = useMemo(
+    () =>
+      shownShift && {
+        ...shownShift,
+        assignments: shownShift.assignments.filter(
+          (a) => !a.status || isWorkingStatus(a.status),
+        ),
+      },
+    [shownShift],
+  );
 
   useEffect(() => {
     if (open && shift) {
@@ -203,6 +222,13 @@ export function AssignmentDialog({
             {shift.name} - {format(parseISO(shift.date), "EEE, MMM d, yyyy")}
           </DialogTitle>
         </DialogHeader>
+
+        {error && (
+          <Alert variant="destructive" className="sticky top-0 z-10">
+            <AlertTitle>Not saved</AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
 
         <div className="space-y-4">
           {/* Shift info */}

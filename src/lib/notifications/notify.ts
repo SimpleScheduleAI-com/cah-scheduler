@@ -176,6 +176,28 @@ export function composeSwapDecided(params: {
 }
 
 /**
+ * The app denied a waiting swap by itself, because one of its shifts changed
+ * hands or went away. One draft per nurse named in the request.
+ */
+export function composeSwapVoided(params: {
+  staffId: string;
+  requesterShiftDate: string | null;
+  targetShiftDate: string | null;
+  why: string;
+}): NotificationDraft {
+  const dates = [params.requesterShiftDate, params.targetShiftDate]
+    .filter(Boolean)
+    .join(" ↔ ");
+  return {
+    staffId: params.staffId,
+    type: "swap_decided",
+    title: "Swap request closed",
+    body: `${dates ? `${dates}. ` : ""}It can no longer go ahead: ${params.why}.`,
+    href: "/my/swaps",
+  };
+}
+
+/**
  * A manager approved or denied a leave request — notify the requesting nurse. A
  * denial says why.
  */

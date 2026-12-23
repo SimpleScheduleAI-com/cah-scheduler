@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { GuideNudge } from "@/components/ui/guide-nudge";
 import { GuideDot } from "@/components/ui/guide-dot";
 import { useToast } from "@/components/ui/toast";
@@ -158,6 +159,10 @@ export default function ScheduleBuilderPage() {
   // so two quick actions cannot leave the older figure on screen.
   const costRequestId = useRef(0);
   const [selectedShift, setSelectedShift] = useState<ShiftData | null>(null);
+  // Why the last Assign or Remove was refused, shown in the shift window.
+  const [changeError, setChangeError] = useState<string | null>(null);
+  // What the server said after an Assign (an open request still stands).
+  const [changeNote, setChangeNote] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -352,26 +357,37 @@ export default function ScheduleBuilderPage() {
     published: isPublished,
   });
 
+  /** Sends an Assign or Remove; null (and the reason in the window) when refused. */
+  async function saveChange(
+    url: string,
+    init: RequestInit,
+  ): Promise<Record<string, unknown> | null> {
+    const failed = "The change could not be saved. Please try again.";
+    setChangeError(null);
+    try {
+      const res = await fetch(url, init);
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) return data;
+      setChangeError(errorTextFrom(data, failed));
+    } catch {
+      setChangeError(failed);
+    }
+    return null;
+  }
+
   async function submitAssign(
     shiftId: string,
     staffId: string,
     isChargeNurse: boolean,
     reason?: string,
   ) {
-    const res = await fetch(`/api/schedules/${scheduleId}/assignments`, {
+    const data = await saveChange(`/api/schedules/${scheduleId}/assignments`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ shiftId, staffId, isChargeNurse, reason }),
     });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      addToast({
-        title: "Could not assign",
-        description: data.error ?? "Unknown error",
-        variant: "error",
-      });
-      return;
-    }
+    if (!data) return;
+    setChangeNote(typeof data.note === "string" ? data.note : null);
     if (reason) {
       addToast({
         title: "Published schedule amended",
@@ -388,19 +404,12 @@ export default function ScheduleBuilderPage() {
   async function submitRemove(assignmentId: string, reason?: string) {
     const qs = new URLSearchParams({ assignmentId });
     if (reason) qs.set("reason", reason);
-    const res = await fetch(
+    const data = await saveChange(
       `/api/schedules/${scheduleId}/assignments?${qs.toString()}`,
       { method: "DELETE" },
     );
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      addToast({
-        title: "Could not remove",
-        description: data.error ?? "Unknown error",
-        variant: "error",
-      });
-      return;
-    }
+    if (!data) return;
+    setChangeNote(null);
     if (reason) {
       addToast({
         title: "Published schedule amended",
@@ -458,6 +467,7 @@ export default function ScheduleBuilderPage() {
 
   function handleShiftClick(shift: ShiftData) {
     setSelectedShift(shift);
+    setChangeError(null);
     setDialogOpen(true);
   }
 
@@ -815,6 +825,22 @@ export default function ScheduleBuilderPage() {
 
       <GuideNudge />
 
+      {changeNote && (
+        <Alert className="mb-4 border-amber-500 bg-amber-50 dark:bg-amber-950/20">
+          <AlertTitle>One more thing</AlertTitle>
+          <AlertDescription className="text-foreground">
+            <p>{changeNote}</p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setChangeNote(null)}
+            >
+              Got it
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* Summary cards */}
       <div className="mb-6 grid grid-cols-3 gap-4">
         <Card>
@@ -1153,6 +1179,7 @@ export default function ScheduleBuilderPage() {
           if (!open) setSelectedShift(null);
         }}
         shift={selectedShift}
+        error={changeError}
         scheduleId={scheduleId}
         onAssign={handleAssign}
         onRemove={handleRemove}

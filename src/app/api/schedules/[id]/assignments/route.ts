@@ -26,6 +26,14 @@ import {
   composeAssignmentAmended,
 } from "@/lib/notifications/notify";
 
+import {
+  alreadyRecorded,
+  openRequestNote,
+  takeOffShift,
+} from "@/lib/schedules/hand-change";
+import type { VoidedSwap } from "@/lib/swap/swap-request-state";
+import { tellVoidedSwaps } from "@/lib/swap/voided-swap-notices";
+
 /**
  * Post-publish amendments. A published schedule is the version of record
  * nurses have seen, and once seen "unpublishing" has no real-world meaning —
@@ -138,22 +146,25 @@ export async function POST(
   }
   const storeCharge = !!body.isChargeNurse && canBeCharge(staffRecord);
 
-  // When assigning a new charge nurse, demote any existing charge assignments on
-  // the same shift. A shift should have at most one charge nurse; the new
-  // assignment supersedes any previous (possibly invalid) charge designation.
-  if (storeCharge) {
-    db.update(assignment)
-      .set({ isChargeNurse: false })
-      .where(
-        and(
-          eq(assignment.shiftId, body.shiftId),
-          eq(assignment.isChargeNurse, true),
-        ),
-      )
-      .run();
-  }
+  const added = db.transaction(() => {
+    const refused = alreadyRecorded(body.shiftId, body.staffId);
+    if (refused) return { refused };
 
-  const newAssignment = db.transaction(() => {
+    // When assigning a new charge nurse, demote any existing charge assignments
+    // on the same shift. A shift should have at most one charge nurse; the new
+    // assignment supersedes any previous (possibly invalid) charge designation.
+    if (storeCharge) {
+      db.update(assignment)
+        .set({ isChargeNurse: false })
+        .where(
+          and(
+            eq(assignment.shiftId, body.shiftId),
+            eq(assignment.isChargeNurse, true),
+          ),
+        )
+        .run();
+    }
+
     const row = db
       .insert(assignment)
       .values({
@@ -174,8 +185,11 @@ export async function POST(
       .get();
     // The nurse's week gained a shift: re-flag it from the cost rule.
     if (shiftRecord) reflagOvertimeForWeeks([body.staffId], [shiftRecord.date]);
-    return row;
+    return { row };
   });
+  if (added.refused !== undefined)
+    return NextResponse.json({ error: added.refused }, { status: 409 });
+  const newAssignment = added.row;
 
   const staffName = staffRecord
     ? `${staffRecord.firstName} ${staffRecord.lastName}`
@@ -229,7 +243,10 @@ export async function POST(
   // Annual holiday credit (Christmas Eve + Day count once per nurse/year).
   db.transaction(() => syncHolidayRowsForShifts([body.shiftId]));
 
-  return NextResponse.json(newAssignment, { status: 201 });
+  return NextResponse.json(
+    { ...newAssignment, note: openRequestNote(body.shiftId) },
+    { status: 201 },
+  );
 }
 
 export async function DELETE(request: Request) {
@@ -270,24 +287,42 @@ export async function DELETE(request: Request) {
     );
   }
 
-  // Delete, then rebuild holiday credit from what is left. Recomputing (not
-  // deleting the nurse's row by name) keeps the credit when she still works
+  // Take her off, then rebuild holiday credit from what is left. Recomputing
+  // (not deleting the nurse's row by name) keeps the credit when she still works
   // the other half of a grouped holiday (Christmas Eve vs Day).
-  db.transaction(() => {
-    db.delete(assignment).where(eq(assignment.id, assignmentId)).run();
-    if (existing) {
-      syncHolidayRowsForShifts([existing.shiftId]);
-      // Her later shifts that week may stop being overtime: re-flag her week
-      // from the cost rule.
-      const removedShift = db
-        .select({ date: shift.date })
-        .from(shift)
-        .where(eq(shift.id, existing.shiftId))
-        .get();
-      if (removedShift)
-        reflagOvertimeForWeeks([existing.staffId], [removedShift.date]);
+  let removed: { kept: boolean; voided: VoidedSwap[] } | undefined;
+  if (existing) {
+    let result: ReturnType<typeof takeOffShift>;
+    try {
+      result = db.transaction(() => {
+        const taken = takeOffShift(existing);
+        if ("refused" in taken) return taken;
+        syncHolidayRowsForShifts([existing.shiftId]);
+        // Her later shifts that week may stop being overtime: re-flag her week
+        // from the cost rule.
+        const removedShift = db
+          .select({ date: shift.date })
+          .from(shift)
+          .where(eq(shift.id, existing.shiftId))
+          .get();
+        if (removedShift)
+          reflagOvertimeForWeeks([existing.staffId], [removedShift.date]);
+        return taken;
+      });
+    } catch (err) {
+      console.error("[assignment remove] failed", err);
+      return NextResponse.json(
+        {
+          error:
+            "The nurse could not be removed. Nothing was changed. Please try again.",
+        },
+        { status: 500 },
+      );
     }
-  });
+    if ("refused" in result)
+      return NextResponse.json({ error: result.refused }, { status: 409 });
+    removed = result;
+  }
 
   if (existing) {
     const delStaff = db
@@ -327,7 +362,12 @@ export async function DELETE(request: Request) {
       action: "deleted",
       description: `Removed ${delStaffName} from ${delShiftLabel}${postRemovalStaffing}`,
       previousState: existing as unknown as Record<string, unknown>,
+      newState: removed?.kept ? { status: "cancelled" } : undefined,
     });
+    tellVoidedSwaps(
+      removed?.voided ?? [],
+      "one of its shifts was removed from the schedule",
+    );
 
     if (isPublished && reason && owningSchedule) {
       logAuditEvent({

@@ -97,10 +97,11 @@ export async function GET(
     .where(eq(assignment.scheduleId, id))
     .all();
 
-  // Group assignments by shift; exclude called-out nurses from the grid
+  // Group assignments by shift; nurses who called out or gave the shift away in
+  // an open swap are not on it (a cancelled one is shown struck through)
   const assignmentsByShift = new Map<string, typeof assignments>();
   for (const a of assignments) {
-    if (a.status === "called_out") continue;
+    if (a.status === "called_out" || a.status === "swapped") continue;
     const list = assignmentsByShift.get(a.shiftId) ?? [];
     list.push(a);
     assignmentsByShift.set(a.shiftId, list);

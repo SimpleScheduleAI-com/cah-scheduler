@@ -68,6 +68,8 @@ vi.mock("drizzle-orm", () => ({
   gte: vi.fn((a: unknown, b: unknown) => ({ _gte: [a, b] })),
   lte: vi.fn((a: unknown, b: unknown) => ({ _lte: [a, b] })),
   ne: vi.fn((a: unknown, b: unknown) => ({ _ne: [a, b] })),
+  or: vi.fn((...args: unknown[]) => ({ _or: args })),
+  inArray: vi.fn((a: unknown, b: unknown) => ({ _in: [a, b] })),
 }));
 
 vi.mock("@/db/schema", () => ({
@@ -107,6 +109,11 @@ vi.mock("@/db/schema", () => ({
     isChargeNurse: "assign$icn",
     status: "assign$status",
   },
+  // What else can name an assignment's record (lib/schedules/hand-change.ts);
+  // none does here. On a real database: remove-and-add-by-hand.test.ts.
+  shiftSwapRequest: { _table: "shiftSwapRequest" },
+  callout: { _table: "callout" },
+  openShift: { _table: "openShift" },
   staffHolidayAssignment: {
     _table: "staffHolidayAssignment",
     staffId: "sha$staffId",

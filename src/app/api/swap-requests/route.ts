@@ -211,6 +211,25 @@ export async function POST(request: Request) {
     );
   }
 
+  // A colleague without a shift of hers would be approved as an open swap, with
+  // the colleague ignored.
+  if (body.targetStaffId && newIsOpen) {
+    const colleague = db
+      .select({ firstName: staff.firstName, lastName: staff.lastName })
+      .from(staff)
+      .where(eq(staff.id, body.targetStaffId))
+      .get();
+    const whose = colleague
+      ? `${colleague.firstName} ${colleague.lastName}'s`
+      : "the colleague's";
+    return NextResponse.json(
+      {
+        error: `Choose which of ${whose} shifts to swap for, or make it an open request with no colleague.`,
+      },
+      { status: 400 },
+    );
+  }
+
   const newRequest = db
     .insert(shiftSwapRequest)
     .values({

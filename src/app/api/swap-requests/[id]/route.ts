@@ -1,25 +1,18 @@
 import { db } from "@/db";
 import { generationBlockForSwap } from "@/lib/schedules/generation-status";
-import { roleLabel } from "@/lib/staffing/labels";
 import {
   shiftSwapRequest,
   assignment,
   shift,
   shiftDefinition,
   staff,
-  staffLeave,
   openShift,
   exceptionLog,
   notification,
 } from "@/db/schema";
-import { eq, and, ne, lte, gte } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
-import {
-  validateSwap,
-  type SwapSideParams,
-  type SwapViolation,
-} from "@/lib/swap/validate-swap";
 import {
   insertNotification,
   composeSwapResponse,
@@ -27,13 +20,15 @@ import {
   composeOpenShiftPosted,
 } from "@/lib/notifications/notify";
 import { findCandidatesForShift } from "@/lib/coverage/find-candidates";
-import { swapQualification } from "@/lib/swap/swap-qualification";
+import { swapSides, swapViolations } from "@/lib/swap/swap-check";
 import {
   alreadyDecidedMessage,
+  isOpenSwap,
   swapRequestProblem,
   voidPendingSwaps,
+  type VoidedSwap,
 } from "@/lib/swap/swap-request-state";
-import { prnMayWork } from "@/lib/staffing/prn-dates";
+import { tellVoidedSwaps } from "@/lib/swap/voided-swap-notices";
 import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
 
 export async function GET(
@@ -58,160 +53,14 @@ export async function GET(
 }
 
 // ---------------------------------------------------------------------------
-// Helper: fetch shift details (date + shift def) for an assignment
+// Helper: the date of an assignment's shift
 // ---------------------------------------------------------------------------
 function getShiftDetails(assignmentRow: { shiftId: string }) {
   return db
-    .select({
-      date: shift.date,
-      startTime: shiftDefinition.startTime,
-      endTime: shiftDefinition.endTime,
-      unit: shiftDefinition.unit,
-    })
+    .select({ date: shift.date })
     .from(shift)
-    .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
     .where(eq(shift.id, assignmentRow.shiftId))
     .get();
-}
-
-// ---------------------------------------------------------------------------
-// Helper: fetch coworkers on a given shiftId (excluding one staffId)
-// ---------------------------------------------------------------------------
-function getCoworkers(shiftId: string, excludeStaffId: string) {
-  return db
-    .select({
-      role: staff.role,
-      icuCompetencyLevel: staff.icuCompetencyLevel,
-    })
-    .from(assignment)
-    .innerJoin(staff, eq(assignment.staffId, staff.id))
-    .where(
-      and(
-        eq(assignment.shiftId, shiftId),
-        ne(assignment.staffId, excludeStaffId),
-        ne(assignment.status, "called_out"),
-        ne(assignment.status, "cancelled"),
-      ),
-    )
-    .all();
-}
-
-// ---------------------------------------------------------------------------
-// Helper: fetch other assignments for a staff member on a given date
-// (excluding a known assignment ID so we don't count their current slot)
-// ---------------------------------------------------------------------------
-function getOtherAssignmentsOnDate(
-  staffId: string,
-  date: string,
-  excludeAssignmentId: string,
-) {
-  return db
-    .select({
-      startTime: shiftDefinition.startTime,
-      endTime: shiftDefinition.endTime,
-    })
-    .from(assignment)
-    .innerJoin(shift, eq(assignment.shiftId, shift.id))
-    .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
-    .where(
-      and(
-        eq(assignment.staffId, staffId),
-        eq(shift.date, date),
-        ne(assignment.id, excludeAssignmentId),
-        ne(assignment.status, "called_out"),
-        ne(assignment.status, "cancelled"),
-      ),
-    )
-    .all();
-}
-
-// ---------------------------------------------------------------------------
-// Helper: fetch assignments on D-1 and D+1 for rest-hours check
-// (excluding a known assignment ID that is being swapped out)
-// ---------------------------------------------------------------------------
-function addDays(date: string, days: number): string {
-  const d = new Date(date + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-/**
- * Helper: fetch a staff member's active assignments within ±6 days of `date`
- * (excluding the assignment being swapped away). Feeds the 60h rolling-window
- * and max-consecutive-days hard checks in validateSwapSide.
- */
-function getWindowAssignments(
-  staffId: string,
-  date: string,
-  excludeAssignmentId: string,
-) {
-  return db
-    .select({
-      date: shift.date,
-      durationHours: shiftDefinition.durationHours,
-    })
-    .from(assignment)
-    .innerJoin(shift, eq(assignment.shiftId, shift.id))
-    .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
-    .where(
-      and(
-        eq(assignment.staffId, staffId),
-        gte(shift.date, addDays(date, -6)),
-        lte(shift.date, addDays(date, 6)),
-        ne(assignment.id, excludeAssignmentId),
-        ne(assignment.status, "called_out"),
-        ne(assignment.status, "cancelled"),
-        ne(assignment.status, "swapped"),
-      ),
-    )
-    .all();
-}
-
-function getAdjacentAssignments(
-  staffId: string,
-  date: string,
-  excludeAssignmentId: string,
-) {
-  const prevDate = addDays(date, -1);
-  const nextDate = addDays(date, 1);
-  return db
-    .select({
-      date: shift.date,
-      startTime: shiftDefinition.startTime,
-      endTime: shiftDefinition.endTime,
-    })
-    .from(assignment)
-    .innerJoin(shift, eq(assignment.shiftId, shift.id))
-    .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
-    .where(
-      and(
-        eq(assignment.staffId, staffId),
-        ne(assignment.id, excludeAssignmentId),
-        ne(assignment.status, "called_out"),
-        ne(assignment.status, "cancelled"),
-      ),
-    )
-    .all()
-    .filter((row) => row.date === prevDate || row.date === nextDate);
-}
-
-// ---------------------------------------------------------------------------
-// Helper: does staff have approved leave covering a date?
-// ---------------------------------------------------------------------------
-function hasApprovedLeave(staffId: string, date: string): boolean {
-  const leave = db
-    .select({ id: staffLeave.id })
-    .from(staffLeave)
-    .where(
-      and(
-        eq(staffLeave.staffId, staffId),
-        eq(staffLeave.status, "approved"),
-        lte(staffLeave.startDate, date),
-        gte(staffLeave.endDate, date),
-      ),
-    )
-    .get();
-  return !!leave;
 }
 
 /** The decision cannot be made any more; nothing was changed. */
@@ -405,6 +254,7 @@ export async function PUT(
     });
 
   let updated: ReturnType<typeof saveRequest> | undefined;
+  let voided: VoidedSwap[] = [];
 
   // -------------------------------------------------------------------------
   // APPROVE path (manager)
@@ -415,12 +265,6 @@ export async function PUT(
     // transaction that writes, which is the check that counts.
     const problem = swapRequestProblem(id);
     if (problem) return refused(problem.message);
-
-    const requestingAssignment = db
-      .select()
-      .from(assignment)
-      .where(eq(assignment.id, existing.requestingAssignmentId))
-      .get();
 
     // Approving changes the schedule(s) of the assignment(s) involved; not while
     // one of them is being generated.
@@ -433,7 +277,12 @@ export async function PUT(
     // -----------------------------------------------------------------------
     // OPEN SWAP: no target staff/assignment — create a coverage request
     // -----------------------------------------------------------------------
-    if (!existing.targetStaffId || !existing.targetAssignmentId) {
+    if (isOpenSwap(existing)) {
+      const requestingAssignment = db
+        .select()
+        .from(assignment)
+        .where(eq(assignment.id, existing.requestingAssignmentId))
+        .get();
       if (requestingAssignment) {
         // Candidate search is async — run BEFORE the synchronous transaction.
         // Full list (Infinity) so every rule-eligible nurse can be notified of
@@ -498,11 +347,12 @@ export async function PUT(
             })
             .run();
 
-          voidCompetingRequests([requestingAssignment.id]);
-          return { saved: saveRequest() };
+          const voided = voidCompetingRequests([requestingAssignment.id]);
+          return { saved: saveRequest(), voided };
         });
         if (result.stale) return refused(result.stale.message);
         updated = result.saved;
+        voided = result.voided;
 
         // Notify every rule-eligible nurse about the new posting. Best-effort:
         // a notify failure never breaks the approval.
@@ -546,293 +396,85 @@ export async function PUT(
       }
     } else {
       // -----------------------------------------------------------------------
-      // DIRECTED SWAP: validate before performing
+      // DIRECTED SWAP: checked and performed in one transaction. The check is
+      // the one the approval window shows (validate/route.ts).
       // -----------------------------------------------------------------------
-      const targetAssignment = db
-        .select()
-        .from(assignment)
-        .where(eq(assignment.id, existing.targetAssignmentId))
-        .get();
+      const result = db.transaction(() => {
+        const stale = swapRequestProblem(id);
+        if (stale) return { stale };
+        const sides = swapSides(existing);
+        if (!sides) return { missing: true as const };
+        const violations = swapViolations(sides);
+        if (violations.length > 0) return { violations };
 
-      if (requestingAssignment && targetAssignment) {
-        // Fetch staff records
-        const reqStaffRow = db
-          .select({
-            id: staff.id,
-            firstName: staff.firstName,
-            lastName: staff.lastName,
-            role: staff.role,
-            icuCompetencyLevel: staff.icuCompetencyLevel,
-            isChargeNurseQualified: staff.isChargeNurseQualified,
-            employmentType: staff.employmentType,
-            homeUnit: staff.homeUnit,
-            crossTrainedUnits: staff.crossTrainedUnits,
+        const { requester, colleague } = sides;
+        const giveTo = (staffId: string, assignmentId: string) =>
+          db
+            .update(assignment)
+            .set({
+              staffId,
+              assignmentSource: "swap",
+              updatedAt: new Date().toISOString(),
+            })
+            .where(eq(assignment.id, assignmentId))
+            .run();
+        giveTo(colleague.staffId, requester.shift.assignmentId);
+        giveTo(requester.staffId, colleague.shift.assignmentId);
+
+        // Holiday credit follows the shift to whoever now works it.
+        syncHolidayRowsForShifts([
+          requester.shift.shiftId,
+          colleague.shift.shiftId,
+        ]);
+
+        // Hours moved between the two nurses: mark overtime from the weeks
+        // as they are now, never from the hours before the move.
+        reflagOvertimeForWeeks(
+          [requester.staffId, colleague.staffId],
+          [requester.shift.date, colleague.shift.date],
+        );
+
+        db.insert(exceptionLog)
+          .values({
+            entityType: "swap_request",
+            entityId: id,
+            action: "swap_approved",
+            description: `Swap approved between ${requester.name} and ${colleague.name}`,
+            previousState: {
+              requestingAssignmentId: existing.requestingAssignmentId,
+              targetAssignmentId: existing.targetAssignmentId,
+            },
+            newState: { status: "approved" },
+            performedBy: body.reviewedBy || "nurse_manager",
           })
-          .from(staff)
-          .where(eq(staff.id, existing.requestingStaffId))
-          .get();
+          .run();
 
-        const tgtStaffRow = db
-          .select({
-            id: staff.id,
-            firstName: staff.firstName,
-            lastName: staff.lastName,
-            role: staff.role,
-            icuCompetencyLevel: staff.icuCompetencyLevel,
-            isChargeNurseQualified: staff.isChargeNurseQualified,
-            employmentType: staff.employmentType,
-            homeUnit: staff.homeUnit,
-            crossTrainedUnits: staff.crossTrainedUnits,
-          })
-          .from(staff)
-          .where(eq(staff.id, existing.targetStaffId))
-          .get();
-
-        const reqShiftDetails = getShiftDetails(requestingAssignment);
-        const tgtShiftDetails = getShiftDetails(targetAssignment);
-
-        if (
-          !reqStaffRow ||
-          !tgtStaffRow ||
-          !reqShiftDetails ||
-          !tgtShiftDetails
-        ) {
-          return NextResponse.json(
-            {
-              error:
-                "Cannot validate swap: assignment or staff record not found",
-            },
-            { status: 400 },
-          );
-        }
-
-        {
-          const reqName = `${reqStaffRow.firstName} ${reqStaffRow.lastName}`;
-          const tgtName = `${tgtStaffRow.firstName} ${tgtStaffRow.lastName}`;
-
-          // Coworkers remaining on each shift after the swap
-          // (requesting staff leaves their shift; target staff leaves their shift)
-          const coworkersOnReqShift = getCoworkers(
-            requestingAssignment.shiftId,
-            existing.requestingStaffId,
-          );
-          const coworkersOnTgtShift = getCoworkers(
-            targetAssignment.shiftId,
-            existing.targetStaffId,
-          );
-
-          // Other assignments each staff member has on the date they'd move to
-          const reqOtherOnTgtDate = getOtherAssignmentsOnDate(
-            existing.requestingStaffId,
-            tgtShiftDetails.date,
-            requestingAssignment.id,
-          );
-          const tgtOtherOnReqDate = getOtherAssignmentsOnDate(
-            existing.targetStaffId,
-            reqShiftDetails.date,
-            targetAssignment.id,
-          );
-
-          // Leave checks
-          const reqHasLeave = hasApprovedLeave(
-            existing.requestingStaffId,
-            tgtShiftDetails.date,
-          );
-          const tgtHasLeave = hasApprovedLeave(
-            existing.targetStaffId,
-            reqShiftDetails.date,
-          );
-
-          // Adjacent (D-1/D+1) assignments for rest-hours check
-          // Each staff member moves to a new date, so we check adjacency around their NEW date.
-          const reqAdjacentToTgtDate = getAdjacentAssignments(
-            existing.requestingStaffId,
-            tgtShiftDetails.date,
-            requestingAssignment.id,
-          );
-          const tgtAdjacentToReqDate = getAdjacentAssignments(
-            existing.targetStaffId,
-            reqShiftDetails.date,
-            targetAssignment.id,
-          );
-
-          // Shift durations — needed for the 60h rolling-window check.
-          const reqNewDuration =
-            db
-              .select({ durationHours: shiftDefinition.durationHours })
-              .from(shift)
-              .innerJoin(
-                shiftDefinition,
-                eq(shift.shiftDefinitionId, shiftDefinition.id),
-              )
-              .where(eq(shift.id, targetAssignment.shiftId)) // requesting staff takes target's shift
-              .get()?.durationHours ?? 0;
-          const tgtNewDuration =
-            db
-              .select({ durationHours: shiftDefinition.durationHours })
-              .from(shift)
-              .innerJoin(
-                shiftDefinition,
-                eq(shift.shiftDefinitionId, shiftDefinition.id),
-              )
-              .where(eq(shift.id, requestingAssignment.shiftId)) // target staff takes requesting's shift
-              .get()?.durationHours ?? 0;
-
-          // Requesting staff takes the TARGET shift
-          const requestingSide: SwapSideParams = {
-            staff: {
-              id: reqStaffRow.id,
-              name: reqName,
-              role: reqStaffRow.role,
-              icuCompetencyLevel: reqStaffRow.icuCompetencyLevel,
-              isChargeNurseQualified: reqStaffRow.isChargeNurseQualified,
-              unitQualification: swapQualification(reqStaffRow),
-            },
-            takesShift: {
-              date: tgtShiftDetails.date,
-              startTime: tgtShiftDetails.startTime,
-              endTime: tgtShiftDetails.endTime,
-              isChargeNurse: targetAssignment.isChargeNurse,
-              unit: tgtShiftDetails.unit,
-            },
-            coworkersOnTakesShift: coworkersOnTgtShift,
-            otherAssignmentsOnDate: reqOtherOnTgtDate,
-            adjacentAssignments: reqAdjacentToTgtDate,
-            hasApprovedLeave: reqHasLeave,
-            prnMayWork: prnMayWork(reqStaffRow, tgtShiftDetails.date),
-            windowAssignments: getWindowAssignments(
-              existing.requestingStaffId,
-              tgtShiftDetails.date,
-              requestingAssignment.id,
-            ),
-            takesShiftDurationHours: reqNewDuration,
-          };
-
-          // Target staff takes the REQUESTING shift
-          const targetSide: SwapSideParams = {
-            staff: {
-              id: tgtStaffRow.id,
-              name: tgtName,
-              role: tgtStaffRow.role,
-              icuCompetencyLevel: tgtStaffRow.icuCompetencyLevel,
-              isChargeNurseQualified: tgtStaffRow.isChargeNurseQualified,
-              unitQualification: swapQualification(tgtStaffRow),
-            },
-            takesShift: {
-              date: reqShiftDetails.date,
-              startTime: reqShiftDetails.startTime,
-              endTime: reqShiftDetails.endTime,
-              isChargeNurse: requestingAssignment.isChargeNurse,
-              unit: reqShiftDetails.unit,
-            },
-            coworkersOnTakesShift: coworkersOnReqShift,
-            otherAssignmentsOnDate: tgtOtherOnReqDate,
-            adjacentAssignments: tgtAdjacentToReqDate,
-            hasApprovedLeave: tgtHasLeave,
-            prnMayWork: prnMayWork(tgtStaffRow, reqShiftDetails.date),
-            windowAssignments: getWindowAssignments(
-              existing.targetStaffId,
-              reqShiftDetails.date,
-              targetAssignment.id,
-            ),
-            takesShiftDurationHours: tgtNewDuration,
-          };
-
-          // Role compatibility: RN can only swap with RN, CNA with CNA, etc.
-          // Check this first — role mismatch is a hard block; no need to run further checks.
-          if (reqStaffRow.role !== tgtStaffRow.role) {
-            return NextResponse.json(
-              {
-                error: "Swap violates hard scheduling rules",
-                violations: [
-                  {
-                    staffId: reqStaffRow.id,
-                    staffName: reqName,
-                    ruleId: "role-compatibility",
-                    severity: "hard",
-                    description: `${reqName} (${roleLabel(reqStaffRow.role)}) and ${tgtName} (${roleLabel(tgtStaffRow.role)}) have different roles — ${roleLabel(tgtStaffRow.role)} staff cannot cover ${roleLabel(reqStaffRow.role)} shifts.`,
-                  } satisfies SwapViolation,
-                ],
-              },
-              { status: 422 },
-            );
-          }
-
-          const violations = validateSwap(requestingSide, targetSide);
-          if (violations.length > 0) {
-            return NextResponse.json(
-              {
-                error: "Swap violates hard scheduling rules",
-                violations,
-              },
-              { status: 422 },
-            );
-          }
-
-          // Perform the swap atomically — a crash between the two updates
-          // would otherwise leave both shifts assigned to the same nurse.
-          const result = db.transaction(() => {
-            const stale = swapRequestProblem(id);
-            if (stale) return { stale };
-
-            db.update(assignment)
-              .set({
-                // Non-null: this is the directed-swap branch (guarded above by
-                // `if (!existing.targetStaffId || !existing.targetAssignmentId)`).
-                staffId: existing.targetStaffId!,
-                assignmentSource: "swap",
-                updatedAt: new Date().toISOString(),
-              })
-              .where(eq(assignment.id, requestingAssignment.id))
-              .run();
-
-            db.update(assignment)
-              .set({
-                staffId: existing.requestingStaffId,
-                assignmentSource: "swap",
-                updatedAt: new Date().toISOString(),
-              })
-              .where(eq(assignment.id, targetAssignment.id))
-              .run();
-
-            // Holiday credit follows the shift to whoever now works it.
-            syncHolidayRowsForShifts([
-              requestingAssignment.shiftId,
-              targetAssignment.shiftId,
-            ]);
-
-            // Hours moved between the two nurses: mark overtime from the weeks
-            // as they are now, never from the hours before the move.
-            reflagOvertimeForWeeks(
-              [existing.requestingStaffId, existing.targetStaffId!],
-              [reqShiftDetails.date, tgtShiftDetails.date],
-            );
-
-            db.insert(exceptionLog)
-              .values({
-                entityType: "swap_request",
-                entityId: id,
-                action: "swap_approved",
-                description: `Swap approved between ${reqName} and ${tgtName}`,
-                previousState: {
-                  requestingAssignmentId: existing.requestingAssignmentId,
-                  targetAssignmentId: existing.targetAssignmentId,
-                },
-                newState: { status: "approved" },
-                performedBy: body.reviewedBy || "nurse_manager",
-              })
-              .run();
-
-            voidCompetingRequests([
-              requestingAssignment.id,
-              targetAssignment.id,
-            ]);
-            return { saved: saveRequest() };
-          });
-          if (result.stale) return refused(result.stale.message);
-          updated = result.saved;
-        }
+        const voided = voidCompetingRequests([
+          requester.shift.assignmentId,
+          colleague.shift.assignmentId,
+        ]);
+        return { saved: saveRequest(), voided };
+      });
+      if (result.stale) return refused(result.stale.message);
+      if (result.missing) {
+        return NextResponse.json(
+          {
+            error: "Cannot validate swap: assignment or staff record not found",
+          },
+          { status: 400 },
+        );
       }
+      if (result.violations) {
+        return NextResponse.json(
+          {
+            error: "Swap violates hard scheduling rules",
+            violations: result.violations,
+          },
+          { status: 422 },
+        );
+      }
+      updated = result.saved;
+      voided = result.voided;
     }
   }
 
@@ -917,6 +559,8 @@ export async function PUT(
 
   // Unreachable while the foreign keys hold (the checks above need the rows).
   if (!updated) return refused("This swap request could not be approved.");
+
+  tellVoidedSwaps(voided, "another swap for one of its shifts was approved");
 
   // Phase 3 notification: a manager approved or denied the swap. Notify the
   // requester, and the target too when the swap is directed. A refused or

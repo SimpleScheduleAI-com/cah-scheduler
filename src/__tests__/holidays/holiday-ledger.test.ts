@@ -261,12 +261,17 @@ function draft(
   };
 }
 
-/** Three distinct active ICU nurses, a Presidents' Day shift, another shift. */
+/**
+ * Three distinct active ICU nurses without leave (seeded ids are random, and an
+ * option is not applied over approved leave), a Presidents' Day shift, another shift.
+ */
 function fixture(sqlite: Sqlite, scheduleId: string) {
   const nurses = (
     sqlite
       .prepare(
-        "SELECT id FROM staff WHERE is_active = 1 AND home_unit = 'ICU' ORDER BY id LIMIT 3",
+        `SELECT id FROM staff WHERE is_active = 1 AND home_unit = 'ICU'
+           AND id NOT IN (SELECT staff_id FROM staff_leave)
+         ORDER BY id LIMIT 3`,
       )
       .all() as { id: string }[]
   ).map((r) => r.id);

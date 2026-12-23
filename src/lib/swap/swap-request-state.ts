@@ -116,10 +116,31 @@ export function isOpenSwap(
   return !request.targetStaffId || !request.targetAssignmentId;
 }
 
+/** A request the app denied by itself, with what its two nurses are told. */
+export interface VoidedSwap {
+  requestingStaffId: string;
+  targetStaffId: string | null;
+  requesterShiftDate: string | null;
+  targetShiftDate: string | null;
+}
+
+function dateOfAssignment(assignmentId: string | null): string | null {
+  if (!assignmentId) return null;
+  return (
+    db
+      .select({ date: shift.date })
+      .from(assignment)
+      .innerJoin(shift, eq(assignment.shiftId, shift.id))
+      .where(eq(assignment.id, assignmentId))
+      .get()?.date ?? null
+  );
+}
+
 /**
  * Denies every waiting swap request that names one of these assignments, on
  * either side, with an audit entry for each. Call it inside the transaction
- * that changes the assignments.
+ * that changes the assignments, and give what it returns to `tellVoidedSwaps`
+ * after the commit: both nurses are told.
  */
 export function voidPendingSwaps(params: {
   assignmentIds: string[];
@@ -128,7 +149,7 @@ export function voidPendingSwaps(params: {
   /** Shown to the nurse on her swaps page. */
   denialReason: string;
   auditDescription: string;
-}): void {
+}): VoidedSwap[] {
   const stale = db
     .select()
     .from(shiftSwapRequest)
@@ -166,4 +187,10 @@ export function voidPendingSwaps(params: {
       })
       .run();
   }
+  return stale.map((s) => ({
+    requestingStaffId: s.requestingStaffId,
+    targetStaffId: s.targetStaffId,
+    requesterShiftDate: dateOfAssignment(s.requestingAssignmentId),
+    targetShiftDate: dateOfAssignment(s.targetAssignmentId),
+  }));
 }

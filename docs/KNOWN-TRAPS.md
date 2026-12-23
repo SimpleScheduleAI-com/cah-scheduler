@@ -829,7 +829,7 @@ subagent completes work in the same tree, before building on top of them.
   text must be read after it. A side effect: the written draft carries the flag
   on more assignments, and a swap moves the flag with the assignment, so a
   swap that hands a flagged shift to a nurse who cannot be charge is refused
-  by `validate-swap.ts` (the holiday-ledger test's fixture now picks
+  by the swap check (the holiday-ledger test's fixture now picks
   charge-qualified nurses for that reason).
 
 ## Weekend limit on an agency hand-back: limits to know (2026-12-13)
@@ -1136,6 +1136,17 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   another swap for one of its shifts is approved, and the same request cannot be
   made again meanwhile. She can still ask another colleague.
 
+- **An assignment that something names cannot be deleted (1.32.6).** Swap requests,
+  callouts and `open_shift.filled_by_assignment_id` point to it with a foreign key, so
+  a delete throws. Remove answered 500 without a message for any shift that had ever
+  been in a swap request. Take a nurse off with `takeOffShift`
+  (`src/lib/schedules/hand-change.ts`): it voids waiting swaps and keeps a named row as
+  `cancelled`. The cost: she cannot be added to that shift again by hand, because there
+  is one row per nurse and shift.
+- **A preview with its own rules will disagree with the action.** The approval window
+  had a shorter list than the approval. Both call one function; do not add a check to
+  only one of the two routes.
+
 ## Coverage after posting: one check, asked at every save (2026-12-23, 1.32.2)
 
 - **Three copies of the same rules drift apart.** The open-shift list, the Callouts
@@ -1145,10 +1156,11 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   one answer now: `place-check.ts`, which asks `hardRuleBlocks`. The callout fill,
   the open-shift approve (a recommended nurse or a raised hand) and the direct
   open-shift fill call `decidePlace` inside their transaction; a new way to fill a
-  vacancy must too. **Two paths do not:** the manual add
-  (`/api/schedules/[id]/assignments`, which checks unit training and the charge flag)
-  and swap approval (`validate-swap.ts`, its own list of checks). A new hard rule goes into `hardRuleBlocks`; give it its two wordings
-  in `place-check.ts` (the compiler asks for them).
+  vacancy must too. Swaps ask it as well (`swap-check.ts`, 1.32.6), for the approval
+  window and the approval. **One path does not:** the manual add
+  (`/api/schedules/[id]/assignments`, which checks unit training and the charge flag).
+  A new hard rule goes into `hardRuleBlocks`; give it its two wordings in
+  `place-check.ts` and its rule id in `swap-check.ts` (the compiler asks for them).
 - **A check before the transaction is not a check.** Anything awaited between
   reading a status and writing lets a second manager in. Read the status, check and
   write in one synchronous `db.transaction`.
@@ -1159,7 +1171,7 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   from the stored mark, after the re-mark (`fill-text.ts`).
 - **A nurse with a cancelled or called-out row on a shift cannot be put back on it by
   a fill.** There is one row per nurse and shift, and her old row may still have its
-  own open vacancy. The manual "add" still answers 500 in that case (not changed).
+  own open vacancy. The manual "add" refuses it too (409 since 1.32.6, 500 before).
 
 - **"Nobody can" is true only on the day it was asked.** A status worked out from
   other nurses' weeks (`no_candidates`) goes stale when those weeks change. It is

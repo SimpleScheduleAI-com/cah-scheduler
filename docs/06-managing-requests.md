@@ -201,14 +201,8 @@ Specifies: Requesting staff + their shift
         ↓
 Manager Reviews → clicks "Approve"
         ↓
-System automatically checks hard rules:
-   - ICU competency level ≥ 2 for each incoming staff member
-   - Charge nurse role: incoming staff must be Level 4+
-   - Level 2 supervision: must have Level 4+ coworker remaining
-   - No approved leave on the new shift date
-   - No overlapping shift already scheduled
-   - PRN staff: the new date is one they offered
-   - Both shifts still belong to the two nurses
+The app checks the safety rules and shows
+who gets which shift
         ↓
    ┌─────────┴──────────┐
    ↓                    ↓
@@ -221,24 +215,29 @@ automatically       dialog lists each issue —
 
 ### What Does the System Check Automatically?
 
-When you click "Approve" on a directed swap, the system validates these hard rules **before** making any changes:
+When you click "Approve" on a swap between two nurses, the app checks each nurse against the shift she would take, as if she had already given up her own. These are the same rules the app uses to fill a callout or an open shift:
 
-| Check                   | What It Catches                                                                                                            |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| **ICU competency**      | Incoming staff is Level 1 (below ICU minimum of 2)                                                                         |
-| **Charge nurse**        | Incoming staff is Level <4 but the slot carries the charge role                                                            |
-| **Level 2 supervision** | Incoming staff is Level 2 with no Level 4+ coworker remaining on that shift                                                |
-| **Approved leave**      | Incoming staff has approved leave on the date of their new shift                                                           |
-| **Shift overlap**       | Incoming staff is already assigned to another shift that overlaps                                                          |
-| **Rest hours**          | Incoming staff would have fewer than 10 hours rest before or after this shift based on their existing adjacent assignments |
-| **PRN availability**    | Incoming staff is PRN and did not offer the date of their new shift                                                        |
-| **Request out of date** | One of the shifts now belongs to someone else, or was called out or cancelled, since the request was made                  |
+| Check                    | What It Catches                                                                                           |
+| ------------------------ | --------------------------------------------------------------------------------------------------------- |
+| **Unit training**        | She is not trained for that unit                                                                          |
+| **Role**                 | The two nurses have different roles (an RN shift needs an RN)                                             |
+| **Charge nurse**         | The shift needs a charge nurse and she cannot be one                                                      |
+| **ICU and ER level**     | A Level 1 nurse without a Level 5 preceptor, or a Level 2 nurse without a Level 4 or above RN             |
+| **Approved leave**       | She has approved leave on that date                                                                       |
+| **PRN availability**     | She is PRN and did not offer that date                                                                    |
+| **Overlap and rest**     | She works another shift at that time, or would have fewer than 10 hours of rest before or after           |
+| **Too much work**        | She would pass 60 hours in 7 days, or work more than 5 days in a row                                      |
+| **On-call limits**       | She would have more on-call shifts than allowed                                                           |
+| **Already off or on it** | She called out that day, or she already has a record on that shift                                        |
+| **Request out of date**  | One of the shifts now belongs to someone else, or was called out or cancelled, since the request was made |
 
-If any check fails, a dialog appears listing every violation. The swap is **not** performed and the request stays Pending so you can investigate and either deny it or correct the issue.
+If any check fails, the window lists every reason. The swap is **not** made and the request stays Pending, so you can deny it or look into it.
+
+If every check passes, the window says who takes which shift before you confirm. It may also show a note that does not stop you, for example that a nurse would work 48 hours that week, 8 of them overtime.
 
 If the request is **out of date**, deny it. The nurses can ask again with the shifts they have now.
 
-When you approve a swap, the app denies every other waiting request for either of those two shifts, because the shifts have changed hands. The nurse who asked sees the reason on her swaps page: "Another swap for this shift was approved." She gets no separate message.
+When you approve a swap, the app denies every other waiting request for either of those two shifts, because the shifts have changed hands. The nurse who asked sees the reason on her swaps page: "Another swap for this shift was approved." Both nurses get a message that the request can no longer go ahead. The same happens when approved leave cancels one of the shifts, or when you remove a nurse from it. The reason is also in the swaps table, under the Denied status.
 
 A request that was already approved or denied cannot be changed. Log a new one instead.
 
@@ -284,7 +283,9 @@ Sometimes staff cannot find a specific trade partner:
 
 > "I need to give up my Tuesday shift. Can someone else cover it?"
 
-Log this as an **open swap request** (leave Target Staff blank). When you approve an open swap:
+Log this as an **open swap request** (leave the colleague blank). If you choose a colleague, you must also choose the shift she gives in return.
+
+Nobody has taken the shift yet when you approve an open request. The window says so: the shift is one nurse short, and has no charge nurse if she was the charge nurse, until somebody takes it. When you approve it:
 
 1. The requesting staff member's assignment is marked as unavailable (hidden from the grid)
 2. A **Coverage Request** is automatically created for that shift — it appears on the Coverage page exactly like a leave or callout replacement request
@@ -388,15 +389,15 @@ A written reason protects the hospital from fairness disputes. Staff have a righ
 **What you see:**
 
 - List of all swap requests with requesting staff, their shift, target staff, and target shift
-- Status of each request (Pending, Approved, Denied)
+- Status of each request (Pending, Approved, Denied), and why it was denied
 
 **What you can do:**
 
 - **Log Swap Request** — click the button in the top-right to open the creation dialog:
   1. Select the requesting staff member and the shift they want to give up
-  2. Optionally select target staff and their shift (leave blank for an open request)
-  3. Add optional notes and click **Submit Request**
-- **Approve** pending swaps — system validates hard rules automatically; shows a violation dialog if any rule fails
+  2. Select a colleague and the shift she gives in return, or leave the colleague blank for an open request
+  3. Add optional notes and click **Submit Request**. If the app refuses it, the window stays open and says why
+- **Approve** pending swaps: the app checks the safety rules, then shows who gets which shift, or why the swap cannot be made
 - **Deny** pending swaps — request stays on file with Denied status
 - Filter by status (All / Pending / Approved / Denied)
 
