@@ -305,6 +305,9 @@ export function weekendLimitLine(
 /** How many nurses far below their share of weekends a card names before "and N more" (1.33.0). */
 export const LOW_WEEKENDS_SHOWN = 3;
 
+/** A generated option's card, or the schedule as it stands now. */
+export type WeekendShareWhere = "generated" | "now";
+
 /**
  * Weekends per regular nurse, in words (1.33.0): `range` "Weekends worked per
  * nurse: 1 to 3." and, when somebody is a whole weekend or more below her fair
@@ -319,7 +322,7 @@ export const LOW_WEEKENDS_SHOWN = 3;
 export function weekendShareWords(
   share: WeekendShareFigures | null | undefined,
   names: Record<string, string>,
-  where: "generated" | "now",
+  where: WeekendShareWhere,
 ): {
   range: string;
   low: string | null;
@@ -348,7 +351,7 @@ export function weekendShareWords(
 function lowWeekendReason(
   n: LowWeekendNurse,
   share: WeekendShareFigures,
-  where: "generated" | "now",
+  where: WeekendShareWhere,
 ): string {
   const reasons: string[] = [];
   if (n.weekendExempt) reasons.push("weekend-exempt");

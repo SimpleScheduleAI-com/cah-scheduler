@@ -30,7 +30,7 @@ import {
   countPreferenceFlags,
   leaveNightsNote,
 } from "@/lib/schedules/preference-flags";
-import { weekendShareWords } from "@/lib/scenarios/variant-wording";
+import { WeekendShareNote } from "@/components/schedule/weekend-share-note";
 import type { WeekendShareFigures } from "@/lib/scenarios/fairness-order";
 import { errorTextFrom } from "@/lib/api-error";
 import type { Coverage } from "@/lib/staffing/coverage";
@@ -911,11 +911,6 @@ export default function ScheduleBuilderPage() {
           const { mismatches: prefViolations, nightsBeforeLeave } =
             countPreferenceFlags(evaluation.softViolations);
           const leaveNote = leaveNightsNote(nightsBeforeLeave);
-          const weekendShare = weekendShareWords(
-            schedule.weekendShare,
-            schedule.weekendShareNames ?? {},
-            "now",
-          );
 
           // Build staff name lookup from all assignments
           const staffNames = staffNamesOf(schedule.shifts);
@@ -1057,25 +1052,6 @@ export default function ScheduleBuilderPage() {
                         </>
                       )}
                       {leaveNote && <> {leaveNote}</>}
-                      {weekendShare && (
-                        <>
-                          {" "}
-                          {weekendShare.range}
-                          {weekendShare.low && <> {weekendShare.low}</>}
-                          {weekendShare.more && (
-                            <>
-                              {" "}
-                              <span
-                                title={weekendShare.rest.join("; ")}
-                                className="underline decoration-dotted"
-                              >
-                                {weekendShare.more}
-                              </span>
-                              .
-                            </>
-                          )}
-                        </>
-                      )}
                     </p>
                   </CardContent>
                 </Card>
@@ -1083,6 +1059,14 @@ export default function ScheduleBuilderPage() {
             </div>
           );
         })()}
+
+      {/* Weekends per nurse, and who is far below her share: whether or not there are flags */}
+      <WeekendShareNote
+        share={schedule.weekendShare}
+        names={schedule.weekendShareNames ?? {}}
+        where="now"
+        className="mb-6 rounded-lg border bg-card px-4 py-3 text-sm"
+      />
 
       {/* Labour cost: from the manager-only cost route; absent when it cannot be read */}
       {laborCost && <LaborCostCard cost={laborCost} />}

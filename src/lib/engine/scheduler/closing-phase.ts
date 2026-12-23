@@ -303,6 +303,7 @@ export type RefusalReason =
   | "fair number"
   | "extra weekend"
   | "extra holiday"
+  | "holiday shift"
   | "night before leave"
   | "quick turnaround"
   | "supervision"
@@ -591,7 +592,8 @@ export function closingPhase(
  * the weekend may lose a Saturday/Sunday day off by it, nobody else ends a
  * whole weekend below her own fair number, and nobody ends with another
  * single-day weekend. No move of this part, of any goal, adds a night before
- * leave.
+ * leave or takes a shift on a public holiday from anyone: who works a holiday
+ * was settled by the holiday score, which a trade does not read.
  *
  * After a trade the other goals run again (a trade can open a move for them),
  * then the trades, until neither finds anything. None of them may undo a
@@ -1160,6 +1162,9 @@ function closingPhaseInOrder(
     return judging(transfers, () => attemptOf(transfers));
   }
   function attemptOf(transfers: Transfer[]): boolean {
+    // While weekends are traded, holiday shifts stay with whoever has them.
+    if (trading && transfers.some((t) => holidayDates.has(t.row.date)))
+      return refuse("holiday shift");
     const length = transfers[0].row.durationHours;
     for (const t of transfers) {
       const taker = staffOf(t.to);

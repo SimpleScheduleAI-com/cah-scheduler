@@ -2121,6 +2121,11 @@ who gets too few.
   overtime, agency and nights before leave. Needed because the hand-off runs after
   the trade and can make different moves on a traded schedule: in the prototype and
   again in the final code it left more unmet preferences on some rosters.
+- **Holiday shifts stay where they are.** The first version could trade one: on the 102
+  test schedules who works a holiday changed in 30, in 7 of them less evenly. The ledger
+  stays right (it is rebuilt from what is written), but the trade does not read who has
+  how many holidays. Refusing those trades leaves 112 nurses clearly below, not 107, and
+  the same 23 with no weekend.
 - **The derived builds start from the baseline without its trades,** so each build
   is compared with exactly the build it would have been.
 - **Who stays low is named** on the cards and the schedule page, with the reason.

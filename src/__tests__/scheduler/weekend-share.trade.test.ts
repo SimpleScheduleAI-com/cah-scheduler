@@ -552,6 +552,43 @@ describe("the trade's guards: the only possible trade breaks one, so none is mad
     );
   });
 
+  /** 1.33.0: who works a public holiday is not the trade's to change. */
+  const holiday = (...dates: string[]) => ({
+    publicHolidays: dates.map((date) => ({ date, name: "Holiday" })),
+  });
+
+  it("a holiday on the weekend: the giver keeps it and gives another one", () => {
+    const people = [nurse("low"), nurse("hi")];
+    const bothHoliday = ctx(people, holiday("2027-01-17", "2027-01-30"));
+    refused(base(), bothHoliday, "holiday shift");
+    const one = trade(base(), ctx(people, holiday("2027-01-30"))).out;
+    expect(shiftsOf(one, "hi")).toContain("01-30 01-31");
+    expect(shiftsOf(one, "low")).toContain("01-16 01-17");
+  });
+
+  it("a holiday on the weekday shifts the nurse would give back", () => {
+    refused(
+      [...rows("low", "01-13 01-14"), ...rows("hi", "01-16 01-17 01-30 01-31")],
+      ctx([nurse("low"), nurse("hi")], holiday("2027-01-13")),
+      "holiday shift",
+    );
+  });
+
+  it("a holiday shift of the nurse who would carry a leg", () => {
+    refused(
+      [
+        ...rows("low", "01-11 01-12"),
+        ...rows("hi", "01-11 01-12 01-16 01-17 01-30 01-31"),
+        ...rows("third", "01-14 01-15"),
+      ],
+      ctx(
+        [nurse("low"), nurse("hi"), nurse("third", FLOAT)],
+        holiday("2027-01-14"),
+      ),
+      "holiday shift",
+    );
+  });
+
   it("the giver's preferences: she would work her preferred day off", () => {
     refused(
       [...rows("low", "01-13 01-14"), ...rows("hi", "01-16 01-17 01-30 01-31")],

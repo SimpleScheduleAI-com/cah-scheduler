@@ -11,6 +11,8 @@ import { describe, expect, it, vi } from "vitest";
 import fs from "fs";
 import path from "path";
 import * as XLSX from "xlsx";
+import { eq } from "drizzle-orm";
+import { isWeekend } from "@/lib/date/week";
 import {
   createScheduleForUnit,
   generateForUnit,
@@ -132,11 +134,13 @@ describe("a Saturday day off does not zero out a nurse's weekends", () => {
 
     // The schedule route, live, and the options as stored.
     const { GET: getSchedule } = await import("@/app/api/schedules/[id]/route");
-    const page = await (
-      await getSchedule(new Request(`http://localhost/api/schedules/${id}`), {
-        ...withId,
-      })
-    ).json();
+    const readPage = async () =>
+      (
+        await getSchedule(new Request(`http://localhost/api/schedules/${id}`), {
+          ...withId,
+        })
+      ).json();
+    const page = await readPage();
     const { GET: getScenarios } = await import("@/app/api/scenarios/route");
     const options = await (
       await getScenarios(
@@ -159,13 +163,18 @@ describe("a Saturday day off does not zero out a nurse's weekends", () => {
     // The export's staff sheet.
     const { GET: getExport } =
       await import("@/app/api/schedules/[id]/export/route");
-    const file = await getExport(
-      new Request(`http://localhost/api/schedules/${id}/export`),
-      withId,
-    );
-    const sheet = XLSX.utils.sheet_to_json<Record<string, string>>(
-      XLSX.read(Buffer.from(await file.arrayBuffer())).Sheets["Per-Staff List"],
-    );
+    const readSheet = async () => {
+      const file = await getExport(
+        new Request(`http://localhost/api/schedules/${id}/export`),
+        withId,
+      );
+      return XLSX.utils.sheet_to_json<Record<string, string>>(
+        XLSX.read(Buffer.from(await file.arrayBuffer())).Sheets[
+          "Per-Staff List"
+        ],
+      );
+    };
+    const sheet = await readSheet();
     for (const r of shares)
       expect(
         new Set(
@@ -175,6 +184,30 @@ describe("a Saturday day off does not zero out a nurse's weekends", () => {
         ),
         r.name,
       ).toEqual(new Set([String(r.weekends)]));
+
+    // A record kept as history (1.32.10) is no weekend worked: all weekend
+    // shifts of one nurse turned into such records leave her with none.
+    const { db } = await import("@/db");
+    const { assignment, shift } = await import("@/db/schema");
+    const { retireRecord } = await import("@/lib/schedules/replaced-record");
+    const one = shares.find((r) => r.weekends > 0)!;
+    const kept = db
+      .select({ id: assignment.id, date: shift.date, who: assignment.staffId })
+      .from(assignment)
+      .innerJoin(shift, eq(assignment.shiftId, shift.id))
+      .where(eq(assignment.scheduleId, id))
+      .all()
+      .filter((a) => nameOf.get(a.who) === one.name && isWeekend(a.date));
+    for (const a of kept) retireRecord(a.id);
+    expect(page.weekendShare.fewest).toBeGreaterThan(0);
+    expect((await readPage()).weekendShare.fewest).toBe(0);
+    expect(
+      new Set(
+        (await readSheet())
+          .filter((row) => row["Staff Name"] === one.name)
+          .map((row) => row["Weekends Worked"]),
+      ),
+    ).toEqual(new Set(["0"]));
 
     // Generated again with the same seed: the same schedule.
     const before = rowsOf(run);

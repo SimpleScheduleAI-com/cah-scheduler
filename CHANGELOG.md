@@ -6,6 +6,57 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.33.0] - 2026-12-23
+
+A nurse far below her share of weekends takes one in trade, and the option cards name
+anyone who stays low. The database is unchanged.
+
+### Added
+
+- **The weekend trade.** The weekend limit is only a maximum, so a full-time nurse could
+  end a six-week schedule with no weekend while colleagues worked two or three. The app
+  now works out each regular nurse's fair number: the weekends worked by the regular
+  nurses of her role, shared by FTE and by the weekends each is not on approved leave.
+  A nurse a whole weekend or more below it takes one whole weekend, Saturday and Sunday,
+  from a colleague of her role who has more, and gives two of her weekday shifts back. A
+  third nurse may swap a weekday shift to make it fit. Nobody's number of shifts changes.
+  Weekend-exempt nurses, nurses who asked to avoid weekends, per-diem and agency nurses
+  have no share. A trade never moves a shift on a public holiday: who works a holiday
+  is decided by the holiday score (`weekend-fair-number.ts`, `tradeWeekends` in
+  `closing-phase.ts`).
+- **A check on the finished schedule.** Each build is finished with and without the
+  trades. The one with them is used only when it fills as many places, covers as many
+  charge nurses and supervisors, adds no staff overtime, agency shift or night before
+  leave, and is no worse on steps 1 to 9 of the fairness order
+  (`weekend-share-step.ts`).
+- **Weekends per nurse on both option cards and the schedule page:** "Weekends worked per
+  nurse: 1 to 3." and, by name, anyone still a whole weekend or more below her share, with
+  the reason when it is known. The schedule page shows it whether or not there are
+  fairness flags. Options generated before this version show nothing new.
+- **"Weekends Worked" in the Excel export,** on the Per-Staff List sheet.
+
+### Changed
+
+- **A Saturday or Sunday day off also gives way** when the nurse herself is a whole
+  weekend or more below her fair number (founder, 2026-12-23). Before, it gave way only
+  for another nurse's sake.
+
+### Measured
+
+On 102 test schedules, Fairness Optimized: nurses a whole weekend or more below their
+share 235 to 112, nurses with no weekend 64 to 23, with the same places filled, staff
+overtime and agency shifts. The trades were rejected by the check in 6 schedules, and in
+no build did they change who works a holiday. One Fairness schedule came out worse on
+single-day weekends, because the schedule generated before it had changed. Generation
+took up to about a third longer.
+
+### Files
+
+`closing-phase.ts`, `weekend-fair-number.ts`, `weekend-share-step.ts`, `index.ts`,
+`runner.ts`, `types.ts` (`src/lib/engine/scheduler/`); `fairness-order.ts`,
+`variant-wording.ts` (`src/lib/scenarios/`); the scenarios, schedule and export routes;
+the options and schedule pages (`weekend-share-note.tsx`).
+
 ## [1.32.11] - 2026-12-23
 
 A swap between two nurses needs both of them to agree (founder, 2026-12-23). The schedules
