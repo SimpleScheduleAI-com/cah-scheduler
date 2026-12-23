@@ -194,6 +194,11 @@ describe("the leader summary", () => {
         most: { count: 0, names: ["ann Test", "bea Test", "lead Test"] },
       },
     });
+    // Cat worked the holiday in ICU.
+    expect((await leader()).units[1].fairness!.holidays!.most).toEqual({
+      count: 1,
+      names: ["cat Test"],
+    });
     const page = await import("@/app/api/schedules/[id]/route");
     const { weekendShare } = await (
       await page.GET(request("GET", "/api/schedules/ms"), {
