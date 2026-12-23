@@ -70,6 +70,7 @@ import { shiftNeed } from "@/lib/staffing/need";
 import { computeCoverage, type RoleCounts } from "@/lib/staffing/coverage";
 import {
   SCENARIO_NAMES,
+  COST_LEAD,
   SAME_AS_FAIRNESS_SENTENCE,
   comparePairs,
   coverageSentence,
@@ -826,7 +827,7 @@ function variantText(
   const lead =
     kind === "fair"
       ? "The fairest of the schedules built: staff overtime first, then preferences, then weekends."
-      : "The cheapest of the schedules built.";
+      : COST_LEAD;
   return `${lead} ${coverageSentence(c.coverGaps)}`;
 }
 

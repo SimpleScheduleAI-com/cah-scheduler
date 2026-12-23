@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
 import { fetchJson } from "@/lib/fetch-json";
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
 
 interface BoardShift {
   id: string;
@@ -48,6 +49,12 @@ export function OpenShiftBoard() {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  useAutoRefresh({
+    load: () => fetchJson<BoardShift[]>("/api/my/open-shifts"),
+    apply: setShifts,
+    busy: busyId !== null,
+  });
 
   async function toggleInterest(s: BoardShift) {
     setBusyId(s.id);

@@ -44,6 +44,7 @@ import {
 import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dialog";
 import { fetchJson } from "@/lib/fetch-json";
 import { errorTextFrom } from "@/lib/api-error";
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { ApprovalPreview } from "@/components/swaps/approval-preview";
 
 interface SwapRequest {
@@ -189,6 +190,18 @@ export default function SwapsPage() {
     fetchData();
   }, [fetchData]);
 
+  // True while a denial is being saved: the buttons are off.
+  const [denying, setDenying] = useState(false);
+
+  useAutoRefresh({
+    load: () => fetchJson<SwapRequest[]>("/api/swap-requests"),
+    apply: (rows) => {
+      setSwapRequests(rows);
+      setLoadError(null);
+    },
+    busy: loading || confirmApproving || submitting || denying,
+  });
+
   // Step 1: Approve clicked — run pre-validation and open confirmation dialog
   async function handleApproveClick(id: string) {
     setConfirmSwapId(id);
@@ -278,6 +291,16 @@ export default function SwapsPage() {
   }
 
   async function handleDeny(id: string) {
+    if (denying) return;
+    setDenying(true);
+    try {
+      await deny(id);
+    } finally {
+      setDenying(false);
+    }
+  }
+
+  async function deny(id: string) {
     let validationNotes: string | undefined;
     try {
       const vRes = await fetch(`/api/swap-requests/${id}/validate`);
@@ -588,6 +611,7 @@ export default function SwapsPage() {
                               <Button
                                 size="sm"
                                 variant="default"
+                                disabled={denying}
                                 onClick={() =>
                                   guardRealAction(req, () =>
                                     handleApproveClick(req.id),
@@ -599,6 +623,7 @@ export default function SwapsPage() {
                               <Button
                                 size="sm"
                                 variant="destructive"
+                                disabled={denying}
                                 onClick={() =>
                                   guardRealAction(req, () => handleDeny(req.id))
                                 }

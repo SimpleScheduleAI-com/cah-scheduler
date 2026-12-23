@@ -40,6 +40,7 @@ import {
 } from "@/lib/onboarding/practice-marker";
 import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dialog";
 import { fetchJson } from "@/lib/fetch-json";
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { candidateCostLabel } from "@/lib/cost/format";
 
 interface CandidateRecommendation {
@@ -219,6 +220,15 @@ export default function CoverageRequestsPage() {
   // True while an approval or a cancellation is being saved: the buttons are
   // off, so a double click cannot send the request twice.
   const [saving, setSaving] = useState(false);
+
+  useAutoRefresh({
+    load: () => fetchJson<CoverageRequestData[]>("/api/open-shifts"),
+    apply: (rows) => {
+      setRequests(rows);
+      setLoadError(null);
+    },
+    busy: loading || saving,
+  });
 
   /** Saves a change to an open shift; an answer always comes back, never a throw. */
   async function saveOpenShift(

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatDistanceToNow } from "date-fns";
 import { useSession } from "@/lib/auth/use-session";
+import { fetchJson } from "@/lib/fetch-json";
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { Card, CardContent } from "@/components/ui/card";
 import { SignedOutCard } from "@/components/nurse/signed-out-card";
 
@@ -48,6 +50,40 @@ export default function NotificationsPage() {
     setLoading(false);
   }, [staffId]);
 
+  const markAllRead = useCallback(async () => {
+    try {
+      await fetch(`/api/my/notifications?staffId=${staffId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "mark-all-read" }),
+      });
+      window.dispatchEvent(new Event("nurse:notifications-refresh"));
+    } catch {
+      /* best effort */
+    }
+  }, [staffId]);
+
+  // New ones appear while the page is open and are marked read like the first
+  // ones. What was unread when she saw it keeps its dot until she leaves.
+  useAutoRefresh({
+    load: () =>
+      fetchJson<{ notifications: NurseNotification[] }>(
+        `/api/my/notifications?staffId=${staffId}`,
+      ),
+    apply: ({ notifications }) => {
+      setItems((shown) => {
+        const dotted = new Set(
+          shown.filter((n) => n.readAt === null).map((n) => n.id),
+        );
+        return notifications.map((n) =>
+          dotted.has(n.id) ? { ...n, readAt: null } : n,
+        );
+      });
+      if (notifications.some((n) => n.readAt === null)) void markAllRead();
+    },
+    busy: !staffId || loading,
+  });
+
   // On open: load the list, then mark everything read and tell the bell to
   // re-count. We keep the just-fetched unread dots on screen so the nurse can
   // still see what was new; the badge clears immediately.
@@ -56,22 +92,12 @@ export default function NotificationsPage() {
     let cancelled = false;
     (async () => {
       await fetchNotifications();
-      if (cancelled) return;
-      try {
-        await fetch(`/api/my/notifications?staffId=${staffId}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "mark-all-read" }),
-        });
-        window.dispatchEvent(new Event("nurse:notifications-refresh"));
-      } catch {
-        /* best effort */
-      }
+      if (!cancelled) await markAllRead();
     })();
     return () => {
       cancelled = true;
     };
-  }, [staffId, fetchNotifications]);
+  }, [staffId, fetchNotifications, markAllRead]);
 
   if (sessionLoading) {
     return (
@@ -118,7 +144,11 @@ export default function NotificationsPage() {
                       router.push(n.href);
                     }
                   }}
-                  className={clickable ? "cursor-pointer transition-colors hover:bg-accent/40" : undefined}
+                  className={
+                    clickable
+                      ? "cursor-pointer transition-colors hover:bg-accent/40"
+                      : undefined
+                  }
                 >
                   <CardContent className="flex items-start gap-3 p-4">
                     <span

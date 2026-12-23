@@ -27,6 +27,8 @@ import {
   CONTRACT_CUTS_SHOWN,
   contractCutLine,
   contractCutsWarning,
+  costDescription,
+  costIntro,
   sortedContractCuts,
 } from "@/lib/scenarios/variant-wording";
 import type { NotOfferedReason } from "@/lib/scenarios/variants";
@@ -934,5 +936,61 @@ describe("the contract-cut warning of a Cost option (1.28.0)", () => {
     )!;
     for (const line of [w.heading, ...w.lines, w.reason])
       expect(line).not.toMatch(/\u2014|cost_below_contract|cutBelowContract/);
+  });
+});
+
+describe("when pay rates are missing, no dollars are claimed", () => {
+  const DOLLARS = /\$|cheap|less than \d/i;
+  const stored = "The cheapest of the schedules built. Full coverage achieved.";
+  const fairness = facts({ overtimeShifts: 6, agencyShifts: 2 });
+
+  it("an offered Cost card says what it was measured on, and for how many staff rates are missing", () => {
+    expect(
+      costDescription(stored, 3, facts({ overtimeShifts: 4 }), fairness),
+    ).toBe(
+      "Fewer overtime and agency shifts. Savings unknown: pay rates are missing for 3 staff. Full coverage achieved.",
+    );
+    expect(
+      costDescription(stored, 1, facts({ overtimeShifts: 6 }), fairness),
+    ).toBe(
+      "Savings unknown: pay rates are missing for 1 staff member. Full coverage achieved.",
+    );
+    // An option from an older version, with other words before the coverage.
+    expect(costDescription("Older words.", 3, fairness, fairness)).toBe(
+      "Savings unknown: pay rates are missing for 3 staff. Older words.",
+    );
+  });
+
+  it("with every rate on file the card and the page keep their words", () => {
+    expect(costDescription(stored, 0, fairness, fairness)).toBe(stored);
+    expect(costDescription(null, 0, fairness, fairness)).toBeNull();
+    expect(costIntro(0)).toContain("at least $50 cheaper");
+  });
+
+  it("the page's sentence names the missing rates instead of $50", () => {
+    expect(costIntro(4)).not.toMatch(DOLLARS);
+    expect(costIntro(4)).toContain("pay rates are missing for 4 staff");
+  });
+
+  it.each([
+    "cost_no_premium",
+    "cost_forced_overtime",
+    "cost_none_cheaper",
+    "cost_less_coverage",
+    "cost_below_contract",
+  ] as NotOfferedReason[])("the Cost check line, %s", (reason) => {
+    const row = {
+      name: "Cost Optimized",
+      offered: false,
+      notOfferedReason: reason,
+    };
+    const line = costCheckLine({ ...row, staffWithoutRate: 2 })!;
+    expect(line).not.toContain("$");
+    expect(line).toContain(
+      "Dollars cannot be compared: pay rates are missing for 2 staff.",
+    );
+    expect(costCheckLine({ ...row, staffWithoutRate: 0 })).toBe(
+      `${COST_CHECK_PREFIX} ${notOfferedSentence(reason)}`,
+    );
   });
 });

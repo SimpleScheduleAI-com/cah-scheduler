@@ -96,8 +96,7 @@ export async function findCandidatesForShift(
     allCandidates.push(...findTierCandidates(place, tier));
   }
 
-  const nobodyReason =
-    allCandidates.length === 0 ? whyNobody(place) : undefined;
+  let nobodyReason = allCandidates.length === 0 ? whyNobody(place) : undefined;
 
   // Agency is a last-resort tier. If this is a charge nurse shift, agency
   // staff cannot be charge-qualified, so including them would surface the same
@@ -105,7 +104,10 @@ export async function findCandidatesForShift(
   // — if there are zero qualified candidates, the UI already shows "No
   // coverage candidates found", which is the correct signal for the manager.
   escalationStepsChecked.push("agency");
-  if (!place.chargeRequired) {
+  if (place.chargeRequired) {
+    if (nobodyReason)
+      nobodyReason += ` If you call an agency: ask for ${place.agencyRequest}.`;
+  } else {
     allCandidates.push({
       staffId: "agency",
       staffName: "Request Agency Staff",
@@ -113,7 +115,11 @@ export async function findCandidatesForShift(
       icuCompetencyLevel: 0,
       isChargeNurseQualified: false,
       source: "agency",
-      reasons: ["External staffing agency", "Requires phone call to agency"],
+      reasons: [
+        `Ask for ${place.agencyRequest}`,
+        "External staffing agency",
+        "Requires phone call to agency",
+      ],
       cautions: ["Higher cost option", ...place.agencyCautions],
       score: 10,
       isOvertime: false,

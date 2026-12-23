@@ -11,6 +11,8 @@ import {
 } from "date-fns";
 import { Repeat } from "lucide-react";
 import { useSession } from "@/lib/auth/use-session";
+import { fetchJson } from "@/lib/fetch-json";
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { useToast } from "@/components/ui/toast";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -150,26 +152,41 @@ export default function SwapsPage() {
 
   // Load my own upcoming published assignments to offer in the "Ask for a swap"
   // dialog (a 2-month forward window is plenty for a swap request).
-  const fetchMyShifts = useCallback(async () => {
-    if (!staffId) return;
+  const readMyShifts = useCallback(async (): Promise<NurseShift[]> => {
     const rangeStart = format(
       startOfMonth(subMonths(new Date(), 0)),
       "yyyy-MM-dd",
     );
     const rangeEnd = format(endOfMonth(addMonths(new Date(), 2)), "yyyy-MM-dd");
+    const { days } = await fetchJson<{ days?: NurseDay[] }>(
+      `/api/staff/${staffId}/schedule?startDate=${rangeStart}&endDate=${rangeEnd}`,
+    );
+    return upcomingShifts(days ?? [], todayStr).filter(
+      (s) => s.status === "assigned",
+    );
+  }, [staffId, todayStr]);
+
+  const fetchMyShifts = useCallback(async () => {
+    if (!staffId) return;
     try {
-      const res = await fetch(
-        `/api/staff/${staffId}/schedule?startDate=${rangeStart}&endDate=${rangeEnd}`,
-      );
-      const data = await res.json();
-      const days: NurseDay[] = Array.isArray(data.days) ? data.days : [];
-      setMyShifts(
-        upcomingShifts(days, todayStr).filter((s) => s.status === "assigned"),
-      );
+      setMyShifts(await readMyShifts());
     } catch {
       setMyShifts([]);
     }
-  }, [staffId, todayStr]);
+  }, [staffId, readMyShifts]);
+
+  useAutoRefresh({
+    load: () =>
+      Promise.all([
+        fetchJson<SwapRequest[]>(`/api/swap-requests?staffId=${staffId}`),
+        readMyShifts(),
+      ]),
+    apply: ([requests, shifts]) => {
+      setSwaps(requests);
+      setMyShifts(shifts);
+    },
+    busy: !staffId || loading || submitting || actingId !== null,
+  });
 
   useEffect(() => {
     if (staffId) {

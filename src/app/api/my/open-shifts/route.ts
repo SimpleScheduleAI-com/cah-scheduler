@@ -9,6 +9,7 @@ import { eq, and, gte, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { findCandidatesForShift } from "@/lib/coverage/find-candidates";
 import { reopenIfCoverable } from "@/lib/coverage/reopen-open-shift";
+import { hospitalToday } from "@/lib/date/hospital-time";
 
 /**
  * GET /api/my/open-shifts — the nurse-facing open-shift board.
@@ -29,7 +30,7 @@ export async function GET(request: Request) {
     return NextResponse.json([]);
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = hospitalToday();
 
   // Board shows fillable postings only: pending_approval + approved, and one that
   // nobody could take (no_candidates) once somebody can. Filled and cancelled are

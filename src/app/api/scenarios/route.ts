@@ -206,6 +206,20 @@ export async function GET(request: Request) {
           )
         : null;
       const fairFacts = fairnessFacts.get(row.scheduleId);
+      // Staff without a pay rate in either of the two schedules compared. The
+      // choice compares dollars only when every rate is on file; which way it
+      // went is not stored, so it is read from the rates as they are now.
+      const fairCost = fairnessCost.get(row.scheduleId);
+      const staffWithoutRate =
+        row.name !== SCENARIO_NAMES.cost || row.legacy
+          ? null
+          : cost.uncosted.staffCount + (fairCost?.uncosted.staffCount ?? 0) ===
+              0
+            ? 0
+            : scheduleCost(row.scheduleId, [
+                ...(row.assignmentSnapshot ?? []),
+                ...(fair?.assignmentSnapshot ?? []),
+              ]).uncosted.staffCount;
       // `...row` carries the stored verdict (`offered`, `notOfferedReason`) and
       // the stored figures (`fairnessFigures`).
       const changes: ShiftChange[] | null =
@@ -226,6 +240,7 @@ export async function GET(request: Request) {
         },
         scheduleCostNow: costNow(row.scheduleId),
         costDifferenceFromFairness: costDifference,
+        staffWithoutRate,
         figureNames: Object.fromEntries(
           figureStaffIds(row).map((id) => [id, nameOf(id)]),
         ),

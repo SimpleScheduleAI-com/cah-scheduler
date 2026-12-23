@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { format } from "date-fns";
 import { Plus } from "lucide-react";
 import { useSession } from "@/lib/auth/use-session";
+import { fetchJson } from "@/lib/fetch-json";
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { useToast } from "@/components/ui/toast";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -127,6 +129,13 @@ export default function LeavePage() {
   }
 
   const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
+
+  useAutoRefresh({
+    load: () =>
+      fetchJson<LeaveRequest[]>(`/api/staff-leave?staffId=${staffId}`),
+    apply: setRequests,
+    busy: !staffId || loading || submitting || withdrawingId !== null,
+  });
 
   // Only pending requests are withdrawable — the API enforces the same rule
   // (403 not-yours / 409 already-decided), this is just the happy path.

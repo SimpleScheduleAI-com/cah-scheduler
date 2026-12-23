@@ -91,7 +91,7 @@ For each shift:
   1. Search Float Pool staff
   2. Search PRN staff (who marked date as available)
   3. Search Regular staff for overtime
-  4. Include Agency as fallback
+  4. Include Agency as fallback (it says whom to ask for)
       ↓
 Rank candidates by suitability
       ↓

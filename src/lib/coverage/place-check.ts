@@ -75,7 +75,9 @@ export interface PlaceCheck {
   /** Whether the shift's unit is this person's home unit. */
   isHomeUnit: (person: PlaceData["staff"][number]) => boolean;
   check: (staffId: string) => PlaceAnswer;
-  /** What to ask an agency for, when the nurse who left was a supervisor. */
+  /** Whom to ask an agency for: role, unit, charge duty. */
+  agencyRequest: string;
+  /** What more to ask for, when the nurse who left was a supervisor. */
   agencyCautions: string[];
 }
 
@@ -223,6 +225,7 @@ export function createPlaceCheck(
       resolveQualificationUnits(person, data.unitNames).homeUnit ===
       target.unit,
     check,
+    agencyRequest: `${original ? withArticle(original.role) : "a nurse"} trained for ${target.unit}${chargeRequired ? " who can be charge nurse (charge-qualified, Level 4 or above)" : ""}`,
     agencyCautions: supervision.map(
       (s) => `Ask for a ${s.needs}: ${s.who} would have none on this shift`,
     ),

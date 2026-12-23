@@ -8,7 +8,7 @@ import {
   nurseWithoutStaffResponse,
 } from "@/lib/auth/nurse-scope";
 import { addDays } from "@/lib/date/week";
-import { localToday } from "@/lib/schedules/current";
+import { hospitalToday } from "@/lib/date/hospital-time";
 import { formatDateOnly } from "@/lib/date/display";
 import { approveLeave, staffNameFor } from "@/lib/leave/approve-leave";
 import {
@@ -125,11 +125,9 @@ export async function POST(request: Request) {
   }
 
   // A nurse cannot ask for time off that has already passed. The one-day
-  // allowance is deliberate: the server may run on UTC while the hospital is in
-  // Texas, so the server's "today" can be a day ahead of the nurse's. A nurse
-  // calling in at 8 pm for tonight must not be refused. Managers may still
-  // record past leave.
-  if (role === "nurse" && body.startDate < addDays(localToday(), -1)) {
+  // allowance is deliberate: last night's shift may still be running after
+  // midnight. Managers may still record past leave.
+  if (role === "nurse" && body.startDate < addDays(hospitalToday(), -1)) {
     return NextResponse.json(
       {
         error:

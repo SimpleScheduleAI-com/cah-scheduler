@@ -42,6 +42,9 @@ export const SCENARIO_NAMES = {
 /** The first card of a schedule generated before the two-card design. */
 export const LEGACY_BALANCED_NAME = "Balanced";
 
+/** What the runner's description of an offered Cost option starts with. */
+export const COST_LEAD = "The cheapest of the schedules built.";
+
 /** A score difference under this is not an improvement (scores are 2 decimals). */
 export const SCORE_EPSILON = 0.005;
 

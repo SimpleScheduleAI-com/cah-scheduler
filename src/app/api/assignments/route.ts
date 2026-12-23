@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { assignment, shift, shiftDefinition, schedule } from "@/db/schema";
 import { eq, and, gte, ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { hospitalToday } from "@/lib/date/hospital-time";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -11,7 +12,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "staffId is required" }, { status: 400 });
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = hospitalToday();
 
   const rows = db
     .select({
@@ -36,8 +37,9 @@ export async function GET(request: Request) {
         eq(assignment.staffId, staffId),
         gte(shift.date, today),
         ne(assignment.status, "called_out"),
-        ne(assignment.status, "cancelled")
-      )
+        ne(assignment.status, "cancelled"),
+        ne(assignment.status, "swapped"),
+      ),
     )
     .orderBy(shift.date, shiftDefinition.startTime)
     .all();

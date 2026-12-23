@@ -6,6 +6,56 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.32.7] - 2026-12-23
+
+Lists that keep themselves up to date, the hospital's own date on the nurse pages, and
+plainer words about cost and agency. The schedule generator, its choice of options and
+the database are unchanged.
+
+### Added
+
+- **Lists read themselves again** when the tab comes back into view and every minute
+  while it is in view: Leave, Open Shifts, Swaps, Callouts, and the nurse's schedule
+  (with its open-shift list), time off, swaps and notifications. Never while a window
+  or a drop-down list is open or something is being saved, and an answer from before a
+  save is dropped. Filters and the place on the page stay (`lib/use-auto-refresh.ts`).
+- **The agency line says whom to ask for:** "Ask for an LVN trained for Med-Surg". When
+  the nurse who left was charge nurse and none of the hospital's own staff can take the
+  place, the shift says to ask for an RN who can be charge nurse.
+
+### Fixed
+
+- **Tonight's shifts stay on the nurses' lists until midnight at the hospital.** The
+  open-shift list and the swap choices used the UTC date, so from about 6 pm in Texas
+  tonight's shifts were gone. The same for the manager's swap window, which also no
+  longer offers a shift the nurse gave away, and for the "start date is in the past"
+  check on a nurse's leave request.
+- **No dollars are claimed when pay rates are missing.** Without every rate the options
+  are compared by overtime and agency shifts, but the page still said "at least $50
+  cheaper" and the card "the cheapest". They now say "Savings unknown: pay rates are
+  missing for 3 staff." and, when it is so, "Fewer overtime and agency shifts." The
+  "Cost check" line does the same. Which option is offered has not changed.
+- **After a refused or failed action the reason is shown and the list is read again**
+  on Callouts and Leave in every case. A failed "Find Replacement" says why instead
+  of opening an empty list, and a leave request that is refused keeps its window open
+  with what was entered. Error messages stay for 10 seconds instead of 3.
+
+### Files
+
+- `src/lib/use-auto-refresh.ts` (new), `src/app/leave/page.tsx`,
+  `src/app/open-shifts/page.tsx`, `src/app/swaps/page.tsx`,
+  `src/app/callouts/page.tsx`, `src/app/my/page.tsx`, `src/app/my/leave/page.tsx`,
+  `src/app/my/swaps/page.tsx`, `src/app/my/notifications/page.tsx`,
+  `src/components/nurse/open-shift-board.tsx`, `src/components/ui/toast.tsx`,
+  `src/app/api/my/open-shifts/route.ts`, `src/app/api/my/swap-options/route.ts`,
+  `src/app/api/assignments/route.ts`, `src/app/api/staff-leave/route.ts`,
+  `src/app/api/scenarios/route.ts`, `src/app/scenarios/page.tsx`,
+  `src/lib/scenarios/variant-wording.ts`, `src/lib/scenarios/variants.ts`,
+  `src/lib/engine/scheduler/runner.ts` (a sentence moved to a constant),
+  `src/lib/coverage/place-check.ts`, `src/lib/coverage/find-candidates.ts`.
+
+---
+
 ## [1.32.6] - 2026-12-23
 
 Shift swaps, and two dead ends in the schedule's shift window. The approval window

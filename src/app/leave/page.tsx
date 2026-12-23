@@ -42,6 +42,8 @@ import {
 } from "@/lib/onboarding/practice-marker";
 import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dialog";
 import { fetchJson } from "@/lib/fetch-json";
+import { errorTextFrom } from "@/lib/api-error";
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import {
   type LeaveOutcome,
   leaveOutcomeSentence,
@@ -182,6 +184,42 @@ export default function LeavePage() {
     fetchData();
   }, [fetchData]);
 
+  // True while a request or a decision is being saved: the buttons are off.
+  const [saving, setSaving] = useState(false);
+
+  useAutoRefresh({
+    load: () => fetchJson<LeaveRequest[]>("/api/staff-leave"),
+    apply: (rows) => {
+      setLeaveRequests(rows);
+      setLoadError(null);
+    },
+    busy: loading || saving,
+  });
+
+  /** Sends a request or a decision; `error` says why it was not saved. */
+  async function send(
+    method: "POST" | "PUT",
+    url: string,
+    body: unknown,
+  ): Promise<{ data: unknown; error?: string }> {
+    const failed =
+      "No answer from the server. Check the list before trying again.";
+    setSaving(true);
+    try {
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => null);
+      return res.ok ? { data } : { data, error: errorTextFrom(data, failed) };
+    } catch {
+      return { data: null, error: failed };
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!form.staffId) {
@@ -193,11 +231,14 @@ export default function LeavePage() {
       return;
     }
     setFormError("");
-    const res = await fetch("/api/staff-leave", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    });
+    if (saving) return;
+    const { error } = await send("POST", "/api/staff-leave", form);
+    if (error) {
+      // Say why (e.g. dates already requested), and keep what was entered.
+      setFormError(error);
+      fetchData();
+      return;
+    }
     setDialogOpen(false);
     setForm({
       staffId: "",
@@ -206,48 +247,36 @@ export default function LeavePage() {
       endDate: "",
       notes: "",
     });
-    if (res.ok) {
-      const staffMember = staff.find((s) => s.id === form.staffId);
-      const name = staffMember
-        ? `${staffMember.firstName} ${staffMember.lastName}`
-        : "Staff member";
-      addToast({
-        title: "Leave request submitted",
-        description: `${name} — ${leaveTypeLabels[form.leaveType] || form.leaveType}`,
-        variant: "success",
-      });
-    } else {
-      // Say why (e.g. dates already requested), as the nurse page does.
-      const data = await res.json().catch(() => ({}));
-      addToast({
-        title: "Failed to submit request",
-        description: data.error,
-        variant: "error",
-      });
-    }
+    const staffMember = staff.find((s) => s.id === form.staffId);
+    const name = staffMember
+      ? `${staffMember.firstName} ${staffMember.lastName}`
+      : "Staff member";
+    addToast({
+      title: "Leave request submitted",
+      description: `${name}, ${leaveTypeLabels[form.leaveType] || form.leaveType}`,
+      variant: "success",
+    });
     fetchData();
   }
 
   async function handleApprove(id: string) {
+    if (saving) return;
     const req = leaveRequests.find((r) => r.id === id);
-    const res = await fetch(`/api/staff-leave/${id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "approved" }),
+    const { data, error } = await send("PUT", `/api/staff-leave/${id}`, {
+      status: "approved",
     });
-    if (!res.ok) {
+    if (error) {
       // e.g. one of the nurse's schedules is being generated: say why.
-      const data = await res.json().catch(() => ({}));
       addToast({
         title: "Could not approve the leave",
-        description: data.error ?? "Unknown error",
+        description: error,
         variant: "error",
       });
       // Perhaps decided or withdrawn meanwhile: no stale Approve button stays.
       fetchData();
       return;
     }
-    const { outcome } = (await res.json()) as { outcome: LeaveOutcome };
+    const { outcome } = data as { outcome: LeaveOutcome };
     if (req) {
       addToast({
         title: "Leave approved",
@@ -267,17 +296,13 @@ export default function LeavePage() {
       setDenyError("A denial reason is required.");
       return;
     }
-    const res = await fetch(`/api/staff-leave/${denyTarget.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        status: "denied",
-        denialReason: denialReason.trim(),
-      }),
+    if (saving) return;
+    const { error } = await send("PUT", `/api/staff-leave/${denyTarget.id}`, {
+      status: "denied",
+      denialReason: denialReason.trim(),
     });
-    if (!res.ok) {
-      const data = await res.json();
-      setDenyError(data.error ?? "Failed to deny request.");
+    if (error) {
+      setDenyError(error);
       fetchData();
       return;
     }
@@ -459,6 +484,7 @@ export default function LeavePage() {
                               <Button
                                 size="sm"
                                 variant="default"
+                                disabled={saving}
                                 onClick={() =>
                                   guardRealAction(req, () =>
                                     handleApprove(req.id),
@@ -666,7 +692,11 @@ export default function LeavePage() {
                 >
                   Cancel
                 </Button>
-                <Button variant="destructive" onClick={handleDenySubmit}>
+                <Button
+                  variant="destructive"
+                  onClick={handleDenySubmit}
+                  disabled={saving}
+                >
                   Confirm Denial
                 </Button>
               </div>
@@ -778,7 +808,9 @@ export default function LeavePage() {
               >
                 Cancel
               </Button>
-              <Button type="submit">Submit Request</Button>
+              <Button type="submit" disabled={saving}>
+                Submit Request
+              </Button>
             </div>
           </form>
         </DialogContent>

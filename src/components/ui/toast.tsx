@@ -29,7 +29,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     const newToast = { ...toast, id };
     setToasts((prev) => [...prev, newToast]);
 
-    const duration = toast.duration ?? 3000;
+    // An error carries the server's reason: leave time to read it.
+    const duration =
+      toast.duration ?? (toast.variant === "error" ? 10_000 : 3000);
     setTimeout(() => {
       removeToast(id);
     }, duration);

@@ -12,6 +12,8 @@ import {
 } from "date-fns";
 import { AlertTriangle, CalendarClock, ChevronRight } from "lucide-react";
 import { useSession } from "@/lib/auth/use-session";
+import { fetchJson } from "@/lib/fetch-json";
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { useToast } from "@/components/ui/toast";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -107,9 +109,7 @@ export default function MySchedulePage() {
 
   // Fetch a 3-month window (prev/current/next month around the displayed month)
   // so the "next shift" hero and "upcoming" list can look past the month edge.
-  const fetchSchedule = useCallback(async () => {
-    if (!staffId) return;
-    setLoading(true);
+  const readDays = useCallback(async (): Promise<NurseDay[]> => {
     const rangeStart = format(
       startOfMonth(subMonths(currentMonth, 1)),
       "yyyy-MM-dd",
@@ -118,17 +118,21 @@ export default function MySchedulePage() {
       endOfMonth(addMonths(currentMonth, 1)),
       "yyyy-MM-dd",
     );
+    const data = await fetchJson<{ days?: NurseDay[] }>(
+      `/api/staff/${staffId}/schedule?startDate=${rangeStart}&endDate=${rangeEnd}`,
+    );
+    return Array.isArray(data.days) ? data.days : [];
+  }, [staffId, currentMonth]);
+
+  const fetchSchedule = useCallback(async () => {
+    setLoading(true);
     try {
-      const res = await fetch(
-        `/api/staff/${staffId}/schedule?startDate=${rangeStart}&endDate=${rangeEnd}`,
-      );
-      const data = await res.json();
-      setDays(Array.isArray(data.days) ? data.days : []);
+      setDays(await readDays());
     } catch {
       setDays([]);
     }
     setLoading(false);
-  }, [staffId, currentMonth]);
+  }, [readDays]);
 
   useEffect(() => {
     if (staffId) fetchSchedule();
@@ -140,24 +144,34 @@ export default function MySchedulePage() {
     [days, todayStr],
   );
 
+  const readPendingRanges = useCallback(async () => {
+    const rows = await fetchJson<
+      { status: string; startDate: string; endDate: string }[]
+    >(`/api/staff-leave?staffId=${staffId}`);
+    return rows
+      .filter((r) => r.status === "pending")
+      .map((r) => ({ startDate: r.startDate, endDate: r.endDate }));
+  }, [staffId]);
+
   const fetchPendingRequests = useCallback(async () => {
     if (!staffId) return;
     try {
-      const res = await fetch(`/api/staff-leave?staffId=${staffId}`);
-      if (!res.ok) return;
-      const rows: { status: string; startDate: string; endDate: string }[] =
-        await res.json();
-      setPendingRanges(
-        rows
-          .filter((r) => r.status === "pending")
-          .map((r) => ({ startDate: r.startDate, endDate: r.endDate })),
-      );
+      setPendingRanges(await readPendingRanges());
     } catch {
       // Non-critical — worst case the nurse sees the form again and the
       // server refuses an overlapping request (409 "There is already a
       // time-off request for these dates ...").
     }
-  }, [staffId]);
+  }, [staffId, readPendingRanges]);
+
+  useAutoRefresh({
+    load: () => Promise.all([readDays(), readPendingRanges()]),
+    apply: ([freshDays, ranges]) => {
+      setDays(freshDays);
+      setPendingRanges(ranges);
+    },
+    busy: !staffId || loading || submitting,
+  });
 
   useEffect(() => {
     if (staffId) fetchPendingRequests();

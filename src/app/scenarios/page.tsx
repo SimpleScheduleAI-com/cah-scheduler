@@ -24,6 +24,7 @@ import {
 import { GenerateAllDialog } from "@/components/schedule/generate-all-dialog";
 import { ChangeReasonDialog } from "@/components/schedule/change-reason-dialog";
 import {
+  SCENARIO_NAMES,
   appliedIssuesSentence,
   changesSentence,
   variantDescription,
@@ -50,6 +51,8 @@ import {
   contractCutsHeading,
   contractCutsWarning,
   costCheckLine,
+  costDescription,
+  costIntro,
   finalFillLine,
   sortedContractCuts,
   isLegacySchedule,
@@ -114,6 +117,8 @@ interface Scenario {
   };
   /** An offered Cost row's total minus Fairness Optimized's; null when not offered or not comparable. */
   costDifferenceFromFairness: number | null;
+  /** Staff without a pay rate in this schedule or Fairness Optimized; null but on a Cost row. */
+  staffWithoutRate: number | null;
   /** The six figures of the fairness order as the runner stored them; null on a legacy row. */
   fairnessFigures: FairnessFigures | null;
   /** Staff id to display name, for the nurses the figures name (manager-only route). */
@@ -513,10 +518,12 @@ function ScenariosPageContent() {
         <h1 className="text-2xl font-bold">Schedule Variants</h1>
         <p className="mt-1 text-muted-foreground">
           Generate and compare schedule options. Fairness Optimized is applied
-          as the draft. Cost Optimized is shown when a schedule at least $50
-          cheaper was found that covers the shifts as well. When it gives fewer
-          hours to a nurse who is already under her contract hours, the card
-          names the nurse, and applying it needs a reason.
+          as the draft.{" "}
+          {costIntro(
+            scenarios.find((s) => s.staffWithoutRate)?.staffWithoutRate ?? 0,
+          )}{" "}
+          When it gives fewer hours to a nurse who is already under her contract
+          hours, the card names the nurse, and applying it needs a reason.
         </p>
       </div>
 
@@ -877,11 +884,15 @@ function ScenariosPageContent() {
         <>
           <div className={variantGridClass(visibleCards(scenarios).length)}>
             {visibleCards(scenarios).map((s) => {
-              const description = variantDescription(
-                s.description,
-                s.notOffered,
-                s.notOfferedReason,
-              );
+              const description = s.notOffered
+                ? variantDescription(s.description, true, s.notOfferedReason)
+                : costDescription(
+                    s.description,
+                    s.staffWithoutRate ?? 0,
+                    s.facts,
+                    scenarios.find((o) => o.name === SCENARIO_NAMES.fair)
+                      ?.facts ?? null,
+                  );
               // Every line below is finished by a helper; null means no line.
               // Weekends worked against the limit (1.26.0); options stored
               // before it show their weekend-shift line instead.

@@ -14,6 +14,8 @@ import {
 } from "./fairness-order";
 import type { VariantComparison, VariantFacts } from "./variant-facts";
 import {
+  COST_LEAD,
+  COST_MIN_SAVING_DOLLARS,
   SCENARIO_NAMES,
   notOfferedSentence,
   type NotOfferedReason,
@@ -39,6 +41,8 @@ interface VerdictRow {
   notOfferedReason: NotOfferedReason | null;
   /** True for a row of a schedule generated before the two-card design: no card, no check line. */
   legacy?: boolean;
+  /** Staff without a pay rate in the two schedules compared (Cost row only). */
+  staffWithoutRate?: number | null;
 }
 
 /** True when the stored verdict says the variant was not offered (with its reason). */
@@ -56,11 +60,64 @@ export function showsAsCostCheck(row: VerdictRow): boolean {
   );
 }
 
-/** "Cost check: No schedule at least $50 cheaper was found."; null when the row is not a Cost check. */
+/**
+ * "Cost check: No schedule at least $50 cheaper was found."; null when the row
+ * is not a Cost check. With pay rates missing no dollars were compared, so the
+ * line says that and claims none.
+ */
 export function costCheckLine(row: VerdictRow): string | null {
-  return showsAsCostCheck(row)
-    ? `${COST_CHECK_PREFIX} ${notOfferedSentence(row.notOfferedReason!)}`
-    : null;
+  if (!showsAsCostCheck(row)) return null;
+  const missing = row.staffWithoutRate ?? 0;
+  const sentence =
+    missing > 0
+      ? `${NOT_OFFERED_WITHOUT_RATES[row.notOfferedReason!] ?? NOT_OFFERED_WITHOUT_RATES.cost_none_cheaper} Dollars cannot be compared: ${ratesMissing(missing)}.`
+      : notOfferedSentence(row.notOfferedReason!);
+  return `${COST_CHECK_PREFIX} ${sentence}`;
+}
+
+const ratesMissing = (staff: number): string =>
+  `pay rates are missing for ${staff} ${staff === 1 ? "staff member" : "staff"}`;
+
+/** `notOfferedSentence` for options chosen on shift counts, not on dollars. */
+const NOT_OFFERED_WITHOUT_RATES: Record<NotOfferedReason, string> = {
+  cost_no_premium: "No overtime or agency to remove.",
+  cost_forced_overtime: "The only overtime left is on charge shifts.",
+  cost_none_cheaper:
+    "No schedule with less overtime and agency was found that covers the shifts as well.",
+  cost_less_coverage:
+    "Another schedule was found, but it covers less than Fairness Optimized: more places unfilled, or more shifts without a charge nurse or supervisor.",
+  cost_below_contract:
+    "Another schedule was found, but it gives a nurse who is below her contract hours fewer hours than Fairness Optimized does.",
+};
+
+/**
+ * The description of an offered Cost card. The stored one says "the cheapest",
+ * which nobody worked out in dollars while pay rates are missing: it then says
+ * what the option has less of and that the savings are unknown.
+ */
+export function costDescription(
+  description: string | null,
+  staffWithoutRate: number,
+  own: VariantFacts,
+  fairness: VariantFacts | null,
+): string | null {
+  if (staffWithoutRate === 0) return description;
+  const premium = (f: VariantFacts) => f.overtimeShifts + f.agencyShifts;
+  const fewer = fairness !== null && premium(own) < premium(fairness);
+  return [
+    ...(fewer ? ["Fewer overtime and agency shifts."] : []),
+    `Savings unknown: ${ratesMissing(staffWithoutRate)}.`,
+    (description ?? "").replace(COST_LEAD, "").trim(),
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** The page's sentence on when Cost Optimized is shown. */
+export function costIntro(staffWithoutRate: number): string {
+  return staffWithoutRate > 0
+    ? `Cost Optimized is shown when a schedule with less overtime, agency or floating was found that covers the shifts as well. Savings in dollars are unknown: ${ratesMissing(staffWithoutRate)}.`
+    : `Cost Optimized is shown when a schedule at least $${COST_MIN_SAVING_DOLLARS} cheaper was found that covers the shifts as well.`;
 }
 
 /** The rows that get a card, in order: not a legacy row, not the Cost row that is only a check line. */

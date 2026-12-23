@@ -523,7 +523,7 @@ Each card says what its schedule would cost: **Estimated cost as generated $12,4
 
 **Which figures are "as generated".** The staff overtime, unmet preference and weekend figures, and the names on a card, are saved when the schedule is generated, so a card always agrees with the choice that was made, even after you change a nurse's preferences or employment type. The fewest weekend shifts per nurse and the agency count come from today's staff records, and dollars are at today's hourly rates. A hand change made since generation is in none of the figures.
 
-**Cost Optimized** is offered only when it costs at least $50 less than Fairness Optimized. This needs an hourly rate for every nurse who works on the schedules being compared. Without rates for everyone, dollars are not compared: it is offered only when it has no more agency shifts, no more overtime and agency shifts together, a better Cost score, and is less fair. The check is made when the schedule is generated, at the rates of that moment; if you type rates afterwards, or another unit is generated, an offered Cost Optimized can turn out dearer, and its card says **"It costs more than Fairness Optimized at today's rates. Generate again to re-check."** Hourly rates can change both cards: some of the schedules the app makes use them, and the cheaper of two equally fair schedules goes on the Fairness card.
+**Cost Optimized** is offered only when it costs at least $50 less than Fairness Optimized. This needs an hourly rate for every nurse who works on the schedules being compared. Without rates for everyone, dollars are not compared: it is offered only when it has no more agency shifts, no more overtime and agency shifts together, a better Cost score, and is less fair. The page and the card then say **"Savings unknown: pay rates are missing for 3 staff."** and name no dollars. The check is made when the schedule is generated, at the rates of that moment; if you type rates afterwards, or another unit is generated, an offered Cost Optimized can turn out dearer, and its card says **"It costs more than Fairness Optimized at today's rates. Generate again to re-check."** Hourly rates can change both cards: some of the schedules the app makes use them, and the cheaper of two equally fair schedules goes on the Fairness card.
 
 ### Staff Calendar View
 
@@ -573,6 +573,10 @@ When you click a staff member's **name** (not the edit button), a calendar opens
 4. Manager clicks "Approve" on their choice
 5. Assignment is created automatically
 
+### The List Keeps Itself Up to Date
+
+The Leave, Open Shifts, Swaps and Callouts pages read their list again when you come back to the page and once a minute while you look at it. The nurse pages do the same. The list does not change while you have a window open or something is being saved. If an action is refused, the app says why and reads the list again.
+
 ### Messages to Nurses
 
 Nurses see these under the bell in the nurse app. You do not have to send anything.
@@ -597,6 +601,8 @@ When the nurse being replaced is an LVN or a CNA, a candidate with the same lice
 **A shift that loses its supervisor.** If the nurse who left was the only experienced nurse watching over a newer one, a card can say "Ann Lee (Level 2) would have no Level 4 or above RN on this shift." You can still choose that candidate. The line tells you to choose someone more experienced if you can, or to arrange supervision.
 
 **Cost of this shift.** Each candidate's card says what covering this shift would cost with her: **Cost of this shift: $504**. It counts the hours she already has that week: when part of the shift would fall beyond 40 hours the card says so, for example **$756 (8 h at overtime)**, and when she has no hourly rate it says **No rate**. This is information to help you choose; the order of the candidates does not change. The agency line, which is a phone call rather than a person, shows no cost.
+
+**The agency line.** It says whom to ask the agency for: the license and the unit, for example "Ask for an LVN trained for Med-Surg". When the nurse who left was the charge nurse there is no agency line. If none of your own staff can take the shift, the message on the shift tells you to ask for an RN who can be charge nurse.
 
 **Units.** Replacement candidates for a callout or an open shift are only nurses trained for the shift's unit. Their rest, availability and hours are checked against every schedule, including other units' schedules. This is stricter than the assignment dialog, which looks only at the schedules that count for this one, so a nurse can be listed as available in the dialog and still not be offered as a candidate.
 

@@ -42,6 +42,8 @@ import {
 } from "@/lib/onboarding/practice-marker";
 import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dialog";
 import { fetchJson } from "@/lib/fetch-json";
+import { errorTextFrom } from "@/lib/api-error";
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { parseDbTime } from "@/lib/date/db-time";
 import { formatDateAs } from "@/lib/date/display";
 import { candidateCostLabel } from "@/lib/cost/format";
@@ -221,6 +223,15 @@ export default function CalloutsPage() {
     fetchSchedules();
   }, [fetchCallouts, fetchSchedules]);
 
+  useAutoRefresh({
+    load: () => fetchJson<CalloutRecord[]>("/api/callouts"),
+    apply: (rows) => {
+      setCallouts(rows);
+      setLoadError(null);
+    },
+    busy: loading || saving,
+  });
+
   async function handleLogCallout() {
     if (!selectedAssignment || saving) return;
     setSaving(true);
@@ -260,11 +271,9 @@ export default function CalloutsPage() {
         description: data.error ?? "Unknown error",
         variant: "error",
       });
-      if (res.status === 409) {
-        // The list was out of date (somebody else changed this shift).
-        fetchCallouts();
-        fetchSchedules();
-      }
+      // The lists may be out of date (somebody else changed this shift).
+      fetchCallouts();
+      fetchSchedules();
       return;
     }
     setLogDialogOpen(false);
@@ -336,8 +345,11 @@ export default function CalloutsPage() {
         // Somebody else filled it: this list is of no more use.
         setEscalationDialogOpen(false);
         setActiveCalloutId(null);
-        fetchCallouts();
+      } else if (activeCalloutId) {
+        // She can no longer take it: look again at who can.
+        await loadCandidates(activeCalloutId);
       }
+      fetchCallouts();
       return;
     }
 
@@ -358,13 +370,37 @@ export default function CalloutsPage() {
     fetchSchedules();
   }
 
+  /** Reads who can cover the callout; false (and why, on screen) when it cannot. */
+  async function loadCandidates(calloutId: string): Promise<boolean> {
+    const failed = "Please try again.";
+    let error = failed;
+    try {
+      const res = await fetch(`/api/callouts/${calloutId}`);
+      const data = await res.json().catch(() => null);
+      if (res.ok && data) {
+        setCostUnavailable(false);
+        setEscalationOptions(data.escalationOptions ?? []);
+        setChargeNurseRequired(data.chargeNurseRequired ?? false);
+        return true;
+      }
+      error = errorTextFrom(data, failed);
+    } catch {
+      // No answer: the general text.
+    }
+    addToast({
+      title: "Could not load the replacement list",
+      description: error,
+      variant: "error",
+    });
+    return false;
+  }
+
   async function findReplacementForCallout(calloutId: string) {
-    const res = await fetch(`/api/callouts/${calloutId}`);
-    const data = await res.json();
+    if (!(await loadCandidates(calloutId))) {
+      fetchCallouts();
+      return;
+    }
     setActiveCalloutId(calloutId);
-    setCostUnavailable(false);
-    setEscalationOptions(data.escalationOptions ?? []);
-    setChargeNurseRequired(data.chargeNurseRequired ?? false);
     setEscalationDialogOpen(true);
   }
 
@@ -429,7 +465,15 @@ export default function CalloutsPage() {
             {callouts.filter((c) => c.status === "open").length} open callouts
           </p>
         </div>
-        <Button onClick={() => setLogDialogOpen(true)}>Log Callout</Button>
+        <Button
+          onClick={() => {
+            // The page may have been open for a while: read the shifts again.
+            fetchSchedules();
+            setLogDialogOpen(true);
+          }}
+        >
+          Log Callout
+        </Button>
       </div>
 
       <GuideNudge />

@@ -8,6 +8,8 @@ import {
 } from "@/db/schema";
 import { eq, and, gte, lte, ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { hospitalToday } from "@/lib/date/hospital-time";
+import { addDays } from "@/lib/date/week";
 import { eligibleSwapColleagues } from "@/lib/swap/swap-options";
 import {
   nurseWithoutStaff,
@@ -95,10 +97,8 @@ export async function GET(request: Request) {
   }
 
   // Upcoming published assignments for the colleague pool: date in [today, +35d].
-  const today = new Date().toISOString().slice(0, 10);
-  const horizon = new Date();
-  horizon.setUTCDate(horizon.getUTCDate() + 35);
-  const horizonStr = horizon.toISOString().slice(0, 10);
+  const today = hospitalToday();
+  const horizon = addDays(today, 35);
 
   const colleagueIds = new Set(colleagues.map((c) => c.id));
 
@@ -120,7 +120,7 @@ export async function GET(request: Request) {
         eq(schedule.status, "published"),
         eq(assignment.status, "assigned"),
         gte(shift.date, today),
-        lte(shift.date, horizonStr),
+        lte(shift.date, horizon),
         ne(assignment.id, assignmentId),
       ),
     )

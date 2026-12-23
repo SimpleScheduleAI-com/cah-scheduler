@@ -1200,9 +1200,11 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   tonight, and a night shift has hours to go after midnight. Ask `shiftHasEnded` or
   `hospitalToday` (`src/lib/date/hospital-time.ts`): the shift's start plus its
   length on the hospital's wall clock, in the zone of `HOSPITAL_TIME_ZONE` (US
-  Central when it is not set; a hospital elsewhere must set it). The dashboard, the
-  swap options, the nurses' board and the leave request form still use the server's
-  date.
+  Central when it is not set; a hospital elsewhere must set it). The nurses' open
+  shifts, the swap choices and the leave request form ask it too since 1.32.7
+  (`new Date().toISOString().slice(0, 10)` is the UTC date: tonight's shifts were
+  gone from about 6 pm in Texas). The dashboard still uses the server's date, and the
+  nurse pages mark "today" by the nurse's own device.
 - **What an awaited search found can be out of date when the transaction starts.**
   Two leaves approved at the same moment recommended each other's nurse. Check each
   candidate again, synchronously, inside the transaction (1.32.5).
