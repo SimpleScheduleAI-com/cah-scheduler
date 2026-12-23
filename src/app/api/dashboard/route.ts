@@ -11,10 +11,10 @@ import {
   openShift,
   prnAvailability,
   unit,
-  shiftSwapRequest,
 } from "@/db/schema";
 import { eq, desc, inArray, and, gt, count, ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { readySwapCount } from "@/lib/swap/swap-request-state";
 import {
   loadStaffingInputs,
   needForShiftRow,
@@ -444,13 +444,7 @@ export async function GET(request?: Request) {
       : db.select().from(callout).where(eq(callout.status, "open")).all()
           .length;
 
-  // Pending swap requests
-  const pendingSwapsCount =
-    db
-      .select({ cnt: count() })
-      .from(shiftSwapRequest)
-      .where(eq(shiftSwapRequest.status, "pending"))
-      .get()?.cnt ?? 0;
+  const pendingSwapsCount = readySwapCount();
 
   // Pending leave requests
   const pendingLeaveCount =

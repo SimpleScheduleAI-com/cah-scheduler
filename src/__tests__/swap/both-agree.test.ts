@@ -295,11 +295,11 @@ describe("a swap the manager enters for two nurses", () => {
       "nurse_manager",
       "Nurse manager recorded that both ann Test and bea Test agreed to this swap",
     ]);
-    expect(w.told("ann")).toEqual(["bea Test accepted your swap"]);
-    expect(w.told("bea")).toEqual(["Swap with ann Test"]);
-    expect(w.everything().notifications.map((n) => n.body)).toContain(
-      `${MON} ↔ ${WED}. Your manager recorded that you agreed.`,
-    );
+    // The words: manager-window.test.ts.
+    for (const nurse of ["ann", "bea"])
+      expect(w.told(nurse)).toEqual([
+        "Your manager recorded that you agreed to a swap",
+      ]);
     expect((await w.approve(body.id)).status).toBe(200);
   });
 

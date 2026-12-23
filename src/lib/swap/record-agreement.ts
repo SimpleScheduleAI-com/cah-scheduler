@@ -6,14 +6,19 @@
  */
 import { db } from "@/db";
 import {
+  assignment,
   exceptionLog,
   notification,
+  shift,
+  shiftDefinition,
   shiftSwapRequest,
   staff,
 } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { formatDateAs } from "@/lib/date/display";
 import { hospitalToday } from "@/lib/date/hospital-time";
 import {
+  composeSwapAgreementRecorded,
   composeSwapResponse,
   insertNotification,
 } from "@/lib/notifications/notify";
@@ -32,6 +37,63 @@ export function nurseName(staffId: string): string {
     .where(eq(staff.id, staffId))
     .get();
   return row ? `${row.firstName} ${row.lastName}` : staffId;
+}
+
+/** "Mon, Mar 1 (Day Shift, ICU)". */
+function shiftWords(assignmentId: string | null, whenGone: string): string {
+  const row = assignmentId
+    ? db
+        .select({
+          date: shift.date,
+          name: shiftDefinition.name,
+          unit: shiftDefinition.unit,
+        })
+        .from(assignment)
+        .innerJoin(shift, eq(assignment.shiftId, shift.id))
+        .innerJoin(
+          shiftDefinition,
+          eq(shift.shiftDefinitionId, shiftDefinition.id),
+        )
+        .where(eq(assignment.id, assignmentId))
+        .get()
+    : null;
+  return row
+    ? `${formatDateAs(row.date, "EEE, MMM d")} (${row.name}, ${row.unit})`
+    : whenGone;
+}
+
+/**
+ * Tells the nurse on this side that the manager recorded her agreement. The
+ * record stands for something said outside the app, so she can object.
+ * Best-effort: call it after the commit.
+ */
+export function tellAgreementRecorded(
+  request: SwapRequestRow,
+  side: SwapSideName,
+): void {
+  try {
+    const own = {
+      staffId: request.requestingStaffId,
+      shift: shiftWords(request.requestingAssignmentId, "a shift"),
+    };
+    const other = {
+      staffId: request.targetStaffId!,
+      shift: shiftWords(request.targetAssignmentId, "a shift"),
+    };
+    const [she, colleague] = side === "requester" ? [own, other] : [other, own];
+    insertNotification(
+      db,
+      notification,
+      composeSwapAgreementRecorded({
+        staffId: she.staffId,
+        ownShift: she.shift,
+        otherShift: colleague.shift,
+        otherName: nurseName(colleague.staffId),
+      }),
+    );
+  } catch (err) {
+    console.error("[notify] swap agreement recorded failed", err);
+  }
 }
 
 /** Saves it once: a second yes from the same nurse changes nothing. */
@@ -82,6 +144,7 @@ export function recordAgreement(
       .get();
   });
 
+  if (byManager) tellAgreementRecorded(saved, side);
   // The nurse who asked hears her colleague's answer. Best-effort.
   if (side === "colleague") {
     try {

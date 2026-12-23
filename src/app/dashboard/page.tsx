@@ -395,7 +395,7 @@ export default function DashboardPage() {
       ? [
           {
             href: "/swaps",
-            text: `${data.pendingSwapsCount} shift swap${data.pendingSwapsCount > 1 ? "s" : ""} pending review`,
+            text: `${data.pendingSwapsCount} shift swap${data.pendingSwapsCount > 1 ? "s" : ""} ready for your decision`,
             urgent: false,
           },
         ]

@@ -1,0 +1,164 @@
+/**
+ * The manager's own swap window (founder, 2026-12-23): a swap needs both nurses.
+ * "Swap with" offers only people who could make the swap, each nurse is told
+ * when the manager records an agreement, and the counters count only what waits
+ * for the manager. Real route handlers on a scratch database.
+ */
+import { describe, it, expect, vi } from "vitest";
+import { request, swapWorld, useSwapDatabase } from "../helpers/swap-world";
+
+vi.setConfig({ testTimeout: 60_000 });
+useSwapDatabase();
+
+const MON = "2027-03-01";
+const WED = "2027-03-03";
+const FRI = "2027-03-05";
+
+async function world() {
+  const w = await swapWorld();
+  w.person("ann", { crossTrainedUnits: ["ICU"] });
+  w.person("bea", { crossTrainedUnits: ["ICU"] });
+  const ann = w.give("ann", MON);
+  const annIcu = w.give("ann", FRI, { scheduleId: "icu" });
+  const colleagues = async (assignmentId: string) => {
+    const route = await import("@/app/api/swap-colleagues/route");
+    const res = await route.GET(
+      request("GET", `/api/swap-colleagues?assignmentId=${assignmentId}`),
+    );
+    return { status: res.status, body: await res.json() };
+  };
+  const messages = (staffId: string) =>
+    w
+      .everything()
+      .notifications.filter((n) => n.staffId === staffId)
+      .map((n) => `${n.title} | ${n.body}`);
+  return { ...w, ann, annIcu, colleagues, messages };
+}
+
+describe('"Swap with" in the manager\'s window', () => {
+  it("lists only trained nurses of the role with a shift that could be swapped", async () => {
+    const w = await world();
+    const bea = w.give("bea", WED);
+    // Not trained for the ICU; no shift at all; another role; inactive.
+    w.person("cat");
+    w.give("cat", WED);
+    w.person("dee", { homeUnit: "ICU" });
+    w.person("eva", { homeUnit: "ICU", role: "CNA" });
+    w.give("eva", WED, { scheduleId: "icu" });
+    w.person("fay", { homeUnit: "ICU", isActive: false });
+    w.give("fay", WED, { scheduleId: "icu" });
+
+    const { status, body } = await w.colleagues(w.annIcu);
+    expect(status).toBe(200);
+    expect(body.nobody).toBeNull();
+    expect(body.colleagues).toEqual([{ staffId: "bea", assignmentIds: [bea] }]);
+    // The Med-Surg shift: cat is trained for it.
+    expect(
+      (await w.colleagues(w.ann)).body.colleagues.map(
+        (c: { staffId: string }) => c.staffId,
+      ),
+    ).toEqual(["bea", "cat"]);
+  });
+
+  it("leaves out shifts that are over, not hers any more, or in a unit the first nurse is not trained for", async () => {
+    const w = await world();
+    w.person("gia", { homeUnit: "ICU", crossTrainedUnits: ["Med-Surg"] });
+    w.person("hal");
+    w.give("hal", WED);
+    const only = w.give("hal", FRI);
+    w.give("bea", "2020-01-06");
+    w.give("bea", WED, { status: "called_out" });
+    w.give("gia", WED, { scheduleId: "icu" });
+    const halShift = w.assignmentRow(only).id;
+    const { body } = await w.colleagues(halShift);
+    // hal is trained for Med-Surg only, and gia's one shift is in the ICU.
+    expect(body.colleagues).toEqual([
+      { staffId: "ann", assignmentIds: [w.ann] },
+    ]);
+  });
+
+  it("says why nobody is listed", async () => {
+    const w = await world();
+    expect((await w.colleagues(w.annIcu)).body).toEqual({
+      colleagues: [],
+      nobody:
+        "No RN trained for ICU has a coming shift that ann Test could take in return.",
+    });
+    w.db
+      .update(w.schema.staff)
+      .set({ crossTrainedUnits: [] })
+      .where(w.eq(w.schema.staff.id, "bea"))
+      .run();
+    expect((await w.colleagues(w.annIcu)).body.nobody).toBe(
+      "No other RN is trained for ICU.",
+    );
+  });
+
+  it("needs a shift that exists, and is not for nurses", async () => {
+    const w = await world();
+    expect((await w.colleagues("nope")).status).toBe(404);
+    const { authorize } = await import("@/lib/auth/roles");
+    expect(authorize("/api/swap-colleagues", "GET", "nurse")).toBe("deny");
+  });
+});
+
+describe("a nurse is told when the manager records her agreement", () => {
+  const TOLD_ANN =
+    "Your manager recorded that you agreed to a swap | Your manager recorded that you agreed to swap Mon, Mar 1 (Day Shift, Med-Surg) for Wed, Mar 3 (Day Shift, Med-Surg) with bea Test. If you did not agree, tell your manager.";
+  const TOLD_BEA =
+    "Your manager recorded that you agreed to a swap | Your manager recorded that you agreed to swap Wed, Mar 3 (Day Shift, Med-Surg) for Mon, Mar 1 (Day Shift, Med-Surg) with ann Test. If you did not agree, tell your manager.";
+
+  async function entered(bothAgreed: boolean) {
+    const w = await world();
+    const bea = w.give("bea", WED);
+    const { body } = await w.create({
+      requestingStaffId: "ann",
+      requestingAssignmentId: w.ann,
+      targetStaffId: "bea",
+      targetAssignmentId: bea,
+      bothAgreed,
+    });
+    const record = (staffId: string) =>
+      w.decide(body.id, { action: "record-agreement", staffId });
+    return { ...w, id: body.id as string, record };
+  }
+
+  it("with the tick: one message each", async () => {
+    const w = await entered(true);
+    expect(w.messages("ann")).toEqual([TOLD_ANN]);
+    expect(w.messages("bea")).toEqual([TOLD_BEA]);
+  });
+
+  it("recorded later: the nurse it was recorded for, once", async () => {
+    const w = await entered(false);
+    w.db.delete(w.schema.notification).run();
+    await w.record("bea");
+    await w.record("bea");
+    expect(w.messages("bea")).toEqual([TOLD_BEA]);
+    await w.record("ann");
+    expect(w.messages("ann").filter((m) => m === TOLD_ANN)).toHaveLength(1);
+  });
+
+  it("her own answer sends her nothing", async () => {
+    const w = await entered(false);
+    w.db.delete(w.schema.notification).run();
+    await w.answer(w.id, "bea", "accept");
+    expect(w.messages("bea")).toEqual([]);
+  });
+});
+
+describe("the dashboard and the menu count", () => {
+  it("only swaps ready for the manager", async () => {
+    const w = await world();
+    const bea = w.give("bea", WED);
+    w.unanswered("waits", [w.ann, "ann"], [bea, "bea"]);
+    w.ask("agreed", [w.annIcu, "ann"], [bea, "bea"]);
+    w.ask("open", [bea, "bea"]);
+    w.ask("done", [w.ann, "ann"], undefined, "denied");
+    const badge = await import("@/app/api/notifications/route");
+    expect((await (await badge.GET()).json()).pendingSwapsCount).toBe(2);
+    const dash = await import("@/app/api/dashboard/route");
+    const res = await dash.GET(request("GET", "/api/dashboard"));
+    expect((await res.json()).pendingSwapsCount).toBe(2);
+  });
+});

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { countOf } from "@/lib/text/count";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
@@ -49,6 +49,7 @@ import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { SHIFT_GONE } from "@/lib/swap/shift-gone";
 import { ApprovalPreview } from "@/components/swaps/approval-preview";
 import { AgreementPanel } from "@/components/swaps/agreement-panel";
+import type { SwapColleagues } from "@/lib/swap/swap-colleagues";
 import { approvalWindow } from "@/lib/swap/approval-window";
 import {
   denialText,
@@ -178,6 +179,10 @@ export default function SwapsPage() {
     AssignmentOption[]
   >([]);
   const [requestingAssignmentId, setRequestingAssignmentId] = useState("");
+  // Who can be named for the chosen shift; null until it is chosen and read.
+  const [swapWith, setSwapWith] = useState<SwapColleagues | null>(null);
+  const [swapWithFailed, setSwapWithFailed] = useState(false);
+  const swapWithFor = useRef("");
   const [targetStaffId, setTargetStaffId] = useState("");
   const [targetAssignments, setTargetAssignments] = useState<
     AssignmentOption[]
@@ -393,10 +398,7 @@ export default function SwapsPage() {
     }
     setRequestingStaffId("");
     setRequestingAssignments([]);
-    setRequestingAssignmentId("");
-    setTargetStaffId("");
-    setTargetAssignments([]);
-    setTargetAssignmentId("");
+    onRequestingShiftChange("");
     setSwapNotes("");
     setBothAgreed(false);
     setSubmitError(null);
@@ -405,8 +407,7 @@ export default function SwapsPage() {
 
   async function onRequestingStaffChange(staffId: string) {
     setRequestingStaffId(staffId);
-    setBothAgreed(false);
-    setRequestingAssignmentId("");
+    onRequestingShiftChange("");
     if (!staffId) {
       setRequestingAssignments([]);
       return;
@@ -414,6 +415,25 @@ export default function SwapsPage() {
     const res = await fetch(`/api/assignments?staffId=${staffId}`);
     const data = await res.json();
     setRequestingAssignments(data);
+  }
+
+  /** Another shift: who can be named for it is asked again. */
+  async function onRequestingShiftChange(assignmentId: string) {
+    swapWithFor.current = assignmentId;
+    setRequestingAssignmentId(assignmentId);
+    setBothAgreed(false);
+    setTargetStaffId("");
+    setTargetAssignments([]);
+    setTargetAssignmentId("");
+    setSwapWith(null);
+    setSwapWithFailed(false);
+    if (!assignmentId) return;
+    const answer = await fetchJson<SwapColleagues>(
+      `/api/swap-colleagues?assignmentId=${encodeURIComponent(assignmentId)}`,
+    ).catch(() => null);
+    if (swapWithFor.current !== assignmentId) return;
+    setSwapWith(answer);
+    setSwapWithFailed(answer === null);
   }
 
   async function onTargetStaffChange(staffId: string) {
@@ -425,8 +445,11 @@ export default function SwapsPage() {
       return;
     }
     const res = await fetch(`/api/assignments?staffId=${staffId}`);
-    const data = await res.json();
-    setTargetAssignments(data);
+    const data: AssignmentOption[] = await res.json();
+    const offered = swapWith?.colleagues.find((c) => c.staffId === staffId);
+    setTargetAssignments(
+      data.filter((a) => offered?.assignmentIds.includes(a.id)),
+    );
   }
 
   // A colleague was chosen: the shift they give in return is part of the swap.
@@ -734,9 +757,9 @@ export default function SwapsPage() {
           <DialogHeader>
             <DialogTitle>Log Swap Request</DialogTitle>
             <DialogDescription>
-              Choose a colleague and the shift they give in return. Or leave the
-              colleague blank: an open request, for a shift the nurse wants to
-              give away.
+              Use this only when both nurses have already agreed, for example by
+              phone or on paper. Both are told. For a shift a nurse wants to
+              give away, leave the colleague blank: an open request.
             </DialogDescription>
           </DialogHeader>
 
@@ -766,7 +789,7 @@ export default function SwapsPage() {
                   ) : (
                     <Select
                       value={requestingAssignmentId}
-                      onValueChange={setRequestingAssignmentId}
+                      onValueChange={onRequestingShiftChange}
                     >
                       <SelectTrigger>
                         <SelectValue placeholder="Select assignment…" />
@@ -787,13 +810,16 @@ export default function SwapsPage() {
 
             {/* Target staff (optional) */}
             <div className="space-y-3 border-t pt-4">
-              <h4 className="text-sm font-semibold">Colleague</h4>
+              <h4 className="text-sm font-semibold">Swap with</h4>
               <div className="space-y-1.5">
                 <Label htmlFor="swap-target-staff">Staff member</Label>
                 <StaffPicker
                   id="swap-target-staff"
                   label="Target staff member"
-                  staff={allStaff.filter((s) => s.id !== requestingStaffId)}
+                  staff={allStaff.filter((s) =>
+                    swapWith?.colleagues.some((c) => c.staffId === s.id),
+                  )}
+                  disabled={!requestingAssignmentId}
                   value={targetStaffId}
                   onChange={onTargetStaffChange}
                   placeholder="Open request, no colleague"
@@ -802,6 +828,16 @@ export default function SwapsPage() {
                     label: "Open request, no colleague",
                   }}
                 />
+                <p className="text-sm text-muted-foreground">
+                  {!requestingAssignmentId
+                    ? "Choose the shift to swap away first."
+                    : swapWithFailed
+                      ? "The list could not be loaded. Choose the shift again."
+                      : !swapWith
+                        ? "Loading…"
+                        : (swapWith.nobody ??
+                          "Only staff trained for the unit, with a shift that could be swapped.")}
+                </p>
               </div>
 
               {targetStaffId && targetStaffId !== "none" && (

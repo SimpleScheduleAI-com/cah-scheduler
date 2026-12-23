@@ -122,8 +122,6 @@ export function composeSwapRequested(params: {
   requesterName: string;
   requesterShiftDate: string | null;
   targetShiftDate: string | null;
-  /** The manager entered the request with her agreement already given. */
-  agreementRecorded?: boolean;
   /** The manager entered the request, so the other nurse did not ask. */
   enteredByManager?: boolean;
 }): NotificationDraft {
@@ -134,14 +132,8 @@ export function composeSwapRequested(params: {
     type: "swap_requested",
     title: !params.enteredByManager
       ? `Swap request from ${params.requesterName}`
-      : `Swap with ${params.requesterName}${params.agreementRecorded ? "" : ": do you agree?"}`,
-    body: `${theirs} ↔ ${yours}${
-      params.agreementRecorded
-        ? ". Your manager recorded that you agreed."
-        : params.enteredByManager
-          ? ". Your manager entered this swap."
-          : ""
-    }`,
+      : `Swap with ${params.requesterName}: do you agree?`,
+    body: `${theirs} ↔ ${yours}${params.enteredByManager ? ". Your manager entered this swap." : ""}`,
     href: "/my/swaps",
   };
 }
@@ -161,6 +153,26 @@ export function composeSwapProposed(params: {
     type: "swap_requested",
     title: `Swap with ${params.colleagueName}: do you agree?`,
     body: `${params.requesterShiftDate ?? "your shift"} ↔ ${params.targetShiftDate ?? "their shift"}. Your manager entered this swap.`,
+    href: "/my/swaps",
+  };
+}
+
+/**
+ * The manager put a nurse's agreement to a swap on record: she hears it, and what
+ * to do if it is wrong. One draft for each nurse whose agreement was recorded.
+ */
+export function composeSwapAgreementRecorded(params: {
+  staffId: string;
+  /** The shift she gives up and the one she takes, as "Mon, Mar 1 (Day Shift, ICU)". */
+  ownShift: string;
+  otherShift: string;
+  otherName: string;
+}): NotificationDraft {
+  return {
+    staffId: params.staffId,
+    type: "swap_requested",
+    title: "Your manager recorded that you agreed to a swap",
+    body: `Your manager recorded that you agreed to swap ${params.ownShift} for ${params.otherShift} with ${params.otherName}. If you did not agree, tell your manager.`,
     href: "/my/swaps",
   };
 }

@@ -3,7 +3,6 @@ import {
   staffLeave,
   openShift,
   callout,
-  shiftSwapRequest,
   staff,
   prnAvailability,
   unit,
@@ -14,6 +13,7 @@ import { STILL_OPEN_STATUSES } from "@/lib/coverage/open-shift-status";
 import { PRN_TEMPLATE_SCHEDULE_ID } from "@/lib/prn-availability";
 import { eq, inArray, count, countDistinct, and, ne, desc } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { readySwapCount } from "@/lib/swap/swap-request-state";
 
 export async function GET() {
   const pendingLeave = db
@@ -32,12 +32,6 @@ export async function GET() {
     .select({ count: count() })
     .from(callout)
     .where(eq(callout.status, "open"))
-    .get();
-
-  const pendingSwaps = db
-    .select({ count: count() })
-    .from(shiftSwapRequest)
-    .where(eq(shiftSwapRequest.status, "pending"))
     .get();
 
   const prnStaff = db
@@ -160,7 +154,7 @@ export async function GET() {
     pendingLeaveCount: pendingLeave?.count ?? 0,
     openShiftsCount: pendingOpenShifts?.count ?? 0,
     openCallouts: openCallouts?.count ?? 0,
-    pendingSwapsCount: pendingSwaps?.count ?? 0,
+    pendingSwapsCount: readySwapCount(),
     prnMissingCount,
     onboarding: {
       staffCount: staffCount?.count ?? 0,
