@@ -121,7 +121,9 @@ export function DemoBanner() {
           <DialogHeader>
             <DialogTitle>Reset demo data?</DialogTitle>
             <DialogDescription>
-              This wipes ALL demo data back to an empty hospital. Continue?
+              This wipes ALL demo data back to an empty hospital: every
+              schedule, and with them the record of weekends and holidays
+              worked. Continue?
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

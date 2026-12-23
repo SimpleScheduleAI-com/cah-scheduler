@@ -28,6 +28,9 @@ import {
 import { computeCoverage, formatCoverageLine } from "@/lib/staffing/coverage";
 import { buildSchedulerContext } from "@/lib/engine/scheduler";
 import { weekendShareFigures } from "@/lib/engine/scheduler/weekend-fair-number";
+import { figureOptionsOf } from "@/lib/engine/scheduler/weekends-worked";
+import { weekendRunFigures } from "@/lib/scenarios/fairness-order";
+import { historyLine, weekendRunsLine } from "@/lib/scenarios/variant-wording";
 import { hoursAgainstContract } from "@/lib/staffing/hours-against-contract";
 import { evaluateSchedule } from "@/lib/engine/rule-engine";
 import { publishGate, summariseGaps } from "@/lib/schedules/publish-gate";
@@ -222,8 +225,28 @@ export async function GET(
     ),
   );
 
+  // Weekends in a row as the schedule stands now, counted like the cards'
+  // with the weekends of earlier schedules (1.34.0), and which were read.
+  const runOptions = figureOptionsOf(context);
+  const weekendRuns = weekendRunFigures(
+    workingRows,
+    context.staffMap,
+    runOptions,
+  );
+  const runNames = Object.fromEntries(
+    weekendRuns.longest.staffIds.map((staffId) => {
+      const s = context.staffMap.get(staffId)!;
+      return [staffId, `${s.firstName} ${s.lastName}`];
+    }),
+  );
+
   return NextResponse.json({
     ...sched,
+    weekendRunsLine:
+      workingRows.length > 0
+        ? weekendRunsLine({ weekendRuns }, runNames)
+        : null,
+    historyLine: historyLine(runOptions.history),
     generationInProgress: generationInProgress(id),
     amendmentCount,
     hoursAgainstContract: hoursList,

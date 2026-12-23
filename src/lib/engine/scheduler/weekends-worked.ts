@@ -37,7 +37,10 @@ import {
   utcDayOfWeek,
   weekdayName,
 } from "@/lib/date/week";
-import type { FairnessHistory } from "@/lib/history/fairness-history";
+import {
+  schedulesReadOf,
+  type FairnessHistory,
+} from "@/lib/history/fairness-history";
 import { runOutsideRows, weekendRunMaximum } from "./weekend-run-facts";
 
 /** The scheduler-side unit facts the limit is made from. */
@@ -317,7 +320,8 @@ export function weekendLimitFacts(context: {
  * What `fairnessFigures` needs from a scheduler context to measure weekends:
  * the run maximum, the outside rows (with the weekends of earlier schedules:
  * they lengthen runs, and lie outside the period, so the weekend limit does
- * not read them), the weekend limit and the period. One
+ * not read them), which earlier schedules were read, the weekend limit and the
+ * period. One
  * place, for the runner's figures and the closing phase's comparison.
  */
 export function figureOptionsOf(context: {
@@ -337,6 +341,15 @@ export function figureOptionsOf(context: {
       context.priorAssignments ?? [],
       context.fairnessHistory,
     ),
+    ...(context.fairnessHistory
+      ? {
+          history: {
+            before: context.fairnessHistory.before,
+            from: context.fairnessHistory.from,
+            schedules: schedulesReadOf(context.fairnessHistory),
+          },
+        }
+      : {}),
     weekendLimit: {
       limit: facts.limit,
       period: facts.period,

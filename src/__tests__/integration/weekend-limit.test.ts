@@ -30,6 +30,13 @@ interface Summary {
   [key: string]: unknown;
 }
 
+/** What the figures say of earlier schedules since 1.34.0: none was found. */
+const NO_EARLIER_SCHEDULE = {
+  before: "2026-11-23",
+  from: "2026-05-25",
+  schedules: [],
+};
+
 // Pins of the plain build (baseline) and the Cost own run on this roster,
 // recorded on 2026-12-13 from this test on the code before the rule (the two
 // hand-back steps reverted); staff ids are replaced by names. The rule must
@@ -82,12 +89,15 @@ interface Summary {
 // its weekendTrade. Plain: trades kept; Saturday/Sunday days off given way 6 to
 // 4 (preferenceMisses 12 to 10), Dana Coleman off the longest-run list, weekend
 // score 0.464 to 0.427. Cost: no trade found, every earlier value unchanged.
+// 1.34.0: the figures gain which earlier schedules were read (none here); every
+// other value unchanged.
 const PINNED_PLAIN_BUILD = {
   inPool: true,
   assignmentCount: 378,
   dollars: 138534,
   figures: {
     staffOvertime: 0,
+    history: NO_EARLIER_SCHEDULE,
     mostOvertime: { count: 0, staffIds: [] },
     mostUnmetPreferences: { count: 5, staffIds: ["Carol Ramirez"] },
     unmetPreferences: 6,
@@ -197,6 +207,7 @@ const PINNED_COST_BUILD = {
   dollars: 137874,
   figures: {
     staffOvertime: 0,
+    history: NO_EARLIER_SCHEDULE,
     mostOvertime: { count: 0, staffIds: [] },
     mostUnmetPreferences: { count: 3, staffIds: ["Carol Ramirez"] },
     unmetPreferences: 7,

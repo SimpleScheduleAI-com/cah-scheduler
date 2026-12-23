@@ -495,7 +495,11 @@ export default function SetupPage() {
           </DialogHeader>
           <ul className="list-disc list-inside text-sm text-muted-foreground space-y-1 my-4">
             <li>All staff members and their preferences</li>
-            <li>All schedules and assignments</li>
+            <li>
+              All schedules and assignments, and with them the record of
+              weekends and holidays worked: the next schedule starts everyone
+              level
+            </li>
             <li>All leave requests and swap requests</li>
             <li>All callouts and coverage requests</li>
             <li>All units, holidays, and rules</li>

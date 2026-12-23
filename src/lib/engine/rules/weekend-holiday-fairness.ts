@@ -185,12 +185,10 @@ export const consecutiveWeekendRule: RuleEvaluator = {
       const staffInfo = context.staffMap.get(staffId)!;
       const found = weekends.length;
       if (found <= maxConsecutive) continue;
-      const reachesBack =
-        !!context.fairnessHistory &&
-        weekends[0] < context.fairnessHistory.before;
+      const before = context.fairnessHistory?.before ?? "";
       const where =
-        elsewhere > 0
-          ? ` (${elsewhere} of them in other schedules${reachesBack ? ", counting the weekends before this schedule" : ""})`
+        elsewhere.length > 0
+          ? ` (${elsewhere.length} of them in other schedules${elsewhere.some((w) => w < before) ? ", counting the weekends before this schedule" : ""})`
           : "";
       violations.push({
         ruleId: "consecutive-weekends",

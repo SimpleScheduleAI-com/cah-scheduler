@@ -267,6 +267,54 @@ describe("fairnessFigures: weekends in a row", () => {
   });
 });
 
+describe("fairnessFigures: earlier schedules (1.34.0)", () => {
+  // The schedule starts Monday 2026-11-23; 11-14 and 11-21 are the Saturdays before.
+  const history = {
+    before: "2026-11-23",
+    from: "2026-05-25",
+    schedules: [{ name: "October", unit: "ICU", posted: true }],
+  };
+  const staff = new Map([["a", person()]]);
+  const outside = [
+    { staffId: "a", date: "2026-11-14" },
+    { staffId: "a", date: "2026-11-21" },
+  ];
+  const measure = (rows: FigureRow[], out = outside) =>
+    fairnessFigures(rows, staff, {
+      maxConsecutiveWeekends: 2,
+      outside: out,
+      history,
+    });
+
+  it("carries which schedules were read, and says when a run over the maximum holds an earlier weekend", () => {
+    const f = measure([row("a", SATURDAY)]);
+    expect(f.history).toEqual(history);
+    expect(f.weekendRuns).toEqual({
+      max: 2,
+      longest: worst(3, "a"),
+      over: ["a"],
+      countsEarlier: true,
+    });
+  });
+
+  it("does not say so for a run inside the schedule, nor when nobody is over", () => {
+    const inside = [SATURDAY, "2026-12-05", "2026-12-12"].map((d) =>
+      row("a", d),
+    );
+    expect(measure(inside, []).weekendRuns!.countsEarlier).toBeUndefined();
+    expect(measure([row("a", SATURDAY)], outside.slice(1)).weekendRuns).toEqual(
+      { max: 2, longest: worst(2, "a"), over: [] },
+    );
+  });
+
+  it("which schedules were read is not a step of the order", () => {
+    const f = measure([row("a", SATURDAY)]);
+    const { history: _, ...without } = f;
+    expect(compareFairness(f, without)).toBe(0);
+    expect(decidingStep(f, without)).toBeNull();
+  });
+});
+
 describe("compareFairness: weekends in a row", () => {
   it("lets runs over the maximum decide between builds equal on overtime and preferences", () => {
     // a: nobody over 2, but more weekend shifts; b: one run of 3.

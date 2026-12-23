@@ -104,6 +104,10 @@ interface ScheduleData {
   /** Weekends per regular nurse as the schedule stands, and who is far below her share (1.33.0). */
   weekendShare?: WeekendShareFigures | null;
   weekendShareNames?: Record<string, string>;
+  /** Weekends in a row as the schedule stands, earlier schedules counted (1.34.0); null on an empty schedule. */
+  weekendRunsLine?: string | null;
+  /** Which earlier schedules those weekends were read from (1.34.0). */
+  historyLine?: string | null;
   shifts: ShiftData[];
 }
 
@@ -1067,6 +1071,18 @@ export default function ScheduleBuilderPage() {
         where="now"
         className="mb-6 rounded-lg border bg-card px-4 py-3 text-sm"
       />
+
+      {/* Weekends in a row, and the earlier schedules they were counted with */}
+      {(schedule.weekendRunsLine || schedule.historyLine) && (
+        <div className="mb-6 rounded-lg border bg-card px-4 py-3 text-sm">
+          {schedule.weekendRunsLine && <p>{schedule.weekendRunsLine}</p>}
+          {schedule.historyLine && (
+            <p className="text-xs text-muted-foreground break-words">
+              {schedule.historyLine}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Labour cost: from the manager-only cost route; absent when it cannot be read */}
       {laborCost && <LaborCostCard cost={laborCost} />}

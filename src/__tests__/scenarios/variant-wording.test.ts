@@ -24,6 +24,7 @@ import {
   weekendLimitLine,
   weekendLine,
   weekendRunsLine,
+  historyLine,
   weekendShareWords,
   weekendKeptWithAgencyLine,
   finalFillLine,
@@ -305,6 +306,67 @@ describe("weekendRunsLine", () => {
 
   it("is null for options stored before 1.24.0 (no run figures)", () => {
     expect(weekendRunsLine(figures(), NAMES)).toBeNull();
+  });
+});
+
+describe("earlier schedules on the cards and pages (1.34.0)", () => {
+  const read = (name: string, unit = "Med-Surg", posted = false) => ({
+    name,
+    unit,
+    posted,
+  });
+
+  it("the weekends-in-a-row line says when a run over the limit counts earlier weekends", () => {
+    expect(
+      weekendRunsLine(
+        figures({
+          weekendRuns: {
+            max: 2,
+            longest: worst(3, ["marcus"]),
+            over: ["marcus"],
+            countsEarlier: true,
+          },
+        }),
+        NAMES,
+      ),
+    ).toBe(
+      "Weekends in a row: 1 nurse over 2 (longest 3: Marcus Reyes), counting the weekends before this schedule",
+    );
+  });
+
+  it("names the schedules read, the newest first, with their state", () => {
+    expect(
+      historyLine({
+        schedules: [
+          read("ICU Dec 2026", "ICU", true),
+          read("Med-Surg Jan 2027"),
+        ],
+      }),
+    ).toBe(
+      "Looked back at: Med-Surg Jan 2027 (draft), ICU Dec 2026 (published)",
+    );
+  });
+
+  it("adds the unit when the name does not say it", () => {
+    expect(historyLine({ schedules: [read("January", "ICU", true)] })).toBe(
+      "Looked back at: January (ICU, published)",
+    );
+  });
+
+  it("shortens a long list", () => {
+    const line = historyLine({
+      schedules: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => read(`Med-Surg ${n}`)),
+    })!;
+    expect(line).toContain("Looked back at: Med-Surg 8 (draft), ");
+    expect(line).toContain("Med-Surg 3 (draft) and 2 more");
+    expect(line).not.toContain("Med-Surg 2");
+  });
+
+  it("nothing read; and nothing at all for options stored before", () => {
+    expect(historyLine({ schedules: [] })).toBe(
+      "No earlier schedule found: everyone starts level.",
+    );
+    expect(historyLine(figures().history)).toBeNull();
   });
 });
 

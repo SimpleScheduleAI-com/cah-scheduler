@@ -44,9 +44,11 @@
  * figures stored before 1.26.0 have no weekend-limit figures and read as 0 on
  * steps 7-10 (their steps 3-4 still hold every miss).
  */
+import type { ScheduleRead } from "@/lib/history/fairness-history";
 import { isWeekend } from "@/lib/date/week";
 import { isRegularStaff } from "@/lib/engine/scheduler/contract";
 import {
+  longestRunByStaff,
   runsByStaff,
   type RunRow,
 } from "@/lib/engine/scheduler/weekend-run-facts";
@@ -72,6 +74,21 @@ export interface WeekendRunFigures {
   longest: WorstOff;
   /** Everyone with a run over the maximum, sorted. */
   over: string[];
+  /**
+   * True when the longest run of someone over the maximum holds a weekend
+   * before the schedule (1.34.0). For the card's words; absent otherwise, and
+   * on options stored before, whose runs stopped 7 days before the schedule.
+   */
+  countsEarlier?: true;
+}
+
+/** Which earlier schedules the weekend counts read (1.34.0), as the screens name them. */
+export interface HistoryRead {
+  /** The start of the schedule: only days before it are read. */
+  before: string;
+  /** The first day read. */
+  from: string;
+  schedules: ScheduleRead[];
 }
 
 /** Weekends worked against the unit's weekend limit, for regular, non-exempt nurses (1.26.0). */
@@ -132,6 +149,12 @@ export interface FairnessFigures {
   weekendRuns?: WeekendRunFigures;
   /** Absent on figures stored before 1.26.0. */
   weekendLimit?: WeekendLimitFigures;
+  /**
+   * The earlier schedules this option's weekends in a row were counted with
+   * (1.34.0). Both options of a schedule carry the same. Absent on figures
+   * stored before. Not a step of the order.
+   */
+  history?: HistoryRead;
   /** Weekend shifts (not part of the order since 1.26.0; kept for the card and for stored figures). */
   mostWeekendShifts: WorstOff;
   regularWeekendShifts: number;
@@ -313,6 +336,8 @@ function worstOff(counts: Map<string, number>): WorstOff {
 export interface FigureOptions {
   maxConsecutiveWeekends: number;
   outside?: readonly RunRow[];
+  /** The earlier schedules `outside` holds the weekends of (1.34.0); copied onto the figures. */
+  history?: HistoryRead;
   /** The weekend limit and the schedule's period (1.26.0); without, the limit figures are left out. */
   weekendLimit?: {
     limit: number;
@@ -369,6 +394,7 @@ export function fairnessFigures(
     mostUnmetPreferences: worstOff(unmet),
     unmetPreferences,
     ...(runs ? { weekendRuns: weekendRunFigures(rows, staff, runs) } : {}),
+    ...(runs?.history ? { history: runs.history } : {}),
     ...(runs?.weekendLimit
       ? {
           weekendLimit: weekendLimitFigures(rows, staff, runs, {
@@ -382,28 +408,38 @@ export function fairnessFigures(
   };
 }
 
-function weekendRunFigures(
-  rows: FigureRow[],
-  staff: Map<string, FigureStaff>,
-  runs: { maxConsecutiveWeekends: number; outside?: readonly RunRow[] },
+/** Weekends in a row of regular staff: the run figures of an option, and of a schedule as it stands. */
+export function weekendRunFigures(
+  rows: readonly RunRow[],
+  staff: Map<string, Pick<FigureStaff, "employmentType">>,
+  runs: Pick<FigureOptions, "maxConsecutiveWeekends" | "outside" | "history">,
 ): WeekendRunFigures {
   const max = runs.maxConsecutiveWeekends;
-  const byStaff = runsByStaff(
-    rows,
-    runs.outside ?? [],
-    (id) => {
-      const person = staff.get(id);
-      return !!person && isRegularStaff(person);
-    },
-    max,
-  );
+  const outside = runs.outside ?? [];
+  const regular = (id: string) => {
+    const person = staff.get(id);
+    return !!person && isRegularStaff(person);
+  };
+  const byStaff = runsByStaff(rows, outside, regular, max);
   const longest = new Map<string, number>();
   const over: string[] = [];
   for (const [id, r] of byStaff) {
     longest.set(id, r.longest);
     if (r.totalOver > 0) over.push(id);
   }
-  return { max, longest: worstOff(longest), over: over.sort() };
+  const before = runs.history?.before;
+  const countsEarlier =
+    before !== undefined &&
+    over.length > 0 &&
+    [
+      ...longestRunByStaff(rows, outside, (id) => over.includes(id)).values(),
+    ].some((r) => r.elsewhere.some((w) => w < before));
+  return {
+    max,
+    longest: worstOff(longest),
+    over: over.sort(),
+    ...(countsEarlier ? { countsEarlier: true as const } : {}),
+  };
 }
 
 /** Regular, non-exempt nurses: the people held to the weekend limit. */

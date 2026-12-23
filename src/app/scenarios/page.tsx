@@ -56,6 +56,7 @@ import {
   costDescription,
   costIntro,
   finalFillLine,
+  historyLine,
   sortedContractCuts,
   isLegacySchedule,
   lessFairLine,
@@ -222,6 +223,8 @@ function ScenariosPageContent() {
     searchParams.get("scheduleId") ?? "",
   );
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
+  // The earlier schedules the selected one is built with, as of now (1.34.0).
+  const [lookedBackAt, setLookedBackAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [jobStatus, setJobStatus] = useState<JobStatus | null>(null);
@@ -275,6 +278,21 @@ function ScenariosPageContent() {
       fetchScenarios(selectedScheduleId);
     }
   }, [selectedScheduleId, fetchScenarios]);
+
+  // Which earlier schedules a build would read: before generating, and again
+  // when the options are reloaded (another schedule may have changed since).
+  useEffect(() => {
+    if (!selectedScheduleId) return;
+    let current = true;
+    fetchJson<{ line: string | null }>(
+      `/api/schedules/${selectedScheduleId}/history`,
+    )
+      .then((body) => current && setLookedBackAt(body.line))
+      .catch(() => current && setLookedBackAt(null));
+    return () => {
+      current = false;
+    };
+  }, [selectedScheduleId, scenarios]);
 
   // Stop polling when component unmounts
   useEffect(() => {
@@ -582,6 +600,12 @@ function ScenariosPageContent() {
           </Button>
         )}
       </div>
+
+      {selectedScheduleId && lookedBackAt && (
+        <p className="-mt-3 mb-6 text-sm break-words text-muted-foreground">
+          {lookedBackAt}
+        </p>
+      )}
 
       {/* Group run: each unit with its job's progress and outcome */}
       {groupError && (
@@ -932,6 +956,8 @@ function ScenariosPageContent() {
               const weekendRuns = s.fairnessFigures
                 ? weekendRunsLine(s.fairnessFigures, s.figureNames)
                 : null;
+              // The earlier schedules read when it was generated (1.34.0).
+              const history = historyLine(s.fairnessFigures?.history);
               const badge = statusBadge(s.status);
               const costDifference = costDifferenceLine(
                 s.costDifferenceFromFairness,
@@ -1038,6 +1064,11 @@ function ScenariosPageContent() {
                           {finalFill && (
                             <p className="text-xs text-muted-foreground">
                               {finalFill}
+                            </p>
+                          )}
+                          {history && (
+                            <p className="text-xs text-muted-foreground">
+                              {history}
                             </p>
                           )}
                         </>

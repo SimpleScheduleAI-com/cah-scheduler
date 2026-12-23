@@ -857,7 +857,7 @@ describe("runs that begin in an earlier schedule (1.34.0)", () => {
     });
   });
 
-  it("longestRunByStaff names the weekends and how many are elsewhere", () => {
+  it("longestRunByStaff names the weekends and which are elsewhere", () => {
     const own = [row("n", "01-09"), row("n", "01-23"), row("idle", "01-05")];
     const runs = longestRunByStaff(
       own,
@@ -865,7 +865,10 @@ describe("runs that begin in an earlier schedule (1.34.0)", () => {
       () => true,
     );
     expect([...runs]).toEqual([
-      ["n", { weekends: ["2027-01-02", "2027-01-09"], elsewhere: 1 }],
+      [
+        "n",
+        { weekends: ["2027-01-02", "2027-01-09"], elsewhere: ["2027-01-02"] },
+      ],
     ]);
   });
 });

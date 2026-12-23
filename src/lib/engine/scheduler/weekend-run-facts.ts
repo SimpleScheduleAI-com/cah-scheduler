@@ -135,14 +135,14 @@ const NO_WEEKENDS: ReadonlySet<string> = new Set();
 
 /**
  * The longest run of every counted nurse who works a weekend of this schedule,
- * as its Saturdays, and how many of them are not this schedule's own. For the
+ * as its Saturdays, and which of them are not this schedule's own. For the
  * rule, the cards and the export, which name nurses.
  */
 export function longestRunByStaff(
   ownRows: readonly RunRow[],
   outsideRows: readonly RunRow[],
   counted: (staffId: string) => boolean,
-): Map<string, { weekends: string[]; elsewhere: number }> {
+): Map<string, { weekends: string[]; elsewhere: string[] }> {
   const own = weekendIdsByStaff(ownRows, counted);
   const outside = weekendIdsByStaff(outsideRows, counted);
   return new Map(
@@ -150,7 +150,7 @@ export function longestRunByStaff(
       const weekends = longestRun(ids, outside.get(staffId) ?? NO_WEEKENDS);
       return [
         staffId,
-        { weekends, elsewhere: weekends.filter((w) => !ids.has(w)).length },
+        { weekends, elsewhere: weekends.filter((w) => !ids.has(w)) },
       ];
     }),
   );

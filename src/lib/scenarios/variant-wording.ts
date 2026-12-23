@@ -11,6 +11,7 @@ import {
   type ContractCut,
   type FairnessFigures,
   type FairnessStep,
+  type HistoryRead,
   type PickBasis,
   type LowWeekendNurse,
   type OutsideWeekendShare,
@@ -257,11 +258,13 @@ export function weekendLine(
  * (longest 3: Marcus Reyes)". The number after "over" is the unit's maximum
  * the runs were measured against. Who has the longest run follows the weekend
  * line's rule: one nurse is named (a nurse who is gone reads
- * GONE_NURSE_NAME), a tie reads how many. Null for options stored before
- * 1.24.0, which have no run figures.
+ * GONE_NURSE_NAME), a tie reads how many. Since 1.34.0 the runs count the
+ * weekends of earlier schedules, and the line says so when one of the runs
+ * over the maximum holds one. Null for options stored before 1.24.0, which
+ * have no run figures.
  */
 export function weekendRunsLine(
-  figures: FairnessFigures,
+  figures: Pick<FairnessFigures, "weekendRuns">,
   names: Record<string, string>,
 ): string | null {
   const runs = figures.weekendRuns;
@@ -273,7 +276,33 @@ export function weekendRunsLine(
     ids.length === 1
       ? (names[ids[0]] ?? GONE_NURSE_NAME)
       : `${ids.length} nurses`;
-  return `Weekends in a row: ${n} ${n === 1 ? "nurse" : "nurses"} over ${runs.max} (longest ${runs.longest.count}: ${who})`;
+  return `Weekends in a row: ${n} ${n === 1 ? "nurse" : "nurses"} over ${runs.max} (longest ${runs.longest.count}: ${who})${runs.countsEarlier ? ", counting the weekends before this schedule" : ""}`;
+}
+
+/** Earlier schedules the "Looked back at" line names; the rest are counted. */
+export const HISTORY_SCHEDULES_SHOWN = 6;
+
+/**
+ * Which earlier schedules the weekends in a row were counted with (1.34.0):
+ * "Looked back at: Med-Surg Jan 2027 (draft), ICU Jan 2027 (published)", the
+ * newest first, or "No earlier schedule found: everyone starts level." The
+ * unit is added when the schedule's name does not say it. Null for options
+ * stored before 1.34.0.
+ */
+export function historyLine(
+  history: Pick<HistoryRead, "schedules"> | null | undefined,
+): string | null {
+  if (!history) return null;
+  if (history.schedules.length === 0)
+    return "No earlier schedule found: everyone starts level.";
+  const named = [...history.schedules].reverse().map((s) => {
+    const unit = s.name.toLowerCase().includes(s.unit.toLowerCase())
+      ? ""
+      : `${s.unit}, `;
+    return `${s.name} (${unit}${s.posted ? "published" : "draft"})`;
+  });
+  const more = named.length - HISTORY_SCHEDULES_SHOWN;
+  return `Looked back at: ${named.slice(0, HISTORY_SCHEDULES_SHOWN).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
 }
 
 /**
