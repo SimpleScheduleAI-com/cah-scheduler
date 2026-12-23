@@ -31,7 +31,7 @@ export async function GET(request: Request) {
   if (!assignmentId) {
     return NextResponse.json(
       { error: "assignmentId query parameter is required" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
@@ -44,14 +44,18 @@ export async function GET(request: Request) {
   if (!myAssignment) {
     return NextResponse.json(
       { error: "Assignment not found" },
-      { status: 404 }
+      { status: 404 },
     );
   }
 
   // Ownership: nurses may only request options for their OWN assignment.
   const role = request.headers.get("x-user-role");
   const callerStaffId = request.headers.get("x-staff-id");
-  if (role === "nurse" && callerStaffId && myAssignment.staffId !== callerStaffId) {
+  if (
+    role === "nurse" &&
+    callerStaffId &&
+    myAssignment.staffId !== callerStaffId
+  ) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -68,14 +72,20 @@ export async function GET(request: Request) {
 
   // Active staff pool, then filter to same-role colleagues (pure helper).
   const pool = db
-    .select({ id: staff.id, firstName: staff.firstName, lastName: staff.lastName, role: staff.role, isActive: staff.isActive })
+    .select({
+      id: staff.id,
+      firstName: staff.firstName,
+      lastName: staff.lastName,
+      role: staff.role,
+      isActive: staff.isActive,
+    })
     .from(staff)
     .where(eq(staff.isActive, true))
     .all();
 
   const colleagues = eligibleSwapColleagues(
     { id: requester.id, role: requester.role },
-    pool
+    pool,
   );
 
   if (colleagues.length === 0) {
@@ -109,13 +119,22 @@ export async function GET(request: Request) {
         eq(assignment.status, "assigned"),
         gte(shift.date, today),
         lte(shift.date, horizonStr),
-        ne(assignment.id, assignmentId)
-      )
+        ne(assignment.id, assignmentId),
+      ),
     )
     .all();
 
   // Group upcoming assignments by colleague; drop rows outside the pool.
-  const byStaff = new Map<string, { assignmentId: string; date: string; shiftType: string; startTime: string; endTime: string }[]>();
+  const byStaff = new Map<
+    string,
+    {
+      assignmentId: string;
+      date: string;
+      shiftType: string;
+      startTime: string;
+      endTime: string;
+    }[]
+  >();
   for (const r of rows) {
     if (!colleagueIds.has(r.staffId)) continue;
     const list = byStaff.get(r.staffId) ?? [];
@@ -134,7 +153,8 @@ export async function GET(request: Request) {
     name: `${c.firstName} ${c.lastName}`,
     role: c.role,
     assignments: (byStaff.get(c.id) ?? []).sort(
-      (a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime)
+      (a, b) =>
+        a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime),
     ),
   }));
 
