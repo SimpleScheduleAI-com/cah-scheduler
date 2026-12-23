@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { hasManagerChrome } from "@/lib/layout/chrome";
+import { hasManagerChrome, showsDemoBanner } from "@/lib/layout/chrome";
 import {
   Dialog,
   DialogContent,
@@ -31,7 +31,10 @@ export function DemoBanner() {
   const [resetState, setResetState] = useState<ResetState>("idle");
   const pathname = usePathname();
 
+  const allowed = showsDemoBanner(pathname);
+
   useEffect(() => {
+    if (!allowed) return;
     let cancelled = false;
     fetch("/api/demo/status")
       .then((res) => res.json())
@@ -57,9 +60,9 @@ export function DemoBanner() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [allowed]);
 
-  if (!demo) return null;
+  if (!allowed || !demo) return null;
 
   async function handleConfirmReset() {
     setResetState("resetting");

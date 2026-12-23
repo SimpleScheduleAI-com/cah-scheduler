@@ -9,7 +9,7 @@ describe("cost copy", () => {
   });
   it("the missing-rate note, singular", () => {
     expect(missingRateNote(1, 24)).toBe(
-      "1 staff has no hourly rate: 24 h not costed.",
+      "1 staff member has no hourly rate: 24 h not costed.",
     );
   });
   it("the missing-rate note, plural", () => {

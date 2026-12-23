@@ -499,6 +499,7 @@ When drafts of two or more units have exactly the same start and end dates (for 
 - **The page lists each unit** with its progress and result, and a **View ... variants** link for each one that finished. If a unit fails, the list says which and why; that unit keeps the schedule and options it had before, and the others still finish. If the server was restarted during a run, the unit shows "Not finished: the server restarted during generation. Generate again." and Generate works again.
 - **Options made earlier.** A unit that finished before the last unit did gets the line: "Its other variants were made before the later units were generated; applying one re-checks it against them."
 - **Published schedules are never regenerated.** Their shifts count as fixed for the drafts. A draft with other dates is not touched.
+- **Requests on a schedule you unpublished and generate again.** Swaps, callouts and open shifts that were still waiting are closed with the reason "The schedule was generated again", and the nurses of a waiting swap are told. The same happens when you apply another saved option. Decided requests keep their dates and names.
 - **One generation at a time.** If another generation is already running, yours reads "Waiting for another generation to finish" and starts when it is done. A unit that already has a generation queued or running is not started a second time.
 - With one unit there is no extra button or list; its schedule is still paused while it is generated, as above.
 
@@ -535,9 +536,10 @@ When you click a staff member's **name** (not the edit button), a calendar opens
 
 **Color Coding:**
 
-- **Blue** - Day shift assigned
-- **Purple** - Night shift assigned
-- **Green** - On approved leave
+- **Dark green** - Day shift
+- **Dark blue** - Night shift
+- **Light green** - On approved leave
+- **Called out** (words, no color) - She called out of a shift that day
 - **Gray** - Off / not scheduled
 
 **Features:**
@@ -557,17 +559,20 @@ When you click a staff member's **name** (not the edit button), a calendar opens
 - **Coverage Requests** - Shifts that need replacements with auto-found candidates
 - **Filter Tabs** - Pending, Filled, Cancelled, All
 - **Top Recommendation** - The best candidate for each shift
-- **Status Badges** - Pending Approval, Filled, Cancelled, No Candidates
-- **When nobody can take the shift** - One line says why, for example "None of your staff can take this shift. Of 12 trained for ICU who could cover an RN place: 9 past 60 hours in 7 days, 3 on approved leave." A nurse stopped by two rules is counted under both. The shift is checked again each time the page is opened, and goes back to Pending Approval when somebody can take it
+- **Status Badges** - Pending Approval, No Candidates, Agency requested, Filled, Cancelled. The first three still need a nurse: they are under Pending and in the counts
+- **When nobody can take the shift** - One line says why, for example "None of your staff can take this shift. Of 12 trained for ICU who could cover an RN place: 9 past 60 hours in 7 days, 3 on approved leave." Each nurse is counted once, by the first rule that stops her. You can still click Review to ask an agency. The shift is checked again each time the page is opened, and goes back to Pending Approval when somebody can take it
 
 ### Common Tasks
 
-| Task                          | How To                                        |
-| ----------------------------- | --------------------------------------------- |
-| See requests needing approval | Click "Pending" filter tab                    |
-| Review candidates             | Click "Review" button to see top 3 candidates |
-| Approve a candidate           | Click "Approve" next to your choice           |
-| Cancel a request              | Click the X button next to "Review"           |
+| Task                          | How To                                     |
+| ----------------------------- | ------------------------------------------ |
+| See requests needing approval | Click "Pending" filter tab                 |
+| Review candidates             | Click "Review"; "Show all" lists everybody |
+| Approve a candidate           | Click "Approve" next to your choice        |
+| Ask an agency                 | Click "Review", then "Contact Agency"      |
+| Cancel a request              | Click the X button next to "Review"        |
+
+**Contact Agency** records the request and nothing else. The message says "Nobody is assigned yet", and the shift stays under Pending until you assign somebody or cancel it.
 
 ### Approval Workflow
 
@@ -646,7 +651,7 @@ Candidates are found in this order (escalation ladder):
 ### Logging a Callout
 
 1. Click "Log Callout"
-2. Select the **schedule** the staff member is on
+2. Select the **schedule** the staff member is on (posted schedules only)
 3. Select the **staff member**: click the box and type part of the name (see "Finding a person by name" under Leave Management)
 4. Select the **specific shift** from that person's assignments
 5. Select the **reason** (sick, emergency, etc.)
@@ -771,6 +776,8 @@ When you click **Approve**, the app checks each nurse against the shift she woul
 - **Request out of date**: both shifts must still belong to the two nurses in the request
 
 If every rule is kept, the window says who takes which shift. If there is something to know first (a nurse would work more than 40 hours that week, or a Level 2 nurse would be left without a Level 4 or above RN), the heading says **"No rule blocks this swap, but read the note below"**. You can still approve.
+
+If the colleague has not said yes, the window starts with "Ann Lee has not accepted this swap yet." You can still approve.
 
 If any rule is violated, a **"Swap Cannot Be Approved"** dialog appears listing each issue. The swap is **not** performed — the request stays Pending so you can deny it or investigate further.
 

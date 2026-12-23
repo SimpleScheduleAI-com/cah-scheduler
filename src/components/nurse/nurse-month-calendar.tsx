@@ -13,7 +13,11 @@ import {
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { NurseDay, NurseShift } from "@/lib/nurse/schedule-helpers";
+import {
+  calendarMarks,
+  type NurseDay,
+  type NurseShift,
+} from "@/lib/nurse/schedule-helpers";
 
 /**
  * Read-only month calendar for the nurse portal. Adapts the manager
@@ -107,7 +111,8 @@ export function NurseMonthCalendar({
             const dayData = dayDataMap.get(dateStr);
             const today = isToday(date);
             const weekend = isWeekend(date);
-            const firstShift = dayData?.shifts[0];
+            const marks = dayData ? calendarMarks(dayData) : [];
+            const firstShift = marks[0]?.shift;
 
             return (
               <button
@@ -141,30 +146,34 @@ export function NurseMonthCalendar({
                   </div>
                 )}
 
-                {dayData?.shifts.map((s) => (
-                  <div
-                    key={s.assignmentId}
-                    className={cn(
-                      "mb-0.5 truncate rounded px-1 py-px text-[9px] font-medium text-white",
-                      // cancelled = released by an approved leave, or taken
-                      // off by the manager; render like a callout (red +
-                      // struck) so the nurse sees the shift is no longer hers.
-                      s.status === "called_out" || s.status === "cancelled"
-                        ? "bg-destructive/80 line-through"
-                        : s.shiftType === "day"
+                {marks.map(({ shift: s, kind }) =>
+                  kind === "shift" ? (
+                    <div
+                      key={s.assignmentId}
+                      className={cn(
+                        "mb-0.5 truncate rounded px-1 py-px text-[9px] font-medium text-white",
+                        s.shiftType === "day"
                           ? "bg-[#2d5a4a]"
                           : s.shiftType === "night"
                             ? "bg-[#1a2332]"
                             : "bg-gray-500",
-                    )}
-                  >
-                    {s.shiftType === "day"
-                      ? "Day"
-                      : s.shiftType === "night"
-                        ? "Night"
-                        : "Eve"}
-                  </div>
-                ))}
+                      )}
+                    >
+                      {s.shiftType === "day"
+                        ? "Day"
+                        : s.shiftType === "night"
+                          ? "Night"
+                          : "Eve"}
+                    </div>
+                  ) : (
+                    <div
+                      key={s.assignmentId}
+                      className="mb-0.5 px-1 text-[9px] text-muted-foreground"
+                    >
+                      {kind === "calledOut" ? "Called out" : "Taken off"}
+                    </div>
+                  ),
+                )}
               </button>
             );
           })}

@@ -1,0 +1,64 @@
+/**
+ * What an open shift's status means, for the routes, the counters and the page.
+ * No database, so a page can use it too.
+ *
+ * "approved" is stored when the manager asks an agency: nobody is assigned, so
+ * the place still needs a nurse until it is filled or cancelled.
+ */
+import { replaceReasonOf } from "@/lib/schedules/replace-reasons";
+
+export const STILL_OPEN_STATUSES = [
+  "pending_approval",
+  "approved",
+  "no_candidates",
+] as const;
+
+export function stillNeedsNurse(status: string): boolean {
+  return (STILL_OPEN_STATUSES as readonly string[]).includes(status);
+}
+
+type BadgeVariant = "default" | "secondary" | "destructive" | "outline";
+
+/**
+ * The words and colour of an open shift's status. An empty place that none of the
+ * hospital's own staff can take reads the same whether that was so when it was
+ * posted ("no_candidates") or became so later (`nobodyReason`).
+ */
+export function openShiftStatusBadge(row: {
+  status: string;
+  reason: string;
+  notes?: string | null;
+  nobodyReason?: string;
+}): { label: string; variant: BadgeVariant; detail?: string } {
+  switch (row.status) {
+    case "approved":
+      return { label: "Agency requested", variant: "default" };
+    case "filled":
+      return { label: "Filled", variant: "secondary" };
+    case "cancelled": {
+      const replaced = replaceReasonOf(row.notes);
+      if (replaced)
+        return { label: "Cancelled", variant: "outline", detail: replaced };
+      return row.reason === "leave_approved"
+        ? {
+            label: "Coverage Waived",
+            variant: "outline",
+            detail: "Staff still on leave",
+          }
+        : { label: "Cancelled", variant: "outline" };
+    }
+    default:
+      return row.status === "no_candidates" || row.nobodyReason
+        ? { label: "No Candidates", variant: "destructive" }
+        : { label: "Pending Approval", variant: "default" };
+  }
+}
+
+/** The message after "Contact Agency": what was recorded, not a replacement. */
+export function agencyRequestedText(shift: {
+  role: string;
+  unit: string;
+  date: string;
+}): string {
+  return `Agency request recorded for ${shift.role}, ${shift.unit}, ${shift.date}. Nobody is assigned yet.`;
+}

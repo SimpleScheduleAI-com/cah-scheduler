@@ -10,8 +10,9 @@ import {
   schedule,
   assignment,
 } from "@/db/schema";
+import { STILL_OPEN_STATUSES } from "@/lib/coverage/open-shift-status";
 import { PRN_TEMPLATE_SCHEDULE_ID } from "@/lib/prn-availability";
-import { eq, or, count, countDistinct, and, ne, desc } from "drizzle-orm";
+import { eq, inArray, count, countDistinct, and, ne, desc } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 export async function GET() {
@@ -24,12 +25,7 @@ export async function GET() {
   const pendingOpenShifts = db
     .select({ count: count() })
     .from(openShift)
-    .where(
-      or(
-        eq(openShift.status, "pending_approval"),
-        eq(openShift.status, "no_candidates"),
-      ),
-    )
+    .where(inArray(openShift.status, [...STILL_OPEN_STATUSES]))
     .get();
 
   const openCallouts = db

@@ -10,6 +10,7 @@ import {
 import { eq, and, gte, lte } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { addDays, parseUTC } from "@/lib/date/week";
+import { isReplacedRecord } from "@/lib/schedules/replaced-record";
 import { cancelCauses, type CancelCause } from "@/lib/schedules/hand-change";
 
 export async function GET(
@@ -86,6 +87,7 @@ export async function GET(
       isFloat: assignment.isFloat,
       floatFromUnit: assignment.floatFromUnit,
       status: assignment.status,
+      notes: assignment.notes,
       scheduleName: schedule.name,
       scheduleId: schedule.id,
     })
@@ -94,7 +96,11 @@ export async function GET(
     .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
     .innerJoin(schedule, eq(assignment.scheduleId, schedule.id))
     .where(and(...assignmentConditions))
-    .all();
+    .all()
+    // What a schedule held before it was written again was never her shift.
+    .flatMap(({ notes, ...a }) =>
+      isReplacedRecord({ status: a.status, notes }) ? [] : [a],
+    );
 
   // Get all approved leaves for this staff in the date range
   const leaves = db

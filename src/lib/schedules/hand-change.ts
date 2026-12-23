@@ -15,6 +15,8 @@ import {
 } from "@/db/schema";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { approvedLeaveCheck } from "@/lib/leave/approved-leave";
+import { STILL_OPEN_STATUSES } from "@/lib/coverage/open-shift-status";
+import { isReplacedRecord } from "@/lib/schedules/replaced-record";
 import { isWorkingStatus } from "@/lib/staffing/working-status";
 import {
   voidPendingSwaps,
@@ -198,6 +200,7 @@ export function heldRecord(
     .select({
       id: assignment.id,
       status: assignment.status,
+      notes: assignment.notes,
       date: shift.date,
     })
     .from(assignment)
@@ -206,7 +209,8 @@ export function heldRecord(
       and(eq(assignment.shiftId, shiftId), eq(assignment.staffId, staffId)),
     )
     .all();
-  if (!held) return null;
+  // One a replaced schedule left is history, not in the way (`putOnShift`).
+  if (!held || isReplacedRecord(held)) return null;
   const name = nameOf(staffId);
   if (isWorkingStatus(held.status))
     return { refused: `${name} is already on this shift.` };
@@ -242,24 +246,16 @@ export function openRequestNote(shiftId: string): string | undefined {
     .where(
       and(
         eq(openShift.shiftId, shiftId),
-        inArray(openShift.status, [
-          "pending_approval",
-          "approved",
-          "no_candidates",
-        ]),
+        inArray(openShift.status, [...STILL_OPEN_STATUSES]),
       ),
     )
     .all();
   const total = callouts + openShifts.length;
   if (total === 0) return undefined;
-  // One an agency was approved for is listed under "All" only.
-  const underAll = openShifts.some((o) => o.status === "approved");
   const advice = [
     ...(callouts ? ['"Close without a replacement" on the Callouts page'] : []),
     ...(openShifts.length
-      ? [
-          `"Cancel request" (the X) on the Open Shifts page${underAll ? ', under "All"' : ""}`,
-        ]
+      ? ['"Cancel request" (the X) on the Open Shifts page']
       : []),
   ].join(" or ");
   return total === 1

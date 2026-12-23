@@ -6,6 +6,85 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.32.10] - 2026-12-23
+
+Fixes from a full browser test of everything after posting. The schedules the generator
+makes and the database tables are unchanged.
+
+### Fixed
+
+- **Applying a saved option no longer fails with a database error.** On a draft with a
+  filled open shift, a callout or a swap request, Apply answered "FOREIGN KEY constraint
+  failed" and nothing happened. Generating again did go through, but the old requests then
+  named shifts that were gone, and their dates turned into dashes. Both now replace the
+  schedule in one way: a shift that a request names is kept as history, so decided swaps
+  and filled callouts keep their dates, shifts and names.
+- **Requests still waiting are closed when the schedule is written again,** with the reason
+  "The schedule was generated again" (or "Another option was applied to the schedule"):
+  waiting swaps, open callouts, open shifts and agency requests. The nurses of a closed
+  swap, and those who raised a hand, are told once.
+- **A failed Apply or Generate is told in plain words,** not in the database's.
+- **The change log says how many overtime hours a fill adds.** It said "(no overtime)" for a
+  Friday fill that took a nurse to 48 hours, because the overtime mark sat on her Sunday.
+  It now reads "(8 hours of overtime that week)", for callouts and open shifts.
+- **"Contact Agency" does not say the shift is covered.** The message is "Agency request
+  recorded for RN, ICU, Jan 4, 2027. Nobody is assigned yet." The shift stays under Pending
+  as "Agency requested", and in the dashboard and sidebar counts, until somebody is assigned
+  or it is cancelled.
+- **Filling a shift leaves the record of the nurse who left as it was.** A nurse on approved
+  leave read "Called out" on her page once her shift was filled.
+- **The calendars draw only shifts that are worked.** A leave day still had a red "Night" on
+  the nurse's calendar, and the manager's staff calendar drew cancelled shifts as normal
+  ones. A call-out reads "Called out"; a shift the manager took a nurse off reads "Taken
+  off" on her own calendar.
+- **A shift nobody can take always reads "No Candidates"** and can always be opened with
+  Review, to ask an agency. Some such rows had a dead button.
+- **The reasons nobody can take a shift add up.** Each nurse is counted once, by the first
+  rule that stops her.
+- **A refusal shown to a nurse speaks to her:** "You are per diem and did not offer this date."
+- **Log a Callout offers posted schedules only,** not drafts.
+- **The Excel "Leave & Callouts" sheet has the role** on callout rows.
+- **Nurse pages no longer ask for the demo status,** which left a 403 in the browser's log.
+- "(1 day)" and "1 staff member has no hourly rate" instead of "(1 days)" and "1 staff has".
+
+### Added
+
+- **The swap window says "Ann Lee has not accepted this swap yet."** when it is so. A
+  manager can still approve.
+- **"Show all"** in the replacement lists for callouts and open shifts. The heading says
+  "Recommendations" when nobody is left out.
+- **A nurse's open-shift cards show the role,** and one card stands for two places open on
+  the same shift ("2 places open").
+
+### Files
+
+- `src/lib/schedules/replace-assignments.ts`, `replaced-record.ts`, `replace-reasons.ts`
+  (new), `src/lib/engine/scheduler/runner.ts` (the write only),
+  `src/app/api/scenarios/[id]/route.ts`, `src/lib/schedules/hand-change.ts`,
+  `src/app/api/schedules/[id]/route.ts`, `src/app/api/schedules/[id]/assignments/route.ts`,
+  `src/app/api/staff/[id]/schedule/route.ts`, `src/app/api/practice-examples/route.ts`.
+- `src/lib/coverage/open-shift-status.ts`, `visible-candidates.ts` (new), `fill-text.ts`,
+  `place-check.ts`, `place-data.ts`, `src/lib/staffing/overtime-flag.ts`,
+  `src/lib/callout/escalation.ts`, `src/lib/callout/posted-schedules.ts` (new),
+  `src/app/api/open-shifts/route.ts`, `src/app/api/open-shifts/[id]/route.ts`,
+  `src/app/api/callouts/route.ts`, `src/app/api/callouts/[id]/route.ts`,
+  `src/app/api/dashboard/route.ts`, `src/app/api/notifications/route.ts`,
+  `src/app/open-shifts/page.tsx`, `src/app/callouts/page.tsx`.
+- `src/lib/nurse/schedule-helpers.ts`, `src/lib/nurse/board-shifts.ts` (new),
+  `src/components/nurse/nurse-month-calendar.tsx`, `src/components/nurse/open-shift-board.tsx`,
+  `src/components/staff/staff-calendar.tsx`, `src/app/api/my/open-shifts/route.ts`,
+  `src/app/api/my/open-shifts/[id]/interest/route.ts`, `src/components/demo-banner.tsx`,
+  `src/lib/layout/chrome.ts`.
+- `src/lib/swap/swap-request-state.ts`, `src/lib/swap/shift-gone.ts` (new),
+  `src/app/api/swap-requests/[id]/route.ts`,
+  `src/app/api/swap-requests/[id]/validate/route.ts`,
+  `src/components/swaps/approval-preview.tsx`, `src/app/swaps/page.tsx`,
+  `src/app/my/swaps/page.tsx`, `src/app/api/schedules/[id]/export/route.ts`,
+  `src/lib/text/count.ts` (new), `src/lib/cost/format.ts`, `src/app/leave/page.tsx`,
+  `src/app/staff/page.tsx`.
+
+---
+
 ## [1.32.9] - 2026-12-23
 
 Fixes from a review of 1.32.6 and 1.32.7: messages that were not true in every case. The

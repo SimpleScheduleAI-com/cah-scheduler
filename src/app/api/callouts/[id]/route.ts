@@ -16,7 +16,11 @@ import { withCloseReason } from "@/lib/callout/close-callout";
 import { decidePlace } from "@/lib/coverage/place-check";
 import { assignedText } from "@/lib/coverage/fill-text";
 import { canBeCharge } from "@/lib/staffing/qualifications";
-import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
+import { putOnShift } from "@/lib/schedules/replaced-record";
+import {
+  overtimeHoursInWeek,
+  reflagOvertimeForWeeks,
+} from "@/lib/staffing/overtime-flag";
 
 export async function GET(
   _request: Request,
@@ -31,7 +35,9 @@ export async function GET(
 
   // Compute escalation options so callers can open the replacement dialog
   // for an existing open callout without having to re-POST.
-  const escalationOptions = getEscalationOptions(c.shiftId, c.staffId);
+  const escalationOptions = getEscalationOptions(c.shiftId, c.staffId, {
+    all: true,
+  });
   const origAssignment = c.assignmentId
     ? db
         .select({ isChargeNurse: assignment.isChargeNurse })
@@ -185,28 +191,23 @@ function closedMessage(c: typeof callout.$inferSelect): string {
 }
 
 /**
- * Puts the replacement on the shift and settles what follows from it: the
- * called-out nurse's row, holiday credit, the overtime marks of both weeks, the
- * audit rows. Runs inside the fill's transaction, after the rules passed.
+ * Puts the replacement on the shift and settles what follows from it: holiday
+ * credit, the overtime marks of both weeks, the audit rows. The row of the nurse
+ * who left stays as it is: "called_out", or "cancelled" when the callout came
+ * from her approved leave. Runs inside the fill's transaction, after the rules
+ * passed.
  */
 function fillPlace(
   filled: typeof callout.$inferSelect,
   replacementId: string,
   source: string | undefined,
 ): void {
-  // POST /api/callouts already marks the called-out nurse's row; a callout made
-  // by a leave approval left it "cancelled". Read the charge duty first: the
-  // replacement inherits it, so the shift keeps its charge nurse.
+  // The replacement inherits the charge duty, so the shift keeps its charge nurse.
   const original = db
     .select({ isChargeNurse: assignment.isChargeNurse })
     .from(assignment)
     .where(eq(assignment.id, filled.assignmentId))
     .get();
-  db.update(assignment)
-    .set({ status: "called_out", updatedAt: new Date().toISOString() })
-    .where(eq(assignment.id, filled.assignmentId))
-    .run();
-
   const target = db
     .select({
       scheduleId: shift.scheduleId,
@@ -227,24 +228,20 @@ function fillPlace(
   const isFloat =
     replacement.homeUnit !== null && replacement.homeUnit !== target.unit;
 
-  const added = db
-    .insert(assignment)
-    .values({
-      shiftId: filled.shiftId,
-      staffId: replacementId,
-      scheduleId: target.scheduleId,
-      status: "assigned",
-      assignmentSource: "callout_replacement",
-      isFloat,
-      floatFromUnit: isFloat ? replacement.homeUnit : null,
-      isChargeNurse:
-        original?.isChargeNurse === true && canBeCharge(replacement),
-      // Set by the re-flag below, from the cost rule (never from the
-      // candidate's source).
-      isOvertime: false,
-    })
-    .returning()
-    .get();
+  const overtimeBefore = overtimeHoursInWeek(replacementId, target.date);
+  putOnShift({
+    shiftId: filled.shiftId,
+    staffId: replacementId,
+    scheduleId: target.scheduleId,
+    status: "assigned",
+    assignmentSource: "callout_replacement",
+    isFloat,
+    floatFromUnit: isFloat ? replacement.homeUnit : null,
+    isChargeNurse: original?.isChargeNurse === true && canBeCharge(replacement),
+    // Set by the re-flag below, from the cost rule (never from the
+    // candidate's source).
+    isOvertime: false,
+  });
   logAuditEvent({
     entityType: "assignment",
     entityId: replacementId,
@@ -262,16 +259,13 @@ function fillPlace(
   // Holiday credit moves from the called-out nurse to the replacement.
   syncHolidayRowsForShifts([filled.shiftId]);
 
-  const marked = db
-    .select({ isOvertime: assignment.isOvertime })
-    .from(assignment)
-    .where(eq(assignment.id, added.id))
-    .get();
+  const addedOvertime =
+    overtimeHoursInWeek(replacementId, target.date) - overtimeBefore;
   logAuditEvent({
     entityType: "callout",
     entityId: filled.id,
     action: "callout_filled",
-    description: `Callout filled: ${assignedText(name, source, marked?.isOvertime === true)}`,
+    description: `Callout filled: ${assignedText(name, source, addedOvertime)}`,
     newState: filled as unknown as Record<string, unknown>,
   });
 }

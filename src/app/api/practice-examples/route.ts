@@ -19,9 +19,13 @@ import {
   or,
   aliasedTable,
   desc,
+  isNull,
+  ne,
+  notInArray,
 } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
+import { REPLACED_NOTE } from "@/lib/schedules/replaced-record";
 import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
 
 /**
@@ -568,9 +572,19 @@ export async function DELETE() {
         db.delete(openShift).where(eq(openShift.id, o.id)).run();
         removed.openShifts += 1;
         if (filledBy) {
+          // Not when the schedule was generated again since: the row is then
+          // the new schedule's.
           const del = db
             .delete(assignment)
-            .where(eq(assignment.id, filledBy))
+            .where(
+              and(
+                eq(assignment.id, filledBy),
+                notInArray(assignment.assignmentSource, [
+                  "auto_generated",
+                  "scenario_applied",
+                ]),
+              ),
+            )
             .run();
           removed.replacementAssignments += del.changes ?? 0;
         }
@@ -578,7 +592,8 @@ export async function DELETE() {
 
       // 2c. Restore the affected assignments the approval mutated. The leave
       // approval sets them "cancelled"; a callout/open-shift fill sets the
-      // original "called_out". Either way, restore to "assigned".
+      // original "called_out" (until 1.32.10). Either way, restore to
+      // "assigned", but not a record of a schedule written again since.
       const restore = db
         .update(assignment)
         .set({ status: "assigned", updatedAt: new Date().toISOString() })
@@ -589,6 +604,7 @@ export async function DELETE() {
               eq(assignment.status, "cancelled"),
               eq(assignment.status, "called_out"),
             ),
+            or(isNull(assignment.notes), ne(assignment.notes, REPLACED_NOTE)),
           ),
         )
         .run();

@@ -13,13 +13,14 @@ import {
   unit,
   shiftSwapRequest,
 } from "@/db/schema";
-import { eq, desc, inArray, or, and, gt, count, ne } from "drizzle-orm";
+import { eq, desc, inArray, and, gt, count, ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import {
   loadStaffingInputs,
   needForShiftRow,
   isWorkingStatus,
 } from "@/lib/staffing/load";
+import { STILL_OPEN_STATUSES } from "@/lib/coverage/open-shift-status";
 import { computeCoverage } from "@/lib/staffing/coverage";
 import { isUnschedulable } from "@/lib/staffing/unit-qualification";
 import { PRN_TEMPLATE_SCHEDULE_ID } from "@/lib/prn-availability";
@@ -465,12 +466,7 @@ export async function GET(request?: Request) {
     db
       .select({ cnt: count() })
       .from(openShift)
-      .where(
-        or(
-          eq(openShift.status, "pending_approval"),
-          eq(openShift.status, "approved"),
-        ),
-      )
+      .where(inArray(openShift.status, [...STILL_OPEN_STATUSES]))
       .get()?.cnt ?? 0;
 
   // Active units count (for Getting Started checklist)

@@ -7,7 +7,8 @@
  *
  * Returns:
  *   { valid: true,  violations: [], effects, notes, openRequest?: true }
- *     effects: who gets what, one sentence each; notes: overtime, supervision
+ *     effects: who gets what, one sentence each; notes: overtime, supervision;
+ *     notAccepted: the colleague has not answered yet (null when she accepted)
  *   { valid: false, violations: [...] }  rule violations
  *     (a request that is out of date is reported as one such violation)
  *   { valid: false, error: string }      not now (a schedule is being
@@ -28,7 +29,11 @@ import {
   swapViolations,
   type SwapViolation,
 } from "@/lib/swap/swap-check";
-import { isOpenSwap, swapRequestProblem } from "@/lib/swap/swap-request-state";
+import {
+  isOpenSwap,
+  notAcceptedYet,
+  swapRequestProblem,
+} from "@/lib/swap/swap-request-state";
 
 export async function GET(
   _request: Request,
@@ -103,7 +108,12 @@ export async function GET(
     return NextResponse.json(
       violations.length > 0
         ? { valid: false, violations }
-        : { valid: true, violations, ...swapPreview(sides) },
+        : {
+            valid: true,
+            violations,
+            ...swapPreview(sides),
+            notAccepted: notAcceptedYet(existing),
+          },
     );
   } catch (err) {
     console.error("[validate] Unhandled error:", err);

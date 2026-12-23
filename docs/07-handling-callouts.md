@@ -204,9 +204,9 @@ The scheduler helps by showing:
 - Who would go into overtime (more expensive)
 
 The list is in cost order. Nurses who would not go into overtime come first,
-then nurses who would, and agency nurses are always last. The list shows the
-three best choices, so an agency nurse appears only when fewer than three of
-your own staff can cover the shift.
+then nurses who would, and agency nurses are always last. The list first shows
+the three best choices, so an agency nurse appears only when fewer than three of
+your own staff can cover the shift. Click **Show all** to see everybody.
 
 A nurse whose other shift that day overlaps this one, or leaves her less than 10
 hours of rest, is marked "Busy" and cannot be assigned. She is listed only when fewer than three nurses can be
@@ -223,7 +223,15 @@ shift." You can still assign her, but choose someone more experienced if you can
 
 **A shift is called out once.** A shift that is already called out, cancelled or
 swapped away is not in the Log Callout list. If two nurses call out of the same
-shift, log one callout for each.
+shift, log one callout for each. Only posted schedules are offered: in a draft,
+change the shift on the schedule page.
+
+**The change log says what the fill does to her hours,** for example "Ann Lee
+assigned as an extra shift (8 hours of overtime that week)" or "(no overtime)".
+
+**If the schedule is generated again,** callouts that were still open are closed
+with the reason "The schedule was generated again". Filled callouts stay in the
+history with their date and names.
 
 ---
 
@@ -370,10 +378,11 @@ When a manager approves leave (beyond threshold):
 
 This page shows coverage requests with recommendations:
 
-- **Pending** tab: Requests waiting for manager approval
+- **Pending** tab: Every shift that still needs a nurse, also when an agency was asked ("Agency requested")
 - Each request shows the top recommended candidate
-- Click **Review** to see all 3 candidates with reasons
+- Click **Review** to see the first 3 candidates with reasons, and **Show all** for the others
 - Approve a candidate to auto-assign them
+- **Contact Agency** records the request. Nobody is assigned until you do it
 - Each candidate shows:
   - Source (Float Pool, PRN, Overtime, Agency)
   - Reasons (e.g., "Cross-trained for ICU", "High reliability")

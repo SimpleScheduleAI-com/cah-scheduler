@@ -10,10 +10,13 @@ export function ApprovalPreview({
   openRequest,
   effects,
   notes,
+  notAccepted,
 }: {
   openRequest: boolean;
   effects: string[];
   notes: string[];
+  /** Said first when the colleague has not answered the request yet. */
+  notAccepted?: string | null;
 }) {
   const hasNotes = notes.length > 0;
   const heading = openRequest
@@ -23,6 +26,11 @@ export function ApprovalPreview({
       : "No safety rule is broken";
   return (
     <div className="space-y-3">
+      {notAccepted && (
+        <Alert className="border-amber-500 bg-amber-50 dark:bg-amber-950/20">
+          <AlertTitle>{notAccepted}</AlertTitle>
+        </Alert>
+      )}
       <Alert
         className={
           openRequest || hasNotes

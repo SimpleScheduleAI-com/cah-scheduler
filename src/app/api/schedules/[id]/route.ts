@@ -14,6 +14,7 @@ import {
 } from "@/db/schema";
 import { eq, and, ne, lte, gte } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { isReplacedRecord } from "@/lib/schedules/replaced-record";
 import { cancelCauses, type CancelCause } from "@/lib/schedules/hand-change";
 import {
   insertNotification,
@@ -96,7 +97,9 @@ export async function GET(
     .from(assignment)
     .innerJoin(staff, eq(assignment.staffId, staff.id))
     .where(eq(assignment.scheduleId, id))
-    .all();
+    .all()
+    // What the schedule held before it was written again is not on it.
+    .filter((a) => !isReplacedRecord(a));
 
   // Group assignments by shift; nurses who called out or gave the shift away in
   // an open swap are not on it, nor is one taken off by hand. Any other

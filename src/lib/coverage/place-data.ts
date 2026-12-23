@@ -19,6 +19,7 @@ import { and, eq, gte, lte } from "drizzle-orm";
 import { addDays, parseUTC } from "@/lib/date/week";
 import { hospitalMaxConsecutiveDays } from "@/lib/engine/rule-engine";
 import type { HardRuleContext } from "@/lib/engine/scheduler/eligibility";
+import { isReplacedRecord } from "@/lib/schedules/replaced-record";
 import { loadPrnDatesByStaff } from "@/lib/staffing/prn-dates";
 
 export interface ShiftDetails {
@@ -101,6 +102,7 @@ export function loadPlaceData(shiftId: string): PlaceData | null {
       staffId: assignment.staffId,
       shiftId: assignment.shiftId,
       status: assignment.status,
+      notes: assignment.notes,
       isChargeNurse: assignment.isChargeNurse,
       assignmentSource: assignment.assignmentSource,
       date: shift.date,
@@ -114,7 +116,9 @@ export function loadPlaceData(shiftId: string): PlaceData | null {
     .innerJoin(shift, eq(assignment.shiftId, shift.id))
     .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
     .where(and(gte(shift.date, from), lte(shift.date, to)))
-    .all();
+    .all()
+    // What a replaced schedule left is history and stands in nobody's way.
+    .filter((r) => !isReplacedRecord(r));
 
   const leaves = db
     .select({

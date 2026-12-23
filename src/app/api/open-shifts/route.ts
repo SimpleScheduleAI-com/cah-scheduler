@@ -13,6 +13,11 @@ import { eq, and, aliasedTable, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { isWorkingStatus } from "@/lib/staffing/load";
 import { findCandidatesForShift } from "@/lib/coverage/find-candidates";
+import {
+  STILL_OPEN_STATUSES,
+  stillNeedsNurse,
+} from "@/lib/coverage/open-shift-status";
+import { isReplacedRecord } from "@/lib/schedules/replaced-record";
 import { reopenIfCoverable } from "@/lib/coverage/reopen-open-shift";
 
 export async function GET() {
@@ -50,6 +55,7 @@ export async function GET() {
       // Original staff name
       originalStaffFirstName: staff.firstName,
       originalStaffLastName: staff.lastName,
+      originalStaffRole: staff.role,
       // Whether original nurse held the charge role
       originalWasChargeNurse: originalAssignment.isChargeNurse,
     })
@@ -68,14 +74,9 @@ export async function GET() {
   // isOvertime always reflect current week totals, not the stale snapshot from when
   // the open shift was originally created. One that nobody could take is looked at
   // again too, and goes back to pending when somebody now can.
-  const ACTIVE_STATUSES = new Set([
-    "pending_approval",
-    "approved",
-    "no_candidates",
-  ]);
   const enriched = await Promise.all(
     coverageRequests.map(async (r) => {
-      if (!ACTIVE_STATUSES.has(r.status)) return { ...r, everyone: null };
+      if (!stillNeedsNurse(r.status)) return { ...r, everyone: null };
       try {
         const found = await findCandidatesForShift(
           r.shiftId,
@@ -87,7 +88,7 @@ export async function GET() {
           status: reopenIfCoverable(r, r.shiftDate, found)
             ? ("pending_approval" as const)
             : r.status,
-          recommendations: found.candidates.slice(0, 3),
+          recommendations: found.candidates,
           escalationStepsChecked: found.escalationStepsChecked,
           nobodyReason: found.nobodyReason,
           everyone: found.candidates,
@@ -154,7 +155,11 @@ export async function POST(request: Request) {
   // beside her replacement, or the place would be filled twice.
   const result = db.transaction(() => {
     const held = db
-      .select({ id: assignment.id, status: assignment.status })
+      .select({
+        id: assignment.id,
+        status: assignment.status,
+        notes: assignment.notes,
+      })
       .from(assignment)
       .where(
         and(
@@ -163,7 +168,7 @@ export async function POST(request: Request) {
         ),
       )
       .get();
-    if (!held)
+    if (!held || isReplacedRecord(held))
       return {
         status: 400,
         refused:
@@ -198,12 +203,7 @@ export async function POST(request: Request) {
         and(
           eq(openShift.shiftId, body.shiftId ?? ""),
           eq(openShift.originalStaffId, body.originalStaffId ?? ""),
-          inArray(openShift.status, [
-            "pending_approval",
-            "approved",
-            "no_candidates",
-            "filled",
-          ]),
+          inArray(openShift.status, [...STILL_OPEN_STATUSES, "filled"]),
         ),
       )
       .get();

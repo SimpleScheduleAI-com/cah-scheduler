@@ -31,6 +31,7 @@ import {
   openRequestNote,
   takeOffShift,
 } from "@/lib/schedules/hand-change";
+import { putOnShift } from "@/lib/schedules/replaced-record";
 import type { VoidedSwap } from "@/lib/swap/swap-request-state";
 import { tellVoidedSwaps } from "@/lib/swap/voided-swap-notices";
 
@@ -188,7 +189,7 @@ export async function POST(
           .where(eq(assignment.id, held.reuse))
           .returning()
           .get()
-      : db.insert(assignment).values(values).returning().get();
+      : putOnShift(values);
     // The nurse's week gained a shift: re-flag it from the cost rule.
     if (shiftRecord) reflagOvertimeForWeeks([body.staffId], [shiftRecord.date]);
     return { row, putBack: held !== null };

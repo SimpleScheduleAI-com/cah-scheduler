@@ -328,53 +328,62 @@ export function blockLabel(block: PlaceBlock, unit: string): string {
   }
 }
 
-/** The same reason as a sentence about her, for a refused save. */
+/**
+ * The same reason as a sentence, for a refused save: about her, by `name`, or to
+ * her ("You ...") when `name` is null because she is the reader.
+ */
 export function blockSentence(
   block: PlaceBlock,
-  name: string,
+  name: string | null,
   unit: string,
 ): string {
+  const who = name ?? "You";
+  const is = name ? `${name} is` : "You are";
+  const alreadyHas = name ? `${name} already has` : "You already have";
+  const needs = name ? "needs" : "need";
   switch (block.rule) {
     case "unknown":
-      return "This person is not on the staff list.";
+      return name
+        ? "This person is not on the staff list."
+        : "You are not on the staff list.";
     case "inactive":
-      return `${name} is not an active staff member.`;
+      return `${is} not an active staff member.`;
     case "leftThePlace":
-      return `${name} is the nurse whose place is being covered.`;
+      return `${is} the nurse whose place is being covered.`;
     case "onShift":
-      return `${name} already has a record on this shift, so a second one cannot be added.`;
+      return `${alreadyHas} a record on this shift, so a second one cannot be added.`;
     case "calledOut":
-      return `${name} called out of a shift that day.`;
+      return `${who} called out of a shift that day.`;
     case "charge":
-      return `${name} cannot be the charge nurse, and this place needs one: an RN, charge-qualified, Level 4 or above.`;
+      return `${who} cannot be the charge nurse, and this place needs one: an RN, charge-qualified, Level 4 or above.`;
     case "role":
-      return `${name} is ${withArticle(block.role)} and cannot cover ${withArticle(block.openRole)} place.`;
+      return `${is} ${withArticle(block.role)} and cannot cover ${withArticle(block.openRole)} place.`;
     case "unit":
-      return `${name} is ${notTrainedReason(unit)}.`;
+      return `${is} ${notTrainedReason(unit)}.`;
     case "leave":
-      return `${name} is on approved leave that day.`;
+      return `${is} on approved leave that day.`;
     case "prn":
-      return `${name} is PRN and did not offer this date.`;
+      return `${name ? `${name} is PRN` : "You are per diem"} and did not offer this date.`;
     case "icuLevel":
-      return `${name} is competency Level 1, and ${unit} needs Level 2 or above.`;
+      return `${is} competency Level 1, and ${unit} needs Level 2 or above.`;
     case "preceptor":
-      return `${name} is competency Level 1 and needs a Level 5 preceptor on the shift.`;
+      return `${is} competency Level 1 and ${needs} a Level 5 preceptor on the shift.`;
     case "supervisor":
-      return `${name} is competency Level 2 and needs a Level 4 or above RN on the shift.`;
+      return `${is} competency Level 2 and ${needs} a Level 4 or above RN on the shift.`;
     case "overlap":
-      return `${name} is already working an overlapping shift.`;
+      return `${is} already working an overlapping shift.`;
     case "restBefore":
-      return `${name} would have only ${tenths(block.hours)} hours of rest before this shift (10 needed).`;
+      return `${who} would have only ${tenths(block.hours)} hours of rest before this shift (10 needed).`;
     case "restAfter":
-      return `${name} would have only ${tenths(block.hours)} hours of rest after this shift (10 needed).`;
+      return `${who} would have only ${tenths(block.hours)} hours of rest after this shift (10 needed).`;
     case "consecutiveDays":
-      return `${name} would work more than ${block.limit} days in a row.`;
+      return `${who} would work more than ${block.limit} days in a row.`;
     case "hours7Days":
-      return `${name} would work more than ${block.limit} hours in 7 days.`;
+      return `${who} would work more than ${block.limit} hours in 7 days.`;
     case "onCallWeek":
-      return `${name} already has an on-call shift this week (limit ${block.limit} a week).`;
+      return `${alreadyHas} an on-call shift this week (limit ${block.limit} a week).`;
     case "onCallWeekend":
-      return `${name} already has an on-call weekend this month (limit ${block.limit} a month).`;
+      return `${alreadyHas} an on-call weekend this month (limit ${block.limit} a month).`;
   }
 }
 
@@ -424,7 +433,7 @@ const REASONS_SHOWN = 3;
 /**
  * One line for a list that offers nobody: what stops the hospital's own staff
  * who are trained for the unit and of a role that could cover the place. A nurse
- * stopped by two rules is counted under both.
+ * stopped by two rules is counted once, under the first, so the numbers add up.
  */
 export function whyNobody(place: PlaceCheck): string {
   const { unit } = place.shift;
@@ -436,18 +445,22 @@ export function whyNobody(place: PlaceCheck): string {
     if (blocks.some((b) => ["leftThePlace", "unit", "role"].includes(b.rule)))
       continue;
     people++;
-    for (const text of new Set(blocks.map(blockCountText)))
-      if (text) counts.set(text, (counts.get(text) ?? 0) + 1);
+    const first = blocks.map(blockCountText).find((text) => text !== null);
+    if (first) counts.set(first, (counts.get(first) ?? 0) + 1);
   }
   const who = place.openRole
     ? `trained for ${unit} who could cover ${withArticle(place.openRole)} place`
     : `trained for ${unit}`;
   if (people === 0)
     return `None of your staff can take this shift: nobody else is ${who.replace(" who could", " and could")}.`;
-  const reasons = [...counts]
-    .sort((a, b) => b[1] - a[1])
+  const byCount = [...counts].sort((a, b) => b[1] - a[1]);
+  const reasons = byCount
     .slice(0, REASONS_SHOWN)
     .map(([text, n]) => `${n} ${text}`);
+  const others = byCount
+    .slice(REASONS_SHOWN)
+    .reduce((sum, [, n]) => sum + n, 0);
+  if (others > 0) reasons.push(`${others} for other reasons`);
   return `None of your staff can take this shift. Of ${people} ${who}: ${reasons.join(", ")}.`;
 }
 
@@ -460,6 +473,8 @@ export function decidePlace(
   shiftId: string,
   originalStaffId: string,
   staffId: string,
+  /** "her": the nurse herself reads the reasons, so they say "You". */
+  { readBy = "manager" }: { readBy?: "manager" | "her" } = {},
 ): {
   refusal: { error: string; reasons: string[] } | null;
   cautions: string[];
@@ -473,7 +488,9 @@ export function decidePlace(
   if (allowed) return { refusal: null, cautions: leftAlone };
   const person = place.staff.find((s) => s.id === staffId);
   const name = person ? `${person.firstName} ${person.lastName}` : staffId;
-  const reasons = blocks.map((b) => blockSentence(b, name, place.shift.unit));
+  const reasons = blocks.map((b) =>
+    blockSentence(b, readBy === "her" ? null : name, place.shift.unit),
+  );
   return {
     refusal: { error: `Cannot fill this shift. ${reasons.join(" ")}`, reasons },
     cautions: [],

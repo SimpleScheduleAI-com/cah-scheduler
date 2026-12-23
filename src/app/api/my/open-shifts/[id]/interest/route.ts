@@ -73,6 +73,7 @@ export async function POST(
       existing.shiftId,
       existing.originalStaffId,
       staffId,
+      { readBy: "her" },
     );
     return NextResponse.json(
       {

@@ -634,6 +634,10 @@ describe("holiday ledger follows daily operations", () => {
         alice,
         assignmentId(sqlite, holidayShift, alice),
       );
+    // Whatever opens a shift takes the nurse off it first; the fill does not.
+    sqlite
+      .prepare("UPDATE assignment SET status = 'cancelled' WHERE id = ?")
+      .run(assignmentId(sqlite, holidayShift, alice));
 
     const route = await import("@/app/api/open-shifts/[id]/route");
     const res = await route.PUT(

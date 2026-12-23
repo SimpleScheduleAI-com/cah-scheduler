@@ -41,6 +41,7 @@ import {
   stripPracticeMarker,
 } from "@/lib/onboarding/practice-marker";
 import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dialog";
+import { countOf } from "@/lib/text/count";
 import { fetchJson } from "@/lib/fetch-json";
 import { errorTextFrom } from "@/lib/api-error";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
@@ -561,8 +562,12 @@ export default function LeavePage() {
                   {fmtDate(detailRequest.startDate)} —{" "}
                   {fmtDate(detailRequest.endDate)}
                   <span className="ml-2 text-muted-foreground">
-                    ({calcDays(detailRequest.startDate, detailRequest.endDate)}{" "}
-                    days)
+                    (
+                    {countOf(
+                      calcDays(detailRequest.startDate, detailRequest.endDate),
+                      "day",
+                    )}
+                    )
                   </span>
                 </span>
 
@@ -661,7 +666,11 @@ export default function LeavePage() {
                 —{" "}
                 {leaveTypeLabels[denyTarget.leaveType] || denyTarget.leaveType},{" "}
                 {denyTarget.startDate} to {denyTarget.endDate} (
-                {calcDays(denyTarget.startDate, denyTarget.endDate)} days).
+                {countOf(
+                  calcDays(denyTarget.startDate, denyTarget.endDate),
+                  "day",
+                )}
+                ).
               </p>
               <div>
                 <Label>

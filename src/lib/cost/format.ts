@@ -32,7 +32,7 @@ export const ESTIMATE_LINE =
 export function missingRateNote(staffCount: number, hours: number): string {
   const h = Math.round(hours * 10) / 10;
   return staffCount === 1
-    ? `1 staff has no hourly rate: ${h} h not costed.`
+    ? `1 staff member has no hourly rate: ${h} h not costed.`
     : `${staffCount} staff have no hourly rate: ${h} h not costed.`;
 }
 

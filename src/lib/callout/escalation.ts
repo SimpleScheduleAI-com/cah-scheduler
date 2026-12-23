@@ -71,6 +71,8 @@ const TIMING = new Set<PlaceBlock["rule"]>([
 export function getEscalationOptions(
   shiftId: string,
   calledOutStaffId: string,
+  /** Everybody, for a list with "Show all"; else the first three of each group. */
+  { all = false }: { all?: boolean } = {},
 ): ReplacementCandidate[] {
   const place = placeCheckFor(shiftId, calledOutStaffId);
   if (!place) return [];
@@ -288,12 +290,12 @@ export function getEscalationOptions(
   const eligible = candidates
     .filter((c) => c.isEligible)
     .sort(assignableFirst)
-    .slice(0, MAX_ELIGIBLE);
+    .slice(0, all ? undefined : MAX_ELIGIBLE);
 
   const ineligible = candidates
     .filter((c) => !c.isEligible)
     .sort(inCostOrder)
-    .slice(0, MAX_INELIGIBLE);
+    .slice(0, all ? undefined : MAX_INELIGIBLE);
 
   return [...eligible, ...ineligible];
 }

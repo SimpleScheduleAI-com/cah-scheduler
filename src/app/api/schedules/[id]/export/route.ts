@@ -153,6 +153,7 @@ export async function GET(
             calledOutAt: callout.calledOutAt,
             staffFirstName: staff.firstName,
             staffLastName: staff.lastName,
+            staffRole: staff.role,
           })
           .from(callout)
           .innerJoin(staff, eq(callout.staffId, staff.id))
@@ -244,7 +245,7 @@ export async function GET(
     lcRows.push([
       "Callout",
       `${c.staffFirstName} ${c.staffLastName}`,
-      "",
+      roleLabel(c.staffRole),
       `${date} (${shiftType})`,
       c.reason,
       c.status,

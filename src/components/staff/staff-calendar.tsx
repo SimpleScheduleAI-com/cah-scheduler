@@ -4,7 +4,18 @@ import { useState, useEffect, useCallback } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { format, parseISO, startOfMonth, endOfMonth, eachDayOfInterval, addMonths, subMonths, isSameMonth, isWeekend } from "date-fns";
+import { calendarMarks } from "@/lib/nurse/schedule-helpers";
+import {
+  format,
+  parseISO,
+  startOfMonth,
+  endOfMonth,
+  eachDayOfInterval,
+  addMonths,
+  subMonths,
+  isSameMonth,
+  isWeekend,
+} from "date-fns";
 
 interface ShiftData {
   assignmentId: string;
@@ -69,7 +80,7 @@ export function StaffCalendar({ staffId, defaultDate }: StaffCalendarProps) {
 
     try {
       const res = await fetch(
-        `/api/staff/${staffId}/schedule?startDate=${startDate}&endDate=${endDate}`
+        `/api/staff/${staffId}/schedule?startDate=${startDate}&endDate=${endDate}`,
       );
       const data = await res.json();
       setDays(data.days || []);
@@ -141,7 +152,10 @@ export function StaffCalendar({ staffId, defaultDate }: StaffCalendarProps) {
           <div className="grid grid-cols-7">
             {/* Empty cells for days before the first of the month */}
             {Array.from({ length: firstDayOfWeek }).map((_, i) => (
-              <div key={`empty-${i}`} className="min-h-[80px] border-t border-r bg-muted/30" />
+              <div
+                key={`empty-${i}`}
+                className="min-h-[80px] border-t border-r bg-muted/30"
+              />
             ))}
 
             {/* Actual days */}
@@ -195,7 +209,11 @@ function DayCell({
   dayData?: DayData;
   isWeekend: boolean;
 }) {
-  const hasShifts = dayData && dayData.shifts.length > 0;
+  // A shift she was taken off is not hers: to the manager the day is off.
+  const marks = (dayData ? calendarMarks(dayData) : []).filter(
+    (m) => m.kind !== "takenOff",
+  );
+  const hasShifts = marks.length > 0;
   const hasLeave = dayData && dayData.leave;
   const isOff = !hasShifts && !hasLeave;
 
@@ -211,32 +229,63 @@ function DayCell({
 
       {hasLeave && (
         <div className="mb-1 rounded bg-green-100 px-1 py-0.5 text-[10px] text-green-800">
-          {LEAVE_TYPE_LABELS[dayData.leave!.leaveType] || dayData.leave!.leaveType}
+          {LEAVE_TYPE_LABELS[dayData.leave!.leaveType] ||
+            dayData.leave!.leaveType}
         </div>
       )}
 
       {hasShifts && (
         <div className="space-y-0.5">
-          {dayData.shifts.map((shift) => (
-            <div
-              key={shift.assignmentId}
-              className={`rounded px-1 py-0.5 text-[10px] text-white ${
-                shift.shiftType === "day" ? "bg-[#2d5a4a]" :
-                shift.shiftType === "night" ? "bg-[#1a2332]" : "bg-gray-500"
-              }`}
-            >
-              <div className="flex items-center gap-0.5">
-                <span>{shift.shiftType === "day" ? "D" : shift.shiftType === "night" ? "N" : "E"}</span>
-                {shift.isChargeNurse && (
-                  <Badge variant="secondary" className="h-3 px-0.5 text-[8px]">C</Badge>
-                )}
-                {shift.isOvertime && (
-                  <Badge variant="destructive" className="h-3 px-0.5 text-[8px]">OT</Badge>
-                )}
+          {marks.map(({ shift, kind }) =>
+            kind === "calledOut" ? (
+              <div
+                key={shift.assignmentId}
+                className="px-1 text-[10px] text-muted-foreground"
+              >
+                Called out
               </div>
-              <div className="truncate text-[9px] opacity-90">{shift.unit}</div>
-            </div>
-          ))}
+            ) : (
+              <div
+                key={shift.assignmentId}
+                className={`rounded px-1 py-0.5 text-[10px] text-white ${
+                  shift.shiftType === "day"
+                    ? "bg-[#2d5a4a]"
+                    : shift.shiftType === "night"
+                      ? "bg-[#1a2332]"
+                      : "bg-gray-500"
+                }`}
+              >
+                <div className="flex items-center gap-0.5">
+                  <span>
+                    {shift.shiftType === "day"
+                      ? "D"
+                      : shift.shiftType === "night"
+                        ? "N"
+                        : "E"}
+                  </span>
+                  {shift.isChargeNurse && (
+                    <Badge
+                      variant="secondary"
+                      className="h-3 px-0.5 text-[8px]"
+                    >
+                      C
+                    </Badge>
+                  )}
+                  {shift.isOvertime && (
+                    <Badge
+                      variant="destructive"
+                      className="h-3 px-0.5 text-[8px]"
+                    >
+                      OT
+                    </Badge>
+                  )}
+                </div>
+                <div className="truncate text-[9px] opacity-90">
+                  {shift.unit}
+                </div>
+              </div>
+            ),
+          )}
         </div>
       )}
 

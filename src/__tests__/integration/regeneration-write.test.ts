@@ -296,7 +296,12 @@ async function previousThenFailed(fail: "inWrite" | "lastBuild") {
   ]);
   expect(first).toEqual({ status: "completed", error: null });
   const before = snapshot(sqlite, scheduleId);
-  expect(before.assignments).toHaveLength(2);
+  // Next to them: the records that the seed's own requests name, kept as history.
+  expect(
+    (before.assignments as { status: string }[]).filter(
+      (a) => a.status === "assigned",
+    ),
+  ).toHaveLength(2);
   expect(before.options).toHaveLength(2);
   expect(before.ledger).toHaveLength(1);
 
@@ -362,8 +367,7 @@ describe("a regeneration that fails keeps the previous draft", () => {
     expect(cost.description).not.toMatch(/cost_/);
   });
 
-  // The write runs with foreign-key enforcement off (for the old rows'
-  // callout references), so it checks the new assignments itself.
+  // Foreign keys are checked at the commit; this check comes first, in words.
   it("a new assignment naming a nurse who does not exist rolls the write back", async () => {
     const dbMod = await seededDb();
     const { sqlite, scheduleId } = dbMod;
@@ -384,5 +388,105 @@ describe("a regeneration that fails keeps the previous draft", () => {
     expect(second.error).toContain("no longer exists");
     expect(snapshot(sqlite, scheduleId)).toEqual(before);
     expect(sqlite.pragma("foreign_keys", { simple: true })).toBe(1);
+  });
+
+  // Browser test 2026-12-22 (tracker 125a): the run left callouts, open shifts and
+  // swaps naming rows it had deleted. The option path:
+  // scenarios/replace-keeps-history.test.ts.
+  it("keeps what requests name, closes the waiting ones, and leaves nothing dangling", async () => {
+    const dbMod = await seededDb();
+    const { sqlite, scheduleId } = dbMod;
+    const { nurses, holidayShift, otherShift } = fixture(sqlite, scheduleId);
+    const [alice, bob, cara] = nurses;
+    // Requests of the seed itself are not this test's.
+    for (const t of ["callout", "open_shift", "shift_swap_request"])
+      sqlite.prepare(`DELETE FROM ${t}`).run();
+    const drafts = [
+      draft(sqlite, holidayShift, alice),
+      draft(sqlite, otherShift, cara),
+    ];
+    expect((await generate(dbMod, drafts)).status).toBe("completed");
+    const rowOf = (who: string) =>
+      (
+        sqlite
+          .prepare(
+            "SELECT id FROM assignment WHERE schedule_id = ? AND staff_id = ? AND status = 'assigned'",
+          )
+          .get(scheduleId, who) as { id: string }
+      ).id;
+    const [a, c] = [rowOf(alice), rowOf(cara)];
+    const callout = sqlite.prepare(
+      "INSERT INTO callout (id, assignment_id, staff_id, shift_id, reason, status, called_out_at) VALUES (?, ?, ?, ?, 'sick', ?, '2026-02-01')",
+    );
+    callout.run("open", a, alice, holidayShift, "open");
+    callout.run("filled", c, cara, otherShift, "filled");
+    sqlite
+      .prepare(
+        "INSERT INTO shift_swap_request (id, requesting_assignment_id, requesting_staff_id, target_assignment_id, target_staff_id, status) VALUES ('swap', ?, ?, ?, ?, 'pending')",
+      )
+      .run(a, alice, c, cara);
+    sqlite
+      .prepare(
+        "INSERT INTO open_shift (id, shift_id, original_staff_id, original_assignment_id, filled_by_assignment_id, reason, status) VALUES ('os', ?, ?, ?, ?, 'other', 'filled')",
+      )
+      .run(otherShift, alice, a, c);
+
+    // Cara keeps her shift, Bob takes Alice's.
+    expect(
+      await generate(dbMod, [
+        draft(sqlite, holidayShift, bob),
+        draft(sqlite, otherShift, cara),
+      ]),
+    ).toEqual({ status: "completed", error: null });
+    expect(sqlite.pragma("foreign_key_check")).toEqual([]);
+    expect(
+      sqlite
+        .prepare(
+          "SELECT staff_id s, status FROM assignment WHERE schedule_id = ? ORDER BY status, s",
+        )
+        .all(scheduleId),
+    ).toEqual([
+      ...[bob, cara].sort().map((s) => ({ s, status: "assigned" })),
+      { s: alice, status: "cancelled" },
+    ]);
+    expect(
+      sqlite.prepare("SELECT id, status FROM callout ORDER BY id").all(),
+    ).toEqual([
+      { id: "filled", status: "filled" },
+      { id: "open", status: "unfilled_approved" },
+    ]);
+    expect(
+      sqlite
+        .prepare("SELECT status, denial_reason r FROM shift_swap_request")
+        .get(),
+    ).toEqual({ status: "denied", r: "The schedule was generated again." });
+    expect(
+      sqlite
+        .prepare(
+          "SELECT staff_id s FROM notification WHERE type LIKE 'swap%' ORDER BY s",
+        )
+        .all(),
+    ).toEqual([alice, cara].sort().map((s) => ({ s })));
+
+    // And again, over the kept records.
+    expect((await generate(dbMod, drafts)).status).toBe("completed");
+    expect(sqlite.pragma("foreign_key_check")).toEqual([]);
+    expect([rowOf(alice), rowOf(cara)]).toEqual([a, c]);
+  });
+
+  it("a database error is told in plain words", async () => {
+    const dbMod = await seededDb();
+    const { sqlite, scheduleId } = dbMod;
+    const { nurses, otherShift } = fixture(sqlite, scheduleId);
+    sqlite.exec(
+      "CREATE TRIGGER no_insert BEFORE INSERT ON assignment BEGIN SELECT RAISE(ABORT, 'refused'); END",
+    );
+    expect(
+      await generate(dbMod, [draft(sqlite, otherShift, nurses[0])]),
+    ).toEqual({
+      status: "failed",
+      error:
+        "The schedule could not be saved. Nothing was changed. Generate again.",
+    });
   });
 });

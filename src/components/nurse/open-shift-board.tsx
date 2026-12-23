@@ -8,20 +8,13 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
 import { fetchJson } from "@/lib/fetch-json";
+import { roleLabel } from "@/lib/staffing/labels";
+import {
+  boardCards,
+  type BoardCard,
+  type BoardShift,
+} from "@/lib/nurse/board-shifts";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
-
-interface BoardShift {
-  id: string;
-  date: string;
-  shiftType: string;
-  shiftName: string;
-  startTime: string;
-  endTime: string;
-  unit: string;
-  priority: string;
-  interested: boolean;
-  interestCount: number;
-}
 
 /**
  * "Open shifts you can pick up" — the nurse side of open-shift coverage.
@@ -56,15 +49,22 @@ export function OpenShiftBoard() {
     busy: busyId !== null,
   });
 
-  async function toggleInterest(s: BoardShift) {
+  async function toggleInterest(s: BoardCard) {
     setBusyId(s.id);
     try {
-      const res = await fetch(`/api/my/open-shifts/${s.id}/interest`, {
-        method: s.interested ? "DELETE" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: s.interested ? undefined : JSON.stringify({}),
-      });
-      if (!res.ok) {
+      // One card can stand for two open places of the same shift: the hand goes
+      // up, or down, for each one where it is not already.
+      let refused: Response | null = null;
+      for (const id of s.interested ? s.postingIds : s.withoutHer) {
+        const res = await fetch(`/api/my/open-shifts/${id}/interest`, {
+          method: s.interested ? "DELETE" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: s.interested ? undefined : JSON.stringify({}),
+        });
+        if (!res.ok) refused = res;
+      }
+      if (refused) {
+        const res = refused;
         const data = await res.json().catch(() => ({}));
         addToast({
           title: "Could not update",
@@ -102,7 +102,7 @@ export function OpenShiftBoard() {
       </CardHeader>
       <CardContent className="p-0">
         <ul className="divide-y divide-border">
-          {shifts.map((s) => (
+          {boardCards(shifts).map((s) => (
             <li
               key={s.id}
               className="flex items-center justify-between gap-3 px-6 py-3"
@@ -124,7 +124,10 @@ export function OpenShiftBoard() {
                   )}
                 </div>
                 <div className="text-sm text-muted-foreground">
-                  {s.shiftName} {s.startTime}–{s.endTime} · {s.unit}
+                  {s.shiftName} {s.startTime}–{s.endTime} · {s.unit} ·{" "}
+                  {roleLabel(s.role)}
+                  {s.postingIds.length > 1 &&
+                    ` · ${s.postingIds.length} places open`}
                 </div>
               </div>
               <Button

@@ -1155,6 +1155,22 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   shows a cancelled shift must ask it, or it tells a nurse her manager removed that she is
   on leave. A new path that cancels or restores a row must
   write its own audit entry for that row.
+- **Never delete and rewrite a schedule's assignments directly (1.32.10).** Applying an
+  option failed on the foreign key; the generator had foreign keys turned OFF for its
+  write, so callouts, open shifts and swaps were left naming rows that were gone (even
+  `set null` does not fire then). Both call `replaceAssignments`
+  (`src/lib/schedules/replace-assignments.ts`): it closes what is waiting and keeps the
+  named rows as `cancelled` with `REPLACED_NOTE`. Such a row is history only. Three
+  consequences: whatever puts a nurse on a shift goes through `putOnShift` or `handOver`
+  (`replaced-record.ts`), or the unique index on nurse and shift refuses her; a page that
+  lists cancelled rows must drop those with `isReplacedRecord`; a new table that names an
+  assignment must be added to `namedAssignmentIds`. Do not turn `foreign_keys` off for a
+  write: use `PRAGMA defer_foreign_keys = ON` inside the transaction. Databases from
+  before 1.32.10 can still hold dangling references (`PRAGMA foreign_key_check`); the
+  swap pages then say "Shift no longer in the schedule".
+- **The overtime mark of a new shift does not say whether the shift causes overtime**
+  (1.32.10). The mark is on the last shifts of the week. Compare `overtimeHoursInWeek`
+  before and after.
 - **A preview with its own rules will disagree with the action.** The approval window
   had a shorter list than the approval. Both call one function; do not add a check to
   only one of the two routes.

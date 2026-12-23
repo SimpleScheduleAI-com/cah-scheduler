@@ -95,7 +95,7 @@ For each shift:
       ↓
 Rank candidates by suitability
       ↓
-Present top 3 candidates with reasons
+Present the best candidates with reasons
       ↓
 Manager approves one → Assignment created!
 ```
@@ -104,13 +104,14 @@ Manager approves one → Assignment created!
 
 - Go to Coverage page (`/open-shifts`)
 - See "Pending Approval" requests
-- Click "Review" to see top 3 candidates
+- Click "Review" to see the first 3 candidates; **Show all** lists the others
 - Each candidate card shows a **Pros / Cons** breakdown:
   - **Pros (green ✓):** float pool source, competency level, home unit match, reliability rating, charge-qualified (when the original nurse held the charge role)
   - **Cons (amber ✗):** overtime cost, weekend burden (≥ 3 weekends already worked this period), consecutive-day fatigue (≥ 4 consecutive days before this shift)
   - **Cons (red ✗):** "Not charge nurse qualified — will create hard rule violation" when the original nurse was charge and this candidate is not
 - A **charge nurse warning banner** appears at the top of the dialog when the original nurse held the charge role and none of the candidates are charge-qualified (Level 4+)
 - Click "Approve" on chosen candidate
+- If none of them fits, click **Contact Agency**. This records that you asked an agency; nobody is assigned yet. The request stays in the Pending list as "Agency requested" until you assign somebody or cancel it
 - Assignment is created automatically
 - The rules are checked again when you click Approve. If the nurse can no longer take the shift, nothing is changed and the app gives the reason. If a colleague has already filled it, the app says who was assigned
 
@@ -278,6 +279,10 @@ A request that was already approved or denied cannot be changed. Log a new one i
 >
 > **Resolution:** Deny the request and explain why, or find a different swap partner.
 
+### If the Schedule Is Generated Again
+
+When you unpublish a schedule and generate it again, or put another saved option in its place, the shifts change. Swap requests that were still waiting are denied with the reason "The schedule was generated again" (or "Another option was applied to the schedule"), and both nurses are told. Requests you had already decided stay in the list with their dates and names.
+
 ### Open Requests
 
 Sometimes staff cannot find a specific trade partner:
@@ -405,7 +410,7 @@ A written reason protects the hospital from fairness disputes. Staff have a righ
   1. Select the requesting staff member and the shift they want to give up
   2. Select a colleague and the shift she gives in return, or leave the colleague blank for an open request
   3. Add optional notes and click **Submit Request**. If the app refuses it, the window stays open and says why
-- **Approve** pending swaps: the app checks the safety rules, then shows who gets which shift, or why the swap cannot be made
+- **Approve** pending swaps: the app checks the safety rules, then shows who gets which shift, or why the swap cannot be made. If the colleague has not said yes, the window tells you: "Ann Lee has not accepted this swap yet." You can still approve, but ask her first
 - **Deny** pending swaps — request stays on file with Denied status
 - Filter by status (All / Pending / Approved / Denied)
 

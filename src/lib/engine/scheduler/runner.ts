@@ -10,6 +10,12 @@ import { and, eq } from "drizzle-orm";
 import { preferenceChecks } from "@/lib/scenarios/preference-misses";
 import { syncScheduleHolidayRows } from "@/lib/holidays/holiday-tracking";
 import {
+  replaceAssignments,
+  tellClosedRequests,
+  type ClosedRequests,
+} from "@/lib/schedules/replace-assignments";
+import { GENERATED_AGAIN } from "@/lib/schedules/replace-reasons";
+import {
   generateSchedule,
   buildSchedulerContext,
   BALANCED,
@@ -860,38 +866,41 @@ function setWaitingText(jobId: string) {
 // ─── Write the Fairness pick's assignments to the assignment table ───────────
 // Called inside the job's one write transaction (runLockedJob, step 4).
 
-function writeAssignments(drafts: AssignmentDraft[], scheduleId: string): void {
-  db.transaction(() => {
-    for (const draft of drafts) {
-      db.insert(assignment)
-        .values({
-          shiftId: draft.shiftId,
-          staffId: draft.staffId,
-          scheduleId,
-          status: "assigned",
-          isChargeNurse: draft.isChargeNurse,
-          isOvertime: draft.isOvertime,
-          isFloat: draft.isFloat,
-          floatFromUnit: draft.floatFromUnit,
-          assignmentSource: "auto_generated",
-        })
-        .run();
-    }
+function writeAssignments(
+  drafts: AssignmentDraft[],
+  scheduleId: string,
+): ClosedRequests {
+  return db.transaction(() => {
+    const closed = replaceAssignments(
+      scheduleId,
+      drafts.map((draft) => ({
+        shiftId: draft.shiftId,
+        staffId: draft.staffId,
+        status: "assigned" as const,
+        isChargeNurse: draft.isChargeNurse,
+        isOvertime: draft.isOvertime,
+        isFloat: draft.isFloat,
+        floatFromUnit: draft.floatFromUnit,
+        assignmentSource: "auto_generated" as const,
+      })),
+      GENERATED_AGAIN,
+    );
 
     // Annual holiday ledger: rebuilt from the assignments just written, in the
     // same transaction. (Pre-v1.11.1 this inserted per draft and swallowed the
     // unique-index error, so a nurse who held a holiday in an earlier
     // generation kept the credit after regeneration gave it to someone else.)
     syncScheduleHolidayRows(scheduleId);
+    return closed;
   });
 }
 
 /**
  * Throws when an assignment row of `scheduleId` names a shift, a nurse or a
- * schedule that does not exist. The job writes with foreign-key enforcement
- * off (see the write in runLockedJob), so this is the check enforcement would
- * have made on the inserts; the throw rolls the write back. Only this
- * schedule's rows are judged.
+ * schedule that does not exist. The job's foreign keys are checked at the commit
+ * (see the write in runLockedJob); this check comes first, so the manager reads
+ * what is wrong. The throw rolls the write back. Only this schedule's rows are
+ * judged.
  */
 function assertWrittenAssignmentsResolve(scheduleId: string): void {
   const broken = db.$client
@@ -1353,188 +1362,178 @@ async function runLockedJob(
       cost: costSeed,
     };
 
-    // Foreign-key enforcement is off for the whole transaction (a pragma
-    // cannot change inside one): historical callout and shift-swap-request
-    // records reference assignment.id with no CASCADE / SET NULL and would
-    // otherwise block the delete of the old assignments. Their stale IDs stay
-    // as audit trail. With enforcement off the inserts are not checked either,
-    // so the transaction checks the new assignments itself before it commits
-    // (`assertWrittenAssignmentsResolve`). try/finally turns enforcement back
-    // on whatever happens, or the connection would accept FK-violating writes
-    // for the rest of the process lifetime.
-    try {
-      db.$client.pragma("foreign_keys = OFF");
-      db.transaction(() => {
-        db.delete(assignment)
-          .where(eq(assignment.scheduleId, scheduleId))
-          .run();
-        db.delete(scenario).where(eq(scenario.scheduleId, scheduleId)).run();
-        // Inserts the Fairness pick and rebuilds this schedule's holiday-ledger
-        // rows from it (dropping the old run's).
-        writeAssignments(fairest.assignments, scheduleId);
-        assertWrittenAssignmentsResolve(scheduleId);
-        db.update(schedule)
-          .set({ status: "draft", updatedAt: new Date().toISOString() })
-          .where(eq(schedule.id, scheduleId))
-          .run();
+    // Foreign keys stay on; their check waits for the commit, so that a new
+    // assignment naming a nurse or shift that is gone is reported in words
+    // (`assertWrittenAssignmentsResolve`). What swap requests, callouts and open
+    // shifts name is kept as history (`replaceAssignments`, 1.32.10).
+    const closedRequests = db.transaction(() => {
+      db.$client.pragma("defer_foreign_keys = ON");
+      db.delete(scenario).where(eq(scenario.scheduleId, scheduleId)).run();
+      // Replaces the old assignments with the Fairness pick and rebuilds this
+      // schedule's holiday-ledger rows from it (dropping the old run's).
+      const closed = writeAssignments(fairest.assignments, scheduleId);
+      assertWrittenAssignmentsResolve(scheduleId);
+      db.update(schedule)
+        .set({ status: "draft", updatedAt: new Date().toISOString() })
+        .where(eq(schedule.id, scheduleId))
+        .run();
 
-        // ── 5. The two rows (Fairness selected, Cost a draft alternative) ─
-        db.insert(scenario)
-          .values({
-            scheduleId,
-            name: SCENARIO_NAMES.fair,
-            description: variantText("fair", fairest),
-            ...storedScores(fairest),
-            assignmentSnapshot: snapshotOf(fairest),
-            fairnessFigures: fairest.figures,
-            offered: null,
-            notOfferedReason: null,
-            hardViolations: [],
-            softViolations: [],
-            status: "selected",
-          })
-          .run();
-        db.insert(scenario)
-          .values({
-            scheduleId,
-            name: SCENARIO_NAMES.cost,
-            description: variantText("cost", costStored, cheapest !== null),
-            ...storedScores(costStored),
-            assignmentSnapshot: snapshotOf(costStored),
-            fairnessFigures: costFigures,
+      // ── 5. The two rows (Fairness selected, Cost a draft alternative) ─
+      db.insert(scenario)
+        .values({
+          scheduleId,
+          name: SCENARIO_NAMES.fair,
+          description: variantText("fair", fairest),
+          ...storedScores(fairest),
+          assignmentSnapshot: snapshotOf(fairest),
+          fairnessFigures: fairest.figures,
+          offered: null,
+          notOfferedReason: null,
+          hardViolations: [],
+          softViolations: [],
+          status: "selected",
+        })
+        .run();
+      db.insert(scenario)
+        .values({
+          scheduleId,
+          name: SCENARIO_NAMES.cost,
+          description: variantText("cost", costStored, cheapest !== null),
+          ...storedScores(costStored),
+          assignmentSnapshot: snapshotOf(costStored),
+          fairnessFigures: costFigures,
+          ...costVerdict,
+          hardViolations: [],
+          softViolations: [],
+          status: "draft",
+        })
+        .run();
+
+      // ── 6. Audit log entries (one per row) ────────────────────────────
+      db.insert(exceptionLog)
+        .values({
+          entityType: "schedule",
+          entityId: scheduleId,
+          action: "schedule_auto_generated",
+          description:
+            `Fairness Optimized schedule auto-generated: ${fairest.assignments.length} assignments, ` +
+            `${fairest.short.shortShifts} shifts short of a required role, ` +
+            `${fairest.coverGaps.chargeMissing} shifts without a charge nurse, ` +
+            `${fairest.coverGaps.supervisorMissing} ICU/ER shifts without an RN supervisor` +
+            (suspicious.length > 0
+              ? `, ${suspicious.length} SUSPICIOUS understaffed (possible scheduler bug — check suspiciousUnderstaffing in newState)`
+              : "") +
+            // Regular nurses' Saturday or Sunday days off that gave way
+            // (1.26.0), in the card's words.
+            (weekendDaysOffLine(fairest.figures)
+              ? `. ${weekendDaysOffLine(fairest.figures)}`
+              : "") +
+            // Weekends of nurses over the limit given to per-diem, other
+            // staff or agency (handOffExtraWeekends), in the card's words.
+            (weekendHandOffLine(fairest.figures)
+              ? `. ${weekendHandOffLine(fairest.figures)}`
+              : "") +
+            // Weekend shifts kept with agency for the weekend limits.
+            (weekendKeptWithAgencyLine(fairest.figures)
+              ? `. ${weekendKeptWithAgencyLine(fairest.figures)}`
+              : "") +
+            // A charge nurse or supervisor added to a full shift in the
+            // final check (1.27.1), in the card's words.
+            (finalFillLine(fairest.figures)
+              ? `. ${finalFillLine(fairest.figures)}`
+              : ""),
+          newState: {
+            variant: "fair",
+            storedCandidate: fairest.source,
+            assignmentCount: fairest.assignments.length,
+            understaffedCount: fairest.understaffed.length,
+            shortShifts: fairest.short.shortShifts,
+            shortPlaces: fairest.short.shortPlaces,
+            chargeMissing: fairest.coverGaps.chargeMissing,
+            supervisorMissing: fairest.coverGaps.supervisorMissing,
+            scores: fairest.score,
+            baseSeed,
+            seeds,
+            // Assignments the baseline build holds through the weekend
+            // exchanges that cost nothing (takeFreeFairnessExchanges; two per
+            // exchange); 0 = none were taken.
+            freeExchangeAssignments: freeExchanges.changed,
+            freeExchangeRefusal: freeExchanges.reason,
+            // Empty array = scheduler is working correctly.
+            // Non-empty = shifts were under-filled without a documented reason despite
+            // having enough staff — investigate validate-output.ts for the root cause.
+            suspiciousUnderstaffingCount: suspicious.length,
+            suspiciousUnderstaffing: suspicious.length > 0 ? suspicious : [],
+            // Every build, by source: its six figures, dollars and whether it
+            // was in the pool.
+            candidates,
+          },
+          performedBy: "system",
+          createdAt: now,
+        })
+        .run();
+
+      db.insert(exceptionLog)
+        .values({
+          entityType: "schedule",
+          entityId: scheduleId,
+          action: "schedule_auto_generated",
+          description: cheapest
+            ? (cuts.length > 0
+                ? "Cost Optimized offered with contract cuts"
+                : "Cost Optimized offered") +
+              `: ${cheapest.assignments.length} assignments` +
+              (finalFillLine(cheapest.figures)
+                ? `. ${finalFillLine(cheapest.figures)}`
+                : "") +
+              // The nurses it gives fewer hours while below contract
+              // (1.28.0), every one of them, in the card's words.
+              (cuts.length > 0
+                ? `. ${contractCutsHeading(cuts.length)} ` +
+                  cutsListed
+                    .map((c) => contractCutLine(c, cutNames))
+                    .join("; ") +
+                  "."
+                : "")
+            : `Cost Optimized not offered: ${notOfferedSentence(costVerdict.notOfferedReason!)}`,
+          newState: {
+            variant: "cost",
+            storedCandidate: costStored.source,
             ...costVerdict,
-            hardViolations: [],
-            softViolations: [],
-            status: "draft",
-          })
-          .run();
-
-        // ── 6. Audit log entries (one per row) ────────────────────────────
-        db.insert(exceptionLog)
-          .values({
-            entityType: "schedule",
-            entityId: scheduleId,
-            action: "schedule_auto_generated",
-            description:
-              `Fairness Optimized schedule auto-generated: ${fairest.assignments.length} assignments, ` +
-              `${fairest.short.shortShifts} shifts short of a required role, ` +
-              `${fairest.coverGaps.chargeMissing} shifts without a charge nurse, ` +
-              `${fairest.coverGaps.supervisorMissing} ICU/ER shifts without an RN supervisor` +
-              (suspicious.length > 0
-                ? `, ${suspicious.length} SUSPICIOUS understaffed (possible scheduler bug — check suspiciousUnderstaffing in newState)`
-                : "") +
-              // Regular nurses' Saturday or Sunday days off that gave way
-              // (1.26.0), in the card's words.
-              (weekendDaysOffLine(fairest.figures)
-                ? `. ${weekendDaysOffLine(fairest.figures)}`
-                : "") +
-              // Weekends of nurses over the limit given to per-diem, other
-              // staff or agency (handOffExtraWeekends), in the card's words.
-              (weekendHandOffLine(fairest.figures)
-                ? `. ${weekendHandOffLine(fairest.figures)}`
-                : "") +
-              // Weekend shifts kept with agency for the weekend limits.
-              (weekendKeptWithAgencyLine(fairest.figures)
-                ? `. ${weekendKeptWithAgencyLine(fairest.figures)}`
-                : "") +
-              // A charge nurse or supervisor added to a full shift in the
-              // final check (1.27.1), in the card's words.
-              (finalFillLine(fairest.figures)
-                ? `. ${finalFillLine(fairest.figures)}`
-                : ""),
-            newState: {
-              variant: "fair",
-              storedCandidate: fairest.source,
-              assignmentCount: fairest.assignments.length,
-              understaffedCount: fairest.understaffed.length,
-              shortShifts: fairest.short.shortShifts,
-              shortPlaces: fairest.short.shortPlaces,
-              chargeMissing: fairest.coverGaps.chargeMissing,
-              supervisorMissing: fairest.coverGaps.supervisorMissing,
-              scores: fairest.score,
-              baseSeed,
-              seeds,
-              // Assignments the baseline build holds through the weekend
-              // exchanges that cost nothing (takeFreeFairnessExchanges; two per
-              // exchange); 0 = none were taken.
-              freeExchangeAssignments: freeExchanges.changed,
-              freeExchangeRefusal: freeExchanges.reason,
-              // Empty array = scheduler is working correctly.
-              // Non-empty = shifts were under-filled without a documented reason despite
-              // having enough staff — investigate validate-output.ts for the root cause.
-              suspiciousUnderstaffingCount: suspicious.length,
-              suspiciousUnderstaffing: suspicious.length > 0 ? suspicious : [],
-              // Every build, by source: its six figures, dollars and whether it
-              // was in the pool.
-              candidates,
-            },
-            performedBy: "system",
-            createdAt: now,
-          })
-          .run();
-
-        db.insert(exceptionLog)
-          .values({
-            entityType: "schedule",
-            entityId: scheduleId,
-            action: "schedule_auto_generated",
-            description: cheapest
-              ? (cuts.length > 0
-                  ? "Cost Optimized offered with contract cuts"
-                  : "Cost Optimized offered") +
-                `: ${cheapest.assignments.length} assignments` +
-                (finalFillLine(cheapest.figures)
-                  ? `. ${finalFillLine(cheapest.figures)}`
-                  : "") +
-                // The nurses it gives fewer hours while below contract
-                // (1.28.0), every one of them, in the card's words.
-                (cuts.length > 0
-                  ? `. ${contractCutsHeading(cuts.length)} ` +
-                    cutsListed
-                      .map((c) => contractCutLine(c, cutNames))
-                      .join("; ") +
-                    "."
-                  : "")
-              : `Cost Optimized not offered: ${notOfferedSentence(costVerdict.notOfferedReason!)}`,
-            newState: {
-              variant: "cost",
-              storedCandidate: costStored.source,
-              ...costVerdict,
-              assignmentCount: costStored.assignments.length,
-              understaffedCount: costStored.understaffed.length,
-              shortShifts: costStored.short.shortShifts,
-              scores: costStored.score,
-              baseSeed,
-              seeds,
-              dollars: costStored.dollars ?? null,
-              fairnessDollars: fairest.dollars ?? null,
-              // The build refused as the Cost pick because it covers less
-              // (1.25.1), with what it would have cost; null when none was.
-              refusedCandidate: refused
-                ? { source: refused.source, dollars: refused.dollars ?? null }
-                : null,
-              // The nurses the offered Cost pick cuts below contract, with
-              // their hours and names (1.28.0); empty when none.
-              contractCuts: cutsListed.map((c) => ({
-                ...c,
-                name: cutNames[c.staffId],
-              })),
-              // The nurses each pool build cuts below contract against the
-              // Fairness pick (cutBelowContract, by id; 1.28.0): what the
-              // Cost decision read. Kept here, not with the builds in the
-              // Fairness entry, because it depends on the Fairness pick.
-              cutsBySource: Object.fromEntries(
-                pool.map((c) => [c.source, cutBelowContract(c, fairest)]),
-              ),
-            },
-            performedBy: "system",
-            createdAt: now,
-          })
-          .run();
-      });
-    } finally {
-      db.$client.pragma("foreign_keys = ON");
-    }
+            assignmentCount: costStored.assignments.length,
+            understaffedCount: costStored.understaffed.length,
+            shortShifts: costStored.short.shortShifts,
+            scores: costStored.score,
+            baseSeed,
+            seeds,
+            dollars: costStored.dollars ?? null,
+            fairnessDollars: fairest.dollars ?? null,
+            // The build refused as the Cost pick because it covers less
+            // (1.25.1), with what it would have cost; null when none was.
+            refusedCandidate: refused
+              ? { source: refused.source, dollars: refused.dollars ?? null }
+              : null,
+            // The nurses the offered Cost pick cuts below contract, with
+            // their hours and names (1.28.0); empty when none.
+            contractCuts: cutsListed.map((c) => ({
+              ...c,
+              name: cutNames[c.staffId],
+            })),
+            // The nurses each pool build cuts below contract against the
+            // Fairness pick (cutBelowContract, by id; 1.28.0): what the
+            // Cost decision read. Kept here, not with the builds in the
+            // Fairness entry, because it depends on the Fairness pick.
+            cutsBySource: Object.fromEntries(
+              pool.map((c) => [c.source, cutBelowContract(c, fairest)]),
+            ),
+          },
+          performedBy: "system",
+          createdAt: now,
+        })
+        .run();
+      return closed;
+    });
+    tellClosedRequests(closedRequests);
 
     // ── 7. Mark job complete ──────────────────────────────────────────────
     const allUnderstaffed: UnderstaffedShift[] = fairest.understaffed.map(
@@ -1554,10 +1553,15 @@ async function runLockedJob(
       .where(eq(generationJob.id, jobId))
       .run();
   } catch (err) {
+    console.error("[generate] job failed", err);
     db.update(generationJob)
       .set({
         status: "failed",
-        error: String(err),
+        // The page shows this text: never the database driver's own words.
+        error:
+          err instanceof Error && err.name === "SqliteError"
+            ? "The schedule could not be saved. Nothing was changed. Generate again."
+            : String(err),
         completedAt: new Date().toISOString(),
       })
       .where(eq(generationJob.id, jobId))

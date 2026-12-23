@@ -7,6 +7,7 @@ import { GuideNudge } from "@/components/ui/guide-nudge";
 import { StaffTable } from "@/components/staff/staff-table";
 import { StaffFormDialog } from "@/components/staff/staff-form";
 import { StaffDetailDialog } from "@/components/staff/staff-detail-dialog";
+import { countOf } from "@/lib/text/count";
 import { fetchJson } from "@/lib/fetch-json";
 import { errorTextFrom } from "@/lib/api-error";
 
@@ -127,7 +128,7 @@ export default function StaffPage() {
         <div>
           <h1 className="text-2xl font-bold">Staff Management</h1>
           <p className="mt-1 text-muted-foreground">
-            {staff.length} staff members (
+            {countOf(staff.length, "staff member")} (
             {staff.filter((s) => s.isActive).length} active)
           </p>
         </div>

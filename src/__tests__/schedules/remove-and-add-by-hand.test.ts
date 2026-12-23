@@ -246,13 +246,13 @@ describe("adding a nurse by hand", () => {
     );
   });
 
-  it("names the list that shows a request an agency was approved for", async () => {
+  it("names the page also for a request an agency was asked for", async () => {
     const w = await world();
     const ann = w.put("ann", day(3));
     const id = w.vacate("approve", ann);
     await w.putOpenShift(id, { action: "approve", selectedStaffId: "agency" });
     const res = await w.add("bea", w.assignmentRow(ann).shiftId);
-    expect(res.body.note).toContain('on the Open Shifts page, under "All".');
+    expect(res.body.note).toContain("on the Open Shifts page.");
     expect((await w.putOpenShift(id, { action: "cancel" })).status).toBe(200);
   });
 

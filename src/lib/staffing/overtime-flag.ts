@@ -16,8 +16,8 @@
  * schedule the nurse has a row in that week.
  */
 import { db } from "@/db";
-import { assignment, shift, shiftDefinition } from "@/db/schema";
-import { and, eq, gte, lte } from "drizzle-orm";
+import { assignment, schedule, shift, shiftDefinition } from "@/db/schema";
+import { and, eq, gte, lte, ne } from "drizzle-orm";
 import { weekBounds } from "@/lib/date/week";
 import { isWorkingStatus } from "@/lib/staffing/load";
 import { scheduleCost } from "@/lib/cost/schedule-cost";
@@ -102,4 +102,36 @@ export function reflagOvertimeForWeeks(
       }
     }
   }
+}
+
+/**
+ * Her overtime hours in the Monday-to-Sunday week of `date`, by the cost rule that
+ * sets the marks, over every schedule of that week that is not archived. Read it
+ * before and after a change to say what the change adds.
+ */
+export function overtimeHoursInWeek(staffId: string, date: string): number {
+  const { weekStart, weekEnd } = weekBounds(date);
+  const schedules = db
+    .selectDistinct({ id: assignment.scheduleId })
+    .from(assignment)
+    .innerJoin(shift, eq(assignment.shiftId, shift.id))
+    .innerJoin(schedule, eq(assignment.scheduleId, schedule.id))
+    .where(
+      and(
+        eq(assignment.staffId, staffId),
+        gte(shift.date, weekStart),
+        lte(shift.date, weekEnd),
+        ne(schedule.status, "archived"),
+      ),
+    )
+    .all();
+  let hours = 0;
+  for (const s of schedules) {
+    for (const [key, premium] of scheduleCost(s.id).overtimeHoursByShift) {
+      const [who, day] = key.split("|");
+      if (who === staffId && day >= weekStart && day <= weekEnd)
+        hours += premium;
+    }
+  }
+  return hours;
 }

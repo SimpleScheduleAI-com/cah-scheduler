@@ -1,12 +1,13 @@
 /**
  * Pure, DB-free helpers for the nurse portal (Phase 2). Extracted so the
  * next-shift selection and calendar grouping logic are unit-testable without
- * rendering React. No imports, no side effects.
+ * rendering React. No side effects.
  *
  * The schedule endpoint (GET /api/staff/[id]/schedule) returns day-bucketed
  * data: `{ days: DayData[] }` where each day has a `shifts` array and an
  * optional `leave`. These helpers flatten and select from that shape.
  */
+import { isWorkingStatus } from "@/lib/staffing/working-status";
 
 export interface NurseShift {
   assignmentId: string;
@@ -60,6 +61,36 @@ export function cancelledShiftText(
     default:
       return "You're no longer on this shift. Ask your manager if you have a question about it.";
   }
+}
+
+export interface CalendarMark<S> {
+  shift: S;
+  /** "shift" is worked; the other two are a word on the day, not a shift. */
+  kind: "shift" | "calledOut" | "takenOff";
+}
+
+/**
+ * What a calendar shows of a day's assignments. Only a shift she works is drawn as
+ * one, and it comes first. A call-out is named. A shift her manager took her off is
+ * named too, unless leave covers the day: the leave says it. A shift given away in
+ * a swap is not shown.
+ */
+export function calendarMarks<S extends { status: string }>(day: {
+  shifts: S[];
+  leave: unknown;
+}): CalendarMark<S>[] {
+  const of = (
+    kind: CalendarMark<S>["kind"],
+    test: (status: string) => boolean,
+  ) =>
+    day.shifts
+      .filter((s) => test(s.status))
+      .map((shift) => ({ shift, kind }) as const);
+  return [
+    ...of("shift", isWorkingStatus),
+    ...of("calledOut", (status) => status === "called_out"),
+    ...(day.leave ? [] : of("takenOff", (status) => status === "cancelled")),
+  ];
 }
 
 /** Flatten day buckets into a single date-sorted list of shifts. */

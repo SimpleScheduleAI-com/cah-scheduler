@@ -4,10 +4,12 @@ import {
   openShiftInterest,
   shift,
   shiftDefinition,
+  staff,
 } from "@/db/schema";
 import { eq, and, gte, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { findCandidatesForShift } from "@/lib/coverage/find-candidates";
+import { STILL_OPEN_STATUSES } from "@/lib/coverage/open-shift-status";
 import { reopenIfCoverable } from "@/lib/coverage/reopen-open-shift";
 import { hospitalToday } from "@/lib/date/hospital-time";
 
@@ -49,17 +51,16 @@ export async function GET(request: Request) {
       startTime: shiftDefinition.startTime,
       endTime: shiftDefinition.endTime,
       unit: shiftDefinition.unit,
+      // The place is the leaving nurse's: her role is the one it needs.
+      role: staff.role,
     })
     .from(openShift)
     .innerJoin(shift, eq(openShift.shiftId, shift.id))
+    .innerJoin(staff, eq(openShift.originalStaffId, staff.id))
     .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
     .where(
       and(
-        inArray(openShift.status, [
-          "pending_approval",
-          "approved",
-          "no_candidates",
-        ]),
+        inArray(openShift.status, [...STILL_OPEN_STATUSES]),
         gte(shift.date, today),
       ),
     )
@@ -116,6 +117,7 @@ export async function GET(request: Request) {
       startTime: r.startTime,
       endTime: r.endTime,
       unit: r.unit,
+      role: r.role,
       priority: r.priority,
       interested: interests.some(
         (i) => i.openShiftId === r.id && i.staffId === callerStaffId,

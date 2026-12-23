@@ -11,6 +11,7 @@ import {
 } from "date-fns";
 import { Repeat } from "lucide-react";
 import { useSession } from "@/lib/auth/use-session";
+import { SHIFT_GONE } from "@/lib/swap/shift-gone";
 import { fetchJson } from "@/lib/fetch-json";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { useToast } from "@/components/ui/toast";
@@ -82,7 +83,7 @@ function shiftTypeLabel(t: string): string {
 }
 
 function fmtDate(d: string | null): string {
-  return d ? format(new Date(d + "T00:00:00"), "EEE, MMM d") : "—";
+  return d ? format(new Date(d + "T00:00:00"), "EEE, MMM d") : SHIFT_GONE;
 }
 
 /** Label + style for a swap in the "My requests" list. */

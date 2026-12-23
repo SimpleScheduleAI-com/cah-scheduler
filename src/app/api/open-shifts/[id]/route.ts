@@ -6,7 +6,12 @@ import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import { decidePlace } from "@/lib/coverage/place-check";
 import { assignedText } from "@/lib/coverage/fill-text";
-import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
+import { stillNeedsNurse } from "@/lib/coverage/open-shift-status";
+import { putOnShift } from "@/lib/schedules/replaced-record";
+import {
+  overtimeHoursInWeek,
+  reflagOvertimeForWeeks,
+} from "@/lib/staffing/overtime-flag";
 import { canBeCharge } from "@/lib/staffing/qualifications";
 import { notifyOpenShiftDecided } from "@/lib/notifications/open-shift-outcome";
 
@@ -14,13 +19,6 @@ type OpenShiftRow = typeof openShift.$inferSelect;
 type Outcome =
   | { refused: { status: number; body: { error: string } } }
   | { saved: OpenShiftRow; cautions?: string[] };
-
-/** Statuses in which the place is still empty. */
-const STILL_OPEN: readonly OpenShiftRow["status"][] = [
-  "pending_approval",
-  "approved",
-  "no_candidates",
-];
 
 function staffName(staffId: string): string {
   const s = db
@@ -33,7 +31,7 @@ function staffName(staffId: string): string {
 
 /** The 409 for an open shift that is no longer open; null while it is. */
 function closedRefusal(current: OpenShiftRow | undefined): Outcome | null {
-  if (current && STILL_OPEN.includes(current.status)) return null;
+  if (current && stillNeedsNurse(current.status)) return null;
   const error = !current
     ? "This open shift no longer exists."
     : current.status === "filled"
@@ -99,38 +97,33 @@ function fillOpenShift(
       .from(shift)
       .where(eq(shift.id, current.shiftId))
       .get()!;
-    const originalPlace = and(
-      eq(assignment.staffId, current.originalStaffId),
-      eq(assignment.shiftId, current.shiftId),
-    );
     // The replacement inherits the charge duty of the nurse who left, so the
     // shift keeps its charge nurse.
     const original = db
       .select({ isChargeNurse: assignment.isChargeNurse })
       .from(assignment)
-      .where(originalPlace)
+      .where(
+        and(
+          eq(assignment.staffId, current.originalStaffId),
+          eq(assignment.shiftId, current.shiftId),
+        ),
+      )
       .get();
     const filler = db.select().from(staff).where(eq(staff.id, staffId)).get();
 
-    const added = db
-      .insert(assignment)
-      .values({
-        shiftId: current.shiftId,
-        staffId,
-        scheduleId: target.scheduleId,
-        isChargeNurse: original?.isChargeNurse === true && canBeCharge(filler),
-        // Set by the re-flag below, from the cost rule, once the week is final.
-        isOvertime: false,
-        assignmentSource: how.assignmentSource,
-        notes: how.notes(current),
-      })
-      .returning()
-      .get();
-    // Hide the original nurse's assignment from the schedule grid.
-    db.update(assignment)
-      .set({ status: "called_out", updatedAt: new Date().toISOString() })
-      .where(originalPlace)
-      .run();
+    const overtimeBefore = overtimeHoursInWeek(staffId, target.date);
+    // The row of the nurse who left stays as it is: "cancelled" for a leave,
+    // "swapped" for a shift she gave away. She called out of nothing.
+    const added = putOnShift({
+      shiftId: current.shiftId,
+      staffId,
+      scheduleId: target.scheduleId,
+      isChargeNurse: original?.isChargeNurse === true && canBeCharge(filler),
+      // Set by the re-flag below, from the cost rule, once the week is final.
+      isOvertime: false,
+      assignmentSource: how.assignmentSource,
+      notes: how.notes(current),
+    });
     // The filler's week gained this shift; the original nurse's later shifts may
     // stop being overtime.
     reflagOvertimeForWeeks([staffId, current.originalStaffId], [target.date]);
@@ -149,17 +142,14 @@ function fillOpenShift(
       .where(eq(openShift.id, id))
       .returning()
       .get();
-    const marked = db
-      .select({ isOvertime: assignment.isOvertime })
-      .from(assignment)
-      .where(eq(assignment.id, added.id))
-      .get();
+    const addedOvertime =
+      overtimeHoursInWeek(staffId, target.date) - overtimeBefore;
     db.insert(exceptionLog)
       .values({
         entityType: "open_shift",
         entityId: id,
         action: "open_shift_filled",
-        description: `${how.logText}: ${assignedText(staffName(staffId), how.source, marked?.isOvertime === true)}`,
+        description: `${how.logText}: ${assignedText(staffName(staffId), how.source, addedOvertime)}`,
         previousState: { status: current.status },
         newState: {
           status: "filled",
@@ -252,7 +242,7 @@ export async function PUT(
             selectedSource: "agency",
             approvedAt: new Date().toISOString(),
             approvedBy: body.approvedBy || "nurse_manager",
-            notes: "Agency approved - awaiting agency confirmation",
+            notes: "Agency requested, nobody assigned yet",
           })
           .where(eq(openShift.id, id))
           .returning()
@@ -261,8 +251,9 @@ export async function PUT(
           .values({
             entityType: "open_shift",
             entityId: id,
-            action: "open_shift_filled",
-            description: `Coverage approved for agency staff. Requires external agency contact.`,
+            action: "agency_called",
+            description:
+              "Agency request recorded. Nobody is assigned yet: the shift still needs a nurse.",
             previousState: { status: current.status },
             newState: { status: "approved", selectedSource: "agency" },
             performedBy: body.approvedBy || "nurse_manager",

@@ -6,8 +6,20 @@
 export function hasManagerChrome(pathname: string | null): boolean {
   if (!pathname) return true;
   const isLogin = pathname === "/login" || pathname.startsWith("/login/");
-  const isNursePortal = pathname === "/my" || pathname.startsWith("/my/");
-  return !isLogin && !isNursePortal;
+  return !isLogin && !isNursePortal(pathname);
+}
+
+/**
+ * The demo strip resets the whole hospital, so it is the manager's (and the login
+ * page's). Nurse pages do not ask whether this is the demo: the server refuses a
+ * nurse that question (403).
+ */
+export function showsDemoBanner(pathname: string | null): boolean {
+  return !isNursePortal(pathname);
+}
+
+function isNursePortal(pathname: string | null): boolean {
+  return pathname === "/my" || !!pathname?.startsWith("/my/");
 }
 
 /**

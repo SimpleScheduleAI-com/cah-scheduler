@@ -45,6 +45,7 @@ import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dia
 import { fetchJson } from "@/lib/fetch-json";
 import { errorTextFrom } from "@/lib/api-error";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
+import { SHIFT_GONE } from "@/lib/swap/shift-gone";
 import { ApprovalPreview } from "@/components/swaps/approval-preview";
 
 interface SwapRequest {
@@ -152,6 +153,9 @@ export default function SwapsPage() {
   const [confirmOpenRequest, setConfirmOpenRequest] = useState(false);
   const [confirmEffects, setConfirmEffects] = useState<string[]>([]);
   const [confirmNotes, setConfirmNotes] = useState<string[]>([]);
+  const [confirmNotAccepted, setConfirmNotAccepted] = useState<string | null>(
+    null,
+  );
   const [confirmApproving, setConfirmApproving] = useState(false);
 
   // Log swap dialog state
@@ -231,6 +235,7 @@ export default function SwapsPage() {
       setConfirmOpenRequest(data.openRequest ?? false);
       setConfirmEffects(data.effects ?? []);
       setConfirmNotes(data.notes ?? []);
+      setConfirmNotAccepted(data.notAccepted ?? null);
       if (!data.valid && data.error) {
         setConfirmError(data.error);
       }
@@ -574,7 +579,7 @@ export default function SwapsPage() {
                               parseISO(req.requestorShiftDate),
                               "MMM d, yyyy",
                             )
-                          : "—"}
+                          : SHIFT_GONE}
                       </TableCell>
                       <TableCell>
                         {req.target ? (
@@ -588,7 +593,9 @@ export default function SwapsPage() {
                       <TableCell>
                         {req.targetShiftDate
                           ? format(parseISO(req.targetShiftDate), "MMM d, yyyy")
-                          : "—"}
+                          : req.targetAssignmentId
+                            ? SHIFT_GONE
+                            : "—"}
                       </TableCell>
                       <TableCell>
                         <Badge variant={statusColors[req.status]}>
@@ -845,6 +852,7 @@ export default function SwapsPage() {
               openRequest={confirmOpenRequest}
               effects={confirmEffects}
               notes={confirmNotes}
+              notAccepted={confirmNotAccepted}
             />
           )}
 

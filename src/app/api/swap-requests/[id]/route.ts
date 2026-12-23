@@ -22,12 +22,14 @@ import {
 import { findCandidatesForShift } from "@/lib/coverage/find-candidates";
 import { swapSides, swapViolations } from "@/lib/swap/swap-check";
 import {
+  ACCEPTED_NOTE,
   alreadyDecidedMessage,
   isOpenSwap,
   swapRequestProblem,
   voidPendingSwaps,
   type VoidedSwap,
 } from "@/lib/swap/swap-request-state";
+import { handOver } from "@/lib/schedules/replaced-record";
 import { hospitalToday } from "@/lib/date/hospital-time";
 import { tellVoidedSwaps } from "@/lib/swap/voided-swap-notices";
 import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
@@ -172,7 +174,7 @@ export async function PUT(
 
     // action === "accept": keep the swap PENDING for manager final approval,
     // but stamp the acceptance so the manager sees the target agreed.
-    const acceptanceNote = `Accepted by target nurse ${targetName} on ${today}`;
+    const acceptanceNote = `${ACCEPTED_NOTE} ${targetName} on ${today}`;
     const accepted = db
       .update(shiftSwapRequest)
       .set({ validationNotes: acceptanceNote })
@@ -409,18 +411,8 @@ export async function PUT(
         if (violations.length > 0) return { violations };
 
         const { requester, colleague } = sides;
-        const giveTo = (staffId: string, assignmentId: string) =>
-          db
-            .update(assignment)
-            .set({
-              staffId,
-              assignmentSource: "swap",
-              updatedAt: new Date().toISOString(),
-            })
-            .where(eq(assignment.id, assignmentId))
-            .run();
-        giveTo(colleague.staffId, requester.shift.assignmentId);
-        giveTo(requester.staffId, colleague.shift.assignmentId);
+        handOver(requester.shift.assignmentId, colleague.staffId);
+        handOver(colleague.shift.assignmentId, requester.staffId);
 
         // Holiday credit follows the shift to whoever now works it.
         syncHolidayRowsForShifts([

@@ -116,6 +116,20 @@ export function isOpenSwap(
   return !request.targetStaffId || !request.targetAssignmentId;
 }
 
+/** What the colleague's "accept" writes on the request; read by `notAcceptedYet`. */
+export const ACCEPTED_NOTE = "Accepted by target nurse";
+
+/**
+ * "Bea Test has not accepted this swap yet." for a waiting request aimed at a
+ * colleague who has not answered; null otherwise. A manager may approve before the
+ * answer, so the approval window says it.
+ */
+export function notAcceptedYet(request: SwapRequestRow): string | null {
+  if (request.status !== "pending" || isOpenSwap(request)) return null;
+  if (request.validationNotes?.startsWith(ACCEPTED_NOTE)) return null;
+  return `${staffNameOf(request.targetStaffId!)} has not accepted this swap yet.`;
+}
+
 /** A request the app denied by itself, with what its two nurses are told. */
 export interface VoidedSwap {
   requestingStaffId: string;

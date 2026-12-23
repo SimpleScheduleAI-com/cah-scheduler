@@ -52,6 +52,8 @@ import {
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { parseDbTime } from "@/lib/date/db-time";
 import { formatDateAs } from "@/lib/date/display";
+import { postedSchedules } from "@/lib/callout/posted-schedules";
+import { visibleCandidates } from "@/lib/coverage/visible-candidates";
 import { candidateCostLabel } from "@/lib/cost/format";
 
 interface EscalationStep {
@@ -186,6 +188,7 @@ export default function CalloutsPage() {
   // rows then say so instead of showing nothing.
   const [costUnavailable, setCostUnavailable] = useState(false);
   const [activeCalloutId, setActiveCalloutId] = useState<string | null>(null);
+  const [showAllCandidates, setShowAllCandidates] = useState(false);
   const [schedules, setSchedules] = useState<ScheduleInfo[]>([]);
   const [selectedScheduleId, setSelectedScheduleId] = useState("");
   const [staffFilter, setStaffFilter] = useState("");
@@ -217,7 +220,9 @@ export default function CalloutsPage() {
 
   const fetchSchedules = useCallback(async () => {
     try {
-      const scheds = await fetchJson<{ id: string }[]>("/api/schedules");
+      const scheds = postedSchedules(
+        await fetchJson<{ id: string; status: string }[]>("/api/schedules"),
+      );
       const detailed: ScheduleInfo[] = [];
       for (const s of scheds)
         detailed.push(await fetchJson<ScheduleInfo>(`/api/schedules/${s.id}`));
@@ -304,6 +309,7 @@ export default function CalloutsPage() {
     setCostUnavailable(costFailed);
     setEscalationOptions(options);
     setChargeNurseRequired(data.chargeNurseRequired ?? false);
+    setShowAllCandidates(false);
     setEscalationDialogOpen(true);
     addToast({
       title: "Callout logged",
@@ -446,6 +452,7 @@ export default function CalloutsPage() {
       return;
     }
     setActiveCalloutId(calloutId);
+    setShowAllCandidates(false);
     setEscalationDialogOpen(true);
   }
 
@@ -1023,14 +1030,16 @@ export default function CalloutsPage() {
               const bestMatchStaffId = escalationOptions.find(
                 (x) => x.isEligible && x.isAvailable,
               )?.staffId;
-              return escalationOptions.map((c, idx) => {
+              const shown = visibleCandidates(
+                escalationOptions,
+                showAllCandidates,
+              );
+              return shown.map((c, idx) => {
                 const eligibleCount = escalationOptions.filter(
                   (x) => x.isEligible,
                 ).length;
                 const showDivider =
-                  !c.isEligible &&
-                  idx > 0 &&
-                  escalationOptions[idx - 1].isEligible;
+                  !c.isEligible && idx > 0 && shown[idx - 1].isEligible;
                 const isBestMatch = c.staffId === bestMatchStaffId;
                 return (
                   <div key={c.staffId}>
@@ -1193,6 +1202,17 @@ export default function CalloutsPage() {
                 );
               });
             })()}
+            {!showAllCandidates &&
+              visibleCandidates(escalationOptions, false).length <
+                escalationOptions.length && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setShowAllCandidates(true)}
+                >
+                  Show all ({escalationOptions.length})
+                </Button>
+              )}
             {escalationOptions.length === 0 && (
               <p className="text-sm text-muted-foreground">
                 No candidates available.

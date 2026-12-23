@@ -106,6 +106,29 @@ describe.each(WRITE_PATHS)("one replacement per vacancy: %s", (path) => {
   });
 });
 
+describe("the nurse who left", () => {
+  // Browser test 2026-12-22: his shift was cancelled by approved leave; filling
+  // the open shift turned it into "called out" on his page.
+  it.each(
+    WRITE_PATHS.flatMap((path) =>
+      (["cancelled", "swapped", "called_out"] as const).map(
+        (status) => [path, status] as const,
+      ),
+    ),
+  )("%s: her row stays %s", async (path, status) => {
+    const w = await world();
+    const place = w.put("out", day(4));
+    const id = w.vacate(path, place);
+    w.db
+      .update(w.schema.assignment)
+      .set({ status })
+      .where(w.eq(w.schema.assignment.id, place))
+      .run();
+    expect((await w.fillBy(path, id, "ann")).status).toBe(200);
+    expect(w.assignmentRow(place).status).toBe(status);
+  });
+});
+
 describe("closed vacancies", () => {
   it("a callout approved to run short, and a cancelled open shift, take nobody", async () => {
     const w = await world();
@@ -279,7 +302,7 @@ describe("the change log says where she came from and whether it is overtime", (
 
   it.each([
     [2, "no overtime"],
-    [3, "overtime"],
+    [3, "8 hours of overtime that week"],
   ] as const)(
     "a regular nurse with %i shifts that week takes a 12-hour extra shift: %s",
     async (shifts, words) => {
@@ -306,19 +329,43 @@ describe("the change log says where she came from and whether it is overtime", (
     },
   );
 
+  // Browser test 2026-12-22: 36 hours that week, the last shift on Sunday. The
+  // fill on Friday made it 48, but the overtime MARK went to her Sunday, and the
+  // log said "no overtime".
+  it("counts the hours the fill adds to her week, also when the mark is on a later shift", async () => {
+    const w = await world();
+    for (const who of ["ann", "bea"])
+      for (const d of [2, 3, 8]) w.put(who, day(d));
+    const c = w.calloutRow(w.put("out", day(6)));
+    expect((await w.fillBy("callout", c, "ann")).status).toBe(200);
+    const o = w.openShiftRow(w.put("out2", day(6)));
+    expect((await w.fillBy("legacy fill", o, "bea")).status).toBe(200);
+    expect(w.assignmentRow(`ann|ms-day|${day(8)}`).isOvertime).toBe(true);
+    for (const line of lines(w))
+      expect(line).toContain("(8 hours of overtime that week)");
+  });
+
+  it("says only what the fill adds when she was in overtime already", async () => {
+    const w = await world();
+    for (const d of [2, 3, 4, 5]) w.put("ann", day(d));
+    const c = w.calloutRow(w.put("out", day(7)));
+    expect((await w.fillBy("callout", c, "ann")).status).toBe(200);
+    expect(lines(w)[0]).toContain("(12 hours of overtime that week)");
+  });
+
   it("names each group in plain words and says nothing about an unknown one", async () => {
     const { assignedText } = await import("@/lib/coverage/fill-text");
-    expect(assignedText("A B", "float", false)).toBe(
+    expect(assignedText("A B", "float", 0)).toBe(
       "A B assigned from the float pool (no overtime)",
     );
-    expect(assignedText("A B", "per_diem", false)).toBe(
+    expect(assignedText("A B", "per_diem", 0)).toBe(
       "A B assigned as a PRN nurse (no overtime)",
     );
-    expect(assignedText("A B", "agency", true)).toBe(
-      "A B assigned as an agency nurse (overtime)",
+    expect(assignedText("A B", "agency", 1)).toBe(
+      "A B assigned as an agency nurse (1 hour of overtime that week)",
     );
     for (const unknown of ["manual", undefined])
-      expect(assignedText("A B", unknown, false)).toBe(
+      expect(assignedText("A B", unknown, 0)).toBe(
         "A B assigned (no overtime)",
       );
   });

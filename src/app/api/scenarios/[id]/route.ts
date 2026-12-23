@@ -23,6 +23,13 @@ import { evaluateSchedule } from "@/lib/engine/rule-engine";
 import type { AssignmentDraft } from "@/lib/engine/scheduler/types";
 import { approvedLeaveCheck } from "@/lib/leave/approved-leave";
 import {
+  replaceAssignments,
+  tellClosedRequests,
+  type ClosedRequests,
+} from "@/lib/schedules/replace-assignments";
+import { OPTION_APPLIED } from "@/lib/schedules/replace-reasons";
+import { isWorkingStatus } from "@/lib/staffing/working-status";
+import {
   applyReasonRefusal,
   leftOpenForLeaveSentence,
 } from "@/lib/scenarios/variants";
@@ -108,10 +115,11 @@ export async function PUT(
     const blocked = generationBlock(scheduleId);
     if (blocked) return blocked;
     const prevCount = db
-      .select()
+      .select({ status: assignment.status })
       .from(assignment)
       .where(eq(assignment.scheduleId, scheduleId))
-      .all().length;
+      .all()
+      .filter((a) => isWorkingStatus(a.status)).length;
 
     const allScenarios = db
       .select()
@@ -213,28 +221,37 @@ export async function PUT(
       for (const d of drafts) overtimeBySnapshotRow.set(d.row, d.isOvertime);
     }
 
-    try {
-      db.transaction((tx) => {
-        // Delete current assignments
-        tx.delete(assignment)
-          .where(eq(assignment.scheduleId, scheduleId))
-          .run();
+    // A nurse or a shift deleted since the option was made cannot be placed.
+    if (
+      placed.some((x) => !staffById.has(x.staffId) || !shiftById.has(x.shiftId))
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "This option names a nurse or a shift that no longer exists. Generate the schedule again.",
+        },
+        { status: 409 },
+      );
+    }
 
-        // Insert snapshot assignments
-        for (const [row, snap] of placed.entries()) {
-          tx.insert(assignment)
-            .values({
-              shiftId: snap.shiftId,
-              staffId: snap.staffId,
-              scheduleId,
-              status: "assigned",
-              isChargeNurse:
-                snap.isChargeNurse && canBeCharge(staffById.get(snap.staffId)),
-              isOvertime: overtimeBySnapshotRow.get(row) ?? snap.isOvertime,
-              assignmentSource: "scenario_applied",
-            })
-            .run();
-        }
+    let closed: ClosedRequests;
+    try {
+      closed = db.transaction((tx) => {
+        // The snapshot's assignments take the place of the current ones; what
+        // swap requests, callouts and open shifts name stays as history.
+        const closed = replaceAssignments(
+          scheduleId,
+          placed.map((snap, row) => ({
+            shiftId: snap.shiftId,
+            staffId: snap.staffId,
+            status: "assigned" as const,
+            isChargeNurse:
+              snap.isChargeNurse && canBeCharge(staffById.get(snap.staffId)),
+            isOvertime: overtimeBySnapshotRow.get(row) ?? snap.isOvertime,
+            assignmentSource: "scenario_applied" as const,
+          })),
+          OPTION_APPLIED,
+        );
 
         // Rewrite the annual holiday ledger to match the draft just applied —
         // otherwise Holiday Fairness (Annual) keeps crediting whoever held each
@@ -248,13 +265,19 @@ export async function PUT(
             .where(eq(scenario.id, other.id))
             .run();
         }
+        return closed;
       });
     } catch (err) {
+      console.error("[apply scenario] failed", err);
       return NextResponse.json(
-        { error: `Failed to apply scenario: ${String(err)}` },
+        {
+          error:
+            "The option could not be applied. Nothing was changed. Please try again.",
+        },
         { status: 500 },
       );
     }
+    tellClosedRequests(closed);
 
     // Audit entry (outside transaction — non-critical)
     db.insert(exceptionLog)

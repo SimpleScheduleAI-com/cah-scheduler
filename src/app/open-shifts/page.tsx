@@ -41,6 +41,12 @@ import {
 import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dialog";
 import { fetchJson } from "@/lib/fetch-json";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
+import {
+  agencyRequestedText,
+  openShiftStatusBadge,
+  stillNeedsNurse,
+} from "@/lib/coverage/open-shift-status";
+import { visibleCandidates } from "@/lib/coverage/visible-candidates";
 import { candidateCostLabel } from "@/lib/cost/format";
 
 interface CandidateRecommendation {
@@ -92,6 +98,8 @@ interface CoverageRequestData {
   unit: string;
   originalStaffFirstName: string;
   originalStaffLastName: string;
+  originalStaffRole: string;
+  notes?: string | null;
   originalWasChargeNurse?: boolean | null;
   // Nurses who raised a hand from their portal. A signal, not an assignment —
   // approving one goes through the same validated approve flow as a
@@ -115,25 +123,6 @@ const PRIORITY_VARIANTS: Record<
   normal: "outline",
   high: "default",
   urgent: "destructive",
-};
-
-const STATUS_VARIANTS: Record<
-  string,
-  "default" | "secondary" | "destructive" | "outline"
-> = {
-  pending_approval: "default",
-  approved: "secondary",
-  filled: "secondary",
-  cancelled: "outline",
-  no_candidates: "destructive",
-};
-
-const STATUS_LABELS: Record<string, string> = {
-  pending_approval: "Pending Approval",
-  approved: "Approved",
-  filled: "Filled",
-  cancelled: "Cancelled",
-  no_candidates: "No Candidates",
 };
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -178,6 +167,7 @@ export default function CoverageRequestsPage() {
   const [filter, setFilter] = useState<
     "pending_approval" | "filled" | "cancelled" | "all"
   >("pending_approval");
+  const [showAllCandidates, setShowAllCandidates] = useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
   const [cancelTargetIsLeave, setCancelTargetIsLeave] = useState(false);
@@ -256,22 +246,35 @@ export default function CoverageRequestsPage() {
 
   function handleApproveClick(request: CoverageRequestData) {
     setSelectedRequest(request);
+    setShowAllCandidates(false);
     setApproveDialogOpen(true);
   }
 
   async function handleApproveCandidate(candidateStaffId: string) {
     if (!selectedRequest || saving) return;
 
+    const candidate = selectedRequest.recommendations?.find(
+      (r) => r.staffId === candidateStaffId,
+    );
     const res = await saveOpenShift(selectedRequest.id, {
       action: "approve",
       selectedStaffId: candidateStaffId,
+      // The server's stored list is shorter than the one shown here.
+      source: candidate?.source,
     });
 
     setApproveDialogOpen(false);
-    if (res.ok) {
-      const candidate = selectedRequest.recommendations.find(
-        (r) => r.staffId === candidateStaffId,
-      );
+    if (res.ok && candidateStaffId === "agency") {
+      addToast({
+        title: "Agency requested",
+        description: agencyRequestedText({
+          role: roleLabel(selectedRequest.originalStaffRole),
+          unit: selectedRequest.unit,
+          date: format(parseISO(selectedRequest.shiftDate), "MMM d, yyyy"),
+        }),
+        variant: "warning",
+      });
+    } else if (res.ok) {
       const name =
         candidate?.staffName ??
         selectedRequest.interests?.find((i) => i.staffId === candidateStaffId)
@@ -332,14 +335,17 @@ export default function CoverageRequestsPage() {
 
   const filteredRequests = requests.filter((r) => {
     if (filter === "all") return true;
-    if (filter === "pending_approval")
-      return r.status === "pending_approval" || r.status === "no_candidates";
+    if (filter === "pending_approval") return stillNeedsNurse(r.status);
     return r.status === filter;
   });
 
-  const pendingCount = requests.filter(
-    (r) => r.status === "pending_approval" || r.status === "no_candidates",
-  ).length;
+  const pendingCount = requests.filter((r) => stillNeedsNurse(r.status)).length;
+
+  // An agency is a phone call, not a person: it has its own line in the window.
+  const ownStaff = (selectedRequest?.recommendations ?? []).filter(
+    (c) => c.staffId !== "agency",
+  );
+  const shownStaff = visibleCandidates(ownStaff, showAllCandidates);
 
   return (
     <div>
@@ -347,8 +353,8 @@ export default function CoverageRequestsPage() {
         <div>
           <h1 className="text-2xl font-bold">Coverage Requests</h1>
           <p className="mt-1 text-muted-foreground">
-            {pendingCount} request{pendingCount !== 1 ? "s" : ""} pending
-            approval
+            {pendingCount} {pendingCount === 1 ? "shift" : "shifts"} still
+            without a nurse
           </p>
         </div>
       </div>
@@ -420,8 +426,13 @@ export default function CoverageRequestsPage() {
                 </svg>
               </div>
               <p className="font-medium">
-                No {filter !== "all" ? filter.replace("_", " ") : ""} coverage
-                requests
+                No{" "}
+                {filter === "pending_approval"
+                  ? "pending "
+                  : filter !== "all"
+                    ? `${filter} `
+                    : ""}
+                coverage requests
               </p>
               <p className="mt-1 text-sm text-muted-foreground">
                 {filter === "all" || filter === "pending_approval"
@@ -447,6 +458,7 @@ export default function CoverageRequestsPage() {
                 {filteredRequests.map((req) => {
                   const topCandidate = req.recommendations?.[0];
                   const isPractice = isPracticeOpenShift(req);
+                  const badge = openShiftStatusBadge(req);
                   return (
                     <TableRow
                       key={req.id}
@@ -511,29 +523,23 @@ export default function CoverageRequestsPage() {
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-col items-start gap-1">
-                          <Badge variant={STATUS_VARIANTS[req.status]}>
-                            {req.status === "cancelled" &&
-                            req.reason === "leave_approved"
-                              ? "Coverage Waived"
-                              : STATUS_LABELS[req.status]}
-                          </Badge>
+                          <Badge variant={badge.variant}>{badge.label}</Badge>
                           {(req.interests?.length ?? 0) > 0 && (
                             <Badge variant="secondary">
                               🖐 {req.interests!.length} volunteered
                             </Badge>
                           )}
-                          {req.status === "cancelled" &&
-                            req.reason === "leave_approved" && (
-                              <p className="text-xs text-muted-foreground">
-                                Staff still on leave
-                              </p>
-                            )}
+                          {badge.detail && (
+                            <p className="text-xs text-muted-foreground">
+                              {badge.detail}
+                            </p>
+                          )}
                         </div>
                       </TableCell>
                       <TableActionsCell>
                         <div className="flex gap-1 items-center">
-                          {(req.status === "pending_approval" ||
-                            req.status === "no_candidates") && (
+                          {/* Also when nobody is listed: an agency can be asked. */}
+                          {stillNeedsNurse(req.status) && (
                             <Button
                               size="sm"
                               onClick={() =>
@@ -541,17 +547,11 @@ export default function CoverageRequestsPage() {
                                   handleApproveClick(req),
                                 )
                               }
-                              disabled={!req.recommendations?.length}
                             >
                               Review
                             </Button>
                           )}
-                          {/* An agency was asked ("approved"), the place is still empty. */}
-                          {[
-                            "pending_approval",
-                            "no_candidates",
-                            "approved",
-                          ].includes(req.status) && (
+                          {stillNeedsNurse(req.status) && (
                             <Button
                               size="icon-sm"
                               variant="outline"
@@ -662,9 +662,8 @@ export default function CoverageRequestsPage() {
 
               {/* Charge nurse warning banner */}
               {selectedRequest.originalWasChargeNurse &&
-                !selectedRequest.recommendations?.some(
-                  (c) => c.isChargeNurseQualified,
-                ) && (
+                ownStaff.length > 0 &&
+                !ownStaff.some((c) => c.isChargeNurseQualified) && (
                   <div className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">
                     <span className="font-medium">
                       ⚠️ The original nurse was the charge nurse for this shift.
@@ -678,13 +677,17 @@ export default function CoverageRequestsPage() {
 
               {/* Candidate Recommendations */}
               <div className="space-y-3">
-                <h4 className="font-medium">Top 3 Recommendations</h4>
+                <h4 className="font-medium">
+                  {ownStaff.length > shownStaff.length
+                    ? `Top ${shownStaff.length} Recommendations`
+                    : "Recommendations"}
+                </h4>
                 {selectedRequest.nobodyReason && (
                   <p className="text-sm text-amber-600">
                     {selectedRequest.nobodyReason}
                   </p>
                 )}
-                {selectedRequest.recommendations?.map((candidate, index) => (
+                {shownStaff.map((candidate, index) => (
                   <div
                     key={candidate.staffId}
                     className="rounded-lg border p-4 hover:bg-muted/50 transition-colors"
@@ -699,17 +702,16 @@ export default function CoverageRequestsPage() {
                           {index === 0 && (
                             <Badge className="text-xs">Best match</Badge>
                           )}
-                          {candidate.staffId !== "agency" && candidate.role && (
+                          {candidate.role && (
                             <Badge variant="secondary" className="text-xs">
                               {roleLabel(candidate.role)}
                             </Badge>
                           )}
-                          {candidate.staffId !== "agency" &&
-                            candidate.icuCompetencyLevel !== undefined && (
-                              <span className="text-xs text-muted-foreground">
-                                Lv {candidate.icuCompetencyLevel}/5
-                              </span>
-                            )}
+                          {candidate.icuCompetencyLevel !== undefined && (
+                            <span className="text-xs text-muted-foreground">
+                              Lv {candidate.icuCompetencyLevel}/5
+                            </span>
+                          )}
                           <span
                             className={`text-xs px-2 py-0.5 rounded font-medium ${SOURCE_COLORS[candidate.source]}`}
                           >
@@ -723,18 +725,16 @@ export default function CoverageRequestsPage() {
                           )}
                         </div>
 
-                        {/* What this shift would cost with her (not a score); the
-                            agency line is a phone call, not a person, so no rate */}
-                        {candidate.staffId !== "agency" &&
-                          (() => {
-                            const cost = candidateCostLabel(candidate);
-                            if (cost === null) return null;
-                            return (
-                              <p className="text-xs text-muted-foreground">
-                                Cost of this shift: {cost}
-                              </p>
-                            );
-                          })()}
+                        {/* What this shift would cost with her (not a score) */}
+                        {(() => {
+                          const cost = candidateCostLabel(candidate);
+                          if (cost === null) return null;
+                          return (
+                            <p className="text-xs text-muted-foreground">
+                              Cost of this shift: {cost}
+                            </p>
+                          );
+                        })()}
 
                         {/* Pros */}
                         {candidate.reasons.length > 0 && (
@@ -764,8 +764,7 @@ export default function CoverageRequestsPage() {
                             cons.push({ text: caution });
                           if (
                             selectedRequest.originalWasChargeNurse &&
-                            !candidate.isChargeNurseQualified &&
-                            candidate.staffId !== "agency"
+                            !candidate.isChargeNurseQualified
                           )
                             cons.push({
                               text: "Not charge nurse qualified — will create hard rule violation",
@@ -809,21 +808,19 @@ export default function CoverageRequestsPage() {
                           )}
 
                         {/* Rest before shift */}
-                        {candidate.staffId !== "agency" && (
-                          <p
-                            className={`text-xs ${
-                              candidate.restHoursBefore !== undefined &&
-                              candidate.restHoursBefore < 12
-                                ? "text-amber-600"
-                                : "text-muted-foreground"
-                            }`}
-                          >
-                            · Rest before shift:{" "}
-                            {candidate.restHoursBefore !== undefined
-                              ? `${Math.round(candidate.restHoursBefore)}h${candidate.restHoursBefore < 12 ? " — short turnaround" : ""}`
-                              : "24h+"}
-                          </p>
-                        )}
+                        <p
+                          className={`text-xs ${
+                            candidate.restHoursBefore !== undefined &&
+                            candidate.restHoursBefore < 12
+                              ? "text-amber-600"
+                              : "text-muted-foreground"
+                          }`}
+                        >
+                          · Rest before shift:{" "}
+                          {candidate.restHoursBefore !== undefined
+                            ? `${Math.round(candidate.restHoursBefore)}h${candidate.restHoursBefore < 12 ? " — short turnaround" : ""}`
+                            : "24h+"}
+                        </p>
                       </div>
                       <Button
                         onClick={() =>
@@ -833,13 +830,37 @@ export default function CoverageRequestsPage() {
                         variant="outline"
                         className="shrink-0"
                       >
-                        {candidate.staffId === "agency"
-                          ? "Contact Agency"
-                          : "Approve"}
+                        Approve
                       </Button>
                     </div>
                   </div>
                 ))}
+                {shownStaff.length < ownStaff.length && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setShowAllCandidates(true)}
+                  >
+                    Show all ({ownStaff.length})
+                  </Button>
+                )}
+                <div className="flex items-center justify-between gap-3 rounded-lg border p-4">
+                  <p className="text-sm text-muted-foreground">
+                    {selectedRequest.status === "approved"
+                      ? "An agency was requested. Nobody is assigned yet."
+                      : "Ask an agency for a nurse. This records the request; it does not assign anybody."}
+                  </p>
+                  {selectedRequest.status !== "approved" && (
+                    <Button
+                      onClick={() => handleApproveCandidate("agency")}
+                      disabled={saving}
+                      variant="outline"
+                      className="shrink-0"
+                    >
+                      Contact Agency
+                    </Button>
+                  )}
+                </div>
               </div>
 
               {/* Raised hands — nurses who volunteered from their portal. The
