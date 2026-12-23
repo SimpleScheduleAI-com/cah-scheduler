@@ -74,6 +74,7 @@ const STAFF = {
   role: "RN",
   employmentType: "agency",
   hireDate: "2024-01-15",
+  icuCompetencyLevel: 3,
 };
 const ERROR = "Hourly rate must be a number between 0 and 500.";
 

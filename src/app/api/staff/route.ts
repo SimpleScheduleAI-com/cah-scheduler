@@ -9,6 +9,10 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { roleLabel } from "@/lib/staffing/labels";
 import { resolveStaffUnits } from "@/lib/units/names";
+import {
+  LEVEL_MISSING,
+  competencyLevelOf,
+} from "@/lib/staffing/competency-level";
 import { parseHourlyRate } from "@/lib/cost/rate";
 import {
   isUnschedulable,
@@ -66,6 +70,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: UNSCHEDULABLE_MESSAGE }, { status: 400 });
   }
 
+  // No default: a level nobody chose would decide which shifts she can work.
+  const icuCompetencyLevel = competencyLevelOf(body.icuCompetencyLevel);
+  if (icuCompetencyLevel === null) {
+    return NextResponse.json({ error: LEVEL_MISSING }, { status: 400 });
+  }
+
   const newStaff = db
     .insert(staff)
     .values({
@@ -78,7 +88,7 @@ export async function POST(request: Request) {
       fte: body.fte ?? 1.0,
       hourlyRate: rate.rate,
       hireDate: body.hireDate,
-      icuCompetencyLevel: body.icuCompetencyLevel ?? 1,
+      icuCompetencyLevel,
       isChargeNurseQualified: body.isChargeNurseQualified ?? false,
       certifications: body.certifications ?? [],
       reliabilityRating: body.reliabilityRating ?? 3,

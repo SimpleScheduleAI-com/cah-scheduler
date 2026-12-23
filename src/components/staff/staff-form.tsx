@@ -7,6 +7,11 @@ import {
   isUnschedulable,
   UNSCHEDULABLE_MESSAGE,
 } from "@/lib/staffing/unit-qualification";
+import {
+  LEVEL_MISSING,
+  competencyLevelOf,
+} from "@/lib/staffing/competency-level";
+import { CompetencyField } from "@/components/staff/competency-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -36,7 +41,8 @@ interface StaffFormData {
   /** Dollars an hour as typed; blank means unknown. */
   hourlyRate: string;
   hireDate: string;
-  icuCompetencyLevel: number;
+  /** Null until the manager chooses one. */
+  icuCompetencyLevel: number | null;
   isChargeNurseQualified: boolean;
   reliabilityRating: number;
   homeUnit: string;
@@ -46,14 +52,6 @@ interface StaffFormData {
   isActive: boolean;
   notes: string;
 }
-
-const COMPETENCY_DESCRIPTIONS: Record<number, string> = {
-  1: "Novice/Orientee - Requires preceptor",
-  2: "Advanced Beginner - No ICU/ER alone",
-  3: "Competent - Standard ICU/ER load",
-  4: "Proficient - Trauma Ready, TNCC",
-  5: "Expert - Charge/Preceptor qualified",
-};
 
 /** The Home Unit choice that stores no home unit (a float-pool nurse). */
 const NO_HOME_UNIT = "__none__";
@@ -68,7 +66,7 @@ const defaultData: StaffFormData = {
   fte: 1.0,
   hourlyRate: "",
   hireDate: new Date().toISOString().split("T")[0],
-  icuCompetencyLevel: 1,
+  icuCompetencyLevel: null,
   isChargeNurseQualified: false,
   reliabilityRating: 3,
   homeUnit: "",
@@ -128,6 +126,10 @@ export function StaffFormDialog({
       setError(
         "Choose a home unit, or No home unit (float pool) for a nurse who belongs to none.",
       );
+      return;
+    }
+    if (competencyLevelOf(form.icuCompetencyLevel) === null) {
+      setError(LEVEL_MISSING);
       return;
     }
     const home = form.homeUnit === NO_HOME_UNIT ? "" : form.homeUnit;
@@ -321,26 +323,12 @@ export function StaffFormDialog({
             </div>
           </div>
 
-          <div>
-            <Label>ICU Competency Level</Label>
-            <Select
-              value={form.icuCompetencyLevel.toString()}
-              onValueChange={(v) =>
-                setForm({ ...form, icuCompetencyLevel: parseInt(v) })
-              }
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {[1, 2, 3, 4, 5].map((level) => (
-                  <SelectItem key={level} value={level.toString()}>
-                    Level {level}: {COMPETENCY_DESCRIPTIONS[level]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <CompetencyField
+            value={form.icuCompetencyLevel}
+            onChange={(level) =>
+              setForm({ ...form, icuCompetencyLevel: level })
+            }
+          />
 
           <div>
             <Label>Cross-Trained Units</Label>

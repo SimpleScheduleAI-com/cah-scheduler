@@ -845,6 +845,7 @@ const NEW_STAFF = {
   role: "RN",
   employmentType: "float",
   hireDate: "2024-01-15",
+  icuCompetencyLevel: 3,
 };
 const NO_UNIT_MESSAGE =
   "A float-pool nurse needs at least one unit she is trained for. Tick her units under Cross-Trained Units.";
