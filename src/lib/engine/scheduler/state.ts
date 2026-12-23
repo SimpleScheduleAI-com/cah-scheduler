@@ -18,9 +18,21 @@ export { addDays, utcDayOfWeek, getWeekStart, getWeekendId };
 // ─── Date / time helpers ─────────────────────────────────────────────────────
 
 export function toDateTime(date: string, time: string): Date {
-  const [year, month, day] = date.split("-").map(Number);
-  const [hours, minutes] = time.split(":").map(Number);
+  const [year, month, day] = numbersOf(date, "-");
+  const [hours, minutes] = numbersOf(time, ":");
   return new Date(year, month - 1, day, hours, minutes);
+}
+
+/** The numbers of a date or a time, remembered (1.34.2): read millions of times in a generation. */
+const readNumbers = new Map<string, readonly number[]>();
+function numbersOf(text: string, separator: "-" | ":"): readonly number[] {
+  let numbers = readNumbers.get(text);
+  if (!numbers) {
+    numbers = text.split(separator).map(Number);
+    if (readNumbers.size >= 20_000) readNumbers.clear();
+    readNumbers.set(text, numbers);
+  }
+  return numbers;
 }
 
 export function shiftEndDateTime(

@@ -33,6 +33,7 @@ import {
   takeOffShift,
 } from "@/lib/schedules/hand-change";
 import { notifyOpenShiftDecided } from "@/lib/notifications/open-shift-outcome";
+import { addRefusal } from "@/lib/schedules/add-window";
 import { putOnShift } from "@/lib/schedules/replaced-record";
 import type { VoidedSwap } from "@/lib/swap/swap-request-state";
 import { tellVoidedSwaps } from "@/lib/swap/voided-swap-notices";
@@ -152,6 +153,10 @@ export async function POST(
   const added = db.transaction(() => {
     const held = heldRecord(body.shiftId, body.staffId);
     if (held && "refused" in held) return held;
+    // The rules the window blocks a nurse for, her shifts in other units' real
+    // schedules counted: asked again here, in the same transaction (1.34.2).
+    const against = addRefusal(scheduleId, body.shiftId, body.staffId);
+    if (against) return { against };
 
     // When assigning a new charge nurse, demote any existing charge assignments
     // on the same shift. A shift should have at most one charge nurse; the new
@@ -199,6 +204,8 @@ export async function POST(
   });
   if ("refused" in added)
     return NextResponse.json({ error: added.refused }, { status: 409 });
+  if ("against" in added)
+    return NextResponse.json({ error: added.against }, { status: 422 });
   const newAssignment = added.row;
   for (const o of added.closed) notifyOpenShiftDecided(o, "cancelled", null);
 

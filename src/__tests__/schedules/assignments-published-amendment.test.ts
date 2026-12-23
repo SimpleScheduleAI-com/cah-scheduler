@@ -182,6 +182,10 @@ vi.mock("@/lib/notifications/notify", () => ({
   composeAssignmentAmended: mockComposeAmended,
 }));
 
+// The rules asked before the save read the whole schedule; on a real database:
+// src/__tests__/history/real-work.test.ts ("adding a nurse by hand").
+vi.mock("@/lib/schedules/add-window", () => ({ addRefusal: () => null }));
+
 // ─── Import SUT after mocks ──────────────────────────────────────────────────
 
 import { POST, DELETE } from "@/app/api/schedules/[id]/assignments/route";

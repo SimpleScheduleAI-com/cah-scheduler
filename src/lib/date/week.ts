@@ -18,16 +18,41 @@ export function parseUTC(dateStr: string): Date {
   return new Date(dateStr + "T00:00:00Z");
 }
 
+/**
+ * The answers of addDays and utcDayOfWeek, remembered (1.34.2): a generation
+ * asks both millions of times about a few hundred dates, and it was a fifth of
+ * its time. The answer depends on nothing but the arguments. Emptied when it
+ * grows past what any schedule needs.
+ */
+const REMEMBERED = 20_000;
+const added = new Map<number, Map<string, string>>();
+const weekdays = new Map<string, number>();
+
 /** Add `days` to a YYYY-MM-DD string, returning YYYY-MM-DD (UTC arithmetic). */
 export function addDays(dateStr: string, days: number): string {
+  let byDate = added.get(days);
+  const known = byDate?.get(dateStr);
+  if (known !== undefined) return known;
   const d = parseUTC(dateStr);
   d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
+  const sum = d.toISOString().slice(0, 10);
+  if (!byDate) {
+    if (added.size >= REMEMBERED) added.clear();
+    added.set(days, (byDate = new Map()));
+  }
+  if (byDate.size >= REMEMBERED) byDate.clear();
+  byDate.set(dateStr, sum);
+  return sum;
 }
 
 /** Day of week for a YYYY-MM-DD string: 0=Sun … 6=Sat (timezone-independent). */
 export function utcDayOfWeek(dateStr: string): number {
-  return parseUTC(dateStr).getUTCDay();
+  const known = weekdays.get(dateStr);
+  if (known !== undefined) return known;
+  const day = parseUTC(dateStr).getUTCDay();
+  if (weekdays.size >= REMEMBERED) weekdays.clear();
+  weekdays.set(dateStr, day);
+  return day;
 }
 
 const WEEKDAY_NAMES = [

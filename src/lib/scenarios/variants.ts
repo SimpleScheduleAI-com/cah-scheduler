@@ -252,19 +252,6 @@ export function eligiblePool<T extends PoolCandidate>(builds: T[]): T[] {
   return pool;
 }
 
-/**
- * The builds Cost Optimized may be: of the pool, those that count the runs
- * nurses arrive with, and the Fairness pick. The builds that do not count them
- * are there so that Fairness never pays for a shorter run with cover, overtime
- * or preferences (1.34.1); Cost may take one only when no build that counts
- * them covers as well. In pool order.
- */
-export function costPool<T extends PoolCandidate>(pool: T[], fairest: T): T[] {
-  const counts = (m: T) => !m.source.endsWith(RUNS_NOT_COUNTED);
-  if (!pool.some(counts)) return pool;
-  return pool.filter((m) => m === fairest || counts(m));
-}
-
 /** True when every member carries dollars. */
 export function poolHasDollars(pool: PoolCandidate[]): boolean {
   return pool.every((m) => typeof m.dollars === "number");

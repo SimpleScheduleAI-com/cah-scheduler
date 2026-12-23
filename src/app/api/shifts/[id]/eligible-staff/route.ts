@@ -1,14 +1,7 @@
 import { NextResponse } from "next/server";
-import { buildContext } from "@/lib/engine/rule-engine";
-import { SchedulerState } from "@/lib/engine/scheduler/state";
-import {
-  passesHardRules,
-  getRejectionReasons,
-} from "@/lib/engine/scheduler/eligibility";
-import type { SchedulerContext } from "@/lib/engine/scheduler/types";
 import type { StaffInfo } from "@/lib/engine/rules/types";
 import { canBeCharge } from "@/lib/staffing/qualifications";
-import { outsideAssignmentDrafts } from "@/lib/staffing/outside-assignments";
+import { loadAddWindow } from "@/lib/schedules/add-window";
 
 /**
  * GET /api/shifts/[id]/eligible-staff?scheduleId=xxx
@@ -38,8 +31,9 @@ export async function GET(
     );
   }
 
-  // Build full rule context — fetches staff, shifts, all assignments, PRN, leaves, etc.
-  const ruleContext = buildContext(scheduleId);
+  // The rule context, this schedule's assignments and what each nurse holds in
+  // other schedules: the same check the save makes (add-window.ts).
+  const { ruleContext, state, reasonsAgainst } = loadAddWindow(scheduleId);
   const shiftInfo = ruleContext.shiftMap.get(shiftId);
 
   if (!shiftInfo) {
@@ -51,49 +45,6 @@ export async function GET(
 
   // Capture date after null guard so closures can reference it without TS narrowing issues
   const shiftDate = shiftInfo.date;
-
-  // Wrap into SchedulerContext (same data, slightly different shape)
-  const context: SchedulerContext = {
-    scheduleId,
-    shifts: [...ruleContext.shiftMap.values()],
-    shiftMap: ruleContext.shiftMap,
-    staffList: [...ruleContext.staffMap.values()],
-    staffMap: ruleContext.staffMap,
-    prnAvailability: ruleContext.prnAvailability,
-    staffLeaves: ruleContext.staffLeaves,
-    unitConfig: ruleContext.unitConfig,
-    scheduleUnit: ruleContext.scheduleUnit,
-    publicHolidays: ruleContext.publicHolidays,
-  };
-
-  // Populate SchedulerState from ALL current assignments for this schedule.
-  // AssignmentInfo has all the same fields as AssignmentDraft so we can add directly.
-  const state = new SchedulerState();
-  for (const a of ruleContext.assignments) {
-    state.addAssignment({
-      shiftId: a.shiftId,
-      staffId: a.staffId,
-      date: a.date,
-      shiftType: a.shiftType,
-      startTime: a.startTime,
-      endTime: a.endTime,
-      durationHours: a.durationHours,
-      unit: a.unit,
-      isChargeNurse: a.isChargeNurse,
-      isOvertime: a.isOvertime,
-      isFloat: a.isFloat,
-      floatFromUnit: a.floatFromUnit,
-    });
-  }
-
-  // What each nurse already holds in OTHER schedules (other units' shifts, and
-  // the days around this schedule) counts for overlap, rest, hours and
-  // overtime. Loaded once by the context builder; never part of this schedule.
-  for (const draft of outsideAssignmentDrafts(
-    ruleContext.priorAssignments ?? [],
-  )) {
-    state.addAssignment(draft);
-  }
 
   // IDs of staff already on this specific shift
   const assignedToShift = new Set(
@@ -142,10 +93,8 @@ export async function GET(
   const results = [...ruleContext.staffMap.values()]
     .filter((s) => s.isActive && !assignedToShift.has(s.id))
     .map((s) => {
-      const eligible = passesHardRules(s, shiftInfo, state, context);
-      const ineligibleReasons = eligible
-        ? []
-        : getRejectionReasons(s, shiftInfo, state, context);
+      const ineligibleReasons = reasonsAgainst(s, shiftInfo);
+      const eligible = ineligibleReasons.length === 0;
       const ctx = staffContext(s);
       const wouldCauseOT = ctx.weeklyHours + shiftInfo.durationHours > 40;
 

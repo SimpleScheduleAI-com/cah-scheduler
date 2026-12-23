@@ -16,7 +16,7 @@
  * the invariant every build ends with, so what is measured, shown and written
  * never reports a missing charge nurse that a flag would supply.
  */
-import type { ShiftInfo } from "@/lib/engine/rules/types";
+import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
 import { canBeCharge } from "@/lib/staffing/qualifications";
 import type { AssignmentDraft, SchedulerContext } from "./types";
 
@@ -27,6 +27,24 @@ function hasValidCharge(
 ): boolean {
   return onShift.some(
     (a) => a.isChargeNurse && canBeCharge(context.staffMap.get(a.staffId)),
+  );
+}
+
+/**
+ * One person replacing another on `shift` never leaves it without somebody who
+ * can be its charge nurse, when it had one (1.34.2). Flagged or not: the flag is
+ * set at the end of a build (`ensureChargeFlags`), so before it the only nurse
+ * who can be charge may sit on the shift without one.
+ */
+export function keepsChargeNurse(
+  shift: Pick<ShiftInfo, "requiresChargeNurse">,
+  before: readonly StaffInfo[],
+  after: readonly StaffInfo[],
+): boolean {
+  return (
+    !shift.requiresChargeNurse ||
+    !before.some((s) => canBeCharge(s)) ||
+    after.some((s) => canBeCharge(s))
   );
 }
 

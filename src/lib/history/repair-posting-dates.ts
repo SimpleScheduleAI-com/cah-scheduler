@@ -20,11 +20,15 @@ type LogRow = Pick<
 const statusIn = (state: LogRow["newState"]): unknown =>
   (state as { status?: unknown } | null)?.status;
 
-/** Before v1.11.0 a withdrawal was logged as "updated", with both states. */
+/**
+ * Going back to a draft: "unpublished", or "updated" with both states (every
+ * withdrawal before v1.11.0, and an archived schedule made a draft again,
+ * 1.34.2).
+ */
 const isWithdrawal = (r: LogRow) =>
   r.action === "unpublished" ||
   (r.action === "updated" &&
-    statusIn(r.previousState) === "published" &&
+    ["published", "archived"].includes(String(statusIn(r.previousState))) &&
     statusIn(r.newState) === "draft");
 
 /** Clears the posting date of withdrawn schedules; returns how many. */

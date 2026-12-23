@@ -1210,20 +1210,27 @@ describe("nothing changes a schedule while it is being generated", () => {
     const target = rows[0];
     // The one that is removed: nothing refers to it.
     const removable = rows[rows.length - 1];
-    const spare = db
-      .select()
-      .from(s.shift)
-      .where(eq(s.shift.scheduleId, scheduleId))
-      .all()[0];
-    const heldOnSpare = new Set(
-      rows.filter((r) => r.shiftId === spare.id).map((r) => r.staffId),
-    );
-    const nurse = db
+    // A shift and a nurse the rules let onto it: adding asks them (1.34.2).
+    const { addRefusal } = await import("@/lib/schedules/add-window");
+    const nurses = db
       .select()
       .from(s.staff)
       .where(eq(s.staff.homeUnit, "Med-Surg"))
+      .all();
+    const [spare, nurse] = db
+      .select()
+      .from(s.shift)
+      .where(eq(s.shift.scheduleId, scheduleId))
       .all()
-      .find((p) => !heldOnSpare.has(p.id))!;
+      .flatMap((sh) => {
+        const held = rows.filter((r) => r.shiftId === sh.id);
+        const free = nurses.find(
+          (p) =>
+            !held.some((r) => r.staffId === p.id) &&
+            addRefusal(scheduleId, sh.id, p.id) === null,
+        );
+        return free ? [[sh, free] as const] : [];
+      })[0];
     const scenarioRow = db
       .select()
       .from(s.scenario)

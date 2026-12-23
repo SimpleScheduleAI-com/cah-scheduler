@@ -104,9 +104,9 @@ interface ScheduleData {
   /** Weekends per regular nurse as the schedule stands, and who is far below her share (1.33.0). */
   weekendShare?: WeekendShareFigures | null;
   weekendShareNames?: Record<string, string>;
-  /** Weekends in a row as the schedule stands, earlier schedules counted (1.34.0); null on an empty schedule. */
   /** Why this schedule does not count for cover or history; null when it does. */
   notCounted?: string | null;
+  /** Weekends in a row as the schedule stands, earlier schedules counted (1.34.0); null on an empty schedule. */
   weekendRunsLine?: string | null;
   /** Which earlier schedules those weekends were read from (1.34.0). */
   historyLine?: string | null;

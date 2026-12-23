@@ -1188,8 +1188,9 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   the open-shift approve (a recommended nurse or a raised hand) and the direct
   open-shift fill call `decidePlace` inside their transaction; a new way to fill a
   vacancy must too. Swaps ask it as well (`swap-check.ts`, 1.32.6), for the approval
-  window and the approval. **One path does not:** the manual add
-  (`/api/schedules/[id]/assignments`, which checks unit training and the charge flag).
+  window and the approval. The manual add (`/api/schedules/[id]/assignments`) asks the
+  same check as the window it is made from (`add-window.ts`, 1.34.2); until then a window
+  left open, or a request made by hand, could save an overlap.
   A new hard rule goes into `hardRuleBlocks`; give it its two wordings in
   `place-check.ts` and its rule id in `swap-check.ts` (the compiler asks for them).
 - **A check before the transaction is not a check.** Anything awaited between
@@ -1270,5 +1271,11 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
   they look better than they are.
 - **`incomingRun` decides if they are made at all.** A new thing the builds read from the
   record needs the same comparison.
+- **"Not flagged as charge" does not mean "not the charge nurse".** The flag is set at the
+  end of a build. A step before it that hands a shift over must ask `keepsChargeNurse`,
+  not only look at the flag (1.34.2).
+- **A query over dates counts every draft.** Any new reader of assignments across
+  schedules filters its rows with `loadRealWork(...).counts` (1.34.2: Analytics, the swap
+  form and the per-diem dates did not).
 - **A test that counts loads must not mock the loader module.** The mock kept a database
   handle of an earlier test file open. Count at the pure `buildFairnessHistory`.

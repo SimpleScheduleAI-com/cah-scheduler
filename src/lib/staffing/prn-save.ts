@@ -6,18 +6,13 @@
 import { eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import {
-  assignment,
-  prnAvailability,
-  schedule,
-  shift,
-  staff,
-} from "@/db/schema";
+import { assignment, prnAvailability, shift, staff } from "@/db/schema";
 import { logAuditEvent } from "@/lib/audit/logger";
 import {
   availableDatesProblem,
   serializeAvailableDates,
 } from "@/lib/prn-availability";
+import { loadRealWork } from "@/lib/history/load-real-work";
 import { formatDateAs } from "@/lib/date/display";
 import { ensurePrnTemplateSchedule } from "./prn-template";
 import { isWorkingStatus } from "./working-status";
@@ -77,23 +72,21 @@ const offeredDates = (rows: Row[]) =>
 
 const fullName = (p: Person) => `${p.firstName} ${p.lastName}`;
 
-/** Dates with a shift she works, in any schedule that is not archived. */
+/** Dates with a shift she works, in any unit's real schedule (loadRealWork). */
 function scheduledDates(staffId: string): Set<string> {
+  const realWork = loadRealWork();
   return new Set(
     db
       .select({
         date: shift.date,
         status: assignment.status,
-        scheduleStatus: schedule.status,
+        scheduleId: assignment.scheduleId,
       })
       .from(assignment)
       .innerJoin(shift, eq(assignment.shiftId, shift.id))
-      .innerJoin(schedule, eq(assignment.scheduleId, schedule.id))
       .where(eq(assignment.staffId, staffId))
       .all()
-      .filter(
-        (a) => isWorkingStatus(a.status) && a.scheduleStatus !== "archived",
-      )
+      .filter((a) => isWorkingStatus(a.status) && realWork.counts(a))
       .map((a) => a.date),
   );
 }

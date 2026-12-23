@@ -464,6 +464,7 @@ export async function runGenerationGroup(
           await runGenerationJob(jobId, scheduleId, { seed });
         } catch (err) {
           // runGenerationJob records its own failures; this is for anything else.
+          console.error("[generate all] job failed", err);
           db.update(generationJob)
             .set({
               status: "failed",
@@ -481,6 +482,7 @@ export async function runGenerationGroup(
       } catch (err) {
         // The member's own bookkeeping failed: say what the job row says if it
         // can be read, else that this step failed; go on with the next member.
+        console.error("[generate all] bookkeeping failed", err);
         try {
           outcome = outcomeFromJob(scheduleId, jobId);
         } catch {

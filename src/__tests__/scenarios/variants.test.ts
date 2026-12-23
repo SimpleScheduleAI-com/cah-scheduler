@@ -30,7 +30,6 @@ import {
   withReference,
   type BuildSource,
   RUNS_NOT_COUNTED,
-  costPool,
   type CandidateMeasure,
   type NotOfferedReason,
   type PoolCandidate,
@@ -1800,20 +1799,24 @@ describe("the builds that do not count the runs nurses arrive with (1.34.1)", ()
     );
   });
 
-  it("Cost is chosen among the builds that count them, and the Fairness pick; among all when none is in the pool", () => {
-    const counts = member("counts", { dollars: 101_000 });
+  it("Cost is the cheapest of all ten, a build that does not count them included (1.34.2)", () => {
+    // B3 seed 1 ICU, second schedule: Cost cost $58,171 with 4 overtime shifts
+    // on one nurse while a build at $58,132 had 2.
+    const fair = member("fair", {
+      f: [0, 0, 2, 4, 0, 0, 4, 40],
+      dollars: 61_164,
+    });
+    const counts = member("counts", {
+      f: [8, 4, 4, 6, 1, 1, 4, 40],
+      dollars: 58_171,
+    });
     const plain = member("plain", {
-      source: `cost derived${RUNS_NOT_COUNTED}`,
-      dollars: 90_000,
+      source: `cost own run${RUNS_NOT_COUNTED}`,
+      f: [8, 2, 4, 7, 1, 1, 4, 40],
+      dollars: 58_132,
     });
-    const other = member("other", {
-      source: `baseline${RUNS_NOT_COUNTED}`,
-      dollars: 95_000,
-    });
-    const tags = (pool: Tagged[], fair: Tagged) =>
-      costPool(pool, fair).map((m) => m.tag);
-    expect(tags([counts, plain, other], counts)).toEqual(["counts"]);
-    expect(tags([counts, plain, other], other)).toEqual(["counts", "other"]);
-    expect(tags([plain, other], other)).toEqual(["plain", "other"]);
+    const pool = eligiblePool([fair, counts, plain]);
+    expect(pickFairest(pool).tag).toBe("fair");
+    expect(decideCost(pool, fair).pick?.tag).toBe("plain");
   });
 });

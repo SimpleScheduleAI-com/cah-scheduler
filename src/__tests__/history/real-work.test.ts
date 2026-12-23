@@ -148,4 +148,111 @@ describe("the same shift in a schedule that is real", () => {
     expect(line("ms")).toBeNull();
     expect(line("icu")).toBeNull(); // posted, though nobody works in it
   });
+
+  it("Analytics counts her weekends in real schedules only (1.34.2)", async () => {
+    const w = await twoDrafts("archived");
+    w.put("ann", day(7), "ms-day");
+    w.put("ann", day(28), "icu-day"); // the other unit's posted schedule: real
+    for (const d of [14, 21, 28]) w.put("ann", day(d), "ms-night", inFirst);
+    const route = await import("@/app/api/analytics/route");
+    const res = await route.GET(
+      new Request("http://localhost/api/analytics?scheduleId=ms"),
+    );
+    const { weekendDistribution } = (await res.json()) as {
+      weekendDistribution: { label: string; value: number }[];
+    };
+    expect(weekendDistribution.map((r) => [r.label, r.value])).toEqual([
+      ["a. Test", 2],
+    ]);
+  });
+
+  it("the manager's swap form lists only her real shifts (1.34.2)", async () => {
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-03-01T18:00:00Z"),
+    });
+    try {
+      const w = await twoDrafts("archived");
+      w.put("ann", day(9), "ms-night", inFirst);
+      w.put("ann", day(12), "ms-day");
+      const route = await import("@/app/api/assignments/route");
+      const res = await route.GET(
+        new Request("http://localhost/api/assignments?staffId=ann"),
+      );
+      const rows = (await res.json()) as { date: string }[];
+      expect(rows.map((r) => r.date)).toEqual([day(12)]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a per-diem nurse can take back a date she works only in a replaced draft (1.34.2)", async () => {
+    const w = await twoDrafts("draft");
+    w.person("pam", { employmentType: "per_diem" });
+    w.offers("pam", [day(9), day(12)]);
+    w.put("pam", day(9), "ms-night", inFirst);
+    w.put("pam", day(12), "ms-day");
+    const { deleteAvailability } = await import("@/lib/staffing/prn-save");
+    const { id } = w.db.select().from(w.schema.prnAvailability).get()!;
+    expect(() => deleteAvailability(id, null)).toThrow(
+      "pam Test is scheduled to work on Thu Mar 12. ",
+    );
+  });
+});
+
+describe("adding a nurse by hand (1.34.2)", () => {
+  const add = async (shiftId: string, staffId: string) => {
+    const route = await import("@/app/api/schedules/[id]/assignments/route");
+    const res = await route.POST(
+      new Request("http://localhost/api/schedules/ms/assignments", {
+        method: "POST",
+        body: JSON.stringify({ shiftId, staffId }),
+      }),
+      { params: Promise.resolve({ id: "ms" }) },
+    );
+    return { status: res.status, body: await res.json() };
+  };
+  const unavailable = async (shiftId: string, staffId: string) => {
+    const route = await import("@/app/api/shifts/[id]/eligible-staff/route");
+    const res = await route.GET(
+      new Request(
+        `http://localhost/api/shifts/${shiftId}/eligible-staff?scheduleId=ms`,
+      ),
+      { params: Promise.resolve({ id: shiftId }) },
+    );
+    const list = (await res.json()) as {
+      id: string;
+      eligible: boolean;
+      ineligibleReasons: string[];
+    }[];
+    return list.find((s) => s.id === staffId)!;
+  };
+
+  it("a nurse at work in another unit's real schedule at that time is refused, with the window's reason, and nothing is saved", async () => {
+    const w = await twoDrafts("archived");
+    w.person("flo", { crossTrainedUnits: ["ICU"] });
+    w.put("flo", day(9), "icu-day");
+    const shiftId = w.addShift(day(9), "ms-day");
+    const shown = await unavailable(shiftId, "flo");
+    expect(shown.eligible).toBe(false);
+    const before = w.snapshot();
+    const res = await add(shiftId, "flo");
+    expect(res.status).toBe(422);
+    expect(res.body.error).toBe(
+      `flo Test cannot be added to this shift: ${shown.ineligibleReasons.join("; ")}.`,
+    );
+    expect(res.body.error).toContain(
+      'already working ICU Day Shift on Mon, Mar 9, in "icu"',
+    );
+    expect(w.snapshot()).toEqual(before);
+  });
+
+  it("a shift she has only in an archived draft does not stop it", async () => {
+    const w = await twoDrafts("archived");
+    w.put("ann", day(9), "ms-day", inFirst);
+    const shiftId = w.addShift(day(9), "ms-day");
+    expect((await unavailable(shiftId, "ann")).eligible).toBe(true);
+    expect((await add(shiftId, "ann")).status).toBe(201);
+    expect(w.onShift(shiftId)).toEqual(["ann"]);
+  });
 });

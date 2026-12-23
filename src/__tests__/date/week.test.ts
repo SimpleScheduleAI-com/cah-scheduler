@@ -40,13 +40,22 @@ describe("getWeekStart — Monday-based, UTC-safe", () => {
 describe("weekBounds — Mon–Sun inclusive window", () => {
   it("includes the trailing Sunday for a Friday date", () => {
     // Fri 2026-06-26 → Mon 06-22 … Sun 06-28 (the Sunday a Sun–Sat week dropped)
-    expect(weekBounds("2026-06-26")).toEqual({ weekStart: "2026-06-22", weekEnd: "2026-06-28" });
+    expect(weekBounds("2026-06-26")).toEqual({
+      weekStart: "2026-06-22",
+      weekEnd: "2026-06-28",
+    });
   });
   it("keeps a Sunday in its own Mon–Sun week, not the next", () => {
-    expect(weekBounds("2026-06-28")).toEqual({ weekStart: "2026-06-22", weekEnd: "2026-06-28" });
+    expect(weekBounds("2026-06-28")).toEqual({
+      weekStart: "2026-06-22",
+      weekEnd: "2026-06-28",
+    });
   });
   it("maps a Monday to itself as the week start", () => {
-    expect(weekBounds("2026-06-22")).toEqual({ weekStart: "2026-06-22", weekEnd: "2026-06-28" });
+    expect(weekBounds("2026-06-22")).toEqual({
+      weekStart: "2026-06-22",
+      weekEnd: "2026-06-28",
+    });
   });
 });
 
@@ -87,5 +96,15 @@ describe("addDays — UTC arithmetic", () => {
   it("adds and subtracts days across month boundaries", () => {
     expect(addDays("2026-06-28", 1)).toBe("2026-06-29");
     expect(addDays("2026-07-01", -1)).toBe("2026-06-30");
+  });
+  it("gives the same answer when asked again, per date and per number of days (1.34.2: answers are remembered)", () => {
+    for (let round = 0; round < 2; round++) {
+      expect(addDays("2026-06-28", 1)).toBe("2026-06-29");
+      expect(addDays("2026-06-28", 7)).toBe("2026-07-05");
+      expect(addDays("2026-06-29", 1)).toBe("2026-06-30");
+      expect(utcDayOfWeek("2026-06-28")).toBe(0);
+      expect(utcDayOfWeek("not a date")).toBeNaN();
+      expect(() => addDays("not a date", 1)).toThrow(RangeError);
+    }
   });
 });

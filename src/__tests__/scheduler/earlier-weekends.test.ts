@@ -212,7 +212,7 @@ describe("the places that count a run while building", () => {
 
 /**
  * A state built without the record would quietly stop at the start of the
- * schedule again. Two files build one of their own on purpose: they check hard
+ * schedule again. One file builds one of its own on purpose: it checks hard
  * rules only, where a weekend is not a question.
  */
 it("every scheduler state is built from the context, by buildStateFrom", () => {
@@ -225,7 +225,6 @@ it("every scheduler state is built from the context, by buildStateFrom", () => {
       .filter((f) => text.test(fs.readFileSync(path.join(root, f), "utf8")))
       .sort();
   expect(holding(/new SchedulerState\(/)).toEqual([
-    "app/api/shifts/[id]/eligible-staff/route.ts",
     "lib/coverage/place-check.ts",
     "lib/engine/scheduler/state.ts", // clone
     "lib/engine/scheduler/understaffed.ts", // buildStateFrom

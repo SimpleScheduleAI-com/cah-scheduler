@@ -818,6 +818,33 @@ describe("replaceStaffOvertimeWithAgency", () => {
     ).toEqual(["r"]);
   });
 
+  it("never leaves a shift without its only nurse who can be charge, though she has no flag yet (1.34.2)", () => {
+    // The charge flag is set after this step, so r works Thursday unflagged.
+    const charge = { isChargeNurseQualified: true, icuCompetencyLevel: 4 };
+    const handed = (agency: Partial<StaffInfo>, others: string[] = []) => {
+      const ctx = buildCtx([
+        nurse("r", { fte: 1, ...charge }),
+        ...others.map((id) => nurse(id, charge)),
+        { ...agencyRN("x"), isChargeNurseQualified: false, ...agency },
+      ]);
+      for (const s of ctx.shifts) s.requiresChargeNurse = true;
+      const start = [
+        ...holds("r", 0, 1, 2, 3),
+        ...others.map((id) => draft(id, THURSDAY)),
+      ];
+      return [false, true].map((chargeToo) =>
+        whoOn(replaceStaffOvertimeWithAgency(start, ctx, chargeToo), THURSDAY),
+      );
+    };
+    expect(handed({})).toEqual([["r"], ["r"]]);
+    // An agency nurse who can be charge, or another one on the shift: it goes.
+    expect(handed(charge)).toEqual([["x"], ["x"]]);
+    expect(handed({}, ["c"])).toEqual([
+      ["x", "c"],
+      ["x", "c"],
+    ]);
+  });
+
   it("does not use an agency nurse who would pass 40 hours that week", () => {
     // x already works Friday to Sunday (36 h); Thursday would take her to 48.
     const ctx = buildCtx([nurse("r", { fte: 1 }), agencyRN("x")]);

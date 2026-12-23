@@ -1,3 +1,4 @@
+import { loadRealWork } from "@/lib/history/load-real-work";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import {
@@ -281,8 +282,8 @@ export async function GET(request: Request) {
     // ─── 4. Weekend Distribution ──────────────────────────────────────────────
     // Weekends worked (a Saturday and its Sunday count as one, 1.26.0), per
     // nurse, the 15 with the most. Shifts the nurse works in another unit's
-    // schedule inside these dates count, as for the "Weekends Over the Limit"
-    // flag. A regular nurse held to the limit (not weekend-exempt) is red over
+    // schedule inside these dates count when that schedule is the real one there
+    // (loadRealWork, 1.34.2), as for the "Weekends Over the Limit" flag. A regular nurse held to the limit (not weekend-exempt) is red over
     // the unit's limit scaled to this schedule's length (scaledWeekendLimit,
     // the flag's and the builder's number), amber at it; everyone else blue.
 
@@ -290,6 +291,7 @@ export async function GET(request: Request) {
       start: targetSchedule.startDate,
       end: targetSchedule.endDate,
     };
+    const realWork = loadRealWork(targetSchedule);
     const weekendRows = db
       .select({
         staffId: assignment.staffId,
@@ -306,7 +308,8 @@ export async function GET(request: Request) {
           sql`strftime('%w', ${shift.date}) IN ('0', '6')`,
         ),
       )
-      .all();
+      .all()
+      .filter((r) => realWork.counts(r));
     const unitRow = db
       .select({
         weekendShiftsRequired: unit.weekendShiftsRequired,

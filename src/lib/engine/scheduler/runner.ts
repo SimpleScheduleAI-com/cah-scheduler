@@ -87,7 +87,6 @@ import {
   SAME_AS_FAIRNESS_SENTENCE,
   RUNS_NOT_COUNTED,
   comparePairs,
-  costPool,
   coverageSentence,
   coversAsWellAs,
   cutBelowContract,
@@ -1433,8 +1432,10 @@ async function runLockedJob(
     setProgress(jobId, 82, "Choosing the fairest and the cheapest");
     const pool = eligiblePool(builds);
     const fairest = pickFairest(pool);
-    const forCost = costPool(pool, fairest);
-    const costDecision = decideCost(forCost, fairest);
+    // Cost is the cheapest of all of them, the builds that do not count the runs
+    // included (1.34.2: left out, the card could cost more than a cheaper build
+    // that was no less fair on overtime and preferences).
+    const costDecision = decideCost(pool, fairest);
     const cheapest = costDecision.pick;
     const cuts = costDecision.cuts;
 
@@ -1465,7 +1466,7 @@ async function runLockedJob(
     const costFigures: FairnessFigures = {
       ...costStored.figures,
       ...(cuts.length > 0 ? { contractCuts: cuts } : {}),
-      pickedOn: poolHasDollars(forCost) ? "price" : "counts",
+      pickedOn: poolHasDollars(pool) ? "price" : "counts",
     };
     // The cuts with the nurses' names, for the change log, in the card's order.
     const cutNames = Object.fromEntries(
@@ -1653,7 +1654,7 @@ async function runLockedJob(
             // Cost decision read. Kept here, not with the builds in the
             // Fairness entry, because it depends on the Fairness pick.
             cutsBySource: Object.fromEntries(
-              forCost.map((c) => [c.source, cutBelowContract(c, fairest)]),
+              pool.map((c) => [c.source, cutBelowContract(c, fairest)]),
             ),
           },
           performedBy: "system",

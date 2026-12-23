@@ -2206,6 +2206,10 @@ over for one weekend, the build went another way, and a night had no charge nurs
   decided only between equals. What follows from such a choice cannot be seen there.
 - **The same five builds without the count, when somebody arrives with a run.** All ten are
   measured with it and one pool decides. It costs about the same time again.
+- **Cost Optimized is the cheapest of all ten (1.34.2).** 1.34.1 kept the builds without
+  the count out of it. On stress roster B3 the card then cost $58,171 with 4 overtime
+  shifts on one nurse, while a build at $58,132 with 2 lay in the pool. Cost gives up
+  fairness for money, never for nothing.
 - **Agency is the exception the founder accepted:** on Fairness a weekend shift may stay
   with agency rather than take a regular nurse over the limit.
 

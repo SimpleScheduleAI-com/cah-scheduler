@@ -743,14 +743,19 @@ describe("holiday ledger follows daily operations", () => {
     const dbMod = await seededDb();
     const { sqlite } = dbMod;
     const defId = (
-      sqlite.prepare("SELECT id FROM shift_definition LIMIT 1").get() as {
+      sqlite
+        .prepare(
+          "SELECT id FROM shift_definition WHERE unit = 'ICU' AND shift_type = 'day' ORDER BY name LIMIT 1",
+        )
+        .get() as {
         id: string;
       }
     ).id;
     const nurse = (
       sqlite
         .prepare(
-          "SELECT id FROM staff WHERE is_active = 1 AND employment_type = 'full_time' LIMIT 1",
+          // One the rules let onto an ICU shift (1.34.2: adding by hand asks them).
+          "SELECT id FROM staff WHERE is_active = 1 AND employment_type = 'full_time' AND home_unit = 'ICU' AND icu_competency_level >= 4 ORDER BY last_name LIMIT 1",
         )
         .get() as { id: string }
     ).id;
@@ -782,7 +787,10 @@ describe("holiday ledger follows daily operations", () => {
         }),
         { params: Promise.resolve({ id: "xmas" }) },
       );
-      expect(res.status).toBe(201);
+      expect([res.status, res.status === 201 || (await res.json())]).toEqual([
+        201,
+        true,
+      ]);
     };
     const christmas = () =>
       (

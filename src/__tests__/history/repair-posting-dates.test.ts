@@ -67,6 +67,12 @@ it("clears the date only when the last posting entry is a withdrawal, and a seco
     ["published"],
     ["updated", "published", "draft"],
   ]);
+  w.schedule("made-a-draft-again", "archived", [
+    ["published"],
+    ["archived", "published", "archived"],
+    ["updated", "archived", "draft"],
+    ["archived", "draft", "archived"],
+  ]);
   w.schedule("posted-again", "archived", [
     ["published"],
     ["unpublished"],
@@ -76,8 +82,13 @@ it("clears the date only when the last posting entry is a withdrawal, and a seco
   w.schedule("no-entry", "archived", []);
   w.schedule("live", "published", [["published"]]);
 
-  expect(w.repairPostingDates()).toBe(3);
-  for (const id of ["withdrawn", "withdrawn-archived", "old-wording"])
+  expect(w.repairPostingDates()).toBe(4);
+  for (const id of [
+    "withdrawn",
+    "withdrawn-archived",
+    "old-wording",
+    "made-a-draft-again",
+  ])
     expect([id, w.postedAt(id)]).toEqual([id, null]);
   for (const id of ["posted-again", "ran", "no-entry", "live"])
     expect([id, w.postedAt(id)]).toEqual([id, "2026-01-01T00:00:00.000Z"]);

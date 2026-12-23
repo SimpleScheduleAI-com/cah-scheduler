@@ -32,7 +32,7 @@
  * active nurse of the same role who could take the shift without passing
  * OVERTIME_BEFORE_AGENCY_MAX_HOURS (one extra shift), passes every hard rule
  * with the booking removed, can be charge when the place is the charge place,
- * and keeps supervision (keepsSupervision), plus the agency nurse herself. The
+ * and keeps supervision and a charge-capable nurse (keepsCover), plus the agency nurse herself. The
  * cost order (preferByCost, in the order of the variant's cost policy) keeps
  * the cheapest group: under "balanced" a staff nurse with no overtime, then one
  * working an extra shift, both before agency; under "fairness" agency comes
@@ -104,10 +104,23 @@ import {
 import { softPenalty } from "./scoring";
 import { buildStateFrom } from "./understaffed";
 import { makeDraft } from "./repair";
+import { keepsChargeNurse } from "./charge-flag";
 import { keepsSupervision } from "./levelling";
 import { canBeCharge } from "@/lib/staffing/qualifications";
 import { recomputeOvertimeFlags } from "./local-search";
 import { belowContractOn, handBackBreaksWeekendLimit } from "./weekend-limit";
+
+/**
+ * One person replaces another on `shift`: its supervision stays, and so does a
+ * nurse who can be charge (1.34.2). Every hand-over in this file asks it.
+ */
+const keepsCover = (
+  shift: ShiftInfo,
+  before: StaffInfo[],
+  after: StaffInfo[],
+): boolean =>
+  keepsSupervision(shift, before, after) &&
+  keepsChargeNurse(shift, before, after);
 
 /** Floating-point guard for hour comparisons. */
 const EPS = 1e-9;
@@ -190,7 +203,7 @@ export function replaceAgencyShifts(
         .filter((p): p is StaffInfo => !!p);
       const ok =
         !others.some((x) => x.staffId === s.id) &&
-        keepsSupervision(dShift, [...people, holder], [...people, s]) &&
+        keepsCover(dShift, [...people, holder], [...people, s]) &&
         passesHardRules(s, dShift, state, context);
       if (!ok) {
         state.addAssignment(d);
@@ -274,7 +287,7 @@ export function replaceAgencyShifts(
           s.role === agent.role &&
           !onShift.has(s.id) &&
           (!booked.isChargeNurse || canBeCharge(s)) &&
-          keepsSupervision(shift, before, [...peopleNow, s]) &&
+          keepsCover(shift, before, [...peopleNow, s]) &&
           (bookingIsOvertime ||
             !handBackBreaksWeekendLimit(
               weights.costPolicy,
@@ -372,7 +385,8 @@ export function replaceAgencyShifts(
  * The agency nurse is the first in staff-list order who is active, of the
  * same role, not on the shift, at 40 hours or under that week with it (hours
  * from the state, prior period included), passes every hard rule with the
- * assignment removed, and keeps supervision (keepsSupervision). The charge
+ * assignment removed, and keeps supervision and a nurse who can be charge on
+ * the shift, flagged or not (keepsCover, 1.34.2). The charge
  * place is not moved unless `chargeToo` (then only to an agency nurse who can
  * be charge), and no soft-penalty test is made: handing overtime to
  * agency is what Fairness wants. Coverage never changes: one person replaces
@@ -452,7 +466,7 @@ export function replaceStaffOvertimeWithAgency(
           (!booked.isChargeNurse || canBeCharge(s)) &&
           state.getWeeklyHours(s.id, shift.date) + shift.durationHours <=
             WEEK_HOURS + EPS &&
-          keepsSupervision(shift, before, [...peopleNow, s]) &&
+          keepsCover(shift, before, [...peopleNow, s]) &&
           passesHardRules(s, shift, state, context),
       );
       if (taker) {
@@ -521,7 +535,7 @@ type TakerKind = "perDiem" | "staff" | "agency";
  *
  * Every shift a nurse takes in a move passes every hard rule with the move
  * applied, is of her role, keeps the shift's ICU/ER supervisor
- * (`keepsSupervision`), needs a charge-capable nurse when it is the charge
+ * and charge-capable nurse (`keepsCover`), needs a charge-capable nurse when it is the charge
  * place, is not one she already works, and gains her no ordinary unmet
  * preference and no quick turnaround. The taker's week stays at 40 hours or
  * under (a per-diem nurse also at her own weekly maximum). A regular taker
@@ -774,7 +788,7 @@ export function handOffExtraWeekends(
     const peopleNow = others
       .map((x) => context.staffMap.get(x.staffId))
       .filter((p): p is StaffInfo => !!p);
-    if (!keepsSupervision(shift, [...peopleNow, from], [...peopleNow, s]))
+    if (!keepsCover(shift, [...peopleNow, from], [...peopleNow, s]))
       return false;
     const heldToLimit = isRegularStaff(s) && !s.weekendExempt;
     if (
@@ -874,7 +888,7 @@ export function weekendsKeptWithAgency(
           (n) => below(n, state) && noOrdinaryMiss(n, shift),
         );
         if (
-          !keepsSupervision(shift, [...people, agent], [...people, s]) ||
+          !keepsCover(shift, [...people, agent], [...people, s]) ||
           !passesHardRules(s, shift, state, context)
         )
           continue;

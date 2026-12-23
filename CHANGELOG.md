@@ -6,6 +6,58 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.34.2] - 2026-12-24
+
+Fixes from the review of 1.34.1, and faster generating. No rule, threshold or weight
+changed. No database change.
+
+### Fixed
+
+- **A shift could be left without anybody who can be charge.** The step that gives a staff
+  nurse's overtime to agency looked only at the charge mark, which is set at the end. A
+  nurse who was the only one able to be charge, not yet marked, could be replaced by an
+  agency nurse who cannot. Every agency hand-over now checks this. No measured schedule
+  had it.
+- **Adding a nurse by hand could save an overlap.** The window lists her as unavailable,
+  but the save itself checked only her unit training, so a window opened before the other
+  unit published could still save her. Saving now asks the same rules as the window and
+  gives the same reasons.
+- **Cost Optimized was not always the cheapest.** Since 1.34.1 it left out the schedules
+  made without counting earlier weekends. It is again the cheapest of all that were made.
+- **Analytics counted weekends in archived and replaced drafts.** So did the list of shifts
+  when a manager logs a swap, and the check on the dates a per-diem nurse takes back. All
+  three now count the real schedule only.
+- **A posting date survived one more way of withdrawing:** published, archived, made a
+  draft, archived again. The repair at start now clears it.
+- A step of "Generate all units" that failed is also written to the server log.
+- The measured figures of 1.34.1 below: "over the weekend limit" was wrong. They are
+  nurses with more weekends in a row than allowed.
+
+### Changed
+
+- **Generating is faster.** The app worked out the same dates again and again; it now
+  remembers them. The schedules are exactly the same.
+
+### Measured
+
+14 rosters with three seeds each, up to three schedules in a row, 138 schedules:
+
+- Fairness Optimized: every schedule the same as in 1.34.1.
+- Cost Optimized: 8 of 138 differ, because it may again be any of the schedules made. In
+  the case that showed it (stress roster B3, ICU) $58,132 instead of $58,171, with 2
+  overtime shifts on one nurse instead of 4. Against 1.33.2, every Cost schedule that is
+  less fair is now cheaper, or grew out of a different schedule before it.
+- Remembering the dates changed no schedule. The three sample schedules of both units took
+  105 seconds instead of 145, measured side by side; 1.33.2 took 91.
+
+### Files
+
+- `src/lib/engine/scheduler/`: `agency.ts`, `charge-flag.ts`, `runner.ts`, `group.ts`,
+  `state.ts`; `src/lib/scenarios/variants.ts`; `src/lib/date/week.ts`;
+  `src/lib/schedules/add-window.ts` (new); `src/lib/staffing/prn-save.ts`;
+  `src/lib/history/repair-posting-dates.ts`; the routes `analytics`, `assignments`,
+  `schedules/[id]/assignments`, `shifts/[id]/eligible-staff`; tests; docs.
+
 ## [1.34.1] - 2026-12-24
 
 Only the real schedule counts, and a shorter run of weekends never costs anything more
@@ -55,13 +107,16 @@ change.
   worse than before.
 - Staff overtime: 79 shifts before, 81 now. Two schedules have one more (roster K, seeds 2
   and 3): each closes a night that had no charge nurse and no supervisor.
-- Unmet preferences: 184 before, 175 now. Regular nurses over the weekend limit: 55 before,
-  18 now.
+- Unmet preferences: 184 before, 175 now. Regular nurses with more weekends in a row than
+  allowed: 55 before, 18 now (in a run that began in an earlier schedule: 49 before, 13
+  now; version 1.34.0 had 6, and gave cover and overtime for it). Weekends over the
+  weekend limit: 32 before, 30 now.
 - Agency shifts: 190 before, 194 now; weekend agency shifts in a schedule's first two weeks
   21 before, 31 now. On Fairness a weekend shift may stay with agency rather than take a
   regular nurse over the limit.
 - Schedules with none before them: 75 of 78 as in 1.33.2; three (roster G) have one nurse
-  fewer over the weekend limit, from the last overtime step.
+  fewer with too many weekends in a row (her longest run is 2, not 3), from the last
+  overtime step.
 - Generating takes about twice as long when a nurse arrives with weekends in a row.
 
 ### Files
