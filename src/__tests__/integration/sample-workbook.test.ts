@@ -951,6 +951,8 @@ describe("the demo hospital, imported and generated", () => {
         `seed ${seed}: her shifts in the leave window`,
       ).not.toEqual([]);
 
+      // Leave opens coverage for posted schedules only (1.32.3): post it.
+      db.update(schema.schedule).set({ status: "published" }).run();
       const leaveRoute = await import("@/app/api/staff-leave/[id]/route");
       const approveRes = await leaveRoute.PUT(
         new Request(`http://localhost/api/staff-leave/${lvnLeave.id}`, {

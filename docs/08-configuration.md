@@ -108,6 +108,8 @@ If leave is approved and shift is within 7 days → Creates Callout (urgent)
 If leave is approved and shift is beyond 7 days → Creates Open Shift (for pickup)
 ```
 
+This is for posted schedules only. In a draft, approving leave takes the nurse off the shift and creates neither.
+
 ### Setting Up a Second Unit
 
 Every unit needs its own shifts and its own staffing grid before it can be scheduled. The app creates both for you with sensible starting values, so a new unit is ready to schedule straight away. Do it all from the screens, in this order:

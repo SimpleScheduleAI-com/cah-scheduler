@@ -9,6 +9,7 @@ import { db } from "@/db";
 import { assignment, generationJob, shift } from "@/db/schema";
 import { and, eq, gte, inArray, lte, notInArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { isWorkingStatus } from "@/lib/staffing/working-status";
 
 export const GENERATION_IN_PROGRESS_MESSAGE =
   "A schedule is being generated for this unit. Try again when it finishes.";
@@ -197,7 +198,7 @@ export function generationBlockForLeave(
   endDate: string,
 ): NextResponse | null {
   const affected = db
-    .select({ scheduleId: assignment.scheduleId })
+    .select({ scheduleId: assignment.scheduleId, status: assignment.status })
     .from(assignment)
     .innerJoin(shift, eq(assignment.shiftId, shift.id))
     .where(
@@ -205,10 +206,10 @@ export function generationBlockForLeave(
         eq(assignment.staffId, staffId),
         gte(shift.date, startDate),
         lte(shift.date, endDate),
-        eq(assignment.status, "assigned"),
       ),
     )
-    .all();
+    .all()
+    .filter((a) => isWorkingStatus(a.status));
   return generationBlockAny(affected.map((a) => a.scheduleId));
 }
 

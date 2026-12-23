@@ -10,6 +10,12 @@ import {
 import { addDays } from "@/lib/date/week";
 import { localToday } from "@/lib/schedules/current";
 import { formatDateOnly } from "@/lib/date/display";
+import { approveLeave, staffNameFor } from "@/lib/leave/approve-leave";
+import {
+  LeaveRefused,
+  leaveDatesProblem,
+  leaveErrorResponse,
+} from "@/lib/leave/leave-decision";
 
 export async function GET(request: Request) {
   if (nurseWithoutStaff(request)) return nurseWithoutStaffResponse();
@@ -104,23 +110,18 @@ export async function POST(request: Request) {
   // Managers (or AUTH_ENABLED off) may record leave with a status.
   const status = role === "nurse" ? "pending" : (body.status ?? "pending");
 
-  const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-  if (
-    typeof body.startDate !== "string" ||
-    typeof body.endDate !== "string" ||
-    !datePattern.test(body.startDate) ||
-    !datePattern.test(body.endDate)
-  ) {
+  // A new request waits, or is recorded as already approved. Nobody records one
+  // that was denied: a denial needs a request and a reason.
+  if (status !== "pending" && status !== "approved") {
     return NextResponse.json(
-      { error: "Start and end dates are required." },
+      { error: "New leave can only be waiting or approved." },
       { status: 400 },
     );
   }
-  if (body.endDate < body.startDate) {
-    return NextResponse.json(
-      { error: "End date must be on or after start date." },
-      { status: 400 },
-    );
+
+  const datesProblem = leaveDatesProblem(body.startDate, body.endDate);
+  if (datesProblem) {
+    return NextResponse.json({ error: datesProblem }, { status: 400 });
   }
 
   // A nurse cannot ask for time off that has already passed. The one-day
@@ -138,60 +139,74 @@ export async function POST(request: Request) {
     );
   }
 
-  // The same nurse may not have two live requests over the same dates. A denied
-  // request does not block a new one.
-  const overlapping = db
-    .select()
-    .from(staffLeave)
-    .where(eq(staffLeave.staffId, staffId))
-    .all()
-    .find(
-      (l) =>
-        (l.status === "pending" || l.status === "approved") &&
-        l.startDate <= body.endDate &&
-        l.endDate >= body.startDate,
-    );
-  if (overlapping) {
-    return NextResponse.json(
-      {
-        error: `There is already a time-off request for these dates (${formatDateOnly(overlapping.startDate)} to ${formatDateOnly(overlapping.endDate)}, ${overlapping.status}).`,
-      },
-      { status: 409 },
-    );
+  /** Checks for an overlap and inserts, inside one transaction. */
+  const save = () => {
+    // The same nurse may not have two live requests over the same dates. A
+    // denied request does not block a new one.
+    const overlapping = db
+      .select()
+      .from(staffLeave)
+      .where(eq(staffLeave.staffId, staffId))
+      .all()
+      .find(
+        (l) =>
+          (l.status === "pending" || l.status === "approved") &&
+          l.startDate <= body.endDate &&
+          l.endDate >= body.startDate,
+      );
+    if (overlapping) {
+      throw new LeaveRefused(
+        `There is already a time-off request for these dates (${formatDateOnly(overlapping.startDate)} to ${formatDateOnly(overlapping.endDate)}, ${overlapping.status}).`,
+      );
+    }
+
+    const newLeave = db
+      .insert(staffLeave)
+      .values({
+        staffId,
+        leaveType: body.leaveType,
+        startDate: body.startDate,
+        endDate: body.endDate,
+        status,
+        notes: body.notes || null,
+        reason: body.reason || null,
+        ...(status === "approved"
+          ? {
+              approvedAt: new Date().toISOString(),
+              approvedBy: body.approvedBy ?? null,
+            }
+          : {}),
+      })
+      .returning()
+      .get();
+
+    const reasonSuffix = body.reason ? `. Reason: ${body.reason}` : "";
+    logAuditEvent({
+      entityType: "leave",
+      entityId: newLeave.id,
+      action: "leave_requested",
+      description: `Leave requested for ${staffNameFor(staffId)}: ${body.leaveType} from ${body.startDate} to ${body.endDate}${reasonSuffix}`,
+      newState: newLeave as unknown as Record<string, unknown>,
+      justification: body.notes || undefined,
+    });
+    return newLeave;
+  };
+
+  try {
+    // Leave recorded as approved takes her off her shifts like any approval.
+    const newLeave =
+      status === "approved"
+        ? await approveLeave({
+            staffId,
+            startDate: body.startDate,
+            endDate: body.endDate,
+            previousStatus: null,
+            performedBy: body.approvedBy || undefined,
+            save,
+          })
+        : db.transaction(save);
+    return NextResponse.json(newLeave, { status: 201 });
+  } catch (err) {
+    return leaveErrorResponse(err);
   }
-
-  const newLeave = db
-    .insert(staffLeave)
-    .values({
-      staffId,
-      leaveType: body.leaveType,
-      startDate: body.startDate,
-      endDate: body.endDate,
-      status,
-      notes: body.notes || null,
-      reason: body.reason || null,
-    })
-    .returning()
-    .get();
-
-  const staffRecord = db
-    .select({ firstName: staff.firstName, lastName: staff.lastName })
-    .from(staff)
-    .where(eq(staff.id, staffId))
-    .get();
-  const staffName = staffRecord
-    ? `${staffRecord.firstName} ${staffRecord.lastName}`
-    : staffId;
-
-  const reasonSuffix = body.reason ? ` — Reason: ${body.reason}` : "";
-  logAuditEvent({
-    entityType: "leave",
-    entityId: newLeave.id,
-    action: "leave_requested",
-    description: `Leave requested for ${staffName}: ${body.leaveType} from ${body.startDate} to ${body.endDate}${reasonSuffix}`,
-    newState: newLeave as unknown as Record<string, unknown>,
-    justification: body.notes || undefined,
-  });
-
-  return NextResponse.json(newLeave, { status: 201 });
 }

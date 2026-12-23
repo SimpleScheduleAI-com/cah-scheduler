@@ -176,20 +176,24 @@ export function composeSwapDecided(params: {
 }
 
 /**
- * A manager approved or denied a leave request — notify the requesting nurse.
+ * A manager approved or denied a leave request — notify the requesting nurse. A
+ * denial says why.
  */
 export function composeLeaveDecided(params: {
   staffId: string;
   outcome: "approved" | "denied";
   startDate: string;
   endDate: string;
+  denialReason?: string | null;
 }): NotificationDraft {
   const approved = params.outcome === "approved";
+  const why =
+    !approved && params.denialReason ? `. Denied: ${params.denialReason}` : "";
   return {
     staffId: params.staffId,
     type: "leave_decided",
     title: approved ? "Leave approved" : "Leave denied",
-    body: `${params.startDate} – ${params.endDate}`,
+    body: `${params.startDate} – ${params.endDate}${why}`,
     href: "/my/leave",
   };
 }

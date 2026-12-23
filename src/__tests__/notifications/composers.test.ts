@@ -121,6 +121,22 @@ describe("composeLeaveDecided", () => {
       endDate: "2026-04-05",
     });
     expect(d.title).toBe("Leave denied");
+    expect(d.body).toBe("2026-04-01 – 2026-04-05");
+  });
+
+  it("denied leave says why, after the dates; an approval never does", () => {
+    const about = {
+      staffId: "s1",
+      startDate: "2026-04-01",
+      endDate: "2026-04-05",
+      denialReason: "Short staffed",
+    };
+    expect(composeLeaveDecided({ ...about, outcome: "denied" }).body).toBe(
+      "2026-04-01 – 2026-04-05. Denied: Short staffed",
+    );
+    expect(composeLeaveDecided({ ...about, outcome: "approved" }).body).toBe(
+      "2026-04-01 – 2026-04-05",
+    );
   });
 });
 

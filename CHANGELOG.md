@@ -6,6 +6,59 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.32.3] - 2026-12-23
+
+Fixes to what approving leave does to schedules. Found by an outside review of
+1.32.0 and confirmed in the code. Approving leave treated a draft nobody had
+posted, and an old archived schedule, like the posted one: it opened callouts and
+open shifts for them and messaged nurses. The schedule generator, swaps and the
+rules for who may take a shift are unchanged, and so is the database.
+
+### Fixed
+
+- **Approving leave looks at the schedule's status** (new
+  `lib/leave/approve-leave.ts`). Posted: the shift is cancelled and a callout or an
+  open shift is opened, and nurses who could cover it are told, as before. Draft:
+  the shift is only cancelled, with an audit entry; the draft shows the place as
+  open and generating again fills it. Archived: nothing changes. Shifts with the
+  status "confirmed" are now included; they were skipped.
+- **A shift whose date has passed opens no coverage.** It is still cancelled. The
+  date must be over in Texas (US Central) as well as on the server's clock, so a
+  nurse calling in at 7 pm for tonight still gets a callout when the server runs
+  on UTC.
+- **All or nothing.** The leave was saved as approved first and each shift was
+  handled afterwards on its own. An error half way left the leave approved with
+  some shifts untouched, and approving again did nothing. Now the leave and every
+  change that follows from it are one transaction, and messages go out after it.
+  After an error the manager reads "The leave could not be saved. Nothing was
+  changed. Please try again."
+- **Leave recorded as already approved is handled the same way**
+  (`POST /api/staff-leave` with `status: "approved"`). It left her on her shifts.
+  No screen sends this. It now also stores when it was approved and tells the
+  nurse.
+- **A decision is final** (`PUT /api/staff-leave/[id]`). Only a pending request can
+  be approved, denied or edited (HTTP 409 otherwise: "This leave request was
+  already approved, so it cannot be changed."). An approved leave could be turned
+  into a denied one with her shifts still cancelled. A status the app does not know
+  is refused (HTTP 400).
+- **The overtime mark is right after leave.** When leave takes a shift out of a
+  nurse's week, her other shifts that week are marked again in every schedule she
+  has, as callouts and swaps already did. Removing the practice examples does this
+  too.
+- **The nurse sees why her leave was denied.** The manager's reason is on her Time
+  off page ("Why it was denied: ...") and in her message, after the dates ("Denied:
+  ...").
+
+### Files
+
+- `src/lib/leave/approve-leave.ts`, `src/lib/leave/leave-decision.ts` (new),
+  `src/app/api/staff-leave/route.ts`, `src/app/api/staff-leave/[id]/route.ts`,
+  `src/lib/schedules/generation-status.ts`, `src/lib/notifications/notify.ts`,
+  `src/app/api/practice-examples/route.ts`, `src/app/my/leave/page.tsx`,
+  `src/components/nurse/leave-request-card.tsx` (new).
+
+---
+
 ## [1.32.2] - 2026-12-23
 
 Fixes to what happens after a schedule is posted: callouts and open shifts. Found

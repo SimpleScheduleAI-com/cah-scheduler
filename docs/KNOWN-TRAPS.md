@@ -152,7 +152,7 @@ session — that rule is in CLAUDE.md and is not optional.
   (`weekendShiftsRequired`, 3 by default). A test meant to make the weekend
   sweep act needs a nurse above the quota in weekends: with two-week fixtures,
   lower the quota (see `agency.test.ts`).
-- **Leave approval has TWO coverage paths** (`src/app/api/staff-leave/[id]/route.ts`),
+- **Leave approval has TWO coverage paths** (`src/lib/leave/approve-leave.ts`),
   split by the unit's `calloutThresholdDays` (default 7): open shift beyond,
   callout within. Anything nurse-facing (notifications, board rows, tests)
   must be reasoned through for BOTH — the callout path had no notification at
@@ -581,10 +581,10 @@ subagent completes work in the same tree, before building on top of them.
   schedule (callout logged or filled, open shift filled, swap approved, manual add
   or remove) the nurse's week is re-flagged from the cost rule in every schedule
   she has that week (`reflagOvertimeForWeeks`, 1.32.2).
-  Two things still leave a badge behind, until the next hand change that week or a
+  Leave approval and removing the practice examples do the same since 1.32.3. One
+  thing still leaves a badge behind, until the next hand change that week or a
   generation: generating or applying ANOTHER unit's schedule (her Med-Surg flags
-  stay as they were), and approving leave, which cancels
-  shifts without re-flagging the week (the cancelled shift keeps its flag too).
+  stay as they were).
   The dollars are computed fresh by `scheduleCost` and are right;
   only a badge can lag.
 - **Option costs are as generated; the Cost check is made at generation.** A card's
@@ -705,7 +705,7 @@ subagent completes work in the same tree, before building on top of them.
   line in `analytics/route.ts` subtract two UTC parses (an exact number of
   days); timestamps with a time (`createdAt`, `submittedAt`) are real instants;
   `src/db/seed-core.ts` (development seed). Still local and known: day counts
-  made from two local midnights with `Math.ceil` (`staff-leave/[id]/route.ts`,
+  made from two local midnights with `Math.ceil` (`lib/leave/approve-leave.ts`,
   `dashboard/route.ts`, `practice-examples/route.ts`) are an hour off across a
   clock change; `greedy.ts` builds its look-ahead cutoff with a local
   `setDate` on a UTC date (off by a day across a clock change; generator, not
@@ -1156,3 +1156,25 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
 - **A nurse with a cancelled or called-out row on a shift cannot be put back on it by
   a fill.** There is one row per nurse and shift, and her old row may still have its
   own open vacancy. The manual "add" still answers 500 in that case (not changed).
+
+## Leave approval: the status and what follows from it (2026-12-23, 1.32.3)
+
+- **A status saved before its side effects can be true while they are not.** The
+  leave was marked approved, then each shift was handled in its own transaction with
+  an awaited search between them. An error half way left an approved leave with the
+  nurse still on shifts, and a second try did nothing because the status was already
+  "approved". Await every search first, then save the status and everything that
+  follows from it in one `db.transaction`, and send messages after it.
+- **A lookup of a nurse's assignments that does not ask the schedule's status finds
+  drafts and archived schedules too.** `assignment` holds rows for every schedule,
+  alternative drafts included. Leave opened callouts and told nurses about drafts
+  nobody had posted. Decide for each status: posted, draft, archived.
+- **Two ways to the same state need one function.** Leave could also be created as
+  approved, and that path did nothing to her shifts. Everything that makes a leave
+  approved goes through `approveLeave`. The Excel import does not: it clears every
+  assignment first.
+- **"The date has passed" depends on whose clock.** A server on UTC is already in
+  tomorrow when a Texas nurse calls in at 7 pm for tonight. `shiftDateHasPassed`
+  wants the date to be over on the server's clock and in US Central time.
+- **What approval does, the practice examples' removal must undo**, the overtime mark
+  included (`DELETE /api/practice-examples`).

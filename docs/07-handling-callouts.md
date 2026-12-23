@@ -351,7 +351,7 @@ When leave is approved in advance, the system automatically finds replacement ca
 
 When a manager approves leave (beyond threshold):
 
-1. System finds all affected shifts during leave dates
+1. System finds all affected shifts during leave dates in **posted** schedules (in a draft the nurse is only taken off the shift; archived schedules are not touched)
 2. For each shift, automatically searches for replacement candidates:
    - **Step 1:** Check Float Pool staff
    - **Step 2:** Check PRN staff who marked the date as available

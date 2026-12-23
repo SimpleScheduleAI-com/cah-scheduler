@@ -54,6 +54,13 @@ vi.mock("@/db/schema", () => ({
 
 vi.mock("@/lib/audit/logger", () => ({ logAuditEvent: vi.fn() }));
 
+// What approving does to her shifts is covered on a real database in
+// approve-reconciles-shifts.test.ts; here only what is stored matters.
+vi.mock("@/lib/leave/approve-leave", () => ({
+  approveLeave: async (p: { save: () => unknown }) => p.save(),
+  staffNameFor: () => "Jane Doe",
+}));
+
 vi.mock("@/db", () => ({
   db: {
     select: () => ({
@@ -65,6 +72,7 @@ vi.mock("@/db", () => ({
         leftJoin: () => ({ where: () => ({ all: mockExistingAll }) }),
       }),
     }),
+    transaction: (fn: () => unknown) => fn(),
     insert: () => ({
       values: (vals: Record<string, unknown>) => {
         capturedInserts.push(vals);

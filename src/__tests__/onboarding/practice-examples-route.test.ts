@@ -62,6 +62,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   for (const handle of openHandles) {
     try {
       handle.close();
@@ -240,5 +241,56 @@ describe("POST /api/practice-examples preconditions", () => {
     expect(body.created.leaveA.daysOut).toBe(2);
     expect(body.created.leaveB.daysOut).toBe(8);
     expect(body.created.swap.requesting).not.toBe(body.created.swap.target);
+  });
+
+  it("removing the examples puts the overtime mark back with the shift", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 2, 2, 12, 0, 0));
+    const route = await seed({
+      scheduleStatus: "published",
+      shifts: [
+        // From a Monday, 8 to 11 days out is Tuesday to Friday: 48 hours.
+        ...[8, 9, 10, 11].map((daysOut) => ({
+          staffId: "nurseA",
+          role: "RN" as const,
+          daysOut,
+        })),
+        { staffId: "nurseB", role: "RN", daysOut: 2 },
+        { staffId: "nurseC", role: "RN", daysOut: 3 },
+        { staffId: "nurseD", role: "RN", daysOut: 4 },
+      ],
+    });
+    const { db } = await import("@/db");
+    const schema = await import("@/db/schema");
+    const { reflagOvertimeForWeeks } =
+      await import("@/lib/staffing/overtime-flag");
+    const marks = () =>
+      db
+        .select()
+        .from(schema.assignment)
+        .all()
+        .map((a) => `${a.id} ${a.status} ${a.isOvertime}`);
+    reflagOvertimeForWeeks(
+      ["nurseA"],
+      [8, 9, 10, 11].map((n) => dayOut(n)),
+    );
+    const before = marks();
+    expect(before.some((m) => m.endsWith("true"))).toBe(true);
+
+    const { status, body } = await postAndParse(route);
+    expect(status).toBe(201);
+    const leaveRoute = await import("@/app/api/staff-leave/[id]/route");
+    const approved = await leaveRoute.PUT(
+      new Request("http://localhost/api/staff-leave/x", {
+        method: "PUT",
+        body: JSON.stringify({ status: "approved" }),
+      }),
+      { params: Promise.resolve({ id: body.created.leaveB.id }) },
+    );
+    expect(approved.status).toBe(200);
+    expect(marks()).not.toEqual(before);
+
+    expect((await route.DELETE()).status).toBe(200);
+    expect(marks()).toEqual(before);
   });
 });

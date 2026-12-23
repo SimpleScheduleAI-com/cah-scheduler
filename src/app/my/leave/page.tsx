@@ -7,7 +7,6 @@ import { useSession } from "@/lib/auth/use-session";
 import { useToast } from "@/components/ui/toast";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -25,56 +24,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  LEAVE_TYPES,
+  LeaveRequestCard,
+  type LeaveRequest,
+} from "@/components/nurse/leave-request-card";
 import { SignedOutCard } from "@/components/nurse/signed-out-card";
 import { parseDbTime } from "@/lib/date/db-time";
 import { endBeforeStart } from "@/lib/date/period";
-
-// Leave types — matches the staff_leave.leaveType schema enum.
-const LEAVE_TYPES: { value: string; label: string }[] = [
-  { value: "vacation", label: "Vacation" },
-  { value: "sick", label: "Sick" },
-  { value: "personal", label: "Personal" },
-  { value: "medical", label: "Medical" },
-  { value: "maternity", label: "Maternity" },
-  { value: "bereavement", label: "Bereavement" },
-  { value: "other", label: "Other" },
-];
-
-interface LeaveRequest {
-  id: string;
-  leaveType: string;
-  startDate: string;
-  endDate: string;
-  status: "pending" | "approved" | "denied";
-  reason: string | null;
-  submittedAt: string | null;
-  createdAt: string | null;
-}
-
-const STATUS_META: Record<
-  LeaveRequest["status"],
-  { label: string; className: string }
-> = {
-  pending: {
-    label: "Pending",
-    className:
-      "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-700",
-  },
-  approved: {
-    label: "Approved",
-    className:
-      "bg-green-100 text-green-800 border-green-300 dark:bg-green-900/30 dark:text-green-300 dark:border-green-700",
-  },
-  denied: {
-    label: "Denied",
-    className:
-      "bg-red-100 text-red-800 border-red-300 dark:bg-red-900/30 dark:text-red-300 dark:border-red-700",
-  },
-};
-
-function typeLabel(v: string): string {
-  return LEAVE_TYPES.find((t) => t.value === v)?.label ?? v;
-}
 
 export default function LeavePage() {
   const { user, loading: sessionLoading } = useSession();
@@ -240,50 +197,15 @@ export default function LeavePage() {
         </Card>
       ) : (
         <ul className="space-y-3">
-          {sorted.map((r) => {
-            const meta = STATUS_META[r.status] ?? STATUS_META.pending;
-            return (
-              <li key={r.id}>
-                <Card>
-                  <CardContent className="flex items-start justify-between gap-3 p-4">
-                    <div className="space-y-0.5">
-                      <div className="font-medium">
-                        {typeLabel(r.leaveType)}
-                      </div>
-                      <div className="text-sm text-muted-foreground">
-                        {format(new Date(r.startDate + "T00:00:00"), "MMM d")} –{" "}
-                        {format(
-                          new Date(r.endDate + "T00:00:00"),
-                          "MMM d, yyyy",
-                        )}
-                      </div>
-                      {r.reason && (
-                        <div className="text-xs text-muted-foreground">
-                          {r.reason}
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex flex-col items-end gap-2">
-                      <Badge className={meta.className} variant="outline">
-                        {meta.label}
-                      </Badge>
-                      {r.status === "pending" && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 px-2 text-xs text-muted-foreground"
-                          disabled={withdrawingId === r.id}
-                          onClick={() => withdraw(r.id)}
-                        >
-                          {withdrawingId === r.id ? "Withdrawing…" : "Withdraw"}
-                        </Button>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              </li>
-            );
-          })}
+          {sorted.map((r) => (
+            <li key={r.id}>
+              <LeaveRequestCard
+                request={r}
+                withdrawing={withdrawingId === r.id}
+                onWithdraw={() => withdraw(r.id)}
+              />
+            </li>
+          ))}
         </ul>
       )}
 

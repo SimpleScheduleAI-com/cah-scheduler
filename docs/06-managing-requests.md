@@ -62,7 +62,17 @@ she already has a pending or approved request for.
 
 ### What Happens When Leave Is Approved?
 
-When a manager approves leave, the system **automatically handles affected shifts**:
+When a manager approves leave, the system **automatically handles affected shifts**. What it does depends on the schedule the shift is in:
+
+| Schedule     | What happens to her shifts on the leave days                                                                                                             |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Posted**   | She is taken off, and the app asks for a replacement as described below. If the day has already passed, she is taken off and no replacement is asked for |
+| **Draft**    | She is taken off and the place shows as open. Nobody is told, because nobody has seen the draft. Generate again to fill the place                        |
+| **Archived** | Nothing. Old schedules stay as they were                                                                                                                 |
+
+Either all of this happens or none of it. If something goes wrong, the app says that nothing was changed, the request stays pending, and you can click Approve again.
+
+If the leave takes a shift out of a week in which she was on overtime, the overtime marks on her other shifts are worked out again.
 
 #### If Leave is Far in Advance (> 7 days)
 
@@ -129,7 +139,12 @@ The 7-day threshold can be configured per unit.
 
 1. **Denial reason required** — A written reason must be entered before the denial can be saved. This is not optional.
 2. **Record is permanent** — The reason is stored on the leave record and written to the audit trail. It cannot be removed later.
-3. **Staff can resubmit** — If the denial was date-specific (e.g., "Too many people off that week"), staff may resubmit for different dates.
+3. **The nurse sees the reason** — It is on her Time off page under the denied request, and in the message she gets. Write it so that she can read it.
+4. **Staff can resubmit** — If the denial was date-specific (e.g., "Too many people off that week"), staff may resubmit for different dates.
+
+### Can a Decision Be Changed?
+
+No. Once a request is approved or denied, it cannot be approved, denied or edited again, and the app says so if you try. For different dates, make a new request.
 
 ### Who Can Approve Leave?
 

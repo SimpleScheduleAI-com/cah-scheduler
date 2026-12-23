@@ -22,6 +22,7 @@ import {
 } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
+import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
 
 /**
  * Practice Examples — the First-Cycle Guide's daily-management tutorial (S6).
@@ -603,6 +604,9 @@ export async function DELETE() {
           .all()
           .map((r) => r.shiftId),
       );
+
+      // The approval re-marked her week without this shift; it is back.
+      reflagOvertimeForWeeks([leave.staffId], [leave.startDate]);
 
       // 2d. Delete the leave row.
       db.delete(staffLeave).where(eq(staffLeave.id, leave.id)).run();

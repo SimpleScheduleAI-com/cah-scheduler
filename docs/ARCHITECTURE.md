@@ -852,7 +852,7 @@ design: notifications are a best-effort side effect, and callers wrap every
 notify call in try/catch that logs — a failure to notify must never block or
 roll back the underlying business action. Call sites: schedule publish
 (`/api/schedules/[id]`), the swap lifecycle (`/api/swap-requests`,
-`/api/swap-requests/[id]`), leave decisions (`/api/staff-leave/[id]`), and
+`/api/swap-requests/[id]`), leave decisions (`/api/staff-leave/[id]`, `lib/leave/approve-leave.ts`), and
 open shifts: posted from an approved leave or open swap (`open_shift_posted`),
 then filled, given to agency or cancelled (`open_shift_decided`,
 `/api/open-shifts/[id]` through `notifyOpenShiftDecided`).

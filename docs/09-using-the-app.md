@@ -679,9 +679,12 @@ Click **Select staff** and start typing. The list gets shorter with every letter
 
 When you approve a leave request, the system automatically:
 
-1. **Cancels the staff member's assignments** on every affected date
+1. **Cancels the staff member's assignments** on every affected date, in posted and draft schedules. Archived schedules stay as they were
 2. **Updates the Schedule grid**: the staff member's name appears with a strikethrough and an orange **"Leave"** badge on each affected shift — and the shift's coverage line shows the gap (e.g., "Short 1 RN") so you can immediately see it
-3. **Creates coverage requests** for each date — either a Callout (if the shift is within 7 days) or an Open Shift with replacement candidates (if more than 7 days away)
+3. **Creates coverage requests** for each date in a posted schedule — either a Callout (if the shift is within 7 days) or an Open Shift with replacement candidates (if more than 7 days away). A draft gets none: the place shows as open, and generating again fills it. A date that has already passed gets none either
+4. **Works out her overtime marks again** for the weeks she loses a shift
+
+If something goes wrong, nothing is changed and the request stays pending, so you can click Approve again. A request that is already approved or denied cannot be decided again.
 
 ### Approving/Denying
 
@@ -695,6 +698,7 @@ When you approve a leave request, the system automatically:
 
 - A written denial reason is **required** — the dialog will not let you confirm without one
 - The reason is saved permanently to the record and the audit trail
+- The nurse sees it on her Time off page and in her message
 - Be specific and consistent (e.g., "Short-staffed on 3/10 — already 2 people off")
 
 ### Viewing Request Details
