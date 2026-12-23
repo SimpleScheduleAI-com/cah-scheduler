@@ -31,7 +31,7 @@ import { eq, inArray } from "drizzle-orm";
 import { coverageReason } from "@/lib/coverage/request-view";
 import { STILL_OPEN_STATUSES } from "@/lib/coverage/open-shift-status";
 import { parseDbTime } from "@/lib/date/db-time";
-import { formatDateAs } from "@/lib/date/display";
+import { formatDay, formatDayRange } from "@/lib/date/display";
 import { hospitalNow } from "@/lib/date/hospital-time";
 import { addDays } from "@/lib/date/week";
 import { isPracticeText } from "@/lib/onboarding/practice-marker";
@@ -85,7 +85,7 @@ const REASONS: Record<string, string> = {
   other: "other reason",
 };
 
-const day = (iso: string) => formatDateAs(iso, "EEE, MMM d");
+const day = formatDay;
 
 function byStart(a: QueueLine, b: QueueLine): number {
   const risk = (l: QueueLine) => (l.safety ? 0 : RISK[l.kind]);
@@ -312,10 +312,7 @@ export function loadManagerQueue(now: Date = new Date()): ManagerQueue {
       .sort((a, b) =>
         `${a.date}${a.startTime}`.localeCompare(`${b.date}${b.startTime}`),
       );
-    const dates =
-      l.startDate === l.endDate
-        ? day(l.startDate)
-        : `${day(l.startDate)} to ${day(l.endDate)}`;
+    const dates = formatDayRange(l.startDate, l.endDate);
     lines.push({
       group: l.endDate < today ? "over" : "toDo",
       line: {

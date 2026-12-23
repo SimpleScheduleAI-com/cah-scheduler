@@ -111,7 +111,7 @@ describe("cancelling an approved leave", () => {
     expect(w.told("away").map((n) => [n.title, n.body])).toEqual([
       [
         "Leave cancelled",
-        "Your leave for Thu, Mar 5 to Fri, Mar 20 was cancelled. Reason: Trip called off. You are back on: Thu, Mar 5 (Day Shift, Med-Surg); Fri, Mar 20 (Day Shift, Med-Surg).",
+        "Your leave for Thu, Mar 5 – Fri, Mar 20 was cancelled. Reason: Trip called off. You are back on: Thu, Mar 5 (Day Shift, Med-Surg); Fri, Mar 20 (Day Shift, Med-Surg).",
       ],
     ]);
     expect(w.told("ann").map((n) => n.title)).toEqual([

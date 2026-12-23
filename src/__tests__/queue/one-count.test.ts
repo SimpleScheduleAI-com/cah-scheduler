@@ -307,7 +307,7 @@ describe("the To do list", () => {
       startsIn: { urgency: "now" },
     });
     expect(leave.what).toBe(
-      "bea Test asks for leave (vacation), Tue, Mar 3 to Sun, Mar 8. 1 shift affected.",
+      "bea Test asks for leave (vacation), Tue, Mar 3 – Sun, Mar 8. 1 shift affected.",
     );
     expect(call).toMatchObject({
       what: "lead Test called out (sick). Nobody is assigned yet.",

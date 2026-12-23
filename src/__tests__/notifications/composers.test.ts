@@ -168,7 +168,7 @@ describe("composeLeaveDecided", () => {
     });
     expect(d.type).toBe("leave_decided");
     expect(d.title).toBe("Leave approved");
-    expect(d.body).toBe("Apr 1 – Apr 5, 2026");
+    expect(d.body).toBe("Wed, Apr 1 – Sun, Apr 5");
     expect(d.href).toBe("/my/leave");
   });
 
@@ -180,7 +180,7 @@ describe("composeLeaveDecided", () => {
       endDate: "2026-04-05",
     });
     expect(d.title).toBe("Leave denied");
-    expect(d.body).toBe("Apr 1 – Apr 5, 2026");
+    expect(d.body).toBe("Wed, Apr 1 – Sun, Apr 5");
   });
 
   it("denied leave says why, after the dates; an approval never does", () => {
@@ -191,10 +191,10 @@ describe("composeLeaveDecided", () => {
       denialReason: "Short staffed",
     };
     expect(composeLeaveDecided({ ...about, outcome: "denied" }).body).toBe(
-      "Apr 1 – Apr 5, 2026. Denied: Short staffed",
+      "Wed, Apr 1 – Sun, Apr 5. Denied: Short staffed",
     );
     expect(composeLeaveDecided({ ...about, outcome: "approved" }).body).toBe(
-      "Apr 1 – Apr 5, 2026",
+      "Wed, Apr 1 – Sun, Apr 5",
     );
   });
 });

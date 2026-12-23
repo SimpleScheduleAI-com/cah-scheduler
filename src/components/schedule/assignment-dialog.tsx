@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { formatDay } from "@/lib/date/display";
 import { format, parseISO } from "date-fns";
 import { canSupervise } from "@/lib/staffing/qualifications";
 import { formatCounts, overQualifiedLine } from "@/lib/staffing/coverage";
@@ -219,7 +220,7 @@ export function AssignmentDialog({
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            {shift.name} - {format(parseISO(shift.date), "EEE, MMM d, yyyy")}
+            {shift.name}, {formatDay(shift.date)}
           </DialogTitle>
         </DialogHeader>
 

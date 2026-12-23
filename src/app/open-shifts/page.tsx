@@ -14,25 +14,17 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
-  Table,
-  TableActionsCell,
-  TableActionsHead,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { format, parseISO } from "date-fns";
-import { X } from "lucide-react";
-import { EntityHistoryDialog } from "@/components/ui/entity-history-dialog";
+import { formatDay } from "@/lib/date/display";
+import {
+  OPEN_SHIFT_SOURCE_LABELS,
+  OpenShiftTable,
+} from "@/components/open-shifts/open-shift-table";
 import { GuideNudge } from "@/components/ui/guide-nudge";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
 import { isPracticeText } from "@/lib/onboarding/practice-marker";
@@ -43,7 +35,6 @@ import {
   agencyAskText,
   agencyRequestedText,
   agencyRole,
-  openShiftStatusBadge,
   stillNeedsNurse,
 } from "@/lib/coverage/open-shift-status";
 import { visibleCandidates } from "@/lib/coverage/visible-candidates";
@@ -124,23 +115,6 @@ interface CoverageRequestData {
   filledByName?: string | null;
   replacementLeft?: string | null;
 }
-
-const PRIORITY_VARIANTS: Record<
-  string,
-  "default" | "secondary" | "destructive" | "outline"
-> = {
-  low: "secondary",
-  normal: "outline",
-  high: "default",
-  urgent: "destructive",
-};
-
-const SOURCE_LABELS: Record<string, string> = {
-  float: "Float Pool",
-  per_diem: "PRN",
-  overtime: "Extra Shift",
-  agency: "Agency",
-};
 
 const SOURCE_COLORS: Record<string, string> = {
   float: "bg-blue-100 text-blue-800",
@@ -283,7 +257,7 @@ export default function CoverageRequestsPage() {
             selectedRequest.chargePlace === true,
           ),
           unit: selectedRequest.unit,
-          date: format(parseISO(selectedRequest.shiftDate), "MMM d, yyyy"),
+          date: formatDay(selectedRequest.shiftDate),
         }),
         variant: "warning",
       });
@@ -296,7 +270,7 @@ export default function CoverageRequestsPage() {
       addToast({
         title: "Coverage assigned",
         description: [
-          `${name}, ${format(parseISO(selectedRequest.shiftDate), "MMM d, yyyy")}.`,
+          `${name}, ${formatDay(selectedRequest.shiftDate)}.`,
           ...(res.cautions ?? []),
         ].join(" "),
         variant: res.cautions?.length ? "warning" : "success",
@@ -459,142 +433,16 @@ export default function CoverageRequestsPage() {
               </p>
             </div>
           ) : (
-            <Table stacked>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Shift</TableHead>
-                  <TableHead>Unit</TableHead>
-                  <TableHead>Original Staff</TableHead>
-                  <TableHead>Recommended or Assigned</TableHead>
-                  <TableHead>Priority</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableActionsHead />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredRequests.map((req) => {
-                  const { candidate: topCandidate, line } = coverageAnswer(req);
-                  const isPractice = isPracticeOpenShift(req);
-                  const badge = openShiftStatusBadge(req);
-                  return (
-                    <TableRow
-                      key={req.id}
-                      className={
-                        isPractice
-                          ? "bg-amber-50 dark:bg-amber-950/20"
-                          : undefined
-                      }
-                    >
-                      <TableCell label="Date" className="font-medium">
-                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          {format(parseISO(req.shiftDate), "EEE, MMM d")}
-                          {isPractice && (
-                            <Badge variant="default" className="text-xs">
-                              Practice
-                            </Badge>
-                          )}
-                        </span>
-                      </TableCell>
-                      <TableCell label="Shift">
-                        <div>{req.shiftName}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {req.startTime} - {req.endTime}
-                        </div>
-                      </TableCell>
-                      <TableCell label="Unit">{req.unit}</TableCell>
-                      <TableCell label="Original Staff">
-                        {req.originalStaffFirstName} {req.originalStaffLastName}
-                      </TableCell>
-                      <TableCell
-                        label="Recommended or assigned"
-                        className="min-w-36 break-words whitespace-normal"
-                      >
-                        {topCandidate ? (
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                              <span className="font-medium">
-                                {topCandidate.staffName}
-                              </span>
-                              <span
-                                className={`text-xs px-2 py-0.5 rounded whitespace-nowrap ${SOURCE_COLORS[topCandidate.source]}`}
-                              >
-                                {SOURCE_LABELS[topCandidate.source]}
-                              </span>
-                            </div>
-                            <div className="text-xs text-muted-foreground">
-                              {topCandidate.reasons[0]}
-                            </div>
-                          </div>
-                        ) : stillNeedsNurse(req.status) ? (
-                          <p className="text-xs text-amber-600">{line}</p>
-                        ) : (
-                          <span className="text-muted-foreground">{line}</span>
-                        )}
-                      </TableCell>
-                      <TableCell label="Priority">
-                        <Badge variant={PRIORITY_VARIANTS[req.priority]}>
-                          {req.priority.charAt(0).toUpperCase() +
-                            req.priority.slice(1)}
-                        </Badge>
-                      </TableCell>
-                      <TableCell label="Status">
-                        <div className="flex flex-col items-start gap-1">
-                          <Badge variant={badge.variant}>{badge.label}</Badge>
-                          {(req.interests?.length ?? 0) > 0 && (
-                            <Badge variant="secondary">
-                              🖐 {req.interests!.length} volunteered
-                            </Badge>
-                          )}
-                          {badge.detail && (
-                            <p className="text-xs text-muted-foreground">
-                              {badge.detail}
-                            </p>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableActionsCell>
-                        <div className="flex gap-1 items-center">
-                          {/* Also when nobody is listed: an agency can be asked. */}
-                          {stillNeedsNurse(req.status) && (
-                            <Button
-                              size="sm"
-                              onClick={() =>
-                                guardRealAction(req, () =>
-                                  handleApproveClick(req),
-                                )
-                              }
-                            >
-                              Review
-                            </Button>
-                          )}
-                          {stillNeedsNurse(req.status) && (
-                            <Button
-                              size="icon-sm"
-                              variant="outline"
-                              title="Cancel request"
-                              aria-label="Cancel request"
-                              onClick={() =>
-                                guardRealAction(req, () =>
-                                  handleCancelClick(req),
-                                )
-                              }
-                            >
-                              <X />
-                            </Button>
-                          )}
-                          <EntityHistoryDialog
-                            entityId={req.id}
-                            entityType="open_shift"
-                            title="Coverage Request History"
-                          />
-                        </div>
-                      </TableActionsCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+            <OpenShiftTable
+              rows={filteredRequests}
+              isPractice={isPracticeOpenShift}
+              onReview={(req) =>
+                guardRealAction(req, () => handleApproveClick(req))
+              }
+              onCancel={(req) =>
+                guardRealAction(req, () => handleCancelClick(req))
+              }
+            />
           )}
         </CardContent>
       </Card>
@@ -644,15 +492,11 @@ export default function CoverageRequestsPage() {
               {/* Shift Info */}
               <div className="rounded-lg border p-3 text-sm bg-muted/50">
                 <p>
-                  <strong>Date:</strong>{" "}
-                  {format(
-                    parseISO(selectedRequest.shiftDate),
-                    "EEE, MMM d, yyyy",
-                  )}
+                  <strong>Date:</strong> {formatDay(selectedRequest.shiftDate)}
                 </p>
                 <p>
                   <strong>Shift:</strong> {selectedRequest.shiftName} (
-                  {selectedRequest.startTime} - {selectedRequest.endTime})
+                  {selectedRequest.startTime}–{selectedRequest.endTime})
                 </p>
                 <p>
                   <strong>Unit:</strong> {selectedRequest.unit}
@@ -675,7 +519,7 @@ export default function CoverageRequestsPage() {
               <div className="text-sm text-muted-foreground">
                 <strong>Checked:</strong>{" "}
                 {selectedRequest.escalationStepsChecked
-                  ?.map((s) => SOURCE_LABELS[s] || s)
+                  ?.map((s) => OPEN_SHIFT_SOURCE_LABELS[s] || s)
                   .join(" → ")}
               </div>
 
@@ -732,7 +576,7 @@ export default function CoverageRequestsPage() {
                           <span
                             className={`text-xs px-2 py-0.5 rounded font-medium ${SOURCE_COLORS[candidate.source]}`}
                           >
-                            {SOURCE_LABELS[candidate.source]}
+                            {OPEN_SHIFT_SOURCE_LABELS[candidate.source]}
                           </span>
                           {candidate.isOvertime && (
                             <span className="text-xs px-2 py-0.5 rounded font-medium bg-red-100 text-red-700">
@@ -870,10 +714,7 @@ export default function CoverageRequestsPage() {
                           nobodyOnStaff:
                             selectedRequest.nobodyReason !== undefined,
                           unit: selectedRequest.unit,
-                          date: format(
-                            parseISO(selectedRequest.shiftDate),
-                            "EEE, MMM d",
-                          ),
+                          date: formatDay(selectedRequest.shiftDate),
                         })}
                   </p>
                   {selectedRequest.status !== "approved" && (

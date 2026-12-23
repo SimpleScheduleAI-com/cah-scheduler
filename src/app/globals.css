@@ -295,7 +295,8 @@
 }
 
 /* Printing a page marked `data-print-page` (the leader summary): the page alone,
-   without the menu, the demo strip and pop-ups, on one sheet. */
+   without the menu, the demo strip and pop-ups. Two units fit one Letter sheet;
+   what does not fit breaks between sections, never after a heading. */
 @media print {
   body:has([data-print-page]) {
     background: #ffffff;
@@ -312,10 +313,18 @@
     height: auto;
     overflow: visible;
   }
-  [data-print-page] table {
-    line-height: 1.25;
+  body:has([data-print-page]) main > * {
+    padding: 0;
   }
+  [data-print-page] table {
+    line-height: 1.2;
+  }
+  [data-print-page] tbody,
   [data-print-page] tr {
     break-inside: avoid;
+  }
+  [data-print-page] :is(h1, h2, h3, thead),
+  [data-print-page] tr:has(> th[scope="colgroup"]) {
+    break-after: avoid;
   }
 }

@@ -8,7 +8,6 @@ import {
   TableActionsCell,
   TableActionsHead,
   TableBody,
-  TableCell,
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
@@ -65,62 +64,10 @@ describe("table action buttons stay in view", () => {
         ) ?? [];
       return cells
         .filter(
-          (c) =>
-            /<(Button|EntityHistoryDialog)\b/.test(c) &&
-            !/^<[^>]*colSpan/.test(c),
+          (c) => /<(Button|RowActions)\b/.test(c) && !/^<[^>]*colSpan/.test(c),
         )
         .map((c) => `${f}: ${c.slice(0, 80)}`);
     });
     expect(loose).toEqual([]);
-  });
-});
-
-/** The lists a manager works from, also on a phone. */
-const STACKED = ["leave", "callouts", "open-shifts", "swaps"];
-
-describe("a stacked table is cards where it has no room", () => {
-  const card = (labelled: boolean) =>
-    renderToStaticMarkup(
-      createElement(
-        Table,
-        { stacked: labelled },
-        createElement(
-          TableBody,
-          null,
-          createElement(
-            TableRow,
-            null,
-            createElement(TableCell, { label: "Dates" }, "Jan 4"),
-            createElement(TableActionsCell, null, "Approve"),
-          ),
-        ),
-      ),
-    );
-
-  it("the buttons are pinned only when it is a table, and each value says what it is", () => {
-    const html = card(true);
-    const actions = html.match(/<td data-slot="table-actions"[^>]*>/)![0];
-    // No `sticky` without the width condition: nothing can lie over the row.
-    expect(actions).not.toMatch(/["\s]sticky\b/);
-    expect(actions).toMatch(/@5xl\/table:sticky/);
-    expect(html).toContain('data-label="Dates"');
-    expect(html).toContain("@container/table");
-  });
-
-  it("a plain table stays as it was", () => {
-    const html = card(false);
-    expect(html).toMatch(/["\s]sticky right-0\b/);
-    expect(html).not.toContain("data-label");
-    expect(html).not.toContain("@5xl/table");
-  });
-
-  it.each(STACKED)("/%s uses it, with a label on every cell", (page) => {
-    const text = readFileSync(join(SRC, "app", page, "page.tsx"), "utf8");
-    const tables = text.match(/<Table stacked>[\s\S]*?<\/Table>/g) ?? [];
-    expect(tables).toHaveLength(1);
-    expect(text).not.toMatch(/<Table>/);
-    const cells = tables[0]!.match(/<TableCell(?=[\s>])[^>]*>/g) ?? [];
-    expect(cells.length).toBeGreaterThan(4);
-    for (const cell of cells) expect(cell).toMatch(/\blabel="/);
   });
 });

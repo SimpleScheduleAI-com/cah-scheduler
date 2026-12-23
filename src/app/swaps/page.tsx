@@ -7,16 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
-  Table,
-  TableActionsCell,
-  TableActionsHead,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -25,7 +15,6 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { EntityHistoryDialog } from "@/components/ui/entity-history-dialog";
 import {
   Select,
   SelectContent,
@@ -33,27 +22,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { format, parseISO } from "date-fns";
+import { formatDay } from "@/lib/date/display";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { StaffPicker } from "@/components/staff/staff-picker";
+import { isPracticeSwap, SwapTable } from "@/components/swaps/swap-table";
 import { GuideNudge } from "@/components/ui/guide-nudge";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
-import {
-  isPracticeText,
-  stripPracticeMarker,
-} from "@/lib/onboarding/practice-marker";
 import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dialog";
 import { fetchJson } from "@/lib/fetch-json";
 import { errorTextFrom } from "@/lib/api-error";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
-import { SHIFT_GONE } from "@/lib/swap/shift-gone";
 import { ApprovalPreview } from "@/components/swaps/approval-preview";
 import { AgreementPanel } from "@/components/swaps/agreement-panel";
 import type { SwapColleagues } from "@/lib/swap/swap-colleagues";
 import { approvalWindow } from "@/lib/swap/approval-window";
 import {
   denialNotes,
-  denialText,
   swapStanding,
   type NotAgreed,
 } from "@/lib/swap/swap-agreement";
@@ -117,23 +101,8 @@ interface AssignmentOption {
   scheduleName: string;
 }
 
-const statusColors: Record<
-  string,
-  "default" | "secondary" | "destructive" | "outline" | "warning"
-> = {
-  pending: "warning",
-  approved: "default",
-  denied: "destructive",
-  cancelled: "outline",
-};
-
 function formatAssignmentLabel(a: AssignmentOption): string {
-  return `${format(parseISO(a.date), "EEE, MMM d")} — ${a.shiftName} (${a.startTime}–${a.endTime})`;
-}
-
-/** A practice-seeded swap carries the "[PRACTICE]" marker in its notes. */
-function isPracticeSwap(req: SwapRequest): boolean {
-  return isPracticeText(req.notes);
+  return `${formatDay(a.date)} — ${a.shiftName} (${a.startTime}–${a.endTime})`;
 }
 
 export default function SwapsPage() {
@@ -624,137 +593,14 @@ export default function SwapsPage() {
               </p>
             </div>
           ) : (
-            <Table stacked>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Requesting Staff</TableHead>
-                  <TableHead>Their Shift</TableHead>
-                  <TableHead>Target Staff</TableHead>
-                  <TableHead>Target Shift</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Notes</TableHead>
-                  <TableActionsHead>Actions</TableActionsHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredRequests.map((req) => {
-                  const isPractice = isPracticeSwap(req);
-                  const { standing, text } = swapStanding(req, "manager");
-                  // Said by the badge when a nurse declined.
-                  const reason = text.endsWith(" declined")
-                    ? null
-                    : denialText(req);
-                  return (
-                    <TableRow
-                      key={req.id}
-                      className={
-                        isPractice
-                          ? "bg-amber-50 dark:bg-amber-950/20"
-                          : undefined
-                      }
-                    >
-                      <TableCell
-                        label="Requesting Staff"
-                        className="font-medium"
-                      >
-                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          {req.requestor?.firstName} {req.requestor?.lastName}
-                          {isPractice && (
-                            <Badge variant="default" className="text-xs">
-                              Practice
-                            </Badge>
-                          )}
-                        </span>
-                      </TableCell>
-                      <TableCell label="Their Shift">
-                        {req.requestorShiftDate
-                          ? format(
-                              parseISO(req.requestorShiftDate),
-                              "MMM d, yyyy",
-                            )
-                          : SHIFT_GONE}
-                      </TableCell>
-                      <TableCell label="Target Staff">
-                        {req.target ? (
-                          `${req.target.firstName} ${req.target.lastName}`
-                        ) : (
-                          <span className="text-muted-foreground italic">
-                            Open request
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell label="Target Shift">
-                        {req.targetShiftDate
-                          ? format(parseISO(req.targetShiftDate), "MMM d, yyyy")
-                          : req.targetAssignmentId
-                            ? SHIFT_GONE
-                            : "—"}
-                      </TableCell>
-                      <TableCell label="Status">
-                        <Badge
-                          variant={
-                            standing === "waiting"
-                              ? "outline"
-                              : statusColors[req.status]
-                          }
-                          className="max-w-56 rounded-xl text-left whitespace-normal"
-                        >
-                          {text}
-                        </Badge>
-                        {reason && (
-                          <p className="mt-1 min-w-40 text-xs break-words whitespace-normal text-muted-foreground">
-                            {reason}
-                          </p>
-                        )}
-                      </TableCell>
-                      <TableCell
-                        label="Notes"
-                        className="min-w-40 break-words whitespace-normal"
-                      >
-                        {stripPracticeMarker(req.notes)}
-                      </TableCell>
-                      <TableActionsCell>
-                        <div className="flex gap-1 items-center">
-                          {req.status === "pending" && (
-                            <>
-                              <Button
-                                size="sm"
-                                variant={
-                                  standing === "ready" ? "default" : "outline"
-                                }
-                                disabled={denying}
-                                onClick={() =>
-                                  guardRealAction(req, () =>
-                                    handleApproveClick(req.id),
-                                  )
-                                }
-                              >
-                                {standing === "ready" ? "Approve" : "Review"}
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="destructive"
-                                disabled={denying}
-                                onClick={() =>
-                                  guardRealAction(req, () => handleDeny(req.id))
-                                }
-                              >
-                                Deny
-                              </Button>
-                            </>
-                          )}
-                          <EntityHistoryDialog
-                            entityId={req.id}
-                            entityType="swap_request"
-                            title="Swap Request History"
-                          />
-                        </div>
-                      </TableActionsCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+            <SwapTable
+              rows={filteredRequests}
+              saving={denying}
+              onReview={(req) =>
+                guardRealAction(req, () => handleApproveClick(req.id))
+              }
+              onDeny={(req) => guardRealAction(req, () => handleDeny(req.id))}
+            />
           )}
         </CardContent>
       </Card>

@@ -1,4 +1,8 @@
-import { formatDateAs } from "@/lib/date/display";
+import {
+  formatDayRange,
+  formatDayYear,
+  rangesInWords,
+} from "@/lib/date/display";
 
 /**
  * What the change log stores as codes, in words (1.33.2): used by every list
@@ -80,7 +84,7 @@ export function entryWords(
   text: string,
   nameOf: (id: string) => string | undefined,
 ): string {
-  return text
+  const words = text
     .replace(RECORD, (all, kind?: string, id?: string, bare?: string) => {
       const name = nameOf((id ?? bare)!);
       if (name) return name;
@@ -91,8 +95,9 @@ export function entryWords(
         : "a shift that was deleted";
     })
     .replace(CODE, (code) => CODES[code])
-    .replace(/(?<![\w-])\d{4}-\d{2}-\d{2}(?![\w-])/g, (date) =>
-      formatDateAs(date, "EEE, MMM d, yyyy"),
-    )
+    // "vacation from 2027-01-04 to 2027-01-06", also of one day.
+    .replace(/ from (?=\d{4}-\d{2}-\d{2} to \d{4}-)/g, ", ");
+  return rangesInWords(words, (start, end) => formatDayRange(start, end, true))
+    .replace(/(?<![\w-])\d{4}-\d{2}-\d{2}(?![\w-])/g, formatDayYear)
     .replace(/\.;(?= |$)/g, ".");
 }

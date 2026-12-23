@@ -9,22 +9,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  Table,
-  TableActionsCell,
-  TableActionsHead,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { EntityHistoryDialog } from "@/components/ui/entity-history-dialog";
 import {
   Select,
   SelectContent,
@@ -44,6 +33,10 @@ import {
 import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dialog";
 import { fetchJson } from "@/lib/fetch-json";
 import { errorTextFrom } from "@/lib/api-error";
+import {
+  CALLOUT_REASON_LABELS,
+  CalloutTable,
+} from "@/components/callouts/callout-table";
 import { CloseCalloutDialog } from "@/components/callouts/close-callout-dialog";
 import {
   CALLOUT_SOURCE_LABELS,
@@ -52,7 +45,7 @@ import {
 } from "@/lib/callout/callout-counts";
 import { searchSteps } from "@/lib/callout/close-callout";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
-import { formatDay, formatDateOnly, formatStamp } from "@/lib/date/display";
+import { formatDay, formatDayYear, formatStamp } from "@/lib/date/display";
 import { postedSchedules } from "@/lib/callout/posted-schedules";
 import { visibleCandidates } from "@/lib/coverage/visible-candidates";
 import { candidateCostLabel } from "@/lib/cost/format";
@@ -135,14 +128,6 @@ interface ScheduleInfo {
     }[];
   }[];
 }
-
-const reasonLabels: Record<string, string> = {
-  sick: "Sick",
-  family_emergency: "Family Emergency",
-  personal: "Personal",
-  no_show: "No Show",
-  other: "Other",
-};
 
 /** A "[PRACTICE]" marker in the callout's own reason text (either field). */
 function isPracticeCalloutMarker(c: CalloutRecord): boolean {
@@ -313,7 +298,7 @@ export default function CalloutsPage() {
     setEscalationDialogOpen(true);
     addToast({
       title: "Callout logged",
-      description: `${reasonLabels[calloutReason] || calloutReason} — finding replacement candidates`,
+      description: `${CALLOUT_REASON_LABELS[calloutReason] || calloutReason} — finding replacement candidates`,
       variant: "default",
     });
     window.dispatchEvent(new Event("onboarding-refresh"));
@@ -579,132 +564,20 @@ export default function CalloutsPage() {
               </p>
             </div>
           ) : (
-            <Table stacked>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Staff</TableHead>
-                  <TableHead>Shift</TableHead>
-                  <TableHead>Reason</TableHead>
-                  <TableHead>Called Out</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableActionsHead>Actions</TableActionsHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {callouts.map((c) => {
-                  const isPractice = isPracticeCallout(c);
-                  const answer = calloutAnswer(c);
-                  return (
-                    <TableRow
-                      key={c.id}
-                      className={
-                        isPractice
-                          ? "bg-amber-50 dark:bg-amber-950/20"
-                          : undefined
-                      }
-                    >
-                      <TableCell label="Staff" className="font-medium">
-                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          {c.staffFirstName} {c.staffLastName}
-                          {isPractice && (
-                            <Badge variant="default" className="text-xs">
-                              Practice
-                            </Badge>
-                          )}
-                        </span>
-                      </TableCell>
-                      <TableCell
-                        label="Shift"
-                        className="text-sm text-muted-foreground"
-                      >
-                        <div>
-                          {c.shiftDate
-                            ? formatDateOnly(c.shiftDate, true)
-                            : "—"}
-                        </div>
-                        {c.shiftName && <div>{c.shiftName}</div>}
-                      </TableCell>
-                      <TableCell
-                        label="Reason"
-                        className="min-w-32 break-words whitespace-normal"
-                      >
-                        {reasonLabels[c.reason] ?? c.reason}
-                        {c.reasonDetail &&
-                          stripPracticeMarker(c.reasonDetail) && (
-                            <p className="text-xs text-muted-foreground">
-                              {stripPracticeMarker(c.reasonDetail)}
-                            </p>
-                          )}
-                      </TableCell>
-                      <TableCell
-                        label="Called Out"
-                        className="text-sm text-muted-foreground"
-                      >
-                        {formatStamp(c.calledOutAt)}
-                      </TableCell>
-                      <TableCell label="Status">
-                        <Badge variant={answer.variant}>{answer.label}</Badge>
-                        {answer.line && (
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            {answer.line}
-                          </p>
-                        )}
-                        {c.scheduleArchived && (
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            Archived schedule, not counted
-                          </p>
-                        )}
-                      </TableCell>
-                      <TableActionsCell>
-                        <div className="flex items-center gap-1">
-                          {c.status === "open" && (
-                            <div className="flex flex-col gap-1">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() =>
-                                  guardRealAction(c, () =>
-                                    findReplacementForCallout(c.id),
-                                  )
-                                }
-                              >
-                                Find Replacement
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() =>
-                                  guardRealAction(c, () => {
-                                    setCloseError(null);
-                                    setClosing(c);
-                                  })
-                                }
-                              >
-                                Close without a replacement
-                              </Button>
-                            </div>
-                          )}
-                          {c.status !== "open" && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => setDetailCallout(c)}
-                            >
-                              View
-                            </Button>
-                          )}
-                          <EntityHistoryDialog
-                            entityId={c.id}
-                            entityType="callout"
-                            title="Callout History"
-                          />
-                        </div>
-                      </TableActionsCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+            <CalloutTable
+              rows={callouts}
+              isPractice={isPracticeCallout}
+              onFind={(c) =>
+                guardRealAction(c, () => findReplacementForCallout(c.id))
+              }
+              onClose={(c) =>
+                guardRealAction(c, () => {
+                  setCloseError(null);
+                  setClosing(c);
+                })
+              }
+              onView={setDetailCallout}
+            />
           )}
         </CardContent>
       </Card>
@@ -731,7 +604,7 @@ export default function CalloutsPage() {
                 <span className="font-medium text-muted-foreground">Shift</span>
                 <span>
                   {detailCallout.shiftDate
-                    ? formatDateOnly(detailCallout.shiftDate, true)
+                    ? formatDayYear(detailCallout.shiftDate)
                     : "—"}
                   {detailCallout.shiftName
                     ? ` — ${detailCallout.shiftName}`
@@ -742,7 +615,8 @@ export default function CalloutsPage() {
                   Reason
                 </span>
                 <span>
-                  {reasonLabels[detailCallout.reason] ?? detailCallout.reason}
+                  {CALLOUT_REASON_LABELS[detailCallout.reason] ??
+                    detailCallout.reason}
                   {detailCallout.reasonDetail &&
                     stripPracticeMarker(detailCallout.reasonDetail) && (
                       <span className="block text-muted-foreground">

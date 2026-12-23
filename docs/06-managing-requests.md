@@ -151,7 +151,7 @@ The 7-day threshold can be configured per unit.
 
 A denied request stays denied: for different dates, make a new request. An approved leave can be **cancelled**, for example when the nurse's plans change:
 
-1. On the Leave page, click **Cancel leave** on the approved request and write the reason. The nurse sees it.
+1. On the Leave page, open the **⋯** menu of the approved request, choose **Cancel leave** and write the reason. The nurse sees it.
 2. The app looks at each shift the leave took the nurse off:
    - Nobody works in the place now: the nurse is back on the shift, and every open request for the place is closed. This is also so when somebody covered it earlier but was removed, called out or gave the shift away.
    - Somebody works in the place now: that person keeps it. The message names them.
@@ -409,15 +409,16 @@ Managers can see:
 **What you see:**
 
 - List of all leave requests, filtered by All / Pending / Approved / Denied
-- Staff name, leave type, date range, day count, submission date, and status
-- A **View** button on every row to see full request details
+- Staff name and role, leave type, dates with the number of days, reason, submission date (on wide screens), and status
+- One button on every row, and a **⋯** menu with the other things you can do and the **History** of the request
+- Long reasons are cut to one line: click one to read it all
 
 **What you can do:**
 
 - **Create** a new leave request on behalf of staff
 - **Approve** pending requests — coverage workflow triggers automatically
-- **Cancel** an approved leave, with a reason: the nurse goes back on the shifts that are still empty
-- **Deny** pending requests — a dialog opens requiring a written denial reason before the denial can be confirmed; the reason is saved to the record and the audit trail
+- **Cancel** an approved leave (**⋯** menu), with a reason: the nurse goes back on the shifts that are still empty
+- **Deny** pending requests (**⋯** menu) — a dialog opens requiring a written denial reason before the denial can be confirmed; the reason is saved to the record and the audit trail
 - **View** any request (pending, approved, or denied) to see the complete detail: submission time, approval/denial timestamp, approver name, denial reason, and full notes
 
 **Why denial reasons are required:**
@@ -439,7 +440,7 @@ A written reason protects the hospital from fairness disputes. Staff have a righ
   4. Add optional notes and click **Submit Request**. If the app refuses it, the window stays open and says why
 - **Approve** pending swaps: the app checks the safety rules, then shows who gets which shift, or why the swap cannot be made. It works once both nurses have agreed
 - **Review** a swap that waits for a nurse: see whose answer is missing and whether the rules allow the swap, and record that a nurse agreed if she told you so
-- **Deny** pending swaps — request stays on file with Denied status
+- **Deny** pending swaps (**⋯** menu) — request stays on file with Denied status
 - Filter by status (All / Pending / Approved / Denied)
 
 ### PRN Availability Page (`/availability`)

@@ -976,7 +976,7 @@ If the New Schedule box refuses, see "Creating a New Schedule" above. The ICU an
 - **Labor cost** — Staff at regular pay, the extra paid for overtime, agency, and the total. If no pay rate is entered the page says "Pay rates not set" and shows hours only. Work with no rate shows its hours and "rate not set", and a total that leaves such work out says so beside it. If some people have no rate, a note says how many hours are missing from the dollars.
 - **Fairness** — For your regular nurses: weekends worked, from the fewest to the most with the names at each end; who is over the weekend limit; who works more weekends in a row than the unit allows; and holidays worked. These are the same counts as on the schedule page.
 
-**Print** gives the page alone on paper, without the menu. On a phone each unit is shown on its own, one under the other, with the whole hospital last.
+**Print** gives the page alone on paper, without the menu. Two units fit on one Letter page. On a phone each unit is shown on its own, one under the other, with the whole hospital last.
 
 The numbers are the same as on the Dashboard for the same schedule. An archived schedule counts only if it had been published, and only for the shifts that are over.
 

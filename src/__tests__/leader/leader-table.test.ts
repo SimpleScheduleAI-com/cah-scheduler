@@ -3,6 +3,8 @@
  * under 640 px one block per unit with the hospital last, so nothing is off the
  * side of a phone.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -80,5 +82,23 @@ describe("the leader summary's figures", () => {
       expect(part).toContain("12 h, rate not set");
       expect(part).not.toContain("$0");
     }
+  });
+
+  it("on paper no heading is left alone at the foot of a page", () => {
+    const css = readFileSync(
+      join(process.cwd(), "src/app/globals.css"),
+      "utf8",
+    );
+    const print = css.slice(css.indexOf("@media print"));
+    // Each section is one <tbody> that starts with its heading.
+    expect(table.match(/<tbody><tr><th[^>]*scope="colgroup"/g)).toHaveLength(
+      table.match(/<tbody/g)!.length,
+    );
+    expect(print).toMatch(
+      /\[data-print-page\] tbody,[^{]*\{\s*break-inside: avoid/,
+    );
+    expect(print).toMatch(
+      /tr:has\(> th\[scope="colgroup"\]\) \{\s*break-after: avoid/,
+    );
   });
 });

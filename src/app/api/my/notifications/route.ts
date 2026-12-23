@@ -1,4 +1,4 @@
-import { datesInWords } from "@/lib/date/display";
+import { datesInWords, formatDayRange } from "@/lib/date/display";
 import { db } from "@/db";
 import { notification } from "@/db/schema";
 import { eq, and, isNull, desc } from "drizzle-orm";
@@ -44,7 +44,15 @@ export async function GET(request: Request) {
   )
     .slice(0, 50)
     // Messages sent before 24 Dec 2026 hold dates as 2027-01-08.
-    .map((n) => ({ ...n, body: n.body && datesInWords(n.body) }));
+    .map((n) => ({
+      ...n,
+      body:
+        n.body &&
+        // The days of a leave, or a schedule's period.
+        (n.type === "leave_decided"
+          ? datesInWords(n.body, formatDayRange)
+          : datesInWords(n.body)),
+    }));
 
   const unreadCount = notifications.filter((n) => n.readAt === null).length;
 

@@ -1,0 +1,152 @@
+"use client";
+
+import {
+  ListBody,
+  ListCell,
+  ListHead,
+  ListHeader,
+  ListRow,
+  ListTable,
+  OneLine,
+  PracticeBadge,
+  StatusCell,
+  TwoLines,
+} from "@/components/ui/list-table";
+import { RowActions } from "@/components/ui/row-actions";
+import { calloutAnswer } from "@/lib/callout/callout-counts";
+import { formatDay, formatStamp } from "@/lib/date/display";
+import { stripPracticeMarker } from "@/lib/onboarding/practice-marker";
+
+export type CalloutRow = Parameters<typeof calloutAnswer>[0] & {
+  id: string;
+  reason: string;
+  reasonDetail: string | null;
+  calledOutAt: string;
+  staffFirstName: string;
+  staffLastName: string;
+  shiftDate: string | null;
+  shiftName: string | null;
+  scheduleArchived: boolean;
+};
+
+export const CALLOUT_REASON_LABELS: Record<string, string> = {
+  sick: "Sick",
+  family_emergency: "Family Emergency",
+  personal: "Personal",
+  no_show: "No Show",
+  other: "Other",
+};
+
+export function CalloutTable<T extends CalloutRow>({
+  rows,
+  isPractice,
+  onFind,
+  onClose,
+  onView,
+}: {
+  rows: T[];
+  isPractice: (row: T) => boolean;
+  onFind: (row: T) => void;
+  onClose: (row: T) => void;
+  onView: (row: T) => void;
+}) {
+  return (
+    <ListTable>
+      <ListHeader>
+        <ListHead className="w-[24%] lg:w-[17%]">Staff</ListHead>
+        <ListHead className="w-[22%] lg:w-[16%]">Shift</ListHead>
+        <ListHead wide>Reason, Called Out</ListHead>
+        <ListHead>Status</ListHead>
+        <ListHead className="w-31 lg:w-44">
+          <span className="sr-only">Actions</span>
+        </ListHead>
+      </ListHeader>
+      <ListBody>
+        {rows.map((c) => {
+          const practice = isPractice(c);
+          const answer = calloutAnswer(c);
+          const name = `${c.staffFirstName} ${c.staffLastName}`;
+          return (
+            <ListRow
+              key={c.id}
+              className={
+                practice ? "bg-amber-50 dark:bg-amber-950/20" : undefined
+              }
+            >
+              <ListCell on="who">
+                {name} {practice && <PracticeBadge />}
+              </ListCell>
+              <ListCell on="what">
+                <TwoLines
+                  main={c.shiftDate ? formatDay(c.shiftDate) : "—"}
+                  sub={c.shiftName}
+                />
+              </ListCell>
+              <ListCell on="detail" wide>
+                <OneLine
+                  className="text-inherit"
+                  text={[
+                    CALLOUT_REASON_LABELS[c.reason] ?? c.reason,
+                    stripPracticeMarker(c.reasonDetail),
+                  ]
+                    .filter(Boolean)
+                    .join(": ")}
+                />
+                <div
+                  title={formatStamp(c.calledOutAt)}
+                  className="truncate text-xs leading-4 text-muted-foreground max-md:hidden"
+                >
+                  {formatStamp(c.calledOutAt, "MMM d, h:mm a")}
+                </div>
+              </ListCell>
+              <StatusCell
+                label={answer.label}
+                variant={answer.variant}
+                note={[
+                  answer.line,
+                  c.scheduleArchived && "Archived schedule, not counted",
+                ]
+                  .filter(Boolean)
+                  .join(". ")}
+              />
+              <ListCell on="actions">
+                <RowActions
+                  of={name}
+                  primary={
+                    c.status === "open"
+                      ? {
+                          label: "Find Replacement",
+                          short: "Find",
+                          onClick: () => onFind(c),
+                        }
+                      : {
+                          label: "View",
+                          variant: "outline",
+                          onClick: () => onView(c),
+                        }
+                  }
+                  more={
+                    c.status === "open"
+                      ? [
+                          {
+                            label: "Close without a replacement",
+                            onClick: () => onClose(c),
+                          },
+                          { label: "View", onClick: () => onView(c) },
+                        ]
+                      : []
+                  }
+                  history={{
+                    entityId: c.id,
+                    entityType: "callout",
+                    title: "Callout History",
+                  }}
+                />
+              </ListCell>
+            </ListRow>
+          );
+        })}
+      </ListBody>
+    </ListTable>
+  );
+}

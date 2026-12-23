@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateOnly } from "@/lib/date/display";
 import { useEffect, useState, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -187,11 +188,7 @@ export default function HolidaysPage() {
                         {holiday.name}
                       </TableCell>
                       <TableCell>
-                        {date.toLocaleDateString("en-US", {
-                          month: "long",
-                          day: "numeric",
-                          year: "numeric",
-                        })}
+                        {formatDateOnly(holiday.date, true)}
                       </TableCell>
                       <TableCell>
                         <Badge variant={isWeekend ? "secondary" : "outline"}>

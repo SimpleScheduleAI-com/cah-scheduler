@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { AlertTriangle, AlertCircle } from "lucide-react";
-import { format, parseISO } from "date-fns";
+import { formatDay } from "@/lib/date/display";
 
 interface RuleViolation {
   ruleId: string;
@@ -51,8 +51,6 @@ export function ShiftViolationsModal({
   // consecutive weekends) are shown together; schedule-wide items carry a "Schedule-wide" badge.
   const softViolations = violations.filter((v) => v.ruleType === "soft");
 
-  const dateObj = parseISO(shift.date);
-
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
@@ -64,7 +62,7 @@ export function ShiftViolationsModal({
             Shift Issues
           </DialogTitle>
           <p className="text-sm text-muted-foreground">
-            {format(dateObj, "EEEE, MMMM d, yyyy")} -{" "}
+            {formatDay(shift.date)},{" "}
             {shift.shiftType === "day" ? "Day Shift" : "Night Shift"}
           </p>
         </DialogHeader>

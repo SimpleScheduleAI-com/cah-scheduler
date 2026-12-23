@@ -35,6 +35,8 @@ export default function LeaderPage() {
 
   return (
     <div data-print-page>
+      {/* Here and not in globals.css: a page size rule is for every page printed. */}
+      <style>{"@media print { @page { margin: 10mm; } }"}</style>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold print:text-base">Leader summary</h1>

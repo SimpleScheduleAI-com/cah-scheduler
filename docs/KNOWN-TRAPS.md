@@ -1300,14 +1300,20 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
 
 ## Pages: tables and dates (2026-12-24)
 
-- **A pinned column covers what is under it.** The buttons pinned to the right edge
-  of a table (`TableActionsCell`) hid names, dates and status on a phone and in a
-  1024 px window. Leave, Callouts, Open Shifts and Swaps use `<Table stacked>`
-  (`src/components/ui/table.tsx`): cards while the table's own box is under 64rem
-  (1024 px; the menu takes 224 px, so that is a window of about 1350), a table that
-  wraps to fit above. Every cell needs a `label`; `table-actions.test.ts` checks it.
+- **A pinned column covers what is under it, and cards on a laptop show too few rows.**
+  Leave, Callouts, Open Shifts, Swaps and Staff use `src/components/ui/list-table.tsx`:
+  a table that fits from 768 px (merged columns, long text on one line and opened with
+  a click, one button and a "⋯" menu from `row-actions.tsx`), cards of about four lines
+  below. `ui/list-tables.test.ts` holds the parts; the fit itself was measured in
+  headless Chromium at 390, 768, 1024, 1280 and 1440 px, so measure again after adding
+  a column. `TableActionsCell` stays for the settings pages.
+- **Every `<div>` has line-height 1.6** (`globals.css`), whatever the class of its
+  parent. A dense row must set `leading-…` on the div that holds the text.
+- **On paper, `@page` is for every page of the app.** A named page starts with an empty
+  sheet here, so the leader page brings its own `@page` margin in a `<style>`.
 - **Write a date with `src/lib/date/display.ts`.** `formatDay` ("Sat, Jan 16"),
-  `formatDateRange` (both years across a year end), `formatStamp` (a stored time).
+  `formatDayRange` (the days of a leave, "Mon, Jan 4 – Wed, Jan 6"), `formatDateRange`
+  (a schedule's period, with the year), `formatStamp` (a stored time). A range has "–".
   Notifications are stored as text: those written before 24 Dec 2026 hold raw dates,
   and `datesInWords` turns them into words when a nurse's list is read. Log entries
   stay raw and are put in words when read (`entryWords`).

@@ -23,7 +23,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { fetchJson } from "@/lib/fetch-json";
-import { formatDateAs, formatDateRange, formatStamp } from "@/lib/date/display";
+import { formatDay, formatDateRange, formatStamp } from "@/lib/date/display";
 import { isWeekend as isWeekendDate } from "@/lib/date/week";
 
 interface PRNAvailability {
@@ -189,8 +189,11 @@ export default function AvailabilityPage() {
                           {countOf(avail.availableDates.length, "day")}
                         </Badge>
                         <span className="text-sm text-muted-foreground">
-                          {avail.availableDates.slice(0, 3).join(", ")}
-                          {avail.availableDates.length > 3 && "..."}
+                          {avail.availableDates
+                            .slice(0, 3)
+                            .map(formatDay)
+                            .join("; ")}
+                          {avail.availableDates.length > 3 && " …"}
                         </span>
                       </div>
                     </TableCell>
@@ -229,7 +232,7 @@ export default function AvailabilityPage() {
                         variant={isWeekend ? "default" : "outline"}
                         className="text-xs"
                       >
-                        {formatDateAs(date, "EEE, MMM d")}
+                        {formatDay(date)}
                       </Badge>
                     );
                   })}

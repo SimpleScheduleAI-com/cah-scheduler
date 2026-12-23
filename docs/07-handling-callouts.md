@@ -281,14 +281,14 @@ The callout history table shows one row per callout with:
 | **Staff**      | Who called out                                                                                   |
 | **Shift**      | Date and shift type (Day, Night, etc.)                                                           |
 | **Reason**     | Why they called out, with any extra detail below                                                 |
-| **Called Out** | Date and time the callout was logged                                                             |
+| **Called Out** | Date and time it was logged (wide screens)                                                       |
 | **Status**     | One of the states above, with who covers the shift and how they were found, or why it was closed |
 
 ### What You Can Do
 
 1. **Log a callout** — Record when someone can't come in
 2. **Find replacement** — Opens the escalation dialog for any open callout
-3. **Close without a replacement** — For an open callout that needs nobody else. Choose or write a reason, then click **Close callout**. Use it when the shift runs short, or when you already added a nurse by hand on the schedule. Nobody is added to the shift, the nurse who called out stays marked as called out, and the callout cannot be opened again
+3. **Close without a replacement** (**⋯** menu) — For an open callout that needs nobody else. Choose or write a reason, then click **Close callout**. Use it when the shift runs short, or when you already added a nurse by hand on the schedule. Nobody is added to the shift, the nurse who called out stays marked as called out, and the callout cannot be opened again
 4. **View details** — Click the **View** button on any resolved callout to see the full record: shift, reason, replacement, resolved timestamp, and any escalation steps that were tried
 
 ---
@@ -304,7 +304,7 @@ If all escalation steps fail:
 1. Manager reports to leadership (CNO/Director)
 2. Leadership assesses risk
 3. Decision made: Run short or take other action
-4. If approved, click **Close without a replacement** on the callout and write who approved it
+4. If approved, open the **⋯** menu of the callout, choose **Close without a replacement** and write who approved it
 
 ### Mitigation Strategies
 

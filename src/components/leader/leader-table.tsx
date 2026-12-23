@@ -29,10 +29,10 @@ function EndsText({ ends, one }: { ends: Ends; one: string }) {
   return (
     <>
       {ends.fewest.count} to {countOf(ends.most.count, one)}
-      <span className="block text-xs text-muted-foreground">
+      <span className="block text-xs text-muted-foreground print:text-[8px]">
         Fewest: {names(ends.fewest.names)}
       </span>
-      <span className="block text-xs text-muted-foreground">
+      <span className="block text-xs text-muted-foreground print:text-[8px]">
         Most: {names(ends.most.names)}
       </span>
     </>
@@ -102,7 +102,7 @@ const fairnessRows: Row<LeaderFairness>[] = [
     cell: (f) => (
       <>
         {whoIs(f.overLimit.names)}
-        <span className="block text-xs text-muted-foreground">
+        <span className="block text-xs text-muted-foreground print:text-[8px]">
           Limit: {countOf(f.overLimit.limit, "weekend")}
         </span>
       </>
@@ -113,7 +113,7 @@ const fairnessRows: Row<LeaderFairness>[] = [
     cell: (f) => (
       <>
         {whoIs(f.inARow.names)}
-        <span className="block text-xs text-muted-foreground">
+        <span className="block text-xs text-muted-foreground print:text-[8px]">
           Allowed: {f.inARow.max} in a row
         </span>
       </>
@@ -147,7 +147,7 @@ function Section<T>({
         <th
           colSpan={values.length + 1}
           scope="colgroup"
-          className="pt-4 pb-1 text-left text-sm font-semibold print:pt-1.5"
+          className="pt-4 pb-1 text-left text-sm font-semibold print:pt-1 print:pb-0 print:text-[10px]"
         >
           {title}
         </th>
@@ -156,12 +156,12 @@ function Section<T>({
         <tr key={row.label} className="border-t align-top">
           <th
             scope="row"
-            className={`py-1.5 pr-4 text-left font-normal text-muted-foreground print:py-0.5 ${row.sub ? "pl-4" : ""}`}
+            className={`py-1.5 pr-4 text-left font-normal text-muted-foreground print:py-px ${row.sub ? "pl-4" : ""}`}
           >
             {row.label}
           </th>
           {values.map((v, i) => (
-            <td key={i} className="py-1.5 pr-4 print:py-0.5">
+            <td key={i} className="py-1.5 pr-4 print:py-px">
               {v === undefined ? "" : v === null ? "—" : row.cell(v)}
             </td>
           ))}
@@ -249,9 +249,11 @@ export function LeaderTable({ data }: { data: LeaderSummary }) {
       name: u.unit,
       lines: (
         <>
-          <span className="block text-xs font-normal">{u.status}</span>
+          <span className="block text-xs font-normal print:text-[9px]">
+            {u.status}
+          </span>
           {u.schedule && (
-            <span className="block text-xs font-normal text-muted-foreground">
+            <span className="block text-xs font-normal text-muted-foreground print:text-[8px]">
               {u.schedule.name}
               {u.otherDates && `, other dates: ${u.otherDates}`}
             </span>
@@ -270,7 +272,7 @@ export function LeaderTable({ data }: { data: LeaderSummary }) {
   return (
     <div className="@container">
       <div className="hidden overflow-x-auto @xl:block print:block! print:overflow-visible">
-        <table className="w-full text-sm print:text-[10px]">
+        <table className="w-full text-sm print:text-[9px]">
           <thead>
             <tr className="align-top">
               <th className="w-56 print:w-40" />
@@ -301,7 +303,7 @@ export function LeaderTable({ data }: { data: LeaderSummary }) {
           </section>
         ))}
       </div>
-      <div className="mt-4 space-y-1 text-xs text-muted-foreground print:mt-1 print:text-[9px]">
+      <div className="mt-4 space-y-1 text-xs text-muted-foreground print:mt-1 print:text-[8px]">
         <p>
           A shift needs attention when it has an open place, no charge nurse or
           no supervisor. On-call shifts are not counted. Overtime hours are the

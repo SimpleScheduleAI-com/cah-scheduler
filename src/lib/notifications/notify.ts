@@ -14,7 +14,7 @@
  *   mutation (a published schedule, an approved swap, a decided leave).
  */
 
-import { formatDateRange, formatDay } from "@/lib/date/display";
+import { formatDateRange, formatDay, formatDayRange } from "@/lib/date/display";
 
 export type NotificationType =
   | "schedule_published"
@@ -297,7 +297,7 @@ export function composeLeaveDecided(params: {
     staffId: params.staffId,
     type: "leave_decided",
     title: approved ? "Leave approved" : "Leave denied",
-    body: `${formatDateRange(params.startDate, params.endDate)}${why}`,
+    body: `${formatDayRange(params.startDate, params.endDate)}${why}`,
     href: "/my/leave",
   };
 }
@@ -316,10 +316,7 @@ export function composeLeaveCancelled(params: {
 }): NotificationDraft {
   const list = (shifts: { date: string; shift: string }[]) =>
     shifts.map((s) => `${formatDay(s.date)} (${s.shift})`).join("; ");
-  const dates =
-    params.startDate === params.endDate
-      ? formatDay(params.startDate)
-      : `${formatDay(params.startDate)} to ${formatDay(params.endDate)}`;
+  const dates = formatDayRange(params.startDate, params.endDate);
   return {
     staffId: params.staffId,
     type: "leave_decided",
