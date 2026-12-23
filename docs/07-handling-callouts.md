@@ -221,6 +221,11 @@ If a colleague has just filled the callout, it says who was assigned.
 caution such as "Ann Lee (Level 2) would have no Level 4 or above RN on this
 shift." You can still assign her, but choose someone more experienced if you can.
 
+**Logged by mistake?** Close the callout with the reason **Logged by mistake**. The
+nurse is back on the shift, and open shifts posted for the place are closed. If somebody
+else already has the place, or a rule keeps the nurse off the shift now, the app says so
+and the callout stays open. With any other reason the nurse stays called out.
+
 **A shift is called out once.** A shift that is already called out, cancelled or
 swapped away is not in the Log Callout list. If two nurses call out of the same
 shift, log one callout for each. Only posted schedules are offered: in a draft,

@@ -168,6 +168,7 @@ When import completes, the page shows a success screen with:
   - Open shifts needing coverage
   - PRN staff who haven't submitted availability
   - A unit's current schedule ending within 7 days (when no next period exists yet), or no schedule covering today. With several units each notice names the unit, so another unit's later schedule no longer hides it. When the published schedule has ended and the unit already has a draft for the current dates, the notice says so instead of asking for a new period: for example **Med-Surg: "Med-Surg Feb/Mar" has ended. Publish "Med-Surg Apr/May" to put the current period in front of your nurses.** (one unit: without the unit name)
+- Shift swaps are counted when they are ready for your decision, not while they wait for a nurse's answer.
 - Pending leave requests, shift swaps, open shifts and recent activity are the same in every view: they cover the whole hospital, whichever unit you chose.
 - **Metric cards** — Staff count, fill rate, understaffed shifts, **excess-staff shifts**, and open callouts. Fill rate counts places by role, for example **372/420 places filled**: an RN place held by a CNA is not filled, and an extra CNA does not make up for a missing RN. A shift counts as understaffed when any role is short. On-call shifts are left out of both. A shift counts as having excess staff only when every place is filled and someone is left over.
 - **Estimated cost** — What the current schedule costs in dollars, on each unit's card ("Estimated cost") and as a card of its own among the numbers; in **All units** the card is the sum of the units. Under the figure a muted line says which period it covers (the current schedule's dates, for example "Nov 16 – Dec 27"; with **All units**, "current schedules"), and another says how much of it is overtime premium (for example "$1,240 overtime premium" or "No overtime premium"; when some staff have no rate and the premium is $0 the line is left out, because their hours may be overtime). A unit with no schedule shows a dash. When nobody on the schedule has an hourly rate it says "Add hourly rates on the Staff page" instead of a figure, and when some staff have no rate it adds the note "N staff have no hourly rate: H h not costed." One line under the numbers says "Estimate: base pay, with overtime at 1.5× over 40 hours in a Monday–Sunday week. Shift differentials and benefits are not included." See "Labor Cost" under Schedule for how the figure is worked out.
@@ -197,16 +198,16 @@ When import completes, the page shows a success screen with:
 
 ### Common Tasks
 
-| Task                    | How To                                             |
-| ----------------------- | -------------------------------------------------- |
-| View all staff          | Just open the page                                 |
-| Find a specific person  | Use search/filter                                  |
-| Add new staff           | Click "Add Staff" button                           |
-| Edit staff info         | Click on a staff member, then "Edit"               |
-| Set an hourly rate      | Edit the person and fill **Hourly rate ($)**       |
-| Deactivate staff        | Edit and set "Active" to No                        |
-| View certifications     | Click into staff detail view                       |
-| **View staff calendar** | Click on staff member's name to see their schedule |
+| Task                    | How To                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------- |
+| View all staff          | Just open the page                                                                    |
+| Find a specific person  | Use search/filter                                                                     |
+| Add new staff           | Click "Add Staff" button                                                              |
+| Edit staff info         | Click on a staff member, then "Edit"                                                  |
+| Set an hourly rate      | Edit the person and fill **Hourly rate ($)**                                          |
+| Deactivate staff        | Edit and untick **Active**. A person with shifts, leave or requests cannot be deleted |
+| View certifications     | Click into staff detail view                                                          |
+| **View staff calendar** | Click on staff member's name to see their schedule                                    |
 
 ### Adding New Staff
 
@@ -216,7 +217,7 @@ Required information:
 2. Role (RN, LVN, CNA)
 3. Employment type (Full-time, Part-time, PRN, etc.)
 4. Home unit (the list is your hospital's own units; with one unit it is already chosen, with several you choose, or pick "No home unit (float pool)"). Under **Cross-Trained Units** tick every other unit she is trained for. A nurse with no home unit must have at least one ticked, or the form will not save her.
-5. Competency level
+5. Competency level, 1 to 5. Nothing is chosen for you, because the level decides who must work beside this person: a Level 1 nurse needs a Level 5 nurse on every shift. (In the Excel import an empty level becomes Level 3.)
 6. FTE (for non-PRN)
 7. Hourly rate (optional), in dollars, from 0 to 500 (**Hourly rate ($)**, next to FTE). For agency staff, the hourly rate the agency bills. Leave it blank if you do not know it. Only managers see rates; a nurse never sees hers or anyone else's (when the app runs with full sign-in; with sign-in off or in the demo setting anyone who can open the site sees them, see Configuration)
 
@@ -544,6 +545,7 @@ When you click a staff member's **name** (not the edit button), a calendar opens
 - **Dark blue** - Night shift
 - **Light green** - On approved leave
 - **Called out** (words, no color) - She called out of a shift that day
+- **Given away** (words, no color) - A shift given away in an approved open swap
 - **Gray** - Off / not scheduled
 
 **Features:**
@@ -576,7 +578,7 @@ When you click a staff member's **name** (not the edit button), a calendar opens
 | Ask an agency                 | Click "Review", then "Contact Agency"      |
 | Cancel a request              | Click the X button next to "Review"        |
 
-**Contact Agency** records the request and nothing else. The message says "Nobody is assigned yet", and the shift stays under Pending until you assign somebody or cancel it.
+**Contact Agency** records the request and nothing else. The message says "Nobody is assigned yet", and the shift stays under Pending until you assign somebody or cancel it. For a charge place the window says whom to ask for, for example "charge-qualified RN, ICU, Fri, Jan 8".
 
 ### Approval Workflow
 
@@ -670,7 +672,7 @@ If you closed the replacement dialog (for example, to check the schedule grid fo
 
 ### Closing a Callout Without a Replacement
 
-Click **Close without a replacement** on the open callout, choose or write a reason, and click **Close callout**. The reason is shown in the list and saved in the change log. Nobody is added to the shift, and the nurse who called out stays marked as called out, also when the callout was logged by mistake. A closed callout cannot be opened again.
+Click **Close without a replacement** on the open callout, choose or write a reason, and click **Close callout**. The reason is shown in the list and saved in the change log. Nobody is added to the shift, and the nurse who called out stays marked as called out. The exception is the reason **Logged by mistake**: it puts the nurse back on the shift, unless somebody else has the place or a rule is in the way (the app then says so, and the callout stays open). A closed callout cannot be opened again.
 
 ### Viewing a Resolved Callout
 
@@ -695,6 +697,7 @@ Click **View** on any filled callout to see the complete record: shift date and 
 | See pending requests             | Click "Pending" filter                                   |
 | Approve a request                | Click "Approve" button                                   |
 | Deny a request                   | Click "Deny" — a dialog opens requiring a written reason |
+| Cancel an approved leave         | Click "Cancel leave" and write the reason                |
 | View full details of any request | Click "View" on the row                                  |
 | Create request for staff         | Click "New Leave Request"                                |
 
@@ -712,7 +715,11 @@ When you approve a leave request, the system automatically:
 4. **Works out her overtime marks again** for the weeks she loses a shift
 5. **Tells you what it did**, in the message after you click Approve: how many posted shifts were cancelled and cover requested, how many were removed from which draft (fill those before you post it), and how many were already over
 
-If something goes wrong, nothing is changed and the request stays pending, so you can click Approve again. A request that is already approved or denied cannot be decided again.
+If something goes wrong, nothing is changed and the request stays pending, so you can click Approve again. A request that is already approved or denied cannot be decided again; an approved leave can be cancelled.
+
+### Cancelling an Approved Leave
+
+Click **Cancel leave** on an approved request and write the reason. The nurse is put back on every shift whose place is still empty. A shift somebody else covers stays with that person, and a shift the nurse can no longer take (for example, too little rest) stays open for cover. The message afterwards lists each one.
 
 ### Approving/Denying
 
@@ -760,8 +767,8 @@ Click **View** on any request to see: submission timestamp, leave type and date 
 
 1. Click **"Log Swap Request"**
 2. Under **Requesting Staff**: pick a staff member (type part of the name to find them), then choose one of their upcoming assignments as the shift they want to give up
-3. Under **Colleague**: pick another staff member and the shift she gives in return, or leave it blank to create an open request
-4. If both nurses have told you yes, tick **"Both ... have agreed to this swap"**. Without the tick the request waits until each of them agrees
+3. Under **Swap with**: pick a colleague and the shift given in return, or leave it blank to create an open request. The list shows only people who could do the swap: same role, trained for the unit, and with a coming shift the first nurse could take. If there is nobody, a line says so
+4. If both nurses have told you yes, tick **"Both ... have agreed to this swap"**. Both get a message that you recorded it. Without the tick the request waits until each of them agrees
 5. Add optional notes, then click **Submit Request**
 
 You can log requests to several colleagues for the same shift; approving one denies the others. An exact repeat of a waiting request is refused.
@@ -955,7 +962,7 @@ The figures are the same ones the schedule page shows (see "Labor Cost" under Sc
 - **Event List** — Every action taken in the system, newest first
 - **Action badge** — Color-coded (red = callout/deletion/denial, green = filled/approved, grey = routine)
 - **Entity** — What was affected: assignment, callout, leave, swap, schedule, etc.
-- **Description** — Human-readable summary using staff names (not IDs)
+- **Description** — Human-readable summary using staff names (not IDs), also for old entries
 - **Performed By** — Who took the action (or "system" for automatic actions)
 
 ### Common Tasks

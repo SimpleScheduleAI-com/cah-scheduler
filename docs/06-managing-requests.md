@@ -149,7 +149,17 @@ The 7-day threshold can be configured per unit.
 
 ### Can a Decision Be Changed?
 
-No. Once a request is approved or denied, it cannot be approved, denied or edited again, and the app says so if you try. For different dates, make a new request.
+A denied request stays denied: for different dates, make a new request. An approved leave can be **cancelled**, for example when the nurse's plans change:
+
+1. On the Leave page, click **Cancel leave** on the approved request and write the reason. The nurse sees it.
+2. The app looks at each shift the leave took the nurse off:
+   - The place is still empty: the nurse is back on the shift, and the request for cover is closed.
+   - Somebody else has the place: that person keeps it.
+   - The nurse took other work meanwhile, so a rule stands in the way: the nurse stays off, and the request for cover stays open.
+   - The shift is over: nothing changes.
+3. A message tells you which shifts came back and which did not, and why. The nurse gets a message too.
+
+The request then shows as "Cancelled". An approved leave cannot be deleted, only cancelled. Swap requests that were denied because of the leave are not opened again.
 
 ### Who Can Approve Leave?
 
@@ -193,9 +203,9 @@ A swap between two nurses happens only when **both** agree. You cannot approve i
 - The nurse who asks agrees by asking.
 - Her colleague gets a message and chooses **Accept** or **Decline** on her own page.
 - If the colleague has no login and tells you in person, open the request with **Review** and click **"Record that Ann Lee agreed"**. The app asks once more: "Only do this if Ann Lee told you so." The change log shows that you recorded it. This does not approve the swap; you do that next.
-- If you log a swap for two nurses yourself, tick **"Both Ann Lee and Bea Hill have agreed to this swap"** if they have. Without the tick the request waits, and both nurses are asked on their pages.
+- If you log a swap for two nurses yourself, tick **"Both Ann Lee and Bea Hill have agreed to this swap"** if they have. Without the tick the request waits, and both nurses are asked on their pages. Tick it only when both have really told you so: each nurse gets a message that you recorded it.
 - If either nurse declines, the request is closed with the reason "Ann Lee declined the swap", and the other nurse is told. A nurse can still decline after saying yes, until you decide.
-- The nurse who asked can take her request back with **Withdraw request** on her own page, until you decide. No shift changes, her colleague is told, and your table shows "Ann Lee withdrew the request".
+- The nurse who asked can take her request back with **Withdraw request** on her own page, until you decide. No shift changes, her colleague is told, and your table shows "Ann Lee withdrew the request". A request that is waiting cannot be edited: withdraw it and ask again.
 
 An **open request** is different: nobody else is in it yet, so the nurse's own request is enough.
 
@@ -308,7 +318,7 @@ Log this as an **open swap request** (leave the colleague blank). If you choose 
 
 Nobody has taken the shift yet when you approve an open request. The window says so: the shift is one nurse short, and has no charge nurse if she was the charge nurse, until somebody takes it. When you approve it:
 
-1. The requesting staff member's assignment is marked as unavailable (hidden from the grid)
+1. The shift is no longer theirs: it leaves the grid and their hours, and their calendar says "Given away"
 2. A **Coverage Request** is automatically created for that shift — it appears on the Coverage page exactly like a leave or callout replacement request
 3. Use the Coverage page to find a replacement through the normal escalation workflow
 4. Nurses who could cover it are told that it is open. When you fill or cancel it, that notice goes away, and the nurse you chose and those who raised a hand are told
@@ -406,6 +416,7 @@ Managers can see:
 
 - **Create** a new leave request on behalf of staff
 - **Approve** pending requests — coverage workflow triggers automatically
+- **Cancel** an approved leave, with a reason: the nurse goes back on the shifts that are still empty
 - **Deny** pending requests — a dialog opens requiring a written denial reason before the denial can be confirmed; the reason is saved to the record and the audit trail
 - **View** any request (pending, approved, or denied) to see the complete detail: submission time, approval/denial timestamp, approver name, denial reason, and full notes
 
@@ -423,7 +434,7 @@ A written reason protects the hospital from fairness disputes. Staff have a righ
 
 - **Log Swap Request** — click the button in the top-right to open the creation dialog:
   1. Select the requesting staff member and the shift they want to give up
-  2. Select a colleague and the shift she gives in return, or leave the colleague blank for an open request
+  2. Select a colleague and the shift given in return (the list shows only people with the same role who are trained for the unit and have a shift the first nurse could take), or leave the colleague blank for an open request
   3. Tick that both nurses have agreed, if they have
   4. Add optional notes and click **Submit Request**. If the app refuses it, the window stays open and says why
 - **Approve** pending swaps: the app checks the safety rules, then shows who gets which shift, or why the swap cannot be made. It works once both nurses have agreed

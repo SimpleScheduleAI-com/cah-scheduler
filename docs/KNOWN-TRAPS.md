@@ -1281,3 +1281,14 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
   names it as published.
 - **A test that counts loads must not mock the loader module.** The mock kept a database
   handle of an earlier test file open. Count at the pure `buildFairnessHistory`.
+
+## Undoing a decision: limits to know (2026-12-23)
+
+- **Order in the change log is the row number, not the time.** Entries of one action
+  share a second, and `created_at` holds two formats. `logPosition` (`put-back.ts`) uses
+  rowid to tell what came after an approval or a callout.
+- **A cancelled leave is `denied` with `approvedAt`.** Ask `shownLeaveStatus`; the raw
+  status alone says "denied".
+- **Raw error text of a failed generation is still in the job row** (`String(err)` in
+  `group.ts` and `runner.ts`). The two status routes change it when it is read
+  (`plainStoredError`); a new reader of `generationJob.error` must do the same.

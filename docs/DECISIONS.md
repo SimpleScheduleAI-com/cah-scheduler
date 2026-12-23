@@ -2169,3 +2169,26 @@ holidays (stage 3) will read the same record.
 
 If wrong: stop passing `fairnessHistory` in `buildContext`; everything then counts from
 the 7 days again.
+
+## 2026-12-23 — Leave, callouts, swaps and staff: what the founder decided
+
+- **Approved leave can be cancelled, and the nurse goes back where the place is still
+  empty** (item 62). Whoever covers a shift keeps it, and a rule that stands in the way
+  leaves the request for cover open. Stored as `denied` with `approvedAt` kept, because
+  the schema has no "cancelled" for leave and none was added.
+- **ICU standby: the warning stays** (122a). The app warns when the nurse on standby is
+  below Level 4 and does not stop it: supervision is judged when the nurse is called in.
+  No code change.
+- **Add Staff has no default competency level** (122c). Level 1 was preselected, and a
+  Level 1 needs a Level 5 on every shift, so a person added by hand could stay without
+  work and nobody saw why. The Excel import still reads an empty level as 3.
+- **"Logged by mistake" puts the nurse back on the shift** (122d). Every other reason
+  leaves the nurse called out.
+- **Swaps** (131). The rule: a swap happens only when both nurses agree. The manager's
+  window records an agreement made outside the app, so both nurses are now told when it
+  is recorded. "Swap with" lists only colleagues who could do the swap; the dashboard
+  counts only what is ready for the manager; a waiting request is withdrawn, not edited.
+  Whether the manager's window should stay is open.
+- **A person with records is not deleted** (129f), but marked inactive.
+- **Old log entries are put in words when read, not rewritten** (129k): the log is a
+  record.
