@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { day } from "../helpers/fill-world";
 import { leaveWorld, setUpLeaveDatabase } from "../helpers/leave-world";
 import { request } from "../helpers/swap-world";
-import { OPTION_APPLIED } from "@/lib/schedules/replace-reasons";
+import { OPTION_APPLIED, applyRefusal } from "@/lib/schedules/replace-reasons";
 import { closeReasonOf } from "@/lib/callout/close-callout";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -290,4 +290,54 @@ describe("applying a saved option over a schedule with requests", () => {
     );
     expect(w.snapshot()).toEqual(before);
   });
+});
+
+describe("applying a saved option to a schedule that is not a draft", () => {
+  // Generate refuses these schedules (409); Apply replaced the shifts nurses had
+  // seen, without a reason and without telling them (review of 1.32.10).
+  it.each([
+    [
+      "published",
+      "Only a draft schedule can take another option. Unpublish it first.",
+    ],
+    ["archived", "Only a draft schedule can take another option."],
+  ] as const)("%s: refused, nothing changes", async (status, sentence) => {
+    const w = await world();
+    w.option("one", ROWS);
+    w.db
+      .update(w.schema.schedule)
+      .set({ status })
+      .where(w.eq(w.schema.schedule.id, "draft"))
+      .run();
+    const before = w.snapshot();
+    expect(await w.apply("one")).toEqual({
+      status: 409,
+      body: { error: sentence },
+    });
+    expect(w.snapshot()).toEqual(before);
+    expect(applyRefusal(status)).toBe(sentence);
+  });
+
+  it("a draft is not refused", () => {
+    expect(applyRefusal("draft")).toBeNull();
+  });
+});
+
+it("Generate all units counts the shifts that are worked, not the records kept as history", async () => {
+  const w = await world();
+  w.option("one", ROWS);
+  await w.apply("one");
+  const all = w
+    .snapshot()
+    .assignments.filter((a) => a.scheduleId === "draft").length;
+  expect(all).toBeGreaterThan(ROWS.length);
+  const route = await import("@/app/api/scenarios/generate/group/route");
+  const res = await route.GET(
+    request("GET", "/api/scenarios/generate/group?scheduleId=draft"),
+  );
+  const { members } = await res.json();
+  expect(
+    members.find((m: { scheduleId: string }) => m.scheduleId === "draft")
+      .assignmentCount,
+  ).toBe(ROWS.length);
 });

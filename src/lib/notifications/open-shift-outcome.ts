@@ -17,6 +17,10 @@ import {
 } from "@/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import {
+  STILL_OPEN_STATUSES,
+  stillNeedsNurse,
+} from "@/lib/coverage/open-shift-status";
+import {
   composeOpenShiftDecided,
   composeOpenShiftPosted,
   insertNotification,
@@ -33,8 +37,8 @@ function toMillis(stamp: string): number {
 }
 
 /**
- * `rows` without the "open shift posted" notices whose posting is filled, given
- * to agency, cancelled or deleted. Worked out from the posting each time instead
+ * `rows` without the "open shift posted" notices whose posting is filled,
+ * cancelled or deleted. Worked out from the posting each time instead
  * of marking or deleting the notices, so there is no second record that can
  * disagree with the posting.
  *
@@ -61,7 +65,7 @@ export function withoutClosedOpenShifts<
     .from(openShift)
     .innerJoin(shift, eq(openShift.shiftId, shift.id))
     .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
-    .where(inArray(openShift.status, ["pending_approval", "no_candidates"]))
+    .where(inArray(openShift.status, [...STILL_OPEN_STATUSES]))
     .all()
     .map((p) => ({
       createdAt: toMillis(p.createdAt),
@@ -82,9 +86,9 @@ export function withoutClosedOpenShifts<
 
 /**
  * `posting` is the open-shift row as it was BEFORE this decision. When it had
- * already been decided (agency chosen and a nurse found afterwards, or the same
- * request sent twice), the volunteers were told then: only a newly assigned
- * nurse and anyone who raised a hand since are told now.
+ * already been filled or cancelled (the same request sent twice), the volunteers
+ * were told then. An agency request tells nobody, so they are told when the shift
+ * is filled or cancelled after it.
  *
  * Best-effort: never throws, so a failed notification cannot fail the fill.
  */
@@ -109,27 +113,14 @@ export function notifyOpenShiftDecided(
       .get();
     if (!row) return;
 
-    const decidedBefore =
-      posting.status === "approved" ||
-      posting.status === "filled" ||
-      posting.status === "cancelled";
-    const lastDecision = posting.approvedAt ? toMillis(posting.approvedAt) : 0;
-    const raisedHandStaffIds = db
-      .select({
-        staffId: openShiftInterest.staffId,
-        createdAt: openShiftInterest.createdAt,
-      })
-      .from(openShiftInterest)
-      .where(eq(openShiftInterest.openShiftId, posting.id))
-      .all()
-      .filter(
-        (r) =>
-          !decidedBefore ||
-          // Only an agency-approved posting still takes hands.
-          (posting.status === "approved" &&
-            toMillis(r.createdAt) > lastDecision),
-      )
-      .map((r) => r.staffId);
+    const raisedHandStaffIds = stillNeedsNurse(posting.status)
+      ? db
+          .select({ staffId: openShiftInterest.staffId })
+          .from(openShiftInterest)
+          .where(eq(openShiftInterest.openShiftId, posting.id))
+          .all()
+          .map((r) => r.staffId)
+      : [];
 
     const alreadyPicked =
       posting.status === "filled" &&

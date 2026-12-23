@@ -27,7 +27,7 @@ import {
   tellClosedRequests,
   type ClosedRequests,
 } from "@/lib/schedules/replace-assignments";
-import { OPTION_APPLIED } from "@/lib/schedules/replace-reasons";
+import { OPTION_APPLIED, applyRefusal } from "@/lib/schedules/replace-reasons";
 import { isWorkingStatus } from "@/lib/staffing/working-status";
 import {
   applyReasonRefusal,
@@ -111,6 +111,14 @@ export async function PUT(
     const cutsListed = sortedContractCuts(cuts, Object.fromEntries(cutNames));
 
     const scheduleId = s.scheduleId;
+    const target = db
+      .select({ status: schedule.status })
+      .from(schedule)
+      .where(eq(schedule.id, scheduleId))
+      .get();
+    const notADraft = target && applyRefusal(target.status);
+    if (notADraft)
+      return NextResponse.json({ error: notADraft }, { status: 409 });
     // Applying replaces the schedule's assignments; not while it is being generated.
     const blocked = generationBlock(scheduleId);
     if (blocked) return blocked;

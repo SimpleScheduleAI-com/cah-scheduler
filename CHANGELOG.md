@@ -42,6 +42,21 @@ the generator makes and the database tables are unchanged.
 - **The change log names the nurse** who asked for a swap on her own page, not the manager.
 - The reason for a declined swap reads "Bea Hill declined the swap".
 
+From the review of 1.32.10:
+
+- **A saved option is applied only to a draft.** On a posted or archived schedule Apply
+  replaced every shift, without a reason and without telling the nurses. The server refuses
+  (409, "Only a draft schedule can take another option. Unpublish it first."), and the card
+  says so instead of showing the button. Generate has refused this since it was built.
+- **"Contact Agency" no longer tells volunteers "Open shift filled".** Nobody is assigned at
+  that moment. Those who raised a hand are told once, when somebody is assigned or the
+  request is cancelled, and the notice about the open shift stays until then.
+- **A nurse put back on her own shift closes the open shift posted for her place,** with the
+  reason, and the volunteers are told. It stayed open, and filling it left two nurses in one
+  place.
+- **"Generate all units" counts only shifts that are worked** when it says how many it
+  replaces; records kept as history were included.
+
 ### Files
 
 - `src/lib/swap/swap-agreement.ts`, `src/lib/swap/record-agreement.ts`,
@@ -52,6 +67,13 @@ the generator makes and the database tables are unchanged.
   `src/app/api/swap-requests/[id]/validate/route.ts`,
   `src/app/api/practice-examples/route.ts` (the practice swap is agreed),
   `src/app/swaps/page.tsx`, `src/app/my/swaps/page.tsx`.
+- Review fixes: `src/lib/coverage/cancel-open-shifts.ts` (new),
+  `src/lib/schedules/replace-reasons.ts`, `src/lib/schedules/replace-assignments.ts`,
+  `src/lib/schedules/hand-change.ts`, `src/lib/coverage/open-shift-status.ts`,
+  `src/lib/notifications/open-shift-outcome.ts`, `src/lib/notifications/notify.ts`,
+  `src/app/api/schedules/[id]/assignments/route.ts`, `src/app/api/open-shifts/[id]/route.ts`,
+  `src/app/api/scenarios/[id]/route.ts`, `src/app/api/scenarios/generate/group/route.ts`,
+  `src/app/scenarios/page.tsx`.
 
 ---
 

@@ -361,6 +361,88 @@ describe("adding a nurse back after Remove", () => {
     expect((await w.add("ann", w.shiftId)).status).toBe(409);
   });
 
+  // Review of 1.32.10: her place stayed open, and filling it left two nurses.
+  describe("while her place is posted as an open shift", () => {
+    async function posted(agency = false) {
+      const w = await removed();
+      const made = await w.createOpenShift({
+        shiftId: w.shiftId,
+        originalStaffId: "ann",
+        originalAssignmentId: w.ann,
+        reason: "other",
+      });
+      expect(made.status).toBe(201);
+      const id: string = made.body.id;
+      w.db
+        .insert(w.schema.openShiftInterest)
+        .values({ openShiftId: id, staffId: "bea" })
+        .run();
+      if (agency)
+        await w.putOpenShift(id, {
+          action: "approve",
+          selectedStaffId: "agency",
+        });
+      const posting = () => w.snapshot().openShifts.find((o) => o.id === id)!;
+      const told = () =>
+        w
+          .everything()
+          .notifications.filter((n) => n.type === "open_shift_decided")
+          .map((n) => `${n.staffId}: ${n.title}`);
+      return { ...w, id, posting, told };
+    }
+
+    it.each([false, true])(
+      "closes it with the reason, tells the volunteers once, and it cannot be filled (agency asked: %s)",
+      async (agency) => {
+        const w = await posted(agency);
+        const res = await w.add("ann", w.shiftId);
+        expect(res.status).toBe(201);
+        expect(res.body.note).toBeUndefined();
+        expect(w.posting()).toMatchObject({
+          status: "cancelled",
+          notes: "ann Test was put back on the shift",
+        });
+        expect(w.auditOf(w.id).at(-1)).toMatchObject({
+          action: "open_shift_cancelled",
+          justification: "ann Test was put back on the shift",
+          performedBy: "system",
+        });
+        expect(w.told()).toEqual(["bea: Open shift no longer needs cover"]);
+        for (const path of ["approve", "legacy fill"] as const)
+          expect((await w.fillBy(path, w.id, "bea")).status).toBe(409);
+        expect(w.onShift(w.shiftId)).toEqual(["ann"]);
+        expect(w.told()).toHaveLength(1);
+      },
+    );
+
+    it("another nurse's open place on the shift stays open", async () => {
+      const w = await posted();
+      const cats = w.vacate("approve", w.put("cat", day(3)));
+      const res = await w.add("ann", w.shiftId);
+      expect(res.body.note).toContain("There is still an open request");
+      expect(w.snapshot().openShifts.find((o) => o.id === cats)!.status).toBe(
+        "pending_approval",
+      );
+    });
+
+    it("a refused add closes nothing", async () => {
+      const w = await posted();
+      w.db
+        .insert(w.schema.staffLeave)
+        .values({
+          staffId: "ann",
+          leaveType: "vacation",
+          startDate: day(3),
+          endDate: day(3),
+          status: "approved",
+        })
+        .run();
+      expect((await w.add("ann", w.shiftId)).status).toBe(409);
+      expect(w.posting().status).toBe("pending_approval");
+      expect(w.told()).toEqual([]);
+    });
+  });
+
   it("the schedule page shows no Leave mark for a nurse taken off by hand", async () => {
     const w = await removed();
     // A leave cancels a shift without the Remove entry: that one stays shown.

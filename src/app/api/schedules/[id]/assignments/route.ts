@@ -27,10 +27,12 @@ import {
 } from "@/lib/notifications/notify";
 
 import {
+  closeHerOpenShifts,
   heldRecord,
   openRequestNote,
   takeOffShift,
 } from "@/lib/schedules/hand-change";
+import { notifyOpenShiftDecided } from "@/lib/notifications/open-shift-outcome";
 import { putOnShift } from "@/lib/schedules/replaced-record";
 import type { VoidedSwap } from "@/lib/swap/swap-request-state";
 import { tellVoidedSwaps } from "@/lib/swap/voided-swap-notices";
@@ -192,11 +194,13 @@ export async function POST(
       : putOnShift(values);
     // The nurse's week gained a shift: re-flag it from the cost rule.
     if (shiftRecord) reflagOvertimeForWeeks([body.staffId], [shiftRecord.date]);
-    return { row, putBack: held !== null };
+    const closed = closeHerOpenShifts(body.shiftId, body.staffId);
+    return { row, putBack: held !== null, closed };
   });
   if ("refused" in added)
     return NextResponse.json({ error: added.refused }, { status: 409 });
   const newAssignment = added.row;
+  for (const o of added.closed) notifyOpenShiftDecided(o, "cancelled", null);
 
   const staffName = staffRecord
     ? `${staffRecord.firstName} ${staffRecord.lastName}`

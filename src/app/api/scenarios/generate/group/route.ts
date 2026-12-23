@@ -1,12 +1,13 @@
 import { db } from "@/db";
 import { assignment, generationJob, schedule } from "@/db/schema";
-import { count, desc, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq, notInArray, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import {
   EARLIER_UNIT_NOTE,
   groupDetailForSchedule,
 } from "@/lib/engine/scheduler/group";
 import { reportedJob } from "@/lib/schedules/generation-status";
+import { WORKING_STATUS_EXCLUDED } from "@/lib/staffing/working-status";
 import {
   preflightProblem,
   skippedText,
@@ -16,7 +17,7 @@ import {
  * What "Generate all units for these dates" would generate from this schedule:
  * one draft per unit with exactly these dates (the schedule itself for its own
  * unit, the newest draft for each other unit), tightest unit first, each with
- * its latest generation job, how many assignments it holds, and, for a unit
+ * its latest generation job, how many worked assignments it holds, and, for a unit
  * with no staff or no shifts, why it would be skipped. A unit's other drafts
  * with these dates are listed as `leftAlone`. The pages show the all-units
  * button only when there is more than one member, ask first when a member
@@ -74,7 +75,12 @@ export async function GET(request: Request) {
         db
           .select({ n: count() })
           .from(assignment)
-          .where(eq(assignment.scheduleId, m.scheduleId))
+          .where(
+            and(
+              eq(assignment.scheduleId, m.scheduleId),
+              notInArray(assignment.status, [...WORKING_STATUS_EXCLUDED]),
+            ),
+          )
           .get()?.n ?? 0,
       // Why this unit would get no job (no staff, no shifts), else null.
       skipped: problem ? skippedText(m.unit, problem) : null,

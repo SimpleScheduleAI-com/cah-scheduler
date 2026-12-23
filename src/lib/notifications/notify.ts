@@ -286,20 +286,20 @@ export function composeOpenShiftPosted(params: {
   };
 }
 
-/** How the manager closed an open shift. */
-export type OpenShiftOutcome = "filled" | "agency" | "cancelled";
+/** How an open shift ended. Asking an agency ends nothing: nobody is assigned. */
+export type OpenShiftOutcome = "filled" | "cancelled";
 
 /**
  * Who hears what when the manager decides an open shift. One draft per person:
  * - the nurse assigned to it: "You were picked" (raised hand or not);
- * - everyone else with a raised hand: it has been covered (by a colleague or by
- *   agency), or it no longer needs cover (cancelled);
+ * - everyone else with a raised hand: it has been covered (by a colleague or an
+ *   agency nurse), or it no longer needs cover (cancelled);
  * - the nurse whose shift it was, and nurses who were only told about it:
  *   nothing (founder, 2026-12-22). Their notice goes away instead.
  */
 export function composeOpenShiftDecided(params: {
   outcome: OpenShiftOutcome;
-  /** The staff member assigned to the shift; null for agency and cancel. */
+  /** The staff member assigned to the shift; null for cancel. */
   assignedStaffId: string | null;
   originalStaffId: string;
   raisedHandStaffIds: string[];

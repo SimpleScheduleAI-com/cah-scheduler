@@ -22,7 +22,10 @@ import {
 import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { logAuditEvent } from "@/lib/audit/logger";
 import { withCloseReason } from "@/lib/callout/close-callout";
-import { STILL_OPEN_STATUSES } from "@/lib/coverage/open-shift-status";
+import {
+  cancelOpenShifts,
+  type OpenShiftRow,
+} from "@/lib/coverage/cancel-open-shifts";
 import { notifyOpenShiftDecided } from "@/lib/notifications/open-shift-outcome";
 import { putOnShift, retireRecord } from "@/lib/schedules/replaced-record";
 import type { ReplaceReason } from "@/lib/schedules/replace-reasons";
@@ -36,7 +39,7 @@ export interface ClosedRequests {
   reason: ReplaceReason;
   swaps: VoidedSwap[];
   /** As they were before they were cancelled. */
-  openShifts: (typeof openShift.$inferSelect)[];
+  openShifts: OpenShiftRow[];
 }
 
 /** This schedule's assignments that a swap, a callout or an open shift names. */
@@ -118,32 +121,10 @@ function closeWaitingRequests(
     });
   }
 
-  const openShifts = db
-    .select()
-    .from(openShift)
-    .where(
-      and(
-        inArray(openShift.status, [...STILL_OPEN_STATUSES]),
-        inArray(openShift.shiftId, shiftIds),
-      ),
-    )
-    .all();
-  for (const o of openShifts) {
-    db.update(openShift)
-      .set({ status: "cancelled", notes: reason })
-      .where(eq(openShift.id, o.id))
-      .run();
-    logAuditEvent({
-      entityType: "open_shift",
-      entityId: o.id,
-      action: "open_shift_cancelled",
-      description: `Coverage request cancelled: ${reason}`,
-      justification: reason,
-      previousState: { status: o.status },
-      newState: { status: "cancelled" },
-      performedBy: "system",
-    });
-  }
+  const openShifts = cancelOpenShifts(
+    inArray(openShift.shiftId, shiftIds),
+    reason,
+  );
   return { reason, swaps, openShifts };
 }
 

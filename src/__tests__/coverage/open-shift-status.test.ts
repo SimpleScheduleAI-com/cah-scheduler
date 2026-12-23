@@ -9,7 +9,10 @@ import {
   stillNeedsNurse,
 } from "@/lib/coverage/open-shift-status";
 import { visibleCandidates } from "@/lib/coverage/visible-candidates";
-import { GENERATED_AGAIN } from "@/lib/schedules/replace-reasons";
+import {
+  GENERATED_AGAIN,
+  putBackReason,
+} from "@/lib/schedules/replace-reasons";
 import { day, fillWorld } from "../helpers/fill-world";
 import { NURSE, request, useSwapDatabase } from "../helpers/swap-world";
 
@@ -82,6 +85,12 @@ describe("the status shown", () => {
         notes: GENERATED_AGAIN,
       }),
     ).toMatchObject({ label: "Cancelled", detail: GENERATED_AGAIN });
+    // The nurse is working again: not "Staff still on leave".
+    const back = putBackReason("Ann Lee");
+    expect(back).toBe("Ann Lee was put back on the shift");
+    expect(
+      label({ status: "cancelled", reason: "leave_approved", notes: back }),
+    ).toMatchObject({ label: "Cancelled", detail: back });
     expect(
       label({ status: "cancelled", reason: "leave_approved" }),
     ).toMatchObject({ label: "Coverage Waived" });

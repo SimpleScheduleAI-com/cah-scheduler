@@ -293,7 +293,7 @@ describe("composeOpenShiftDecided: who hears what", () => {
   });
 
   it("the nurse whose shift it was hears nothing, in every outcome", () => {
-    for (const outcome of ["filled", "agency", "cancelled"] as const) {
+    for (const outcome of ["filled", "cancelled"] as const) {
       expect(
         decide({
           outcome,
@@ -316,14 +316,8 @@ describe("composeOpenShiftDecided: who hears what", () => {
     ]);
   });
 
-  it("agency: covered for a volunteer, nobody is picked", () => {
-    expect(decide({ outcome: "agency", raisedHandStaffIds: ["bea"] })).toEqual([
-      covered("bea"),
-    ]);
-  });
-
   it("nobody volunteered and nobody assigned: no messages", () => {
-    expect(decide({ outcome: "agency" })).toEqual([]);
+    expect(decide({ outcome: "filled" })).toEqual([]);
     expect(decide({ outcome: "cancelled" })).toEqual([]);
   });
 });

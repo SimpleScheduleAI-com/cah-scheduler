@@ -219,21 +219,67 @@ describe("the manager decides an open shift", () => {
     expect(await w.phone("cat")).toEqual(shows());
   });
 
-  it("agency, then a nurse is found: a volunteer is told once, then only the nurse assigned and a hand raised since", async () => {
-    const w = await postedByLeave();
-    w.raiseHand("bea", w.id, "2020-01-01 00:00:00");
-    await w.put(w.id, { action: "approve", selectedStaffId: "agency" });
-    await w.put(w.id, { action: "approve", selectedStaffId: "agency" });
-    expect(w.titles()).toEqual([`bea: ${FILLED}`]);
-    expect(await w.phone("ann")).toEqual(shows());
+  // Nobody is assigned when an agency is asked, so nothing is covered yet
+  // (review of 1.32.10): the volunteers were told "Open shift filled" then.
+  describe("an agency was asked", () => {
+    async function agencyAsked() {
+      const w = await postedByLeave();
+      w.raiseHand("bea", w.id, "2020-01-01 00:00:00");
+      await w.put(w.id, { action: "approve", selectedStaffId: "agency" });
+      await w.put(w.id, { action: "approve", selectedStaffId: "agency" });
+      return w;
+    }
 
-    w.raiseHand("cat", w.id, "2099-01-01 00:00:00");
-    await w.put(w.id, { action: "approve", selectedStaffId: "ann" });
-    expect(w.titles()).toEqual([
-      `ann: ${PICKED}`,
-      `bea: ${FILLED}`,
-      `cat: ${FILLED}`,
-    ]);
+    it("nobody is told, and the notice stays: the shift is still open", async () => {
+      const w = await agencyAsked();
+      expect(w.titles()).toEqual([]);
+      expect(await w.phone("ann")).toEqual(shows(POSTED));
+      expect(await w.phone("bea")).toEqual(shows(POSTED));
+    });
+
+    it("then a nurse is found: every volunteer is told once", async () => {
+      const w = await agencyAsked();
+      w.raiseHand("cat", w.id, "2099-01-01 00:00:00");
+      const body = { action: "approve", selectedStaffId: "ann" };
+      await w.put(w.id, body);
+      await w.put(w.id, body);
+      expect(w.titles()).toEqual([
+        `ann: ${PICKED}`,
+        `bea: ${FILLED}`,
+        `cat: ${FILLED}`,
+      ]);
+      expect(await w.phone("bea")).toEqual(shows(FILLED));
+    });
+
+    it("then the agency's nurse is assigned: a volunteer hears it is filled", async () => {
+      const w = await agencyAsked();
+      w.db
+        .insert(w.schema.staff)
+        .values({
+          id: "temp",
+          firstName: "temp",
+          lastName: "Test",
+          role: "RN",
+          employmentType: "agency",
+          hireDate: "2027-01-01",
+          icuCompetencyLevel: 3,
+        })
+        .run();
+      const res = await w.put(w.id, {
+        action: "approve",
+        selectedStaffId: "temp",
+      });
+      expect(res.status).toBe(200);
+      expect(w.titles()).toEqual([`bea: ${FILLED}`, `temp: ${PICKED}`]);
+    });
+
+    it("then the request is cancelled: a volunteer hears it is not needed", async () => {
+      const w = await agencyAsked();
+      await w.put(w.id, { action: "cancel" });
+      await w.put(w.id, { action: "cancel" });
+      expect(w.titles()).toEqual([`bea: ${NOT_NEEDED}`]);
+      expect(await w.phone("cat")).toEqual(shows());
+    });
   });
 
   it("the same fill sent twice adds no message", async () => {

@@ -5,7 +5,10 @@
  * "approved" is stored when the manager asks an agency: nobody is assigned, so
  * the place still needs a nurse until it is filled or cancelled.
  */
-import { replaceReasonOf } from "@/lib/schedules/replace-reasons";
+import {
+  isPutBackReason,
+  replaceReasonOf,
+} from "@/lib/schedules/replace-reasons";
 
 export const STILL_OPEN_STATUSES = [
   "pending_approval",
@@ -36,9 +39,11 @@ export function openShiftStatusBadge(row: {
     case "filled":
       return { label: "Filled", variant: "secondary" };
     case "cancelled": {
-      const replaced = replaceReasonOf(row.notes);
-      if (replaced)
-        return { label: "Cancelled", variant: "outline", detail: replaced };
+      const closed = isPutBackReason(row.notes)
+        ? row.notes
+        : replaceReasonOf(row.notes);
+      if (closed)
+        return { label: "Cancelled", variant: "outline", detail: closed };
       return row.reason === "leave_approved"
         ? {
             label: "Coverage Waived",

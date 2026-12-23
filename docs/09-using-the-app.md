@@ -286,7 +286,7 @@ If a shift requires a charge nurse, eligible charge nurses (Level 4+) show an **
 
 **On a published schedule** the dialog works the same way, with one extra step: after you click Assign or Remove, a small box asks for the reason (for example "Covering approved leave" or "Low census release"). The reason is saved in the audit trail and appears in the notification the nurse receives — only that nurse is told, not the whole unit. You do not need to unpublish and re-publish.
 
-**Adding a nurse back.** A nurse you removed can be added to the same shift again. The app refuses a nurse who called out of the shift, gave it away in a swap, or is on approved leave that day, and says which.
+**Adding a nurse back.** A nurse you removed can be added to the same shift again. The app refuses a nurse who called out of the shift, gave it away in a swap, or is on approved leave that day, and says which. If her place was posted as an open shift that is still waiting, the app closes that request, so nobody else is put in the same place.
 
 **When the shift still has an open request.** If you add a nurse by hand and a callout or an open shift is still waiting for the same shift, a note says so. If she covers it, close the request: **Close without a replacement** on the Callouts page, or the X (**Cancel request**) on the Open Shifts page. The app does not close it for you.
 
@@ -478,14 +478,14 @@ An option is saved as it was when generated: if another unit's schedule has chan
 
 ### Common Tasks
 
-| Task                             | How To                                                                                                  |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Generate the two options         | Select a schedule, click "Generate Schedule"                                                            |
-| Watch generation progress        | The progress bar and the two steps appear automatically                                                 |
-| Compare the options              | Read the figures on each card and the "Less fair because" line; open "Score details" for the score bars |
-| Switch to the other option       | Click **"Apply"** on its card (available on any option that is not active, even one not applied)        |
-| Dismiss an option you don't want | Click **"Reject"** (only available while the option is in draft status)                                 |
-| See understaffed shifts          | Check the yellow warning panel after generation                                                         |
+| Task                             | How To                                                                                                                                                             |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Generate the two options         | Select a schedule, click "Generate Schedule"                                                                                                                       |
+| Watch generation progress        | The progress bar and the two steps appear automatically                                                                                                            |
+| Compare the options              | Read the figures on each card and the "Less fair because" line; open "Score details" for the score bars                                                            |
+| Switch to the other option       | Click **"Apply"** on its card (available on any option that is not active, even one not applied, while the schedule is a draft; unpublish a posted schedule first) |
+| Dismiss an option you don't want | Click **"Reject"** (only available while the option is in draft status)                                                                                            |
+| See understaffed shifts          | Check the yellow warning panel after generation                                                                                                                    |
 
 ### Generating every unit at once
 
@@ -590,16 +590,16 @@ The Leave, Open Shifts, Swaps and Callouts pages read their list again when you 
 
 Nurses see these under the bell in the nurse app. You do not have to send anything.
 
-| When                                      | Who gets a message                                      | What it says                                                            |
-| ----------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------- |
-| The shift opens                           | Every nurse who could cover it                          | "Open shift you could pick up". She can raise her hand to show interest |
-| You approve a nurse                       | The nurse you chose, whether or not she raised her hand | "You were picked for an open shift"                                     |
-| You approve a nurse, or choose the agency | The other nurses who raised a hand                      | "Open shift filled", with thanks for being available                    |
-| You cancel the request                    | The nurses who raised a hand                            | "Open shift no longer needs cover", with thanks for being available     |
+| When                                              | Who gets a message                                      | What it says                                                            |
+| ------------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------- |
+| The shift opens                                   | Every nurse who could cover it                          | "Open shift you could pick up". She can raise her hand to show interest |
+| You approve a nurse                               | The nurse you chose, whether or not she raised her hand | "You were picked for an open shift"                                     |
+| You approve a nurse (your own or an agency nurse) | The other nurses who raised a hand                      | "Open shift filled", with thanks for being available                    |
+| You cancel the request                            | The nurses who raised a hand                            | "Open shift no longer needs cover", with thanks for being available     |
 
-As soon as you approve a nurse, choose the agency or cancel, the "Open shift you could pick up" notice for that shift disappears from every nurse's list and no longer counts on her bell. Notices for other shifts that are still open stay. A nurse who did not raise a hand, or took it back, gets no further message, and neither does the nurse whose shift it was.
+As soon as you approve a nurse or cancel, the "Open shift you could pick up" notice for that shift disappears from every nurse's list and no longer counts on her bell. Notices for other shifts that are still open stay. A nurse who did not raise a hand, or took it back, gets no further message, and neither does the nurse whose shift it was.
 
-If you choose the agency and later find a nurse of your own, that nurse is told she was picked; the others are not told a second time.
+**Contact Agency** sends no message, because nobody is assigned yet. The notice stays, and nurses can still raise a hand. They hear how it ended when you assign somebody or cancel.
 
 ### Reading a Candidate Card
 

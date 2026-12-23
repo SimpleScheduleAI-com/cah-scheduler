@@ -263,7 +263,7 @@ export async function PUT(
         return { saved };
       });
       if ("refused" in outcome) return refusedResponse(outcome.refused);
-      notifyOpenShiftDecided(existing, "agency", null);
+      // Nobody is told: the place is still empty until it is filled or cancelled.
       return NextResponse.json(outcome.saved);
     }
 

@@ -16,6 +16,11 @@ import {
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { approvedLeaveCheck } from "@/lib/leave/approved-leave";
 import { STILL_OPEN_STATUSES } from "@/lib/coverage/open-shift-status";
+import { putBackReason } from "@/lib/schedules/replace-reasons";
+import {
+  cancelOpenShifts,
+  type OpenShiftRow,
+} from "@/lib/coverage/cancel-open-shifts";
 import { isReplacedRecord } from "@/lib/schedules/replaced-record";
 import { isWorkingStatus } from "@/lib/staffing/working-status";
 import {
@@ -227,6 +232,21 @@ export function heldRecord(
   return {
     refused: `${name} ${what} and cannot be added to it again: the app keeps that record.`,
   };
+}
+
+/**
+ * She is back on the shift she left: the open shift posted for her place is
+ * closed, or filling it later would leave two nurses in one place. Give the rows
+ * to `notifyOpenShiftDecided` after the commit.
+ */
+export function closeHerOpenShifts(
+  shiftId: string,
+  staffId: string,
+): OpenShiftRow[] {
+  return cancelOpenShifts(
+    and(eq(openShift.shiftId, shiftId), eq(openShift.originalStaffId, staffId)),
+    putBackReason(nameOf(staffId)),
+  );
 }
 
 /**

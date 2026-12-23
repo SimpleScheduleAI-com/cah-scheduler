@@ -14,6 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { applyRefusal } from "@/lib/schedules/replace-reasons";
 import { fetchJson } from "@/lib/fetch-json";
 import { groupView, memberStatusLabel } from "@/lib/scenarios/group-view";
 import {
@@ -512,6 +513,11 @@ function ScenariosPageContent() {
   const groupActive = groupMembers.some(isActiveJob);
   const isGenerating =
     jobStatus?.status === "pending" || jobStatus?.status === "running";
+
+  // Why no option can be applied to the schedule on screen (it is not a draft).
+  const notADraft = applyRefusal(
+    schedules.find((s) => s.id === selectedScheduleId)?.status ?? "draft",
+  );
 
   return (
     <div>
@@ -1118,7 +1124,12 @@ function ScenariosPageContent() {
                         </span>
                       ) : (
                         <div className="flex gap-1">
-                          {!s.notOffered && (
+                          {!s.notOffered && notADraft && (
+                            <span className="text-xs text-muted-foreground">
+                              {notADraft}
+                            </span>
+                          )}
+                          {!s.notOffered && !notADraft && (
                             <Button
                               size="sm"
                               onClick={() => requestApply(s)}
