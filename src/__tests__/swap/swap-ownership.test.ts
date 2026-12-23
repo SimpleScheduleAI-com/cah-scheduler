@@ -242,6 +242,7 @@ describe("the same request cannot wait twice", () => {
     const first = await w.create(withBea, NURSE("ann"));
     const second = await w.create(withCat, NURSE("ann"));
     expect([first.status, second.status]).toEqual([201, 201]);
+    await w.answer(first.body.id, "bea", "accept");
     expect((await w.approve(first.body.id)).status).toBe(200);
     expect(w.swapRow(second.body.id)).toMatchObject({
       status: "denied",

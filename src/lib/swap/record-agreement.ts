@@ -1,0 +1,103 @@
+/**
+ * Puts a nurse's agreement to a swap on record: her own answer, or the manager's
+ * record that she said so in person (most nurses of a small hospital have no
+ * login). Both store the same line; the audit entry tells them apart. It never
+ * approves anything.
+ */
+import { db } from "@/db";
+import {
+  exceptionLog,
+  notification,
+  shiftSwapRequest,
+  staff,
+} from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { hospitalToday } from "@/lib/date/hospital-time";
+import {
+  composeSwapResponse,
+  insertNotification,
+} from "@/lib/notifications/notify";
+import {
+  hasAgreed,
+  withAgreement,
+  type SwapSideName,
+} from "@/lib/swap/swap-agreement";
+
+type SwapRequestRow = typeof shiftSwapRequest.$inferSelect;
+
+export function nurseName(staffId: string): string {
+  const row = db
+    .select({ firstName: staff.firstName, lastName: staff.lastName })
+    .from(staff)
+    .where(eq(staff.id, staffId))
+    .get();
+  return row ? `${row.firstName} ${row.lastName}` : staffId;
+}
+
+/** Saves it once: a second yes from the same nurse changes nothing. */
+export function recordAgreement(
+  request: SwapRequestRow,
+  side: SwapSideName,
+  recordedBy: "nurse" | "manager",
+): SwapRequestRow {
+  if (hasAgreed(request, side)) return request;
+
+  const staffId =
+    side === "colleague" ? request.targetStaffId! : request.requestingStaffId;
+  const name = nurseName(staffId);
+  const byManager = recordedBy === "manager";
+  const validationNotes = withAgreement(
+    request.validationNotes,
+    side,
+    name,
+    hospitalToday(),
+  );
+
+  const saved = db.transaction(() => {
+    db.insert(exceptionLog)
+      .values({
+        entityType: "swap_request",
+        entityId: request.id,
+        action: "updated",
+        description: byManager
+          ? `Nurse manager recorded that ${name} agreed to this swap, on behalf of ${name}`
+          : `Swap accepted by ${side === "colleague" ? "target" : "requesting"} nurse ${name} — awaiting manager final approval`,
+        previousState: {
+          status: request.status,
+          validationNotes: request.validationNotes,
+        },
+        newState: {
+          status: request.status,
+          validationNotes,
+          ...(byManager ? { recordedOnBehalfOf: staffId } : {}),
+        },
+        performedBy: byManager ? "nurse_manager" : name,
+      })
+      .run();
+    return db
+      .update(shiftSwapRequest)
+      .set({ validationNotes })
+      .where(eq(shiftSwapRequest.id, request.id))
+      .returning()
+      .get();
+  });
+
+  // The nurse who asked hears her colleague's answer. Best-effort.
+  if (side === "colleague") {
+    try {
+      insertNotification(
+        db,
+        notification,
+        composeSwapResponse({
+          requestingStaffId: request.requestingStaffId,
+          targetName: name,
+          action: "accept",
+          needsYourAnswer: !hasAgreed(saved, "requester"),
+        }),
+      );
+    } catch (err) {
+      console.error("[notify] swap_response (accept) failed", err);
+    }
+  }
+  return saved;
+}

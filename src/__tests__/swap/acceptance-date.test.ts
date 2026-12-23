@@ -16,7 +16,11 @@ describe("a colleague accepts a swap in the evening", () => {
     const w = await fillWorld();
     w.person("ann");
     w.person("bea");
-    w.ask("s", [w.put("ann", day(3)), "ann"], [w.put("bea", day(5)), "bea"]);
+    w.unanswered(
+      "s",
+      [w.put("ann", day(3)), "ann"],
+      [w.put("bea", day(5)), "bea"],
+    );
     // 8:30 pm on March 1 in Texas.
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-03-02T02:30Z") });
     const { PUT } = await import("@/app/api/swap-requests/[id]/route");

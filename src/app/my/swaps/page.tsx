@@ -12,6 +12,12 @@ import {
 import { Repeat } from "lucide-react";
 import { useSession } from "@/lib/auth/use-session";
 import { SHIFT_GONE } from "@/lib/swap/shift-gone";
+import {
+  askedToAgree,
+  denialText,
+  sidesStillToAgree,
+  swapStanding,
+} from "@/lib/swap/swap-agreement";
 import { fetchJson } from "@/lib/fetch-json";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { useToast } from "@/components/ui/toast";
@@ -46,6 +52,7 @@ interface SwapRequest {
   id: string;
   requestingStaffId: string;
   targetStaffId: string | null;
+  targetAssignmentId: string | null;
   status: "pending" | "approved" | "denied" | "cancelled";
   notes: string | null;
   validationNotes: string | null;
@@ -88,30 +95,65 @@ function fmtDate(d: string | null): string {
 
 /** Label + style for a swap in the "My requests" list. */
 function myRequestStatus(s: SwapRequest): { label: string; className: string } {
+  const { standing, text: label } = swapStanding(s, "nurse");
   if (s.status === "approved")
     return {
-      label: "Approved",
+      label,
       className:
         "bg-green-100 text-green-800 border-green-300 dark:bg-green-900/30 dark:text-green-300 dark:border-green-700",
     };
   if (s.status === "denied" || s.status === "cancelled")
     return {
-      label: s.status === "denied" ? "Denied" : "Cancelled",
+      label,
       className:
         "bg-red-100 text-red-800 border-red-300 dark:bg-red-900/30 dark:text-red-300 dark:border-red-700",
     };
-  // pending — distinguish "awaiting manager after a target accepted" from plain pending
-  if (s.validationNotes && s.validationNotes.startsWith("Accepted by"))
+  // pending: the manager's turn, or a nurse's
+  if (standing === "ready")
     return {
-      label: "Awaiting manager",
+      label,
       className:
         "bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-700",
     };
   return {
-    label: "Pending",
+    label,
     className:
       "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-700",
   };
+}
+
+/** Who wants which shift, in a request this nurse is asked to agree to. */
+function SwapToAnswer({
+  swap,
+  staffId,
+}: {
+  swap: SwapRequest;
+  staffId: string | null;
+}) {
+  // The manager entered it with her as the first nurse.
+  const isFirst = swap.requestingStaffId === staffId;
+  const shifts = isFirst
+    ? [swap.targetShiftDate, swap.requestorShiftDate]
+    : [swap.requestorShiftDate, swap.targetShiftDate];
+  return (
+    <>
+      <div className="text-sm">
+        {isFirst && "Your manager entered a swap with "}
+        <span className="font-medium">
+          {fullName(isFirst ? swap.target : swap.requestor)}
+        </span>
+        {isFirst ? "." : " wants to swap."}
+      </div>
+      <div className="grid grid-cols-2 gap-2 text-sm">
+        {["Their shift", "Your shift"].map((label, i) => (
+          <div key={label} className="rounded-md bg-muted/60 p-2">
+            <div className="text-[11px] text-muted-foreground">{label}</div>
+            <div className="font-medium">{fmtDate(shifts[i])}</div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
 }
 
 export default function SwapsPage() {
@@ -228,16 +270,27 @@ export default function SwapsPage() {
     [colleagues, swapWith],
   );
 
-  const needsResponse = useMemo(
+  // Waiting requests that ask for her agreement: not answered, and agreed.
+  const { needsResponse, agreed } = useMemo(() => {
+    const asked = swaps.flatMap((s) => {
+      const mine =
+        staffId && s.status === "pending" ? askedToAgree(s, staffId) : null;
+      return mine ? [{ swap: s, agreed: mine.agreed }] : [];
+    });
+    return {
+      needsResponse: asked.filter((a) => !a.agreed).map((a) => a.swap),
+      agreed: asked.filter((a) => a.agreed).map((a) => a.swap),
+    };
+  }, [swaps, staffId]);
+  const myRequests = useMemo(
     () =>
       swaps.filter(
-        (s) => s.status === "pending" && s.targetStaffId === staffId,
+        (s) =>
+          s.requestingStaffId === staffId &&
+          !needsResponse.includes(s) &&
+          !agreed.includes(s),
       ),
-    [swaps, staffId],
-  );
-  const myRequests = useMemo(
-    () => swaps.filter((s) => s.requestingStaffId === staffId),
-    [swaps, staffId],
+    [swaps, staffId, needsResponse, agreed],
   );
 
   async function respond(swapId: string, action: "accept" | "decline") {
@@ -257,11 +310,15 @@ export default function SwapsPage() {
         });
         return;
       }
+      const saved: SwapRequest | null = await res.json().catch(() => null);
       addToast(
         action === "accept"
           ? {
               title: "Swap accepted",
-              description: "Sent to your manager for final approval.",
+              description:
+                saved && sidesStillToAgree(saved).length > 0
+                  ? "Your manager can approve it once your colleague agrees too."
+                  : "Sent to your manager for final approval.",
               variant: "success",
             }
           : { title: "Swap declined", variant: "default" },
@@ -384,30 +441,7 @@ export default function SwapsPage() {
               needsResponse.map((s) => (
                 <Card key={s.id}>
                   <CardContent className="space-y-3 p-4">
-                    <div className="text-sm">
-                      <span className="font-medium">
-                        {fullName(s.requestor)}
-                      </span>{" "}
-                      wants to swap.
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 text-sm">
-                      <div className="rounded-md bg-muted/60 p-2">
-                        <div className="text-[11px] text-muted-foreground">
-                          Their shift
-                        </div>
-                        <div className="font-medium">
-                          {fmtDate(s.requestorShiftDate)}
-                        </div>
-                      </div>
-                      <div className="rounded-md bg-muted/60 p-2">
-                        <div className="text-[11px] text-muted-foreground">
-                          Your shift
-                        </div>
-                        <div className="font-medium">
-                          {fmtDate(s.targetShiftDate)}
-                        </div>
-                      </div>
-                    </div>
+                    <SwapToAnswer swap={s} staffId={staffId} />
                     {s.notes && (
                       <p className="text-xs text-muted-foreground">{s.notes}</p>
                     )}
@@ -434,6 +468,41 @@ export default function SwapsPage() {
             )}
           </section>
 
+          {/* She agreed; the other nurse or the manager is next */}
+          {agreed.length > 0 && (
+            <section className="space-y-3">
+              <h2 className="text-sm font-semibold text-muted-foreground">
+                You agreed
+              </h2>
+              {agreed.map((s) => {
+                const meta = myRequestStatus(s);
+                return (
+                  <Card key={s.id}>
+                    <CardContent className="space-y-3 p-4">
+                      <SwapToAnswer swap={s} staffId={staffId} />
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Badge
+                          className={`shrink rounded-xl text-left whitespace-normal ${meta.className}`}
+                          variant="outline"
+                        >
+                          {meta.label}
+                        </Badge>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={actingId === s.id}
+                          onClick={() => respond(s.id, "decline")}
+                        >
+                          Decline after all
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </section>
+          )}
+
           {/* My requests */}
           <section className="space-y-3">
             <h2 className="text-sm font-semibold text-muted-foreground">
@@ -450,7 +519,7 @@ export default function SwapsPage() {
                 const meta = myRequestStatus(s);
                 return (
                   <Card key={s.id}>
-                    <CardContent className="flex items-start justify-between gap-3 p-4">
+                    <CardContent className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 p-4">
                       <div className="space-y-0.5">
                         <div className="font-medium">
                           {fmtDate(s.requestorShiftDate)}
@@ -460,13 +529,16 @@ export default function SwapsPage() {
                             ? `Swap with ${fullName(s.target)}`
                             : "Open swap — manager will find a match"}
                         </div>
-                        {s.status === "denied" && s.denialReason && (
+                        {!meta.label.endsWith(" declined") && denialText(s) && (
                           <div className="text-xs text-muted-foreground">
-                            {s.denialReason}
+                            {denialText(s)}
                           </div>
                         )}
                       </div>
-                      <Badge className={meta.className} variant="outline">
+                      <Badge
+                        className={`shrink rounded-xl text-left whitespace-normal ${meta.className}`}
+                        variant="outline"
+                      >
                         {meta.label}
                       </Badge>
                     </CardContent>

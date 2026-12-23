@@ -120,6 +120,8 @@ export function composeSwapRequested(params: {
   requesterName: string;
   requesterShiftDate: string | null;
   targetShiftDate: string | null;
+  /** The manager entered the request with her agreement already given. */
+  agreementRecorded?: boolean;
 }): NotificationDraft {
   const theirs = params.requesterShiftDate ?? "their shift";
   const yours = params.targetShiftDate ?? "your shift";
@@ -127,7 +129,26 @@ export function composeSwapRequested(params: {
     staffId: params.targetStaffId,
     type: "swap_requested",
     title: `Swap request from ${params.requesterName}`,
-    body: `${theirs} ↔ ${yours}`,
+    body: `${theirs} ↔ ${yours}${params.agreementRecorded ? ". Your manager recorded that you agreed." : ""}`,
+    href: "/my/swaps",
+  };
+}
+
+/**
+ * The manager entered a directed swap for two nurses without their agreement:
+ * ask the nurse whose request it is (her colleague gets `composeSwapRequested`).
+ */
+export function composeSwapProposed(params: {
+  requestingStaffId: string;
+  colleagueName: string;
+  requesterShiftDate: string | null;
+  targetShiftDate: string | null;
+}): NotificationDraft {
+  return {
+    staffId: params.requestingStaffId,
+    type: "swap_requested",
+    title: `Swap with ${params.colleagueName}: do you agree?`,
+    body: `${params.requesterShiftDate ?? "your shift"} ↔ ${params.targetShiftDate ?? "their shift"}. Your manager entered this swap.`,
     href: "/my/swaps",
   };
 }
@@ -140,6 +161,8 @@ export function composeSwapResponse(params: {
   requestingStaffId: string;
   targetName: string;
   action: "accept" | "decline";
+  /** The manager entered the swap and the requester has not answered yet. */
+  needsYourAnswer?: boolean;
 }): NotificationDraft {
   const accepted = params.action === "accept";
   return {
@@ -149,7 +172,9 @@ export function composeSwapResponse(params: {
       ? `${params.targetName} accepted your swap`
       : `${params.targetName} declined your swap`,
     body: accepted
-      ? "Accepted — awaiting manager approval."
+      ? params.needsYourAnswer
+        ? "Accepted. The swap still needs your answer."
+        : "Accepted — awaiting manager approval."
       : `Your swap request was declined by ${params.targetName}.`,
     href: "/my/swaps",
   };

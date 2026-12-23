@@ -7,10 +7,12 @@
  *
  * Returns:
  *   { valid: true,  violations: [], effects, notes, openRequest?: true }
- *     effects: who gets what, one sentence each; notes: overtime, supervision;
- *     notAccepted: the colleague has not answered yet (null when she accepted)
+ *     effects: who gets what, one sentence each; notes: overtime, supervision
  *   { valid: false, violations: [...] }  rule violations
  *     (a request that is out of date is reported as one such violation)
+ *   { valid: false, violations, effects?, notes?, notAgreed }  a nurse in it has
+ *     not agreed yet. The rules are answered all the same, so the manager can
+ *     tell the nurses early that the swap would not be allowed
  *   { valid: false, error: string }      not now (a schedule is being
  *     generated), data gap or not found
  */
@@ -29,9 +31,9 @@ import {
   swapViolations,
   type SwapViolation,
 } from "@/lib/swap/swap-check";
+import { isOpenSwap } from "@/lib/swap/swap-agreement";
 import {
-  isOpenSwap,
-  notAcceptedYet,
+  swapNotAgreed,
   swapRequestProblem,
 } from "@/lib/swap/swap-request-state";
 
@@ -105,16 +107,13 @@ export async function GET(
       });
     }
     const violations = swapViolations(sides);
-    return NextResponse.json(
-      violations.length > 0
-        ? { valid: false, violations }
-        : {
-            valid: true,
-            violations,
-            ...swapPreview(sides),
-            notAccepted: notAcceptedYet(existing),
-          },
-    );
+    const notAgreed = swapNotAgreed(id);
+    return NextResponse.json({
+      valid: violations.length === 0 && !notAgreed,
+      violations,
+      ...(violations.length === 0 ? swapPreview(sides) : {}),
+      ...(notAgreed ? { notAgreed } : {}),
+    });
   } catch (err) {
     console.error("[validate] Unhandled error:", err);
     return NextResponse.json(

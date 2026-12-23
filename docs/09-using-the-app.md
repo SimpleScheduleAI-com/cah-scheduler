@@ -738,7 +738,8 @@ Click **View** on any request to see: submission timestamp, leave type and date 
 ### What You'll See
 
 - **Swap List** - All swap requests, showing requesting staff, their shift date, target staff, target shift date, status, and notes
-- **Status Badges** - Pending, Approved, Denied
+- **Status Badges** - "Waiting for Ann Lee to agree", "Both agreed: ready for your decision", "Ann Lee declined", Approved, Denied
+- **A line at the top** - how many requests are ready for your decision and how many wait for a nurse
 - **Pending count** badge on the Pending filter button
 
 ### Common Tasks
@@ -748,6 +749,7 @@ Click **View** on any request to see: submission timestamp, leave type and date 
 | Log a new swap request       | Click **"Log Swap Request"** (top-right)          |
 | See requests awaiting action | Click "Pending" filter                            |
 | Approve a directed swap      | Click "Approve", read who gets what, then confirm |
+| Record that a nurse agreed   | Click "Review", then "Record that ... agreed"     |
 | Deny a swap                  | Click "Deny"                                      |
 
 ### Logging a Swap Request
@@ -755,11 +757,16 @@ Click **View** on any request to see: submission timestamp, leave type and date 
 1. Click **"Log Swap Request"**
 2. Under **Requesting Staff**: pick a staff member (type part of the name to find them), then choose one of their upcoming assignments as the shift they want to give up
 3. Under **Colleague**: pick another staff member and the shift she gives in return, or leave it blank to create an open request
-4. Add optional notes, then click **Submit Request**
+4. If both nurses have told you yes, tick **"Both ... have agreed to this swap"**. Without the tick the request waits until each of them agrees
+5. Add optional notes, then click **Submit Request**
 
 You can log requests to several colleagues for the same shift; approving one denies the others. An exact repeat of a waiting request is refused.
 
 ### Approving a Directed Swap
+
+A swap needs both nurses to agree. While one of them has not, the button on the row reads **Review** instead of **Approve**, and the window starts with "Ann Lee has not agreed to this swap yet. It can be approved once Ann accepts." The rules are checked all the same, so you can tell the nurses early if the swap would not be allowed.
+
+Ann answers on her own page. If she tells you in person instead, click **"Record that Ann Lee agreed"** and confirm. The change log shows that you recorded it. Then the window offers **Confirm Approval**.
 
 When you click **Approve**, the app checks each nurse against the shift she would take, as if she had already given up her own:
 
@@ -776,8 +783,6 @@ When you click **Approve**, the app checks each nurse against the shift she woul
 - **Request out of date**: both shifts must still belong to the two nurses in the request
 
 If every rule is kept, the window says who takes which shift. If there is something to know first (a nurse would work more than 40 hours that week, or a Level 2 nurse would be left without a Level 4 or above RN), the heading says **"No rule blocks this swap, but read the note below"**. You can still approve.
-
-If the colleague has not said yes, the window starts with "Ann Lee has not accepted this swap yet." You can still approve.
 
 If any rule is violated, a **"Swap Cannot Be Approved"** dialog appears listing each issue. The swap is **not** performed — the request stays Pending so you can deny it or investigate further.
 
@@ -1044,7 +1049,8 @@ Use **Unpublish** only when the whole schedule needs redoing (for example, regen
 2. Click "Log Swap Request"
 3. Select requesting staff + shift they want to give up
 4. Select a colleague + the shift she gives in return (leave blank for open swap)
-5. Click Submit — request appears as Pending
+5. Tick that both nurses have agreed, if they have, and click Submit
+   - Without the tick the request waits until both agree
 6. Click "Approve" to validate and perform the swap
    - If hard rules violated → dialog lists issues, swap blocked
    - If clean → assignments are swapped automatically

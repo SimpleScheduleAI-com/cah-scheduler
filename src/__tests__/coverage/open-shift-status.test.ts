@@ -151,12 +151,16 @@ describe("the reasons nobody can take a place, and a refusal", () => {
   });
 });
 
-it("the swap window says when the colleague has not accepted yet", async () => {
+it("the swap window says when the colleague has not agreed yet", async () => {
   const w = await fillWorld();
   for (const id of ["ann", "bea"]) w.person(id);
-  w.ask("s", [w.put("ann", day(4)), "ann"], [w.put("bea", day(5)), "bea"]);
-  expect((await w.validate("s")).body.notAccepted).toBe(
-    "bea Test has not accepted this swap yet.",
+  w.unanswered(
+    "s",
+    [w.put("ann", day(4)), "ann"],
+    [w.put("bea", day(5)), "bea"],
+  );
+  expect((await w.validate("s")).body.notAgreed.message).toBe(
+    "bea Test has not agreed to this swap yet. It can be approved once bea accepts.",
   );
   const route = await import("@/app/api/swap-requests/[id]/route");
   await route.PUT(
@@ -164,5 +168,6 @@ it("the swap window says when the colleague has not accepted yet", async () => {
     { params: Promise.resolve({ id: "s" }) },
   );
   const after = (await w.validate("s")).body;
-  expect(after).toMatchObject({ valid: true, notAccepted: null });
+  expect(after).toMatchObject({ valid: true });
+  expect(after.notAgreed).toBeUndefined();
 });

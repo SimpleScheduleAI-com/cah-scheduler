@@ -15,9 +15,16 @@ import {
 } from "@/lib/auth/nurse-scope";
 import {
   insertNotification,
+  composeSwapProposed,
   composeSwapRequested,
+  composeSwapResponse,
 } from "@/lib/notifications/notify";
-import { isOpenSwap } from "@/lib/swap/swap-request-state";
+import { hospitalToday } from "@/lib/date/hospital-time";
+import {
+  NOBODY_AGREED_NOTE,
+  isOpenSwap,
+  withAgreement,
+} from "@/lib/swap/swap-agreement";
 
 export async function GET(request: Request) {
   if (nurseWithoutStaff(request)) return nurseWithoutStaffResponse();
@@ -230,20 +237,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const newRequest = db
-    .insert(shiftSwapRequest)
-    .values({
-      requestingAssignmentId: body.requestingAssignmentId,
-      requestingStaffId,
-      targetAssignmentId: body.targetAssignmentId || null,
-      targetStaffId: body.targetStaffId || null,
-      status: "pending",
-      notes: body.notes || null,
-    })
-    .returning()
-    .get();
-
-  // Audit log: swap requested
   const reqStaff = db
     .select({ firstName: staff.firstName, lastName: staff.lastName })
     .from(staff)
@@ -289,6 +282,38 @@ export async function POST(request: Request) {
   const tgtName = tgtStaff
     ? `${tgtStaff.firstName} ${tgtStaff.lastName}`
     : null;
+
+  // A nurse agrees by asking. A swap the manager enters for two nurses waits for
+  // both, unless the manager says that both have agreed.
+  const enteredForTwo = role !== "nurse" && !newIsOpen;
+  const bothAgreed = enteredForTwo && body.bothAgreed === true;
+  const today = hospitalToday();
+  const validationNotes = !enteredForTwo
+    ? null
+    : bothAgreed
+      ? withAgreement(
+          withAgreement(NOBODY_AGREED_NOTE, "requester", reqName, today),
+          "colleague",
+          tgtName ?? body.targetStaffId,
+          today,
+        )
+      : NOBODY_AGREED_NOTE;
+
+  const newRequest = db
+    .insert(shiftSwapRequest)
+    .values({
+      requestingAssignmentId: body.requestingAssignmentId,
+      requestingStaffId,
+      targetAssignmentId: body.targetAssignmentId || null,
+      targetStaffId: body.targetStaffId || null,
+      status: "pending",
+      notes: body.notes || null,
+      validationNotes,
+    })
+    .returning()
+    .get();
+
+  // Audit log: swap requested
   db.insert(exceptionLog)
     .values({
       entityType: "swap_request",
@@ -302,9 +327,24 @@ export async function POST(request: Request) {
         targetAssignmentId: body.targetAssignmentId ?? null,
         notes: body.notes ?? null,
       },
-      performedBy: "nurse_manager",
+      performedBy: role === "nurse" ? reqName : "nurse_manager",
     })
     .run();
+  if (bothAgreed) {
+    db.insert(exceptionLog)
+      .values({
+        entityType: "swap_request",
+        entityId: newRequest.id,
+        action: "updated",
+        description: `Nurse manager recorded that both ${reqName} and ${tgtName} agreed to this swap`,
+        newState: {
+          validationNotes,
+          recordedOnBehalfOf: [requestingStaffId, body.targetStaffId],
+        },
+        performedBy: "nurse_manager",
+      })
+      .run();
+  }
 
   // Phase 3 notification: a DIRECTED swap (targetStaffId set) asks a specific
   // colleague to accept. Notify the target. Best-effort — never break the POST.
@@ -318,8 +358,28 @@ export async function POST(request: Request) {
           requesterName: reqName,
           requesterShiftDate: reqShift?.date ?? null,
           targetShiftDate: tgtShift?.date ?? null,
+          agreementRecorded: bothAgreed,
         }),
       );
+      // Entered by the manager: the other nurse hears of it too.
+      if (enteredForTwo) {
+        insertNotification(
+          db,
+          notification,
+          bothAgreed
+            ? composeSwapResponse({
+                requestingStaffId,
+                targetName: tgtName ?? "Your colleague",
+                action: "accept",
+              })
+            : composeSwapProposed({
+                requestingStaffId,
+                colleagueName: tgtName ?? "a colleague",
+                requesterShiftDate: reqShift?.date ?? null,
+                targetShiftDate: tgtShift?.date ?? null,
+              }),
+        );
+      }
     } catch (err) {
       console.error("[notify] swap_requested failed", err);
     }

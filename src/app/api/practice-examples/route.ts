@@ -27,6 +27,8 @@ import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import { REPLACED_NOTE } from "@/lib/schedules/replaced-record";
 import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
+import { hospitalToday } from "@/lib/date/hospital-time";
+import { withAgreement } from "@/lib/swap/swap-agreement";
 
 /**
  * Practice Examples — the First-Cycle Guide's daily-management tutorial (S6).
@@ -264,6 +266,13 @@ export async function POST() {
         targetStaffId: swapTgt!.staffId,
         status: "pending",
         notes: SWAP_NOTE,
+        // Both nurses "agreed", so the lesson can be approved.
+        validationNotes: withAgreement(
+          null,
+          "colleague",
+          `${swapTgt!.staffFirstName} ${swapTgt!.staffLastName}`,
+          hospitalToday(),
+        ),
       })
       .returning()
       .get();

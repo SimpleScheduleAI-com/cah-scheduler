@@ -111,6 +111,7 @@ const directedSwap = {
   targetStaffId: "staff-tgt",
   requestingAssignmentId: "assign-req",
   targetAssignmentId: "assign-tgt",
+  validationNotes: "Accepted by target nurse Bea Test on 2026-03-01",
   notes: null,
 };
 

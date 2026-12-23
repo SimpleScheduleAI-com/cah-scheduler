@@ -42,6 +42,7 @@ vi.mock("@/db/schema", () => ({
 vi.mock("@/lib/notifications/notify", () => ({
   insertNotification: vi.fn(),
   composeSwapRequested: vi.fn(() => ({})),
+  composeSwapProposed: vi.fn(() => ({})),
 }));
 
 vi.mock("@/db", () => ({

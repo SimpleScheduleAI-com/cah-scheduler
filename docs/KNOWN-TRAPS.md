@@ -1138,6 +1138,10 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   skip `swapped` and `called_out` rows, so the shift a nurse gave up stayed marked
   and the Excel export printed it. A reader of assignments must filter with
   `isWorkingStatus`, not with its own list of statuses.
+- **`validation_notes` holds who agreed to a swap (1.32.11).** Never write it as free text or
+  test it with your own `startsWith`: use `swap-agreement.ts`. A pending request with no notes
+  means that the nurse who asked has agreed and her colleague has not. Code that inserts a
+  request on somebody's behalf must say who agreed, or it cannot be approved.
 - **A nurse cannot withdraw her own swap request** (`roles.ts` gives her no
   DELETE). A request nobody answers waits until the manager decides it or
   another swap for one of its shifts is approved, and the same request cannot be

@@ -15,8 +15,12 @@ import {
   staff,
 } from "@/db/schema";
 import { and, eq, or } from "drizzle-orm";
-
-type SwapRequestRow = typeof shiftSwapRequest.$inferSelect;
+import {
+  isOpenSwap,
+  notAgreedMessage,
+  sidesStillToAgree,
+  type NotAgreed,
+} from "@/lib/swap/swap-agreement";
 
 /** Why a swap request can no longer be approved. */
 export interface SwapRequestProblem {
@@ -109,25 +113,36 @@ export function swapRequestProblem(
   return shiftProblem(request.targetAssignmentId!, request.targetStaffId!);
 }
 
-/** An open request names no colleague's shift: approving it posts the shift. */
-export function isOpenSwap(
-  request: Pick<SwapRequestRow, "targetStaffId" | "targetAssignmentId">,
-): boolean {
-  return !request.targetStaffId || !request.targetAssignmentId;
-}
-
-/** What the colleague's "accept" writes on the request; read by `notAcceptedYet`. */
-export const ACCEPTED_NOTE = "Accepted by target nurse";
-
 /**
- * "Bea Test has not accepted this swap yet." for a waiting request aimed at a
- * colleague who has not answered; null otherwise. A manager may approve before the
- * answer, so the approval window says it.
+ * Whose agreement a waiting directed request still needs, or null. Asked by the
+ * approval window and again inside the transaction that approves. An open
+ * request needs only the nurse's own request.
  */
-export function notAcceptedYet(request: SwapRequestRow): string | null {
-  if (request.status !== "pending" || isOpenSwap(request)) return null;
-  if (request.validationNotes?.startsWith(ACCEPTED_NOTE)) return null;
-  return `${staffNameOf(request.targetStaffId!)} has not accepted this swap yet.`;
+export function swapNotAgreed(requestId: string): NotAgreed | null {
+  const request = db
+    .select()
+    .from(shiftSwapRequest)
+    .where(eq(shiftSwapRequest.id, requestId))
+    .get();
+  if (!request || request.status !== "pending") return null;
+  const waiting = sidesStillToAgree(request).map((side) => {
+    const staffId =
+      side === "requester" ? request.requestingStaffId : request.targetStaffId!;
+    const row = db
+      .select({ firstName: staff.firstName, lastName: staff.lastName })
+      .from(staff)
+      .where(eq(staff.id, staffId))
+      .get();
+    return { staffId, ...(row ?? { firstName: "The", lastName: "nurse" }) };
+  });
+  if (waiting.length === 0) return null;
+  return {
+    message: notAgreedMessage(waiting),
+    waitingFor: waiting.map((p) => ({
+      staffId: p.staffId,
+      name: `${p.firstName} ${p.lastName}`,
+    })),
+  };
 }
 
 /** A request the app denied by itself, with what its two nurses are told. */
@@ -138,7 +153,7 @@ export interface VoidedSwap {
   targetShiftDate: string | null;
 }
 
-function dateOfAssignment(assignmentId: string | null): string | null {
+export function dateOfAssignment(assignmentId: string | null): string | null {
   if (!assignmentId) return null;
   return (
     db

@@ -802,7 +802,8 @@ when the caller's role is `nurse`, the write is forced to the caller's own
 staff row, so a nurse can only submit availability or leave for themselves;
 the client cannot spoof another nurse's ID by tampering with a request body.
 
-Shift swaps a nurse proposes still require a manager to approve — the nurse
+A swap between two nurses needs both of them to agree
+(`src/lib/swap/swap-agreement.ts`) and then a manager to approve — the nurse
 UI is explicit that a swap request is "sent to your manager for final
 approval" (`src/app/my/swaps/page.tsx`); nurses cannot approve their own or
 peers' swaps.

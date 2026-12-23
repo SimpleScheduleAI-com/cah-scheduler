@@ -597,6 +597,9 @@ describe("callout fill and open-shift fills check unit training", () => {
 
 describe("swap approval", () => {
   /** A on a Med-Surg Wednesday day shift, B on an ICU Wednesday day shift. */
+  // A swap reaches the rules once the colleague has agreed (v1.32.11).
+  const COLLEAGUE_AGREED = "Accepted by target nurse on 2027-01-01";
+
   async function crossUnitSwap(opts: {
     aUnits?: Partial<typeof import("@/db/schema").staff.$inferInsert>;
     bUnits?: Partial<typeof import("@/db/schema").staff.$inferInsert>;
@@ -617,6 +620,7 @@ describe("swap approval", () => {
         requestingStaffId: "A",
         targetAssignmentId: bAssign,
         targetStaffId: "B",
+        validationNotes: COLLEAGUE_AGREED,
       })
       .returning()
       .get();
@@ -715,6 +719,7 @@ describe("swap approval", () => {
         requestingStaffId: "A",
         targetAssignmentId: bAssign,
         targetStaffId: "B",
+        validationNotes: COLLEAGUE_AGREED,
       })
       .returning()
       .get();
@@ -769,6 +774,7 @@ describe("swap approval", () => {
         requestingStaffId: "charge",
         targetAssignmentId: otherAssign,
         targetStaffId: "level3",
+        validationNotes: COLLEAGUE_AGREED,
       })
       .returning()
       .get();

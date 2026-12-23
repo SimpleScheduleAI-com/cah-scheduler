@@ -164,12 +164,18 @@ export async function swapWorld() {
     return id;
   };
 
-  /** A waiting request written straight to the table. */
+  /**
+   * A waiting request written straight to the table. A colleague it names has
+   * already agreed; `unanswered` writes one she has not answered.
+   */
   const ask = (
     id: string,
     [requestingAssignmentId, requestingStaffId]: [string, string],
     target?: [string, string],
     status: "pending" | "approved" | "denied" | "cancelled" = "pending",
+    validationNotes: string | null = target
+      ? `Accepted by target nurse ${target[1]} Test on 2026-03-01`
+      : null,
   ) => {
     db.insert(schema.shiftSwapRequest)
       .values({
@@ -179,15 +185,25 @@ export async function swapWorld() {
         targetAssignmentId: target?.[0] ?? null,
         targetStaffId: target?.[1] ?? null,
         status,
+        validationNotes,
       })
       .run();
     return id;
   };
+  const unanswered = (
+    id: string,
+    own: [string, string],
+    target: [string, string],
+  ) => ask(id, own, target, "pending", null);
 
-  const decide = async (id: string, body: Record<string, unknown>) => {
+  const decide = async (
+    id: string,
+    body: Record<string, unknown>,
+    headers: Record<string, string> = {},
+  ) => {
     const route = await import("@/app/api/swap-requests/[id]/route");
     const res = await route.PUT(
-      request("PUT", `/api/swap-requests/${id}`, body),
+      request("PUT", `/api/swap-requests/${id}`, body, headers),
       ctx(id),
     );
     return { status: res.status, body: await res.json() };
@@ -246,6 +262,10 @@ export async function swapWorld() {
     person,
     give,
     ask,
+    unanswered,
+    /** A nurse answers on her own page. */
+    answer: (id: string, staffId: string, action: "accept" | "decline") =>
+      decide(id, { action }, NURSE(staffId)),
     approve: (id: string) => decide(id, { status: "approved" }),
     deny: (id: string) => decide(id, { status: "denied" }),
     decide,

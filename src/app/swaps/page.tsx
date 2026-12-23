@@ -47,6 +47,13 @@ import { errorTextFrom } from "@/lib/api-error";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { SHIFT_GONE } from "@/lib/swap/shift-gone";
 import { ApprovalPreview } from "@/components/swaps/approval-preview";
+import { AgreementPanel } from "@/components/swaps/agreement-panel";
+import { approvalWindow } from "@/lib/swap/approval-window";
+import {
+  denialText,
+  swapStanding,
+  type NotAgreed,
+} from "@/lib/swap/swap-agreement";
 
 interface SwapRequest {
   id: string;
@@ -153,9 +160,13 @@ export default function SwapsPage() {
   const [confirmOpenRequest, setConfirmOpenRequest] = useState(false);
   const [confirmEffects, setConfirmEffects] = useState<string[]>([]);
   const [confirmNotes, setConfirmNotes] = useState<string[]>([]);
-  const [confirmNotAccepted, setConfirmNotAccepted] = useState<string | null>(
+  // Whose agreement the swap still needs, and the nurse whose yes the manager
+  // is about to record.
+  const [confirmNotAgreed, setConfirmNotAgreed] = useState<NotAgreed | null>(
     null,
   );
+  const [recordingFor, setRecordingFor] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
   const [confirmApproving, setConfirmApproving] = useState(false);
 
   // Log swap dialog state
@@ -172,6 +183,7 @@ export default function SwapsPage() {
   >([]);
   const [targetAssignmentId, setTargetAssignmentId] = useState("");
   const [swapNotes, setSwapNotes] = useState("");
+  const [bothAgreed, setBothAgreed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   // Why the last submit was refused, shown while the window is still open.
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -203,7 +215,7 @@ export default function SwapsPage() {
       setSwapRequests(rows);
       setLoadError(null);
     },
-    busy: loading || confirmApproving || submitting || denying,
+    busy: loading || confirmApproving || submitting || denying || recording,
   });
 
   // Step 1: Approve clicked — run pre-validation and open confirmation dialog
@@ -215,6 +227,8 @@ export default function SwapsPage() {
     setConfirmOpenRequest(false);
     setConfirmEffects([]);
     setConfirmNotes([]);
+    setConfirmNotAgreed(null);
+    setRecordingFor(null);
     setConfirmValidating(true);
     setConfirmDialogOpen(true);
 
@@ -235,7 +249,7 @@ export default function SwapsPage() {
       setConfirmOpenRequest(data.openRequest ?? false);
       setConfirmEffects(data.effects ?? []);
       setConfirmNotes(data.notes ?? []);
-      setConfirmNotAccepted(data.notAccepted ?? null);
+      setConfirmNotAgreed(data.notAgreed ?? null);
       if (!data.valid && data.error) {
         setConfirmError(data.error);
       }
@@ -245,6 +259,28 @@ export default function SwapsPage() {
         "Could not reach the validation service. Please try again.",
       );
     }
+  }
+
+  // The nurse told the manager that she agrees: save it, then look again.
+  async function handleRecordAgreement(staffId: string) {
+    if (!confirmSwapId) return;
+    setRecording(true);
+    const res = await fetch(`/api/swap-requests/${confirmSwapId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "record-agreement", staffId }),
+    }).catch(() => null);
+    const data = await res?.json().catch(() => null);
+    setRecording(false);
+    fetchData();
+    if (!res?.ok) {
+      setRecordingFor(null);
+      setConfirmError(
+        errorTextFrom(data, "The agreement could not be saved. Try again."),
+      );
+      return;
+    }
+    await handleApproveClick(confirmSwapId);
   }
 
   // Step 2: Manager confirmed — execute the actual approval
@@ -361,12 +397,14 @@ export default function SwapsPage() {
     setTargetAssignments([]);
     setTargetAssignmentId("");
     setSwapNotes("");
+    setBothAgreed(false);
     setSubmitError(null);
     setLogDialogOpen(true);
   }
 
   async function onRequestingStaffChange(staffId: string) {
     setRequestingStaffId(staffId);
+    setBothAgreed(false);
     setRequestingAssignmentId("");
     if (!staffId) {
       setRequestingAssignments([]);
@@ -379,6 +417,7 @@ export default function SwapsPage() {
 
   async function onTargetStaffChange(staffId: string) {
     setTargetStaffId(staffId);
+    setBothAgreed(false);
     setTargetAssignmentId("");
     if (!staffId || staffId === "none") {
       setTargetAssignments([]);
@@ -392,6 +431,10 @@ export default function SwapsPage() {
   // A colleague was chosen: the shift she gives in return is part of the swap.
   const hasColleague = !!targetStaffId && targetStaffId !== "none";
   const missingColleagueShift = hasColleague && !targetAssignmentId;
+  const nameOf = (id: string) => {
+    const person = allStaff.find((s) => s.id === id);
+    return person ? `${person.firstName} ${person.lastName}` : "the nurse";
+  };
 
   async function handleSubmitSwap() {
     if (!requestingStaffId || !requestingAssignmentId || missingColleagueShift)
@@ -408,6 +451,7 @@ export default function SwapsPage() {
           requestingAssignmentId,
           targetStaffId: hasColleague ? targetStaffId : null,
           targetAssignmentId: hasColleague ? targetAssignmentId : null,
+          bothAgreed: hasColleague && bothAgreed,
           notes: swapNotes || null,
         }),
       });
@@ -432,7 +476,10 @@ export default function SwapsPage() {
       : "Staff";
     addToast({
       title: "Swap request logged",
-      description: `${name}'s request is pending review`,
+      description:
+        hasColleague && !bothAgreed
+          ? `${name}'s request waits until both nurses agree`
+          : `${name}'s request is ready for your decision`,
       variant: "success",
     });
     window.dispatchEvent(new Event("onboarding-refresh"));
@@ -454,9 +501,20 @@ export default function SwapsPage() {
       ? swapRequests
       : swapRequests.filter((r) => r.status === filter);
 
-  const pendingCount = swapRequests.filter(
-    (r) => r.status === "pending",
-  ).length;
+  const countOf = (standing: "ready" | "waiting") =>
+    swapRequests.filter((r) => swapStanding(r, "manager").standing === standing)
+      .length;
+  const readyCount = countOf("ready");
+  const waitingCount = countOf("waiting");
+  const pendingCount = readyCount + waitingCount;
+  const approval = approvalWindow({
+    validating: confirmValidating,
+    error: confirmError,
+    violations: confirmViolations.length,
+    valid: confirmValid,
+    openRequest: confirmOpenRequest,
+    waiting: confirmNotAgreed !== null,
+  });
 
   return (
     <div>
@@ -464,7 +522,8 @@ export default function SwapsPage() {
         <div>
           <h1 className="text-2xl font-bold">Shift Swap Requests</h1>
           <p className="mt-1 text-muted-foreground">
-            {swapRequests.length} total requests ({pendingCount} pending review)
+            {swapRequests.length} total requests: {readyCount} ready for your
+            decision, {waitingCount} waiting for a nurse to agree
           </p>
         </div>
         <Button onClick={openLogDialog}>Log Swap Request</Button>
@@ -554,6 +613,11 @@ export default function SwapsPage() {
               <TableBody>
                 {filteredRequests.map((req) => {
                   const isPractice = isPracticeSwap(req);
+                  const { standing, text } = swapStanding(req, "manager");
+                  // Said by the badge when a nurse declined.
+                  const reason = text.endsWith(" declined")
+                    ? null
+                    : denialText(req);
                   return (
                     <TableRow
                       key={req.id}
@@ -598,15 +662,21 @@ export default function SwapsPage() {
                             : "—"}
                       </TableCell>
                       <TableCell>
-                        <Badge variant={statusColors[req.status]}>
-                          {req.status}
+                        <Badge
+                          variant={
+                            standing === "waiting"
+                              ? "outline"
+                              : statusColors[req.status]
+                          }
+                          className="max-w-56 rounded-xl text-left whitespace-normal"
+                        >
+                          {text}
                         </Badge>
-                        {req.status === "denied" &&
-                          (req.denialReason || req.validationNotes) && (
-                            <p className="mt-1 min-w-40 text-xs break-words whitespace-normal text-muted-foreground">
-                              {req.denialReason || req.validationNotes}
-                            </p>
-                          )}
+                        {reason && (
+                          <p className="mt-1 min-w-40 text-xs break-words whitespace-normal text-muted-foreground">
+                            {reason}
+                          </p>
+                        )}
                       </TableCell>
                       <TableCell className="min-w-40 break-words whitespace-normal">
                         {stripPracticeMarker(req.notes)}
@@ -617,7 +687,9 @@ export default function SwapsPage() {
                             <>
                               <Button
                                 size="sm"
-                                variant="default"
+                                variant={
+                                  standing === "ready" ? "default" : "outline"
+                                }
                                 disabled={denying}
                                 onClick={() =>
                                   guardRealAction(req, () =>
@@ -625,7 +697,7 @@ export default function SwapsPage() {
                                   )
                                 }
                               >
-                                Approve
+                                {standing === "ready" ? "Approve" : "Review"}
                               </Button>
                               <Button
                                 size="sm"
@@ -766,6 +838,26 @@ export default function SwapsPage() {
               )}
             </div>
 
+            {hasColleague && requestingStaffId && (
+              <div className="space-y-1.5 border-t pt-4">
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-4 shrink-0"
+                    checked={bothAgreed}
+                    onChange={(e) => setBothAgreed(e.target.checked)}
+                  />
+                  <span>
+                    {`Both ${nameOf(requestingStaffId)} and ${nameOf(targetStaffId)} have agreed to this swap`}
+                  </span>
+                </label>
+                <p className="text-sm text-muted-foreground">
+                  Without this the request is saved, and it can be approved once
+                  both have agreed.
+                </p>
+              </div>
+            )}
+
             {/* Notes */}
             <div className="space-y-1.5">
               <Label>Notes</Label>
@@ -808,30 +900,23 @@ export default function SwapsPage() {
       <Dialog open={confirmDialogOpen} onOpenChange={setConfirmDialogOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>
-              {confirmValidating
-                ? "Checking Rules…"
-                : confirmError
-                  ? "Cannot Approve Swap"
-                  : confirmViolations.length > 0
-                    ? "Swap Cannot Be Approved"
-                    : "Confirm Approval"}
-            </DialogTitle>
-            <DialogDescription>
-              {confirmValidating
-                ? "Validating shift compatibility…"
-                : confirmError
-                  ? confirmError
-                  : confirmViolations.length > 0
-                    ? "This swap cannot go ahead, for the reasons below."
-                    : confirmOpenRequest
-                      ? "This is an open request: no colleague gives a shift in return."
-                      : "Both nurses may take the other's shift."}
-            </DialogDescription>
+            <DialogTitle>{approval.title}</DialogTitle>
+            <DialogDescription>{approval.description}</DialogDescription>
           </DialogHeader>
 
           {confirmValidating && (
             <p className="text-sm text-muted-foreground">Validating…</p>
+          )}
+
+          {!confirmValidating && !confirmError && confirmNotAgreed && (
+            <AgreementPanel
+              notAgreed={confirmNotAgreed}
+              confirming={recordingFor}
+              saving={recording}
+              onAsk={setRecordingFor}
+              onCancel={() => setRecordingFor(null)}
+              onConfirm={handleRecordAgreement}
+            />
           )}
 
           {!confirmValidating && confirmViolations.length > 0 && (
@@ -847,12 +932,11 @@ export default function SwapsPage() {
             </div>
           )}
 
-          {!confirmValidating && confirmValid && !confirmError && (
+          {approval.showPreview && (
             <ApprovalPreview
               openRequest={confirmOpenRequest}
               effects={confirmEffects}
               notes={confirmNotes}
-              notAccepted={confirmNotAccepted}
             />
           )}
 
@@ -861,11 +945,9 @@ export default function SwapsPage() {
               variant="outline"
               onClick={() => setConfirmDialogOpen(false)}
             >
-              {confirmViolations.length > 0 || confirmError
-                ? "Close"
-                : "Cancel"}
+              {approval.canApprove || confirmValidating ? "Cancel" : "Close"}
             </Button>
-            {!confirmValidating && confirmValid && !confirmError && (
+            {approval.canApprove && (
               <Button
                 onClick={handleConfirmApprove}
                 disabled={confirmApproving}

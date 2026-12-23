@@ -6,6 +6,55 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.32.11] - 2026-12-23
+
+A swap between two nurses needs both of them to agree (founder, 2026-12-23). The schedules
+the generator makes and the database tables are unchanged.
+
+### Changed
+
+- **A swap can be approved only when both nurses have agreed.** Before, a manager could
+  approve a swap aimed at a colleague who had not answered, and both shifts moved. The
+  nurse who asks agrees by asking; her colleague agrees on her own page. Until then the
+  window does not offer Approve, and the server refuses (409): "Bea Hill has not agreed to
+  this swap yet. It can be approved once Bea accepts." The window still checks the rules,
+  so the manager can tell the nurses early that a swap would not be allowed.
+- **A swap the manager logs for two nurses waits for both,** unless "Both Ann Lee and Bea
+  Hill have agreed to this swap" is ticked. Without the tick both nurses are asked on their
+  pages.
+- **The Swaps table says where a request stands:** "Waiting for Bea Hill to agree", "Both
+  agreed: ready for your decision", "Bea Hill declined". The line at the top counts what is
+  ready and what waits for a nurse, and the button on a waiting row reads Review.
+- **Open requests are unchanged:** they need only the nurse's own request.
+
+### Added
+
+- **"Record that Bea Hill agreed"** in the window, for a nurse who has no login and says so in
+  person. It asks once more, stores what her own answer would, and the change log says that
+  the manager recorded it. It does not approve the swap.
+- **"You agreed"** on the nurse's page, with where the swap stands and "Decline after all"
+  until the manager decides. Accept stayed on the page after she had pressed it.
+
+### Fixed
+
+- **A second tap on Accept** no longer sends the message or writes the log entry again.
+- **An edit of a waiting request cannot name other shifts** (409) or change who has agreed.
+- **The change log names the nurse** who asked for a swap on her own page, not the manager.
+- The reason for a declined swap reads "Bea Hill declined the swap".
+
+### Files
+
+- `src/lib/swap/swap-agreement.ts`, `src/lib/swap/record-agreement.ts`,
+  `src/lib/swap/approval-window.ts`, `src/components/swaps/agreement-panel.tsx` (new),
+  `src/lib/swap/swap-request-state.ts`, `src/components/swaps/approval-preview.tsx`,
+  `src/lib/notifications/notify.ts`, `src/app/api/swap-requests/route.ts`,
+  `src/app/api/swap-requests/[id]/route.ts`,
+  `src/app/api/swap-requests/[id]/validate/route.ts`,
+  `src/app/api/practice-examples/route.ts` (the practice swap is agreed),
+  `src/app/swaps/page.tsx`, `src/app/my/swaps/page.tsx`.
+
+---
+
 ## [1.32.10] - 2026-12-23
 
 Fixes from a full browser test of everything after posting. The schedules the generator

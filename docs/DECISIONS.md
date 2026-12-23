@@ -2074,3 +2074,27 @@ Rejected:
 
 If wrong: remove `nightsBeforeLeave` from `CLOSING_GOALS` and
 `avoidNightBeforeLeave` from `finalFillInputs`; the flag can stay by itself.
+
+## 2026-12-23: a swap needs both nurses to agree (1.32.11)
+
+The founder, asked whether a swap should wait for the colleague it is aimed at or stay
+approvable by the manager first: "Swap should only happen when both the staff who are
+swapping shifts with each other agree."
+
+- **Approval is refused until both agreements are on record,** by the server, not only by
+  the window. The nurse who asks agrees by asking. An open request has no second nurse yet:
+  whoever takes the shift agrees by raising a hand.
+- **The manager can record an agreement on a nurse's behalf.** Most nurses of a small
+  hospital have no login and tell the manager in person; without this no swap could ever be
+  approved there. It is a separate step with a confirmation, it never approves, and the
+  change log says that the manager recorded it.
+- **A swap the manager enters waits for both nurses,** because neither has asked, unless the
+  manager ticks that both have agreed.
+- **The rules are shown before the agreement is complete,** so nobody is asked to agree to a
+  swap that would be refused.
+- **No new column.** The colleague's acceptance was already a line in `validation_notes`; a
+  request the manager enters gets one more line until its first nurse agrees. Everything
+  reads it through `src/lib/swap/swap-agreement.ts`. If agreements ever need more (who
+  recorded it on the row itself, several colleagues), give them columns.
+
+"Free swaps only" (2026-12-13, provisional) is about the generator and is unchanged.

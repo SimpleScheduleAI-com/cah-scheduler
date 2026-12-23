@@ -289,7 +289,7 @@ A specific time period of work. Example: "Day Shift, February 15th."
 
 ### Shift Swap
 
-When two staff members trade shifts with each other.
+When two staff members trade shifts with each other. Both must agree before the manager can approve it.
 
 ### Sitter
 

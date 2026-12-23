@@ -662,8 +662,8 @@ describe("holiday ledger follows daily operations", () => {
     const swapId = crypto.randomUUID();
     sqlite
       .prepare(
-        `INSERT INTO shift_swap_request (id, requesting_assignment_id, requesting_staff_id, target_assignment_id, target_staff_id, status)
-         VALUES (?, ?, ?, ?, ?, 'pending')`,
+        `INSERT INTO shift_swap_request (id, requesting_assignment_id, requesting_staff_id, target_assignment_id, target_staff_id, status, validation_notes)
+         VALUES (?, ?, ?, ?, ?, 'pending', 'Accepted by target nurse on 2027-01-01')`,
       )
       .run(
         swapId,

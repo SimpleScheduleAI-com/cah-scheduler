@@ -186,6 +186,18 @@ A shift swap is when two staff members trade shifts with each other.
 - **Coverage** - Hospital still has the shifts covered
 - **Morale** - Employees help each other
 
+### Both Nurses Must Agree
+
+A swap between two nurses happens only when **both** agree. You cannot approve it before that.
+
+- The nurse who asks agrees by asking.
+- Her colleague gets a message and chooses **Accept** or **Decline** on her own page.
+- If the colleague has no login and tells you in person, open the request with **Review** and click **"Record that Ann Lee agreed"**. The app asks once more: "Only do this if Ann Lee told you so." The change log shows that you recorded it. This does not approve the swap; you do that next.
+- If you log a swap for two nurses yourself, tick **"Both Ann Lee and Bea Hill have agreed to this swap"** if they have. Without the tick the request waits, and both nurses are asked on their pages.
+- If either nurse declines, the request is closed with the reason "Ann Lee declined the swap", and the other nurse is told. A nurse can still decline after saying yes, until you decide.
+
+An **open request** is different: nobody else is in it yet, so the nurse's own request is enough.
+
 ### The Swap Request Workflow
 
 A swap request must name a shift that belongs to the person asking and is still assigned; a nurse cannot ask to swap another nurse's shift.
@@ -198,7 +210,9 @@ Manager logs swap request (Log Swap Request button)
 Specifies: Requesting staff + their shift
            Target staff + their shift (optional)
         ↓
-   Request is "Pending"
+Request waits until both nurses agree
+        ↓
+"Both agreed: ready for your decision"
         ↓
 Manager Reviews → clicks "Approve"
         ↓
@@ -402,15 +416,17 @@ A written reason protects the hospital from fairness disputes. Staff have a righ
 **What you see:**
 
 - List of all swap requests with requesting staff, their shift, target staff, and target shift
-- Status of each request (Pending, Approved, Denied), and why it was denied
+- Where each request stands: "Waiting for Ann Lee to agree", "Both agreed: ready for your decision", "Ann Lee declined", Approved or Denied, and why it was denied. The line at the top counts how many are ready for you and how many wait for a nurse
 
 **What you can do:**
 
 - **Log Swap Request** — click the button in the top-right to open the creation dialog:
   1. Select the requesting staff member and the shift they want to give up
   2. Select a colleague and the shift she gives in return, or leave the colleague blank for an open request
-  3. Add optional notes and click **Submit Request**. If the app refuses it, the window stays open and says why
-- **Approve** pending swaps: the app checks the safety rules, then shows who gets which shift, or why the swap cannot be made. If the colleague has not said yes, the window tells you: "Ann Lee has not accepted this swap yet." You can still approve, but ask her first
+  3. Tick that both nurses have agreed, if they have
+  4. Add optional notes and click **Submit Request**. If the app refuses it, the window stays open and says why
+- **Approve** pending swaps: the app checks the safety rules, then shows who gets which shift, or why the swap cannot be made. It works once both nurses have agreed
+- **Review** a swap that waits for a nurse: see whose answer is missing and whether the rules allow the swap, and record that a nurse agreed if she told you so
 - **Deny** pending swaps — request stays on file with Denied status
 - Filter by status (All / Pending / Approved / Denied)
 
@@ -470,7 +486,7 @@ Request management is a key part of scheduling:
 
 - Staff trade shifts with each other
 - Manager ensures swap is safe
-- Both parties must benefit
+- Both nurses must agree
 
 **PRN Availability:**
 

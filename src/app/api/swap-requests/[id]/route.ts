@@ -22,15 +22,20 @@ import {
 import { findCandidatesForShift } from "@/lib/coverage/find-candidates";
 import { swapSides, swapViolations } from "@/lib/swap/swap-check";
 import {
-  ACCEPTED_NOTE,
-  alreadyDecidedMessage,
+  askedToAgree,
+  declinedReason,
   isOpenSwap,
+} from "@/lib/swap/swap-agreement";
+import { nurseName, recordAgreement } from "@/lib/swap/record-agreement";
+import {
+  alreadyDecidedMessage,
+  dateOfAssignment,
+  swapNotAgreed,
   swapRequestProblem,
   voidPendingSwaps,
   type VoidedSwap,
 } from "@/lib/swap/swap-request-state";
 import { handOver } from "@/lib/schedules/replaced-record";
-import { hospitalToday } from "@/lib/date/hospital-time";
 import { tellVoidedSwaps } from "@/lib/swap/voided-swap-notices";
 import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
 
@@ -92,127 +97,94 @@ export async function PUT(
   }
 
   // -------------------------------------------------------------------------
-  // PHASE 2: NURSE branch — a targeted nurse accepts or declines a swap aimed
-  // at them. This is the ONLY PUT a nurse may make (roles.ts allows the route;
-  // this handler enforces the rest). Compliance validation stays manager-side:
-  // an "accept" keeps the swap PENDING and records the acceptance in
-  // validationNotes so the manager still gives final approval; a "decline"
-  // denies it outright. No schema changes.
+  // NURSE branch: a nurse who is asked for her agreement accepts or declines.
+  // This is the ONLY PUT a nurse may make (roles.ts allows the route; this
+  // handler enforces the rest). An "accept" keeps the swap PENDING and records
+  // the agreement (lib/swap/swap-agreement.ts); the manager decides. A "decline"
+  // closes it.
   // -------------------------------------------------------------------------
   const role = request.headers.get("x-user-role");
   if (role === "nurse") {
     const callerStaffId = request.headers.get("x-staff-id");
     const action = body.action;
+    const asked = callerStaffId ? askedToAgree(existing, callerStaffId) : null;
 
-    // Guard the whole nurse contract: must be the swap's target, the swap must
-    // still be pending, and the action must be accept|decline. Anything else
-    // (wrong nurse, already-resolved swap, or a manager-style status body) → 403.
+    // Guard the whole nurse contract: she must be asked for her agreement, the
+    // swap must still be pending, and the action must be accept|decline.
+    // Anything else (wrong nurse, already-resolved swap, a manager-style status
+    // body, or recording an agreement for somebody) → 403.
     if (
       !callerStaffId ||
-      existing.targetStaffId !== callerStaffId ||
+      !asked ||
       existing.status !== "pending" ||
       (action !== "accept" && action !== "decline")
     ) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const targetStaffRow = db
-      .select({ firstName: staff.firstName, lastName: staff.lastName })
-      .from(staff)
-      .where(eq(staff.id, callerStaffId))
-      .get();
-    const targetName = targetStaffRow
-      ? `${targetStaffRow.firstName} ${targetStaffRow.lastName}`
-      : callerStaffId;
-    const nowIso = new Date().toISOString();
-    const today = hospitalToday();
+    if (action === "accept") {
+      return NextResponse.json(recordAgreement(existing, asked.side, "nurse"));
+    }
 
-    if (action === "decline") {
-      const declined = db
-        .update(shiftSwapRequest)
-        .set({
-          status: "denied",
-          denialReason: `Declined by ${targetName}`,
-          reviewedAt: nowIso,
-        })
-        .where(eq(shiftSwapRequest.id, id))
-        .returning()
-        .get();
-
+    const name = nurseName(callerStaffId);
+    const denialReason = declinedReason(name);
+    const declined = db.transaction(() => {
       db.insert(exceptionLog)
         .values({
           entityType: "swap_request",
           entityId: id,
           action: "swap_denied",
-          description: `Swap declined by target nurse ${targetName}`,
+          description: `Swap declined by ${asked.side === "colleague" ? "target" : "requesting"} nurse ${name}`,
           previousState: { status: existing.status },
-          newState: {
-            status: "denied",
-            denialReason: `Declined by ${targetName}`,
-          },
-          performedBy: targetName,
+          newState: { status: "denied", denialReason },
+          performedBy: name,
         })
         .run();
+      return db
+        .update(shiftSwapRequest)
+        .set({
+          status: "denied",
+          denialReason,
+          reviewedAt: new Date().toISOString(),
+        })
+        .where(eq(shiftSwapRequest.id, id))
+        .returning()
+        .get();
+    });
 
-      // Notify the requester that their target declined. Best-effort.
+    // Tell the other nurse. Best-effort.
+    if (asked.side === "requester") {
+      tellVoidedSwaps(
+        [
+          {
+            // Only the colleague: the nurse who declined knows.
+            requestingStaffId: existing.targetStaffId!,
+            targetStaffId: null,
+            requesterShiftDate: dateOfAssignment(
+              existing.requestingAssignmentId,
+            ),
+            targetShiftDate: dateOfAssignment(existing.targetAssignmentId),
+          },
+        ],
+        denialReason,
+      );
+    } else {
       try {
         insertNotification(
           db,
           notification,
           composeSwapResponse({
             requestingStaffId: existing.requestingStaffId,
-            targetName,
+            targetName: name,
             action: "decline",
           }),
         );
       } catch (err) {
         console.error("[notify] swap_response (decline) failed", err);
       }
-
-      return NextResponse.json(declined);
     }
 
-    // action === "accept": keep the swap PENDING for manager final approval,
-    // but stamp the acceptance so the manager sees the target agreed.
-    const acceptanceNote = `${ACCEPTED_NOTE} ${targetName} on ${today}`;
-    const accepted = db
-      .update(shiftSwapRequest)
-      .set({ validationNotes: acceptanceNote })
-      .where(eq(shiftSwapRequest.id, id))
-      .returning()
-      .get();
-
-    db.insert(exceptionLog)
-      .values({
-        entityType: "swap_request",
-        entityId: id,
-        action: "updated",
-        description: `Swap accepted by target nurse ${targetName} — awaiting manager final approval`,
-        previousState: {
-          status: existing.status,
-          validationNotes: existing.validationNotes,
-        },
-        newState: { status: "pending", validationNotes: acceptanceNote },
-        performedBy: targetName,
-      })
-      .run();
-
-    // Notify the requester that their target accepted (awaiting manager). Best-effort.
-    try {
-      insertNotification(
-        db,
-        notification,
-        composeSwapResponse({
-          requestingStaffId: existing.requestingStaffId,
-          targetName,
-          action: "accept",
-        }),
-      );
-    } catch (err) {
-      console.error("[notify] swap_response (accept) failed", err);
-    }
-
-    return NextResponse.json(accepted);
+    return NextResponse.json(declined);
   }
 
   // A decided request is final: it cannot be approved, denied or reopened.
@@ -220,21 +192,48 @@ export async function PUT(
     return refused(alreadyDecidedMessage(existing.status));
   }
 
+  // The manager records that a nurse agreed, told in person. Not a decision.
+  if (body.action === "record-agreement") {
+    const side = isOpenSwap(existing)
+      ? null
+      : body.staffId === existing.targetStaffId
+        ? ("colleague" as const)
+        : body.staffId === existing.requestingStaffId
+          ? ("requester" as const)
+          : null;
+    if (!side) {
+      return NextResponse.json(
+        { error: "This request does not wait for that nurse's agreement." },
+        { status: 400 },
+      );
+    }
+    const problem = swapRequestProblem(id);
+    if (problem) return refused(problem.message);
+    return NextResponse.json(recordAgreement(existing, side, "manager"));
+  }
+
+  // The nurses agree to these shifts, so a request never moves to others.
+  if (
+    (body.targetStaffId && body.targetStaffId !== existing.targetStaffId) ||
+    (body.targetAssignmentId &&
+      body.targetAssignmentId !== existing.targetAssignmentId)
+  ) {
+    return refused(
+      "The shifts of a swap request cannot be changed. Deny it and make a new one.",
+    );
+  }
+
   /** Writes the decision on the request itself. */
   const saveRequest = () =>
     db
       .update(shiftSwapRequest)
       .set({
-        // An approval records the shifts that were swapped, never new ones.
-        targetAssignmentId:
-          (body.status !== "approved" && body.targetAssignmentId) ||
-          existing.targetAssignmentId,
-        targetStaffId:
-          (body.status !== "approved" && body.targetStaffId) ||
-          existing.targetStaffId,
         status: body.status,
         notes: body.notes ?? existing.notes,
-        validationNotes: body.validationNotes,
+        // Holds who agreed (swap-agreement.ts): only a denial may replace it,
+        // with the rules the swap would break.
+        validationNotes:
+          body.status === "denied" ? body.validationNotes : undefined,
         denialReason: body.denialReason,
         reviewedAt:
           body.status !== "pending"
@@ -399,11 +398,12 @@ export async function PUT(
       }
     } else {
       // -----------------------------------------------------------------------
-      // DIRECTED SWAP: checked and performed in one transaction. The check is
-      // the one the approval window shows (validate/route.ts).
+      // DIRECTED SWAP: checked and performed in one transaction. The checks are
+      // the ones the approval window shows (validate/route.ts): both nurses have
+      // agreed, then the rules.
       // -----------------------------------------------------------------------
       const result = db.transaction(() => {
-        const stale = swapRequestProblem(id);
+        const stale = swapRequestProblem(id) ?? swapNotAgreed(id);
         if (stale) return { stale };
         const sides = swapSides(existing);
         if (!sides) return { missing: true as const };
