@@ -6,6 +6,78 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.32.8] - 2026-12-23
+
+Per-diem days that save on every database, a way to close a callout that needs nobody,
+and adding a nurse back after Remove. The schedule generator and the database are
+unchanged.
+
+### Added
+
+- **Close without a replacement,** for an open callout. It asks for a reason ("Covered
+  by a nurse added by hand", "The shift runs short", "Logged by mistake", or your own
+  words), says what closing does, and shows the reason in the list and in the change
+  log. Before, the Callouts page had no way to close one without choosing somebody. The
+  server refuses a close without a reason (400).
+- **Cancel request works after an agency was chosen.** Such an open shift, listed under
+  "All", had no button at all.
+
+### Fixed
+
+- **A nurse taken off a shift by hand can be added back.** When a swap request, a
+  callout or an open shift named her shift, Remove kept her record and Assign then
+  refused her (409). Her record now works again, with overtime and holiday credit
+  worked out as for any added nurse. A shift she called out of, gave away, or that an
+  approved leave cancelled is still refused, and so is a day she is on approved leave.
+- **A nurse taken off by hand no longer shows as "Leave"** on the schedule when her
+  record was kept (since 1.32.6).
+- **The note after Assign names the button:** "If this nurse covers it, choose "Close
+  without a replacement" on the Callouts page."
+- **A per-diem nurse's days can be saved on every database.** Availability rows are
+  tied to one shared schedule record, which only the Excel import created. On a
+  seeded database, or one imported without per-diem days, saving from the nurse's
+  page or the manager's Record availability window failed with "Please try again."
+  The record is now created when it is missing (`ensurePrnTemplateSchedule`), by the
+  import, the seed and every save.
+- **A day she is scheduled to work cannot be taken back.** Saving a list without it
+  left her on a shift she "did not offer", and later checks blocked her. The save is
+  now refused as a whole (HTTP 409) with the days named: "You are scheduled to work
+  on Sat Jul 4 and Sun Jul 12. Ask your manager to take you off those shifts first."
+  Posted and draft schedules count, archived ones do not. The message stays on the
+  screen, those days are marked again, and the other changes are kept.
+- **One row per nurse.** The app reads all of a nurse's rows together, so an older
+  row brought back days she had removed. A save now leaves one.
+- **The by-id route checks what the form checks** (`/api/prn-availability/[id]`):
+  whose row it is, real dates listed once, an active per-diem nurse. Deleting no
+  longer counts a shift that was swapped away.
+- **Saving availability is in the audit log.** Only deleting was.
+- **A nurse's save keeps the manager's note.** It was cleared every time she changed
+  her days. Only a manager can clear it.
+- **Days that could not be loaded cannot be overwritten.** When the saved days failed
+  to load, the calendar opened empty and one tap on Save dropped every day she had
+  offered. The nurse's page and the Record availability window now say so, offer Try
+  again, and keep Save disabled until the days are on the screen.
+
+### Files
+
+- `src/lib/callout/close-callout.ts`,
+  `src/components/callouts/close-callout-dialog.tsx` (new),
+  `src/lib/schedules/hand-change.ts`, `src/app/api/callouts/[id]/route.ts`,
+  `src/app/api/schedules/[id]/assignments/route.ts`,
+  `src/app/api/schedules/[id]/route.ts`, `src/app/callouts/page.tsx`,
+  `src/app/open-shifts/page.tsx`.
+- `src/lib/staffing/prn-template.ts`, `src/lib/staffing/prn-save.ts`,
+  `src/components/prn-availability/save-refused-note.tsx` (new),
+  `src/lib/prn-availability.ts`, `src/app/api/prn-availability/route.ts`,
+  `src/app/api/prn-availability/[id]/route.ts`, `src/app/api/import/route.ts`,
+  `src/app/my/availability/page.tsx`,
+  `src/components/prn-availability/record-availability-dialog.tsx`,
+  `src/db/seed-core.ts`,
+  `src/lib/prn-availability-load.ts`,
+  `src/components/prn-availability/load-failed-note.tsx` (new).
+
+---
+
 ## [1.32.7] - 2026-12-23
 
 Lists that keep themselves up to date, the hospital's own date on the nurse pages, and

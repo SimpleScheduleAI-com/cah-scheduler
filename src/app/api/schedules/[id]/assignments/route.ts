@@ -27,7 +27,7 @@ import {
 } from "@/lib/notifications/notify";
 
 import {
-  alreadyRecorded,
+  heldRecord,
   openRequestNote,
   takeOffShift,
 } from "@/lib/schedules/hand-change";
@@ -147,8 +147,8 @@ export async function POST(
   const storeCharge = !!body.isChargeNurse && canBeCharge(staffRecord);
 
   const added = db.transaction(() => {
-    const refused = alreadyRecorded(body.shiftId, body.staffId);
-    if (refused) return { refused };
+    const held = heldRecord(body.shiftId, body.staffId);
+    if (held && "refused" in held) return held;
 
     // When assigning a new charge nurse, demote any existing charge assignments
     // on the same shift. A shift should have at most one charge nurse; the new
@@ -165,29 +165,35 @@ export async function POST(
         .run();
     }
 
-    const row = db
-      .insert(assignment)
-      .values({
-        shiftId: body.shiftId,
-        staffId: body.staffId,
-        scheduleId,
-        isChargeNurse: storeCharge,
-        isOvertime: false,
-        assignmentSource: body.assignmentSource ?? "manual",
-        safeHarborInvoked: body.safeHarborInvoked ?? false,
-        safeHarborFormId: body.safeHarborFormId || null,
-        isFloat: body.isFloat ?? false,
-        floatFromUnit: body.floatFromUnit || null,
-        agencyReason: body.agencyReason || null,
-        notes: body.notes || null,
-      })
-      .returning()
-      .get();
+    const values = {
+      shiftId: body.shiftId,
+      staffId: body.staffId,
+      scheduleId,
+      status: "assigned" as const,
+      isChargeNurse: storeCharge,
+      isOvertime: false,
+      assignmentSource: body.assignmentSource ?? "manual",
+      safeHarborInvoked: body.safeHarborInvoked ?? false,
+      safeHarborFormId: body.safeHarborFormId || null,
+      isFloat: body.isFloat ?? false,
+      floatFromUnit: body.floatFromUnit || null,
+      agencyReason: body.agencyReason || null,
+      notes: body.notes || null,
+    };
+    // Removed by hand before: her record is still there, and works again.
+    const row = held
+      ? db
+          .update(assignment)
+          .set({ ...values, updatedAt: new Date().toISOString() })
+          .where(eq(assignment.id, held.reuse))
+          .returning()
+          .get()
+      : db.insert(assignment).values(values).returning().get();
     // The nurse's week gained a shift: re-flag it from the cost rule.
     if (shiftRecord) reflagOvertimeForWeeks([body.staffId], [shiftRecord.date]);
-    return { row };
+    return { row, putBack: held !== null };
   });
-  if (added.refused !== undefined)
+  if ("refused" in added)
     return NextResponse.json({ error: added.refused }, { status: 409 });
   const newAssignment = added.row;
 
@@ -202,7 +208,8 @@ export async function POST(
     entityType: "assignment",
     entityId: newAssignment.id,
     action: "manual_assignment",
-    description: `Assigned ${staffName} to ${shiftLabel}${storeCharge ? " (charge nurse)" : ""}`,
+    description: `${added.putBack ? `Added ${staffName} back to` : `Assigned ${staffName} to`} ${shiftLabel}${storeCharge ? " (charge nurse)" : ""}`,
+    previousState: added.putBack ? { status: "cancelled" } : undefined,
     newState: newAssignment as unknown as Record<string, unknown>,
   });
 

@@ -286,6 +286,10 @@ If a shift requires a charge nurse, eligible charge nurses (Level 4+) show an **
 
 **On a published schedule** the dialog works the same way, with one extra step: after you click Assign or Remove, a small box asks for the reason (for example "Covering approved leave" or "Low census release"). The reason is saved in the audit trail and appears in the notification the nurse receives — only that nurse is told, not the whole unit. You do not need to unpublish and re-publish.
 
+**Adding a nurse back.** A nurse you removed can be added to the same shift again. The app refuses a nurse who called out of the shift, gave it away in a swap, or is on approved leave that day, and says which.
+
+**When the shift still has an open request.** If you add a nurse by hand and a callout or an open shift is still waiting for the same shift, a note says so. If she covers it, close the request: **Close without a replacement** on the Callouts page, or the X (**Cancel request**) on the Open Shifts page. The app does not close it for you.
+
 ### Creating a New Schedule
 
 When you click **New Schedule**, a dialog opens where you:
@@ -631,12 +635,13 @@ Candidates are found in this order (escalation ladder):
 
 ### Common Tasks
 
-| Task                                  | How To                                            |
-| ------------------------------------- | ------------------------------------------------- |
-| Log a new callout                     | Click "Log Callout"                               |
-| Find replacement for an open callout  | Click "Find Replacement" on that row              |
-| Mark as filled                        | Assign replacement staff in the escalation dialog |
-| View a resolved callout's full record | Click "View" on any filled or closed row          |
+| Task                                  | How To                                                |
+| ------------------------------------- | ----------------------------------------------------- |
+| Log a new callout                     | Click "Log Callout"                                   |
+| Find replacement for an open callout  | Click "Find Replacement" on that row                  |
+| Mark as filled                        | Assign replacement staff in the escalation dialog     |
+| Close a callout that needs nobody     | Click "Close without a replacement" and give a reason |
+| View a resolved callout's full record | Click "View" on any filled or closed row              |
 
 ### Logging a Callout
 
@@ -653,6 +658,10 @@ Each candidate in that list shows **Cost of this shift** (for example "$504", "$
 ### Finding a Replacement for an Existing Callout
 
 If you closed the replacement dialog (for example, to check the schedule grid for rest-hour conflicts), the candidates are not lost. Each open callout row has a **Find Replacement** button that re-fetches and reopens the escalation dialog with fresh candidates.
+
+### Closing a Callout Without a Replacement
+
+Click **Close without a replacement** on the open callout, choose or write a reason, and click **Close callout**. The reason is shown in the list and saved in the change log. Nobody is added to the shift, and the nurse who called out stays marked as called out, also when the callout was logged by mistake. A closed callout cannot be opened again.
 
 ### Viewing a Resolved Callout
 

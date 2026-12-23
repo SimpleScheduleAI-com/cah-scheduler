@@ -43,6 +43,12 @@ import {
 import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dialog";
 import { fetchJson } from "@/lib/fetch-json";
 import { errorTextFrom } from "@/lib/api-error";
+import { CloseCalloutDialog } from "@/components/callouts/close-callout-dialog";
+import {
+  CALLOUT_STATUS_LABELS,
+  closeReasonOf,
+  searchSteps,
+} from "@/lib/callout/close-callout";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { parseDbTime } from "@/lib/date/db-time";
 import { formatDateAs } from "@/lib/date/display";
@@ -169,6 +175,9 @@ export default function CalloutsPage() {
   const [detailCallout, setDetailCallout] = useState<CalloutRecord | null>(
     null,
   );
+  // The open callout being closed without a replacement, and why that failed.
+  const [closing, setClosing] = useState<CalloutRecord | null>(null);
+  const [closeError, setCloseError] = useState<string | null>(null);
   const [escalationOptions, setEscalationOptions] = useState<
     ReplacementCandidate[]
   >([]);
@@ -368,6 +377,42 @@ export default function CalloutsPage() {
     window.dispatchEvent(new Event("onboarding-refresh"));
     fetchCallouts();
     fetchSchedules();
+  }
+
+  async function handleCloseCallout(reason: string) {
+    if (!closing || saving) return;
+    setSaving(true);
+    setCloseError(null);
+    const failed =
+      "No answer from the server. Check the list before trying again.";
+    try {
+      const res = await fetch(`/api/callouts/${closing.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status: "unfilled_approved",
+          closeReason: reason,
+        }),
+      });
+      if (!res.ok) {
+        setCloseError(
+          errorTextFrom(await res.json().catch(() => null), failed),
+        );
+      } else {
+        setClosing(null);
+        addToast({
+          title: "Callout closed without a replacement",
+          description: reason,
+          variant: "success",
+        });
+        window.dispatchEvent(new Event("onboarding-refresh"));
+      }
+    } catch {
+      setCloseError(failed);
+    } finally {
+      setSaving(false);
+    }
+    fetchCallouts();
   }
 
   /** Reads who can cover the callout; false (and why, on screen) when it cannot. */
@@ -600,23 +645,42 @@ export default function CalloutsPage() {
                                 : "secondary"
                           }
                         >
-                          {c.status}
+                          {CALLOUT_STATUS_LABELS[c.status] ?? c.status}
                         </Badge>
+                        {closeReasonOf(c.escalationStepsTaken) && (
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {closeReasonOf(c.escalationStepsTaken)}
+                          </p>
+                        )}
                       </TableCell>
                       <TableActionsCell>
                         <div className="flex items-center gap-1">
                           {c.status === "open" && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                guardRealAction(c, () =>
-                                  findReplacementForCallout(c.id),
-                                )
-                              }
-                            >
-                              Find Replacement
-                            </Button>
+                            <div className="flex flex-col gap-1">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  guardRealAction(c, () =>
+                                    findReplacementForCallout(c.id),
+                                  )
+                                }
+                              >
+                                Find Replacement
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() =>
+                                  guardRealAction(c, () => {
+                                    setCloseError(null);
+                                    setClosing(c);
+                                  })
+                                }
+                              >
+                                Close without a replacement
+                              </Button>
+                            </div>
                           )}
                           {c.status !== "open" && (
                             <Button
@@ -712,6 +776,17 @@ export default function CalloutsPage() {
                     : "—"}
                 </span>
 
+                {closeReasonOf(detailCallout.escalationStepsTaken) && (
+                  <>
+                    <span className="font-medium text-muted-foreground">
+                      Closed without a replacement
+                    </span>
+                    <span>
+                      {closeReasonOf(detailCallout.escalationStepsTaken)}
+                    </span>
+                  </>
+                )}
+
                 {detailCallout.resolvedAt && (
                   <>
                     <span className="font-medium text-muted-foreground">
@@ -735,14 +810,14 @@ export default function CalloutsPage() {
                 )}
               </div>
 
-              {detailCallout.escalationStepsTaken &&
-                detailCallout.escalationStepsTaken.length > 0 && (
-                  <div>
-                    <p className="mb-1 font-medium text-muted-foreground">
-                      Escalation Steps
-                    </p>
-                    <ul className="space-y-1 rounded-md border p-2">
-                      {detailCallout.escalationStepsTaken.map((step, i) => (
+              {searchSteps(detailCallout.escalationStepsTaken).length > 0 && (
+                <div>
+                  <p className="mb-1 font-medium text-muted-foreground">
+                    Escalation Steps
+                  </p>
+                  <ul className="space-y-1 rounded-md border p-2">
+                    {searchSteps(detailCallout.escalationStepsTaken).map(
+                      (step, i) => (
                         <li
                           key={i}
                           className="flex items-center justify-between text-xs"
@@ -757,14 +832,32 @@ export default function CalloutsPage() {
                             {step.result}
                           </Badge>
                         </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
+                      ),
+                    )}
+                  </ul>
+                </div>
+              )}
             </div>
           )}
         </DialogContent>
       </Dialog>
+
+      {closing && (
+        <CloseCalloutDialog
+          key={closing.id}
+          staffName={`${closing.staffFirstName} ${closing.staffLastName}`}
+          shift={[
+            closing.shiftName,
+            closing.shiftDate && formatDateAs(closing.shiftDate, "M/d/yyyy"),
+          ]
+            .filter(Boolean)
+            .join(" on ")}
+          saving={saving}
+          error={closeError}
+          onCancel={() => setClosing(null)}
+          onConfirm={handleCloseCallout}
+        />
+      )}
 
       {/* Log Callout Dialog */}
       <Dialog

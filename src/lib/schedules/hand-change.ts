@@ -7,11 +7,14 @@ import { db } from "@/db";
 import {
   assignment,
   callout,
+  exceptionLog,
   openShift,
+  shift,
   shiftSwapRequest,
   staff,
 } from "@/db/schema";
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { approvedLeaveCheck } from "@/lib/leave/approved-leave";
 import { isWorkingStatus } from "@/lib/staffing/working-status";
 import {
   voidPendingSwaps,
@@ -91,30 +94,68 @@ export function takeOffShift(
 }
 
 /**
- * Why this nurse cannot be added to the shift, or null: there is one record per
- * nurse and shift, and an old one is the history of what happened.
+ * Which of these records were cancelled by Remove, not by an approved leave. The
+ * record does not say; the audit log does: the last entry about a record that
+ * Remove took off is its "deleted" entry (adding her back writes a newer one).
  */
-export function alreadyRecorded(
+export function takenOffByHand(cancelledIds: string[]): Set<string> {
+  if (cancelledIds.length === 0) return new Set();
+  const last = new Map(
+    db
+      .select({ id: exceptionLog.entityId, action: exceptionLog.action })
+      .from(exceptionLog)
+      .where(
+        and(
+          eq(exceptionLog.entityType, "assignment"),
+          inArray(exceptionLog.entityId, cancelledIds),
+        ),
+      )
+      .orderBy(sql`rowid`)
+      .all()
+      .map((entry) => [entry.id, entry.action]),
+  );
+  return new Set(cancelledIds.filter((id) => last.get(id) === "deleted"));
+}
+
+/**
+ * The record this nurse already has on the shift (there is one per nurse and
+ * shift); null when there is none. Her own shift that Remove took off can be put
+ * back (`reuse` its id). Any other record is the history of what happened, and
+ * `refused` says so.
+ */
+export function heldRecord(
   shiftId: string,
   staffId: string,
-): string | null {
+): { refused: string } | { reuse: string } | null {
   const [held] = db
-    .select({ status: assignment.status })
+    .select({
+      id: assignment.id,
+      status: assignment.status,
+      date: shift.date,
+    })
     .from(assignment)
+    .innerJoin(shift, eq(assignment.shiftId, shift.id))
     .where(
       and(eq(assignment.shiftId, shiftId), eq(assignment.staffId, staffId)),
     )
     .all();
   if (!held) return null;
   const name = nameOf(staffId);
-  if (isWorkingStatus(held.status)) return `${name} is already on this shift.`;
+  if (isWorkingStatus(held.status))
+    return { refused: `${name} is already on this shift.` };
+  if (held.status === "cancelled" && takenOffByHand([held.id]).size > 0)
+    return approvedLeaveCheck([staffId])(staffId, held.date)
+      ? { refused: `${name} is on approved leave that day.` }
+      : { reuse: held.id };
   const what =
     held.status === "called_out"
       ? "called out of this shift"
       : held.status === "swapped"
         ? "gave this shift away"
         : "was taken off this shift";
-  return `${name} ${what} and cannot be added to it again: the app keeps that record.`;
+  return {
+    refused: `${name} ${what} and cannot be added to it again: the app keeps that record.`,
+  };
 }
 
 /**
@@ -129,7 +170,7 @@ export function openRequestNote(shiftId: string): string | undefined {
     .where(and(eq(callout.shiftId, shiftId), eq(callout.status, "open")))
     .all().length;
   const openShifts = db
-    .select({ id: openShift.id })
+    .select({ status: openShift.status })
     .from(openShift)
     .where(
       and(
@@ -141,15 +182,20 @@ export function openRequestNote(shiftId: string): string | undefined {
         ]),
       ),
     )
-    .all().length;
-  const total = callouts + openShifts;
+    .all();
+  const total = callouts + openShifts.length;
   if (total === 0) return undefined;
-  if (total === 1)
-    return `There is still an open request for this shift. Close it on the ${callouts ? "Callouts" : "Open Shifts"} page if this nurse covers it.`;
-  const where = !openShifts
-    ? "Callouts"
-    : !callouts
-      ? "Open Shifts"
-      : "Callouts or Open Shifts";
-  return `There are still ${total} open requests for this shift. Close the one this nurse covers on the ${where} page.`;
+  // One an agency was approved for is listed under "All" only.
+  const underAll = openShifts.some((o) => o.status === "approved");
+  const advice = [
+    ...(callouts ? ['"Close without a replacement" on the Callouts page'] : []),
+    ...(openShifts.length
+      ? [
+          `"Cancel request" (the X) on the Open Shifts page${underAll ? ', under "All"' : ""}`,
+        ]
+      : []),
+  ].join(" or ");
+  return total === 1
+    ? `There is still an open request for this shift. If this nurse covers it, choose ${advice}.`
+    : `There are still ${total} open requests for this shift. For the one this nurse covers, choose ${advice}.`;
 }

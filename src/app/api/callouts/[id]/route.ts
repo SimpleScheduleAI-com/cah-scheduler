@@ -12,6 +12,7 @@ import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import { logAuditEvent } from "@/lib/audit/logger";
 import { getEscalationOptions } from "@/lib/callout/escalation";
+import { withCloseReason } from "@/lib/callout/close-callout";
 import { decidePlace } from "@/lib/coverage/place-check";
 import { assignedText } from "@/lib/coverage/fill-text";
 import { canBeCharge } from "@/lib/staffing/qualifications";
@@ -62,11 +63,19 @@ export async function PUT(
 
   const replacementId: string | undefined =
     body.replacementStaffId || undefined;
-  // Without a replacement a callout can only be closed as "run short"; it is
+  // Without a replacement a callout can only be closed, with a reason; it is
   // never marked filled with nobody added.
   if (!replacementId && body.status !== "unfilled_approved") {
     return NextResponse.json(
       { error: "Choose who covers the shift." },
+      { status: 400 },
+    );
+  }
+  const closeReason =
+    typeof body.closeReason === "string" ? body.closeReason.trim() : "";
+  if (!replacementId && !closeReason) {
+    return NextResponse.json(
+      { error: "Say why the callout is closed without a replacement." },
       { status: 400 },
     );
   }
@@ -98,7 +107,14 @@ export async function PUT(
       if (!replacementId) {
         const saved = db
           .update(callout)
-          .set({ ...resolution, status: "unfilled_approved" })
+          .set({
+            ...resolution,
+            escalationStepsTaken: withCloseReason(
+              body.escalationStepsTaken ?? current.escalationStepsTaken,
+              closeReason,
+            ),
+            status: "unfilled_approved",
+          })
           .where(eq(callout.id, id))
           .returning()
           .get();
@@ -106,8 +122,8 @@ export async function PUT(
           entityType: "callout",
           entityId: id,
           action: "updated",
-          description:
-            "Callout closed without a replacement: the shift was approved to run short",
+          description: `Callout closed without a replacement: ${closeReason}`,
+          justification: closeReason,
           previousState: { status: current.status },
           newState: saved as unknown as Record<string, unknown>,
         });

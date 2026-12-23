@@ -534,32 +534,37 @@ export default function CoverageRequestsPage() {
                         <div className="flex gap-1 items-center">
                           {(req.status === "pending_approval" ||
                             req.status === "no_candidates") && (
-                            <>
-                              <Button
-                                size="sm"
-                                onClick={() =>
-                                  guardRealAction(req, () =>
-                                    handleApproveClick(req),
-                                  )
-                                }
-                                disabled={!req.recommendations?.length}
-                              >
-                                Review
-                              </Button>
-                              <Button
-                                size="icon-sm"
-                                variant="outline"
-                                title="Cancel request"
-                                aria-label="Cancel request"
-                                onClick={() =>
-                                  guardRealAction(req, () =>
-                                    handleCancelClick(req),
-                                  )
-                                }
-                              >
-                                <X />
-                              </Button>
-                            </>
+                            <Button
+                              size="sm"
+                              onClick={() =>
+                                guardRealAction(req, () =>
+                                  handleApproveClick(req),
+                                )
+                              }
+                              disabled={!req.recommendations?.length}
+                            >
+                              Review
+                            </Button>
+                          )}
+                          {/* An agency was asked ("approved"), the place is still empty. */}
+                          {[
+                            "pending_approval",
+                            "no_candidates",
+                            "approved",
+                          ].includes(req.status) && (
+                            <Button
+                              size="icon-sm"
+                              variant="outline"
+                              title="Cancel request"
+                              aria-label="Cancel request"
+                              onClick={() =>
+                                guardRealAction(req, () =>
+                                  handleCancelClick(req),
+                                )
+                              }
+                            >
+                              <X />
+                            </Button>
                           )}
                           <EntityHistoryDialog
                             entityId={req.id}

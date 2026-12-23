@@ -1,0 +1,92 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { CLOSE_REASONS } from "@/lib/callout/close-callout";
+
+/**
+ * Asks why a callout is closed with nobody chosen, and says what closing does.
+ * Give it a `key` per callout, so that each one starts with an empty reason.
+ */
+export function CloseCalloutDialog({
+  staffName,
+  shift,
+  saving,
+  error,
+  onCancel,
+  onConfirm,
+}: {
+  staffName: string;
+  shift: string;
+  saving: boolean;
+  /** Why the server refused; shown above the buttons. */
+  error: string | null;
+  onCancel: () => void;
+  onConfirm: (reason: string) => void;
+}) {
+  const [reason, setReason] = useState("");
+  const trimmed = reason.trim();
+  return (
+    <Dialog open onOpenChange={(open) => !open && !saving && onCancel()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Close without a replacement</DialogTitle>
+          <DialogDescription>
+            {staffName}, {shift}. The app stops asking for a replacement and
+            adds nobody to the shift. {staffName} stays marked as called out.
+            The callout cannot be opened again.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-2">
+          <Label htmlFor="close-reason">Reason</Label>
+          <div className="flex flex-wrap gap-2">
+            {CLOSE_REASONS.map((r) => (
+              <Button
+                key={r}
+                type="button"
+                size="sm"
+                variant={trimmed === r ? "default" : "outline"}
+                onClick={() => setReason(r)}
+              >
+                {r}
+              </Button>
+            ))}
+          </div>
+          <Textarea
+            id="close-reason"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Choose one above, or write your own"
+            rows={2}
+          />
+        </div>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onCancel} disabled={saving}>
+            Go back
+          </Button>
+          <Button
+            onClick={() => onConfirm(trimmed)}
+            disabled={!trimmed || saving}
+          >
+            {saving ? "Saving…" : "Close callout"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

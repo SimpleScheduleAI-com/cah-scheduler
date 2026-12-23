@@ -111,7 +111,12 @@ describe("closed vacancies", () => {
     const w = await world();
     const c = w.calloutRow(w.put("out", day(4)));
     expect(
-      (await w.putCallout(c, { status: "unfilled_approved" })).status,
+      (
+        await w.putCallout(c, {
+          status: "unfilled_approved",
+          closeReason: "Ran short",
+        })
+      ).status,
     ).toBe(200);
     expect((await w.fillBy("callout", c, "ann")).status).toBe(409);
     const o = w.openShiftRow(w.put("out2", day(5)));

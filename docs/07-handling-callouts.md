@@ -149,11 +149,11 @@ Request available nurse
 
 Every callout ends in one of these states:
 
-| Status                  | Meaning                                                      |
-| ----------------------- | ------------------------------------------------------------ |
-| **Filled**              | Replacement found! Shift is covered.                         |
-| **Unfilled (Approved)** | No replacement found, but leadership approved running short. |
-| **Open**                | Still looking for coverage                                   |
+| Status                           | Meaning                                                                                                                         |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| **Filled**                       | Replacement found! Shift is covered.                                                                                            |
+| **Closed without a replacement** | Nobody was chosen: the shift runs short, a nurse you added by hand covers it, or it was logged by mistake. The reason is shown. |
+| **Open**                         | Still looking for coverage                                                                                                      |
 
 ---
 
@@ -267,13 +267,14 @@ The callout history table shows one row per callout with:
 | **Called Out**  | Date and time the callout was logged                     |
 | **Replacement** | Full name of the nurse who covered (or "—" if open)      |
 | **Source**      | How they were found — Float Pool, Overtime, Agency, etc. |
-| **Status**      | Open / Filled / Unfilled Approved                        |
+| **Status**      | Open / Filled / Closed without a replacement (with why)  |
 
 ### What You Can Do
 
 1. **Log a callout** — Record when someone can't come in
 2. **Find replacement** — Opens the escalation dialog for any open callout
-3. **View details** — Click the **View** button on any resolved callout to see the full record: shift, reason, replacement, resolved timestamp, and any escalation steps that were tried
+3. **Close without a replacement** — For an open callout that needs nobody else. Choose or write a reason, then click **Close callout**. Use it when the shift runs short, or when you already added a nurse by hand on the schedule. Nobody is added to the shift, the nurse who called out stays marked as called out, and the callout cannot be opened again
+4. **View details** — Click the **View** button on any resolved callout to see the full record: shift, reason, replacement, resolved timestamp, and any escalation steps that were tried
 
 ---
 
@@ -288,7 +289,7 @@ If all escalation steps fail:
 1. Manager reports to leadership (CNO/Director)
 2. Leadership assesses risk
 3. Decision made: Run short or take other action
-4. If approved, callout marked "Unfilled Approved"
+4. If approved, click **Close without a replacement** on the callout and write who approved it
 
 ### Mitigation Strategies
 

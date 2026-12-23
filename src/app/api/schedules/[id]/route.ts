@@ -14,6 +14,7 @@ import {
 } from "@/db/schema";
 import { eq, and, ne, lte, gte } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { takenOffByHand } from "@/lib/schedules/hand-change";
 import {
   insertNotification,
   composeSchedulePublished,
@@ -98,10 +99,15 @@ export async function GET(
     .all();
 
   // Group assignments by shift; nurses who called out or gave the shift away in
-  // an open swap are not on it (a cancelled one is shown struck through)
+  // an open swap are not on it, nor is one taken off by hand (a shift cancelled
+  // by a leave is shown struck through, with "Leave")
+  const byHand = takenOffByHand(
+    assignments.filter((a) => a.status === "cancelled").map((a) => a.id),
+  );
   const assignmentsByShift = new Map<string, typeof assignments>();
   for (const a of assignments) {
-    if (a.status === "called_out" || a.status === "swapped") continue;
+    if (a.status === "called_out" || a.status === "swapped" || byHand.has(a.id))
+      continue;
     const list = assignmentsByShift.get(a.shiftId) ?? [];
     list.push(a);
     assignmentsByShift.set(a.shiftId, list);

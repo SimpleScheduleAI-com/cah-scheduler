@@ -1148,8 +1148,11 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   a delete throws. Remove answered 500 without a message for any shift that had ever
   been in a swap request. Take a nurse off with `takeOffShift`
   (`src/lib/schedules/hand-change.ts`): it voids waiting swaps and keeps a named row as
-  `cancelled`. The cost: she cannot be added to that shift again by hand, because there
-  is one row per nurse and shift.
+  `cancelled`. There is one row per nurse and shift, so adding her back reuses that row
+  (`heldRecord`, 1.32.8). **"cancelled" does not say who cancelled it:** an approved leave
+  writes the same status. `takenOffByHand` asks the audit log (the last entry about the
+  row is "deleted" only after Remove). A new path that cancels or restores a row must
+  write its own audit entry for that row.
 - **A preview with its own rules will disagree with the action.** The approval window
   had a shorter list than the approval. Both call one function; do not add a check to
   only one of the two routes.
