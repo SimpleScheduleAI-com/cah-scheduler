@@ -15,6 +15,7 @@ import {
   type RefusalReason,
 } from "@/lib/engine/scheduler/closing-phase";
 import {
+  finishWithBothTrades,
   finishWithWeekendTrade,
   weekendShareRefusal,
 } from "@/lib/engine/scheduler/weekend-share-step";
@@ -38,6 +39,8 @@ import type {
   StaffLeaveInfo,
 } from "@/lib/engine/rules/types";
 import { addDays, isWeekend } from "@/lib/date/week";
+import { buildFairnessHistory } from "@/lib/history/fairness-history";
+import type { HistorySchedule } from "@/lib/history/record-schedules";
 import {
   defaultUnitConfig,
   makeNeed,
@@ -847,6 +850,59 @@ describe("the guard on the whole result", () => {
     );
     expect(calls).toBe(1);
     expect(outcome).toEqual({ kept: false, refused: null });
+  });
+
+  it("a build made without the record: its own trade first, then the six-month one on top", () => {
+    const own = c();
+    const seen: number[] = [];
+    const finish = (assignments: AssignmentDraft[]) => {
+      seen.push(weekendRowsOf(assignments, "low"));
+      return { assignments };
+    };
+    // The same record on both sides: one trade, exactly as before 1.35.0.
+    const one = finishWithBothTrades(base(), own, { ...own }, FAIR, finish);
+    expect(one).toEqual(finishWithWeekendTrade(base(), own, FAIR, finish));
+
+    // Over six months hi is owed the weekend (low worked ten): the second
+    // trade starts from the first one's build and may give it back.
+    const history = buildFairnessHistory(
+      { id: "s1", unit: UNIT, startDate: START },
+      [
+        {
+          id: "earlier",
+          name: "Earlier",
+          unit: UNIT,
+          startDate: "2026-10-05",
+          endDate: "2026-12-27",
+          status: "published",
+          isEmpty: false,
+        } as unknown as HistorySchedule,
+      ],
+      Array.from({ length: 10 }, (_, i) => ({
+        staffId: "low",
+        date: addDays("2026-10-10", 7 * i),
+        scheduleId: "earlier",
+        unit: UNIT,
+      })),
+      own.staffList,
+      [],
+    );
+    seen.length = 0;
+    const both = finishWithBothTrades(
+      base(),
+      own,
+      { ...own, fairnessHistory: history },
+      FAIR,
+      finish,
+    );
+    // Without a trade, with her own, and what the six months make of that.
+    expect(seen.slice(0, 2)).toEqual([0, 2]);
+    expect(both.plain.assignments).toEqual(base());
+    expect(both.outcome.kept).toBe(true);
+    // The second trade is judged against the first build, not the plain one.
+    expect(weekendRowsOf(both.result.assignments, "low")).toBeLessThanOrEqual(
+      2,
+    );
   });
 
   it("names what speaks against the traded build", () => {

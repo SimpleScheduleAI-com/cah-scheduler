@@ -6,6 +6,69 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.35.1] - 2026-12-24
+
+Fixes after the review of 1.35.0: sharing weekends over six months never costs a wish or a
+dollar for nothing, and nobody is scheduled before her hire date. No database change.
+
+### Fixed
+
+- **Two Fairness schedules had one and two more missed wishes than version 1.34.2 made from
+  the same start.** 1.35.0 also made schedules without the six-month share, to fall back on,
+  but they were not the old ones: a small rule that settled ties was gone, and their weekend
+  trade already worked on six months. Now they are made exactly as in 1.34.2, and the
+  six-month trade is tried on top and kept only when nothing above it gets worse. So
+  Fairness Optimized is never worse than without the share on cover, overtime, wishes,
+  weekends in a row or the weekend limit.
+- **Two Cost Optimized schedules were a little less fair at the same price, or for two
+  dollars more.** Same cause. The schedules without the share are now always made when
+  nurses arrive with weekends in a row, so the cheap ones of 1.34.2 are always there to
+  choose from.
+- **Nobody is scheduled before her hire date.** A nurse entered ahead of her first day could
+  get shifts before it. Generating, open shifts, callouts, swaps and adding by hand now all
+  refuse it with the same words: "not yet hired: starts Mon, Feb 1". Her contract hours
+  count from that day too. Without a hire date nothing changes.
+- **A blank hire date in the Excel import stays blank.** It was stored as the day of the
+  import, which would now block her before that day. A value that is not a date is left
+  blank, with a warning that names the row.
+
+### Added
+
+- **The cards and the schedule page name nurses far above their fair number of weekends,
+  with the reason,** for example "Still high over six months: Ann Lee, 9 weekends (fair number
+  3.4; the full-time RNs below their number already work the weekend limit, 3 of 4)". Before, only the nurses far below were named. A nurse below who works the limit now
+  reads so, instead of "no trade was possible".
+
+### Measured
+
+The 14 rosters of 1.35.0 with three seeds each, 138 schedules, each also made by 1.34.2 from a
+copy of the same database, so the two never compare different histories:
+
+- 89 of 138 Fairness schedules are the same. In every other one the first step of the
+  fairness order on which the two differ is better. Missed wishes 496 (500 before), weekends
+  over the limit 49 (54), nurses with too many weekends in a row 28 (31); places filled and
+  staff overtime the same.
+- Of 66 Cost Optimized schedules made by both, 46 are the same; the others are cheaper, or
+  cost the same and are fairer. The Cost option is now offered on three schedules where it
+  was not, and no longer on one, where it would save nothing.
+- The gap over six months is on average 3.2 weekends, 3.8 with 1.34.2. It is wider in 3 of 60
+  schedules, each time because of a step that comes first: a missed wish less, or one weekend
+  in a row less.
+- No schedule changed because of the hire date: no roster here has one inside its dates.
+- Later schedules take about half as long again as with 1.34.2: up to fifteen are made, not
+  ten. First schedules take the same time.
+
+### Files
+
+- `src/lib/engine/scheduler/`: `weekend-share-step.ts`, `weekend-fair-number.ts`,
+  `runner.ts`, `index.ts`, `scoring.ts`, `types.ts`, `greedy.ts`, `local-search.ts`,
+  `agency.ts`, `eligibility.ts`, `contract.ts`, `validate-output.ts`;
+  `src/lib/staffing/hire-date.ts` (new); `src/lib/coverage/place-check.ts`;
+  `src/lib/swap/swap-check.ts`; `src/lib/history/fairness-history.ts`;
+  `src/lib/import/parse-excel.ts`; `src/lib/scenarios/fairness-order.ts`,
+  `variant-wording.ts`; `src/components/schedule/weekend-share-note.tsx`; the `scenarios` and
+  `schedules/[id]` routes; tests; docs.
+
 ## [1.35.0] - 2026-12-24
 
 Weekends are shared over six months, not one schedule at a time. Founder decision of

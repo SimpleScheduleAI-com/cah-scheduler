@@ -112,6 +112,8 @@ function pickBest(
       context.unitConfig,
       weekendTargets(context),
       context.publicHolidays.map((h) => h.date),
+      undefined,
+      context.recentWeekends,
     );
     const bestScore = softPenalty(
       best,
@@ -124,6 +126,8 @@ function pickBest(
       context.unitConfig,
       weekendTargets(context),
       context.publicHolidays.map((h) => h.date),
+      undefined,
+      context.recentWeekends,
     );
     return score < bestScore ? candidate : best;
   });

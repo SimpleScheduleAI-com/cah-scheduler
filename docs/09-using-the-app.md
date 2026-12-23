@@ -447,7 +447,7 @@ Once you save a census tier for a shift:
 
 ### What Is a Scenario?
 
-Every time you click **"Generate Schedule"**, the app makes five complete schedules in slightly different ways (ten or fifteen when there are schedules before it) and offers you two of them:
+Every time you click **"Generate Schedule"**, the app makes five complete schedules in slightly different ways (ten to fifteen when there are schedules before it) and offers you two of them:
 
 | Option                 | What it is                                                                       | Put on the schedule?                                             |
 | ---------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------- |

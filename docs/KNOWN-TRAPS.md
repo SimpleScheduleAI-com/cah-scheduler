@@ -1288,3 +1288,14 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
   use of it must keep that: `sixMonths` missing is not a gap of 0.
 - **The fair number can be out of reach.** When the regular nurses of a role all work the
   weekend limit, part-timers stay above their number: the limit comes first.
+- **"The same build without it" must be the old build (1.35.1).** 1.35.0 made builds
+  without the six-month share as a safety, but the old tie-break was gone from them and
+  their weekend trade worked on six months. None of them was the build of the version
+  before, and two schedules came out worse on a step above the new one. Check a safety
+  build against the old version's output, pair by pair, from a copy of the same database.
+- **Compare two versions from the same start.** Two chains of schedules drift apart after
+  the first difference, and every later row then compares two different histories. Copy the
+  database before each schedule and let the old version make that one schedule from it.
+- **Hire dates of staff imported before 1.35.1 may be the day of the import.** A blank cell
+  was stored as "today". Nobody is placed before her hire date now, so for a schedule that
+  starts before the import, look at the hire dates first.

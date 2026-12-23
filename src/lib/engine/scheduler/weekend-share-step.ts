@@ -66,6 +66,8 @@ function placesFilled(
 }
 
 /** The nurses clearly below their fair number, with their whole weekends below. */
+const aboveIn = (rows: readonly AssignmentDraft[], context: SchedulerContext) =>
+  clearlyAbove(weekendSharers(context), weekendsWorkedByStaff(rows, context));
 const belowIn = (
   assignments: readonly AssignmentDraft[],
   context: SchedulerContext,
@@ -158,13 +160,23 @@ export function weekendShareRefusal(
   return null;
 }
 
+/** A build finished with or without the trades. */
+export interface FinishedBuild<T> {
+  /** The build to use. */
+  result: T;
+  /** The one without the trades; the same object when they were not kept. */
+  plain: T;
+  /** The list `result` was finished from. */
+  closed: AssignmentDraft[];
+  outcome: WeekendShareOutcome;
+}
+
 /**
  * Ends a build with the weekend trade: `closed` is the closing phase's result,
  * `finish` whatever the build runs after that phase. It is called on `closed`
  * and, when trades were found, on the traded list too, so it must give the
- * same answer for the same list and keep nothing between calls. `result` is
- * the build to use, `plain` the one without the trades (the same object when
- * they were not kept).
+ * same answer for the same list and keep nothing between calls. `finished`:
+ * `finish(closed)`, when the caller already has it.
  */
 export function finishWithWeekendTrade<
   T extends { assignments: AssignmentDraft[] },
@@ -173,11 +185,13 @@ export function finishWithWeekendTrade<
   context: SchedulerContext,
   weights: Pick<WeightProfile, "costPolicy">,
   finish: (assignments: AssignmentDraft[]) => T,
-): { result: T; plain: T; outcome: WeekendShareOutcome } {
+  finished?: T,
+): FinishedBuild<T> {
   const tradedList = tradeWeekends(closed, context, weights);
-  const plain = finish(closed);
+  const plain = finished ?? finish(closed);
+  const none = { kept: false, refused: null };
   if (tradedList === closed)
-    return { result: plain, plain, outcome: { kept: false, refused: null } };
+    return { result: plain, plain, closed, outcome: none };
   const traded = finish(tradedList);
   const refused = weekendShareRefusal(
     traded.assignments,
@@ -185,20 +199,63 @@ export function finishWithWeekendTrade<
     context,
   );
   if (refused === null)
-    return { result: traded, plain, outcome: { kept: true, refused: null } };
-  const after = belowIn(traded.assignments, context);
-  const wouldHelp = [...belowIn(plain.assignments, context)]
-    .filter(([id, n]) => (after.get(id) ?? 0) < n)
-    .map(([id]) => id);
+    return {
+      result: traded,
+      plain,
+      closed: tradedList,
+      outcome: { kept: true, refused: null },
+    };
+  const wouldHelp = [belowIn, aboveIn].flatMap((off) => {
+    const after = off(traded.assignments, context);
+    return [...off(plain.assignments, context)]
+      .filter(([id, n]) => (after.get(id) ?? 0) < n)
+      .map(([id]) => id);
+  });
   return {
     result: plain,
     plain,
+    closed,
     outcome: { kept: false, refused, wouldHelp },
   };
 }
 
 /**
- * `share` with, on each low nurse a trade would have helped, the way in which
+ * Ends a build made without the six-month share (1.35.1): first with the trade
+ * as `own`, the context it was built with, sees it, which gives the build of
+ * 1.34.2; then with the trade over six months (`measured`) on top, kept only
+ * when it is no worse than that. The outcome is the second one's: the cards
+ * speak of six months.
+ */
+export function finishWithBothTrades<
+  T extends { assignments: AssignmentDraft[] },
+>(
+  closed: AssignmentDraft[],
+  own: SchedulerContext,
+  measured: SchedulerContext,
+  weights: Pick<WeightProfile, "costPolicy">,
+  finish: (assignments: AssignmentDraft[]) => T,
+): FinishedBuild<T> {
+  const first = finishWithWeekendTrade(closed, own, weights, finish);
+  if (own.fairnessHistory === measured.fairnessHistory) return first;
+  const second = finishWithWeekendTrade(
+    first.closed,
+    measured,
+    weights,
+    finish,
+    first.result,
+  );
+  return {
+    ...second,
+    plain: first.plain,
+    outcome: {
+      ...second.outcome,
+      kept: first.outcome.kept || second.outcome.kept,
+    },
+  };
+}
+
+/**
+ * `share` with, on each low or high nurse a trade would have helped, the way in which
  * the finished build with the trades was worse. The others read that no trade
  * was possible, also when the trades helped nobody in the end.
  */
@@ -208,10 +265,13 @@ export function withTradeRefusal(
 ): WeekendShareFigures {
   const worse = trade?.refused;
   if (!worse || worse === "no nurse helped") return share;
+  const marked = <N extends { staffId: string }>(list: N[]): N[] =>
+    list.map((n) =>
+      trade.wouldHelp?.includes(n.staffId) ? { ...n, tradeWorse: worse } : n,
+    );
   return {
     ...share,
-    low: share.low.map((n) =>
-      trade.wouldHelp?.includes(n.staffId) ? { ...n, tradeWorse: worse } : n,
-    ),
+    low: marked(share.low),
+    ...(share.high ? { high: marked(share.high) } : {}),
   };
 }

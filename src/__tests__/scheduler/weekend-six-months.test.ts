@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { addDays } from "@/lib/date/week";
 import {
   buildFairnessHistory,
+  recentWeekends,
   type FairnessHistory,
 } from "@/lib/history/fairness-history";
 import type { HistorySchedule } from "@/lib/history/record-schedules";
@@ -31,6 +32,7 @@ import {
   OWED_WEEKENDS_COUNTED,
   softPenalty,
 } from "@/lib/engine/scheduler/scoring";
+import { withTradeRefusal } from "@/lib/engine/scheduler/weekend-share-step";
 import { tradeWeekends } from "@/lib/engine/scheduler/closing-phase";
 import { buildStateFrom } from "@/lib/engine/scheduler/understaffed";
 import {
@@ -207,6 +209,27 @@ describe("the fair number over six months", () => {
     expect(weekendTargets(c).get("a")).toBeCloseTo(2);
   });
 
+  it("switched off, the share is this schedule's alone and nobody is owed a weekend", () => {
+    const c = world([nurse("a"), nurse("b")], { a: 8, b: 0 });
+    const off: SchedulerContext = {
+      ...c,
+      fairnessHistory: { ...c.fairnessHistory!, shareOff: true },
+    };
+    const rows = [...weekends("a", 1), ...weekends("b", 1)];
+    expect(weekendTargets(off).size).toBe(0);
+    expect(sharesOf(rows, off)).toEqual(
+      sharesOf(rows, world([nurse("a"), nurse("b")], null)),
+    );
+  });
+
+  it("the tie-break of those builds counts the weeks just before, less the last seven days", () => {
+    const { fairnessHistory } = world([nurse("a"), nurse("b")], { a: 8, b: 0 });
+    // Before Monday 1 March: three weeks back is 8 February; 20 February is
+    // more than seven days before the start, 13 February too.
+    expect(recentWeekends(fairnessHistory!, 3)).toEqual(new Map([["a", 2]]));
+    expect(recentWeekends(fairnessHistory!, 26)).toEqual(new Map([["a", 8]]));
+  });
+
   it("a weekend the start cuts in two is one weekend", () => {
     const c = world([nurse("a"), nurse("b")], { a: 1, b: 1 });
     const cut: SchedulerContext = {
@@ -259,6 +282,70 @@ describe("the fair number over six months", () => {
       most: 6,
       widestGap: 5,
     });
+  });
+});
+
+describe("who is above her number, and why (1.35.1)", () => {
+  // a and b full-time, p half-time: p has 8 of the 8 earlier weekends.
+  const staff = [
+    nurse("a"),
+    nurse("b"),
+    nurse("p", { fte: 0.5, employmentType: "part_time" }),
+  ];
+  const wordsOf = (rows: AssignmentDraft[], c: SchedulerContext) =>
+    weekendShareWords(
+      weekendShareFigures(rows, c),
+      { a: "Ann N", b: "Bea N", p: "Pat N" },
+      "generated",
+    )!;
+  const c = world(staff, { a: 1, b: 1, p: 8 });
+
+  it("the full-time nurses below their number are at the weekend limit", () => {
+    // 17 weekends in proportion to hours: 6.8, 6.8 and 3.4.
+    const words = wordsOf(
+      [...weekends("a", 3), ...weekends("b", 3), ...weekends("p", 1)],
+      c,
+    );
+    expect(words.high!.shown).toBe(
+      "Still high over six months: Pat N, 9 weekends (fair number 3.4; the full-time RNs below their number already work the weekend limit, 3 of 4).",
+    );
+    expect(words.low!.shown).toContain(
+      "Ann N, 4 weekends (fair number 6.8; works the weekend limit in this schedule, 3 of 4)",
+    );
+  });
+
+  it("does not claim the limit when one of them could work more", () => {
+    const rows = [
+      ...weekends("a", 3),
+      ...weekends("b", 2),
+      ...weekends("p", 1),
+    ];
+    expect(wordsOf(rows, c).high!.shown).toContain("no trade was possible");
+    const figures = weekendShareFigures(rows, c)!;
+    const marked = withTradeRefusal(figures, {
+      kept: false,
+      refused: "unmetPreferences",
+      wouldHelp: ["p"],
+    });
+    expect(weekendShareWords(marked, {}, "generated")!.high!.shown).toContain(
+      "made the schedule worse in another way: more unmet preferences",
+    );
+    // The schedule page says nothing about trades.
+    expect(weekendShareWords(figures, {}, "now")!.high!.shown).toMatch(
+      /\(fair number [\d.]+\)\.$/,
+    );
+  });
+
+  it("weekends that are all from before are said to be", () => {
+    const rows = [...weekends("a", 3), ...weekends("b", 3)];
+    expect(wordsOf(rows, c).high!.shown).toContain(
+      "8 weekends (fair number 3.2; none in this schedule, all from before)",
+    );
+  });
+
+  it("without an earlier schedule nobody is named", () => {
+    const alone = world(staff, null);
+    expect(wordsOf(weekends("p", 4), alone).high).toBeNull();
   });
 });
 

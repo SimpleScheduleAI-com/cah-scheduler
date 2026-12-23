@@ -46,7 +46,7 @@ import {
 } from "./closing-phase";
 import { ensureChargeFlags } from "./charge-flag";
 import {
-  finishWithWeekendTrade,
+  finishWithBothTrades,
   withTradeRefusal,
   type WeekendShareOutcome,
 } from "./weekend-share-step";
@@ -57,7 +57,11 @@ import {
   type CostShift,
   type CostStaff,
 } from "@/lib/cost/labor-cost";
-import { incomingRun } from "@/lib/history/fairness-history";
+import {
+  incomingRun,
+  recentWeekends,
+  type FairnessHistory,
+} from "@/lib/history/fairness-history";
 import { loadCostStaff } from "@/lib/cost/schedule-cost";
 import {
   markJobQueued,
@@ -952,6 +956,8 @@ interface FiveBuildsInput {
   costRates: Map<string, CostStaff>;
   seeds: { baseline: number; fairness: number; cost: number };
   source: (way: BuildWay) => BuildSource;
+  /** Leaves the two Fairness builds out. */
+  costOnly?: boolean;
   /** Reports that build `n` of these five starts, `percent` as for five builds in all. */
   progress: (percent: number, n: number) => void;
 }
@@ -969,6 +975,7 @@ async function makeFiveBuilds({
   costRates,
   seeds,
   source,
+  costOnly = false,
   progress,
 }: FiveBuildsInput) {
   const fairnessHistory = context.fairnessHistory ?? null;
@@ -977,8 +984,10 @@ async function makeFiveBuilds({
     [...costRates].map(([id, c]) => [id, c.hourlyRate]),
   );
   const costContext: SchedulerContext = { ...context, hourlyRates };
-  // The weekend trade always reads the record (1.35.0): it works on the
-  // finished build, and its own guard compares with and without the trades.
+  const { recentWeekends } = context;
+  // Every build ends with the weekend trade over six months, also one made
+  // without them (finishWithBothTrades): its guard compares the finished
+  // builds, and the cards may then say that no trade was possible.
   const tradeHistory = measured.fairnessHistory ?? null;
 
   // (1) The baseline build: BALANCED weights, then the weekend exchanges
@@ -987,7 +996,12 @@ async function makeFiveBuilds({
   // the closing phase (closingPhase: missed preferences, runs of weekends,
   // quick turnarounds). It is the pool's coverage reference and its first
   // member.
-  progress(10, 1);
+  let made = 0;
+  const step = async (percent: number) => {
+    if (made > 0) await yieldToEventLoop();
+    progress(percent, ++made);
+  };
+  await step(10);
   // The closing phase runs after the free exchanges, not before them
   // (`callerRunsClosingPhase`): the exchanges then see the build they saw
   // before 1.24.0, and the closing phase stays the last step that moves
@@ -999,7 +1013,7 @@ async function makeFiveBuilds({
     1500,
     undefined,
     balancedSeed,
-    { callerRunsClosingPhase: true, fairnessHistory },
+    { callerRunsClosingPhase: true, fairnessHistory, recentWeekends },
   );
   const freeExchanges = freeExchangesAndRuns(balancedGenerated, context);
   // The build ends with the final fill (fillOpenGaps, 1.27.0: an open place
@@ -1007,12 +1021,13 @@ async function makeFiveBuilds({
   // the charge flag (ensureChargeFlags, 1.25.1), as every build does; its
   // list of short shifts is read again when either changes anything.
   // Before them, the weekend trade (1.33.0), kept only when the finished
-  // build is no worse for it (finishWithWeekendTrade). `balancedResult`, the
+  // build is no worse for it (finishWithBothTrades). `balancedResult`, the
   // baseline without the trade, is what the two derived builds start from:
   // each makes its own trades at its own end, so each is compared with the
   // build it would have been, and no trade here can make them worse.
-  const balancedEnded = finishWithWeekendTrade(
+  const balancedEnded = finishWithBothTrades(
     freeExchanges.result.assignments,
+    context,
     measured,
     BALANCED,
     (closed) => {
@@ -1038,96 +1053,97 @@ async function makeFiveBuilds({
     balancedEnded.outcome,
   );
 
-  await yieldToEventLoop();
+  const fairnessBuilds = async () => {
+    // (2) The Fairness own run: the full pipeline (construction, repair,
+    // local search, sweeps, levelling) under FAIR weights and its own seed.
+    await step(45);
+    const fairOwnRun = generateSchedule(
+      scheduleId,
+      FAIR,
+      1500,
+      undefined,
+      fairSeed,
+      { fairnessHistory, tradeHistory, recentWeekends },
+    );
+    const fairOwn = measureCandidate(
+      source("fairness own run"),
+      fairOwnRun.assignments,
+      fairOwnRun.understaffed,
+      measured,
+      costRates,
+      fairOwnRun.weekendHandOffs,
+      fairOwnRun.finalFill,
+      fairOwnRun.weekendTrade,
+    );
 
-  // (2) The Fairness own run: the full pipeline (construction, repair,
-  // local search, sweeps, levelling) under FAIR weights and its own seed.
-  progress(45, 2);
-  const fairOwnRun = generateSchedule(
-    scheduleId,
-    FAIR,
-    1500,
-    undefined,
-    fairSeed,
-    { fairnessHistory, tradeHistory },
-  );
-  const fairOwn = measureCandidate(
-    source("fairness own run"),
-    fairOwnRun.assignments,
-    fairOwnRun.understaffed,
-    measured,
-    costRates,
-    fairOwnRun.weekendHandOffs,
-    fairOwnRun.finalFill,
-    fairOwnRun.weekendTrade,
-  );
-
-  // (3) The Fairness build derived from the baseline: the guarded Fairness
-  // sweep (guardedFairnessSweep: no exchange that adds a missed preference,
-  // none that adds overtime; since the baseline takes the free exchanges
-  // itself, it usually finds nothing more), then overtime relief, the step
-  // that gives staff overtime to agency where agency can take it, the
-  // agency pass, levelling and relief in turn (levelAndRelieve), and the
-  // closing phase (closingPhase). Kept
-  // beside the own run because an independent FAIR run can produce a worse
-  // weekend distribution (its high preference weight honours avoidWeekends
-  // flags and concentrates weekends on fewer staff); starting from the
-  // baseline avoids that.
-  //
-  // No local-search pass is run here (v1.7.10). The 300-iteration pass with
-  // FAIR weights (added v1.7.5) was harmful after v1.7.9:
-  // staffConsecWeekendDelta made the local-search accept far more swaps
-  // under FAIR's high consecutiveWeekends weight, but FAIR's preference
-  // weight (2.0) simultaneously moved avoidWeekends nurses below their
-  // weekend minimum — a shortfall the scoring function has no penalty for
-  // and the sweep had no signal to repair. Since v1.7.9 the sweep's
-  // computeSwapDeltaPenalty already includes staffConsecWeekendDelta, so
-  // consecutive-weekend streak repair under FAIR's consecutiveWeekends: 15.0
-  // weight is handled by the sweep directly.
-  progress(53, 3);
-  const fairSwept = guardedFairnessSweep(balancedResult.assignments, context);
-  recomputeOvertimeFlags(fairSwept, context.priorAssignments ?? []);
-  const fairRelieved = relieveOvertime(fairSwept, context, FAIR);
-  recomputeOvertimeFlags(fairRelieved, context.priorAssignments ?? []);
-  const fairHanded = replaceStaffOvertimeWithAgency(fairRelieved, context);
-  recomputeOvertimeFlags(fairHanded, context.priorAssignments ?? []);
-  const fairAgency = replaceAgencyShifts(fairHanded, context, FAIR);
-  recomputeOvertimeFlags(fairAgency, context.priorAssignments ?? []);
-  // Last before the charge flag, as in generateSchedule: a regular nurse
-  // still over the weekend limit gives a whole weekend to per-diem, a
-  // regular nurse with room, or agency (handOffExtraWeekends).
-  // The weekend trade before it, as in generateSchedule.
-  const fairEnded = finishWithWeekendTrade(
-    closingPhase(levelAndRelieve(fairAgency, context, FAIR), context, FAIR),
-    measured,
-    FAIR,
-    (closed) => {
-      const handOff = handOffExtraWeekends(closed, context, FAIR);
-      const fill = emptyFinalFill();
-      const assignments = ensureChargeFlags(
-        replaceStaffOvertimeWithAgency(
-          fillOpenGaps(handOff.assignments, context, FAIR.costPolicy, fill),
+    // (3) The Fairness build derived from the baseline: the guarded Fairness
+    // sweep (guardedFairnessSweep: no exchange that adds a missed preference,
+    // none that adds overtime; since the baseline takes the free exchanges
+    // itself, it usually finds nothing more), then overtime relief, the step
+    // that gives staff overtime to agency where agency can take it, the
+    // agency pass, levelling and relief in turn (levelAndRelieve), and the
+    // closing phase (closingPhase). Kept
+    // beside the own run because an independent FAIR run can produce a worse
+    // weekend distribution (its high preference weight honours avoidWeekends
+    // flags and concentrates weekends on fewer staff); starting from the
+    // baseline avoids that.
+    //
+    // No local-search pass is run here (v1.7.10). The 300-iteration pass with
+    // FAIR weights (added v1.7.5) was harmful after v1.7.9:
+    // staffConsecWeekendDelta made the local-search accept far more swaps
+    // under FAIR's high consecutiveWeekends weight, but FAIR's preference
+    // weight (2.0) simultaneously moved avoidWeekends nurses below their
+    // weekend minimum — a shortfall the scoring function has no penalty for
+    // and the sweep had no signal to repair. Since v1.7.9 the sweep's
+    // computeSwapDeltaPenalty already includes staffConsecWeekendDelta, so
+    // consecutive-weekend streak repair under FAIR's consecutiveWeekends: 15.0
+    // weight is handled by the sweep directly.
+    await step(53);
+    const fairSwept = guardedFairnessSweep(balancedResult.assignments, context);
+    recomputeOvertimeFlags(fairSwept, context.priorAssignments ?? []);
+    const fairRelieved = relieveOvertime(fairSwept, context, FAIR);
+    recomputeOvertimeFlags(fairRelieved, context.priorAssignments ?? []);
+    const fairHanded = replaceStaffOvertimeWithAgency(fairRelieved, context);
+    recomputeOvertimeFlags(fairHanded, context.priorAssignments ?? []);
+    const fairAgency = replaceAgencyShifts(fairHanded, context, FAIR);
+    recomputeOvertimeFlags(fairAgency, context.priorAssignments ?? []);
+    // Last before the charge flag, as in generateSchedule: a regular nurse
+    // still over the weekend limit gives a whole weekend to per-diem, a
+    // regular nurse with room, or agency (handOffExtraWeekends).
+    // The weekend trade before it, as in generateSchedule.
+    const fairEnded = finishWithBothTrades(
+      closingPhase(levelAndRelieve(fairAgency, context, FAIR), context, FAIR),
+      context,
+      measured,
+      FAIR,
+      (closed) => {
+        const handOff = handOffExtraWeekends(closed, context, FAIR);
+        const fill = emptyFinalFill();
+        const assignments = ensureChargeFlags(
+          replaceStaffOvertimeWithAgency(
+            fillOpenGaps(handOff.assignments, context, FAIR.costPolicy, fill),
+            context,
+            true,
+          ),
           context,
-          true,
-        ),
-        context,
-      );
-      return { assignments, handedOff: handOff.handedOff, fill };
-    },
-  );
-  const fairFinal = fairEnded.result.assignments;
-  const fairDerived = measureCandidate(
-    source("fairness derived"),
-    fairFinal,
-    describeUnderstaffed(fairFinal, context),
-    measured,
-    costRates,
-    fairEnded.result.handedOff,
-    fairEnded.result.fill,
-    fairEnded.outcome,
-  );
-
-  await yieldToEventLoop();
+        );
+        return { assignments, handedOff: handOff.handedOff, fill };
+      },
+    );
+    const fairFinal = fairEnded.result.assignments;
+    const fairDerived = measureCandidate(
+      source("fairness derived"),
+      fairFinal,
+      describeUnderstaffed(fairFinal, context),
+      measured,
+      costRates,
+      fairEnded.result.handedOff,
+      fairEnded.result.fill,
+      fairEnded.outcome,
+    );
+    return [fairOwn, fairDerived];
+  };
+  const fairBuilds = costOnly ? [] : await fairnessBuilds();
 
   // (4) The Cost own run: the full pipeline under COST_OPTIMIZED weights,
   // its own seed and the rates, constructed with BALANCED weights (the
@@ -1135,14 +1151,14 @@ async function makeFiveBuilds({
   // at that stage depletes low-hour staff early and paradoxically creates
   // more structural OT — the cost personality is applied in the local
   // search and sweeps).
-  progress(65, 4);
+  await step(65);
   const costOwnRun = generateSchedule(
     scheduleId,
     COST_OPTIMIZED,
     1500,
     BALANCED,
     costSeed,
-    { hourlyRates, fairnessHistory, tradeHistory },
+    { hourlyRates, fairnessHistory, tradeHistory, recentWeekends },
   );
   const costOwn = measureCandidate(
     source("cost own run"),
@@ -1164,7 +1180,7 @@ async function makeFiveBuilds({
   // shift (up to the 60-hour rule) when that is cheaper, so this build may
   // hold more overtime than the baseline; the picks judge it on the
   // fairness order and dollars like any other build.
-  progress(73, 5);
+  await step(73);
   const costBase = balancedResult.assignments.map((a) => ({ ...a }));
   const afterCostOTSweep = overtimeReductionSweep(
     costBase,
@@ -1186,12 +1202,13 @@ async function makeFiveBuilds({
     COST_OPTIMIZED,
   );
   recomputeOvertimeFlags(costAgency, context.priorAssignments ?? []);
-  const costEnded = finishWithWeekendTrade(
+  const costEnded = finishWithBothTrades(
     closingPhase(
       levelAndRelieve(costAgency, costContext, COST_OPTIMIZED),
       costContext,
       COST_OPTIMIZED,
     ),
+    costContext,
     { ...measured, hourlyRates },
     COST_OPTIMIZED,
     (closed) => {
@@ -1215,10 +1232,8 @@ async function makeFiveBuilds({
     costEnded.outcome,
   );
 
-  await yieldToEventLoop();
-
   return {
-    builds: [baseline, fairOwn, fairDerived, costOwn, costDerived],
+    builds: [baseline, ...fairBuilds, costOwn, costDerived],
     freeExchanges,
   };
 }
@@ -1370,20 +1385,23 @@ async function runLockedJob(
     // Fairness is therefore never worse than it would have been without the
     // record on any step above weekends in a row.
     // The same goes for the weekends over six months, which steer the
-    // placement too (1.35.0): the second five place without them. When both
-    // steer it and the fairest of the ten is not spotless (cover, overtime,
-    // preferences, runs or the weekend limit leave something to gain), five
-    // more count the runs alone, as 1.34.2 did: Fairness is then never worse
-    // on those steps than with the runs alone.
+    // placement too (1.35.0): the second five are made without them, and when
+    // nurses also arrive with a run, a third set counts the runs alone. The
+    // builds of those two sets are the builds of 1.34.2, tie-break and trade
+    // included, each with the six-month trade tried on top (1.35.1): neither
+    // card is then worse than without the six-month share on any step above
+    // it. When the fairest of the ten is spotless no Fairness build can do
+    // better there, and the third set holds the Cost builds alone.
     const history = context.fairnessHistory;
     const arrivesWithRun = context.staffList.some(
       (s) => s.isActive && incomingRun(history, s.id).length > 0,
     );
     const placesByShare = weekendTargets(context).size > 0;
-    const arrives = placesByShare || arrivesWithRun;
-    let total = arrives ? 10 : 5;
-    // What the progress bar keeps room for, whether the last five are made or not.
-    const room = placesByShare && arrivesWithRun ? 15 : total;
+    const again = placesByShare || arrivesWithRun;
+    const third = placesByShare && arrivesWithRun;
+    let total = again ? 10 : 5;
+    // What the progress bar keeps room for, made or not.
+    const room = third ? 15 : total;
     const seeds = {
       baseline: balancedSeed,
       fairness: fairSeed,
@@ -1408,38 +1426,40 @@ async function runLockedJob(
     });
     const { freeExchanges } = counted;
     const builds = [...counted.builds];
-    if (arrives) {
-      const plain = await makeFiveBuilds({
-        scheduleId,
-        context: { ...context, fairnessHistory: undefined },
-        measured: context,
-        costRates,
-        seeds,
-        source: (way) => `${way}${RUNS_NOT_COUNTED}`,
-        progress: reportFrom(5),
-      });
-      builds.push(...plain.builds);
-    }
-    if (
-      history &&
-      placesByShare &&
-      arrivesWithRun &&
-      !spotless(pickFairest(eligiblePool(builds)))
-    ) {
-      total = 15;
-      const runsOnly = await makeFiveBuilds({
+    // The builds without the six-month share: on the runs or on nothing.
+    const withoutShare = async (
+      fairnessHistory: FairnessHistory | undefined,
+      suffix: typeof RUNS_NOT_COUNTED | typeof SHARE_NOT_COUNTED,
+      costOnly = false,
+    ) => {
+      const made = await makeFiveBuilds({
         scheduleId,
         context: {
           ...context,
-          fairnessHistory: { ...history, placeWithoutShare: true },
+          fairnessHistory,
+          recentWeekends: recentWeekends(
+            history!,
+            context.unitConfig?.schedulePeriodWeeks ?? 6,
+          ),
         },
         measured: context,
         costRates,
         seeds,
-        source: (way) => `${way}${SHARE_NOT_COUNTED}`,
-        progress: reportFrom(10),
+        source: (way) => `${way}${suffix}`,
+        costOnly,
+        progress: reportFrom(builds.length),
       });
-      builds.push(...runsOnly.builds);
+      builds.push(...made.builds);
+    };
+    if (again) await withoutShare(undefined, RUNS_NOT_COUNTED);
+    if (third) {
+      const costOnly = spotless(pickFairest(eligiblePool(builds)));
+      total = costOnly ? 13 : 15;
+      await withoutShare(
+        { ...history!, shareOff: true },
+        SHARE_NOT_COUNTED,
+        costOnly,
+      );
     }
 
     // ── 3. The pool and the two picks ─────────────────────────────────────

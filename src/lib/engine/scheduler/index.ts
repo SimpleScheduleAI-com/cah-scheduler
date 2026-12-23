@@ -22,7 +22,7 @@ import {
 import { relieveOvertime } from "./overtime-relief";
 import { levelAndRelieve } from "./level-and-relieve";
 import { closingPhase } from "./closing-phase";
-import { finishWithWeekendTrade } from "./weekend-share-step";
+import { finishWithBothTrades } from "./weekend-share-step";
 import { ensureChargeFlags } from "./charge-flag";
 import { periodOfDates, scaledWeekendLimit } from "./weekends-worked";
 import { outsideAssignmentDrafts } from "@/lib/staffing/outside-assignments";
@@ -138,8 +138,10 @@ export function generateSchedule(
     callerRunsClosingPhase?: boolean;
     /** The record of earlier schedules, when the caller already holds it; null: not counted. */
     fairnessHistory?: FairnessHistory | null;
-    /** The record the weekend trade reads when the builds before it did not (1.35.0); without, `fairnessHistory`. */
+    /** The whole record, for the second weekend trade of a build made without the six-month share (`finishWithBothTrades`). */
     tradeHistory?: FairnessHistory | null;
+    /** SchedulerContext.recentWeekends. */
+    recentWeekends?: ReadonlyMap<string, number>;
   },
 ): GenerationResult {
   // Generate a seed if not provided (time-based — not reproducible, but fine for
@@ -150,6 +152,7 @@ export function generateSchedule(
     fairnessHistory: opts?.fairnessHistory,
   });
   if (opts?.hourlyRates) context.hourlyRates = opts.hourlyRates;
+  if (opts?.recentWeekends) context.recentWeekends = opts.recentWeekends;
 
   const _t0 = Date.now();
 
@@ -286,8 +289,9 @@ export function generateSchedule(
   // worse (weekend-share-step.ts).
   const ended = opts?.callerRunsClosingPhase
     ? null
-    : finishWithWeekendTrade(
+    : finishWithBothTrades(
         closingPhase(levelled, context, weights),
+        context,
         opts?.tradeHistory
           ? { ...context, fairnessHistory: opts.tradeHistory }
           : context,

@@ -119,6 +119,23 @@ describe("passesHardRules", () => {
     expect(passesHardRules(makeStaff(), makeShift(), state, ctx)).toBe(true);
   });
 
+  // Rule 0b: hire date (1.35.1)
+  it("blocks a nurse before her hire date, with the date she starts", () => {
+    const later = makeStaff({ hireDate: "2026-02-10" });
+    expect(passesHardRules(later, makeShift(), state, ctx)).toBe(false);
+    expect(getRejectionReasons(later, makeShift(), state, ctx)).toEqual([
+      "not yet hired: starts Tue, Feb 10",
+    ]);
+  });
+  it.each(["2026-02-09", "2020-01-01", "", undefined])(
+    "does not block with hire date %j (that day, earlier, or not known)",
+    (hireDate) => {
+      const nurse = makeStaff({ hireDate });
+      expect(passesHardRules(nurse, makeShift(), state, ctx)).toBe(true);
+      expect(getRejectionReasons(nurse, makeShift(), state, ctx)).toEqual([]);
+    },
+  );
+
   // Rule 1: Approved leave
   it("blocks staff on approved leave", () => {
     ctx = makeContext({

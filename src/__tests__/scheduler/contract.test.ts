@@ -187,6 +187,20 @@ describe("buildTargets (42-day period, 12-hour shifts)", () => {
     expect(targetOf(a, buildCtx([a], { leaves: [leave] }))).toBe(108);
   });
 
+  it("counts the days before her hire date like leave, once where both fall (1.35.1)", () => {
+    const a = makeStaff({ id: "a", fte: 0.9, hireDate: addDays(MONDAY, 21) });
+    const leave: StaffLeaveInfo = {
+      staffId: "a",
+      startDate: addDays(MONDAY, 14),
+      endDate: addDays(MONDAY, 20),
+      status: "approved",
+    };
+    expect(targetOf(a, buildCtx([a]))).toBe(108);
+    expect(targetOf(a, buildCtx([a], { leaves: [leave] }))).toBe(108);
+    const known = makeStaff({ id: "a", fte: 0.9, hireDate: "" });
+    expect(targetOf(known, buildCtx([known]))).toBe(216);
+  });
+
   it("clips leave that spills outside the period and ignores other staff's leave", () => {
     const a = makeStaff({ id: "a", fte: 0.9 });
     const leaves: StaffLeaveInfo[] = [

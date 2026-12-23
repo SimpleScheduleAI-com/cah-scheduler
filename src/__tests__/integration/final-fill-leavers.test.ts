@@ -58,9 +58,9 @@ const recorded = vi.hoisted(() => ({
   builds: [] as FillCall["report"][],
 }));
 
-// Since 1.33.0 a build with weekend trades is finished twice, without and then
-// with them (finishWithWeekendTrade), so it has two final fills, both checked
-// here; the build uses one.
+// A build is finished once without weekend trades and once more for each trade
+// tried (finishWithBothTrades), each with its own final fill, all checked here;
+// the build uses the fill of the result it ends with.
 vi.mock("@/lib/engine/scheduler/weekend-share-step", async (importOriginal) => {
   const actual =
     await importOriginal<
@@ -68,20 +68,24 @@ vi.mock("@/lib/engine/scheduler/weekend-share-step", async (importOriginal) => {
     >();
   return {
     ...actual,
-    finishWithWeekendTrade: ((closed, context, weights, finish) => {
-      const first = recorded.calls.length;
-      const ended = actual.finishWithWeekendTrade(
+    finishWithBothTrades: ((closed, own, measured, weights, finish) => {
+      const fillOf = new Map<unknown, FillCall>();
+      const ended = actual.finishWithBothTrades(
         closed,
-        context,
+        own,
+        measured,
         weights,
-        finish,
+        (list) => {
+          const first = recorded.calls.length;
+          const result = finish(list);
+          expect(recorded.calls).toHaveLength(first + 1);
+          fillOf.set(result, recorded.calls[first]);
+          return result;
+        },
       );
-      const fills = recorded.calls.slice(first);
-      const { kept, refused } = ended.outcome;
-      expect(fills).toHaveLength(kept || refused ? 2 : 1);
-      recorded.builds.push(fills[kept ? 1 : 0].report);
+      recorded.builds.push(fillOf.get(ended.result)!.report);
       return ended;
-    }) as typeof actual.finishWithWeekendTrade,
+    }) as typeof actual.finishWithBothTrades,
   };
 });
 

@@ -2238,4 +2238,26 @@ stays inside one schedule" of 1.34.0.
   whose full-timers all work as many weekends as the limit allows cannot even it out.
 
 If wrong: return an empty map from `weekendTargets` for the placement, and set
-`placeWithoutShare` on the record for everything built.
+`shareOff` on the record for everything built.
+
+**1.35.1.** The builds without the share are now truly those of 1.34.2 (its tie-break, its
+trade inside one schedule), with the six-month trade tried on top, and they are always made
+when nurses arrive with a run. In 1.35.0 they were not, and two of 60 later schedules had one
+and two more missed preferences. It costs time: later schedules take about half as long again
+as in 1.34.2.
+
+## 2026-12-24 — Nobody works before her hire date
+
+The generator could place an active nurse on a date before her hire date: managers enter a new
+nurse when she signs, weeks before she starts.
+
+- **In the one hard-rule gate,** beside approved leave, so the generator, open shifts,
+  callouts, swaps and adding by hand agree. Not a rule on the Rules page: no hospital wants
+  it off.
+- **No hire date, no block.** A blank cell in the import stays blank instead of becoming the
+  day of the import.
+- **Her contract hours start with her.** Days before the hire date come off as leave does, or
+  she would read as under her hours, and levelling would load her after she starts.
+- **Schedules already made are not checked again.** The date may have been a guess.
+
+If wrong: `notYetHired` returns false.

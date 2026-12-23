@@ -347,6 +347,8 @@ export function replaceAgencyShifts(
           context.unitConfig,
           owedWeekends,
           holidays,
+          undefined,
+          context.recentWeekends,
         );
       let best = narrowed[0];
       let bestPenalty = penalty(best);

@@ -46,6 +46,7 @@
  */
 import { addDays } from "@/lib/date/week";
 import type {
+  HighWeekendNurse,
   OutsideWeekendShare,
   SixMonthWeekends,
   WeekendShareFigures,
@@ -123,7 +124,9 @@ export function weekendSharers(
       (d) => d >= period!.start && d <= period!.end,
     ),
   }));
-  const history = context.fairnessHistory;
+  const history = context.fairnessHistory?.shareOff
+    ? undefined
+    : context.fairnessHistory;
   const out = new Map<string, WeekendSharer>();
   for (const s of context.staffList) {
     if (!isRegularStaff(s) || !isHomeStaff(s, context)) continue;
@@ -307,7 +310,7 @@ export function weekendTargets(context: SchedulerContext): Map<string, number> {
   const hit = targetsCache.get(context);
   if (hit) return hit;
   const out = new Map<string, number>();
-  if (context.fairnessHistory?.placeWithoutShare) return out;
+  if (context.fairnessHistory?.shareOff) return out;
   const nurses = [...weekendSharers(context)].flatMap(([id, s]) => {
     const before = union(s.earlier.had, s.earlier.worked);
     const had = union(before, s.free).size;
@@ -387,6 +390,7 @@ export function weekendShareFigures(
   const overMonths = [...sharers.values()].some(
     ({ earlier: e }) => e.had.size + e.onLeave.size + e.beforeHire.size > 0,
   );
+  const { limit } = weekendLimitFacts(context);
   const low = [...shares]
     .filter(([, s]) => s.belowFair >= 1)
     // The sort is stable: ties keep the roster's order.
@@ -424,10 +428,47 @@ export function weekendShareFigures(
             }
           : {}),
         ...(s.below < 1 ? { allSheCould: true as const } : {}),
+        ...(overMonths && s.worked >= limit ? { atLimit: s.worked } : {}),
         ...(startedOn ? { startedOn } : {}),
         weekendDaysOff: (["Saturday", "Sunday"] as const).filter((d) =>
           daysOff.includes(d),
         ),
+      };
+    });
+  const high = [...clearlyAbove(sharers, worked)]
+    .sort(([, a], [, b]) => b - a)
+    .map(([staffId]): HighWeekendNurse => {
+      const s = shares.get(staffId)!;
+      const { role } = sharers.get(staffId)!;
+      const under = [...shares].filter(
+        ([id, o]) => sharers.get(id)!.role === role && o.total < o.fair - EPS,
+      );
+      const everyWeekend = under.filter(
+        ([id, o]) =>
+          o.worked < limit &&
+          without(sharers.get(id)!.free, worked.get(id) ?? NONE) === 0,
+      );
+      const full =
+        under.length > 0 &&
+        under.every((u) => u[1].worked >= limit || everyWeekend.includes(u));
+      return {
+        staffId,
+        worked: s.total,
+        fairNumber: Math.round(s.fair * 10) / 10,
+        here: s.worked,
+        ...(full
+          ? {
+              othersFull: {
+                role,
+                fullTime: under.every(
+                  ([id]) =>
+                    context.staffMap.get(id)?.employmentType === "full_time",
+                ),
+                limit,
+                some: everyWeekend.length > 0,
+              },
+            }
+          : {}),
       };
     });
   const outside: OutsideWeekendShare[] = [];
@@ -448,6 +489,7 @@ export function weekendShareFigures(
     fewest: counts.length > 0 ? Math.min(...counts) : null,
     most: counts.length > 0 ? Math.max(...counts) : null,
     low,
+    ...(high.length > 0 ? { high } : {}),
     ...(outside.length > 0 ? { outside } : {}),
     ...(overMonths && shares.size > 0
       ? { sixMonths: sixMonthFigures([...shares.values()]) }

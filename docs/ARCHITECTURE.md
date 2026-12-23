@@ -7,7 +7,7 @@ Nurse portal · PRN availability · Notifications · Env flags · Deploy (Railwa
 
 ## Scheduling engine
 
-> **Two options from five builds (1.23.0, 2026-12-12; ten since 1.34.1, or
+> **Two options from five builds (1.23.0, 2026-12-12; ten to
 > fifteen since 1.35.0, when earlier schedules have weekends).** A generation job
 > makes the builds and offers two: **Fairness Optimized** (the fairest build
 > on one order, written as the draft) and **Cost Optimized** (the cheapest,
@@ -452,7 +452,9 @@ Three small pieces carry this; each is the only place its job is done.
   number of weekends reaches it in one place, `weekendSharers`
   (`weekend-fair-number.ts`, 1.35.0): `weekendTargets` for the placement score,
   `weekendShares` for the trade, its guard, the cards and the schedule page,
-  `weekendCounts` for the export and Analytics. It is not
+  `weekendCounts` for the export and Analytics. A build without the six-month share
+  has `shareOff` on the record and `recentWeekends` on the context, and ends with
+  `finishWithBothTrades` (`weekend-share-step.ts`, 1.35.1). It is not
   in `priorAssignments`, so rest, hours and cost cannot see it. The coverage
   check and the assignment dialog build states for hard rules only and have none.
 - **Where outside rows enter the generator.** `src/lib/engine/scheduler/index.ts`

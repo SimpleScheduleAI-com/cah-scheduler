@@ -16,6 +16,7 @@
  * Example: v1.5.5 bug where requiredStaffCount was 4 (shift definition) instead
  * of 5 (Green census band), so the scheduler stopped at 4 with 25 staff available.
  */
+import { notYetHired } from "@/lib/staffing/hire-date";
 import type { UnderstaffedShift, SchedulerContext } from "./types";
 
 export interface SuspiciousUnderstaffing extends UnderstaffedShift {
@@ -50,7 +51,7 @@ export function checkForUnexplainedUnderstaffing(
     if (u.reasons.length > 0) continue;
 
     const potentiallyAvailable = context.staffList.filter((s) => {
-      if (!s.isActive) return false;
+      if (!s.isActive || notYetHired(s, u.date)) return false;
 
       // Approved leave blocks all scheduling on those dates
       const onLeave = context.staffLeaves.some(

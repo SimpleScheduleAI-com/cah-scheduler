@@ -173,9 +173,14 @@ function parseCommaSeparated(value: unknown): string[] {
     .filter((s) => s.length > 0);
 }
 
-// Helper to format date to YYYY-MM-DD
+// Helper to format date to YYYY-MM-DD; today when there is no readable date
 function formatDate(value: unknown): string {
-  if (!value) return new Date().toISOString().split("T")[0];
+  return readDate(value) ?? new Date().toISOString().split("T")[0];
+}
+
+/** The date as YYYY-MM-DD; null when it is blank or cannot be read as a date. */
+function readDate(value: unknown): string | null {
+  if (!value) return null;
 
   // If it's an Excel date number
   if (typeof value === "number") {
@@ -199,7 +204,7 @@ function formatDate(value: unknown): string {
     }
   }
 
-  return new Date().toISOString().split("T")[0];
+  return null;
 }
 
 // Map abbreviated and full day names to full capitalized day names
@@ -420,9 +425,16 @@ function parseStaffSheet(
     );
     const email = String(row["Email"] ?? row["email"] ?? "").trim() || null;
     const phone = String(row["Phone"] ?? row["phone"] ?? "").trim() || null;
-    const hireDate = formatDate(
-      row["Hire Date"] ?? row["HireDate"] ?? row["hire_date"],
-    );
+    // A blank hire date stays blank (1.35.1). It used to become the day of the
+    // import, and nobody is scheduled before her hire date.
+    const hireDateRaw = row["Hire Date"] ?? row["HireDate"] ?? row["hire_date"];
+    const hireDate = readDate(hireDateRaw) ?? "";
+    if (!hireDate && String(hireDateRaw ?? "").trim())
+      warnings.push({
+        sheet: "Staff",
+        row: rowNum,
+        message: `Staff row ${rowNum} (${firstName} ${lastName}): hire date "${String(hireDateRaw).trim()}" is not a date, so it was left blank`,
+      });
     const weekendExempt = parseBoolean(
       row["Weekend Exempt"] ?? row["WeekendExempt"] ?? row["weekend_exempt"],
     );

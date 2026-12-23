@@ -127,6 +127,7 @@ const RULE_ID: Record<PlaceBlock["rule"], string> = {
   charge: "charge-nurse",
   role: "role-compatibility",
   unit: "unit-qualification",
+  notHired: "before-hire-date",
   leave: "leave-conflict",
   prn: "prn-availability",
   icuLevel: "icu-competency",

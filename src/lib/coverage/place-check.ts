@@ -24,6 +24,7 @@ import {
   othersInFullestWeek,
   othersInRun,
 } from "@/lib/staffing/outside-conflicts";
+import { startsOn } from "@/lib/staffing/hire-date";
 import { isWorkingStatus } from "@/lib/staffing/load";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import {
@@ -365,6 +366,8 @@ export function blockLabel(block: PlaceBlock, unit: string): string {
       return `${roleLabel(block.role)} cannot cover ${withArticle(block.openRole)} place`;
     case "unit":
       return notTrainedReason(unit);
+    case "notHired":
+      return `Not yet hired: ${startsOn(block.starts)}`;
     case "leave":
       return "On approved leave";
     case "prn":
@@ -424,6 +427,8 @@ export function blockSentence(
       return `${is} ${withArticle(block.role)} and cannot cover ${withArticle(block.openRole)} place.`;
     case "unit":
       return `${is} ${notTrainedReason(unit)}.`;
+    case "notHired":
+      return `${is} not yet hired that day: ${startsOn(block.starts)}.`;
     case "leave":
       return `${is} on approved leave that day.`;
     case "prn":
@@ -466,6 +471,8 @@ function blockCountText(block: PlaceBlock): string | null {
       return "called out that day";
     case "charge":
       return "not able to be the charge nurse";
+    case "notHired":
+      return "not yet hired";
     case "leave":
       return "on approved leave";
     case "prn":

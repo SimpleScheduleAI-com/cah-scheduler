@@ -64,7 +64,31 @@ async function buildsOf(scheduleId: string) {
     )
     .find((s) => s.candidates)!;
   const all = Object.entries(state.candidates!);
+  const cost = db
+    .select()
+    .from(exceptionLog)
+    .where(
+      and(
+        eq(exceptionLog.entityId, scheduleId),
+        eq(exceptionLog.action, "schedule_auto_generated"),
+      ),
+    )
+    .all()
+    .map(
+      (r) =>
+        r.newState as {
+          variant: string;
+          storedCandidate: string;
+          dollars: number;
+        },
+    )
+    .find((s) => s.variant === "cost")!;
   return {
+    cost: {
+      name: cost.storedCandidate,
+      dollars: cost.dollars,
+      figures: state.candidates![cost.storedCandidate].figures,
+    },
     stored: state.candidates![state.storedCandidate],
     storedName: state.storedCandidate,
     counted: all.flatMap(([n, b]) => (n.endsWith(RUNS_NOT_COUNTED) ? [] : [b])),
@@ -98,7 +122,21 @@ describe("roster K, the second period", () => {
               compareFairness(b.stored.figures, other.figures),
             ).toBeLessThanOrEqual(0);
         }
-        if (unit === "Med-Surg") continue;
+        if (unit === "Med-Surg") {
+          // What the builds without the six-month share gave on 1.34.2, from
+          // the same first period (1.35.1). 1.35.0 lost those builds: seed 2
+          // had 24 missed preferences, and seed 1's Cost card one nurse with
+          // 15 of them, for two dollars more.
+          if (seed === 2)
+            expect(b.stored.figures.unmetPreferences).toBeLessThanOrEqual(22);
+          if (seed === 1) {
+            expect(b.cost.dollars).toBeLessThanOrEqual(139968);
+            expect(
+              b.cost.figures.mostUnmetPreferences.count,
+            ).toBeLessThanOrEqual(11);
+          }
+          continue;
+        }
 
         // The stored rows themselves, not the figures.
         const uncharged = run.shiftIds.filter(

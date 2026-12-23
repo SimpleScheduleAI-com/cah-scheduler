@@ -143,6 +143,9 @@ export interface SchedulerContext {
    *  SchedulerState, so hours, rest and cost do not see them. The same object
    *  for every build of a generation. */
   fairnessHistory?: FairnessHistory;
+  /** Weekends worked just before this schedule (`recentWeekends`): a tie-break in
+   *  the score, only on the builds made without the six-month share (1.35.1). */
+  recentWeekends?: ReadonlyMap<string, number>;
   /** Hourly rate per staff id (null = no rate on file). Present only for a run
    *  under the "cost" policy that was given rates (generateSchedule's
    *  `opts.hourlyRates`); absent = the generator has no rates and "cost"

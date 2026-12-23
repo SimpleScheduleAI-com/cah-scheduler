@@ -6,6 +6,7 @@
  */
 import { addDays, parseUTC } from "@/lib/date/week";
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
+import { notYetHired } from "@/lib/staffing/hire-date";
 import { isQualifiedForUnit } from "@/lib/staffing/unit-qualification";
 import type { SchedulerContext } from "./types";
 import type { SchedulerState } from "./state";
@@ -106,20 +107,24 @@ export function periodInfo(context: SchedulerContext): PeriodInfo {
   return { start, end, days, shiftHours };
 }
 
-/** Days of the period covered by an approved leave of this nurse. */
-function leaveDaysInPeriod(
-  staffId: string,
+/** Days of the period she cannot work: approved leave, and before her hire date (1.35.1). */
+function awayDaysInPeriod(
+  staff: Pick<StaffInfo, "id" | "hireDate">,
   context: SchedulerContext,
   period: PeriodInfo,
 ): number {
   const leaves = context.staffLeaves.filter(
-    (l) => l.staffId === staffId && l.status === "approved",
+    (l) => l.staffId === staff.id && l.status === "approved",
   );
-  if (leaves.length === 0) return 0;
+  if (leaves.length === 0 && !notYetHired(staff, period.start)) return 0;
   let count = 0;
   for (let i = 0; i < period.days; i++) {
     const date = addDays(period.start, i);
-    if (leaves.some((l) => l.startDate <= date && date <= l.endDate)) count++;
+    if (
+      notYetHired(staff, date) ||
+      leaves.some((l) => l.startDate <= date && date <= l.endDate)
+    )
+      count++;
   }
   return count;
 }
@@ -146,7 +151,7 @@ export function outsidePeriodHours(
 
 /**
  * Target hours for THIS schedule's period, per staff id: the period target
- * (FTE over the dates, less approved leave) less what she already holds in
+ * (FTE over the dates, less approved leave and the days before her hire date) less what she already holds in
  * other schedules inside the period (outsidePeriodHours), never below 0. 0 for
  * per_diem and agency, and for staff who are not home staff (inactive, or of
  * another unit). Built once per run (per phase), never per candidate.
@@ -168,8 +173,8 @@ export function buildTargets(context: SchedulerContext): Map<string, number> {
       continue;
     }
     const weekly = Math.min(weeklyContractHours(staff), weekCap);
-    const leaveDays = leaveDaysInPeriod(staff.id, context, period);
-    const raw = weekly * (days / 7) * (1 - leaveDays / days);
+    const awayDays = awayDaysInPeriod(staff, context, period);
+    const raw = weekly * (days / 7) * (1 - awayDays / days);
     // Nearest whole shift, half rounds up.
     const periodTarget = Math.floor(raw / shiftHours + 0.5 + EPS) * shiftHours;
     targets.set(

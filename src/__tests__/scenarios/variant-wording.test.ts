@@ -1238,6 +1238,7 @@ describe("weekends per nurse (1.33.0)", () => {
     ).toEqual({
       range: "Weekends worked per nurse: 1 to 3.",
       low: null,
+      high: null,
       outside: null,
     });
     expect(

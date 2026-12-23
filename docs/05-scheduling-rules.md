@@ -219,6 +219,8 @@ An on-call shift that runs past midnight into her leave is flagged too, but the 
 
 **Why it matters:** We approved their time off. We must honor it.
 
+**A new nurse (version 1.35.1):** nobody is scheduled, offered an open shift or swapped onto a shift before her hire date on the Staff page; if the hire date is empty, nothing is blocked.
+
 ### 12. On-Call Limits
 
 **What it means:**
@@ -279,7 +281,7 @@ An on-call shift that runs past midnight into her leave is flagged too, but the 
 
 **Overtime or agency?** When nobody can cover a shift without overtime, the app's usual way is to ask a staff nurse to work one extra shift (up to 48 hours that week) before it books an agency nurse, because the extra shift costs less. Past 48 hours, it books agency instead of asking for more. Overtime the schedule suggests still has to be agreed with the nurse: in Texas a hospital generally cannot require it.
 
-Each time you generate, the app makes five schedules (ten or fifteen when there are schedules before it), and not all of them use that order (see "The Two Options" in the Generating Schedules guide):
+Each time you generate, the app makes five schedules (ten to fifteen when there are schedules before it), and not all of them use that order (see "The Two Options" in the Generating Schedules guide):
 
 - **The fairness way** books an agency nurse who would not be on overtime before it asks a staff nurse for an extra shift. Nobody is asked to stay while agency can work.
 - **The cost way** keeps the usual order among nurses who would not be on overtime: the right role first, then a nurse within the hours she is hired for, and only then whoever costs least at her hourly rate (for example a part-time nurse at her own rate before a dearer per-diem nurse). When everyone who could take the shift would be on overtime or is agency, it picks whoever costs least for that shift, overtime pay included: an extra shift or agency, whichever is cheaper. It uses dollars only when every nurse who could take the shift has an hourly rate; otherwise it uses the usual order.
@@ -336,6 +338,7 @@ This is a firm rule, not just a preference — a 0.5 FTE nurse working 36 hours 
   - It never comes before a covered shift, less staff overtime, nurses' wishes, the weekend number or the weekends-in-a-row limit. So it can take more than one schedule to even out, and on a short unit it may not.
   - A nurse who is a whole weekend or more above her fair number can also give one away in trade.
   - The cards and the schedule page then say both: "Weekends worked per nurse in this schedule: 1 to 2. Over the last six months, this schedule included: 5 to 7." and, for example, "Still low over six months: Vincent Alvarez, 3 weekends (fair number 6; on leave for 4 of the 30)."
+  - Nurses far above their number are named too, with the reason (version 1.35.1): "Still high over six months: Tamara Hughes, 9 weekends (fair number 6.2; the full-time RNs below their number already work the weekend limit, 3 of 6)." That one means there is nobody left to take a weekend from her: the full-time nurses are at the most weekends you allow.
   - The first schedule you make has nothing to look back at and is counted by itself.
 
 **A Saturday or Sunday day off can give way (founder, December 2026).** If a regular nurse asked for Saturday or Sunday off, the app honours it unless keeping it would put another regular nurse over the weekend number or over the weekends-in-a-row limit, or leave another nurse with a single-day weekend. Since version 1.33 it also gives way when the nurse herself is a whole weekend or more below her fair number (above). Then the wish gives way and she works that day. She is never pushed over her own weekend number, her own weekends-in-a-row limit, her contract hours or into overtime because of it. Nurses exempt from weekends are not affected. Weekday days off, shift-type wishes and "avoid weekends" are ordinary preferences and do not give way. When a weekend day off gave way, the flag on that shift says so, and the option card shows a "Weekend days off" line.

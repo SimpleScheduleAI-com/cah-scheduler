@@ -2,6 +2,7 @@ import type { StaffInfo, ShiftInfo } from "@/lib/engine/rules/types";
 import type { SchedulerContext } from "./types";
 import { canSupervise } from "@/lib/staffing/qualifications";
 import { isQualifiedForUnit } from "@/lib/staffing/unit-qualification";
+import { notYetHired, startsOn } from "@/lib/staffing/hire-date";
 import {
   conflictKinds,
   otherShiftLabels,
@@ -48,6 +49,7 @@ export type HardRuleBlock =
         | "supervisor"
         | "overlap";
     }
+  | { rule: "notHired"; starts: string }
   | { rule: "restBefore" | "restAfter"; hours: number }
   | {
       rule: "consecutiveDays" | "hours7Days" | "onCallWeek" | "onCallWeekend";
@@ -63,6 +65,7 @@ export type HardRuleStaff = Pick<
   | "icuCompetencyLevel"
   | "homeUnit"
   | "crossTrainedUnits"
+  | "hireDate"
 > & { preferences?: StaffInfo["preferences"] };
 export type HardRuleShift = Pick<
   ShiftInfo,
@@ -131,6 +134,12 @@ export function hardRuleBlocks(
     !isQualifiedForUnit(staffInfo, shiftInfo.unit)
   ) {
     blocks.push({ rule: "unit" });
+    if (firstOnly) return blocks;
+  }
+
+  // 0b. Not before her hire date (1.35.1)
+  if (notYetHired(staffInfo, shiftInfo.date)) {
+    blocks.push({ rule: "notHired", starts: staffInfo.hireDate! });
     if (firstOnly) return blocks;
   }
 
@@ -299,6 +308,8 @@ export function getRejectionReasons(
     !isQualifiedForUnit(staffInfo, shiftInfo.unit)
   )
     reasons.push(`not trained for ${shiftInfo.unit}`);
+  if (notYetHired(staffInfo, shiftInfo.date))
+    reasons.push(`not yet hired: ${startsOn(staffInfo.hireDate!)}`);
   const newStart = toDateTime(shiftInfo.date, shiftInfo.startTime);
   const newEnd = shiftEndDateTime(
     shiftInfo.date,

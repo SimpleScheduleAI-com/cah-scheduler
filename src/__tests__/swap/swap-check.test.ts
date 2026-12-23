@@ -73,6 +73,16 @@ const REFUSED: [name: string, rules: string[], text: RegExp, shape: Shape][] = [
     },
   ],
   [
+    "a shift before she is employed",
+    ["bea before-hire-date"],
+    /bea Test is not yet hired that day: starts Wed, Mar 4/,
+    (w) => {
+      w.person("ann");
+      w.person("bea", { hireDate: day(4) });
+      return [w.put("ann", day(3)), w.put("bea", day(5))];
+    },
+  ],
+  [
     "less than 10 hours of rest",
     ["ann rest-hours"],
     /only 0 hours of rest before this shift/,

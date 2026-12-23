@@ -73,10 +73,10 @@ export interface FairnessHistory {
   onLeave?: Map<string, Set<string>>;
   /**
    * True on the copy the builds with `SHARE_NOT_COUNTED` read (variants.ts):
-   * the placement then does not aim at the six-month share (`weekendTargets`
-   * is empty). Everything else, the counts included, is unchanged.
+   * the six-month share is off. Placement does not aim at it (`weekendTargets`
+   * is empty) and the weekend trade sees this schedule alone. The runs count.
    */
-  placeWithoutShare?: boolean;
+  shareOff?: boolean;
 }
 
 /** What the weekend counts need of the record. */
@@ -257,4 +257,23 @@ export function incomingRun(
   }
   cache.set(staffId, run);
   return run;
+}
+
+/**
+ * Weekends worked in the `weeks` before the start, the last seven days left out
+ * (they are in the scheduler's state), by nurse: the tie-break of the builds
+ * made without the six-month share, as every build had it until 1.35.0.
+ */
+export function recentWeekends(
+  history: EarlierWeekends,
+  weeks: number,
+): Map<string, number> {
+  const from = addDays(history.before, -weeks * 7);
+  const to = addDays(history.before, -7);
+  const out = new Map<string, number>();
+  for (const [id, worked] of history.earlierWeekends) {
+    const n = [...worked].filter((w) => w >= from && w < to).length;
+    if (n > 0) out.set(id, n);
+  }
+  return out;
 }

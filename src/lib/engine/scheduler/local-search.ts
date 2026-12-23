@@ -100,6 +100,8 @@ function computeTotalPenalty(
       context.unitConfig,
       weekendTargets(context),
       context.publicHolidays.map((h) => h.date),
+      undefined,
+      context.recentWeekends,
     );
   }
   return total;
@@ -199,6 +201,7 @@ function scoreSubset(
       weekendTargets(context),
       context.publicHolidays.map((h) => h.date),
       holidayAvg,
+      context.recentWeekends,
     );
   }
   return total;

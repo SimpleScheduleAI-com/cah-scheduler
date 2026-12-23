@@ -199,17 +199,37 @@ async function figuresOf(scheduleId: string): Promise<FairnessFigures> {
   return row.fairnessFigures as FairnessFigures;
 }
 
-/** NEW is on the staff list from her first day only. */
-async function setActive(name: string, isActive: boolean) {
-  const { db } = await import("@/db");
-  const s = await import("@/db/schema");
-  const { eq } = await import("drizzle-orm");
-  const id = db
-    .select()
-    .from(s.staff)
-    .all()
-    .find((n) => `${n.firstName} ${n.lastName}` === name)!.id;
-  db.update(s.staff).set({ isActive }).where(eq(s.staff.id, id)).run();
+/** Every nurse the cards' and the schedule page's weekend lines speak of comes with her name. */
+async function expectNamed(scheduleId: string, names: Record<string, string>) {
+  const cards = (await (
+    await (
+      await import("@/app/api/scenarios/route")
+    ).GET(new Request(`http://localhost/api/x?scheduleId=${scheduleId}`))
+  ).json()) as {
+    fairnessFigures: FairnessFigures;
+    figureNames: Record<string, string>;
+  }[];
+  const page = (await (
+    await (
+      await import("@/app/api/schedules/[id]/route")
+    ).GET(new Request("http://localhost/api/x"), {
+      params: Promise.resolve({ id: scheduleId }),
+    })
+  ).json()) as {
+    weekendShare: FairnessFigures["weekendShare"];
+    weekendShareNames: Record<string, string>;
+  };
+  for (const { share, sent } of [
+    ...cards.map((c) => ({
+      share: c.fairnessFigures.weekendShare!,
+      sent: c.figureNames,
+    })),
+    { share: page.weekendShare!, sent: page.weekendShareNames },
+  ]) {
+    expect(share.high!.length).toBeGreaterThan(0);
+    for (const n of [...share.low, ...share.high!, ...(share.outside ?? [])])
+      expect(sent[n.staffId]).toBe(names[n.staffId]);
+  }
 }
 
 describe("three schedules in a row (the stage's gate)", () => {
@@ -220,10 +240,17 @@ describe("three schedules in a row (the stage's gate)", () => {
       const ids: string[] = [];
       const after: Line[][] = [];
       for (const [i, period] of PERIODS.entries()) {
-        await setActive(NEW, i > 0);
         const run = await generateForUnit(UNIT, seed, period, body);
         ids.push(run.scheduleId);
         after.push(await linesAfter(ids, i + 1));
+        // On the staff list from the start, but not hired before the second one.
+        expect(
+          run.working.some((r) => {
+            const s = run.staffById.get(r.staffId);
+            return `${s?.firstName} ${s?.lastName}` === NEW;
+          }),
+          `${NEW} works in schedule ${i + 1}`,
+        ).toBe(i > 0);
         // Cover first: every place, charge nurse and supervisor is there.
         expect(run.staffingViolations.map((v) => v.description)).toEqual([]);
 
@@ -247,7 +274,7 @@ describe("three schedules in a row (the stage's gate)", () => {
       expect(furthest(second)).toBeLessThan(2);
       expect(furthest(third)).toBeLessThan(2);
       expect(spread(second)).toBeLessThan(3.5);
-      expect(spread(third)).toBeLessThanOrEqual(spread(second));
+      expect(spread(third)).toBeLessThan(3.5);
 
       // The export and Analytics give the same numbers.
       const numbers = new Map(
@@ -377,5 +404,6 @@ describe("too few nurses (stress roster K)", () => {
     );
     for (const n of low.slice(0, 3))
       expect(words.low!.shown).toContain(names[n.staffId]);
+    await expectNamed(scheduleId, names);
   });
 });

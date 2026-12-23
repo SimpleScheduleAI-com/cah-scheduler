@@ -213,8 +213,24 @@ export interface WeekendShareFigures {
    * schedule and on options stored before.
    */
   sixMonths?: SixMonthWeekends;
+  /**
+   * Nurses in the share a whole weekend or more above their fair number over
+   * six months, furthest above first (1.35.1). Absent when nobody is, without
+   * an earlier schedule, and on options stored before.
+   */
+  high?: HighWeekendNurse[];
   /** Options stored by 1.33.0 and 1.33.1 only: the finished build with the trades was refused, for a reason not stored. */
   tradeRefused?: true;
+}
+
+/** Everyone the weekend share names, for the routes that look up their names. */
+export function staffNamedInShare(
+  share: WeekendShareFigures | null | undefined,
+): string[] {
+  if (!share) return [];
+  return [...share.low, ...(share.high ?? []), ...(share.outside ?? [])].map(
+    (n) => n.staffId,
+  );
 }
 
 /** Weekends per nurse in the share over six months, this schedule included (1.35.0). */
@@ -240,6 +256,8 @@ export interface LowWeekendNurse {
   ofWeekends?: number;
   /** She works as many weekends in this schedule as she should or can: what is left is from before (1.35.0). */
   allSheCould?: true;
+  /** She works the weekend limit in this schedule, this many (1.35.1). */
+  atLimit?: number;
   /** Her hire date, when weekends of the schedule fall before it (1.33.2). */
   startedOn?: string;
   /** Her preferred days off that are weekend days. */
@@ -249,6 +267,29 @@ export interface LowWeekendNurse {
   /** Options stored by 1.33.0 and 1.33.1 only: nurses outside the share were in this list, with why. */
   weekendExempt?: boolean;
   avoidsWeekends?: boolean;
+}
+
+/** One nurse far above her fair number of weekends over six months, with what is known of why (1.35.1). */
+export interface HighWeekendNurse {
+  staffId: string;
+  worked: number;
+  /** Her fair number, to one decimal. */
+  fairNumber: number;
+  /** Of them, the weekends worked in this schedule. */
+  here: number;
+  /**
+   * Set when every nurse of her role who is below her own number cannot take
+   * another weekend of this schedule: each works the weekend limit, or (then
+   * `some` is true) every weekend she has.
+   */
+  othersFull?: {
+    role: string;
+    fullTime: boolean;
+    limit: number;
+    some: boolean;
+  };
+  /** Generated options only: as for a low nurse. */
+  tradeWorse?: WeekendShareRefusal;
 }
 
 /** A regular nurse who takes no part in sharing the weekends (1.33.2). */

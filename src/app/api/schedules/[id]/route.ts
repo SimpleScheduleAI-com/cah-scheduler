@@ -29,7 +29,10 @@ import { computeCoverage, formatCoverageLine } from "@/lib/staffing/coverage";
 import { buildSchedulerContext } from "@/lib/engine/scheduler";
 import { weekendShareFigures } from "@/lib/engine/scheduler/weekend-fair-number";
 import { figureOptionsOf } from "@/lib/engine/scheduler/weekends-worked";
-import { weekendRunFigures } from "@/lib/scenarios/fairness-order";
+import {
+  staffNamedInShare,
+  weekendRunFigures,
+} from "@/lib/scenarios/fairness-order";
 import { historyLine, weekendRunsLine } from "@/lib/scenarios/variant-wording";
 import { hoursAgainstContract } from "@/lib/staffing/hours-against-contract";
 import { evaluateSchedule } from "@/lib/engine/rule-engine";
@@ -222,12 +225,10 @@ export async function GET(
   const weekendShare =
     workingRows.length > 0 ? weekendShareFigures(workingRows, context) : null;
   const weekendShareNames = Object.fromEntries(
-    [...(weekendShare?.low ?? []), ...(weekendShare?.outside ?? [])].map(
-      ({ staffId }) => {
-        const s = context.staffMap.get(staffId)!;
-        return [staffId, `${s.firstName} ${s.lastName}`];
-      },
-    ),
+    staffNamedInShare(weekendShare).map((staffId) => {
+      const s = context.staffMap.get(staffId)!;
+      return [staffId, `${s.firstName} ${s.lastName}`];
+    }),
   );
 
   // Weekends in a row as the schedule stands now, counted like the cards'

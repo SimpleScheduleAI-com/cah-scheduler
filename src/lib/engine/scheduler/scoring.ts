@@ -64,6 +64,7 @@ export function softPenalty(
   weekendTargets: ReadonlyMap<string, number> = new Map(),
   publicHolidays: string[] = [],
   precomputedHolidayAvg?: number,
+  recentWeekends?: ReadonlyMap<string, number>,
 ): number {
   let penalty = 0;
 
@@ -203,6 +204,9 @@ export function softPenalty(
       weights.weekendCount *
       OWED_WEEKEND *
       Math.min(OWED_WEEKENDS_COUNTED, Math.max(0, owed));
+    // Without the six-month share: a tie-break on the weekends just before.
+    penalty +=
+      weights.weekendCount * 0.05 * (recentWeekends?.get(staffInfo.id) ?? 0);
   }
 
   // ── 3c. The pair (1.26.0) ────────────────────────────────────────────────────

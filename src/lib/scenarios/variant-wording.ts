@@ -13,6 +13,7 @@ import {
   type FairnessStep,
   type HistoryRead,
   type PickBasis,
+  type HighWeekendNurse,
   type LowWeekendNurse,
   type OutsideWeekendShare,
   type WeekendShareFigures,
@@ -21,6 +22,7 @@ import {
 } from "./fairness-order";
 import { costlierAtTodaysRatesLine } from "@/lib/cost/format";
 import { formatDateOnly } from "@/lib/date/display";
+import { roleLabel } from "@/lib/staffing/labels";
 import type { VariantComparison, VariantFacts } from "./variant-facts";
 import {
   COST_LEAD,
@@ -388,7 +390,8 @@ function namedLine(
  * the range gives both counts, "Weekends worked per nurse in this schedule: 1
  * to 2. Over the last six months, this schedule included: 5 to 7.", and `low`
  * is over six months: "Still low over six months: Vincent Alvarez, 3 weekends
- * (fair number 6; on leave for 4 of the 30; no trade was possible)". `outside`: "Not in the weekend share: Emily
+ * (fair number 6; on leave for 4 of the 30; no trade was possible)". `high`
+ * (1.35.1): the nurses a whole weekend or more above theirs, with why. `outside`: "Not in the weekend share: Emily
  * Cooper (weekend-exempt)" (1.33.2). `where` "generated": an option as the app
  * made it, so a low nurse also reads what became of a trade. "now": the
  * schedule as it stands, after any change by hand, so nothing is said about
@@ -402,6 +405,7 @@ export function weekendShareWords(
 ): {
   range: string | null;
   low: NamedLine | null;
+  high: NamedLine | null;
   outside: NamedLine | null;
 } | null {
   if (!share) return null;
@@ -432,6 +436,14 @@ export function weekendShareWords(
         const reasons = lowWeekendReasons(n, share, where).join("; ");
         return `${nameOf(n.staffId)}, ${n.worked} ${n.worked === 1 ? "weekend" : "weekends"}${reasons ? ` (${reasons})` : ""}`;
       }),
+      ";",
+    ),
+    high: namedLine(
+      "Still high over six months:",
+      (share.high ?? []).map(
+        (n) =>
+          `${nameOf(n.staffId)}, ${n.worked} ${n.worked === 1 ? "weekend" : "weekends"} (${highWeekendReasons(n, share, where).join("; ")})`,
+      ),
       ";",
     ),
     outside: namedLine(
@@ -477,15 +489,43 @@ function lowWeekendReasons(
     );
     return reasons;
   }
+  if (n.atLimit) {
+    reasons.push(
+      `works the weekend limit in this schedule, ${n.atLimit} of ${share.weekends}`,
+    );
+    return reasons;
+  }
   // `tradeRefused` was stored without the reason, so nothing is said of it.
   if (where === "generated" && !share.tradeRefused)
-    reasons.push(
-      n.tradeWorse
-        ? `trading weekends would have made the schedule worse in another way: ${TRADE_WORSE_WORDS[n.tradeWorse]}`
-        : "no trade was possible",
-    );
+    reasons.push(tradeWords(n.tradeWorse));
   return reasons;
 }
+
+/**
+ * Why she stays above her number (1.35.1), the first that is true: her weekends
+ * are all from before; the nurses of her role below their number can take no
+ * more; the trades would have made the schedule worse; no trade was possible.
+ */
+function highWeekendReasons(
+  n: HighWeekendNurse,
+  share: WeekendShareFigures,
+  where: WeekendShareWhere,
+): string[] {
+  const reasons = [`fair number ${n.fairNumber}`];
+  if (n.here === 0) reasons.push("none in this schedule, all from before");
+  else if (n.othersFull) {
+    const { role, fullTime, limit, some } = n.othersFull;
+    reasons.push(
+      `the ${fullTime ? "full-time " : ""}${roleLabel(role)}s below their number already work the weekend limit, ${limit} of ${share.weekends}${some ? ", or every weekend they can" : ""}`,
+    );
+  } else if (where === "generated") reasons.push(tradeWords(n.tradeWorse));
+  return reasons;
+}
+
+const tradeWords = (worse: WeekendShareRefusal | undefined): string =>
+  worse
+    ? `trading weekends would have made the schedule worse in another way: ${TRADE_WORSE_WORDS[worse]}`
+    : "no trade was possible";
 
 /** What would have been worse with the weekend trades, by the guard's reason. */
 const TRADE_WORSE_WORDS: Record<WeekendShareRefusal, string> = {

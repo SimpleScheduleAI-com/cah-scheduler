@@ -27,6 +27,7 @@ export function WeekendShareNote({
     <div className={className}>
       {words.range && <p>{words.range}</p>}
       <NamedNurses line={words.low} />
+      <NamedNurses line={words.high} />
       <NamedNurses line={words.outside} />
     </div>
   );
