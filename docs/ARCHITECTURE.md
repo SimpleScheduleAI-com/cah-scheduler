@@ -571,6 +571,13 @@ ordinary per-schedule job and reads the earlier ones as outside assignments.
   while it lists them; so "none of your staff could take it" is the answer stored
   at the last check. Lines link to the page where they are decided; those pages
   do not open one item from the address yet.
+- **The leader summary** — `/leader`, read by `GET /api/leader?period=<start>_<end>`
+  (`loadLeaderSummary`, `src/lib/leader/leader-summary.ts`; managers only, it
+  only reads). Per unit: the schedule the dashboard shows when the period holds
+  today, else the best match by dates. Figures: `shiftCounts`, `scheduleCost`
+  (once for everyone, once for the staff's rows alone), `weekendShares`,
+  `fairnessFigures`, `loadHolidayWork`. Printing: `data-print-page` in
+  `globals.css`.
 
 Key files: `src/lib/engine/scheduler/group.ts`, `src/lib/schedules/generation-status.ts`,
 `src/lib/schedules/current.ts`, `src/lib/schedules/create-for-unit.ts`.

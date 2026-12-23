@@ -2217,3 +2217,11 @@ and fill rate keeps its meaning (places only).
 
 If wrong: a hospital that does not want the wider ICU/ER rule switches the rule
 off, and the count follows.
+
+## 2026-12-24 — The leader summary only reads, and defines nothing of its own
+
+A page for the CNO invites a second set of figures. `/leader` has no button that
+changes anything and no definition of its own: each line comes from the function
+another page already uses, and a line without such a function is left out. Dollars
+show only when pay rates are set. It sits behind the manager's login; a leader's
+own read-only login is a separate decision (tracker item 33).

@@ -365,6 +365,28 @@ export function useCommandPalette() {
       keywords: ["absences", "sick", "emergency"],
     },
     {
+      id: "leader",
+      label: "Leader summary",
+      description: "One schedule period, every unit side by side",
+      icon: (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
+          <path d="M18 20V10" />
+          <path d="M12 20V4" />
+          <path d="M6 20v-6" />
+        </svg>
+      ),
+      action: () => router.push("/leader"),
+      keywords: ["cno", "coverage", "cost", "fairness", "print"],
+    },
+    {
       id: "rules",
       label: "Configure Rules",
       description: "Adjust scheduling rules and constraints",

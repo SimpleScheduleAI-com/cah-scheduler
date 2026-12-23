@@ -16,7 +16,7 @@ The CAH Scheduler is a web application. You access it through a browser (Chrome,
 | **Scheduling**       | Schedule, Census, Schedule Variants                                |
 | **Daily Management** | To do, Callouts, Open Shifts, Leave, Shift Swaps, PRN Availability |
 | **Configuration**    | Staff, Rules, Units, Holidays                                      |
-| **System**           | Import / Export, Analytics, Audit Trail                            |
+| **System**           | Import / Export, Leader summary, Analytics, Audit Trail            |
 
 ---
 
@@ -958,6 +958,26 @@ If the New Schedule box refuses, see "Creating a New Schedule" above. The ICU an
 | Edit a holiday     | Click "Edit"                  |
 | Delete a holiday   | Click "Delete"                |
 | Change year        | Click year buttons            |
+
+---
+
+## Leader summary (`/leader`)
+
+**Purpose:** One page for the chief nursing officer: how a schedule period stands, every unit side by side, with the whole hospital in the last column. It only shows; nothing can be changed here.
+
+### What You'll See
+
+- **Period** — Opens on the period that covers today. Choose any other schedule period by its dates.
+- **Under each unit's name** — When its schedule was published, or "Draft, not published", or "No schedule". If a unit's schedule has other dates than the period, they are shown.
+- **Coverage** — Places needed, filled and open, the fill rate, shifts with no charge nurse, shifts missing a supervisor, and shifts that need attention. When the period holds today you also see the same numbers for the days so far and for what is still to come.
+- **Callouts** — How many, and how many were filled by your own staff, filled by agency, closed without a replacement, or are still open. One logged by mistake is not counted.
+- **Agency and overtime** — Shifts and hours. Overtime is your own staff's; agency hours are in the agency line.
+- **Labor cost** — Staff at regular pay, the extra paid for overtime, agency, and the total. If no pay rate is entered the page says "Pay rates not set" and shows hours only. If some people have no rate, a note says how many hours are missing from the dollars.
+- **Fairness** — For your regular nurses: weekends worked, from the fewest to the most with the names at each end; who is over the weekend limit; who works more weekends in a row than the unit allows; and holidays worked. These are the same counts as on the schedule page.
+
+**Print** gives the page alone on paper, without the menu.
+
+The numbers are the same as on the Dashboard for the same schedule.
 
 ---
 

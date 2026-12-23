@@ -78,6 +78,7 @@ const navGroups: {
   {
     label: "System",
     items: [
+      { href: "/leader", label: "Leader summary", icon: "ClipboardList" },
       { href: "/analytics", label: "Analytics", icon: "BarChart2" },
       { href: "/audit", label: "Audit Trail", icon: "FileText" },
     ],
