@@ -715,7 +715,8 @@ when `scheduleCost` gives it premium hours. The badge therefore sits on the shif
 that crosses 40 hours (a later shift than the one added, when she has later
 ones), and the stored flag equals the cost by construction: the same week, the
 same order, the same view of other schedules. It is never taken from how the
-candidate was found. Swap approval keeps its own flagging. The week is Monday to Sunday, and the
+candidate was found. Since 1.32.2 every hand change, swaps included, does this in
+every schedule she has that week (`reflagOvertimeForWeeks`). The week is Monday to Sunday, and the
 estimate line on every screen says so ("Estimate: base pay, with overtime at 1.5×
 over 40 hours in a Monday–Sunday week. Shift differentials and benefits are not
 included."). If wrong: a hospital on the 8-and-80 rule, or one whose agency contract has no

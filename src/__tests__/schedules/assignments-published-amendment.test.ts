@@ -168,7 +168,7 @@ vi.mock("@/lib/audit/logger", () => ({ logAuditEvent: mockLogAudit }));
 // The week's re-flag reads the cost from the database; this file's mocked
 // database does not implement those queries.
 vi.mock("@/lib/staffing/overtime-flag", () => ({
-  reflagOvertimeForStaffWeek: mockReflag,
+  reflagOvertimeForWeeks: mockReflag,
 }));
 vi.mock("@/lib/notifications/notify", () => ({
   insertNotification: mockInsertNotification,
@@ -384,10 +384,6 @@ describe("assignments route — post-publish amendments", () => {
     await POST(makePost({ shiftId: "shift-001", staffId: "staff-001" }), {
       params: makeParams(),
     });
-    expect(mockReflag).toHaveBeenCalledWith(
-      SCHEDULE_ID,
-      "staff-001",
-      "2026-04-01",
-    );
+    expect(mockReflag).toHaveBeenCalledWith(["staff-001"], ["2026-04-01"]);
   });
 });

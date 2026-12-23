@@ -5,7 +5,6 @@ import {
   assignment,
   shift,
   shiftDefinition,
-  schedule,
   staff,
 } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -13,9 +12,10 @@ import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import { logAuditEvent } from "@/lib/audit/logger";
 import { getEscalationOptions } from "@/lib/callout/escalation";
-import { checkStaffAvailability } from "@/lib/coverage/find-candidates";
+import { placeRefusal } from "@/lib/coverage/place-check";
+import { assignedText } from "@/lib/coverage/fill-text";
 import { canBeCharge } from "@/lib/staffing/qualifications";
-import { reflagOvertimeForStaffWeek } from "@/lib/staffing/overtime-flag";
+import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
 
 export async function GET(
   _request: Request,
@@ -60,218 +60,199 @@ export async function PUT(
   const blocked = generationBlock(guarded?.scheduleId);
   if (blocked) return blocked;
 
-  // Re-run the availability hard checks for the replacement at the moment of
-  // fill, BEFORE any state is mutated. The escalation options shown to the
-  // manager may be stale — the nurse may have gained a conflicting assignment
-  // (overlap, rest hours, 60h cap, leave) since the dialog was opened.
-  if (body.replacementStaffId) {
-    const existingCallout = db
-      .select()
-      .from(callout)
-      .where(eq(callout.id, id))
-      .get();
-    if (!existingCallout) {
-      return NextResponse.json({ error: "Callout not found" }, { status: 404 });
-    }
-    const details = db
-      .select({
-        date: shift.date,
-        startTime: shiftDefinition.startTime,
-        endTime: shiftDefinition.endTime,
-        durationHours: shiftDefinition.durationHours,
-        unit: shiftDefinition.unit,
-        shiftType: shiftDefinition.shiftType,
-        scheduleId: shift.scheduleId,
-      })
-      .from(shift)
-      .innerJoin(
-        shiftDefinition,
-        eq(shift.shiftDefinitionId, shiftDefinition.id),
-      )
-      .where(eq(shift.id, existingCallout.shiftId))
-      .get();
-    if (details) {
-      const availability = await checkStaffAvailability(
-        body.replacementStaffId,
-        {
-          id: existingCallout.shiftId,
-          ...details,
-        },
-      );
-      if (!availability.available && availability.notTrained) {
-        return NextResponse.json(
-          { error: `Cannot fill: ${availability.reason}.` },
-          { status: 400 },
-        );
-      }
-      if (!availability.available) {
-        return NextResponse.json(
-          {
-            error: `Cannot fill: staff member no longer passes hard rules — ${availability.reason ?? "unavailable"}.`,
-          },
-          { status: 422 },
-        );
-      }
-    }
+  const replacementId: string | undefined =
+    body.replacementStaffId || undefined;
+  // Without a replacement a callout can only be closed as "run short"; it is
+  // never marked filled with nobody added.
+  if (!replacementId && body.status !== "unfilled_approved") {
+    return NextResponse.json(
+      { error: "Choose who covers the shift." },
+      { status: 400 },
+    );
   }
 
-  // All fill mutations commit atomically: a crash mid-sequence previously
-  // left the callout marked "filled" with no replacement assignment row —
-  // the callout page said resolved while the shift was actually uncovered.
-  const updated = db.transaction(() => {
-    const updatedCallout = db
-      .update(callout)
-      .set({
-        replacementStaffId: body.replacementStaffId,
-        replacementSource: body.replacementSource,
-        status: body.status ?? "filled",
+  // Everything below is one synchronous transaction: the callout is read again,
+  // the replacement is checked against the rules as they stand now (the list the
+  // manager saw may be stale), and only then is anything written. A refusal
+  // writes nothing; an error rolls everything back.
+  let result:
+    | { refused: { status: number; body: { error: string } } }
+    | { saved: typeof callout.$inferSelect };
+  try {
+    result = db.transaction(() => {
+      const current = db.select().from(callout).where(eq(callout.id, id)).get();
+      if (!current)
+        return {
+          refused: { status: 404, body: { error: "Callout not found" } },
+        };
+      if (current.status !== "open")
+        return {
+          refused: { status: 409, body: { error: closedMessage(current) } },
+        };
+      const resolution = {
         resolvedAt: new Date().toISOString(),
         resolvedBy: body.resolvedBy ?? "nurse_manager",
         escalationStepsTaken: body.escalationStepsTaken,
-      })
-      .where(eq(callout.id, id))
-      .returning()
-      .get();
+      };
 
-    if (!updatedCallout) return null;
-
-    // Ensure the called-out nurse's original assignment is hidden from the grid.
-    // POST /api/callouts already sets this when the callout is first logged, but
-    // setting it again here is defensive — covers leave-based or direct-API flows
-    // where the original assignment status may not have been updated yet.
-    // Also read isChargeNurse before the update so we can inherit it for the replacement.
-    let originalWasCharge = false;
-    if (updatedCallout.assignmentId) {
-      const orig = db
-        .select({ isChargeNurse: assignment.isChargeNurse })
-        .from(assignment)
-        .where(eq(assignment.id, updatedCallout.assignmentId))
-        .get();
-      originalWasCharge = orig?.isChargeNurse === true;
-
-      db.update(assignment)
-        .set({ status: "called_out", updatedAt: new Date().toISOString() })
-        .where(eq(assignment.id, updatedCallout.assignmentId))
-        .run();
-    }
-
-    // Create a replacement assignment so the grid shows the new nurse.
-    // If the called-out nurse held the charge role, inherit it for the replacement
-    // so the shift doesn't immediately gain a "Charge Nurse Required" hard violation.
-    // Look up replacement staff name once for use in audit descriptions
-    const replacementStaffRecord = body.replacementStaffId
-      ? db
-          .select({ firstName: staff.firstName, lastName: staff.lastName })
-          .from(staff)
-          .where(eq(staff.id, body.replacementStaffId))
-          .get()
-      : null;
-    const replacementName = replacementStaffRecord
-      ? `${replacementStaffRecord.firstName} ${replacementStaffRecord.lastName}`
-      : body.replacementStaffId;
-
-    if (body.replacementStaffId && updatedCallout.shiftId) {
-      const shiftRecord = db
-        .select({ scheduleId: shift.scheduleId, date: shift.date })
-        .from(shift)
-        .where(eq(shift.id, updatedCallout.shiftId))
-        .get();
-
-      if (shiftRecord) {
-        const schedRecord = db
-          .select({ unit: schedule.unit })
-          .from(schedule)
-          .where(eq(schedule.id, shiftRecord.scheduleId))
+      if (!replacementId) {
+        const saved = db
+          .update(callout)
+          .set({ ...resolution, status: "unfilled_approved" })
+          .where(eq(callout.id, id))
+          .returning()
           .get();
-
-        const replacementStaff = db
-          .select({
-            homeUnit: staff.homeUnit,
-            role: staff.role,
-            icuCompetencyLevel: staff.icuCompetencyLevel,
-            isChargeNurseQualified: staff.isChargeNurseQualified,
-          })
-          .from(staff)
-          .where(eq(staff.id, body.replacementStaffId))
-          .get();
-
-        const shiftUnit = schedRecord?.unit ?? "ICU";
-        // A nurse with no home unit (float pool) is not "floated" by this fill.
-        const staffHomeUnit = replacementStaff?.homeUnit ?? null;
-        const isFloat = staffHomeUnit !== null && staffHomeUnit !== shiftUnit;
-
-        // Wrap in try-catch to guard against the UNIQUE(shiftId, staffId) constraint
-        // on the assignment table. If the replacement is already assigned to this shift
-        // (e.g. double-submit, or edge case from the schedule), we skip the duplicate
-        // insert but still fall through to write the callout_filled audit event below.
-        // The catch keeps the surrounding transaction alive — only the insert is skipped.
-        try {
-          db.insert(assignment)
-            .values({
-              shiftId: updatedCallout.shiftId,
-              staffId: body.replacementStaffId,
-              scheduleId: shiftRecord.scheduleId,
-              status: "assigned",
-              assignmentSource: "callout_replacement",
-              isFloat,
-              floatFromUnit: isFloat ? staffHomeUnit : null,
-              // inherited only when the replacement can be charge
-              isChargeNurse: originalWasCharge && canBeCharge(replacementStaff),
-              // Set by the re-flag below, from the cost rule (never from the
-              // candidate's source).
-              isOvertime: false,
-            })
-            .run();
-
-          logAuditEvent({
-            entityType: "assignment",
-            entityId: body.replacementStaffId,
-            action: "manual_assignment",
-            description: `Replacement assignment created: ${replacementName} assigned to shift on ${shiftRecord.date}`,
-            newState: {
-              shiftId: updatedCallout.shiftId,
-              assignmentSource: "callout_replacement",
-            },
-          });
-        } catch {
-          // UNIQUE constraint: replacement already assigned to this shift.
-          // Skip the duplicate insert — callout_filled is still written below.
-        }
-
-        // The week's overtime flags follow the cost rule: the replacement's week
-        // gained this shift, the called-out nurse's later shifts may stop being
-        // overtime.
-        reflagOvertimeForStaffWeek(
-          shiftRecord.scheduleId,
-          body.replacementStaffId,
-          shiftRecord.date,
-        );
-        reflagOvertimeForStaffWeek(
-          shiftRecord.scheduleId,
-          updatedCallout.staffId,
-          shiftRecord.date,
-        );
+        logAuditEvent({
+          entityType: "callout",
+          entityId: id,
+          action: "updated",
+          description:
+            "Callout closed without a replacement: the shift was approved to run short",
+          previousState: { status: current.status },
+          newState: saved as unknown as Record<string, unknown>,
+        });
+        return { saved };
       }
-    }
 
-    // Holiday credit moves from the called-out nurse to the replacement.
-    syncHolidayRowsForShifts([updatedCallout.shiftId]);
+      const refusal = placeRefusal(
+        current.shiftId,
+        current.staffId,
+        replacementId,
+      );
+      if (refusal) return { refused: { status: 422, body: refusal } };
 
-    const sourceLabel = body.replacementSource ?? "unknown";
-    logAuditEvent({
-      entityType: "callout",
-      entityId: id,
-      action: "callout_filled",
-      description: `Callout filled — ${replacementName} assigned via ${sourceLabel}`,
-      newState: updatedCallout as unknown as Record<string, unknown>,
+      const saved = db
+        .update(callout)
+        .set({
+          ...resolution,
+          replacementStaffId: replacementId,
+          replacementSource: body.replacementSource,
+          status: "filled",
+        })
+        .where(eq(callout.id, id))
+        .returning()
+        .get();
+      fillPlace(saved, replacementId, body.replacementSource);
+      return { saved };
     });
-
-    return updatedCallout;
-  });
-
-  if (!updated) {
-    return NextResponse.json({ error: "Callout not found" }, { status: 404 });
+  } catch (err) {
+    console.error("[callout fill] failed", err);
+    return NextResponse.json(
+      { error: "The callout could not be saved. Nothing was changed." },
+      { status: 500 },
+    );
   }
 
-  return NextResponse.json(updated);
+  if ("refused" in result)
+    return NextResponse.json(result.refused.body, {
+      status: result.refused.status,
+    });
+  return NextResponse.json(result.saved);
+}
+
+function staffName(staffId: string): string {
+  const s = db
+    .select({ firstName: staff.firstName, lastName: staff.lastName })
+    .from(staff)
+    .where(eq(staff.id, staffId))
+    .get();
+  return s ? `${s.firstName} ${s.lastName}` : staffId;
+}
+
+function closedMessage(c: typeof callout.$inferSelect): string {
+  return c.replacementStaffId
+    ? `This callout was already filled by ${staffName(c.replacementStaffId)}.`
+    : "This callout was already closed.";
+}
+
+/**
+ * Puts the replacement on the shift and settles what follows from it: the
+ * called-out nurse's row, holiday credit, the overtime marks of both weeks, the
+ * audit rows. Runs inside the fill's transaction, after the rules passed.
+ */
+function fillPlace(
+  filled: typeof callout.$inferSelect,
+  replacementId: string,
+  source: string | undefined,
+): void {
+  // POST /api/callouts already marks the called-out nurse's row; a callout made
+  // by a leave approval left it "cancelled". Read the charge duty first: the
+  // replacement inherits it, so the shift keeps its charge nurse.
+  const original = db
+    .select({ isChargeNurse: assignment.isChargeNurse })
+    .from(assignment)
+    .where(eq(assignment.id, filled.assignmentId))
+    .get();
+  db.update(assignment)
+    .set({ status: "called_out", updatedAt: new Date().toISOString() })
+    .where(eq(assignment.id, filled.assignmentId))
+    .run();
+
+  const target = db
+    .select({
+      scheduleId: shift.scheduleId,
+      date: shift.date,
+      unit: shiftDefinition.unit,
+    })
+    .from(shift)
+    .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
+    .where(eq(shift.id, filled.shiftId))
+    .get()!;
+  const replacement = db
+    .select()
+    .from(staff)
+    .where(eq(staff.id, replacementId))
+    .get()!;
+  const name = staffName(replacementId);
+  // A nurse with no home unit (float pool) is not "floated" by this fill.
+  const isFloat =
+    replacement.homeUnit !== null && replacement.homeUnit !== target.unit;
+
+  const added = db
+    .insert(assignment)
+    .values({
+      shiftId: filled.shiftId,
+      staffId: replacementId,
+      scheduleId: target.scheduleId,
+      status: "assigned",
+      assignmentSource: "callout_replacement",
+      isFloat,
+      floatFromUnit: isFloat ? replacement.homeUnit : null,
+      isChargeNurse:
+        original?.isChargeNurse === true && canBeCharge(replacement),
+      // Set by the re-flag below, from the cost rule (never from the
+      // candidate's source).
+      isOvertime: false,
+    })
+    .returning()
+    .get();
+  logAuditEvent({
+    entityType: "assignment",
+    entityId: replacementId,
+    action: "manual_assignment",
+    description: `Replacement assignment created: ${name} assigned to shift on ${target.date}`,
+    newState: {
+      shiftId: filled.shiftId,
+      assignmentSource: "callout_replacement",
+    },
+  });
+
+  // The replacement's week gained this shift; the called-out nurse's later
+  // shifts may stop being overtime.
+  reflagOvertimeForWeeks([replacementId, filled.staffId], [target.date]);
+  // Holiday credit moves from the called-out nurse to the replacement.
+  syncHolidayRowsForShifts([filled.shiftId]);
+
+  const marked = db
+    .select({ isOvertime: assignment.isOvertime })
+    .from(assignment)
+    .where(eq(assignment.id, added.id))
+    .get();
+  logAuditEvent({
+    entityType: "callout",
+    entityId: filled.id,
+    action: "callout_filled",
+    description: `Callout filled: ${assignedText(name, source, marked?.isOvertime === true)}`,
+    newState: filled as unknown as Record<string, unknown>,
+  });
 }

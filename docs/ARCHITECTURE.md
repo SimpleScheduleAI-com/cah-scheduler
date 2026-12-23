@@ -406,7 +406,7 @@ Three small pieces carry this; each is the only place its job is done.
   `passesHardRules` and `getRejectionReasons` (`eligibility.ts`, first check, the
   reason is `notTrainedReason`; the generator and the assignment dialog both call
   them), by manual assignment (`/api/schedules/[id]/assignments`), by
-  `find-candidates.ts` and `escalation.ts` (callout and open-shift candidates)
+  `place-check.ts` (through `hardRuleBlocks`: callout and open-shift coverage)
   and by swap validation (`src/lib/swap/validate-swap.ts`, input built by
   `swap-qualification.ts`). The names it gets must already be resolved against
   the stored unit names (`resolveQualificationUnits` does that for callers that
@@ -442,11 +442,14 @@ Three small pieces carry this; each is the only place its job is done.
   `context.priorAssignments`. The scenario apply route
   (`/api/scenarios/[id]`) calls it with the CURRENT outside rows and returns
   `complianceIssues` from `evaluateSchedule`.
-- **Fills check training.** `checkStaffAvailability` (`find-candidates.ts`) is the
-  one check the callout fill and both open-shift fills run on the staff id the
-  page sends; its first step refuses a nurse not trained for the unit
-  (`notTrained`, agency exempt) and the routes answer HTTP 400. The three
-  candidate finders already drop untrained nurses and pass `trainingChecked`.
+- **One check for coverage after posting** (spec §7.3).
+  `placeCheckFor(shiftId, originalStaffId)` (`src/lib/coverage/place-check.ts`) loads once
+  (`place-data.ts`: every schedule's rows around the shift) and answers for any
+  nurse; the rules are the generator's (`hardRuleBlocks`, `eligibility.ts`, which
+  `passesHardRules` also uses). `findCandidatesForShift` and
+  `getEscalationOptions` only rank and word its answers. The saves
+  (`PUT /api/callouts/[id]`, `PUT /api/open-shifts/[id]`) call `placeRefusal`
+  inside their transaction: 422 with reasons, 409 when the place is already filled.
 - **One published schedule per unit and date.** Publishing in
   `PUT /api/schedules/[id]` answers HTTP 409 when another published schedule of
   the same unit overlaps the dates.
@@ -559,14 +562,13 @@ is `RULES_SPECIFICATION.md` §12.14):
   `overtimePremiumLine`, `candidateCostLabel`). `formatDollars` never prints
   `$NaN` or `-$0`.
 - `week-bars.ts` — widths of the analytics page's stacked bar per week.
-- After a hand change the nurse's week in that schedule is re-flagged from the
-  cost rule by `reflagOvertimeForStaffWeek` (`src/lib/staffing/overtime-flag.ts`;
+- After a hand change the nurse's week is re-flagged from the cost rule, in every
+  schedule she has that week, by `reflagOvertimeForWeeks` (`src/lib/staffing/overtime-flag.ts`;
   it does not import the engine): `isOvertime` is set to "is worked and has
   premium hours in `scheduleCost`". Called by the callout log and fill, the open-shift approve and
-  fill, and manual assignment add and remove, inside the write's transaction, so
-  the badges of that week and schedule agree with `laborCost`. Swap approval calls
-  it for each nurse and week in the swap, in every schedule she has that week
-  (`reflagOvertimeForSwap`). Leave approval does not call it.
+  fill, manual assignment add and remove, and swap approval, inside the write's
+  transaction, so the badges of that week agree with `laborCost`. Leave approval
+  does not call it.
 - Readers: the manager-only `GET /api/schedules/[id]/cost` (schedule page card,
   `src/components/cost/labor-cost-card.tsx`), `GET /api/scenarios` (each
   scenario's `estimatedCost`, as generated, `costDifferenceFromFairness` and

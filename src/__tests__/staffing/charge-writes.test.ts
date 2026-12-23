@@ -198,7 +198,7 @@ describe("the charge flag is stored only for someone who can be charge", () => {
     expect(await chargeFlag(db, schema, "rn5")).toBe(false);
   });
 
-  async function fillOpenShift(filledByStaffId: string) {
+  async function fillOpenShift(filledByStaffId: string, status = 200) {
     const { db, schema } = await seed();
     db.insert(schema.openShift)
       .values({
@@ -217,13 +217,13 @@ describe("the charge flag is stored only for someone who can be charge", () => {
       }),
       { params: Promise.resolve({ id: "os1" }) },
     );
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(status);
     return { db, schema };
   }
 
-  it("an open-shift fill by an LVN does not inherit the charge flag", async () => {
-    const { db, schema } = await fillOpenShift("lvn5");
-    expect(await chargeFlag(db, schema, "lvn5")).toBe(false);
+  it("an open-shift fill of the charge nurse's place by an LVN is refused", async () => {
+    const { db, schema } = await fillOpenShift("lvn5", 422);
+    expect(await chargeFlag(db, schema, "lvn5")).toBeUndefined();
   });
 
   it("an open-shift fill by a qualified RN inherits the charge flag", async () => {

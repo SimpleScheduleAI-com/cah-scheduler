@@ -497,29 +497,13 @@ describe("callout fill and open-shift fills check unit training", () => {
   }
   const idCtx = (id: string) => ({ params: Promise.resolve({ id }) });
 
-  it("checkStaffAvailability: a nurse not trained for the unit is unavailable with `not trained for <Unit>`; cross-trained and agency are not blocked", async () => {
+  it("the place check: a nurse not trained for the unit is refused for that; cross-trained and agency are not", async () => {
     const { shiftId } = await fixture();
-    const { checkStaffAvailability } =
-      await import("@/lib/coverage/find-candidates");
-    const details = {
-      id: shiftId,
-      scheduleId: "ms",
-      date: WED,
-      startTime: "07:00",
-      endTime: "19:00",
-      durationHours: 12,
-      unit: "Med-Surg",
-      shiftType: "day",
-    };
-    const icuOnly = await checkStaffAvailability("icuOnly", details);
-    expect(icuOnly.available).toBe(false);
-    expect(icuOnly.reason).toBe("not trained for Med-Surg");
-    expect((await checkStaffAvailability("crossed", details)).available).toBe(
-      true,
-    );
-    expect((await checkStaffAvailability("agency", details)).available).toBe(
-      true,
-    );
+    const { placeCheckFor } = await import("@/lib/coverage/place-check");
+    const place = placeCheckFor(shiftId, "out")!;
+    expect(place.check("icuOnly").blocks).toEqual([{ rule: "unit" }]);
+    expect(place.check("crossed").allowed).toBe(true);
+    expect(place.check("agency").allowed).toBe(true);
   });
 
   async function calloutFill(staffId: string) {
@@ -540,9 +524,9 @@ describe("callout fill and open-shift fills check unit training", () => {
     return { w, shiftId, res };
   }
 
-  it("the callout fill refuses a nurse not trained for the unit with 400 and writes nothing", async () => {
+  it("the callout fill refuses a nurse not trained for the unit with 422 and writes nothing", async () => {
     const { w, shiftId, res } = await calloutFill("icuOnly");
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(422);
     expect(((await res.json()) as { error: string }).error).toContain(
       "not trained for Med-Surg",
     );
@@ -585,10 +569,10 @@ describe("callout fill and open-shift fills check unit training", () => {
   }
 
   it.each(["approve", "fill"] as const)(
-    "open-shift %s refuses a nurse not trained for the unit with 400 and writes nothing",
+    "open-shift %s refuses a nurse not trained for the unit with 422 and writes nothing",
     async (action) => {
       const { w, res } = await openShiftAction(action, "icuOnly");
-      expect(res.status).toBe(400);
+      expect(res.status).toBe(422);
       expect(((await res.json()) as { error: string }).error).toContain(
         "not trained for Med-Surg",
       );

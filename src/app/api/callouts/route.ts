@@ -7,12 +7,13 @@ import {
   shift,
   shiftDefinition,
 } from "@/db/schema";
-import { eq, aliasedTable } from "drizzle-orm";
+import { and, eq, aliasedTable } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import { logAuditEvent } from "@/lib/audit/logger";
 import { getEscalationOptions } from "@/lib/callout/escalation";
-import { reflagOvertimeForStaffWeek } from "@/lib/staffing/overtime-flag";
+import { isWorkingStatus } from "@/lib/staffing/load";
+import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
 
 const replacementStaffAlias = aliasedTable(staff, "replacement_staff");
 
@@ -81,75 +82,110 @@ export async function POST(request: Request) {
   const blocked = generationBlock(calledOut?.scheduleId);
   if (blocked) return blocked;
 
-  // Update the assignment status. A called-out nurse no longer works the
-  // shift, so if it is a holiday her annual holiday credit goes with it.
-  db.transaction(() => {
-    db.update(assignment)
-      .set({ status: "called_out", updatedAt: new Date().toISOString() })
-      .where(eq(assignment.id, body.assignmentId))
-      .run();
-    syncHolidayRowsForShifts([body.shiftId]);
-    // Her later shifts that week may stop being overtime: re-flag her week from
-    // the cost rule.
-    const calledOutShift = db
-      .select({ scheduleId: shift.scheduleId, date: shift.date })
-      .from(shift)
-      .where(eq(shift.id, body.shiftId))
-      .get();
-    if (calledOutShift)
-      reflagOvertimeForStaffWeek(
-        calledOutShift.scheduleId,
-        body.staffId,
-        calledOutShift.date,
-      );
-  });
+  // One synchronous transaction: read the assignment again, refuse a shift that
+  // is no longer hers to call out of, then write the callout and everything that
+  // follows from it. The nurse and the shift come from the assignment itself.
+  let result:
+    | { refused: { status: number; error: string } }
+    | { logged: typeof callout.$inferSelect; chargeNurseRequired: boolean };
+  try {
+    result = db.transaction(() => {
+      const held = db
+        .select({
+          id: assignment.id,
+          staffId: assignment.staffId,
+          shiftId: assignment.shiftId,
+          status: assignment.status,
+          isChargeNurse: assignment.isChargeNurse,
+          date: shift.date,
+          firstName: staff.firstName,
+          lastName: staff.lastName,
+        })
+        .from(assignment)
+        .innerJoin(shift, eq(assignment.shiftId, shift.id))
+        .innerJoin(staff, eq(assignment.staffId, staff.id))
+        .where(eq(assignment.id, body.assignmentId ?? ""))
+        .get();
+      if (!held)
+        return { refused: { status: 404, error: "Assignment not found" } };
+      const name = `${held.firstName} ${held.lastName}`;
+      if (!isWorkingStatus(held.status)) {
+        const why =
+          held.status === "called_out"
+            ? `${name} is already called out of this shift.`
+            : held.status === "swapped"
+              ? `${name} has already given this shift away.`
+              : `${name} is no longer on this shift: it was cancelled.`;
+        return { refused: { status: 409, error: why } };
+      }
+      const open = db
+        .select({ id: callout.id })
+        .from(callout)
+        .where(
+          and(eq(callout.assignmentId, held.id), eq(callout.status, "open")),
+        )
+        .get();
+      if (open)
+        return {
+          refused: {
+            status: 409,
+            error: `There is already an open callout for ${name} on this shift.`,
+          },
+        };
 
-  const newCallout = db
-    .insert(callout)
-    .values({
-      assignmentId: body.assignmentId,
-      staffId: body.staffId,
-      shiftId: body.shiftId,
-      reason: body.reason,
-      reasonDetail: body.reasonDetail || null,
-      status: "open",
-    })
-    .returning()
-    .get();
+      db.update(assignment)
+        .set({ status: "called_out", updatedAt: new Date().toISOString() })
+        .where(eq(assignment.id, held.id))
+        .run();
+      // She no longer works the shift: a holiday credit on it goes, and her
+      // other shifts that week may stop being overtime.
+      syncHolidayRowsForShifts([held.shiftId]);
+      reflagOvertimeForWeeks([held.staffId], [held.date]);
 
-  const calledOutStaff = db
-    .select({ firstName: staff.firstName, lastName: staff.lastName })
-    .from(staff)
-    .where(eq(staff.id, body.staffId))
-    .get();
-  const calledOutName = calledOutStaff
-    ? `${calledOutStaff.firstName} ${calledOutStaff.lastName}`
-    : body.staffId;
-
-  const reasonDetailSuffix = body.reasonDetail
-    ? ` — Detail: ${body.reasonDetail}`
-    : "";
-  logAuditEvent({
-    entityType: "callout",
-    entityId: newCallout.id,
-    action: "callout_logged",
-    description: `Callout logged for ${calledOutName} (${body.reason})${reasonDetailSuffix}`,
-    newState: newCallout as unknown as Record<string, unknown>,
-  });
-
-  // Was the called-out assignment a charge nurse slot?
-  const origAssignment = db
-    .select({ isChargeNurse: assignment.isChargeNurse })
-    .from(assignment)
-    .where(eq(assignment.id, body.assignmentId))
-    .get();
-  const chargeNurseRequired = origAssignment?.isChargeNurse === true;
+      const logged = db
+        .insert(callout)
+        .values({
+          assignmentId: held.id,
+          staffId: held.staffId,
+          shiftId: held.shiftId,
+          reason: body.reason,
+          reasonDetail: body.reasonDetail || null,
+          status: "open",
+        })
+        .returning()
+        .get();
+      const detail = body.reasonDetail ? ` — Detail: ${body.reasonDetail}` : "";
+      logAuditEvent({
+        entityType: "callout",
+        entityId: logged.id,
+        action: "callout_logged",
+        description: `Callout logged for ${name} (${body.reason})${detail}`,
+        newState: logged as unknown as Record<string, unknown>,
+      });
+      return { logged, chargeNurseRequired: held.isChargeNurse };
+    });
+  } catch (err) {
+    console.error("[callout log] failed", err);
+    return NextResponse.json(
+      { error: "The callout could not be saved. Nothing was changed." },
+      { status: 500 },
+    );
+  }
+  if ("refused" in result)
+    return NextResponse.json(
+      { error: result.refused.error },
+      { status: result.refused.status },
+    );
+  const { logged: newCallout, chargeNurseRequired } = result;
 
   // Get escalation options (competency-ranked, top 3 + up to 3 ineligible).
   // This route is on the nurse allow-list (the handler refuses nurses above),
   // so the answer never carries what each candidate would cost: the manager's
   // page reads that from GET /api/callouts/[id].
-  const options = getEscalationOptions(body.shiftId, body.staffId).map((c) => {
+  const options = getEscalationOptions(
+    newCallout.shiftId,
+    newCallout.staffId,
+  ).map((c) => {
     const withoutCost: Partial<typeof c> = { ...c };
     delete withoutCost.estimatedCost;
     delete withoutCost.overtimeHours;

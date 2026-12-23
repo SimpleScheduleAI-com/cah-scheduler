@@ -6,6 +6,55 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.32.2] - 2026-12-23
+
+Fixes to what happens after a schedule is posted: callouts and open shifts. Found
+by an outside review of 1.32.0 and confirmed in the code. The lists of
+replacements and the buttons that save one each had their own copy of the safety
+rules, and the copies had drifted apart. The schedule generator gives the same
+results as before, and swaps, leave approval and the database are unchanged.
+
+### Fixed
+
+- **One check decides who may take a shift after posting**
+  (new `lib/coverage/place-check.ts`, `place-data.ts`). The Callouts list, the
+  open-shift list, the nurses' open-shift board, assigning a replacement to a
+  callout, approving or filling an open shift and approving a raised hand all ask
+  it, and it asks the schedule generator's own rules (`hardRuleBlocks` in
+  `lib/engine/scheduler/eligibility.ts`). New at this point: the 60-hour limit in
+  every 7-day window (it was counted on the calendar week), the hospital's limit on
+  days in a row, a PRN nurse's offered dates, ICU and ER competency and
+  supervision, the role of the place, and the charge duty of the nurse who left.
+  As before, her shifts are read from every schedule.
+- **A refused save says why.** The answer is HTTP 422 with one sentence for each
+  reason, for example "Ann Lee would work more than 60 hours in 7 days." Both pages
+  show it. A nurse not trained for the unit now also answers 422 (it was 400).
+- **A callout or an open shift is filled once.** The check and every change are
+  one transaction, so two managers cannot both fill it: the second reads "This
+  callout was already filled by Ann Lee." (HTTP 409). An error while saving changes
+  nothing; before, a callout could be marked filled with nobody added.
+- **A shift can be called out once.** Logging a callout for a shift that is
+  already called out, cancelled or swapped away is refused (HTTP 409), and the Log
+  Callout window no longer offers such shifts. Its buttons are off while saving.
+- **An open shift cannot be posted for a nurse who still works the shift**, or
+  twice for one place (`POST /api/open-shifts`, HTTP 409). A filled or cancelled
+  open shift cannot be cancelled, reopened or filled again.
+- **The overtime mark is right in every schedule.** After a callout is logged or
+  filled, an open shift is filled, or an assignment is added or removed by hand,
+  the nurse's week is marked again in every schedule she has that week, as swaps
+  already did (`reflagOvertimeForWeeks`, renamed from `reflagOvertimeForSwap`).
+- **The change log says what happened.** A filled callout read "assigned via
+  overtime" for any regular nurse, on overtime or not. It now reads "Callout filled:
+  Priya Nair assigned as an extra shift (no overtime)"; the last words come from the
+  overtime mark. Approved and hand-filled open shifts read the same way.
+
+### Changed
+
+- In the Callouts list a nurse who works another shift that day is "Busy" only
+  when the two shifts overlap or leave less than 10 hours of rest.
+
+---
+
 ## [1.32.1] - 2026-12-23
 
 Shift swap fixes, found by an outside review of 1.32.0 and confirmed in the code.

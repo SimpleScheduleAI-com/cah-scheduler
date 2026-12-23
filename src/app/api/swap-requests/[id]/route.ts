@@ -34,7 +34,7 @@ import {
   voidPendingSwaps,
 } from "@/lib/swap/swap-request-state";
 import { prnMayWork } from "@/lib/staffing/prn-dates";
-import { reflagOvertimeForSwap } from "@/lib/staffing/overtime-flag";
+import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
 
 export async function GET(
   _request: Request,
@@ -465,7 +465,10 @@ export async function PUT(
           // Her week is one shift shorter.
           const givenUp = getShiftDetails(requestingAssignment);
           if (givenUp) {
-            reflagOvertimeForSwap([existing.requestingStaffId], [givenUp.date]);
+            reflagOvertimeForWeeks(
+              [existing.requestingStaffId],
+              [givenUp.date],
+            );
           }
 
           // Create an open_shift coverage request so the manager can find a replacement
@@ -800,7 +803,7 @@ export async function PUT(
 
             // Hours moved between the two nurses: mark overtime from the weeks
             // as they are now, never from the hours before the move.
-            reflagOvertimeForSwap(
+            reflagOvertimeForWeeks(
               [existing.requestingStaffId, existing.targetStaffId!],
               [reqShiftDetails.date, tgtShiftDetails.date],
             );

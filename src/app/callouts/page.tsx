@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { roleLabel } from "@/lib/staffing/labels";
+import { isWorkingStatus } from "@/lib/staffing/working-status";
 import { useToast } from "@/components/ui/toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -113,6 +114,7 @@ interface ScheduleInfo {
       staffLastName: string;
       staffRole: string;
       staffHomeUnit: string | null;
+      status: string;
     }[];
   }[];
 }
@@ -184,6 +186,10 @@ export default function CalloutsPage() {
   const [calloutReason, setCalloutReason] = useState("sick");
   const [calloutDetail, setCalloutDetail] = useState("");
 
+  // True while a callout or a replacement is being saved: its buttons are off,
+  // so a double click cannot send the request twice.
+  const [saving, setSaving] = useState(false);
+
   const fetchCallouts = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
@@ -198,23 +204,43 @@ export default function CalloutsPage() {
     }
   }, []);
 
+  const fetchSchedules = useCallback(async () => {
+    try {
+      const scheds = await fetchJson<{ id: string }[]>("/api/schedules");
+      const detailed: ScheduleInfo[] = [];
+      for (const s of scheds)
+        detailed.push(await fetchJson<ScheduleInfo>(`/api/schedules/${s.id}`));
+      setSchedules(detailed);
+    } catch {
+      // Keep the shifts already loaded; the server refuses a stale choice.
+    }
+  }, []);
+
   useEffect(() => {
     fetchCallouts();
-    fetch("/api/schedules")
-      .then((r) => r.json())
-      .then(async (scheds) => {
-        const detailed = [];
-        for (const s of scheds) {
-          const res = await fetch(`/api/schedules/${s.id}`);
-          detailed.push(await res.json());
-        }
-        setSchedules(detailed);
-      });
-  }, [fetchCallouts]);
+    fetchSchedules();
+  }, [fetchCallouts, fetchSchedules]);
 
   async function handleLogCallout() {
-    if (!selectedAssignment) return;
+    if (!selectedAssignment || saving) return;
+    setSaving(true);
+    try {
+      await logCallout();
+    } catch {
+      addToast({
+        title: "Could not log the callout",
+        description:
+          "No answer from the server. Check the list before trying again.",
+        variant: "error",
+      });
+      fetchCallouts();
+      fetchSchedules();
+    } finally {
+      setSaving(false);
+    }
+  }
 
+  async function logCallout() {
     const res = await fetch("/api/callouts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -225,17 +251,25 @@ export default function CalloutsPage() {
       }),
     });
 
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      // e.g. the schedule is being generated: say why, keep the dialog open.
+      // e.g. she is already called out, or the schedule is being generated: say
+      // why, keep the dialog open.
       addToast({
         title: "Could not log the callout",
         description: data.error ?? "Unknown error",
         variant: "error",
       });
+      if (res.status === 409) {
+        // The list was out of date (somebody else changed this shift).
+        fetchCallouts();
+        fetchSchedules();
+      }
       return;
     }
     setLogDialogOpen(false);
+    setSelectedAssignment(null);
+    fetchSchedules(); // the shift is no longer hers to call out of
     setActiveCalloutId(data.callout.id);
     // The answer to the POST carries no candidate costs; the callout's own GET does.
     let options: ReplacementCandidate[] = data.escalationOptions;
@@ -263,8 +297,24 @@ export default function CalloutsPage() {
   }
 
   async function handleFillCallout(candidate: ReplacementCandidate) {
-    if (!activeCalloutId) return;
+    if (!activeCalloutId || saving) return;
+    setSaving(true);
+    try {
+      await fillCallout(candidate);
+    } catch {
+      addToast({
+        title: "Failed to assign replacement",
+        description:
+          "No answer from the server. Check the list before trying again.",
+        variant: "error",
+      });
+      fetchCallouts();
+    } finally {
+      setSaving(false);
+    }
+  }
 
+  async function fillCallout(candidate: ReplacementCandidate) {
     const res = await fetch(`/api/callouts/${activeCalloutId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -282,6 +332,12 @@ export default function CalloutsPage() {
         description: data.error ?? "Unknown error",
         variant: "error",
       });
+      if (res.status === 409) {
+        // Somebody else filled it: this list is of no more use.
+        setEscalationDialogOpen(false);
+        setActiveCalloutId(null);
+        fetchCallouts();
+      }
       return;
     }
 
@@ -295,6 +351,7 @@ export default function CalloutsPage() {
     setChargeNurseRequired(false);
     window.dispatchEvent(new Event("onboarding-refresh"));
     fetchCallouts();
+    fetchSchedules();
   }
 
   async function findReplacementForCallout(calloutId: string) {
@@ -312,12 +369,15 @@ export default function CalloutsPage() {
     ? (schedules
         .find((s) => s.id === selectedScheduleId)
         ?.shifts.flatMap((sh) =>
-          sh.assignments.map((a) => ({
-            ...a,
-            shiftId: sh.id,
-            shiftDate: sh.date,
-            shiftName: sh.name,
-          })),
+          // Only a shift she still works can be called out of.
+          sh.assignments
+            .filter((a) => isWorkingStatus(a.status))
+            .map((a) => ({
+              ...a,
+              shiftId: sh.id,
+              shiftDate: sh.date,
+              shiftName: sh.name,
+            })),
         ) ?? [])
     : [];
 
@@ -775,8 +835,11 @@ export default function CalloutsPage() {
               <Button variant="outline" onClick={() => setLogDialogOpen(false)}>
                 Cancel
               </Button>
-              <Button onClick={handleLogCallout} disabled={!selectedAssignment}>
-                Log Callout
+              <Button
+                onClick={handleLogCallout}
+                disabled={!selectedAssignment || saving}
+              >
+                {saving ? "Saving..." : "Log Callout"}
               </Button>
             </div>
           </div>
@@ -884,7 +947,7 @@ export default function CalloutsPage() {
                         </div>
                         <Button
                           size="sm"
-                          disabled={!c.isAvailable || !c.isEligible}
+                          disabled={!c.isAvailable || !c.isEligible || saving}
                           onClick={() => handleFillCallout(c)}
                           className="ml-2 shrink-0"
                         >

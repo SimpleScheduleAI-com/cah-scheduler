@@ -174,6 +174,8 @@ async function seed() {
       role: "RN",
       employmentType: "full_time",
       hireDate: "2024-01-01",
+      // The ICU takes Level 2 and above; Level 3 needs no supervisor.
+      icuCompetencyLevel: 3,
     })
     .run();
 
@@ -189,21 +191,11 @@ async function seed() {
     )
     .run();
 
-  const coverage = await import("@/lib/coverage/find-candidates");
+  const { placeCheckFor } = await import("@/lib/coverage/place-check");
+  const ask = (shiftId: string) => placeCheckFor(shiftId)!.check(JAMES);
   const history = await import("@/lib/coverage/staff-history");
-  return { db, schema, coverage, history };
+  return { db, schema, ask, history };
 }
-
-const SAT_DAY_SHIFT = {
-  id: "sh-sat-day",
-  date: SAT,
-  startTime: "07:00",
-  endTime: "19:00",
-  durationHours: 12,
-  unit: "ICU",
-  shiftType: "day",
-  scheduleId: "sch1",
-};
 
 function setStatus(
   db: Db["db"],
@@ -220,41 +212,34 @@ function setStatus(
 
 describe("availability fluidity — the James Wilson scenario", () => {
   it("3 worked shifts = 36h; a 4th would be OT", async () => {
-    const { coverage } = await seed();
-    const result = await coverage.checkStaffAvailability(JAMES, SAT_DAY_SHIFT);
-    expect(result.available).toBe(true);
+    const { ask } = await seed();
+    const result = ask("sh-sat-day");
+    expect(result.allowed).toBe(true);
     expect(result.hoursThisWeek).toBe(36); // +12h = 48h → caller flags OT
   });
 
   it("calling out of one shift frees those hours — no more phantom OT", async () => {
-    const { db, schema, coverage } = await seed();
+    const { db, schema, ask } = await seed();
     setStatus(db, schema, "a0", "called_out"); // Tuesday released
-    const result = await coverage.checkStaffAvailability(JAMES, SAT_DAY_SHIFT);
-    expect(result.available).toBe(true);
+    const result = ask("sh-sat-day");
+    expect(result.allowed).toBe(true);
     expect(result.hoursThisWeek).toBe(24); // +12h = 36h → straight time
   });
 
   it("leave-cancelled and swapped-away hours are freed too", async () => {
-    const { db, schema, coverage } = await seed();
+    const { db, schema, ask } = await seed();
     setStatus(db, schema, "a0", "cancelled"); // leave approval released Tue
     setStatus(db, schema, "a1", "swapped"); // Wed given away via open swap
-    const result = await coverage.checkStaffAvailability(JAMES, SAT_DAY_SHIFT);
+    const result = ask("sh-sat-day");
     expect(result.hoursThisWeek).toBe(12); // only Thursday remains
   });
 
   it("called out on a date = unavailable for EVERY shift that date", async () => {
-    const { db, schema, coverage } = await seed();
+    const { db, schema, ask } = await seed();
     setStatus(db, schema, "a0", "called_out"); // called out of Tuesday DAY
-    const result = await coverage.checkStaffAvailability(JAMES, {
-      ...SAT_DAY_SHIFT,
-      id: "sh-tue-night",
-      date: TUE,
-      startTime: "19:00",
-      endTime: "07:00",
-      shiftType: "night",
-    });
-    expect(result.available).toBe(false);
-    expect(result.reason).toBe("Called out of a shift this day");
+    const result = ask("sh-tue-night");
+    expect(result.allowed).toBe(false);
+    expect(result.blocks.map((x) => x.rule)).toContain("calledOut");
   });
 
   it("weekend-fairness count ignores a called-out weekend shift", async () => {
@@ -283,7 +268,7 @@ describe("availability fluidity — the James Wilson scenario", () => {
   });
 
   it("a called-out night shift manufactures no phantom short-rest block", async () => {
-    const { db, schema, coverage } = await seed();
+    const { db, schema, ask } = await seed();
     // Friday night 19:00–07:00 assigned → Saturday 07:00 day start = 0h rest.
     db.insert(schema.assignment)
       .values({
@@ -294,13 +279,13 @@ describe("availability fluidity — the James Wilson scenario", () => {
         status: "assigned",
       })
       .run();
-    const blocked = await coverage.checkStaffAvailability(JAMES, SAT_DAY_SHIFT);
-    expect(blocked.available).toBe(false); // genuinely short rest
+    const blocked = ask("sh-sat-day");
+    expect(blocked.allowed).toBe(false); // genuinely short rest
 
     // He called out of that Friday night — it was never worked, so Saturday
     // must be open again.
     setStatus(db, schema, "a-fri-n", "called_out");
-    const freed = await coverage.checkStaffAvailability(JAMES, SAT_DAY_SHIFT);
-    expect(freed.available).toBe(true);
+    const freed = ask("sh-sat-day");
+    expect(freed.allowed).toBe(true);
   });
 });

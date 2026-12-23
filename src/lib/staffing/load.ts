@@ -21,16 +21,7 @@ export interface StaffingInputs {
   floors: Map<string, NeedUnitFloor>;
 }
 
-/** Statuses that do not count as working, shared by every reader. */
-export const WORKING_STATUS_EXCLUDED = [
-  "called_out",
-  "cancelled",
-  "swapped",
-] as const;
-
-export function isWorkingStatus(status: string): boolean {
-  return !(WORKING_STATUS_EXCLUDED as readonly string[]).includes(status);
-}
+export { WORKING_STATUS_EXCLUDED, isWorkingStatus } from "./working-status";
 
 export function loadStaffingInputs(): StaffingInputs {
   const bands: NeedBand[] = db

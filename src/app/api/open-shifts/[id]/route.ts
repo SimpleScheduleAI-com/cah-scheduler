@@ -1,78 +1,177 @@
 import { db } from "@/db";
 import { generationBlock } from "@/lib/schedules/generation-status";
-import {
-  openShift,
-  assignment,
-  shift,
-  shiftDefinition,
-  exceptionLog,
-  staff,
-} from "@/db/schema";
+import { openShift, assignment, shift, exceptionLog, staff } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
-import { checkStaffAvailability } from "@/lib/coverage/find-candidates";
-import { reflagOvertimeForStaffWeek } from "@/lib/staffing/overtime-flag";
+import { placeRefusal } from "@/lib/coverage/place-check";
+import { assignedText } from "@/lib/coverage/fill-text";
+import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
 import { canBeCharge } from "@/lib/staffing/qualifications";
 import { notifyOpenShiftDecided } from "@/lib/notifications/open-shift-outcome";
 
-/** Whether this person may hold the charge flag (RN, charge-qualified, Level 4+). */
-function staffCanBeCharge(staffId: string): boolean {
-  const row = db
-    .select({
-      role: staff.role,
-      icuCompetencyLevel: staff.icuCompetencyLevel,
-      isChargeNurseQualified: staff.isChargeNurseQualified,
-    })
+type OpenShiftRow = typeof openShift.$inferSelect;
+type Outcome =
+  | { refused: { status: number; body: { error: string } } }
+  | { saved: OpenShiftRow };
+
+/** Statuses in which the place is still empty. */
+const STILL_OPEN: readonly OpenShiftRow["status"][] = [
+  "pending_approval",
+  "approved",
+  "no_candidates",
+];
+
+function staffName(staffId: string): string {
+  const s = db
+    .select({ firstName: staff.firstName, lastName: staff.lastName })
     .from(staff)
     .where(eq(staff.id, staffId))
     .get();
-  return canBeCharge(row);
+  return s ? `${s.firstName} ${s.lastName}` : staffId;
 }
 
-/**
- * Re-run the availability hard checks (leave, overlap, same-day rest, 60h cap,
- * on-call limits) for `staffId` against the open shift's details at the moment
- * of fill. The stored recommendations may be hours old; the candidate may have
- * gained conflicting assignments since (two managers filling in parallel is
- * normal at shift change). Returns the error and its HTTP status (400 when she
- * is not trained for the unit, 422 for a conflict), or null when clear.
- */
-async function recheckAvailabilityAtFill(
-  staffId: string,
-  shiftId: string,
-  scheduleId: string,
-): Promise<{ error: string; status: number } | null> {
-  const details = db
-    .select({
-      date: shift.date,
-      startTime: shiftDefinition.startTime,
-      endTime: shiftDefinition.endTime,
-      durationHours: shiftDefinition.durationHours,
-      unit: shiftDefinition.unit,
-      shiftType: shiftDefinition.shiftType,
-    })
-    .from(shift)
-    .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
-    .where(eq(shift.id, shiftId))
-    .get();
-  if (!details) return null; // shift lookup failures are handled by callers
+/** The 409 for an open shift that is no longer open; null while it is. */
+function closedRefusal(current: OpenShiftRow | undefined): Outcome | null {
+  if (current && STILL_OPEN.includes(current.status)) return null;
+  const error = !current
+    ? "This open shift no longer exists."
+    : current.status === "filled"
+      ? `This open shift was already filled${current.filledByStaffId ? ` by ${staffName(current.filledByStaffId)}` : ""}.`
+      : "This open shift was cancelled.";
+  return { refused: { status: 409, body: { error } } };
+}
 
-  const availability = await checkStaffAvailability(staffId, {
-    id: shiftId,
-    scheduleId,
-    ...details,
-  });
-  if (!availability.available && availability.notTrained) {
-    return { error: `Cannot fill: ${availability.reason}.`, status: 400 };
-  }
-  if (!availability.available) {
+const readOpenShift = (id: string) =>
+  db.select().from(openShift).where(eq(openShift.id, id)).get();
+
+/** Runs `change` as one transaction; an error rolls back and answers 500. */
+function saveAtomically(change: () => Outcome): Outcome {
+  try {
+    return db.transaction(change);
+  } catch (err) {
+    console.error("[open shift] save failed", err);
     return {
-      error: `Cannot fill: staff member no longer passes hard rules — ${availability.reason ?? "unavailable"}.`,
-      status: 422,
+      refused: {
+        status: 500,
+        body: {
+          error: "The open shift could not be saved. Nothing was changed.",
+        },
+      },
     };
   }
-  return null;
+}
+
+const refusedResponse = (r: { status: number; body: { error: string } }) =>
+  NextResponse.json(r.body, { status: r.status });
+
+/**
+ * Puts `staffId` on the open shift: the one save behind Approve (a recommended
+ * nurse or a raised hand) and the older direct fill. Inside one transaction the
+ * open shift is read again, the rules are asked again (the list may be stale),
+ * and only then is anything written.
+ */
+function fillOpenShift(
+  id: string,
+  staffId: string,
+  how: {
+    assignmentSource: typeof assignment.$inferInsert.assignmentSource;
+    notes: (current: OpenShiftRow) => string;
+    source?: string;
+    logText: string;
+    approval?: Partial<typeof openShift.$inferInsert>;
+    performedBy: string;
+  },
+): Outcome {
+  return saveAtomically(() => {
+    const current = readOpenShift(id);
+    const closed = closedRefusal(current);
+    if (closed || !current) return closed!;
+    const refusal = placeRefusal(
+      current.shiftId,
+      current.originalStaffId,
+      staffId,
+    );
+    if (refusal) return { refused: { status: 422, body: refusal } };
+
+    const target = db
+      .select({ scheduleId: shift.scheduleId, date: shift.date })
+      .from(shift)
+      .where(eq(shift.id, current.shiftId))
+      .get()!;
+    const originalPlace = and(
+      eq(assignment.staffId, current.originalStaffId),
+      eq(assignment.shiftId, current.shiftId),
+    );
+    // The replacement inherits the charge duty of the nurse who left, so the
+    // shift keeps its charge nurse.
+    const original = db
+      .select({ isChargeNurse: assignment.isChargeNurse })
+      .from(assignment)
+      .where(originalPlace)
+      .get();
+    const filler = db.select().from(staff).where(eq(staff.id, staffId)).get();
+
+    const added = db
+      .insert(assignment)
+      .values({
+        shiftId: current.shiftId,
+        staffId,
+        scheduleId: target.scheduleId,
+        isChargeNurse: original?.isChargeNurse === true && canBeCharge(filler),
+        // Set by the re-flag below, from the cost rule, once the week is final.
+        isOvertime: false,
+        assignmentSource: how.assignmentSource,
+        notes: how.notes(current),
+      })
+      .returning()
+      .get();
+    // Hide the original nurse's assignment from the schedule grid.
+    db.update(assignment)
+      .set({ status: "called_out", updatedAt: new Date().toISOString() })
+      .where(originalPlace)
+      .run();
+    // The filler's week gained this shift; the original nurse's later shifts may
+    // stop being overtime.
+    reflagOvertimeForWeeks([staffId, current.originalStaffId], [target.date]);
+    // Holiday credit moves from the original nurse to the one filling it.
+    syncHolidayRowsForShifts([current.shiftId]);
+
+    const saved = db
+      .update(openShift)
+      .set({
+        status: "filled",
+        ...how.approval,
+        filledAt: new Date().toISOString(),
+        filledByStaffId: staffId,
+        filledByAssignmentId: added.id,
+      })
+      .where(eq(openShift.id, id))
+      .returning()
+      .get();
+    const marked = db
+      .select({ isOvertime: assignment.isOvertime })
+      .from(assignment)
+      .where(eq(assignment.id, added.id))
+      .get();
+    db.insert(exceptionLog)
+      .values({
+        entityType: "open_shift",
+        entityId: id,
+        action: "open_shift_filled",
+        description: `${how.logText}: ${assignedText(staffName(staffId), how.source, marked?.isOvertime === true)}`,
+        previousState: { status: current.status },
+        newState: {
+          status: "filled",
+          filledByStaffId: staffId,
+          ...(how.source ? { source: how.source } : {}),
+        },
+        performedBy: how.performedBy,
+        createdAt: new Date().toISOString(),
+      })
+      .run();
+    return { saved };
+  });
 }
 
 export async function GET(
@@ -141,170 +240,68 @@ export async function PUT(
 
     // Handle agency selection differently - just mark as approved, no assignment
     if (body.selectedStaffId === "agency") {
-      const updated = db
-        .update(openShift)
-        .set({
-          status: "approved",
-          selectedStaffId: null,
-          selectedSource: "agency",
-          approvedAt: new Date().toISOString(),
-          approvedBy: body.approvedBy || "nurse_manager",
-          notes: "Agency approved - awaiting agency confirmation",
-        })
-        .where(eq(openShift.id, id))
-        .returning()
-        .get();
-
-      db.insert(exceptionLog)
-        .values({
-          entityType: "open_shift",
-          entityId: id,
-          action: "open_shift_filled",
-          description: `Coverage approved for agency staff. Requires external agency contact.`,
-          previousState: { status: existing.status },
-          newState: { status: "approved", selectedSource: "agency" },
-          performedBy: body.approvedBy || "nurse_manager",
-          createdAt: new Date().toISOString(),
-        })
-        .run();
-
+      const outcome = saveAtomically(() => {
+        const current = readOpenShift(id);
+        const closed = closedRefusal(current);
+        if (closed || !current) return closed!;
+        const saved = db
+          .update(openShift)
+          .set({
+            status: "approved",
+            selectedStaffId: null,
+            selectedSource: "agency",
+            approvedAt: new Date().toISOString(),
+            approvedBy: body.approvedBy || "nurse_manager",
+            notes: "Agency approved - awaiting agency confirmation",
+          })
+          .where(eq(openShift.id, id))
+          .returning()
+          .get();
+        db.insert(exceptionLog)
+          .values({
+            entityType: "open_shift",
+            entityId: id,
+            action: "open_shift_filled",
+            description: `Coverage approved for agency staff. Requires external agency contact.`,
+            previousState: { status: current.status },
+            newState: { status: "approved", selectedSource: "agency" },
+            performedBy: body.approvedBy || "nurse_manager",
+            createdAt: new Date().toISOString(),
+          })
+          .run();
+        return { saved };
+      });
+      if ("refused" in outcome) return refusedResponse(outcome.refused);
       notifyOpenShiftDecided(existing, "agency", null);
-
-      return NextResponse.json(updated);
+      return NextResponse.json(outcome.saved);
     }
 
     // Filling changes the shift's schedule; not while it is being generated.
     const approveBlocked = generationBlock(shiftRecord.scheduleId);
     if (approveBlocked) return approveBlocked;
 
-    // Hard-rule re-check at the moment of approval (recommendations may be stale)
-    const approveBlockReason = await recheckAvailabilityAtFill(
-      body.selectedStaffId,
-      existing.shiftId,
-      shiftRecord.scheduleId,
-    );
-    if (approveBlockReason) {
-      return NextResponse.json(
-        { error: approveBlockReason.error },
-        { status: approveBlockReason.status },
-      );
-    }
-
-    // Check if the original nurse was the charge nurse so the replacement inherits the role.
-    // Without this, every coverage approval for a charge nurse creates a hard "Charge Nurse Required" violation.
-    const originalAssignment = existing.originalStaffId
-      ? db
-          .select({ isChargeNurse: assignment.isChargeNurse })
-          .from(assignment)
-          .where(
-            and(
-              eq(assignment.staffId, existing.originalStaffId),
-              eq(assignment.shiftId, existing.shiftId),
-            ),
-          )
-          .get()
-      : null;
-    // inherited only when the person filling it can be charge
-    const inheritChargeRole =
-      originalAssignment?.isChargeNurse === true &&
-      staffCanBeCharge(body.selectedStaffId);
-
-    // Fill mutations commit atomically — a crash mid-sequence previously left
-    // a replacement assigned with the coverage request still pending (or vice
-    // versa), desynchronizing the Coverage page from the grid.
-    const updated = db.transaction(() => {
-      // Create new assignment for the approved staff
-      const newAssignment = db
-        .insert(assignment)
-        .values({
-          shiftId: existing.shiftId,
-          staffId: body.selectedStaffId,
-          scheduleId: shiftRecord.scheduleId,
-          isChargeNurse: inheritChargeRole,
-          // Set by the re-flag below, from the cost rule, once the week is final.
-          isOvertime: false,
-          assignmentSource:
-            source === "float"
-              ? "float"
-              : source === "overtime"
-                ? "manual"
-                : "callout_replacement",
-          notes: `Auto-filled from coverage request (original: ${existing.originalStaffId}, source: ${source})`,
-        })
-        .returning()
-        .get();
-
-      // Hide the original nurse's assignment from the schedule grid
-      if (existing.originalStaffId) {
-        db.update(assignment)
-          .set({ status: "called_out", updatedAt: new Date().toISOString() })
-          .where(
-            and(
-              eq(assignment.staffId, existing.originalStaffId),
-              eq(assignment.shiftId, existing.shiftId),
-            ),
-          )
-          .run();
-      }
-
-      // The week's overtime flags follow the cost rule (the filler's week gained
-      // this shift; the original nurse's later shifts may stop being overtime).
-      reflagOvertimeForStaffWeek(
-        shiftRecord.scheduleId,
-        body.selectedStaffId,
-        shiftRecord.date,
-      );
-      if (existing.originalStaffId)
-        reflagOvertimeForStaffWeek(
-          shiftRecord.scheduleId,
-          existing.originalStaffId,
-          shiftRecord.date,
-        );
-
-      // Holiday credit moves from the original nurse to the one filling it.
-      syncHolidayRowsForShifts([existing.shiftId]);
-
-      // Update coverage request as filled
-      const updatedRow = db
-        .update(openShift)
-        .set({
-          status: "filled",
-          selectedStaffId: body.selectedStaffId,
-          selectedSource: source,
-          approvedAt: new Date().toISOString(),
-          approvedBy: body.approvedBy || "nurse_manager",
-          filledAt: new Date().toISOString(),
-          filledByStaffId: body.selectedStaffId,
-          filledByAssignmentId: newAssignment.id,
-        })
-        .where(eq(openShift.id, id))
-        .returning()
-        .get();
-
-      // Log the approval and fill
-      db.insert(exceptionLog)
-        .values({
-          entityType: "open_shift",
-          entityId: id,
-          action: "open_shift_filled",
-          description: `Coverage approved and filled by ${selectedCandidate?.staffName || body.selectedStaffId} (${source})`,
-          previousState: { status: existing.status },
-          newState: {
-            status: "filled",
-            filledByStaffId: body.selectedStaffId,
-            source,
-          },
-          performedBy: body.approvedBy || "nurse_manager",
-          createdAt: new Date().toISOString(),
-        })
-        .run();
-
-      return updatedRow;
+    const outcome = fillOpenShift(id, body.selectedStaffId, {
+      assignmentSource:
+        source === "float"
+          ? "float"
+          : source === "overtime"
+            ? "manual"
+            : "callout_replacement",
+      notes: (o) =>
+        `Auto-filled from coverage request (original: ${o.originalStaffId}, source: ${source})`,
+      source,
+      logText: "Coverage approved",
+      approval: {
+        selectedStaffId: body.selectedStaffId,
+        selectedSource: source as OpenShiftRow["selectedSource"],
+        approvedAt: new Date().toISOString(),
+        approvedBy: body.approvedBy || "nurse_manager",
+      },
+      performedBy: body.approvedBy || "nurse_manager",
     });
-
+    if ("refused" in outcome) return refusedResponse(outcome.refused);
     notifyOpenShiftDecided(existing, "filled", body.selectedStaffId);
-
-    return NextResponse.json(updated);
+    return NextResponse.json(outcome.saved);
   }
 
   // ACTION: Legacy fill (manual assignment without going through recommendations)
@@ -322,155 +319,64 @@ export async function PUT(
     const fillBlocked = generationBlock(shiftRecord.scheduleId);
     if (fillBlocked) return fillBlocked;
 
-    // Hard-rule re-check at the moment of fill (same rationale as approve)
-    const fillBlockReason = await recheckAvailabilityAtFill(
-      body.filledByStaffId,
-      existing.shiftId,
-      shiftRecord.scheduleId,
-    );
-    if (fillBlockReason) {
-      return NextResponse.json(
-        { error: fillBlockReason.error },
-        { status: fillBlockReason.status },
-      );
-    }
-
-    // Inherit charge role from original assignment (same reason as approve action above)
-    const originalAssignmentFill = existing.originalStaffId
-      ? db
-          .select({ isChargeNurse: assignment.isChargeNurse })
-          .from(assignment)
-          .where(
-            and(
-              eq(assignment.staffId, existing.originalStaffId),
-              eq(assignment.shiftId, existing.shiftId),
-            ),
-          )
-          .get()
-      : null;
-    const inheritChargeRoleFill =
-      originalAssignmentFill?.isChargeNurse === true &&
-      staffCanBeCharge(body.filledByStaffId);
-
-    // Same atomic-commit rationale as the approve action above.
-    const updated = db.transaction(() => {
-      // Create new assignment for the staff filling the shift
-      const newAssignment = db
-        .insert(assignment)
-        .values({
-          shiftId: existing.shiftId,
-          staffId: body.filledByStaffId,
-          scheduleId: shiftRecord.scheduleId,
-          isChargeNurse: inheritChargeRoleFill,
-          // Set by the re-flag below, from the cost rule, once the week is final.
-          isOvertime: false,
-          assignmentSource: "manual",
-          notes: `Manually filled from coverage request (original: ${existing.originalStaffId})`,
-        })
-        .returning()
-        .get();
-
-      // Hide the original nurse's assignment from the schedule grid
-      if (existing.originalStaffId) {
-        db.update(assignment)
-          .set({ status: "called_out", updatedAt: new Date().toISOString() })
-          .where(
-            and(
-              eq(assignment.staffId, existing.originalStaffId),
-              eq(assignment.shiftId, existing.shiftId),
-            ),
-          )
-          .run();
-      }
-
-      // The week's overtime flags follow the cost rule (the filler's week gained
-      // this shift; the original nurse's later shifts may stop being overtime).
-      reflagOvertimeForStaffWeek(
-        shiftRecord.scheduleId,
-        body.filledByStaffId,
-        shiftRecord.date,
-      );
-      if (existing.originalStaffId)
-        reflagOvertimeForStaffWeek(
-          shiftRecord.scheduleId,
-          existing.originalStaffId,
-          shiftRecord.date,
-        );
-
-      // Holiday credit moves from the original nurse to the one filling it.
-      syncHolidayRowsForShifts([existing.shiftId]);
-
-      // Update coverage request as filled
-      const updatedRow = db
-        .update(openShift)
-        .set({
-          status: "filled",
-          filledAt: new Date().toISOString(),
-          filledByStaffId: body.filledByStaffId,
-          filledByAssignmentId: newAssignment.id,
-        })
-        .where(eq(openShift.id, id))
-        .returning()
-        .get();
-
-      // Log the fill action
-      db.insert(exceptionLog)
-        .values({
-          entityType: "open_shift",
-          entityId: id,
-          action: "open_shift_filled",
-          description: `Coverage manually filled by staff ${body.filledByStaffId}`,
-          previousState: { status: existing.status },
-          newState: { status: "filled", filledByStaffId: body.filledByStaffId },
-          performedBy: body.performedBy || "nurse_manager",
-          createdAt: new Date().toISOString(),
-        })
-        .run();
-
-      return updatedRow;
+    const outcome = fillOpenShift(id, body.filledByStaffId, {
+      assignmentSource: "manual",
+      notes: (o) =>
+        `Manually filled from coverage request (original: ${o.originalStaffId})`,
+      logText: "Coverage filled by hand",
+      performedBy: body.performedBy || "nurse_manager",
     });
-
+    if ("refused" in outcome) return refusedResponse(outcome.refused);
     notifyOpenShiftDecided(existing, "filled", body.filledByStaffId);
-
-    return NextResponse.json(updated);
+    return NextResponse.json(outcome.saved);
   }
 
   // ACTION: Cancel the coverage request
   if (body.action === "cancel") {
-    const updated = db
-      .update(openShift)
-      .set({
-        status: "cancelled",
-        notes: body.notes || existing.notes,
-      })
-      .where(eq(openShift.id, id))
-      .returning()
-      .get();
-
-    db.insert(exceptionLog)
-      .values({
-        entityType: "open_shift",
-        entityId: id,
-        action: "open_shift_cancelled",
-        description: `Coverage request cancelled`,
-        previousState: { status: existing.status },
-        newState: { status: "cancelled" },
-        justification: body.notes || undefined,
-        performedBy: body.performedBy || "nurse_manager",
-        createdAt: new Date().toISOString(),
-      })
-      .run();
-
+    const outcome = saveAtomically(() => {
+      const current = readOpenShift(id);
+      const closed = closedRefusal(current);
+      if (closed || !current) return closed!;
+      const saved = db
+        .update(openShift)
+        .set({ status: "cancelled", notes: body.notes || current.notes })
+        .where(eq(openShift.id, id))
+        .returning()
+        .get();
+      db.insert(exceptionLog)
+        .values({
+          entityType: "open_shift",
+          entityId: id,
+          action: "open_shift_cancelled",
+          description: `Coverage request cancelled`,
+          previousState: { status: current.status },
+          newState: { status: "cancelled" },
+          justification: body.notes || undefined,
+          performedBy: body.performedBy || "nurse_manager",
+          createdAt: new Date().toISOString(),
+        })
+        .run();
+      return { saved };
+    });
+    if ("refused" in outcome) return refusedResponse(outcome.refused);
     notifyOpenShiftDecided(existing, "cancelled", null);
-
-    return NextResponse.json(updated);
+    return NextResponse.json(outcome.saved);
   }
 
-  // General update
+  // General update: priority and notes. The status is changed only by the
+  // actions above, so a filled place cannot be reopened and filled twice.
+  if (body.status !== undefined && body.status !== existing.status) {
+    return NextResponse.json(
+      {
+        error:
+          "The status of an open shift changes only when it is approved, filled or cancelled.",
+      },
+      { status: 409 },
+    );
+  }
   const updated = db
     .update(openShift)
     .set({
-      status: body.status ?? existing.status,
       priority: body.priority ?? existing.priority,
       notes: body.notes ?? existing.notes,
     })

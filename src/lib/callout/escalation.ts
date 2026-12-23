@@ -1,23 +1,6 @@
-import { db } from "@/db";
-import {
-  staff,
-  staffLeave,
-  assignment,
-  shift,
-  shiftDefinition,
-  prnAvailability,
-  unit as unitTable,
-} from "@/db/schema";
-import { eq, and, ne, gte, lte } from "drizzle-orm";
 import { weekBounds, isWeekend } from "@/lib/date/week";
-import { canBeCharge } from "@/lib/staffing/qualifications";
 import { shiftCostFor } from "@/lib/cost/labor-cost";
 import {
-  canWorkInUnit,
-  resolveQualificationUnits,
-} from "@/lib/staffing/unit-qualification";
-import {
-  ROLE_RANK,
   countWeekendsInSchedulePeriod,
   countConsecutiveDaysBefore,
 } from "@/lib/coverage/staff-history";
@@ -28,6 +11,11 @@ import {
   countRecentPickups,
   sameLicenseAdjustment,
 } from "@/lib/coverage/scoring";
+import {
+  blockLabel,
+  placeCheckFor,
+  type PlaceBlock,
+} from "@/lib/coverage/place-check";
 
 // Re-export so callers that import weekBounds from this module keep working.
 export { weekBounds };
@@ -63,293 +51,61 @@ export interface ReplacementCandidate {
   consecutiveDaysBeforeShift: number; // consecutive working days ending the day before the shift
 }
 
-function timeToMins(time: string): number {
-  const [h, m] = time.split(":").map(Number);
-  return h * 60 + (m ?? 0);
-}
-
-function offsetDate(date: string, days: number): string {
-  const d = new Date(date + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
+/** Reasons that keep a person off this list altogether: nothing the manager
+ *  could do would make her a replacement, so showing her only confuses. */
+const NOT_LISTED = new Set<PlaceBlock["rule"]>([
+  "unknown",
+  "inactive",
+  "leftThePlace",
+  "onShift",
+  "unit",
+  "role",
+]);
+/** Conflicts with another shift; on the shift's own date she shows as "Busy". */
+const TIMING = new Set<PlaceBlock["rule"]>([
+  "overlap",
+  "restBefore",
+  "restAfter",
+]);
 
 export function getEscalationOptions(
   shiftId: string,
   calledOutStaffId: string,
 ): ReplacementCandidate[] {
-  // ── 1. Shift + definition ────────────────────────────────────────────────
-  const shiftRow = db
-    .select({
-      id: shift.id,
-      date: shift.date,
-      startTime: shiftDefinition.startTime,
-      endTime: shiftDefinition.endTime,
-      durationHours: shiftDefinition.durationHours,
-      shiftType: shiftDefinition.shiftType,
-      unit: shiftDefinition.unit,
-      scheduleId: shift.scheduleId,
-    })
-    .from(shift)
-    .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
-    .where(eq(shift.id, shiftId))
-    .get();
-  if (!shiftRow) return [];
-
-  // ── 2. Called-out nurse: role, competency level ──────────────────────────
-  const calledOut = db
-    .select({
-      role: staff.role,
-      icuCompetencyLevel: staff.icuCompetencyLevel,
-    })
-    .from(staff)
-    .where(eq(staff.id, calledOutStaffId))
-    .get();
-  const calledOutRoleRank = ROLE_RANK[calledOut?.role ?? ""] ?? 0;
-  const calledOutLevel = calledOut?.icuCompetencyLevel ?? 1;
-
-  // ── 3. Was the called-out nurse the charge nurse on this shift? ──────────
-  const calledOutAssignment = db
-    .select({ isChargeNurse: assignment.isChargeNurse })
-    .from(assignment)
-    .where(
-      and(
-        eq(assignment.shiftId, shiftId),
-        eq(assignment.staffId, calledOutStaffId),
-      ),
-    )
-    .get();
-  const chargeNurseRequired = calledOutAssignment?.isChargeNurse === true;
-
-  // ── 4. All active staff (exclude called-out nurse) ───────────────────────
-  const allStaff = db
-    .select()
-    .from(staff)
-    .where(and(eq(staff.isActive, true), ne(staff.id, calledOutStaffId)))
-    .all();
-
-  // ── 5. Existing active assignments on this shift ─────────────────────────
-  const existingAssignments = db
-    .select({ staffId: assignment.staffId })
-    .from(assignment)
-    .where(eq(assignment.shiftId, shiftId))
-    .all();
-  const alreadyAssigned = new Set(existingAssignments.map((a) => a.staffId));
-
-  // ── 6. Batch: assignments on D-1, D, D+1 (availability + rest check) ────
-  const shiftDate = shiftRow.date;
-  const prevDate = offsetDate(shiftDate, -1);
-  const nextDate = offsetDate(shiftDate, 1);
-
-  const nearbyRaw = db
-    .select({
-      staffId: assignment.staffId,
-      status: assignment.status,
-      date: shift.date,
-      startTime: shiftDefinition.startTime,
-      endTime: shiftDefinition.endTime,
-    })
-    .from(assignment)
-    .innerJoin(shift, eq(assignment.shiftId, shift.id))
-    .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
-    .where(and(gte(shift.date, prevDate), lte(shift.date, nextDate)))
-    .all();
-
-  // A callout means "not coming in that day" — track who called out of ANY
-  // shift on the target date, so they are marked ineligible below instead of
-  // being treated as free (fluidity review, 2026-08-15).
-  const calledOutOnDate = new Set(
-    nearbyRaw
-      .filter((a) => a.status === "called_out" && a.date === shiftDate)
-      .map((a) => a.staffId),
-  );
-
-  const nearbyByStaff = new Map<string, typeof nearbyRaw>();
-  for (const a of nearbyRaw) {
-    // Only shifts actually worked can occupy time or constrain rest —
-    // called_out, cancelled and swapped rows are not this nurse's work.
-    if (
-      a.status === "called_out" ||
-      a.status === "cancelled" ||
-      a.status === "swapped"
-    )
-      continue;
-    const list = nearbyByStaff.get(a.staffId) ?? [];
-    list.push(a);
-    nearbyByStaff.set(a.staffId, list);
-  }
-
-  // ── 7. Batch: weekly hours for OT determination ──────────────────────────
-  const { weekStart, weekEnd } = weekBounds(shiftDate);
-  const weeklyRaw = db
-    .select({
-      staffId: assignment.staffId,
-      status: assignment.status,
-      durationHours: shiftDefinition.durationHours,
-    })
-    .from(assignment)
-    .innerJoin(shift, eq(assignment.shiftId, shift.id))
-    .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
-    .where(and(gte(shift.date, weekStart), lte(shift.date, weekEnd)))
-    .all();
-
-  const weeklyByStaff = new Map<string, number>();
-  for (const a of weeklyRaw) {
-    // swapped = given away — those hours belong to whoever took the shift.
-    if (
-      a.status === "called_out" ||
-      a.status === "cancelled" ||
-      a.status === "swapped"
-    )
-      continue;
-    const prev = weeklyByStaff.get(a.staffId) ?? 0;
-    weeklyByStaff.set(a.staffId, prev + (a.durationHours ?? 0));
-  }
-
-  // ── 8. Approved leaves covering the shift date ───────────────────────────
-  const activeLeaves = db
-    .select({ staffId: staffLeave.staffId })
-    .from(staffLeave)
-    .where(
-      and(
-        eq(staffLeave.status, "approved"),
-        lte(staffLeave.startDate, shiftDate),
-        gte(staffLeave.endDate, shiftDate),
-      ),
-    )
-    .all();
-  const onLeave = new Set(activeLeaves.map((l) => l.staffId));
-
-  // ── 8b. PRN availability — per-diem nurses only work dates they OFFERED ──
-  // Gap fix (2026-08-15): generation and the open-shift recommendations both
-  // treat submitted PRN availability as a hard constraint, but this list
-  // ranked per-diem nurses for any date. Union all records per staff (same
-  // JSON-edge-case guard as the rule engine / find-candidates).
-  const prnRows = db.select().from(prnAvailability).all();
-  const prnAvailableByStaff = new Map<string, Set<string>>();
-  for (const r of prnRows) {
-    const set = prnAvailableByStaff.get(r.staffId) ?? new Set<string>();
-    for (const d of (r.availableDates as string[]) ?? []) set.add(d);
-    prnAvailableByStaff.set(r.staffId, set);
-  }
-
-  // ── 9. Shift timing (minutes from shiftDate midnight) ────────────────────
-  const shiftStartMins = timeToMins(shiftRow.startTime);
-  const shiftEndMins =
-    shiftRow.endTime <= shiftRow.startTime
-      ? timeToMins(shiftRow.endTime) + 24 * 60 // overnight: end is next calendar day
-      : timeToMins(shiftRow.endTime);
+  const place = placeCheckFor(shiftId, calledOutStaffId);
+  if (!place) return [];
+  const { shift: shiftRow, chargeRequired: chargeNurseRequired } = place;
+  const calledOutLevel = place.openLevel;
 
   const candidates: ReplacementCandidate[] = [];
 
-  // A nurse who is not trained for the shift's unit (home unit or cross-trained;
-  // agency staff are exempt) is not a candidate at all, eligible or not.
-  const unitNames = db
-    .select({ name: unitTable.name })
-    .from(unitTable)
-    .all()
-    .map((u) => u.name);
+  for (const s of place.staff) {
+    const answer = place.check(s.id);
+    if (answer.blocks.some((b) => NOT_LISTED.has(b.rule))) continue;
 
-  for (const s of allStaff) {
-    if (alreadyAssigned.has(s.id)) continue;
-
-    const units = resolveQualificationUnits(s, unitNames);
-    if (
-      !canWorkInUnit(
-        { employmentType: s.employmentType, ...units },
-        shiftRow.unit,
-      )
-    )
-      continue;
-
-    const ineligibilityReasons: string[] = [];
     const reasons: string[] = [];
     const cautions: string[] = [];
 
-    // ── Eligibility checks ─────────────────────────────────────────────────
-
-    // Role compatibility — hard exclusion, not just ineligibility.
-    // A CNA/LPN cannot perform RN duties regardless of circumstances; showing
-    // them in any candidate list (even "ineligible") creates confusion for the
-    // manager. Skip entirely rather than surfacing an unworkable option.
-    const candidateRoleRank = ROLE_RANK[s.role] ?? 0;
-    if (candidateRoleRank < calledOutRoleRank) continue;
-
-    // Charge nurse requirement
-    if (chargeNurseRequired && !canBeCharge(s)) {
-      ineligibilityReasons.push(
-        "Not charge nurse qualified — called-out nurse held charge role",
-      );
-    }
-
-    // Approved leave
-    if (onLeave.has(s.id)) {
-      ineligibilityReasons.push("On approved leave");
-    }
-
-    // Called out of any shift on this date = not coming in today.
-    if (calledOutOnDate.has(s.id)) {
-      ineligibilityReasons.push("Called out of a shift this day");
-    }
-
-    // PRN availability — a per-diem nurse who did not offer this date is
-    // ineligible (kept visible with the reason, per this list's
-    // show-don't-hide design, rather than silently dropped).
-    const offeredThisDate =
-      s.employmentType !== "per_diem" ||
-      (prnAvailableByStaff.get(s.id)?.has(shiftDate) ?? false);
-    if (!offeredThisDate) {
-      ineligibilityReasons.push("PRN — did not offer this date as available");
-    }
-
-    // Same-date availability
-    const staffNearby = nearbyByStaff.get(s.id) ?? [];
-    const isAvailable = !staffNearby.some((a) => a.date === shiftDate);
-
-    // Adjacent-day rest (10 h minimum) + compute rest hours for display
-    let restHoursBefore: number | undefined;
-    if (isAvailable) {
-      for (const a of staffNearby) {
-        if (a.date === prevDate) {
-          // Compute the gap from this D-1 assignment's end to the new shift start
-          const aEndMins = timeToMins(a.endTime);
-          const gap =
-            a.endTime <= a.startTime
-              ? shiftStartMins - aEndMins // overnight D-1 shift ends on D
-              : 24 * 60 - aEndMins + shiftStartMins; // day shift ends on D-1
-          if (gap < 10 * 60) {
-            ineligibilityReasons.push(
-              `Only ${Math.round(gap / 60)}h rest before this shift`,
-            );
-          }
-          // Track minimum rest for display on eligible candidates
-          if (restHoursBefore === undefined || gap / 60 < restHoursBefore) {
-            restHoursBefore = gap / 60;
-          }
-        }
-        if (a.date === nextDate) {
-          // Check rest between this shift and the next-day assignment
-          const nextStartFromD = timeToMins(a.startTime) + 24 * 60;
-          const restMins = nextStartFromD - shiftEndMins;
-          if (restMins < 10 * 60) {
-            ineligibilityReasons.push(
-              `Only ${Math.round(restMins / 60)}h rest after this shift`,
-            );
-          }
-        }
-      }
-    }
-
+    // Everything in the way is the one place check's answer (the same one the
+    // save asks). A clash with a shift of the same date is shown as "Busy"
+    // (Assign switched off) rather than as a reason.
+    const isAvailable = !(
+      answer.worksThatDay && answer.blocks.some((b) => TIMING.has(b.rule))
+    );
+    const ineligibilityReasons = answer.blocks
+      .filter((b) => isAvailable || !TIMING.has(b.rule))
+      .map((b) => blockLabel(b, shiftRow.unit));
     const isEligible = ineligibilityReasons.length === 0;
+    const offeredThisDate = !answer.blocks.some((b) => b.rule === "prn");
+    const { hoursThisWeek, restHoursBefore } = answer;
 
     // ── Hours + OT ────────────────────────────────────────────────────────
-    const hoursThisWeek = weeklyByStaff.get(s.id) ?? 0;
-    const wouldBeOvertime = hoursThisWeek + (shiftRow.durationHours ?? 12) > 40;
+    const wouldBeOvertime = hoursThisWeek + shiftRow.durationHours > 40;
     // This shift's cost, on top of the hours she already has this week (the rate is on the
     // staff row read above).
     const shiftCost = shiftCostFor(
       s.hourlyRate ?? null,
-      shiftRow.durationHours ?? 12,
+      shiftRow.durationHours,
       hoursThisWeek,
     );
 
@@ -406,7 +162,7 @@ export function getEscalationOptions(
       reasons.push("Charge nurse qualified — can cover charge role");
     }
 
-    const licenseAdj = sameLicenseAdjustment(s.role, calledOut?.role);
+    const licenseAdj = sameLicenseAdjustment(s.role, place.openRole);
     if (licenseAdj.reason) reasons.push(licenseAdj.reason);
 
     if (hoursThisWeek > 0) {
@@ -468,7 +224,7 @@ export function getEscalationOptions(
       shiftIsWeekend: isWeekend(shiftRow.date),
       recentPickups: countRecentPickups(s.id),
       hoursThisWeek,
-      durationHours: shiftRow.durationHours ?? 12,
+      durationHours: shiftRow.durationHours,
     });
     score += adj.delta;
     cautions.push(...adj.notes);

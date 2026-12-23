@@ -126,9 +126,16 @@ chain.from = (table: unknown) => {
 
 vi.mock("@/db", () => ({ db: { select: () => chain } }));
 
+// The place check is the real one, on rows built in memory (helpers/place-data);
+// what is left for the mocked database is each candidate's weekend count and
+// run of days.
+const mockPlace = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/coverage/place-data", () => ({ loadPlaceData: mockPlace }));
+
 // ─── SUT (imported after mocks) ────────────────────────────────────────────
 
 import { getEscalationOptions, weekBounds } from "@/lib/callout/escalation";
+import { placeData } from "../helpers/place-data";
 
 // ─── Constants ─────────────────────────────────────────────────────────────
 
@@ -171,23 +178,11 @@ function makeShiftRow(overrides: Record<string, unknown> = {}) {
 
 /**
  * Queue up .get() and .all() return values in the exact order
- * getEscalationOptions + its helpers call them.
+ * getEscalationOptions' helpers call them.
  *
- * .get() call order (for 1 candidate):
- *   1. shiftRow
- *   2. calledOut (called-out staff role/level)
- *   3. calledOutAssignment (isChargeNurse)
- *   4. sched (schedule period bounds — used by countWeekendsInSchedulePeriod)
- *   5+. hasShift for each consecutive day before shift (countConsecutiveDaysBefore)
- *       until the first undefined (which breaks the loop)
- *
- * .all() call order (for 1 candidate):
- *   1. allStaff
- *   2. existingAssignments
- *   3. nearbyRaw  (D-1 to D+1 assignments — availability + rest check)
- *   4. weeklyRaw  (weekly hours for OT)
- *   5. activeLeaves
- *   6. weekendRows (only if sched returned a valid object)
+ * .get(), per candidate: the schedule's dates (countWeekendsInSchedulePeriod),
+ *   then one row per consecutive day before the shift, then undefined (break).
+ * .all(), per candidate: the weekend rows (only when the schedule was found).
  */
 function setupQueues({
   shiftRow = makeShiftRow(),
@@ -211,21 +206,24 @@ function setupQueues({
   hoursThisWeek?: number;
   prnRows?: Array<Record<string, unknown>>;
 } = {}) {
-  // Build weeklyRaw entries with the right staffId so the Map lookup works
-  const weeklyRaw =
-    hoursThisWeek > 0
-      ? candidates.map((c) => ({
-          staffId: c.id,
-          status: "active",
-          durationHours: hoursThisWeek,
-        }))
-      : [];
-
-  // --- .get() sequence ---
-  mockGet
-    .mockReturnValueOnce(shiftRow) // 1. shiftRow
-    .mockReturnValueOnce(calledOut) // 2. calledOut
-    .mockReturnValueOnce(calledOutAssignment); // 3. calledOutAssignment
+  mockPlace.mockReturnValue(
+    placeData({
+      shift: shiftRow,
+      original: {
+        id: CALLED_OUT_ID,
+        role: calledOut.role as string,
+        level: calledOut.icuCompetencyLevel as number,
+        charge: calledOutAssignment.isChargeNurse === true,
+      },
+      candidates,
+      hours: Object.fromEntries(
+        candidates.map((c) => [c.id as string, hoursThisWeek]),
+      ),
+      prn: Object.fromEntries(
+        prnRows.map((r) => [r.staffId as string, r.availableDates as string[]]),
+      ),
+    }),
+  );
 
   // Per candidate, in call order: schedule bounds (countWeekendsInSchedulePeriod),
   // then the consecutive-day checks (countConsecutiveDaysBefore): .get() is
@@ -237,15 +235,6 @@ function setupQueues({
     }
     mockGet.mockReturnValueOnce(undefined); // no shift on day-(consecutiveDays+1) → break
   }
-
-  // --- .all() sequence ---
-  mockAll
-    .mockReturnValueOnce(candidates) // 1. allStaff
-    .mockReturnValueOnce([]) // 2. existingAssignments
-    .mockReturnValueOnce([]) // 3. nearbyRaw (D-1/D/D+1)
-    .mockReturnValueOnce(weeklyRaw) // 4. weeklyRaw
-    .mockReturnValueOnce([]) // 5. activeLeaves
-    .mockReturnValueOnce([]); // 6. prnAvailability rows (PRN gap fix)
 
   // countWeekendsInSchedulePeriod weekend rows — only called if sched is truthy
   if (sched) {
@@ -504,57 +493,35 @@ describe("getEscalationOptions — overtime-last ordering rule", () => {
   beforeEach(() => vi.clearAllMocks());
 
   /**
-   * Multi-candidate setup with per-candidate weekly hours. Unlike setupQueues,
-   * weeklyRaw carries a distinct hours row per staff id so different candidates
-   * can be OT or non-OT independently.
-   *
-   * .get() order: shiftRow, calledOut, calledOutAssignment,
-   *   then per candidate: sched, (consecutive-day break = undefined)
-   * .all() order: allStaff, existingAssignments, nearbyRaw, weeklyRaw,
-   *   activeLeaves, then per candidate: weekendRows
+   * Several candidates, each with her own hours this week.
    */
   function setupMulti(
     candidates: Array<Record<string, unknown> & { id: string; hours: number }>,
   ) {
-    mockGet
-      .mockReturnValueOnce(makeShiftRow()) // shiftRow
-      .mockReturnValueOnce({ role: "RN", icuCompetencyLevel: 3 }) // calledOut
-      .mockReturnValueOnce({ isChargeNurse: false }); // calledOutAssignment
-
-    // Per candidate: schedule bounds, then one undefined to break the
-    // consecutive-day walk.
+    mockPlace.mockReturnValue(
+      placeData({
+        shift: makeShiftRow(),
+        original: {
+          id: CALLED_OUT_ID,
+          role: "RN",
+          level: 3,
+          charge: false,
+        },
+        candidates: candidates.map((c) => makeCandidate(c)),
+        hours: Object.fromEntries(candidates.map((c) => [c.id, c.hours])),
+        // Per-diem nurses only work dates they offered.
+        prn: Object.fromEntries(
+          candidates
+            .filter((c) => c.employmentType === "per_diem")
+            .map((c) => [c.id, ["2026-03-10"]]),
+        ),
+      }),
+    );
     for (let i = 0; i < candidates.length; i++) {
-      mockGet.mockReturnValueOnce({
-        startDate: "2026-02-01",
-        endDate: "2026-03-31",
-      });
-      mockGet.mockReturnValueOnce(undefined);
-    }
-
-    const weeklyRaw = candidates
-      .filter((c) => c.hours > 0)
-      .map((c) => ({
-        staffId: c.id,
-        status: "active",
-        durationHours: c.hours,
-      }));
-
-    // PRN gap fix (2026-08-15): per-diem candidates are only eligible on
-    // dates they offered, so prime availability for the fixture's shift date.
-    const prnRows = candidates
-      .filter((c) => c.employmentType === "per_diem")
-      .map((c) => ({ staffId: c.id, availableDates: ["2026-03-10"] }));
-
-    mockAll
-      .mockReturnValueOnce(candidates.map((c) => makeCandidate(c))) // allStaff
-      .mockReturnValueOnce([]) // existingAssignments
-      .mockReturnValueOnce([]) // nearbyRaw
-      .mockReturnValueOnce(weeklyRaw) // weeklyRaw
-      .mockReturnValueOnce([]) // activeLeaves
-      .mockReturnValueOnce(prnRows); // prnAvailability rows
-
-    for (let i = 0; i < candidates.length; i++) {
-      mockAll.mockReturnValueOnce([]); // weekendRows per candidate
+      mockGet
+        .mockReturnValueOnce({ startDate: "2026-02-01", endDate: "2026-03-31" })
+        .mockReturnValueOnce(undefined); // no shift the day before
+      mockAll.mockReturnValueOnce([]); // weekend rows
     }
   }
 
@@ -688,33 +655,24 @@ describe("getEscalationOptions — agency is always last", () => {
     candidates: Array<Record<string, unknown> & { id: string; hours: number }>,
     calledOutLevel = 5,
   ) {
-    mockGet
-      .mockReturnValueOnce(makeShiftRow())
-      .mockReturnValueOnce({ role: "RN", icuCompetencyLevel: calledOutLevel })
-      .mockReturnValueOnce({ isChargeNurse: false });
+    mockPlace.mockReturnValue(
+      placeData({
+        shift: makeShiftRow(),
+        original: {
+          id: CALLED_OUT_ID,
+          role: "RN",
+          level: calledOutLevel,
+          charge: false,
+        },
+        candidates: candidates.map((c) => makeCandidate(c)),
+        hours: Object.fromEntries(candidates.map((c) => [c.id, c.hours])),
+      }),
+    );
     for (let i = 0; i < candidates.length; i++) {
-      mockGet.mockReturnValueOnce({
-        startDate: "2026-02-01",
-        endDate: "2026-03-31",
-      });
-      mockGet.mockReturnValueOnce(undefined);
-    }
-    const weeklyRaw = candidates
-      .filter((c) => c.hours > 0)
-      .map((c) => ({
-        staffId: c.id,
-        status: "active",
-        durationHours: c.hours,
-      }));
-    mockAll
-      .mockReturnValueOnce(candidates.map((c) => makeCandidate(c)))
-      .mockReturnValueOnce([])
-      .mockReturnValueOnce([])
-      .mockReturnValueOnce(weeklyRaw)
-      .mockReturnValueOnce([])
-      .mockReturnValueOnce([]);
-    for (let i = 0; i < candidates.length; i++) {
-      mockAll.mockReturnValueOnce([]);
+      mockGet
+        .mockReturnValueOnce({ startDate: "2026-02-01", endDate: "2026-03-31" })
+        .mockReturnValueOnce(undefined); // no shift the day before
+      mockAll.mockReturnValueOnce([]); // weekend rows
     }
   }
 
@@ -845,42 +803,33 @@ describe("getEscalationOptions — a nurse already working that day is listed be
       Record<string, unknown> & { id: string; hours: number; busy?: boolean }
     >,
   ) {
-    mockGet
-      .mockReturnValueOnce(makeShiftRow())
-      .mockReturnValueOnce({ role: "RN", icuCompetencyLevel: 3 })
-      .mockReturnValueOnce({ isChargeNurse: false });
+    mockPlace.mockReturnValue(
+      placeData({
+        shift: makeShiftRow(),
+        original: {
+          id: CALLED_OUT_ID,
+          role: "RN",
+          level: 3,
+          charge: false,
+        },
+        candidates: candidates.map((c) => makeCandidate(c)),
+        hours: Object.fromEntries(candidates.map((c) => [c.id, c.hours])),
+        extraRows: candidates
+          .filter((c) => c.busy)
+          .map((c) => ({
+            staffId: c.id,
+            date: "2026-03-10", // the callout shift's own date
+            startTime: "19:00",
+            endTime: "07:00",
+            shiftType: "night",
+          })),
+      }),
+    );
     for (let i = 0; i < candidates.length; i++) {
-      mockGet.mockReturnValueOnce({
-        startDate: "2026-02-01",
-        endDate: "2026-03-31",
-      });
-      mockGet.mockReturnValueOnce(undefined);
-    }
-    const nearbyRaw = candidates
-      .filter((c) => c.busy)
-      .map((c) => ({
-        staffId: c.id,
-        status: "active",
-        date: "2026-03-10", // the callout shift's own date
-        startTime: "19:00",
-        endTime: "07:00",
-      }));
-    const weeklyRaw = candidates
-      .filter((c) => c.hours > 0)
-      .map((c) => ({
-        staffId: c.id,
-        status: "active",
-        durationHours: c.hours,
-      }));
-    mockAll
-      .mockReturnValueOnce(candidates.map((c) => makeCandidate(c)))
-      .mockReturnValueOnce([])
-      .mockReturnValueOnce(nearbyRaw)
-      .mockReturnValueOnce(weeklyRaw)
-      .mockReturnValueOnce([])
-      .mockReturnValueOnce([]);
-    for (let i = 0; i < candidates.length; i++) {
-      mockAll.mockReturnValueOnce([]);
+      mockGet
+        .mockReturnValueOnce({ startDate: "2026-02-01", endDate: "2026-03-31" })
+        .mockReturnValueOnce(undefined); // no shift the day before
+      mockAll.mockReturnValueOnce([]); // weekend rows
     }
   }
 
@@ -988,7 +937,7 @@ describe("getEscalationOptions — empty / edge cases", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("returns [] when shift is not found", () => {
-    mockGet.mockReturnValueOnce(undefined); // shiftRow not found
+    mockPlace.mockReturnValue(null); // shift not found
 
     const result = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID);
     expect(result).toEqual([]);

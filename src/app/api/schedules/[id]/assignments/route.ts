@@ -13,7 +13,7 @@ import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import { logAuditEvent } from "@/lib/audit/logger";
 import { describeStaffing } from "@/lib/audit/staffing-context";
-import { reflagOvertimeForStaffWeek } from "@/lib/staffing/overtime-flag";
+import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
 import { canBeCharge } from "@/lib/staffing/qualifications";
 import {
   canWorkInUnit,
@@ -77,7 +77,7 @@ export async function POST(
     .get();
 
   // isOvertime is set by the re-flag after the insert: the nurse's whole week in
-  // this schedule follows the cost rule (see reflagOvertimeForStaffWeek). The
+  // every schedule follows the cost rule (see reflagOvertimeForWeeks). The
   // client never sends a reliable value (it doesn't track weekly state).
   // durationHours lives on shiftDefinition, so the lookup goes through that table.
   let shiftDef:
@@ -172,9 +172,8 @@ export async function POST(
       })
       .returning()
       .get();
-    // The nurse's week in this schedule gained a shift: re-flag it from the cost rule.
-    if (shiftRecord)
-      reflagOvertimeForStaffWeek(scheduleId, body.staffId, shiftRecord.date);
+    // The nurse's week gained a shift: re-flag it from the cost rule.
+    if (shiftRecord) reflagOvertimeForWeeks([body.staffId], [shiftRecord.date]);
     return row;
   });
 
@@ -286,11 +285,7 @@ export async function DELETE(request: Request) {
         .where(eq(shift.id, existing.shiftId))
         .get();
       if (removedShift)
-        reflagOvertimeForStaffWeek(
-          existing.scheduleId,
-          existing.staffId,
-          removedShift.date,
-        );
+        reflagOvertimeForWeeks([existing.staffId], [removedShift.date]);
     }
   });
 

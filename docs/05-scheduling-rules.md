@@ -224,7 +224,7 @@ An on-call shift that runs past midnight into her leave is flagged too, but the 
 - Maximum 1 on-call shift per week
 - Maximum 1 on-call weekend per month
 
-**Where it's enforced:** During schedule generation, swap approval, and when the system recommends replacement staff for an open shift. A nurse who has already used their on-call allowance this week (or this month for weekends) will not appear in coverage recommendations.
+**Where it's enforced:** During schedule generation, swap approval, and when a callout or an open shift is covered, if the shift to cover is an on-call shift. A nurse who has already used their on-call allowance this week (or this month for weekends) is not recommended for it and cannot be assigned to it.
 
 **Coverage warning:** If a nurse is already covering a callout this week, their name appears in coverage recommendations with a caution (a cross, not a tick) on the candidate card — "Already covering one callout this week — confirm this is acceptable" — so you can decide whether to use them as a last resort.
 

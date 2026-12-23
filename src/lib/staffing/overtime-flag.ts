@@ -12,8 +12,8 @@
  * "per_diem"): a nurse at 24 hours is not in overtime however she was found.
  *
  * One function for every hand change. No dependency on the scheduling engine.
- * A swap calls it for each nurse and week, in every schedule she has that week
- * (`reflagOvertimeForSwap`); the other hand changes re-flag their own schedule only.
+ * Every hand change calls `reflagOvertimeForWeeks`, which does it in every
+ * schedule the nurse has a row in that week.
  */
 import { db } from "@/db";
 import { assignment, shift, shiftDefinition } from "@/db/schema";
@@ -72,12 +72,12 @@ export function reflagOvertimeForStaffWeek(
 }
 
 /**
- * After an approved swap: re-flag every nurse in it, for the week of every shift
- * in it, in EVERY schedule where she has a row that week, not only the swap's
- * own. Hours that leave a Med-Surg week can end the overtime of a shift in the
- * ICU schedule. Call it after the shifts have moved, inside the same transaction.
+ * After a hand change: re-flag every nurse in it, for the week of every shift in
+ * it, in EVERY schedule where she has a row that week, not only the changed one.
+ * Hours that leave a Med-Surg week can end the overtime of a shift in the ICU
+ * schedule. Call it after the rows are written, inside the same transaction.
  */
-export function reflagOvertimeForSwap(
+export function reflagOvertimeForWeeks(
   staffIds: string[],
   shiftDates: string[],
 ): void {

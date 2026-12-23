@@ -213,21 +213,45 @@ export default function CoverageRequestsPage() {
     fetchData();
   }, [fetchData]);
 
+  // True while an approval or a cancellation is being saved: the buttons are
+  // off, so a double click cannot send the request twice.
+  const [saving, setSaving] = useState(false);
+
+  /** Saves a change to an open shift; an answer always comes back, never a throw. */
+  async function saveOpenShift(
+    id: string,
+    body: Record<string, unknown>,
+  ): Promise<{ ok: boolean; error?: string }> {
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/open-shifts/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok, error: data.error };
+    } catch {
+      return {
+        ok: false,
+        error: "No answer from the server. Check the list before trying again.",
+      };
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function handleApproveClick(request: CoverageRequestData) {
     setSelectedRequest(request);
     setApproveDialogOpen(true);
   }
 
   async function handleApproveCandidate(candidateStaffId: string) {
-    if (!selectedRequest) return;
+    if (!selectedRequest || saving) return;
 
-    const res = await fetch(`/api/open-shifts/${selectedRequest.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "approve",
-        selectedStaffId: candidateStaffId,
-      }),
+    const res = await saveOpenShift(selectedRequest.id, {
+      action: "approve",
+      selectedStaffId: candidateStaffId,
     });
 
     setApproveDialogOpen(false);
@@ -246,7 +270,11 @@ export default function CoverageRequestsPage() {
         variant: "success",
       });
     } else {
-      addToast({ title: "Failed to assign coverage", variant: "error" });
+      addToast({
+        title: "Failed to assign coverage",
+        description: res.error,
+        variant: "error",
+      });
     }
     setSelectedRequest(null);
     window.dispatchEvent(new Event("onboarding-refresh"));
@@ -263,12 +291,8 @@ export default function CoverageRequestsPage() {
   }
 
   async function handleCancelConfirm() {
-    if (!cancelTargetId) return;
-    const res = await fetch(`/api/open-shifts/${cancelTargetId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "cancel" }),
-    });
+    if (!cancelTargetId || saving) return;
+    const res = await saveOpenShift(cancelTargetId, { action: "cancel" });
     setCancelDialogOpen(false);
     setCancelTargetId(null);
     if (res.ok) {
@@ -280,7 +304,11 @@ export default function CoverageRequestsPage() {
         variant: "warning",
       });
     } else {
-      addToast({ title: "Failed to cancel open shift", variant: "error" });
+      addToast({
+        title: "Failed to cancel open shift",
+        description: res.error,
+        variant: "error",
+      });
     }
     window.dispatchEvent(new Event("onboarding-refresh"));
     fetchData();
@@ -546,7 +574,11 @@ export default function CoverageRequestsPage() {
             >
               Go Back
             </Button>
-            <Button variant="destructive" onClick={handleCancelConfirm}>
+            <Button
+              variant="destructive"
+              onClick={handleCancelConfirm}
+              disabled={saving}
+            >
               {cancelTargetIsLeave
                 ? "Cancel Coverage (Leave Stays Approved)"
                 : "Cancel Coverage Request"}
@@ -766,6 +798,7 @@ export default function CoverageRequestsPage() {
                         onClick={() =>
                           handleApproveCandidate(candidate.staffId)
                         }
+                        disabled={saving}
                         variant="outline"
                         className="shrink-0"
                       >
@@ -819,6 +852,7 @@ export default function CoverageRequestsPage() {
                           </div>
                           <Button
                             onClick={() => handleApproveCandidate(i.staffId)}
+                            disabled={saving}
                             variant="outline"
                             className="shrink-0"
                           >

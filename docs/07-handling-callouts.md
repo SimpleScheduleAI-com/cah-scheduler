@@ -208,9 +208,18 @@ then nurses who would, and agency nurses are always last. The list shows the
 three best choices, so an agency nurse appears only when fewer than three of
 your own staff can cover the shift.
 
-A nurse who is already working another shift that day is marked "Busy" and
-cannot be assigned. She is listed only when fewer than three nurses can be
+A nurse whose other shift that day overlaps this one, or leaves her less than 10
+hours of rest, is marked "Busy" and cannot be assigned. She is listed only when fewer than three nurses can be
 assigned, and always below them.
+
+**The rules are checked again when you click Assign.** The list may be a few
+minutes old. If the nurse can no longer take the shift, nothing is changed and
+the app says why, for example "Ann Lee would work more than 60 hours in 7 days."
+If a colleague has just filled the callout, it says who was assigned.
+
+**A shift is called out once.** A shift that is already called out, cancelled or
+swapped away is not in the Log Callout list. If two nurses call out of the same
+shift, log one callout for each.
 
 ---
 

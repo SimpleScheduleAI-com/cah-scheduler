@@ -10,6 +10,7 @@ import {
 } from "@/db/schema";
 import { eq, and, aliasedTable, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { isWorkingStatus } from "@/lib/staffing/load";
 import { findCandidatesForShift } from "@/lib/coverage/find-candidates";
 
 export async function GET() {
@@ -129,6 +130,51 @@ export async function GET() {
 export async function POST(request: Request) {
   const body = await request.json();
 
+  // Leave approval and open swaps write their open shifts themselves, after
+  // releasing the nurse. A request here must describe a place that is really
+  // empty and not already posted; otherwise the nurse would stay on the shift
+  // beside her replacement, or the place would be filled twice.
+  const result = db.transaction(() => {
+    const held = db
+      .select({ status: assignment.status })
+      .from(assignment)
+      .where(
+        and(
+          eq(assignment.shiftId, body.shiftId ?? ""),
+          eq(assignment.staffId, body.originalStaffId ?? ""),
+        ),
+      )
+      .get();
+    if (held && isWorkingStatus(held.status))
+      return {
+        refused:
+          "This nurse is still working the shift. Log a callout or approve leave first.",
+      };
+    const posted = db
+      .select({ id: openShift.id })
+      .from(openShift)
+      .where(
+        and(
+          eq(openShift.shiftId, body.shiftId ?? ""),
+          eq(openShift.originalStaffId, body.originalStaffId ?? ""),
+          inArray(openShift.status, [
+            "pending_approval",
+            "approved",
+            "no_candidates",
+          ]),
+        ),
+      )
+      .get();
+    if (posted) return { refused: "This place is already an open shift." };
+    return { created: createOpenShift(body) };
+  });
+  if (result.refused !== undefined)
+    return NextResponse.json({ error: result.refused }, { status: 409 });
+  return NextResponse.json(result.created, { status: 201 });
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function createOpenShift(body: any) {
   const newOpenShift = db
     .insert(openShift)
     .values({
@@ -162,5 +208,5 @@ export async function POST(request: Request) {
     })
     .run();
 
-  return NextResponse.json(newOpenShift, { status: 201 });
+  return newOpenShift;
 }

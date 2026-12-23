@@ -121,9 +121,16 @@ chain.from = (table: unknown) => {
 
 vi.mock("@/db", () => ({ db: { select: () => chain } }));
 
+// The place check is the real one, on rows built in memory (helpers/place-data);
+// what is left for the mocked database is each candidate's weekend count and
+// run of days.
+const mockPlace = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/coverage/place-data", () => ({ loadPlaceData: mockPlace }));
+
 // ─── SUT (imported after mocks) ────────────────────────────────────────────
 
 import { findCandidatesForShift } from "@/lib/coverage/find-candidates";
+import { placeData } from "../helpers/place-data";
 
 // ─── Constants ─────────────────────────────────────────────────────────────
 
@@ -164,76 +171,52 @@ function makeFloatStaff(overrides: Record<string, unknown> = {}) {
   };
 }
 
+type Person = { id: string } & Record<string, unknown>;
+
 /**
- * Queue .get() and .all() calls for a scenario with exactly ONE float staff
- * member and no PRN/OT/adjacent assignments.
- *
- * Execution order in findCandidatesForShift:
- *   findFloatCandidates → checkStaffAvailability → countWeekends → countConsecutive
- *   findPRNCandidates
- *   findOvertimeCandidates
- *   (agency pseudo-candidate — no DB calls)
- *
- * .get() call order:
- *   1. shiftRow                 (initial shift lookup)
- *   2. sched                    (countWeekendsInSchedulePeriod schedule bounds)
- *   3+. hasShift day-N          (countConsecutiveDaysBefore — one per consecutive day + break)
- *
- * .all() call order:
- *   1. floatStaff
- *   2. leaveRecords             (checkStaffAvailability)
- *   3. existingAssignments      (checkStaffAvailability: same-day overlap)
- *   4. weekAssignments          (checkStaffAvailability: weekly hours)
- *   5. adjacentAssignments      (checkStaffAvailability: D-1/D+1 rest)
- *   6. weekendRows              (countWeekendsInSchedulePeriod — inside findFloatCandidates)
- *   7. prnStaff                 (findPRNCandidates)
- *   8. regularStaff             (findOvertimeCandidates)
+ * One scenario: the shift, the people on file and, for each of them in the order
+ * they are scored (float, per diem, then regular staff), the weekend shifts and
+ * the run of days before the shift that the database would return.
  */
+function setup(
+  candidates: Person[],
+  {
+    shift = makeShiftRow(),
+    history = candidates.map(() => ({})),
+    ...rest
+  }: Partial<Omit<Parameters<typeof placeData>[0], "candidates">> & {
+    history?: { weekendRows?: { date: string }[]; consecutiveDays?: number }[];
+  } = {},
+) {
+  mockPlace.mockReturnValue(placeData({ shift, candidates, ...rest }));
+  for (const { weekendRows = [], consecutiveDays = 0 } of history) {
+    mockGet.mockReturnValueOnce({
+      startDate: "2026-02-01",
+      endDate: "2026-03-31",
+    });
+    for (let d = 0; d < consecutiveDays; d++)
+      mockGet.mockReturnValueOnce({ id: `assign-d${d}` });
+    mockGet.mockReturnValueOnce(undefined); // the run of days ends
+    mockAll.mockReturnValueOnce(weekendRows);
+  }
+}
+
+/** Exactly one float nurse on file. */
 function setupFloatCandidate({
   floatStaff = makeFloatStaff(),
   weekendRows = [] as Array<{ date: string }>,
   consecutiveDays = 0,
   weeklyHours = 0,
 } = {}) {
-  const weeklyAssignments =
-    weeklyHours > 0 ? [{ durationHours: weeklyHours }] : [];
-
-  // .get() sequence
-  mockGet
-    .mockReturnValueOnce(makeShiftRow()) // 1. shiftRow
-    .mockReturnValueOnce({ startDate: "2026-02-01", endDate: "2026-03-31" }); // 2. sched
-
-  for (let d = 0; d < consecutiveDays; d++) {
-    mockGet.mockReturnValueOnce({ id: `assign-d${d}` }); // consecutive day assigned
-  }
-  mockGet.mockReturnValueOnce(undefined); // break out of consecutive loop
-
-  // .all() sequence — shift date 2026-03-10 is a Tuesday (not weekend),
-  // so the monthly on-call weekend query does NOT run.
-  mockAll
-    .mockReturnValueOnce([floatStaff]) // 1. floatStaff
-    .mockReturnValueOnce([]) // 2. leaveRecords
-    .mockReturnValueOnce([]) // 3. existingAssignments (same-day)
-    .mockReturnValueOnce(weeklyAssignments) // 4. weekAssignments
-    .mockReturnValueOnce([]) // 5. onCallThisWeek (on-call limit check)
-    .mockReturnValueOnce([]) // 6. adjacentAssignments
-    .mockReturnValueOnce([]) // 7. calloutReplacementsThisWeek
-    .mockReturnValueOnce(weekendRows) // 8. weekendRows (countWeekendsInSchedulePeriod)
-    .mockReturnValueOnce([]) // 9. prnStaff
-    .mockReturnValueOnce([]); // 10. regularStaff
+  setup([floatStaff], {
+    hours: { [floatStaff.id]: weeklyHours },
+    history: [{ weekendRows, consecutiveDays }],
+  });
 }
 
-/**
- * Queue for a no-staff scenario — only the agency pseudo-candidate is returned.
- * buildVacancyContext is skipped (no excludeStaffId).
- */
+/** Nobody on file: only the agency pseudo-candidate is returned. */
 function setupNoStaff() {
-  mockGet.mockReturnValueOnce(makeShiftRow()); // shiftRow
-
-  mockAll
-    .mockReturnValueOnce([]) // floatStaff (empty)
-    .mockReturnValueOnce([]) // prnStaff (empty)
-    .mockReturnValueOnce([]); // regularStaff (empty)
+  setup([]);
 }
 
 // ─── Tests ─────────────────────────────────────────────────────────────────
@@ -282,7 +265,7 @@ describe("findCandidatesForShift — agency pseudo-candidate fields", () => {
   });
 
   it("returns empty candidates and empty steps when shift not found", async () => {
-    mockGet.mockReturnValueOnce(undefined); // shiftRow not found
+    mockPlace.mockReturnValue(null); // shift not found
 
     const { candidates, escalationStepsChecked } =
       await findCandidatesForShift(SHIFT_ID);
@@ -393,56 +376,13 @@ describe("findCandidatesForShift — overtime-last ordering rule", () => {
     };
   }
 
-  /**
-   * Queue one float candidate and one PRN candidate with independent weekly
-   * hours, so each can be OT or non-OT on its own.
-   *
-   * .get() order: shiftRow,
-   *   per float:  sched, (consecutive break),
-   *   per prn:    sched, (consecutive break)
-   * .all() order: floatStaff,
-   *   per float:  leaveRecords, existingAssignments, weekAssignments,
-   *               onCallThisWeek, adjacentAssignments, calloutReplacements,
-   *               weekendRows,
-   *   prnStaff,
-   *   per prn:    prnAvailability, leaveRecords, existingAssignments,
-   *               weekAssignments, onCallThisWeek, adjacentAssignments,
-   *               calloutReplacements, weekendRows,
-   *   regularStaff (empty)
-   */
+  /** One float and one PRN nurse, each with her own hours that week. */
   function setupFloatAndPrn(floatHours: number, prnHours: number) {
-    mockGet
-      .mockReturnValueOnce(makeShiftRow()) // shiftRow
-      .mockReturnValueOnce({ startDate: "2026-02-01", endDate: "2026-03-31" }) // sched (float)
-      .mockReturnValueOnce(undefined) // consec break (float)
-      .mockReturnValueOnce({ startDate: "2026-02-01", endDate: "2026-03-31" }) // sched (prn)
-      .mockReturnValueOnce(undefined); // consec break (prn)
-
-    const floatWeek = floatHours > 0 ? [{ durationHours: floatHours }] : [];
-    const prnWeek = prnHours > 0 ? [{ durationHours: prnHours }] : [];
-
-    mockAll
-      // float tier
-      .mockReturnValueOnce([makeFloatStaff()]) // floatStaff
-      .mockReturnValueOnce([]) // leaveRecords
-      .mockReturnValueOnce([]) // existingAssignments
-      .mockReturnValueOnce(floatWeek) // weekAssignments
-      .mockReturnValueOnce([]) // onCallThisWeek
-      .mockReturnValueOnce([]) // adjacentAssignments
-      .mockReturnValueOnce([]) // calloutReplacements
-      .mockReturnValueOnce([]) // weekendRows
-      // prn tier
-      .mockReturnValueOnce([makePrnStaff()]) // prnStaff
-      .mockReturnValueOnce([{ availableDates: ["2026-03-10"] }]) // prnAvailability
-      .mockReturnValueOnce([]) // leaveRecords
-      .mockReturnValueOnce([]) // existingAssignments
-      .mockReturnValueOnce(prnWeek) // weekAssignments
-      .mockReturnValueOnce([]) // onCallThisWeek
-      .mockReturnValueOnce([]) // adjacentAssignments
-      .mockReturnValueOnce([]) // calloutReplacements
-      .mockReturnValueOnce([]) // weekendRows
-      // overtime tier
-      .mockReturnValueOnce([]); // regularStaff (empty)
+    const [float, prn] = [makeFloatStaff(), makePrnStaff()];
+    setup([float, prn], {
+      hours: { [float.id]: floatHours, [prn.id]: prnHours },
+      prn: { [prn.id]: ["2026-03-10"] },
+    });
   }
 
   it("ranks an eligible non-OT per-diem above a higher-scored OT float", async () => {
@@ -461,73 +401,21 @@ describe("findCandidatesForShift — overtime-last ordering rule", () => {
   });
 
   /**
-   * Queue one float candidate and one overtime-tier (full_time) candidate, each
-   * with independent weekly hours. Only float and overtime tiers can be OT in
-   * this engine (per-diem is always isOvertime=false), so an all-OT list needs
-   * these two tiers.
-   *
-   * .get() order: shiftRow,
-   *   per float:   sched, (consec break),
-   *   per regular: sched, (consec break)
-   * .all() order: floatStaff,
-   *   per float:   leaveRecords, existingAssignments, weekAssignments,
-   *                onCallThisWeek, adjacentAssignments, calloutReplacements,
-   *                weekendRows,
-   *   prnStaff (empty),
-   *   regularStaff,
-   *   per regular: leaveRecords, existingAssignments, weekAssignments,
-   *                onCallThisWeek, adjacentAssignments, calloutReplacements,
-   *                weekendRows
+   * One float and one full-time nurse, each with her own hours that week. A
+   * per-diem nurse is always isOvertime=false in this list, so an all-overtime
+   * list needs these two tiers.
    */
   function setupFloatAndOvertime(floatHours: number, otHours: number) {
-    const regularStaff = [
-      {
-        id: "ot-staff-001",
-        firstName: "Drew",
-        lastName: "Lee",
-        role: "RN",
-        employmentType: "full_time",
-        icuCompetencyLevel: 3,
-        isChargeNurseQualified: false,
-        reliabilityRating: 4,
-        isActive: true,
-        homeUnit: UNIT,
-        crossTrainedUnits: null,
-        flexHoursYearToDate: 10,
-      },
-    ];
-
-    mockGet
-      .mockReturnValueOnce(makeShiftRow()) // shiftRow
-      .mockReturnValueOnce({ startDate: "2026-02-01", endDate: "2026-03-31" }) // sched (float)
-      .mockReturnValueOnce(undefined) // consec break (float)
-      .mockReturnValueOnce({ startDate: "2026-02-01", endDate: "2026-03-31" }) // sched (ot)
-      .mockReturnValueOnce(undefined); // consec break (ot)
-
-    const floatWeek = floatHours > 0 ? [{ durationHours: floatHours }] : [];
-    const otWeek = otHours > 0 ? [{ durationHours: otHours }] : [];
-
-    mockAll
-      // float tier
-      .mockReturnValueOnce([makeFloatStaff()]) // floatStaff
-      .mockReturnValueOnce([]) // leaveRecords
-      .mockReturnValueOnce([]) // existingAssignments
-      .mockReturnValueOnce(floatWeek) // weekAssignments
-      .mockReturnValueOnce([]) // onCallThisWeek
-      .mockReturnValueOnce([]) // adjacentAssignments
-      .mockReturnValueOnce([]) // calloutReplacements
-      .mockReturnValueOnce([]) // weekendRows
-      // prn tier (empty)
-      .mockReturnValueOnce([]) // prnStaff
-      // overtime tier
-      .mockReturnValueOnce(regularStaff) // regularStaff
-      .mockReturnValueOnce([]) // leaveRecords
-      .mockReturnValueOnce([]) // existingAssignments
-      .mockReturnValueOnce(otWeek) // weekAssignments
-      .mockReturnValueOnce([]) // onCallThisWeek
-      .mockReturnValueOnce([]) // adjacentAssignments
-      .mockReturnValueOnce([]) // calloutReplacements
-      .mockReturnValueOnce([]); // weekendRows
+    const float = makeFloatStaff();
+    const regular = makeFloatStaff({
+      id: "ot-staff-001",
+      firstName: "Drew",
+      lastName: "Lee",
+      employmentType: "full_time",
+    });
+    setup([float, regular], {
+      hours: { [float.id]: floatHours, [regular.id]: otHours },
+    });
   }
 
   it("orders an all-OT list by score (float tier bonus still wins)", async () => {
@@ -577,55 +465,16 @@ describe("findCandidatesForShift — overtime-last ordering rule", () => {
 describe("findCandidatesForShift — overtime tier: OT reasons removed", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  /**
-   * Queue for an overtime (full_time) candidate with no float/PRN staff.
-   * checkStaffAvailability call order is the same as for float.
-   */
-  function setupOvertimeCandidate({
-    hoursThisWeek = 32,
-    weekendRows = [] as Array<{ date: string }>,
-    consecutiveDays = 0,
-  } = {}) {
-    const regularStaff = [
-      {
-        id: "ot-staff-001",
-        firstName: "Drew",
-        lastName: "Lee",
-        role: "RN",
-        employmentType: "full_time",
-        icuCompetencyLevel: 3,
-        isChargeNurseQualified: false,
-        reliabilityRating: 3,
-        isActive: true,
-        homeUnit: UNIT,
-        crossTrainedUnits: null,
-        flexHoursYearToDate: 10,
-      },
-    ];
-
-    const weeklyAssignments =
-      hoursThisWeek > 0 ? [{ durationHours: hoursThisWeek }] : [];
-
-    mockGet
-      .mockReturnValueOnce(makeShiftRow()) // shiftRow
-      .mockReturnValueOnce({ startDate: "2026-02-01", endDate: "2026-03-31" }); // sched
-
-    for (let d = 0; d < consecutiveDays; d++) {
-      mockGet.mockReturnValueOnce({ id: `assign-d${d}` });
-    }
-    mockGet.mockReturnValueOnce(undefined); // break consecutive loop
-
-    mockAll
-      .mockReturnValueOnce([]) // floatStaff (empty)
-      .mockReturnValueOnce([]) // prnStaff (empty)
-      .mockReturnValueOnce(regularStaff) // regularStaff
-      .mockReturnValueOnce([]) // leaveRecords
-      .mockReturnValueOnce([]) // existingAssignments
-      .mockReturnValueOnce(weeklyAssignments) // weekAssignments
-      .mockReturnValueOnce([]) // onCallThisWeek (on-call limit check)
-      .mockReturnValueOnce([]) // adjacentAssignments
-      .mockReturnValueOnce([]) // calloutReplacementsThisWeek
-      .mockReturnValueOnce(weekendRows); // weekendRows
+  /** Exactly one full-time nurse on file. */
+  function setupOvertimeCandidate({ hoursThisWeek = 32 } = {}) {
+    const regular = makeFloatStaff({
+      id: "ot-staff-001",
+      firstName: "Drew",
+      lastName: "Lee",
+      employmentType: "full_time",
+      reliabilityRating: 3,
+    });
+    setup([regular], { hours: { [regular.id]: hoursThisWeek } });
   }
 
   it("overtime tier reasons do not contain 'overtime' text", async () => {
@@ -633,9 +482,7 @@ describe("findCandidatesForShift — overtime tier: OT reasons removed", () => {
 
     const { candidates } = await findCandidatesForShift(SHIFT_ID);
     const ot = candidates.find((c) => c.source === "overtime");
-    if (!ot) return; // no OT candidate surfaced — test is N/A
-
-    const reasonsText = ot.reasons.join(" ").toLowerCase();
+    const reasonsText = ot!.reasons.join(" ").toLowerCase();
     expect(reasonsText).not.toContain("overtime");
     expect(reasonsText).not.toContain("would be overtime");
     expect(reasonsText).not.toContain("extra shift");
@@ -646,8 +493,7 @@ describe("findCandidatesForShift — overtime tier: OT reasons removed", () => {
 
     const { candidates } = await findCandidatesForShift(SHIFT_ID);
     const ot = candidates.find((c) => c.source === "overtime");
-    if (!ot) return;
-    expect(ot.isOvertime).toBe(true);
+    expect(ot!.isOvertime).toBe(true);
   });
 });
 
@@ -658,12 +504,11 @@ describe("findCandidatesForShift — charge vacancy needs an RN", () => {
 
   // Vacancy left by a charge-flagged LPN, so an LPN candidate clears the role
   // ranking and reaches the charge check.
-  function queueChargeVacancy(floatStaff: Record<string, unknown>) {
-    mockGet
-      .mockReturnValueOnce(makeShiftRow()) // shiftRow
-      .mockReturnValueOnce({ role: "LPN", icuCompetencyLevel: 4 }) // originalStaff
-      .mockReturnValueOnce({ isChargeNurse: true }); // originalAssignment
-    mockAll.mockReturnValueOnce([floatStaff]); // floatStaff
+  function queueChargeVacancy(floatStaff: Person, offered: boolean) {
+    setup([floatStaff], {
+      history: offered ? [{}] : [],
+      original: { id: "called-out", role: "LPN", level: 4, charge: true },
+    });
   }
 
   it("does not offer a charge-qualified Level 5 LVN for a charge vacancy", async () => {
@@ -673,8 +518,8 @@ describe("findCandidatesForShift — charge vacancy needs an RN", () => {
         icuCompetencyLevel: 5,
         isChargeNurseQualified: true,
       }),
+      false,
     );
-    mockAll.mockReturnValueOnce([]).mockReturnValueOnce([]); // prnStaff, regularStaff
 
     const { candidates } = await findCandidatesForShift(SHIFT_ID, "called-out");
     expect(candidates.some((c) => c.source === "float")).toBe(false);
@@ -687,20 +532,8 @@ describe("findCandidatesForShift — charge vacancy needs an RN", () => {
         icuCompetencyLevel: 4,
         isChargeNurseQualified: true,
       }),
+      true,
     );
-    mockGet
-      .mockReturnValueOnce({ startDate: "2026-02-01", endDate: "2026-03-31" }) // sched
-      .mockReturnValueOnce(undefined); // end of consecutive-day loop
-    mockAll
-      .mockReturnValueOnce([]) // leaveRecords
-      .mockReturnValueOnce([]) // existingAssignments
-      .mockReturnValueOnce([]) // weekAssignments
-      .mockReturnValueOnce([]) // onCallThisWeek
-      .mockReturnValueOnce([]) // adjacentAssignments
-      .mockReturnValueOnce([]) // calloutReplacementsThisWeek
-      .mockReturnValueOnce([]) // weekendRows
-      .mockReturnValueOnce([]) // prnStaff
-      .mockReturnValueOnce([]); // regularStaff
 
     const { candidates } = await findCandidatesForShift(SHIFT_ID, "called-out");
     expect(candidates.some((c) => c.source === "float")).toBe(true);
@@ -710,26 +543,11 @@ describe("findCandidatesForShift — charge vacancy needs an RN", () => {
 describe("findCandidatesForShift — cautions are not reasons", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  // Saturday shift (2026-03-14): checkStaffAvailability runs one extra
-  // on-call-weekend .all() (the monthly on-call weekend check).
   function queueFloatOnSaturday(weekendRows: Array<{ date: string }>) {
-    mockGet
-      .mockReturnValueOnce(makeShiftRow({ date: "2026-03-14" })) // shiftRow
-      .mockReturnValueOnce({ startDate: "2026-02-01", endDate: "2026-03-31" }) // sched
-      .mockReturnValueOnce(undefined); // consecutive break
-    mockAll
-      .mockReturnValueOnce([makeFloatStaff()]) // floatStaff
-      .mockReturnValueOnce([]) // leaveRecords
-      .mockReturnValueOnce([]) // existingAssignments
-      .mockReturnValueOnce([]) // weekAssignments
-      .mockReturnValueOnce([]); // onCallThisWeek
-    mockAll
-      .mockReturnValueOnce([]) // onCallWeekendsThisMonth
-      .mockReturnValueOnce([]) // adjacentAssignments
-      .mockReturnValueOnce([]) // calloutReplacements
-      .mockReturnValueOnce(weekendRows) // weekendRows
-      .mockReturnValueOnce([]) // prnStaff
-      .mockReturnValueOnce([]); // regularStaff
+    setup([makeFloatStaff()], {
+      shift: makeShiftRow({ date: "2026-03-14" }),
+      history: [{ weekendRows }],
+    });
   }
 
   it("puts the weekend-load penalty in cautions for a weekend shift", async () => {
@@ -775,32 +593,12 @@ describe("findCandidatesForShift — same license first", () => {
   const rn = (overrides: Record<string, unknown> = {}) =>
     makeFloatStaff({ id: "rn-1", role: "RN", ...overrides });
 
-  /** One availability pass (weekday shift) for one candidate, then weekends. */
-  const queueAvailability = () => {
-    mockAll
-      .mockReturnValueOnce([]) // leaveRecords
-      .mockReturnValueOnce([]) // existingAssignments
-      .mockReturnValueOnce([]) // weekAssignments
-      .mockReturnValueOnce([]) // onCallThisWeek
-      .mockReturnValueOnce([]) // adjacentAssignments
-      .mockReturnValueOnce([]) // calloutReplacements
-      .mockReturnValueOnce([]); // weekendRows
-  };
-  const sched = { startDate: "2026-02-01", endDate: "2026-03-31" };
+  const place = (role: string) => ({
+    original: { id: "called-out", role, level: 3, charge: false },
+  });
 
   it("ranks an LPN above an otherwise identical RN for an LPN's place", async () => {
-    mockGet
-      .mockReturnValueOnce(makeShiftRow()) // shiftRow
-      .mockReturnValueOnce({ role: "LPN", icuCompetencyLevel: 3 }) // originalStaff
-      .mockReturnValueOnce({ isChargeNurse: false }) // originalAssignment
-      .mockReturnValueOnce(sched) // sched (rn)
-      .mockReturnValueOnce(undefined)
-      .mockReturnValueOnce(sched) // sched (lpn)
-      .mockReturnValueOnce(undefined);
-    mockAll.mockReturnValueOnce([rn(), lpn()]); // floatStaff
-    queueAvailability();
-    queueAvailability();
-    mockAll.mockReturnValueOnce([]).mockReturnValueOnce([]); // prnStaff, regularStaff
+    setup([rn(), lpn()], place("LPN"));
 
     const { candidates } = await findCandidatesForShift(SHIFT_ID, "called-out");
     const real = candidates.filter((c) => c.staffId !== "agency");
@@ -815,21 +613,10 @@ describe("findCandidatesForShift — same license first", () => {
   it("ids, scores and order do not depend on the hourly rates (null, or inverting the cost order)", async () => {
     const run = async (lpnRate: number | null, rnRate: number | null) => {
       vi.clearAllMocks();
-      mockGet
-        .mockReturnValueOnce(makeShiftRow()) // shiftRow
-        .mockReturnValueOnce({ role: "LPN", icuCompetencyLevel: 3 }) // originalStaff
-        .mockReturnValueOnce({ isChargeNurse: false }) // originalAssignment
-        .mockReturnValueOnce(sched) // sched (rn)
-        .mockReturnValueOnce(undefined)
-        .mockReturnValueOnce(sched) // sched (lpn)
-        .mockReturnValueOnce(undefined);
-      mockAll.mockReturnValueOnce([
-        rn({ hourlyRate: rnRate }),
-        lpn({ hourlyRate: lpnRate }),
-      ]); // floatStaff
-      queueAvailability();
-      queueAvailability();
-      mockAll.mockReturnValueOnce([]).mockReturnValueOnce([]); // prnStaff, regularStaff
+      setup(
+        [rn({ hourlyRate: rnRate }), lpn({ hourlyRate: lpnRate })],
+        place("LPN"),
+      );
       const { candidates } = await findCandidatesForShift(
         SHIFT_ID,
         "called-out",
@@ -848,21 +635,10 @@ describe("findCandidatesForShift — same license first", () => {
   });
 
   it("still ranks a float RN above a per-diem LPN", async () => {
-    mockGet
-      .mockReturnValueOnce(makeShiftRow()) // shiftRow
-      .mockReturnValueOnce({ role: "LPN", icuCompetencyLevel: 3 }) // originalStaff
-      .mockReturnValueOnce({ isChargeNurse: false }) // originalAssignment
-      .mockReturnValueOnce(sched) // sched (float rn)
-      .mockReturnValueOnce(undefined)
-      .mockReturnValueOnce(sched) // sched (prn lpn)
-      .mockReturnValueOnce(undefined);
-    mockAll.mockReturnValueOnce([rn()]); // floatStaff
-    queueAvailability();
-    mockAll
-      .mockReturnValueOnce([lpn({ employmentType: "per_diem" })]) // prnStaff
-      .mockReturnValueOnce([{ availableDates: ["2026-03-10"] }]); // prnAvailability
-    queueAvailability();
-    mockAll.mockReturnValueOnce([]); // regularStaff
+    setup([rn(), lpn({ employmentType: "per_diem" })], {
+      ...place("LPN"),
+      prn: { "lpn-1": ["2026-03-10"] },
+    });
 
     const { candidates } = await findCandidatesForShift(SHIFT_ID, "called-out");
     const real = candidates.filter((c) => c.staffId !== "agency");
@@ -870,15 +646,7 @@ describe("findCandidatesForShift — same license first", () => {
   });
 
   it("an RN place gets no license reason lines (every candidate is an RN)", async () => {
-    mockGet
-      .mockReturnValueOnce(makeShiftRow()) // shiftRow
-      .mockReturnValueOnce({ role: "RN", icuCompetencyLevel: 3 }) // originalStaff
-      .mockReturnValueOnce({ isChargeNurse: false }) // originalAssignment
-      .mockReturnValueOnce(sched) // sched
-      .mockReturnValueOnce(undefined);
-    mockAll.mockReturnValueOnce([rn()]); // floatStaff
-    queueAvailability();
-    mockAll.mockReturnValueOnce([]).mockReturnValueOnce([]); // prnStaff, regularStaff
+    setup([rn()], place("RN"));
 
     const { candidates } = await findCandidatesForShift(SHIFT_ID, "called-out");
     const float = candidates.find((c) => c.staffId === "rn-1")!;
@@ -903,21 +671,15 @@ describe("findCandidatesForShift — callout warning is a caution, shown once", 
 
   /** One float nurse; the nurse already has a callout_replacement this week. */
   function queueFloatCoveringCallout() {
-    mockGet
-      .mockReturnValueOnce(makeShiftRow()) // shiftRow
-      .mockReturnValueOnce({ startDate: "2026-02-01", endDate: "2026-03-31" }) // sched
-      .mockReturnValueOnce(undefined); // consecutive break
-    mockAll
-      .mockReturnValueOnce([makeFloatStaff()]) // floatStaff
-      .mockReturnValueOnce([]) // leaveRecords
-      .mockReturnValueOnce([]) // existingAssignments
-      .mockReturnValueOnce([]) // weekAssignments
-      .mockReturnValueOnce([]) // onCallThisWeek
-      .mockReturnValueOnce([]) // adjacentAssignments
-      .mockReturnValueOnce([{ id: "callout-repl-1" }]) // calloutReplacements
-      .mockReturnValueOnce([]) // weekendRows
-      .mockReturnValueOnce([]) // prnStaff
-      .mockReturnValueOnce([]); // regularStaff
+    setup([makeFloatStaff()], {
+      extraRows: [
+        {
+          staffId: "float-staff-001",
+          date: "2026-03-14", // same week, days after the shift
+          assignmentSource: "callout_replacement",
+        },
+      ],
+    });
   }
 
   it("is a caution, not a reason", async () => {
@@ -945,16 +707,18 @@ describe("findCandidatesForShift — monthly on-call weekend check is UTC-safe",
   beforeEach(() => vi.clearAllMocks());
 
   it("a Saturday shift runs the on-call-weekend check in any time zone", async () => {
-    mockGet.mockReturnValueOnce(makeShiftRow({ date: "2026-03-14" })); // Saturday
-    mockAll
-      .mockReturnValueOnce([makeFloatStaff()]) // floatStaff
-      .mockReturnValueOnce([]) // leaveRecords
-      .mockReturnValueOnce([]) // existingAssignments
-      .mockReturnValueOnce([]) // weekAssignments
-      .mockReturnValueOnce([]) // onCallThisWeek
-      .mockReturnValueOnce([{ date: "2026-03-07" }]) // on-call weekend already this month
-      .mockReturnValueOnce([]) // prnStaff
-      .mockReturnValueOnce([]); // regularStaff
+    // Saturday the 14th is on call; she was on call on Saturday the 7th.
+    setup([makeFloatStaff()], {
+      shift: makeShiftRow({ date: "2026-03-14", shiftType: "on_call" }),
+      extraRows: [
+        {
+          staffId: "float-staff-001",
+          date: "2026-03-07",
+          shiftType: "on_call",
+        },
+      ],
+      history: [],
+    });
 
     const { candidates } = await findCandidatesForShift(SHIFT_ID);
     expect(candidates.some((c) => c.source === "float")).toBe(false);

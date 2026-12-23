@@ -595,7 +595,9 @@ When the nurse being replaced is an LVN or a CNA, a candidate with the same lice
 
 **Cost of this shift.** Each candidate's card says what covering this shift would cost with her: **Cost of this shift: $504**. It counts the hours she already has that week: when part of the shift would fall beyond 40 hours the card says so, for example **$756 (8 h at overtime)**, and when she has no hourly rate it says **No rate**. This is information to help you choose; the order of the candidates does not change. The agency line, which is a phone call rather than a person, shows no cost.
 
-**Units.** Replacement candidates for a callout or an open shift are only nurses trained for the shift's unit. Their rest, availability and hours are checked against every schedule, including other units' schedules. This is stricter than the assignment dialog, which looks only at the schedules that count for this one, so a nurse can be listed as available in the dialog and still not be offered as a candidate. If a fill is sent for a nurse who is not trained for the unit anyway (for example from an old screen), the app refuses it with "not trained for ICU".
+**Units.** Replacement candidates for a callout or an open shift are only nurses trained for the shift's unit. Their rest, availability and hours are checked against every schedule, including other units' schedules. This is stricter than the assignment dialog, which looks only at the schedules that count for this one, so a nurse can be listed as available in the dialog and still not be offered as a candidate.
+
+**The same rules when you save.** The list and the save use one check: active, trained for the unit, the right role (an RN may cover an LVN or CNA place), able to be charge when the charge nurse left, not on leave, not called out that day, a PRN nurse only on dates she offered, ICU and ER competency, a Level 5 nurse on the shift when she is Level 1, no overlap, 10 hours of rest, 60 hours in any 7 days, days in a row, and the on-call limits for an on-call shift. If something changed since the list was made, the app refuses and gives each reason, for example "Ann Lee is not trained for ICU." Nothing is saved.
 
 ### Candidate Sources
 
@@ -634,7 +636,7 @@ Candidates are found in this order (escalation ladder):
 3. Select the **staff member**: click the box and type part of the name (see "Finding a person by name" under Leave Management)
 4. Select the **specific shift** from that person's assignments
 5. Select the **reason** (sick, emergency, etc.)
-6. Add optional details, then click **Log Callout**
+6. Add optional details, then click **Log Callout** (a shift already called out, cancelled or swapped away is not offered)
 7. The replacement candidates dialog opens automatically
 
 Each candidate in that list shows **Cost of this shift** (for example "$504", "$756 (8 h at overtime)" or "No rate"; "Cost unavailable" when the costs could not be loaded), the same figure as on the Open Shifts page: what covering the shift would cost with her, on top of the hours she already has that week. The order of the candidates is not changed by cost.

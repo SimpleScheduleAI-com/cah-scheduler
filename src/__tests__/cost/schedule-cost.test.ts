@@ -433,6 +433,16 @@ describe("scheduleCost on a hand-made database", () => {
     for (const d of priorDays) {
       w.assign(s.id, w.mkShift(s.id, day.id, d).id, replacement.id);
     }
+    // A per-diem nurse may cover only a date she offered.
+    if (replacement.employmentType === "per_diem")
+      w.db
+        .insert(w.schema.prnAvailability)
+        .values({
+          staffId: replacement.id,
+          scheduleId: s.id,
+          availableDates: [THU],
+        })
+        .run();
     const c = w.db
       .insert(w.schema.callout)
       .values({
@@ -749,7 +759,7 @@ describe("scheduleCost on a hand-made database", () => {
     await expectCoherent(w, s.id, "same-date fill");
   });
 
-  it("36 h in the other unit's schedule and a fill here: flagged here, the other schedule's rows untouched", async () => {
+  it("36 h in the other unit's schedule and a fill here: flagged here, and the other schedule's marks put right too", async () => {
     const w = await world();
     const ana = w.person("Ana");
     const msSched = w.sched("Med-Surg");
@@ -759,7 +769,8 @@ describe("scheduleCost on a hand-made database", () => {
     const icuRows = [MON, TUE, WED].map((d) =>
       w.assign(icuSched.id, w.mkShift(icuSched.id, icuDef.id, d).id, ana.id),
     );
-    // A deliberately wrong stored flag in the other schedule: it must stay as it is.
+    // An old mark in the other schedule: since 1.32.2 a hand change re-marks the
+    // nurse's week in every schedule she has, so it goes.
     w.db
       .update(w.schema.assignment)
       .set({ isOvertime: true })
@@ -774,7 +785,7 @@ describe("scheduleCost on a hand-made database", () => {
       ana.id,
     );
     expect(await flagOf(w, fill.id)).toBe(true);
-    expect(await flagOf(w, icuRows[0].id)).toBe(true);
+    expect(await flagOf(w, icuRows[0].id)).toBe(false);
     expect(await flagOf(w, icuRows[1].id)).toBe(false);
     expect(await flagOf(w, icuRows[2].id)).toBe(false);
     await expectCoherent(w, msSched.id, "cross-unit fill");

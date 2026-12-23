@@ -436,7 +436,7 @@ subagent completes work in the same tree, before building on top of them.
   draft you do not want counted. (Two drafts of the SAME unit are the opposite:
   they are alternatives and are ignored inside the dates.)
 - **Candidate queries are stricter than the assignment dialog.** Callout and
-  open-shift candidates (`find-candidates.ts`, `escalation.ts`) read a nurse's
+  open-shift coverage (`place-data.ts`, lists and saves alike) reads a nurse's
   availability, rest and hours from every schedule, archived ones and same-unit
   alternative drafts included. The dialog and the generator use the outside
   assignments of the schedule (archived rows inside the dates and same-unit
@@ -503,8 +503,7 @@ subagent completes work in the same tree, before building on top of them.
   Routes guarded: assignment add/remove, logging and filling a callout, both
   open-shift fills, leave approval (not denial), swap approval, applying a
   variant, and publish/unpublish/archive. The mocked tests that stub it are in
-  `src/__tests__/schedules/`, `leave/`, `swap/` and
-  `coverage/fill-time-recheck.test.ts`.
+  `src/__tests__/schedules/`, `leave/` and `swap/`.
 - **SQLite `datetime('now')` is UTC without a zone mark.** `new Date("2026-11-16
 10:00:00")` reads it as local time, so east of UTC a fresh job looked hours old
   and was reclaimed as stuck. Parse a stored `createdAt` through `jobTime`
@@ -558,7 +557,7 @@ subagent completes work in the same tree, before building on top of them.
   it.
 - **Candidate lists compute "hours this week" with their own queries.** The
   replacement candidates' `hoursThisWeek` (and so "Cost of this shift") comes from
-  `find-candidates.ts`, counting the nurse's working assignments in every schedule;
+  `place-check.ts`, counting the nurse's working assignments in every schedule;
   it does not go through the outside-assignments loader that `scheduleCost` and the
   generator use. They are two readers, and they differ: the candidate lists count a
   nurse's hours across every schedule, archived and alternative drafts included,
@@ -580,11 +579,11 @@ subagent completes work in the same tree, before building on top of them.
   and the ICU's cost rises instead.
 - **Some changes do not re-flag the overtime badge.** After a hand change in a
   schedule (callout logged or filled, open shift filled, swap approved, manual add
-  or remove) the nurse's week in THAT schedule is re-flagged from the cost rule
-  (`reflagOvertimeForStaffWeek`). Only a swap re-flags all her schedules that week.
-  Two things still leave a badge behind, until the next change here or a
-  generation: any other change in ANOTHER unit's schedule (a nurse whose ICU
-  shifts change keeps her Med-Surg flags), and approving leave, which cancels
+  or remove) the nurse's week is re-flagged from the cost rule in every schedule
+  she has that week (`reflagOvertimeForWeeks`, 1.32.2).
+  Two things still leave a badge behind, until the next hand change that week or a
+  generation: generating or applying ANOTHER unit's schedule (her Med-Surg flags
+  stay as they were), and approving leave, which cancels
   shifts without re-flagging the week (the cancelled shift keeps its flag too).
   The dollars are computed fresh by `scheduleCost` and are right;
   only a badge can lag.
@@ -1125,8 +1124,8 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
 - **The overtime mark is recomputed after the assignments move, never worked out
   before.** Approval added the new shift to a week that still held the old one, so
   two nurses at 36 hours who traded equal shifts were both marked. Use
-  `reflagOvertimeForSwap` (each nurse and week of the swap, in every schedule she
-  has that week) or `reflagOvertimeForStaffWeek` (one schedule), after the write.
+  `reflagOvertimeForWeeks` (each nurse and week, in every schedule she has that
+  week), after the write.
 - **A row that is no longer worked can hold an old mark.** Re-flagging used to
   skip `swapped` and `called_out` rows, so the shift a nurse gave up stayed marked
   and the Excel export printed it. A reader of assignments must filter with
@@ -1135,3 +1134,25 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   DELETE). A request nobody answers waits until the manager decides it or
   another swap for one of its shifts is approved, and the same request cannot be
   made again meanwhile. She can still ask another colleague.
+
+## Coverage after posting: one check, asked at every save (2026-12-23, 1.32.2)
+
+- **Three copies of the same rules drift apart.** The open-shift list, the Callouts
+  list and the generator each had their own rest, hours and competency code. The
+  60-hour limit was counted on the calendar week in two of them, days in a row and
+  ICU competency were missing, and the saves checked less than the lists. There is
+  one answer now: `place-check.ts`, which asks `hardRuleBlocks`. **Every path that
+  puts a nurse on a shift after posting must call `placeRefusal` inside its
+  transaction.** A new hard rule goes into `hardRuleBlocks`; give it its two wordings
+  in `place-check.ts` (the compiler asks for them).
+- **A check before the transaction is not a check.** Anything awaited between
+  reading a status and writing lets a second manager in. Read the status, check and
+  write in one synchronous `db.transaction`.
+- **Never swallow an insert error in a fill.** A `catch {}` around the replacement's
+  row marked callouts filled with nobody added.
+- **A candidate's `source` is where she was found, not a fact about her hours.**
+  "overtime" is the group "regular staff taking an extra shift". Say overtime only
+  from the stored mark, after the re-mark (`fill-text.ts`).
+- **A nurse with a cancelled or called-out row on a shift cannot be put back on it by
+  a fill.** There is one row per nurse and shift, and her old row may still have its
+  own open vacancy. The manual "add" still answers 500 in that case (not changed).

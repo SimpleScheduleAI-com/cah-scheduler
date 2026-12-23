@@ -98,6 +98,7 @@ Manager approves one → Assignment created!
 - A **charge nurse warning banner** appears at the top of the dialog when the original nurse held the charge role and none of the candidates are charge-qualified (Level 4+)
 - Click "Approve" on chosen candidate
 - Assignment is created automatically
+- The rules are checked again when you click Approve. If the nurse can no longer take the shift, nothing is changed and the app gives the reason. If a colleague has already filled it, the app says who was assigned
 
 **What the nurses are told:** every nurse who could cover the shift gets a message in the nurse app when it opens, and the nurse you choose and those who raised a hand get another when you decide. See [Messages to nurses](./09-using-the-app.md#messages-to-nurses).
 

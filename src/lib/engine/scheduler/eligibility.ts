@@ -33,9 +33,57 @@ export interface HardRuleOptions {
   personalConsecutiveGivesWay?: boolean;
 }
 
+/** One hard rule an assignment would break, with the numbers a message needs. */
+export type HardRuleBlock =
+  | {
+      rule:
+        | "unit"
+        | "leave"
+        | "prn"
+        | "icuLevel"
+        | "preceptor"
+        | "supervisor"
+        | "overlap";
+    }
+  | { rule: "restBefore" | "restAfter"; hours: number }
+  | {
+      rule: "consecutiveDays" | "hours7Days" | "onCallWeek" | "onCallWeekend";
+      limit: number;
+    };
+
+/** What the hard rules read of a person, a shift and the context. */
+export type HardRuleStaff = Pick<
+  StaffInfo,
+  | "id"
+  | "role"
+  | "employmentType"
+  | "icuCompetencyLevel"
+  | "homeUnit"
+  | "crossTrainedUnits"
+> & { preferences?: StaffInfo["preferences"] };
+export type HardRuleShift = Pick<
+  ShiftInfo,
+  "id" | "date" | "startTime" | "durationHours" | "unit" | "shiftType"
+>;
+export interface HardRuleContext {
+  staffLeaves: SchedulerContext["staffLeaves"];
+  prnAvailability: Pick<
+    SchedulerContext["prnAvailability"][number],
+    "staffId" | "availableDates"
+  >[];
+  staffMap: ReadonlyMap<string, Pick<StaffInfo, "role" | "icuCompetencyLevel">>;
+  unitConfig: Pick<
+    NonNullable<SchedulerContext["unitConfig"]>,
+    "maxOnCallPerWeek" | "maxOnCallWeekendsPerMonth"
+  > | null;
+  hospitalMaxConsecutiveDays?: number;
+}
+
+/** Hours a person may work in any 7 days in a row. */
+const MAX_HOURS_IN_7_DAYS = 60;
+
 /**
  * Returns true if assigning `staffInfo` to `shiftInfo` passes every hard rule.
- * Checks are ordered by cost — cheapest first, most expensive last.
  */
 export function passesHardRules(
   staffInfo: StaffInfo,
@@ -44,6 +92,29 @@ export function passesHardRules(
   context: SchedulerContext,
   options: HardRuleOptions = {},
 ): boolean {
+  return (
+    hardRuleBlocks(staffInfo, shiftInfo, state, context, options, true)
+      .length === 0
+  );
+}
+
+/**
+ * The hard rules assigning `staffInfo` to `shiftInfo` would break: all of them,
+ * or only the first (`firstOnly`, for the generator, which needs a yes or no).
+ * The one definition of each rule: the generator reads it through
+ * `passesHardRules`, coverage after posting through
+ * `src/lib/coverage/place-check.ts`.
+ * Checks are ordered by cost, cheapest first, most expensive last.
+ */
+export function hardRuleBlocks(
+  staffInfo: HardRuleStaff,
+  shiftInfo: HardRuleShift,
+  state: SchedulerState,
+  context: HardRuleContext,
+  options: HardRuleOptions = {},
+  firstOnly = false,
+): HardRuleBlock[] {
+  const blocks: HardRuleBlock[] = [];
   const newStart = toDateTime(shiftInfo.date, shiftInfo.startTime);
   const newEnd = shiftEndDateTime(
     shiftInfo.date,
@@ -55,8 +126,10 @@ export function passesHardRules(
   if (
     staffInfo.employmentType !== "agency" &&
     !isQualifiedForUnit(staffInfo, shiftInfo.unit)
-  )
-    return false;
+  ) {
+    blocks.push({ rule: "unit" });
+    if (firstOnly) return blocks;
+  }
 
   // 1. Approved leave blocks assignment
   const onLeave = context.staffLeaves.some(
@@ -66,19 +139,27 @@ export function passesHardRules(
       l.startDate <= shiftInfo.date &&
       l.endDate >= shiftInfo.date,
   );
-  if (onLeave) return false;
+  if (onLeave) {
+    blocks.push({ rule: "leave" });
+    if (firstOnly) return blocks;
+  }
 
   // 2. PRN availability (per-diem must have submitted this date)
   if (staffInfo.employmentType === "per_diem") {
     const avail = context.prnAvailability.find(
       (a) => a.staffId === staffInfo.id,
     );
-    if (!avail || !avail.availableDates.includes(shiftInfo.date)) return false;
+    if (!avail || !avail.availableDates.includes(shiftInfo.date)) {
+      blocks.push({ rule: "prn" });
+      if (firstOnly) return blocks;
+    }
   }
 
   // 3. ICU/ER competency (level ≥ 2)
-  if (isICUUnit(shiftInfo.unit) && staffInfo.icuCompetencyLevel < 2)
-    return false;
+  if (isICUUnit(shiftInfo.unit) && staffInfo.icuCompetencyLevel < 2) {
+    blocks.push({ rule: "icuLevel" });
+    if (firstOnly) return blocks;
+  }
 
   // 3b. Level 1 staff require a Level 5 preceptor already on the same shift.
   //     Prevents assigning a Level 1 novice unless a preceptor is confirmed first.
@@ -88,7 +169,10 @@ export function passesHardRules(
       .some(
         (a) => (context.staffMap.get(a.staffId)?.icuCompetencyLevel ?? 0) === 5,
       );
-    if (!hasLevel5) return false;
+    if (!hasLevel5) {
+      blocks.push({ rule: "preceptor" });
+      if (firstOnly) return blocks;
+    }
   }
 
   // 3c. Level 2 staff on ICU/ER require a Level 4+ RN supervisor already on the same shift.
@@ -98,18 +182,27 @@ export function passesHardRules(
     const hasLevel4Plus = state
       .getShiftAssignments(shiftInfo.id)
       .some((a) => canSupervise(context.staffMap.get(a.staffId)));
-    if (!hasLevel4Plus) return false;
+    if (!hasLevel4Plus) {
+      blocks.push({ rule: "supervisor" });
+      if (firstOnly) return blocks;
+    }
   }
 
   // 4. No overlapping shifts
-  if (state.hasOverlapWith(staffInfo.id, newStart, newEnd)) return false;
+  if (state.hasOverlapWith(staffInfo.id, newStart, newEnd)) {
+    blocks.push({ rule: "overlap" });
+    if (firstOnly) return blocks;
+  }
 
   // 5a. Min rest before this shift — previous shift must have ended ≥ 10h ago
   const lastEnd = state.getLastShiftEndBefore(staffInfo.id, newStart);
   if (lastEnd) {
     const restHours =
       (newStart.getTime() - lastEnd.getTime()) / (1000 * 60 * 60);
-    if (restHours < 10) return false;
+    if (restHours < 10) {
+      blocks.push({ rule: "restBefore", hours: restHours });
+      if (firstOnly) return blocks;
+    }
   }
 
   // 5b. Min rest after this shift — next existing shift must start ≥ 10h after newEnd.
@@ -119,7 +212,10 @@ export function passesHardRules(
   if (nextStart) {
     const restHoursAfter =
       (nextStart.getTime() - newEnd.getTime()) / (1000 * 60 * 60);
-    if (restHoursAfter < 10) return false;
+    if (restHoursAfter < 10) {
+      blocks.push({ rule: "restAfter", hours: restHoursAfter });
+      if (firstOnly) return blocks;
+    }
   }
 
   // 6. Max consecutive days: the hospital's 5, or her own limit when it is
@@ -135,8 +231,12 @@ export function passesHardRules(
           HOSPITAL_MAX_CONSECUTIVE_DAYS,
         HOSPITAL_MAX_CONSECUTIVE_DAYS,
       );
-  if (state.wouldExceedConsecutiveDays(staffInfo.id, shiftInfo.date, maxConsec))
-    return false;
+  if (
+    state.wouldExceedConsecutiveDays(staffInfo.id, shiftInfo.date, maxConsec)
+  ) {
+    blocks.push({ rule: "consecutiveDays", limit: maxConsec });
+    if (firstOnly) return blocks;
+  }
 
   // 7. Max 60 hours in any rolling 7-day window.
   // Checks all 7 windows containing shiftInfo.date — not just the backward window —
@@ -147,18 +247,22 @@ export function passesHardRules(
       staffInfo.id,
       shiftInfo.date,
       shiftInfo.durationHours,
-      60,
+      MAX_HOURS_IN_7_DAYS,
     )
-  )
-    return false;
+  ) {
+    blocks.push({ rule: "hours7Days", limit: MAX_HOURS_IN_7_DAYS });
+    if (firstOnly) return blocks;
+  }
 
   // 8. On-call limits
   if (shiftInfo.shiftType === "on_call") {
     const maxPerWeek = context.unitConfig?.maxOnCallPerWeek ?? 1;
     if (
       state.getOnCallCountThisWeek(staffInfo.id, shiftInfo.date) >= maxPerWeek
-    )
-      return false;
+    ) {
+      blocks.push({ rule: "onCallWeek", limit: maxPerWeek });
+      if (firstOnly) return blocks;
+    }
 
     if (isWeekend(shiftInfo.date)) {
       const maxWeekendsPerMonth =
@@ -166,12 +270,14 @@ export function passesHardRules(
       if (
         state.getOnCallWeekendsThisMonth(staffInfo.id, shiftInfo.date) >=
         maxWeekendsPerMonth
-      )
-        return false;
+      ) {
+        blocks.push({ rule: "onCallWeekend", limit: maxWeekendsPerMonth });
+        if (firstOnly) return blocks;
+      }
     }
   }
 
-  return true;
+  return blocks;
 }
 
 /**
