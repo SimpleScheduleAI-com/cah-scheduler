@@ -1,34 +1,52 @@
 import {
+  holidayShareWords,
   weekendShareWords,
   type NamedLine,
   type WeekendShareWhere,
 } from "@/lib/scenarios/variant-wording";
-import type { WeekendShareFigures } from "@/lib/scenarios/fairness-order";
+import type {
+  HolidayShareFigures,
+  WeekendShareFigures,
+} from "@/lib/scenarios/fairness-order";
 
 /**
  * Weekends per regular nurse, who is still far below her share (1.33.0) and who
- * is not in the share (1.33.2), on the option cards and the schedule page. Nothing when there are no figures
+ * is not in the share (1.33.2), then holidays over twelve months (1.36.0), on the option cards and the schedule page. Nothing when there are no figures
  * (options stored before, or an empty schedule).
  */
 export function WeekendShareNote({
   share,
+  holidays,
   names,
   where,
   className,
 }: {
   share: WeekendShareFigures | null | undefined;
+  holidays?: HolidayShareFigures | null;
   names: Record<string, string>;
   where: WeekendShareWhere;
   className?: string;
 }) {
   const words = weekendShareWords(share, names, where);
-  if (!words) return null;
+  const holidayWords = holidayShareWords(holidays, names, where);
+  if (!words && !holidayWords) return null;
   return (
     <div className={className}>
-      {words.range && <p>{words.range}</p>}
-      <NamedNurses line={words.low} />
-      <NamedNurses line={words.high} />
-      <NamedNurses line={words.outside} />
+      {words && (
+        <>
+          {words.range && <p>{words.range}</p>}
+          <NamedNurses line={words.low} />
+          <NamedNurses line={words.high} />
+          <NamedNurses line={words.outside} />
+        </>
+      )}
+      {holidayWords && (
+        <>
+          <p>{holidayWords.range}</p>
+          <NamedNurses line={holidayWords.low} />
+          <NamedNurses line={holidayWords.high} />
+        </>
+      )}
     </div>
   );
 }

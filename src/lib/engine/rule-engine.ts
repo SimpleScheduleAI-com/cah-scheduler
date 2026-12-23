@@ -320,7 +320,12 @@ export function buildContext(
     // which feed hours, rest and cost and stay the 7 days they always were.
     if (opts.fairnessHistory === undefined)
       fairnessHistory = loadFairnessHistory(
-        { id: scheduleId, unit: scheduleUnit, startDate: scheduleStartDate },
+        {
+          id: scheduleId,
+          unit: scheduleUnit,
+          startDate: scheduleStartDate,
+          endDate: scheduleEndDate,
+        },
         staffMap.values(),
       );
     const target = {

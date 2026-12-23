@@ -27,6 +27,9 @@
  * `tradeWeekends`, its own rules there): a nurse a whole weekend or more below
  * her fair number takes one from a nurse of her role who has more.
  *
+ * Last of all (1.36.0; `exchangeHolidays`), a nurse who works a holiday and is
+ * well ahead of her share over twelve months hands it to one who is not.
+ *
  * Why one phase: greedy, local search, the weekend sweep and levelling each
  * leave misses, runs and turnarounds behind (the audit of 2026-12-13 found 10
  * of the 13 missed days off on the founder's Med-Surg schedule removable by
@@ -160,6 +163,16 @@ import {
   weekendsWorkedIn,
   type WeekendSharer,
 } from "./weekend-fair-number";
+import {
+  compareHolidayObjective,
+  holidayCounts,
+  holidayFacts,
+  holidayObjective,
+  holidaysOnRecord,
+  holidaysWorkedIn,
+  shouldHandOver,
+  type HolidayObjective,
+} from "./holiday-share";
 
 const EPS = 1e-9;
 
@@ -189,7 +202,8 @@ export type ClosingGoal =
   | "quickTurnarounds"
   | "weekendShare"
   | "weekendDaysOff"
-  | "nightsBeforeLeave";
+  | "nightsBeforeLeave"
+  | "holidayShare";
 export const CLOSING_GOALS: readonly ClosingGoal[] = [
   "preferences",
   "weekendRuns",
@@ -210,6 +224,9 @@ const TRADE_GOALS: readonly ClosingGoal[] = [
   "weekendDaysOff",
   "nightsBeforeLeave",
 ];
+
+/** The goals of the holiday exchange (`exchangeHolidays`): last, so it takes nothing from any other. */
+const HOLIDAY_GOALS: readonly ClosingGoal[] = [...TRADE_GOALS, "holidayShare"];
 
 /** The most on one nurse, then the total; lower is better on each. */
 export interface WorstAndTotal {
@@ -253,6 +270,8 @@ export interface ClosingObjectives {
   weekendDaysOff: WorstAndTotal;
   /** Nights that end on the first day of the nurse's approved leave (1.32.0). */
   nightsBeforeLeave: WorstAndTotal;
+  /** How unevenly holidays are shared over twelve months (1.36.0); measured only while they are exchanged. */
+  holidayShare?: HolidayObjective;
 }
 
 const NONE: WorstAndTotal = { most: 0, total: 0 };
@@ -283,6 +302,10 @@ export function compareGoalObjective(
     return compareWorstAndTotal(a.weekendDaysOff, b.weekendDaysOff);
   if (goal === "nightsBeforeLeave")
     return compareWorstAndTotal(a.nightsBeforeLeave, b.nightsBeforeLeave);
+  if (goal === "holidayShare")
+    return a.holidayShare && b.holidayShare
+      ? compareHolidayObjective(a.holidayShare, b.holidayShare)
+      : 0;
   return compareWorstAndTotal(a.quickTurnarounds, b.quickTurnarounds);
 }
 
@@ -511,6 +534,8 @@ interface Measures {
   quick: Map<string, number>;
   /** Weekends worked, for the fair number; kept only while weekends are traded. */
   worked: Map<string, ReadonlySet<string>>;
+  /** This schedule's holidays worked, by key; kept only while holidays are exchanged. */
+  holidays: Map<string, ReadonlySet<string>>;
   over: Map<string, number>;
   singles: Map<string, number>;
   daysOff: Map<string, number>;
@@ -628,6 +653,32 @@ export function tradeWeekends(
 }
 
 /**
+ * Holidays shared over twelve months (1.36.0; holiday-share.ts), after
+ * everything else: a nurse who works a holiday here and is more than one
+ * holiday further ahead of her fair number than a colleague of her role hands
+ * it to that colleague, for one of the colleague's shifts of the same length on
+ * an ordinary day; a third nurse may carry a leg. Christmas Eve and Christmas
+ * Day are one holiday: a nurse with both gives both. Between two nurses for
+ * whom it would be the same, one who worked this very holiday the last time
+ * hands it on. Every guard of the phase holds, no other goal gets worse, nobody
+ * gets another missed preference, weekend day off, single-day weekend or night
+ * before leave, and no other holiday shift moves. The input itself is returned
+ * without an earlier holiday on record, or when no exchange is found. Callers go
+ * through `finishWithHolidayExchange` (holiday-exchange-step.ts).
+ */
+export function exchangeHolidays(
+  assignments: AssignmentDraft[],
+  context: SchedulerContext,
+  weights: Pick<WeightProfile, "costPolicy">,
+  opts: Omit<ClosingPhaseOptions, "goals"> = {},
+): AssignmentDraft[] {
+  if (!holidaysOnRecord(holidayFacts(context))) return assignments;
+  return closingPhaseInOrder(assignments, context, weights, opts, [
+    "holidayShare",
+  ]);
+}
+
+/**
  * Which of two results of the phase is fairer: negative when `a` is. The
  * founder's fairness order judges first (`compareFairness` on the figures the
  * runner measures: staff overtime, unmet preferences, weekend runs, weekend
@@ -652,7 +703,8 @@ export function compareClosingResults(
 
 /**
  * The phase with the goals pursued in `goals`' order (compared always in
- * CLOSING_GOALS order, or TRADE_GOALS order while weekends are traded).
+ * CLOSING_GOALS order, TRADE_GOALS order while weekends are traded, or
+ * HOLIDAY_GOALS order while holidays are exchanged).
  */
 function closingPhaseInOrder(
   assignments: AssignmentDraft[],
@@ -663,8 +715,15 @@ function closingPhaseInOrder(
 ): AssignmentDraft[] {
   const max = weekendRunMaximum(context.unitConfig);
   const prior = context.priorAssignments ?? [];
-  const trading = goals.includes("weekendShare");
-  const compared = trading ? TRADE_GOALS : CLOSING_GOALS;
+  // While holidays are exchanged the weekend share is measured too, so that no
+  // exchange takes back what the trade gave.
+  const exchanging = goals.includes("holidayShare");
+  const trading = goals.includes("weekendShare") || exchanging;
+  const compared = exchanging
+    ? HOLIDAY_GOALS
+    : trading
+      ? TRADE_GOALS
+      : CLOSING_GOALS;
   const staffOf = (id: string) => context.staffMap.get(id);
   const counted = (id: string): boolean => {
     const s = staffOf(id);
@@ -692,6 +751,7 @@ function closingPhaseInOrder(
     weekendShare: trading,
     weekendDaysOff: start.weekendDaysOff.total > 0,
     nightsBeforeLeave: start.nightsBeforeLeave.total > 0,
+    holidayShare: exchanging,
   };
   if (!goals.some((g) => work[g])) return assignments;
 
@@ -782,12 +842,15 @@ function closingPhaseInOrder(
   const aboveOf = (worked: ReadonlyMap<string, ReadonlySet<string>>) =>
     clearlyAbove(sharers, worked);
 
+  const holidays = holidayFacts(context);
+
   // The measures, kept current as moves are taken.
   const m: Measures = {
     unmet: new Map(),
     runs: new Map(),
     quick: new Map(),
     worked: new Map(),
+    holidays: new Map(),
     over: new Map(),
     singles: new Map(),
     daysOff: new Map(),
@@ -797,6 +860,7 @@ function closingPhaseInOrder(
     const rows = allRows(s.id);
     setCount(m.unmet, s.id, unmetOfRows(s, rows));
     if (trading) m.worked.set(s.id, weekendsWorkedIn(rows, limitFacts.period));
+    if (exchanging) m.holidays.set(s.id, holidaysWorkedIn(rows, holidays));
     setCount(m.over, s.id, overOfRows(s, rows));
     setCount(m.singles, s.id, singlesOfRows(s, rows));
     setCount(m.daysOff, s.id, daysOffOfRows(s, rows));
@@ -822,6 +886,9 @@ function closingPhaseInOrder(
       : {}),
     weekendDaysOff: worstAndTotal(x.daysOff.values()),
     nightsBeforeLeave: worstAndTotal(x.beforeLeave.values()),
+    ...(exchanging
+      ? { holidayShare: holidayObjective(holidays, x.holidays) }
+      : {}),
   });
   let objectives = objectivesOf(m);
 
@@ -835,6 +902,7 @@ function closingPhaseInOrder(
       runs: new Map(m.runs),
       quick: new Map(m.quick),
       worked: new Map(m.worked),
+      holidays: new Map(m.holidays),
       over: new Map(m.over),
       singles: new Map(m.singles),
       daysOff: new Map(m.daysOff),
@@ -847,6 +915,7 @@ function closingPhaseInOrder(
       setCount(next.unmet, id, unmetOfRows(s, rows));
       if (trading)
         next.worked.set(id, weekendsWorkedIn(rows, limitFacts.period));
+      if (exchanging) next.holidays.set(id, holidaysWorkedIn(rows, holidays));
       setCount(next.over, id, overOfRows(s, rows));
       setCount(next.singles, id, singlesOfRows(s, rows));
       setCount(next.daysOff, id, daysOffOfRows(s, rows));
@@ -884,12 +953,16 @@ function closingPhaseInOrder(
   let goal: ClosingGoal = goals[0];
   let weekendPart: WeekendPart = "runs";
   let forNurse = "";
+  /** True while a nurse above her number gives a weekend away (`pursueShare`, second part). */
+  let givingAway = false;
   /**
    * The weekend-days-off goal and the one after it hold every nurse to her own
    * weekend days off and single-day weekends, not only the schedule's totals.
    */
   const holdsWeekendWishes = (): boolean =>
-    goal === "weekendDaysOff" || goal === "nightsBeforeLeave";
+    goal === "weekendDaysOff" ||
+    goal === "nightsBeforeLeave" ||
+    goal === "holidayShare";
   let currentMove: Transfer[] | null = null;
   const refuse = (
     reason: RefusalReason,
@@ -960,15 +1033,18 @@ function closingPhaseInOrder(
   };
 
   /**
-   * A weekend trade takes no week further below a nurse's contract hours
-   * (1.35.2; founder: nobody loses contract hours to move a weekend).
+   * A weekend given away by a nurse above her number takes no week further
+   * below a nurse's contract hours (1.35.2). Only that trade: the trade for a
+   * nurse a whole weekend below is as the founder approved it in 1.33.0, and
+   * whether it, and the holiday exchange, should keep every week whole too is
+   * his decision (docs/DECISIONS.md).
    */
   const cutsContractWeek = (
     staff: StaffInfo,
     before: number,
     after: number,
   ): boolean =>
-    goal === "weekendShare" &&
+    givingAway &&
     after < before - EPS &&
     after < weeklyContractHours(staff) - EPS;
 
@@ -1224,8 +1300,16 @@ function closingPhaseInOrder(
     return judging(transfers, () => attemptOf(transfers));
   }
   function attemptOf(transfers: Transfer[]): boolean {
-    // While weekends are traded, holiday shifts stay with whoever has them.
-    if (trading && transfers.some((t) => holidayDates.has(t.row.date)))
+    // While weekends are traded, holiday shifts stay with whoever has them;
+    // while holidays are exchanged, all but the one being handed over.
+    if (
+      trading &&
+      transfers.some(
+        (t) =>
+          holidayDates.has(t.row.date) &&
+          !(exchanging && t.row.staffId === forNurse),
+      )
+    )
       return refuse("holiday shift");
     const length = transfers[0].row.durationHours;
     for (const t of transfers) {
@@ -1338,6 +1422,7 @@ function closingPhaseInOrder(
       else m.runs.delete(id);
       setCount(m.quick, id, next.quick.get(id) ?? 0);
       if (trading) m.worked.set(id, next.worked.get(id)!);
+      if (exchanging) m.holidays.set(id, next.holidays.get(id)!);
       setCount(m.over, id, next.over.get(id) ?? 0);
       setCount(m.singles, id, next.singles.get(id) ?? 0);
       setCount(m.daysOff, id, next.daysOff.get(id) ?? 0);
@@ -1359,6 +1444,7 @@ function closingPhaseInOrder(
     weekendShare: bound,
     weekendDaysOff: bound,
     nightsBeforeLeave: bound,
+    holidayShare: Math.min(bound, 20_000),
   };
   /** One more compound move looked at for the current goal; false when the bound is reached. */
   const tryCompound = (): boolean => triesLeft[goal]-- > 0;
@@ -1367,8 +1453,10 @@ function closingPhaseInOrder(
    * Partners who may take `a`: for a weekend shift, those who already work the
    * other day of its weekend first (the move makes a pair and adds nobody a
    * weekend), then fewest weekends first. A weekend-exempt nurse is refused
-   * here when `a` is a weekend shift.
+   * here when `a` is a weekend shift. While holidays are exchanged, `a` is a
+   * holiday shift and only `holidayTakers` may take it.
    */
+  let holidayTakers: ReadonlySet<string> = new Set();
   const takers = (giver: string, a: AssignmentDraft): StaffInfo[] => {
     const weekend = isWeekend(a.date);
     const saturday = weekend ? getWeekendId(a.date) : "";
@@ -1376,6 +1464,7 @@ function closingPhaseInOrder(
       weekend && a.date === saturday ? addDays(saturday, 1) : saturday;
     return context.staffList
       .filter((s) => s.id !== giver && s.isActive)
+      .filter((s) => goal !== "holidayShare" || holidayTakers.has(s.id))
       .filter((s) =>
         s.weekendExempt && weekend ? refuse("weekend-exempt") : true,
       )
@@ -1538,6 +1627,7 @@ function closingPhaseInOrder(
         if (
           b.shiftType === "on_call" ||
           Math.abs(b.durationHours - a.durationHours) > EPS ||
+          (exchanging && holidayDates.has(b.date)) ||
           (busy && b.date !== a.date)
         )
           continue;
@@ -1593,18 +1683,19 @@ function closingPhaseInOrder(
     return false;
   }
 
-  /** Both days of one weekend: an exchange for each day, taken together (run goal). */
+  /** Both days of one weekend, or of one holiday: an exchange for each day, taken together. */
   function tryBothDays(
     nurse: StaffInfo,
     a1: AssignmentDraft,
     a2: AssignmentDraft,
+    offer: Offer = runOffer,
   ): boolean {
-    const first = exchanges(nurse, a1, runOffer).filter(
+    const first = exchanges(nurse, a1, offer).filter(
       (x) =>
         canTake(x.partner, a1, [a1, x.b]) && canTake(nurse, x.b, [a1, x.b]),
     );
     if (first.length === 0) return refuse("no partner shift");
-    const second = exchanges(nurse, a2, runOffer).filter(
+    const second = exchanges(nurse, a2, offer).filter(
       (x) =>
         canTake(x.partner, a2, [a2, x.b]) && canTake(nurse, x.b, [a2, x.b]),
     );
@@ -1843,6 +1934,47 @@ function closingPhaseInOrder(
     return tryRows(staffOf(id)!, rows, beforeLeaveOffer);
   }
 
+  /** The holiday goal: a shift on an ordinary day, no more misses. */
+  const holidayOffer: Offer = (nurse, given, b) =>
+    !holidayDates.has(b.date) &&
+    ordinary(nurse, b.date, b.shiftType) <=
+      ordinary(nurse, given.date, given.shiftType);
+
+  /**
+   * One holiday handed over by `id`, to a colleague for whom it is fairer
+   * (`shouldHandOver`) and who does not work that holiday yet. None of it helps
+   * when she also works it elsewhere, here or in an earlier schedule.
+   */
+  function tryHolidayNurse(
+    id: string,
+    counts: ReturnType<typeof holidayCounts>,
+  ): boolean {
+    const nurse = staffOf(id)!;
+    for (const h of holidays.here) {
+      const rows = allRows(id).filter((r) => h.days.includes(r.date));
+      if (rows.length === 0 || holidays.sharers.get(id)!.worked.has(h.key))
+        continue;
+      if (rows.some((r) => r.outside || r.shiftType === "on_call")) continue;
+      holidayTakers = new Set(
+        [...counts.keys()].filter(
+          (t) =>
+            shouldHandOver(holidays, counts, id, t, h.key) &&
+            !m.holidays.get(t)?.has(h.key) &&
+            !holidays.sharers.get(t)!.worked.has(h.key),
+        ),
+      );
+      if (holidayTakers.size === 0) continue;
+      if (
+        rows.length === 1
+          ? tryRows(nurse, rows, holidayOffer)
+          : rows.length === 2 &&
+            tryBothDays(nurse, rows[0], rows[1], holidayOffer)
+      )
+        return true;
+    }
+    return false;
+  }
+
   /**
    * One trade for `id`, a whole weekend or more below her fair number: a
    * weekend she does not work, both days on one shift type, from one nurse of
@@ -2066,7 +2198,10 @@ function closingPhaseInOrder(
           .sort((a, b) => ahead(a) - ahead(b) || rank(a) - rank(b));
         for (const id of takers) {
           forNurse = id;
-          if (tryShareNurse(id, giver)) return true;
+          givingAway = true;
+          const traded = tryShareNurse(id, giver);
+          givingAway = false;
+          if (traded) return true;
         }
       }
       return false;
@@ -2087,6 +2222,24 @@ function closingPhaseInOrder(
       if (!traded && tradeFrom()) {
         moves++;
         traded = true;
+      }
+    }
+  }
+
+  /** The holidays, the nurse furthest ahead first, read again after each. */
+  function pursueHolidays(): void {
+    for (let made = true; made && moves < cap;) {
+      made = false;
+      const counts = holidayCounts(holidays, m.holidays);
+      const givers = [...counts]
+        .filter(([, c]) => c.here > 0)
+        .sort(([ia, a], [ib, b]) => b.ahead - a.ahead || rank(ia) - rank(ib));
+      for (const [id] of givers) {
+        forNurse = id;
+        if (!tryHolidayNurse(id, counts)) continue;
+        moves++;
+        made = true;
+        break;
       }
     }
   }
@@ -2125,6 +2278,7 @@ function closingPhaseInOrder(
           (id) => staffOf(id)?.employmentType !== "agency",
           tryNightBeforeLeave,
         );
+      else if (g === "holidayShare") pursueHolidays();
       else pursueWorstFirst(m.quick, turnaroundsCount, tryTurnaroundNurse);
       endedAt[g] = moves;
     }

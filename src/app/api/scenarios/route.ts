@@ -119,7 +119,7 @@ export async function GET(request: Request) {
           ...(f.weekendRuns?.longest.staffIds ?? []),
           ...(f.weekendLimit?.most.staffIds ?? []),
           ...(f.contractCuts?.map((c) => c.staffId) ?? []),
-          ...staffNamedInShare(f.weekendShare),
+          ...staffNamedInShare(f.weekendShare, f.holidayShare),
         ]
       : [];
   };

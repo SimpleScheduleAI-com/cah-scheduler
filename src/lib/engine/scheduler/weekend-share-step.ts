@@ -23,6 +23,7 @@ import { computeCoverage } from "@/lib/staffing/coverage";
 import { shiftNeed } from "@/lib/staffing/need";
 import { tradeWeekends } from "./closing-phase";
 import { endsOnLeave } from "./night-before-leave";
+import { finishWithHolidayExchange } from "./holiday-exchange-step";
 import type { AssignmentDraft, SchedulerContext, WeightProfile } from "./types";
 import { countCoverFlags } from "./understaffed";
 import {
@@ -42,6 +43,12 @@ export interface WeekendShareOutcome {
   refused: WeekendShareRefusal | null;
   /** Only when refused: the nurses who are closer to their fair number in the build that was not kept. */
   wouldHelp?: string[];
+  /** The holiday exchange that came after it (1.36.0); absent when none was found. */
+  holidays?: {
+    kept: boolean;
+    refused: WeekendShareRefusal | null;
+    wouldHelp?: string[];
+  };
 }
 
 /** Places filled by the right kind of person, over the shifts that count. */
@@ -78,7 +85,7 @@ const belowIn = (
   );
 
 /** Whole weekends below the fair numbers, and above them over six months (1.35.0), all nurses together. */
-function weekendsOff(
+export function weekendsOff(
   assignments: readonly AssignmentDraft[],
   context: SchedulerContext,
 ): { below: number; above: number } {
@@ -105,6 +112,33 @@ function holidayStaffing(
     .join();
 }
 
+/** The first way in which `after` covers less than `before`, or holds more agency shifts; null when none. */
+export function coverRefusal(
+  after: AssignmentDraft[],
+  before: AssignmentDraft[],
+  context: SchedulerContext,
+): WeekendShareRefusal | null {
+  if (placesFilled(after, context) < placesFilled(before, context))
+    return "places filled";
+  const cover = countCoverFlags(after, context);
+  const earlier = countCoverFlags(before, context);
+  if (cover.chargeCovered < earlier.chargeCovered) return "charge nurse";
+  if (cover.supervisorCovered < earlier.supervisorCovered) return "supervisor";
+  const agency = (list: AssignmentDraft[]) =>
+    list.filter(
+      (a) => context.staffMap.get(a.staffId)?.employmentType === "agency",
+    ).length;
+  if (agency(after) > agency(before)) return "agency shifts";
+  return null;
+}
+
+/** Nights that end on the nurse's own approved leave. */
+export const nightsBeforeLeave = (
+  list: readonly AssignmentDraft[],
+  context: SchedulerContext,
+): number =>
+  list.filter((a) => endsOnLeave(a.staffId, a, context.staffLeaves)).length;
+
 /**
  * What speaks against the finished build `traded` compared with the finished
  * build `plain`; null when nothing does. It must cover at least as much
@@ -122,18 +156,8 @@ export function weekendShareRefusal(
   plain: AssignmentDraft[],
   context: SchedulerContext,
 ): WeekendShareRefusal | null {
-  if (placesFilled(traded, context) < placesFilled(plain, context))
-    return "places filled";
-  const cover = countCoverFlags(traded, context);
-  const coverBefore = countCoverFlags(plain, context);
-  if (cover.chargeCovered < coverBefore.chargeCovered) return "charge nurse";
-  if (cover.supervisorCovered < coverBefore.supervisorCovered)
-    return "supervisor";
-  const agency = (list: AssignmentDraft[]) =>
-    list.filter(
-      (a) => context.staffMap.get(a.staffId)?.employmentType === "agency",
-    ).length;
-  if (agency(traded) > agency(plain)) return "agency shifts";
+  const less = coverRefusal(traded, plain, context);
+  if (less) return less;
   const figuresOf = (list: AssignmentDraft[]) => ({
     ...fairnessFigures(list, context.staffMap, figureOptionsOf(context)),
     weekendShare: weekendShareFigures(list, context) ?? undefined,
@@ -148,9 +172,8 @@ export function weekendShareRefusal(
     stepValue(after, step) > stepValue(before, step)
   )
     return step;
-  const nights = (list: AssignmentDraft[]) =>
-    list.filter((a) => endsOnLeave(a.staffId, a, context.staffLeaves)).length;
-  if (nights(traded) > nights(plain)) return "night before leave";
+  if (nightsBeforeLeave(traded, context) > nightsBeforeLeave(plain, context))
+    return "night before leave";
   if (holidayStaffing(traded, context) !== holidayStaffing(plain, context))
     return "holiday shifts";
   const off = weekendsOff(traded, context);
@@ -223,7 +246,9 @@ export function finishWithWeekendTrade<
  * Ends a build made without the six-month share (1.35.1): first with the trade
  * as `own`, the context it was built with, sees it, which gives the build of
  * 1.34.2; then with the trade over six months (`measured`) on top, kept only
- * when it is no worse than that. The outcome is the second one's: the cards
+ * when it is no worse than that. Both, and the builds made with the share, end
+ * with the holiday exchange (1.36.0; holiday-exchange-step.ts), by the same
+ * rule; `plain` is the build without any of them. The outcome is the second one's: the cards
  * speak of six months.
  */
 export function finishWithBothTrades<
@@ -236,7 +261,10 @@ export function finishWithBothTrades<
   finish: (assignments: AssignmentDraft[]) => T,
 ): FinishedBuild<T> {
   const first = finishWithWeekendTrade(closed, own, weights, finish);
-  if (own.fairnessHistory === measured.fairnessHistory) return first;
+  const withHolidays = (build: FinishedBuild<T>) =>
+    finishWithHolidayExchange(build, measured, weights, finish);
+  if (own.fairnessHistory === measured.fairnessHistory)
+    return withHolidays(first);
   const second = finishWithWeekendTrade(
     first.closed,
     measured,
@@ -244,14 +272,14 @@ export function finishWithBothTrades<
     finish,
     first.result,
   );
-  return {
+  return withHolidays({
     ...second,
     plain: first.plain,
     outcome: {
       ...second.outcome,
       kept: first.outcome.kept || second.outcome.kept,
     },
-  };
+  });
 }
 
 /**

@@ -27,6 +27,7 @@ import {
 } from "@/lib/staffing/load";
 import { computeCoverage, formatCoverageLine } from "@/lib/staffing/coverage";
 import { buildSchedulerContext } from "@/lib/engine/scheduler";
+import { holidayShareFigures } from "@/lib/engine/scheduler/holiday-share";
 import { weekendShareFigures } from "@/lib/engine/scheduler/weekend-fair-number";
 import { figureOptionsOf } from "@/lib/engine/scheduler/weekends-worked";
 import {
@@ -34,7 +35,10 @@ import {
   weekendRunFigures,
 } from "@/lib/scenarios/fairness-order";
 import { historyLine, weekendRunsLine } from "@/lib/scenarios/variant-wording";
-import { hoursAgainstContract } from "@/lib/staffing/hours-against-contract";
+import {
+  hoursAgainstContract,
+  workingDrafts,
+} from "@/lib/staffing/hours-against-contract";
 import { evaluateSchedule } from "@/lib/engine/rule-engine";
 import { loadHistorySchedules } from "@/lib/history/load-real-work";
 import {
@@ -224,8 +228,13 @@ export async function GET(
   });
   const weekendShare =
     workingRows.length > 0 ? weekendShareFigures(workingRows, context) : null;
-  const weekendShareNames = Object.fromEntries(
-    staffNamedInShare(weekendShare).map((staffId) => {
+  // Holidays over the last twelve months, by the same measure (1.36.0).
+  const holidayShare =
+    workingRows.length > 0
+      ? holidayShareFigures(workingDrafts(context, assignments), context)
+      : null;
+  const shareNames = Object.fromEntries(
+    staffNamedInShare(weekendShare, holidayShare).map((staffId) => {
       const s = context.staffMap.get(staffId)!;
       return [staffId, `${s.firstName} ${s.lastName}`];
     }),
@@ -269,7 +278,8 @@ export async function GET(
     amendmentCount,
     hoursAgainstContract: hoursList,
     weekendShare,
-    weekendShareNames,
+    holidayShare,
+    shareNames,
     shifts: shiftsWithAssignments,
   });
 }

@@ -7,7 +7,6 @@ import {
   schedule,
   staff,
   callout,
-  staffHolidayAssignment,
   shiftDefinition,
   unit,
 } from "@/db/schema";
@@ -29,6 +28,10 @@ import {
   weekendsByStaff,
 } from "@/lib/engine/scheduler/weekends-worked";
 import { buildSchedulerContext } from "@/lib/engine/scheduler";
+import {
+  countsTwelveMonths,
+  holidayNumbers,
+} from "@/lib/engine/scheduler/holiday-share";
 import { weekendCounts } from "@/lib/engine/scheduler/weekend-fair-number";
 import { isRegularStaff } from "@/lib/engine/scheduler/contract";
 import { filledPercent } from "@/lib/staffing/percent";
@@ -388,32 +391,31 @@ export async function GET(request: Request) {
               : [];
           });
 
-    // ─── 5. Holiday Balance (this year) ──────────────────────────────────────
-
-    const currentYear = new Date().getFullYear();
-    const holidayAssignments = await db
-      .select({
-        firstName: staff.firstName,
-        lastName: staff.lastName,
-        holidayCount: sql<number>`count(${staffHolidayAssignment.id})`,
-      })
-      .from(staffHolidayAssignment)
-      .innerJoin(staff, eq(staffHolidayAssignment.staffId, staff.id))
-      .where(eq(staffHolidayAssignment.year, currentYear))
-      .groupBy(staffHolidayAssignment.staffId, staff.firstName, staff.lastName)
-      .orderBy(desc(sql`count(${staffHolidayAssignment.id})`))
-      .limit(10);
-
-    const holidayBalance = holidayAssignments.map((s) => ({
-      label: `${s.firstName.substring(0, 1)}. ${s.lastName}`,
-      value: s.holidayCount,
-      color:
-        s.holidayCount > 3
-          ? "#ef4444"
-          : s.holidayCount > 1
-            ? "#f59e0b"
-            : "#3B82F6",
-    }));
+    // ─── 5. Holidays over the last twelve months ─────────────────────────────
+    // Every nurse in the holiday share, by the count the cards, the export and
+    // the Holiday Fairness flag use (1.36.0). Null when none of them had one.
+    const holidayRows = db
+      .select({ staffId: assignment.staffId, date: shift.date })
+      .from(assignment)
+      .innerJoin(shift, eq(assignment.shiftId, shift.id))
+      .where(
+        and(
+          eq(shift.scheduleId, scheduleId),
+          notInArray(assignment.status, [...WORKING_STATUS_EXCLUDED]),
+        ),
+      )
+      .all();
+    const holidays = [...holidayNumbers(holidayRows, context)].flatMap(
+      ([id, c]) => {
+        const s = context.staffMap.get(id);
+        return s && c.fairNumber !== null
+          ? [{ name: `${s.firstName} ${s.lastName}`, ...c }]
+          : [];
+      },
+    );
+    const holidaysOverTwelveMonths = countsTwelveMonths(context)
+      ? holidays
+      : null;
 
     // ─── 6. Cost Analysis ─────────────────────────────────────────────────────
     // The one cost rule, applied to the selected schedule. Per-diem and agency
@@ -507,7 +509,7 @@ export async function GET(request: Request) {
       calloutTrend,
       weekendDistribution,
       weekendsOverSixMonths,
-      holidayBalance,
+      holidaysOverTwelveMonths,
       costAnalysis,
       staffWorkload,
       complianceMetrics: {

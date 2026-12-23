@@ -41,7 +41,7 @@ export function isRegularStaff(
  */
 export function isHomeStaff(
   staff: StaffInfo,
-  context: SchedulerContext,
+  context: Pick<SchedulerContext, "scheduleUnit">,
 ): boolean {
   return (
     staff.isActive &&

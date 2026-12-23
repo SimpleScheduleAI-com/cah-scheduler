@@ -1045,6 +1045,7 @@ function ScenariosPageContent() {
                           {weekend && <p>{weekend}</p>}
                           <WeekendShareNote
                             share={s.fairnessFigures?.weekendShare}
+                            holidays={s.fairnessFigures?.holidayShare}
                             names={s.figureNames}
                             where="generated"
                           />

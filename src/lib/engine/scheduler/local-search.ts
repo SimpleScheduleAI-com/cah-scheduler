@@ -536,8 +536,10 @@ function computeReplacementDeltaPenalty(
     const hours = state.getWeeklyHours(x.staffId, x.date) - held;
     return Math.max(0, hours + x.durationHours - 40) - Math.max(0, hours - 40);
   };
+  // A miss that moves to another nurse can make the most on one nurse worse
+  // (1.36.0): equal is only when neither shift is a miss.
   const level = () =>
-    missesOf(old) === missesOf(replacement) &&
+    missesOf(old) + missesOf(replacement) === 0 &&
     Math.abs(hoursOver(old, old.durationHours) - hoursOver(replacement, 0)) <
       SWEEP_EPS;
   return judged(oldScore, newScore, level) + cwDelta;
@@ -617,33 +619,40 @@ export function wouldAddPreferenceMiss(
   b: AssignmentDraft,
   context: SchedulerContext,
 ): boolean {
-  return preferenceMissChange(a, b, context) > 0;
+  const [ofA, ofB] = preferenceMissChanges(a, b, context);
+  return ofA + ofB > 0;
 }
 
-/** Missed preferences of the two nurses after exchanging the two shifts, less before. */
-function preferenceMissChange(
+/** Missed preferences of each of the two nurses after exchanging the two shifts, less before. */
+function preferenceMissChanges(
   a: AssignmentDraft,
   b: AssignmentDraft,
   context: SchedulerContext,
-): number {
+): [number, number] {
   const missesOf = (staffId: string, d: AssignmentDraft) =>
     preferenceChecks(
       context.staffMap.get(staffId)?.preferences,
       d.date,
       d.shiftType,
     ).misses;
-  const before = missesOf(a.staffId, a) + missesOf(b.staffId, b);
-  return missesOf(b.staffId, a) + missesOf(a.staffId, b) - before;
+  return [
+    missesOf(a.staffId, b) - missesOf(a.staffId, a),
+    missesOf(b.staffId, a) - missesOf(b.staffId, b),
+  ];
 }
 
-/** True when the swap changes neither nurse's hours over 40 nor the preferences missed. */
+/**
+ * True when the swap changes neither nurse's hours over 40 nor her missed
+ * preferences. Hers, not the two nurses' together (1.36.0): a miss moved from
+ * one to the other can make the most on one nurse worse.
+ */
 const swapStaysLevel = (
   state: SchedulerState,
   a: AssignmentDraft,
   b: AssignmentDraft,
   context: SchedulerContext,
 ): boolean =>
-  preferenceMissChange(a, b, context) === 0 &&
+  preferenceMissChanges(a, b, context).every((c) => c === 0) &&
   swapOvertimeChanges(state, a, b).every((c) => Math.abs(c) < SWEEP_EPS);
 
 /**

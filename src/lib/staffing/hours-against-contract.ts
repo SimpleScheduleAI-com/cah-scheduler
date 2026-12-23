@@ -32,6 +32,39 @@ export interface HoursAgainstContractRow {
   hoursInOtherUnits?: number;
 }
 
+/** The working rows of a schedule in the scheduler's shape. */
+export function workingDrafts(
+  context: Pick<SchedulerContext, "shiftMap">,
+  assignments: readonly {
+    shiftId: string;
+    staffId: string;
+    status: string;
+    isChargeNurse?: boolean;
+  }[],
+): AssignmentDraft[] {
+  const drafts: AssignmentDraft[] = [];
+  for (const a of assignments) {
+    if (!isWorkingStatus(a.status)) continue;
+    const shift = context.shiftMap.get(a.shiftId);
+    if (!shift) continue;
+    drafts.push({
+      shiftId: shift.id,
+      staffId: a.staffId,
+      date: shift.date,
+      shiftType: shift.shiftType,
+      startTime: shift.startTime,
+      endTime: shift.endTime,
+      durationHours: shift.durationHours,
+      unit: shift.unit,
+      isChargeNurse: a.isChargeNurse ?? false,
+      isOvertime: false,
+      isFloat: false,
+      floatFromUnit: null,
+    });
+  }
+  return drafts;
+}
+
 /**
  * Regular home staff with a target above 0, hours in the period or hours in
  * other units, each with the contract hours the generator aims at (reduced by
@@ -48,26 +81,7 @@ export function hoursAgainstContract(
   context: SchedulerContext,
   assignments: { shiftId: string; staffId: string; status: string }[],
 ): HoursAgainstContractRow[] {
-  const drafts: AssignmentDraft[] = [];
-  for (const a of assignments) {
-    if (!isWorkingStatus(a.status)) continue;
-    const shift = context.shiftMap.get(a.shiftId);
-    if (!shift) continue;
-    drafts.push({
-      shiftId: shift.id,
-      staffId: a.staffId,
-      date: shift.date,
-      shiftType: shift.shiftType,
-      startTime: shift.startTime,
-      endTime: shift.endTime,
-      durationHours: shift.durationHours,
-      unit: shift.unit,
-      isChargeNurse: false,
-      isOvertime: false,
-      isFloat: false,
-      floatFromUnit: null,
-    });
-  }
+  const drafts = workingDrafts(context, assignments);
 
   // No outside rows in this state: periodHours counts only this schedule's own
   // rows, and the hours in other units come from the context.

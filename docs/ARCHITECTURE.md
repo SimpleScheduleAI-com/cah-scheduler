@@ -456,7 +456,12 @@ Three small pieces carry this; each is the only place its job is done.
   has `shareOff` on the record and `recentWeekends` on the context, and ends with
   `finishWithBothTrades` (`weekend-share-step.ts`, 1.35.1). The placement term is
   the `share` part of `penaltyParts` (`scoring.ts`, 1.35.2), read only between choices
-  equal on overtime and preferences. The record is not
+  equal on overtime and preferences. `holidays` on the same record (`holiday-history.ts`,
+  1.36.0) holds twelve months of holidays; `holiday-share.ts` is their one count, for
+  the last step of every build
+  (`finishWithHolidayExchange`, `holiday-exchange-step.ts`), the `holiday-fairness` flag,
+  the cards, the export and Analytics. The `staff_holiday_assignment` ledger is written
+  and no longer read for fairness. The record is not
   in `priorAssignments`, so rest, hours and cost cannot see it. The coverage
   check and the assignment dialog build states for hard rules only and have none.
 - **Where outside rows enter the generator.** `src/lib/engine/scheduler/index.ts`

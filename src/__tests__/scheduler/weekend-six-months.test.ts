@@ -425,6 +425,19 @@ describe("the placement score", () => {
       expect(pick([a, b], { a: 0, b: 0.01 }, on("b", week), 8)).toBe("a");
     });
 
+    it("of two nurses who would both miss a wish, not the one who misses more already", () => {
+      const nights = { preferences: wish({ preferredShift: "night" }) };
+      const both = [
+        { ...a, ...nights },
+        { ...b, ...nights },
+      ];
+      expect(pick(both, { a: 0, b: 0.01 })).toBe("b");
+      // b already has a day shift she did not want: the most on one nurse
+      // counts before the total.
+      const missed = on("b", [addDays(HERE[2], -10)]);
+      expect(pick(both, { a: 0, b: 0.01 }, missed)).toBe("a");
+    });
+
     it("and so is one missed wish, a Saturday off included", () => {
       for (const preferences of [
         wish({ preferredShift: "night" }),
@@ -530,29 +543,51 @@ describe("what a trade may not do (1.35.2)", () => {
     expect(level.weekends).toBe(2);
   });
 
-  it("takes no week below a nurse's contract hours, though her hours in all stay the same", () => {
-    // Three shifts a week each. b is owed a weekend and has room for a's only
-    // by giving shifts of another week: her own week, or a's, would lose hours.
-    const staff = [nurse("a", { fte: 0.9 }), nurse("b", { fte: 0.9 })];
-    const c = world(staff, { a: 8, b: 0 });
-    const rows = [
-      ...weekends("a", 1), // week of Mar 1
-      ...on("b", ["2027-03-16", "2027-03-17"]), // week of Mar 15
-    ];
-    const seen = new Set<string>();
-    const after = tradeWeekends(rows, c, FAIR, {
-      onRefused: (_goal, _id, reason) => seen.add(reason),
+  describe("contract hours in every week", () => {
+    const trade = (
+      staff: StaffInfo[],
+      record: Record<string, number>,
+      rows: AssignmentDraft[],
+    ) => {
+      const seen = new Set<string>();
+      const c = world(staff, record);
+      const below = clearlyBelow(
+        weekendSharers(c),
+        weekendsWorkedByStaff(rows, c),
+      ).size;
+      const after = tradeWeekends(rows, c, FAIR, {
+        onRefused: (_goal, _id, reason) => seen.add(reason),
+      });
+      return { made: after !== rows, seen, below };
+    };
+
+    it("hold for a weekend given away by a nurse above her number", () => {
+      // As above, but the others' free shifts are in the week after: whoever
+      // took the weekend would have a week below contract, though her hours in
+      // all stay the same.
+      const { made, seen, below } = trade(
+        [nurse("half", { fte: 0.5 }), nurse("a"), nurse("b"), nurse("c")],
+        { half: 4, a: 4, b: 4, c: 4 },
+        [
+          ...on("half", [HERE[1], addDays(HERE[1], 1)]),
+          ...["a", "b", "c"].flatMap((id) =>
+            on(id, ["2027-03-16", "2027-03-17"]),
+          ),
+        ],
+      );
+      expect([below, made]).toEqual([0, false]);
+      expect([...seen]).toContain("below contract");
     });
-    expect(after).toBe(rows);
-    expect([...seen]).toContain("below contract");
-    // In the same week it is made.
-    const same = [
-      ...weekends("a", 1),
-      ...on("b", ["2027-03-02", "2027-03-03"]),
-    ];
-    expect(
-      weekendsWorkedByStaff(tradeWeekends(same, c, FAIR), c).get("b")!.size,
-    ).toBe(1);
+
+    it("do not stop the trade for a nurse a whole weekend below, which is as in 1.33.0", () => {
+      const { made, below } = trade(
+        [nurse("a"), nurse("b"), nurse("c")],
+        { a: 8, b: 0, c: 4 },
+        [...weekends("a", 1), ...on("b", ["2027-03-16", "2027-03-17"])],
+      );
+      expect(below).toBeGreaterThan(0);
+      expect(made).toBe(true);
+    });
   });
 });
 

@@ -6,6 +6,99 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.36.0] - 2026-12-24
+
+Holidays are shared over the last twelve months, not from January 1. A nurse who worked
+Thanksgiving and Christmas is not handed New Year's Day because a new schedule, or a new
+year, started. No database change.
+
+### Added
+
+- **The last step of every schedule: a holiday exchange.** A nurse ahead of the others over
+  twelve months hands a whole holiday (Christmas with both its days) to a nurse of her role
+  who is behind, for the same number of other shifts. It is kept only when nothing gets
+  worse: places filled, charge nurses, overtime, missed wishes, and every weekend figure the
+  two options are compared on.
+- **A line on the option cards and the schedule page:** "Holidays worked per nurse over the
+  last twelve months: 1 to 3.", with the nurses who have few or many, their fair number and
+  why. It appears once an earlier schedule had a holiday in it. The export has two new
+  columns and Analytics a table, "Holidays Over Twelve Months", from the same count.
+
+### Changed
+
+- **One count of holidays everywhere, from shifts really worked.** The generator, the Holiday
+  Fairness flag, the cards, the export and Analytics read it. A holiday on approved leave or
+  before the hire date is not held against a nurse. Every regular nurse of the unit has an
+  equal share within her role, full-time or part-time. Christmas Eve and Christmas Day are
+  still one holiday.
+- **The Holiday Fairness flag** compares a nurse with her own fair number over the twelve
+  months, no longer with the average of the calendar year: "has worked 3 holidays in the last
+  twelve months, above her fair number of 1.0".
+- The holiday ledger in the database is still written, but no fairness figure reads it.
+
+### Fixed
+
+- **Leave approved while a schedule was being made could be ignored.** The schedule was
+  written with the nurse on it. Now leave is read again at the moment of saving: if she would
+  work on a day of it, nothing is saved, the earlier draft stays, and the page says for whom
+  and to generate again.
+- **First schedules are as in 1.34.2 again.** 1.35.2 kept every week's contract hours in every
+  weekend trade, and so changed 23 of 78 schedules that had no earlier one. The rule now holds
+  only where a nurse with too many weekends gives one away, the trade 1.35.0 added.
+- **"Not yet hired" could stop nurses who are at work.** A nurse added by hand gets today as
+  her hire date, and in the evening in Texas the form filled in tomorrow; older imports hold
+  the day of the import. All of them were refused for earlier shifts. Now a hire date blocks
+  only while it is still ahead of today at the hospital, and the form starts with today there.
+- **A fairer schedule could be left out of the comparison.** After earlier schedules the app
+  compares up to fifteen, but made only thirteen when the best so far had nothing left to
+  improve above the six-month weekends. In one measured schedule that cost a single-day
+  weekend for nothing. Now all fifteen are always made.
+- **A missed wish could move from one nurse to another who already had more of them** to even
+  out weekends over six months. That is no longer counted as equal.
+
+### Measured
+
+174 schedules (first ones, and rosters in chains of two or three, some over Thanksgiving,
+Christmas and New Year), each also made by 1.34.2 from a copy of the same database:
+
+- All 90 first schedules are the same, Fairness and Cost. All 786 schedules 1.34.2 built and
+  compared are built and compared again, so nothing it could choose is lost.
+- Fairness Optimized: in every schedule that differs, the first step of the fairness order
+  that differs is better. Later steps can be worse: in 6 of 84 later schedules a nurse has a
+  shorter run of weekends, or fewer missed wishes, and others have more weekends over the
+  limit or more single days; in 4 more a smaller gap over six months costs one to five
+  single-day weekends. In all, missed wishes 497 (500), weekends over the limit 47 (57),
+  single-day weekends 418 (445); places filled and staff overtime the same.
+- Cost Optimized, 75 schedules: 3 are less fair and $136 to $340 cheaper, 5 are fairer on an
+  early step and less fair on a later one. One is less fair and $762 dearer: the old one took a
+  nurse below her contract hours, and now there is one that does not.
+- The holiday exchange alone, against the same version without it, 132 schedules: none is worse
+  on any step, Fairness or Cost. The widest gap in holidays between two nurses of a role is on
+  average 2.0 instead of 2.4 (Cost 2.4 instead of 2.9), and flags for holidays in later
+  schedules 164 instead of 347.
+- It does not come out even everywhere. On rosters that are short of nurses, or where a nurse
+  arrives with many holidays, some still have three or four when others have one. The line
+  names them.
+- **Making a schedule after earlier ones takes longer than in 1.34.2,** about 1.8 times on
+  average: an eight-week Med-Surg schedule of the sample hospital 41 seconds (28), a six-week
+  one of a short roster 13 (7), measured on 1.35.2. No build can be left out without risking
+  a fairer choice. First schedules take as long as before.
+
+### Files
+
+- New: `src/lib/holidays/holiday-groups.ts`, `src/lib/history/holiday-history.ts`,
+  `src/lib/engine/scheduler/holiday-share.ts`, `holiday-exchange-step.ts`
+- `src/lib/engine/scheduler/`: `closing-phase.ts`, `weekend-share-step.ts`, `runner.ts`,
+  `contract.ts`; `src/lib/history/`: `fairness-history.ts`, `load-fairness-history.ts`
+- `src/lib/engine/rule-engine.ts`, `rules/weekend-holiday-fairness.ts`;
+  `src/lib/scenarios/`: `fairness-order.ts`, `variant-wording.ts`;
+  `src/lib/holidays/holiday-tracking.ts`, `src/lib/staffing/hours-against-contract.ts`
+- `src/lib/staffing/hire-date.ts`, `staff-form.tsx`, `scoring.ts`, `local-search.ts`
+- `weekend-share-note.tsx`; the scenarios, schedule and Analytics pages and routes; the export
+- Tests: `holidays-twelve-months.test.ts`, `holidays-across-schedules.test.ts`,
+  `regeneration-write.test.ts`, `fairness-regular-staff.test.ts`,
+  `never-worse-than-1342.test.ts`, `hire-date-import.test.ts`, `hire-date.test.ts`
+
 ## [1.35.2] - 2026-12-24
 
 Fixes after an independent check of 1.35.0. What was only said about the six-month share of
@@ -33,9 +126,9 @@ weekends is now true by construction. No database change.
   for 20 that were left out because the fairest found could not be improved, and those where a
   trade would have taken a week below contract hours.
 - In Fairness Optimized the first step of the fairness order on which a schedule differs from
-  1.34.2 is better in every case, or the only difference is more single-day weekends for a
-  smaller gap over six months. Missed wishes 496 (500), weekends over the limit 48 (53);
-  places filled and staff overtime the same.
+  1.34.2 is better in all but two. _Corrected in 1.36.0:_ one had a wider gap over six months
+  for $42 more, one a single-day weekend more for nothing. 1.36.0 fixed both. Missed wishes
+  496 (500), weekends over the limit 48 (53); places filled and staff overtime the same.
 - No Cost Optimized schedule is less fair on any step unless it is cheaper, or fairer on an
   earlier step. All together, staff overtime is the same, missed wishes are 537 (540), and
   weekends over the limit are 87 (85), each time in a cheaper schedule.

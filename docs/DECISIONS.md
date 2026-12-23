@@ -2250,9 +2250,45 @@ as in 1.34.2.
 to be below one overtime shift and any missed preference; it is not (0.495 against 0.333 for
 8 hours over 40), so it is read only between choices that are equal on both, instead of being
 made smaller: small enough for every sum of rows it would no longer steer anything. And a
-trade keeps every week's contract hours, not only the total (founder's rule for weekends).
+trade kept every week's contract hours, not only the total.
 
-## 2026-12-24 — Nobody works before her hire date
+**1.36.0.** The last point holds only where a nurse above her number gives a weekend away,
+the trade 1.35.0 added. In every trade it also changed the one of 1.33.0, which the founder
+approved as it was, and 23 of 78 schedules with no earlier one. **Open, for the founder:**
+should every trade, and the holiday exchange, keep every week whole? It would change those 23
+(the totals the options are compared on stay the same) and protect a nurse from a week with one
+shift less, and so less pay in that week, made up in another.
+
+## 2026-12-24 — Holidays are shared over a rolling twelve months, from shifts worked
+
+Founder-approved (design of 2026-12-21, stage 3). The builder never read who worked earlier
+holidays, the flag counted by calendar year, and two New Year's Days could read as one.
+
+- **Rolling, not the calendar year.** January 1 falls between Christmas and New Year's Day,
+  exactly where the memory is needed. Twelve months always hold each holiday once.
+- **One count, from shifts.** The generator, the flag, the cards, the export and Analytics
+  read the same function. The ledger table stays and is still written, so nothing is lost if
+  this is undone, but no fairness figure reads it.
+- **Equal per nurse, not by hours.** The design is silent on it; our call, for the founder to
+  confirm. Holidays are few, and a part-timer given two thirds of a Christmas is no plan.
+- **Leave and the time before a hire are nobody's debt,** as for weekends.
+- **Not a step of the fairness order.** It never was one. So the exchange at the end is held
+  to "no step of the order worse" instead of being weighed against them. Making it a step is
+  a question for the founder.
+- **Avoids weekends is not avoids holidays.** Those nurses share the holidays.
+- **"She asked to work it" is not said on the card:** the app does not record it.
+- **Leave approved during a run refuses the write.** Dropping her shifts would lose cover
+  without anybody asking for it; a new run takes a minute and can fill the places.
+
+- **An exchange at the end, not a term in the penalty score.** Both were measured on 191
+  schedules. The term, though below everything else, moved the search elsewhere and left 15
+  schedules worse on a step that comes before holidays; without it the share is as even.
+- **Hours stay the same over the schedule, not in every week,** as in the weekend trade of
+  1.33.0 (the open question above).
+
+If wrong: return the input from `exchangeHolidays`.
+
+## 2026-12-24 — Nobody works before her hire date, while it is still ahead
 
 The generator could place an active nurse on a date before her hire date: managers enter a new
 nurse when she signs, weeks before she starts.
@@ -2260,6 +2296,9 @@ nurse when she signs, weeks before she starts.
 - **In the one hard-rule gate,** beside approved leave, so the generator, open shifts,
   callouts, swaps and adding by hand agree. Not a rule on the Rules page: no hospital wants
   it off.
+- **Only a date still ahead of today at the hospital blocks (1.36.0).** The first version
+  compared the shift with the hire date alone. That refused nurses at work: one added by hand
+  gets today as her date, and older imports hold the day of the import.
 - **No hire date, no block.** A blank cell in the import stays blank instead of becoming the
   day of the import.
 - **Her contract hours start with her.** Days before the hire date come off as leave does, or

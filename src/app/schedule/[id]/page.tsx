@@ -31,7 +31,10 @@ import {
   leaveNightsNote,
 } from "@/lib/schedules/preference-flags";
 import { WeekendShareNote } from "@/components/schedule/weekend-share-note";
-import type { WeekendShareFigures } from "@/lib/scenarios/fairness-order";
+import type {
+  HolidayShareFigures,
+  WeekendShareFigures,
+} from "@/lib/scenarios/fairness-order";
 import { errorTextFrom } from "@/lib/api-error";
 import type { Coverage } from "@/lib/staffing/coverage";
 import type { ShiftNeed } from "@/lib/staffing/need";
@@ -103,7 +106,9 @@ interface ScheduleData {
   hoursAgainstContract?: HoursAgainstContractRow[];
   /** Weekends per regular nurse as the schedule stands, and who is far below her share (1.33.0). */
   weekendShare?: WeekendShareFigures | null;
-  weekendShareNames?: Record<string, string>;
+  holidayShare?: HolidayShareFigures | null;
+  /** Names of the nurses either share names. */
+  shareNames?: Record<string, string>;
   /** Why this schedule does not count for cover or history; null when it does. */
   notCounted?: string | null;
   /** Weekends in a row as the schedule stands, earlier schedules counted (1.34.0); null on an empty schedule. */
@@ -1066,10 +1071,11 @@ export default function ScheduleBuilderPage() {
           );
         })()}
 
-      {/* Weekends per nurse, and who is far below her share: whether or not there are flags */}
+      {/* Weekends and holidays per nurse, and who is far below her share: whether or not there are flags */}
       <WeekendShareNote
         share={schedule.weekendShare}
-        names={schedule.weekendShareNames ?? {}}
+        holidays={schedule.holidayShare}
+        names={schedule.shareNames ?? {}}
         where="now"
         className="mb-6 rounded-lg border bg-card px-4 py-3 text-sm"
       />

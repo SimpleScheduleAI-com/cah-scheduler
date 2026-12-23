@@ -13,7 +13,10 @@ import {
   type FairnessStep,
   type HistoryRead,
   type PickBasis,
+  type HighHolidayNurse,
   type HighWeekendNurse,
+  type HolidayShareFigures,
+  type LowHolidayNurse,
   type LowWeekendNurse,
   type OutsideWeekendShare,
   type WeekendShareFigures,
@@ -521,6 +524,66 @@ function highWeekendReasons(
   } else if (where === "generated") reasons.push(tradeWords(n.tradeWorse));
   return reasons;
 }
+
+/** "Thanksgiving, Christmas and New Year's Day". */
+const listed = (names: string[]): string =>
+  names.length < 2
+    ? names.join("")
+    : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+
+/**
+ * Holidays per regular nurse over the last twelve months, in words (1.36.0):
+ * "Holidays worked per nurse over the last twelve months: 1 to 3.", then the
+ * nurses between whom the share is still more than one holiday apart, with why:
+ * "Few holidays: Ann Lee, 0 holidays (fair number 1.2; on leave for
+ * Thanksgiving)", "Many holidays: Bea Hill, 3 holidays (fair number 1.6; the
+ * only charge nurse free on Christmas)". Christmas Eve and Christmas Day are
+ * one holiday. `where` as for `weekendShareWords`. Null for options stored
+ * before 1.36.0 and when no nurse had a holiday.
+ */
+export function holidayShareWords(
+  share: HolidayShareFigures | null | undefined,
+  names: Record<string, string>,
+  where: WeekendShareWhere,
+): { range: string; low: NamedLine | null; high: NamedLine | null } | null {
+  if (!share) return null;
+  const line = <N extends LowHolidayNurse | HighHolidayNurse>(
+    start: string,
+    nurses: N[],
+    why: (n: N) => string[],
+  ) =>
+    namedLine(
+      start,
+      nurses.map((n) => {
+        const reasons = [`fair number ${n.fairNumber}`, ...why(n)];
+        return `${names[n.staffId] ?? GONE_NURSE_NAME}, ${n.worked} ${n.worked === 1 ? "holiday" : "holidays"} (${reasons.join("; ")})`;
+      }),
+      ";",
+    );
+  const exchange = (worse: WeekendShareRefusal | undefined): string[] =>
+    where === "generated" ? [exchangeWords(worse)] : [];
+  return {
+    range: `Holidays worked per nurse over the last twelve months: ${share.fewest === share.most ? share.most : `${share.fewest} to ${share.most}`}.`,
+    low: line("Few holidays:", share.low, (n) => {
+      const known = [
+        ...(n.startedOn ? [startedOnWords(n.startedOn)] : []),
+        ...(n.onLeave.length > 0 ? [`on leave for ${listed(n.onLeave)}`] : []),
+      ];
+      return [...known, ...exchange(n.exchangeWorse)];
+    }),
+    high: line("Many holidays:", share.high, (n) => {
+      if (n.here === 0) return ["none in this schedule, all from before"];
+      if (n.onlyCharge)
+        return [`the only charge nurse free on ${listed(n.onlyCharge)}`];
+      return exchange(n.exchangeWorse);
+    }),
+  };
+}
+
+const exchangeWords = (worse: WeekendShareRefusal | undefined): string =>
+  worse
+    ? `exchanging holidays would have made the schedule worse in another way: ${TRADE_WORSE_WORDS[worse]}`
+    : "no exchange was possible";
 
 const tradeWords = (worse: WeekendShareRefusal | undefined): string =>
   worse

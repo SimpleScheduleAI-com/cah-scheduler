@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   buildTargets,
   isHomeStaff,
@@ -188,6 +188,10 @@ describe("buildTargets (42-day period, 12-hour shifts)", () => {
   });
 
   it("counts the days before her hire date like leave, once where both fall (1.35.1)", () => {
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date(`${addDays(MONDAY, -7)}T18:00Z`),
+    });
     const a = makeStaff({ id: "a", fte: 0.9, hireDate: addDays(MONDAY, 21) });
     const leave: StaffLeaveInfo = {
       staffId: "a",
@@ -199,6 +203,10 @@ describe("buildTargets (42-day period, 12-hour shifts)", () => {
     expect(targetOf(a, buildCtx([a], { leaves: [leave] }))).toBe(108);
     const known = makeStaff({ id: "a", fte: 0.9, hireDate: "" });
     expect(targetOf(known, buildCtx([known]))).toBe(216);
+    // Once she has started, the days before are not taken off (1.36.0).
+    vi.setSystemTime(new Date(`${addDays(MONDAY, 21)}T18:00Z`));
+    expect(targetOf(a, buildCtx([a]))).toBe(216);
+    vi.useRealTimers();
   });
 
   it("clips leave that spills outside the period and ignores other staff's leave", () => {

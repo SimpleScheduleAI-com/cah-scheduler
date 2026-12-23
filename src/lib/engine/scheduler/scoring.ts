@@ -472,7 +472,10 @@ function addedOvertime(
 /**
  * The nurse with the lowest penalty, the first of equals. What is owed from
  * earlier schedules decides only between her and the nurses who, like her, add
- * the same overtime and miss as many preferences on this shift (1.35.2).
+ * the same overtime and miss as many preferences on this shift (1.35.2). When
+ * the shift is a miss for them, nor may it leave one of them with more misses
+ * than it would leave her: the most on one nurse counts before the total
+ * (1.36.0).
  */
 export function pickByPenalty(
   list: readonly StaffInfo[],
@@ -488,10 +491,21 @@ export function pickByPenalty(
   const misses = (s: StaffInfo) =>
     preferenceChecks(s.preferences, shift.date, shift.shiftType).misses;
   const overtime = addedOvertime(best.staff, shift, state);
+  const here = misses(best.staff);
+  const missedSoFar = (s: StaffInfo) =>
+    state
+      .getStaffAssignments(s.id)
+      .reduce(
+        (n, a) =>
+          n + preferenceChecks(s.preferences, a.date, a.shiftType).misses,
+        0,
+      );
+  const most = here > 0 ? missedSoFar(best.staff) : 0;
   return lowest(
     scored.filter(
       ({ staff }) =>
-        misses(staff) === misses(best.staff) &&
+        misses(staff) === here &&
+        (here === 0 || missedSoFar(staff) <= most) &&
         Math.abs(addedOvertime(staff, shift, state) - overtime) < 1e-6,
     ),
     (x) => x.base + x.share,

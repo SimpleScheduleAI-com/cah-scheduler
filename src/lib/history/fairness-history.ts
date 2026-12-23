@@ -19,6 +19,7 @@ import {
 import { isRegularStaff } from "@/lib/engine/scheduler/contract";
 import type { StaffInfo } from "@/lib/engine/rules/types";
 import { isQualifiedForUnit } from "@/lib/staffing/unit-qualification";
+import type { HolidayHistory } from "./holiday-history";
 import {
   isPosted,
   recordScheduleFor,
@@ -77,6 +78,8 @@ export interface FairnessHistory {
    * is empty) and the weekend trade sees this schedule alone. The runs count.
    */
   shareOff?: boolean;
+  /** Holidays over the twelve months that end with this schedule (1.36.0). */
+  holidays?: HolidayHistory;
 }
 
 /** What the weekend counts need of the record. */

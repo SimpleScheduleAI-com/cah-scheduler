@@ -528,7 +528,7 @@ describe("the weekend trade", () => {
     // The same with a regular RN: the trade is made.
     const c = ctx([nurse("low"), nurse("hi"), nurse("hi2"), nurse("x")]);
     const input = [
-      ...rows("low", "01-11 01-12 01-14 01-18 01-19 01-20"),
+      ...rows("low", LOW),
       ...rows("hi", "01-09 01-16"),
       ...rows("hi2", "01-16 01-30"),
       ...rows("x", "01-09 01-10 01-23 01-24"),
@@ -546,24 +546,17 @@ describe("the weekend trade", () => {
 });
 
 describe("the trade's guards: the only possible trade breaks one, so none is made", () => {
-  it("a hard rule: she would work six days in a row", () => {
-    refused(
-      [...rows("low", "01-11 01-12"), ...rows("hi", HI)],
-      ctx([nurse("low"), nurse("hi")], {
-        // Two-hour days in another unit, right after the weekend.
-        priorAssignments: icuRows("low", "01-18 01-19 01-20 01-21").map(
-          (r) => ({ ...r, endTime: "09:00", durationHours: 2 }),
-        ),
-      }),
-      "hard rule",
-    );
-  });
-
-  it("contract hours (1.35.2): both nurses' hours would stay the same, but not in each week", () => {
+  it("a hard rule: she would work seven days in a row", () => {
     refused(
       [...rows("low", "01-05 01-06"), ...rows("hi", HI)],
-      ctx([nurse("low"), nurse("hi")]),
-      "below contract",
+      ctx([nurse("low"), nurse("hi")], {
+        // Two-hour days in another unit, Monday to Friday before both weekends.
+        priorAssignments: icuRows(
+          "low",
+          "01-11 01-12 01-13 01-14 01-15 01-25 01-26 01-27 01-28 01-29",
+        ).map((r) => ({ ...r, endTime: "09:00", durationHours: 2 })),
+      }),
+      "hard rule",
     );
   });
 
@@ -618,10 +611,9 @@ describe("the trade's guards: the only possible trade breaks one, so none is mad
 
   it("staff overtime: the weekend would take her week over 40 hours", () => {
     refused(
-      // Two 8-hour shifts for a weekend of 12-hour ones.
-      [...rows("low", "01-11 01-12", { durationHours: 8 }), ...rows("hi", HI)],
-      ctx([nurse("low"), nurse("hi", { fte: 0.2 })], {
-        priorAssignments: icuRows("low", "01-13 01-14"),
+      [...rows("low", "01-05 01-06"), ...rows("hi", HI)],
+      ctx([nurse("low"), nurse("hi")], {
+        priorAssignments: icuRows("low", "01-11 01-12 01-13 01-25 01-26 01-27"),
       }),
       "overtime",
     );
@@ -714,7 +706,7 @@ describe("the trade's guards: the only possible trade breaks one, so none is mad
     refused(
       [
         ...rows("low", "01-19N 01-21N"),
-        ...rows("hi", "01-23N 01-24N 01-30N 01-31N"),
+        ...rows("hi", "01-16N 01-17N 01-30N 01-31N"),
       ],
       ctx([nurse("low"), nurse("hi")], {
         staffLeaves: [

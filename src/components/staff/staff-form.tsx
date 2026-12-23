@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { hospitalToday } from "@/lib/date/hospital-time";
 import { roleLabel } from "@/lib/staffing/labels";
 import { defaultHomeUnit, matchUnitName } from "@/lib/units/names";
 import {
@@ -67,7 +68,7 @@ const defaultData: StaffFormData = {
   employmentType: "full_time",
   fte: 1.0,
   hourlyRate: "",
-  hireDate: new Date().toISOString().split("T")[0],
+  hireDate: hospitalToday(),
   icuCompetencyLevel: 1,
   isChargeNurseQualified: false,
   reliabilityRating: 3,

@@ -3,23 +3,9 @@
  * Penalty, Holiday Fairness) are about regular staff: full-time, part-time and
  * float. Per-diem and agency nurses choose the days they offer, so the flags
  * are noise for them; holiday fairness also leaves out a nurse who has no
- * assignment in the schedule being checked and averages over regular staff only.
- *
- * `@/db` is mocked: the holiday rule reads its annual history from the
- * database, and these tests give it the history directly.
+ * assignment in the schedule being checked and shares over regular staff only.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
-
-const history = vi.hoisted(
-  () => ({ rows: [] }) as { rows: { staffId: string; holidayName: string }[] },
-);
-vi.mock("@/db", () => ({
-  db: {
-    select: () => ({
-      from: () => ({ where: () => ({ all: () => history.rows }) }),
-    }),
-  },
-}));
+import { describe, it, expect } from "vitest";
 
 import {
   weekendCountRule,
@@ -27,11 +13,8 @@ import {
   holidayFairnessRule,
 } from "@/lib/engine/rules/weekend-holiday-fairness";
 import type { StaffInfo } from "@/lib/engine/rules/types";
+import type { FairnessHistory } from "@/lib/history/fairness-history";
 import { makeAssignment, makeContext, makeStaff } from "../helpers/context";
-
-beforeEach(() => {
-  history.rows = [];
-});
 
 const person = (
   id: string,
@@ -125,12 +108,18 @@ describe("holiday-fairness: regular staff on this schedule, averaged over regula
   const run = (
     assignments: ReturnType<typeof worksHolidays>,
     ...people: StaffInfo[]
+  ) => runWith(undefined, assignments, ...people);
+  const runWith = (
+    fairnessHistory: FairnessHistory | undefined,
+    assignments: ReturnType<typeof worksHolidays>,
+    ...people: StaffInfo[]
   ) =>
     holidayFairnessRule.evaluate(
       makeContext({
         assignments,
         staffMap: staffMapOf(...people),
         publicHolidays: holidays,
+        fairnessHistory,
         scheduleStartDate: "2027-01-01",
         scheduleEndDate: "2027-07-31",
       }),
@@ -144,7 +133,7 @@ describe("holiday-fairness: regular staff on this schedule, averaged over regula
       person("c", "full_time"),
     );
     expect(violations.map((v) => v.staffId)).toEqual(["a"]);
-    expect(violations[0].description).toContain("above average of 1.0");
+    expect(violations[0].description).toContain("above her fair number of 1.0");
   });
 
   it("per-diem and agency nurses who worked every holiday are not flagged", () => {
@@ -185,16 +174,35 @@ describe("holiday-fairness: regular staff on this schedule, averaged over regula
   });
 
   it("the average counts the regular staff's holidays only, history included", () => {
-    // a: 2 holidays on record this year + 1 here = 3; b and c: none; a per-diem
-    // nurse with 3 on record is not counted. Average over a, b, c = 1.0.
-    history.rows = [
-      { staffId: "a", holidayName: "Thanksgiving" },
-      { staffId: "a", holidayName: "Labor Day" },
-      { staffId: "pd", holidayName: "Thanksgiving" },
-      { staffId: "pd", holidayName: "Labor Day" },
-      { staffId: "pd", holidayName: "Easter" },
-    ];
-    const violations = run(
+    // a: 2 holidays on record + 1 here = 3; b and c: none; a per-diem nurse with
+    // 3 on record is not counted. Shared by a, b and c: 1.0 each.
+    const ids = ["a", "b", "c"];
+    const earlier = [
+      ["2026-09-07", "Labor Day"],
+      ["2026-11-26", "Thanksgiving"],
+    ].map(([key, name]) => ({ key, name, days: [key] }));
+    const keys = new Set(earlier.map((h) => h.key));
+    const record = {
+      before: "2027-01-01",
+      from: "2026-07-03",
+      schedulesRead: [],
+      earlierWeekends: new Map(),
+      available: new Map(),
+      holidays: {
+        from: "2026-08-01",
+        earlier,
+        worked: new Map([
+          ["a", keys],
+          ["pd", keys],
+        ]),
+        had: new Map(ids.map((id) => [id, keys])),
+        onLeave: new Map(),
+        beforeHire: new Map(),
+        lastTime: new Map(),
+      },
+    } satisfies FairnessHistory;
+    const violations = runWith(
+      record,
       [
         makeAssignment({ id: "a-h", staffId: "a", date: H1.date }),
         worksOrdinaryDay("b"),
@@ -208,7 +216,7 @@ describe("holiday-fairness: regular staff on this schedule, averaged over regula
     );
     expect(violations.map((v) => v.staffId)).toEqual(["a"]);
     expect(violations[0].description).toContain("worked 3 holidays");
-    expect(violations[0].description).toContain("above average of 1.0");
+    expect(violations[0].description).toContain("above her fair number of 1.0");
   });
 
   it("a regular nurse with no assignment in this schedule is not flagged", () => {

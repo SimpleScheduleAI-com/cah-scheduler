@@ -1300,6 +1300,16 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
 - **Compare two versions from the same start.** Two chains of schedules drift apart after
   the first difference, and every later row then compares two different histories. Copy the
   database before each schedule and let the old version make that one schedule from it.
+- **Do not count holidays from `staff_holiday_assignment` (1.36.0).** It has one row per
+  nurse, name and calendar year, so a schedule over New Year's mixes two years and two
+  holidays of one name merge. Count with `holidayCounts` (`holiday-share.ts`).
+- **Christmas is two dates and one holiday.** Group with `holidaysOf` before counting or
+  comparing dates: counted by date, one nurse with both days looks like two holidays, and an
+  exchange of one day changes nothing. New Year's Eve and New Year's Day are two holidays.
+- **A run reads its inputs once, minutes before it writes (1.36.0).** Anything that can change
+  meanwhile and is not held back by the generation lock must be read again inside the write
+  transaction, as approved leave now is.
 - **Hire dates of staff imported before 1.35.1 may be the day of the import.** A blank cell
-  was stored as "today". Nobody is placed before her hire date now, so for a schedule that
-  starts before the import, look at the hire dates first.
+  was stored as "today", and the Add Staff form starts with today too. So a past hire date does
+  not prove she was not there before it: only a date still ahead of today may block her
+  (`notYetHired`, 1.36.0). "Today" is `hospitalToday()`: in UTC an evening in Texas is tomorrow.

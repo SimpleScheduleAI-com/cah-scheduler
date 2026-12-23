@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
 import {
   passesHardRules,
   getRejectionReasons,
@@ -119,8 +119,10 @@ describe("passesHardRules", () => {
     expect(passesHardRules(makeStaff(), makeShift(), state, ctx)).toBe(true);
   });
 
-  // Rule 0b: hire date (1.35.1)
-  it("blocks a nurse before her hire date, with the date she starts", () => {
+  // Rule 0b: hire date (1.35.1; only a date still ahead of today, 1.36.0)
+  afterEach(() => vi.useRealTimers());
+  it("blocks a nurse who has not started yet before her hire date, with the date she starts", () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-01-15T18:00Z") });
     const later = makeStaff({ hireDate: "2026-02-10" });
     expect(passesHardRules(later, makeShift(), state, ctx)).toBe(false);
     expect(getRejectionReasons(later, makeShift(), state, ctx)).toEqual([

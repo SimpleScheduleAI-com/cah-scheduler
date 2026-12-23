@@ -64,7 +64,15 @@ interface AnalyticsData {
         fairNumber: number;
       }[]
     | null;
-  holidayBalance: { label: string; value: number; color: string }[];
+  /** Null until an earlier schedule had a holiday. */
+  holidaysOverTwelveMonths:
+    | {
+        name: string;
+        here: number;
+        twelveMonths: number;
+        fairNumber: number;
+      }[]
+    | null;
   costAnalysis: {
     total: number;
     straightTime: number;
@@ -687,28 +695,55 @@ export default function AnalyticsPage() {
           </CardContent>
         </Card>
 
-        {/* Holiday Balance */}
+        {/* Holidays Over Twelve Months */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Star className="h-5 w-5 text-yellow-600" />
-              Holiday Assignment Balance
+              Holidays Over Twelve Months
             </CardTitle>
             <CardDescription>
-              Holiday shifts per staff (this year)
+              Regular nurses who share the holidays of this unit, in the twelve
+              months that end with this schedule. Christmas Eve and Christmas
+              Day count as one. A holiday on approved leave or before the hire
+              date is not held against a nurse.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {data.holidayBalance.length > 0 ? (
-              <BarChart
-                data={data.holidayBalance}
-                width={500}
-                height={250}
-                yAxisLabel="Holidays"
-              />
+            {data.holidaysOverTwelveMonths ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b text-left text-xs text-muted-foreground">
+                      <th className="py-2 pr-3 font-medium">Nurse</th>
+                      <th className="px-3 py-2 text-right font-medium">
+                        This schedule
+                      </th>
+                      <th className="px-3 py-2 text-right font-medium">
+                        Twelve months
+                      </th>
+                      <th className="px-3 py-2 text-right font-medium">
+                        Fair number
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.holidaysOverTwelveMonths.map((n, i) => (
+                      <tr key={i} className="border-b last:border-0">
+                        <td className="py-2 pr-3">{n.name}</td>
+                        <td className="px-3 py-2 text-right">{n.here}</td>
+                        <td className="px-3 py-2 text-right">
+                          {n.twelveMonths}
+                        </td>
+                        <td className="px-3 py-2 text-right">{n.fairNumber}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             ) : (
               <div className="h-64 flex items-center justify-center text-muted-foreground">
-                No holiday data available
+                No earlier schedule had a holiday in it yet
               </div>
             )}
           </CardContent>

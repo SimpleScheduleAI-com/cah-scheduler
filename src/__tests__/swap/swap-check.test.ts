@@ -77,6 +77,11 @@ const REFUSED: [name: string, rules: string[], text: RegExp, shape: Shape][] = [
     ["bea before-hire-date"],
     /bea Test is not yet hired that day: starts Wed, Mar 4/,
     (w) => {
+      // Her first day is still ahead (1.36.0).
+      vi.useFakeTimers({
+        toFake: ["Date"],
+        now: new Date("2026-02-20T18:00Z"),
+      });
       w.person("ann");
       w.person("bea", { hireDate: day(4) });
       return [w.put("ann", day(3)), w.put("bea", day(5))];

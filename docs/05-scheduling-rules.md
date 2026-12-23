@@ -219,7 +219,7 @@ An on-call shift that runs past midnight into her leave is flagged too, but the 
 
 **Why it matters:** We approved their time off. We must honor it.
 
-**A new nurse (version 1.35.1):** nobody is scheduled, offered an open shift or swapped onto a shift before her hire date on the Staff page; if the hire date is empty, nothing is blocked.
+**A new nurse (version 1.36):** a nurse whose hire date on the Staff page is still ahead is not scheduled, offered an open shift or swapped onto a shift before that date. Once the date has come, or when it is empty, it blocks nothing.
 
 ### 12. On-Call Limits
 
@@ -337,7 +337,7 @@ This is a firm rule, not just a preference — a 0.5 FTE nurse working 36 hours 
   - Leave is not made up for. A nurse back from four weeks away takes her normal part, no more. A new nurse shares only the weekends since she came.
   - It never comes before a covered shift, less staff overtime, nurses' wishes, the weekend number or the weekends-in-a-row limit. So it can take more than one schedule to even out, and on a short unit it may not.
   - A nurse who is a whole weekend or more above her fair number can also give one away in trade.
-  - A trade never leaves a nurse with fewer hours than her contract in any week because of it (version 1.35.2).
+  - Both nurses keep their hours over the whole schedule; a trade can move a shift from one week to another. Only when a nurse with too many weekends gives one away does each week keep its contract hours as well (version 1.36).
   - The cards and the schedule page then say both: "Weekends worked per nurse in this schedule: 1 to 2. Over the last six months, this schedule included: 5 to 7." and, for example, "Still low over six months: Vincent Alvarez, 3 weekends (fair number 6; on leave for 4 of the 30)."
   - Nurses far above their number are named too, with the reason (version 1.35.1): "Still high over six months: Tamara Hughes, 9 weekends (fair number 6.2; the full-time RNs below their number already work the weekend limit, 3 of 6)." That one means there is nobody left to take a weekend from her: the full-time nurses are at the most weekends you allow.
   - The first schedule you make has nothing to look back at and is counted by itself.
@@ -388,13 +388,14 @@ This is a firm rule, not just a preference — a 0.5 FTE nurse working 36 hours 
 
 **How it works:**
 
-- System tracks holiday assignments in the `staff_holiday_assignment` table
-- The count always follows the schedule you actually chose: if you regenerate a schedule or switch to the Fairness or Cost draft, the holiday counts are updated to match
-- The count also follows day-to-day changes: when a holiday shift changes hands through a swap, a callout, a coverage pickup or approved leave, the credit moves to the nurse who actually works it
-- Compares each person's yearly total against the average of your regular staff (full-time, part-time and float). Per-diem and agency nurses choose their days, so they are not flagged and are not counted in the average
-- Only a regular nurse who works in the schedule you are looking at can be flagged; a nurse with no shifts in it is not listed
-- Staff below average get priority for non-holiday assignments
-- Staff above average may be assigned holidays to balance out
+- The app looks at the last twelve months, up to the last day of the schedule (version 1.36). Before, it started again every January
+- It counts the holidays each nurse really worked. When a holiday shift changes hands through a swap, a callout, an open shift or approved leave, it counts for the nurse who works it. Drafts you never used do not count
+- Each holiday is shared equally by the regular nurses of the unit with the same role who were here for it. Full-time or part-time makes no difference. That gives each nurse a fair number
+- A holiday on her approved leave, or before her hire date, is not held against her: she does not have to make up for it
+- Per-diem and agency nurses choose their days, and nurses exempt from weekends are left out too
+- At the end of making a schedule, a nurse with many holidays can hand one to a nurse with few, for the same number of other shifts. This never costs cover, overtime, anyone's wishes or anyone's weekends, so on a short unit it may not come out even
+- A nurse who works in the schedule is flagged when she is more than one holiday above or below her fair number
+- The option cards and the schedule page say how it stands, for example "Holidays worked per nurse over the last twelve months: 1 to 3." and name the nurses with few or many, with the reason: "Many holidays: Ann Lee, 3 holidays (fair number 1.6; the only charge nurse free on Christmas)." The line appears once an earlier schedule had a holiday in it
 
 **Christmas Grouping:**
 Christmas Eve and Christmas Day count as ONE "Christmas" holiday:
@@ -403,10 +404,10 @@ Christmas Eve and Christmas Day count as ONE "Christmas" holiday:
 - Working Christmas Day = "worked Christmas"
 - Working both still counts as just ONE holiday
 
-**Why annual tracking?**
+**Why twelve months and not the calendar year?**
 
-> Per-period tracking was unfair: someone who worked Thanksgiving in Period 1 might also get assigned Christmas in Period 2, while others worked zero holidays.
-> Annual tracking ensures year-round fairness.
+> Counted by schedule, or from January 1, a nurse who worked Thanksgiving and Christmas starts again at zero a week later and can get New Year's Day too.
+> Twelve months always hold every holiday once.
 
 ### 5. Staff Preferences
 

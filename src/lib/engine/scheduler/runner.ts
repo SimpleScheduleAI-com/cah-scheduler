@@ -50,6 +50,9 @@ import {
   withTradeRefusal,
   type WeekendShareOutcome,
 } from "./weekend-share-step";
+import { approvedLeaveCheck } from "@/lib/leave/approved-leave";
+import { withExchangeRefusal } from "./holiday-exchange-step";
+import { holidayShareFigures } from "./holiday-share";
 import { weekendShareFigures, weekendTargets } from "./weekend-fair-number";
 import { fillOpenGaps, type FinalFillReport } from "./repair";
 import {
@@ -91,7 +94,6 @@ import {
   SAME_AS_FAIRNESS_SENTENCE,
   RUNS_NOT_COUNTED,
   SHARE_NOT_COUNTED,
-  spotless,
   comparePairs,
   coverageSentence,
   coversAsWellAs,
@@ -469,6 +471,10 @@ export function measureCandidate(
   // what its card says.
   const share = weekendShareFigures(assignments, context);
   if (share) figures.weekendShare = withTradeRefusal(share, weekendTrade);
+  // Holidays over twelve months (1.36.0), stored for the same reason.
+  const holidays = holidayShareFigures(assignments, context);
+  if (holidays)
+    figures.holidayShare = withExchangeRefusal(holidays, weekendTrade);
   const score = roundScores(raw);
   const short = countShortShifts(assignments, context);
   const cover = countCoverFlags(assignments, context);
@@ -944,6 +950,45 @@ function assertWrittenAssignmentsResolve(scheduleId: string): void {
     );
 }
 
+/** A refusal the manager reads as it is written. */
+class NotGenerated extends Error {}
+
+/**
+ * Throws when one of the two options puts a nurse on a day of a leave approved
+ * since the generation read it (1.36.0; to-do 129b). Read inside the write
+ * transaction, so no leave can be approved in between. Nothing is written: the
+ * schedule and its options stay as they were, and a new generation covers those
+ * days with somebody else. Dropping her shifts instead would leave places open
+ * that another nurse could have taken.
+ */
+function assertNobodyOnNewLeave(
+  options: readonly AssignmentDraft[][],
+  context: SchedulerContext,
+): void {
+  const drafts = options.flat();
+  const onLeave = approvedLeaveCheck([
+    ...new Set(drafts.map((d) => d.staffId)),
+  ]);
+  const knownAtStart = (d: AssignmentDraft) =>
+    context.staffLeaves.some(
+      (l) =>
+        l.staffId === d.staffId &&
+        l.status === "approved" &&
+        l.startDate <= d.date &&
+        d.date <= l.endDate,
+    );
+  const names = new Set<string>();
+  for (const d of drafts)
+    if (onLeave(d.staffId, d.date) && !knownAtStart(d)) {
+      const s = context.staffMap.get(d.staffId);
+      names.add(s ? `${s.firstName} ${s.lastName}` : "a nurse");
+    }
+  if (names.size > 0)
+    throw new NotGenerated(
+      `Not generated: leave was approved for ${[...names].sort().join(", ")} while the schedule was being made. Nothing was changed. Generate again.`,
+    );
+}
+
 // ─── The five builds ─────────────────────────────────────────────────────────
 
 /** What the five ways of building a schedule are made from. */
@@ -956,8 +1001,6 @@ interface FiveBuildsInput {
   costRates: Map<string, CostStaff>;
   seeds: { baseline: number; fairness: number; cost: number };
   source: (way: BuildWay) => BuildSource;
-  /** Leaves the two Fairness builds out. */
-  costOnly?: boolean;
   /** Reports that build `n` of these five starts, `percent` as for five builds in all. */
   progress: (percent: number, n: number) => void;
 }
@@ -975,7 +1018,6 @@ async function makeFiveBuilds({
   costRates,
   seeds,
   source,
-  costOnly = false,
   progress,
 }: FiveBuildsInput) {
   const fairnessHistory = context.fairnessHistory ?? null;
@@ -1143,7 +1185,7 @@ async function makeFiveBuilds({
     );
     return [fairOwn, fairDerived];
   };
-  const fairBuilds = costOnly ? [] : await fairnessBuilds();
+  const fairBuilds = await fairnessBuilds();
 
   // (4) The Cost own run: the full pipeline under COST_OPTIMIZED weights,
   // its own seed and the rates, constructed with BALANCED weights (the
@@ -1390,8 +1432,9 @@ async function runLockedJob(
     // builds of those two sets are the builds of 1.34.2, tie-break and trade
     // included, each with the six-month trade tried on top (1.35.1): neither
     // card is then worse than without the six-month share on any step above
-    // it. When the fairest of the ten is spotless no Fairness build can do
-    // better there, and the third set holds the Cost builds alone.
+    // it. The third set is always whole (1.36.1): however good the fairest of
+    // the ten, a build left out could still equal it on the gap and be better
+    // on a step after.
     const history = context.fairnessHistory;
     const arrivesWithRun = context.staffList.some(
       (s) => s.isActive && incomingRun(history, s.id).length > 0,
@@ -1399,9 +1442,7 @@ async function runLockedJob(
     const placesByShare = weekendTargets(context).size > 0;
     const again = placesByShare || arrivesWithRun;
     const third = placesByShare && arrivesWithRun;
-    let total = again ? 10 : 5;
-    // What the progress bar keeps room for, made or not.
-    const room = third ? 15 : total;
+    const total = third ? 15 : again ? 10 : 5;
     const seeds = {
       baseline: balancedSeed,
       fairness: fairSeed,
@@ -1411,7 +1452,7 @@ async function runLockedJob(
       const share = (percent - 10) / (82 - 10);
       setProgress(
         jobId,
-        Math.round(10 + ((first + share * 5) / room) * (82 - 10)),
+        Math.round(10 + ((first + share * 5) / total) * (82 - 10)),
         `Building schedules (${first + n} of ${total})`,
       );
     };
@@ -1430,7 +1471,6 @@ async function runLockedJob(
     const withoutShare = async (
       fairnessHistory: FairnessHistory | undefined,
       suffix: typeof RUNS_NOT_COUNTED | typeof SHARE_NOT_COUNTED,
-      costOnly = false,
     ) => {
       const made = await makeFiveBuilds({
         scheduleId,
@@ -1446,21 +1486,13 @@ async function runLockedJob(
         costRates,
         seeds,
         source: (way) => `${way}${suffix}`,
-        costOnly,
         progress: reportFrom(builds.length),
       });
       builds.push(...made.builds);
     };
     if (again) await withoutShare(undefined, RUNS_NOT_COUNTED);
-    if (third) {
-      const costOnly = spotless(pickFairest(eligiblePool(builds)));
-      total = costOnly ? 13 : 15;
-      await withoutShare(
-        { ...history!, shareOff: true },
-        SHARE_NOT_COUNTED,
-        costOnly,
-      );
-    }
+    if (third)
+      await withoutShare({ ...history!, shareOff: true }, SHARE_NOT_COUNTED);
 
     // ── 3. The pool and the two picks ─────────────────────────────────────
     // The pool: the best-covered builds (1.25.1, coverage before fairness):
@@ -1554,6 +1586,10 @@ async function runLockedJob(
     // shifts name is kept as history (`replaceAssignments`, 1.32.10).
     const closedRequests = db.transaction(() => {
       db.$client.pragma("defer_foreign_keys = ON");
+      assertNobodyOnNewLeave(
+        [fairest.assignments, costStored.assignments],
+        context,
+      );
       db.delete(scenario).where(eq(scenario.scheduleId, scheduleId)).run();
       // Replaces the old assignments with the Fairness pick and rebuilds this
       // schedule's holiday-ledger rows from it (dropping the old run's).
@@ -1747,7 +1783,9 @@ async function runLockedJob(
         error:
           err instanceof Error && err.name === "SqliteError"
             ? "The schedule could not be saved. Nothing was changed. Generate again."
-            : String(err),
+            : err instanceof NotGenerated
+              ? err.message
+              : String(err),
         completedAt: new Date().toISOString(),
       })
       .where(eq(generationJob.id, jobId))

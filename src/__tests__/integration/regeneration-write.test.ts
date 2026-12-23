@@ -43,6 +43,8 @@ const stub = {
   failLastBuild: false,
   levelCalls: 0,
   armed: false,
+  /** Called as the last build runs: what a manager does meanwhile. */
+  meanwhile: null as (() => void) | null,
 };
 
 function installEngineStubs() {
@@ -102,6 +104,7 @@ function installEngineStubs() {
         if (stub.levelCalls === 2) {
           if (stub.failLastBuild) throw new Error(INJECTED);
           if (stub.failInWrite) stub.armed = true;
+          stub.meanwhile?.();
         }
         return a.map((d) => ({ ...d }));
       },
@@ -154,6 +157,7 @@ beforeEach(() => {
     failLastBuild: false,
     levelCalls: 0,
     armed: false,
+    meanwhile: null,
   });
 });
 
@@ -333,6 +337,45 @@ describe("a regeneration that fails keeps the previous draft", () => {
     expect(second.error).toContain(INJECTED);
     expect(snapshot(sqlite, scheduleId)).toEqual(before);
     expect(sqlite.pragma("foreign_keys", { simple: true })).toBe(1);
+  });
+
+  // 1.36.0: the leave was read when the job started, so her shifts were
+  // written on days off approved since, and the approval had found none to free.
+  it("leave approved while it runs: nothing is written, and the manager reads for whom and what to do", async () => {
+    const dbMod = await seededDb();
+    const { sqlite, scheduleId } = dbMod;
+    const { nurses, holidayShift, otherShift } = fixture(sqlite, scheduleId);
+    const [alice, bob, cara] = nurses;
+    await generate(dbMod, [draft(sqlite, holidayShift, alice)]);
+    const before = snapshot(sqlite, scheduleId);
+    const approve = (status: string) => () =>
+      sqlite
+        .prepare(
+          "INSERT INTO staff_leave (id, staff_id, leave_type, start_date, end_date, status) VALUES (?, ?, 'sick', ?, ?, ?)",
+        )
+        .run(crypto.randomUUID(), bob, PRESIDENTS_DAY, PRESIDENTS_DAY, status);
+    const next = [
+      draft(sqlite, holidayShift, bob),
+      draft(sqlite, otherShift, cara),
+    ];
+
+    stub.meanwhile = approve("approved");
+    const refused = await generate(dbMod, next);
+    const { name } = sqlite
+      .prepare(
+        "SELECT first_name || ' ' || last_name AS name FROM staff WHERE id = ?",
+      )
+      .get(bob) as { name: string };
+    expect(refused.status).toBe("failed");
+    expect(refused.error).toBe(
+      `Not generated: leave was approved for ${name} while the schedule was being made. Nothing was changed. Generate again.`,
+    );
+    expect(snapshot(sqlite, scheduleId)).toEqual(before);
+
+    // A request nobody has answered yet stops nothing.
+    sqlite.prepare("DELETE FROM staff_leave WHERE staff_id = ?").run(bob);
+    stub.meanwhile = approve("pending");
+    expect((await generate(dbMod, next)).status).toBe("completed");
   });
 
   // Final review F5: the manager reads the reason's sentence, not its code;

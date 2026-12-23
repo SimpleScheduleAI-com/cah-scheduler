@@ -17,7 +17,7 @@ import {
   compareFairness,
   type FairnessFigures,
 } from "@/lib/scenarios/fairness-order";
-import { RUNS_NOT_COUNTED } from "@/lib/scenarios/variants";
+import { RUNS_NOT_COUNTED, SHARE_NOT_COUNTED } from "@/lib/scenarios/variants";
 import { D, rosterD, rosterK } from "./fillable-rosters";
 import {
   generateForUnit,
@@ -91,6 +91,10 @@ async function buildsOf(scheduleId: string) {
     },
     stored: state.candidates![state.storedCandidate],
     storedName: state.storedCandidate,
+    /** Runs and six-month share both counted: the first five. */
+    allCounted: all.flatMap(([n, b]) =>
+      n.endsWith(RUNS_NOT_COUNTED) || n.endsWith(SHARE_NOT_COUNTED) ? [] : [b],
+    ),
     counted: all.flatMap(([n, b]) => (n.endsWith(RUNS_NOT_COUNTED) ? [] : [b])),
     notCounted: all.flatMap(([n, b]) =>
       n.endsWith(RUNS_NOT_COUNTED) ? [b] : [],
@@ -144,8 +148,12 @@ describe("roster K, the second period", () => {
         );
         expect(uncharged.map(run.describeShift)).toEqual([]);
         if (seed === 1) {
-          expect(Math.min(...b.counted.map(gaps))).toBeGreaterThan(0);
-          expect(b.storedName.endsWith(RUNS_NOT_COUNTED)).toBe(true);
+          // With everything counted all five leave a night open; one of the
+          // ten made beside them covers it. Which of the two sets does so
+          // depends on the schedules before (since 1.36.0 those of 1.34.2).
+          expect(b.allCounted).toHaveLength(5);
+          expect(Math.min(...b.allCounted.map(gaps))).toBeGreaterThan(0);
+          expect(b.allCounted).not.toContain(b.stored);
         } else {
           expect(Math.min(...b.notCounted.map(gaps))).toBeGreaterThan(0);
           expect(b.storedName.endsWith(RUNS_NOT_COUNTED)).toBe(false);

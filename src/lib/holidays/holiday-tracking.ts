@@ -29,20 +29,10 @@ import {
   staffHolidayAssignment,
 } from "@/db/schema";
 import { and, eq, inArray, notInArray } from "drizzle-orm";
+import { getLogicalHolidayName } from "./holiday-groups";
 import { yearOfDateString } from "./standard-holidays";
 
-/**
- * Holiday groups — working either Christmas Eve OR Christmas Day counts as
- * "worked Christmas". Mirrors the Holiday Fairness rule.
- */
-const HOLIDAY_GROUPS: Record<string, string> = {
-  "Christmas Eve": "Christmas",
-  "Christmas Day": "Christmas",
-};
-
-export function getLogicalHolidayName(name: string): string {
-  return HOLIDAY_GROUPS[name] ?? name;
-}
+export { getLogicalHolidayName };
 
 /** Same exclusions the rule engine uses when loading a schedule's assignments. */
 const NOT_WORKED_STATUSES = ["called_out", "cancelled", "swapped"] as const;

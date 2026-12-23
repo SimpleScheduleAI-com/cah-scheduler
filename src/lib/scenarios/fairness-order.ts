@@ -177,6 +177,13 @@ export interface FairnessFigures {
    */
   weekendShare?: WeekendShareFigures;
   /**
+   * Every build (1.36.0): holidays per regular nurse over the last twelve
+   * months and who is still far from her fair number (`holidayShareFigures`,
+   * holiday-share.ts). Absent on figures stored before and when there was no
+   * holiday. Not a step of the order.
+   */
+  holidayShare?: HolidayShareFigures;
+  /**
    * The Cost option only (1.28.0): the regular nurses it gives fewer hours
    * than Fairness Optimized does while they are below their contract hours
    * in it (`cutBelowContract`), sorted by id. Present only on a Cost option
@@ -223,14 +230,52 @@ export interface WeekendShareFigures {
   tradeRefused?: true;
 }
 
-/** Everyone the weekend share names, for the routes that look up their names. */
+/** Holidays per regular nurse of the unit over twelve months, for the cards and the schedule page (1.36.0). */
+export interface HolidayShareFigures {
+  fewest: number;
+  most: number;
+  /** Nurses behind their fair number by more than one holiday against a colleague of their role, furthest first. */
+  low: LowHolidayNurse[];
+  /** The other end: those ahead, furthest first. */
+  high: HighHolidayNurse[];
+}
+
+export interface LowHolidayNurse {
+  staffId: string;
+  worked: number;
+  /** Her fair number, to one decimal. */
+  fairNumber: number;
+  /** Names of the holidays she was on approved leave for. */
+  onLeave: string[];
+  /** Her hire date, when a holiday counted falls before it. */
+  startedOn?: string;
+  /** Generated options only: an exchange would have helped her, but made the finished schedule worse in this way. */
+  exchangeWorse?: WeekendShareRefusal;
+}
+
+export interface HighHolidayNurse {
+  staffId: string;
+  worked: number;
+  fairNumber: number;
+  /** Of them, the holidays worked in this schedule. */
+  here: number;
+  /** Names of this schedule's holidays where nobody else could be in charge of her shift. */
+  onlyCharge?: string[];
+  exchangeWorse?: WeekendShareRefusal;
+}
+
+/** Everyone the weekend share or the holiday share names, for the routes that look up their names. */
 export function staffNamedInShare(
-  share: WeekendShareFigures | null | undefined,
+  weekends: WeekendShareFigures | null | undefined,
+  holidays?: HolidayShareFigures | null,
 ): string[] {
-  if (!share) return [];
-  return [...share.low, ...(share.high ?? []), ...(share.outside ?? [])].map(
-    (n) => n.staffId,
-  );
+  return [
+    ...(weekends?.low ?? []),
+    ...(weekends?.high ?? []),
+    ...(weekends?.outside ?? []),
+    ...(holidays?.low ?? []),
+    ...(holidays?.high ?? []),
+  ].map((n) => n.staffId);
 }
 
 /** Weekends per nurse in the share over six months, this schedule included (1.35.0). */

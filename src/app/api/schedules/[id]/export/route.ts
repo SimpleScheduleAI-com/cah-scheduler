@@ -16,6 +16,10 @@ import { buildSchedulerContext } from "@/lib/engine/scheduler";
 import { longestRunByStaff } from "@/lib/engine/scheduler/weekend-run-facts";
 import { figureOptionsOf } from "@/lib/engine/scheduler/weekends-worked";
 import {
+  holidayNumbers,
+  countsTwelveMonths,
+} from "@/lib/engine/scheduler/holiday-share";
+import {
   countsSixMonths,
   weekendCounts,
 } from "@/lib/engine/scheduler/weekend-fair-number";
@@ -273,6 +277,7 @@ export async function GET(
   // ── Sheet 3: Per-Staff List ───────────────────────────────────────────────
   const context = buildSchedulerContext(id);
   const sixMonths = countsSixMonths(context);
+  const holidaysBefore = countsTwelveMonths(context);
   const staffHeaders = [
     "Staff Name",
     "Role",
@@ -290,6 +295,12 @@ export async function GET(
       ? [
           "Weekends Over Six Months (This Schedule Included)",
           "Fair Number of Weekends Over Six Months",
+        ]
+      : []),
+    ...(holidaysBefore
+      ? [
+          "Holidays Over Twelve Months (This Schedule Included)",
+          "Fair Number of Holidays Over Twelve Months",
         ]
       : []),
   ];
@@ -352,6 +363,7 @@ export async function GET(
     s.rows.map((row) => ({ staffId: s.id, date: row[2] })),
   );
   const weekendsOf = weekendCounts(worked, context);
+  const holidaysOf = holidayNumbers(worked, context);
   // Her longest run of weekends in a row that holds one of this schedule's,
   // the weekends of earlier schedules counted, as on the cards (1.34.0).
   const longestRunOf = longestRunByStaff(
@@ -363,6 +375,7 @@ export async function GET(
     s.rows.sort((a, b) => a[2].localeCompare(b[2]));
     // The same on each of her rows.
     const weekends = weekendsOf.get(s.id);
+    const holidays = holidaysOf.get(s.id);
     const inARow = longestRunOf.get(s.id)?.weekends.length ?? 0;
     for (const row of s.rows)
       staffRows.push([
@@ -374,6 +387,12 @@ export async function GET(
           ? [
               String(weekends?.sixMonths ?? 0),
               String(weekends?.fairNumber ?? ""),
+            ]
+          : []),
+        ...(holidaysBefore
+          ? [
+              String(holidays?.twelveMonths ?? 0),
+              String(holidays?.fairNumber ?? ""),
             ]
           : []),
       ]);
@@ -394,6 +413,8 @@ export async function GET(
     { wch: 50 },
     { wch: 48 },
     { wch: 40 },
+    { wch: 50 },
+    { wch: 42 },
   ];
   XLSX.utils.book_append_sheet(wb, staffSheet, "Per-Staff List");
 

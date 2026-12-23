@@ -217,19 +217,36 @@ async function expectNamed(scheduleId: string, names: Record<string, string>) {
     })
   ).json()) as {
     weekendShare: FairnessFigures["weekendShare"];
-    weekendShareNames: Record<string, string>;
+    shareNames: Record<string, string>;
   };
   for (const { share, sent } of [
     ...cards.map((c) => ({
       share: c.fairnessFigures.weekendShare!,
       sent: c.figureNames,
     })),
-    { share: page.weekendShare!, sent: page.weekendShareNames },
+    { share: page.weekendShare!, sent: page.shareNames },
   ]) {
     expect(share.high!.length).toBeGreaterThan(0);
     for (const n of [...share.low, ...share.high!, ...(share.outside ?? [])])
       expect(sent[n.staffId]).toBe(names[n.staffId]);
   }
+}
+
+/** The names of the builds the run compared, from its audit entry. */
+async function buildsOf(scheduleId: string): Promise<string[]> {
+  const { db } = await import("@/db");
+  const { exceptionLog } = await import("@/db/schema");
+  const entry = db
+    .select()
+    .from(exceptionLog)
+    .all()
+    .filter(
+      (r) =>
+        r.entityId === scheduleId && r.action === "schedule_auto_generated",
+    )
+    .map((r) => r.newState as { candidates?: Record<string, unknown> })
+    .find((x) => x.candidates)!;
+  return Object.keys(entry.candidates!);
 }
 
 describe("three schedules in a row (the stage's gate)", () => {
@@ -241,6 +258,13 @@ describe("three schedules in a row (the stage's gate)", () => {
       const after: Line[][] = [];
       for (const [i, period] of PERIODS.entries()) {
         const run = await generateForUnit(UNIT, seed, period, body);
+        // Every set of five is whole (1.36.1): the runner once left Fairness
+        // builds out when the fairest so far had nothing above the six-month
+        // gap, and lost 1.34.2's choice, equal on the gap and better after it.
+        const made = await buildsOf(run.scheduleId);
+        expect(made.length % 5, `${period.start}: ${made.length} builds`).toBe(
+          0,
+        );
         ids.push(run.scheduleId);
         after.push(await linesAfter(ids, i + 1));
         // On the staff list from the start, but not hired before the second one.
@@ -275,6 +299,11 @@ describe("three schedules in a row (the stage's gate)", () => {
       expect(furthest(third)).toBeLessThan(2);
       expect(spread(second)).toBeLessThan(3.5);
       expect(spread(third)).toBeLessThan(3.5);
+      // And it does not grow from schedule to schedule, as it did on 1.34.2:
+      // 2.1 to 2.6, 3.1 to 2.6 and 2.8 to 2.2 for seeds 1 to 3 (1.36.0). It may
+      // widen a little, by less than one weekend: weekends come whole, and
+      // cover, overtime and wishes come first.
+      expect(spread(third)).toBeLessThanOrEqual(spread(second) + 0.75);
 
       // The export and Analytics give the same numbers.
       const numbers = new Map(
@@ -388,7 +417,7 @@ describe("too few nurses (stress roster K)", () => {
     const gaps = (b: Build) =>
       b.placesShort + b.chargeMissing + b.supervisorMissing;
     const builds = Object.entries(run.candidates!);
-    // Somebody arrives with a run and the best is not spotless: three fives.
+    // Somebody arrives with a run: three fives.
     expect(builds).toHaveLength(15);
     for (const [name, b] of builds)
       expect(
