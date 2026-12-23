@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { countOf } from "@/lib/text/count";
 import { roleLabel } from "@/lib/staffing/labels";
 import { format } from "date-fns";
 import { CalendarPlus } from "lucide-react";
@@ -214,7 +215,7 @@ export function StaffDetailDialog({
               <div>
                 <p className="text-muted-foreground">Max Consecutive Days</p>
                 <p className="font-medium">
-                  {preferences.maxConsecutiveDays} days
+                  {countOf(preferences.maxConsecutiveDays, "day")}
                 </p>
               </div>
               <div>

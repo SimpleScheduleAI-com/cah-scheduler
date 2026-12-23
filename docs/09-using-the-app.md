@@ -558,7 +558,7 @@ When you click a staff member's **name** (not the edit button), a calendar opens
 
 - **Coverage Requests** - Shifts that need replacements with auto-found candidates
 - **Filter Tabs** - Pending, Filled, Cancelled, All
-- **Top Recommendation** - The best candidate for each shift
+- **Recommended or Assigned** - The best nurse for a shift that is still open, checked again each time the page is read. For a closed request it says who took the shift, or that nobody was assigned
 - **Status Badges** - Pending Approval, No Candidates, Agency requested, Filled, Cancelled. The first three still need a nurse: they are under Pending and in the counts
 - **When nobody can take the shift** - One line says why, for example "None of your staff can take this shift. Of 12 trained for ICU who could cover an RN place: 9 past 60 hours in 7 days, 3 on approved leave." Each nurse is counted once, by the first rule that stops her. You can still click Review to ask an agency. The shift is checked again each time the page is opened, and goes back to Pending Approval when somebody can take it
 
@@ -738,7 +738,7 @@ Click **View** on any request to see: submission timestamp, leave type and date 
 ### What You'll See
 
 - **Swap List** - All swap requests, showing requesting staff, their shift date, target staff, target shift date, status, and notes
-- **Status Badges** - "Waiting for Ann Lee to agree", "Both agreed: ready for your decision", "Ann Lee declined", Approved, Denied
+- **Status Badges** - "Waiting for Ann Lee to agree", "Both agreed: ready for your decision", "Ann Lee declined", "Ann Lee withdrew the request", Approved, Denied
 - **A line at the top** - how many requests are ready for your decision and how many wait for a nurse
 - **Pending count** badge on the Pending filter button
 
@@ -767,6 +767,8 @@ You can log requests to several colleagues for the same shift; approving one den
 A swap needs both nurses to agree. While one of them has not, the button on the row reads **Review** instead of **Approve**, and the window starts with "Ann Lee has not agreed to this swap yet. It can be approved once Ann accepts." The rules are checked all the same, so you can tell the nurses early if the swap would not be allowed.
 
 Ann answers on her own page. If she tells you in person instead, click **"Record that Ann Lee agreed"** and confirm. The change log shows that you recorded it. Then the window offers **Confirm Approval**.
+
+The nurse who asked can change her mind too: **Withdraw request** on her own page closes the request, as long as you have not decided it. No shift changes, and her colleague is told.
 
 When you click **Approve**, the app checks each nurse against the shift she would take, as if she had already given up her own:
 

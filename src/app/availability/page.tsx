@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { countOf } from "@/lib/text/count";
 import { CalendarPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -180,7 +181,7 @@ export default function AvailabilityPage() {
                     <TableCell>
                       <div className="flex flex-wrap gap-1">
                         <Badge variant="secondary">
-                          {avail.availableDates.length} days
+                          {countOf(avail.availableDates.length, "day")}
                         </Badge>
                         <span className="text-sm text-muted-foreground">
                           {avail.availableDates.slice(0, 3).join(", ")}

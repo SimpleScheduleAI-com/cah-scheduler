@@ -6,6 +6,50 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.33.1] - 2026-12-23
+
+Three fixes from the browser re-test of 1.32.11. The schedules the generator makes and the
+database are unchanged.
+
+### Added
+
+- **A nurse can withdraw her own swap request** until the manager decides it, also after
+  her colleague agreed. A swap needs both nurses to agree (founder, 2026-12-23), but she had
+  no way to say that she no longer does. "Withdraw request" on her Swaps page asks once
+  more; the request is stored as cancelled with "Ann Lee withdrew the request", the manager
+  sees that in the table, and the colleague is told once. No shift moves. It works for open
+  requests too. A decided request is refused (409), another nurse's too (403).
+
+### Fixed
+
+- **The Open Shifts page says one thing about who can take a shift.** The window showed
+  "replacement candidates found", saved when the request was made, above "None of your
+  staff can take this shift". Now the best nurse or the reason nobody can take it is shown,
+  both from the check made when the list is read. If that check fails, the page says so
+  instead of showing the saved list.
+- **A closed request says what happened:** "Filled by Bea Hill" or "Nobody was assigned". It
+  still recommended a nurse, even one on leave that day. The column is now "Recommended or
+  Assigned".
+- **A raised hand that no longer fits** reads "She can no longer take this shift." and has
+  no working Approve button.
+- **One is singular:** "1 open callout", "1 request in total", and the same on the leave,
+  setup, audit, availability, staff, dashboard and Schedule Variants pages.
+- **Smaller wording:** the nurse's swap cards say Day or Night; a swap the manager entered
+  no longer reads as if the other nurse had asked; the history windows say "Agency
+  Requested" instead of "agency called"; the entry for a new coverage request says how many
+  of your staff could take it at that time.
+
+### Files
+
+- `src/lib/swap/withdraw-request.ts`, `src/components/swaps/withdraw-request.tsx`,
+  `src/lib/coverage/request-view.ts` (new), `src/lib/swap/swap-agreement.ts`,
+  `src/app/api/swap-requests/route.ts`, `src/app/api/swap-requests/[id]/route.ts`,
+  `src/app/my/swaps/page.tsx`, `src/app/swaps/page.tsx`, `src/app/api/open-shifts/route.ts`,
+  `src/app/open-shifts/page.tsx`, `src/lib/coverage/reopen-open-shift.ts`,
+  `src/lib/leave/approve-leave.ts`, `src/lib/notifications/notify.ts`,
+  `src/components/ui/entity-history-dialog.tsx`, `src/components/staff/staff-detail-dialog.tsx`,
+  and the audit, availability, callouts, dashboard, leave, options and setup pages.
+
 ## [1.33.0] - 2026-12-23
 
 A nurse far below her share of weekends takes one in trade, and the option cards name

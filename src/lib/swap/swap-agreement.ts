@@ -75,6 +75,15 @@ export function sidesStillToAgree(request: AgreementFacts): SwapSideName[] {
   );
 }
 
+/** Whether the manager entered the request for its two nurses. */
+export function enteredByManager(
+  request: Pick<AgreementFacts, "validationNotes">,
+): boolean {
+  return linesOf(request.validationNotes).some(
+    (l) => l === NOBODY_AGREED_NOTE || l.startsWith(REQUESTER_ACCEPTED_NOTE),
+  );
+}
+
 /**
  * The side on which this nurse is asked for her agreement, and whether she gave
  * it; null when nobody asks her (she made the request, or is not in it).
@@ -85,10 +94,7 @@ export function askedToAgree(
 ): { side: SwapSideName; agreed: boolean } | null {
   if (request.targetStaffId === staffId)
     return { side: "colleague", agreed: hasAgreed(request, "colleague") };
-  const enteredByManager = linesOf(request.validationNotes).some(
-    (l) => l === NOBODY_AGREED_NOTE || l.startsWith(REQUESTER_ACCEPTED_NOTE),
-  );
-  if (request.requestingStaffId === staffId && enteredByManager)
+  if (request.requestingStaffId === staffId && enteredByManager(request))
     return { side: "requester", agreed: hasAgreed(request, "requester") };
   return null;
 }
@@ -109,7 +115,21 @@ export function notAgreedMessage(
     : `${names[0]} has not agreed to this swap yet. It can be approved once ${waiting[0].firstName} accepts.`;
 }
 
-// ─── Declined ───────────────────────────────────────────────────────────────
+// ─── Withdrawn and declined ─────────────────────────────────────────────────
+
+/** The reason a request is closed with when the nurse who asked takes it back. */
+export const withdrawnReason = (name: string) => `${name} withdrew the request`;
+
+const isWithdrawn = (reason: string | null) =>
+  / withdrew the request$/.test(reason ?? "");
+
+/** The nurse who asked can take her request back until it is decided. */
+export function canWithdraw(
+  request: { requestingStaffId: string; status: string },
+  staffId: string,
+): boolean {
+  return request.requestingStaffId === staffId && request.status === "pending";
+}
 
 /** The reason a declined request is closed with. */
 export const declinedReason = (name: string) => `${name} declined the swap`;
@@ -161,6 +181,8 @@ export function swapStanding(
   reader: "manager" | "nurse",
 ): SwapStanding {
   if (request.status !== "pending") {
+    if (request.status === "cancelled" && isWithdrawn(request.denialReason))
+      return { standing: "decided", text: request.denialReason! };
     const who =
       request.status === "denied" ? declinedBy(request.denialReason) : null;
     return {

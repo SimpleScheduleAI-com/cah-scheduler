@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { countOf } from "@/lib/text/count";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -501,11 +502,11 @@ export default function SwapsPage() {
       ? swapRequests
       : swapRequests.filter((r) => r.status === filter);
 
-  const countOf = (standing: "ready" | "waiting") =>
+  const standingCount = (standing: "ready" | "waiting") =>
     swapRequests.filter((r) => swapStanding(r, "manager").standing === standing)
       .length;
-  const readyCount = countOf("ready");
-  const waitingCount = countOf("waiting");
+  const readyCount = standingCount("ready");
+  const waitingCount = standingCount("waiting");
   const pendingCount = readyCount + waitingCount;
   const approval = approvalWindow({
     validating: confirmValidating,
@@ -522,8 +523,8 @@ export default function SwapsPage() {
         <div>
           <h1 className="text-2xl font-bold">Shift Swap Requests</h1>
           <p className="mt-1 text-muted-foreground">
-            {swapRequests.length} total requests: {readyCount} ready for your
-            decision, {waitingCount} waiting for a nurse to agree
+            {countOf(swapRequests.length, "request")} in total: {readyCount}{" "}
+            ready for your decision, {waitingCount} waiting for a nurse to agree
           </p>
         </div>
         <Button onClick={openLogDialog}>Log Swap Request</Button>

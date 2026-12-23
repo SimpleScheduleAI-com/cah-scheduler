@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { coverageAnswer, coverageReason } from "@/lib/coverage/request-view";
 import { roleLabel } from "@/lib/staffing/labels";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
@@ -34,10 +35,7 @@ import { X } from "lucide-react";
 import { EntityHistoryDialog } from "@/components/ui/entity-history-dialog";
 import { GuideNudge } from "@/components/ui/guide-nudge";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
-import {
-  isPracticeText,
-  stripPracticeMarker,
-} from "@/lib/onboarding/practice-marker";
+import { isPracticeText } from "@/lib/onboarding/practice-marker";
 import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dialog";
 import { fetchJson } from "@/lib/fetch-json";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
@@ -110,9 +108,14 @@ interface CoverageRequestData {
     note: string | null;
     createdAt: string;
     cautions?: string[];
+    /** False when the rules no longer let her take it. */
+    canTake?: boolean;
   }[];
   /** Why none of the hospital's own staff can take it; absent when somebody can. */
   nobodyReason?: string;
+  /** The live check failed: nothing is known about who can take it. */
+  notChecked?: boolean;
+  filledByName?: string | null;
 }
 
 const PRIORITY_VARIANTS: Record<
@@ -345,6 +348,9 @@ export default function CoverageRequestsPage() {
   const ownStaff = (selectedRequest?.recommendations ?? []).filter(
     (c) => c.staffId !== "agency",
   );
+  const windowLine = selectedRequest
+    ? coverageAnswer(selectedRequest).line
+    : null;
   const shownStaff = visibleCandidates(ownStaff, showAllCandidates);
 
   return (
@@ -448,7 +454,7 @@ export default function CoverageRequestsPage() {
                   <TableHead>Shift</TableHead>
                   <TableHead>Unit</TableHead>
                   <TableHead>Original Staff</TableHead>
-                  <TableHead>Top Recommendation</TableHead>
+                  <TableHead>Recommended or Assigned</TableHead>
                   <TableHead>Priority</TableHead>
                   <TableHead>Status</TableHead>
                   <TableActionsHead />
@@ -456,7 +462,7 @@ export default function CoverageRequestsPage() {
               </TableHeader>
               <TableBody>
                 {filteredRequests.map((req) => {
-                  const topCandidate = req.recommendations?.[0];
+                  const { candidate: topCandidate, line } = coverageAnswer(req);
                   const isPractice = isPracticeOpenShift(req);
                   const badge = openShiftStatusBadge(req);
                   return (
@@ -505,15 +511,10 @@ export default function CoverageRequestsPage() {
                               {topCandidate.reasons[0]}
                             </div>
                           </div>
+                        ) : stillNeedsNurse(req.status) ? (
+                          <p className="text-xs text-amber-600">{line}</p>
                         ) : (
-                          <span className="text-muted-foreground italic">
-                            No candidates found
-                          </span>
-                        )}
-                        {req.nobodyReason && (
-                          <p className="mt-1 text-xs text-amber-600">
-                            {req.nobodyReason}
-                          </p>
+                          <span className="text-muted-foreground">{line}</span>
                         )}
                       </TableCell>
                       <TableCell>
@@ -647,8 +648,10 @@ export default function CoverageRequestsPage() {
                 </p>
                 <p>
                   <strong>Reason:</strong>{" "}
-                  {stripPracticeMarker(selectedRequest.reasonDetail) ||
-                    selectedRequest.reason}
+                  {coverageReason(
+                    selectedRequest.reason,
+                    selectedRequest.reasonDetail,
+                  )}
                 </p>
               </div>
 
@@ -682,10 +685,8 @@ export default function CoverageRequestsPage() {
                     ? `Top ${shownStaff.length} Recommendations`
                     : "Recommendations"}
                 </h4>
-                {selectedRequest.nobodyReason && (
-                  <p className="text-sm text-amber-600">
-                    {selectedRequest.nobodyReason}
-                  </p>
+                {windowLine && (
+                  <p className="text-sm text-amber-600">{windowLine}</p>
                 )}
                 {shownStaff.map((candidate, index) => (
                   <div
@@ -890,7 +891,7 @@ export default function CoverageRequestsPage() {
                               <Badge variant="secondary" className="text-xs">
                                 Volunteered
                               </Badge>
-                              {alsoRecommended && (
+                              {i.canTake !== false && alsoRecommended && (
                                 <Badge className="text-xs">
                                   Also recommended
                                 </Badge>
@@ -899,6 +900,11 @@ export default function CoverageRequestsPage() {
                             {i.note && (
                               <p className="text-xs text-muted-foreground">
                                 “{i.note}”
+                              </p>
+                            )}
+                            {i.canTake === false && (
+                              <p className="text-xs text-amber-600">
+                                She can no longer take this shift.
                               </p>
                             )}
                             {i.cautions?.map((caution) => (
@@ -912,7 +918,7 @@ export default function CoverageRequestsPage() {
                           </div>
                           <Button
                             onClick={() => handleApproveCandidate(i.staffId)}
-                            disabled={saving}
+                            disabled={saving || i.canTake === false}
                             variant="outline"
                             className="shrink-0"
                           >

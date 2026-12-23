@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { countOf } from "@/lib/text/count";
 import { Button } from "@/components/ui/button";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
 import {
@@ -425,8 +426,8 @@ export default function SetupPage() {
                 </h3>
                 <p className="text-muted-foreground mb-1">
                   Imported {result.imported?.staff} staff,{" "}
-                  {result.imported?.units} units, and{" "}
-                  {result.imported?.holidays} holidays.
+                  {countOf(result.imported?.units ?? 0, "unit")}, and{" "}
+                  {countOf(result.imported?.holidays ?? 0, "holiday")}.
                 </p>
                 <div className="mx-auto mb-6 flex max-w-md items-center gap-2.5 rounded-lg border border-primary/30 bg-accent/50 px-3.5 py-2.5 text-left text-sm">
                   <span className="relative flex h-2.5 w-2.5 shrink-0">

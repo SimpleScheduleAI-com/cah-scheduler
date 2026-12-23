@@ -245,7 +245,7 @@ describe("a swap the manager enters for two nurses", () => {
     const { status, body } = await w.create(w.body);
     expect(status).toBe(201);
     expect(w.told("ann")).toEqual(["Swap with bea Test: do you agree?"]);
-    expect(w.told("bea")).toEqual(["Swap request from ann Test"]);
+    expect(w.told("bea")).toEqual(["Swap with ann Test: do you agree?"]);
     const refused = await w.approve(body.id);
     expect(refused.status).toBe(409);
     expect(refused.body.error).toBe(BOTH_WAIT);
@@ -280,7 +280,7 @@ describe("a swap the manager enters for two nurses", () => {
       denialReason: "ann Test declined the swap",
     });
     expect(w.told("bea")).toEqual([
-      "Swap request from ann Test",
+      "Swap with ann Test: do you agree?",
       "Swap request closed",
     ]);
     expect((await w.approve(body.id)).status).toBe(409);
@@ -296,7 +296,7 @@ describe("a swap the manager enters for two nurses", () => {
       "Nurse manager recorded that both ann Test and bea Test agreed to this swap",
     ]);
     expect(w.told("ann")).toEqual(["bea Test accepted your swap"]);
-    expect(w.told("bea")).toEqual(["Swap request from ann Test"]);
+    expect(w.told("bea")).toEqual(["Swap with ann Test"]);
     expect(w.everything().notifications.map((n) => n.body)).toContain(
       `${MON} ↔ ${WED}. Your manager recorded that you agreed.`,
     );

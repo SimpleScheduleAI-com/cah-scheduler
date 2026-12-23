@@ -1152,10 +1152,12 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   test it with your own `startsWith`: use `swap-agreement.ts`. A pending request with no notes
   means that the nurse who asked has agreed and her colleague has not. Code that inserts a
   request on somebody's behalf must say who agreed, or it cannot be approved.
-- **A nurse cannot withdraw her own swap request** (`roles.ts` gives her no
-  DELETE). A request nobody answers waits until the manager decides it or
-  another swap for one of its shifts is approved, and the same request cannot be
-  made again meanwhile. She can still ask another colleague.
+- **A nurse withdraws her own swap request with PUT `{action: "withdraw"}` (1.33.1),** not
+  DELETE (`roles.ts` gives her none, and the record must stay). The row is "cancelled" and
+  its reason is in `denial_reason`.
+- **`open_shift.recommendations` and `reason_detail` are from the moment the request was made
+  (1.33.1).** Never show them as advice: use `coverageAnswer` and `coverageReason`
+  (`src/lib/coverage/request-view.ts`) on what GET `/api/open-shifts` returns.
 
 - **An assignment that something names cannot be deleted (1.32.6).** Swap requests,
   callouts and `open_shift.filled_by_assignment_id` point to it with a foreign key, so

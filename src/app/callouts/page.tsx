@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { countOf } from "@/lib/text/count";
 import { roleLabel } from "@/lib/staffing/labels";
 import { isWorkingStatus } from "@/lib/staffing/working-status";
 import { useToast } from "@/components/ui/toast";
@@ -514,7 +515,10 @@ export default function CalloutsPage() {
         <div>
           <h1 className="text-2xl font-bold">Callout Management</h1>
           <p className="mt-1 text-muted-foreground">
-            {callouts.filter((c) => c.status === "open").length} open callouts
+            {countOf(
+              callouts.filter((c) => c.status === "open").length,
+              "open callout",
+            )}
           </p>
         </div>
         <Button

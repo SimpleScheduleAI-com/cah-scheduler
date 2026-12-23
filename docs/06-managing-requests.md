@@ -195,6 +195,7 @@ A swap between two nurses happens only when **both** agree. You cannot approve i
 - If the colleague has no login and tells you in person, open the request with **Review** and click **"Record that Ann Lee agreed"**. The app asks once more: "Only do this if Ann Lee told you so." The change log shows that you recorded it. This does not approve the swap; you do that next.
 - If you log a swap for two nurses yourself, tick **"Both Ann Lee and Bea Hill have agreed to this swap"** if they have. Without the tick the request waits, and both nurses are asked on their pages.
 - If either nurse declines, the request is closed with the reason "Ann Lee declined the swap", and the other nurse is told. A nurse can still decline after saying yes, until you decide.
+- The nurse who asked can take her request back with **Withdraw request** on her own page, until you decide. No shift changes, her colleague is told, and your table shows "Ann Lee withdrew the request".
 
 An **open request** is different: nobody else is in it yet, so the nurse's own request is enough.
 
@@ -416,7 +417,7 @@ A written reason protects the hospital from fairness disputes. Staff have a righ
 **What you see:**
 
 - List of all swap requests with requesting staff, their shift, target staff, and target shift
-- Where each request stands: "Waiting for Ann Lee to agree", "Both agreed: ready for your decision", "Ann Lee declined", Approved or Denied, and why it was denied. The line at the top counts how many are ready for you and how many wait for a nurse
+- Where each request stands: "Waiting for Ann Lee to agree", "Both agreed: ready for your decision", "Ann Lee declined", "Ann Lee withdrew the request", Approved or Denied, and why it was denied. The line at the top counts how many are ready for you and how many wait for a nurse
 
 **What you can do:**
 

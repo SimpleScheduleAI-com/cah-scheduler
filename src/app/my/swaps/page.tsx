@@ -14,10 +14,13 @@ import { useSession } from "@/lib/auth/use-session";
 import { SHIFT_GONE } from "@/lib/swap/shift-gone";
 import {
   askedToAgree,
+  canWithdraw,
   denialText,
+  enteredByManager,
   sidesStillToAgree,
   swapStanding,
 } from "@/lib/swap/swap-agreement";
+import { WithdrawRequest } from "@/components/swaps/withdraw-request";
 import { fetchJson } from "@/lib/fetch-json";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { useToast } from "@/components/ui/toast";
@@ -61,6 +64,8 @@ interface SwapRequest {
   target: { firstName: string; lastName: string } | null;
   requestorShiftDate: string | null;
   targetShiftDate: string | null;
+  requestorShiftType: string | null;
+  targetShiftType: string | null;
 }
 
 // Colleague + their upcoming shifts, from GET /api/my/swap-options.
@@ -91,6 +96,20 @@ function shiftTypeLabel(t: string): string {
 
 function fmtDate(d: string | null): string {
   return d ? format(new Date(d + "T00:00:00"), "EEE, MMM d") : SHIFT_GONE;
+}
+
+const SHIFT_TYPES: Record<string, string> = {
+  day: "Day",
+  evening: "Evening",
+  night: "Night",
+  on_call: "On call",
+};
+
+/** "Mon, Jan 11 · Night" */
+function fmtShift(date: string | null, type: string | null): string {
+  return date && type
+    ? `${fmtDate(date)} · ${SHIFT_TYPES[type] ?? type}`
+    : fmtDate(date);
 }
 
 /** Label + style for a swap in the "My requests" list. */
@@ -130,25 +149,28 @@ function SwapToAnswer({
   swap: SwapRequest;
   staffId: string | null;
 }) {
-  // The manager entered it with her as the first nurse.
+  // The manager can enter one with her as the first nurse.
   const isFirst = swap.requestingStaffId === staffId;
-  const shifts = isFirst
-    ? [swap.targetShiftDate, swap.requestorShiftDate]
-    : [swap.requestorShiftDate, swap.targetShiftDate];
+  const byManager = isFirst || enteredByManager(swap);
+  const shifts = [
+    fmtShift(swap.requestorShiftDate, swap.requestorShiftType),
+    fmtShift(swap.targetShiftDate, swap.targetShiftType),
+  ];
+  if (isFirst) shifts.reverse();
   return (
     <>
       <div className="text-sm">
-        {isFirst && "Your manager entered a swap with "}
+        {byManager && "Your manager entered a swap with "}
         <span className="font-medium">
           {fullName(isFirst ? swap.target : swap.requestor)}
         </span>
-        {isFirst ? "." : " wants to swap."}
+        {byManager ? "." : " wants to swap."}
       </div>
       <div className="grid grid-cols-2 gap-2 text-sm">
         {["Their shift", "Your shift"].map((label, i) => (
           <div key={label} className="rounded-md bg-muted/60 p-2">
             <div className="text-[11px] text-muted-foreground">{label}</div>
-            <div className="font-medium">{fmtDate(shifts[i])}</div>
+            <div className="font-medium">{shifts[i]}</div>
           </div>
         ))}
       </div>
@@ -168,6 +190,7 @@ export default function SwapsPage() {
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [actingId, setActingId] = useState<string | null>(null);
+  const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
 
   // Directed-swap dialog state (step 2 + step 3).
   const [colleagues, setColleagues] = useState<SwapOptionColleague[]>([]);
@@ -293,7 +316,10 @@ export default function SwapsPage() {
     [swaps, staffId, needsResponse, agreed],
   );
 
-  async function respond(swapId: string, action: "accept" | "decline") {
+  async function respond(
+    swapId: string,
+    action: "accept" | "decline" | "withdraw",
+  ) {
     setActingId(swapId);
     try {
       const res = await fetch(`/api/swap-requests/${swapId}`, {
@@ -308,6 +334,8 @@ export default function SwapsPage() {
           description: data.error ?? "Please try again.",
           variant: "error",
         });
+        // Somebody may have decided it meanwhile: show where it stands now.
+        await fetchSwaps();
         return;
       }
       const saved: SwapRequest | null = await res.json().catch(() => null);
@@ -321,7 +349,11 @@ export default function SwapsPage() {
                   : "Sent to your manager for final approval.",
               variant: "success",
             }
-          : { title: "Swap declined", variant: "default" },
+          : {
+              title:
+                action === "withdraw" ? "Request withdrawn" : "Swap declined",
+              variant: "default",
+            },
       );
       await fetchSwaps();
     } catch {
@@ -331,6 +363,7 @@ export default function SwapsPage() {
         variant: "error",
       });
     } finally {
+      setWithdrawingId(null);
       setActingId(null);
     }
   }
@@ -522,11 +555,11 @@ export default function SwapsPage() {
                     <CardContent className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 p-4">
                       <div className="space-y-0.5">
                         <div className="font-medium">
-                          {fmtDate(s.requestorShiftDate)}
+                          {fmtShift(s.requestorShiftDate, s.requestorShiftType)}
                         </div>
                         <div className="text-sm text-muted-foreground">
                           {s.targetStaffId
-                            ? `Swap with ${fullName(s.target)}`
+                            ? `Swap with ${fullName(s.target)}${s.targetShiftDate ? `, ${fmtShift(s.targetShiftDate, s.targetShiftType)}` : ""}`
                             : "Open swap — manager will find a match"}
                         </div>
                         {!meta.label.endsWith(" declined") && denialText(s) && (
@@ -541,6 +574,20 @@ export default function SwapsPage() {
                       >
                         {meta.label}
                       </Badge>
+                      {staffId && canWithdraw(s, staffId) && (
+                        <div className="w-full">
+                          <WithdrawRequest
+                            colleague={
+                              s.targetStaffId ? fullName(s.target) : null
+                            }
+                            confirming={withdrawingId === s.id}
+                            saving={actingId === s.id}
+                            onAsk={() => setWithdrawingId(s.id)}
+                            onCancel={() => setWithdrawingId(null)}
+                            onConfirm={() => respond(s.id, "withdraw")}
+                          />
+                        </div>
+                      )}
                     </CardContent>
                   </Card>
                 );

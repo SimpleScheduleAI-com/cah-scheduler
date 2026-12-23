@@ -18,6 +18,7 @@ import {
   stillNeedsNurse,
 } from "@/lib/coverage/open-shift-status";
 import { isReplacedRecord } from "@/lib/schedules/replaced-record";
+import { nurseName } from "@/lib/swap/record-agreement";
 import { reopenIfCoverable } from "@/lib/coverage/reopen-open-shift";
 
 export async function GET() {
@@ -76,7 +77,14 @@ export async function GET() {
   // again too, and goes back to pending when somebody now can.
   const enriched = await Promise.all(
     coverageRequests.map(async (r) => {
-      if (!stillNeedsNurse(r.status)) return { ...r, everyone: null };
+      // Closed: what was recommended then says nothing now.
+      if (!stillNeedsNurse(r.status))
+        return {
+          ...r,
+          recommendations: [],
+          filledByName: r.filledByStaffId ? nurseName(r.filledByStaffId) : null,
+          everyone: null,
+        };
       try {
         const found = await findCandidatesForShift(
           r.shiftId,
@@ -94,8 +102,13 @@ export async function GET() {
           everyone: found.candidates,
         };
       } catch {
-        // If refresh fails, fall back to stored snapshot
-        return { ...r, everyone: null };
+        // The saved list may name a nurse who cannot take it any more.
+        return {
+          ...r,
+          recommendations: [],
+          notChecked: true,
+          everyone: null,
+        };
       }
     }),
   );
@@ -140,6 +153,8 @@ export async function GET() {
         createdAt: i.createdAt,
         cautions:
           everyone?.find((c) => c.staffId === i.staffId)?.cautions ?? [],
+        // She may have raised her hand before her week changed.
+        canTake: everyone?.some((c) => c.staffId === i.staffId) ?? true,
       })),
   }));
 

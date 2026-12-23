@@ -261,9 +261,6 @@ describe("an open shift nobody could take", () => {
         const saved = openShiftOf(w, id);
         expect(saved.status).toBe("pending_approval");
         expect(saved.recommendations?.[0].staffId).toBe("ann");
-        expect(saved.reasonDetail).toBe(
-          "Leave approved - replacement candidates found",
-        );
         expect(w.snapshot().audit.map((a) => a.entityId)).toEqual([id]);
         expect(notices(w)).toBe(before);
       } finally {

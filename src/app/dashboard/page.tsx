@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef } from "react";
+import { countOf } from "@/lib/text/count";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -1221,7 +1222,7 @@ export default function DashboardPage() {
             <CardContent className="pt-4">
               <p className="text-base font-semibold">Manage Staff</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                {data.staffCount} active members
+                {countOf(data.staffCount, "active member")}
               </p>
             </CardContent>
           </Card>

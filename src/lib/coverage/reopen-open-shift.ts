@@ -34,11 +34,6 @@ export function reopenIfCoverable(
         status: "pending_approval",
         recommendations: found.candidates.slice(0, 3),
         escalationStepsChecked: found.escalationStepsChecked,
-        reasonDetail:
-          current.reasonDetail?.replace(
-            "no candidates available",
-            "replacement candidates found",
-          ) ?? null,
       })
       .where(stillClosed)
       .run();

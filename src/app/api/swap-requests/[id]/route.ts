@@ -26,6 +26,7 @@ import {
   declinedReason,
   isOpenSwap,
 } from "@/lib/swap/swap-agreement";
+import { withdrawRequest } from "@/lib/swap/withdraw-request";
 import { nurseName, recordAgreement } from "@/lib/swap/record-agreement";
 import {
   alreadyDecidedMessage,
@@ -101,13 +102,23 @@ export async function PUT(
   // This is the ONLY PUT a nurse may make (roles.ts allows the route; this
   // handler enforces the rest). An "accept" keeps the swap PENDING and records
   // the agreement (lib/swap/swap-agreement.ts); the manager decides. A "decline"
-  // closes it.
+  // closes it. The nurse who asked may "withdraw" her request until it is decided.
   // -------------------------------------------------------------------------
   const role = request.headers.get("x-user-role");
   if (role === "nurse") {
     const callerStaffId = request.headers.get("x-staff-id");
     const action = body.action;
     const asked = callerStaffId ? askedToAgree(existing, callerStaffId) : null;
+
+    if (
+      action === "withdraw" &&
+      callerStaffId &&
+      callerStaffId === existing.requestingStaffId
+    ) {
+      return existing.status === "pending"
+        ? NextResponse.json(withdrawRequest(existing))
+        : refused(alreadyDecidedMessage(existing.status));
+    }
 
     // Guard the whole nurse contract: she must be asked for her agreement, the
     // swap must still be pending, and the action must be accept|decline.

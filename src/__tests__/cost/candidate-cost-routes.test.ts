@@ -238,7 +238,7 @@ describe("replacement candidates show what the shift would cost", () => {
     );
   });
 
-  it("GET /api/open-shifts: live recommendations carry the figure; a stored old row stays as stored", async () => {
+  it("GET /api/open-shifts: live recommendations carry the figure; a filled row recommends nobody (1.33.1)", async () => {
     const s = await seed();
     const mk = (status: "approved" | "filled", recommendations: unknown[]) =>
       s.db
@@ -254,7 +254,7 @@ describe("replacement candidates show what the shift would cost", () => {
         .returning()
         .get();
     const live = mk("approved", []);
-    // A recommendation stored before this change: no cost fields at all.
+    // Saved when the request was made: out of date, so it is not sent.
     const old = mk("filled", [
       {
         staffId: s.flo.id,
@@ -286,7 +286,6 @@ describe("replacement candidates show what the shift would cost", () => {
     );
     expect(nora).toMatchObject({ estimatedCost: null, overtimeHours: 0 });
 
-    expect(oldRow.recommendations[0]).not.toHaveProperty("estimatedCost");
-    expect(oldRow.recommendations[0]).not.toHaveProperty("overtimeHours");
+    expect(oldRow.recommendations).toEqual([]);
   });
 });

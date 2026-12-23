@@ -122,14 +122,24 @@ export function composeSwapRequested(params: {
   targetShiftDate: string | null;
   /** The manager entered the request with her agreement already given. */
   agreementRecorded?: boolean;
+  /** The manager entered the request, so the other nurse did not ask. */
+  enteredByManager?: boolean;
 }): NotificationDraft {
   const theirs = params.requesterShiftDate ?? "their shift";
   const yours = params.targetShiftDate ?? "your shift";
   return {
     staffId: params.targetStaffId,
     type: "swap_requested",
-    title: `Swap request from ${params.requesterName}`,
-    body: `${theirs} ↔ ${yours}${params.agreementRecorded ? ". Your manager recorded that you agreed." : ""}`,
+    title: !params.enteredByManager
+      ? `Swap request from ${params.requesterName}`
+      : `Swap with ${params.requesterName}${params.agreementRecorded ? "" : ": do you agree?"}`,
+    body: `${theirs} ↔ ${yours}${
+      params.agreementRecorded
+        ? ". Your manager recorded that you agreed."
+        : params.enteredByManager
+          ? ". Your manager entered this swap."
+          : ""
+    }`,
     href: "/my/swaps",
   };
 }

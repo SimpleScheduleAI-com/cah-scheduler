@@ -4,6 +4,7 @@ import {
   staff,
   assignment,
   shift,
+  shiftDefinition,
   exceptionLog,
   notification,
 } from "@/db/schema";
@@ -25,6 +26,20 @@ import {
   isOpenSwap,
   withAgreement,
 } from "@/lib/swap/swap-agreement";
+
+/** Day, evening, night or on call; null when the shift is gone. */
+function shiftTypeOf(
+  row: { shiftDefinitionId: string } | null | undefined,
+): string | null {
+  if (!row) return null;
+  return (
+    db
+      .select({ shiftType: shiftDefinition.shiftType })
+      .from(shiftDefinition)
+      .where(eq(shiftDefinition.id, row.shiftDefinitionId))
+      .get()?.shiftType ?? null
+  );
+}
 
 export async function GET(request: Request) {
   if (nurseWithoutStaff(request)) return nurseWithoutStaffResponse();
@@ -92,6 +107,8 @@ export async function GET(request: Request) {
         : null,
       requestorShiftDate: requestorShift?.date || null,
       targetShiftDate: targetShift?.date || null,
+      requestorShiftType: shiftTypeOf(requestorShift),
+      targetShiftType: shiftTypeOf(targetShift),
     };
   });
 
@@ -359,6 +376,7 @@ export async function POST(request: Request) {
           requesterShiftDate: reqShift?.date ?? null,
           targetShiftDate: tgtShift?.date ?? null,
           agreementRecorded: bothAgreed,
+          enteredByManager: enteredForTwo,
         }),
       );
       // Entered by the manager: the other nurse hears of it too.

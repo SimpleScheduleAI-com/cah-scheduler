@@ -199,9 +199,8 @@ function openCoverage(
   }
 
   const { candidates, escalationStepsChecked } = plan.search!;
-  const status = candidates.some((c) => c.staffId !== "agency")
-    ? "pending_approval"
-    : "no_candidates";
+  const ownStaff = candidates.filter((c) => c.staffId !== "agency").length;
+  const status = ownStaff > 0 ? "pending_approval" : "no_candidates";
   db.insert(openShift)
     .values({
       id: plan.openShiftId,
@@ -209,7 +208,8 @@ function openCoverage(
       originalStaffId: staffId,
       originalAssignmentId: a.assignmentId,
       reason: "leave_approved",
-      reasonDetail: `Leave approved - ${candidates.length > 0 ? "replacement candidates found" : "no candidates available"}`,
+      // Not who was found: that changes, and the page asks again each time.
+      reasonDetail: "Leave approved",
       status,
       priority: plan.daysUntilShift > 14 ? "low" : "normal",
       recommendations: candidates.slice(0, 3),
@@ -220,7 +220,7 @@ function openCoverage(
     entityType: "open_shift",
     entityId: plan.openShiftId,
     action: "open_shift_created",
-    description: `Coverage request created for shift on ${a.date}. Found ${candidates.length} candidate(s). Status: ${status}`,
+    description: `Coverage request created for shift on ${a.date}. At that time ${ownStaff === 0 ? "none" : ownStaff} of your staff could take it.`,
     newState: {
       candidates: candidates.map((c) => ({
         staffId: c.staffId,

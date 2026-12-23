@@ -345,7 +345,8 @@ export default function LeavePage() {
         <div>
           <h1 className="text-2xl font-bold">Leave Management</h1>
           <p className="mt-1 text-muted-foreground">
-            {leaveRequests.length} total requests ({pendingCount} pending)
+            {countOf(leaveRequests.length, "request")} in total ({pendingCount}{" "}
+            pending)
           </p>
         </div>
         <Button onClick={() => setDialogOpen(true)}>New Leave Request</Button>

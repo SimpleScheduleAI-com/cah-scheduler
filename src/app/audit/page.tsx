@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { countOf } from "@/lib/text/count";
 import { format, formatDistanceToNow, isAfter, subHours } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -60,6 +61,12 @@ const actionLabels: Record<string, string> = {
   schedule_auto_generated: "Schedule Generated",
   open_shift_created: "Open Shift Created",
   open_shift_filled: "Open Shift Filled",
+  open_shift_cancelled: "Open Shift Cancelled",
+  open_shift_interest: "Hand Raised",
+  open_shift_interest_withdrawn: "Raised Hand Taken Back",
+  agency_called: "Agency Requested",
+  scenario_applied: "Option Applied",
+  callout_created_for_leave: "Callout Created (Leave)",
   acuity_changed: "Census Tier Changed",
   census_changed: "Census Count Changed",
   assignment_cancelled_for_leave: "Assignment Cancelled (Leave)",
@@ -261,7 +268,9 @@ export default function AuditPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Event Log ({logs.length} entries)</CardTitle>
+          <CardTitle>
+            Event Log ({countOf(logs.length, "entry", "entries")})
+          </CardTitle>
         </CardHeader>
         <CardContent>
           {loading ? (

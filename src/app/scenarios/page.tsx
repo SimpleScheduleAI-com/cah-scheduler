@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef, Suspense } from "react";
+import { countOf } from "@/lib/text/count";
 import { useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -826,7 +827,8 @@ function ScenariosPageContent() {
       {jobStatus?.status === "completed" && jobStatus.warnings.length > 0 && (
         <div className="mb-6 rounded-lg border border-yellow-300 bg-yellow-50 p-4">
           <p className="mb-2 text-sm font-medium text-yellow-800">
-            {jobStatus.warnings.length} shift(s) could not be fully staffed
+            {countOf(jobStatus.warnings.length, "shift")} could not be fully
+            staffed
           </p>
           <ul className="space-y-1 text-xs text-yellow-700">
             {jobStatus.warnings.map((w) => (
