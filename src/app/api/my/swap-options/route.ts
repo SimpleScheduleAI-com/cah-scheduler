@@ -9,6 +9,10 @@ import {
 import { eq, and, gte, lte, ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { eligibleSwapColleagues } from "@/lib/swap/swap-options";
+import {
+  nurseWithoutStaff,
+  nurseWithoutStaffResponse,
+} from "@/lib/auth/nurse-scope";
 
 /**
  * GET /api/my/swap-options?assignmentId=<myAssignmentId>
@@ -20,11 +24,13 @@ import { eligibleSwapColleagues } from "@/lib/swap/swap-options";
  *
  * Ownership: the requesting nurse is identified from the x-staff-id header (set
  * by middleware when AUTH_ENABLED). The `assignmentId` must belong to that
- * nurse; a nurse cannot enumerate options for someone else's assignment. When
+ * nurse; a nurse cannot enumerate options for someone else's assignment, and a
+ * nurse sign-in with no staff record is refused. When
  * AUTH_ENABLED is off, the header is absent and the assignment's own staffId is
  * used as the requester identity (dev/open mode).
  */
 export async function GET(request: Request) {
+  if (nurseWithoutStaff(request)) return nurseWithoutStaffResponse();
   const { searchParams } = new URL(request.url);
   const assignmentId = searchParams.get("assignmentId");
 
@@ -51,11 +57,7 @@ export async function GET(request: Request) {
   // Ownership: nurses may only request options for their OWN assignment.
   const role = request.headers.get("x-user-role");
   const callerStaffId = request.headers.get("x-staff-id");
-  if (
-    role === "nurse" &&
-    callerStaffId &&
-    myAssignment.staffId !== callerStaffId
-  ) {
+  if (role === "nurse" && myAssignment.staffId !== callerStaffId) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

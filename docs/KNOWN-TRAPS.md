@@ -1089,7 +1089,10 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   reachable unless `roles.ts` lets the route and method through (Withdraw was
   blocked for this reason), and a route being reachable is not a permission:
   every nurse-reachable handler must scope by `x-staff-id` (availability and
-  swap requests did not).** Fixed in 1.23.2. When you add a nurse route, add
+  swap requests did not).** Fixed in 1.23.2; `my/notifications` and
+  `my/swap-options` were missed then and fixed in 1.32.1. A guard written as
+  `role === "nurse" && staffId && …` is the pattern to look for: it skips the
+  check for exactly the sign-in that must be refused. When you add a nurse route, add
   the `roles.ts` rule, the handler's own-row check and a test for both. A nurse
   session with no staff id (a sign-in not linked to a staff record) must be
   refused (`nurseWithoutStaff`, `src/lib/auth/nurse-scope.ts`), never fall back

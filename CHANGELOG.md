@@ -50,13 +50,19 @@ schedule generator are unchanged.
   other change by hand uses, so a nurse who drops below 40 hours also loses her
   mark. Marks stored by earlier swaps are corrected at the next change in that
   nurse's week or the next generation, not by this update.
+- **A nurse sign-in with no staff record is refused** by her notifications and by
+  the list of colleagues for a swap (`app/api/my/notifications/route.ts`,
+  `app/api/my/swap-options/route.ts`), as the other nurse routes do since 1.23.2.
+  With a staff id in the address she could read another nurse's notifications,
+  mark them read, or list swap options for another nurse's shift. Managers and
+  sign-in off are unchanged.
 - **A refused denial is shown** (`app/swaps/page.tsx`): the page said "Swap
   denied" whatever the server answered.
 - Docs: `RULES_SPECIFICATION.md` (1.24.1: §3.10, §10.1, labor cost),
   `docs/05-scheduling-rules.md`, `docs/06-managing-requests.md`,
   `docs/09-using-the-app.md`, `docs/ARCHITECTURE.md`, `docs/KNOWN-TRAPS.md`.
-- Tests: new `swap/swap-ownership.test.ts` and `swap/swap-overtime.test.ts` (the
-  real routes on a scratch database); `swap/approve-stale-assignment.test.ts` and
+- Tests: new `swap/swap-ownership.test.ts`, `swap/swap-overtime.test.ts` and
+  `nurse/own-data-only.test.ts` (the real routes on a scratch database); `swap/approve-stale-assignment.test.ts` and
   `swap/create-ownership.test.ts` adjusted.
 
 ---
