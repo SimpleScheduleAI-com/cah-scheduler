@@ -7,7 +7,6 @@ import {
   addDays,
   getWeekendId as saturdayOfWeekend,
   isWeekend,
-  parseUTC,
 } from "@/lib/date/week";
 import {
   periodOfDates,
@@ -17,6 +16,10 @@ import {
   weekendsOverLimit,
 } from "@/lib/engine/scheduler/weekends-worked";
 
+import {
+  longestRunByStaff,
+  runOutsideRows,
+} from "@/lib/engine/scheduler/weekend-run-facts";
 import { WEEKEND_LIMIT_RULE_NAME } from "./rule-names";
 
 /** What the Fairness Flags card shows for the weekend limit (it read "Weekend Shifts Required" before 1.26.0). */
@@ -151,7 +154,8 @@ export const weekendCountRule: RuleEvaluator = {
 /**
  * Consecutive Weekend Rule (Soft)
  * Penalize staff who work more than the allowed consecutive weekends.
- * Default max is 2 consecutive weekends. Regular staff only: per-diem and agency
+ * Default max is 2 consecutive weekends, weekends worked in earlier schedules
+ * counted (1.34.0). Regular staff only: per-diem and agency
  * staff choose the days they offer and are never flagged.
  */
 export const consecutiveWeekendRule: RuleEvaluator = {
@@ -164,100 +168,39 @@ export const consecutiveWeekendRule: RuleEvaluator = {
 
     const maxConsecutive = context.unitConfig?.maxConsecutiveWeekends ?? 2;
 
-    // Helper to get weekend identifier (year-week)
-    // Maps both Saturday AND Sunday to the same identifier by anchoring on Saturday.
-    // Without this, Saturday (end of one ISO week) and Sunday (start of next ISO week)
-    // would produce different week numbers, incorrectly treating them as separate weekends.
-    // Read in UTC (date/week.ts): the same weekend on a server in any time zone.
-    const getWeekendId = (dateStr: string): string => {
-      const saturday = parseUTC(saturdayOfWeekend(dateStr));
-      const year = saturday.getUTCFullYear();
-      const startOfYear = new Date(Date.UTC(year, 0, 1));
-      const days = Math.floor(
-        (saturday.getTime() - startOfYear.getTime()) / (24 * 60 * 60 * 1000),
-      );
-      const weekNum = Math.ceil((days + startOfYear.getUTCDay() + 1) / 7);
-      return `${year}-W${weekNum}`;
-    };
-
-    // Group weekend shifts by staff: the weekends she works in THIS schedule,
-    // and apart the weekends she works in other schedules (before, after and
-    // inside this one, any unit). Outside weekends extend a streak; a streak is
-    // reported only when it contains a weekend of this schedule.
-    const staffWeekends = new Map<string, Set<string>>();
-    const outsideWeekends = new Map<string, Set<string>>();
-    for (const a of context.assignments) {
-      if (!isWeekend(a.date)) continue;
-      const weekendId = getWeekendId(a.date);
-      const existing = staffWeekends.get(a.staffId) ?? new Set();
-      existing.add(weekendId);
-      staffWeekends.set(a.staffId, existing);
-    }
-    for (const p of context.priorAssignments ?? []) {
-      if (!isWeekend(p.date) || !staffWeekends.has(p.staffId)) continue;
-      const ids = outsideWeekends.get(p.staffId) ?? new Set<string>();
-      ids.add(getWeekendId(p.date));
-      outsideWeekends.set(p.staffId, ids);
-    }
-
-    // "2026-W9" -> [2026, 9]; sorted by year, then week number (a plain string
-    // sort puts W10 before W9).
-    const parts = (id: string): [number, number] => {
-      const [y, w] = id.split("-W").map(Number);
-      return [y, w];
-    };
-
-    // Check consecutive weekends for each staff
-    for (const [staffId, ownIds] of staffWeekends) {
-      const staffInfo = context.staffMap.get(staffId);
-      if (!staffInfo || !isRegularStaff(staffInfo)) continue;
-
-      const all = new Set([...ownIds, ...(outsideWeekends.get(staffId) ?? [])]);
-      const sorted = [...all].sort((x, y) => {
-        const [xy, xw] = parts(x);
-        const [yy, yw] = parts(y);
-        return xy - yy || xw - yw;
+    // Her longest run that holds a weekend of THIS schedule, by the one
+    // definition of a run (weekend-run-facts.ts), which the builder, the
+    // repair step and the cards count with. Weekends elsewhere lengthen it:
+    // other units inside the period, just after it, and earlier schedules
+    // (the record of 1.34.0; until then only the 7 days before were seen).
+    const longest = longestRunByStaff(
+      context.assignments,
+      runOutsideRows(context.priorAssignments ?? [], context.fairnessHistory),
+      (id) => {
+        const s = context.staffMap.get(id);
+        return !!s && isRegularStaff(s);
+      },
+    );
+    for (const [staffId, { weekends, elsewhere }] of longest) {
+      const staffInfo = context.staffMap.get(staffId)!;
+      const found = weekends.length;
+      if (found <= maxConsecutive) continue;
+      const reachesBack =
+        !!context.fairnessHistory &&
+        weekends[0] < context.fairnessHistory.before;
+      const where =
+        elsewhere > 0
+          ? ` (${elsewhere} of them in other schedules${reachesBack ? ", counting the weekends before this schedule" : ""})`
+          : "";
+      violations.push({
+        ruleId: "consecutive-weekends",
+        ruleName: "Consecutive Weekends Penalty",
+        ruleType: "soft",
+        shiftId: "",
+        staffId,
+        description: `${staffInfo.firstName} ${staffInfo.lastName} is scheduled for ${found} consecutive weekends, exceeding max of ${maxConsecutive}${where}`,
+        penaltyScore: (found - maxConsecutive) * 0.8,
       });
-
-      // Split into runs of consecutive weekends; keep the longest run that
-      // holds at least one weekend of this schedule.
-      let best: string[] = [];
-      let run: string[] = [];
-      const closeRun = () => {
-        if (run.some((id) => ownIds.has(id)) && run.length > best.length)
-          best = run;
-      };
-      for (let i = 0; i < sorted.length; i++) {
-        if (i > 0) {
-          const [prevYear, prevWeek] = parts(sorted[i - 1]);
-          const [currYear, currWeek] = parts(sorted[i]);
-          // Check if consecutive (same year and week diff of 1, or year boundary)
-          const isConsecutive =
-            (prevYear === currYear && currWeek === prevWeek + 1) ||
-            (currYear === prevYear + 1 && prevWeek >= 52 && currWeek === 1);
-          if (!isConsecutive) {
-            closeRun();
-            run = [];
-          }
-        }
-        run.push(sorted[i]);
-      }
-      closeRun();
-
-      const maxFound = best.length;
-      if (maxFound > maxConsecutive) {
-        const excess = maxFound - maxConsecutive;
-        const elsewhere = best.filter((id) => !ownIds.has(id)).length;
-        violations.push({
-          ruleId: "consecutive-weekends",
-          ruleName: "Consecutive Weekends Penalty",
-          ruleType: "soft",
-          shiftId: "",
-          staffId,
-          description: `${staffInfo.firstName} ${staffInfo.lastName} is scheduled for ${maxFound} consecutive weekends, exceeding max of ${maxConsecutive}${elsewhere > 0 ? ` (${elsewhere} of them in other schedules)` : ""}`,
-          penaltyScore: excess * 0.8,
-        });
-      }
     }
 
     return violations;

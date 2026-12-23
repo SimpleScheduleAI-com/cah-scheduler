@@ -28,6 +28,12 @@ import type {
 } from "@/lib/engine/scheduler/types";
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
 import { addDays, isWeekend } from "@/lib/date/week";
+import {
+  longestRunByStaff,
+  nurseRuns,
+  runOutsideRows,
+} from "@/lib/engine/scheduler/weekend-run-facts";
+import type { FairnessHistory } from "@/lib/history/fairness-history";
 import { defaultUnitConfig, makeShift, makeStaff } from "../helpers/context";
 
 const UNIT = "Med-Surg";
@@ -737,5 +743,129 @@ describe("breakWeekendRuns: guards (each case has one obstacle; without its guar
     // and 02-13) are among them, so "hard rule" no longer appears.
     expect(byGuard("weekend ceiling")).toHaveLength(14);
     expect(new Set(helpful.values())).toEqual(new Set(["weekend ceiling"]));
+  });
+});
+
+/** What earlier schedules say, for `ctx`: each nurse's weekends before the period. */
+function record(
+  weekends: Record<string, string[]>,
+  before = START,
+): FairnessHistory {
+  return {
+    before,
+    from: addDays(before, -182),
+    schedulesRead: [],
+    earlierWeekends: new Map(
+      Object.entries(weekends).map(([id, w]) => [id, new Set(w)]),
+    ),
+    available: new Map(),
+  };
+}
+
+describe("runs that begin in an earlier schedule (1.34.0)", () => {
+  const runOf = (earlier: string[], own: string[], before = START) => {
+    const outsideRows = runOutsideRows([], record({ n: earlier }, before));
+    return nurseRuns(new Set(own), new Set(outsideRows.map((r) => r.date)), 2);
+  };
+
+  it("runOutsideRows without a record returns the outside rows unchanged", () => {
+    const rows = [outside("n", "2027-01-02", "before")];
+    expect(runOutsideRows(rows, undefined)).toBe(rows);
+  });
+
+  it("with a record, the rows before the start give way to it; the others stay", () => {
+    const rows = [
+      // An abandoned draft's weekend: the record does not hold it.
+      outside("n", "2027-01-02", "before"),
+      outside("n", "2027-01-16", "inside", "ICU"),
+      outside("n", "2027-02-06", "after"),
+    ];
+    const datesOf = (weekends: string[]) =>
+      runOutsideRows(rows, record({ n: weekends }))
+        .map((r) => r.date)
+        .sort();
+    expect(datesOf([])).toEqual(["2027-01-16", "2027-02-06"]);
+    expect(datesOf(["2026-12-26", "2027-01-02"])).toEqual([
+      "2026-12-26",
+      "2027-01-02",
+      "2027-01-16",
+      "2027-02-06",
+    ]);
+  });
+
+  it("at the limit, one over and two over across the start: the count is not capped", () => {
+    const back = ["2027-01-02", "2026-12-26", "2026-12-19"];
+    for (const [n, longest, totalOver] of [
+      [1, 2, 0],
+      [2, 3, 1],
+      [3, 4, 2],
+    ])
+      expect(runOf(back.slice(0, n), ["2027-01-09"])).toEqual({
+        longest,
+        longestOver: Math.max(0, longest - 2),
+        totalOver,
+      });
+  });
+
+  it("a weekend off before the start, or a week no schedule covers, ends the run", () => {
+    expect(runOf(["2026-12-19", "2026-12-26"], ["2027-01-09"]).longest).toBe(1);
+  });
+
+  it("a weekend the start splits is one weekend", () => {
+    const sunday = "2027-01-10";
+    // Saturday 01-09 in the earlier schedule, Sunday 01-10 (weekend 01-09) here.
+    expect(runOf(["2027-01-09"], ["2027-01-09"], sunday).longest).toBe(1);
+    expect(
+      runOf(["2027-01-02", "2027-01-09"], ["2027-01-09", "2027-01-16"], sunday),
+    ).toEqual({ longest: 3, longestOver: 1, totalOver: 1 });
+    // She worked only the Sunday of it: the run still joins through it.
+    expect(
+      runOf(["2026-12-26", "2027-01-02"], ["2027-01-09"], sunday).longest,
+    ).toBe(3);
+  });
+
+  it("the weekend repair moves the shift that would make three in a row across the start", () => {
+    const input = [
+      row("n", "01-09"),
+      row("n", "01-14"),
+      row("other", "01-05"),
+      row("other", "01-19"),
+    ];
+    const staff = [nurse("n"), nurse("other")];
+    const c = ctx(staff, {
+      fairnessHistory: record({ n: ["2026-12-26", "2027-01-02"] }),
+    });
+    expect(weekendRunObjective(input, c).staffOver).toBe(1);
+    const out = breakWeekendRuns(input, c, FAIR);
+    expect(weekendRunObjective(out, c).staffOver).toBe(0);
+    expect(weekendsOf(out, "n")).toEqual([]);
+    expect(weekendsOf(out, "other")).toEqual(["01-09"]);
+    // Without the record nothing is wrong and nothing moves.
+    expect(breakWeekendRuns(input, ctx(staff), FAIR)).toBe(input);
+  });
+
+  it("nobody free to take it: the shift stays filled and the run stays counted", () => {
+    const input = [row("n", "01-09")];
+    const c = ctx([nurse("n")], {
+      fairnessHistory: record({ n: ["2026-12-26", "2027-01-02"] }),
+    });
+    expect(breakWeekendRuns(input, c, FAIR)).toBe(input);
+    expect(weekendRunObjective(input, c)).toEqual({
+      longestOver: 1,
+      staffOver: 1,
+      totalOver: 1,
+    });
+  });
+
+  it("longestRunByStaff names the weekends and how many are elsewhere", () => {
+    const own = [row("n", "01-09"), row("n", "01-23"), row("idle", "01-05")];
+    const runs = longestRunByStaff(
+      own,
+      runOutsideRows([], record({ n: ["2027-01-02"] })),
+      () => true,
+    );
+    expect([...runs]).toEqual([
+      ["n", { weekends: ["2027-01-02", "2027-01-09"], elsewhere: 1 }],
+    ]);
   });
 });

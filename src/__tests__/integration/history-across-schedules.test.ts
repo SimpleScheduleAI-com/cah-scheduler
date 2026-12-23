@@ -111,19 +111,16 @@ async function fairnessFiguresOf(scheduleId: string) {
 
 describe("weekends in a row across two schedules", () => {
   for (const seed of [1, 2, 3]) {
-    it.fails(
-      `seed ${seed}: every regular nurse over the limit across the join is one the card counts`,
-      async () => {
-        const body = await importWorkbook(buildSampleWorkbook(TODAY));
-        const a = await generateForUnit("Med-Surg", seed, JANUARY, body);
-        const b = await generateForUnit("Med-Surg", seed, FEB_MARCH, body);
-        const figures = await fairnessFiguresOf(b.scheduleId);
-        const over = await overAcrossJoin(a.scheduleId, b.scheduleId);
-        console.log(
-          `seed ${seed}: ${over.length} over across the join, card says ${figures.weekendRuns!.over.length}`,
-        );
-        expect(figures.weekendRuns!.over).toEqual(expect.arrayContaining(over));
-      },
-    );
+    it(`seed ${seed}: every regular nurse over the limit across the join is one the card counts`, async () => {
+      const body = await importWorkbook(buildSampleWorkbook(TODAY));
+      const a = await generateForUnit("Med-Surg", seed, JANUARY, body);
+      const b = await generateForUnit("Med-Surg", seed, FEB_MARCH, body);
+      const figures = await fairnessFiguresOf(b.scheduleId);
+      const over = await overAcrossJoin(a.scheduleId, b.scheduleId);
+      console.log(
+        `seed ${seed}: ${over.length} over across the join, card says ${figures.weekendRuns!.over.length}`,
+      );
+      expect(figures.weekendRuns!.over).toEqual(expect.arrayContaining(over));
+    });
   }
 });

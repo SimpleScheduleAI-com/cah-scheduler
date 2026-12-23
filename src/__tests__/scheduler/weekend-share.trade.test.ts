@@ -635,6 +635,38 @@ describe("the trade's guards: the only possible trade breaks one, so none is mad
     );
   });
 
+  it("weekends in a row across the start (1.34.0): she arrives with two from the earlier schedule", () => {
+    // Both weekends to give are the first one, 01-09/10. A small FTE for the
+    // two who hold it puts low's fair number above 1.
+    const staff = [
+      nurse("low"),
+      nurse("hi", { fte: 0.1 }),
+      nurse("hi2", { fte: 0.1 }),
+    ];
+    const input = [
+      ...rows("low", "01-05 01-06"),
+      ...rows("hi", "01-09 01-10"),
+      ...rows("hi2", "01-09 01-10"),
+    ];
+    const arrivesWith = (...weekends: string[]) =>
+      ctx(staff, {
+        fairnessHistory: {
+          before: START,
+          from: "2026-07-06",
+          schedulesRead: [],
+          earlierWeekends: new Map([["low", new Set(weekends)]]),
+          available: new Map(),
+        },
+      });
+    refused(input, arrivesWith("2026-12-26", "2027-01-02"), "partner's run");
+    // With one, or with two that ended a week earlier, the trade is made.
+    for (const c of [
+      arrivesWith("2027-01-02"),
+      arrivesWith("2026-12-19", "2026-12-26"),
+    ])
+      expect(weekendRowsOf(trade(input, c).out, "low")).toBe(2);
+  });
+
   it("weekends in a row: she would work more than the unit allows", () => {
     const c = ctx([nurse("low"), nurse("hi"), nurse("hi2")], {
       unitConfig: {

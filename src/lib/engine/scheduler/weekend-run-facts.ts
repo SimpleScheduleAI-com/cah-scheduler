@@ -9,10 +9,21 @@
  * ("own") and those she works in other schedules or just outside the period
  * (the scheduler's `priorAssignments`, the rows `weekend-limit.ts` reads): the
  * outside ones lengthen a run, and a run counts only when it holds at least one
- * weekend of this schedule, as the "Consecutive Weekends Penalty" rule reads
- * it. Who is counted is the caller's choice (regular staff, `isRegularStaff`).
+ * weekend of this schedule; the "Consecutive Weekends Penalty" rule reads it
+ * here too. Who is counted is the caller's choice (regular staff,
+ * `isRegularStaff`).
+ *
+ * The weekends before the schedule come from the record of earlier schedules
+ * (`FairnessHistory`, 1.34.0), not from the 7 days of `priorAssignments`:
+ * callers with a context hand `runOutsideRows(priorAssignments, record)` as the
+ * outside rows. `SchedulerState.worksWeekend` answers from the same record for
+ * the steps that ask the working state.
  */
 import { addDays, getWeekendId, isWeekend } from "@/lib/date/week";
+import {
+  incomingRun,
+  type EarlierWeekends,
+} from "@/lib/history/fairness-history";
 
 /** One nurse's runs, against the unit's maximum. */
 export interface NurseRuns {
@@ -32,6 +43,36 @@ export function weekendRunMaximum(
 }
 
 /**
+ * Her runs that hold a weekend of this schedule, in date order, each as its
+ * Saturdays. The one definition of a run of weekends in a row. `own` and
+ * `outside` as in `nurseRuns`.
+ */
+function countedRuns(
+  own: ReadonlySet<string>,
+  outside: ReadonlySet<string>,
+): string[][] {
+  const all = [...new Set([...own, ...outside])].sort();
+  const runs: string[][] = [];
+  for (const id of all) {
+    const run = runs[runs.length - 1];
+    if (run && addDays(run[run.length - 1], 7) === id) run.push(id);
+    else runs.push([id]);
+  }
+  return runs.filter((run) => run.some((id) => own.has(id)));
+}
+
+/** The weekends of her longest counted run (the earliest of equal ones); empty when she has none. */
+export function longestRun(
+  own: ReadonlySet<string>,
+  outside: ReadonlySet<string>,
+): string[] {
+  return countedRuns(own, outside).reduce(
+    (best, run) => (run.length > best.length ? run : best),
+    [],
+  );
+}
+
+/**
  * The runs of one nurse. `own` and `outside` are her weekend ids (Saturdays);
  * an id in both counts as own.
  */
@@ -40,24 +81,12 @@ export function nurseRuns(
   outside: ReadonlySet<string>,
   max: number,
 ): NurseRuns {
-  const all = [...new Set([...own, ...outside])].sort();
   let longest = 0;
   let totalOver = 0;
-  let run: string[] = [];
-  const close = () => {
-    if (run.length > 0 && run.some((id) => own.has(id))) {
-      longest = Math.max(longest, run.length);
-      totalOver += Math.max(0, run.length - max);
-    }
-  };
-  for (const id of all) {
-    if (run.length > 0 && addDays(run[run.length - 1], 7) !== id) {
-      close();
-      run = [];
-    }
-    run.push(id);
+  for (const run of countedRuns(own, outside)) {
+    longest = Math.max(longest, run.length);
+    totalOver += Math.max(0, run.length - max);
   }
-  close();
   return { longest, longestOver: Math.max(0, longest - max), totalOver };
 }
 
@@ -65,6 +94,66 @@ export function nurseRuns(
 export interface RunRow {
   staffId: string;
   date: string; // YYYY-MM-DD
+}
+
+/**
+ * The outside rows a run count reads, given the context's outside rows and the
+ * record of earlier schedules. With a record it alone answers for the days
+ * before the schedule: the outside rows dated there are left out (they come
+ * from every schedule, abandoned drafts included) and the weekends each nurse
+ * arrives with are added, one row per weekend, dated its Saturday. Without one
+ * the rows are returned as they are.
+ */
+export function runOutsideRows(
+  outside: readonly RunRow[],
+  history: EarlierWeekends | undefined,
+): readonly RunRow[] {
+  if (!history) return outside;
+  const rows: RunRow[] = outside.filter((r) => r.date >= history.before);
+  for (const staffId of history.earlierWeekends.keys())
+    for (const date of incomingRun(history, staffId))
+      rows.push({ staffId, date });
+  return rows;
+}
+
+/** The weekends each counted person works among `rows` (Saturday ids). */
+function weekendIdsByStaff(
+  rows: readonly RunRow[],
+  counted: (staffId: string) => boolean,
+): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  for (const r of rows) {
+    if (!isWeekend(r.date) || !counted(r.staffId)) continue;
+    const ids = out.get(r.staffId) ?? new Set<string>();
+    ids.add(getWeekendId(r.date));
+    out.set(r.staffId, ids);
+  }
+  return out;
+}
+
+const NO_WEEKENDS: ReadonlySet<string> = new Set();
+
+/**
+ * The longest run of every counted nurse who works a weekend of this schedule,
+ * as its Saturdays, and how many of them are not this schedule's own. For the
+ * rule, the cards and the export, which name nurses.
+ */
+export function longestRunByStaff(
+  ownRows: readonly RunRow[],
+  outsideRows: readonly RunRow[],
+  counted: (staffId: string) => boolean,
+): Map<string, { weekends: string[]; elsewhere: number }> {
+  const own = weekendIdsByStaff(ownRows, counted);
+  const outside = weekendIdsByStaff(outsideRows, counted);
+  return new Map(
+    [...own].map(([staffId, ids]) => {
+      const weekends = longestRun(ids, outside.get(staffId) ?? NO_WEEKENDS);
+      return [
+        staffId,
+        { weekends, elsewhere: weekends.filter((w) => !ids.has(w)).length },
+      ];
+    }),
+  );
 }
 
 /**
@@ -78,19 +167,11 @@ export function runsByStaff(
   counted: (staffId: string) => boolean,
   max: number,
 ): Map<string, NurseRuns> {
-  const own = new Map<string, Set<string>>();
-  const outside = new Map<string, Set<string>>();
-  const put = (m: Map<string, Set<string>>, r: RunRow) => {
-    if (!isWeekend(r.date) || !counted(r.staffId)) return;
-    const ids = m.get(r.staffId) ?? new Set<string>();
-    ids.add(getWeekendId(r.date));
-    m.set(r.staffId, ids);
-  };
-  for (const r of ownRows) put(own, r);
-  for (const r of outsideRows) put(outside, r);
+  const own = weekendIdsByStaff(ownRows, counted);
+  const outside = weekendIdsByStaff(outsideRows, counted);
   const out = new Map<string, NurseRuns>();
   for (const [staffId, ids] of own)
-    out.set(staffId, nurseRuns(ids, outside.get(staffId) ?? new Set(), max));
+    out.set(staffId, nurseRuns(ids, outside.get(staffId) ?? NO_WEEKENDS, max));
   return out;
 }
 

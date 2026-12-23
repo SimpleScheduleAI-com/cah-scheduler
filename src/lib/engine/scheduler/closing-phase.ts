@@ -127,11 +127,13 @@ import {
   compareRunObjective,
   nurseRuns,
   runObjective,
+  runOutsideRows,
   runsByStaff,
   weekendRunMaximum,
   type NurseRuns,
   type RunObjective,
 } from "./weekend-run-facts";
+import { incomingRun } from "@/lib/history/fairness-history";
 import {
   compareLimitObjective,
   figureOptionsOf,
@@ -468,7 +470,7 @@ export function closingObjectives(
     weekendRuns: runObjective(
       runsByStaff(
         assignments,
-        prior,
+        runOutsideRows(prior, context.fairnessHistory),
         (id) => {
           const s = context.staffMap.get(id);
           return !!s && isRegularStaff(s);
@@ -693,13 +695,28 @@ function closingPhaseInOrder(
   const allRows = (id: string) => state.getStaffAssignments(id);
   const ownRows = (id: string) => allRows(id).filter((r) => !r.outside);
 
-  const runsOfRows = (rows: readonly AssignmentDraft[]): NurseRuns | null => {
+  /**
+   * One nurse's weekends for a run count: this schedule's own, and those
+   * elsewhere (other units, after the period, and the ones she arrives with
+   * from earlier schedules). Every run read below, the trade's guards
+   * included, starts here.
+   */
+  const runWeekends = (id: string, rows: readonly AssignmentDraft[]) => {
     const own = new Set<string>();
-    const outside = new Set<string>();
+    const outside = new Set<string>(incomingRun(context.fairnessHistory, id));
+    const recordEnds = context.fairnessHistory?.before ?? "";
     for (const r of rows) {
       if (!isWeekend(r.date)) continue;
-      (r.outside ? outside : own).add(getWeekendId(r.date));
+      if (!r.outside) own.add(getWeekendId(r.date));
+      else if (r.date >= recordEnds) outside.add(getWeekendId(r.date));
     }
+    return { own, outside };
+  };
+  const runsOfRows = (
+    id: string,
+    rows: readonly AssignmentDraft[],
+  ): NurseRuns | null => {
+    const { own, outside } = runWeekends(id, rows);
     return own.size > 0 ? nurseRuns(own, outside, max) : null;
   };
   const unmetOfRows = (staff: StaffInfo, rows: readonly AssignmentDraft[]) =>
@@ -772,7 +789,7 @@ function closingPhaseInOrder(
     setCount(m.daysOff, s.id, daysOffOfRows(s, rows));
     setCount(m.beforeLeave, s.id, beforeLeaveOfRows(s, rows));
     if (isRegularStaff(s)) {
-      const r = runsOfRows(rows);
+      const r = runsOfRows(s.id, rows);
       if (r) m.runs.set(s.id, r);
     }
     if (countsForTurnarounds(s))
@@ -819,7 +836,7 @@ function closingPhaseInOrder(
       setCount(next.daysOff, id, daysOffOfRows(s, rows));
       setCount(next.beforeLeave, id, beforeLeaveOfRows(s, rows));
       if (isRegularStaff(s)) {
-        const r = runsOfRows(rows);
+        const r = runsOfRows(id, rows);
         if (r) next.runs.set(id, r);
         else next.runs.delete(id);
       }
@@ -1007,7 +1024,7 @@ function closingPhaseInOrder(
     if (wa > wb && wa > (ceiling.get(staff.role) ?? 0))
       return fail("weekend ceiling");
     if (isRegularStaff(staff)) {
-      const ra = runsOfRows(after);
+      const ra = runsOfRows(staff.id, after);
       if (ra && worseRuns(m.runs.get(staff.id) ?? null, ra))
         return fail("partner's run");
     }
@@ -1122,7 +1139,7 @@ function closingPhaseInOrder(
         return refuse("weekend ceiling");
       const after = rowsAfter(id, transfers);
       if (isRegularStaff(staff)) {
-        const ra = runsOfRows(after);
+        const ra = runsOfRows(id, after);
         if (ra && worseRuns(m.runs.get(id), ra)) return refuse("partner's run");
       }
       if (
@@ -1609,11 +1626,7 @@ function closingPhaseInOrder(
   function tryRunNurse(id: string): boolean {
     const nurse = staffOf(id)!;
     const rows = allRows(id);
-    const own = new Set<string>();
-    const outside = new Set<string>();
-    for (const r of rows)
-      if (isWeekend(r.date))
-        (r.outside ? outside : own).add(getWeekendId(r.date));
+    const { own, outside } = runWeekends(id, rows);
     const current = m.runs.get(id)!;
     const sorted = [...new Set([...own, ...outside])].sort();
     const candidates = [...own]

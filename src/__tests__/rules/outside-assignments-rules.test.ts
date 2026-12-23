@@ -252,6 +252,67 @@ describe("consecutive-weekends reports only streaks this schedule takes part in"
   });
 });
 
+describe("consecutive-weekends reads the record of earlier schedules (1.34.0)", () => {
+  const record = (weekends: string[]) => ({
+    fairnessHistory: {
+      before: START,
+      from: "2025-09-01",
+      schedulesRead: [],
+      earlierWeekends: new Map([["s1", new Set(weekends)]]),
+      available: new Map(),
+    },
+  });
+
+  it("two weekends before the schedule and its first are three in a row, and the flag says where", () => {
+    const v = consecutiveWeekendRule.evaluate(
+      ctxFor(["2026-03-07"], [], record(["2026-02-21", "2026-02-28"])),
+    );
+    expect(v).toHaveLength(1);
+    expect(v[0].penaltyScore).toBe(0.8);
+    expect(v[0].description).toBe(
+      "Alice Smith is scheduled for 3 consecutive weekends, exceeding max of 2 (2 of them in other schedules, counting the weekends before this schedule)",
+    );
+  });
+
+  it("a row of the week before that the record does not hold (an abandoned draft's) adds nothing", () => {
+    const rows = [outside("2026-02-28")];
+    const own = ["2026-03-07", "2026-03-14"];
+    expect(consecutiveWeekendRule.evaluate(ctxFor(own, rows))).toHaveLength(1);
+    expect(
+      consecutiveWeekendRule.evaluate(ctxFor(own, rows, record([]))),
+    ).toEqual([]);
+  });
+
+  it("a run across a year end is one run", () => {
+    const { shifts, assignments } = own(["2027-01-02", "2027-01-09"]);
+    const v = consecutiveWeekendRule.evaluate(
+      makeContext({
+        assignments,
+        shiftMap: new Map(shifts.map((s) => [s.id, s])),
+        staffMap,
+        fairnessHistory: {
+          ...record(["2026-12-26"]).fairnessHistory,
+          before: "2026-12-28",
+        },
+      }),
+    );
+    expect(v).toHaveLength(1);
+    expect(v[0].description).toContain("3 consecutive weekends");
+  });
+
+  it("per-diem and agency staff are still never flagged", () => {
+    for (const employmentType of ["per_diem", "agency"])
+      expect(
+        consecutiveWeekendRule.evaluate(
+          ctxFor(["2026-03-07"], [], {
+            ...record(["2026-02-21", "2026-02-28"]),
+            staffMap: new Map([["s1", { ...staff, employmentType }]]),
+          }),
+        ),
+      ).toEqual([]);
+  });
+});
+
 describe("messages say when the hours are in another schedule", () => {
   it("rest: an outside shift before the own one is named with its unit, shift and date", () => {
     // ICU night Sunday 03-01 19:00-07:00, then own Med-Surg day Monday 07:00.
