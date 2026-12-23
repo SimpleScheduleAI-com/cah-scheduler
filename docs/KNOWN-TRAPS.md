@@ -1107,3 +1107,17 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   Railway that is the container's own address (`browserHost`,
   `src/middleware.ts`). Do not compare http or https either: a proxy that sends
   no `x-forwarded-proto` would make every nurse page anonymous.
+
+## Shift swaps: a request remembers old facts (2026-12-23, 1.32.1)
+
+- **An approval must ask who holds each shift now, inside its own transaction.** A
+  swap request stores the two holders at the time it was made, and approval wrote
+  those names back. Checking only that the assignment was still `assigned` let a
+  second request for the same shift take it from the nurse who had just received
+  it. `swapRequestProblem` (`src/lib/swap/swap-request-state.ts`) is the one
+  check; the open-swap path awaits a candidate search first, so a check made only
+  before that search is not enough. A new route that changes the holder of an
+  assignment should also call `voidPendingSwaps`.
+- **A nurse cannot withdraw her own swap request** (`roles.ts` gives her no
+  DELETE). With one waiting request per shift, a request nobody answers holds that
+  shift until the manager denies it.

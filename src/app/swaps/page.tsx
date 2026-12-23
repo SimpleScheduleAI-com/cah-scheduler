@@ -241,6 +241,8 @@ export default function SwapsPage() {
         description: data.error,
         variant: "error",
       });
+      // Already decided, or a shift changed hands: show the list as it is now.
+      if (res.status === 409) fetchData();
       return;
     }
     const req = swapRequests.find((r) => r.id === confirmSwapId);
@@ -272,11 +274,21 @@ export default function SwapsPage() {
       // validation failure does not block the denial
     }
     const req = swapRequests.find((r) => r.id === id);
-    await fetch(`/api/swap-requests/${id}`, {
+    const res = await fetch(`/api/swap-requests/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status: "denied", validationNotes }),
     });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      addToast({
+        title: "Could not deny swap",
+        description: data.error ?? "Please try again.",
+        variant: "error",
+      });
+      fetchData();
+      return;
+    }
     if (req) {
       const reqName = req.requestor
         ? `${req.requestor.firstName} ${req.requestor.lastName}`

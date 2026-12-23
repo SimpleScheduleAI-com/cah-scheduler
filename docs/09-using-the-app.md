@@ -727,9 +727,11 @@ Click **View** on any request to see: submission timestamp, leave type and date 
 3. Under **Target Staff** (optional): pick another staff member and their shift for a directed swap — or leave blank to create an open request
 4. Add optional notes, then click **Submit Request**
 
+If a request for the same shift is already waiting, the new one is refused. Approve or deny the waiting one first.
+
 ### Approving a Directed Swap
 
-When you click **Approve**, the system automatically checks six hard rules before making any changes:
+When you click **Approve**, the system automatically checks these hard rules before making any changes:
 
 - **Unit training** — each nurse must be trained for the unit of the shift she would move into (agency nurses are exempt)
 - **ICU competency** — both incoming staff must be Level 2 or above
@@ -737,8 +739,12 @@ When you click **Approve**, the system automatically checks six hard rules befor
 - **Level 2 supervision** — a Level 2 nurse requires a Level 4+ coworker to remain on the shift
 - **Leave conflict** — incoming staff cannot have approved leave on the new shift date
 - **Shift overlap** — incoming staff cannot already be assigned to a conflicting shift that day
+- **PRN availability** — a PRN nurse can only take a shift on a date they offered
+- **Request out of date** — both shifts must still belong to the two nurses in the request
 
 If any rule is violated, a **"Swap Cannot Be Approved"** dialog appears listing each issue. The swap is **not** performed — the request stays Pending so you can deny it or investigate further.
+
+Once a swap is approved, other waiting requests for either of its shifts are denied automatically.
 
 ### Approving an Open Swap Request
 

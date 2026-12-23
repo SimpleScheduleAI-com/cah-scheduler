@@ -169,6 +169,8 @@ A shift swap is when two staff members trade shifts with each other.
 
 A swap request must name a shift that belongs to the person asking and is still assigned; a nurse cannot ask to swap another nurse's shift.
 
+A shift can be given up in only one waiting request at a time. If a request for that shift is already waiting, approve or deny it first; the app refuses a second one and says so. Two nurses may still both ask for the same colleague's shift.
+
 ```
 Manager logs swap request (Log Swap Request button)
         ↓
@@ -185,6 +187,8 @@ System automatically checks hard rules:
    - Level 2 supervision: must have Level 4+ coworker remaining
    - No approved leave on the new shift date
    - No overlapping shift already scheduled
+   - PRN staff: the new date is one they offered
+   - Both shifts still belong to the two nurses
         ↓
    ┌─────────┴──────────┐
    ↓                    ↓
@@ -207,8 +211,16 @@ When you click "Approve" on a directed swap, the system validates these hard rul
 | **Approved leave**      | Incoming staff has approved leave on the date of their new shift                                                           |
 | **Shift overlap**       | Incoming staff is already assigned to another shift that overlaps                                                          |
 | **Rest hours**          | Incoming staff would have fewer than 10 hours rest before or after this shift based on their existing adjacent assignments |
+| **PRN availability**    | Incoming staff is PRN and did not offer the date of their new shift                                                        |
+| **Request out of date** | One of the shifts now belongs to someone else, or was called out or cancelled, since the request was made                  |
 
 If any check fails, a dialog appears listing every violation. The swap is **not** performed and the request stays Pending so you can investigate and either deny it or correct the issue.
+
+If the request is **out of date**, deny it. The nurses can ask again with the shifts they have now.
+
+When you approve a swap, the app denies every other waiting request for either of those two shifts, because the shifts have changed hands. The nurse who asked sees the reason on her swaps page: "Another swap for this shift was approved." She gets no separate message.
+
+A request that was already approved or denied cannot be changed. Log a new one instead.
 
 > **Note on overtime after a swap:** Overtime is not a hard block — a swap will still be approved even if one staff member ends up over 40 hours for the week. However, after approval the system recalculates weekly hours for both staff members and updates the **OT** badge (red) on their assignments in the schedule grid and assignment dialog. If the swap pushes someone over 40 hours, the badge will appear so you can see it at a glance.
 

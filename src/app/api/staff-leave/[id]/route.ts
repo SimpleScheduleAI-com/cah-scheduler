@@ -11,12 +11,12 @@ import {
   openShift,
   callout,
   staff,
-  shiftSwapRequest,
   notification,
 } from "@/db/schema";
-import { eq, and, or, gte, lte } from "drizzle-orm";
+import { eq, and, gte, lte } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
+import { voidPendingSwaps } from "@/lib/swap/swap-request-state";
 import { findCandidatesForShift } from "@/lib/coverage/find-candidates";
 import {
   insertNotification,
@@ -276,40 +276,11 @@ async function handleLeaveApproval(
       // Void any pending swap requests referencing the cancelled assignment.
       // Approving such a swap later would mutate a dead assignment — both
       // nurses silently vanish from the grid and the shift is doubly uncovered.
-      const staleSwaps = db
-        .select()
-        .from(shiftSwapRequest)
-        .where(
-          and(
-            eq(shiftSwapRequest.status, "pending"),
-            or(
-              eq(shiftSwapRequest.requestingAssignmentId, a.assignmentId),
-              eq(shiftSwapRequest.targetAssignmentId, a.assignmentId),
-            ),
-          ),
-        )
-        .all();
-      for (const s of staleSwaps) {
-        db.update(shiftSwapRequest)
-          .set({
-            status: "denied",
-            denialReason: `Assignment cancelled due to approved leave for ${staffName}`,
-            reviewedAt: new Date().toISOString(),
-            reviewedBy: "system",
-          })
-          .where(eq(shiftSwapRequest.id, s.id))
-          .run();
-        db.insert(exceptionLog)
-          .values({
-            entityType: "swap_request",
-            entityId: s.id,
-            action: "swap_denied",
-            description: `Swap request automatically denied — assignment on ${a.shiftDate} was cancelled by approved leave for ${staffName}`,
-            performedBy: "system",
-            createdAt: new Date().toISOString(),
-          })
-          .run();
-      }
+      voidPendingSwaps({
+        assignmentIds: [a.assignmentId],
+        denialReason: `Assignment cancelled due to approved leave for ${staffName}`,
+        auditDescription: `Swap request automatically denied — assignment on ${a.shiftDate} was cancelled by approved leave for ${staffName}`,
+      });
 
       if (isUrgent) {
         // Create callout (urgent - within threshold)

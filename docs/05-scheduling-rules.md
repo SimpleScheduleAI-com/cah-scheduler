@@ -195,6 +195,8 @@ The patient count range and staffing requirements for each tier are configured u
 
 **Why it matters:** PRN staff aren't obligated to work. We can only use them when they've agreed to be available.
 
+**In a shift swap too:** a PRN nurse can take a colleague's shift only on a date she marked as available. Otherwise the swap cannot be approved.
+
 ### 11. Staff On Leave
 
 **What it means:** Staff with approved leave cannot be scheduled during their leave.

@@ -7,7 +7,7 @@ import {
   exceptionLog,
   notification,
 } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import {
   nurseWithoutStaff,
@@ -176,6 +176,32 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
+  }
+
+  // One waiting request per shift given up: with two, approving both would hand
+  // the same shift to two colleagues. A colleague's shift may be asked for in
+  // several requests (approving one voids the others).
+  const waiting = db
+    .select({ id: shiftSwapRequest.id })
+    .from(shiftSwapRequest)
+    .where(
+      and(
+        eq(
+          shiftSwapRequest.requestingAssignmentId,
+          body.requestingAssignmentId,
+        ),
+        eq(shiftSwapRequest.status, "pending"),
+      ),
+    )
+    .get();
+  if (waiting) {
+    return NextResponse.json(
+      {
+        error:
+          "There is already a swap request waiting for this shift. It must be approved or denied before a new one can be made.",
+      },
+      { status: 409 },
+    );
   }
 
   const newRequest = db

@@ -29,6 +29,12 @@ import {
 } from "@/lib/notifications/notify";
 import { findCandidatesForShift } from "@/lib/coverage/find-candidates";
 import { swapQualification } from "@/lib/swap/swap-qualification";
+import {
+  alreadyDecidedMessage,
+  swapRequestProblem,
+  voidPendingSwaps,
+} from "@/lib/swap/swap-request-state";
+import { prnMayWork } from "@/lib/staffing/prn-dates";
 
 export async function GET(
   _request: Request,
@@ -233,6 +239,11 @@ function hasApprovedLeave(staffId: string, date: string): boolean {
   return !!leave;
 }
 
+/** The decision cannot be made any more; nothing was changed. */
+function refused(error: string) {
+  return NextResponse.json({ error }, { status: 409 });
+}
+
 export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -377,10 +388,59 @@ export async function PUT(
     return NextResponse.json(accepted);
   }
 
+  // A decided request is final: it cannot be approved, denied or reopened.
+  if (existing.status !== "pending") {
+    return refused(alreadyDecidedMessage(existing.status));
+  }
+
+  /** Writes the decision on the request itself. */
+  const saveRequest = () =>
+    db
+      .update(shiftSwapRequest)
+      .set({
+        // An approval records the shifts that were swapped, never new ones.
+        targetAssignmentId:
+          (body.status !== "approved" && body.targetAssignmentId) ||
+          existing.targetAssignmentId,
+        targetStaffId:
+          (body.status !== "approved" && body.targetStaffId) ||
+          existing.targetStaffId,
+        status: body.status,
+        notes: body.notes ?? existing.notes,
+        validationNotes: body.validationNotes,
+        denialReason: body.denialReason,
+        reviewedAt:
+          body.status !== "pending"
+            ? new Date().toISOString()
+            : existing.reviewedAt,
+        reviewedBy: body.reviewedBy ?? existing.reviewedBy,
+      })
+      .where(eq(shiftSwapRequest.id, id))
+      .returning()
+      .get();
+
+  /** Another request for a shift that has just changed hands is void. */
+  const voidCompetingRequests = (assignmentIds: string[]) =>
+    voidPendingSwaps({
+      assignmentIds,
+      exceptRequestId: id,
+      denialReason: "Another swap for this shift was approved.",
+      auditDescription:
+        "Swap request automatically denied — another swap for this shift was approved",
+    });
+
+  let updated: ReturnType<typeof saveRequest> | undefined;
+
   // -------------------------------------------------------------------------
   // APPROVE path (manager)
   // -------------------------------------------------------------------------
-  if (body.status === "approved" && existing.status !== "approved") {
+  if (body.status === "approved") {
+    // Both shifts must still belong to the people the request names. Asked here
+    // so nothing below is judged on the wrong people, and asked again inside the
+    // transaction that writes, which is the check that counts.
+    const problem = swapRequestProblem(id);
+    if (problem) return refused(problem.message);
+
     const requestingAssignment = db
       .select()
       .from(assignment)
@@ -399,17 +459,6 @@ export async function PUT(
     // OPEN SWAP: no target staff/assignment — create a coverage request
     // -----------------------------------------------------------------------
     if (!existing.targetStaffId || !existing.targetAssignmentId) {
-      // Same staleness guard as directed swaps: the underlying assignment may
-      // have been cancelled/called out since the request was submitted.
-      if (requestingAssignment && requestingAssignment.status !== "assigned") {
-        return NextResponse.json(
-          {
-            error:
-              "The assignment behind this swap request is no longer active — the swap cannot be approved. Deny the request instead.",
-          },
-          { status: 422 },
-        );
-      }
       if (requestingAssignment) {
         // Candidate search is async — run BEFORE the synchronous transaction.
         // Full list (Infinity) so every rule-eligible nurse can be notified of
@@ -423,7 +472,14 @@ export async function PUT(
         // Named here so the notifications below can point at this posting.
         const openShiftId = crypto.randomUUID();
 
-        db.transaction(() => {
+        // A generation may have started during the search above.
+        const nowBlocked = generationBlockForSwap([requestingAssignment.id]);
+        if (nowBlocked) return nowBlocked;
+
+        const result = db.transaction(() => {
+          const stale = swapRequestProblem(id);
+          if (stale) return { stale };
+
           // Mark the requesting assignment as swapped so it's hidden from the grid
           db.update(assignment)
             .set({ status: "swapped", updatedAt: new Date().toISOString() })
@@ -458,7 +514,12 @@ export async function PUT(
               performedBy: body.reviewedBy || "nurse_manager",
             })
             .run();
+
+          voidCompetingRequests([requestingAssignment.id]);
+          return { saved: saveRequest() };
         });
+        if (result.stale) return refused(result.stale.message);
+        updated = result.saved;
 
         // Notify every rule-eligible nurse about the new posting. Best-effort:
         // a notify failure never breaks the approval.
@@ -511,22 +572,6 @@ export async function PUT(
         .get();
 
       if (requestingAssignment && targetAssignment) {
-        // Guard: either assignment may have been cancelled or called out since
-        // the swap was requested (e.g. leave approval cancels assignments).
-        // Mutating a dead assignment makes both nurses vanish from the grid.
-        if (
-          requestingAssignment.status !== "assigned" ||
-          targetAssignment.status !== "assigned"
-        ) {
-          return NextResponse.json(
-            {
-              error:
-                "One or both assignments are no longer active — the swap cannot be approved. Deny the request instead.",
-            },
-            { status: 422 },
-          );
-        }
-
         // Fetch staff records
         const reqStaffRow = db
           .select({
@@ -672,6 +717,7 @@ export async function PUT(
             otherAssignmentsOnDate: reqOtherOnTgtDate,
             adjacentAssignments: reqAdjacentToTgtDate,
             hasApprovedLeave: reqHasLeave,
+            prnMayWork: prnMayWork(reqStaffRow, tgtShiftDetails.date),
             windowAssignments: getWindowAssignments(
               existing.requestingStaffId,
               tgtShiftDetails.date,
@@ -701,6 +747,7 @@ export async function PUT(
             otherAssignmentsOnDate: tgtOtherOnReqDate,
             adjacentAssignments: tgtAdjacentToReqDate,
             hasApprovedLeave: tgtHasLeave,
+            prnMayWork: prnMayWork(tgtStaffRow, reqShiftDetails.date),
             windowAssignments: getWindowAssignments(
               existing.targetStaffId,
               reqShiftDetails.date,
@@ -756,7 +803,10 @@ export async function PUT(
 
           // Perform the swap atomically — a crash between the two updates
           // would otherwise leave both shifts assigned to the same nurse.
-          db.transaction(() => {
+          const result = db.transaction(() => {
+            const stale = swapRequestProblem(id);
+            if (stale) return { stale };
+
             db.update(assignment)
               .set({
                 // Non-null: this is the directed-swap branch (guarded above by
@@ -799,7 +849,15 @@ export async function PUT(
                 performedBy: body.reviewedBy || "nurse_manager",
               })
               .run();
+
+            voidCompetingRequests([
+              requestingAssignment.id,
+              targetAssignment.id,
+            ]);
+            return { saved: saveRequest() };
           });
+          if (result.stale) return refused(result.stale.message);
+          updated = result.saved;
         }
       }
     }
@@ -860,52 +918,38 @@ export async function PUT(
       ? ` — Violations: ${body.validationNotes}`
       : "";
 
-    db.insert(exceptionLog)
-      .values({
-        entityType: "swap_request",
-        entityId: id,
-        action: "swap_denied",
-        description: `Swap denied: ${swapDesc}${reasonSuffix}${violationSuffix}`,
-        previousState: { status: existing.status },
-        newState: {
-          status: "denied",
-          denialReason: body.denialReason ?? null,
-          validationNotes: body.validationNotes ?? null,
-        },
-        justification: body.denialReason || undefined,
-        performedBy: body.reviewedBy ?? "nurse_manager",
-      })
-      .run();
+    updated = db.transaction(() => {
+      db.insert(exceptionLog)
+        .values({
+          entityType: "swap_request",
+          entityId: id,
+          action: "swap_denied",
+          description: `Swap denied: ${swapDesc}${reasonSuffix}${violationSuffix}`,
+          previousState: { status: existing.status },
+          newState: {
+            status: "denied",
+            denialReason: body.denialReason ?? null,
+            validationNotes: body.validationNotes ?? null,
+          },
+          justification: body.denialReason || undefined,
+          performedBy: body.reviewedBy ?? "nurse_manager",
+        })
+        .run();
+      return saveRequest();
+    });
+  } else if (body.status !== "approved") {
+    // Not a decision: an edit of a request that is still waiting.
+    updated = saveRequest();
   }
 
-  const updated = db
-    .update(shiftSwapRequest)
-    .set({
-      targetAssignmentId:
-        body.targetAssignmentId ?? existing.targetAssignmentId,
-      targetStaffId: body.targetStaffId ?? existing.targetStaffId,
-      status: body.status,
-      notes: body.notes ?? existing.notes,
-      validationNotes: body.validationNotes,
-      denialReason: body.denialReason,
-      reviewedAt:
-        body.status !== "pending"
-          ? new Date().toISOString()
-          : existing.reviewedAt,
-      reviewedBy: body.reviewedBy ?? existing.reviewedBy,
-    })
-    .where(eq(shiftSwapRequest.id, id))
-    .returning()
-    .get();
+  // Unreachable while the foreign keys hold (the checks above need the rows).
+  if (!updated) return refused("This swap request could not be approved.");
 
   // Phase 3 notification: a manager approved or denied the swap. Notify the
-  // requester, and the target too when the swap is directed. Only fire on a
-  // real transition into approved/denied so a repeated PUT doesn't re-notify.
-  // Best-effort — never break the manager decision.
-  if (
-    (body.status === "approved" || body.status === "denied") &&
-    existing.status !== body.status
-  ) {
+  // requester, and the target too when the swap is directed. A refused or
+  // repeated decision returned above, so this fires once. Best-effort — never
+  // break the manager decision.
+  if (body.status === "approved" || body.status === "denied") {
     try {
       const recipients = new Set<string>([existing.requestingStaffId]);
       if (existing.targetStaffId) recipients.add(existing.targetStaffId);

@@ -64,6 +64,11 @@ export interface SwapSideParams {
   /** True when staff has an approved leave record covering takesShift.date */
   hasApprovedLeave: boolean;
   /**
+   * False when a PRN (per-diem) nurse has not offered takesShift.date
+   * (`prnMayWork`). When omitted, the check is skipped.
+   */
+  prnMayWork?: boolean;
+  /**
    * Staff member's assignments within ±6 days of takesShift.date, EXCLUDING
    * the assignment being given up in the swap. Drives the 60h rolling-window
    * and max-consecutive-days hard checks. When omitted, those checks are
@@ -160,6 +165,17 @@ export function validateSwapSide(side: SwapSideParams): SwapViolation[] {
       ruleId: "leave-conflict",
       severity: "hard",
       description: `${staff.name} has approved leave on ${takesShift.date} and cannot be assigned this shift.`,
+    });
+  }
+
+  // 1b. PRN availability: a per-diem nurse works only dates she offered
+  if (side.prnMayWork === false) {
+    violations.push({
+      staffId: staff.id,
+      staffName: staff.name,
+      ruleId: "prn-availability",
+      severity: "hard",
+      description: `${staff.name} is PRN and has not offered ${takesShift.date} as an available date.`,
     });
   }
 

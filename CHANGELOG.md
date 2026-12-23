@@ -6,6 +6,52 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.32.1] - 2026-12-23
+
+Shift swap fixes, found by an outside review of 1.32.0 and confirmed in the code.
+A nurse could have two swap requests waiting for the same shift; approving both
+took the shift from the colleague who had just received it and gave it to the
+second one, and nothing said so. Leave approval, callouts, open shifts and the
+schedule generator are unchanged.
+
+### Fixed
+
+- **A swap is approved only while both shifts still belong to the nurses it
+  names** (`app/api/swap-requests/[id]/route.ts`, new
+  `lib/swap/swap-request-state.ts`). The check runs again inside the transaction
+  that moves the shifts, for swaps with a colleague and for open swaps. When it
+  fails nothing changes, nobody is notified, and the manager reads why: "This swap
+  can no longer be approved: the shift on 2026-03-02 is no longer assigned to Ana
+  Lopez. Deny this request." (HTTP 409; a shift that was called out or cancelled
+  now also answers 409, it was 422.) The request's own status is saved in the same
+  transaction as the shifts.
+- **A decided request is final.** Only a pending request can be approved, denied
+  or edited; a denied one could be approved by a hand-made call.
+- **Approving a swap denies the other waiting requests for either shift**, with
+  the reason "Another swap for this shift was approved." and an audit entry. Leave
+  approval already did this for the shifts it cancels; both now use one function
+  (`voidPendingSwaps`).
+- **One waiting request per shift given up** (`app/api/swap-requests/route.ts`),
+  from the manager's dialog and the nurse page. Two nurses may still ask for the
+  same colleague's shift.
+- **The check before approval shows an out-of-date request**
+  (`app/api/swap-requests/[id]/validate/route.ts`) instead of "No violations
+  found".
+- **A PRN nurse takes a shift in a swap only on a date she offered**
+  (`lib/swap/validate-swap.ts`). The generator and the rule already required it;
+  swaps did not. All read the dates from one loader (new
+  `lib/staffing/prn-dates.ts`). Agency staff are not subject to it.
+- **A refused denial is shown** (`app/swaps/page.tsx`): the page said "Swap
+  denied" whatever the server answered.
+- Docs: `RULES_SPECIFICATION.md` (1.24.1: §3.10, §10.1),
+  `docs/05-scheduling-rules.md`, `docs/06-managing-requests.md`,
+  `docs/09-using-the-app.md`, `docs/KNOWN-TRAPS.md`.
+- Tests: new `swap/swap-ownership.test.ts` (the real routes on a scratch
+  database); `swap/approve-stale-assignment.test.ts` and
+  `swap/create-ownership.test.ts` adjusted.
+
+---
+
 ## [1.32.0] - 2026-12-22
 
 The night before a nurse's leave. Approved leave blocks every shift that starts

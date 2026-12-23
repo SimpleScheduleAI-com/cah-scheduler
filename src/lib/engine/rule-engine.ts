@@ -8,7 +8,6 @@ import {
   rule,
   censusBand,
   unit,
-  prnAvailability,
   staffLeave,
   publicHoliday,
   schedule,
@@ -18,6 +17,7 @@ import { getEvaluator } from "./rules";
 import { matchUnitName } from "@/lib/units/names";
 import { loadOutsideAssignments } from "@/lib/staffing/outside-assignments";
 import { computeShiftNeed } from "@/lib/staffing/need";
+import { loadPrnDatesByStaff } from "@/lib/staffing/prn-dates";
 import type {
   RuleContext,
   EvaluationResult,
@@ -260,18 +260,8 @@ export function buildContext(scheduleId: string): RuleContext {
   // aggregate dates per staff. The eligibility check already gates by date, so
   // loading across scheduleIds is safe and means PRN staff with standing
   // availability don't lose it just because a new schedule was created.
-  const prnAvailabilityRecords = db.select().from(prnAvailability).all();
-
-  const prnDatesByStaff = new Map<string, Set<string>>();
-  for (const p of prnAvailabilityRecords) {
-    const dates = prnDatesByStaff.get(p.staffId) ?? new Set<string>();
-    for (const d of (p.availableDates as string[]) ?? []) {
-      dates.add(d);
-    }
-    prnDatesByStaff.set(p.staffId, dates);
-  }
   const prnAvailabilityInfos: PRNAvailabilityInfo[] = [
-    ...prnDatesByStaff.entries(),
+    ...loadPrnDatesByStaff().entries(),
   ].map(([staffId, dates]) => ({ staffId, availableDates: [...dates] }));
 
   // Fetch approved staff leaves that overlap with schedule dates, and those

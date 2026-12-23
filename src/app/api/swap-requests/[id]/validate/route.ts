@@ -7,6 +7,7 @@
  * Returns:
  *   { valid: true,  violations: [],    openRequest?: true }  — no issues
  *   { valid: false, violations: [...] }                       — rule violations
+ *     (a request that is out of date is reported as one such violation)
  *   { valid: false, error: string }                           — data gap / not found
  */
 import { db } from "@/db";
@@ -20,8 +21,14 @@ import {
 } from "@/db/schema";
 import { eq, and, ne, lte, gte } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { validateSwap, type SwapSideParams } from "@/lib/swap/validate-swap";
+import {
+  validateSwap,
+  type SwapSideParams,
+  type SwapViolation,
+} from "@/lib/swap/validate-swap";
 import { swapQualification } from "@/lib/swap/swap-qualification";
+import { isOpenSwap, swapRequestProblem } from "@/lib/swap/swap-request-state";
+import { prnMayWork } from "@/lib/staffing/prn-dates";
 
 // ---------------------------------------------------------------------------
 // Helpers (mirrors the private helpers in the PUT route)
@@ -159,6 +166,26 @@ export async function GET(
       );
     }
 
+    // Already decided, or a shift changed hands since the request was made:
+    // the same check the approval makes. The other rules would be judged on the
+    // wrong people, so this is the only thing reported.
+    const problem = swapRequestProblem(id);
+    if (problem) {
+      return NextResponse.json({
+        valid: false,
+        violations: [
+          {
+            staffId: problem.staffId,
+            staffName: problem.staffName,
+            ruleId: "request-out-of-date",
+            severity: "hard",
+            description: problem.message,
+          } satisfies SwapViolation,
+        ],
+        ...(isOpenSwap(existing) ? { openRequest: true } : {}),
+      });
+    }
+
     // Open swap request — no target to validate against
     if (!existing.targetStaffId || !existing.targetAssignmentId) {
       return NextResponse.json({
@@ -273,6 +300,7 @@ export async function GET(
         existing.requestingStaffId,
         tgtShiftDetails.date,
       ),
+      prnMayWork: prnMayWork(reqStaffRow, tgtShiftDetails.date),
     };
 
     const targetSide: SwapSideParams = {
@@ -309,6 +337,7 @@ export async function GET(
         existing.targetStaffId,
         reqShiftDetails.date,
       ),
+      prnMayWork: prnMayWork(tgtStaffRow, reqShiftDetails.date),
     };
 
     const violations = validateSwap(requestingSide, targetSide);

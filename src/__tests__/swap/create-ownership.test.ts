@@ -27,6 +27,7 @@ vi.mock("next/server", () => ({
 
 vi.mock("drizzle-orm", () => ({
   eq: vi.fn((a: unknown, b: unknown) => ({ _eq: [a, b] })),
+  and: vi.fn((...args: unknown[]) => ({ _and: args })),
 }));
 
 vi.mock("@/db/schema", () => ({
@@ -49,6 +50,8 @@ vi.mock("@/db", () => ({
       from: (table: { _name: string }) => ({
         where: (cond: { _eq: [unknown, string] }) => ({
           get: () => {
+            // No other request is waiting here (that rule: swap-ownership.test.ts).
+            if (table._name === "swap") return undefined;
             const id = cond._eq[1];
             if (table._name === "assignment") return assignments[id];
             if (table._name === "staff")
