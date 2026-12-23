@@ -41,6 +41,7 @@ import {
   nextShift,
   upcomingShifts,
   countdownLabel,
+  cancelledShiftText,
   type NurseDay,
   type NurseShift,
 } from "@/lib/nurse/schedule-helpers";
@@ -429,7 +430,11 @@ export default function MySchedulePage() {
                     <Badge variant="destructive">Called out</Badge>
                   )}
                   {selected.status === "cancelled" && (
-                    <Badge variant="destructive">Released</Badge>
+                    <Badge variant="destructive">
+                      {selected.cancelled?.by === "leave"
+                        ? "Released"
+                        : "Taken off"}
+                    </Badge>
                   )}
                 </div>
 
@@ -440,8 +445,7 @@ export default function MySchedulePage() {
                   </div>
                 ) : selected.status === "cancelled" ? (
                   <div className="rounded-lg border border-border bg-muted/50 p-3 text-sm text-muted-foreground">
-                    You&apos;re released from this shift — your approved time
-                    off covers this date and your manager is arranging coverage.
+                    {cancelledShiftText(selected)}
                   </div>
                 ) : hasPendingForSelected ? (
                   <div className="rounded-lg border border-border bg-muted/50 p-3 text-sm text-muted-foreground">

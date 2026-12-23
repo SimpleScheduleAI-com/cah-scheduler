@@ -143,7 +143,16 @@ export interface FairnessFigures {
    * Not a step of the order.
    */
   contractCuts?: ContractCut[];
+  /**
+   * The Cost row only (1.32.9): whether the run compared its schedules in
+   * dollars or, because a pay rate was missing, on shift counts
+   * (`poolHasDollars`). For the card's words; absent on every other row and
+   * on options stored before. Not a step of the order.
+   */
+  pickedOn?: PickBasis;
 }
+
+export type PickBasis = "price" | "counts";
 
 /** One nurse a Cost option cuts below contract (1.28.0), in hours. */
 export interface ContractCut {

@@ -967,6 +967,50 @@ describe("when pay rates are missing, no dollars are claimed", () => {
     expect(costIntro(0)).toContain("at least $50 cheaper");
   });
 
+  // Rates filled in after the options were made: what the run stored decides.
+  const cheaperOnCounts = facts({ overtimeShifts: 4 });
+  it("an option picked on shift counts is never called the cheapest, with every rate on file since", () => {
+    const at = (difference: number | null) =>
+      costDescription(stored, 0, cheaperOnCounts, fairness, {
+        pickedOn: "counts",
+        difference,
+      });
+    expect(at(-900)).toBe(
+      "Fewer overtime and agency shifts. Picked on shift counts, not on price: pay rates were missing when the options were generated. Generate again to compare prices. Full coverage achieved.",
+    );
+    // The line about its cost today says to generate again.
+    expect(at(250)).toBe(
+      "Fewer overtime and agency shifts. Picked on shift counts, not on price: pay rates were missing when the options were generated. Full coverage achieved.",
+    );
+    expect(costIntro(0, "counts")).toContain("Dollars were not compared");
+    expect(
+      costCheckLine({
+        name: "Cost Optimized",
+        offered: false,
+        notOfferedReason: "cost_none_cheaper",
+        staffWithoutRate: 0,
+        fairnessFigures: { pickedOn: "counts" },
+      }),
+    ).toBe(
+      "Cost check: No schedule with less overtime and agency was found that covers the shifts as well. Dollars were not compared: pay rates were missing when the options were generated. Generate again to compare them.",
+    );
+  });
+
+  it("an option picked on price keeps its words when a rate goes missing later", () => {
+    const picked = { pickedOn: "price" as const, difference: null };
+    expect(costDescription(stored, 2, cheaperOnCounts, fairness, picked)).toBe(
+      stored,
+    );
+    expect(costIntro(2, "price")).toContain("at least $50 cheaper");
+  });
+
+  it("an older option, dearer today, is not called the cheapest", () => {
+    const today = (difference: number) =>
+      costDescription(stored, 0, cheaperOnCounts, fairness, { difference });
+    expect(today(250)).toBe("Full coverage achieved.");
+    expect(today(-250)).toBe(stored);
+  });
+
   it("the page's sentence names the missing rates instead of $50", () => {
     expect(costIntro(4)).not.toMatch(DOLLARS);
     expect(costIntro(4)).toContain("pay rates are missing for 4 staff");

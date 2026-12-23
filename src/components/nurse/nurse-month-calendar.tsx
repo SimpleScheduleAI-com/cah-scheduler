@@ -146,9 +146,9 @@ export function NurseMonthCalendar({
                     key={s.assignmentId}
                     className={cn(
                       "mb-0.5 truncate rounded px-1 py-px text-[9px] font-medium text-white",
-                      // cancelled = released by approved leave; render like a
-                      // callout (red + struck) so the nurse sees the shift is
-                      // no longer theirs, next to the green leave chip.
+                      // cancelled = released by an approved leave, or taken
+                      // off by the manager; render like a callout (red +
+                      // struck) so the nurse sees the shift is no longer hers.
                       s.status === "called_out" || s.status === "cancelled"
                         ? "bg-destructive/80 line-through"
                         : s.shiftType === "day"

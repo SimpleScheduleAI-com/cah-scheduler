@@ -527,7 +527,7 @@ Each card says what its schedule would cost: **Estimated cost as generated $12,4
 
 **Which figures are "as generated".** The staff overtime, unmet preference and weekend figures, and the names on a card, are saved when the schedule is generated, so a card always agrees with the choice that was made, even after you change a nurse's preferences or employment type. The fewest weekend shifts per nurse and the agency count come from today's staff records, and dollars are at today's hourly rates. A hand change made since generation is in none of the figures.
 
-**Cost Optimized** is offered only when it costs at least $50 less than Fairness Optimized. This needs an hourly rate for every nurse who works on the schedules being compared. Without rates for everyone, dollars are not compared: it is offered only when it has no more agency shifts, no more overtime and agency shifts together, a better Cost score, and is less fair. The page and the card then say **"Savings unknown: pay rates are missing for 3 staff."** and name no dollars. The check is made when the schedule is generated, at the rates of that moment; if you type rates afterwards, or another unit is generated, an offered Cost Optimized can turn out dearer, and its card says **"It costs more than Fairness Optimized at today's rates. Generate again to re-check."** Hourly rates can change both cards: some of the schedules the app makes use them, and the cheaper of two equally fair schedules goes on the Fairness card.
+**Cost Optimized** is offered only when it costs at least $50 less than Fairness Optimized. This needs an hourly rate for every nurse who works on the schedules being compared. Without rates for everyone, dollars are not compared: it is offered only when it has no more agency shifts, no more overtime and agency shifts together, a better Cost score, and is less fair. The page and the card then say **"Savings unknown: pay rates are missing for 3 staff."** and name no dollars. If you type the missing rates later, the card says the option was **"Picked on shift counts, not on price"**; generate again to compare prices. The check is made when the schedule is generated, at the rates of that moment; if you type rates afterwards, or another unit is generated, an offered Cost Optimized can turn out dearer, and its card says **"It costs more than Fairness Optimized at today's rates. Generate again to re-check."** Hourly rates can change both cards: some of the schedules the app makes use them, and the cheaper of two equally fair schedules goes on the Fairness card.
 
 ### Staff Calendar View
 
@@ -610,7 +610,7 @@ When the nurse being replaced is an LVN or a CNA, a candidate with the same lice
 
 **Units.** Replacement candidates for a callout or an open shift are only nurses trained for the shift's unit. Their rest, availability and hours are checked against every schedule, including other units' schedules. This is stricter than the assignment dialog, which looks only at the schedules that count for this one, so a nurse can be listed as available in the dialog and still not be offered as a candidate.
 
-**The same rules when you save.** The list and the save use one check: active, trained for the unit, the right role (an RN may cover an LVN or CNA place), able to be charge when the charge nurse left, not on leave, not called out that day, a PRN nurse only on dates she offered, ICU and ER competency, a Level 5 nurse on the shift when she is Level 1, no overlap, 10 hours of rest, 60 hours in any 7 days, days in a row, and the on-call limits for an on-call shift. If something changed since the list was made, the app refuses and gives each reason, for example "Ann Lee is not trained for ICU." Nothing is saved.
+**The same rules when you save.** The list and the save use one check: active, trained for the unit, the right role (an RN may cover an LVN or CNA place), able to be charge when the charge nurse left, not on leave, not called out that day, a PRN nurse only on dates she offered, in the ICU and ER Level 2 or above (with a Level 4 or above RN on the shift for a Level 2 nurse), in any other unit a Level 5 nurse on the shift when she is Level 1, no overlap, 10 hours of rest, 60 hours in any 7 days, days in a row, and the on-call limits for an on-call shift. If something changed since the list was made, the app refuses and gives each reason, for example "Ann Lee is not trained for ICU." Nothing is saved.
 
 ### Candidate Sources
 
@@ -761,7 +761,8 @@ When you click **Approve**, the app checks each nurse against the shift she woul
 - **Unit training**: she must be trained for the unit (agency nurses are exempt)
 - **Role**: both nurses must have the same role
 - **Charge nurse**: if the shift needs a charge nurse, she must be able to be one
-- **ICU and ER level**: Level 2 or above, with a Level 4 or above RN on the shift for a Level 2 nurse, and a Level 5 for a Level 1 nurse
+- **ICU and ER level**: Level 2 or above, with a Level 4 or above RN on the shift for a Level 2 nurse. A Level 1 nurse cannot take an ICU or ER shift
+- **Level 1 nurse**: in any other unit, a Level 5 nurse must be on the shift
 - **Leave**: no approved leave on that date
 - **PRN availability**: a PRN nurse can only take a shift on a date she offered
 - **Overlap and rest**: no other shift at that time, and at least 10 hours of rest before and after
@@ -769,7 +770,7 @@ When you click **Approve**, the app checks each nurse against the shift she woul
 - **On-call limits**: no more on-call shifts than allowed
 - **Request out of date**: both shifts must still belong to the two nurses in the request
 
-If every rule is kept, the window says who takes which shift. If a nurse would work more than 40 hours that week, it says so; you can still approve.
+If every rule is kept, the window says who takes which shift. If there is something to know first (a nurse would work more than 40 hours that week, or a Level 2 nurse would be left without a Level 4 or above RN), the heading says **"No rule blocks this swap, but read the note below"**. You can still approve.
 
 If any rule is violated, a **"Swap Cannot Be Approved"** dialog appears listing each issue. The swap is **not** performed — the request stays Pending so you can deny it or investigate further.
 

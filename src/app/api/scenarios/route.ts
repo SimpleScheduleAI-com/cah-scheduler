@@ -206,9 +206,10 @@ export async function GET(request: Request) {
           )
         : null;
       const fairFacts = fairnessFacts.get(row.scheduleId);
-      // Staff without a pay rate in either of the two schedules compared. The
-      // choice compares dollars only when every rate is on file; which way it
-      // went is not stored, so it is read from the rates as they are now.
+      // Staff without a pay rate, now, in either of the two schedules compared.
+      // The choice compared dollars only when every rate was on file; which way
+      // it went is in the figures (`pickedOn`), or, for options stored before
+      // 1.32.9, taken from this count.
       const fairCost = fairnessCost.get(row.scheduleId);
       const staffWithoutRate =
         row.name !== SCENARIO_NAMES.cost || row.legacy

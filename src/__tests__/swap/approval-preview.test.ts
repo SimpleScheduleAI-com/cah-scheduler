@@ -22,6 +22,17 @@ describe("the swap approval window", () => {
     );
   });
 
+  it("with a note to read, the heading does not say all is well", () => {
+    const shown = html(false, [
+      "Lou Test (Level 2) would have no Level 4 or above RN on this shift.",
+    ]);
+    expect(shown).toContain(
+      "No rule blocks this swap, but read the note below",
+    );
+    expect(shown).not.toContain("No safety rule is broken");
+    expect(shown).not.toContain("green");
+  });
+
   it("never says an open swap passed the rules", () => {
     expect(html(true)).toContain("Nobody has taken this shift yet");
     expect(html(true)).not.toMatch(/no violations|no safety rule/i);

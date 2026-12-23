@@ -508,6 +508,7 @@ function ScenariosPageContent() {
     fetchScenarios(selectedScheduleId);
   }
 
+  const costRow = scenarios.find((s) => s.name === SCENARIO_NAMES.cost);
   const groupActive = groupMembers.some(isActiveJob);
   const isGenerating =
     jobStatus?.status === "pending" || jobStatus?.status === "running";
@@ -520,7 +521,8 @@ function ScenariosPageContent() {
           Generate and compare schedule options. Fairness Optimized is applied
           as the draft.{" "}
           {costIntro(
-            scenarios.find((s) => s.staffWithoutRate)?.staffWithoutRate ?? 0,
+            costRow?.staffWithoutRate ?? 0,
+            costRow?.fairnessFigures?.pickedOn,
           )}{" "}
           When it gives fewer hours to a nurse who is already under her contract
           hours, the card names the nurse, and applying it needs a reason.
@@ -892,6 +894,10 @@ function ScenariosPageContent() {
                     s.facts,
                     scenarios.find((o) => o.name === SCENARIO_NAMES.fair)
                       ?.facts ?? null,
+                    {
+                      pickedOn: s.fairnessFigures?.pickedOn,
+                      difference: s.costDifferenceFromFairness,
+                    },
                   );
               // Every line below is finished by a helper; null means no line.
               // Weekends worked against the limit (1.26.0); options stored

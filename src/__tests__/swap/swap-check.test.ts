@@ -84,6 +84,53 @@ const REFUSED: [name: string, rules: string[], text: RegExp, shape: Shape][] = [
     },
   ],
   [
+    "less than 10 hours of rest after the shift she takes",
+    ["ann rest-hours"],
+    /only 0 hours of rest after this shift/,
+    (w) => {
+      w.person("ann");
+      w.person("bea");
+      w.put("ann", day(10));
+      return [w.put("ann", day(23)), w.put("bea", day(9), "ms-night")];
+    },
+  ],
+  [
+    "a shift at the same time as another of hers",
+    ["ann no-overlapping-shifts"],
+    /overlap/,
+    (w) => {
+      w.person("ann");
+      w.person("bea");
+      w.put("ann", day(10), "ms-short");
+      return [w.put("ann", day(23)), w.put("bea", day(10))];
+    },
+  ],
+  [
+    "a Level 2 nurse in the ICU with only an LVN of Level 4 beside her",
+    ["ann competency-pairing"],
+    /ann Test is competency Level 2 and needs a Level 4 or above RN/,
+    (w) => {
+      w.person("ann", { icuCompetencyLevel: 2, homeUnit: "ICU" });
+      w.person("bea", { homeUnit: "ICU" });
+      w.person("lou", { role: "LPN", icuCompetencyLevel: 4, homeUnit: "ICU" });
+      w.put("lou", day(5), "icu-day");
+      return [w.put("ann", day(3), "icu-day"), w.put("bea", day(5), "icu-day")];
+    },
+  ],
+  [
+    "a Level 1 nurse in the ICU, a Level 5 beside her or not",
+    ["ann icu-competency"],
+    /ann Test/,
+    (w) => {
+      w.person("ann", { icuCompetencyLevel: 1, homeUnit: "ICU" });
+      w.person("bea", { crossTrainedUnits: ["ICU"] });
+      w.person("eve", { icuCompetencyLevel: 5, homeUnit: "ICU" });
+      w.put("eve", day(5), "icu-day");
+      w.put("eve", day(3));
+      return [w.put("ann", day(3)), w.put("bea", day(5), "icu-day")];
+    },
+  ],
+  [
     "a Level 1 nurse without a preceptor",
     ["ann competency-pairing"],
     /ann Test is competency Level 1 and needs a Level 5 preceptor/,
@@ -227,6 +274,14 @@ const ALLOWED: [name: string, shape: Shape][] = [
       w.person("bea", { employmentType: "per_diem" });
       w.offers("bea", [day(3), day(5)]);
       return [w.put("ann", day(3)), w.put("bea", day(5))];
+    },
+  ],
+  [
+    "an agency nurse in a unit she is not listed for",
+    (w) => {
+      w.person("ann", { employmentType: "agency" });
+      w.person("bea", { crossTrainedUnits: ["ICU"] });
+      return [w.put("ann", day(3)), w.put("bea", day(5), "icu-day")];
     },
   ],
   [

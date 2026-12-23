@@ -25,6 +25,12 @@ export interface NurseShift {
   status: string; // "assigned" | "called_out" | ...
   scheduleName: string;
   scheduleId: string;
+  /** Why a "cancelled" shift was cancelled; null for any other status. */
+  cancelled?: {
+    by: "leave" | "manager" | "other";
+    /** What her manager wrote when taking her off, as in her notification. */
+    reason: string | null;
+  } | null;
 }
 
 export interface NurseLeave {
@@ -42,6 +48,20 @@ export interface NurseDay {
   leave: NurseLeave | null;
 }
 
+/** What a nurse is told about a shift that was cancelled for her. */
+export function cancelledShiftText(
+  shift: Pick<NurseShift, "cancelled">,
+): string {
+  switch (shift.cancelled?.by) {
+    case "leave":
+      return "You're released from this shift. Your approved time off covers this date, and your manager is arranging coverage.";
+    case "manager":
+      return `Your manager took you off this shift.${shift.cancelled.reason ? ` Reason: ${shift.cancelled.reason}` : ""}`;
+    default:
+      return "You're no longer on this shift. Ask your manager if you have a question about it.";
+  }
+}
+
 /** Flatten day buckets into a single date-sorted list of shifts. */
 export function flattenShifts(days: NurseDay[]): NurseShift[] {
   const all: NurseShift[] = [];
@@ -49,7 +69,8 @@ export function flattenShifts(days: NurseDay[]): NurseShift[] {
     for (const s of d.shifts) all.push(s);
   }
   return all.sort(
-    (a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime)
+    (a, b) =>
+      a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime),
   );
 }
 
@@ -61,13 +82,11 @@ export function flattenShifts(days: NurseDay[]): NurseShift[] {
 export function upcomingShifts(
   days: NurseDay[],
   todayStr: string,
-  limit?: number
+  limit?: number,
 ): NurseShift[] {
   const upcoming = flattenShifts(days).filter(
     (s) =>
-      s.date >= todayStr &&
-      s.status !== "cancelled" &&
-      s.status !== "swapped"
+      s.date >= todayStr && s.status !== "cancelled" && s.status !== "swapped",
   );
   return typeof limit === "number" ? upcoming.slice(0, limit) : upcoming;
 }
@@ -76,13 +95,16 @@ export function upcomingShifts(
  * The single soonest upcoming shift the nurse is still on the hook for (not
  * called out / cancelled / swapped). Returns null when there is none.
  */
-export function nextShift(days: NurseDay[], todayStr: string): NurseShift | null {
+export function nextShift(
+  days: NurseDay[],
+  todayStr: string,
+): NurseShift | null {
   const upcoming = flattenShifts(days).filter(
     (s) =>
       s.date >= todayStr &&
       s.status !== "called_out" &&
       s.status !== "cancelled" &&
-      s.status !== "swapped"
+      s.status !== "swapped",
   );
   return upcoming.length > 0 ? upcoming[0] : null;
 }

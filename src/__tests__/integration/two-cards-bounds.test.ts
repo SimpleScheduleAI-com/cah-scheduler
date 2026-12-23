@@ -518,9 +518,15 @@ describe("two cards: the bounds on generated runs", () => {
       ).toBeLessThan(0);
       // The build's figures, plus the cuts recorded with it (1.28.0), which
       // the bound below checks.
-      // (toEqual reads a field set to undefined as absent.)
+      // (toEqual reads a field set to undefined as absent.) Every rate is on
+      // file in these runs, so the row says it was picked on price (1.32.9).
+      expect(cost.fairnessFigures!.pickedOn, o.label).toBe("price");
       expect(
-        { ...cost.fairnessFigures!, contractCuts: undefined },
+        {
+          ...cost.fairnessFigures!,
+          contractCuts: undefined,
+          pickedOn: undefined,
+        },
         o.label,
       ).toEqual(o.fair.candidates[o.cost.storedCandidate].figures);
       expect(o.cost.dollars, o.label).toBe(
@@ -555,7 +561,11 @@ describe("two cards: the bounds on generated runs", () => {
       ).toContain(cost.notOfferedReason);
       expect(o.cost.notOfferedReason, o.label).toBe(cost.notOfferedReason);
       expect(cost.pairs, o.label).toEqual(fair.pairs);
-      expect(cost.fairnessFigures, o.label).toEqual(fair.fairnessFigures);
+      // The same figures, plus what the choice was made on (1.32.9).
+      expect(cost.fairnessFigures, o.label).toEqual({
+        ...fair.fairnessFigures,
+        pickedOn: expect.stringMatching(/^(price|counts)$/),
+      });
       expect(cost.description, o.label).toBe(
         "No better schedule was found for this goal.",
       );

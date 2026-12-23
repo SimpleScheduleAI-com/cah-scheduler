@@ -10,6 +10,7 @@ import {
 import { eq, and, gte, lte } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { addDays, parseUTC } from "@/lib/date/week";
+import { cancelCauses, type CancelCause } from "@/lib/schedules/hand-change";
 
 export async function GET(
   request: Request,
@@ -109,12 +110,21 @@ export async function GET(
     )
     .all();
 
+  // A cancelled shift says why: her leave, or her manager took her off it.
+  const causes = cancelCauses(
+    assignments
+      .filter((a) => a.status === "cancelled")
+      .map((a) => ({ id: a.assignmentId, staffId, date: a.date })),
+  );
+
   // Build a day-by-day map
   const dayData: Record<
     string,
     {
       date: string;
-      shifts: typeof assignments;
+      shifts: ((typeof assignments)[number] & {
+        cancelled: CancelCause | null;
+      })[];
       leave: (typeof leaves)[0] | null;
     }
   > = {};
@@ -131,7 +141,10 @@ export async function GET(
   // Add assignments
   for (const a of assignments) {
     if (dayData[a.date]) {
-      dayData[a.date].shifts.push(a);
+      dayData[a.date].shifts.push({
+        ...a,
+        cancelled: causes.get(a.assignmentId) ?? null,
+      });
     }
   }
 

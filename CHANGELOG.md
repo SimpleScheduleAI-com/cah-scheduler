@@ -6,6 +6,60 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.32.9] - 2026-12-23
+
+Fixes from a review of 1.32.6 and 1.32.7: messages that were not true in every case. The
+schedules the generator makes and the database tables are unchanged.
+
+### Fixed
+
+- **A nurse her manager took off a shift is no longer told she is on leave.** When her
+  record was kept, My Shifts said "your approved time off covers this date". It now says
+  "Your manager took you off this shift." with the reason her notification gave. For a
+  leave it says so, and when the cause is not known it claims none.
+- **The schedule grid says "Leave" only for an approved leave.** Any other cancelled
+  shift says "Taken off".
+- **The swap window does not reassure over a warning.** With something to read below, the
+  heading is "No rule blocks this swap, but read the note below" in amber, not "No safety
+  rule is broken" in green.
+- **Cost Optimized is not called the cheapest when nobody compared prices.** Options made
+  while a pay rate was missing are picked on shift counts. Once the rates were typed in,
+  the card said "The cheapest of the schedules built." How the choice was made is now
+  stored with the option, and the card, the "Cost check" line and the page say it. An
+  option from before this version that costs more at today's rates is not called the
+  cheapest either.
+- **A colleague's "accepted" note has the hospital's date.** In the evening it showed
+  tomorrow's.
+- **Cancelled records are not counted as nurses on the schedule.** A schedule with only
+  such records cannot be published, and a nurse's rule notes are not shown on a shift she
+  was taken off.
+- **One message per nurse** when several of her swap requests are closed together, with
+  the shifts of each. She got one for every request.
+- **The guides and the 1.32.6 notes on a Level 1 nurse in a swap** said the wrong thing.
+  She is always refused in the ICU and ER; in other units she needs a Level 5 nurse on
+  the shift.
+
+### Added
+
+- Swap tests that were lost in 1.32.6: a shift at the same time, rest after the shift
+  taken, an LVN as the only senior nurse, and agency nurses and unit training.
+
+### Files
+
+- `src/lib/schedules/hand-change.ts` (`cancelCauses`), `src/lib/nurse/schedule-helpers.ts`
+  (`cancelledShiftText`), `src/app/api/staff/[id]/schedule/route.ts`,
+  `src/app/api/schedules/[id]/route.ts`, `src/app/my/page.tsx`,
+  `src/components/nurse/nurse-month-calendar.tsx`,
+  `src/components/schedule/schedule-grid.tsx`, `src/app/schedule/[id]/page.tsx`,
+  `src/lib/schedules/publish-wording.ts`.
+- `src/components/swaps/approval-preview.tsx`, `src/app/api/swap-requests/[id]/route.ts`,
+  `src/lib/swap/voided-swap-notices.ts`, `src/lib/notifications/notify.ts`.
+- `src/lib/scenarios/fairness-order.ts` (`pickedOn`),
+  `src/lib/engine/scheduler/runner.ts` (stores it), `src/lib/scenarios/variant-wording.ts`,
+  `src/app/scenarios/page.tsx`, `src/app/api/scenarios/route.ts`.
+
+---
+
 ## [1.32.8] - 2026-12-23
 
 Per-diem days that save on every database, a way to close a callout that needs nobody,
@@ -143,11 +197,13 @@ and the database are unchanged.
   posting use (the generator's hard rules, the role, the charge duty, the per-diem
   dates), with the shift she gives up already gone. The approval asks it inside the
   transaction that moves the shifts.
-- **More swaps are refused, for rules the generator has always kept:** a Level 1 nurse
-  without a Level 5 preceptor, the on-call limits, a nurse called out that day, a
+- **More swaps are refused, for rules the generator has always kept:** the on-call limits, a nurse called out that day, a
   deactivated nurse, a nurse who already has a record on that shift. **Fewer are
   refused by mistake:** a shift she has already given away no longer counts against
-  her, and the ICU level and Level 2 supervision are asked in the ICU and ER only.
+  her, and the ICU level and Level 2 supervision are asked in the ICU and ER only. The rule for
+  a Level 1 nurse was loosened: every swap by one used to be refused, in every unit. Now
+  she may take a shift outside the ICU and ER that has a Level 5 nurse on it, and is
+  still refused in the ICU and ER. (Corrected in 1.32.9.)
 - **A request that names a colleague needs one of the colleague's shifts.** Without it
   the request was saved, and approving it treated it as an open one. The window asks
   for the shift, and the server refuses the request (400).

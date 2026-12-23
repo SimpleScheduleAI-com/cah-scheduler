@@ -98,7 +98,7 @@ export function takeOffShift(
  * record does not say; the audit log does: the last entry about a record that
  * Remove took off is its "deleted" entry (adding her back writes a newer one).
  */
-export function takenOffByHand(cancelledIds: string[]): Set<string> {
+function takenOffByHand(cancelledIds: string[]): Set<string> {
   if (cancelledIds.length === 0) return new Set();
   const last = new Map(
     db
@@ -115,6 +115,73 @@ export function takenOffByHand(cancelledIds: string[]): Set<string> {
       .map((entry) => [entry.id, entry.action]),
   );
   return new Set(cancelledIds.filter((id) => last.get(id) === "deleted"));
+}
+
+/** Why a kept record is "cancelled", for the pages that show it. */
+export interface CancelCause {
+  by: "leave" | "manager" | "other";
+  /**
+   * The reason the manager gave for taking her off a posted shift: the one her
+   * notification carries. Null when there is none.
+   */
+  reason: string | null;
+}
+
+/**
+ * Why each of these cancelled records was cancelled: Remove took her off
+ * (`takenOffByHand`), an approved leave covers the date, or neither is known.
+ */
+export function cancelCauses(
+  cancelled: { id: string; staffId: string; date: string }[],
+): Map<string, CancelCause> {
+  if (cancelled.length === 0) return new Map();
+  const byHand = takenOffByHand(cancelled.map((c) => c.id));
+  const onLeave = approvedLeaveCheck([
+    ...new Set(cancelled.map((c) => c.staffId)),
+  ]);
+  return new Map(
+    cancelled.map((c): [string, CancelCause] => {
+      if (byHand.has(c.id))
+        return [c.id, { by: "manager", reason: removalReason(c.id) }];
+      const by = onLeave(c.staffId, c.date) ? "leave" : "other";
+      return [c.id, { by, reason: null }];
+    }),
+  );
+}
+
+/**
+ * The reason recorded with the latest removal of this record, from the change
+ * log. Removing from a draft records none, so an entry older than that removal
+ * belongs to an earlier one.
+ */
+function removalReason(assignmentId: string): string | null {
+  const removedAt = db
+    .select({ row: sql<number>`max(rowid)` })
+    .from(exceptionLog)
+    .where(
+      and(
+        eq(exceptionLog.entityType, "assignment"),
+        eq(exceptionLog.entityId, assignmentId),
+        eq(exceptionLog.action, "deleted"),
+      ),
+    )
+    .get()?.row;
+  if (removedAt == null) return null;
+  return (
+    db
+      .select({ reason: exceptionLog.justification })
+      .from(exceptionLog)
+      .where(
+        and(
+          eq(exceptionLog.action, "post_publish_amendment"),
+          sql`rowid > ${removedAt}`,
+          sql`json_extract(${exceptionLog.previousState}, '$.assignmentId') = ${assignmentId}`,
+          sql`json_extract(${exceptionLog.previousState}, '$.change') = 'removed'`,
+        ),
+      )
+      .orderBy(sql`rowid`)
+      .get()?.reason ?? null
+  );
 }
 
 /**

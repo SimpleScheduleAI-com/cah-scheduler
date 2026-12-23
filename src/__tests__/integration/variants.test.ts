@@ -668,6 +668,13 @@ describe("picks without dollars, and a pool of one", () => {
       expect(c.dollars, `${source} dollars`).toBeNull();
     expect(cost.dollars).toBeNull();
     expect(cost.fairnessDollars).toBeNull();
+    // The Cost row says so, for the card's words once the rate is filled in.
+    const costRow = db
+      .select()
+      .from(s.scenario)
+      .all()
+      .find((r) => r.name === "Cost Optimized")!;
+    expect(costRow.fairnessFigures?.pickedOn).toBe("counts");
 
     // The Fairness pick is the pool's first build on the order, ties to the
     // baseline, then build order: no dollar step.
@@ -827,7 +834,12 @@ describe("picks without dollars, and a pool of one", () => {
     expect(cost.offered).toBe(false);
     expect(cost.notOfferedReason).toBe("cost_no_premium");
     expect(costRow.assignmentSnapshot).toEqual(fairRow.assignmentSnapshot);
-    expect(costRow.fairnessFigures).toEqual(fairRow.fairnessFigures);
+    // The same schedule, so the same figures; the Cost row also says that the
+    // choice was made on price (every rate is in the workbook).
+    expect(costRow.fairnessFigures).toEqual({
+      ...fairRow.fairnessFigures,
+      pickedOn: "price",
+    });
     expect(costRow.description).toBe(
       "No better schedule was found for this goal.",
     );

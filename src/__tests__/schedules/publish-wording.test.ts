@@ -7,6 +7,7 @@ import { publishGate } from "@/lib/schedules/publish-gate";
 import {
   publishWording,
   gapsRecordedMessage,
+  workingAssignmentCount,
 } from "@/lib/schedules/publish-wording";
 
 const v = (ruleId: string) => ({ ruleId, ruleName: ruleId });
@@ -128,5 +129,20 @@ describe("gapsRecordedMessage", () => {
     expect(gapsRecordedMessage(4)).toBe(
       "4 open gaps recorded with your reason.",
     );
+  });
+});
+
+describe("workingAssignmentCount", () => {
+  it("counts who works, not the records of who is off", () => {
+    const on = (...statuses: string[]) => ({
+      assignments: statuses.map((status) => ({ status })),
+    });
+    expect(
+      workingAssignmentCount([
+        on("assigned", "cancelled"),
+        on("confirmed", "swapped", "called_out"),
+      ]),
+    ).toBe(2);
+    expect(workingAssignmentCount([on("cancelled")])).toBe(0);
   });
 });

@@ -222,7 +222,8 @@ When you click "Approve" on a swap between two nurses, the app checks each nurse
 | **Unit training**        | She is not trained for that unit                                                                          |
 | **Role**                 | The two nurses have different roles (an RN shift needs an RN)                                             |
 | **Charge nurse**         | The shift needs a charge nurse and she cannot be one                                                      |
-| **ICU and ER level**     | A Level 1 nurse without a Level 5 preceptor, or a Level 2 nurse without a Level 4 or above RN             |
+| **ICU and ER level**     | In the ICU or ER: a Level 1 nurse (always), or a Level 2 nurse without a Level 4 or above RN              |
+| **Level 1 nurse**        | In any other unit: she needs a Level 5 nurse on the shift                                                 |
 | **Approved leave**       | She has approved leave on that date                                                                       |
 | **PRN availability**     | She is PRN and did not offer that date                                                                    |
 | **Overlap and rest**     | She works another shift at that time, or would have fewer than 10 hours of rest before or after           |

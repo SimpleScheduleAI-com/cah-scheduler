@@ -14,6 +14,8 @@ interface ShiftAssignment {
   id: string;
   staffId: string;
   status: string;
+  /** What cancelled the shift; null unless the status is "cancelled". */
+  cancelledBy?: "leave" | "manager" | "other" | null;
   isChargeNurse: boolean;
   isOvertime: boolean;
   staffFirstName: string;
@@ -351,7 +353,7 @@ function ShiftCell({
               {a.staffFirstName} {a.staffLastName[0]}.
             </span>
             <Badge className="text-[9px] px-1 py-0 bg-orange-100 text-orange-700 border border-orange-300">
-              Leave
+              {a.cancelledBy === "leave" ? "Leave" : "Taken off"}
             </Badge>
           </div>
         ))}

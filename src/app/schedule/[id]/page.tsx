@@ -34,10 +34,12 @@ import { errorTextFrom } from "@/lib/api-error";
 import type { Coverage } from "@/lib/staffing/coverage";
 import type { ShiftNeed } from "@/lib/staffing/need";
 import { roleLabel } from "@/lib/staffing/labels";
+import { isWorkingStatus } from "@/lib/staffing/working-status";
 import { publishGate, summariseGaps } from "@/lib/schedules/publish-gate";
 import {
   publishWording,
   gapsRecordedMessage,
+  workingAssignmentCount,
 } from "@/lib/schedules/publish-wording";
 import { LaborCostCard } from "@/components/cost/labor-cost-card";
 import type { LaborCostJson } from "@/lib/cost/labor-cost";
@@ -347,10 +349,7 @@ export default function ScheduleBuilderPage() {
   // What publishing needs: nothing, a recorded reason (open staffing gaps
   // only), or a fix (publish-gate.ts; the server applies the same gate).
   const gate = evaluation ? publishGate(evaluation.hardViolations) : null;
-  const assignmentCount = (schedule?.shifts ?? []).reduce(
-    (n, sh) => n + sh.assignments.length,
-    0,
-  );
+  const assignmentCount = workingAssignmentCount(schedule?.shifts ?? []);
   const wording = publishWording({
     assignmentCount,
     gate,
@@ -636,6 +635,8 @@ export default function ScheduleBuilderPage() {
     for (const shift of schedule.shifts) {
       const isWeekendShift = isWeekendDate(shift.date);
       for (const assignment of shift.assignments) {
+        // A nurse whose shift was cancelled is not on it.
+        if (!isWorkingStatus(assignment.status)) continue;
         const staffViolations = staffViolationMap.get(assignment.staffId);
         if (!staffViolations?.length) continue;
 

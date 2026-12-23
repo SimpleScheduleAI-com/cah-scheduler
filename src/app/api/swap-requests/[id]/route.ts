@@ -28,6 +28,7 @@ import {
   voidPendingSwaps,
   type VoidedSwap,
 } from "@/lib/swap/swap-request-state";
+import { hospitalToday } from "@/lib/date/hospital-time";
 import { tellVoidedSwaps } from "@/lib/swap/voided-swap-notices";
 import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
 
@@ -122,7 +123,7 @@ export async function PUT(
       ? `${targetStaffRow.firstName} ${targetStaffRow.lastName}`
       : callerStaffId;
     const nowIso = new Date().toISOString();
-    const today = nowIso.slice(0, 10);
+    const today = hospitalToday();
 
     if (action === "decline") {
       const declined = db

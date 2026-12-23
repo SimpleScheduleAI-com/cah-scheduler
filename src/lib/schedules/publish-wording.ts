@@ -3,6 +3,7 @@
  * under it and the compliance cards. Pure, so each wording is unit-tested; the
  * decision itself comes from `publishGate` (publish-gate.ts).
  */
+import { isWorkingStatus } from "@/lib/staffing/working-status";
 import type { PublishGate } from "./publish-gate";
 
 export interface PublishWording {
@@ -27,6 +28,15 @@ export interface PublishWording {
 }
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+/** The assignments somebody works; a cancelled, given-away or called-out record is not one. */
+export function workingAssignmentCount(
+  shifts: { assignments: { status: string }[] }[],
+): number {
+  return shifts
+    .flatMap((s) => s.assignments)
+    .filter((a) => isWorkingStatus(a.status)).length;
+}
 
 export function publishWording(input: {
   /** Assignments on the schedule (the page's own shifts data). */

@@ -1150,8 +1150,10 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   (`src/lib/schedules/hand-change.ts`): it voids waiting swaps and keeps a named row as
   `cancelled`. There is one row per nurse and shift, so adding her back reuses that row
   (`heldRecord`, 1.32.8). **"cancelled" does not say who cancelled it:** an approved leave
-  writes the same status. `takenOffByHand` asks the audit log (the last entry about the
-  row is "deleted" only after Remove). A new path that cancels or restores a row must
+  writes the same status. `cancelCauses` (1.32.9) answers it from the audit log (the last
+  entry about the row is "deleted" only after Remove) and the approved leaves; a page that
+  shows a cancelled shift must ask it, or it tells a nurse her manager removed that she is
+  on leave. A new path that cancels or restores a row must
   write its own audit entry for that row.
 - **A preview with its own rules will disagree with the action.** The approval window
   had a shorter list than the approval. Both call one function; do not add a check to

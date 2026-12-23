@@ -14,7 +14,7 @@ import {
 } from "@/db/schema";
 import { eq, and, ne, lte, gte } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { takenOffByHand } from "@/lib/schedules/hand-change";
+import { cancelCauses, type CancelCause } from "@/lib/schedules/hand-change";
 import {
   insertNotification,
   composeSchedulePublished,
@@ -99,17 +99,28 @@ export async function GET(
     .all();
 
   // Group assignments by shift; nurses who called out or gave the shift away in
-  // an open swap are not on it, nor is one taken off by hand (a shift cancelled
-  // by a leave is shown struck through, with "Leave")
-  const byHand = takenOffByHand(
-    assignments.filter((a) => a.status === "cancelled").map((a) => a.id),
+  // an open swap are not on it, nor is one taken off by hand. Any other
+  // cancelled shift is shown struck through, with what cancelled it.
+  const dateOf = new Map(shifts.map((s) => [s.id, s.date]));
+  const causes = cancelCauses(
+    assignments
+      .filter((a) => a.status === "cancelled")
+      .map((a) => ({ ...a, date: dateOf.get(a.shiftId) ?? "" })),
   );
-  const assignmentsByShift = new Map<string, typeof assignments>();
+  const assignmentsByShift = new Map<
+    string,
+    ((typeof assignments)[number] & { cancelledBy: CancelCause["by"] | null })[]
+  >();
   for (const a of assignments) {
-    if (a.status === "called_out" || a.status === "swapped" || byHand.has(a.id))
+    const cancelledBy = causes.get(a.id)?.by ?? null;
+    if (
+      a.status === "called_out" ||
+      a.status === "swapped" ||
+      cancelledBy === "manager"
+    )
       continue;
     const list = assignmentsByShift.get(a.shiftId) ?? [];
-    list.push(a);
+    list.push({ ...a, cancelledBy });
     assignmentsByShift.set(a.shiftId, list);
   }
 
@@ -226,11 +237,12 @@ export async function PUT(
   // it — an empty schedule has no violations — so guard the transition here.
   if (body.status === "published" && existing?.status !== "published") {
     const hasAssignments = db
-      .select({ id: assignment.id })
+      .select({ status: assignment.status })
       .from(assignment)
       .where(eq(assignment.scheduleId, id))
-      .all().length;
-    if (hasAssignments === 0) {
+      .all()
+      .some((a) => isWorkingStatus(a.status));
+    if (!hasAssignments) {
       return NextResponse.json(
         {
           error:

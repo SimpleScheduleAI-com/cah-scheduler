@@ -176,23 +176,32 @@ export function composeSwapDecided(params: {
 }
 
 /**
- * The app denied a waiting swap by itself, because one of its shifts changed
- * hands or went away. One draft per nurse named in the request.
+ * The app denied waiting swaps by itself, because one of their shifts changed
+ * hands or went away. One draft per nurse, listing the shifts of each request
+ * that names her.
  */
 export function composeSwapVoided(params: {
   staffId: string;
-  requesterShiftDate: string | null;
-  targetShiftDate: string | null;
+  swaps: {
+    requesterShiftDate: string | null;
+    targetShiftDate: string | null;
+  }[];
   why: string;
 }): NotificationDraft {
-  const dates = [params.requesterShiftDate, params.targetShiftDate]
+  const dates = params.swaps
+    .map((s) =>
+      [s.requesterShiftDate, s.targetShiftDate].filter(Boolean).join(" ↔ "),
+    )
     .filter(Boolean)
-    .join(" ↔ ");
+    .join("; ");
+  const several = params.swaps.length > 1;
   return {
     staffId: params.staffId,
     type: "swap_decided",
-    title: "Swap request closed",
-    body: `${dates ? `${dates}. ` : ""}It can no longer go ahead: ${params.why}.`,
+    title: several
+      ? `${params.swaps.length} swap requests closed`
+      : "Swap request closed",
+    body: `${dates ? `${dates}. ` : ""}${several ? "They can no longer go ahead. For each of them," : "It can no longer go ahead:"} ${params.why}.`,
     href: "/my/swaps",
   };
 }

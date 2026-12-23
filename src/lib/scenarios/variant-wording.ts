@@ -10,8 +10,10 @@ import {
   type ContractCut,
   type FairnessFigures,
   type FairnessStep,
+  type PickBasis,
   type WorstOff,
 } from "./fairness-order";
+import { costlierAtTodaysRatesLine } from "@/lib/cost/format";
 import type { VariantComparison, VariantFacts } from "./variant-facts";
 import {
   COST_LEAD,
@@ -43,7 +45,15 @@ interface VerdictRow {
   legacy?: boolean;
   /** Staff without a pay rate in the two schedules compared (Cost row only). */
   staffWithoutRate?: number | null;
+  fairnessFigures?: { pickedOn?: PickBasis } | null;
 }
+
+/**
+ * Whether the option was picked on shift counts: what the run stored, or, for
+ * an option stored before 1.32.9, whether a pay rate is missing now.
+ */
+const onCounts = (staffWithoutRate: number, pickedOn?: PickBasis): boolean =>
+  pickedOn ? pickedOn === "counts" : staffWithoutRate > 0;
 
 /** True when the stored verdict says the variant was not offered (with its reason). */
 const judgedNotOffered = (row: VerdictRow): boolean =>
@@ -62,21 +72,23 @@ export function showsAsCostCheck(row: VerdictRow): boolean {
 
 /**
  * "Cost check: No schedule at least $50 cheaper was found."; null when the row
- * is not a Cost check. With pay rates missing no dollars were compared, so the
- * line says that and claims none.
+ * is not a Cost check. When it was judged on shift counts no dollars were
+ * compared, so the line says that and claims none.
  */
 export function costCheckLine(row: VerdictRow): string | null {
   if (!showsAsCostCheck(row)) return null;
   const missing = row.staffWithoutRate ?? 0;
-  const sentence =
-    missing > 0
-      ? `${NOT_OFFERED_WITHOUT_RATES[row.notOfferedReason!] ?? NOT_OFFERED_WITHOUT_RATES.cost_none_cheaper} Dollars cannot be compared: ${ratesMissing(missing)}.`
-      : notOfferedSentence(row.notOfferedReason!);
+  const sentence = onCounts(missing, row.fairnessFigures?.pickedOn)
+    ? `${NOT_OFFERED_WITHOUT_RATES[row.notOfferedReason!] ?? NOT_OFFERED_WITHOUT_RATES.cost_none_cheaper} ${missing > 0 ? `Dollars cannot be compared: ${ratesMissing(missing)}.` : `Dollars were not compared: ${RATES_WERE_MISSING}. Generate again to compare them.`}`
+    : notOfferedSentence(row.notOfferedReason!);
   return `${COST_CHECK_PREFIX} ${sentence}`;
 }
 
 const ratesMissing = (staff: number): string =>
   `pay rates are missing for ${staff} ${staff === 1 ? "staff member" : "staff"}`;
+
+const RATES_WERE_MISSING =
+  "pay rates were missing when the options were generated";
 
 /** `notOfferedSentence` for options chosen on shift counts, not on dollars. */
 const NOT_OFFERED_WITHOUT_RATES: Record<NotOfferedReason, string> = {
@@ -92,31 +104,50 @@ const NOT_OFFERED_WITHOUT_RATES: Record<NotOfferedReason, string> = {
 
 /**
  * The description of an offered Cost card. The stored one says "the cheapest",
- * which nobody worked out in dollars while pay rates are missing: it then says
- * what the option has less of and that the savings are unknown.
+ * which nobody worked out in dollars when pay rates were missing: it then says
+ * what the option has less of, and why no savings are claimed. An option stored
+ * before `pickedOn` was, and dearer than Fairness Optimized today, is not called
+ * the cheapest either: how it was picked is not known.
  */
 export function costDescription(
   description: string | null,
   staffWithoutRate: number,
   own: VariantFacts,
   fairness: VariantFacts | null,
+  picked: {
+    pickedOn?: PickBasis;
+    /** Its total minus the Fairness row's at today's rates. */
+    difference?: number | null;
+  } = {},
 ): string | null {
-  if (staffWithoutRate === 0) return description;
+  const costlier = costlierAtTodaysRatesLine(picked.difference ?? null);
+  const withoutLead = (description ?? "").replace(COST_LEAD, "").trim();
+  if (!onCounts(staffWithoutRate, picked.pickedOn))
+    return costlier && !picked.pickedOn ? withoutLead || null : description;
   const premium = (f: VariantFacts) => f.overtimeShifts + f.agencyShifts;
   const fewer = fairness !== null && premium(own) < premium(fairness);
   return [
     ...(fewer ? ["Fewer overtime and agency shifts."] : []),
-    `Savings unknown: ${ratesMissing(staffWithoutRate)}.`,
-    (description ?? "").replace(COST_LEAD, "").trim(),
+    staffWithoutRate > 0
+      ? `Savings unknown: ${ratesMissing(staffWithoutRate)}.`
+      : `Picked on shift counts, not on price: ${RATES_WERE_MISSING}.`,
+    // The line about its cost today gives the same advice.
+    ...(staffWithoutRate > 0 || costlier
+      ? []
+      : ["Generate again to compare prices."]),
+    withoutLead,
   ]
     .filter(Boolean)
     .join(" ");
 }
 
 /** The page's sentence on when Cost Optimized is shown. */
-export function costIntro(staffWithoutRate: number): string {
-  return staffWithoutRate > 0
-    ? `Cost Optimized is shown when a schedule with less overtime, agency or floating was found that covers the shifts as well. Savings in dollars are unknown: ${ratesMissing(staffWithoutRate)}.`
+export function costIntro(
+  staffWithoutRate: number,
+  pickedOn?: PickBasis,
+): string {
+  return onCounts(staffWithoutRate, pickedOn)
+    ? `Cost Optimized is shown when a schedule with less overtime, agency or floating was found that covers the shifts as well. ${staffWithoutRate > 0 ? `Savings in dollars are unknown: ${ratesMissing(staffWithoutRate)}.` : `Dollars were not compared: ${RATES_WERE_MISSING}.`}`
     : `Cost Optimized is shown when a schedule at least $${COST_MIN_SAVING_DOLLARS} cheaper was found that covers the shifts as well.`;
 }
 

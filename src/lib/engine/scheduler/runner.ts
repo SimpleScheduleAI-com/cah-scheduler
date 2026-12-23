@@ -78,6 +78,7 @@ import {
   cutBelowContract,
   decideCost,
   eligiblePool,
+  poolHasDollars,
   isKinder,
   notOfferedSentence,
   pickFairest,
@@ -85,7 +86,10 @@ import {
   type CoverageGaps,
   type PoolCandidate,
 } from "@/lib/scenarios/variants";
-import { fairnessFigures } from "@/lib/scenarios/fairness-order";
+import {
+  fairnessFigures,
+  type FairnessFigures,
+} from "@/lib/scenarios/fairness-order";
 import {
   weekendDaysOffLine,
   weekendHandOffLine,
@@ -1313,11 +1317,13 @@ async function runLockedJob(
     const refused = costDecision.refused;
     // An offered Cost pick that cuts nurses below contract stores them with
     // its figures (1.28.0): the card names them and applying it needs a
-    // reason. Every other Cost row stores the figures as they are.
-    const costFigures =
-      cuts.length > 0
-        ? { ...costStored.figures, contractCuts: cuts }
-        : costStored.figures;
+    // reason. Every Cost row stores what it was judged on (1.32.9), for the
+    // card's words when pay rates are filled in later.
+    const costFigures: FairnessFigures = {
+      ...costStored.figures,
+      ...(cuts.length > 0 ? { contractCuts: cuts } : {}),
+      pickedOn: poolHasDollars(pool) ? "price" : "counts",
+    };
     // The cuts with the nurses' names, for the change log, in the card's order.
     const cutNames = Object.fromEntries(
       cuts.map((c) => {

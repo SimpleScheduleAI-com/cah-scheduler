@@ -67,7 +67,7 @@ describe("removing a nurse from a shift", () => {
       expect(w.onShift(w.assignmentRow(ann).shiftId)).toEqual([]);
       const told = w
         .everything()
-        .notifications.filter((n) => n.title === "Swap request closed");
+        .notifications.filter((n) => /swap requests? closed/i.test(n.title));
       for (const id of ["gives", "asked"]) {
         if (status === "pending") {
           expect(w.swapRow(id)).toMatchObject({
@@ -80,9 +80,18 @@ describe("removing a nurse from a shift", () => {
           expect(w.swapRow(id).status).toBe(status);
         }
       }
+      // One message each, with the shifts of both requests.
       expect(told.map((n) => n.staffId).sort()).toEqual(
-        status === "pending" ? ["ann", "ann", "bea", "bea"] : [],
+        status === "pending" ? ["ann", "bea"] : [],
       );
+      for (const n of told) {
+        expect(n.title).toBe("2 swap requests closed");
+        expect(n.body).toContain("2026-03-03 ↔ 2026-03-05");
+        expect(n.body).toContain("2026-03-05 ↔ 2026-03-03");
+        expect(n.body).toContain(
+          ". They can no longer go ahead. For each of them, one of its shifts was removed from the schedule.",
+        );
+      }
     },
   );
 
