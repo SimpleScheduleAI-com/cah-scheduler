@@ -12,7 +12,7 @@ import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import { logAuditEvent } from "@/lib/audit/logger";
 import { getEscalationOptions } from "@/lib/callout/escalation";
-import { placeRefusal } from "@/lib/coverage/place-check";
+import { decidePlace } from "@/lib/coverage/place-check";
 import { assignedText } from "@/lib/coverage/fill-text";
 import { canBeCharge } from "@/lib/staffing/qualifications";
 import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
@@ -77,7 +77,7 @@ export async function PUT(
   // writes nothing; an error rolls everything back.
   let result:
     | { refused: { status: number; body: { error: string } } }
-    | { saved: typeof callout.$inferSelect };
+    | { saved: typeof callout.$inferSelect; cautions?: string[] };
   try {
     result = db.transaction(() => {
       const current = db.select().from(callout).where(eq(callout.id, id)).get();
@@ -114,7 +114,7 @@ export async function PUT(
         return { saved };
       }
 
-      const refusal = placeRefusal(
+      const { refusal, cautions } = decidePlace(
         current.shiftId,
         current.staffId,
         replacementId,
@@ -133,7 +133,7 @@ export async function PUT(
         .returning()
         .get();
       fillPlace(saved, replacementId, body.replacementSource);
-      return { saved };
+      return { saved, cautions };
     });
   } catch (err) {
     console.error("[callout fill] failed", err);
@@ -147,7 +147,10 @@ export async function PUT(
     return NextResponse.json(result.refused.body, {
       status: result.refused.status,
     });
-  return NextResponse.json(result.saved);
+  return NextResponse.json({
+    ...result.saved,
+    cautions: result.cautions ?? [],
+  });
 }
 
 function staffName(staffId: string): string {

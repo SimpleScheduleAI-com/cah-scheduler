@@ -1,5 +1,6 @@
 import { db } from "@/db";
 import {
+  callout,
   openShift,
   openShiftInterest,
   shift,
@@ -12,6 +13,7 @@ import { eq, and, aliasedTable, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { isWorkingStatus } from "@/lib/staffing/load";
 import { findCandidatesForShift } from "@/lib/coverage/find-candidates";
+import { reopenIfCoverable } from "@/lib/coverage/reopen-open-shift";
 
 export async function GET() {
   const originalAssignment = aliasedTable(assignment, "original_assignment");
@@ -64,21 +66,35 @@ export async function GET() {
 
   // Refresh recommendations live for pending/approved records so hoursThisWeek and
   // isOvertime always reflect current week totals, not the stale snapshot from when
-  // the open shift was originally created.
-  const ACTIVE_STATUSES = new Set(["pending_approval", "approved"]);
+  // the open shift was originally created. One that nobody could take is looked at
+  // again too, and goes back to pending when somebody now can.
+  const ACTIVE_STATUSES = new Set([
+    "pending_approval",
+    "approved",
+    "no_candidates",
+  ]);
   const enriched = await Promise.all(
     coverageRequests.map(async (r) => {
-      if (!ACTIVE_STATUSES.has(r.status)) return r;
+      if (!ACTIVE_STATUSES.has(r.status)) return { ...r, everyone: null };
       try {
-        const { candidates, escalationStepsChecked } =
-          await findCandidatesForShift(
-            r.shiftId,
-            r.originalStaffId ?? undefined,
-          );
-        return { ...r, recommendations: candidates, escalationStepsChecked };
+        const found = await findCandidatesForShift(
+          r.shiftId,
+          r.originalStaffId ?? undefined,
+          Infinity,
+        );
+        return {
+          ...r,
+          status: reopenIfCoverable(r, r.shiftDate, found)
+            ? ("pending_approval" as const)
+            : r.status,
+          recommendations: found.candidates.slice(0, 3),
+          escalationStepsChecked: found.escalationStepsChecked,
+          nobodyReason: found.nobodyReason,
+          everyone: found.candidates,
+        };
       } catch {
         // If refresh fails, fall back to stored snapshot
-        return r;
+        return { ...r, everyone: null };
       }
     }),
   );
@@ -112,7 +128,7 @@ export async function GET() {
           .all()
       : [];
 
-  const withInterests = enriched.map((r) => ({
+  const withInterests = enriched.map(({ everyone, ...r }) => ({
     ...r,
     interests: allInterests
       .filter((i) => i.openShiftId === r.id)
@@ -121,6 +137,8 @@ export async function GET() {
         staffName: `${i.firstName} ${i.lastName}`,
         note: i.note,
         createdAt: i.createdAt,
+        cautions:
+          everyone?.find((c) => c.staffId === i.staffId)?.cautions ?? [],
       })),
   }));
 
@@ -136,7 +154,7 @@ export async function POST(request: Request) {
   // beside her replacement, or the place would be filled twice.
   const result = db.transaction(() => {
     const held = db
-      .select({ status: assignment.status })
+      .select({ id: assignment.id, status: assignment.status })
       .from(assignment)
       .where(
         and(
@@ -145,10 +163,33 @@ export async function POST(request: Request) {
         ),
       )
       .get();
-    if (held && isWorkingStatus(held.status))
+    if (!held)
       return {
+        status: 400,
+        refused:
+          "This nurse was never on this shift, so she left no place to cover.",
+      };
+    if (isWorkingStatus(held.status))
+      return {
+        status: 409,
         refused:
           "This nurse is still working the shift. Log a callout or approve leave first.",
+      };
+    const calledOut = db
+      .select({ id: callout.id })
+      .from(callout)
+      .where(
+        and(
+          eq(callout.assignmentId, held.id),
+          inArray(callout.status, ["open", "filled"]),
+        ),
+      )
+      .get();
+    if (calledOut)
+      return {
+        status: 409,
+        refused:
+          "This place already has a callout. Find the replacement on the Callouts page.",
       };
     const posted = db
       .select({ id: openShift.id })
@@ -161,15 +202,23 @@ export async function POST(request: Request) {
             "pending_approval",
             "approved",
             "no_candidates",
+            "filled",
           ]),
         ),
       )
       .get();
-    if (posted) return { refused: "This place is already an open shift." };
+    if (posted)
+      return {
+        status: 409,
+        refused: "This place already has an open shift, waiting or filled.",
+      };
     return { created: createOpenShift(body) };
   });
   if (result.refused !== undefined)
-    return NextResponse.json({ error: result.refused }, { status: 409 });
+    return NextResponse.json(
+      { error: result.refused },
+      { status: result.status },
+    );
   return NextResponse.json(result.created, { status: 201 });
 }
 

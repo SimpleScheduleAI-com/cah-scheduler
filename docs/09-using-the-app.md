@@ -554,6 +554,7 @@ When you click a staff member's **name** (not the edit button), a calendar opens
 - **Filter Tabs** - Pending, Filled, Cancelled, All
 - **Top Recommendation** - The best candidate for each shift
 - **Status Badges** - Pending Approval, Filled, Cancelled, No Candidates
+- **When nobody can take the shift** - One line says why, for example "None of your staff can take this shift. Of 12 trained for ICU who could cover an RN place: 9 past 60 hours in 7 days, 3 on approved leave." A nurse stopped by two rules is counted under both. The shift is checked again each time the page is opened, and goes back to Pending Approval when somebody can take it
 
 ### Common Tasks
 
@@ -592,6 +593,8 @@ If you choose the agency and later find a nurse of your own, that nurse is told 
 Each candidate card lists what is in their favour with a green tick and what is against them with an amber cross. Each point appears once, in one place. The crosses tell you why someone ranks lower: a short rest before the shift, several days in a row already, already working several weekends this period (this one only appears when the shift you are covering is on a weekend), or having covered extra shifts recently or already covering a callout this week. Weekends are counted as weekends: a Saturday and the Sunday after it count as one.
 
 When the nurse being replaced is an LVN or a CNA, a candidate with the same license is listed ahead of an equal candidate with a higher one, and the card says "Same license as the nurse being replaced". An RN can still cover the place; the card then says "RN covering an LVN place". When the nurse being replaced is an RN, every candidate is an RN, so these lines are not shown. This only decides between candidates who are otherwise close: a float nurse still comes before a per diem nurse.
+
+**A shift that loses its supervisor.** If the nurse who left was the only experienced nurse watching over a newer one, a card can say "Ann Lee (Level 2) would have no Level 4 or above RN on this shift." You can still choose that candidate. The line tells you to choose someone more experienced if you can, or to arrange supervision.
 
 **Cost of this shift.** Each candidate's card says what covering this shift would cost with her: **Cost of this shift: $504**. It counts the hours she already has that week: when part of the shift would fall beyond 40 hours the card says so, for example **$756 (8 h at overtime)**, and when she has no hourly rate it says **No rate**. This is information to help you choose; the order of the candidates does not change. The agency line, which is a phone call rather than a person, shows no cost.
 

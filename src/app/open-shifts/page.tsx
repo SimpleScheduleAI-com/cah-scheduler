@@ -100,7 +100,10 @@ interface CoverageRequestData {
     staffName: string;
     note: string | null;
     createdAt: string;
+    cautions?: string[];
   }[];
+  /** Why none of the hospital's own staff can take it; absent when somebody can. */
+  nobodyReason?: string;
 }
 
 const PRIORITY_VARIANTS: Record<
@@ -221,7 +224,7 @@ export default function CoverageRequestsPage() {
   async function saveOpenShift(
     id: string,
     body: Record<string, unknown>,
-  ): Promise<{ ok: boolean; error?: string }> {
+  ): Promise<{ ok: boolean; error?: string; cautions?: string[] }> {
     setSaving(true);
     try {
       const res = await fetch(`/api/open-shifts/${id}`, {
@@ -230,7 +233,7 @@ export default function CoverageRequestsPage() {
         body: JSON.stringify(body),
       });
       const data = await res.json().catch(() => ({}));
-      return { ok: res.ok, error: data.error };
+      return { ok: res.ok, error: data.error, cautions: data.cautions };
     } catch {
       return {
         ok: false,
@@ -266,8 +269,11 @@ export default function CoverageRequestsPage() {
         "Staff member";
       addToast({
         title: "Coverage assigned",
-        description: `${name} — ${format(parseISO(selectedRequest.shiftDate), "MMM d, yyyy")}`,
-        variant: "success",
+        description: [
+          `${name}, ${format(parseISO(selectedRequest.shiftDate), "MMM d, yyyy")}.`,
+          ...(res.cautions ?? []),
+        ].join(" "),
+        variant: res.cautions?.length ? "warning" : "success",
       });
     } else {
       addToast({
@@ -482,6 +488,11 @@ export default function CoverageRequestsPage() {
                             No candidates found
                           </span>
                         )}
+                        {req.nobodyReason && (
+                          <p className="mt-1 text-xs text-amber-600">
+                            {req.nobodyReason}
+                          </p>
+                        )}
                       </TableCell>
                       <TableCell>
                         <Badge variant={PRIORITY_VARIANTS[req.priority]}>
@@ -653,6 +664,11 @@ export default function CoverageRequestsPage() {
               {/* Candidate Recommendations */}
               <div className="space-y-3">
                 <h4 className="font-medium">Top 3 Recommendations</h4>
+                {selectedRequest.nobodyReason && (
+                  <p className="text-sm text-amber-600">
+                    {selectedRequest.nobodyReason}
+                  </p>
+                )}
                 {selectedRequest.recommendations?.map((candidate, index) => (
                   <div
                     key={candidate.staffId}
@@ -849,6 +865,14 @@ export default function CoverageRequestsPage() {
                                 “{i.note}”
                               </p>
                             )}
+                            {i.cautions?.map((caution) => (
+                              <p
+                                key={caution}
+                                className="text-xs text-amber-600"
+                              >
+                                ✗ {caution}
+                              </p>
+                            ))}
                           </div>
                           <Button
                             onClick={() => handleApproveCandidate(i.staffId)}

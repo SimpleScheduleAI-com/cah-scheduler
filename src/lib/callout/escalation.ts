@@ -78,13 +78,16 @@ export function getEscalationOptions(
   const calledOutLevel = place.openLevel;
 
   const candidates: ReplacementCandidate[] = [];
+  /** For the order only: supervision each candidate would not restore. */
+  const leftAlone = new Map<string, number>();
 
   for (const s of place.staff) {
     const answer = place.check(s.id);
     if (answer.blocks.some((b) => NOT_LISTED.has(b.rule))) continue;
 
     const reasons: string[] = [];
-    const cautions: string[] = [];
+    const cautions: string[] = [...answer.leftAlone];
+    leftAlone.set(s.id, answer.leftAlone.length);
 
     // Everything in the way is the one place check's answer (the same one the
     // save asks). A clash with a shift of the same date is shown as "Busy"
@@ -271,6 +274,7 @@ export function getEscalationOptions(
     agency: c.source === "agency",
     overtime: c.wouldBeOvertime,
     score: c.score,
+    leftAlone: leftAlone.get(c.staffId),
   });
   const inCostOrder = (a: ReplacementCandidate, b: ReplacementCandidate) =>
     byCostOrder(key(a), key(b));

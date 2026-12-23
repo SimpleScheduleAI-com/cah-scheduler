@@ -6,6 +6,44 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.32.4] - 2026-12-23
+
+Follow-ups to 1.32.2 (who may take a shift after posting), from an independent
+review of it. The rules themselves are unchanged, and so are the schedule
+generator and the database.
+
+### Added
+
+- **A caution when a shift loses its supervisor.** When the nurse who leaves was the
+  only Level 4 or above RN on an ICU or ER shift with a Level 2 nurse on it, or the
+  only Level 5 on a shift with a Level 1 nurse, a replacement who does not solve that
+  carries a caution on the Callouts and Open Shifts pages: "Ann Lee (Level 2) would
+  have no Level 4 or above RN on this shift." She can still be assigned; the message
+  after the save repeats it. Between candidates with the same score, one who restores
+  the supervision comes first; agency stays last
+  (`lib/coverage/place-check.ts`, `scoring.ts`).
+- **An empty list says why.** When none of the hospital's own staff can take an open
+  shift, the Open Shifts page shows one line, for example "None of your staff can take
+  this shift. Of 12 trained for ICU who could cover an RN place: 9 past 60 hours in 7
+  days, 3 on approved leave." The agency line may still be there.
+
+### Fixed
+
+- **An open shift nobody could take comes back when somebody can** (new
+  `lib/coverage/reopen-open-shift.ts`). "No Candidates" was final and hidden from the
+  nurses' board. It is now checked again each time a manager opens the Open Shifts page
+  or a nurse opens her board, and goes back to Pending Approval, with an entry in its
+  history. Nurses are not sent a second round of messages. A shift whose date has
+  passed stays as it is.
+- **An open shift cannot be posted for a place that has a callout**, open or filled, or
+  that an open shift already filled (`POST /api/open-shifts`, HTTP 409), or for a nurse
+  who was never on the shift (HTTP 400). No screen sends this.
+- **A nurse whose raised hand is refused reads the real reasons**, for example "You
+  can't take this shift. Ann Lee would work more than 60 hours in 7 days." It always
+  said "rest hours, weekly hours, or competency".
+
+---
+
 ## [1.32.3] - 2026-12-23
 
 Fixes to what approving leave does to schedules. Found by an outside review of
@@ -65,7 +103,9 @@ Fixes to what happens after a schedule is posted: callouts and open shifts. Foun
 by an outside review of 1.32.0 and confirmed in the code. The lists of
 replacements and the buttons that save one each had their own copy of the safety
 rules, and the copies had drifted apart. The schedule generator gives the same
-results as before, and swaps, leave approval and the database are unchanged.
+results as before, and swaps and the database are unchanged. Approving leave works as
+before, but the candidates it finds and the nurses it tells now follow the new check
+too, so an open shift can start with fewer candidates or none.
 
 ### Fixed
 

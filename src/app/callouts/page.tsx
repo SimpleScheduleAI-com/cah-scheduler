@@ -341,10 +341,14 @@ export default function CalloutsPage() {
       return;
     }
 
+    const saved: { cautions?: string[] } = await res.json().catch(() => ({}));
     addToast({
       title: "Replacement assigned",
-      description: `${candidate.firstName} ${candidate.lastName} (${sourceLabels[candidate.source] || candidate.source})`,
-      variant: "success",
+      description: [
+        `${candidate.firstName} ${candidate.lastName} (${sourceLabels[candidate.source] || candidate.source}).`,
+        ...(saved.cautions ?? []),
+      ].join(" "),
+      variant: saved.cautions?.length ? "warning" : "success",
     });
     setEscalationDialogOpen(false);
     setActiveCalloutId(null);

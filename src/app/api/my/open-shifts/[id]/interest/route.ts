@@ -3,6 +3,7 @@ import { openShift, openShiftInterest, staff } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { findCandidatesForShift } from "@/lib/coverage/find-candidates";
+import { decidePlace } from "@/lib/coverage/place-check";
 import { logAuditEvent } from "@/lib/audit/logger";
 
 /**
@@ -66,10 +67,18 @@ export async function POST(
     Infinity,
   );
   if (!candidates.some((c) => c.staffId === staffId)) {
+    // The same check, for its reasons. Agency staff pass it but are booked by
+    // the manager, so they are never on the list.
+    const { refusal } = decidePlace(
+      existing.shiftId,
+      existing.originalStaffId,
+      staffId,
+    );
     return NextResponse.json(
       {
-        error:
-          "You're not eligible for this shift under the current rules (rest hours, weekly hours, or competency).",
+        error: refusal
+          ? `You can't take this shift. ${refusal.reasons.join(" ")}`
+          : "Agency staff are booked by the manager. Please ask your manager about this shift.",
       },
       { status: 422 },
     );

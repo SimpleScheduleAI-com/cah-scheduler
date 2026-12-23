@@ -8,6 +8,7 @@ import {
 import { eq, and, gte, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { findCandidatesForShift } from "@/lib/coverage/find-candidates";
+import { reopenIfCoverable } from "@/lib/coverage/reopen-open-shift";
 
 /**
  * GET /api/my/open-shifts — the nurse-facing open-shift board.
@@ -30,8 +31,9 @@ export async function GET(request: Request) {
 
   const today = new Date().toISOString().slice(0, 10);
 
-  // Board shows fillable postings only: pending_approval + approved. Filled,
-  // cancelled and no_candidates are done deals.
+  // Board shows fillable postings only: pending_approval + approved, and one that
+  // nobody could take (no_candidates) once somebody can. Filled and cancelled are
+  // done deals.
   const rows = db
     .select({
       id: openShift.id,
@@ -52,7 +54,11 @@ export async function GET(request: Request) {
     .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
     .where(
       and(
-        inArray(openShift.status, ["pending_approval", "approved"]),
+        inArray(openShift.status, [
+          "pending_approval",
+          "approved",
+          "no_candidates",
+        ]),
         gte(shift.date, today),
       ),
     )
@@ -67,12 +73,17 @@ export async function GET(request: Request) {
   // would go stale as the week's hours accumulate).
   const eligible: typeof candidateRows = [];
   for (const r of candidateRows) {
-    const { candidates } = await findCandidatesForShift(
+    const found = await findCandidatesForShift(
       r.shiftId,
       r.originalStaffId,
       Infinity,
     );
-    if (candidates.some((c) => c.staffId === callerStaffId)) {
+    if (
+      r.status === "no_candidates" &&
+      !reopenIfCoverable(r, r.shiftDate, found)
+    )
+      continue;
+    if (found.candidates.some((c) => c.staffId === callerStaffId)) {
       eligible.push(r);
     }
   }

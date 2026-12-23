@@ -217,6 +217,10 @@ minutes old. If the nurse can no longer take the shift, nothing is changed and
 the app says why, for example "Ann Lee would work more than 60 hours in 7 days."
 If a colleague has just filled the callout, it says who was assigned.
 
+**When the nurse who called out was the supervisor.** A candidate can carry a
+caution such as "Ann Lee (Level 2) would have no Level 4 or above RN on this
+shift." You can still assign her, but choose someone more experienced if you can.
+
 **A shift is called out once.** A shift that is already called out, cancelled or
 swapped away is not in the Log Callout list. If two nurses call out of the same
 shift, log one callout for each.

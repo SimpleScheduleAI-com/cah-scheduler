@@ -11,7 +11,11 @@ import {
   countWeekendsInSchedulePeriod,
   countConsecutiveDaysBefore,
 } from "@/lib/coverage/staff-history";
-import { placeCheckFor, type PlaceCheck } from "@/lib/coverage/place-check";
+import {
+  placeCheckFor,
+  whyNobody,
+  type PlaceCheck,
+} from "@/lib/coverage/place-check";
 
 // Source preference bonus — kept small relative to competency so a large
 // level mismatch can override tier preference. A non-OT regular nurse at the
@@ -52,6 +56,8 @@ export interface CandidateRecommendation {
   consecutiveDaysBeforeShift: number;
 }
 
+type RankedCandidate = CandidateRecommendation & { leftAlone: number };
+
 // ---------------------------------------------------------------------------
 // Public entry point
 // ---------------------------------------------------------------------------
@@ -75,18 +81,23 @@ export async function findCandidatesForShift(
 ): Promise<{
   candidates: CandidateRecommendation[];
   escalationStepsChecked: string[];
+  /** Set when none of the hospital's own staff can take the shift: why, in one line. */
+  nobodyReason?: string;
 }> {
   const place = placeCheckFor(shiftId, excludeStaffId);
   if (!place) {
     return { candidates: [], escalationStepsChecked: [] };
   }
 
-  const allCandidates: CandidateRecommendation[] = [];
+  const allCandidates: RankedCandidate[] = [];
   const escalationStepsChecked: string[] = [];
   for (const tier of ["float", "per_diem", "overtime"] as const) {
     escalationStepsChecked.push(tier);
     allCandidates.push(...findTierCandidates(place, tier));
   }
+
+  const nobodyReason =
+    allCandidates.length === 0 ? whyNobody(place) : undefined;
 
   // Agency is a last-resort tier. If this is a charge nurse shift, agency
   // staff cannot be charge-qualified, so including them would surface the same
@@ -103,7 +114,7 @@ export async function findCandidatesForShift(
       isChargeNurseQualified: false,
       source: "agency",
       reasons: ["External staffing agency", "Requires phone call to agency"],
-      cautions: ["Higher cost option"],
+      cautions: ["Higher cost option", ...place.agencyCautions],
       score: 10,
       isOvertime: false,
       hoursThisWeek: 0,
@@ -112,6 +123,7 @@ export async function findCandidatesForShift(
       overtimeHours: 0,
       weekendsThisPeriod: 0,
       consecutiveDaysBeforeShift: 0,
+      leftAlone: 0,
     });
   }
 
@@ -125,17 +137,29 @@ export async function findCandidatesForShift(
           agency: a.source === "agency",
           overtime: a.isOvertime,
           score: a.score,
+          leftAlone: a.leftAlone,
         },
         {
           agency: b.source === "agency",
           overtime: b.isOvertime,
           score: b.score,
+          leftAlone: b.leftAlone,
         },
       ),
     )
-    .slice(0, Number.isFinite(limit) ? limit : allCandidates.length);
+    .slice(0, Number.isFinite(limit) ? limit : allCandidates.length)
+    .map((ranked): CandidateRecommendation => {
+      // For the order only; the sentences themselves are in `cautions`.
+      const { leftAlone, ...candidate } = ranked;
+      void leftAlone;
+      return candidate;
+    });
 
-  return { candidates: sortedCandidates, escalationStepsChecked };
+  return {
+    candidates: sortedCandidates,
+    escalationStepsChecked,
+    ...(nobodyReason ? { nobodyReason } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -257,12 +281,9 @@ function tierReasons(place: PlaceCheck, tier: Tier, s: StaffRow): string[] {
 }
 
 /** Everyone of `tier` who may take the place (place-check.ts), scored. */
-function findTierCandidates(
-  place: PlaceCheck,
-  tier: Tier,
-): CandidateRecommendation[] {
+function findTierCandidates(place: PlaceCheck, tier: Tier): RankedCandidate[] {
   const { date, durationHours, scheduleId } = place.shift;
-  const candidates: CandidateRecommendation[] = [];
+  const candidates: RankedCandidate[] = [];
 
   for (const s of place.staff) {
     if (!TIER_EMPLOYMENT[tier].includes(s.employmentType)) continue;
@@ -297,7 +318,11 @@ function findTierCandidates(
       isChargeNurseQualified: s.isChargeNurseQualified,
       source: tier,
       reasons,
-      cautions: buildCautions(adj.notes, recentPickups, answer),
+      cautions: [
+        ...answer.leftAlone,
+        ...buildCautions(adj.notes, recentPickups, answer),
+      ],
+      leftAlone: answer.leftAlone.length,
       score:
         candidateScore(
           s.icuCompetencyLevel,

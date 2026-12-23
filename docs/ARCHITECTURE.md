@@ -448,7 +448,7 @@ Three small pieces carry this; each is the only place its job is done.
   nurse; the rules are the generator's (`hardRuleBlocks`, `eligibility.ts`, which
   `passesHardRules` also uses). `findCandidatesForShift` and
   `getEscalationOptions` only rank and word its answers. The saves
-  (`PUT /api/callouts/[id]`, `PUT /api/open-shifts/[id]`) call `placeRefusal`
+  (`PUT /api/callouts/[id]`, `PUT /api/open-shifts/[id]`) call `decidePlace`
   inside their transaction: 422 with reasons, 409 when the place is already filled.
 - **One published schedule per unit and date.** Publishing in
   `PUT /api/schedules/[id]` answers HTTP 409 when another published schedule of

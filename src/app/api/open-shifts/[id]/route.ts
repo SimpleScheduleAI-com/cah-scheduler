@@ -4,7 +4,7 @@ import { openShift, assignment, shift, exceptionLog, staff } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
-import { placeRefusal } from "@/lib/coverage/place-check";
+import { decidePlace } from "@/lib/coverage/place-check";
 import { assignedText } from "@/lib/coverage/fill-text";
 import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
 import { canBeCharge } from "@/lib/staffing/qualifications";
@@ -13,7 +13,7 @@ import { notifyOpenShiftDecided } from "@/lib/notifications/open-shift-outcome";
 type OpenShiftRow = typeof openShift.$inferSelect;
 type Outcome =
   | { refused: { status: number; body: { error: string } } }
-  | { saved: OpenShiftRow };
+  | { saved: OpenShiftRow; cautions?: string[] };
 
 /** Statuses in which the place is still empty. */
 const STILL_OPEN: readonly OpenShiftRow["status"][] = [
@@ -87,7 +87,7 @@ function fillOpenShift(
     const current = readOpenShift(id);
     const closed = closedRefusal(current);
     if (closed || !current) return closed!;
-    const refusal = placeRefusal(
+    const { refusal, cautions } = decidePlace(
       current.shiftId,
       current.originalStaffId,
       staffId,
@@ -170,7 +170,7 @@ function fillOpenShift(
         createdAt: new Date().toISOString(),
       })
       .run();
-    return { saved };
+    return { saved, cautions };
   });
 }
 
@@ -301,7 +301,10 @@ export async function PUT(
     });
     if ("refused" in outcome) return refusedResponse(outcome.refused);
     notifyOpenShiftDecided(existing, "filled", body.selectedStaffId);
-    return NextResponse.json(outcome.saved);
+    return NextResponse.json({
+      ...outcome.saved,
+      cautions: outcome.cautions ?? [],
+    });
   }
 
   // ACTION: Legacy fill (manual assignment without going through recommendations)
@@ -328,7 +331,10 @@ export async function PUT(
     });
     if ("refused" in outcome) return refusedResponse(outcome.refused);
     notifyOpenShiftDecided(existing, "filled", body.filledByStaffId);
-    return NextResponse.json(outcome.saved);
+    return NextResponse.json({
+      ...outcome.saved,
+      cautions: outcome.cautions ?? [],
+    });
   }
 
   // ACTION: Cancel the coverage request

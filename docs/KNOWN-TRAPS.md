@@ -727,11 +727,12 @@ subagent completes work in the same tree, before building on top of them.
 - **A nurse's own days-in-a-row limit has two readers that differ on purpose.**
   `passesHardRules` treats it as absolute everywhere except repair's last
   resort (`tryPastOwnLimit`, option `personalConsecutiveGivesWay`), and the
-  hand lists (`getRejectionReasons`: the Assign dialog, callout and coverage
-  candidates) always show "would exceed N consecutive days". The checker
+  Assign dialog (`getRejectionReasons`) always shows "would exceed N consecutive
+  days". Callout and open-shift coverage (`place-check.ts`) uses the hospital's
+  limit: her own lower one does not block there. The checker
   never treats it as a compliance issue: `max-consecutive` reads the
   hospital's limit only, and `preference-match` flags her own. Do not pass
-  the option from any other caller (a sweep or local search that used it
+  the option from any other generator caller (a sweep or local search that used it
   would spend the exception on ordinary places), and do not make
   `max-consecutive` read the personal limit (the generator's own last resort
   would then block publishing).
@@ -1141,9 +1142,12 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   list and the generator each had their own rest, hours and competency code. The
   60-hour limit was counted on the calendar week in two of them, days in a row and
   ICU competency were missing, and the saves checked less than the lists. There is
-  one answer now: `place-check.ts`, which asks `hardRuleBlocks`. **Every path that
-  puts a nurse on a shift after posting must call `placeRefusal` inside its
-  transaction.** A new hard rule goes into `hardRuleBlocks`; give it its two wordings
+  one answer now: `place-check.ts`, which asks `hardRuleBlocks`. The callout fill,
+  the open-shift approve (a recommended nurse or a raised hand) and the direct
+  open-shift fill call `decidePlace` inside their transaction; a new way to fill a
+  vacancy must too. **Two paths do not:** the manual add
+  (`/api/schedules/[id]/assignments`, which checks unit training and the charge flag)
+  and swap approval (`validate-swap.ts`, its own list of checks). A new hard rule goes into `hardRuleBlocks`; give it its two wordings
   in `place-check.ts` (the compiler asks for them).
 - **A check before the transaction is not a check.** Anything awaited between
   reading a status and writing lets a second manager in. Read the status, check and
@@ -1156,6 +1160,12 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
 - **A nurse with a cancelled or called-out row on a shift cannot be put back on it by
   a fill.** There is one row per nurse and shift, and her old row may still have its
   own open vacancy. The manual "add" still answers 500 in that case (not changed).
+
+- **"Nobody can" is true only on the day it was asked.** A status worked out from
+  other nurses' weeks (`no_candidates`) goes stale when those weeks change. It is
+  asked again on read (`reopenIfCoverable`, 1.32.4), by the manager's list and the
+  nurses' board; both can write, so the change is made only while the row still has
+  the old status.
 
 ## Leave approval: the status and what follows from it (2026-12-23, 1.32.3)
 

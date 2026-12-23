@@ -11,6 +11,7 @@
  */
 import {
   hardRuleBlocks,
+  isICUUnit,
   type HardRuleBlock,
   type HardRuleContext,
 } from "@/lib/engine/scheduler/eligibility";
@@ -18,7 +19,7 @@ import { SchedulerState, toDateTime } from "@/lib/engine/scheduler/state";
 import { addDays, weekBounds } from "@/lib/date/week";
 import { roleLabel } from "@/lib/staffing/labels";
 import { isWorkingStatus } from "@/lib/staffing/load";
-import { canBeCharge } from "@/lib/staffing/qualifications";
+import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import {
   notTrainedReason,
   resolveQualificationUnits,
@@ -55,6 +56,11 @@ export interface PlaceAnswer {
   worksThatDay: boolean;
   /** She already covers a callout this week: a caution, not a rule. */
   calloutWarning?: string;
+  /**
+   * Who on the shift stays without supervision with her in the place, one
+   * sentence each: a caution, never a block (an empty place is no better).
+   */
+  leftAlone: string[];
 }
 
 export interface PlaceCheck {
@@ -69,6 +75,8 @@ export interface PlaceCheck {
   /** Whether the shift's unit is this person's home unit. */
   isHomeUnit: (person: PlaceData["staff"][number]) => boolean;
   check: (staffId: string) => PlaceAnswer;
+  /** What to ask an agency for, when the nurse who left was a supervisor. */
+  agencyCautions: string[];
 }
 
 const COVERING_ONE_CALLOUT =
@@ -125,6 +133,15 @@ export function createPlaceCheck(
   const dayBefore = addDays(target.date, -1);
   const { weekStart, weekEnd } = weekBounds(target.date);
 
+  const supervision = supervisionLost(
+    original,
+    state.getShiftAssignments(target.id).flatMap((a) => {
+      const p = people.get(a.staffId);
+      return p ? [p] : [];
+    }),
+    target.unit,
+  );
+
   function check(staffId: string): PlaceAnswer {
     const person = people.get(staffId);
     const own = data.rows.filter((r) => r.staffId === staffId);
@@ -149,6 +166,9 @@ export function createPlaceCheck(
       )
         ? COVERING_ONE_CALLOUT
         : undefined,
+      leftAlone: supervision
+        .filter((s) => !person || !s.restoredBy(person))
+        .map((s) => `${s.who} would have no ${s.needs} on this shift.`),
     };
     const answer = (blocks: PlaceBlock[]): PlaceAnswer => ({
       allowed: blocks.length === 0,
@@ -203,7 +223,44 @@ export function createPlaceCheck(
       resolveQualificationUnits(person, data.unitNames).homeUnit ===
       target.unit,
     check,
+    agencyCautions: supervision.map(
+      (s) => `Ask for a ${s.needs}: ${s.who} would have none on this shift`,
+    ),
   };
+}
+
+type Person = PlaceData["staff"][number];
+
+/**
+ * The supervision that went with the nurse who left: a Level 2 on an ICU/ER
+ * shift needs a Level 4+ RN, a Level 1 in any unit a Level 5 (the rules of
+ * `hardRuleBlocks`, seen from the nurses who stay). Empty when she supervised
+ * nobody or somebody still on the shift does.
+ */
+function supervisionLost(
+  original: Person | undefined,
+  staying: Person[],
+  unit: string,
+): { who: string; needs: string; restoredBy: (p: Person) => boolean }[] {
+  const lost = (
+    level: number,
+    needs: string,
+    supervises: (p: Person) => boolean,
+  ) => {
+    const alone = staying.filter((p) => p.icuCompetencyLevel === level);
+    if (!original || !supervises(original) || staying.some(supervises))
+      return [];
+    if (alone.length === 0) return [];
+    const names = alone.map((p) => `${p.firstName} ${p.lastName}`).sort();
+    const who = `${names.join(" and ")} (Level ${level})`;
+    return [{ who, needs, restoredBy: supervises }];
+  };
+  return [
+    ...(isICUUnit(unit)
+      ? lost(2, "Level 4 or above RN", (p) => canSupervise(p))
+      : []),
+    ...lost(1, "Level 5 nurse", (p) => p.icuCompetencyLevel === 5),
+  ];
 }
 
 /** Loads and builds the check; null when the shift does not exist. */
@@ -318,24 +375,104 @@ export function blockSentence(
   }
 }
 
+/** A block in a few words, to count how many nurses it stops. */
+function blockCountText(block: PlaceBlock): string | null {
+  switch (block.rule) {
+    case "unknown":
+    case "inactive":
+    case "leftThePlace":
+    case "unit":
+    case "role":
+      return null; // not among the nurses counted
+    case "onShift":
+      return "already on this shift or taken off it";
+    case "calledOut":
+      return "called out that day";
+    case "charge":
+      return "not able to be the charge nurse";
+    case "leave":
+      return "on approved leave";
+    case "prn":
+      return "PRN and did not offer this date";
+    case "icuLevel":
+      return "below Level 2";
+    case "preceptor":
+      return "Level 1 with no Level 5 nurse on the shift";
+    case "supervisor":
+      return "Level 2 with no Level 4 or above RN on the shift";
+    case "overlap":
+      return "working at that time";
+    case "restBefore":
+    case "restAfter":
+      return "short of 10 hours of rest";
+    case "consecutiveDays":
+      return `past ${block.limit} days in a row`;
+    case "hours7Days":
+      return `past ${block.limit} hours in 7 days`;
+    case "onCallWeek":
+    case "onCallWeekend":
+      return "at the on-call limit";
+  }
+}
+
+/** How many reasons the one line names, the most common first. */
+const REASONS_SHOWN = 3;
+
 /**
- * The save check: null when `staffId` may take the place, otherwise the body of
- * the 422 answer. Synchronous, so a route runs it inside its transaction.
+ * One line for a list that offers nobody: what stops the hospital's own staff
+ * who are trained for the unit and of a role that could cover the place. A nurse
+ * stopped by two rules is counted under both.
  */
-export function placeRefusal(
+export function whyNobody(place: PlaceCheck): string {
+  const { unit } = place.shift;
+  const counts = new Map<string, number>();
+  let people = 0;
+  for (const s of place.staff) {
+    if (!s.isActive || s.employmentType === "agency") continue;
+    const { blocks } = place.check(s.id);
+    if (blocks.some((b) => ["leftThePlace", "unit", "role"].includes(b.rule)))
+      continue;
+    people++;
+    for (const text of new Set(blocks.map(blockCountText)))
+      if (text) counts.set(text, (counts.get(text) ?? 0) + 1);
+  }
+  const who = place.openRole
+    ? `trained for ${unit} who could cover ${withArticle(place.openRole)} place`
+    : `trained for ${unit}`;
+  if (people === 0)
+    return `None of your staff can take this shift: nobody else is ${who.replace(" who could", " and could")}.`;
+  const reasons = [...counts]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, REASONS_SHOWN)
+    .map(([text, n]) => `${n} ${text}`);
+  return `None of your staff can take this shift. Of ${people} ${who}: ${reasons.join(", ")}.`;
+}
+
+/**
+ * The save check: `refusal` is null when `staffId` may take the place, otherwise
+ * the body of the 422 answer; `cautions` names who stays without supervision.
+ * Synchronous, so a route runs it inside its transaction.
+ */
+export function decidePlace(
   shiftId: string,
   originalStaffId: string,
   staffId: string,
-): { error: string; reasons: string[] } | null {
+): {
+  refusal: { error: string; reasons: string[] } | null;
+  cautions: string[];
+} {
   const place = placeCheckFor(shiftId, originalStaffId);
   if (!place) {
     const gone = "This shift no longer exists.";
-    return { error: gone, reasons: [gone] };
+    return { refusal: { error: gone, reasons: [gone] }, cautions: [] };
   }
-  const { allowed, blocks } = place.check(staffId);
-  if (allowed) return null;
+  const { allowed, blocks, leftAlone } = place.check(staffId);
+  if (allowed) return { refusal: null, cautions: leftAlone };
   const person = place.staff.find((s) => s.id === staffId);
   const name = person ? `${person.firstName} ${person.lastName}` : staffId;
   const reasons = blocks.map((b) => blockSentence(b, name, place.shift.unit));
-  return { error: `Cannot fill this shift. ${reasons.join(" ")}`, reasons };
+  return {
+    refusal: { error: `Cannot fill this shift. ${reasons.join(" ")}`, reasons },
+    cautions: [],
+  };
 }

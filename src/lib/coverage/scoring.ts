@@ -44,6 +44,8 @@ export interface CostOrderKey {
   agency: boolean;
   overtime: boolean;
   score: number;
+  /** Nurses' supervision she would not restore (place-check.ts `leftAlone`). */
+  leftAlone?: number;
 }
 
 /**
@@ -56,6 +58,8 @@ export interface CostOrderKey {
  * 2. Among the rest, a candidate with no overtime ranks above one who would
  *    go into overtime.
  * 3. Inside one group the score decides, higher first.
+ * 4. At the same score, a candidate who restores the supervision the shift lost
+ *    comes first.
  *
  * The callout list used its own comparator until 1.22.0, which had rule 2
  * and 3 only, so an agency nurse with no hours this week was listed above
@@ -64,7 +68,8 @@ export interface CostOrderKey {
 export function byCostOrder(a: CostOrderKey, b: CostOrderKey): number {
   if (a.agency !== b.agency) return a.agency ? 1 : -1;
   if (a.overtime !== b.overtime) return a.overtime ? 1 : -1;
-  return b.score - a.score;
+  if (a.score !== b.score) return b.score - a.score;
+  return (a.leftAlone ?? 0) - (b.leftAlone ?? 0);
 }
 
 /**

@@ -20,6 +20,18 @@ const mockDeleteRun = vi.hoisted(() => vi.fn());
 const mockCandidates = vi.hoisted(() => vi.fn());
 const mockLogAudit = vi.hoisted(() => vi.fn());
 
+// The reasons of a refused hand come from the one place check, which reads the
+// database (covered in src/__tests__/coverage/fill-followups.test.ts).
+vi.mock("@/lib/coverage/place-check", () => ({
+  decidePlace: () => ({
+    refusal: {
+      error: "x",
+      reasons: ["Ann Lee is on approved leave that day."],
+    },
+    cautions: [],
+  }),
+}));
+
 vi.mock("next/server", () => ({
   NextResponse: {
     json: (data: unknown, init?: { status?: number }) => ({
@@ -169,6 +181,9 @@ describe("open-shift interest — raise a hand", () => {
     });
     const res = await POST(makeReq("POST", nurseHeaders), makeParams());
     expect((res as { status: number }).status).toBe(422);
+    expect((await res.json()).error).toBe(
+      "You can't take this shift. Ann Lee is on approved leave that day.",
+    );
     expect(mockLogAudit).not.toHaveBeenCalled();
   });
 
