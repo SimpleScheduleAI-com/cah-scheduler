@@ -239,7 +239,7 @@ describe("POST /api/staff-leave — request guards", () => {
       expect(res.status).toBe(409);
       expect(await res.json()).toEqual({
         error:
-          "There is already a time-off request for these dates (Jun 19 to Jun 20, pending).",
+          "There is already a time-off request for these dates (Fri, Jun 19 – Sat, Jun 20, pending).",
       });
       expect(capturedInserts).toHaveLength(0);
     });

@@ -17,7 +17,10 @@ import {
   STILL_OPEN_STATUSES,
   stillNeedsNurse,
 } from "@/lib/coverage/open-shift-status";
+import { countsForUnit } from "@/lib/schedules/current";
+import { loadSchedules } from "@/lib/schedules/current-db";
 import { isReplacedRecord } from "@/lib/schedules/replaced-record";
+import { openShiftCover } from "@/lib/schedules/place-now";
 import { nurseName } from "@/lib/swap/record-agreement";
 import { reopenIfCoverable } from "@/lib/coverage/reopen-open-shift";
 
@@ -46,6 +49,7 @@ export async function GET() {
       notes: openShift.notes,
       // Shift details
       shiftDate: shift.date,
+      scheduleId: shift.scheduleId,
       shiftType: shiftDefinition.shiftType,
       shiftName: shiftDefinition.name,
       startTime: shiftDefinition.startTime,
@@ -78,13 +82,19 @@ export async function GET() {
   const enriched = await Promise.all(
     coverageRequests.map(async (r) => {
       // Closed: what was recommended then says nothing now.
-      if (!stillNeedsNurse(r.status))
+      if (!stillNeedsNurse(r.status)) {
+        const cover = r.status === "filled" ? openShiftCover(r) : null;
         return {
           ...r,
           recommendations: [],
-          filledByName: r.filledByStaffId ? nurseName(r.filledByStaffId) : null,
+          filledByName: cover?.name ?? null,
+          replacementLeft:
+            r.status === "filled" && !cover && r.filledByStaffId
+              ? nurseName(r.filledByStaffId)
+              : null,
           everyone: null,
         };
+      }
       try {
         const found = await findCandidatesForShift(
           r.shiftId,
@@ -99,6 +109,7 @@ export async function GET() {
           recommendations: found.candidates,
           escalationStepsChecked: found.escalationStepsChecked,
           nobodyReason: found.nobodyReason,
+          chargePlace: found.chargePlace,
           everyone: found.candidates,
         };
       } catch {
@@ -142,8 +153,11 @@ export async function GET() {
           .all()
       : [];
 
+  const counts = countsForUnit(loadSchedules());
   const withInterests = enriched.map(({ everyone, ...r }) => ({
     ...r,
+    // In the counts here, on the dashboard and in the menu.
+    counted: counts({ scheduleId: r.scheduleId, date: r.shiftDate }),
     interests: allInterests
       .filter((i) => i.openShiftId === r.id)
       .map((i) => ({

@@ -244,6 +244,9 @@ export default function SetupPage() {
             <strong>Units</strong>, <strong>Holidays</strong>,{" "}
             <strong>Census Bands</strong>, and <strong>Staff Leave</strong>
           </p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            A staff row with an empty Competency Level is imported as Level 3.
+          </p>
         </CardContent>
       </Card>
 

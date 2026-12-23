@@ -6,6 +6,7 @@
  * notice stops showing (`withoutClosedOpenShifts`, applied when a nurse's
  * notifications are read).
  */
+import { datesInWords } from "@/lib/date/display";
 import { db } from "@/db";
 import {
   notification,
@@ -78,7 +79,7 @@ export function withoutClosedOpenShifts<
         (p) =>
           r.href === p.notice.href ||
           (r.href === "/my" &&
-            r.body === p.notice.body &&
+            datesInWords(r.body ?? "") === p.notice.body &&
             toMillis(r.createdAt) >= p.createdAt),
       ),
   );

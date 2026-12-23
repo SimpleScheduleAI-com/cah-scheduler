@@ -1,16 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import { History, Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { parseDbTime } from "@/lib/date/db-time";
+import { formatStamp } from "@/lib/date/display";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
   DialogFooter,
 } from "@/components/ui/dialog";
 import { performerWords } from "@/lib/audit/words";
@@ -83,69 +81,49 @@ const ACTION_COLORS: Record<string, BadgeVariant> = {
   schedule_auto_generated: "secondary",
 };
 
-function formatTimestamp(iso: string): string {
-  const d = parseDbTime(iso);
-  if (!d) return "—";
-  return d.toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
 interface EntityHistoryDialogProps {
   entityId: string;
   entityType: string;
   title: string;
+  onClose: () => void;
 }
 
+/** The change log of one record. Shown while it is mounted: opened from a menu. */
 export function EntityHistoryDialog({
   entityId,
   entityType,
   title,
+  onClose,
 }: EntityHistoryDialogProps) {
-  const [open, setOpen] = useState(false);
   const [entries, setEntries] = useState<AuditEntry[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  async function loadHistory() {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(
-        `/api/audit?entityType=${encodeURIComponent(entityType)}&entityId=${encodeURIComponent(entityId)}&limit=50`,
-      );
-      if (!res.ok) throw new Error("Failed to load history");
-      const data: AuditEntry[] = await res.json();
-      setEntries(data);
-    } catch {
-      setError("Could not load history. Please try again.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  function handleOpenChange(value: boolean) {
-    setOpen(value);
-    if (value) loadHistory();
-  }
+  useEffect(() => {
+    let gone = false;
+    fetch(
+      `/api/audit?entityType=${encodeURIComponent(entityType)}&entityId=${encodeURIComponent(entityId)}&limit=50`,
+    )
+      .then((res) => {
+        if (!res.ok) throw new Error("Failed to load history");
+        return res.json() as Promise<AuditEntry[]>;
+      })
+      .then((data) => {
+        if (!gone) setEntries(data);
+      })
+      .catch(() => {
+        if (!gone) setError("Could not load history. Please try again.");
+      })
+      .finally(() => {
+        if (!gone) setLoading(false);
+      });
+    return () => {
+      gone = true;
+    };
+  }, [entityType, entityId]);
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7 text-muted-foreground hover:text-foreground"
-          title="View history"
-        >
-          <History size={14} />
-          <span className="sr-only">View history</span>
-        </Button>
-      </DialogTrigger>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-lg max-h-[80vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -185,7 +163,7 @@ export function EntityHistoryDialog({
                         entry.action.replace(/_/g, " ")}
                     </Badge>
                     <span className="text-[11px] text-muted-foreground">
-                      {formatTimestamp(entry.createdAt)}
+                      {formatStamp(entry.createdAt)}
                     </span>
                   </div>
                   <p className="text-sm leading-snug">{entry.description}</p>

@@ -10,13 +10,13 @@ The CAH Scheduler is a web application. You access it through a browser (Chrome,
 
 **Main navigation:** A sidebar on the left shows all available pages, organized into groups:
 
-| Group                | Pages                                                       |
-| -------------------- | ----------------------------------------------------------- |
-| _(top)_              | Dashboard                                                   |
-| **Scheduling**       | Schedule, Census, Schedule Variants                         |
-| **Daily Management** | Callouts, Open Shifts, Leave, Shift Swaps, PRN Availability |
-| **Configuration**    | Staff, Rules, Units, Holidays                               |
-| **System**           | Import / Export, Analytics, Audit Trail                     |
+| Group                | Pages                                                              |
+| -------------------- | ------------------------------------------------------------------ |
+| _(top)_              | Dashboard                                                          |
+| **Scheduling**       | Schedule, Census, Schedule Variants                                |
+| **Daily Management** | To do, Callouts, Open Shifts, Leave, Shift Swaps, PRN Availability |
+| **Configuration**    | Staff, Rules, Units, Holidays                                      |
+| **System**           | Import / Export, Leader summary, Analytics, Audit Trail            |
 
 ---
 
@@ -157,30 +157,29 @@ When import completes, the page shows a success screen with:
 ### What You'll See
 
 - **Unit switcher** — When your hospital has more than one unit, a row of buttons at the top lets you choose a unit or **All units**. It opens on **All units**, and the app remembers your choice in this browser. With one unit there is no switcher.
-- **All units view** — One card per unit, each headed "ICU · Current Schedule" (or the unit's name): the schedule, the unit's staff, its fill rate, understaffed shifts and open callouts. Under them, hospital totals add the units together. The fill rate is places filled over places needed across all units, not an average of each unit's percentage. A card whose unit has no schedule yet offers **Create Schedule →**.
-- **A unit's view** — Choose a unit and the page shows that unit's current schedule, with the same cards and numbers for that unit alone.
-- **Which schedule is "current"** — For each unit, the published schedule that covers today. If none covers today, its most recent published schedule; if it has none, its most recent draft. Archived schedules never count.
-- **Current Schedule card** — In a unit's view, and in a hospital with one unit, a full-width card at the top showing the active schedule name, status, date range, and fill rate (places filled over places needed, for example 372/420 places filled). Includes a direct button to open the Schedule Builder.
+- **All units view** — One card per unit: the schedule, the unit's staff, its fill rate, the shifts that need attention and the open callouts. Under them, hospital totals add the units together. The fill rate is places filled over places needed across all units, not an average of each unit's percentage. A card whose unit has no schedule yet offers **Create Schedule →**.
+- **A unit's view** — Choose a unit and the page shows that unit's schedule, with the same cards and numbers for that unit alone.
+- **Which schedule is shown** — For each unit, the published schedule that covers today, headed "Current schedule". If none is published for today, the draft that covers today, marked **Draft, not published**. If nothing covers today, the next one to start, with its start date, for example **No schedule covers today for ICU. Next: "ICU Feb–Mar" starts Mon, Feb 1.** If nothing follows, the last one, with the day it ended. "Today" is the date at your hospital. Archived schedules never count.
 - **Getting Started checklist** — Appears on first use (amber card) until three setup steps are complete: import staff, configure units, create a schedule. Dismissible once you've read it.
-- **Needs Attention** — Live alert row that flags items requiring action:
-  - **Shifts with excess staff** (blue dot) — one or more shifts have more active staff than the census tier requires; click the alert to open the schedule grid and use the assignment dialog's flex-home suggestions to decide who to release
-  - Pending leave requests
-  - Open shifts needing coverage
-  - PRN staff who haven't submitted availability
-  - A unit's current schedule ending within 7 days (when no next period exists yet), or no schedule covering today. With several units each notice names the unit, so another unit's later schedule no longer hides it. When the published schedule has ended and the unit already has a draft for the current dates, the notice says so instead of asking for a new period: for example **Med-Surg: "Med-Surg Feb/Mar" has ended. Publish "Med-Surg Apr/May" to put the current period in front of your nurses.** (one unit: without the unit name)
-- Pending leave requests, shift swaps, open shifts and recent activity are the same in every view: they cover the whole hospital, whichever unit you chose.
-- **Metric cards** — Staff count, fill rate, understaffed shifts, **excess-staff shifts**, and open callouts. Fill rate counts places by role, for example **372/420 places filled**: an RN place held by a CNA is not filled, and an extra CNA does not make up for a missing RN. A shift counts as understaffed when any role is short. On-call shifts are left out of both. A shift counts as having excess staff only when every place is filled and someone is left over.
-- **Estimated cost** — What the current schedule costs in dollars, on each unit's card ("Estimated cost") and as a card of its own among the numbers; in **All units** the card is the sum of the units. Under the figure a muted line says which period it covers (the current schedule's dates, for example "Nov 16 – Dec 27"; with **All units**, "current schedules"), and another says how much of it is overtime premium (for example "$1,240 overtime premium" or "No overtime premium"; when some staff have no rate and the premium is $0 the line is left out, because their hours may be overtime). A unit with no schedule shows a dash. When nobody on the schedule has an hourly rate it says "Add hourly rates on the Staff page" instead of a figure, and when some staff have no rate it adds the note "N staff have no hourly rate: H h not costed." One line under the numbers says "Estimate: base pay, with overtime at 1.5× over 40 hours in a Monday–Sunday week. Shift differentials and benefits are not included." See "Labor Cost" under Schedule for how the figure is worked out.
+- **Needs Attention** — The first lines of your **To do** list, the soonest shift first: shifts with an open place, no charge nurse or no supervisor, callouts, open shifts, agency requests, leave waiting for your answer and swaps ready for your decision. Each line says what it is, which unit and when, and has one button to the page where you decide. **Show all** opens the whole list. Shifts that are over are not listed. Under the lines, notices about:
+  - Shifts with excess staff (blue): more people than the shift needs. Open the schedule to decide who can go home
+  - PRN staff who offered no date for the coming schedule (dates they gave for an earlier one do not count)
+  - Staff who cannot be scheduled because they have no unit
+  - A unit's schedule that ends within 7 days with nothing after it, or no schedule covering today. When the published schedule has ended and the unit already has a draft for the current dates, the notice says so: for example **Med-Surg: "Med-Surg Feb/Mar" has ended. Publish "Med-Surg Apr/May" to put the current period in front of your nurses.** (one unit: without the unit name)
+- With a unit chosen, Needs Attention shows that unit's lines. Recent activity always covers the whole hospital.
+- **Metric cards** — Staff count, fill rate, **shifts that need attention**, excess-staff shifts and open callouts. Fill rate counts places by role, for example **372/420 places filled**: an RN place held by a CNA is not filled, and an extra CNA does not make up for a missing RN. It shows 100% only when every place is filled.
+- **Shifts that need attention** — A shift is counted once when it has an open place, no charge nurse, or no supervisor, even if every place is filled. Under the number the three are shown apart: places open, shifts with no charge nurse, shifts missing a supervisor (a Level 1 nurse without a Level 5 on the shift, or an ICU or ER shift with no RN of Level 4 or above). The card also says how many of those shifts are still to come. On-call shifts are left out.
+- **Estimated cost** — What the schedule shown costs in dollars, on each unit's card ("Estimated cost") and as a card of its own among the numbers; in **All units** the card is the sum of the units. Under the figure a muted line says which period it covers (the current schedule's dates, for example "Nov 16 – Dec 27"; with **All units**, "schedules shown"), and another says how much of it is overtime premium (for example "$1,240 overtime premium" or "No overtime premium"; when some staff have no rate and the premium is $0 the line is left out, because their hours may be overtime). A unit with no schedule shows a dash. When nobody on the schedule has an hourly rate it says "Add hourly rates on the Staff page" instead of a figure, and when some staff have no rate it adds the note "N staff have no hourly rate: H h not costed." One line under the numbers says "Estimate: base pay, with overtime at 1.5× over 40 hours in a Monday–Sunday week. Shift differentials and benefits are not included." See "Labor Cost" under Schedule for how the figure is worked out.
 
 ### Common Tasks
 
-| Task                       | How To                                               |
-| -------------------------- | ---------------------------------------------------- |
-| Open the current schedule  | Click "Open Schedule Builder →" on the schedule card |
-| Create your first schedule | Click "Create Schedule →" on the schedule card       |
-| Follow the setup guide     | Check the Getting Started card (amber)               |
-| Jump to an alert           | Click any item in the Needs Attention row            |
-| Dismiss the checklist      | Click the × on the Getting Started card              |
+| Task                       | How To                                         |
+| -------------------------- | ---------------------------------------------- |
+| Open the schedule          | Click "Open Schedule →" on the schedule card   |
+| Create your first schedule | Click "Create Schedule →" on the schedule card |
+| Follow the setup guide     | Check the Getting Started card (amber)         |
+| Act on a line              | Click its button in Needs Attention            |
+| Dismiss the checklist      | Click the × on the Getting Started card        |
 
 ---
 
@@ -197,16 +196,16 @@ When import completes, the page shows a success screen with:
 
 ### Common Tasks
 
-| Task                    | How To                                             |
-| ----------------------- | -------------------------------------------------- |
-| View all staff          | Just open the page                                 |
-| Find a specific person  | Use search/filter                                  |
-| Add new staff           | Click "Add Staff" button                           |
-| Edit staff info         | Click on a staff member, then "Edit"               |
-| Set an hourly rate      | Edit the person and fill **Hourly rate ($)**       |
-| Deactivate staff        | Edit and set "Active" to No                        |
-| View certifications     | Click into staff detail view                       |
-| **View staff calendar** | Click on staff member's name to see their schedule |
+| Task                    | How To                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------- |
+| View all staff          | Just open the page                                                                    |
+| Find a specific person  | Use search/filter                                                                     |
+| Add new staff           | Click "Add Staff" button                                                              |
+| Edit staff info         | Click on a staff member, then "Edit"                                                  |
+| Set an hourly rate      | Edit the person and fill **Hourly rate ($)**                                          |
+| Deactivate staff        | Edit and untick **Active**. A person with shifts, leave or requests cannot be deleted |
+| View certifications     | Click into staff detail view                                                          |
+| **View staff calendar** | Click on staff member's name to see their schedule                                    |
 
 ### Adding New Staff
 
@@ -216,7 +215,7 @@ Required information:
 2. Role (RN, LVN, CNA)
 3. Employment type (Full-time, Part-time, PRN, etc.)
 4. Home unit (the list is your hospital's own units; with one unit it is already chosen, with several you choose, or pick "No home unit (float pool)"). Under **Cross-Trained Units** tick every other unit she is trained for. A nurse with no home unit must have at least one ticked, or the form will not save her.
-5. Competency level
+5. Competency level, 1 to 5. Nothing is chosen for you, because the level decides who must work beside this person: a Level 1 nurse needs a Level 5 nurse on every shift. (In the Excel import an empty level becomes Level 3.)
 6. FTE (for non-PRN)
 7. Hourly rate (optional), in dollars, from 0 to 500 (**Hourly rate ($)**, next to FTE). For agency staff, the hourly rate the agency bills. Leave it blank if you do not know it. Only managers see rates; a nurse never sees hers or anyone else's (when the app runs with full sign-in; with sign-in off or in the demo setting anyone who can open the site sees them, see Configuration)
 
@@ -546,6 +545,7 @@ When you click a staff member's **name** (not the edit button), a calendar opens
 - **Dark blue** - Night shift
 - **Light green** - On approved leave
 - **Called out** (words, no color) - She called out of a shift that day
+- **Given away** (words, no color) - A shift given away in an approved open swap
 - **Gray** - Off / not scheduled
 
 **Features:**
@@ -553,6 +553,30 @@ When you click a staff member's **name** (not the edit button), a calendar opens
 - Navigate between months using arrows
 - Default view: current schedule period
 - Shows staff summary (role, FTE, home unit)
+
+---
+
+## To do (`/queue`)
+
+**Purpose:** Everything that waits for you, on one page, the soonest shift first.
+
+### What You'll See
+
+- **One line for each thing** that needs you: a callout with nobody assigned, an open shift (with the nurses who raised a hand), an agency request that has nobody yet, a leave request, a swap ready for your decision, or a shift with an open place, no charge nurse or no supervisor.
+- **On each line:** what it is, the unit, the shift's date and time, how soon it starts and how long it has waited. "Starts in 5 hours" is red when the shift starts within 24 hours. A red edge means the shift starts within 24 hours or has no charge nurse or supervisor; amber means within 7 days.
+- **One button** that takes you to the page where you decide. This page only shows; it changes nothing.
+- **Unit** and **Show** choose one unit or one kind.
+- **Waiting for a nurse** — Swaps you can decide once both nurses have agreed.
+- **The shift is over** — Records nobody closed. Close them on their page.
+
+The number beside **To do** in the menu is the number of lines that wait for you. The two quiet groups at the bottom are not in it. The numbers beside Callouts, Open Shifts and Leave can be higher: they also count records of shifts that are over and were never closed. The page brings itself up to date every minute.
+
+### Good to Know
+
+- Shifts come from published schedules, and from a draft that covers today when nothing is published for today. A draft nobody is on yet is one line.
+- When a callout or an open shift already asks for somebody for every open place, the shift is not listed a second time.
+- Nothing in an archived schedule is listed or counted.
+- When two things concern shifts that start at the same time, the more serious one comes first.
 
 ---
 
@@ -578,7 +602,7 @@ When you click a staff member's **name** (not the edit button), a calendar opens
 | Ask an agency                 | Click "Review", then "Contact Agency"      |
 | Cancel a request              | Click the X button next to "Review"        |
 
-**Contact Agency** records the request and nothing else. The message says "Nobody is assigned yet", and the shift stays under Pending until you assign somebody or cancel it.
+**Contact Agency** records the request and nothing else. The message says "Nobody is assigned yet", and the shift stays under Pending until you assign somebody or cancel it. For a charge place the window says whom to ask for, for example "charge-qualified RN, ICU, Fri, Jan 8".
 
 ### Approval Workflow
 
@@ -640,7 +664,7 @@ Candidates are found in this order (escalation ladder):
 
 ### What You'll See
 
-- **Callout History** — One row per callout showing: staff name, shift date and type, reason, called-out timestamp, replacement name, replacement source, and status
+- **Callout History** — One row per callout showing: staff name, shift date and type, reason, when it was called out, and the status with who covers the shift now or why it was closed
 - **Open callouts** — Shown at the top of the count; have a "Find Replacement" button
 - **Resolved callouts** — Have a "View" button to open the full detail record
 
@@ -672,7 +696,7 @@ If you closed the replacement dialog (for example, to check the schedule grid fo
 
 ### Closing a Callout Without a Replacement
 
-Click **Close without a replacement** on the open callout, choose or write a reason, and click **Close callout**. The reason is shown in the list and saved in the change log. Nobody is added to the shift, and the nurse who called out stays marked as called out, also when the callout was logged by mistake. A closed callout cannot be opened again.
+Click **Close without a replacement** on the open callout, choose or write a reason, and click **Close callout**. The reason is shown in the list and saved in the change log. Nobody is added to the shift, and the nurse who called out stays marked as called out. The exception is the reason **Logged by mistake**: it puts the nurse back on the shift, unless somebody else has the place or a rule is in the way (the app then says so, and the callout stays open). A closed callout cannot be opened again.
 
 ### Viewing a Resolved Callout
 
@@ -697,6 +721,7 @@ Click **View** on any filled callout to see the complete record: shift date and 
 | See pending requests             | Click "Pending" filter                                   |
 | Approve a request                | Click "Approve" button                                   |
 | Deny a request                   | Click "Deny" — a dialog opens requiring a written reason |
+| Cancel an approved leave         | Click "Cancel leave" and write the reason                |
 | View full details of any request | Click "View" on the row                                  |
 | Create request for staff         | Click "New Leave Request"                                |
 
@@ -714,7 +739,11 @@ When you approve a leave request, the system automatically:
 4. **Works out her overtime marks again** for the weeks she loses a shift
 5. **Tells you what it did**, in the message after you click Approve: how many posted shifts were cancelled and cover requested, how many were removed from which draft (fill those before you post it), and how many were already over
 
-If something goes wrong, nothing is changed and the request stays pending, so you can click Approve again. A request that is already approved or denied cannot be decided again.
+If something goes wrong, nothing is changed and the request stays pending, so you can click Approve again. A request that is already approved or denied cannot be decided again; an approved leave can be cancelled.
+
+### Cancelling an Approved Leave
+
+Click **Cancel leave** on an approved request and write the reason. The nurse is put back on every shift where nobody works in the place now. A shift somebody else works stays with that person, and a shift the nurse can no longer take (for example, too little rest) stays open for cover. The message afterwards lists each one.
 
 ### Approving/Denying
 
@@ -762,8 +791,8 @@ Click **View** on any request to see: submission timestamp, leave type and date 
 
 1. Click **"Log Swap Request"**
 2. Under **Requesting Staff**: pick a staff member (type part of the name to find them), then choose one of their upcoming assignments as the shift they want to give up
-3. Under **Colleague**: pick another staff member and the shift she gives in return, or leave it blank to create an open request
-4. If both nurses have told you yes, tick **"Both ... have agreed to this swap"**. Without the tick the request waits until each of them agrees
+3. Under **Swap with**: pick a colleague and the shift given in return, or leave it blank to create an open request. The list shows only people who could do the swap: same role, trained for the unit, and with a coming shift the first nurse could take. If there is nobody, a line says so
+4. If both nurses have told you yes, tick **"Both ... have agreed to this swap"**. Both get a message that you recorded it. Without the tick the request waits until each of them agrees
 5. Add optional notes, then click **Submit Request**
 
 You can log requests to several colleagues for the same shift; approving one denies the others. An exact repeat of a waiting request is refused.
@@ -935,6 +964,26 @@ If the New Schedule box refuses, see "Creating a New Schedule" above. The ICU an
 
 ---
 
+## Leader summary (`/leader`)
+
+**Purpose:** One page for the chief nursing officer: how a schedule period stands, every unit side by side, with the whole hospital in the last column. It only shows; nothing can be changed here.
+
+### What You'll See
+
+- **Period** — Opens on the period that covers today. Choose any other schedule period by its dates.
+- **Under each unit's name** — When its schedule was published, or "Draft, not published", or "No schedule". If a unit's schedule has other dates than the period, they are shown.
+- **Coverage** — Places needed, filled and open, the fill rate, shifts with no charge nurse, shifts missing a supervisor, and shifts that need attention. When the period holds today you also see the same numbers for the days so far and for what is still to come.
+- **Callouts** — How many, and how many were filled by your own staff, filled by agency, closed without a replacement, or are still open. One that was withdrawn (logged by mistake, or the leave behind it was cancelled) is not in the count and has its own line.
+- **Agency and overtime** — Shifts and hours. Overtime is your own staff's; agency hours are in the agency line.
+- **Labor cost** — Staff at regular pay, the extra paid for overtime, agency, and the total. If no pay rate is entered the page says "Pay rates not set" and shows hours only. Work with no rate shows its hours and "rate not set", and a total that leaves such work out says so beside it. If some people have no rate, a note says how many hours are missing from the dollars.
+- **Fairness** — For your regular nurses: weekends worked, from the fewest to the most with the names at each end; who is over the weekend limit; who works more weekends in a row than the unit allows; and holidays worked. These are the same counts as on the schedule page.
+
+**Print** gives the page alone on paper, without the menu. Two units fit on one Letter page. On a phone each unit is shown on its own, one under the other, with the whole hospital last.
+
+The numbers are the same as on the Dashboard for the same schedule. An archived schedule counts only if it had been published, and only for the shifts that are over.
+
+---
+
 ## Analytics (`/analytics`)
 
 **Purpose:** Numbers for the selected schedule, including what it costs.
@@ -961,7 +1010,7 @@ The figures are the same ones the schedule page shows (see "Labor Cost" under Sc
 - **Event List** — Every action taken in the system, newest first
 - **Action badge** — Color-coded (red = callout/deletion/denial, green = filled/approved, grey = routine)
 - **Entity** — What was affected: assignment, callout, leave, swap, schedule, etc.
-- **Description** — Human-readable summary using staff names (not IDs)
+- **Description** — Human-readable summary using staff names (not IDs), also for old entries
 - **Performed By** — Who took the action (or "system" for automatic actions)
 
 ### Common Tasks

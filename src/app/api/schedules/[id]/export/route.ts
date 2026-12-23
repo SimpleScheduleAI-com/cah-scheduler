@@ -10,6 +10,7 @@ import {
 } from "@/db/schema";
 import { eq, and, gte, lte, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { shownLeaveStatus } from "@/lib/leave/leave-status";
 import * as XLSX from "xlsx";
 import { roleLabel } from "@/lib/staffing/labels";
 import { buildSchedulerContext } from "@/lib/engine/scheduler";
@@ -140,6 +141,7 @@ export async function GET(
       startDate: staffLeave.startDate,
       endDate: staffLeave.endDate,
       status: staffLeave.status,
+      approvedAt: staffLeave.approvedAt,
     })
     .from(staffLeave)
     .innerJoin(staff, eq(staffLeave.staffId, staff.id))
@@ -246,7 +248,7 @@ export async function GET(
       roleLabel(l.role),
       l.startDate === l.endDate ? l.startDate : `${l.startDate} – ${l.endDate}`,
       l.leaveType,
-      l.status,
+      shownLeaveStatus(l),
     ]);
   }
 

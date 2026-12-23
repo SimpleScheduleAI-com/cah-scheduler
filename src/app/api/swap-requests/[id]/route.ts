@@ -341,7 +341,7 @@ export async function PUT(
               originalStaffId: existing.requestingStaffId,
               originalAssignmentId: requestingAssignment.id,
               reason: "schedule_change",
-              reasonDetail: `Open swap request approved — original notes: ${existing.notes ?? "none"}`,
+              reasonDetail: `Open swap request approved${existing.notes ? `. Note: ${existing.notes}` : ""}`,
               status: "pending_approval",
               priority: "normal",
               recommendations: openSwapCandidates.candidates.slice(0, 3),

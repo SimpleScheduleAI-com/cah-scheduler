@@ -7,6 +7,7 @@ import {
 } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { deleteRefusal, staffRecords } from "@/lib/staff/staff-records";
 import { roleLabel } from "@/lib/staffing/labels";
 import { resolveStaffUnits } from "@/lib/units/names";
 import { parseHourlyRate } from "@/lib/cost/rate";
@@ -164,6 +165,18 @@ export async function DELETE(
 
   const existing = db.select().from(staff).where(eq(staff.id, id)).get();
   if (existing) {
+    const records = staffRecords(id);
+    if (records.length > 0) {
+      return NextResponse.json(
+        {
+          error: deleteRefusal(
+            `${existing.firstName} ${existing.lastName}`,
+            records,
+          ),
+        },
+        { status: 409 },
+      );
+    }
     db.insert(exceptionLog)
       .values({
         entityType: "staff",

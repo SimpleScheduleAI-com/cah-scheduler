@@ -565,13 +565,48 @@ ordinary per-schedule job and reads the earlier ones as outside assignments.
   transaction, a unit without an active shift stops everything (400), a unit with a
   non-archived schedule of exactly the same dates is skipped and returned in
   `skipped` (409 when all are).
-- **Current schedule per unit** — `currentScheduleForUnit`
-  (`src/lib/schedules/current.ts`, pure): published covering today, else most
-  recent published, else most recent draft; archived and the PRN template are
-  never candidates. The dashboard route calls it and the analytics default reads
-  it through `loadCurrentSchedule` (`current-db.ts`); the onboarding guide's counts
-  just leave the PRN template out. The dashboard shows a unit switcher (a unit's view
-  or "All units" with one card per unit and hospital totals), kept in the browser.
+- **The schedule a unit shows** — `shownSchedule`
+  (`src/lib/schedules/current.ts`, pure): published covering today, else the draft
+  covering today, else the next to start, else the last ended, always with which
+  of the four it is (`state`) and the words for it (`shownScheduleNote`); archived
+  and the PRN template are never candidates; "today" is `hospitalToday()`. The
+  dashboard, the To do list and the leader summary call it and the analytics
+  default reads it through `loadShownSchedule` (`current-db.ts`); the onboarding
+  guide's counts just leave the PRN template out. The notices "ends soon" and
+  "has ended" are `scheduleAlerts` (`ended-notice.ts`). The dashboard shows a unit
+  switcher (a unit's view or "All units" with one card per unit and hospital
+  totals), kept in the browser.
+- **Which shifts count** — `countsForUnit` (`current.ts`), used by the dashboard,
+  the badges, To do, the leader summary and the Callouts, Open Shifts and Swaps
+  counts: none of an archived schedule (the leader summary passes the archived ones
+  in, and then a published one's shifts that are over count), and none that another
+  published schedule of the unit replaces on the date (`realSchedule`, the rule of
+  `recordScheduleFor`). `src/lib/staffing/schedule-work.ts` gives the shifts, rows,
+  agency and overtime counts and cost of what is left; callouts are counted in
+  `src/lib/callout/callout-counts.ts`. `src/__tests__/queue/readers-agree.test.ts`
+  compares every reader.
+- **One way of counting** — `src/lib/staffing/shift-counts.ts`: `shiftCounts`
+  gives every shift of a schedule its need, coverage, open places, `noCharge`,
+  `noSupervisor` and the same in words; `totalsOf`/`addTotals` add them up;
+  `splitByNow` parts shifts that are over from those to come. Need and coverage are
+  `needForShiftRow`/`computeCoverage`; charge and supervision are the rule
+  evaluators themselves. Dashboard, analytics, To do and leader summary count
+  nowhere else; the schedule page still has its own loop. What waits for the manager is read once, in
+  `loadManagerQueue` (`src/lib/queue/manager-queue.ts`), by the dashboard, the
+  menu's badges and the To do page. `src/__tests__/queue/one-count.test.ts` holds
+  the pages to equal numbers.
+- **The To do page** — `/queue`, read by `GET /api/queue`. `loadManagerQueue` only
+  reads. It does not call `GET /api/open-shifts`, which can reopen a request
+  while it lists them; so "none of your staff could take it" is the answer stored
+  at the last check. Lines link to the page where they are decided; those pages
+  do not open one item from the address yet.
+- **The leader summary** — `/leader`, read by `GET /api/leader?period=<start>_<end>`
+  (`loadLeaderSummary`, `src/lib/leader/leader-summary.ts`; a manager
+  page, open to anyone under `AUTH_SCOPE=nurse_only`; it only reads). Per unit: the schedule the dashboard shows when the period holds
+  today, else the best match by dates. Figures: `scheduleWork`, `workCounts`,
+  `workCost`, `calloutCounts`, `weekendShares`,
+  `fairnessFigures`, `loadHolidayWork`. Printing: `data-print-page` in
+  `globals.css`.
 
 Key files: `src/lib/engine/scheduler/group.ts`, `src/lib/schedules/generation-status.ts`,
 `src/lib/schedules/current.ts`, `src/lib/schedules/create-for-unit.ts`.

@@ -1,21 +1,12 @@
 "use client";
 
+import { formatDayRange } from "@/lib/date/display";
 import { useEffect, useState, useCallback } from "react";
-import { format, parseISO } from "date-fns";
+import { format } from "date-fns";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import {
-  Table,
-  TableActionsCell,
-  TableActionsHead,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import {
   Dialog,
   DialogContent,
@@ -25,7 +16,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { EntityHistoryDialog } from "@/components/ui/entity-history-dialog";
 import {
   Select,
   SelectContent,
@@ -36,19 +26,31 @@ import {
 import { StaffPicker } from "@/components/staff/staff-picker";
 import { GuideNudge } from "@/components/ui/guide-nudge";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
-import {
-  isPracticeText,
-  stripPracticeMarker,
-} from "@/lib/onboarding/practice-marker";
+import { stripPracticeMarker } from "@/lib/onboarding/practice-marker";
 import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dialog";
 import { countOf } from "@/lib/text/count";
 import { fetchJson } from "@/lib/fetch-json";
 import { errorTextFrom } from "@/lib/api-error";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import {
+  type LeaveCancelOutcome,
   type LeaveOutcome,
+  leaveCancelledSentence,
   leaveOutcomeSentence,
 } from "@/lib/leave/leave-outcome";
+import {
+  LEAVE_STATUS_LABELS,
+  type ShownLeaveStatus,
+  shownLeaveStatus,
+} from "@/lib/leave/leave-status";
+import {
+  isPracticeLeave,
+  LEAVE_STATUS_COLORS,
+  LEAVE_TYPE_LABELS,
+  leaveDays,
+  LeaveTable,
+} from "@/components/leave/leave-table";
+import { CancelLeaveDialog } from "@/components/leave/cancel-leave-dialog";
 import { parseDbTime } from "@/lib/date/db-time";
 import { endBeforeStart } from "@/lib/date/period";
 
@@ -78,52 +80,10 @@ interface StaffMember {
   homeUnit: string | null;
 }
 
-const leaveTypeLabels: Record<string, string> = {
-  vacation: "Vacation",
-  sick: "Sick Leave",
-  maternity: "Maternity/Paternity",
-  medical: "Medical Leave",
-  personal: "Personal",
-  bereavement: "Bereavement",
-  other: "Other",
-};
-
-const statusColors: Record<
-  string,
-  "default" | "secondary" | "destructive" | "warning"
-> = {
-  pending: "warning",
-  approved: "default",
-  denied: "destructive",
-};
-
-function calcDays(startDate: string, endDate: string): number {
-  const start = new Date(startDate);
-  const end = new Date(endDate);
-  const diff = Math.round(
-    (end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24),
-  );
-  return diff + 1;
-}
-
-// A stored timestamp (submittedAt / approvedAt) shown as a date; fmtDate is for
-// plain YYYY-MM-DD dates.
+// A stored timestamp (submittedAt / approvedAt) shown as a date.
 function fmtStamp(stamp: string) {
   const d = parseDbTime(stamp);
   return d ? format(d, "MMM d, yyyy") : stamp;
-}
-
-function fmtDate(dateStr: string) {
-  try {
-    return format(parseISO(dateStr), "MMM d, yyyy");
-  } catch {
-    return dateStr;
-  }
-}
-
-/** A practice-seeded leave carries the marker in notes (falls back to reason). */
-function isPracticeLeave(req: LeaveRequest): boolean {
-  return isPracticeText(req.notes) || isPracticeText(req.reason);
 }
 
 export default function LeavePage() {
@@ -135,9 +95,7 @@ export default function LeavePage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [filter, setFilter] = useState<
-    "all" | "pending" | "approved" | "denied"
-  >("all");
+  const [filter, setFilter] = useState<"all" | ShownLeaveStatus>("all");
 
   // Guard: acting on a REAL request while the tutorial is active asks first.
   const [confirmRealOpen, setConfirmRealOpen] = useState(false);
@@ -152,6 +110,10 @@ export default function LeavePage() {
   const [denyTarget, setDenyTarget] = useState<LeaveRequest | null>(null);
   const [denialReason, setDenialReason] = useState("");
   const [denyError, setDenyError] = useState("");
+
+  // The approved leave being cancelled, and why that failed.
+  const [cancelTarget, setCancelTarget] = useState<LeaveRequest | null>(null);
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
   const [form, setForm] = useState({
     staffId: "",
@@ -254,7 +216,7 @@ export default function LeavePage() {
       : "Staff member";
     addToast({
       title: "Leave request submitted",
-      description: `${name}, ${leaveTypeLabels[form.leaveType] || form.leaveType}`,
+      description: `${name}, ${LEAVE_TYPE_LABELS[form.leaveType] || form.leaveType}`,
       variant: "success",
     });
     fetchData();
@@ -281,7 +243,7 @@ export default function LeavePage() {
     if (req) {
       addToast({
         title: "Leave approved",
-        description: `${req.staffFirstName} ${req.staffLastName}, ${fmtDate(req.startDate)} to ${fmtDate(req.endDate)}. ${leaveOutcomeSentence(outcome)}`,
+        description: `${req.staffFirstName} ${req.staffLastName}, ${formatDayRange(req.startDate, req.endDate)}. ${leaveOutcomeSentence(outcome)}`,
         variant: "success",
         // Longer than the usual 3 seconds: there is something to read.
         duration: 10_000,
@@ -309,7 +271,7 @@ export default function LeavePage() {
     }
     addToast({
       title: "Leave request denied",
-      description: `${denyTarget.staffFirstName} ${denyTarget.staffLastName} — ${leaveTypeLabels[denyTarget.leaveType] || denyTarget.leaveType}`,
+      description: `${denyTarget.staffFirstName} ${denyTarget.staffLastName} — ${LEAVE_TYPE_LABELS[denyTarget.leaveType] || denyTarget.leaveType}`,
       variant: "warning",
     });
     setDenyTarget(null);
@@ -318,6 +280,41 @@ export default function LeavePage() {
     window.dispatchEvent(new Event("onboarding-refresh"));
     fetchData();
   }
+
+  async function handleCancelLeave(cancelReason: string) {
+    if (!cancelTarget || saving) return;
+    setCancelError(null);
+    const { data, error } = await send(
+      "PUT",
+      `/api/staff-leave/${cancelTarget.id}`,
+      { status: "cancelled", cancelReason },
+    );
+    if (error) {
+      setCancelError(error);
+      fetchData();
+      return;
+    }
+    const { outcome } = data as { outcome: LeaveCancelOutcome };
+    addToast({
+      title: "Leave cancelled",
+      description: leaveCancelledSentence(
+        outcome,
+        `${cancelTarget.staffFirstName} ${cancelTarget.staffLastName}`,
+      ),
+      variant: outcome.notPutBack.length > 0 ? "warning" : "success",
+      duration: 10_000,
+    });
+    setCancelTarget(null);
+    setDetailRequest(null);
+    window.dispatchEvent(new Event("onboarding-refresh"));
+    fetchData();
+  }
+
+  const askToCancel = (req: LeaveRequest) =>
+    guardRealAction(req, () => {
+      setCancelError(null);
+      setCancelTarget(req);
+    });
 
   // While practice is active, acting on a NON-practice (real) row confirms first.
   // Practice rows act immediately. Never blocks — just a guardrail.
@@ -333,7 +330,7 @@ export default function LeavePage() {
   const filteredRequests =
     filter === "all"
       ? leaveRequests
-      : leaveRequests.filter((r) => r.status === filter);
+      : leaveRequests.filter((r) => shownLeaveStatus(r) === filter);
 
   const pendingCount = leaveRequests.filter(
     (r) => r.status === "pending",
@@ -341,7 +338,7 @@ export default function LeavePage() {
 
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Leave Management</h1>
           <p className="mt-1 text-muted-foreground">
@@ -354,22 +351,24 @@ export default function LeavePage() {
 
       <GuideNudge />
 
-      <div className="mb-4 flex gap-2">
-        {(["all", "pending", "approved", "denied"] as const).map((f) => (
-          <Button
-            key={f}
-            variant={filter === f ? "default" : "outline"}
-            size="sm"
-            onClick={() => setFilter(f)}
-          >
-            {f.charAt(0).toUpperCase() + f.slice(1)}
-            {f === "pending" && pendingCount > 0 && (
-              <Badge variant="secondary" className="ml-2">
-                {pendingCount}
-              </Badge>
-            )}
-          </Button>
-        ))}
+      <div className="mb-4 flex flex-wrap gap-2">
+        {(["all", "pending", "approved", "denied", "cancelled"] as const).map(
+          (f) => (
+            <Button
+              key={f}
+              variant={filter === f ? "default" : "outline"}
+              size="sm"
+              onClick={() => setFilter(f)}
+            >
+              {f.charAt(0).toUpperCase() + f.slice(1)}
+              {f === "pending" && pendingCount > 0 && (
+                <Badge variant="secondary" className="ml-2">
+                  {pendingCount}
+                </Badge>
+              )}
+            </Button>
+          ),
+        )}
       </div>
 
       <Card>
@@ -423,112 +422,22 @@ export default function LeavePage() {
               </p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Staff Member</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Dates</TableHead>
-                  <TableHead>Duration</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Submitted</TableHead>
-                  <TableActionsHead>Actions</TableActionsHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredRequests.map((req) => {
-                  const isPractice = isPracticeLeave(req);
-                  return (
-                    <TableRow
-                      key={req.id}
-                      className={
-                        isPractice
-                          ? "bg-amber-50 dark:bg-amber-950/20"
-                          : undefined
-                      }
-                    >
-                      <TableCell className="font-medium">
-                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          {req.staffFirstName} {req.staffLastName}
-                          {isPractice && (
-                            <Badge variant="default" className="text-xs">
-                              Practice
-                            </Badge>
-                          )}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        {leaveTypeLabels[req.leaveType] || req.leaveType}
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground whitespace-normal">
-                        <span className="whitespace-nowrap">
-                          {fmtDate(req.startDate)} —
-                        </span>{" "}
-                        <span className="whitespace-nowrap">
-                          {fmtDate(req.endDate)}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {calcDays(req.startDate, req.endDate)}d
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={statusColors[req.status]}>
-                          {req.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
-                        {fmtStamp(req.submittedAt)}
-                      </TableCell>
-                      <TableActionsCell>
-                        <div className="flex gap-1">
-                          {req.status === "pending" && (
-                            <>
-                              <Button
-                                size="sm"
-                                variant="default"
-                                disabled={saving}
-                                onClick={() =>
-                                  guardRealAction(req, () =>
-                                    handleApprove(req.id),
-                                  )
-                                }
-                              >
-                                Approve
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="destructive"
-                                onClick={() =>
-                                  guardRealAction(req, () => {
-                                    setDenyTarget(req);
-                                    setDenialReason("");
-                                    setDenyError("");
-                                  })
-                                }
-                              >
-                                Deny
-                              </Button>
-                            </>
-                          )}
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setDetailRequest(req)}
-                          >
-                            View
-                          </Button>
-                          <EntityHistoryDialog
-                            entityId={req.id}
-                            entityType="leave"
-                            title="Leave Request History"
-                          />
-                        </div>
-                      </TableActionsCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+            <LeaveTable
+              rows={filteredRequests}
+              saving={saving}
+              onApprove={(req) =>
+                guardRealAction(req, () => handleApprove(req.id))
+              }
+              onDeny={(req) =>
+                guardRealAction(req, () => {
+                  setDenyTarget(req);
+                  setDenialReason("");
+                  setDenyError("");
+                })
+              }
+              onCancel={askToCancel}
+              onView={setDetailRequest}
+            />
           )}
         </CardContent>
       </Card>
@@ -554,18 +463,21 @@ export default function LeavePage() {
 
                 <span className="font-medium text-muted-foreground">Type</span>
                 <span>
-                  {leaveTypeLabels[detailRequest.leaveType] ||
+                  {LEAVE_TYPE_LABELS[detailRequest.leaveType] ||
                     detailRequest.leaveType}
                 </span>
 
                 <span className="font-medium text-muted-foreground">Dates</span>
                 <span>
-                  {fmtDate(detailRequest.startDate)} —{" "}
-                  {fmtDate(detailRequest.endDate)}
+                  {formatDayRange(
+                    detailRequest.startDate,
+                    detailRequest.endDate,
+                    true,
+                  )}
                   <span className="ml-2 text-muted-foreground">
                     (
                     {countOf(
-                      calcDays(detailRequest.startDate, detailRequest.endDate),
+                      leaveDays(detailRequest.startDate, detailRequest.endDate),
                       "day",
                     )}
                     )
@@ -576,10 +488,10 @@ export default function LeavePage() {
                   Status
                 </span>
                 <Badge
-                  variant={statusColors[detailRequest.status]}
+                  variant={LEAVE_STATUS_COLORS[shownLeaveStatus(detailRequest)]}
                   className="w-fit"
                 >
-                  {detailRequest.status}
+                  {LEAVE_STATUS_LABELS[shownLeaveStatus(detailRequest)]}
                 </Badge>
 
                 <span className="font-medium text-muted-foreground">
@@ -587,29 +499,30 @@ export default function LeavePage() {
                 </span>
                 <span>{fmtStamp(detailRequest.submittedAt)}</span>
 
-                {detailRequest.status === "approved" &&
-                  detailRequest.approvedAt && (
-                    <>
-                      <span className="font-medium text-muted-foreground">
-                        Approved
-                      </span>
-                      <span>{fmtStamp(detailRequest.approvedAt)}</span>
-                      {detailRequest.approvedBy && (
-                        <>
-                          <span className="font-medium text-muted-foreground">
-                            Approved By
-                          </span>
-                          <span>{detailRequest.approvedBy}</span>
-                        </>
-                      )}
-                    </>
-                  )}
+                {detailRequest.approvedAt && (
+                  <>
+                    <span className="font-medium text-muted-foreground">
+                      Approved
+                    </span>
+                    <span>{fmtStamp(detailRequest.approvedAt)}</span>
+                    {detailRequest.approvedBy && (
+                      <>
+                        <span className="font-medium text-muted-foreground">
+                          Approved By
+                        </span>
+                        <span>{detailRequest.approvedBy}</span>
+                      </>
+                    )}
+                  </>
+                )}
 
                 {detailRequest.status === "denied" &&
                   detailRequest.denialReason && (
                     <>
                       <span className="font-medium text-muted-foreground">
-                        Denial Reason
+                        {shownLeaveStatus(detailRequest) === "cancelled"
+                          ? "Why Cancelled"
+                          : "Denial Reason"}
                       </span>
                       <span className="text-destructive">
                         {detailRequest.denialReason}
@@ -637,10 +550,32 @@ export default function LeavePage() {
                     </>
                   )}
               </div>
+              {detailRequest.status === "approved" && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={saving}
+                  onClick={() => askToCancel(detailRequest)}
+                >
+                  Cancel leave
+                </Button>
+              )}
             </div>
           )}
         </DialogContent>
       </Dialog>
+
+      {cancelTarget && (
+        <CancelLeaveDialog
+          key={cancelTarget.id}
+          staffName={`${cancelTarget.staffFirstName} ${cancelTarget.staffLastName}`}
+          dates={formatDayRange(cancelTarget.startDate, cancelTarget.endDate)}
+          saving={saving}
+          error={cancelError}
+          onCancel={() => setCancelTarget(null)}
+          onConfirm={handleCancelLeave}
+        />
+      )}
 
       {/* Deny Dialog */}
       <Dialog
@@ -665,10 +600,11 @@ export default function LeavePage() {
                   {denyTarget.staffFirstName} {denyTarget.staffLastName}
                 </span>{" "}
                 —{" "}
-                {leaveTypeLabels[denyTarget.leaveType] || denyTarget.leaveType},{" "}
-                {denyTarget.startDate} to {denyTarget.endDate} (
+                {LEAVE_TYPE_LABELS[denyTarget.leaveType] ||
+                  denyTarget.leaveType}
+                , {formatDayRange(denyTarget.startDate, denyTarget.endDate)} (
                 {countOf(
-                  calcDays(denyTarget.startDate, denyTarget.endDate),
+                  leaveDays(denyTarget.startDate, denyTarget.endDate),
                   "day",
                 )}
                 ).
@@ -752,7 +688,7 @@ export default function LeavePage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {Object.entries(leaveTypeLabels).map(([value, label]) => (
+                  {Object.entries(LEAVE_TYPE_LABELS).map(([value, label]) => (
                     <SelectItem key={value} value={value}>
                       {label}
                     </SelectItem>

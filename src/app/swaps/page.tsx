@@ -1,21 +1,11 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { countOf } from "@/lib/text/count";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import {
-  Table,
-  TableActionsCell,
-  TableActionsHead,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import {
   Dialog,
   DialogContent,
@@ -25,7 +15,6 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { EntityHistoryDialog } from "@/components/ui/entity-history-dialog";
 import {
   Select,
   SelectContent,
@@ -33,25 +22,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { format, parseISO } from "date-fns";
+import { formatDay } from "@/lib/date/display";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { StaffPicker } from "@/components/staff/staff-picker";
+import { isPracticeSwap, SwapTable } from "@/components/swaps/swap-table";
 import { GuideNudge } from "@/components/ui/guide-nudge";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
-import {
-  isPracticeText,
-  stripPracticeMarker,
-} from "@/lib/onboarding/practice-marker";
 import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dialog";
 import { fetchJson } from "@/lib/fetch-json";
 import { errorTextFrom } from "@/lib/api-error";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
-import { SHIFT_GONE } from "@/lib/swap/shift-gone";
 import { ApprovalPreview } from "@/components/swaps/approval-preview";
 import { AgreementPanel } from "@/components/swaps/agreement-panel";
+import type { SwapColleagues } from "@/lib/swap/swap-colleagues";
 import { approvalWindow } from "@/lib/swap/approval-window";
 import {
-  denialText,
+  denialNotes,
   swapStanding,
   type NotAgreed,
 } from "@/lib/swap/swap-agreement";
@@ -70,6 +56,8 @@ interface SwapRequest {
   target: { firstName: string; lastName: string } | null;
   requestorShiftDate: string | null;
   targetShiftDate: string | null;
+  /** Its schedule still counts. */
+  counted: boolean;
   createdAt: string;
 }
 
@@ -113,23 +101,8 @@ interface AssignmentOption {
   scheduleName: string;
 }
 
-const statusColors: Record<
-  string,
-  "default" | "secondary" | "destructive" | "outline" | "warning"
-> = {
-  pending: "warning",
-  approved: "default",
-  denied: "destructive",
-  cancelled: "outline",
-};
-
 function formatAssignmentLabel(a: AssignmentOption): string {
-  return `${format(parseISO(a.date), "EEE, MMM d")} — ${a.shiftName} (${a.startTime}–${a.endTime})`;
-}
-
-/** A practice-seeded swap carries the "[PRACTICE]" marker in its notes. */
-function isPracticeSwap(req: SwapRequest): boolean {
-  return isPracticeText(req.notes);
+  return `${formatDay(a.date)} — ${a.shiftName} (${a.startTime}–${a.endTime})`;
 }
 
 export default function SwapsPage() {
@@ -178,6 +151,10 @@ export default function SwapsPage() {
     AssignmentOption[]
   >([]);
   const [requestingAssignmentId, setRequestingAssignmentId] = useState("");
+  // Who can be named for the chosen shift; null until it is chosen and read.
+  const [swapWith, setSwapWith] = useState<SwapColleagues | null>(null);
+  const [swapWithFailed, setSwapWithFailed] = useState(false);
+  const swapWithFor = useRef("");
   const [targetStaffId, setTargetStaffId] = useState("");
   const [targetAssignments, setTargetAssignments] = useState<
     AssignmentOption[]
@@ -348,9 +325,7 @@ export default function SwapsPage() {
       const vRes = await fetch(`/api/swap-requests/${id}/validate`);
       const vData = await vRes.json();
       if (Array.isArray(vData.violations) && vData.violations.length > 0) {
-        validationNotes = vData.violations
-          .map((v: { description: string }) => v.description)
-          .join("; ");
+        validationNotes = denialNotes(vData.violations);
       }
     } catch {
       // validation failure does not block the denial
@@ -393,10 +368,7 @@ export default function SwapsPage() {
     }
     setRequestingStaffId("");
     setRequestingAssignments([]);
-    setRequestingAssignmentId("");
-    setTargetStaffId("");
-    setTargetAssignments([]);
-    setTargetAssignmentId("");
+    onRequestingShiftChange("");
     setSwapNotes("");
     setBothAgreed(false);
     setSubmitError(null);
@@ -405,8 +377,7 @@ export default function SwapsPage() {
 
   async function onRequestingStaffChange(staffId: string) {
     setRequestingStaffId(staffId);
-    setBothAgreed(false);
-    setRequestingAssignmentId("");
+    onRequestingShiftChange("");
     if (!staffId) {
       setRequestingAssignments([]);
       return;
@@ -414,6 +385,25 @@ export default function SwapsPage() {
     const res = await fetch(`/api/assignments?staffId=${staffId}`);
     const data = await res.json();
     setRequestingAssignments(data);
+  }
+
+  /** Another shift: who can be named for it is asked again. */
+  async function onRequestingShiftChange(assignmentId: string) {
+    swapWithFor.current = assignmentId;
+    setRequestingAssignmentId(assignmentId);
+    setBothAgreed(false);
+    setTargetStaffId("");
+    setTargetAssignments([]);
+    setTargetAssignmentId("");
+    setSwapWith(null);
+    setSwapWithFailed(false);
+    if (!assignmentId) return;
+    const answer = await fetchJson<SwapColleagues>(
+      `/api/swap-colleagues?assignmentId=${encodeURIComponent(assignmentId)}`,
+    ).catch(() => null);
+    if (swapWithFor.current !== assignmentId) return;
+    setSwapWith(answer);
+    setSwapWithFailed(answer === null);
   }
 
   async function onTargetStaffChange(staffId: string) {
@@ -425,8 +415,11 @@ export default function SwapsPage() {
       return;
     }
     const res = await fetch(`/api/assignments?staffId=${staffId}`);
-    const data = await res.json();
-    setTargetAssignments(data);
+    const data: AssignmentOption[] = await res.json();
+    const offered = swapWith?.colleagues.find((c) => c.staffId === staffId);
+    setTargetAssignments(
+      data.filter((a) => offered?.assignmentIds.includes(a.id)),
+    );
   }
 
   // A colleague was chosen: the shift they give in return is part of the swap.
@@ -503,8 +496,9 @@ export default function SwapsPage() {
       : swapRequests.filter((r) => r.status === filter);
 
   const standingCount = (standing: "ready" | "waiting") =>
-    swapRequests.filter((r) => swapStanding(r, "manager").standing === standing)
-      .length;
+    swapRequests.filter(
+      (r) => r.counted && swapStanding(r, "manager").standing === standing,
+    ).length;
   const readyCount = standingCount("ready");
   const waitingCount = standingCount("waiting");
   const pendingCount = readyCount + waitingCount;
@@ -519,7 +513,7 @@ export default function SwapsPage() {
 
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Shift Swap Requests</h1>
           <p className="mt-1 text-muted-foreground">
@@ -532,7 +526,7 @@ export default function SwapsPage() {
 
       <GuideNudge />
 
-      <div className="mb-4 flex gap-2">
+      <div className="mb-4 flex flex-wrap gap-2">
         {(["all", "pending", "approved", "denied"] as const).map((f) => (
           <Button
             key={f}
@@ -599,131 +593,14 @@ export default function SwapsPage() {
               </p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Requesting Staff</TableHead>
-                  <TableHead>Their Shift</TableHead>
-                  <TableHead>Target Staff</TableHead>
-                  <TableHead>Target Shift</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Notes</TableHead>
-                  <TableActionsHead>Actions</TableActionsHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredRequests.map((req) => {
-                  const isPractice = isPracticeSwap(req);
-                  const { standing, text } = swapStanding(req, "manager");
-                  // Said by the badge when a nurse declined.
-                  const reason = text.endsWith(" declined")
-                    ? null
-                    : denialText(req);
-                  return (
-                    <TableRow
-                      key={req.id}
-                      className={
-                        isPractice
-                          ? "bg-amber-50 dark:bg-amber-950/20"
-                          : undefined
-                      }
-                    >
-                      <TableCell className="font-medium">
-                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          {req.requestor?.firstName} {req.requestor?.lastName}
-                          {isPractice && (
-                            <Badge variant="default" className="text-xs">
-                              Practice
-                            </Badge>
-                          )}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        {req.requestorShiftDate
-                          ? format(
-                              parseISO(req.requestorShiftDate),
-                              "MMM d, yyyy",
-                            )
-                          : SHIFT_GONE}
-                      </TableCell>
-                      <TableCell>
-                        {req.target ? (
-                          `${req.target.firstName} ${req.target.lastName}`
-                        ) : (
-                          <span className="text-muted-foreground italic">
-                            Open request
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        {req.targetShiftDate
-                          ? format(parseISO(req.targetShiftDate), "MMM d, yyyy")
-                          : req.targetAssignmentId
-                            ? SHIFT_GONE
-                            : "—"}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            standing === "waiting"
-                              ? "outline"
-                              : statusColors[req.status]
-                          }
-                          className="max-w-56 rounded-xl text-left whitespace-normal"
-                        >
-                          {text}
-                        </Badge>
-                        {reason && (
-                          <p className="mt-1 min-w-40 text-xs break-words whitespace-normal text-muted-foreground">
-                            {reason}
-                          </p>
-                        )}
-                      </TableCell>
-                      <TableCell className="min-w-40 break-words whitespace-normal">
-                        {stripPracticeMarker(req.notes)}
-                      </TableCell>
-                      <TableActionsCell>
-                        <div className="flex gap-1 items-center">
-                          {req.status === "pending" && (
-                            <>
-                              <Button
-                                size="sm"
-                                variant={
-                                  standing === "ready" ? "default" : "outline"
-                                }
-                                disabled={denying}
-                                onClick={() =>
-                                  guardRealAction(req, () =>
-                                    handleApproveClick(req.id),
-                                  )
-                                }
-                              >
-                                {standing === "ready" ? "Approve" : "Review"}
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="destructive"
-                                disabled={denying}
-                                onClick={() =>
-                                  guardRealAction(req, () => handleDeny(req.id))
-                                }
-                              >
-                                Deny
-                              </Button>
-                            </>
-                          )}
-                          <EntityHistoryDialog
-                            entityId={req.id}
-                            entityType="swap_request"
-                            title="Swap Request History"
-                          />
-                        </div>
-                      </TableActionsCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+            <SwapTable
+              rows={filteredRequests}
+              saving={denying}
+              onReview={(req) =>
+                guardRealAction(req, () => handleApproveClick(req.id))
+              }
+              onDeny={(req) => guardRealAction(req, () => handleDeny(req.id))}
+            />
           )}
         </CardContent>
       </Card>
@@ -734,9 +611,9 @@ export default function SwapsPage() {
           <DialogHeader>
             <DialogTitle>Log Swap Request</DialogTitle>
             <DialogDescription>
-              Choose a colleague and the shift they give in return. Or leave the
-              colleague blank: an open request, for a shift the nurse wants to
-              give away.
+              Use this only when both nurses have already agreed, for example by
+              phone or on paper. Both are told. For a shift a nurse wants to
+              give away, leave the colleague blank: an open request.
             </DialogDescription>
           </DialogHeader>
 
@@ -766,7 +643,7 @@ export default function SwapsPage() {
                   ) : (
                     <Select
                       value={requestingAssignmentId}
-                      onValueChange={setRequestingAssignmentId}
+                      onValueChange={onRequestingShiftChange}
                     >
                       <SelectTrigger>
                         <SelectValue placeholder="Select assignment…" />
@@ -787,13 +664,16 @@ export default function SwapsPage() {
 
             {/* Target staff (optional) */}
             <div className="space-y-3 border-t pt-4">
-              <h4 className="text-sm font-semibold">Colleague</h4>
+              <h4 className="text-sm font-semibold">Swap with</h4>
               <div className="space-y-1.5">
                 <Label htmlFor="swap-target-staff">Staff member</Label>
                 <StaffPicker
                   id="swap-target-staff"
                   label="Target staff member"
-                  staff={allStaff.filter((s) => s.id !== requestingStaffId)}
+                  staff={allStaff.filter((s) =>
+                    swapWith?.colleagues.some((c) => c.staffId === s.id),
+                  )}
+                  disabled={!requestingAssignmentId}
                   value={targetStaffId}
                   onChange={onTargetStaffChange}
                   placeholder="Open request, no colleague"
@@ -802,6 +682,16 @@ export default function SwapsPage() {
                     label: "Open request, no colleague",
                   }}
                 />
+                <p className="text-sm text-muted-foreground">
+                  {!requestingAssignmentId
+                    ? "Choose the shift to swap away first."
+                    : swapWithFailed
+                      ? "The list could not be loaded. Choose the shift again."
+                      : !swapWith
+                        ? "Loading…"
+                        : (swapWith.nobody ??
+                          "Only staff trained for the unit, with a shift that could be swapped.")}
+                </p>
               </div>
 
               {targetStaffId && targetStaffId !== "none" && (

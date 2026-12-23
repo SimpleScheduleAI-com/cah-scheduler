@@ -16,6 +16,8 @@ import {
   composeOpenShiftDecided,
   composeOpenShiftPosted,
   insertNotification,
+  composeSwapProposed,
+  composeSwapVoided,
 } from "@/lib/notifications/notify";
 
 describe("composeSchedulePublished", () => {
@@ -29,7 +31,7 @@ describe("composeSchedulePublished", () => {
     expect(d.staffId).toBe("staff-1");
     expect(d.type).toBe("schedule_published");
     expect(d.title).toBe("New schedule published");
-    expect(d.body).toBe("March 2026: 2026-03-01 – 2026-03-31");
+    expect(d.body).toBe("March 2026: Mar 1 – Mar 31, 2026");
     expect(d.href).toBe("/my");
   });
 });
@@ -45,7 +47,7 @@ describe("composeSwapRequested", () => {
     expect(d.staffId).toBe("target-1");
     expect(d.type).toBe("swap_requested");
     expect(d.title).toBe("Swap request from Maria Garcia");
-    expect(d.body).toBe("2026-03-10 ↔ 2026-03-12");
+    expect(d.body).toBe("Tue, Mar 10 ↔ Thu, Mar 12");
     expect(d.href).toBe("/my/swaps");
   });
 
@@ -99,6 +101,63 @@ describe("composeSwapDecided", () => {
   });
 });
 
+describe("no message holds a raw date", () => {
+  it("whichever composer writes it", () => {
+    const d = "2027-01-16";
+    const e = "2027-01-20";
+    const drafts = [
+      composeSchedulePublished({
+        staffId: "s",
+        scheduleName: "ICU",
+        startDate: d,
+        endDate: e,
+      }),
+      composeSwapRequested({
+        targetStaffId: "s",
+        requesterName: "Ann",
+        requesterShiftDate: d,
+        targetShiftDate: e,
+      }),
+      composeSwapProposed({
+        requestingStaffId: "s",
+        colleagueName: "Bea",
+        requesterShiftDate: d,
+        targetShiftDate: e,
+      }),
+      composeSwapVoided({
+        staffId: "s",
+        swaps: [{ requesterShiftDate: d, targetShiftDate: e }],
+        why: "she is on leave",
+      }),
+      composeLeaveDecided({
+        staffId: "s",
+        outcome: "approved",
+        startDate: d,
+        endDate: e,
+      }),
+      composeOpenShiftPosted({
+        staffId: "s",
+        openShiftId: "o",
+        date: d,
+        shiftLabel: "Day",
+        unit: "ICU",
+      }),
+      composeAssignmentAmended({
+        staffId: "s",
+        change: "added",
+        date: d,
+        shiftLabel: "Day",
+        unit: "ICU",
+        reason: "cover",
+      }),
+    ];
+    for (const { body } of drafts) {
+      expect(body).toContain("Jan 16");
+      expect(body).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    }
+  });
+});
+
 describe("composeLeaveDecided", () => {
   it("approved leave shows the date range and href /my/leave", () => {
     const d = composeLeaveDecided({
@@ -109,7 +168,7 @@ describe("composeLeaveDecided", () => {
     });
     expect(d.type).toBe("leave_decided");
     expect(d.title).toBe("Leave approved");
-    expect(d.body).toBe("2026-04-01 – 2026-04-05");
+    expect(d.body).toBe("Wed, Apr 1 – Sun, Apr 5");
     expect(d.href).toBe("/my/leave");
   });
 
@@ -121,7 +180,7 @@ describe("composeLeaveDecided", () => {
       endDate: "2026-04-05",
     });
     expect(d.title).toBe("Leave denied");
-    expect(d.body).toBe("2026-04-01 – 2026-04-05");
+    expect(d.body).toBe("Wed, Apr 1 – Sun, Apr 5");
   });
 
   it("denied leave says why, after the dates; an approval never does", () => {
@@ -132,10 +191,10 @@ describe("composeLeaveDecided", () => {
       denialReason: "Short staffed",
     };
     expect(composeLeaveDecided({ ...about, outcome: "denied" }).body).toBe(
-      "2026-04-01 – 2026-04-05. Denied: Short staffed",
+      "Wed, Apr 1 – Sun, Apr 5. Denied: Short staffed",
     );
     expect(composeLeaveDecided({ ...about, outcome: "approved" }).body).toBe(
-      "2026-04-01 – 2026-04-05",
+      "Wed, Apr 1 – Sun, Apr 5",
     );
   });
 });
@@ -180,7 +239,7 @@ describe("composeCalloutPosted", () => {
     expect(d.staffId).toBe("staff-9");
     expect(d.type).toBe("callout_posted");
     expect(d.title).toBe("Urgent: shift needs coverage");
-    expect(d.body).toContain("Night on 2026-09-17 (ICU)");
+    expect(d.body).toContain("Night on Thu, Sep 17 (ICU)");
     expect(d.body).toContain("in 4 days");
     expect(d.body).toContain("Tell your manager");
     expect(d.href).toBe("/my");
@@ -212,7 +271,7 @@ describe("composeAssignmentAmended", () => {
     expect(d.type).toBe("assignment_amended");
     expect(d.title).toBe("You were added to a published shift");
     expect(d.body).toBe(
-      "Day on 2026-09-20 (ICU). Reason: Covering approved leave",
+      "Day on Sun, Sep 20 (ICU). Reason: Covering approved leave",
     );
     expect(d.href).toBe("/my");
   });
@@ -227,7 +286,7 @@ describe("composeAssignmentAmended", () => {
       reason: "Low census",
     });
     expect(d.title).toBe("You were removed from a published shift");
-    expect(d.body).toBe("Night on 2026-09-20 (ICU). Reason: Low census");
+    expect(d.body).toBe("Night on Sun, Sep 20 (ICU). Reason: Low census");
   });
 });
 
@@ -242,7 +301,7 @@ describe("composeOpenShiftPosted", () => {
     });
     expect(d.type).toBe("open_shift_posted");
     expect(d.href).toBe("/my?openShift=os-1");
-    expect(d.body).toContain("Night Shift on 2027-02-20 (Med-Surg)");
+    expect(d.body).toContain("Night Shift on Sat, Feb 20 (Med-Surg)");
   });
 });
 
@@ -260,7 +319,7 @@ describe("composeOpenShiftDecided: who hears what", () => {
       unit: "Med-Surg",
       ...over,
     });
-  const SHIFT = "Night Shift on 2027-02-20 (Med-Surg)";
+  const SHIFT = "Night Shift on Sat, Feb 20 (Med-Surg)";
   const picked = (staffId: string) => ({
     staffId,
     type: "open_shift_decided",

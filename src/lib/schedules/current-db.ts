@@ -1,17 +1,29 @@
 import { db } from "@/db";
 import { schedule } from "@/db/schema";
 import { ne } from "drizzle-orm";
-import { currentScheduleForUnit, localToday } from "@/lib/schedules/current";
+import { hospitalToday } from "@/lib/date/hospital-time";
+import { shownSchedule, type ShownSchedule } from "@/lib/schedules/current";
 
-/** The current schedule of a unit (null: every unit), read from the database. */
-export function loadCurrentSchedule(
-  unitName: string | null,
-  today: string = localToday(),
-) {
-  const rows = db
+export type ScheduleRow = typeof schedule.$inferSelect;
+
+/** Every schedule that is not archived. */
+export function loadSchedules(): ScheduleRow[] {
+  return db
     .select()
     .from(schedule)
     .where(ne(schedule.status, "archived"))
     .all();
-  return currentScheduleForUnit(unitName, rows, today);
+}
+
+/** With the archived ones too: for a reader of the past. */
+export function loadAllSchedules(): ScheduleRow[] {
+  return db.select().from(schedule).all();
+}
+
+/** The schedule a unit shows today (null: every unit), read from the database. */
+export function loadShownSchedule(
+  unitName: string | null,
+  today: string = hospitalToday(),
+): ShownSchedule<ScheduleRow> | null {
+  return shownSchedule(unitName, loadSchedules(), today);
 }

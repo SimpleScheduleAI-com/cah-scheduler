@@ -729,6 +729,7 @@ const STAFF = {
   role: "RN",
   employmentType: "full_time",
   hireDate: "2024-01-15",
+  icuCompetencyLevel: 3,
 };
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 

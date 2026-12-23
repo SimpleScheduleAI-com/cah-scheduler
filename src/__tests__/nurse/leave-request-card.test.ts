@@ -41,6 +41,16 @@ describe("LeaveRequestCard", () => {
       expect(render({ status })).not.toContain("Why it was denied");
   });
 
+  it("reads Cancelled, with the reason, for leave that was approved first", () => {
+    const html = render({
+      approvedAt: "2026-03-01T10:00:00.000Z",
+      denialReason: "Trip called off",
+    });
+    expect(html).toContain("Cancelled");
+    expect(html).toContain("Why it was cancelled: Trip called off");
+    expect(html).not.toContain("denied");
+  });
+
   it("offers Withdraw on a waiting request only", () => {
     expect(render({ status: "pending" })).toContain("Withdraw");
     expect(render({ status: "approved" })).not.toContain("Withdraw");

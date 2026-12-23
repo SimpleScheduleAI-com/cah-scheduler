@@ -3,7 +3,7 @@
  *
  * Business rule (founder, 2026-08-15): a nurse may withdraw THEIR OWN request
  * while it is still pending. Once decided, coverage may already be in motion —
- * undoing is a manager action. Managers keep the unrestricted delete.
+ * undoing is a manager action ("Cancel leave"), never a delete.
  *
  * Same mock strategy as denial-validation.test.ts: no real SQLite touched.
  */
@@ -149,11 +149,37 @@ describe("staff-leave DELETE — nurse withdraw guard", () => {
     expect(mockDeleteRun).not.toHaveBeenCalled();
   });
 
-  it("manager delete stays unrestricted", async () => {
+  it("a manager cannot delete an approved leave (Cancel leave undoes it)", async () => {
     mockSelectGet.mockReset();
     mockSelectGet
       .mockReturnValueOnce({ ...pendingLeave, status: "approved" })
       .mockReturnValue({ firstName: "Jane", lastName: "Doe" });
+    const res = await DELETE(makeDelete(), makeParams());
+    expect((res as { status: number }).status).toBe(409);
+    expect(mockDeleteRun).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["denied", { status: "denied" }, "This request was denied."],
+    [
+      "cancelled",
+      { status: "denied", approvedAt: "2026-08-20T10:00:00Z" },
+      "This request was cancelled.",
+    ],
+  ])("a %s leave is kept as a record (409)", async (_, over, says) => {
+    mockSelectGet.mockReset();
+    mockSelectGet
+      .mockReturnValueOnce({ ...pendingLeave, ...over })
+      .mockReturnValue({ firstName: "Jane", lastName: "Doe" });
+    const res = await DELETE(makeDelete(), makeParams());
+    expect((res as { status: number }).status).toBe(409);
+    expect((await res.json()).error).toBe(
+      `${says} It is kept as a record and cannot be deleted.`,
+    );
+    expect(mockDeleteRun).not.toHaveBeenCalled();
+  });
+
+  it("a manager may still delete one that waits", async () => {
     const res = await DELETE(makeDelete(), makeParams());
     expect((res as { status: number }).status).toBe(200);
     expect(mockDeleteRun).toHaveBeenCalled();

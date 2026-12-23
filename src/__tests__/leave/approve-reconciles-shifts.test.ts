@@ -5,6 +5,7 @@
  * nothing does. Before 1.32.3 the approval was saved first and each shift was
  * handled in a transaction of its own, in every schedule alike.
  */
+import { formatDayRange } from "@/lib/date/display";
 import { describe, it, expect, vi } from "vitest";
 import { day } from "../helpers/fill-world";
 import { leaveWorld, setUpLeaveDatabase } from "../helpers/leave-world";
@@ -268,7 +269,7 @@ describe("decisions are final and valid", () => {
     expect(w.leaveRow().endDate).toBe(PLANNED);
   });
 
-  it.each(["cancelled", "aproved", "", 7, null])(
+  it.each(["canceled", "aproved", "", 7, null])(
     "status %j answers 400",
     async (status) => {
       const w = await world();
@@ -350,7 +351,7 @@ describe("why a leave was denied", () => {
       expect.objectContaining({
         staffId: "away",
         title: "Leave denied",
-        body: `${PLANNED} – ${day(21)}. Denied: Too many off that week`,
+        body: `${formatDayRange(PLANNED, day(21))}. Denied: Too many off that week`,
       }),
     ]);
     expect(w.audits("leave_denied")).toHaveLength(1);

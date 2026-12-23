@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateRange } from "@/lib/date/display";
 import { useEffect, useState } from "react";
 import { format, parseISO } from "date-fns";
 import {
@@ -94,7 +95,7 @@ interface AnalyticsData {
 }
 
 function fmtPeriod(startDate: string, endDate: string) {
-  return `${format(parseISO(startDate), "MMM d")} – ${format(parseISO(endDate), "MMM d, yyyy")}`;
+  return formatDateRange(startDate, endDate);
 }
 
 const EMPTY_COST: AnalyticsData["costAnalysis"] = {
@@ -240,8 +241,7 @@ export default function AnalyticsPage() {
                     <span className="flex items-center gap-2">
                       <span>{s.name}</span>
                       <span className="text-xs text-muted-foreground">
-                        {format(parseISO(s.startDate), "MMM d")}–
-                        {format(parseISO(s.endDate), "MMM d")}
+                        {formatDateRange(s.startDate, s.endDate)}
                       </span>
                     </span>
                   </SelectItem>

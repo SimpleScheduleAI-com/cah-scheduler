@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { assignment, generationJob, schedule } from "@/db/schema";
 import { and, count, desc, eq, notInArray, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { GENERATION_FAILED, plainStoredError } from "@/lib/plain-error";
 import {
   EARLIER_UNIT_NOTE,
   groupDetailForSchedule,
@@ -90,7 +91,7 @@ export async function GET(request: Request) {
             status: job.status,
             progress: job.progress,
             currentPhase: job.currentPhase,
-            error: job.error,
+            error: plainStoredError(job.error, GENERATION_FAILED),
           }
         : null,
       note:

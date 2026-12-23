@@ -821,7 +821,7 @@ describe("POST /api/schedules: overlap with another schedule of the same unit", 
     expect(res.status).toBe(201);
     const body = await res.json();
     expect(body.warning).toBe(
-      'Another schedule for Med-Surg covers some of these dates: "Existing" (2026-03-02 to 2026-03-08). They are treated as alternative drafts.',
+      'Another schedule for Med-Surg covers some of these dates: "Existing" (Mar 2 – Mar 8, 2026). They are treated as alternative drafts.',
     );
     expect(w.db.select().from(w.schema.schedule).all()).toHaveLength(2);
   });
@@ -850,6 +850,7 @@ const NEW_STAFF = {
   role: "RN",
   employmentType: "float",
   hireDate: "2024-01-15",
+  icuCompetencyLevel: 3,
 };
 const NO_UNIT_MESSAGE =
   "A float-pool nurse needs at least one unit she is trained for. Tick her units under Cross-Trained Units.";

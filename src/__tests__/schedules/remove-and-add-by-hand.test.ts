@@ -86,8 +86,8 @@ describe("removing a nurse from a shift", () => {
       );
       for (const n of told) {
         expect(n.title).toBe("2 swap requests closed");
-        expect(n.body).toContain("2026-03-03 ↔ 2026-03-05");
-        expect(n.body).toContain("2026-03-05 ↔ 2026-03-03");
+        expect(n.body).toContain("Tue, Mar 3 ↔ Thu, Mar 5");
+        expect(n.body).toContain("Thu, Mar 5 ↔ Tue, Mar 3");
         expect(n.body).toContain(
           ". They can no longer go ahead. For each of them, one of its shifts was removed from the schedule.",
         );
@@ -172,6 +172,21 @@ describe("removing a nurse from a shift", () => {
     expect((await w.approve("open")).status).toBe(200);
     const shown = await w.shownOn(w.assignmentRow(ann).shiftId);
     expect(shown.assignments).toEqual([]);
+    // Her place counts as empty until somebody takes it.
+    expect(shown.coverage.shortTotal).toBe(1);
+    // Her calendar gets it as given away, not as a shift.
+    const own = await import("@/app/api/staff/[id]/schedule/route");
+    const res = await own.GET(
+      request(
+        "GET",
+        `/api/staff/ann/schedule?startDate=${day(3)}&endDate=${day(3)}`,
+      ),
+      { params: Promise.resolve({ id: "ann" }) },
+    );
+    const { calendarMarks } = await import("@/lib/nurse/schedule-helpers");
+    expect(
+      calendarMarks((await res.json()).days[0]).map((m) => m.kind),
+    ).toEqual(["givenAway"]);
   });
 });
 

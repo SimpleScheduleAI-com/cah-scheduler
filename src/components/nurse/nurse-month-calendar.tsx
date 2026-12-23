@@ -14,6 +14,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
+  MARK_WORDS,
   calendarMarks,
   type NurseDay,
   type NurseShift,
@@ -170,7 +171,7 @@ export function NurseMonthCalendar({
                       key={s.assignmentId}
                       className="mb-0.5 px-1 text-[9px] text-muted-foreground"
                     >
-                      {kind === "calledOut" ? "Called out" : "Taken off"}
+                      {MARK_WORDS[kind]}
                     </div>
                   ),
                 )}

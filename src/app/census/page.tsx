@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { roleLabel } from "@/lib/staffing/labels";
+import { formatDayYear } from "@/lib/date/display";
 import { format, addDays, subDays, parseISO } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -325,7 +326,7 @@ export default function CensusPage() {
                   Today
                 </Button>
                 <span className="ml-auto text-sm text-muted-foreground">
-                  {format(parseISO(date), "EEEE, MMMM d, yyyy")}
+                  {formatDayYear(date)}
                 </span>
               </div>
             </CardHeader>

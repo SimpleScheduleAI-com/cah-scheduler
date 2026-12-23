@@ -6,11 +6,21 @@ import type { EscalationStep } from "@/types/callout";
 
 const CLOSED_STEP = "closed_without_replacement";
 
+/** The reason that also puts the nurse back on her shift. */
+export const LOGGED_BY_MISTAKE = "Logged by mistake";
+
+export function isLoggedByMistake(reason: string): boolean {
+  return (
+    reason.trim().replace(/\.$/, "").toLowerCase() ===
+    LOGGED_BY_MISTAKE.toLowerCase()
+  );
+}
+
 /** Reasons offered with one tap; the manager can write another. */
 export const CLOSE_REASONS = [
   "Covered by a nurse added by hand",
   "The shift runs short",
-  "Logged by mistake",
+  LOGGED_BY_MISTAKE,
 ] as const;
 
 export function withCloseReason(

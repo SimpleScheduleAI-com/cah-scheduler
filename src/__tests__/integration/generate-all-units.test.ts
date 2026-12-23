@@ -577,7 +577,7 @@ describe("a group run", () => {
     expect(await scenarioNames(members[1].scheduleId)).toHaveLength(2);
     expect(await scenarioNames(members[0].scheduleId)).toEqual([]);
 
-    // The group's list, as the page reads it, says which one failed and why.
+    // The group's list, as the page reads it, says which one failed.
     const route = await import("@/app/api/scenarios/generate/group/route");
     const body = await (
       await route.GET(
@@ -587,7 +587,10 @@ describe("a group run", () => {
       )
     ).json();
     expect(body.members[0].job.status).toBe("failed");
-    expect(body.members[0].job.error).toContain("Injected test failure");
+    // In plain words: the raw error stays in the job row and the server log.
+    expect(body.members[0].job.error).toBe(
+      "The schedule could not be generated. Nothing was changed. Generate again.",
+    );
   });
 });
 

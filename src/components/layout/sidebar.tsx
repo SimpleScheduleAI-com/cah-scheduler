@@ -13,6 +13,7 @@ import { useSession } from "@/lib/auth/use-session";
 import { version as appVersion } from "../../../package.json";
 
 interface NotificationCounts {
+  toDoCount: number;
   pendingLeaveCount: number;
   openShiftsCount: number;
   openCallouts: number;
@@ -21,6 +22,7 @@ interface NotificationCounts {
 }
 
 const BADGE_COUNTS: Record<string, (c: NotificationCounts) => number> = {
+  "/queue": (c) => c.toDoCount,
   "/callouts": (c) => c.openCallouts,
   "/open-shifts": (c) => c.openShiftsCount,
   "/leave": (c) => c.pendingLeaveCount,
@@ -61,6 +63,7 @@ const navGroups: {
   {
     label: "Daily Management",
     items: [
+      { href: "/queue", label: "To do", icon: "ListChecks" },
       { href: "/callouts", label: "Callouts", icon: "PhoneOff" },
       { href: "/open-shifts", label: "Open Shifts", icon: "CalendarPlus" },
       { href: "/leave", label: "Leave", icon: "CalendarOff" },
@@ -75,6 +78,7 @@ const navGroups: {
   {
     label: "System",
     items: [
+      { href: "/leader", label: "Leader summary", icon: "ClipboardList" },
       { href: "/analytics", label: "Analytics", icon: "BarChart2" },
       { href: "/audit", label: "Audit Trail", icon: "FileText" },
     ],
@@ -82,6 +86,25 @@ const navGroups: {
 ];
 
 const icons: Record<string, () => React.ReactNode> = {
+  ListChecks: () => (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="m3 17 2 2 4-4" />
+      <path d="m3 7 2 2 4-4" />
+      <path d="M13 6h8" />
+      <path d="M13 12h8" />
+      <path d="M13 18h8" />
+    </svg>
+  ),
   Upload: () => (
     <svg
       xmlns="http://www.w3.org/2000/svg"

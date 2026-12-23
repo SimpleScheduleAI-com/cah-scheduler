@@ -64,9 +64,7 @@ describe("table action buttons stay in view", () => {
         ) ?? [];
       return cells
         .filter(
-          (c) =>
-            /<(Button|EntityHistoryDialog)\b/.test(c) &&
-            !/^<[^>]*colSpan/.test(c),
+          (c) => /<(Button|RowActions)\b/.test(c) && !/^<[^>]*colSpan/.test(c),
         )
         .map((c) => `${f}: ${c.slice(0, 80)}`);
     });

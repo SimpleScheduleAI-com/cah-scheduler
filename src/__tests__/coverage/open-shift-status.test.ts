@@ -4,7 +4,9 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import {
+  agencyAskText,
   agencyRequestedText,
+  agencyRole,
   openShiftStatusBadge,
   stillNeedsNurse,
 } from "@/lib/coverage/open-shift-status";
@@ -54,6 +56,29 @@ describe("an agency request", () => {
     ).toBe(
       "Agency request recorded for RN, ICU, Jan 4, 2027. Nobody is assigned yet.",
     );
+  });
+});
+
+describe("an agency request for a charge place", () => {
+  const place = { unit: "ICU", date: "Fri, Jan 8" };
+  it("asks for a charge-qualified RN by unit and date when nobody on staff can", () => {
+    expect(agencyAskText({ ...place, charge: true, nobodyOnStaff: true })).toBe(
+      "Nobody on your staff can take this charge place. Ask an agency for: charge-qualified RN, ICU, Fri, Jan 8. This records the request; it does not assign anybody.",
+    );
+    expect(
+      agencyAskText({ ...place, charge: true, nobodyOnStaff: false }),
+    ).toBe(
+      "Ask an agency for: charge-qualified RN, ICU, Fri, Jan 8. This records the request; it does not assign anybody.",
+    );
+  });
+  it("any other place reads as before", () => {
+    expect(
+      agencyAskText({ ...place, charge: false, nobodyOnStaff: true }),
+    ).toBe(
+      "Ask an agency for a nurse. This records the request; it does not assign anybody.",
+    );
+    expect(agencyRole("RN", true)).toBe("charge-qualified RN");
+    expect(agencyRole("LVN", false)).toBe("LVN");
   });
 });
 

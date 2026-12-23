@@ -333,7 +333,7 @@ session — that rule is in CLAUDE.md and is not optional.
   deleted, and old case-variant duplicate units.
 - 2026-11-16 — Plan 5 (generate all units, v1.17.0): closed the trap that the
   dashboard and analytics show one "latest" schedule even with two units (a
-  unit's current schedule is one rule, `currentScheduleForUnit`); added five
+  unit's current schedule is one rule, `shownSchedule`); added five
   traps, in "Generating all units: limits to know" below.
 - 2026-11-16 — Stage 3 Dollars (labor cost, v1.18.0): added six traps, in "Labor
   cost: limits to know" below. The `db:generate` trap under Build / deploy was hit
@@ -1313,3 +1313,39 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
   was stored as "today", and the Add Staff form starts with today too. So a past hire date does
   not prove she was not there before it: only a date still ahead of today may block her
   (`notYetHired`, 1.36.0). "Today" is `hospitalToday()`: in UTC an evening in Texas is tomorrow.
+
+## Undoing a decision: limits to know (2026-12-23)
+
+- **Order in the change log is the row number, not the time.** Entries of one action
+  share a second, and `created_at` holds two formats. `logPosition` (`put-back.ts`) uses
+  rowid to tell what came after an approval or a callout.
+- **A filled request names who was chosen, not who works.** `replacementStaffId` and
+  `filledByStaffId` stay after that nurse was removed, called out or swapped away. To
+  know who holds a place now, ask `placeNow` (`src/lib/schedules/place-now.ts`); to
+  show or count a filled request, `calloutCover` / `openShiftCover` (same file). A
+  record with no fill in the change log (the sample data) stands as it was written.
+- **A cancelled leave is `denied` with `approvedAt`.** Ask `shownLeaveStatus`; the raw
+  status alone says "denied".
+- **Raw error text of a failed generation is still in the job row** (`String(err)` in
+  `group.ts` and `runner.ts`). The two status routes change it when it is read
+  (`plainStoredError`); a new reader of `generationJob.error` must do the same.
+
+## Pages: tables and dates (2026-12-24)
+
+- **A pinned column covers what is under it, and cards on a laptop show too few rows.**
+  Leave, Callouts, Open Shifts, Swaps and Staff use `src/components/ui/list-table.tsx`:
+  a table that fits from 768 px (merged columns, long text on one line and opened with
+  a click, one button and a "⋯" menu from `row-actions.tsx`), cards of about four lines
+  below. `ui/list-tables.test.ts` holds the parts; the fit itself was measured in
+  headless Chromium at 390, 768, 1024, 1280 and 1440 px, so measure again after adding
+  a column. `TableActionsCell` stays for the settings pages.
+- **Every `<div>` has line-height 1.6** (`globals.css`), whatever the class of its
+  parent. A dense row must set `leading-…` on the div that holds the text.
+- **On paper, `@page` is for every page of the app.** A named page starts with an empty
+  sheet here, so the leader page brings its own `@page` margin in a `<style>`.
+- **Write a date with `src/lib/date/display.ts`.** `formatDay` ("Sat, Jan 16"),
+  `formatDayRange` (the days of a leave, "Mon, Jan 4 – Wed, Jan 6"), `formatDateRange`
+  (a schedule's period, with the year), `formatStamp` (a stored time). A range has "–".
+  Notifications are stored as text: those written before 24 Dec 2026 hold raw dates,
+  and `datesInWords` turns them into words when a nurse's list is read. Log entries
+  stay raw and are put in words when read (`entryWords`).

@@ -27,6 +27,14 @@ describe("why the request was made", () => {
       "Sent to another unit",
     );
     expect(coverageReason("schedule_change", null)).toBe("Schedule change");
+    // Written by an approved open swap before the wording changed.
+    const swap = "Open swap request approved";
+    expect(
+      coverageReason("schedule_change", `${swap} — original notes: none`),
+    ).toBe(swap);
+    expect(
+      coverageReason("schedule_change", `${swap} — original notes: my son`),
+    ).toBe(`${swap}. Note: my son`);
     expect(coverageReason("leave_approved", "[PRACTICE]")).toBe(
       "Leave approved",
     );

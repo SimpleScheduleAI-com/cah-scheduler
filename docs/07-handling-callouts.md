@@ -149,11 +149,13 @@ Request available nurse
 
 Every callout ends in one of these states:
 
-| Status                           | Meaning                                                                                                                         |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| **Filled**                       | Replacement found! Shift is covered.                                                                                            |
-| **Closed without a replacement** | Nobody was chosen: the shift runs short, a nurse you added by hand covers it, or it was logged by mistake. The reason is shown. |
-| **Open**                         | Still looking for coverage                                                                                                      |
+| Status                           | Meaning                                                                                                         |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **Filled**                       | Replacement found! Shift is covered.                                                                            |
+| **Closed without a replacement** | Nobody was chosen: the shift runs short, or a nurse you added by hand covers it. The reason is shown.           |
+| **Withdrawn**                    | It was no callout after all: it was logged by mistake, or the leave behind it was cancelled. It is in no count. |
+| **Replacement left**             | Somebody was found but is off the shift again, and nobody else took it. Check the shift on the schedule.        |
+| **Open**                         | Still looking for coverage                                                                                      |
 
 ---
 
@@ -221,6 +223,13 @@ If a colleague has just filled the callout, it says who was assigned.
 caution such as "Ann Lee (Level 2) would have no Level 4 or above RN on this
 shift." You can still assign her, but choose someone more experienced if you can.
 
+**Logged by mistake?** Close the callout with the reason **Logged by mistake**. The
+nurse is back on the shift, and open shifts posted for the place are closed. If somebody
+else already has the place, or a rule keeps the nurse off the shift now, the app says so
+and the callout stays open. With any other reason the nurse stays called out.
+If the shift is already over, the window says so first: the nurse is then recorded as
+having worked it. In an archived schedule nobody is put back; choose another reason.
+
 **A shift is called out once.** A shift that is already called out, cancelled or
 swapped away is not in the Log Callout list. If two nurses call out of the same
 shift, log one callout for each. Only posted schedules are offered: in a draft,
@@ -267,21 +276,19 @@ history with their date and names.
 
 The callout history table shows one row per callout with:
 
-| Column          | What It Shows                                            |
-| --------------- | -------------------------------------------------------- |
-| **Staff**       | Who called out                                           |
-| **Shift**       | Date and shift type (Day, Night, etc.)                   |
-| **Reason**      | Why they called out, with any extra detail below         |
-| **Called Out**  | Date and time the callout was logged                     |
-| **Replacement** | Full name of the nurse who covered (or "—" if open)      |
-| **Source**      | How they were found — Float Pool, Overtime, Agency, etc. |
-| **Status**      | Open / Filled / Closed without a replacement (with why)  |
+| Column         | What It Shows                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------------ |
+| **Staff**      | Who called out                                                                                   |
+| **Shift**      | Date and shift type (Day, Night, etc.)                                                           |
+| **Reason**     | Why they called out, with any extra detail below                                                 |
+| **Called Out** | Date and time it was logged (wide screens)                                                       |
+| **Status**     | One of the states above, with who covers the shift and how they were found, or why it was closed |
 
 ### What You Can Do
 
 1. **Log a callout** — Record when someone can't come in
 2. **Find replacement** — Opens the escalation dialog for any open callout
-3. **Close without a replacement** — For an open callout that needs nobody else. Choose or write a reason, then click **Close callout**. Use it when the shift runs short, or when you already added a nurse by hand on the schedule. Nobody is added to the shift, the nurse who called out stays marked as called out, and the callout cannot be opened again
+3. **Close without a replacement** (**⋯** menu) — For an open callout that needs nobody else. Choose or write a reason, then click **Close callout**. Use it when the shift runs short, or when you already added a nurse by hand on the schedule. Nobody is added to the shift, the nurse who called out stays marked as called out, and the callout cannot be opened again
 4. **View details** — Click the **View** button on any resolved callout to see the full record: shift, reason, replacement, resolved timestamp, and any escalation steps that were tried
 
 ---
@@ -297,7 +304,7 @@ If all escalation steps fail:
 1. Manager reports to leadership (CNO/Director)
 2. Leadership assesses risk
 3. Decision made: Run short or take other action
-4. If approved, click **Close without a replacement** on the callout and write who approved it
+4. If approved, open the **⋯** menu of the callout, choose **Close without a replacement** and write who approved it
 
 ### Mitigation Strategies
 

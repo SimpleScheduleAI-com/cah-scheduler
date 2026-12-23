@@ -8,11 +8,13 @@ import {
   sendLeaveNotice,
   staffNameFor,
 } from "@/lib/leave/approve-leave";
+import { cancelLeave } from "@/lib/leave/cancel-leave";
 import {
   assertPending,
   leaveDatesProblem,
   leaveErrorResponse,
 } from "@/lib/leave/leave-decision";
+import { shownLeaveStatus } from "@/lib/leave/leave-status";
 import { composeLeaveDecided } from "@/lib/notifications/notify";
 
 function leaveById(id: string) {
@@ -35,7 +37,8 @@ export async function GET(
 
 /**
  * Decides a waiting request (`status` "approved" or "denied"), or edits it
- * while it waits (no status, or "pending"). A decided request is final.
+ * while it waits (no status, or "pending"). A decided request is final, except
+ * that an approved leave can be cancelled (`status` "cancelled", with a reason).
  */
 export async function PUT(
   request: Request,
@@ -48,6 +51,24 @@ export async function PUT(
   const existing = leaveById(id);
   if (!existing) {
     return NextResponse.json({ error: "Leave not found" }, { status: 404 });
+  }
+
+  if (status === "cancelled") {
+    const reason =
+      typeof body.cancelReason === "string" ? body.cancelReason.trim() : "";
+    if (!reason) {
+      return NextResponse.json(
+        { error: "Say why the leave is cancelled." },
+        { status: 400 },
+      );
+    }
+    try {
+      return NextResponse.json(
+        cancelLeave({ leaveId: id, reason, performedBy: body.cancelledBy }),
+      );
+    } catch (err) {
+      return leaveErrorResponse(err);
+    }
   }
 
   if (!["pending", "approved", "denied"].includes(status)) {
@@ -175,8 +196,7 @@ export async function DELETE(
 
   // Nurses may only withdraw THEIR OWN request while it is still pending.
   // Once a manager has decided (approved/denied), coverage may already be in
-  // motion — undoing that is a manager action. Managers (or auth off) keep the
-  // unrestricted delete they always had.
+  // motion — undoing that is a manager action.
   const role = request.headers.get("x-user-role");
   const callerStaffId = request.headers.get("x-staff-id");
   const isNurseCaller = role === "nurse";
@@ -196,6 +216,27 @@ export async function DELETE(
         { status: 409 },
       );
     }
+  }
+
+  // A decision is a record. Deleting an approved leave would also leave her shifts
+  // cancelled and the requests for cover open; "Cancel leave" undoes them.
+  if (existing?.status === "approved") {
+    return NextResponse.json(
+      {
+        error:
+          'Approved leave cannot be deleted. Choose "Cancel leave" on the Leave page: it also gives the shifts back.',
+      },
+      { status: 409 },
+    );
+  }
+
+  if (existing && existing.status !== "pending") {
+    return NextResponse.json(
+      {
+        error: `This request was ${shownLeaveStatus(existing)}. It is kept as a record and cannot be deleted.`,
+      },
+      { status: 409 },
+    );
   }
 
   if (existing) {

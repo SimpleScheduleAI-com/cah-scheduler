@@ -10,15 +10,15 @@ import {
 } from "@/lib/staffing/unit-qualification";
 import { Button } from "@/components/ui/button";
 import {
-  Table,
-  TableActionsCell,
-  TableActionsHead,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  ListBody,
+  ListCell,
+  ListHead,
+  ListHeader,
+  ListRow,
+  ListTable,
+  StatusCell,
+  TwoLines,
+} from "@/components/ui/list-table";
 
 interface Staff {
   id: string;
@@ -87,155 +87,140 @@ export function StaffTable({
   }
 
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Name</TableHead>
-          <TableHead>Role</TableHead>
-          <TableHead>Home Unit</TableHead>
-          <TableHead>Employment</TableHead>
-          <TableHead>FTE</TableHead>
-          <TableHead>
-            <span className="inline-flex items-center gap-1">
-              Level
-              <InfoTip label="What do ICU competency levels mean?">
-                {TERM_HELP.competency}
-              </InfoTip>
-            </span>
-          </TableHead>
-          <TableHead>Charge RN</TableHead>
-          <TableHead>Status</TableHead>
-          <TableActionsHead />
-        </TableRow>
-      </TableHeader>
-      <TableBody>
+    <ListTable>
+      <ListHeader>
+        <ListHead className="w-[24%] lg:w-[21%]">Name</ListHead>
+        <ListHead>Home Unit</ListHead>
+        <ListHead wide className="w-[15%]">
+          Employment
+        </ListHead>
+        <ListHead className="w-[17%] lg:w-[15%]">
+          <span className="inline-flex items-center gap-1">
+            Level
+            <InfoTip label="What do ICU competency levels mean?">
+              {TERM_HELP.competency}
+            </InfoTip>
+          </span>
+        </ListHead>
+        <ListHead className="w-[24%]">Status</ListHead>
+        <ListHead className="w-14">
+          <span className="sr-only">Actions</span>
+        </ListHead>
+      </ListHeader>
+      <ListBody>
         {staff.map((s) => (
-          <TableRow key={s.id}>
-            <TableCell className="font-medium">
-              {onNameClick ? (
-                <button
-                  onClick={() => onNameClick(s)}
-                  className="text-left hover:text-primary hover:underline"
-                >
-                  {s.firstName} {s.lastName}
-                </button>
-              ) : (
-                <span>
-                  {s.firstName} {s.lastName}
-                </span>
-              )}
-            </TableCell>
-            <TableCell>
-              <Badge
-                variant={
-                  s.role === "RN"
-                    ? "default"
-                    : s.role === "LPN"
-                      ? "outline"
-                      : "secondary"
+          <ListRow key={s.id}>
+            <ListCell on="who">
+              <TwoLines
+                main={
+                  onNameClick ? (
+                    <button
+                      onClick={() => onNameClick(s)}
+                      className="text-left hover:text-primary hover:underline"
+                    >
+                      {s.firstName} {s.lastName}
+                    </button>
+                  ) : (
+                    <span>
+                      {s.firstName} {s.lastName}
+                    </span>
+                  )
                 }
-              >
-                {roleLabel(s.role)}
-              </Badge>
-            </TableCell>
-            <TableCell>
-              <div className="flex flex-col">
-                <span>{s.homeUnit || "—"}</span>
-                {s.crossTrainedUnits && s.crossTrainedUnits.length > 0 && (
-                  <span className="text-xs text-muted-foreground">
-                    +{s.crossTrainedUnits.join(", ")}
+                sub={roleLabel(s.role)}
+                subOnCard={false}
+              />
+            </ListCell>
+            <ListCell on="what">
+              <TwoLines
+                main={
+                  <>
+                    <span className="md:hidden">{roleLabel(s.role)}, </span>
+                    {s.homeUnit || "—"}
+                  </>
+                }
+                sub={
+                  s.crossTrainedUnits?.length > 0 &&
+                  `+${s.crossTrainedUnits.join(", ")}`
+                }
+              />
+            </ListCell>
+            <ListCell on="detail" wide>
+              <TwoLines
+                main={employmentLabels[s.employmentType] || s.employmentType}
+                sub={`FTE ${s.fte}`}
+              />
+            </ListCell>
+            <ListCell on="note" className="max-md:col-span-2 max-md:pr-16">
+              <TwoLines
+                main={
+                  <span className="flex items-center gap-1">
+                    <span className="md:hidden">Level</span>
+                    {s.icuCompetencyLevel}/5
+                    <span
+                      className="inline-block h-2 rounded-full"
+                      style={{
+                        width: `${(s.icuCompetencyLevel / 5) * 32}px`,
+                        backgroundColor: staffLevelColor(s.icuCompetencyLevel),
+                      }}
+                    />
                   </span>
-                )}
-              </div>
-            </TableCell>
-            <TableCell>
-              {employmentLabels[s.employmentType] || s.employmentType}
-            </TableCell>
-            <TableCell>{s.fte}</TableCell>
-            <TableCell>
-              <span className="flex items-center gap-1">
-                {s.icuCompetencyLevel}/5
-                <span
-                  className="inline-block h-2 rounded-full"
-                  style={{
-                    width: `${(s.icuCompetencyLevel / 5) * 40}px`,
-                    backgroundColor: staffLevelColor(s.icuCompetencyLevel),
-                  }}
-                />
-              </span>
-            </TableCell>
-            <TableCell>
-              {s.isChargeNurseQualified ? (
-                <span className="inline-flex items-center gap-1.5 text-sm">
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="text-green-600"
-                  >
-                    <path d="M20 6 9 17l-5-5" />
-                  </svg>
-                  <span className="text-green-600 font-medium">Yes</span>
-                </span>
-              ) : (
-                <span className="text-muted-foreground text-sm">—</span>
-              )}
-            </TableCell>
-            <TableCell>
-              <div className="flex flex-wrap items-center gap-1">
+                }
+                sub={
+                  s.isChargeNurseQualified && (
+                    <span className="font-medium text-green-600">Charge</span>
+                  )
+                }
+              />
+            </ListCell>
+            <StatusCell
+              label={s.isActive ? "Active" : "Inactive"}
+              variant={s.isActive ? "default" : "secondary"}
+            >
+              {s.isActive && isUnschedulable(s, unitNames) && (
                 <Badge
-                  variant={s.isActive ? "default" : "secondary"}
-                  className="text-xs"
+                  variant="outline"
+                  title={UNSCHEDULABLE_TOOLTIP}
+                  className="border-amber-600 px-1 py-0 text-[10px] text-amber-700"
                 >
-                  {s.isActive ? "Active" : "Inactive"}
+                  No unit
                 </Badge>
-                {s.isActive && isUnschedulable(s, unitNames) && (
-                  <Badge
-                    variant="outline"
-                    title={UNSCHEDULABLE_TOOLTIP}
-                    className="text-[10px] px-1 py-0 text-amber-700 border-amber-600"
-                  >
-                    No unit
-                  </Badge>
-                )}
-                {s.isActive && s.hourlyRate === null && (
-                  <Badge
-                    variant="outline"
-                    title="No hourly rate is set, so this person's hours are left out of labor cost."
-                    className="text-[10px] px-1 py-0 text-amber-700 border-amber-600"
-                  >
-                    No rate
-                  </Badge>
-                )}
-                {s.weekendExempt && (
-                  <Badge variant="outline" className="text-[10px] px-1 py-0">
-                    WE
-                  </Badge>
-                )}
-                {s.voluntaryFlexAvailable && (
-                  <Badge
-                    variant="outline"
-                    className="text-[10px] px-1 py-0 text-green-600 border-green-600"
-                  >
-                    VTO
-                  </Badge>
-                )}
-              </div>
-            </TableCell>
-            <TableActionsCell>
-              <Button variant="ghost" size="sm" onClick={() => onEdit(s.id)}>
+              )}
+              {s.isActive && s.hourlyRate === null && (
+                <Badge
+                  variant="outline"
+                  title="No hourly rate is set, so this person's hours are left out of labor cost."
+                  className="border-amber-600 px-1 py-0 text-[10px] text-amber-700"
+                >
+                  No rate
+                </Badge>
+              )}
+              {s.weekendExempt && (
+                <Badge variant="outline" className="px-1 py-0 text-[10px]">
+                  WE
+                </Badge>
+              )}
+              {s.voluntaryFlexAvailable && (
+                <Badge
+                  variant="outline"
+                  className="border-green-600 px-1 py-0 text-[10px] text-green-600"
+                >
+                  VTO
+                </Badge>
+              )}
+            </StatusCell>
+            <ListCell on="actions">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2"
+                onClick={() => onEdit(s.id)}
+              >
                 Edit
               </Button>
-            </TableActionsCell>
-          </TableRow>
+            </ListCell>
+          </ListRow>
         ))}
-      </TableBody>
-    </Table>
+      </ListBody>
+    </ListTable>
   );
 }

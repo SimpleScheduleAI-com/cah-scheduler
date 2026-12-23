@@ -1,4 +1,6 @@
 import { db } from "@/db";
+import { countsForUnit, swapCounts } from "@/lib/schedules/current";
+import { loadSchedules } from "@/lib/schedules/current-db";
 import {
   shiftSwapRequest,
   staff,
@@ -18,9 +20,12 @@ import {
   insertNotification,
   composeSwapProposed,
   composeSwapRequested,
-  composeSwapResponse,
 } from "@/lib/notifications/notify";
 import { hospitalToday } from "@/lib/date/hospital-time";
+import {
+  tellAgreementRecorded,
+  tellOpenRequestLogged,
+} from "@/lib/swap/record-agreement";
 import {
   NOBODY_AGREED_NOTE,
   isOpenSwap,
@@ -57,6 +62,7 @@ export async function GET(request: Request) {
 
   // Get all requests
   const allRequests = db.select().from(shiftSwapRequest).all();
+  const counts = countsForUnit(loadSchedules());
 
   // Enrich with staff and assignment details
   const enriched = allRequests.map((req) => {
@@ -99,6 +105,8 @@ export async function GET(request: Request) {
 
     return {
       ...req,
+      /** In the counts here, on the dashboard and in the menu. */
+      counted: swapCounts(counts, [requestorShift, targetShift]),
       requestor: requestor
         ? { firstName: requestor.firstName, lastName: requestor.lastName }
         : null,
@@ -365,7 +373,13 @@ export async function POST(request: Request) {
 
   // Phase 3 notification: a DIRECTED swap (targetStaffId set) asks a specific
   // colleague to accept. Notify the target. Best-effort — never break the POST.
-  if (newRequest.targetStaffId) {
+  if (bothAgreed) {
+    // Each hears that her agreement was recorded, and can object.
+    tellAgreementRecorded(newRequest, "requester");
+    tellAgreementRecorded(newRequest, "colleague");
+  } else if (role !== "nurse" && newIsOpen) {
+    tellOpenRequestLogged(newRequest);
+  } else if (newRequest.targetStaffId) {
     try {
       insertNotification(
         db,
@@ -375,7 +389,6 @@ export async function POST(request: Request) {
           requesterName: reqName,
           requesterShiftDate: reqShift?.date ?? null,
           targetShiftDate: tgtShift?.date ?? null,
-          agreementRecorded: bothAgreed,
           enteredByManager: enteredForTwo,
         }),
       );
@@ -384,18 +397,12 @@ export async function POST(request: Request) {
         insertNotification(
           db,
           notification,
-          bothAgreed
-            ? composeSwapResponse({
-                requestingStaffId,
-                targetName: tgtName ?? "Your colleague",
-                action: "accept",
-              })
-            : composeSwapProposed({
-                requestingStaffId,
-                colleagueName: tgtName ?? "a colleague",
-                requesterShiftDate: reqShift?.date ?? null,
-                targetShiftDate: tgtShift?.date ?? null,
-              }),
+          composeSwapProposed({
+            requestingStaffId,
+            colleagueName: tgtName ?? "a colleague",
+            requesterShiftDate: reqShift?.date ?? null,
+            targetShiftDate: tgtShift?.date ?? null,
+          }),
         );
       }
     } catch (err) {

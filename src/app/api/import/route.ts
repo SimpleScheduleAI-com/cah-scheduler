@@ -2,6 +2,7 @@ import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { plainError } from "@/lib/plain-error";
 import {
   parseExcelFile,
   generateTemplate,
@@ -530,14 +531,14 @@ export async function POST(request: Request) {
       warnings: result.warnings,
     });
   } catch (error) {
-    console.error("Import error:", error);
     return NextResponse.json(
       {
         success: false,
-        error:
-          error instanceof Error
-            ? error.message
-            : "An unexpected error occurred",
+        error: plainError(
+          "[import] failed",
+          error,
+          "The file could not be imported. Nothing was changed. Check that it is the filled template, saved as .xlsx, and try again.",
+        ),
       },
       { status: 500 },
     );

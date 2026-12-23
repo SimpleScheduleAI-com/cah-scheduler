@@ -1,141 +1,60 @@
 import { db } from "@/db";
-import {
-  staff,
-  schedule,
-  shift,
-  assignment,
-  callout,
-  exceptionLog,
-  shiftDefinition,
-  staffLeave,
-  openShift,
-  prnAvailability,
-  unit,
-  shiftSwapRequest,
-} from "@/db/schema";
-import { eq, desc, inArray, and, gt, count, ne } from "drizzle-orm";
+import { staff, exceptionLog, unit } from "@/db/schema";
+import { eq, desc, count } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { inPlainWords } from "@/lib/audit/entry-names";
+import { hospitalToday } from "@/lib/date/hospital-time";
 import {
-  loadStaffingInputs,
-  needForShiftRow,
-  isWorkingStatus,
-} from "@/lib/staffing/load";
-import { STILL_OPEN_STATUSES } from "@/lib/coverage/open-shift-status";
-import { computeCoverage } from "@/lib/staffing/coverage";
+  loadManagerQueue,
+  queueCounts,
+  queueOfUnit,
+} from "@/lib/queue/manager-queue";
+import {
+  shownSchedule,
+  shownScheduleNote,
+  type ShownSchedule,
+} from "@/lib/schedules/current";
+import { loadSchedules, type ScheduleRow } from "@/lib/schedules/current-db";
+import { scheduleAlerts } from "@/lib/schedules/ended-notice";
+import { prnWithoutDates } from "@/lib/staffing/prn-readiness";
+import {
+  scheduleWork,
+  workCost,
+  type ScheduleWork,
+} from "@/lib/staffing/schedule-work";
+import {
+  addTotals,
+  totalsOf,
+  type CountTotals,
+} from "@/lib/staffing/shift-counts";
 import { isUnschedulable } from "@/lib/staffing/unit-qualification";
-import { PRN_TEMPLATE_SCHEDULE_ID } from "@/lib/prn-availability";
-import { currentScheduleForUnit, localToday } from "@/lib/schedules/current";
 import { matchUnitName } from "@/lib/units/names";
-import { scheduleCost } from "@/lib/cost/schedule-cost";
-import { filledPercent } from "@/lib/staffing/percent";
 
-type ScheduleRow = typeof schedule.$inferSelect;
-type StaffingInputs = ReturnType<typeof loadStaffingInputs>;
+/** How many lines of the To do list "Needs attention" shows. */
+const ATTENTION_LINES = 8;
 
-interface ScheduleStats {
-  totalShifts: number;
-  totalAssignments: number;
-  totalSlots: number;
-  filledSlots: number;
-  understaffedShifts: number;
-  overstaffedShifts: number;
-}
-
-const EMPTY_STATS: ScheduleStats = {
-  totalShifts: 0,
-  totalAssignments: 0,
-  totalSlots: 0,
-  filledSlots: 0,
-  understaffedShifts: 0,
-  overstaffedShifts: 0,
-};
-
-/** Shifts, places filled of places needed, short and excess shifts of one schedule. */
-function statsForSchedule(
-  sched: ScheduleRow | null,
-  staffingInputs: StaffingInputs,
-): ScheduleStats {
-  if (!sched) return { ...EMPTY_STATS };
-  const stats = { ...EMPTY_STATS };
-
-  const shifts = db
-    .select({
-      id: shift.id,
-      shiftType: shiftDefinition.shiftType,
-      requiredStaffCount: shift.requiredStaffCount,
-      requiresChargeNurse: shift.requiresChargeNurse,
-      acuityExtraStaff: shift.acuityExtraStaff,
-      censusBandId: shift.censusBandId,
-      acuityLevel: shift.acuityLevel,
-      actualCensus: shift.actualCensus,
-      defRequiredStaff: shiftDefinition.requiredStaffCount,
-      defRequiresCharge: shiftDefinition.requiresChargeNurse,
-      defCountsTowardStaffing: shiftDefinition.countsTowardStaffing,
-      defUnit: shiftDefinition.unit,
-    })
-    .from(shift)
-    .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
-    .where(eq(shift.scheduleId, sched.id))
-    .all();
-
-  stats.totalShifts = shifts.length;
-
-  // Load all assignments for this schedule in one query (avoids N+1). The
-  // staff role is needed because coverage is by role, not by headcount.
-  const shiftIds = shifts.map((s) => s.id);
-  const allAssignments =
-    shiftIds.length > 0
-      ? db
-          .select({
-            shiftId: assignment.shiftId,
-            status: assignment.status,
-            role: staff.role,
-          })
-          .from(assignment)
-          .innerJoin(staff, eq(assignment.staffId, staff.id))
-          .where(inArray(assignment.shiftId, shiftIds))
-          .all()
-      : [];
-
-  // Only count working assignments — exclude cancelled (leave), called_out
-  // and swapped.
-  const rolesByShift = new Map<string, string[]>();
-  for (const a of allAssignments) {
-    if (!isWorkingStatus(a.status)) continue;
-    const list = rolesByShift.get(a.shiftId) ?? [];
-    list.push(a.role);
-    rolesByShift.set(a.shiftId, list);
-  }
-
-  for (const s of shifts) {
-    const roles = rolesByShift.get(s.id) ?? [];
-    stats.totalAssignments += roles.length;
-    // Shifts that do not count toward staffing (e.g. on-call) stay out of
-    // fill rate, understaffed and overstaffed.
-    if (!s.defCountsTowardStaffing) continue;
-
-    const need = needForShiftRow(
-      {
-        shiftType: s.shiftType,
-        unit: s.defUnit,
-        requiredStaffCount: s.requiredStaffCount,
-        defRequiredStaffCount: s.defRequiredStaff,
-        acuityExtraStaff: s.acuityExtraStaff,
-        censusBandId: s.censusBandId,
-        acuityLevel: s.acuityLevel,
-        actualCensus: s.actualCensus,
-        requiresChargeNurse: s.requiresChargeNurse,
-        defRequiresChargeNurse: s.defRequiresCharge,
-      },
-      staffingInputs,
-    );
-    const coverage = computeCoverage(roles, need);
-    stats.totalSlots += need.total;
-    stats.filledSlots += need.total - coverage.shortTotal;
-    if (coverage.shortTotal > 0) stats.understaffedShifts++;
-    else if (coverage.surplus > 0) stats.overstaffedShifts++;
-  }
-  return stats;
+/** The numbers of one schedule or of several, under the names the page reads. */
+function figuresOf({
+  period,
+  toCome,
+}: {
+  period: CountTotals;
+  toCome: CountTotals;
+}) {
+  return {
+    totalShifts: period.shifts,
+    totalSlots: period.needed,
+    // places filled by the right kind of person
+    filledSlots: period.filled,
+    openPlaces: period.open,
+    fillRate: period.fillRate,
+    understaffedShifts: period.short,
+    noChargeShifts: period.noCharge,
+    noSupervisorShifts: period.noSupervisor,
+    shiftsNeedAttention: period.needAttention,
+    overstaffedShifts: period.extraStaff,
+    toCome,
+  };
 }
 
 /** The cost facts the dashboard shows for one schedule (never a rate). */
@@ -146,9 +65,12 @@ interface DashboardCost {
 }
 
 /** The unit's current schedule's cost, by the one cost rule; null with no schedule. */
-function laborCostOf(sched: ScheduleRow | null): DashboardCost | null {
-  if (!sched) return null;
-  const c = scheduleCost(sched.id);
+function laborCostOf(
+  sched: ScheduleRow | null,
+  work: ScheduleWork | null,
+): DashboardCost | null {
+  if (!sched || !work) return null;
+  const c = workCost(sched.id, work.rows).all;
   return {
     total: c.total,
     overtimePremium: c.overtimePremium,
@@ -181,133 +103,33 @@ function sumLaborCosts(
   };
 }
 
-function fillRateOf(stats: ScheduleStats): number {
-  return filledPercent(stats.filledSlots, stats.totalSlots);
-}
-
-function scheduleInfoOf(sched: ScheduleRow | null) {
-  return sched
-    ? {
-        id: sched.id,
-        name: sched.name,
-        status: sched.status,
-        startDate: sched.startDate,
-        endDate: sched.endDate,
-      }
-    : null;
-}
-
-/** Open callouts on the shifts of schedules that belong to `unitName`. */
-function openCalloutsForUnit(unitName: string): number {
-  return (
-    db
-      .select({ cnt: count() })
-      .from(callout)
-      .innerJoin(shift, eq(callout.shiftId, shift.id))
-      .innerJoin(schedule, eq(shift.scheduleId, schedule.id))
-      .where(and(eq(callout.status, "open"), eq(schedule.unit, unitName)))
-      .get()?.cnt ?? 0
-  );
-}
-
-/** What the "ended" notice carries when a draft already covers today. */
-interface EndedNotice {
-  endDate: string;
-  daysAgo: number;
-  /** Only when a draft of the unit covers today: the ended schedule's name and that draft. */
-  scheduleName?: string;
-  draft?: { id: string; name: string };
-}
-
-/**
- * Schedule ending soon: warn if <=7 days remain AND no next schedule exists yet
- * (of the same unit, when `unitName` is given). Ended: the period is over and
- * nothing published covers today. When the unit has a DRAFT whose dates cover
- * today, the ended notice also names the ended schedule and that draft, so the
- * notice can say to publish the draft instead of asking for a next period.
- */
-function coverageAlerts(
-  current: ScheduleRow | null,
-  unitName: string | null,
-  allSchedules: readonly ScheduleRow[],
-  todayDate: string,
-): {
-  scheduleEndingSoon: { daysUntilEnd: number } | null;
-  scheduleEnded: EndedNotice | null;
-} {
-  let scheduleEndingSoon: { daysUntilEnd: number } | null = null;
-  let scheduleEnded: EndedNotice | null = null;
-  if (!current) return { scheduleEndingSoon, scheduleEnded };
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const endDate = new Date(current.endDate + "T00:00:00");
-  const daysUntilEnd = Math.ceil(
-    (endDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
-  );
-
-  if (daysUntilEnd >= 0 && daysUntilEnd <= 7) {
-    const nextSchedule = db
-      .select({ id: schedule.id })
-      .from(schedule)
-      .where(
-        and(
-          gt(schedule.startDate, current.endDate),
-          ne(schedule.status, "archived"),
-          ne(schedule.id, PRN_TEMPLATE_SCHEDULE_ID),
-          unitName === null ? undefined : eq(schedule.unit, unitName),
-        ),
-      )
-      .get();
-    if (!nextSchedule) {
-      scheduleEndingSoon = { daysUntilEnd };
-    }
-  } else if (daysUntilEnd < 0) {
-    // The most recent period is over and nothing published covers today. This
-    // must be the loudest state, not a silent one — the day after a schedule
-    // ends is exactly when swaps, callouts, and practice mode all go dark
-    // (founder-reported live gap, 2026-08-31). If the unit already has a draft
-    // for the current dates, the notice carries it: what is missing is
-    // publishing it, not creating a period.
-    scheduleEnded = {
-      endDate: current.endDate,
-      daysAgo: -daysUntilEnd,
-    };
-    const covering = allSchedules
-      .filter(
-        (s) =>
-          s.status === "draft" &&
-          s.id !== PRN_TEMPLATE_SCHEDULE_ID &&
-          (unitName === null || s.unit === unitName) &&
-          s.startDate <= todayDate &&
-          todayDate <= s.endDate,
-      )
-      .sort(
-        (a, b) =>
-          b.startDate.localeCompare(a.startDate) ||
-          b.createdAt.localeCompare(a.createdAt) ||
-          b.id.localeCompare(a.id),
-      )[0];
-    if (covering && current.status === "published") {
-      scheduleEnded = {
-        ...scheduleEnded,
-        scheduleName: current.name,
-        draft: { id: covering.id, name: covering.name },
-      };
-    }
-  }
-  return { scheduleEndingSoon, scheduleEnded };
+/** The schedule shown, with what it is: never one of the future or the past as if it were now. */
+function scheduleInfoOf(shown: ShownSchedule<ScheduleRow> | null) {
+  if (!shown) return null;
+  const { schedule: s, state } = shown;
+  return {
+    id: s.id,
+    name: s.name,
+    status: s.status,
+    startDate: s.startDate,
+    endDate: s.endDate,
+    state,
+  };
 }
 
 /**
  * GET /api/dashboard[?unit=<name>|all]
  *
- * A hospital with one unit (or none) gets one dashboard over its current
- * schedule, as before; `unit` is ignored. With several units the default is
- * `all`: hospital totals summed over each unit's current schedule plus one card
- * per unit (`unitCards`). `unit=<name>` shows that unit alone: staff whose home
- * unit it is, its current schedule, its open callouts. A name that matches no
- * unit falls back to the default; `selectedUnit` says what was shown.
+ * A hospital with one unit (or none) gets one dashboard over the schedule it
+ * shows today (`shownSchedule`); `unit` is ignored. With several units the
+ * default is `all`: hospital totals summed over the schedule each unit shows
+ * plus one card per unit (`unitCards`). `unit=<name>` shows that unit alone:
+ * staff whose home unit it is, its schedule, its open callouts. A name that
+ * matches no unit falls back to the default; `selectedUnit` says what was shown.
+ *
+ * Nothing is counted here: staffing numbers come from
+ * src/lib/staffing/shift-counts.ts (the shifts that count: schedule-work.ts), what waits for the manager from
+ * src/lib/queue/manager-queue.ts.
  */
 export async function GET(request?: Request) {
   const activeStaff = db
@@ -348,153 +170,79 @@ export async function GET(request?: Request) {
     ? null
     : (requestedUnit ?? "all");
 
-  const today = localToday();
-  const allSchedules = db
-    .select()
-    .from(schedule)
-    .where(ne(schedule.status, "archived"))
-    .all();
-  const staffingInputs = loadStaffingInputs();
+  const now = new Date();
+  const today = hospitalToday(now);
+  const allSchedules = loadSchedules();
 
   // Which schedule(s) and which staff the numbers are about.
   const showingAll = selectedUnit === "all";
+  const oneUnit = showingAll ? null : selectedUnit;
   const scopeStaff =
-    selectedUnit === null || showingAll
+    oneUnit === null
       ? activeStaff
-      : activeStaff.filter((s) => s.homeUnit === selectedUnit);
+      : activeStaff.filter((s) => s.homeUnit === oneUnit);
   const totalFTE = scopeStaff.reduce((sum, s) => sum + s.fte, 0);
 
-  let currentSchedule: ScheduleRow | null = null;
-  let stats: ScheduleStats = { ...EMPTY_STATS };
-  let unitCards: object[] | null = null;
-  let anyCurrent = false;
-  let laborCost: DashboardCost | null = null;
-  // Per-unit ending-soon / ended notices (several units), each naming the unit.
-  let alertSoon: { daysUntilEnd: number; unit?: string } | null = null;
-  let alertEnded: (EndedNotice & { unit?: string }) | null = null;
+  const queue = loadManagerQueue(now);
+  const waiting = queueCounts(queue);
 
+  /** What one unit shows (null: a hospital with one unit). */
+  const unitView = (name: string | null) => {
+    const shown = shownSchedule(name, allSchedules, today);
+    const work = shown
+      ? scheduleWork(shown.schedule.id, allSchedules, now)
+      : null;
+    const none = totalsOf([]);
+    return {
+      totals: work ?? { period: none, toCome: none },
+      shared: {
+        scheduleInfo: scheduleInfoOf(shown),
+        scheduleNote: shownScheduleNote(name, shown),
+        laborCost: laborCostOf(shown?.schedule ?? null, work),
+        ...scheduleAlerts(name, shown, allSchedules, today),
+      },
+    };
+  };
+
+  let view: object;
+  let unitCards: object[] | null = null;
   if (showingAll) {
-    const cards = activeUnitNames.map((name) => {
-      const current = currentScheduleForUnit(name, allSchedules, today);
-      const unitStats = statsForSchedule(current, staffingInputs);
+    const views = activeUnitNames.map((name) => ({ name, ...unitView(name) }));
+    unitCards = views.map(({ name, totals, shared }) => {
       const unitStaff = activeStaff.filter((s) => s.homeUnit === name);
       return {
         unit: name,
         staffCount: unitStaff.length,
         totalFTE: unitStaff.reduce((sum, s) => sum + s.fte, 0),
-        scheduleInfo: scheduleInfoOf(current),
-        laborCost: laborCostOf(current),
-        ...unitStats,
-        fillRate: fillRateOf(unitStats),
-        openCallouts: openCalloutsForUnit(name),
-        ...(() => {
-          const a = coverageAlerts(current, name, allSchedules, today);
-          return {
-            scheduleEndingSoon: a.scheduleEndingSoon && {
-              ...a.scheduleEndingSoon,
-              unit: name,
-            },
-            scheduleEnded: a.scheduleEnded && {
-              ...a.scheduleEnded,
-              unit: name,
-            },
-          };
-        })(),
+        ...shared,
+        ...figuresOf(totals),
+        openCallouts: queueCounts(queueOfUnit(queue, name)).callouts,
       };
     });
-    unitCards = cards;
-    anyCurrent = cards.some((c) => c.scheduleInfo !== null);
-    laborCost = sumLaborCosts(cards.map((c) => c.laborCost));
-    // Totals are sums over each unit's current schedule; the rate is places
+    // Totals are sums over the schedule each unit shows; the rate is places
     // filled of places needed overall, not an average of percentages.
-    for (const c of cards) {
-      stats.totalShifts += c.totalShifts;
-      stats.totalAssignments += c.totalAssignments;
-      stats.totalSlots += c.totalSlots;
-      stats.filledSlots += c.filledSlots;
-      stats.understaffedShifts += c.understaffedShifts;
-      stats.overstaffedShifts += c.overstaffedShifts;
-    }
+    view = {
+      scheduleInfo: null,
+      scheduleNote: null,
+      scheduleEndingSoon: null,
+      scheduleEnded: null,
+      laborCost: sumLaborCosts(views.map((v) => v.shared.laborCost)),
+      ...figuresOf({
+        period: addTotals(views.map((v) => v.totals.period)),
+        toCome: addTotals(views.map((v) => v.totals.toCome)),
+      }),
+    };
   } else {
-    currentSchedule = currentScheduleForUnit(selectedUnit, allSchedules, today);
-    stats = statsForSchedule(currentSchedule, staffingInputs);
-    anyCurrent = currentSchedule !== null;
-    laborCost = laborCostOf(currentSchedule);
-    const a = coverageAlerts(
-      currentSchedule,
-      selectedUnit,
-      allSchedules,
-      today,
-    );
-    alertSoon =
-      a.scheduleEndingSoon && selectedUnit
-        ? { ...a.scheduleEndingSoon, unit: selectedUnit }
-        : a.scheduleEndingSoon;
-    alertEnded =
-      a.scheduleEnded && selectedUnit
-        ? { ...a.scheduleEnded, unit: selectedUnit }
-        : a.scheduleEnded;
+    const { totals, shared } = unitView(selectedUnit);
+    view = { ...shared, ...figuresOf(totals) };
   }
 
-  // Open callouts: the hospital's whole count (one unit and "all units"), or
-  // the ones on this unit's schedules.
-  const openCalloutsCount =
-    selectedUnit !== null && !showingAll
-      ? openCalloutsForUnit(selectedUnit)
-      : db.select().from(callout).where(eq(callout.status, "open")).all()
-          .length;
-
-  // Pending swap requests
-  const pendingSwapsCount =
-    db
-      .select({ cnt: count() })
-      .from(shiftSwapRequest)
-      .where(eq(shiftSwapRequest.status, "pending"))
-      .get()?.cnt ?? 0;
-
-  // Pending leave requests
-  const pendingLeaveCount =
-    db
-      .select({ cnt: count() })
-      .from(staffLeave)
-      .where(eq(staffLeave.status, "pending"))
-      .get()?.cnt ?? 0;
-
-  // Open shifts needing manager action (posted but unfilled)
-  const openShiftsCount =
-    db
-      .select({ cnt: count() })
-      .from(openShift)
-      .where(inArray(openShift.status, [...STILL_OPEN_STATUSES]))
-      .get()?.cnt ?? 0;
+  const attention = queueOfUnit(queue, oneUnit).toDo;
 
   // Active units count (for Getting Started checklist)
   const unitsCount =
     db.select({ cnt: count() }).from(unit).where(eq(unit.isActive, true)).get()
       ?.cnt ?? 0;
-
-  // PRN staff who haven't submitted availability for the current schedule
-  let prnMissingCount = 0;
-  if (anyCurrent) {
-    const prnStaff = db
-      .select({ id: staff.id })
-      .from(staff)
-      .where(
-        and(eq(staff.isActive, true), eq(staff.employmentType, "per_diem")),
-      )
-      .all();
-
-    // Imported availability uses a fixed template schedule ID, not the actual schedule ID.
-    // Match what the PRN Availability page does: check if the staff member has any record at all.
-    const submittedIds = new Set(
-      db
-        .select({ staffId: prnAvailability.staffId })
-        .from(prnAvailability)
-        .all()
-        .map((r) => r.staffId),
-    );
-    prnMissingCount = prnStaff.filter((s) => !submittedIds.has(s.id)).length;
-  }
 
   // Recent audit entries
   const recentAudit = db
@@ -507,28 +255,19 @@ export async function GET(request?: Request) {
   return NextResponse.json({
     staffCount: scopeStaff.length,
     totalFTE,
-    scheduleInfo: scheduleInfoOf(currentSchedule),
-    totalShifts: stats.totalShifts,
-    totalAssignments: stats.totalAssignments,
-    totalSlots: stats.totalSlots,
-    // places filled by the right kind of person: totalSlots minus what is short
-    filledSlots: stats.filledSlots,
-    fillRate: fillRateOf(stats),
-    understaffedShifts: stats.understaffedShifts,
-    overstaffedShifts: stats.overstaffedShifts,
-    laborCost,
-    openCallouts: openCalloutsCount,
-    pendingSwapsCount,
-    pendingLeaveCount,
-    openShiftsCount,
-    prnMissingCount,
+    ...view,
+    // Open callouts: the hospital's (one unit and "all units"), or this unit's.
+    openCallouts: queueCounts(queueOfUnit(queue, oneUnit)).callouts,
+    pendingSwapsCount: waiting.swapsReady,
+    pendingLeaveCount: waiting.leave,
+    openShiftsCount: waiting.openShifts,
+    prnMissingCount: prnWithoutDates(today).length,
+    attention: attention.slice(0, ATTENTION_LINES),
+    attentionTotal: attention.length,
     // The staff who can be scheduled nowhere belong to no unit's list.
-    unschedulableStaffCount:
-      selectedUnit !== null && !showingAll ? 0 : unschedulableStaffCount,
-    scheduleEndingSoon: alertSoon,
-    scheduleEnded: alertEnded,
+    unschedulableStaffCount: oneUnit === null ? unschedulableStaffCount : 0,
     unitsCount,
-    recentAudit,
+    recentAudit: inPlainWords(recentAudit),
     // Several units only: what the switcher offers, what is shown, one card
     // per unit (with "all units").
     ...(multiUnit

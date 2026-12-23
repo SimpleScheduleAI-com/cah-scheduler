@@ -1,61 +1,24 @@
 import { db } from "@/db";
-import {
-  staffLeave,
-  openShift,
-  callout,
-  shiftSwapRequest,
-  staff,
-  prnAvailability,
-  unit,
-  schedule,
-  assignment,
-} from "@/db/schema";
-import { STILL_OPEN_STATUSES } from "@/lib/coverage/open-shift-status";
+import { staff, unit, schedule, assignment } from "@/db/schema";
 import { PRN_TEMPLATE_SCHEDULE_ID } from "@/lib/prn-availability";
-import { eq, inArray, count, countDistinct, and, ne, desc } from "drizzle-orm";
+import {
+  eq,
+  notInArray,
+  count,
+  countDistinct,
+  and,
+  ne,
+  desc,
+} from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { WORKING_STATUS_EXCLUDED } from "@/lib/staffing/working-status";
+import { loadManagerQueue, queueCounts } from "@/lib/queue/manager-queue";
+import { prnWithoutDates } from "@/lib/staffing/prn-readiness";
 
 export async function GET() {
-  const pendingLeave = db
-    .select({ count: count() })
-    .from(staffLeave)
-    .where(eq(staffLeave.status, "pending"))
-    .get();
-
-  const pendingOpenShifts = db
-    .select({ count: count() })
-    .from(openShift)
-    .where(inArray(openShift.status, [...STILL_OPEN_STATUSES]))
-    .get();
-
-  const openCallouts = db
-    .select({ count: count() })
-    .from(callout)
-    .where(eq(callout.status, "open"))
-    .get();
-
-  const pendingSwaps = db
-    .select({ count: count() })
-    .from(shiftSwapRequest)
-    .where(eq(shiftSwapRequest.status, "pending"))
-    .get();
-
-  const prnStaff = db
-    .select({ id: staff.id })
-    .from(staff)
-    .where(and(eq(staff.isActive, true), eq(staff.employmentType, "per_diem")))
-    .all();
-
-  const submittedPrnIds = new Set(
-    db
-      .select({ staffId: prnAvailability.staffId })
-      .from(prnAvailability)
-      .all()
-      .map((r) => r.staffId),
-  );
-  const prnMissingCount = prnStaff.filter(
-    (s) => !submittedPrnIds.has(s.id),
-  ).length;
+  // Counted by the readers of the pages themselves, so a badge is the number on
+  // its page and on the dashboard.
+  const waiting = queueCounts(loadManagerQueue());
 
   // Onboarding progress — drives the sidebar "next step" beacon until the
   // manager completes one full cycle (first published schedule).
@@ -86,10 +49,13 @@ export async function GET() {
       ),
     )
     .get();
-  // Schedules that have at least one assignment — i.e. generation has been run.
+  // Schedules that have at least one working assignment — i.e. generation has
+  // been run. Records kept as history (cancelled, given away) do not count.
+  const working = notInArray(assignment.status, [...WORKING_STATUS_EXCLUDED]);
   const generatedCount = db
     .select({ count: countDistinct(assignment.scheduleId) })
     .from(assignment)
+    .where(working)
     .get();
 
   // Every non-archived schedule (the PRN template aside), newest created first:
@@ -127,6 +93,7 @@ export async function GET() {
       db
         .select({ id: assignment.scheduleId })
         .from(assignment)
+        .where(working)
         .all()
         .map((r) => r.id),
     );
@@ -147,7 +114,7 @@ export async function GET() {
     const assignmentForSchedule = db
       .select({ count: count() })
       .from(assignment)
-      .where(eq(assignment.scheduleId, newestSchedule.id))
+      .where(and(eq(assignment.scheduleId, newestSchedule.id), working))
       .get();
     activeSchedule = {
       id: newestSchedule.id,
@@ -157,11 +124,12 @@ export async function GET() {
   }
 
   return NextResponse.json({
-    pendingLeaveCount: pendingLeave?.count ?? 0,
-    openShiftsCount: pendingOpenShifts?.count ?? 0,
-    openCallouts: openCallouts?.count ?? 0,
-    pendingSwapsCount: pendingSwaps?.count ?? 0,
-    prnMissingCount,
+    toDoCount: waiting.toDo,
+    pendingLeaveCount: waiting.leave,
+    openShiftsCount: waiting.openShifts,
+    openCallouts: waiting.callouts,
+    pendingSwapsCount: waiting.swapsReady,
+    prnMissingCount: prnWithoutDates().length,
     onboarding: {
       staffCount: staffCount?.count ?? 0,
       unitsCount: unitsCount?.count ?? 0,

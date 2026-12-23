@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateRange } from "@/lib/date/display";
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -23,7 +24,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { format, parseISO } from "date-fns";
 import { SkeletonCard } from "@/components/ui/skeleton";
 import { fetchJson } from "@/lib/fetch-json";
 import { errorTextFrom } from "@/lib/api-error";
@@ -278,8 +278,7 @@ export default function SchedulePage() {
                 </CardHeader>
                 <CardContent>
                   <p className="text-sm text-muted-foreground">
-                    {format(parseISO(s.startDate), "MMM d")} -{" "}
-                    {format(parseISO(s.endDate), "MMM d, yyyy")}
+                    {formatDateRange(s.startDate, s.endDate)}
                   </p>
                   <p className="text-sm text-muted-foreground">{s.unit}</p>
                   {s.notCounted && (

@@ -541,6 +541,12 @@ export default function SwapsPage() {
             <h2 className="text-sm font-semibold text-muted-foreground">
               My requests
             </h2>
+            {staffId && myRequests.some((s) => canWithdraw(s, staffId)) && (
+              <p className="text-sm text-muted-foreground">
+                A request that is still waiting cannot be changed. Withdraw it
+                and ask again.
+              </p>
+            )}
             {myRequests.length === 0 ? (
               <Card>
                 <CardContent className="p-4 text-sm text-muted-foreground">

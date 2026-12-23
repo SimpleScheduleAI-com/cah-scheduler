@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { Fragment, useEffect, useState, useCallback, useRef } from "react";
 import { countOf } from "@/lib/text/count";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,7 +8,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { InfoTip, TERM_HELP } from "@/components/ui/info-tip";
 import { SkeletonCard } from "@/components/ui/skeleton";
-import { Sparkline } from "@/components/ui/sparkline";
 import { DoughnutChart } from "@/components/ui/doughnut-chart";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
 import {
@@ -16,8 +15,10 @@ import {
   learnProgress,
   isPastStaffReview,
 } from "@/lib/onboarding/guide";
+import { AttentionList } from "@/components/queue/attention-list";
+import type { QueueLine } from "@/lib/queue/queue-line";
+import type { ShownState } from "@/lib/schedules/current";
 import { fetchJson } from "@/lib/fetch-json";
-import { parseDbTime } from "@/lib/date/db-time";
 import {
   endedNoticeText,
   type EndedNoticeJson,
@@ -28,7 +29,7 @@ import {
   missingRateNote,
   overtimePremiumLine,
 } from "@/lib/cost/format";
-import { formatDateOnly } from "@/lib/date/display";
+import { formatDateRange, formatStamp } from "@/lib/date/display";
 import { entityWords } from "@/lib/audit/words";
 
 /** What the dashboard knows of a schedule's cost; null when there is no current schedule. */
@@ -40,23 +41,38 @@ interface DashboardLaborCost {
 /** A response without the field reads like null. */
 type MaybeLaborCost = DashboardLaborCost | null | undefined;
 
-interface UnitCard {
-  unit: string;
-  staffCount: number;
-  totalFTE: number;
-  scheduleInfo: {
-    id: string;
-    name: string;
-    status: string;
-    startDate: string;
-    endDate: string;
-  } | null;
+/** The schedule a unit shows, and whether it is now, a draft, the next or the last. */
+interface ShownInfo {
+  id: string;
+  name: string;
+  status: string;
+  startDate: string;
+  endDate: string;
+  state: ShownState;
+}
+
+/** The staffing numbers of that schedule (src/lib/staffing/shift-counts.ts). */
+interface Figures {
   totalShifts: number;
   totalSlots: number;
   filledSlots: number;
+  openPlaces: number;
   fillRate: number;
-  understaffedShifts: number;
+  noChargeShifts: number;
+  noSupervisorShifts: number;
+  /** Shifts with an open place, no charge nurse or no supervisor, each once. */
+  shiftsNeedAttention: number;
   overstaffedShifts: number;
+  toCome: { needAttention: number };
+}
+
+interface UnitCard extends Figures {
+  unit: string;
+  staffCount: number;
+  totalFTE: number;
+  scheduleInfo: ShownInfo | null;
+  /** What to say beside it; null when it is published and covers today. */
+  scheduleNote: string | null;
   laborCost?: DashboardLaborCost | null;
   openCallouts: number;
   scheduleEndingSoon: { daysUntilEnd: number; unit?: string } | null;
@@ -66,7 +82,7 @@ interface UnitCard {
 // The unit switcher's choice is remembered in the browser.
 const UNIT_CHOICE_KEY = "dashboard.unit";
 
-interface DashboardData {
+interface DashboardData extends Figures {
   // Several units only: what the switcher offers, what is shown ("all" or a
   // unit name), and one card per unit when "all" is shown.
   unitNames?: string[];
@@ -75,25 +91,13 @@ interface DashboardData {
   staffCount: number;
   totalFTE: number;
   unitsCount: number;
-  scheduleInfo: {
-    id: string;
-    name: string;
-    status: string;
-    startDate: string;
-    endDate: string;
-  } | null;
-  totalShifts: number;
-  totalAssignments: number;
-  totalSlots: number;
-  filledSlots: number;
-  fillRate: number;
-  understaffedShifts: number;
-  overstaffedShifts: number;
+  scheduleInfo: ShownInfo | null;
+  scheduleNote: string | null;
   laborCost?: DashboardLaborCost | null;
   openCallouts: number;
-  pendingSwapsCount: number;
-  pendingLeaveCount: number;
-  openShiftsCount: number;
+  /** The first lines of the To do list, and how many it has. */
+  attention: QueueLine[];
+  attentionTotal: number;
   prnMissingCount: number;
   unschedulableStaffCount?: number;
   scheduleEndingSoon: { daysUntilEnd: number; unit?: string } | null;
@@ -120,6 +124,26 @@ function CostFigureText({ cost }: { cost: MaybeLaborCost }) {
   return <span className="text-muted-foreground">—</span>;
 }
 
+/** What makes shifts need attention, separately: a shift can be in more than one. */
+const gapParts = (f: Figures): [string, number][] => [
+  ["Places open", f.openPlaces],
+  ["Shifts with no charge nurse", f.noChargeShifts],
+  ["Shifts missing a supervisor", f.noSupervisorShifts],
+];
+
+const HEADINGS: Record<ShownState, string> = {
+  current: "Current schedule",
+  draft: "Draft for today",
+  next: "Next schedule",
+  ended: "Last schedule",
+};
+
+/** "ICU · Next schedule": never "current" for one that is not. */
+function scheduleHeading(info: ShownInfo | null, unit?: string): string {
+  const heading = info ? HEADINGS[info.state] : "Schedule";
+  return unit ? `${unit} · ${heading}` : heading;
+}
+
 export default function DashboardPage() {
   const {
     guide,
@@ -140,15 +164,6 @@ export default function DashboardPage() {
   const [practiceError, setPracticeError] = useState<string | null>(null);
   const [practiceBusy, setPracticeBusy] = useState(false);
   const [practiceRemovedMsg, setPracticeRemovedMsg] = useState(false);
-
-  // Mock sparkline data (in production, fetch from API)
-  const sparklineData = {
-    staff: [42, 43, 42, 44, 45, 45, 46],
-    fillRate: [75, 78, 82, 80, 85, 83, data?.fillRate || 85],
-    understaffed: [8, 6, 5, 7, 4, 3, data?.understaffedShifts || 3],
-    overtime: [5, 4, 6, 5, 7, 6, data?.overstaffedShifts || 6],
-    callouts: [3, 2, 4, 2, 1, 2, data?.openCallouts || 2],
-  };
 
   // Only the answer to the latest request is used: with quick clicks on the
   // unit switcher an older, slower answer must not replace a newer one.
@@ -329,14 +344,17 @@ export default function DashboardPage() {
   // (the page's date format), or "current schedules" with all units.
   const costPeriodText =
     data.selectedUnit === "all"
-      ? "current schedules"
+      ? "schedules shown"
       : data.scheduleInfo
-        ? `${formatDateOnly(data.scheduleInfo.startDate)} – ${formatDateOnly(data.scheduleInfo.endDate)}`
+        ? formatDateRange(
+            data.scheduleInfo.startDate,
+            data.scheduleInfo.endDate,
+          )
         : null;
   const unitPrefix = (unit?: string) =>
     unit && unit !== "all" ? `${unit}: ` : "";
 
-  const attentionItems: {
+  const notices: {
     href: string;
     text: string;
     urgent: boolean;
@@ -364,47 +382,11 @@ export default function DashboardPage() {
           ]
         : [],
     ),
-    ...(data.pendingLeaveCount > 0
-      ? [
-          {
-            href: "/leave",
-            text: `${data.pendingLeaveCount} leave request${data.pendingLeaveCount > 1 ? "s" : ""} pending approval`,
-            urgent: false,
-          },
-        ]
-      : []),
-    ...(data.openShiftsCount > 0
-      ? [
-          {
-            href: "/open-shifts",
-            text: `${data.openShiftsCount} open shift${data.openShiftsCount > 1 ? "s" : ""} need${data.openShiftsCount === 1 ? "s" : ""} coverage`,
-            urgent: true,
-          },
-        ]
-      : []),
-    ...(data.openCallouts > 0
-      ? [
-          {
-            href: "/callouts",
-            text: `${data.openCallouts} open callout${data.openCallouts > 1 ? "s" : ""} need${data.openCallouts === 1 ? "s" : ""} attention`,
-            urgent: true,
-          },
-        ]
-      : []),
-    ...(data.pendingSwapsCount > 0
-      ? [
-          {
-            href: "/swaps",
-            text: `${data.pendingSwapsCount} shift swap${data.pendingSwapsCount > 1 ? "s" : ""} pending review`,
-            urgent: false,
-          },
-        ]
-      : []),
     ...(data.prnMissingCount > 0
       ? [
           {
             href: "/availability",
-            text: `${data.prnMissingCount} PRN staff haven't submitted availability`,
+            text: `${data.prnMissingCount} PRN staff offered no date for the coming schedule`,
             urgent: false,
           },
         ]
@@ -684,7 +666,7 @@ export default function DashboardPage() {
             <Card key={c.unit} className="overflow-hidden border-0 shadow-lg">
               <div className="gradient-hero p-5">
                 <p className="text-xs font-semibold uppercase tracking-wide text-white/80">
-                  {c.unit} · Current Schedule
+                  {scheduleHeading(c.scheduleInfo, c.unit)}
                 </p>
                 {c.scheduleInfo ? (
                   <>
@@ -696,15 +678,21 @@ export default function DashboardPage() {
                         {c.scheduleInfo.status}
                       </Badge>
                       <span className="text-sm text-white/90">
-                        {formatDateOnly(c.scheduleInfo.startDate)}
-                        {" – "}
-                        {formatDateOnly(c.scheduleInfo.endDate, true)}
+                        {formatDateRange(
+                          c.scheduleInfo.startDate,
+                          c.scheduleInfo.endDate,
+                        )}
                       </span>
                     </div>
+                    {c.scheduleNote && (
+                      <p className="mt-2 text-sm font-medium text-white">
+                        {c.scheduleNote}
+                      </p>
+                    )}
                   </>
                 ) : (
                   <p className="mt-1 text-xl font-bold text-white">
-                    No active schedule
+                    {c.scheduleNote}
                   </p>
                 )}
               </div>
@@ -718,10 +706,18 @@ export default function DashboardPage() {
                   <dd className="text-right font-medium">
                     {c.fillRate}% ({c.filledSlots}/{c.totalSlots} places)
                   </dd>
-                  <dt className="text-muted-foreground">Understaffed shifts</dt>
+                  <dt className="text-muted-foreground">
+                    Shifts that need attention
+                  </dt>
                   <dd className="text-right font-medium">
-                    {c.understaffedShifts}
+                    {c.shiftsNeedAttention} of {c.totalShifts}
                   </dd>
+                  {gapParts(c).map(([label, n]) => (
+                    <Fragment key={label}>
+                      <dt className="pl-4 text-muted-foreground">{label}</dt>
+                      <dd className="text-right">{n}</dd>
+                    </Fragment>
+                  ))}
                   <dt className="text-muted-foreground">Open callouts</dt>
                   <dd className="text-right font-medium">{c.openCallouts}</dd>
                   <dt className="text-muted-foreground">Estimated cost</dt>
@@ -775,9 +771,7 @@ export default function DashboardPage() {
                 <>
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wide text-white/80">
-                      {data.selectedUnit
-                        ? `${data.selectedUnit} · Current Schedule`
-                        : "Current Schedule"}
+                      {scheduleHeading(data.scheduleInfo, data.selectedUnit)}
                     </p>
                     <p className="mt-1 text-2xl font-bold text-white">
                       {data.scheduleInfo.name}
@@ -787,11 +781,17 @@ export default function DashboardPage() {
                         {data.scheduleInfo.status}
                       </Badge>
                       <span className="text-sm text-white/90">
-                        {formatDateOnly(data.scheduleInfo.startDate)}
-                        {" – "}
-                        {formatDateOnly(data.scheduleInfo.endDate, true)}
+                        {formatDateRange(
+                          data.scheduleInfo.startDate,
+                          data.scheduleInfo.endDate,
+                        )}
                       </span>
                     </div>
+                    {data.scheduleNote && (
+                      <p className="mt-2 text-sm font-medium text-white">
+                        {data.scheduleNote}
+                      </p>
+                    )}
                   </div>
                   <Link href={`/schedule/${data.scheduleInfo.id}`}>
                     <Button
@@ -809,7 +809,7 @@ export default function DashboardPage() {
                       Current Schedule
                     </p>
                     <p className="mt-1 text-2xl font-bold text-white">
-                      No active schedule
+                      {data.scheduleNote ?? "No schedule yet"}
                     </p>
                     <p className="mt-2 text-sm text-white/90">
                       Create a schedule period to get started.
@@ -831,7 +831,7 @@ export default function DashboardPage() {
       )}
 
       {/* Needs Attention */}
-      {attentionItems.length === 0 ? (
+      {notices.length === 0 && data.attentionTotal === 0 ? (
         <Card className="mb-6 border-2 border-green-200 bg-gradient-to-br from-green-50 to-emerald-50 dark:from-green-950/20 dark:to-emerald-950/20 animate-fade-in">
           <CardContent className="pt-5 pb-4">
             <div className="flex items-center gap-3">
@@ -890,14 +890,13 @@ export default function DashboardPage() {
                   Needs Attention
                 </p>
                 <p className="text-xs text-orange-700 dark:text-orange-300">
-                  {attentionItems.length} item
-                  {attentionItems.length > 1 ? "s" : ""} require
-                  {attentionItems.length === 1 ? "s" : ""} action
+                  Soonest shift first
                 </p>
               </div>
             </div>
+            <AttentionList lines={data.attention} total={data.attentionTotal} />
             <div className="space-y-3">
-              {attentionItems.map((item, i) => (
+              {notices.map((item, i) => (
                 <Link
                   key={i}
                   href={item.href}
@@ -1032,13 +1031,6 @@ export default function DashboardPage() {
               <p className="text-3xl font-bold animate-slide-up">
                 {data.staffCount}
               </p>
-              <Sparkline
-                data={sparklineData.staff}
-                width={60}
-                height={24}
-                color="#3B82F6"
-                showArea
-              />
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1">
@@ -1066,34 +1058,37 @@ export default function DashboardPage() {
         </Card>
 
         <Card
-          className={`animate-fade-in ${data.understaffedShifts > 0 ? "border-yellow-400" : ""}`}
+          className={`animate-fade-in ${data.shiftsNeedAttention > 0 ? "border-yellow-400" : ""}`}
           style={{ animationDelay: "0.2s" }}
+          data-testid="need-attention-card"
         >
           <CardContent className="pt-4">
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Understaffed Shifts
+              Shifts that need attention
             </p>
-            <div className="flex items-end justify-between mt-2">
-              <p
-                className={`text-3xl font-bold animate-slide-up ${
-                  data.understaffedShifts > 0
-                    ? "text-yellow-600"
-                    : "text-green-600"
-                }`}
-              >
-                {data.understaffedShifts}
-              </p>
-              <Sparkline
-                data={sparklineData.understaffed}
-                width={60}
-                height={24}
-                color={data.understaffedShifts > 0 ? "#f59e0b" : "#10b981"}
-                showArea
-              />
-            </div>
+            <p
+              className={`mt-2 text-3xl font-bold animate-slide-up ${
+                data.shiftsNeedAttention > 0
+                  ? "text-yellow-600"
+                  : "text-green-600"
+              }`}
+            >
+              {data.shiftsNeedAttention}
+            </p>
             <p className="mt-1 text-xs text-muted-foreground">
-              of {data.totalShifts} total shifts
+              of {countOf(data.totalShifts, "shift")}
+              {data.shiftsNeedAttention > 0 &&
+                `, ${data.toCome.needAttention} still to come`}
             </p>
+            {data.shiftsNeedAttention > 0 && (
+              <ul className="mt-1 text-xs text-muted-foreground">
+                {gapParts(data).map(([label, n]) => (
+                  <li key={label}>
+                    {label}: {n}
+                  </li>
+                ))}
+              </ul>
+            )}
           </CardContent>
         </Card>
 
@@ -1115,13 +1110,6 @@ export default function DashboardPage() {
               >
                 {data.overstaffedShifts}
               </p>
-              <Sparkline
-                data={sparklineData.overtime}
-                width={60}
-                height={24}
-                color="#3b82f6"
-                showArea
-              />
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
               {data.overstaffedShifts > 0
@@ -1147,13 +1135,6 @@ export default function DashboardPage() {
               >
                 {data.openCallouts}
               </p>
-              <Sparkline
-                data={sparklineData.callouts}
-                width={60}
-                height={24}
-                color={data.openCallouts > 0 ? "#ef4444" : "#10b981"}
-                showArea
-              />
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
               {data.openCallouts > 0 ? "Needs attention" : "All resolved"}
@@ -1279,7 +1260,7 @@ export default function DashboardPage() {
                     <span className="text-sm">{entry.description}</span>
                   </div>
                   <span className="text-xs text-muted-foreground">
-                    {parseDbTime(entry.createdAt)?.toLocaleString() ?? "—"}
+                    {formatStamp(entry.createdAt)}
                   </span>
                 </div>
               ))}

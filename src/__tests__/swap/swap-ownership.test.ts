@@ -63,7 +63,7 @@ describe("approving a swap whose shift changed hands", () => {
     const res = await w.approve("ac");
     expect(res.status).toBe(409);
     expect(res.body.error).toBe(
-      `This swap can no longer be approved: the shift on ${MON} is no longer assigned to ann Test. Deny this request.`,
+      `This swap can no longer be approved: the shift on Mon, Mar 2 is no longer assigned to ann Test. Deny this request.`,
     );
     expect(w.everything()).toEqual(before);
   });
@@ -79,7 +79,7 @@ describe("approving a swap whose shift changed hands", () => {
     const before = w.everything();
     const res = await w.approve("ab");
     expect(res.status).toBe(409);
-    expect(res.body.error).toContain(`${WED} is no longer assigned to bea`);
+    expect(res.body.error).toContain(`Wed, Mar 4 is no longer assigned to bea`);
     expect(w.everything()).toEqual(before);
   });
 
@@ -395,7 +395,7 @@ describe("the check before approval (validate)", () => {
         staffName: "ann Test",
         ruleId: "request-out-of-date",
         severity: "hard",
-        description: `This swap can no longer be approved: the shift on ${MON} is no longer assigned to ann Test. Deny this request.`,
+        description: `This swap can no longer be approved: the shift on Mon, Mar 2 is no longer assigned to ann Test. Deny this request.`,
       },
     ]);
   });
@@ -444,7 +444,7 @@ describe("a PRN nurse takes a shift only on a date she offered", () => {
       staffName: "pam Test",
       ruleId: "prn-availability",
       severity: "hard",
-      description: `pam Test is PRN and has not offered ${MON} as an available date.`,
+      description: `pam Test is PRN and has not offered Mon, Mar 2 as an available date.`,
     };
     expect((await w.validate("s")).body).toEqual({
       valid: false,

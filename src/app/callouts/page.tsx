@@ -9,22 +9,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  Table,
-  TableActionsCell,
-  TableActionsHead,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { EntityHistoryDialog } from "@/components/ui/entity-history-dialog";
 import {
   Select,
   SelectContent,
@@ -44,15 +33,19 @@ import {
 import { ConfirmRealActionDialog } from "@/components/ui/confirm-real-action-dialog";
 import { fetchJson } from "@/lib/fetch-json";
 import { errorTextFrom } from "@/lib/api-error";
+import {
+  CALLOUT_REASON_LABELS,
+  CalloutTable,
+} from "@/components/callouts/callout-table";
 import { CloseCalloutDialog } from "@/components/callouts/close-callout-dialog";
 import {
-  CALLOUT_STATUS_LABELS,
-  closeReasonOf,
-  searchSteps,
-} from "@/lib/callout/close-callout";
+  CALLOUT_SOURCE_LABELS,
+  calloutAnswer,
+  calloutCounts,
+} from "@/lib/callout/callout-counts";
+import { searchSteps } from "@/lib/callout/close-callout";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
-import { parseDbTime } from "@/lib/date/db-time";
-import { formatDateAs } from "@/lib/date/display";
+import { formatDay, formatDayYear, formatStamp } from "@/lib/date/display";
 import { postedSchedules } from "@/lib/callout/posted-schedules";
 import { visibleCandidates } from "@/lib/coverage/visible-candidates";
 import { candidateCostLabel } from "@/lib/cost/format";
@@ -84,6 +77,12 @@ interface CalloutRecord {
   replacementLastName: string | null;
   shiftDate: string | null;
   shiftName: string | null;
+  /** Who holds the place now. */
+  coveredBy: { staffId: string; name: string; agency: boolean } | null;
+  /** Its schedule still counts: in the open count. */
+  counted: boolean;
+  shiftOver: boolean;
+  scheduleArchived: boolean;
 }
 
 interface ReplacementCandidate {
@@ -129,21 +128,6 @@ interface ScheduleInfo {
     }[];
   }[];
 }
-
-const reasonLabels: Record<string, string> = {
-  sick: "Sick",
-  family_emergency: "Family Emergency",
-  personal: "Personal",
-  no_show: "No Show",
-  other: "Other",
-};
-
-const sourceLabels: Record<string, string> = {
-  float: "Float Pool",
-  per_diem: "Per Diem",
-  overtime: "Extra Shift",
-  agency: "Agency",
-};
 
 /** A "[PRACTICE]" marker in the callout's own reason text (either field). */
 function isPracticeCalloutMarker(c: CalloutRecord): boolean {
@@ -314,7 +298,7 @@ export default function CalloutsPage() {
     setEscalationDialogOpen(true);
     addToast({
       title: "Callout logged",
-      description: `${reasonLabels[calloutReason] || calloutReason} — finding replacement candidates`,
+      description: `${CALLOUT_REASON_LABELS[calloutReason] || calloutReason} — finding replacement candidates`,
       variant: "default",
     });
     window.dispatchEvent(new Event("onboarding-refresh"));
@@ -373,7 +357,7 @@ export default function CalloutsPage() {
     addToast({
       title: "Replacement assigned",
       description: [
-        `${candidate.firstName} ${candidate.lastName} (${sourceLabels[candidate.source] || candidate.source}).`,
+        `${candidate.firstName} ${candidate.lastName} (${CALLOUT_SOURCE_LABELS[candidate.source] || candidate.source}).`,
         ...(saved.cautions ?? []),
       ].join(" "),
       variant: saved.cautions?.length ? "warning" : "success",
@@ -406,12 +390,18 @@ export default function CalloutsPage() {
           errorTextFrom(await res.json().catch(() => null), failed),
         );
       } else {
+        const saved = await res.json().catch(() => null);
         setClosing(null);
         addToast({
-          title: "Callout closed without a replacement",
-          description: reason,
+          title: saved?.putBack
+            ? "Callout closed"
+            : "Callout closed without a replacement",
+          description: saved?.putBack
+            ? `${saved.putBack} is back on the shift.`
+            : reason,
           variant: "success",
         });
+        if (saved?.putBack) fetchSchedules();
         window.dispatchEvent(new Event("onboarding-refresh"));
       }
     } catch {
@@ -511,12 +501,12 @@ export default function CalloutsPage() {
 
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Callout Management</h1>
           <p className="mt-1 text-muted-foreground">
             {countOf(
-              callouts.filter((c) => c.status === "open").length,
+              calloutCounts(callouts.filter((c) => c.counted)).stillOpen,
               "open callout",
             )}
           </p>
@@ -574,146 +564,20 @@ export default function CalloutsPage() {
               </p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Staff</TableHead>
-                  <TableHead>Shift</TableHead>
-                  <TableHead>Reason</TableHead>
-                  <TableHead>Called Out</TableHead>
-                  <TableHead>Replacement</TableHead>
-                  <TableHead>Source</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableActionsHead>Actions</TableActionsHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {callouts.map((c) => {
-                  const isPractice = isPracticeCallout(c);
-                  return (
-                    <TableRow
-                      key={c.id}
-                      className={
-                        isPractice
-                          ? "bg-amber-50 dark:bg-amber-950/20"
-                          : undefined
-                      }
-                    >
-                      <TableCell className="font-medium">
-                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          {c.staffFirstName} {c.staffLastName}
-                          {isPractice && (
-                            <Badge variant="default" className="text-xs">
-                              Practice
-                            </Badge>
-                          )}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        <div>
-                          {c.shiftDate
-                            ? formatDateAs(c.shiftDate, "M/d/yyyy")
-                            : "—"}
-                        </div>
-                        {c.shiftName && <div>{c.shiftName}</div>}
-                      </TableCell>
-                      <TableCell className="min-w-32 break-words whitespace-normal">
-                        {reasonLabels[c.reason] ?? c.reason}
-                        {c.reasonDetail &&
-                          stripPracticeMarker(c.reasonDetail) && (
-                            <p className="text-xs text-muted-foreground">
-                              {stripPracticeMarker(c.reasonDetail)}
-                            </p>
-                          )}
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        <div>
-                          {parseDbTime(c.calledOutAt)?.toLocaleDateString() ??
-                            "—"}
-                        </div>
-                        <div>
-                          {parseDbTime(c.calledOutAt)?.toLocaleTimeString()}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        {c.replacementFirstName
-                          ? `${c.replacementFirstName} ${c.replacementLastName}`
-                          : "—"}
-                      </TableCell>
-                      <TableCell>
-                        {c.replacementSource
-                          ? (sourceLabels[c.replacementSource] ??
-                            c.replacementSource)
-                          : "—"}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            c.status === "filled"
-                              ? "default"
-                              : c.status === "open"
-                                ? "destructive"
-                                : "secondary"
-                          }
-                        >
-                          {CALLOUT_STATUS_LABELS[c.status] ?? c.status}
-                        </Badge>
-                        {closeReasonOf(c.escalationStepsTaken) && (
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            {closeReasonOf(c.escalationStepsTaken)}
-                          </p>
-                        )}
-                      </TableCell>
-                      <TableActionsCell>
-                        <div className="flex items-center gap-1">
-                          {c.status === "open" && (
-                            <div className="flex flex-col gap-1">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() =>
-                                  guardRealAction(c, () =>
-                                    findReplacementForCallout(c.id),
-                                  )
-                                }
-                              >
-                                Find Replacement
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() =>
-                                  guardRealAction(c, () => {
-                                    setCloseError(null);
-                                    setClosing(c);
-                                  })
-                                }
-                              >
-                                Close without a replacement
-                              </Button>
-                            </div>
-                          )}
-                          {c.status !== "open" && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => setDetailCallout(c)}
-                            >
-                              View
-                            </Button>
-                          )}
-                          <EntityHistoryDialog
-                            entityId={c.id}
-                            entityType="callout"
-                            title="Callout History"
-                          />
-                        </div>
-                      </TableActionsCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+            <CalloutTable
+              rows={callouts}
+              isPractice={isPracticeCallout}
+              onFind={(c) =>
+                guardRealAction(c, () => findReplacementForCallout(c.id))
+              }
+              onClose={(c) =>
+                guardRealAction(c, () => {
+                  setCloseError(null);
+                  setClosing(c);
+                })
+              }
+              onView={setDetailCallout}
+            />
           )}
         </CardContent>
       </Card>
@@ -740,7 +604,7 @@ export default function CalloutsPage() {
                 <span className="font-medium text-muted-foreground">Shift</span>
                 <span>
                   {detailCallout.shiftDate
-                    ? formatDateAs(detailCallout.shiftDate, "M/d/yyyy")
+                    ? formatDayYear(detailCallout.shiftDate)
                     : "—"}
                   {detailCallout.shiftName
                     ? ` — ${detailCallout.shiftName}`
@@ -751,7 +615,8 @@ export default function CalloutsPage() {
                   Reason
                 </span>
                 <span>
-                  {reasonLabels[detailCallout.reason] ?? detailCallout.reason}
+                  {CALLOUT_REASON_LABELS[detailCallout.reason] ??
+                    detailCallout.reason}
                   {detailCallout.reasonDetail &&
                     stripPracticeMarker(detailCallout.reasonDetail) && (
                       <span className="block text-muted-foreground">
@@ -763,51 +628,26 @@ export default function CalloutsPage() {
                 <span className="font-medium text-muted-foreground">
                   Called Out
                 </span>
-                <span>
-                  {parseDbTime(detailCallout.calledOutAt)?.toLocaleString() ??
-                    "—"}
-                </span>
+                <span>{formatStamp(detailCallout.calledOutAt)}</span>
 
                 <span className="font-medium text-muted-foreground">
-                  Replacement
+                  Status
                 </span>
                 <span>
-                  {detailCallout.replacementFirstName
-                    ? `${detailCallout.replacementFirstName} ${detailCallout.replacementLastName}`
-                    : "—"}
+                  {[
+                    calloutAnswer(detailCallout).label,
+                    calloutAnswer(detailCallout).line,
+                  ]
+                    .filter(Boolean)
+                    .join(": ")}
                 </span>
-
-                <span className="font-medium text-muted-foreground">
-                  Source
-                </span>
-                <span>
-                  {detailCallout.replacementSource
-                    ? (sourceLabels[detailCallout.replacementSource] ??
-                      detailCallout.replacementSource)
-                    : "—"}
-                </span>
-
-                {closeReasonOf(detailCallout.escalationStepsTaken) && (
-                  <>
-                    <span className="font-medium text-muted-foreground">
-                      Closed without a replacement
-                    </span>
-                    <span>
-                      {closeReasonOf(detailCallout.escalationStepsTaken)}
-                    </span>
-                  </>
-                )}
 
                 {detailCallout.resolvedAt && (
                   <>
                     <span className="font-medium text-muted-foreground">
                       Resolved
                     </span>
-                    <span>
-                      {parseDbTime(
-                        detailCallout.resolvedAt,
-                      )?.toLocaleString() ?? "—"}
-                    </span>
+                    <span>{formatStamp(detailCallout.resolvedAt)}</span>
                   </>
                 )}
 
@@ -859,10 +699,11 @@ export default function CalloutsPage() {
           staffName={`${closing.staffFirstName} ${closing.staffLastName}`}
           shift={[
             closing.shiftName,
-            closing.shiftDate && formatDateAs(closing.shiftDate, "M/d/yyyy"),
+            closing.shiftDate && formatDay(closing.shiftDate),
           ]
             .filter(Boolean)
             .join(" on ")}
+          shiftOver={closing.shiftOver}
           saving={saving}
           error={closeError}
           onCancel={() => setClosing(null)}
@@ -948,7 +789,7 @@ export default function CalloutsPage() {
                   <SelectContent>
                     {scheduleAssignments.map((a) => (
                       <SelectItem key={a.id} value={a.id}>
-                        {a.shiftDate} — {a.shiftName}
+                        {formatDay(a.shiftDate)} — {a.shiftName}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -1076,7 +917,7 @@ export default function CalloutsPage() {
                             {roleLabel(c.role)}
                           </Badge>
                           <Badge variant="outline" className="text-xs">
-                            {sourceLabels[c.source] ?? c.source}
+                            {CALLOUT_SOURCE_LABELS[c.source] ?? c.source}
                           </Badge>
                           <span className="text-xs text-muted-foreground">
                             Lv {c.icuCompetencyLevel}/5

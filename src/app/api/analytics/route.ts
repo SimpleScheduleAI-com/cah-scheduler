@@ -11,14 +11,11 @@ import {
   unit,
 } from "@/db/schema";
 import { sql, eq, and, desc, inArray, notInArray, ne } from "drizzle-orm";
-import {
-  loadStaffingInputs,
-  needForShiftRow,
-  WORKING_STATUS_EXCLUDED,
-} from "@/lib/staffing/load";
-import { computeCoverage } from "@/lib/staffing/coverage";
+import { WORKING_STATUS_EXCLUDED } from "@/lib/staffing/working-status";
+import { shiftCounts, totalsOf } from "@/lib/staffing/shift-counts";
 import { evaluateSchedule } from "@/lib/engine/rule-engine";
-import { loadCurrentSchedule } from "@/lib/schedules/current-db";
+import { isWithdrawnCallout } from "@/lib/callout/callout-counts";
+import { loadShownSchedule } from "@/lib/schedules/current-db";
 import { matchUnitName } from "@/lib/units/names";
 import { scheduleCost } from "@/lib/cost/schedule-cost";
 import { getWeekStart } from "@/lib/date/week";
@@ -36,7 +33,7 @@ import { weekendCounts } from "@/lib/engine/scheduler/weekend-fair-number";
 import { isRegularStaff } from "@/lib/engine/scheduler/contract";
 import { filledPercent } from "@/lib/staffing/percent";
 
-/** The default schedule: a unit's current schedule, else the first unit's that has one. */
+/** The default schedule: the one a unit shows today, else the first unit's that has one. */
 function defaultSchedule(unitParam: string | null) {
   const unitNames = db
     .select({ name: unit.name })
@@ -44,11 +41,11 @@ function defaultSchedule(unitParam: string | null) {
     .where(eq(unit.isActive, true))
     .all()
     .map((u) => u.name);
-  if (unitNames.length <= 1) return loadCurrentSchedule(null);
+  if (unitNames.length <= 1) return loadShownSchedule(null)?.schedule ?? null;
   const asked = unitParam ? matchUnitName(unitParam, unitNames) : null;
   for (const name of asked ? [asked] : unitNames) {
-    const current = loadCurrentSchedule(name);
-    if (current) return current;
+    const shown = loadShownSchedule(name);
+    if (shown) return shown.schedule;
   }
   return null;
 }
@@ -116,99 +113,26 @@ export async function GET(request: Request) {
       ),
     );
 
-    // Band and unit-floor numbers are loaded once (shared by fill rate + unfilled
-    // shift calculations); need per shift comes from the one shared calculation.
-    const staffingInputs = loadStaffingInputs();
-
     // ─── 1. Fill Rate Trend ───────────────────────────────────────────────────
 
-    // Fetch all shifts with their definition info (unit + fallback required count)
-    const shiftsWithData = await db
-      .select({
-        shiftId: shift.id,
-        date: shift.date,
-        shiftType: shiftDefinition.shiftType,
-        requiredStaff: shift.requiredStaffCount,
-        requiresChargeNurse: shift.requiresChargeNurse,
-        acuityExtraStaff: shift.acuityExtraStaff,
-        censusBandId: shift.censusBandId,
-        acuityLevel: shift.acuityLevel,
-        actualCensus: shift.actualCensus,
-        defUnit: shiftDefinition.unit,
-        defRequired: shiftDefinition.requiredStaffCount,
-        defRequiresCharge: shiftDefinition.requiresChargeNurse,
-        defCountsTowardStaffing: shiftDefinition.countsTowardStaffing,
-      })
-      .from(shift)
-      .innerJoin(
-        shiftDefinition,
-        eq(shift.shiftDefinitionId, shiftDefinition.id),
-      )
-      .where(eq(shift.scheduleId, scheduleId));
-
-    // Load working assignments per shift (exclude cancelled, swapped and
-    // called_out). The staff role is needed because coverage is by role.
-    const shiftIds = shiftsWithData.map((s) => s.shiftId);
-    const activeAssignments =
-      shiftIds.length > 0
-        ? await db
-            .select({ shiftId: assignment.shiftId, role: staff.role })
-            .from(assignment)
-            .innerJoin(staff, eq(assignment.staffId, staff.id))
-            .where(
-              and(
-                inArray(assignment.shiftId, shiftIds),
-                notInArray(assignment.status, [...WORKING_STATUS_EXCLUDED]),
-              ),
-            )
-        : [];
-
-    const rolesByShift = new Map<string, string[]>();
-    for (const a of activeAssignments) {
-      const list = rolesByShift.get(a.shiftId) ?? [];
-      list.push(a.role);
-      rolesByShift.set(a.shiftId, list);
-    }
-
-    // Need and coverage per shift. Shifts that do not count toward staffing
-    // (e.g. on-call) are left out of fill rate and unfilled counts.
-    const shiftCoverage = shiftsWithData
-      .filter((s) => s.defCountsTowardStaffing)
-      .map((s) => {
-        const need = needForShiftRow(
-          {
-            shiftType: s.shiftType,
-            unit: s.defUnit,
-            requiredStaffCount: s.requiredStaff,
-            defRequiredStaffCount: s.defRequired,
-            acuityExtraStaff: s.acuityExtraStaff,
-            censusBandId: s.censusBandId,
-            acuityLevel: s.acuityLevel,
-            actualCensus: s.actualCensus,
-            requiresChargeNurse: s.requiresChargeNurse,
-            defRequiresChargeNurse: s.defRequiresCharge,
-          },
-          staffingInputs,
-        );
-        const coverage = computeCoverage(
-          rolesByShift.get(s.shiftId) ?? [],
-          need,
-        );
-        return { date: s.date, need, coverage };
-      });
+    // Places needed and filled per shift, from the one counting module. Shifts
+    // that do not count toward staffing (e.g. on-call) are in none of it.
+    const counted = shiftCounts([scheduleId]).filter(
+      (s) => s.countsTowardStaffing,
+    );
 
     // Group by ISO week and calculate fill rate: places filled by the right
     // kind of person, over places needed.
     // Use Monday as week start (matching the assignment dialog and schedule grid display)
     const weeklyFillRate: { [key: string]: { total: number; filled: number } } =
       {};
-    for (const s of shiftCoverage) {
+    for (const s of counted) {
       const weekKey = getWeekStart(s.date);
 
       if (!weeklyFillRate[weekKey])
         weeklyFillRate[weekKey] = { total: 0, filled: 0 };
       weeklyFillRate[weekKey].total += s.need.total;
-      weeklyFillRate[weekKey].filled += s.need.total - s.coverage.shortTotal;
+      weeklyFillRate[weekKey].filled += s.need.total - s.open;
     }
 
     const fillRateTrend = Object.entries(weeklyFillRate)
@@ -263,13 +187,15 @@ export async function GET(request: Request) {
 
     // ─── 3. Callout Trend — scoped to selected schedule ───────────────────────
 
-    const callouts = await db
-      .select({ date: shift.date })
+    const callouts = db
+      .select({ date: shift.date, call: callout })
       .from(callout)
       .innerJoin(shift, eq(callout.shiftId, shift.id))
       .where(eq(shift.scheduleId, scheduleId))
       .orderBy(desc(shift.date))
-      .limit(100);
+      .all()
+      .filter((c) => !isWithdrawnCallout(c.call))
+      .slice(0, 100);
 
     const weeklyCallouts: { [key: string]: number } = {};
     for (const c of callouts) {
@@ -495,9 +421,7 @@ export async function GET(request: Request) {
       .then((r) => r[0]?.count ?? 0);
 
     // Unfilled shifts: any place still short, by role
-    const unfilledShifts = shiftCoverage.filter(
-      (s) => s.coverage.shortTotal > 0,
-    ).length;
+    const unfilledShifts = totalsOf(counted).short;
 
     return NextResponse.json({
       scheduleId,

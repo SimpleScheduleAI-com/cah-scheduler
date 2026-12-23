@@ -13,20 +13,35 @@ export type OpenShiftRow = typeof openShift.$inferSelect;
 
 /**
  * Cancels every open shift that matches `which` and still needs a nurse, and
- * returns the rows as they were before.
+ * returns the rows as they were before. `filledToo`: also a filled one, whose
+ * nurse has left the shift; it no longer names that nurse.
  */
 export function cancelOpenShifts(
   which: SQL | undefined,
   reason: string,
+  filledToo = false,
 ): OpenShiftRow[] {
   const waiting = db
     .select()
     .from(openShift)
-    .where(and(inArray(openShift.status, [...STILL_OPEN_STATUSES]), which))
+    .where(
+      and(
+        inArray(openShift.status, [
+          ...STILL_OPEN_STATUSES,
+          ...(filledToo ? (["filled"] as const) : []),
+        ]),
+        which,
+      ),
+    )
     .all();
   for (const o of waiting) {
     db.update(openShift)
-      .set({ status: "cancelled", notes: reason })
+      .set({
+        status: "cancelled",
+        notes: reason,
+        filledByStaffId: null,
+        filledByAssignmentId: null,
+      })
       .where(eq(openShift.id, o.id))
       .run();
     logAuditEvent({
@@ -35,7 +50,10 @@ export function cancelOpenShifts(
       action: "open_shift_cancelled",
       description: `Coverage request cancelled: ${reason}`,
       justification: reason,
-      previousState: { status: o.status },
+      previousState: {
+        status: o.status,
+        ...(o.filledByStaffId && { filledByStaffId: o.filledByStaffId }),
+      },
       newState: { status: "cancelled" },
       performedBy: "system",
     });
