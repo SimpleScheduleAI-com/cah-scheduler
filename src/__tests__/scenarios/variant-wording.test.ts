@@ -1312,6 +1312,12 @@ describe("weekends per nurse (1.33.0)", () => {
     );
   });
 
+  it("a trade refused for contract hours is said as that (1.37.5)", () => {
+    expect(lowLine(low("marcus", { tradeWorse: "below contract" }))).toBe(
+      "Still low: Marcus Reyes, 0 weekends (a trade would have left a nurse short of her contract hours in a week).",
+    );
+  });
+
   it("nurses outside the share have their own line, with why", () => {
     const words = weekendShareWords(
       share([], {

@@ -122,7 +122,11 @@ import type { AssignmentDraft, SchedulerContext, WeightProfile } from "./types";
 import { passesHardRules } from "./eligibility";
 import { endsOnLeave } from "./night-before-leave";
 import { buildStateFrom } from "./understaffed";
-import { isRegularStaff, weeklyContractHours } from "./contract";
+import {
+  cutsBelowContract,
+  isRegularStaff,
+  weeklyContractHours,
+} from "./contract";
 import { keepsSupervision } from "./levelling";
 import { makeDraft } from "./repair";
 import { recomputeOvertimeFlags } from "./local-search";
@@ -380,6 +384,8 @@ export interface ClosingPhaseOptions {
   maxCompoundTries?: number;
   /** Most rounds of the goals. Default 10. */
   maxRounds?: number;
+  /** For `tradeWeekends` only: trades alone, also those that take a week below contract hours, to learn whom that guard keeps low (1.37.5). */
+  ignoreContractWeeks?: boolean;
 }
 
 /** One shift handed from its nurse to `to`. */
@@ -649,7 +655,7 @@ export function tradeWeekends(
 ): AssignmentDraft[] {
   return closingPhaseInOrder(assignments, context, weights, opts, [
     "weekendShare",
-    ...CLOSING_GOALS,
+    ...(opts.ignoreContractWeeks ? [] : CLOSING_GOALS),
   ]);
 }
 
@@ -964,8 +970,6 @@ function closingPhaseInOrder(
   let goal: ClosingGoal = goals[0];
   let weekendPart: WeekendPart = "runs";
   let forNurse = "";
-  /** True while a nurse above her number gives a weekend away (`pursueShare`, second part). */
-  let givingAway = false;
   /**
    * The weekend-days-off goal and the one after it hold every nurse to her own
    * weekend days off and single-day weekends, not only the schedule's totals.
@@ -1044,20 +1048,18 @@ function closingPhaseInOrder(
   };
 
   /**
-   * A weekend given away by a nurse above her number (1.35.2) and a holiday
-   * exchange (1.37.0) take no week further below a nurse's contract hours. The
-   * trade for a nurse a whole weekend below does not look at it: that is as the
-   * founder approved it in 1.33.0, and changing it is his decision
-   * (docs/DECISIONS.md).
+   * While weekends are traded or holidays exchanged, no move, of any goal,
+   * takes a week below a nurse's contract hours (`cutsBelowContract`; every
+   * trade since 1.37.5, founder's decision, docs/DECISIONS.md).
    */
   const cutsContractWeek = (
     staff: StaffInfo,
     before: number,
     after: number,
   ): boolean =>
-    (givingAway || goal === "holidayShare") &&
-    after < before - EPS &&
-    after < weeklyContractHours(staff) - EPS;
+    trading &&
+    !opts.ignoreContractWeeks &&
+    cutsBelowContract(staff, before, after);
 
   const weekHours = (rows: readonly AssignmentDraft[], week: string) =>
     rows
@@ -2209,10 +2211,7 @@ function closingPhaseInOrder(
           .sort((a, b) => ahead(a) - ahead(b) || rank(a) - rank(b));
         for (const id of takers) {
           forNurse = id;
-          givingAway = true;
-          const traded = tryShareNurse(id, giver);
-          givingAway = false;
-          if (traded) return true;
+          if (tryShareNurse(id, giver)) return true;
         }
       }
       return false;

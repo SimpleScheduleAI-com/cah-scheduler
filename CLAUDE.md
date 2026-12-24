@@ -5,7 +5,7 @@
 **CAH Scheduler** is a nurse scheduling application for Critical Access Hospitals (small rural hospitals, ≤25 beds). It automates complex staff scheduling while enforcing hard rules (safety/legal) and soft rules (fairness/preferences).
 
 - **GitHub:** https://github.com/SimpleScheduleAI-com/cah-scheduler
-- **Current version:** 1.37.4 (the top entry of `CHANGELOG.md`)
+- **Current version:** 1.37.5 (the top entry of `CHANGELOG.md`)
 - Stack: Next.js App Router, TypeScript strict, React 19 + Radix UI + Tailwind 4, SQLite via synchronous `better-sqlite3` + Drizzle ORM. Path alias `@/*` → `./src/*`.
 
 ---
@@ -54,7 +54,7 @@
 
 - Overtime (>40 h/week = HIGH penalty; extra ≤40 = LOW)
 - Preference matching (shift type + days off)
-- Weekends over the limit (a weekend is Saturday + Sunday, worked as a pair; at most 3 per 6-week period, scaled to the schedule's length; a regular nurse's Saturday/Sunday day off gives way to other nurses' weekends, and to a weekend trade when she is a whole weekend or more below her fair number; over six months of real schedules each nurse's share is in proportion to her hours)
+- Weekends over the limit (a weekend is Saturday + Sunday, worked as a pair; at most 3 per 6-week period, scaled to the schedule's length; a regular nurse's Saturday/Sunday day off gives way to other nurses' weekends, and to a weekend trade when she is a whole weekend or more below her fair number; no trade takes a week below a nurse's contract hours, 1.37.5; over six months of real schedules each nurse's share is in proportion to her hours)
 - Consecutive weekends (max 2; weekends worked in earlier schedules count, 1.34.0; the generator also counts those already in later schedules, 1.37.3)
 - Holiday fairness (holidays worked in real schedules over a rolling twelve months; a closing exchange evens them out, placement does not read the history yet)
 - Skill mix (diverse experience per shift)

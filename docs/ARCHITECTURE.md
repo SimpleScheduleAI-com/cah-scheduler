@@ -176,7 +176,9 @@ Generation is a pipeline, not one algorithm; it works by role (1.13.0) and aims 
    fair number (`weekend-fair-number.ts`) one weekend of a colleague of her
    role for two weekday shifts, finishes the build with and without the trades
    through everything below, and keeps the traded one only when it is no worse
-   on steps 1 to 10 of the fairness order, cover, overtime and agency. The
+   on steps 1 to 10 of the fairness order, cover, overtime and agency. Whether a
+   trade takes a week below contract hours is one function, `cutsBelowContract()`
+   (`contract.ts`), for every trade and the finished builds (1.37.5). The
    derived builds start from the baseline without its trades. After it, on the Fairness builds only (1.27.0),
    **extra weekends are handed off**: `handOffExtraWeekends()`
    (`agency.ts`), after the closing phase in

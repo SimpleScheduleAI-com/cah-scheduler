@@ -18,6 +18,7 @@ import {
   finishWithBothTrades,
   finishWithWeekendTrade,
   weekendShareRefusal,
+  withTradeRefusal,
 } from "@/lib/engine/scheduler/weekend-share-step";
 import {
   weekendShareFigures,
@@ -500,6 +501,8 @@ describe("the weekend trade", () => {
   });
 
   it("takes no weekend from per-diem or agency, nor from another role", () => {
+    // Two of them in the week of x's weekend, so contract hours do not stop it.
+    const LOW = "01-18 01-19 01-21 01-25 01-26 01-27";
     for (const over of [
       { employmentType: "per_diem" },
       { employmentType: "agency", homeUnit: null },
@@ -548,13 +551,18 @@ describe("the weekend trade", () => {
 describe("the trade's guards: the only possible trade breaks one, so none is made", () => {
   it("a hard rule: she would work seven days in a row", () => {
     refused(
-      [...rows("low", "01-05 01-06"), ...rows("hi", HI)],
+      [...rows("low", "01-11 01-12 01-25 01-26"), ...rows("hi", HI)],
       ctx([nurse("low"), nurse("hi")], {
-        // Two-hour days in another unit, Monday to Friday before both weekends.
+        // Two evening hours in another unit, Monday to Friday before both weekends.
         priorAssignments: icuRows(
           "low",
           "01-11 01-12 01-13 01-14 01-15 01-25 01-26 01-27 01-28 01-29",
-        ).map((r) => ({ ...r, endTime: "09:00", durationHours: 2 })),
+        ).map((r) => ({
+          ...r,
+          startTime: "19:00",
+          endTime: "21:00",
+          durationHours: 2,
+        })),
       }),
       "hard rule",
     );
@@ -610,9 +618,13 @@ describe("the trade's guards: the only possible trade breaks one, so none is mad
   });
 
   it("staff overtime: the weekend would take her week over 40 hours", () => {
+    // Both can spare 24 hours in a week, so contract hours do not stop it.
     refused(
-      [...rows("low", "01-05 01-06"), ...rows("hi", HI)],
-      ctx([nurse("low"), nurse("hi")], {
+      [
+        ...rows("low", "01-04 01-05 01-06 01-07 01-08"),
+        ...rows("hi", "01-13 01-14 01-16 01-17 01-28 01-29 01-30 01-31"),
+      ],
+      ctx([nurse("low", { fte: 0.9 }), nurse("hi", { fte: 0.6 })], {
         priorAssignments: icuRows("low", "01-11 01-12 01-13 01-25 01-26 01-27"),
       }),
       "overtime",
@@ -705,15 +717,15 @@ describe("the trade's guards: the only possible trade breaks one, so none is mad
   it("a night ending on the first day of the giver's approved leave", () => {
     refused(
       [
-        ...rows("low", "01-19N 01-21N"),
+        ...rows("low", "01-12N 01-14N"),
         ...rows("hi", "01-16N 01-17N 01-30N 01-31N"),
       ],
       ctx([nurse("low"), nurse("hi")], {
         staffLeaves: [
           {
             staffId: "hi",
-            startDate: "2027-01-22",
-            endDate: "2027-01-22",
+            startDate: "2027-01-15",
+            endDate: "2027-01-15",
             status: "approved",
           },
         ],
@@ -937,5 +949,108 @@ describe("the guard on the whole result", () => {
       a.date === "2027-01-18" ? { ...a, staffId: "low" } : a,
     );
     expect(weekendShareRefusal(moved, plain, context)).toBe("holiday shifts");
+  });
+});
+
+/**
+ * No trade takes a week below a nurse's contract hours (1.37.5; founder,
+ * 2026-12-24: "a nurse contracted 36 hours is working 24 in one and 48 in
+ * others, might not work"). At 0.9 a week is 36 hours, three shifts. The weeks
+ * here are those of Monday 01-04, 01-11, 01-18 and 01-25.
+ */
+describe("contract hours in every week, in every trade (1.37.5)", () => {
+  const at = (fte: number) => ({ fte });
+  /** Hours of the four weeks. */
+  const weeksOf = (list: AssignmentDraft[], id: string) =>
+    ["2027-01-04", "2027-01-11", "2027-01-18", "2027-01-25"].map((w) =>
+      list
+        .filter(
+          (a) => a.staffId === id && a.date >= w && a.date <= addDays(w, 6),
+        )
+        .reduce((n, a) => n + a.durationHours, 0),
+    );
+  // low has a full week, and room in the week of hi's weekend; hi likewise.
+  const across = () => [
+    ...rows("low", "01-04 01-05 01-06 01-12"),
+    ...rows("hi", "01-16 01-17 01-04 01-23 01-24"),
+  ];
+
+  it("refused when the nurse who takes the weekend would have a week below", () => {
+    const c = ctx([nurse("low", at(0.9)), nurse("hi", at(0.9))]);
+    // The one trade of the old rule: 36 hours to 12 in the week of 01-04.
+    refused(across(), c, "below contract");
+    expect(weeksOf(across(), "low")).toEqual([36, 12, 0, 0]);
+  });
+
+  it("refused when only the nurse who gives it would", () => {
+    // low has 48 hours in the first week and a contract of 24, so she can give
+    // two shifts of it; hi would go from 36 hours to 12 in the weekend's week.
+    const c = ctx([nurse("low", at(0.6)), nurse("hi", at(0.9))]);
+    const input = [
+      ...rows("low", "01-04 01-05 01-06 01-07"),
+      ...rows("hi", "01-14 01-16 01-17 01-23 01-24 01-30 01-31"),
+    ];
+    refused(input, c, "below contract");
+  });
+
+  it("made when every week keeps its hours", () => {
+    const c = ctx([nurse("low", at(0.9)), nurse("hi", at(0.9))]);
+    const input = [
+      ...rows("low", "01-11 01-12 01-14 01-25 01-26 01-27"),
+      ...rows("hi", "01-13 01-16 01-17 01-28 01-30 01-31"),
+    ];
+    const { out } = trade(input, c);
+    expect(weekendRowsOf(out, "low")).toBe(2);
+    for (const id of ["low", "hi"])
+      expect(weeksOf(out, id)).toEqual(weeksOf(input, id));
+  });
+
+  it("the finished build is held to it too, whatever ran after the trade", () => {
+    const c = ctx([nurse("low", at(0.9)), nurse("hi", at(0.9))]);
+    const plain = base();
+    const traded = trade(plain, c).out;
+    expect(weekendShareRefusal(traded, plain, c)).toBeNull();
+    // Stands for a later step that moved a weekday shift to another week.
+    const moved = traded.map((a) =>
+      a.staffId === "low" && a.date === "2027-01-25"
+        ? { ...a, date: "2027-01-05", shiftId: "d-2027-01-05" }
+        : a,
+    );
+    expect(weekendShareRefusal(moved, plain, c)).toBe("below contract");
+  });
+
+  it("the card names it as the reason for the nurses it kept from a trade", () => {
+    const c = ctx([nurse("low", at(0.9)), nurse("hi", at(0.9))]);
+    const input = across();
+    const { outcome, result } = finishWithWeekendTrade(
+      input,
+      c,
+      FAIR,
+      (assignments) => ({ assignments }),
+    );
+    expect(outcome).toEqual({
+      kept: false,
+      refused: null,
+      belowContract: ["low"],
+    });
+    const share = weekendShareFigures(result.assignments, c)!;
+    expect(withTradeRefusal(share, outcome).low).toMatchObject([
+      { staffId: "low", tradeWorse: "below contract" },
+    ]);
+    // Kept from it by something else: that is not the reason.
+    const onLeave = ctx([nurse("low", at(0.9)), nurse("hi", at(0.9))], {
+      staffLeaves: SATURDAYS.slice(1, 3).map((date) => ({
+        id: date,
+        staffId: "low",
+        startDate: date,
+        endDate: date,
+        status: "approved",
+      })) as unknown as StaffLeaveInfo[],
+    });
+    expect(
+      finishWithWeekendTrade(input, onLeave, FAIR, (assignments) => ({
+        assignments,
+      })).outcome.belowContract,
+    ).toBeUndefined();
   });
 });

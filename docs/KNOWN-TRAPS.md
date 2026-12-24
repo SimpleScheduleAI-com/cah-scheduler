@@ -880,6 +880,10 @@ for the closing phase.
   instead of 19 (stress B and H, seed 2, Med-Surg). A late step that changes
   which moves the next one finds must be judged on finished builds, as
   `finishWithWeekendTrade` does (`weekend-share-step.ts`).
+- **A trade that keeps everybody's total hours can still cut a week (1.37.5).** The trade of
+  1.33.0 took 36 hours to 24 in one week and gave them back in another; no figure of the card
+  shows it. Ask `cutsBelowContract` (a move) or `cutsAContractWeek` (two finished lists). A
+  test fixture for another guard must keep the trade inside one week, or this guard stops it first.
 - **Weekend counts must come from `weekend-fair-number.ts` (1.33.2).** The card once
   filtered nurses before the sums and the trade did not, so one nurse had two fair
   numbers. Use `weekendShares` and `weekendsWorkedByStaff`; never sum weekends yourself.

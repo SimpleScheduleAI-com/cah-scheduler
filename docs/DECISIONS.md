@@ -2254,7 +2254,8 @@ trade kept every week's contract hours, not only the total.
 
 **1.36.0.** The last point holds only where a nurse above her number gives a weekend away,
 the trade 1.35.0 added. In every trade it also changed the one of 1.33.0, which the founder
-approved as it was, and 23 of 78 schedules with no earlier one. **Open, for the founder:**
+approved as it was, and 23 of 78 schedules with no earlier one. **Open, for the founder**
+(answered the same day: yes, see 1.37.5 at the end):
 should the trade of 1.33.0 keep every week whole too? It would change those 23 (the totals the
 options are compared on stay the same) and protect a nurse from a week with one shift less, and
 so less pay in that week, made up in another. The holiday exchange, new in 1.36.0, keeps every
@@ -2473,3 +2474,22 @@ The founder, asked whether a shift under way should be refused: "Yes, from start
   callout in the middle of a shift has to be covered, and who covered has to be recorded.
 - **"Has started" and "is over" stay two reasons.** To do lists a swap as a record to close only
   when its shift is over; while the shift runs, the Swaps page shows it.
+
+## 2026-12-24: no weekend trade takes a week below contract hours (1.37.5)
+
+The founder, on the question of 1.36.0: "a nurse contracted 36 hours is working 24 in one and 48
+in others, might not work because it results in extra cost in terms of overtime. So I think we
+will need to handle that bit."
+
+- **Every trade, one function** (`cutsBelowContract`), on each move and on the finished build.
+  The closing goals that run again after a trade are held to it too; before any trade they are
+  not, because the decision was about trades.
+- **Measured before changing:** the trade cut weeks (36 hours to 24) but never made overtime or a
+  week above contract. The hours it took went to a week that was short.
+- **It costs almost nothing:** on 78 first schedules as many nurses stay below their fair number
+  as before.
+- **Accepted:** schedules with no history are no longer always those of 1.33.2.
+- **Not settled by this:** most uneven weeks do not come from trades.
+
+If wrong: hold `cutsContractWeek` (`closing-phase.ts`) to `goal === "holidayShare"` and drop the
+check in `weekendShareRefusal`.

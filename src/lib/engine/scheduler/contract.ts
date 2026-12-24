@@ -68,9 +68,25 @@ export function weeklyContractHours(
 }
 
 /**
- * True when some Monday-to-Sunday week of a nurse has fewer hours in `after`
- * than in `before` and ends below her contract hours, every unit's shifts
- * counted. The rows are two versions of one schedule.
+ * Whether a change of one Monday-to-Sunday week, from `before` to `after`
+ * hours, takes it below the nurse's contract hours, or further below. The one
+ * answer for every trade (1.37.5; founder, 2026-12-24): the weekend trades and
+ * the holiday exchange, move by move (closing-phase.ts), and the finished
+ * builds (`cutsAContractWeek`). A week of leave or one the schedule's edge cuts
+ * is held to the whole contract week too: a trade may not make it shorter.
+ */
+export function cutsBelowContract(
+  staff: Parameters<typeof weeklyContractHours>[0],
+  before: number,
+  after: number,
+): boolean {
+  return after < before - EPS && after < weeklyContractHours(staff) - EPS;
+}
+
+/**
+ * True when some week of a nurse is cut below her contract hours in `after`
+ * compared with `before` (`cutsBelowContract`), every unit's shifts counted.
+ * The rows are two versions of one schedule.
  */
 export function cutsAContractWeek(
   after: readonly AssignmentDraft[],
@@ -90,10 +106,13 @@ export function cutsAContractWeek(
   for (const [at, hours] of hoursOf(before)) {
     const staff = context.staffMap.get(at.slice(0, at.lastIndexOf(" ")));
     if (!staff) continue;
-    const left = now.get(at) ?? 0;
+    const elsewhere = outside.get(at) ?? 0;
     if (
-      left < hours - EPS &&
-      left + (outside.get(at) ?? 0) < weeklyContractHours(staff) - EPS
+      cutsBelowContract(
+        staff,
+        hours + elsewhere,
+        (now.get(at) ?? 0) + elsewhere,
+      )
     )
       return true;
   }

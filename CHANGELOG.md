@@ -6,6 +6,61 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.37.5] - 2026-12-24
+
+No weekend trade takes a week below a nurse's contract hours. The founder's decision of
+2026-12-24 on the question 1.36.0 left open: "a nurse contracted 36 hours is working 24 in one
+and 48 in others, might not work because it results in extra cost in terms of overtime. So I
+think we will need to handle that bit." No database change.
+
+### Changed
+
+- **The weekend trade of 1.33.0** (a nurse a whole weekend or more below her fair number takes
+  one from a colleague) is held to the same guard as the two later exchanges: no week of any
+  nurse in it goes below her contract hours, or further below. One function answers for every
+  trade, on each move and again on the finished schedule.
+- **The card says when that is why a nurse stays low or high:** "a trade would have left a nurse
+  short of her contract hours in a week".
+
+### Measured on 78 schedules with none before them
+
+- Before, trades cut 61 nurse-weeks in 24 Fairness schedules and 12 in 4 Cost ones, mostly from
+  36 hours to 24, each made up in a week that was short. Now none.
+- **The trade never caused overtime:** it put no week above 40 hours, nor above contract, before
+  or after.
+- 24 Fairness and 4 Cost schedules change. Places filled, charge nurses, supervisors, staff
+  overtime, unmet preferences, agency shifts, weekends in a row and over the limit are the same
+  in each, and as many nurses stay below their fair number as before (73 and 41): another trade
+  was found.
+- **So a schedule with no history is no longer always the one 1.33.2 made.** That was a rule of
+  the outside review; these schedules differ from it by this decision. The review's own six
+  first schedules, its five in a row made forward and backward, and 24 more such chains in
+  other orders are unchanged.
+- **60 later schedules, made from the same starting point by both versions:** 17 Fairness and 7
+  Cost schedules change. None is worse on cover, overtime, preferences, agency, weekends in a row
+  or single weekend days. Two more nurses stay below their fair number (87 to 89, of 60
+  schedules), and two nurses read the new reason on the card.
+
+### Not changed
+
+- **Weeks can still be uneven.** The trades caused very few of the short weeks. Most come from
+  how shifts are placed, and from schedules with fewer shifts than the contracts add up to.
+
+### Files
+
+- `src/lib/engine/scheduler/contract.ts` (`cutsBelowContract`), `closing-phase.ts`,
+  `weekend-share-step.ts`, `src/lib/scenarios/variant-wording.ts`
+- Tests: more cases in `scheduler/weekend-share.trade.test.ts`,
+  `scenarios/variant-wording.test.ts`; `scheduler/weekend-six-months.test.ts` turned round for
+  the decision; four fixtures in the first moved so that this guard is not what stops the trade;
+  the recorded figures in `integration/variants.test.ts` (the same as in 1.35.2); in
+  `integration/weekends-over-six-months.test.ts` the growth of the gap is counted from 2.1
+  weekends when the second schedule is more even than that. Its fixed limits are as they were
+- Documents: `RULES_SPECIFICATION.md` (§4.2, §4.4), `CLAUDE.md`, `docs/05-scheduling-rules.md`,
+  `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/KNOWN-TRAPS.md`
+
+---
+
 ## [1.37.4] - 2026-12-24
 
 A swap and a raised hand stop when the shift starts, not when it is over. The founder's

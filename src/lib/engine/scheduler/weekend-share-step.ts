@@ -22,6 +22,7 @@ import {
 import { computeCoverage } from "@/lib/staffing/coverage";
 import { shiftNeed } from "@/lib/staffing/need";
 import { tradeWeekends } from "./closing-phase";
+import { cutsAContractWeek } from "./contract";
 import { endsOnLeave } from "./night-before-leave";
 import { finishWithHolidayExchange } from "./holiday-exchange-step";
 import type { AssignmentDraft, SchedulerContext, WeightProfile } from "./types";
@@ -43,6 +44,8 @@ export interface WeekendShareOutcome {
   refused: WeekendShareRefusal | null;
   /** Only when refused: the nurses who are closer to their fair number in the build that was not kept. */
   wouldHelp?: string[];
+  /** The nurses a trade would have brought closer to their number, had it not taken a week below a nurse's contract hours (1.37.5); absent when none. */
+  belowContract?: string[];
   /** The holiday exchange that came after it (1.36.0); absent when none was found. */
   holidays?: {
     kept: boolean;
@@ -142,7 +145,8 @@ export const nightsBeforeLeave = (
 /**
  * What speaks against the finished build `traded` compared with the finished
  * build `plain`; null when nothing does. It must cover at least as much
- * (places filled, charge nurses, supervisors), hold no more agency shifts and
+ * (places filled, charge nurses, supervisors), cut no week below a nurse's
+ * contract hours (1.37.5), hold no more agency shifts and
  * no more nights that end on a nurse's leave, not be less fair on the fairness
  * order's steps 1 to 10 (the first step on which the two differ decides, as
  * everywhere; staff overtime is step 1), staff every public holiday the same
@@ -158,6 +162,7 @@ export function weekendShareRefusal(
 ): WeekendShareRefusal | null {
   const less = coverRefusal(traded, plain, context);
   if (less) return less;
+  if (cutsAContractWeek(traded, plain, context)) return "below contract";
   const figuresOf = (list: AssignmentDraft[]) => ({
     ...fairnessFigures(list, context.staffMap, decidingFigureOptions(context)),
     weekendShare: weekendShareFigures(list, context) ?? undefined,
@@ -181,6 +186,38 @@ export function weekendShareRefusal(
   if ((off.below - offBefore.below || off.above - offBefore.above) >= 0)
     return "no nurse helped";
   return null;
+}
+
+/** The nurses clearly off their fair number in `before` who are closer to it in `after`. */
+const closerIn = (
+  after: readonly AssignmentDraft[],
+  before: readonly AssignmentDraft[],
+  context: SchedulerContext,
+): string[] =>
+  [belowIn, aboveIn].flatMap((off) => {
+    const left = off(after, context);
+    return [...off(before, context)]
+      .filter(([id, n]) => (left.get(id) ?? 0) < n)
+      .map(([id]) => id);
+  });
+
+/**
+ * The nurses whom only the contract hours of a week keep from a trade (1.37.5),
+ * for the card: `list`, on which no more trades were found, is searched once
+ * more without that guard. What this search finds is never used.
+ */
+function heldByContract(
+  list: AssignmentDraft[],
+  context: SchedulerContext,
+  weights: Pick<WeightProfile, "costPolicy">,
+): { belowContract?: string[] } {
+  if (belowIn(list, context).size + aboveIn(list, context).size === 0)
+    return {};
+  const freer = tradeWeekends(list, context, weights, {
+    ignoreContractWeeks: true,
+  });
+  const ids = freer === list ? [] : closerIn(freer, list, context);
+  return ids.length > 0 ? { belowContract: ids } : {};
 }
 
 /** A build finished with or without the trades. */
@@ -212,9 +249,14 @@ export function finishWithWeekendTrade<
 ): FinishedBuild<T> {
   const tradedList = tradeWeekends(closed, context, weights);
   const plain = finished ?? finish(closed);
-  const none = { kept: false, refused: null };
+  const held = heldByContract(tradedList, context, weights);
   if (tradedList === closed)
-    return { result: plain, plain, closed, outcome: none };
+    return {
+      result: plain,
+      plain,
+      closed,
+      outcome: { kept: false, refused: null, ...held },
+    };
   const traded = finish(tradedList);
   const refused = weekendShareRefusal(
     traded.assignments,
@@ -226,19 +268,14 @@ export function finishWithWeekendTrade<
       result: traded,
       plain,
       closed: tradedList,
-      outcome: { kept: true, refused: null },
+      outcome: { kept: true, refused: null, ...held },
     };
-  const wouldHelp = [belowIn, aboveIn].flatMap((off) => {
-    const after = off(traded.assignments, context);
-    return [...off(plain.assignments, context)]
-      .filter(([id, n]) => (after.get(id) ?? 0) < n)
-      .map(([id]) => id);
-  });
+  const wouldHelp = closerIn(traded.assignments, plain.assignments, context);
   return {
     result: plain,
     plain,
     closed,
-    outcome: { kept: false, refused, wouldHelp },
+    outcome: { kept: false, refused, wouldHelp, ...held },
   };
 }
 
@@ -284,19 +321,27 @@ export function finishWithBothTrades<
 
 /**
  * `share` with, on each low or high nurse a trade would have helped, the way in which
- * the finished build with the trades was worse. The others read that no trade
- * was possible, also when the trades helped nobody in the end.
+ * the finished build with the trades was worse, or that it would have taken a
+ * week below contract hours. The others read that no trade was possible, also
+ * when the trades helped nobody in the end.
  */
 export function withTradeRefusal(
   share: WeekendShareFigures,
   trade: WeekendShareOutcome | undefined,
 ): WeekendShareFigures {
-  const worse = trade?.refused;
-  if (!worse || worse === "no nurse helped") return share;
+  const worse = trade?.refused === "no nurse helped" ? null : trade?.refused;
+  const whyNot = (id: string): WeekendShareRefusal | null | undefined =>
+    worse && trade?.wouldHelp?.includes(id)
+      ? worse
+      : trade?.belowContract?.includes(id)
+        ? "below contract"
+        : null;
+  if (!worse && !trade?.belowContract) return share;
   const marked = <N extends { staffId: string }>(list: N[]): N[] =>
-    list.map((n) =>
-      trade.wouldHelp?.includes(n.staffId) ? { ...n, tradeWorse: worse } : n,
-    );
+    list.map((n) => {
+      const tradeWorse = whyNot(n.staffId);
+      return tradeWorse ? { ...n, tradeWorse } : n;
+    });
   return {
     ...share,
     low: marked(share.low),

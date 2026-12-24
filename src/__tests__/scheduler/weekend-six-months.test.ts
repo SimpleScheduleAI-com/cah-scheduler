@@ -658,11 +658,25 @@ describe("what a trade may not do (1.35.2)", () => {
       expect([...seen]).toContain("below contract");
     });
 
-    it("do not stop the trade for a nurse a whole weekend below, which is as in 1.33.0", () => {
-      const { made, below } = trade(
+    it("hold for the trade of a nurse a whole weekend below as well (1.37.5)", () => {
+      // b would give two shifts of the week after for the weekend: her week
+      // of March 15 would go from 24 hours to none.
+      const { made, seen, below } = trade(
         [nurse("a"), nurse("b"), nurse("c")],
         { a: 8, b: 0, c: 4 },
         [...weekends("a", 1), ...on("b", ["2027-03-16", "2027-03-17"])],
+      );
+      expect(below).toBeGreaterThan(0);
+      expect(made).toBe(false);
+      expect([...seen]).toContain("below contract");
+    });
+
+    it("the same trade is made when her shifts are in the weekend's own week", () => {
+      const sameWeek = [1, 2].map((d) => addDays(HERE[0], -d));
+      const { made, below } = trade(
+        [nurse("a"), nurse("b"), nurse("c")],
+        { a: 8, b: 0, c: 4 },
+        [...weekends("a", 1), ...on("b", sameWeek)],
       );
       expect(below).toBeGreaterThan(0);
       expect(made).toBe(true);

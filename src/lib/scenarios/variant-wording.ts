@@ -653,9 +653,11 @@ const exchangeWords = (worse: WeekendShareRefusal | undefined): string =>
     : "no exchange was possible";
 
 const tradeWords = (worse: WeekendShareRefusal | undefined): string =>
-  worse
-    ? `trading weekends would have made the schedule worse in another way: ${TRADE_WORSE_WORDS[worse]}`
-    : "no trade was possible";
+  worse === "below contract"
+    ? "a trade would have left a nurse short of her contract hours in a week"
+    : worse
+      ? `trading weekends would have made the schedule worse in another way: ${TRADE_WORSE_WORDS[worse]}`
+      : "no trade was possible";
 
 /** What would have been worse with the weekend trades, by the guard's reason. */
 const TRADE_WORSE_WORDS: Record<WeekendShareRefusal, string> = {
