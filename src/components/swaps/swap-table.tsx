@@ -70,7 +70,12 @@ export function SwapTable<T extends SwapRow>({
           const practice = isPracticeSwap(req);
           const { standing, text } = swapStanding(req, "manager");
           // Said by the badge when a nurse declined.
-          const reason = text.endsWith(" declined") ? null : denialText(req);
+          const reason =
+            standing === "stopped"
+              ? req.stopped
+              : text.endsWith(" declined")
+                ? null
+                : denialText(req);
           const name = `${req.requestor?.firstName} ${req.requestor?.lastName}`;
           const ready = standing === "ready";
           return (
@@ -109,15 +114,18 @@ export function SwapTable<T extends SwapRow>({
               <StatusCell
                 label={text}
                 variant={
-                  standing === "waiting" ? "outline" : STATUS_COLORS[req.status]
+                  standing === "waiting" || standing === "stopped"
+                    ? "outline"
+                    : STATUS_COLORS[req.status]
                 }
                 note={reason}
               />
               <ListCell on="actions">
                 <RowActions
                   of={name}
+                  // One that cannot go ahead can only be denied.
                   primary={
-                    req.status === "pending"
+                    ready || standing === "waiting"
                       ? {
                           label: ready ? "Approve" : "Review",
                           variant: ready ? "default" : "outline",

@@ -43,6 +43,8 @@ export type OpenShiftTableRow = Parameters<typeof openShiftStatusBadge>[0] & {
         reasons: string[];
       }[]
     | null;
+  /** Not counted, but over: who covered it can still be recorded. */
+  canRecord?: boolean;
   notChecked?: boolean;
   filledByName?: string | null;
   interests?: unknown[];
@@ -157,7 +159,7 @@ export function OpenShiftTable<T extends OpenShiftTableRow>({
                   // Also when nobody is listed: an agency can be asked.
                   // Not when its schedule is gone: it can only be cancelled.
                   primary={
-                    waits && req.counted !== false
+                    waits && (req.counted !== false || req.canRecord)
                       ? { label: "Review", onClick: () => onReview(req) }
                       : undefined
                   }

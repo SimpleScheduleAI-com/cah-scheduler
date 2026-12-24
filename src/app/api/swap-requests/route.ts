@@ -1,12 +1,9 @@
 import { db } from "@/db";
-import { realShifts, swapCounts } from "@/lib/schedules/current";
-import { loadAllSchedules } from "@/lib/schedules/current-db";
 import {
   shiftSwapRequest,
   staff,
   assignment,
   shift,
-  shiftDefinition,
   exceptionLog,
   notification,
 } from "@/db/schema";
@@ -22,7 +19,7 @@ import {
   composeSwapProposed,
   composeSwapRequested,
 } from "@/lib/notifications/notify";
-import { hospitalToday, shiftHasEnded } from "@/lib/date/hospital-time";
+import { hospitalToday } from "@/lib/date/hospital-time";
 import {
   tellAgreementRecorded,
   tellOpenRequestLogged,
@@ -31,27 +28,16 @@ import { swapRefusal } from "@/lib/swap/swap-check";
 import {
   cannotSwapText,
   readSwapShift,
+  readSwapShifts,
   swapShiftRule,
+  swapStopRule,
+  swapStopSentence,
 } from "@/lib/swap/swap-shift";
 import {
   NOBODY_AGREED_NOTE,
   isOpenSwap,
   withAgreement,
 } from "@/lib/swap/swap-agreement";
-
-/** Day, evening, night or on call; null when the shift is gone. */
-function shiftTypeOf(
-  row: { shiftDefinitionId: string } | null | undefined,
-): string | null {
-  if (!row) return null;
-  return (
-    db
-      .select({ shiftType: shiftDefinition.shiftType })
-      .from(shiftDefinition)
-      .where(eq(shiftDefinition.id, row.shiftDefinitionId))
-      .get()?.shiftType ?? null
-  );
-}
 
 export async function GET(request: Request) {
   if (nurseWithoutStaff(request)) return nurseWithoutStaffResponse();
@@ -67,69 +53,38 @@ export async function GET(request: Request) {
   const staffId =
     role === "nurse" && callerStaffId ? callerStaffId : queryStaffId;
 
-  // Get all requests
+  // Everything the rows need, read once for the whole list.
   const allRequests = db.select().from(shiftSwapRequest).all();
-  const { waits } = realShifts(loadAllSchedules());
-  const definitions = new Map(
+  const people = new Map(
     db
-      .select()
-      .from(shiftDefinition)
+      .select({
+        id: staff.id,
+        firstName: staff.firstName,
+        lastName: staff.lastName,
+      })
+      .from(staff)
       .all()
-      .map((d) => [d.id, d]),
+      .map(({ id, ...name }) => [id, name]),
   );
-  const shiftWaits = (s: typeof shift.$inferSelect) => {
-    const def = definitions.get(s.shiftDefinitionId);
-    return waits({
-      ...s,
-      isOver: !!def && shiftHasEnded({ ...def, date: s.date }),
-    });
+  const nameOf = (id: string) => {
+    const p = people.get(id);
+    return p ? `${p.firstName} ${p.lastName}` : "the nurse named in it";
   };
-
+  const shifts = readSwapShifts(allRequests);
+  const stopOf = swapStopRule();
   const signIn = new Set(staffWhoCanSignIn());
 
-  // Enrich with staff and assignment details
   const enriched = allRequests.map((req) => {
-    const requestor = db
-      .select()
-      .from(staff)
-      .where(eq(staff.id, req.requestingStaffId))
-      .get();
-    const target = req.targetStaffId
-      ? db.select().from(staff).where(eq(staff.id, req.targetStaffId)).get()
-      : null;
-    const requestorAssignment = db
-      .select()
-      .from(assignment)
-      .where(eq(assignment.id, req.requestingAssignmentId))
-      .get();
-    const targetAssignment = req.targetAssignmentId
-      ? db
-          .select()
-          .from(assignment)
-          .where(eq(assignment.id, req.targetAssignmentId))
-          .get()
-      : null;
-
-    // Get shift dates
-    const requestorShift = requestorAssignment
-      ? db
-          .select()
-          .from(shift)
-          .where(eq(shift.id, requestorAssignment.shiftId))
-          .get()
-      : null;
-    const targetShift = targetAssignment
-      ? db
-          .select()
-          .from(shift)
-          .where(eq(shift.id, targetAssignment.shiftId))
-          .get()
-      : null;
-
+    const own = shifts.get(req.requestingAssignmentId);
+    const other = shifts.get(req.targetAssignmentId ?? "");
+    const stop =
+      req.status === "pending"
+        ? stopOf(req, (id) => shifts.get(id), nameOf)
+        : null;
     return {
       ...req,
-      /** In the counts here, on the dashboard and in the menu. */
-      counted: swapCounts(shiftWaits, [requestorShift, targetShift]),
+      /** Why a waiting request can no longer go ahead: it is in no count then. */
+      stopped: stop && swapStopSentence(stop),
       /** For the manager: whom the app cannot tell anything. */
       ...(role === "nurse"
         ? {}
@@ -138,16 +93,15 @@ export async function GET(request: Request) {
               (id) => id !== null && !signIn.has(id),
             ),
           }),
-      requestor: requestor
-        ? { firstName: requestor.firstName, lastName: requestor.lastName }
-        : null,
-      target: target
-        ? { firstName: target.firstName, lastName: target.lastName }
-        : null,
-      requestorShiftDate: requestorShift?.date || null,
-      targetShiftDate: targetShift?.date || null,
-      requestorShiftType: shiftTypeOf(requestorShift),
-      targetShiftType: shiftTypeOf(targetShift),
+      requestor: people.get(req.requestingStaffId) ?? null,
+      target: people.get(req.targetStaffId ?? "") ?? null,
+      requestorShiftDate: own?.date ?? null,
+      targetShiftDate: other?.date ?? null,
+      requestorShiftType: own?.shiftType ?? null,
+      targetShiftType: other?.shiftType ?? null,
+      /** Its schedule is a draft: nobody has been told of the shift. */
+      requestorShiftInDraft: own?.scheduleStatus === "draft",
+      targetShiftInDraft: other?.scheduleStatus === "draft",
     };
   });
 

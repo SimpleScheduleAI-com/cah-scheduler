@@ -29,6 +29,8 @@ interface CoverageFacts<C> {
   status: string;
   /** False: its schedule was archived or replaced (`actionablePlaces`). */
   counted?: boolean;
+  /** Not counted, but over: who covered it can still be recorded. */
+  canRecord?: boolean;
   /** From the check just made; empty for a closed request. */
   recommendations: C[] | null;
   /** Why none of the hospital's own staff can take it. */
@@ -55,7 +57,11 @@ export function coverageAnswer<C extends { staffId: string }>(
     );
   }
   if (request.counted === false)
-    return say("Its schedule was archived or replaced by another one.");
+    return say(
+      request.canRecord
+        ? "The shift is over and its schedule is archived. You can still record who covered it."
+        : "Its schedule was archived or replaced by another one.",
+    );
   if (request.notChecked)
     return say(
       "The app could not check who can take this shift. Reload the page.",

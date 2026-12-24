@@ -77,7 +77,7 @@ export async function GET() {
     .orderBy(shift.date)
     .all();
 
-  const { counts } = actionablePlaces();
+  const { counts, canRecord } = actionablePlaces();
 
   // Refresh recommendations live for pending/approved records so hoursThisWeek and
   // isOvertime always reflect current week totals, not the stale snapshot from when
@@ -85,8 +85,14 @@ export async function GET() {
   // again too, and goes back to pending when somebody now can.
   const enriched = await Promise.all(
     coverageRequests.map(async (row) => {
-      // In the counts here, on the dashboard and in the menu.
-      const r = { ...row, counted: counts({ ...row, date: row.shiftDate }) };
+      const place = { ...row, date: row.shiftDate };
+      const r = {
+        ...row,
+        /** In the counts here, on the dashboard and in the menu. */
+        counted: counts(place),
+        /** Not counted, but who covered it can be recorded. */
+        canRecord: canRecord(place),
+      };
       // Closed: what was recommended then says nothing now.
       if (!stillNeedsNurse(r.status)) {
         const cover = r.status === "filled" ? openShiftCover(r) : null;
@@ -103,7 +109,8 @@ export async function GET() {
       }
       // Its schedule was archived or replaced: nobody is looked for, and one that
       // nobody could take stays closed.
-      if (!r.counted) return { ...r, recommendations: [], everyone: [] };
+      if (!r.counted && !r.canRecord)
+        return { ...r, recommendations: [], everyone: [] };
       try {
         const found = await findCandidatesForShift(
           r.shiftId,
@@ -112,9 +119,10 @@ export async function GET() {
         );
         return {
           ...r,
-          status: reopenIfCoverable(r, r.shiftDate, found)
-            ? ("pending_approval" as const)
-            : r.status,
+          status:
+            r.counted && reopenIfCoverable(r, r.shiftDate, found)
+              ? ("pending_approval" as const)
+              : r.status,
           recommendations: found.candidates,
           escalationStepsChecked: found.escalationStepsChecked,
           nobodyReason: found.nobodyReason,

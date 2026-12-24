@@ -71,6 +71,8 @@ export function OpenShiftBoard() {
           description: data.error ?? "Please try again.",
           variant: "error",
         });
+        // Her board was out of date: show what is open now.
+        await refresh();
         return;
       }
       addToast({

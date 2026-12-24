@@ -23,23 +23,34 @@ export interface PlaceShift {
 }
 
 export interface ActionablePlaces {
-  /** The manager can act on it, also after the shift, to record who worked it. */
+  /** It can wait for the manager: in the counts, and somebody can be put on it. */
   counts: (place: PlaceShift) => boolean;
+  /**
+   * The shift is over and its schedule, posted once and archived since, is still
+   * the record of what was worked: nothing waits, but who covered it can be
+   * recorded, as a correction.
+   */
+  canRecord: (place: PlaceShift) => boolean;
   /** A nurse can still offer to work it: it counts and is not over. */
   forNurses: (place: PlaceShift) => boolean;
 }
 
 /** Reads the schedules once; the answers are for this moment, so do not keep them. */
 export function actionablePlaces(): ActionablePlaces {
-  const { waits } = realShifts(loadAllSchedules());
+  const real = realShifts(loadAllSchedules());
   const now = new Date();
   const today = hospitalToday(now);
   const isOver = (p: PlaceShift) => p.date <= today && shiftHasEnded(p, now);
-  const ask = (p: PlaceShift, over: boolean) =>
-    waits({ scheduleId: p.scheduleId, date: p.date, isOver: over });
+  const asked = (p: PlaceShift, over: boolean) => ({
+    scheduleId: p.scheduleId,
+    date: p.date,
+    isOver: over,
+  });
+  const counts = (p: PlaceShift) => real.waits(asked(p, isOver(p)));
   return {
-    counts: (p) => ask(p, isOver(p)),
-    forNurses: (p) => !isOver(p) && ask(p, false),
+    counts,
+    canRecord: (p) => isOver(p) && !counts(p) && real.counts(asked(p, true)),
+    forNurses: (p) => !isOver(p) && real.waits(asked(p, false)),
   };
 }
 
@@ -60,12 +71,17 @@ function readPlace(shiftId: string): PlaceShift | undefined {
 /** Why nobody can be put on this shift, whoever it is; null when somebody can. */
 export function placeRefusal(shiftId: string): string | null {
   const place = readPlace(shiftId);
-  if (!place || actionablePlaces().counts(place)) return null;
+  if (!place) return null;
+  const places = actionablePlaces();
+  if (places.counts(place) || places.canRecord(place)) return null;
   return "This shift is in a schedule that was archived or replaced by another one, so nobody can be put on it.";
 }
 
-/** Whether a nurse can still raise a hand for this shift. */
-export function takesHands(shiftId: string): boolean {
+/** Why a nurse cannot raise a hand for this shift any more; null when it is open to her. */
+export function handsClosed(shiftId: string): string | null {
   const place = readPlace(shiftId);
-  return !!place && actionablePlaces().forNurses(place);
+  if (place && actionablePlaces().forNurses(place)) return null;
+  return place && shiftHasEnded(place)
+    ? "it is already over"
+    : "the schedule changed";
 }

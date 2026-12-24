@@ -6,7 +6,6 @@
  * A request stores who held each shift when it was made. The shift can change
  * hands afterwards, so approval must ask again, inside its own transaction.
  */
-import { formatDay } from "@/lib/date/display";
 import { db } from "@/db";
 import {
   assignment,
@@ -17,16 +16,11 @@ import {
 } from "@/db/schema";
 import { and, eq, or } from "drizzle-orm";
 import {
-  isOpenSwap,
   notAgreedMessage,
   sidesStillToAgree,
   type NotAgreed,
 } from "@/lib/swap/swap-agreement";
-import {
-  readSwapShift,
-  swapShiftRule,
-  swapShiftText,
-} from "@/lib/swap/swap-shift";
+import { readSwapShift, swapStopRule } from "@/lib/swap/swap-shift";
 
 /** Why a swap request can no longer be approved. */
 export interface SwapRequestProblem {
@@ -51,33 +45,11 @@ function staffNameOf(staffId: string): string {
   return row ? `${row.firstName} ${row.lastName}` : "the nurse named in it";
 }
 
-/** Why a shift of the request can no longer change hands (`swapShiftRule`), or null. */
-function shiftProblem(
-  assignmentId: string,
-  holderId: string,
-  rule: ReturnType<typeof swapShiftRule>,
-): SwapRequestProblem | null {
-  const row = readSwapShift(assignmentId);
-  const stop = row && rule(row, holderId);
-  if (row && !stop) return null;
-
-  const staffName = staffNameOf(holderId);
-  const what =
-    row && stop
-      ? `the shift on ${formatDay(row.date)} ${swapShiftText(stop, staffName)}`
-      : `${staffName}'s shift no longer exists`;
-  return {
-    staffId: holderId,
-    staffName,
-    message: `This swap can no longer be approved: ${what}. Deny this request.`,
-  };
-}
-
 /**
  * Reads the request and its shifts as they are NOW. Null when the request is
  * still waiting and each shift it names can still change hands: assigned to the
- * person it names, in a schedule that is still the real one, and not over. Call it inside the
- * transaction that writes the approval.
+ * person it names, in a schedule that is still the real one, and not over
+ * (`swapStopRule`). Call it inside the transaction that writes the approval.
  */
 export function swapRequestProblem(
   requestId: string,
@@ -101,17 +73,13 @@ export function swapRequestProblem(
       message: alreadyDecidedMessage(request.status),
     };
   }
-  const rule = swapShiftRule();
-  const own = shiftProblem(
-    request.requestingAssignmentId,
-    request.requestingStaffId,
-    rule,
-  );
-  if (own || isOpenSwap(request)) return own;
-  return shiftProblem(
-    request.targetAssignmentId!,
-    request.targetStaffId!,
-    rule,
+  const stop = swapStopRule()(request, readSwapShift, staffNameOf);
+  return (
+    stop && {
+      staffId: stop.staffId,
+      staffName: stop.staffName,
+      message: `This swap can no longer be approved: ${stop.what}. Deny this request.`,
+    }
   );
 }
 

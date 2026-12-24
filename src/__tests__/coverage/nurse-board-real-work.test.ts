@@ -162,7 +162,7 @@ describe.each(Object.entries(gone))("%s", (_, leave) => {
     const res = await w.hand("POST");
     expect(res.status).toBe(409);
     expect(res.body.error).toBe(
-      "This open shift is no longer taking interest.",
+      "This shift is not open any more: the schedule changed.",
     );
     expect(w.hands()).toEqual([]);
     // No audit entry and no message either.
@@ -382,4 +382,130 @@ it("leave approved in a schedule that was replaced calls nobody to its shifts", 
       .notifications.filter((n) => n.staffId !== "james")
       .map((n) => n.title),
   ).toEqual([]);
+});
+
+/**
+ * Who covered a shift that was worked is a correction, not work to be done: an
+ * archived schedule that had been posted counts in every history, so it can
+ * still be recorded there. The first 1.37.3 refused it.
+ */
+describe("the shift is over and its place was never filled", () => {
+  const AFTER = new Date("2026-04-02T17:00:00Z");
+  const fills = {
+    "open shift, fill": (w: Board) =>
+      w.putOpenShift(w.id, { action: "fill", filledByStaffId: "olivia" }),
+    "open shift, approve": (w: Board) =>
+      w.putOpenShift(w.id, { action: "approve", selectedStaffId: "olivia" }),
+    callout: (w: Board) =>
+      w.putCallout(w.calloutRow(w.put("james", day(22))), {
+        replacementStaffId: "olivia",
+        replacementSource: "overtime",
+        status: "filled",
+      }),
+  };
+
+  describe.each(Object.entries(fills))("%s", (_, fill) => {
+    it.each([
+      ["posted", () => {}],
+      ["posted, then archived", (w: Board) => w.archive()],
+    ])("%s: recorded", async (_n, change: (w: Board) => void) => {
+      const w = await board();
+      change(w);
+      vi.setSystemTime(AFTER);
+      const res = await fill(w);
+      expect(res.body.error).toBeUndefined();
+      expect(res.status).toBe(200);
+      expect(
+        w
+          .everything()
+          .assignments.filter(
+            (a) =>
+              a.staffId === "olivia" &&
+              a.status === "assigned" &&
+              [day(20), day(22)].some((d) => a.shiftId.endsWith(d)),
+          ),
+      ).toHaveLength(1);
+    });
+
+    it.each(
+      Object.entries(gone).filter(
+        ([name]) => name !== "the posted schedule was archived",
+      ),
+    )("%s: refused, nothing changes", async (_n, change) => {
+      const w = await board();
+      change(w);
+      vi.setSystemTime(AFTER);
+      const kept = () =>
+        w.everything().assignments.filter((a) => a.staffId === "olivia");
+      const before = kept();
+      const res = await fill(w);
+      expect(res.status).toBe(409);
+      expect(res.body.error).toMatch(NOT_REAL);
+      expect(kept()).toEqual(before);
+    });
+  });
+
+  it("in the archived schedule it waits for nobody, but the manager can open it", async () => {
+    const w = await board();
+    w.db.update(w.schema.openShift).set({ status: "no_candidates" }).run();
+    const out = w.calloutRow(w.put("james", day(22)));
+    w.archive();
+    vi.setSystemTime(AFTER);
+    expect(await w.waiting()).toEqual({ toDo: 0, menu: 0, page: 0, nurse: 0 });
+    const listed = await w.managers();
+    // Looking at the list opens nothing again.
+    expect(w.row().status).toBe("no_candidates");
+    expect(listed).toMatchObject({ counted: false, canRecord: true });
+    expect(
+      listed.recommendations.map((c: { staffId: string }) => c.staffId),
+    ).toContain("olivia");
+    const callouts = (await (
+      await (await import("@/app/api/callouts/route")).GET()
+    ).json()) as { id: string }[];
+    expect(callouts.find((c) => c.id === out)).toMatchObject({
+      counted: false,
+      canRecord: true,
+    });
+  });
+
+  it.each(Object.entries(gone))(
+    "a shift still to come cannot be opened: %s",
+    async (_n, change) => {
+      const w = await board();
+      change(w);
+      expect(await w.managers()).toMatchObject({
+        counted: false,
+        canRecord: false,
+      });
+    },
+  );
+});
+
+describe("a hand refused says why", () => {
+  it.each([
+    [
+      "filled",
+      (w: Board) => w.db.update(w.schema.openShift).set({ status: "filled" }),
+      "This shift is not open any more: somebody else covers it.",
+    ],
+    [
+      "cancelled",
+      (w: Board) =>
+        w.db.update(w.schema.openShift).set({ status: "cancelled" }),
+      "This shift is not open any more: the request was closed.",
+    ],
+  ])("%s", async (_n, change, why) => {
+    const w = await board();
+    change(w).run();
+    const res = await w.hand("POST");
+    expect(res).toMatchObject({ status: 409, body: { error: why } });
+  });
+
+  it("over", async () => {
+    const w = await board();
+    vi.setSystemTime(new Date("2026-03-21T01:30:00Z"));
+    expect((await w.hand("POST")).body.error).toBe(
+      "This shift is not open any more: it is already over.",
+    );
+  });
 });

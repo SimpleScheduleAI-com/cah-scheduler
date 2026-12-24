@@ -170,8 +170,11 @@ interface Person {
 }
 
 export interface SwapStanding {
-  /** Waiting for a nurse, ready for the manager, or decided. */
-  standing: "waiting" | "ready" | "decided";
+  /**
+   * Waiting for a nurse, ready for the manager, decided, or stopped: nobody has
+   * decided it, and it can no longer go ahead.
+   */
+  standing: "waiting" | "ready" | "decided" | "stopped";
   text: string;
 }
 
@@ -181,14 +184,37 @@ export function swapStanding(
     denialReason: string | null;
     requestor: Person | null;
     target: Person | null;
+    /** Why it can no longer go ahead (`swapStopRule`), as the list route says it. */
+    stopped?: string | null;
   },
   reader: "manager" | "nurse",
+  /** The nurse who reads it on her own page: what she did herself reads "You". */
+  readerId?: string | null,
 ): SwapStanding {
+  const readerSide =
+    readerId === request.requestingStaffId
+      ? request.requestor
+      : readerId === request.targetStaffId
+        ? request.target
+        : null;
   if (request.status !== "pending") {
     if (request.status === "cancelled" && isWithdrawn(request.denialReason))
-      return { standing: "decided", text: request.denialReason! };
-    const who =
+      return {
+        standing: "decided",
+        // Only the nurse who asked can withdraw.
+        text:
+          readerId === request.requestingStaffId
+            ? withdrawnReason("You")
+            : request.denialReason!,
+      };
+    const name =
       request.status === "denied" ? declinedBy(request.denialReason) : null;
+    const who =
+      name &&
+      readerSide &&
+      name === `${readerSide.firstName} ${readerSide.lastName}`
+        ? "You"
+        : name;
     return {
       standing: "decided",
       text: who
@@ -196,6 +222,7 @@ export function swapStanding(
         : request.status.charAt(0).toUpperCase() + request.status.slice(1),
     };
   }
+  if (request.stopped) return { standing: "stopped", text: "Cannot go ahead" };
   const waiting = sidesStillToAgree(request);
   if (waiting.length > 0) {
     const names = waiting.map((side) => {

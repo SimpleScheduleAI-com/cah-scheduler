@@ -7,7 +7,8 @@
  * Three groups:
  * - `toDo`: the manager can act now. Sorted by when the shift starts, then by
  *   risk. Its length is the menu's "To do" badge.
- * - `waiting`: swaps that still need a nurse's yes.
+ * - `waiting`: swaps that still need a nurse's yes. A swap that can no longer go
+ *   ahead (`swapStopRule`) is in neither.
  * - `over`: the shift or the leave is over but the record was never closed.
  *
  * The counts by kind hold every open record of the kind, whichever the group.
@@ -35,18 +36,19 @@ import { formatDay, formatDayRange } from "@/lib/date/display";
 import { hospitalNow } from "@/lib/date/hospital-time";
 import { addDays } from "@/lib/date/week";
 import { isPracticeText } from "@/lib/onboarding/practice-marker";
-import { realShifts, shownSchedule, swapCounts } from "@/lib/schedules/current";
+import { realShifts, shownSchedule } from "@/lib/schedules/current";
 import { loadAllSchedules } from "@/lib/schedules/current-db";
 import { addedSince, calloutPlace } from "@/lib/schedules/place-now";
 import { replacementLeftText } from "@/lib/coverage/replacement-left";
 import { countedShifts } from "@/lib/staffing/schedule-work";
 import { splitByNow, type ShiftCount } from "@/lib/staffing/shift-counts";
 import { isWorkingStatus } from "@/lib/staffing/working-status";
+import { isOpenSwap, swapStanding } from "@/lib/swap/swap-agreement";
 import {
-  isOpenSwap,
-  sidesStillToAgree,
-  swapStanding,
-} from "@/lib/swap/swap-agreement";
+  readSwapShifts,
+  swapStopRule,
+  swapStopSentence,
+} from "@/lib/swap/swap-shift";
 import { countOf } from "@/lib/text/count";
 import {
   startsIn,
@@ -371,55 +373,38 @@ export function loadManagerQueue(now: Date = new Date()): ManagerQueue {
     .from(shiftSwapRequest)
     .where(eq(shiftSwapRequest.status, "pending"))
     .all();
-  const swapAssignments = swaps.flatMap((r) =>
-    [r.requestingAssignmentId, r.targetAssignmentId].filter(
-      (id): id is string => id !== null,
-    ),
-  );
-  const swapShifts = new Map(
-    swapAssignments.length === 0
-      ? []
-      : db
-          .select({ assignmentId: assignment.id, shift: shiftFields })
-          .from(assignment)
-          .innerJoin(shift, eq(assignment.shiftId, shift.id))
-          .innerJoin(
-            shiftDefinition,
-            eq(shift.shiftDefinitionId, shiftDefinition.id),
-          )
-          .innerJoin(schedule, eq(shift.scheduleId, schedule.id))
-          .where(inArray(assignment.id, swapAssignments))
-          .all()
-          .map((a) => [a.assignmentId, a.shift] as const),
-  );
+  const swapShifts = readSwapShifts(swaps);
+  const stopOf = swapStopRule(now);
   for (const r of swaps) {
     const isOpen = isOpenSwap(r);
     const own = swapShifts.get(r.requestingAssignmentId);
-    const other = r.targetAssignmentId
-      ? swapShifts.get(r.targetAssignmentId)
-      : undefined;
-    const sides = [own, other].filter((s): s is ShiftFacts => s !== undefined);
-    // Both shifts are of schedules that no longer count: there is nothing to decide.
-    if (!swapCounts(waits, sides)) continue;
-    const first = sides
-      .filter(waits)
+    const other = swapShifts.get(r.targetAssignmentId ?? "");
+    const stop = stopOf(r, (id) => swapShifts.get(id), nameOf);
+    // It can no longer go ahead, so nobody waits for a decision: it is closed on
+    // the Swaps page. Listed here only as a record of a shift that is over.
+    if (stop && stop.kind !== "over" && stop.kind !== "gone") continue;
+    const first = [own, other]
+      .filter((s) => s !== undefined)
+      .map((s) => ({ ...s, id: s.shiftId, name: s.shiftName }))
       .sort((a, b) =>
         `${a.date}${a.startTime}`.localeCompare(`${b.date}${b.startTime}`),
       )[0];
-    const ready = sidesStillToAgree(r).length === 0;
-    const { text } = swapStanding(
+    const stopped = stop && swapStopSentence(stop);
+    const { standing, text } = swapStanding(
       {
         ...r,
         requestor: people.get(r.requestingStaffId) ?? null,
         target: people.get(r.targetStaffId ?? "") ?? null,
+        stopped,
       },
       "manager",
     );
+    const ready = standing === "ready";
     const words = isOpen
       ? `${nameOf(r.requestingStaffId)} asks to give this shift away.`
       : `Swap between ${nameOf(r.requestingStaffId)}${own ? ` (${day(own.date)})` : ""} and ${nameOf(r.targetStaffId)}${other ? ` (${day(other.date)})` : ""}.`;
     lines.push({
-      group: !first || isOver(first) ? "over" : ready ? "toDo" : "waiting",
+      group: stop ? "over" : ready ? "toDo" : "waiting",
       line: {
         ...line(
           {
@@ -427,7 +412,10 @@ export function loadManagerQueue(now: Date = new Date()): ManagerQueue {
             kind: "swap",
             unit: first?.unit ?? null,
             shiftId: first?.id ?? null,
-            what: practice(isPracticeText(r.notes), `${words} ${text}.`),
+            what: practice(
+              isPracticeText(r.notes),
+              `${words} ${text}${stop ? `: ${stop.what}` : ""}.`,
+            ),
             href: "/swaps",
             action: "Go to Shift Swaps",
             since: r.requestedAt,

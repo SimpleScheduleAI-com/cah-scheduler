@@ -59,8 +59,8 @@ interface SwapRequest {
   noSignIn?: string[];
   requestorShiftDate: string | null;
   targetShiftDate: string | null;
-  /** Its schedule still counts. */
-  counted: boolean;
+  /** Why it can no longer go ahead; null while it can. */
+  stopped: string | null;
   createdAt: string;
 }
 
@@ -513,9 +513,8 @@ export default function SwapsPage() {
       : swapRequests.filter((r) => r.status === filter);
 
   const standingCount = (standing: "ready" | "waiting") =>
-    swapRequests.filter(
-      (r) => r.counted && swapStanding(r, "manager").standing === standing,
-    ).length;
+    swapRequests.filter((r) => swapStanding(r, "manager").standing === standing)
+      .length;
   const readyCount = standingCount("ready");
   const waitingCount = standingCount("waiting");
   const pendingCount = readyCount + waitingCount;

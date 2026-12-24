@@ -9,8 +9,12 @@ import { countOf } from "@/lib/text/count";
 export interface LeaveOutcome {
   /** Posted shifts cancelled, each with a callout or an open shift. */
   coverRequested: number;
-  /** Shifts taken out of schedules that are drafts now, per schedule. */
-  drafts: { name: string; shifts: number }[];
+  /**
+   * Shifts taken out of schedules that are drafts now, per schedule. Those on
+   * dates where the draft is not the real schedule stand apart, with the reason
+   * the schedule list gives: nothing of them is to be filled.
+   */
+  drafts: { name: string; shifts: number; notCounted?: string }[];
   /** Posted shifts that had already ended: cancelled, no cover requested. */
   alreadyOver: number;
 }
@@ -26,7 +30,11 @@ export function leaveOutcomeSentence(o: LeaveOutcome): string {
     );
   for (const d of o.drafts)
     parts.push(
-      `${shiftsWere(d.shifts)} removed from the draft "${d.name}" (fill ${d.shifts === 1 ? "it" : "them"} before posting)`,
+      `${shiftsWere(d.shifts)} removed from the draft "${d.name}"${
+        d.notCounted
+          ? `, which is not counted on ${d.shifts === 1 ? "that date" : "those dates"} (${d.notCounted}), so there is nothing to fill`
+          : ` (fill ${d.shifts === 1 ? "it" : "them"} before posting)`
+      }`,
     );
   if (o.alreadyOver > 0)
     parts.push(
@@ -62,16 +70,28 @@ const shiftDay = (date: string) => formatDateAs(date, "EEE, MMM d");
 const inDraft = (s: LeaveShift) =>
   s.draft ? ` in the draft "${s.draft}"` : "";
 
+/** The date, and the shift and its schedule where another one named has the same date. */
+function shiftNamer(all: readonly LeaveShift[]): (s: LeaveShift) => string {
+  return (s) => {
+    const sameDay = all.filter((o) => o.date === s.date);
+    if (sameDay.length < 2) return `${shiftDay(s.date)}${inDraft(s)}`;
+    const posted =
+      !s.draft && sameDay.some((o) => o.draft) ? " in the posted schedule" : "";
+    return `${shiftDay(s.date)} (${s.shift})${inDraft(s)}${posted}`;
+  };
+}
+
 /** The sentence the Leave page shows after a leave was cancelled. */
 export function leaveCancelledSentence(
   o: LeaveCancelOutcome,
   name: string,
 ): string {
   const parts: string[] = [];
+  const named = shiftNamer([...o.putBack, ...o.notPutBack]);
   if (o.putBack.length > 0)
     parts.push(
       `${name} is back on ${countOf(o.putBack.length, "shift")}: ${o.putBack
-        .map((s) => `${shiftDay(s.date)}${inDraft(s)}`)
+        .map(named)
         .join("; ")}.`,
     );
   if (o.notPutBack.length > 0)
@@ -79,7 +99,7 @@ export function leaveCancelledSentence(
       `Not put back: ${o.notPutBack
         .map(
           (s) =>
-            `${shiftDay(s.date)}${inDraft(s)} (${s.why}${s.coverOpen ? "; the shift still needs cover" : ""})`,
+            `${named(s)} (${s.why}${s.coverOpen ? "; the shift still needs cover" : ""})`,
         )
         .join("; ")}.`,
     );

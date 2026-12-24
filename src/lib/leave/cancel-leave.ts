@@ -26,6 +26,7 @@ import {
 } from "@/db/schema";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { logAuditEvent } from "@/lib/audit/logger";
+import { actionablePlaces } from "@/lib/coverage/actionable-place";
 import type { OpenShiftRow } from "@/lib/coverage/cancel-open-shifts";
 import { shiftHasEnded } from "@/lib/date/hospital-time";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
@@ -232,7 +233,10 @@ export function cancelLeave(params: {
         outcome.notPutBack.push({
           ...about,
           why: problems.join(" ").replace(/\.$/, ""),
-          coverOpen: needed || place.open.length > 0,
+          // In a draft another schedule replaced there is nothing to cover.
+          coverOpen:
+            (needed || place.open.length > 0) &&
+            actionablePlaces().counts({ ...s, scheduleId: s.row.scheduleId }),
         });
         continue;
       }

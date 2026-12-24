@@ -201,8 +201,8 @@ export function draftsPassedOver(
   return named.length === 0 ? null : `Not counted: ${named.join("; ")}`;
 }
 
-/** The line the schedule list and the schedule's page show, or null when it counts on all its dates. */
-export function notCountedLine(
+/** Where and why a schedule does not count, or null when it counts on all its dates. */
+export function notCountedReason(
   schedules: readonly HistorySchedule[],
   s: HistorySchedule,
 ): string | null {
@@ -217,5 +217,14 @@ export function notCountedLine(
       return `${by} covers these dates`;
     return `${by} covers ${from === to ? day(from) : `${day(from)} to ${day(to)}`}`;
   });
-  return `Not counted for cover or history: ${parts.join("; ")}.`;
+  return parts.join("; ");
+}
+
+/** The line the schedule list and the schedule's page show, or null. */
+export function notCountedLine(
+  schedules: readonly HistorySchedule[],
+  s: HistorySchedule,
+): string | null {
+  const why = notCountedReason(schedules, s);
+  return why && `Not counted for cover or history: ${why}.`;
 }

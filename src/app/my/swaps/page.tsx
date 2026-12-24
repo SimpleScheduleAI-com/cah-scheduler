@@ -67,6 +67,10 @@ interface SwapRequest {
   targetShiftDate: string | null;
   requestorShiftType: string | null;
   targetShiftType: string | null;
+  requestorShiftInDraft: boolean;
+  targetShiftInDraft: boolean;
+  /** Why it can no longer go ahead; null while it can. */
+  stopped: string | null;
 }
 
 // Colleague + their upcoming shifts, from GET /api/my/swap-options.
@@ -106,16 +110,31 @@ const SHIFT_TYPES: Record<string, string> = {
   on_call: "On call",
 };
 
-/** "Mon, Jan 11 · Night" */
-function fmtShift(date: string | null, type: string | null): string {
-  return date && type
-    ? `${fmtDate(date)} · ${SHIFT_TYPES[type] ?? type}`
-    : fmtDate(date);
+/** "Mon, Jan 11 · Night", and whether her calendar does not show it yet. */
+function fmtShift(
+  date: string | null,
+  type: string | null,
+  inDraft: boolean,
+): string {
+  const day =
+    date && type
+      ? `${fmtDate(date)} · ${SHIFT_TYPES[type] ?? type}`
+      : fmtDate(date);
+  return inDraft ? `${day} (draft, not yet posted)` : day;
 }
+const requestorShift = (s: SwapRequest) =>
+  fmtShift(s.requestorShiftDate, s.requestorShiftType, s.requestorShiftInDraft);
+const targetShift = (s: SwapRequest) =>
+  fmtShift(s.targetShiftDate, s.targetShiftType, s.targetShiftInDraft);
 
-/** Label + style for a swap in the "My requests" list. */
-function myRequestStatus(s: SwapRequest): { label: string; className: string } {
-  const { standing, text: label } = swapStanding(s, "nurse");
+/** Label + style for where a swap stands, as this nurse reads it. */
+function myRequestStatus(
+  s: SwapRequest,
+  staffId: string | null,
+): { label: string; className: string } {
+  const { standing, text: label } = swapStanding(s, "nurse", staffId);
+  if (standing === "stopped")
+    return { label, className: "bg-muted text-muted-foreground" };
   if (s.status === "approved")
     return {
       label,
@@ -153,10 +172,7 @@ function SwapToAnswer({
   // The manager can enter one with her as the first nurse.
   const isFirst = swap.requestingStaffId === staffId;
   const byManager = isFirst || enteredByManager(swap);
-  const shifts = [
-    fmtShift(swap.requestorShiftDate, swap.requestorShiftType),
-    fmtShift(swap.targetShiftDate, swap.targetShiftType),
-  ];
+  const shifts = [requestorShift(swap), targetShift(swap)];
   if (isFirst) shifts.reverse();
   return (
     <>
@@ -298,16 +314,24 @@ export default function SwapsPage() {
     [colleagues, swapWith],
   );
 
-  // Waiting requests that ask for her agreement: not answered, and agreed.
-  const { needsResponse, agreed } = useMemo(() => {
+  // Waiting requests that ask for her agreement: not answered, and agreed. One
+  // that can no longer go ahead asks nothing of her; if it is her own request
+  // she can still withdraw it.
+  const { needsResponse, agreed, stopped } = useMemo(() => {
+    const stopped = swaps.filter(
+      (s) => s.stopped && s.requestingStaffId !== staffId,
+    );
     const asked = swaps.flatMap((s) => {
       const mine =
-        staffId && s.status === "pending" ? askedToAgree(s, staffId) : null;
+        staffId && s.status === "pending" && !s.stopped
+          ? askedToAgree(s, staffId)
+          : null;
       return mine ? [{ swap: s, agreed: mine.agreed }] : [];
     });
     return {
       needsResponse: asked.filter((a) => !a.agreed).map((a) => a.swap),
       agreed: asked.filter((a) => a.agreed).map((a) => a.swap),
+      stopped,
     };
   }, [swaps, staffId]);
   const myRequests = useMemo(
@@ -513,7 +537,7 @@ export default function SwapsPage() {
                 You agreed
               </h2>
               {agreed.map((s) => {
-                const meta = myRequestStatus(s);
+                const meta = myRequestStatus(s, staffId);
                 return (
                   <Card key={s.id}>
                     <CardContent className="space-y-3 p-4">
@@ -541,6 +565,31 @@ export default function SwapsPage() {
             </section>
           )}
 
+          {/* Asked of her, and no longer possible: nothing to answer */}
+          {stopped.length > 0 && (
+            <section className="space-y-3">
+              <h2 className="text-sm font-semibold text-muted-foreground">
+                No answer needed
+              </h2>
+              {stopped.map((s) => {
+                const meta = myRequestStatus(s, staffId);
+                return (
+                  <Card key={s.id}>
+                    <CardContent className="space-y-3 p-4">
+                      <SwapToAnswer swap={s} staffId={staffId} />
+                      <Badge className={meta.className} variant="outline">
+                        {meta.label}
+                      </Badge>
+                      <p className="text-xs text-muted-foreground">
+                        {s.stopped}
+                      </p>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </section>
+          )}
+
           {/* My requests */}
           <section className="space-y-3">
             <h2 className="text-sm font-semibold text-muted-foreground">
@@ -560,19 +609,22 @@ export default function SwapsPage() {
               </Card>
             ) : (
               myRequests.map((s) => {
-                const meta = myRequestStatus(s);
+                const meta = myRequestStatus(s, staffId);
                 return (
                   <Card key={s.id}>
                     <CardContent className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 p-4">
                       <div className="space-y-0.5">
-                        <div className="font-medium">
-                          {fmtShift(s.requestorShiftDate, s.requestorShiftType)}
-                        </div>
+                        <div className="font-medium">{requestorShift(s)}</div>
                         <div className="text-sm text-muted-foreground">
                           {s.targetStaffId
-                            ? `Swap with ${fullName(s.target)}${s.targetShiftDate ? `, ${fmtShift(s.targetShiftDate, s.targetShiftType)}` : ""}`
+                            ? `Swap with ${fullName(s.target)}${s.targetShiftDate ? `, ${targetShift(s)}` : ""}`
                             : "Open swap — manager will find a match"}
                         </div>
+                        {s.stopped && (
+                          <div className="text-xs text-muted-foreground">
+                            {s.stopped}
+                          </div>
+                        )}
                         {!meta.label.endsWith(" declined") && denialText(s) && (
                           <div className="text-xs text-muted-foreground">
                             {denialText(s)}

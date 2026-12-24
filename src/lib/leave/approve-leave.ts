@@ -41,7 +41,10 @@ import {
 import { placeCheckFor } from "@/lib/coverage/place-check";
 import { hospitalToday, shiftHasEnded } from "@/lib/date/hospital-time";
 import { parseUTC } from "@/lib/date/week";
+import { notCountedReason } from "@/lib/history/record-schedules";
 import type { LeaveOutcome } from "@/lib/leave/leave-outcome";
+import { realShifts } from "@/lib/schedules/current";
+import { loadAllSchedules, type ScheduleRow } from "@/lib/schedules/current-db";
 import {
   GENERATION_IN_PROGRESS_MESSAGE,
   generationBlockForLeave,
@@ -326,6 +329,43 @@ function announce(a: AffectedShift, plan: CoveragePlan, staffId: string): void {
   }
 }
 
+/** The shifts taken out of drafts, per draft; apart where the draft is not the real schedule. */
+function draftsOf(
+  removed: AffectedShift[],
+  /** As they were before the leave took her shifts out. */
+  schedules: ScheduleRow[],
+  now: Date,
+): LeaveOutcome["drafts"] {
+  const { waits } = realShifts(schedules);
+  const isReal = (a: AffectedShift) =>
+    waits({ ...a, isOver: shiftHasEnded(a, now) });
+  return [...new Set(removed.map((a) => a.scheduleId))].flatMap((id) => {
+    const own = removed.filter((a) => a.scheduleId === id);
+    const real = own.filter(isReal);
+    const draft = { name: own[0].scheduleName };
+    const rest = own.length - real.length;
+    const why =
+      rest > 0
+        ? notCountedReason(
+            schedules,
+            schedules.find((s) => s.id === id)!,
+          )
+        : null;
+    return [
+      ...(real.length > 0 ? [{ ...draft, shifts: real.length }] : []),
+      ...(rest > 0
+        ? [
+            {
+              ...draft,
+              shifts: rest,
+              notCounted: why ?? "another schedule covers it",
+            },
+          ]
+        : []),
+    ];
+  });
+}
+
 /**
  * Approves a leave and settles every shift it touches, or throws and changes
  * nothing (`leaveErrorResponse` turns the error into the answer).
@@ -353,7 +393,7 @@ export async function approveLeave(params: {
       plans.set(a.assignmentId, await planCoverage(a, staffId, now));
   }
 
-  const { leave, shifts, voided } = db.transaction(() => {
+  const { leave, shifts, voided, schedules } = db.transaction(() => {
     const leave = params.save();
     // Refused while a schedule that holds one of her shifts is being generated:
     // the run would rewrite what is cancelled here.
@@ -372,12 +412,14 @@ export async function approveLeave(params: {
       performedBy: params.performedBy,
     });
 
-    const shifts = affectedShifts(staffId, leave.startDate, leave.endDate).map(
-      (a) => ({
-        a,
-        plan: needsCoverage(a, now) ? plans.get(a.assignmentId) : null,
-      }),
-    );
+    const affected = affectedShifts(staffId, leave.startDate, leave.endDate);
+    const shifts = affected.map((a) => ({
+      a,
+      plan: needsCoverage(a, now) ? plans.get(a.assignmentId) : null,
+    }));
+    const schedules = affected.some((a) => a.scheduleStatus === "draft")
+      ? loadAllSchedules()
+      : [];
     const voided: VoidedSwap[] = [];
     for (const { a, plan } of shifts) {
       if (plan === undefined)
@@ -393,17 +435,16 @@ export async function approveLeave(params: {
       [staffId],
       shifts.map(({ a }) => a.date),
     );
-    return { leave, shifts, voided };
+    return { leave, shifts, voided, schedules };
   });
 
-  const inDrafts = shifts.filter(({ a }) => a.scheduleStatus === "draft");
+  const inDrafts = shifts.flatMap(({ a }) =>
+    a.scheduleStatus === "draft" ? [a] : [],
+  );
   const covered = shifts.filter(({ plan }) => plan).length;
   const outcome: LeaveOutcome = {
     coverRequested: covered,
-    drafts: [...new Set(inDrafts.map(({ a }) => a.scheduleId))].map((id) => {
-      const rows = inDrafts.filter(({ a }) => a.scheduleId === id);
-      return { name: rows[0].a.scheduleName, shifts: rows.length };
-    }),
+    drafts: draftsOf(inDrafts, schedules, now),
     alreadyOver: shifts.length - inDrafts.length - covered,
   };
 

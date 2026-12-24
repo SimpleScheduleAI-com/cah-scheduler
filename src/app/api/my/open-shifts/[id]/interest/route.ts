@@ -3,7 +3,7 @@ import { openShift, openShiftInterest, staff } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { findCandidatesForShift } from "@/lib/coverage/find-candidates";
-import { takesHands } from "@/lib/coverage/actionable-place";
+import { handsClosed } from "@/lib/coverage/actionable-place";
 import { decidePlace } from "@/lib/coverage/place-check";
 import { logAuditEvent } from "@/lib/audit/logger";
 
@@ -18,21 +18,29 @@ import { logAuditEvent } from "@/lib/audit/logger";
  */
 
 /**
- * The posting still waits and its shift can still be worked: asked at once, and
- * again with the insert, because the search for candidates is awaited.
+ * Why the posting takes no hands any more, or null: it still waits and its shift
+ * can still be worked. Asked at once, and again with the insert, because the
+ * search for candidates is awaited.
  */
-function takesInterest(id: string): boolean {
+function whyClosed(id: string): string | null {
   const now = db.select().from(openShift).where(eq(openShift.id, id)).get();
-  return (
-    !!now &&
-    ["pending_approval", "approved"].includes(now.status) &&
-    takesHands(now.shiftId)
-  );
+  if (!now) return "the request was closed";
+  switch (now.status) {
+    case "pending_approval":
+    case "approved":
+      return handsClosed(now.shiftId);
+    case "filled":
+      return "somebody else covers it";
+    case "no_candidates":
+      return "your manager is looking for cover in another way";
+    default:
+      return "the request was closed";
+  }
 }
 
-const closedToHands = () =>
+const closedToHands = (why: string) =>
   NextResponse.json(
-    { error: "This open shift is no longer taking interest." },
+    { error: `This shift is not open any more: ${why}.` },
     { status: 409 },
   );
 
@@ -68,7 +76,8 @@ export async function POST(
     );
   }
   const body = await request.json().catch(() => ({}));
-  if (!takesInterest(id)) return closedToHands();
+  const closed = whyClosed(id);
+  if (closed) return closedToHands(closed);
   if (existing.originalStaffId === staffId) {
     return NextResponse.json(
       { error: "This vacancy came from your own schedule." },
@@ -115,23 +124,25 @@ export async function POST(
     return NextResponse.json({ success: true, alreadyInterested: true });
   }
 
-  const inserted = db.transaction(() =>
-    takesInterest(id)
-      ? db
-          .insert(openShiftInterest)
-          .values({
-            openShiftId: id,
-            staffId,
-            note:
-              typeof body.note === "string" && body.note.trim()
-                ? body.note.trim()
-                : null,
-          })
-          .returning()
-          .get()
-      : null,
-  );
-  if (!inserted) return closedToHands();
+  const saved = db.transaction(() => {
+    const why = whyClosed(id);
+    if (why) return { why };
+    const inserted = db
+      .insert(openShiftInterest)
+      .values({
+        openShiftId: id,
+        staffId,
+        note:
+          typeof body.note === "string" && body.note.trim()
+            ? body.note.trim()
+            : null,
+      })
+      .returning()
+      .get();
+    return { inserted };
+  });
+  if (!saved.inserted) return closedToHands(saved.why);
+  const { inserted } = saved;
 
   const staffRecord = db
     .select({ firstName: staff.firstName, lastName: staff.lastName })

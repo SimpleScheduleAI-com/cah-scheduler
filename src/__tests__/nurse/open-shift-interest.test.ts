@@ -34,7 +34,7 @@ vi.mock("@/lib/coverage/place-check", () => ({
 
 // Whether the shift can still be worked is read from the schedules (covered in
 // src/__tests__/coverage/nurse-board-real-work.test.ts).
-vi.mock("@/lib/coverage/actionable-place", () => ({ takesHands: () => true }));
+vi.mock("@/lib/coverage/actionable-place", () => ({ handsClosed: () => null }));
 
 vi.mock("next/server", () => ({
   NextResponse: {

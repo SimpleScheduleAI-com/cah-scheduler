@@ -34,7 +34,8 @@ async function twoDrafts(first: "archived" | "draft") {
   w.person("out");
   w.person("ann");
   // Somebody works in the second draft also once "out" has left her place: an
-  // empty draft is not the real one, and then nobody is put on it (1.37.3).
+  // empty draft gives way to the older one with somebody in it, and then nobody
+  // is put on it (1.37.3). Without an older one it would stay the real one.
   w.person("cyd");
   w.put("cyd", day(20));
   return w;

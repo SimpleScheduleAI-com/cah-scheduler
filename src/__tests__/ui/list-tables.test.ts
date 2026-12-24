@@ -147,6 +147,34 @@ describe("a request whose schedule was archived or replaced", () => {
     expect(gone).not.toContain("Amanda Foster");
   });
 
+  it("over, in an archived schedule that was posted: who covered it can be recorded", () => {
+    const row = { counted: false, canRecord: true };
+    const open = text(
+      createElement(OpenShiftTable, {
+        rows: [openShiftRow(row)],
+        isPractice: () => false,
+        onReview: no,
+        onCancel: no,
+      }),
+    );
+    expect(open).toContain("Not counted");
+    expect(open).toContain(
+      "The shift is over and its schedule is archived. You can still record who covered it.",
+    );
+    expect(open).toContain("Review");
+    const calls = text(
+      createElement(CalloutTable, {
+        rows: [calloutRow({ status: "open", scheduleArchived: true, ...row })],
+        isPractice: () => false,
+        onFind: no,
+        onClose: no,
+        onView: no,
+      }),
+    );
+    expect(calls).toContain("Archived schedule, not counted");
+    expect(calls).toContain("Find Replacement");
+  });
+
   it("on Callouts: the reason, and nobody can be searched for", () => {
     const list = (counted: boolean) =>
       text(

@@ -27,8 +27,10 @@ export type CalloutRow = Parameters<typeof calloutAnswer>[0] & {
   shiftDate: string | null;
   shiftName: string | null;
   scheduleArchived: boolean;
-  /** False: its schedule was archived or replaced, so nobody can be put on it. */
+  /** False: its schedule was archived or replaced, so it waits for nobody. */
   counted?: boolean;
+  /** Not counted, but over: who covered it can still be recorded. */
+  canRecord?: boolean;
 };
 
 export const CALLOUT_REASON_LABELS: Record<string, string> = {
@@ -68,6 +70,7 @@ export function CalloutTable<T extends CalloutRow>({
           const practice = isPractice(c);
           const answer = calloutAnswer(c);
           const name = `${c.staffFirstName} ${c.staffLastName}`;
+          const canFill = c.counted !== false || c.canRecord === true;
           return (
             <ListRow
               key={c.id}
@@ -118,7 +121,7 @@ export function CalloutTable<T extends CalloutRow>({
                 <RowActions
                   of={name}
                   primary={
-                    c.status === "open" && c.counted !== false
+                    c.status === "open" && canFill
                       ? {
                           label: "Find Replacement",
                           short: "Find",
@@ -137,7 +140,7 @@ export function CalloutTable<T extends CalloutRow>({
                             label: "Close without a replacement",
                             onClick: () => onClose(c),
                           },
-                          ...(c.counted !== false
+                          ...(canFill
                             ? [{ label: "View", onClick: () => onView(c) }]
                             : []),
                         ]

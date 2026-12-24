@@ -63,7 +63,14 @@ describe("the answer says what approval did", () => {
     expect(body.status).toBe("approved");
     expect(body.outcome).toEqual({
       coverRequested: 2,
-      drafts: [{ name: "April draft", shifts: 2 }],
+      drafts: [
+        {
+          name: "April draft",
+          shifts: 2,
+          // The posted schedule has the same dates.
+          notCounted: "a published schedule covers these dates",
+        },
+      ],
       alreadyOver: 1,
     });
   });

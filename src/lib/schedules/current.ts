@@ -147,18 +147,6 @@ export function shownSchedule<T extends CurrentCandidate>(
   return ended ? { schedule: ended, state: "ended" } : null;
 }
 
-/**
- * Whether a swap request still waits, by the shifts it names that still exist: one
- * of them must (`waits`). Without any shift it is a leftover to close, and does.
- */
-export function swapCounts<T>(
-  waits: (shift: T) => boolean,
-  shifts: readonly (T | null | undefined)[],
-): boolean {
-  const known = shifts.filter((s): s is T => s != null);
-  return known.length === 0 || known.some(waits);
-}
-
 /** What the screens say beside the schedule; null when it is published and covers today. */
 export function shownScheduleNote(
   unitName: string | null,

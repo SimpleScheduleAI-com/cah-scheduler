@@ -56,16 +56,52 @@ describe("an earlier schedule generated when a later one exists", () => {
     // Its cards say so: nobody over, and no line about a run into the next one
     // (history/look-back-only.test.ts has the line when there is one).
     const cards = await import("@/app/api/scenarios/route");
-    const [card] = (
-      await (
-        await cards.GET(
-          new Request(
-            `http://localhost/api/scenarios?scheduleId=${earlier.scheduleId}`,
-          ),
-        )
-      ).json()
-    ).filter((c: { name: string }) => c.name === "Fairness Optimized");
+    const fairnessCard = async () =>
+      (
+        await (
+          await cards.GET(
+            new Request(
+              `http://localhost/api/scenarios?scheduleId=${earlier.scheduleId}`,
+            ),
+          )
+        ).json()
+      ).find((c: { name: string }) => c.name === "Fairness Optimized");
+    const card = await fairnessCard();
     expect(card.fairnessFigures.weekendRuns.over).toEqual([]);
     expect(card.runsIntoNextLine).toBeNull();
+
+    // And they name a run as soon as there is one: a nurse with the last two
+    // weekends of November is put on the first of December by hand.
+    const works = (g: typeof later, staffId: string, dates: string[]) =>
+      g.working.some(
+        (a) =>
+          a.staffId === staffId &&
+          dates.includes(g.ctx.shiftMap.get(a.shiftId)!.date),
+      );
+    const nurse = [...earlier.staffById.values()].find(
+      (s) =>
+        s.employmentType !== "agency" &&
+        !s.weekendExempt &&
+        works(earlier, s.id, ["2026-11-21", "2026-11-22"]) &&
+        works(earlier, s.id, ["2026-11-28", "2026-11-29"]) &&
+        !works(later, s.id, ["2026-12-05", "2026-12-06"]),
+    )!;
+    const [saturday] = [...later.ctx.shiftMap.values()].filter(
+      (s) => s.date === "2026-12-05",
+    );
+    const { db } = await import("@/db");
+    const { assignment } = await import("@/db/schema");
+    db.insert(assignment)
+      .values({
+        shiftId: saturday.id,
+        staffId: nurse.id,
+        scheduleId: later.scheduleId,
+      })
+      .run();
+    const after = await fairnessCard();
+    expect(after.runsIntoNextLine).toContain(
+      `${nurse.firstName} ${nurse.lastName}`,
+    );
+    expect(after.fairnessFigures.weekendRuns.over).toEqual([]);
   });
 });
