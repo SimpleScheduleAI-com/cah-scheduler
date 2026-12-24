@@ -346,6 +346,50 @@ describe("GET /api/analytics costAnalysis", () => {
   });
 });
 
+describe("GET /api/analytics overtime agrees with itself and the leader summary (1.38.0)", () => {
+  it("one 48-hour week in a five-week schedule is 8 h, not none", async () => {
+    const { db, schema } = await seed({
+      rates: { "Med-Surg": 40, ICU: 50 },
+      schedules: { "Med-Surg": [0, 1, 2, 3, 7] },
+    });
+    const { eq } = await import("drizzle-orm");
+    db.update(schema.assignment)
+      .set({ isOvertime: true })
+      .where(eq(schema.assignment.id, "a-Med-Surg-3"))
+      .run();
+    const body = await analytics("?scheduleId=sched-Med-Surg");
+    expect(body.costAnalysis.overtimePremium).toBe(160);
+    expect(body.overtimeByStaff).toEqual([
+      expect.objectContaining({ label: "M. Nurse", value: 8 }),
+    ]);
+    expect(body.overtimeLine).toBe("Staff: 1 shift, 8 h");
+
+    const { loadLeaderSummary } = await import("@/lib/leader/leader-summary");
+    const med = loadLeaderSummary().units.find((u) => u.unit === "Med-Surg")!;
+    expect(med.figures!.overtime).toEqual({ shifts: 1, hours: 8 });
+  });
+
+  it("counts the hours of a nurse without a pay rate too", async () => {
+    await seed({
+      rates: { "Med-Surg": null, ICU: 50 },
+      schedules: { "Med-Surg": [0, 1, 2, 3] },
+    });
+    const body = await analytics("?scheduleId=sched-Med-Surg");
+    expect(body.overtimeByStaff[0].value).toBe(8);
+  });
+
+  it("nobody over 40 hours: no bars and no line", async () => {
+    await seed({
+      rates: { "Med-Surg": 40, ICU: 50 },
+      schedules: { "Med-Surg": [0, 1, 2] },
+    });
+    const body = await analytics("?scheduleId=sched-Med-Surg");
+    expect(body.overtimeByStaff).toEqual([]);
+    expect(body.overtimeLine).toBeNull();
+    expect(body.staffWorkload).toHaveLength(1);
+  });
+});
+
 describe("GET /api/analytics weekendDistribution (1.27.0)", () => {
   // The schedule runs from day(-7) to day(28): 36 days, so the unit's 3
   // weekends per 6 weeks scales to round(3 × 36/7 / 6) = 3. Offsets 5 and 6

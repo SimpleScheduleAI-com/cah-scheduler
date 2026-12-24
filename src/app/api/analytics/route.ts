@@ -21,6 +21,7 @@ import {
 } from "@/lib/schedules/current-db";
 import { realShifts } from "@/lib/schedules/current";
 import { matchUnitName } from "@/lib/units/names";
+import { overtimeByPerson } from "@/lib/cost/overtime-by-person";
 import { scheduleCost } from "@/lib/cost/schedule-cost";
 import { getWeekStart } from "@/lib/date/week";
 import { formatDateOnly } from "@/lib/date/display";
@@ -80,6 +81,7 @@ export async function GET(request: Request) {
         scheduleEndDate: null,
         fillRateTrend: [],
         overtimeByStaff: [],
+        overtimeLine: null,
         calloutTrend: [],
         weekendDistribution: [],
         weekendsOverSixMonths: null,
@@ -149,11 +151,19 @@ export async function GET(request: Request) {
 
     // ─── 2. Overtime by Staff (top 10) ────────────────────────────────────────
 
-    const staffWithHours = await db
+    // Hours beyond 40 in a week, per nurse, from the walk behind the overtime
+    // premium (scheduleCost) and the leader summary. Until 1.38.0 they were the
+    // hours beyond 40 x the weeks of the schedule, so a nurse with one long
+    // week showed none.
+    const cost = scheduleCost(scheduleId);
+    const workingRows = db
       .select({
+        staffId: assignment.staffId,
         firstName: staff.firstName,
         lastName: staff.lastName,
-        totalHours: sql<number>`sum(${shiftDefinition.durationHours})`,
+        employmentType: staff.employmentType,
+        isOvertime: assignment.isOvertime,
+        durationHours: shiftDefinition.durationHours,
       })
       .from(assignment)
       .innerJoin(staff, eq(assignment.staffId, staff.id))
@@ -165,29 +175,22 @@ export async function GET(request: Request) {
       .where(
         and(
           eq(shift.scheduleId, scheduleId),
-          ne(assignment.status, "cancelled"),
-          ne(assignment.status, "swapped"),
-          ne(assignment.status, "called_out"),
+          notInArray(assignment.status, [...WORKING_STATUS_EXCLUDED]),
         ),
       )
-      .groupBy(assignment.staffId, staff.firstName, staff.lastName)
-      .orderBy(desc(sql`sum(${shiftDefinition.durationHours})`))
-      .limit(10);
-
+      .all();
     const overtimeThreshold = 40 * scheduleWeeks;
-    const overtimeByStaff = staffWithHours.map((s) => {
-      const overtimeHours = Math.max(0, s.totalHours - overtimeThreshold);
-      return {
-        label: `${s.firstName.substring(0, 1)}. ${s.lastName}`,
-        value: Math.round(overtimeHours),
-        color:
-          overtimeHours > overtimeThreshold * 0.2
-            ? "#ef4444"
-            : overtimeHours > overtimeThreshold * 0.1
-              ? "#f59e0b"
-              : "#3B82F6",
-      };
-    });
+    const overtime = overtimeByPerson(workingRows, cost.overtimeHoursByShift);
+    const overtimeByStaff = overtime.people.slice(0, 10).map((p) => ({
+      label: `${p.firstName.substring(0, 1)}. ${p.lastName}`,
+      value: p.hours,
+      color:
+        p.hours > overtimeThreshold * 0.2
+          ? "#ef4444"
+          : p.hours > overtimeThreshold * 0.1
+            ? "#f59e0b"
+            : "#3B82F6",
+    }));
 
     // ─── 3. Callout Trend — scoped to selected schedule ───────────────────────
 
@@ -366,7 +369,6 @@ export async function GET(request: Request) {
     // ─── 6. Cost Analysis ─────────────────────────────────────────────────────
     // The one cost rule, applied to the selected schedule. Per-diem and agency
     // are those pay types' totals (each including its own overtime premium).
-    const cost = scheduleCost(scheduleId);
     const costAnalysis = {
       total: cost.total,
       straightTime: cost.straightTime,
@@ -450,6 +452,7 @@ export async function GET(request: Request) {
       scheduleEndDate: targetSchedule.endDate,
       fillRateTrend,
       overtimeByStaff,
+      overtimeLine: overtime.line,
       calloutTrend,
       weekendDistribution,
       weekendsOverSixMonths,

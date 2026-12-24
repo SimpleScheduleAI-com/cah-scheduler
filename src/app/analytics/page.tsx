@@ -54,6 +54,8 @@ interface AnalyticsData {
   scheduleEndDate: string;
   fillRateTrend: { label: string; value: number }[];
   overtimeByStaff: { label: string; value: number; color: string }[];
+  /** "Staff: 1 shift, 8 h", as on the leader summary; null without overtime. */
+  overtimeLine?: string | null;
   calloutTrend: { label: string; value: number }[];
   weekendDistribution: { label: string; value: number; color: string }[];
   /** Null without an earlier schedule on record. */
@@ -207,9 +209,9 @@ export default function AnalyticsPage() {
   const noRates = nothingCosted && cost.uncosted.hours > 0;
   const bars = weekBars(cost.byWeek);
 
-  const allOvertimeZero =
-    data.overtimeByStaff.length > 0 &&
-    data.overtimeByStaff.every((d) => d.value === 0);
+  // Somebody works here, and nobody more than 40 hours in a week.
+  const noOvertime =
+    data.overtimeByStaff.length === 0 && data.staffWorkload.length > 0;
 
   return (
     <div className="space-y-6 pb-8">
@@ -287,7 +289,7 @@ export default function AnalyticsPage() {
                 ? `+ ${data.complianceMetrics.softViolations} fairness flag${
                     data.complianceMetrics.softViolations === 1 ? "" : "s"
                   }`
-                : "No violations"}
+                : "No fairness flags"}
             </p>
           </CardContent>
         </Card>
@@ -387,11 +389,12 @@ export default function AnalyticsPage() {
               Overtime Hours by Staff
             </CardTitle>
             <CardDescription>
-              Hours above standard threshold — {periodLabel}
+              Hours over 40 in a week — {periodLabel}
+              {data.overtimeLine && ` — ${data.overtimeLine}`}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {allOvertimeZero ? (
+            {noOvertime ? (
               <div className="h-64 flex flex-col items-center justify-center gap-3 text-center">
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-green-100">
                   <svg
@@ -413,7 +416,7 @@ export default function AnalyticsPage() {
                   No overtime this period
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  All staff worked within standard hours
+                  Nobody works more than 40 hours in a week
                 </p>
               </div>
             ) : data.overtimeByStaff.length > 0 ? (
