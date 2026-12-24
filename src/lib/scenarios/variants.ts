@@ -68,6 +68,25 @@ export type BuildWay =
 
 /** Added to the way of a build made without the runs nurses arrive with. */
 export const RUNS_NOT_COUNTED = ", earlier runs not counted";
+/** The same, when the runs wait in schedules after this one (1.37.3). */
+export const LATER_RUNS_NOT_COUNTED = ", later runs not counted";
+/** The same, when runs wait on both sides. */
+export const ALL_RUNS_NOT_COUNTED = ", earlier and later runs not counted";
+
+export type RunsLeftOut =
+  | typeof RUNS_NOT_COUNTED
+  | typeof LATER_RUNS_NOT_COUNTED
+  | typeof ALL_RUNS_NOT_COUNTED;
+
+/**
+ * What the builds made without the records left out, by where nurses have a run.
+ * With none on either side only the six-month record of earlier schedules went,
+ * and the label is the one it always had.
+ */
+export function runsLeftOut(earlier: boolean, later: boolean): RunsLeftOut {
+  if (!later) return RUNS_NOT_COUNTED;
+  return earlier ? ALL_RUNS_NOT_COUNTED : LATER_RUNS_NOT_COUNTED;
+}
 
 /**
  * Added to the way of a build that counts the runs but places nobody by what
@@ -77,12 +96,12 @@ export const SHARE_NOT_COUNTED = ", six-month share not counted";
 
 /**
  * Which of the run's builds a schedule is. When an earlier schedule has
- * weekends, the five ways are made twice: once counting them, once not
- * (1.34.1), and when a nurse also arrives with a run a third time, counting
- * only the runs (1.35.0).
+ * weekends, or a later one has a run waiting (1.37.3), the five ways are made
+ * twice: once counting them, once not (1.34.1), and when a nurse also arrives
+ * with a run a third time, counting only the runs (1.35.0).
  */
 export type BuildSource =
-  BuildWay | `${BuildWay}${typeof RUNS_NOT_COUNTED | typeof SHARE_NOT_COUNTED}`;
+  BuildWay | `${BuildWay}${RunsLeftOut | typeof SHARE_NOT_COUNTED}`;
 
 /** What a built schedule is measured on, for the pool and the stored row. */
 export interface CandidateMeasure {

@@ -1,6 +1,6 @@
 /**
  * The weekends each nurse already works after a schedule ends, in real
- * schedules made before it (1.37.2): the mirror of the earlier weekends of
+ * schedules made before it (1.37.3): the mirror of the earlier weekends of
  * `fairness-history.ts`, for the generator alone. Before, it saw the 7 days
  * after the end and no more, so the last weekend of this schedule and the first
  * two of the next, three in a row, looked like two.

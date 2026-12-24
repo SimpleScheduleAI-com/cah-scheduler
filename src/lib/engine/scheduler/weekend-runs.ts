@@ -19,7 +19,7 @@
  * What counts: runs of regular staff (`isRegularStaff`; per-diem and agency
  * choose their days and are not limited), with weekends worked in other
  * units' schedules, in earlier ones (1.34.0) and in later ones made already
- * (1.37.2; the records of src/lib/history) counted, measured by
+ * (1.37.3; the records of src/lib/history) counted, measured by
  * `weekend-run-facts.ts`, the one measure the fairness figures and the cards
  * also use.
  *

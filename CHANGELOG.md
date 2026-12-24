@@ -9,9 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [1.37.3] - 2026-12-24
 
 A swap or an open shift no longer outlives its schedule, and a shift that is over is not swapped.
-Found by an outside review of 1.37.0. No database change.
-
-Generator: see below, added at merge.
+A schedule made before one that already exists counts the weekends in it. Found by an outside
+review of 1.37.0. No database change.
 
 ### Fixed
 
@@ -32,6 +31,20 @@ Generator: see below, added at merge.
   replaced, from Open Shifts or Callouts, no agency is asked for it, it is not opened again, and
   no new open shift is posted for it. The row stays, says "Not counted" and why, and can be
   cancelled. Leave approved in a schedule another one replaced calls nobody to its shifts.
+- **A schedule made before one that already exists no longer runs weekends into it unseen.** The
+  generator saw only the first week of the next schedule. A nurse on the last weekend of one and
+  the first two of the next worked three in a row, and it counted two. It now counts the later
+  weekends as far as the run goes, up to 26 weeks, in every unit's real schedule. In the
+  review's five ICU schedules made last to first, the five such runs are gone, with every shift
+  still covered and no overtime.
+  - **What stays:** the limit is a soft rule, a run can remain, and the page still names it. Over
+    24 other test chains such runs went from 52 to 4. The generator counted those 4 and did not
+    break them; they are not proved unavoidable.
+  - A Cost Optimized card can still carry a run, because Cost is picked on price.
+  - Generating in front of an existing schedule takes about twice as long. With nothing later,
+    schedules and times are as before.
+  - The change log says what the comparison builds left out: "earlier runs", "later runs" or
+    "earlier and later runs not counted".
 - **The manager's swap window offered confirmed shifts**, and answered for shifts already called
   out or cancelled, which the request then refused. The lists and the request ask one function
   now. Which statuses can be swapped is unchanged: only "assigned".
@@ -56,12 +69,23 @@ Generator: see below, added at merge.
   `src/lib/notifications/open-shift-outcome.ts`, `src/lib/leave/approve-leave.ts`,
   `src/lib/coverage/request-view.ts`, `src/lib/coverage/open-shift-status.ts`,
   `src/components/open-shifts/open-shift-table.tsx`, `src/components/callouts/callout-table.tsx`
+- Generator: new `src/lib/history/later-weekends.ts`, `src/lib/history/load-later-weekends.ts`;
+  changed in `src/lib/engine/scheduler/`: `closing-phase.ts`, `index.ts`, `local-search.ts`,
+  `runner.ts`, `state.ts`, `types.ts`, `understaffed.ts`, `weekend-run-facts.ts`,
+  `weekend-runs.ts`, `weekends-worked.ts`; and `src/lib/scenarios/variants.ts` (the labels)
+- Generator tests: new `src/__tests__/integration/later-weekends-counted.test.ts`,
+  `src/__tests__/integration/icu-chain-harness.ts`,
+  `src/__tests__/scheduler/later-weekend-runs.test.ts`; changed
+  `integration/later-schedule-exists.test.ts`, `scheduler/weekend-runs.test.ts`,
+  `history/look-back-only.test.ts`, `history/load-fairness-history.test.ts`,
+  `scenarios/variants.test.ts`
 - Tests: `src/__tests__/swap/real-schedule-only.test.ts`, `finished-shift.test.ts`,
   `same-answer-everywhere.test.ts`, `nurse-consent.test.ts` (same folder),
   `src/__tests__/coverage/nurse-board-real-work.test.ts`, `src/__tests__/helpers/swap-flow.ts`
 - Documents: `package.json`, `package-lock.json`, `CLAUDE.md`, `RULES_SPECIFICATION.md` (1.30.3),
-  `docs/06-managing-requests.md`, `docs/09-using-the-app.md`, `docs/ARCHITECTURE.md`,
-  `docs/DECISIONS.md`, `docs/KNOWN-TRAPS.md`
+  `docs/05-scheduling-rules.md`, `docs/06-managing-requests.md`, `docs/09-using-the-app.md`,
+  `docs/11-generating-schedules.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`,
+  `docs/KNOWN-TRAPS.md`
 
 ## [1.37.2] - 2026-12-24
 

@@ -1,5 +1,5 @@
 /**
- * Reads the weekends worked after a schedule from the database (1.37.2), once
+ * Reads the weekends worked after a schedule from the database (1.37.3), once
  * per generation. `buildLaterWeekends` decides which of them count.
  */
 import { and, eq, gt, lte, notInArray } from "drizzle-orm";

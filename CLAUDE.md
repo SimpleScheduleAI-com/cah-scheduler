@@ -55,7 +55,7 @@
 - Overtime (>40 h/week = HIGH penalty; extra ≤40 = LOW)
 - Preference matching (shift type + days off)
 - Weekends over the limit (a weekend is Saturday + Sunday, worked as a pair; at most 3 per 6-week period, scaled to the schedule's length; a regular nurse's Saturday/Sunday day off gives way to other nurses' weekends, and to a weekend trade when she is a whole weekend or more below her fair number; over six months of real schedules each nurse's share is in proportion to her hours)
-- Consecutive weekends (max 2; weekends worked in earlier schedules count, 1.34.0)
+- Consecutive weekends (max 2; weekends worked in earlier schedules count, 1.34.0; the generator also counts those already in later schedules, 1.37.3)
 - Holiday fairness (holidays worked in real schedules over a rolling twelve months; a closing exchange evens them out, placement does not read the history yet)
 - Skill mix (diverse experience per shift)
 - Float penalty (minimize cross-unit assignments)

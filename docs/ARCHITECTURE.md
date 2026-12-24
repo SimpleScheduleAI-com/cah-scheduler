@@ -627,7 +627,11 @@ ordinary per-schedule job and reads the earlier ones as outside assignments.
   `figuresChangedSince`.
 - **Weekends in a row, decided and shown** — `decidingFigureOptions` (a later schedule that
   exists counts) is for the generator, `shownFigureOptions` (back only) for cards, page and
-  export; both in `weekends-worked.ts`. The runner stores the shown ones. The line about runs
+  export; both in `weekends-worked.ts`. The weekends of later schedules come from
+  `context.laterWeekends` (`src/lib/history/later-weekends.ts`, read once by
+  `buildSchedulerContext`; the rules never get it), those of earlier ones from
+  `context.fairnessHistory`. `priorAssignments` holds 7 days on either side, for rest and
+  hours. The runner stores the shown ones. The line about runs
   into the next schedule is `runsIntoNextOf` (`src/lib/scenarios/runs-into-next.ts`), asked
   live by the schedule route and `GET /api/scenarios`.
 - **Days in rule texts** — the rules write stored dates; `evaluateSchedule` puts them

@@ -1348,6 +1348,11 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
   `decidingFigureOptions`, everything shown reads `shownFigureOptions` (`weekends-worked.ts`).
   First schedules alone do not show such a change: also generate one when a later schedule
   exists (`integration/later-schedule-exists.test.ts`).
+- **The 7 days around a schedule are for rest and hours, not for runs of weekends.** They hold
+  one weekend, so a run of three across the end was counted as two, and the generator reported
+  nobody over. Count runs with `decidingRunRows` (generator) or `runOutsideRows` (shown), never
+  from `priorAssignments` alone. A test that makes schedules only in date order does not show
+  this: make them last to first too (`integration/later-weekends-counted.test.ts`).
 - **A page's wiring can be tested without a browser:** `helpers/page-harness.ts` runs the page
   component with its real state and handlers. A test that only looks for text in the source
   file passes when the wiring is gone.

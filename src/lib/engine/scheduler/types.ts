@@ -145,7 +145,7 @@ export interface SchedulerContext {
    *  for every build of a generation. */
   fairnessHistory?: FairnessHistory;
   /** The weekends each nurse works in later schedules that exist already
-   *  (1.37.2), as far as a run of them can go. Read by the counts of weekends
+   *  (1.37.3), as far as a run of them can go. Read by the counts of weekends
    *  in a row alone; hours, rest and cost see `priorAssignments` only. Absent
    *  when nobody works a weekend after this schedule. */
   laterWeekends?: LaterWeekends;

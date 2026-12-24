@@ -17,7 +17,7 @@
  * (`FairnessHistory`, 1.34.0), not from the 7 days of `priorAssignments`:
  * callers with a context hand `runOutsideRows(priorAssignments, record)` as the
  * outside rows. For the generator the weekends after it come from a record too
- * (`LaterWeekends`, 1.37.2; `decidingRunRows`). `SchedulerState.worksWeekend`
+ * (`LaterWeekends`, 1.37.3; `decidingRunRows`). `SchedulerState.worksWeekend`
  * answers from the same two records for the steps that ask the working state.
  */
 import { addDays, getWeekendId, isWeekend } from "@/lib/date/week";

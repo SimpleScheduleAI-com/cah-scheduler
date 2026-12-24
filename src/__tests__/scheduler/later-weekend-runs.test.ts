@@ -1,5 +1,5 @@
 /**
- * Weekends in a row that go on into schedules made already (1.37.2). The
+ * Weekends in a row that go on into schedules made already (1.37.3). The
  * generator saw the 7 days after a schedule's end and no more, so its last
  * weekend and the first two of the next, three in a row, were counted as two.
  * Now it reads the later weekends as far as a run goes, for the counts of

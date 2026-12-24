@@ -63,7 +63,7 @@ export class SchedulerState {
   private _totalCount = 0;
   /** Outside rows that are not in the 7 days before the period (see totalAssignmentCount). */
   private _outsideCount = 0;
-  /** The records of earlier (1.34.0) and later schedules (1.37.2); see useHistory. */
+  /** The records of earlier (1.34.0) and later schedules (1.37.3); see useHistory. */
   private history: EarlierWeekends | undefined;
   private later: LaterWeekends | undefined;
 

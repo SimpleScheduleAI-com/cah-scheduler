@@ -322,7 +322,7 @@ function totalStreakPenalty(
  *
  * The weekends before the schedule come from the record of earlier schedules
  * when the state has one (1.34.0), in place of her seeded rows of those days,
- * and the weekends after it from the record of later ones (1.37.2): what she
+ * and the weekends after it from the record of later ones (1.37.3): what she
  * gives up here never takes one of them away.
  */
 export function staffConsecWeekendDelta(

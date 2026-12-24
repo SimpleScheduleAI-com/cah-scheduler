@@ -119,7 +119,7 @@ describe("weekends in a row", () => {
   });
 });
 
-describe("the later weekends the builder reads (1.37.2)", () => {
+describe("the later weekends the builder reads (1.37.3)", () => {
   const LAST = "2026-03-28";
   const [FIRST, SECOND, THIRD] = ["2026-04-04", "2026-04-11", "2026-04-18"];
 

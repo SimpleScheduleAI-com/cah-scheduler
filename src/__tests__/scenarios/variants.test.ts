@@ -30,6 +30,7 @@ import {
   withReference,
   type BuildSource,
   RUNS_NOT_COUNTED,
+  runsLeftOut,
   type CandidateMeasure,
   type NotOfferedReason,
   type PoolCandidate,
@@ -1752,6 +1753,16 @@ describe("appliedIssuesSentence", () => {
 });
 
 describe("the builds that do not count the runs nurses arrive with (1.34.1)", () => {
+  it("say whose runs were left out (1.37.3)", () => {
+    expect(runsLeftOut(true, false)).toBe(", earlier runs not counted");
+    expect(runsLeftOut(false, true)).toBe(", later runs not counted");
+    expect(runsLeftOut(true, true)).toBe(
+      ", earlier and later runs not counted",
+    );
+    // Made for the six-month share alone: the label of 1.35.0.
+    expect(runsLeftOut(false, false)).toBe(RUNS_NOT_COUNTED);
+  });
+
   // Figures of the finished builds of the later schedules traced on 1.34.0:
   // staff overtime, most on one nurse, most unmet, unmet, longest run over,
   // nurses over their run, most weekend shifts, weekend shifts.

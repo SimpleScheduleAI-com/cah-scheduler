@@ -3,7 +3,7 @@
  * manager reads of it looks back only, but the generator counts the weekends of
  * the next schedule, so that it does not build a run of weekends into it.
  *
- * Until 1.37.2 it saw the first of those weekends and not the second, and this
+ * Until 1.37.3 it saw the first of those weekends and not the second, and this
  * test allowed one nurse with three in a row across the join, because the build
  * could not see her (seeds 1 to 3 had one each). It now reads all of them, and
  * none is left here. That is what these seeds achieve, not a promise for every

@@ -1,5 +1,5 @@
 /**
- * Schedules made last to first (1.37.2). The outside review of 1.37.0 made five
+ * Schedules made last to first (1.37.3). The outside review of 1.37.0 made five
  * ICU schedules from the last to the first: five times a nurse worked the last
  * weekend of one and the first two of the next (qa-01 and qa-09 Aug 15/22/29,
  * qa-01, qa-02 and qa-09 Nov 7/14/21), and the generator, which saw 7 days past
@@ -7,7 +7,7 @@
  * is expected is counted from the dated rows by the harness, not by the engine.
  */
 import { describe, expect, it, vi } from "vitest";
-import { RUNS_NOT_COUNTED } from "@/lib/scenarios/variants";
+import { LATER_RUNS_NOT_COUNTED } from "@/lib/scenarios/variants";
 import {
   icuChain,
   longRuns,
@@ -164,14 +164,17 @@ describe("five schedules made from the last to the first", () => {
     trades.seen = [];
     await w.generate(4);
     const last = buildsOf(4);
-    expect(last.filter((n) => n.endsWith(RUNS_NOT_COUNTED))).toEqual([]);
+    expect(last.filter((n) => n.includes("not counted"))).toEqual([]);
     expect(new Set(trades.seen.map((t) => t.judged))).toEqual(new Set([0]));
     // The one before it has nothing earlier and one schedule later.
     trades.seen = [];
     await w.generate(3);
-    expect(
-      buildsOf(3).filter((n) => n.endsWith(RUNS_NOT_COUNTED)).length,
-    ).toBeGreaterThan(0);
+    // Each says that it was the later runs it left out.
+    const without = buildsOf(3).filter((n) => n.includes("not counted"));
+    expect(without.length).toBeGreaterThan(0);
+    expect(without.filter((n) => !n.endsWith(LATER_RUNS_NOT_COUNTED))).toEqual(
+      [],
+    );
     expect(trades.seen.some((t) => t.own === 0)).toBe(true);
     expect(trades.seen.some((t) => t.own > 0)).toBe(true);
     expect(trades.seen.every((t) => t.judged > 0)).toBe(true);

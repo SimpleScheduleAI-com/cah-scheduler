@@ -95,7 +95,7 @@ import {
   SCENARIO_NAMES,
   COST_LEAD,
   SAME_AS_FAIRNESS_SENTENCE,
-  RUNS_NOT_COUNTED,
+  runsLeftOut,
   SHARE_NOT_COUNTED,
   comparePairs,
   coverageSentence,
@@ -108,6 +108,7 @@ import {
   notOfferedSentence,
   pickFairest,
   type BuildSource,
+  type RunsLeftOut,
   type BuildWay,
   type CoverageGaps,
   type PoolCandidate,
@@ -1471,16 +1472,17 @@ async function runLockedJob(
     // on a step after.
     const history = context.fairnessHistory;
     // The same for the weekends that wait for a nurse in a later schedule that
-    // exists already (1.37.2): counting them further than the 7 days after the
+    // exists already (1.37.3): counting them further than the 7 days after the
     // end turns nurses away in the same manner, so the builds without the
     // records are there to be compared with. They still see those 7 days.
-    const arrivesWithRun = context.staffList.some(
-      (s) =>
-        s.isActive &&
-        incomingRun(history, s.id).length +
-          outgoingRun(context.laterWeekends, s.id).length >
-          0,
+    const active = context.staffList.filter((s) => s.isActive);
+    const earlierRun = active.some(
+      (s) => incomingRun(history, s.id).length > 0,
     );
+    const laterRun = active.some(
+      (s) => outgoingRun(context.laterWeekends, s.id).length > 0,
+    );
+    const arrivesWithRun = earlierRun || laterRun;
     const placesByShare = weekendTargets(context).size > 0;
     const again = placesByShare || arrivesWithRun;
     const third = placesByShare && arrivesWithRun;
@@ -1512,7 +1514,7 @@ async function runLockedJob(
     // The builds without the six-month share: on the runs or on nothing.
     const withoutShare = async (
       fairnessHistory: FairnessHistory | undefined,
-      suffix: typeof RUNS_NOT_COUNTED | typeof SHARE_NOT_COUNTED,
+      suffix: RunsLeftOut | typeof SHARE_NOT_COUNTED,
     ) => {
       const made = await makeFiveBuilds({
         scheduleId,
@@ -1533,7 +1535,7 @@ async function runLockedJob(
       });
       builds.push(...made.builds);
     };
-    if (again) await withoutShare(undefined, RUNS_NOT_COUNTED);
+    if (again) await withoutShare(undefined, runsLeftOut(earlierRun, laterRun));
     if (third)
       await withoutShare({ ...history!, shareOff: true }, SHARE_NOT_COUNTED);
 
