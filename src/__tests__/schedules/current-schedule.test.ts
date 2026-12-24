@@ -7,6 +7,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { shownSchedule, shownScheduleNote } from "@/lib/schedules/current";
+import type { HistoryStatus } from "@/lib/history/record-schedules";
 import { PRN_TEMPLATE_SCHEDULE_ID } from "@/lib/prn-availability";
 
 const TODAY = "2026-03-10";
@@ -18,7 +19,17 @@ function sch(
   startDate: string,
   endDate: string,
 ) {
-  return { id, name: id, unit, status, startDate, endDate, createdAt: null };
+  return {
+    id,
+    name: id,
+    unit,
+    status: status as HistoryStatus,
+    startDate,
+    endDate,
+    createdAt: "",
+    publishedAt: null,
+    hasWork: true,
+  };
 }
 const shown = (unit: string | null, rows: ReturnType<typeof sch>[]) => {
   const s = shownSchedule(unit, rows, TODAY);

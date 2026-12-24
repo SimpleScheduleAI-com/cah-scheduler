@@ -1,7 +1,7 @@
 /**
  * The part of a schedule that counts: its shifts, who works them, the agency and
  * overtime work and what it costs. The dashboard and the leader summary read
- * their numbers here, so both leave out the same shifts: `countsForUnit`
+ * their numbers here, so both leave out the same shifts: `realShifts`
  * (src/lib/schedules/current.ts) says which. Definitions are the ones of the
  * schedule page and the option cards: an overtime shift is a row marked
  * overtime, an agency shift a row of agency staff, dollars are `scheduleCost`.
@@ -13,7 +13,7 @@ import { assignment, shift, shiftDefinition, staff } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { payTypeOf, type LaborCost } from "@/lib/cost/labor-cost";
 import { scheduleCost } from "@/lib/cost/schedule-cost";
-import { countsForUnit, type CurrentCandidate } from "@/lib/schedules/current";
+import { realShifts, type CurrentCandidate } from "@/lib/schedules/current";
 import {
   shiftCounts,
   splitByNow,
@@ -46,19 +46,19 @@ export interface ScheduleWork {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-/** The shifts of these schedules that count, by date and start time. */
+/** The shifts of these schedules that count, by date and start time. `schedules` is every schedule. */
 export function countedShifts(
   scheduleIds: readonly string[],
   schedules: readonly CurrentCandidate[],
   now: Date = new Date(),
 ): ShiftCount[] {
-  const counts = countsForUnit(schedules);
+  const { counts } = realShifts(schedules);
   const all = shiftCounts(scheduleIds);
   const over = new Set(splitByNow(all, now).over.map((s) => s.id));
   return all.filter((s) => counts({ ...s, isOver: over.has(s.id) }));
 }
 
-/** `schedules` is every schedule that may count; an unknown one counts for nothing. */
+/** `schedules` is every schedule, the archived ones too; an unknown one counts for nothing. */
 export function scheduleWork(
   scheduleId: string,
   schedules: readonly CurrentCandidate[],

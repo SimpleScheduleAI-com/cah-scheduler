@@ -10,8 +10,12 @@ import {
   type WorkingOn,
 } from "./record-schedules";
 
+/** A stored schedule, and whether anybody works in it. */
+export type ScheduleRow = typeof schedule.$inferSelect &
+  Pick<HistorySchedule, "hasWork">;
+
 /** Every schedule, with whether anybody works in it. */
-export function loadHistorySchedules(): HistorySchedule[] {
+export function loadHistorySchedules(): ScheduleRow[] {
   const worked = new Set(
     db
       .selectDistinct({ id: assignment.scheduleId })

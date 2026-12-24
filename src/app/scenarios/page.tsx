@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef, Suspense } from "react";
+import { formatDay } from "@/lib/date/display";
 import { countOf } from "@/lib/text/count";
 import { useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -72,6 +73,7 @@ import {
   weekendLine,
   weekendRunsLine,
 } from "@/lib/scenarios/variant-wording";
+import { StaleFiguresNote } from "@/components/schedule/stale-figures-note";
 import { WeekendShareNote } from "@/components/schedule/weekend-share-note";
 import {
   ESTIMATE_LINE,
@@ -89,6 +91,9 @@ interface Schedule {
 }
 
 interface Scenario {
+  createdAt: string;
+  /** The schedule, or an earlier one the figures were counted with, changed since. */
+  figuresChangedSince?: boolean;
   id: string;
   scheduleId: string;
   name: string;
@@ -859,7 +864,7 @@ function ScenariosPageContent() {
           <ul className="space-y-1 text-xs text-yellow-700">
             {jobStatus.warnings.map((w) => (
               <li key={w.shiftId}>
-                {w.date} {w.shiftType} ({w.unit}):{" "}
+                {formatDay(w.date)}, {w.shiftType} ({w.unit}):{" "}
                 {w.shortByRole
                   ? `short ${w.shortByRole}`
                   : `${w.assigned}/${w.required} filled`}
@@ -919,6 +924,12 @@ function ScenariosPageContent() {
         )
       ) : (
         <>
+          {scenarios[0]?.figuresChangedSince && (
+            <StaleFiguresNote
+              madeAt={scenarios[0].createdAt}
+              className="mb-4"
+            />
+          )}
           <div className={variantGridClass(visibleCards(scenarios).length)}>
             {visibleCards(scenarios).map((s) => {
               const description = s.notOffered
@@ -1073,6 +1084,9 @@ function ScenariosPageContent() {
                             <p className="text-xs text-muted-foreground">
                               {history}
                             </p>
+                          )}
+                          {s.figuresChangedSince && (
+                            <StaleFiguresNote madeAt={s.createdAt} />
                           )}
                         </>
                       )}

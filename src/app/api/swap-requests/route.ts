@@ -1,6 +1,6 @@
 import { db } from "@/db";
-import { countsForUnit, swapCounts } from "@/lib/schedules/current";
-import { loadSchedules } from "@/lib/schedules/current-db";
+import { realShifts, swapCounts } from "@/lib/schedules/current";
+import { loadAllSchedules } from "@/lib/schedules/current-db";
 import {
   shiftSwapRequest,
   staff,
@@ -21,7 +21,7 @@ import {
   composeSwapProposed,
   composeSwapRequested,
 } from "@/lib/notifications/notify";
-import { hospitalToday } from "@/lib/date/hospital-time";
+import { hospitalToday, shiftHasEnded } from "@/lib/date/hospital-time";
 import {
   tellAgreementRecorded,
   tellOpenRequestLogged,
@@ -62,7 +62,21 @@ export async function GET(request: Request) {
 
   // Get all requests
   const allRequests = db.select().from(shiftSwapRequest).all();
-  const counts = countsForUnit(loadSchedules());
+  const { waits } = realShifts(loadAllSchedules());
+  const definitions = new Map(
+    db
+      .select()
+      .from(shiftDefinition)
+      .all()
+      .map((d) => [d.id, d]),
+  );
+  const shiftWaits = (s: typeof shift.$inferSelect) => {
+    const def = definitions.get(s.shiftDefinitionId);
+    return waits({
+      ...s,
+      isOver: !!def && shiftHasEnded({ ...def, date: s.date }),
+    });
+  };
 
   // Enrich with staff and assignment details
   const enriched = allRequests.map((req) => {
@@ -106,7 +120,7 @@ export async function GET(request: Request) {
     return {
       ...req,
       /** In the counts here, on the dashboard and in the menu. */
-      counted: swapCounts(counts, [requestorShift, targetShift]),
+      counted: swapCounts(shiftWaits, [requestorShift, targetShift]),
       requestor: requestor
         ? { firstName: requestor.firstName, lastName: requestor.lastName }
         : null,

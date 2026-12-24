@@ -12,10 +12,14 @@ import {
 } from "@/db/schema";
 import { sql, eq, and, desc, inArray, notInArray, ne } from "drizzle-orm";
 import { WORKING_STATUS_EXCLUDED } from "@/lib/staffing/working-status";
-import { shiftCounts, totalsOf } from "@/lib/staffing/shift-counts";
+import { shiftCounts, splitByNow, totalsOf } from "@/lib/staffing/shift-counts";
 import { evaluateSchedule } from "@/lib/engine/rule-engine";
 import { isWithdrawnCallout } from "@/lib/callout/callout-counts";
-import { loadShownSchedule } from "@/lib/schedules/current-db";
+import {
+  loadAllSchedules,
+  loadShownSchedule,
+} from "@/lib/schedules/current-db";
+import { realShifts } from "@/lib/schedules/current";
 import { matchUnitName } from "@/lib/units/names";
 import { scheduleCost } from "@/lib/cost/schedule-cost";
 import { getWeekStart } from "@/lib/date/week";
@@ -187,14 +191,30 @@ export async function GET(request: Request) {
 
     // ─── 3. Callout Trend — scoped to selected schedule ───────────────────────
 
-    const callouts = db
-      .select({ date: shift.date, call: callout })
+    // Only of shifts that are real work: not a draft another one replaced, nor
+    // the days an archived schedule was no longer worked.
+    const { counts: isRealWork } = realShifts(loadAllSchedules());
+    const calloutRows = db
+      .select({
+        date: shift.date,
+        scheduleId: shift.scheduleId,
+        startTime: shiftDefinition.startTime,
+        durationHours: shiftDefinition.durationHours,
+        call: callout,
+      })
       .from(callout)
       .innerJoin(shift, eq(callout.shiftId, shift.id))
+      .innerJoin(
+        shiftDefinition,
+        eq(shift.shiftDefinitionId, shiftDefinition.id),
+      )
       .where(eq(shift.scheduleId, scheduleId))
       .orderBy(desc(shift.date))
       .all()
-      .filter((c) => !isWithdrawnCallout(c.call))
+      .filter((c) => !isWithdrawnCallout(c.call));
+    const calloutsOver = new Set(splitByNow(calloutRows).over);
+    const callouts = calloutRows
+      .filter((c) => isRealWork({ ...c, isOver: calloutsOver.has(c) }))
       .slice(0, 100);
 
     const weeklyCallouts: { [key: string]: number } = {};

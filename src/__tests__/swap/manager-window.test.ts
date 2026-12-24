@@ -21,6 +21,11 @@ const FRI = "2027-03-05";
 
 async function world() {
   const w = await swapWorld();
+  // The shifts below lie inside their schedules' dates, as real ones do.
+  w.db
+    .update(w.schema.schedule)
+    .set({ startDate: MON, endDate: "2027-03-28" })
+    .run();
   w.person("ann", { crossTrainedUnits: ["ICU"] });
   w.person("bea", { crossTrainedUnits: ["ICU"] });
   const ann = w.give("ann", MON);

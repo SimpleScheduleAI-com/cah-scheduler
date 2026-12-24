@@ -6,6 +6,103 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.37.0] - 2026-12-24
+
+Screens for the person in charge, one way of counting behind them, and decisions that can be
+undone. No database change.
+
+### Added
+
+- **"To do"**: one page with everything that waits for the manager, the soonest shift first:
+  callouts, open shifts, agency requests, leave, swaps ready to decide, and shifts with an open
+  place, no charge nurse or no supervisor. Each line has one button to the page where it is
+  decided. The menu shows how many lines wait.
+- **"Leader summary"**: one page for the chief nursing officer. One schedule period, every unit
+  side by side with the hospital's total: coverage, callouts, agency, overtime, labor cost and
+  fairness (weekends over six months and in a row, holidays over twelve months, in the words
+  and with the figures of the option cards). It changes nothing, prints on one Letter page for
+  two units, and on a phone shows one unit under the other.
+  Work with no pay rate shows its hours and "rate not set", and a total says what it leaves out.
+- **Cancel an approved leave**, with a reason. The nurse goes back on every shift whose place is
+  still empty; whoever works a shift now keeps it; a shift a rule keeps the nurse off stays open
+  for cover. The message lists each one.
+- **"Given away"** on the nurse's calendar and on the manager's calendar of the nurse.
+- **A charge place says whom to ask an agency for:** "charge-qualified RN, ICU, Fri, Jan 8".
+- **A nurse is told at once** when the manager logs an open swap request in the nurse's name.
+- **An option card says when its figures are no longer today's:** "These figures are from when
+  the options were made (Dec 24, 2026, 1:53 AM). The schedule or an earlier schedule has changed
+  since; the schedule page shows today's figures." The stored figures are not worked out again:
+  they are why the option was made.
+
+### Changed
+
+- **The dashboard shows the schedule that covers today**, by the hospital's clock: published
+  first, then a draft, marked as a draft. If none covers today it says so and names the next one.
+- **A full shift without a charge nurse is no longer "fully staffed".** Open places, shifts with
+  no charge nurse and shifts missing a supervisor are shown separately.
+- **"Logged by mistake" puts the nurse back on the shift.** Refused, with the reason, when
+  somebody else has the place, a rule is in the way or the schedule is archived. When the shift
+  is already over, the window and the change log say so.
+- **Every page asks the same rule which schedule is real,** the one the fairness history uses:
+  for a unit and a date the schedule published last, else the newest draft with somebody in it.
+  A draft that a newer draft or a published schedule replaced has nothing waiting on the
+  dashboard, the menu, To do, Callouts, Open Shifts or Shift Swaps, and is not in the callout
+  trend.
+- **Archived schedules count nowhere**, except on the leader summary, where one that had been
+  published counts for its shifts that are over.
+- **A withdrawn callout** (logged by mistake, or its leave cancelled) is in no total and reads
+  "Withdrawn".
+- **A callout or open shift is filled only while the replacement holds the place.** If that
+  person was removed, called out or gave the shift away, it reads "Replacement left". Cancelling
+  the leave behind it closes it as withdrawn.
+- **Leave, Callouts, Open Shifts, Swaps and Staff are tables that fit the screen** from 768 px:
+  no sideways scroll and no button over a name or a status. Each row has one main button and a
+  "⋯" menu with the rest (Deny, Cancel leave, Close without a replacement, History). A long
+  reason is on one line; click it to read it all. On a phone each row is a short card.
+- **Dates read one way**, in messages and the change log too: "Sat, Jan 16", "Mon, Jan 4 –
+  Wed, Jan 6", "Dec 21, 2026 – Jan 17, 2027". The rule problems, the notes under a generated schedule and
+  the schedule's header do too. One day of leave is no longer written as a range.
+- **Add Staff asks for a competency level.** Nothing is preselected.
+- **"Swap with" lists only colleagues who could do the swap,** and both nurses are told when the
+  manager records that they agreed. Only swaps ready for the manager are counted.
+- **A decided leave request cannot be deleted,** and neither can a staff member with shifts,
+  leave, requests or history: mark the person inactive.
+- **PRN availability** counts dates in the coming period, not any date a nurse ever sent.
+
+### Fixed
+
+- The dashboard, the menu badges, the analytics page and the schedule page each counted for
+  themselves and could disagree. They now share one count.
+- **Add Staff filled in yesterday's date** when the page had been open since the day before.
+  The hire date is now today at the hospital at the moment the window opens.
+- The small trend lines on the dashboard were made-up numbers. They are gone.
+- Old entries in the change log show names, plain words and dates instead of record numbers and
+  codes. The stored entries are not changed.
+- A failed Excel import and a failed generation show a sentence, not the raw error.
+- The first-steps guide no longer counts a schedule that holds only cancelled records.
+- A denied swap's reason no longer reads "(10 needed).;".
+
+### Files
+
+- New: `src/lib/staffing/shift-counts.ts`, `src/lib/staffing/schedule-work.ts`,
+  `src/lib/staffing/prn-readiness.ts`, `src/lib/callout/callout-counts.ts`,
+  `src/lib/schedules/place-now.ts`, `src/lib/queue/`, `src/lib/leader/`, `src/app/queue/`,
+  `src/app/leader/`, `src/app/api/queue/`, `src/app/api/leader/`,
+  `src/app/api/prn-availability/missing/`, `src/components/queue/`, `src/components/leader/`,
+  `src/components/ui/list-table.tsx`, `src/components/ui/row-actions.tsx`,
+  `src/components/leave/leave-table.tsx`, `src/components/callouts/callout-table.tsx`,
+  `src/components/open-shifts/`, `src/components/swaps/swap-table.tsx`,
+  `src/lib/coverage/replacement-left.ts`, `src/lib/scenarios/schedule-fairness.ts`,
+  `src/lib/scenarios/changed-since.ts`, `src/components/schedule/stale-figures-note.tsx`
+- Changed: `src/lib/schedules/`, `src/lib/leave/`, `src/lib/callout/`, `src/lib/swap/`,
+  `src/lib/notifications/`, `src/lib/date/display.ts`, `src/lib/audit/words.ts`,
+  `src/components/staff/staff-table.tsx`, `src/components/ui/entity-history-dialog.tsx`, the
+  dashboard, notifications, analytics, callouts, open-shifts, leave and swap routes and pages,
+  the menu, the command palette, `src/app/globals.css`; the schedule and scenarios pages and
+  routes; `src/lib/engine/rule-engine.ts` (dates in rule texts) and `scheduler/runner.ts`,
+  `group.ts` (the stored text of a failed run). No schedule comes out differently from 1.36.0.
+- Removed: `src/components/ui/sparkline.tsx`
+
 ## [1.36.0] - 2026-12-24
 
 Holidays are shared over the last twelve months, not from January 1. A nurse who worked

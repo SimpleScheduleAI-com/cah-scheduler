@@ -1,3 +1,4 @@
+import { datesInWords, formatDayRange } from "@/lib/date/display";
 import { db } from "@/db";
 import {
   staff,
@@ -404,7 +405,11 @@ export function evaluateSchedule(scheduleId: string): EvaluationResult {
       ruleParameters: params,
     };
 
-    const violations = evaluator.evaluate(ruleContext);
+    // Days in the app's one style; the rules write them as stored.
+    const violations = evaluator.evaluate(ruleContext).map((v) => ({
+      ...v,
+      description: datesInWords(v.description, formatDayRange),
+    }));
 
     for (const v of violations) {
       if (r.ruleType === "hard") {

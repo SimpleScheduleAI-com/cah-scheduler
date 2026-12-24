@@ -84,6 +84,64 @@ describe("the leader summary's figures", () => {
     }
   });
 
+  it("fairness reads in the words of the schedule page", () => {
+    const low = {
+      staffId: "ann",
+      worked: 3,
+      fairNumber: 6,
+      leaveWeekends: 0,
+      weekendDaysOff: [],
+    };
+    const page = renderToStaticMarkup(
+      createElement(LeaderTable, {
+        data: {
+          ...data,
+          units: [
+            {
+              ...unit("Med-Surg"),
+              fairness: {
+                weekendShare: {
+                  weekends: 4,
+                  fewest: 1,
+                  most: 2,
+                  low: [low],
+                  sixMonths: { fewest: 3, most: 7, widestGap: 3 },
+                },
+                holidayShare: { fewest: 0, most: 2, low: [], high: [] },
+                holidaysHere: { fewest: 0, most: 1 },
+                names: { ann: "Ann Lee" },
+                overLimit: { limit: 2, names: [] },
+                inARow: { max: 2, names: ["Bea Hill"] },
+                history: "Looked back at: December (Med-Surg, published)",
+              },
+            },
+            {
+              ...unit("ICU"),
+              fairness: {
+                weekendShare: null,
+                holidayShare: null,
+                holidaysHere: { fewest: 0, most: 1 },
+                names: {},
+                overLimit: { limit: 2, names: [] },
+                inARow: { max: 2, names: [] },
+                history: null,
+              },
+            },
+          ],
+        } as unknown as LeaderSummary,
+      }),
+    );
+    for (const words of [
+      "Weekends worked per nurse in this schedule: 1 to 2. Over the last six months, this schedule included: 3 to 7.",
+      "Still low over six months: Ann Lee, 3 weekends (fair number 6).",
+      "Holidays worked per nurse over the last twelve months: 0 to 2.",
+      "Holidays worked per nurse in this schedule: 0 to 1.",
+      "1: Bea Hill",
+      "Looked back at: December (Med-Surg, published)",
+    ])
+      expect(page).toContain(words);
+  });
+
   it("on paper no heading is left alone at the foot of a page", () => {
     const css = readFileSync(
       join(process.cwd(), "src/app/globals.css"),

@@ -1,23 +1,18 @@
-import { db } from "@/db";
-import { schedule } from "@/db/schema";
-import { ne } from "drizzle-orm";
 import { hospitalToday } from "@/lib/date/hospital-time";
+import {
+  loadHistorySchedules,
+  type ScheduleRow,
+} from "@/lib/history/load-real-work";
 import { shownSchedule, type ShownSchedule } from "@/lib/schedules/current";
 
-export type ScheduleRow = typeof schedule.$inferSelect;
+export type { ScheduleRow };
+
+/** Every schedule, the archived ones too: what `realShifts` is asked with. */
+export const loadAllSchedules = loadHistorySchedules;
 
 /** Every schedule that is not archived. */
 export function loadSchedules(): ScheduleRow[] {
-  return db
-    .select()
-    .from(schedule)
-    .where(ne(schedule.status, "archived"))
-    .all();
-}
-
-/** With the archived ones too: for a reader of the past. */
-export function loadAllSchedules(): ScheduleRow[] {
-  return db.select().from(schedule).all();
+  return loadAllSchedules().filter((s) => s.status !== "archived");
 }
 
 /** The schedule a unit shows today (null: every unit), read from the database. */

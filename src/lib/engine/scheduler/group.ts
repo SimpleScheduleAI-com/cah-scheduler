@@ -17,6 +17,7 @@
  * up front, from staff and grids only; each member's context is built by its
  * own job, after the members before it were written.
  */
+import { GENERATION_FAILED } from "@/lib/plain-error";
 import { db } from "@/db";
 import {
   schedule,
@@ -468,7 +469,7 @@ export async function runGenerationGroup(
           db.update(generationJob)
             .set({
               status: "failed",
-              error: String(err),
+              error: GENERATION_FAILED,
               completedAt: new Date().toISOString(),
             })
             .where(eq(generationJob.id, jobId))
@@ -486,7 +487,7 @@ export async function runGenerationGroup(
         try {
           outcome = outcomeFromJob(scheduleId, jobId);
         } catch {
-          outcome = { scheduleId, status: "failed", error: String(err) };
+          outcome = { scheduleId, status: "failed", error: GENERATION_FAILED };
         }
       }
       outcomes.push(outcome);

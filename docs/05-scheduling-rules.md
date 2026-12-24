@@ -211,7 +211,7 @@ The patient count range and staffing requirements for each tier are configured u
 **The night before leave (version 1.32).** Leave blocks every shift that _starts_ on a leave day. A night shift that starts the evening before is allowed, but it ends at 7 a.m. on her first day off. The app avoids this where it can and does not forbid it:
 
 - When the schedule is finished, the app looks for another nurse to swap that night with (see the final clean-up pass under "Staff Preferences"). It swaps only when, for every nurse in the swap, all of this holds: no more unmet preferences, no more weekends worked than before, no more shifts on a public holiday than before, no more overtime, no week pushed above her contract hours, and no more nights before her own leave than before.
-- When no such swap exists, she keeps the night and you see a yellow flag on that shift: "Maria Lopez's night shift on 2026-02-09 ends at 7 a.m. on the first day of approved leave (2026-02-10)". You can leave it, or change the shift by hand.
+- When no such swap exists, she keeps the night and you see a yellow flag on that shift: "Maria Lopez's night shift on Mon, Feb 9 ends at 7 a.m. on the first day of approved leave (Tue, Feb 10)". You can leave it, or change the shift by hand.
 
 The flag is only for you to see. It changes no number on the two option cards. It is shown for your regular staff (full-time, part-time, float). On the schedule page these shifts are counted in a sentence of their own, not as preference mismatches.
 

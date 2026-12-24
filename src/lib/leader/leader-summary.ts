@@ -2,12 +2,12 @@
  * The leader summary: one period of the hospital, each unit beside the others
  * and the hospital's total. It only reads, and it works nothing out by itself:
  * staffing numbers, agency and overtime come from schedule-work.ts (shift-counts.ts
- * and the one labor cost rule behind it), callouts from callout-counts.ts, weekends and holidays from the functions behind the
- * schedule page and the option cards.
+ * and the one labor cost rule behind it), callouts from callout-counts.ts, weekends and holidays from schedule-fairness.ts,
+ * as on the schedule page.
  */
 import { db } from "@/db";
-import { callout, exceptionLog, publicHoliday, shift, unit } from "@/db/schema";
-import { and, desc, eq, gte, lte } from "drizzle-orm";
+import { callout, exceptionLog, shift, unit } from "@/db/schema";
+import { and, desc, eq } from "drizzle-orm";
 import {
   calloutCounts,
   type CalloutCounts,
@@ -16,41 +16,37 @@ import { calloutCover } from "@/lib/schedules/place-now";
 import { parseDbTime } from "@/lib/date/db-time";
 import { formatDateAs, formatDateRange } from "@/lib/date/display";
 import { hospitalToday } from "@/lib/date/hospital-time";
-import { buildSchedulerContext } from "@/lib/engine/scheduler";
-import {
-  weekendSharers,
-  weekendShares,
-  weekendsWorkedByStaff,
-} from "@/lib/engine/scheduler/weekend-fair-number";
-import { figureOptionsOf } from "@/lib/engine/scheduler/weekends-worked";
+import { addDays } from "@/lib/date/week";
 import { isPosted } from "@/lib/history/record-schedules";
-import { loadHolidayWork } from "@/lib/holidays/holiday-tracking";
 import { PRN_TEMPLATE_SCHEDULE_ID } from "@/lib/prn-availability";
-import { fairnessFigures } from "@/lib/scenarios/fairness-order";
-import { shownSchedule } from "@/lib/schedules/current";
+import {
+  scheduleFairness,
+  type ScheduleFairness,
+} from "@/lib/scenarios/schedule-fairness";
+import { GONE_NURSE_NAME, historyLine } from "@/lib/scenarios/variant-wording";
+import {
+  isCurrentCandidate,
+  realSchedule,
+  shownSchedule,
+} from "@/lib/schedules/current";
 import { loadAllSchedules, type ScheduleRow } from "@/lib/schedules/current-db";
 import {
   scheduleWork,
   workCost,
   workCounts,
-  type ScheduleWork,
   type WorkCost,
 } from "@/lib/staffing/schedule-work";
 import { addTotals, type CountTotals } from "@/lib/staffing/shift-counts";
 
-/** The lowest and the highest count, and who has it. */
-export interface Ends {
-  fewest: { count: number; names: string[] };
-  most: { count: number; names: string[] };
-}
-
-export interface LeaderFairness {
-  /** Weekends worked per regular nurse of the unit; null when nobody shares them. */
-  weekends: Ends | null;
+export interface LeaderFairness extends Pick<
+  ScheduleFairness,
+  "weekendShare" | "holidayShare" | "holidaysHere" | "names"
+> {
   overLimit: { limit: number; names: string[] };
+  /** Counted across schedules. */
   inARow: { max: number; names: string[] };
-  /** Null when no holiday falls in the schedule. */
-  holidays: Ends | null;
+  /** Which earlier schedules were read, in the cards' words. */
+  history: string | null;
 }
 
 export interface LeaderCost {
@@ -129,73 +125,21 @@ function statusOf(s: ScheduleRow | null): string {
   ].join("");
 }
 
-/** Everyone tied at each end, in the order given. */
-function endsOf(counts: [name: string, count: number][]): Ends | null {
-  if (counts.length === 0) return null;
-  const at = (count: number) => ({
-    count,
-    names: counts.filter(([, n]) => n === count).map(([name]) => name),
-  });
-  const all = counts.map(([, n]) => n);
-  return { fewest: at(Math.min(...all)), most: at(Math.max(...all)) };
-}
-
-function fairnessOf(
-  s: ScheduleRow,
-  { rows, shiftIds }: Pick<ScheduleWork, "rows" | "shiftIds">,
-): LeaderFairness | null {
-  if (rows.length === 0) return null;
-  const context = buildSchedulerContext(s.id);
-  const nameOf = (id: string) => {
-    const p = context.staffMap.get(id);
-    return p ? `${p.firstName} ${p.lastName}` : "A nurse";
-  };
-  const sharers = weekendSharers(context);
-  const shares = weekendShares(sharers, weekendsWorkedByStaff(rows, context));
-  const figures = fairnessFigures(
-    rows,
-    context.staffMap,
-    figureOptionsOf(context),
-  );
-
-  const hasHoliday = db
-    .select({ id: publicHoliday.id })
-    .from(publicHoliday)
-    .where(
-      and(
-        eq(publicHoliday.isActive, true),
-        gte(publicHoliday.date, s.startDate),
-        lte(publicHoliday.date, s.endDate),
-      ),
-    )
-    .get();
-  // Christmas Eve and Christmas Day are one holiday, as in the holiday rule.
-  const holidays = new Map<string, Set<string>>();
-  if (hasHoliday)
-    for (const h of loadHolidayWork()) {
-      if (h.scheduleId !== s.id || !shiftIds.has(h.shiftId)) continue;
-      const mine = holidays.get(h.staffId) ?? new Set<string>();
-      holidays.set(h.staffId, mine.add(`${h.holidayName}|${h.year}`));
-    }
-
+/** What the schedule page and the cards say of the same schedule, by the same functions. */
+function fairnessOf(s: ScheduleRow): LeaderFairness | null {
+  const { fairness, history } = scheduleFairness(s.id);
+  if (!fairness) return null;
+  const { weekendLimit, weekendRuns, names, ...shares } = fairness;
+  const nameOf = (id: string) => names[id] ?? GONE_NURSE_NAME;
   return {
-    weekends: endsOf([...shares].map(([id, w]) => [nameOf(id), w.worked])),
+    ...shares,
+    names,
     overLimit: {
-      limit: figures.weekendLimit!.limit,
-      names: figures.weekendLimit!.over.map(nameOf),
+      limit: weekendLimit.limit,
+      names: weekendLimit.over.map(nameOf),
     },
-    inARow: {
-      max: figures.weekendRuns!.max,
-      names: figures.weekendRuns!.over.map(nameOf),
-    },
-    holidays: hasHoliday
-      ? endsOf(
-          [...sharers.keys()].map((id) => [
-            nameOf(id),
-            holidays.get(id)?.size ?? 0,
-          ]),
-        )
-      : null,
+    inARow: { max: weekendRuns.max, names: weekendRuns.over.map(nameOf) },
+    history: historyLine(history),
   };
 }
 
@@ -247,7 +191,7 @@ function figuresAndFairness(
         noRate: cost.noRate,
       },
     },
-    fairness: fairnessOf(s, work),
+    fairness: fairnessOf(s),
   };
 }
 
@@ -363,19 +307,24 @@ export function loadLeaderSummary(
       const to = s.endDate < chosen.endDate ? s.endDate : chosen.endDate;
       return (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
     };
-    const rank = (s: ScheduleRow) =>
-      s.status === "published" ? 2 : isPosted(s) ? 1 : 0;
+    // On how many of these days it is the real one: an archived one only before today.
+    const realDays = new Map<string, number>();
+    const live = schedules.filter(isCurrentCandidate);
+    for (let d = chosen.startDate; d <= chosen.endDate; d = addDays(d, 1)) {
+      const real = realSchedule(d < today ? schedules : live, name, d)?.id;
+      if (real) realDays.set(real, (realDays.get(real) ?? 0) + 1);
+    }
+    const daysReal = (s: ScheduleRow) => realDays.get(s.id) ?? 0;
+    const isPeriods = (s: ScheduleRow) =>
+      keyOf(s) === keyOf(chosen) && daysReal(s) > 0;
     return (
       schedules
         .filter((s) => s.unit === name && days(s) > 0)
         .sort(
           (a, b) =>
-            Number(keyOf(b) === keyOf(chosen)) -
-              Number(keyOf(a) === keyOf(chosen)) ||
-            rank(b) - rank(a) ||
+            Number(isPeriods(b)) - Number(isPeriods(a)) ||
+            daysReal(b) - daysReal(a) ||
             days(b) - days(a) ||
-            // Published last is the real one, as in `realSchedule`.
-            (b.publishedAt ?? "").localeCompare(a.publishedAt ?? "") ||
             b.createdAt.localeCompare(a.createdAt) ||
             b.id.localeCompare(a.id),
         )

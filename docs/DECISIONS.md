@@ -2340,10 +2340,8 @@ one place that reads what waits for the manager. A shift needs attention when it
 has an open place, no charge nurse or no supervisor; the three are shown apart,
 and fill rate keeps its meaning (places only).
 
-- The schedule page still counts in a loop of its own
-  (`src/app/schedule/[id]/page.tsx`): that file was being changed on another
-  branch. It moves to `shift-counts.ts` when the two branches are merged; until
-  then `one-count.test.ts` is what holds the numbers equal.
+- The schedule page counted in a loop of its own until 1.37.0; it now prints the
+  totals of `shift-counts.ts` like the others.
 - Charge and supervision are answered by the rule evaluators, not written again,
   so the count equals the schedule page's flags. For the ICU and ER that includes
   the rule's wider half: a staffed shift with no RN of Level 4 or above, with or
@@ -2355,15 +2353,17 @@ and fill rate keeps its meaning (places only).
 - A badge by kind (Callouts, Leave) counts every open record of the kind, as that
   page lists them, also for shifts that are over. The To do number counts only
   what the manager can act on now. The To do page says so under its title.
-- **Archived schedules** (`countsForUnit`, `src/lib/schedules/current.ts`): nothing
+- **Archived schedules** (`realShifts`, `src/lib/schedules/current.ts`): nothing
   in one ever waits. One that was published counts, on the leader summary only,
   for its shifts that are over, since nurses worked them; one never published
   counts nowhere. An open callout left in an archived one reads "closed without a
   replacement" there.
-- **Two published schedules over the same dates** (possible in old data): the one
-  published last is the real one for a date (`realSchedule`, which asks
-  `recordScheduleFor`). The other's shifts on those dates are neither counted nor
-  listed.
+- **Two schedules over the same dates:** the screens ask the rule the fairness
+  history has (`recordScheduleFor`): published last, else the newest draft with
+  somebody in it. The other's shifts on those dates are neither counted nor listed as
+  waiting. So after a second draft is made, callouts logged in the first no longer
+  wait. A second rule for the screens would have let a nurse's work count on one page
+  and not on another.
 - **A withdrawn callout is not a callout** (`src/lib/callout/callout-counts.ts`):
   closed as logged by mistake, or because the leave behind it was cancelled. It is
   outside the total and shown as withdrawn.
@@ -2374,6 +2374,24 @@ and fill rate keeps its meaning (places only).
 
 If wrong: a hospital that does not want the wider ICU/ER rule switches the rule
 off, and the count follows.
+
+## 2026-12-24 — A card's figures are not worked out again; the card says they are old
+
+The option cards and the schedule page use the same functions, yet could disagree:
+the card's figures are stored when the options are made, and a hand change, or a new
+version of an earlier schedule, changes the count since. Counting afresh would make
+the card contradict the choice it explains (Cost was offered because of those
+figures). So the stored figures stay, and one line says when they were made, that
+something changed, and that the schedule page has today's.
+
+- It is decided from the change log, by the row number after the generation, so no
+  new column was needed. Only entries that put somebody on a shift or take somebody
+  off count; publishing does not. Changed staff records (a preference, FTE) do not
+  either.
+- Applying an option writes its own rows again, so the schedule counts as unchanged
+  from there, unless places were left open because of leave approved since.
+- Limit: "Remove practice examples" deletes its rows without log entries, so it does
+  not bring up the line.
 
 ## 2026-12-24 — The leader summary only reads, and defines nothing of its own
 

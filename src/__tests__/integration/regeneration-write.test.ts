@@ -15,6 +15,7 @@
  * Same stubbed-engine pattern as holiday-ledger.test.ts (every build returns
  * the stub's drafts). Never touches cah-scheduler.db.
  */
+import { GENERATION_FAILED } from "@/lib/plain-error";
 import {
   describe,
   it,
@@ -311,11 +312,15 @@ async function previousThenFailed(fail: "inWrite" | "lastBuild") {
 
   if (fail === "inWrite") stub.failInWrite = true;
   else stub.failLastBuild = true;
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
   // A different schedule, so a write that went through would show.
   const second = await generate(dbMod, [
     draft(sqlite, holidayShift, bob),
     draft(sqlite, otherShift, cara),
   ]);
+  // The error itself is for the server log only.
+  expect(log.mock.calls.flat().map(String).join()).toContain(INJECTED);
+  log.mockRestore();
   return { sqlite, scheduleId, before, second };
 }
 
@@ -325,7 +330,7 @@ describe("a regeneration that fails keeps the previous draft", () => {
       await previousThenFailed("inWrite");
     expect(stub.armed).toBe(true);
     expect(second.status).toBe("failed");
-    expect(second.error).toContain(INJECTED);
+    expect(second.error).toBe(GENERATION_FAILED);
     expect(snapshot(sqlite, scheduleId)).toEqual(before);
     expect(sqlite.pragma("foreign_keys", { simple: true })).toBe(1);
   });
@@ -334,7 +339,7 @@ describe("a regeneration that fails keeps the previous draft", () => {
     const { sqlite, scheduleId, before, second } =
       await previousThenFailed("lastBuild");
     expect(second.status).toBe("failed");
-    expect(second.error).toContain(INJECTED);
+    expect(second.error).toBe(GENERATION_FAILED);
     expect(snapshot(sqlite, scheduleId)).toEqual(before);
     expect(sqlite.pragma("foreign_keys", { simple: true })).toBe(1);
   });

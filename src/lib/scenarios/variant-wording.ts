@@ -356,6 +356,13 @@ export function weekendLimitLine(
   return `Weekends worked: ${n} ${n === 1 ? "nurse" : "nurses"} over ${ofAll} (most: ${w.most.count}, ${who})${singles}`;
 }
 
+/**
+ * On an option whose schedule, or an earlier one it was counted with, changed
+ * after it was made (`changedSinceMade`). `made`: when, as the page writes it.
+ */
+export const staleFiguresLine = (made: string): string =>
+  `These figures are from when the options were made (${made}). The schedule or an earlier schedule has changed since; the schedule page shows today's figures.`;
+
 /** How many nurses a line on weekend shares names before "and N more" (1.33.0). */
 export const LOW_WEEKENDS_SHOWN = 3;
 

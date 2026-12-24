@@ -1,6 +1,7 @@
 /**
  * The same thing has the same number wherever it is shown: the dashboard, the
- * menu's badges, the To do list, the Callouts page and the leader summary, over
+ * menu's badges, the To do list, the Callouts page, the leader summary and the
+ * schedule page, over
  * one database that holds every kind of record that was once counted on one page
  * and not on another. Real routes, scratch database. Tue, Mar 10, noon.
  */
@@ -25,8 +26,23 @@ const read = async (query = "") => {
   const leader = await import("@/app/api/leader/route");
   const callouts = await import("@/app/api/callouts/route");
   const { calloutCounts } = await import("@/lib/callout/callout-counts");
+  const page = await import("@/app/api/schedules/[id]/route");
+  const dash = await (await dashboard.GET(url("/api/dashboard"))).json();
   return {
-    dash: await (await dashboard.GET(url("/api/dashboard"))).json(),
+    dash,
+    /** The schedule page of each unit's shown schedule. */
+    pages: await Promise.all(
+      dash.unitCards
+        .filter((c: { scheduleInfo: unknown }) => c.scheduleInfo)
+        .map(
+          async (c: { scheduleInfo: { id: string } }) =>
+            await (
+              await page.GET(url(`/api/schedules/${c.scheduleInfo.id}`), {
+                params: Promise.resolve({ id: c.scheduleInfo.id }),
+              })
+            ).json(),
+        ),
+    ),
     menu: await (await notifications.GET()).json(),
     queue: (await (await queue.GET()).json()) as ManagerQueue,
     leader: (await (
@@ -42,7 +58,14 @@ const read = async (query = "") => {
 type Read = Awaited<ReturnType<typeof read>>;
 
 /** Every number that is shown on more than one page. */
-function expectSameNumbers({ dash, menu, queue, leader, calloutsPage }: Read) {
+function expectSameNumbers({
+  dash,
+  menu,
+  queue,
+  leader,
+  calloutsPage,
+  pages,
+}: Read) {
   const lines = [...queue.toDo, ...queue.waiting, ...queue.over];
   const listed = lines.filter((l) => l.kind === "callout").length;
   const { coverage, callouts, cost } = leader.hospital!;
@@ -78,6 +101,7 @@ function expectSameNumbers({ dash, menu, queue, leader, calloutsPage }: Read) {
   leader.units.forEach((u, i) => {
     expect(card(dash.unitCards[i])).toEqual(u.figures!.coverage.period);
     expect(dash.unitCards[i].openCallouts).toBe(u.figures!.callouts.stillOpen);
+    expect(pages[i].totals).toEqual(u.figures!.coverage.period);
   });
   expect(menu.toDoCount).toBe(queue.toDo.length);
   expect(dash.attentionTotal).toBe(queue.toDo.length);

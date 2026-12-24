@@ -1326,9 +1326,14 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
   record with no fill in the change log (the sample data) stands as it was written.
 - **A cancelled leave is `denied` with `approvedAt`.** Ask `shownLeaveStatus`; the raw
   status alone says "denied".
-- **Raw error text of a failed generation is still in the job row** (`String(err)` in
-  `group.ts` and `runner.ts`). The two status routes change it when it is read
-  (`plainStoredError`); a new reader of `generationJob.error` must do the same.
+- **Job rows from before 1.37.0 can hold the raw error text of a failed generation.**
+  New ones hold a sentence (`GENERATION_FAILED`; the error itself is in the server
+  log). The two status routes change old text when it is read (`plainStoredError`); a
+  new reader of `generationJob.error` must do the same.
+- **A test that makes a second schedule must set `createdAt`.** The newest draft is the
+  real one, and the database's default is the computer's clock, not the test's.
+- **`hospitalToday()` in a constant at the top of a file is the day the page was opened.**
+  Ask it when the form opens (`newStaffForm`).
 
 ## Pages: tables and dates (2026-12-24)
 

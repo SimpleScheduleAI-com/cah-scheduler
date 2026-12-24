@@ -513,7 +513,7 @@ When drafts of two or more units have exactly the same start and end dates (for 
 If any shift could not be fully staffed (because every available nurse failed a hard rule), a warning panel appears listing:
 
 - Which shift (date, type, unit)
-- Which role is short, when the generator cannot fill a place, for example `2026-11-20 Day (ICU): short 1 RN` or `short 1 RN, 1 LVN`. A shift that is not set up by role shows how many people were placed against how many the shift needs, for example `2/3 filled`
+- Which role is short, when the generator cannot fill a place, for example `Fri, Nov 20, day (ICU): short 1 RN` or `short 1 RN, 1 LVN`. A shift that is not set up by role shows how many people were placed against how many the shift needs, for example `2/3 filled`
 - Why candidates were rejected (e.g., "on approved leave", "insufficient rest time")
 
 Review these with your team and assign the remaining slots manually from the Schedule page.
@@ -532,6 +532,8 @@ Each score bar shows 0–100% where **higher is better**:
 Each card says what its schedule would cost: **Estimated cost as generated $12,480**. "As generated" means the schedule as the option was made; the figure is worked out from its assignments at today's hourly rates, the same way as the Labor cost card on the schedule page (see "Labor Cost" under Schedule), so you can compare the options in dollars. If the schedule has changed since it was generated (for example a call-out was filled by agency), the card marked "active" adds a second line: **"The schedule now costs $12,960 (it has changed since it was generated)."** A card with nothing costed shows a dash instead of $0. The Cost Optimized card gives the difference: **"$1,240 less than Fairness Optimized"** (or **"Same cost as Fairness Optimized"** when it rounds to $0). It appears only when every nurse on both schedules has a rate. When some staff have no hourly rate the card adds "N staff have no hourly rate: H h not costed.", and when nobody on the schedule has a rate it says "Estimated cost: add hourly rates on the Staff page". One line under the cards says "Estimate: base pay, with overtime at 1.5× over 40 hours in a Monday–Sunday week. Shift differentials and benefits are not included."
 
 **Which figures are "as generated".** The staff overtime, unmet preference and weekend figures, and the names on a card, are saved when the schedule is generated, so a card always agrees with the choice that was made, even after you change a nurse's preferences or employment type. The fewest weekend shifts per nurse and the agency count come from today's staff records, and dollars are at today's hourly rates. A hand change made since generation is in none of the figures.
+
+**When the figures are old.** If somebody was put on or taken off the schedule after the options were made, or an earlier schedule they were counted with has changed, a line above the cards and on each card says: "These figures are from when the options were made (Dec 24, 2026, 1:53 AM). The schedule or an earlier schedule has changed since; the schedule page shows today's figures." Open the schedule to see how things stand now, or generate again to choose from fresh options.
 
 **Cost Optimized** is offered only when it costs at least $50 less than Fairness Optimized. This needs an hourly rate for every nurse who works on the schedules being compared. Without rates for everyone, dollars are not compared: it is offered only when it has no more agency shifts, no more overtime and agency shifts together, a better Cost score, and is less fair. The page and the card then say **"Savings unknown: pay rates are missing for 3 staff."** and name no dollars. If you type the missing rates later, the card says the option was **"Picked on shift counts, not on price"**; generate again to compare prices. The check is made when the schedule is generated, at the rates of that moment; if you type rates afterwards, or another unit is generated, an offered Cost Optimized can turn out dearer, and its card says **"It costs more than Fairness Optimized at today's rates. Generate again to re-check."** Hourly rates can change both cards: some of the schedules the app makes use them, and the cheaper of two equally fair schedules goes on the Fairness card.
 
@@ -976,11 +978,11 @@ If the New Schedule box refuses, see "Creating a New Schedule" above. The ICU an
 - **Callouts** — How many, and how many were filled by your own staff, filled by agency, closed without a replacement, or are still open. One that was withdrawn (logged by mistake, or the leave behind it was cancelled) is not in the count and has its own line.
 - **Agency and overtime** — Shifts and hours. Overtime is your own staff's; agency hours are in the agency line.
 - **Labor cost** — Staff at regular pay, the extra paid for overtime, agency, and the total. If no pay rate is entered the page says "Pay rates not set" and shows hours only. Work with no rate shows its hours and "rate not set", and a total that leaves such work out says so beside it. If some people have no rate, a note says how many hours are missing from the dollars.
-- **Fairness** — For your regular nurses: weekends worked, from the fewest to the most with the names at each end; who is over the weekend limit; who works more weekends in a row than the unit allows; and holidays worked. These are the same counts as on the schedule page.
+- **Fairness** — The same lines as on the option cards and the schedule page, for your regular nurses: weekends worked in this schedule and over six months, with who is still low or high and why; who is over the weekend limit; who works more weekends in a row than the unit allows, weekends of the schedules before counted; and holidays over the last twelve months.
 
 **Print** gives the page alone on paper, without the menu. Two units fit on one Letter page. On a phone each unit is shown on its own, one under the other, with the whole hospital last.
 
-The numbers are the same as on the Dashboard for the same schedule. An archived schedule counts only if it had been published, and only for the shifts that are over.
+The numbers are the same as on the Dashboard and the schedule page for the same schedule. An option card can differ when the schedule changed after the options were made; the card then says so. An archived schedule counts only if it had been published, and only for the shifts that are over.
 
 ---
 
@@ -1029,9 +1031,9 @@ Every change is logged automatically — you do not need to do anything:
 
 | Action                  | What you see in the trail                                                  |
 | ----------------------- | -------------------------------------------------------------------------- |
-| Manual assignment added | "Assigned Sarah Chen to Day Shift on 2026-03-06"                           |
-| Assignment removed      | "Removed Sarah Chen from Day Shift on 2026-03-06"                          |
-| Census tier changed     | "Census tier changed from green to blue for Day Shift (ICU) on 2026-03-06" |
+| Manual assignment added | "Assigned Sarah Chen to Day Shift on Fri, Mar 6"                           |
+| Assignment removed      | "Removed Sarah Chen from Day Shift on Fri, Mar 6"                          |
+| Census tier changed     | "Census tier changed from green to blue for Day Shift (ICU) on Fri, Mar 6" |
 | Leave approved/denied   | Staff name, dates, and decision                                            |
 | Callout logged          | Staff name, shift, reason                                                  |
 | Schedule generated      | Option names and job ID                                                    |

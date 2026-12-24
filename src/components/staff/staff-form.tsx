@@ -57,7 +57,7 @@ interface StaffFormData {
 /** The Home Unit choice that stores no home unit (a float-pool nurse). */
 const NO_HOME_UNIT = "__none__";
 
-const defaultData: StaffFormData = {
+const emptyForm: StaffFormData = {
   firstName: "",
   lastName: "",
   email: "",
@@ -66,7 +66,7 @@ const defaultData: StaffFormData = {
   employmentType: "full_time",
   fte: 1.0,
   hourlyRate: "",
-  hireDate: hospitalToday(),
+  hireDate: "",
   icuCompetencyLevel: null,
   isChargeNurseQualified: false,
   reliabilityRating: 3,
@@ -77,6 +77,13 @@ const defaultData: StaffFormData = {
   isActive: true,
   notes: "",
 };
+
+/** A new person: starts today at the hospital, asked when the form is opened. */
+export const newStaffForm = (unitNames: string[]): StaffFormData => ({
+  ...emptyForm,
+  hireDate: hospitalToday(),
+  homeUnit: defaultHomeUnit(unitNames) ?? "",
+});
 
 export function StaffFormDialog({
   open,
@@ -102,7 +109,7 @@ export function StaffFormDialog({
           homeUnit:
             initialData.homeUnit === "" ? NO_HOME_UNIT : initialData.homeUnit,
         }
-      : { ...defaultData, homeUnit: defaultHomeUnit(unitNames) ?? "" },
+      : newStaffForm(unitNames),
   );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);

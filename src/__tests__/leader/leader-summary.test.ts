@@ -179,35 +179,79 @@ describe("the leader summary", () => {
     expect(hospital!.overtime.hours).toBe(20);
   });
 
-  it("fairness comes from the schedule page's own figures", async () => {
-    await world();
+  it("fairness is what the schedule page says of the same schedule", async () => {
+    const w = await world();
     const { fairness } = (await leader()).units[0];
-    expect(fairness).toEqual({
-      weekends: {
-        fewest: { count: 0, names: ["lead Test"] },
-        most: { count: 3, names: ["ann Test"] },
-      },
-      // 3 per 6 weeks, scaled to the 20 days that have shifts.
-      overLimit: { limit: 1, names: ["ann Test"] },
-      inARow: { max: 2, names: ["ann Test"] },
-      holidays: {
-        fewest: { count: 0, names: ["ann Test", "bea Test", "lead Test"] },
-        most: { count: 0, names: ["ann Test", "bea Test", "lead Test"] },
-      },
-    });
-    // Cat worked the holiday in ICU.
-    expect((await leader()).units[1].fairness!.holidays!.most).toEqual({
-      count: 1,
-      names: ["cat Test"],
-    });
     const page = await import("@/app/api/schedules/[id]/route");
-    const { weekendShare } = await (
-      await page.GET(request("GET", "/api/schedules/ms"), {
-        params: Promise.resolve({ id: "ms" }),
+    const pageOf = async (id: string) =>
+      (
+        await page.GET(request("GET", `/api/schedules/${id}`), {
+          params: Promise.resolve({ id }),
+        })
+      ).json();
+    const ms = await pageOf("ms");
+    expect(fairness!.weekendShare).toEqual(ms.weekendShare);
+    expect(fairness!.weekendShare).toMatchObject({ fewest: 0, most: 3 });
+    expect(fairness!.names).toEqual(ms.shareNames);
+    // 3 per 6 weeks, scaled to the 20 days that have shifts.
+    expect(fairness!.overLimit).toEqual({ limit: 1, names: ["ann Test"] });
+    expect(fairness!.inARow).toEqual({ max: 2, names: ["ann Test"] });
+    // No earlier schedule: this schedule's own holiday is counted.
+    expect(fairness!.holidayShare).toBeNull();
+    expect(fairness!.holidaysHere).toEqual({ fewest: 0, most: 0 });
+    // Cat worked it in ICU.
+    expect((await leader()).units[1].fairness!.holidaysHere).toEqual({
+      fewest: 1,
+      most: 1,
+    });
+
+    // With February on record: six months, twelve months, and runs across the join.
+    w.db
+      .insert(w.schema.schedule)
+      .values({
+        id: "feb",
+        name: "February",
+        startDate: "2026-02-02",
+        endDate: "2026-03-01",
+        unit: "Med-Surg",
+        status: "published",
+        publishedAt: "2026-01-20T10:00:00.000Z",
       })
-    ).json();
-    expect(fairness!.weekends!.fewest.count).toBe(weekendShare.fewest);
-    expect(fairness!.weekends!.most.count).toBe(weekendShare.most);
+      .run();
+    w.db
+      .insert(w.schema.publicHoliday)
+      .values({ name: "Winter Day", date: "2026-02-16", year: 2026 })
+      .run();
+    w.db
+      .insert(w.schema.shiftDefinition)
+      .values({
+        id: "feb-day",
+        name: "Day Shift",
+        shiftType: "day",
+        startTime: "07:00",
+        endTime: "19:00",
+        durationHours: 12,
+        unit: "Med-Surg",
+        requiredStaffCount: 1,
+      })
+      .run();
+    w.give("bea", "2026-02-16", { scheduleId: "feb" });
+    for (const d of ["02-21", "02-28", "03-07"])
+      w.give("lead", `2026-${d}`, {
+        scheduleId: d === "03-07" ? "ms" : "feb",
+      });
+    const after = (await leader()).units[0].fairness!;
+    const now = await pageOf("ms");
+    expect(after.weekendShare).toEqual(now.weekendShare);
+    expect(after.weekendShare!.sixMonths).toBeDefined();
+    expect(after.holidayShare).toEqual(now.holidayShare);
+    expect(after.holidayShare).toMatchObject({ fewest: 0, most: 1 });
+    expect(after.inARow.names).toEqual(["ann Test", "lead Test"]);
+    expect(now.weekendRunsLine).toContain("2 nurses over 2");
+    expect(now.historyLine).toBe(after.history);
+    expect(after.history).toBe(
+      "Looked back at: February (Med-Surg, published)",
+    );
   });
 
   it("periods: today's by default, any other by its dates, with its status", async () => {

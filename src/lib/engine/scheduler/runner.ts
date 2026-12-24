@@ -1,3 +1,4 @@
+import { GENERATION_FAILED } from "@/lib/plain-error";
 import { db } from "@/db";
 import {
   assignment,
@@ -945,7 +946,7 @@ function assertWrittenAssignmentsResolve(scheduleId: string): void {
   );
   const count = broken.filter((b) => mine.has(b.rowid)).length;
   if (count > 0)
-    throw new Error(
+    throw new NotGenerated(
       `Not generated: ${count} new assignment(s) name a nurse or shift that no longer exists. Generate again.`,
     );
 }
@@ -1785,7 +1786,7 @@ async function runLockedJob(
             ? "The schedule could not be saved. Nothing was changed. Generate again."
             : err instanceof NotGenerated
               ? err.message
-              : String(err),
+              : GENERATION_FAILED,
         completedAt: new Date().toISOString(),
       })
       .where(eq(generationJob.id, jobId))

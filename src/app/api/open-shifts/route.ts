@@ -17,8 +17,9 @@ import {
   STILL_OPEN_STATUSES,
   stillNeedsNurse,
 } from "@/lib/coverage/open-shift-status";
-import { countsForUnit } from "@/lib/schedules/current";
-import { loadSchedules } from "@/lib/schedules/current-db";
+import { shiftHasEnded } from "@/lib/date/hospital-time";
+import { realShifts } from "@/lib/schedules/current";
+import { loadAllSchedules } from "@/lib/schedules/current-db";
 import { isReplacedRecord } from "@/lib/schedules/replaced-record";
 import { openShiftCover } from "@/lib/schedules/place-now";
 import { nurseName } from "@/lib/swap/record-agreement";
@@ -153,11 +154,15 @@ export async function GET() {
           .all()
       : [];
 
-  const counts = countsForUnit(loadSchedules());
+  const { waits } = realShifts(loadAllSchedules());
   const withInterests = enriched.map(({ everyone, ...r }) => ({
     ...r,
     // In the counts here, on the dashboard and in the menu.
-    counted: counts({ scheduleId: r.scheduleId, date: r.shiftDate }),
+    counted: waits({
+      scheduleId: r.scheduleId,
+      date: r.shiftDate,
+      isOver: shiftHasEnded({ ...r, date: r.shiftDate }),
+    }),
     interests: allInterests
       .filter((i) => i.openShiftId === r.id)
       .map((i) => ({

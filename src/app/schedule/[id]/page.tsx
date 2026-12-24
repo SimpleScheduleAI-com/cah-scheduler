@@ -22,7 +22,7 @@ import {
   type ConfirmLine,
   type ConfirmMember,
 } from "@/lib/scenarios/generate-all-confirm";
-import { format, parseISO } from "date-fns";
+import { formatDateRange } from "@/lib/date/display";
 import { isWeekend as isWeekendDate } from "@/lib/date/week";
 import { fetchJson, FetchJsonError } from "@/lib/fetch-json";
 import { staffNameFor, staffNamesOf } from "@/lib/schedules/staff-names";
@@ -48,7 +48,7 @@ import {
 } from "@/lib/schedules/publish-wording";
 import { LaborCostCard } from "@/components/cost/labor-cost-card";
 import type { LaborCostJson } from "@/lib/cost/labor-cost";
-import { filledPercent } from "@/lib/staffing/percent";
+import type { CountTotals } from "@/lib/staffing/shift-counts";
 
 interface ShiftAssignment {
   id: string;
@@ -115,6 +115,8 @@ interface ScheduleData {
   weekendRunsLine?: string | null;
   /** Which earlier schedules those weekends were read from (1.34.0). */
   historyLine?: string | null;
+  /** Counted as on the dashboard, the To do page and the leader summary. */
+  totals: CountTotals;
   shifts: ShiftData[];
 }
 
@@ -674,17 +676,6 @@ export default function ScheduleBuilderPage() {
     }
   }
 
-  // Places filled by the right kind of person, over the shifts that count
-  // toward staffing (the server works out need and coverage per shift).
-  let totalSlots = 0;
-  let filledSlots = 0;
-  for (const s of schedule.shifts) {
-    if (s.countsTowardStaffing === false || !s.need) continue;
-    totalSlots += s.need.total;
-    filledSlots += s.need.total - (s.coverage?.shortTotal ?? 0);
-  }
-  const fillRate = filledPercent(filledSlots, totalSlots);
-
   return (
     <div>
       {generating && (
@@ -706,8 +697,7 @@ export default function ScheduleBuilderPage() {
             {schedule.name}
           </h1>
           <p className="mt-1 text-sm text-white/80">
-            {format(parseISO(schedule.startDate), "MMM d")} -{" "}
-            {format(parseISO(schedule.endDate), "MMM d, yyyy")} |{" "}
+            {formatDateRange(schedule.startDate, schedule.endDate)} |{" "}
             {schedule.unit}
           </p>
         </div>
@@ -863,9 +853,9 @@ export default function ScheduleBuilderPage() {
         <Card>
           <CardContent className="pt-4">
             <p className="text-sm text-muted-foreground">Fill Rate</p>
-            <p className="text-2xl font-bold">{fillRate}%</p>
+            <p className="text-2xl font-bold">{schedule.totals.fillRate}%</p>
             <p className="text-xs text-muted-foreground">
-              {filledSlots}/{totalSlots} places filled
+              {schedule.totals.filled}/{schedule.totals.needed} places filled
             </p>
           </CardContent>
         </Card>

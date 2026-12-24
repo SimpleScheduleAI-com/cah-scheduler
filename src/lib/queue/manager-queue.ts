@@ -35,12 +35,8 @@ import { formatDay, formatDayRange } from "@/lib/date/display";
 import { hospitalNow } from "@/lib/date/hospital-time";
 import { addDays } from "@/lib/date/week";
 import { isPracticeText } from "@/lib/onboarding/practice-marker";
-import {
-  countsForUnit,
-  shownSchedule,
-  swapCounts,
-} from "@/lib/schedules/current";
-import { loadSchedules } from "@/lib/schedules/current-db";
+import { realShifts, shownSchedule, swapCounts } from "@/lib/schedules/current";
+import { loadAllSchedules } from "@/lib/schedules/current-db";
 import { countedShifts } from "@/lib/staffing/schedule-work";
 import { splitByNow, type ShiftCount } from "@/lib/staffing/shift-counts";
 import { isWorkingStatus } from "@/lib/staffing/working-status";
@@ -130,10 +126,11 @@ export function loadManagerQueue(now: Date = new Date()): ManagerQueue {
   const isOver = (s: ShiftFacts) => splitByNow([s], now).over.length > 0;
 
   // ── Shifts with a gap: posted schedules, and a draft that covers today ──
-  const schedules = loadSchedules();
-  // Nothing of an archived schedule waits, nor of one that another published
-  // schedule of the unit has replaced on the date.
-  const counts = countsForUnit(schedules);
+  const schedules = loadAllSchedules();
+  // Nothing waits of an archived schedule, nor of one that is not the real one
+  // for its unit on the date.
+  const { waits: isWaiting } = realShifts(schedules);
+  const waits = (s: ShiftFacts) => isWaiting({ ...s, isOver: isOver(s) });
   const activeUnits = db
     .select({ name: unit.name })
     .from(unit)
@@ -198,7 +195,7 @@ export function loadManagerQueue(now: Date = new Date()): ManagerQueue {
     .innerJoin(schedule, eq(shift.scheduleId, schedule.id))
     .where(eq(callout.status, "open"))
     .all()
-    .filter((c) => counts(c.shift));
+    .filter((c) => waits(c.shift));
   for (const { call, shift: s } of calls) {
     lines.push({
       group: isOver(s) ? "over" : "toDo",
@@ -230,7 +227,7 @@ export function loadManagerQueue(now: Date = new Date()): ManagerQueue {
     .innerJoin(schedule, eq(shift.scheduleId, schedule.id))
     .where(inArray(openShift.status, [...STILL_OPEN_STATUSES]))
     .all()
-    .filter((o) => counts(o.shift));
+    .filter((o) => waits(o.shift));
   const hands = new Map<string, string[]>();
   for (const h of db.select().from(openShiftInterest).all()) {
     const list = hands.get(h.openShiftId) ?? [];
@@ -296,9 +293,7 @@ export function loadManagerQueue(now: Date = new Date()): ManagerQueue {
             ]),
           )
           .all()
-          .filter(
-            (a) => isWorkingStatus(a.assignmentStatus) && counts(a.shift),
-          );
+          .filter((a) => isWorkingStatus(a.assignmentStatus) && waits(a.shift));
   for (const l of leaves) {
     const affected = theirShifts
       .filter(
@@ -375,9 +370,9 @@ export function loadManagerQueue(now: Date = new Date()): ManagerQueue {
       : undefined;
     const sides = [own, other].filter((s): s is ShiftFacts => s !== undefined);
     // Both shifts are of schedules that no longer count: there is nothing to decide.
-    if (!swapCounts(counts, sides)) continue;
+    if (!swapCounts(waits, sides)) continue;
     const first = sides
-      .filter(counts)
+      .filter(waits)
       .sort((a, b) =>
         `${a.date}${a.startTime}`.localeCompare(`${b.date}${b.startTime}`),
       )[0];

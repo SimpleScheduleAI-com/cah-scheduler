@@ -2,12 +2,12 @@ import type { ReactNode } from "react";
 import { ESTIMATE_LINE, costFigure, missingRateNote } from "@/lib/cost/format";
 import { leaderCostText } from "@/lib/leader/cost-text";
 import type {
-  Ends,
   LeaderFairness,
   LeaderFigures,
   LeaderSummary,
 } from "@/lib/leader/leader-summary";
 import type { CountTotals } from "@/lib/staffing/shift-counts";
+import { WeekendShareNote } from "@/components/schedule/weekend-share-note";
 import { countOf } from "@/lib/text/count";
 
 const orNone = (n: number) => (n === 0 ? "none" : String(n));
@@ -21,23 +21,6 @@ const names = (list: string[]) =>
   list.length <= 3
     ? list.join(", ")
     : `${list.slice(0, 3).join(", ")} and ${list.length - 3} more`;
-
-function EndsText({ ends, one }: { ends: Ends; one: string }) {
-  if (ends.most.count === 0) return <>none</>;
-  if (ends.fewest.count === ends.most.count)
-    return <>Everyone: {countOf(ends.most.count, one)}</>;
-  return (
-    <>
-      {ends.fewest.count} to {countOf(ends.most.count, one)}
-      <span className="block text-xs text-muted-foreground print:text-[8px]">
-        Fewest: {names(ends.fewest.names)}
-      </span>
-      <span className="block text-xs text-muted-foreground print:text-[8px]">
-        Most: {names(ends.most.names)}
-      </span>
-    </>
-  );
-}
 
 const whoIs = (list: string[]) =>
   list.length === 0 ? "none" : `${list.length}: ${names(list)}`;
@@ -91,39 +74,66 @@ const costRows: Row<LeaderFigures>[] = [
   { label: "Total", cell: (f) => leaderCostText(f, "total") },
 ];
 
+const small = "text-xs text-muted-foreground print:text-[8px]";
+
+/** Weekends and holidays in the words of the schedule page and the option cards. */
 const fairnessRows: Row<LeaderFairness>[] = [
   {
     label: "Weekends worked per regular nurse",
     cell: (f) =>
-      f.weekends ? <EndsText ends={f.weekends} one="weekend" /> : "—",
+      f.weekendShare ? (
+        <WeekendShareNote
+          share={f.weekendShare}
+          names={f.names}
+          where="now"
+          className={small}
+        />
+      ) : (
+        "—"
+      ),
   },
   {
     label: "Over the weekend limit",
     cell: (f) => (
       <>
         {whoIs(f.overLimit.names)}
-        <span className="block text-xs text-muted-foreground print:text-[8px]">
+        <span className={`block ${small}`}>
           Limit: {countOf(f.overLimit.limit, "weekend")}
         </span>
       </>
     ),
   },
   {
-    label: "More weekends in a row than allowed",
+    label: "More weekends in a row than allowed, earlier schedules counted",
     cell: (f) => (
       <>
         {whoIs(f.inARow.names)}
-        <span className="block text-xs text-muted-foreground print:text-[8px]">
+        <span className={`block ${small}`}>
           Allowed: {f.inARow.max} in a row
         </span>
+        {f.history && <span className={`block ${small}`}>{f.history}</span>}
       </>
     ),
   },
   {
     label: "Holidays worked per regular nurse",
     cell: (f) =>
-      f.holidays ? (
-        <EndsText ends={f.holidays} one="holiday" />
+      f.holidayShare ? (
+        <WeekendShareNote
+          share={null}
+          holidays={f.holidayShare}
+          names={f.names}
+          where="now"
+          className={small}
+        />
+      ) : f.holidaysHere ? (
+        <span className={small}>
+          Holidays worked per nurse in this schedule:{" "}
+          {f.holidaysHere.fewest === f.holidaysHere.most
+            ? f.holidaysHere.most
+            : `${f.holidaysHere.fewest} to ${f.holidaysHere.most}`}
+          .
+        </span>
       ) : (
         "no holiday in this schedule"
       ),

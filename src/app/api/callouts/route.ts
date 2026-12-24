@@ -16,20 +16,20 @@ import { logAuditEvent } from "@/lib/audit/logger";
 import { getEscalationOptions } from "@/lib/callout/escalation";
 import { isWorkingStatus } from "@/lib/staffing/load";
 import { shiftHasEnded } from "@/lib/date/hospital-time";
-import { countsForUnit } from "@/lib/schedules/current";
-import { loadSchedules } from "@/lib/schedules/current-db";
+import { realShifts } from "@/lib/schedules/current";
+import { loadAllSchedules } from "@/lib/schedules/current-db";
 import { calloutCover } from "@/lib/schedules/place-now";
 import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
 
 const replacementStaffAlias = alias(staff, "replacement_staff");
 
 /**
- * Every callout. `counted`: its schedule still counts (not archived, not replaced
- * on the date), so it is in the open count here, on the dashboard and in the menu.
+ * Every callout. `counted`: its schedule is the real one for the date and not
+ * archived, so it is in the open count here, on the dashboard and in the menu.
  * `coveredBy`: who holds the place now.
  */
 export async function GET() {
-  const counts = countsForUnit(loadSchedules());
+  const { waits } = realShifts(loadAllSchedules());
   const callouts = db
     .select({
       row: callout,
@@ -69,17 +69,16 @@ export async function GET() {
     .orderBy(callout.createdAt)
     .all()
     .map(({ row, ...c }) => {
-      const s = {
-        scheduleId: c.scheduleId,
-        date: c.shiftDate,
-        startTime: c.startTime,
-        durationHours: c.durationHours,
-      };
+      const isOver = shiftHasEnded({ ...c, date: c.shiftDate });
       return {
         ...c,
         coveredBy: calloutCover(row),
-        counted: counts(s),
-        shiftOver: shiftHasEnded(s),
+        counted: waits({
+          scheduleId: c.scheduleId,
+          date: c.shiftDate,
+          isOver,
+        }),
+        shiftOver: isOver,
         scheduleArchived: c.scheduleStatus === "archived",
       };
     });

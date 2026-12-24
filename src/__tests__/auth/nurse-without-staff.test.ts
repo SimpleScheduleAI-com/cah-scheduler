@@ -27,6 +27,7 @@ vi.mock("@/db", () => {
         calls.select++;
         return q;
       },
+      selectDistinct: () => q,
       insert: () => {
         calls.insert++;
         return q;

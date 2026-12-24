@@ -14,7 +14,7 @@ import {
   shownScheduleNote,
   type ShownSchedule,
 } from "@/lib/schedules/current";
-import { loadSchedules, type ScheduleRow } from "@/lib/schedules/current-db";
+import { loadAllSchedules, type ScheduleRow } from "@/lib/schedules/current-db";
 import { scheduleAlerts } from "@/lib/schedules/ended-notice";
 import { prnWithoutDates } from "@/lib/staffing/prn-readiness";
 import {
@@ -172,7 +172,7 @@ export async function GET(request?: Request) {
 
   const now = new Date();
   const today = hospitalToday(now);
-  const allSchedules = loadSchedules();
+  const allSchedules = loadAllSchedules();
 
   // Which schedule(s) and which staff the numbers are about.
   const showingAll = selectedUnit === "all";

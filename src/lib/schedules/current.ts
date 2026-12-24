@@ -7,92 +7,91 @@
  * Pure: no database access. `today` is the hospital's date (`hospitalToday`).
  */
 
-import { formatDateAs } from "@/lib/date/display";
+import { formatDay } from "@/lib/date/display";
 import {
-  isPosted,
   recordScheduleFor,
   type HistorySchedule,
-  type HistoryStatus,
 } from "@/lib/history/record-schedules";
 import { PRN_TEMPLATE_SCHEDULE_ID } from "@/lib/prn-availability";
 
-export interface CurrentCandidate {
-  id: string;
-  unit: string;
-  status: string;
-  startDate: string;
-  endDate: string;
-  createdAt?: string | null;
-  publishedAt?: string | null;
-  /** Somebody works in it; not known reads as yes. */
-  hasWork?: boolean;
-}
+/** A schedule as these questions are asked of it (`loadSchedules`). */
+export type CurrentCandidate = HistorySchedule;
 
 /**
  * Archived schedules and the import's "PRN Import Template" schedule are never
  * current, whatever their dates or unit.
  */
-export function isCurrentCandidate(s: CurrentCandidate): boolean {
+export function isCurrentCandidate(
+  s: Pick<CurrentCandidate, "id" | "status">,
+): boolean {
   return s.status !== "archived" && s.id !== PRN_TEMPLATE_SCHEDULE_ID;
 }
 
-const asHistory = (s: CurrentCandidate): HistorySchedule => ({
-  ...s,
-  name: s.id,
-  status: s.status as HistoryStatus,
-  publishedAt: s.publishedAt ?? null,
-  createdAt: s.createdAt ?? "",
-  hasWork: s.hasWork ?? true,
-});
-
 /**
- * Which schedule is the real one for a unit on a date when several cover it: the
- * one published last, else the newest draft. The rule of the earlier schedules
- * (`recordScheduleFor`) asked without the archived ones, which no longer hold.
+ * Which of these schedules is the real one for a unit on a date: the record rule
+ * (`recordScheduleFor`), the one definition for the whole app. One thing is
+ * added for the screens: where that rule finds nothing because nobody works in
+ * any draft yet, the same rule picks among the empty drafts, so that an empty
+ * schedule is shown as empty and not as missing.
  */
 export function realSchedule<T extends CurrentCandidate>(
   schedules: readonly T[],
   unitName: string,
   date: string,
 ): T | null {
-  const real = recordScheduleFor(
-    schedules.filter(isCurrentCandidate).map(asHistory),
-    unitName,
-    date,
-  );
+  const asked = schedules.filter((s) => s.id !== PRN_TEMPLATE_SCHEDULE_ID);
+  const real =
+    recordScheduleFor(asked, unitName, date) ??
+    recordScheduleFor(
+      asked.map((s) => ({ ...s, hasWork: true })),
+      unitName,
+      date,
+    );
   return schedules.find((s) => s.id === real?.id) ?? null;
 }
 
-/** A shift as `countsForUnit` asks about it. */
-export interface CountedShift {
+/** A shift as `realShifts` asks about it. */
+export interface AskedShift {
   scheduleId: string;
   date: string;
-  /** Only asked for an archived schedule. */
-  isOver?: boolean;
+  /** Whether the shift has ended. */
+  isOver: boolean;
+}
+
+export interface RealShifts {
+  /** Real work: in the numbers of the dashboard, the leader summary and analytics. */
+  counts: (shift: AskedShift) => boolean;
+  /** Something about it can wait for the manager: it counts, and its schedule is not archived. */
+  waits: (shift: AskedShift) => boolean;
 }
 
 /**
- * Whether a shift counts anywhere:
- * - of an archived schedule: only when nurses had seen it (it was published) and
- *   the shift is over. That is history: give the archived schedules only to a
- *   reader of the past. Without them nothing archived counts or waits;
- * - of any other: unless another, published schedule of the unit is the real one
- *   for the date.
+ * Which shifts are real work, for the pages that look at the whole hospital: a
+ * shift counts only when its schedule is the real one for its unit and date.
+ * For a shift that is over, an archived schedule nurses had seen (it was
+ * posted) is asked too: that work was done. For one still to come it is not:
+ * nobody works on under an archived schedule. `schedules` is every schedule,
+ * the archived ones too (`loadAllSchedules`).
  */
-export function countsForUnit(
-  schedules: readonly CurrentCandidate[],
-): (shift: CountedShift) => boolean {
+export function realShifts(schedules: readonly CurrentCandidate[]): RealShifts {
   const byId = new Map(schedules.map((s) => [s.id, s]));
-  const known = new Map<string, CurrentCandidate | null>();
-  return ({ scheduleId, date, isOver = false }) => {
+  const live = schedules.filter(isCurrentCandidate);
+  const known = new Map<string, string | null>();
+  const counts = ({ scheduleId, date, isOver }: AskedShift) => {
     const own = byId.get(scheduleId);
-    if (!own || own.id === PRN_TEMPLATE_SCHEDULE_ID) return false;
-    if (own.status === "archived") return isOver && isPosted(asHistory(own));
-    const key = `${own.unit}|${date}`;
-    if (!known.has(key))
-      known.set(key, realSchedule(schedules, own.unit, date));
-    const real = known.get(key);
-    return !real || real.id === own.id || real.status !== "published";
+    if (!own) return false;
+    const key = `${isOver} ${date} ${own.unit}`;
+    let real = known.get(key);
+    if (real === undefined) {
+      real =
+        realSchedule(isOver ? schedules : live, own.unit, date)?.id ?? null;
+      known.set(key, real);
+    }
+    return real === own.id;
+  };
+  return {
+    counts,
+    waits: (s) => byId.get(s.scheduleId)?.status !== "archived" && counts(s),
   };
 }
 
@@ -148,18 +147,16 @@ export function shownSchedule<T extends CurrentCandidate>(
   return ended ? { schedule: ended, state: "ended" } : null;
 }
 
-const longDate = (iso: string) => formatDateAs(iso, "EEE, MMM d");
-
 /**
- * Whether a swap request counts, by the shifts it names that still exist: one of
- * them must count. Without any shift it is a leftover to close, and does.
+ * Whether a swap request still waits, by the shifts it names that still exist: one
+ * of them must (`waits`). Without any shift it is a leftover to close, and does.
  */
-export function swapCounts<T extends CountedShift>(
-  counts: (shift: T) => boolean,
+export function swapCounts<T>(
+  waits: (shift: T) => boolean,
   shifts: readonly (T | null | undefined)[],
 ): boolean {
   const known = shifts.filter((s): s is T => s != null);
-  return known.length === 0 || known.some(counts);
+  return known.length === 0 || known.some(waits);
 }
 
 /** What the screens say beside the schedule; null when it is published and covers today. */
@@ -182,8 +179,8 @@ export function shownScheduleNote(
     case "draft":
       return "Draft, not published";
     case "next":
-      return `${nothing} Next: "${schedule.name}" starts ${longDate(schedule.startDate)}.${schedule.status === "draft" ? " It is a draft, not published." : ""}`;
+      return `${nothing} Next: "${schedule.name}" starts ${formatDay(schedule.startDate)}.${schedule.status === "draft" ? " It is a draft, not published." : ""}`;
     case "ended":
-      return `${nothing} The last one, "${schedule.name}", ended ${longDate(schedule.endDate)}.`;
+      return `${nothing} The last one, "${schedule.name}", ended ${formatDay(schedule.endDate)}.`;
   }
 }

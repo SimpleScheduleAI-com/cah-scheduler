@@ -263,6 +263,44 @@ describe("Thanksgiving, Christmas, New Year (the stage's gate)", () => {
         ),
       ).toEqual(numbers);
 
+      // The leader summary and the schedule page say what the card says: the
+      // schedule has not changed since it was generated.
+      const card = await figuresOf(ids[2]);
+      const summary = (await import("@/lib/leader/leader-summary"))
+        .loadLeaderSummary(`${PERIODS[2].start}_${PERIODS[2].end}`)
+        .units.find((u) => u.unit === UNIT)!.fairness!;
+      const page = await (
+        await (
+          await import("@/app/api/schedules/[id]/route")
+        ).GET(new Request("http://localhost/api/x"), {
+          params: Promise.resolve({ id: ids[2] }),
+        })
+      ).json();
+      const { weekendShareWords } =
+        await import("@/lib/scenarios/variant-wording");
+      const who = (list: { staffId: string; worked: number }[] | undefined) =>
+        (list ?? []).map((n) => [n.staffId, n.worked]);
+      for (const now of [summary, page]) {
+        const nameList = now.names ?? now.shareNames;
+        const [a, b] = [card.weekendShare!, now.weekendShare!];
+        expect(b.sixMonths).toEqual(a.sixMonths);
+        expect(who(b.low)).toEqual(who(a.low));
+        expect(who(b.high)).toEqual(who(a.high));
+        expect(weekendShareWords(b, nameList, "now")!.range).toBe(
+          weekendShareWords(a, nameList, "generated")!.range,
+        );
+        const [c, d] = [card.holidayShare!, now.holidayShare!];
+        expect([d.fewest, d.most]).toEqual([c.fewest, c.most]);
+        expect(who(d.low)).toEqual(who(c.low));
+        expect(who(d.high)).toEqual(who(c.high));
+      }
+      expect(summary.inARow.max).toBe(card.weekendRuns!.max);
+      expect(summary.inARow.names).toHaveLength(card.weekendRuns!.over.length);
+      expect(summary.overLimit.limit).toBe(card.weekendLimit!.limit);
+      expect(summary.overLimit.names).toHaveLength(
+        card.weekendLimit!.over.length,
+      );
+
       // The flag, read anew from the database, is the same count: more than one
       // holiday from her fair number, among those who work in the schedule.
       const { evaluateSchedule } = await import("@/lib/engine/rule-engine");

@@ -21,25 +21,12 @@ import {
   insertNotification,
   composeSchedulePublished,
 } from "@/lib/notifications/notify";
-import {
-  loadStaffingInputs,
-  needForShiftRow,
-  isWorkingStatus,
-} from "@/lib/staffing/load";
-import { computeCoverage, formatCoverageLine } from "@/lib/staffing/coverage";
-import { buildSchedulerContext } from "@/lib/engine/scheduler";
-import { holidayShareFigures } from "@/lib/engine/scheduler/holiday-share";
-import { weekendShareFigures } from "@/lib/engine/scheduler/weekend-fair-number";
-import { figureOptionsOf } from "@/lib/engine/scheduler/weekends-worked";
-import {
-  staffNamedInShare,
-  weekendRunFigures,
-} from "@/lib/scenarios/fairness-order";
+import { isWorkingStatus } from "@/lib/staffing/load";
+import { formatCoverageLine } from "@/lib/staffing/coverage";
+import { shiftCounts, totalsOf } from "@/lib/staffing/shift-counts";
+import { scheduleFairness } from "@/lib/scenarios/schedule-fairness";
 import { historyLine, weekendRunsLine } from "@/lib/scenarios/variant-wording";
-import {
-  hoursAgainstContract,
-  workingDrafts,
-} from "@/lib/staffing/hours-against-contract";
+import { hoursAgainstContract } from "@/lib/staffing/hours-against-contract";
 import { evaluateSchedule } from "@/lib/engine/rule-engine";
 import { loadHistorySchedules } from "@/lib/history/load-real-work";
 import {
@@ -144,37 +131,16 @@ export async function GET(
     assignmentsByShift.set(a.shiftId, list);
   }
 
-  // Need and coverage come from the one shared calculation (band, night
-  // numbers, unit floor); this route only joins the rows and shapes the payload.
-  const staffingInputs = loadStaffingInputs();
+  // Need, coverage and the totals come from the one way of counting, shared with
+  // the dashboard, the To do page and the leader summary; the grid still gets
+  // every assignment, so cancelled ones show struck through.
+  const counted = shiftCounts([id]);
+  const countById = new Map(counted.map((c) => [c.id, c]));
 
   // Build response
   const shiftsWithAssignments = shifts.map((s) => {
     const baseRequired = s.requiredStaffCount ?? s.defRequiredStaff;
-    const need = needForShiftRow(
-      {
-        shiftType: s.defShiftType,
-        unit: s.defUnit,
-        requiredStaffCount: s.requiredStaffCount,
-        defRequiredStaffCount: s.defRequiredStaff,
-        acuityExtraStaff: s.acuityExtraStaff,
-        censusBandId: s.censusBandId,
-        acuityLevel: s.acuityLevel,
-        actualCensus: s.actualCensus,
-        requiresChargeNurse: s.requiresChargeNurse,
-        defRequiresChargeNurse: s.defRequiresCharge,
-      },
-      staffingInputs,
-    );
-    const shiftAssignments = assignmentsByShift.get(s.id) ?? [];
-    // Coverage counts only people who are actually working the shift; the grid
-    // still gets every assignment so cancelled ones show struck through.
-    const coverage = computeCoverage(
-      shiftAssignments
-        .filter((a) => isWorkingStatus(a.status))
-        .map((a) => a.staffRole),
-      need,
-    );
+    const { need, coverage } = countById.get(s.id)!;
 
     return {
       id: s.id,
@@ -197,7 +163,7 @@ export async function GET(
       acuityExtraStaff: s.acuityExtraStaff,
       sitterCount: s.sitterCount,
       notes: s.notes,
-      assignments: shiftAssignments,
+      assignments: assignmentsByShift.get(s.id) ?? [],
     };
   });
 
@@ -216,45 +182,8 @@ export async function GET(
 
   // Period hours against each regular nurse's contract, from the generator's
   // own context and targets (working assignments only).
-  const context = buildSchedulerContext(id);
+  const { context, history, fairness } = scheduleFairness(id);
   const hoursList = hoursAgainstContract(context, assignments);
-
-  // Weekends per regular nurse as the schedule stands now, and who is far
-  // below her fair number (1.33.0), by the same measure as the option cards.
-  const workingRows = assignments.flatMap((a) => {
-    const date = context.shiftMap.get(a.shiftId)?.date;
-    return date && isWorkingStatus(a.status)
-      ? [{ staffId: a.staffId, date }]
-      : [];
-  });
-  const weekendShare =
-    workingRows.length > 0 ? weekendShareFigures(workingRows, context) : null;
-  // Holidays over the last twelve months, by the same measure (1.36.0).
-  const holidayShare =
-    workingRows.length > 0
-      ? holidayShareFigures(workingDrafts(context, assignments), context)
-      : null;
-  const shareNames = Object.fromEntries(
-    staffNamedInShare(weekendShare, holidayShare).map((staffId) => {
-      const s = context.staffMap.get(staffId)!;
-      return [staffId, `${s.firstName} ${s.lastName}`];
-    }),
-  );
-
-  // Weekends in a row as the schedule stands now, counted like the cards'
-  // with the weekends of earlier schedules (1.34.0), and which were read.
-  const runOptions = figureOptionsOf(context);
-  const weekendRuns = weekendRunFigures(
-    workingRows,
-    context.staffMap,
-    runOptions,
-  );
-  const runNames = Object.fromEntries(
-    weekendRuns.longest.staffIds.map((staffId) => {
-      const s = context.staffMap.get(staffId)!;
-      return [staffId, `${s.firstName} ${s.lastName}`];
-    }),
-  );
 
   const allSchedules = loadHistorySchedules();
   const passedOver = context.fairnessHistory
@@ -267,20 +196,16 @@ export async function GET(
       allSchedules,
       allSchedules.find((s) => s.id === id)!,
     ),
-    weekendRunsLine:
-      workingRows.length > 0
-        ? weekendRunsLine({ weekendRuns }, runNames)
-        : null,
+    weekendRunsLine: fairness && weekendRunsLine(fairness, fairness.names),
     historyLine:
-      [historyLine(runOptions.history), passedOver]
-        .filter(Boolean)
-        .join(". ") || null,
+      [historyLine(history), passedOver].filter(Boolean).join(". ") || null,
     generationInProgress: generationInProgress(id),
     amendmentCount,
     hoursAgainstContract: hoursList,
-    weekendShare,
-    holidayShare,
-    shareNames,
+    weekendShare: fairness?.weekendShare ?? null,
+    holidayShare: fairness?.holidayShare ?? null,
+    shareNames: fairness?.names ?? {},
+    totals: totalsOf(counted),
     shifts: shiftsWithAssignments,
   });
 }

@@ -10,6 +10,7 @@
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { buildSampleWorkbook } from "@/lib/demo/sample-hospital";
+import { GENERATION_FAILED } from "@/lib/plain-error";
 import { isQualifiedForUnit } from "@/lib/staffing/unit-qualification";
 import {
   SCHEDULE_END,
@@ -569,11 +570,11 @@ describe("a group run", () => {
     const outcomes = await group.runGenerationGroup(jobs, { seed: 1 });
 
     expect(outcomes[0].status).toBe("failed");
-    expect(outcomes[0].error).toContain("Injected test failure");
+    expect(outcomes[0].error).toBe(GENERATION_FAILED);
     expect(outcomes[1].status).toBe("completed");
     const failedJob = await jobRow(jobs[0].jobId);
     expect(failedJob.status).toBe("failed");
-    expect(failedJob.error).toContain("Injected test failure");
+    expect(failedJob.error).toBe(GENERATION_FAILED);
     expect(await scenarioNames(members[1].scheduleId)).toHaveLength(2);
     expect(await scenarioNames(members[0].scheduleId)).toEqual([]);
 

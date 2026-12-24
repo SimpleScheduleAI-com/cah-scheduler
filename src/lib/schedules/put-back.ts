@@ -8,12 +8,11 @@ import { db } from "@/db";
 import {
   assignment,
   exceptionLog,
-  schedule,
   shift,
   shiftDefinition,
   staff,
 } from "@/db/schema";
-import { and, eq, gte, inArray, lte, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { logAuditEvent } from "@/lib/audit/logger";
 import { getStaffingSnapshot } from "@/lib/audit/staffing-context";
 import { blockSentence, createPlaceCheck } from "@/lib/coverage/place-check";
@@ -104,49 +103,18 @@ export function placeTakenBy(row: AssignmentRow, since: number): string | null {
 }
 
 /**
- * Shifts of other versions of this schedule: inside its dates, another schedule
- * of the same unit, or an archived one, is not work she does besides it (as in
- * `loadOutsideAssignments`).
- */
-function otherVersionShifts(scheduleId: string): Set<string> {
-  const own = db
-    .select()
-    .from(schedule)
-    .where(eq(schedule.id, scheduleId))
-    .get();
-  if (!own) return new Set();
-  return new Set(
-    db
-      .select({ id: shift.id })
-      .from(shift)
-      .innerJoin(schedule, eq(shift.scheduleId, schedule.id))
-      .where(
-        and(
-          ne(schedule.id, own.id),
-          gte(shift.date, own.startDate),
-          lte(shift.date, own.endDate),
-          or(eq(schedule.unit, own.unit), eq(schedule.status, "archived")),
-        ),
-      )
-      .all()
-      .map((s) => s.id),
-  );
-}
-
-/**
  * Why she may not go back on her own shift now, one sentence each; empty when
- * she may. The place check of every fill, asked as if she had never been on it.
+ * she may. The place check of every fill, asked as if she had never been on it;
+ * like every fill it looks at real work only, so another version of this
+ * schedule does not stop her.
  */
 export function returnProblems(row: AssignmentRow): string[] {
   const data = loadPlaceData(row.shiftId);
   if (!data) return ["This shift no longer exists."];
-  const otherVersions = otherVersionShifts(row.scheduleId);
   const place = createPlaceCheck({
     ...data,
     rows: data.rows.filter(
-      (r) =>
-        !(r.shiftId === row.shiftId && r.staffId === row.staffId) &&
-        !otherVersions.has(r.shiftId),
+      (r) => !(r.shiftId === row.shiftId && r.staffId === row.staffId),
     ),
   });
   const person = data.staff.find((s) => s.id === row.staffId);

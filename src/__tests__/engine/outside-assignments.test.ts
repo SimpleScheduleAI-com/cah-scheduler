@@ -476,7 +476,7 @@ describe("the checker counts outside assignments, against the checked schedule o
     expect(ms).toHaveLength(1);
     expect(ms[0].shiftId).toBe(msShift);
     expect(ms[0].description).toContain(
-      'also working ICU Day Shift on 2026-03-03 (07:00-19:00), in "icu"',
+      'also working ICU Day Shift on Tue, Mar 3 (07:00-19:00), in "icu"',
     );
 
     // Checked from the other side the same: the violation is on ICU's own row.
@@ -486,7 +486,7 @@ describe("the checker counts outside assignments, against the checked schedule o
     expect(icu).toHaveLength(1);
     expect(icu[0].shiftId).toBe(icuShift);
     expect(icu[0].description).toContain(
-      'also working Med-Surg Day Shift on 2026-03-03 (07:00-19:00), in "ms"',
+      'also working Med-Surg Day Shift on Tue, Mar 3 (07:00-19:00), in "ms"',
     );
   });
 
