@@ -3,6 +3,7 @@ import { openShift, openShiftInterest, staff } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { findCandidatesForShift } from "@/lib/coverage/find-candidates";
+import { takesHands } from "@/lib/coverage/actionable-place";
 import { decidePlace } from "@/lib/coverage/place-check";
 import { logAuditEvent } from "@/lib/audit/logger";
 
@@ -15,6 +16,25 @@ import { logAuditEvent } from "@/lib/audit/logger";
  * self-assign (production spec P7). The server re-validates eligibility at
  * raise time so a stale board can't record a hand the engine would reject.
  */
+
+/**
+ * The posting still waits and its shift can still be worked: asked at once, and
+ * again with the insert, because the search for candidates is awaited.
+ */
+function takesInterest(id: string): boolean {
+  const now = db.select().from(openShift).where(eq(openShift.id, id)).get();
+  return (
+    !!now &&
+    ["pending_approval", "approved"].includes(now.status) &&
+    takesHands(now.shiftId)
+  );
+}
+
+const closedToHands = () =>
+  NextResponse.json(
+    { error: "This open shift is no longer taking interest." },
+    { status: 409 },
+  );
 
 function callerIdentity(request: Request) {
   return {
@@ -47,12 +67,8 @@ export async function POST(
       { status: 404 },
     );
   }
-  if (!["pending_approval", "approved"].includes(existing.status)) {
-    return NextResponse.json(
-      { error: "This open shift is no longer taking interest." },
-      { status: 409 },
-    );
-  }
+  const body = await request.json().catch(() => ({}));
+  if (!takesInterest(id)) return closedToHands();
   if (existing.originalStaffId === staffId) {
     return NextResponse.json(
       { error: "This vacancy came from your own schedule." },
@@ -99,19 +115,23 @@ export async function POST(
     return NextResponse.json({ success: true, alreadyInterested: true });
   }
 
-  const body = await request.json().catch(() => ({}));
-  const inserted = db
-    .insert(openShiftInterest)
-    .values({
-      openShiftId: id,
-      staffId,
-      note:
-        typeof body.note === "string" && body.note.trim()
-          ? body.note.trim()
-          : null,
-    })
-    .returning()
-    .get();
+  const inserted = db.transaction(() =>
+    takesInterest(id)
+      ? db
+          .insert(openShiftInterest)
+          .values({
+            openShiftId: id,
+            staffId,
+            note:
+              typeof body.note === "string" && body.note.trim()
+                ? body.note.trim()
+                : null,
+          })
+          .returning()
+          .get()
+      : null,
+  );
+  if (!inserted) return closedToHands();
 
   const staffRecord = db
     .select({ firstName: staff.firstName, lastName: staff.lastName })

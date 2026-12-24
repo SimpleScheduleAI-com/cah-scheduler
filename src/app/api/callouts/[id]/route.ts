@@ -19,6 +19,7 @@ import {
 import { OVER_NOTE, undoCallout } from "@/lib/callout/undo-callout";
 import type { OpenShiftRow } from "@/lib/coverage/cancel-open-shifts";
 import { notifyOpenShiftDecided } from "@/lib/notifications/open-shift-outcome";
+import { placeRefusal } from "@/lib/coverage/actionable-place";
 import { decidePlace } from "@/lib/coverage/place-check";
 import { assignedText } from "@/lib/coverage/fill-text";
 import { canBeCharge } from "@/lib/staffing/qualifications";
@@ -154,6 +155,9 @@ export async function PUT(
         return { saved, undone };
       }
 
+      const notReal = placeRefusal(current.shiftId);
+      if (notReal)
+        return { refused: { status: 409, body: { error: notReal } } };
       const { refusal, cautions } = decidePlace(
         current.shiftId,
         current.staffId,

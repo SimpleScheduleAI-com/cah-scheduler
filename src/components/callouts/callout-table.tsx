@@ -27,6 +27,8 @@ export type CalloutRow = Parameters<typeof calloutAnswer>[0] & {
   shiftDate: string | null;
   shiftName: string | null;
   scheduleArchived: boolean;
+  /** False: its schedule was archived or replaced, so nobody can be put on it. */
+  counted?: boolean;
 };
 
 export const CALLOUT_REASON_LABELS: Record<string, string> = {
@@ -104,7 +106,10 @@ export function CalloutTable<T extends CalloutRow>({
                 variant={answer.variant}
                 note={[
                   answer.line,
-                  c.scheduleArchived && "Archived schedule, not counted",
+                  c.scheduleArchived
+                    ? "Archived schedule, not counted"
+                    : c.counted === false &&
+                      "Another schedule replaced this one, not counted",
                 ]
                   .filter(Boolean)
                   .join(". ")}
@@ -113,7 +118,7 @@ export function CalloutTable<T extends CalloutRow>({
                 <RowActions
                   of={name}
                   primary={
-                    c.status === "open"
+                    c.status === "open" && c.counted !== false
                       ? {
                           label: "Find Replacement",
                           short: "Find",
@@ -132,7 +137,9 @@ export function CalloutTable<T extends CalloutRow>({
                             label: "Close without a replacement",
                             onClick: () => onClose(c),
                           },
-                          { label: "View", onClick: () => onView(c) },
+                          ...(c.counted !== false
+                            ? [{ label: "View", onClick: () => onView(c) }]
+                            : []),
                         ]
                       : []
                   }

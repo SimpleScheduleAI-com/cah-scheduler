@@ -155,8 +155,9 @@ export function OpenShiftTable<T extends OpenShiftTableRow>({
                 <RowActions
                   of={`${day}, ${req.shiftName}`}
                   // Also when nobody is listed: an agency can be asked.
+                  // Not when its schedule is gone: it can only be cancelled.
                   primary={
-                    waits
+                    waits && req.counted !== false
                       ? { label: "Review", onClick: () => onReview(req) }
                       : undefined
                   }

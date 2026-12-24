@@ -8,6 +8,7 @@ import {
 } from "@/db/schema";
 import { eq, and, gte, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { actionablePlaces } from "@/lib/coverage/actionable-place";
 import { findCandidatesForShift } from "@/lib/coverage/find-candidates";
 import { STILL_OPEN_STATUSES } from "@/lib/coverage/open-shift-status";
 import { reopenIfCoverable } from "@/lib/coverage/reopen-open-shift";
@@ -41,6 +42,7 @@ export async function GET(request: Request) {
     .select({
       id: openShift.id,
       shiftId: openShift.shiftId,
+      scheduleId: shift.scheduleId,
       originalStaffId: openShift.originalStaffId,
       reason: openShift.reason,
       status: openShift.status,
@@ -49,6 +51,7 @@ export async function GET(request: Request) {
       shiftType: shiftDefinition.shiftType,
       shiftName: shiftDefinition.name,
       startTime: shiftDefinition.startTime,
+      durationHours: shiftDefinition.durationHours,
       endTime: shiftDefinition.endTime,
       unit: shiftDefinition.unit,
       // The place is the leaving nurse's: her role is the one it needs.
@@ -67,8 +70,14 @@ export async function GET(request: Request) {
     .orderBy(shift.date)
     .all();
 
-  // A nurse never sees their own vacated shift as pick-up-able.
-  const candidateRows = rows.filter((r) => r.originalStaffId !== callerStaffId);
+  // A nurse never sees their own vacated shift as pick-up-able, nor one that is
+  // over or whose schedule was archived or replaced.
+  const { forNurses } = actionablePlaces();
+  const candidateRows = rows.filter(
+    (r) =>
+      r.originalStaffId !== callerStaffId &&
+      forNurses({ ...r, date: r.shiftDate }),
+  );
 
   // Eligibility per posting via the engine (few open shifts at CAH scale, so
   // per-request recomputation is cheap and always current — a stored snapshot

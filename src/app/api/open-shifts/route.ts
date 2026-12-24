@@ -17,9 +17,10 @@ import {
   STILL_OPEN_STATUSES,
   stillNeedsNurse,
 } from "@/lib/coverage/open-shift-status";
-import { shiftHasEnded } from "@/lib/date/hospital-time";
-import { realShifts } from "@/lib/schedules/current";
-import { loadAllSchedules } from "@/lib/schedules/current-db";
+import {
+  actionablePlaces,
+  placeRefusal,
+} from "@/lib/coverage/actionable-place";
 import { isReplacedRecord } from "@/lib/schedules/replaced-record";
 import { openShiftCover } from "@/lib/schedules/place-now";
 import { nurseName } from "@/lib/swap/record-agreement";
@@ -76,12 +77,16 @@ export async function GET() {
     .orderBy(shift.date)
     .all();
 
+  const { counts } = actionablePlaces();
+
   // Refresh recommendations live for pending/approved records so hoursThisWeek and
   // isOvertime always reflect current week totals, not the stale snapshot from when
   // the open shift was originally created. One that nobody could take is looked at
   // again too, and goes back to pending when somebody now can.
   const enriched = await Promise.all(
-    coverageRequests.map(async (r) => {
+    coverageRequests.map(async (row) => {
+      // In the counts here, on the dashboard and in the menu.
+      const r = { ...row, counted: counts({ ...row, date: row.shiftDate }) };
       // Closed: what was recommended then says nothing now.
       if (!stillNeedsNurse(r.status)) {
         const cover = r.status === "filled" ? openShiftCover(r) : null;
@@ -96,6 +101,9 @@ export async function GET() {
           everyone: null,
         };
       }
+      // Its schedule was archived or replaced: nobody is looked for, and one that
+      // nobody could take stays closed.
+      if (!r.counted) return { ...r, recommendations: [], everyone: [] };
       try {
         const found = await findCandidatesForShift(
           r.shiftId,
@@ -154,15 +162,8 @@ export async function GET() {
           .all()
       : [];
 
-  const { waits } = realShifts(loadAllSchedules());
   const withInterests = enriched.map(({ everyone, ...r }) => ({
     ...r,
-    // In the counts here, on the dashboard and in the menu.
-    counted: waits({
-      scheduleId: r.scheduleId,
-      date: r.shiftDate,
-      isOver: shiftHasEnded({ ...r, date: r.shiftDate }),
-    }),
     interests: allInterests
       .filter((i) => i.openShiftId === r.id)
       .map((i) => ({
@@ -246,6 +247,8 @@ export async function POST(request: Request) {
         status: 409,
         refused: "This place already has an open shift, waiting or filled.",
       };
+    const notReal = placeRefusal(body.shiftId);
+    if (notReal) return { status: 409, refused: notReal };
     return { created: createOpenShift(body) };
   });
   if (result.refused !== undefined)

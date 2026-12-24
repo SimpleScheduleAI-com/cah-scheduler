@@ -4,6 +4,7 @@ import { openShift, assignment, shift, exceptionLog, staff } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
+import { placeRefusal } from "@/lib/coverage/actionable-place";
 import { decidePlace } from "@/lib/coverage/place-check";
 import { assignedText } from "@/lib/coverage/fill-text";
 import { stillNeedsNurse } from "@/lib/coverage/open-shift-status";
@@ -42,6 +43,14 @@ function closedRefusal(current: OpenShiftRow | undefined): Outcome | null {
 
 const readOpenShift = (id: string) =>
   db.select().from(openShift).where(eq(openShift.id, id)).get();
+
+/** The 409 when nobody can be put on it: closed, or its schedule is not real any more. */
+function notFillable(current: OpenShiftRow | undefined): Outcome | null {
+  const closed = closedRefusal(current);
+  if (closed || !current) return closed;
+  const error = placeRefusal(current.shiftId);
+  return error ? { refused: { status: 409, body: { error } } } : null;
+}
 
 /** Runs `change` as one transaction; an error rolls back and answers 500. */
 function saveAtomically(change: () => Outcome): Outcome {
@@ -83,8 +92,8 @@ function fillOpenShift(
 ): Outcome {
   return saveAtomically(() => {
     const current = readOpenShift(id);
-    const closed = closedRefusal(current);
-    if (closed || !current) return closed!;
+    const stop = notFillable(current);
+    if (stop || !current) return stop!;
     const { refusal, cautions } = decidePlace(
       current.shiftId,
       current.originalStaffId,
@@ -237,8 +246,8 @@ export async function PUT(
     if (body.selectedStaffId === "agency") {
       const outcome = saveAtomically(() => {
         const current = readOpenShift(id);
-        const closed = closedRefusal(current);
-        if (closed || !current) return closed!;
+        const stop = notFillable(current);
+        if (stop || !current) return stop!;
         const saved = db
           .update(openShift)
           .set({

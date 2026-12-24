@@ -34,12 +34,16 @@ type BadgeVariant = "default" | "secondary" | "destructive" | "outline";
  */
 export function openShiftStatusBadge(row: {
   status: string;
+  /** False: its schedule was archived or replaced, so it waits for nobody. */
+  counted?: boolean;
   reason: string;
   notes?: string | null;
   nobodyReason?: string;
   /** A filled one whose nurse is off the shift again: who that was. */
   replacementLeft?: string | null;
 }): { label: string; variant: BadgeVariant; detail?: string } {
+  if (row.counted === false && stillNeedsNurse(row.status))
+    return { label: "Not counted", variant: "outline" };
   switch (row.status) {
     case "approved":
       return { label: "Agency requested", variant: "default" };

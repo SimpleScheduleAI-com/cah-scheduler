@@ -124,3 +124,43 @@ describe("the dates in them", () => {
     expect(renderToStaticMarkup(TABLES["open-shifts"])).toContain("Sat, Jan 9");
   });
 });
+
+describe("a request whose schedule was archived or replaced", () => {
+  const text = (table: ReactElement) =>
+    renderToStaticMarkup(table).replace(/<[^>]+>/g, "|");
+
+  it("on Open Shifts: not counted, with the reason, and no Review", () => {
+    const list = (counted: boolean) =>
+      text(
+        createElement(OpenShiftTable, {
+          rows: [openShiftRow({ counted })],
+          isPractice: () => false,
+          onReview: no,
+          onCancel: no,
+        }),
+      );
+    expect(list(true)).toContain("Review");
+    const gone = list(false);
+    expect(gone).toContain("Not counted");
+    expect(gone).toContain("Its schedule was archived or replaced");
+    expect(gone).not.toContain("Review");
+    expect(gone).not.toContain("Amanda Foster");
+  });
+
+  it("on Callouts: the reason, and nobody can be searched for", () => {
+    const list = (counted: boolean) =>
+      text(
+        createElement(CalloutTable, {
+          rows: [calloutRow({ status: "open", counted })],
+          isPractice: () => false,
+          onFind: no,
+          onClose: no,
+          onView: no,
+        }),
+      );
+    expect(list(true)).toContain("Find Replacement");
+    const gone = list(false);
+    expect(gone).toContain("Another schedule replaced this one, not counted");
+    expect(gone).not.toContain("Find Replacement");
+  });
+});

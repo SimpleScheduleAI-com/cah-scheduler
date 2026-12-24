@@ -17,6 +17,7 @@ import {
   staff,
 } from "@/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
+import { actionablePlaces } from "@/lib/coverage/actionable-place";
 import {
   STILL_OPEN_STATUSES,
   stillNeedsNurse,
@@ -39,7 +40,8 @@ function toMillis(stamp: string): number {
 
 /**
  * `rows` without the "open shift posted" notices whose posting is filled,
- * cancelled or deleted. Worked out from the posting each time instead
+ * cancelled or deleted, or whose shift is over or in a schedule that was archived
+ * or replaced (as on the board, `forNurses`). Worked out from the posting each time instead
  * of marking or deleting the notices, so there is no second record that can
  * disagree with the posting.
  *
@@ -55,11 +57,15 @@ export function withoutClosedOpenShifts<
   >,
 >(rows: T[]): T[] {
   if (!rows.some((r) => r.type === "open_shift_posted")) return rows;
+  const { forNurses } = actionablePlaces();
   const open = db
     .select({
       id: openShift.id,
       createdAt: openShift.createdAt,
       date: shift.date,
+      scheduleId: shift.scheduleId,
+      startTime: shiftDefinition.startTime,
+      durationHours: shiftDefinition.durationHours,
       shiftLabel: shiftDefinition.name,
       unit: shiftDefinition.unit,
     })
@@ -68,6 +74,7 @@ export function withoutClosedOpenShifts<
     .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
     .where(inArray(openShift.status, [...STILL_OPEN_STATUSES]))
     .all()
+    .filter(forNurses)
     .map((p) => ({
       createdAt: toMillis(p.createdAt),
       notice: composeOpenShiftPosted({ staffId: "", openShiftId: p.id, ...p }),

@@ -27,6 +27,7 @@ import {
 } from "@/db/schema";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { logAuditEvent } from "@/lib/audit/logger";
+import { actionablePlaces } from "@/lib/coverage/actionable-place";
 import { findCandidatesForShift } from "@/lib/coverage/find-candidates";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import { LeaveRefused } from "@/lib/leave/leave-decision";
@@ -122,6 +123,8 @@ interface CoveragePlan {
   isUrgent: boolean;
   /** Null for a shift with less than a full day to go: nobody is searched or told. */
   search: Awaited<ReturnType<typeof findCandidatesForShift>> | null;
+  /** False when another schedule replaced this one: nobody is told to come. */
+  isReal: boolean;
   /** Named before the insert so the notifications can point at the posting. */
   openShiftId: string;
   shiftLabel: string;
@@ -166,6 +169,7 @@ async function planCoverage(
       !isUrgent || daysUntilShift >= 1
         ? await findCandidatesForShift(a.shiftId, staffId, Infinity)
         : null,
+    isReal: actionablePlaces().forNurses(a),
     openShiftId: crypto.randomUUID(),
     shiftLabel: definition?.name ?? definition?.shiftType ?? "Shift",
     unitName: definition?.unit ?? a.scheduleUnit,
@@ -301,6 +305,7 @@ function cancelForLeave(
 
 /** Tells every nurse who could take the shift that it is open. */
 function announce(a: AffectedShift, plan: CoveragePlan, staffId: string): void {
+  if (!plan.isReal) return;
   for (const c of plan.search?.candidates ?? []) {
     // Agency rows are placeholders, not staff to notify.
     if (c.source === "agency" || c.staffId === staffId) continue;

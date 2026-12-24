@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, vi } from "vitest";
 import { useSwapDatabase } from "../helpers/swap-world";
+import { useSwapClock } from "../helpers/swap-flow";
 import { WRITE_PATHS, day, fillWorld } from "../helpers/fill-world";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -283,6 +284,8 @@ describe("an open shift nobody could take", () => {
 });
 
 describe("raising a hand", () => {
+  // The shifts are in March 2026: one that is over takes no hand (1.37.3).
+  useSwapClock();
   it("a refused hand gives the real reasons and records nothing", async () => {
     const w = await fillWorld();
     w.person("out");
