@@ -2364,9 +2364,9 @@ and fill rate keeps its meaning (places only).
   page lists them, also for shifts that are over. The To do number counts only
   what the manager can act on now. The To do page says so under its title.
 - **Archived schedules** (`realShifts`, `src/lib/schedules/current.ts`): nothing
-  in one ever waits. One that was published counts, on the leader summary only,
-  for its shifts that are over, since nurses worked them; one never published
-  counts nowhere. An open callout left in an archived one reads "closed without a
+  in one ever waits. One that was published counts for its shifts that are over,
+  since nurses worked them, on the leader summary and in every history (weekends,
+  holidays, hours, the callout trend); one never published counts nowhere. An open callout left in an archived one reads "closed without a
   replacement" there.
 - **Two schedules over the same dates:** the screens ask the rule the fairness
   history has (`recordScheduleFor`): published last, else the newest draft with

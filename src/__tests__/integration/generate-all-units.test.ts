@@ -588,7 +588,7 @@ describe("a group run", () => {
       )
     ).json();
     expect(body.members[0].job.status).toBe("failed");
-    // In plain words: the raw error stays in the job row and the server log.
+    // In plain words, as in the job row; the raw error is in the server log only.
     expect(body.members[0].job.error).toBe(
       "The schedule could not be generated. Nothing was changed. Generate again.",
     );

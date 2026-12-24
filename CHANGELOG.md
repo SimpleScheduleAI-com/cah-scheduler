@@ -132,8 +132,11 @@ undone. No database change.
   A draft that a newer draft or a published schedule replaced has nothing waiting on the
   dashboard, the menu, To do, Callouts, Open Shifts or Shift Swaps, and is not in the callout
   trend.
-- **Archived schedules count nowhere**, except on the leader summary, where one that had been
-  published counts for its shifts that are over.
+- **A schedule archived without being posted counts nowhere.** One that was posted and archived
+  later is a record of what was worked: its shifts that are over count on the leader summary, in
+  the callout trend, and in each nurse's weekends, holidays, hours and own calendar, on dates no
+  other posted schedule took over. Nothing in an archived schedule waits for anybody.
+  _(Corrected in 1.37.3: this said "only on the leader summary".)_
 - **A withdrawn callout** (logged by mistake, or its leave cancelled) is in no total and reads
   "Withdrawn".
 - **A callout or open shift is filled only while the replacement holds the place.** If that
