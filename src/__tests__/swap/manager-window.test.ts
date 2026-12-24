@@ -1,8 +1,8 @@
 /**
- * The manager's own swap window (founder, 2026-12-23): a swap needs both nurses.
- * "Swap with" offers only people who could make the swap, each nurse is told
- * when the manager records an agreement, and the counters count only what waits
- * for the manager. Real route handlers on a scratch database.
+ * The list behind "Swap with" (founder, 2026-12-23) offers only people who could
+ * make the swap, and the counters count only what waits for the manager. The
+ * manager's own swap window used the list too, until it was removed (1.37.1).
+ * Real route handlers on a scratch database.
  */
 import { describe, it, expect, vi } from "vitest";
 import {
@@ -37,15 +37,10 @@ async function world() {
     );
     return { status: res.status, body: await res.json() };
   };
-  const messages = (staffId: string) =>
-    w
-      .everything()
-      .notifications.filter((n) => n.staffId === staffId)
-      .map((n) => `${n.title} | ${n.body}`);
-  return { ...w, ann, annIcu, colleagues, messages };
+  return { ...w, ann, annIcu, colleagues };
 }
 
-describe('"Swap with" in the manager\'s window', () => {
+describe('"Swap with"', () => {
   it("lists only trained nurses of the role with a shift that could be swapped", async () => {
     const w = await world();
     const bea = w.give("bea", WED);
@@ -144,7 +139,7 @@ describe('"Swap with" in the manager\'s window', () => {
       .set({ publishedAt: "2031-01-01T00:00:00.000Z" })
       .where(w.eq(w.schema.schedule.id, "ms"))
       .run();
-    /** The second list of the window: the chosen colleague's shifts. */
+    /** The colleague's coming shifts. */
     const shifts = async () => {
       const route = await import("@/app/api/assignments/route");
       const res = await route.GET(
@@ -240,76 +235,6 @@ describe('"Swap with" in the manager\'s window', () => {
     expect((await w.colleagues("nope")).status).toBe(404);
     const { authorize } = await import("@/lib/auth/roles");
     expect(authorize("/api/swap-colleagues", "GET", "nurse")).toBe("deny");
-  });
-});
-
-describe("a nurse is told when the manager records her agreement", () => {
-  const TOLD_ANN =
-    "Your manager recorded that you agreed to a swap | Your manager recorded that you agreed to swap Mon, Mar 1 (Day Shift, Med-Surg) for Wed, Mar 3 (Day Shift, Med-Surg) with bea Test. If you did not agree, tell your manager.";
-  const TOLD_BEA =
-    "Your manager recorded that you agreed to a swap | Your manager recorded that you agreed to swap Wed, Mar 3 (Day Shift, Med-Surg) for Mon, Mar 1 (Day Shift, Med-Surg) with ann Test. If you did not agree, tell your manager.";
-
-  async function entered(bothAgreed: boolean) {
-    const w = await world();
-    const bea = w.give("bea", WED);
-    const { body } = await w.create({
-      requestingStaffId: "ann",
-      requestingAssignmentId: w.ann,
-      targetStaffId: "bea",
-      targetAssignmentId: bea,
-      bothAgreed,
-    });
-    const record = (staffId: string) =>
-      w.decide(body.id, { action: "record-agreement", staffId });
-    return { ...w, id: body.id as string, record };
-  }
-
-  it("with the tick: one message each", async () => {
-    const w = await entered(true);
-    expect(w.messages("ann")).toEqual([TOLD_ANN]);
-    expect(w.messages("bea")).toEqual([TOLD_BEA]);
-  });
-
-  it("entered without it: each is asked, with both shifts in words", async () => {
-    const w = await entered(false);
-    expect(w.messages("bea")).toEqual([
-      "Swap with ann Test: do you agree? | Mon, Mar 1 ↔ Wed, Mar 3. Your manager entered this swap.",
-    ]);
-    expect(w.messages("ann")).toEqual([
-      "Swap with bea Test: do you agree? | Mon, Mar 1 ↔ Wed, Mar 3. Your manager entered this swap.",
-    ]);
-  });
-
-  it("recorded later: the nurse it was recorded for, once", async () => {
-    const w = await entered(false);
-    w.db.delete(w.schema.notification).run();
-    await w.record("bea");
-    await w.record("bea");
-    expect(w.messages("bea")).toEqual([TOLD_BEA]);
-    await w.record("ann");
-    expect(w.messages("ann").filter((m) => m === TOLD_ANN)).toHaveLength(1);
-  });
-
-  it("her own answer sends her nothing", async () => {
-    const w = await entered(false);
-    w.db.delete(w.schema.notification).run();
-    await w.answer(w.id, "bea", "accept");
-    expect(w.messages("bea")).toEqual([]);
-  });
-});
-
-describe("an open request the manager logs in a nurse's name", () => {
-  it("tells her at once, and only when the manager logged it", async () => {
-    const w = await world();
-    const own = { requestingStaffId: "ann", requestingAssignmentId: w.ann };
-    expect((await w.create(own)).status).toBe(201);
-    expect(w.messages("ann")).toEqual([
-      "Your manager logged a swap request for you | Your manager logged a request to give away your shift on Mon, Mar 1 (Day Shift, Med-Surg). If you did not ask for this, tell your manager.",
-    ]);
-    const bea = w.give("bea", WED);
-    const asked = await w.create({ requestingAssignmentId: bea }, NURSE("bea"));
-    expect(asked.status).toBe(201);
-    expect(w.messages("bea")).toEqual([]);
   });
 });
 

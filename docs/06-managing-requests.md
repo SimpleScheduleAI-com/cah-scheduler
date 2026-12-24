@@ -202,12 +202,14 @@ A swap between two nurses happens only when **both** agree. You cannot approve i
 
 - The nurse who asks agrees by asking.
 - Her colleague gets a message and chooses **Accept** or **Decline** on her own page.
-- If the colleague has no login and tells you in person, open the request with **Review** and click **"Record that Ann Lee agreed"**. The app asks once more: "Only do this if Ann Lee told you so." The change log shows that you recorded it. This does not approve the swap; you do that next.
-- If you log a swap for two nurses yourself, tick **"Both Ann Lee and Bea Hill have agreed to this swap"** if they have. Without the tick the request waits, and both nurses are asked on their pages. Tick it only when both have really told you so: each nurse gets a message that you recorded it.
+- Nobody can do either for her. You cannot log a swap or record a yes in a nurse's place: a nurse who tells you in person has to answer on her own page.
+- **A nurse needs a sign-in of her own to ask for a swap or to agree to one.** Today only the demo nurses have one. Sign-ins for the nurses of a real hospital are not built yet.
 - If either nurse declines, the request is closed with the reason "Ann Lee declined the swap", and the other nurse is told. A nurse can still decline after saying yes, until you decide.
 - The nurse who asked can take her request back with **Withdraw request** on her own page, until you decide. No shift changes, her colleague is told, and your table shows "Ann Lee withdrew the request". A request that is waiting cannot be edited: withdraw it and ask again.
 
-An **open request** is different: nobody else is in it yet, so the nurse's own request is enough. When you log one in a nurse's name, she gets a message at once: "Your manager logged a request to give away your shift on Mon, Mar 1 (Day Shift, ICU). If you did not ask for this, tell your manager."
+An **open request** is different: nobody else is in it yet, so the nurse's own request is enough. She makes it herself too, on her own page.
+
+A swap you logged before version 1.37.1 stays in the list. Each nurse who has not agreed yet answers on her own page; you can approve it when both have, or deny it at any time. If one of them has no sign-in, she cannot answer: deny the request.
 
 ### The Swap Request Workflow
 
@@ -216,12 +218,12 @@ A swap request must name a shift that belongs to the person asking and is still 
 A nurse may ask several colleagues about the same shift, and may also have an open request for it. When you approve one, the app denies the others. Only an exact repeat is refused while the first is waiting: the same two shifts, or a second open request for the same shift. The app then says "This swap request is already waiting for a decision."
 
 ```
-Manager logs swap request (Log Swap Request button)
+Nurse asks for the swap on her own page
         ↓
-Specifies: Requesting staff + their shift
-           Target staff + their shift (optional)
+Chooses: her shift
+         a colleague + the colleague's shift (optional)
         ↓
-Request waits until both nurses agree
+The colleague accepts on her own page
         ↓
 "Both agreed: ready for your decision"
         ↓
@@ -270,7 +272,7 @@ If the request is **out of date**, deny it. The nurses can ask again with the sh
 
 When you approve a swap, the app denies every other waiting request for either of those two shifts, because the shifts have changed hands. The nurse who asked sees the reason on her swaps page: "Another swap for this shift was approved." Both nurses get a message that the request can no longer go ahead. The same happens when approved leave cancels one of the shifts, or when you remove a nurse from it. The reason is also in the swaps table, under the Denied status.
 
-A request that was already approved or denied cannot be changed. Log a new one instead.
+A request that was already approved or denied cannot be changed. The nurse can ask again instead.
 
 > **Note on overtime after a swap:** Overtime is not a hard block — a swap will still be approved even if one staff member ends up over 40 hours for the week. However, after approval the system recalculates the weekly hours of each staff member in the swap and updates the **OT** badge (red) on their assignments that week, in every unit's schedule they work in. If the swap pushes someone over 40 hours, the badge will appear so you can see it at a glance; if it brings someone back to 40 hours or less that week, the badge goes away. A trade of equal shifts in the same week changes nobody's hours, so it adds no badge.
 
@@ -318,7 +320,7 @@ Sometimes staff cannot find a specific trade partner:
 
 > "I need to give up my Tuesday shift. Can someone else cover it?"
 
-Log this as an **open swap request** (leave the colleague blank). If you choose a colleague, you must also choose the shift she gives in return.
+The nurse asks for this on her own page as an **open request**, with no colleague chosen. If she chooses a colleague, she must also choose the shift the colleague gives in return.
 
 Nobody has taken the shift yet when you approve an open request. The window says so: the shift is one nurse short, and has no charge nurse if she was the charge nurse, until somebody takes it. When you approve it:
 
@@ -437,15 +439,12 @@ A written reason protects the hospital from fairness disputes. Staff have a righ
 
 **What you can do:**
 
-- **Log Swap Request** — click the button in the top-right to open the creation dialog:
-  1. Select the requesting staff member and the shift they want to give up
-  2. Select a colleague and the shift given in return (the list shows only people with the same role who are trained for the unit, and only shifts that can be swapped without breaking a rule), or leave the colleague blank for an open request
-  3. Tick that both nurses have agreed, if they have. If not, both are asked on their phones and the request comes to you when both have agreed. For a nurse with no sign-in, record the yes yourself with **Review**
-  4. Add optional notes and click **Submit Request**. If the app refuses it, the window stays open and says why
 - **Approve** pending swaps: the app checks the safety rules, then shows who gets which shift, or why the swap cannot be made. It works once both nurses have agreed
-- **Review** a swap that waits for a nurse: see whose answer is missing and whether the rules allow the swap, and record that a nurse agreed if she told you so
+- **Review** a swap that waits for a nurse: see whose answer is missing and whether the rules allow the swap
 - **Deny** pending swaps (**⋯** menu): a window asks you to confirm, and you can give a reason. Both nurses are told in the app, with your reason; the window names a nurse who has no sign-in, whom you have to tell yourself. The request stays on file with Denied status
 - Filter by status (All / Pending / Approved / Denied)
+
+**What you cannot do:** ask for a swap, or say yes to one, in a nurse's place. Nurses do both on their own pages, signed in.
 
 ### PRN Availability Page (`/availability`)
 

@@ -1,7 +1,7 @@
 /**
  * Tests for POST /api/swap-requests — a request must name real, assigned shifts
  * that belong to the people it says they belong to. A nurse may not ask to
- * swap another nurse's shift; the same checks apply to a manager's entry.
+ * swap another nurse's shift, and nobody else may ask for her (1.37.1).
  *
  * Same mock strategy as approve-stale-assignment.test.ts: no real SQLite.
  */
@@ -42,7 +42,6 @@ vi.mock("@/db/schema", () => ({
 vi.mock("@/lib/notifications/notify", () => ({
   insertNotification: vi.fn(),
   composeSwapRequested: vi.fn(() => ({})),
-  composeSwapProposed: vi.fn(() => ({})),
 }));
 
 // The rules have their own tests (only-possible-swaps.test.ts).
@@ -82,6 +81,7 @@ import { POST } from "@/app/api/swap-requests/route";
 
 const NURSE = { "x-user-role": "nurse", "x-staff-id": "staff-A" };
 const MANAGER = { "x-user-role": "manager" };
+const OWN_MANAGER = { ...MANAGER, "x-staff-id": "staff-A" };
 
 function post(
   body: Record<string, unknown>,
@@ -185,6 +185,12 @@ describe("POST /api/swap-requests — ownership and state of the shifts", () => 
       targetStaffId: "staff-B",
     });
     expect(res.status).toBe(201);
+    expect(swapInserts()[0].vals).toMatchObject({
+      requestingStaffId: "staff-A",
+      requestingAssignmentId: "asg-A",
+      targetAssignmentId: "asg-B",
+      targetStaffId: "staff-B",
+    });
   });
 
   it("refuses a target shift that is not the named colleague's (400)", async () => {
@@ -244,22 +250,22 @@ describe("POST /api/swap-requests — ownership and state of the shifts", () => 
     });
   });
 
-  it("still lets a manager create a swap with a correct pair (201)", async () => {
-    const res = await post(
+  it.each([
+    ["a manager", MANAGER],
+    ["a manager whose sign-in has a staff record", OWN_MANAGER],
+    ["nobody signed in", {}],
+  ])("refuses %s, also with a correct pair (403)", async (_n, headers) => {
+    for (const body of [
+      {},
       { targetAssignmentId: "asg-B", targetStaffId: "staff-B" },
-      MANAGER,
-    );
-    expect(res.status).toBe(201);
-    expect(swapInserts()[0].vals).toMatchObject({
-      requestingStaffId: "staff-A",
-      requestingAssignmentId: "asg-A",
-      targetAssignmentId: "asg-B",
-      targetStaffId: "staff-B",
-    });
-  });
-
-  it("refuses a manager's mismatched pair too (403)", async () => {
-    const res = await post({ requestingAssignmentId: "asg-B" }, MANAGER);
-    expect(res.status).toBe(403);
+    ]) {
+      const res = await post(body, headers);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({
+        error:
+          "Only the nurse can ask for a swap, signed in on their own page.",
+      });
+    }
+    expect(capturedInserts).toEqual([]);
   });
 });

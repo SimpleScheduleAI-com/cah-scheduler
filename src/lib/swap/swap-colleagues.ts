@@ -1,6 +1,6 @@
 /**
  * The shifts a nurse's shift can be swapped for, by colleague: the one list
- * behind "Swap with" on the nurse's phone and in the manager's window (founder,
+ * behind "Swap with" on the nurse's phone and GET /api/swap-colleagues (founder,
  * 2026-12-23). A colleague is active and of the same role, her shift is a coming
  * one in the real schedule, and the approval's own check (swap-check.ts) finds
  * nothing in the way for either nurse. So nothing is offered that the approval

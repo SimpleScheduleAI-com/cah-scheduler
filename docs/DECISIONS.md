@@ -2100,6 +2100,9 @@ swapping shifts with each other agree."
 
 "Free swaps only" (2026-12-13, provisional) is about the generator and is unchanged.
 
+Changed on 2026-12-24 (1.37.1): the manager no longer records an agreement or enters a
+swap. See the entry of that date.
+
 ## 2026-12-23: a nurse far below her share of weekends takes one in trade (1.33.0)
 
 Founder, 2026-12-23: "Yes, build the trade with the guard and card line". In the
@@ -2416,3 +2419,19 @@ a manager opens it. With `AUTH_SCOPE=nurse_only`, the demo's setting (manager pa
 open by the founder's choice), anyone with the link can open it, pay totals
 included, and so can a signed-in nurse who types the address. A leader's own
 read-only login is a separate decision (tracker item 33).
+
+## 2026-12-24: only the nurses ask for and agree to a swap (1.37.1)
+
+The founder, asked whether to keep the manager's swap window: "Right now, only two nurses
+have the login because those are only two demo nurses. Once we take it live for the
+hospital, obviously all the nurses are going to have login and all of them will be able to
+do. No need for nurse manager to do it."
+
+- **The server refuses it, not only the page.** A request or an answer needs that nurse's
+  own session. A tick or a recorded yes could not be proved.
+- **What it depends on:** every nurse of a live hospital has a sign-in. Only the demo nurses
+  have one today; giving sign-ins to a hospital's nurses is not built. Until it is, a nurse
+  without one cannot swap in the app. The manager can still change a shift by hand on the
+  schedule page.
+- **Requests entered before** keep their notes and are decided as before, so the lines
+  `NOBODY_AGREED_NOTE` and "Accepted by requesting nurse" are still read.

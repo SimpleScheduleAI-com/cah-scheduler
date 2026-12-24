@@ -29,6 +29,12 @@ Notes:
   pilot: set a strong manager password via env, rotate/disable the demo nurses,
   and set `DEMO_PREFILL=false`. Full details: `docs/nurse-auth-phase1-spec.md`.
 
+## Swaps need a nurse sign-in
+
+Nurses ask for and agree to swaps on their own pages; the manager only decides.
+A nurse needs a sign-in of her own to ask for a swap or to agree to one. Today only the demo nurses have one. Sign-ins for the nurses of a real hospital are not built yet. With sign-in off
+(`AUTH_ENABLED` not `true`) nobody can ask for a swap or agree to one.
+
 ## Manager-open demo mode
 
 `AUTH_SCOPE=nurse_only` opens every manager page and API directly (no login)

@@ -6,6 +6,56 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.37.1] - 2026-12-24
+
+Nurses ask for and agree to swaps themselves; the manager decides. No database change.
+
+Founder, 2026-12-24: "Once we take it live for the hospital, obviously all the nurses are going
+to have login and all of them will be able to do. No need for nurse manager to do it." It
+follows the rule of 2026-12-23 that a swap happens only when both nurses agree: a tick or a yes
+the manager entered could not be proved.
+
+**A nurse needs a sign-in of her own to ask for a swap or to agree to one.** Today only the demo nurses have one. Sign-ins for the nurses of a real hospital are not built yet. Until they are, a nurse without
+one cannot swap in the app.
+
+### Removed
+
+- **"Log Swap Request"** on the Shift Swaps page, with its "both have agreed" tick and the open
+  request in a nurse's name. In its place: "Nurses ask for and agree to swaps on their own pages.
+  A swap comes here when both have agreed."
+- **"Record that ... agreed"** in the Review window. The window still says whose yes is missing
+  and whether a rule is in the way.
+- The messages a nurse got when the manager did one of these.
+
+### Changed
+
+- **The server refuses it too.** A swap request is accepted only from the signed-in nurse whose
+  shift it is, and an answer only from the nurse who gives it. A manager's session, the open
+  manager pages, and anybody when sign-in is switched off get "Only the nurse can ask for a swap,
+  signed in on their own page." or "Only the nurse can answer a swap request, signed in on their
+  own page." (HTTP 403), and nothing is saved.
+
+Not changed: approving (refused while a yes is missing or a rule is broken), denying with a
+reason, deleting, what a nurse is offered and can do on her own page. A swap a manager logged
+earlier stays valid: a nurse who has not agreed answers on her own page, and the manager can
+approve it then, or deny it at any time.
+
+### Files
+
+- Changed: `src/app/swaps/page.tsx`, `src/app/api/swap-requests/route.ts`,
+  `src/app/api/swap-requests/[id]/route.ts`, `src/lib/auth/nurse-scope.ts`,
+  `src/lib/swap/record-agreement.ts`, `src/lib/swap/window-words.ts`,
+  `src/lib/swap/swap-agreement.ts` (comments), `src/lib/swap/swap-colleagues.ts` (comment),
+  `src/app/api/swap-colleagues/route.ts` (comment; no page reads it now),
+  `src/lib/notifications/notify.ts`, `package.json`, `package-lock.json`, `CLAUDE.md`,
+  `RULES_SPECIFICATION.md` (1.30.1, §10.1), `docs/06-managing-requests.md`,
+  `docs/09-using-the-app.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`,
+  `docs/KNOWN-TRAPS.md`, `DEMO-LOGINS.md`
+- Removed: `src/components/swaps/agreement-panel.tsx`
+- Tests: `src/__tests__/swap/` (`swaps-page`, `both-agree`, `create-ownership`,
+  `manager-window`, `only-possible-swaps`, `swap-ownership`, `swap-check`, `window-words`,
+  `agreement-words`), `src/__tests__/notifications/composers.test.ts`
+
 ## [1.37.0] - 2026-12-24
 
 Screens for the person in charge, one way of counting behind them, and decisions that can be

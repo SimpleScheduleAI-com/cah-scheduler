@@ -5,15 +5,16 @@
  * A directed swap happens only when both nurses agree (founder, 2026-12-23).
  * The agreements are lines in `validation_notes` of the request:
  * - the colleague has agreed when there is an `ACCEPTED_NOTE` line;
- * - the nurse who asked agrees by asking, so nothing is written for her. Only a
- *   request the manager entered for two nurses carries `NOBODY_AGREED_NOTE`,
- *   until it is replaced by a `REQUESTER_ACCEPTED_NOTE` line.
+ * - the nurse who asked agrees by asking, so nothing is written for her.
+ * Before 1.37.1 the manager could enter a request for two nurses. Such a request
+ * carries `NOBODY_AGREED_NOTE`, until it is replaced by a
+ * `REQUESTER_ACCEPTED_NOTE` line, and is still read.
  */
 
 /** What the colleague's "accept" writes, followed by her name and the date. */
 export const ACCEPTED_NOTE = "Accepted by target nurse";
 const REQUESTER_ACCEPTED_NOTE = "Accepted by requesting nurse";
-/** A request the manager entered without either nurse's agreement. */
+/** A request the manager entered without either nurse's agreement (before 1.37.1). */
 export const NOBODY_AGREED_NOTE = "Requesting nurse has not agreed yet";
 
 export type SwapSideName = "requester" | "colleague";
@@ -75,7 +76,7 @@ export function sidesStillToAgree(request: AgreementFacts): SwapSideName[] {
   );
 }
 
-/** Whether the manager entered the request for its two nurses. */
+/** Whether the manager entered the request for its two nurses (before 1.37.1). */
 export function enteredByManager(
   request: Pick<AgreementFacts, "validationNotes">,
 ): boolean {

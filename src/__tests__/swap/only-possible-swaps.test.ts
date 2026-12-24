@@ -36,7 +36,7 @@ async function world() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     body: (await res.json()) as any,
   });
-  /** The shifts of `staffId` offered for `mine`, on the phone and in the manager's window. */
+  /** The shifts of `staffId` offered for `mine`, on the phone and by GET /api/swap-colleagues. */
   const offered = async (mine: string, staffId: string) => {
     const phone = await import("@/app/api/my/swap-options/route");
     const list = await answer(
@@ -185,11 +185,9 @@ describe.each(CASES)("%s", (_, why, shape) => {
   it("is refused when it is asked for all the same, with the reason", async () => {
     const w = await world();
     const [mine, colleague, theirs] = shape(w);
-    for (const as of [NURSE("james"), undefined]) {
-      const res = await w.ask(mine, colleague, theirs, as);
-      expect(res.status).toBe(422);
-      expect(res.body.error).toMatch(why);
-    }
+    const res = await w.ask(mine, colleague, theirs, NURSE("james"));
+    expect(res.status).toBe(422);
+    expect(res.body.error).toMatch(why);
     expect(w.requests()).toEqual([]);
   });
 
@@ -218,13 +216,13 @@ describe.each(CASES)("%s", (_, why, shape) => {
     // Trying again does not send the same message twice.
     await w.putRequest(id, { action: "accept" }, NURSE(colleague));
     expect(w.messages("james")).toHaveLength(1);
-    // The manager cannot put the yes on record either.
+    // The manager cannot put the yes on record at all (1.37.1).
     const recorded = await w.putRequest(id, {
       action: "record-agreement",
       staffId: colleague,
     });
-    expect(recorded.status).toBe(422);
-    expect(recorded.body.error).toMatch(why);
+    expect(recorded.status).toBe(403);
+    expect(w.requests()[0].validationNotes).toBeNull();
   });
 });
 

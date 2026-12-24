@@ -217,21 +217,18 @@ describe("the same request cannot wait twice", () => {
   };
 
   it.each([
-    ["the same colleague's shift, manager's dialog", withBea, {}],
-    ["the same colleague's shift, nurse page", withBea, NURSE("ann")],
-    ["a second open request, manager's dialog", open, {}],
-    ["a second open request, nurse page", open, NURSE("ann")],
+    ["the same colleague's shift", withBea],
+    ["a second open request", open],
     [
       "a second open request that names a colleague but no shift",
       { ...open, targetStaffId: "bea" },
-      {},
     ],
-  ])("refuses %s", async (_name, body, headers) => {
+  ])("refuses %s", async (_name, body) => {
     const w = await threeNurses();
     w.ask("directed", [w.ann, "ann"], [w.bea, "bea"]);
     w.ask("open", [w.ann, "ann"]);
     const before = w.everything();
-    const res = await w.create(body, headers);
+    const res = await w.create(body, NURSE("ann"));
     expect(res.status).toBe(409);
     expect(res.body).toEqual(REFUSAL);
     expect(w.everything()).toEqual(before);
@@ -257,20 +254,20 @@ describe("the same request cannot wait twice", () => {
     ["directed, then open", withBea, open],
   ])("accepts both kinds for one shift: %s", async (_name, one, two) => {
     const w = await threeNurses();
-    expect((await w.create(one)).status).toBe(201);
-    expect((await w.create(two)).status).toBe(201);
+    expect((await w.create(one, NURSE("ann"))).status).toBe(201);
+    expect((await w.create(two, NURSE("ann"))).status).toBe(201);
   });
 
   it("accepts the same request again once the earlier one was denied", async () => {
     const w = await threeNurses();
     w.ask("ab", [w.ann, "ann"], [w.bea, "bea"], "denied");
-    expect((await w.create(withBea)).status).toBe(201);
+    expect((await w.create(withBea, NURSE("ann"))).status).toBe(201);
   });
 
   it("accepts a request for a colleague's shift that another request also asks for", async () => {
     const w = await threeNurses();
     w.ask("cb", [w.cat, "cat"], [w.bea, "bea"]);
-    expect((await w.create(withBea)).status).toBe(201);
+    expect((await w.create(withBea, NURSE("ann"))).status).toBe(201);
   });
 });
 
