@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { countOf } from "@/lib/text/count";
 import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,17 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { StaffPicker } from "@/components/staff/staff-picker";
 import { isPracticeSwap, SwapTable } from "@/components/swaps/swap-table";
 import { GuideNudge } from "@/components/ui/guide-nudge";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
@@ -23,6 +33,9 @@ import { errorTextFrom } from "@/lib/api-error";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { ApprovalPreview } from "@/components/swaps/approval-preview";
 import { DenySwapDialog } from "@/components/swaps/deny-swap-dialog";
+import { AgreementPanel } from "@/components/swaps/agreement-panel";
+import type { SwapColleagues } from "@/lib/swap/swap-colleagues";
+import { swapNextSteps, swapShiftLabel } from "@/lib/swap/window-words";
 import { approvalWindow } from "@/lib/swap/approval-window";
 import {
   denialNotes,
@@ -59,6 +72,39 @@ interface SwapViolation {
   description: string;
 }
 
+interface StaffMember {
+  id: string;
+  firstName: string;
+  lastName: string;
+  role: string;
+  employmentType: string;
+  homeUnit: string | null;
+}
+
+/** Empty-state copy for the assignment picker: per-diem staff legitimately
+ * hold no rotation shifts, so "no assignments" needs the why, not a dead end. */
+function noAssignmentsCopy(staffList: StaffMember[], staffId: string): string {
+  const member = staffList.find((s) => s.id === staffId);
+  return member?.employmentType === "per_diem"
+    ? "Per-diem staff have no scheduled shifts to swap — they pick up open shifts instead."
+    : "No upcoming assignments found — check that a published schedule covers the coming weeks.";
+}
+
+interface AssignmentOption {
+  id: string;
+  shiftId: string;
+  scheduleId: string;
+  isChargeNurse: boolean;
+  status: string;
+  date: string;
+  shiftName: string;
+  shiftType: string;
+  startTime: string;
+  endTime: string;
+  scheduleName: string;
+  scheduleStatus: string;
+}
+
 const fullName = (p: { firstName: string; lastName: string } | null) =>
   p ? `${p.firstName} ${p.lastName}` : null;
 
@@ -91,11 +137,39 @@ export default function SwapsPage() {
   const [confirmOpenRequest, setConfirmOpenRequest] = useState(false);
   const [confirmEffects, setConfirmEffects] = useState<string[]>([]);
   const [confirmNotes, setConfirmNotes] = useState<string[]>([]);
-  // Whose agreement the swap still needs.
+  // Whose agreement the swap still needs, and the nurse whose yes the manager
+  // is about to record.
   const [confirmNotAgreed, setConfirmNotAgreed] = useState<NotAgreed | null>(
     null,
   );
+  const [recordingFor, setRecordingFor] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
   const [confirmApproving, setConfirmApproving] = useState(false);
+
+  // Log swap dialog state
+  const [logDialogOpen, setLogDialogOpen] = useState(false);
+  const [allStaff, setAllStaff] = useState<StaffMember[]>([]);
+  const [requestingStaffId, setRequestingStaffId] = useState("");
+  const [requestingAssignments, setRequestingAssignments] = useState<
+    AssignmentOption[]
+  >([]);
+  const [requestingAssignmentId, setRequestingAssignmentId] = useState("");
+  // Who can be named for the chosen shift; null until it is chosen and read.
+  const [swapWith, setSwapWith] = useState<
+    (SwapColleagues & { canSignIn: string[] }) | null
+  >(null);
+  const [swapWithFailed, setSwapWithFailed] = useState(false);
+  const swapWithFor = useRef("");
+  const [targetStaffId, setTargetStaffId] = useState("");
+  const [targetAssignments, setTargetAssignments] = useState<
+    AssignmentOption[]
+  >([]);
+  const [targetAssignmentId, setTargetAssignmentId] = useState("");
+  const [swapNotes, setSwapNotes] = useState("");
+  const [bothAgreed, setBothAgreed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  // Why the last submit was refused, shown while the window is still open.
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -127,7 +201,7 @@ export default function SwapsPage() {
       setSwapRequests(rows);
       setLoadError(null);
     },
-    busy: loading || confirmApproving || denying,
+    busy: loading || confirmApproving || submitting || denying || recording,
   });
 
   // Step 1: Approve clicked — run pre-validation and open confirmation dialog
@@ -140,6 +214,7 @@ export default function SwapsPage() {
     setConfirmEffects([]);
     setConfirmNotes([]);
     setConfirmNotAgreed(null);
+    setRecordingFor(null);
     setConfirmValidating(true);
     setConfirmDialogOpen(true);
 
@@ -170,6 +245,28 @@ export default function SwapsPage() {
         "Could not reach the validation service. Please try again.",
       );
     }
+  }
+
+  // The nurse told the manager that she agrees: save it, then look again.
+  async function handleRecordAgreement(staffId: string) {
+    if (!confirmSwapId) return;
+    setRecording(true);
+    const res = await fetch(`/api/swap-requests/${confirmSwapId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "record-agreement", staffId }),
+    }).catch(() => null);
+    const data = await res?.json().catch(() => null);
+    setRecording(false);
+    fetchData();
+    if (!res?.ok) {
+      setRecordingFor(null);
+      setConfirmError(
+        errorTextFrom(data, "The agreement could not be saved. Try again."),
+      );
+      return;
+    }
+    await handleApproveClick(confirmSwapId);
   }
 
   // Step 2: Manager confirmed — execute the actual approval
@@ -275,6 +372,131 @@ export default function SwapsPage() {
     fetchData();
   }
 
+  async function openLogDialog() {
+    if (allStaff.length === 0) {
+      const res = await fetch("/api/staff");
+      const data = await res.json();
+      setAllStaff(data);
+    }
+    setRequestingStaffId("");
+    setRequestingAssignments([]);
+    onRequestingShiftChange("");
+    setSwapNotes("");
+    setBothAgreed(false);
+    setSubmitError(null);
+    setLogDialogOpen(true);
+  }
+
+  async function onRequestingStaffChange(staffId: string) {
+    setRequestingStaffId(staffId);
+    onRequestingShiftChange("");
+    if (!staffId) {
+      setRequestingAssignments([]);
+      return;
+    }
+    const res = await fetch(`/api/assignments?staffId=${staffId}`);
+    const data = await res.json();
+    setRequestingAssignments(data);
+  }
+
+  /** Another shift: who can be named for it is asked again. */
+  async function onRequestingShiftChange(assignmentId: string) {
+    swapWithFor.current = assignmentId;
+    setRequestingAssignmentId(assignmentId);
+    setBothAgreed(false);
+    setTargetStaffId("");
+    setTargetAssignments([]);
+    setTargetAssignmentId("");
+    setSwapWith(null);
+    setSwapWithFailed(false);
+    if (!assignmentId) return;
+    const answer = await fetchJson<SwapColleagues & { canSignIn: string[] }>(
+      `/api/swap-colleagues?assignmentId=${encodeURIComponent(assignmentId)}`,
+    ).catch(() => null);
+    if (swapWithFor.current !== assignmentId) return;
+    setSwapWith(answer);
+    setSwapWithFailed(answer === null);
+  }
+
+  async function onTargetStaffChange(staffId: string) {
+    setTargetStaffId(staffId);
+    setBothAgreed(false);
+    setTargetAssignmentId("");
+    if (!staffId || staffId === "none") {
+      setTargetAssignments([]);
+      return;
+    }
+    const res = await fetch(`/api/assignments?staffId=${staffId}`);
+    const data: AssignmentOption[] = await res.json();
+    const offered = swapWith?.colleagues.find((c) => c.staffId === staffId);
+    setTargetAssignments(
+      data.filter((a) => offered?.assignmentIds.includes(a.id)),
+    );
+  }
+
+  // A colleague was chosen: the shift they give in return is part of the swap.
+  const hasColleague = !!targetStaffId && targetStaffId !== "none";
+  const missingColleagueShift = hasColleague && !targetAssignmentId;
+  const nameOf = (id: string) => {
+    const person = allStaff.find((s) => s.id === id);
+    return person ? `${person.firstName} ${person.lastName}` : "the nurse";
+  };
+
+  const swapNurse = (id: string) => ({
+    name: nameOf(id),
+    canSignIn: swapWith?.canSignIn.includes(id) ?? false,
+  });
+
+  async function handleSubmitSwap() {
+    if (!requestingStaffId || !requestingAssignmentId || missingColleagueShift)
+      return;
+    const failed = "The request could not be saved. Please try again.";
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const res = await fetch("/api/swap-requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requestingStaffId,
+          requestingAssignmentId,
+          targetStaffId: hasColleague ? targetStaffId : null,
+          targetAssignmentId: hasColleague ? targetAssignmentId : null,
+          bothAgreed: hasColleague && bothAgreed,
+          notes: swapNotes || null,
+        }),
+      });
+      if (!res.ok) {
+        // Keep the window and what was entered.
+        setSubmitError(
+          errorTextFrom(await res.json().catch(() => null), failed),
+        );
+        fetchData();
+        return;
+      }
+    } catch {
+      setSubmitError(failed);
+      return;
+    } finally {
+      setSubmitting(false);
+    }
+    setLogDialogOpen(false);
+    const reqStaff = allStaff.find((s) => s.id === requestingStaffId);
+    const name = reqStaff
+      ? `${reqStaff.firstName} ${reqStaff.lastName}`
+      : "Staff";
+    addToast({
+      title: "Swap request logged",
+      description:
+        hasColleague && !bothAgreed
+          ? `${name}'s request waits until both nurses agree`
+          : `${name}'s request is ready for your decision`,
+      variant: "success",
+    });
+    window.dispatchEvent(new Event("onboarding-refresh"));
+    fetchData();
+  }
+
   // While practice is active, acting on a NON-practice (real) swap confirms first.
   function guardRealAction(req: SwapRequest, act: () => void) {
     if (practiceActive && !isPracticeSwap(req)) {
@@ -316,10 +538,7 @@ export default function SwapsPage() {
             ready for your decision, {waitingCount} waiting for a nurse to agree
           </p>
         </div>
-        <p className="text-sm text-muted-foreground sm:max-w-xs">
-          Nurses ask for and agree to swaps on their own pages. A swap comes
-          here when both have agreed.
-        </p>
+        <Button onClick={openLogDialog}>Log Swap Request</Button>
       </div>
 
       <GuideNudge />
@@ -434,6 +653,195 @@ export default function SwapsPage() {
         />
       )}
 
+      {/* Log Swap Request Dialog */}
+      <Dialog open={logDialogOpen} onOpenChange={setLogDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Log Swap Request</DialogTitle>
+            <DialogDescription>
+              For two nurses who want to trade shifts. For a shift one nurse
+              wants to give away, leave the colleague blank: an open request,
+              ready for your approval as soon as you save it.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-5">
+            {/* Requesting staff */}
+            <div className="space-y-3">
+              <h4 className="text-sm font-semibold">Requesting Staff</h4>
+              <div className="space-y-1.5">
+                <Label htmlFor="swap-requesting-staff">Staff member</Label>
+                <StaffPicker
+                  id="swap-requesting-staff"
+                  label="Requesting staff member"
+                  staff={allStaff}
+                  value={requestingStaffId}
+                  onChange={onRequestingStaffChange}
+                  placeholder="Select staff…"
+                />
+              </div>
+
+              {requestingStaffId && (
+                <div className="space-y-1.5">
+                  <Label>Shift to swap away</Label>
+                  {requestingAssignments.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      {noAssignmentsCopy(allStaff, requestingStaffId)}
+                    </p>
+                  ) : (
+                    <Select
+                      value={requestingAssignmentId}
+                      onValueChange={onRequestingShiftChange}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select assignment…" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {requestingAssignments.map((a) => (
+                          <SelectItem key={a.id} value={a.id}>
+                            {swapShiftLabel(a)}
+                            {a.isChargeNurse ? " ★ Charge" : ""}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Target staff (optional) */}
+            <div className="space-y-3 border-t pt-4">
+              <h4 className="text-sm font-semibold">Swap with</h4>
+              <div className="space-y-1.5">
+                <Label htmlFor="swap-target-staff">Staff member</Label>
+                <StaffPicker
+                  id="swap-target-staff"
+                  label="Target staff member"
+                  staff={allStaff.filter((s) =>
+                    swapWith?.colleagues.some((c) => c.staffId === s.id),
+                  )}
+                  disabled={!requestingAssignmentId}
+                  value={targetStaffId}
+                  onChange={onTargetStaffChange}
+                  placeholder="Open request, no colleague"
+                  noneOption={{
+                    id: "none",
+                    label: "Open request, no colleague",
+                  }}
+                />
+                <p className="text-sm text-muted-foreground">
+                  {!requestingAssignmentId
+                    ? "Choose the shift to swap away first."
+                    : swapWithFailed
+                      ? "The list could not be loaded. Choose the shift again."
+                      : !swapWith
+                        ? "Loading…"
+                        : (swapWith.nobody ??
+                          "Only staff trained for the unit, with a shift that could be swapped.")}
+                </p>
+              </div>
+
+              {targetStaffId && targetStaffId !== "none" && (
+                <div className="space-y-1.5">
+                  <Label>Shift to swap into</Label>
+                  {targetAssignments.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      {noAssignmentsCopy(allStaff, targetStaffId)}
+                    </p>
+                  ) : (
+                    <Select
+                      value={targetAssignmentId}
+                      onValueChange={setTargetAssignmentId}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select assignment…" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {targetAssignments.map((a) => (
+                          <SelectItem key={a.id} value={a.id}>
+                            {swapShiftLabel(a)}
+                            {a.isChargeNurse ? " ★ Charge" : ""}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                  {missingColleagueShift && (
+                    <p className="text-sm text-muted-foreground">
+                      Choose the shift they give in return, or switch to an open
+                      request.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {hasColleague && requestingStaffId && (
+              <div className="space-y-1.5 border-t pt-4">
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-4 shrink-0"
+                    checked={bothAgreed}
+                    onChange={(e) => setBothAgreed(e.target.checked)}
+                  />
+                  <span>
+                    {`Both ${nameOf(requestingStaffId)} and ${nameOf(targetStaffId)} have agreed to this swap`}
+                  </span>
+                </label>
+                {swapNextSteps({
+                  nurses: [
+                    swapNurse(requestingStaffId),
+                    swapNurse(targetStaffId),
+                  ],
+                  bothAgreed,
+                }).map((step) => (
+                  <p key={step} className="text-sm text-muted-foreground">
+                    {step}
+                  </p>
+                ))}
+              </div>
+            )}
+
+            {/* Notes */}
+            <div className="space-y-1.5">
+              <Label>Notes</Label>
+              <Textarea
+                placeholder="Reason for swap request…"
+                value={swapNotes}
+                onChange={(e) => setSwapNotes(e.target.value)}
+                rows={2}
+              />
+            </div>
+
+            {submitError && (
+              <Alert variant="destructive">
+                <AlertTitle>Not saved</AlertTitle>
+                <AlertDescription>{submitError}</AlertDescription>
+              </Alert>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2 border-t">
+              <Button variant="outline" onClick={() => setLogDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                onClick={handleSubmitSwap}
+                disabled={
+                  !requestingStaffId ||
+                  !requestingAssignmentId ||
+                  missingColleagueShift ||
+                  submitting
+                }
+              >
+                {submitting ? "Submitting…" : "Submit Request"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       {/* Pre-validation Confirmation Dialog */}
       <Dialog open={confirmDialogOpen} onOpenChange={setConfirmDialogOpen}>
         <DialogContent className="max-w-lg">
@@ -447,11 +855,14 @@ export default function SwapsPage() {
           )}
 
           {!confirmValidating && !confirmError && confirmNotAgreed && (
-            <Alert className="border-amber-500 bg-amber-50 dark:bg-amber-950/20">
-              <AlertTitle className="line-clamp-none">
-                {confirmNotAgreed.message}
-              </AlertTitle>
-            </Alert>
+            <AgreementPanel
+              notAgreed={confirmNotAgreed}
+              confirming={recordingFor}
+              saving={recording}
+              onAsk={setRecordingFor}
+              onCancel={() => setRecordingFor(null)}
+              onConfirm={handleRecordAgreement}
+            />
           )}
 
           {!confirmValidating && confirmViolations.length > 0 && (

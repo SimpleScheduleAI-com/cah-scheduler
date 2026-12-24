@@ -1,8 +1,8 @@
 /**
  * The swaps page itself: that Deny asks first and sends nothing until it is
- * confirmed (1.37.0), and that the manager cannot ask for a swap or agree to one
- * in a nurse's place (1.37.1). The words are tested in window-words.test.ts;
- * here, that the page uses them.
+ * confirmed, that the Log Swap Request window says what happens next, and that
+ * its lists say which shifts are in a draft (1.37.0). The words are tested in
+ * window-words.test.ts; here, that the page uses them.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StaffPicker } from "@/components/staff/staff-picker";
@@ -14,7 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { RowActions } from "@/components/ui/row-actions";
-import { Select } from "@/components/ui/select";
+import { Select, SelectItem } from "@/components/ui/select";
 import SwapsPage from "@/app/swaps/page";
 import { act, mount, open, textOf } from "../helpers/page-harness";
 
@@ -47,8 +47,29 @@ const swap = {
   requestor: person("ann", "Ann"),
   target: person("bea", "Bea"),
 };
+const shift = (id: string, date: string, scheduleStatus: string) => ({
+  id,
+  date,
+  shiftName: "Day Shift",
+  startTime: "07:00",
+  endTime: "19:00",
+  scheduleName: "January",
+  scheduleStatus,
+  isChargeNurse: false,
+});
 const ANSWERS: Record<string, unknown> = {
   "/api/swap-requests": [swap],
+  "/api/staff": [swap.requestor, swap.target],
+  "/api/assignments?staffId=ann": [shift("a1", "2027-01-08", "draft")],
+  "/api/assignments?staffId=bea": [
+    shift("b1", "2027-01-09", "published"),
+    shift("b2", "2027-01-10", "draft"),
+  ],
+  "/api/swap-colleagues?assignmentId=a1": {
+    colleagues: [{ staffId: "bea", assignmentIds: ["b1", "b2"] }],
+    nobody: null,
+    canSignIn: ["ann"],
+  },
 };
 let sent: { method: string; url: string; body: unknown }[];
 
@@ -117,46 +138,44 @@ describe("Deny on the swaps page", () => {
   });
 });
 
-describe("a swap is asked for and agreed to by the nurses", () => {
-  it("has no way to enter one: a line says where it is done", async () => {
+describe("the Log Swap Request window", () => {
+  async function filled() {
     const p = await page();
-    expect(p.text()).toContain(
-      "Nurses ask for and agree to swaps on their own pages. A swap comes here when both have agreed.",
-    );
-    expect(p.text()).not.toContain("Log Swap Request");
-    expect(p.has(StaffPicker)).toBe(false);
-    expect(p.has(Select)).toBe(false);
-    expect(p.has("input")).toBe(false);
-    expect(
-      p
-        .all()
-        .filter((e) => e.type === Button)
-        .map(textOf),
-    ).toEqual(["All", "Pending1", "Approved", "Denied", "Close"]);
+    act(p.get(Button, "Log Swap Request"), "onClick");
+    await p.settle();
+    const picker = (id: string) => p.get(StaffPicker, (e) => e.props.id === id);
+    act(picker("swap-requesting-staff"), "onChange", "ann");
+    await p.settle();
+    act(p.get(Select), "onValueChange", "a1");
+    await p.settle();
+    act(picker("swap-target-staff"), "onChange", "bea");
+    await p.settle();
+    return p;
+  }
+
+  it("says which shifts are in a draft, in both lists", async () => {
+    const p = await filled();
+    const items = p.all().filter((e) => e.type === SelectItem);
+    expect(items.map(textOf)).toEqual([
+      "Fri, Jan 8 — Day Shift (07:00–19:00), January, draft",
+      "Sat, Jan 9 — Day Shift (07:00–19:00)",
+      "Sun, Jan 10 — Day Shift (07:00–19:00), January, draft",
+    ]);
   });
 
-  it("Review says who is awaited, and offers no yes in her place", async () => {
-    const message =
-      "Bea Test has not agreed to this swap yet. It can be approved once Bea accepts.";
-    ANSWERS["/api/swap-requests/s1/validate"] = {
-      valid: false,
-      violations: [],
-      effects: ["Ann Test takes the Day Shift."],
-      notAgreed: {
-        message,
-        waitingFor: [{ staffId: "bea", name: "Bea Test" }],
-      },
-    };
-    const p = await page();
-    act(p.get(SwapTable), "onReview", swap);
+  it("says what happens next, for these two nurses and the box as it is ticked", async () => {
+    const p = await filled();
+    expect(p.text()).toContain("Ann Test is asked to confirm on the phone.");
+    expect(p.text()).toContain("Bea Test has no sign-in to this app");
+    act(
+      p.get("input", (e) => e.props.type === "checkbox"),
+      "onChange",
+      { target: { checked: true } },
+    );
     await p.settle();
-    expect(p.text()).toContain(message);
-    expect(p.text()).not.toMatch(/Record that|agreed$/);
-    const buttons = p
-      .all()
-      .filter((e) => e.type === Button)
-      .map(textOf);
-    expect(buttons.slice(4)).toEqual(["Close"]);
-    expect(sent).toEqual([]);
+    expect(p.text()).toContain(
+      "The request is ready for your approval as soon as you save it.",
+    );
+    expect(p.text()).not.toContain("is asked to confirm on the phone");
   });
 });

@@ -902,9 +902,7 @@ A swap between two nurses needs both of them to agree
 (`src/lib/swap/swap-agreement.ts`) and then a manager to approve — the nurse
 UI is explicit that a swap request is "sent to your manager for final
 approval" (`src/app/my/swaps/page.tsx`); nurses cannot approve their own or
-peers' swaps. Asking and answering are accepted only from that nurse's own
-session (`signedInNurse`, `src/lib/auth/nurse-scope.ts`); the manager decides
-and never acts in a nurse's place (1.37.1).
+peers' swaps.
 
 Key files: `src/app/my/layout.tsx`, `src/app/my/page.tsx`,
 `src/app/my/swaps/page.tsx`.

@@ -16,6 +16,7 @@ import {
   composeOpenShiftDecided,
   composeOpenShiftPosted,
   insertNotification,
+  composeSwapProposed,
   composeSwapVoided,
 } from "@/lib/notifications/notify";
 
@@ -114,6 +115,12 @@ describe("no message holds a raw date", () => {
       composeSwapRequested({
         targetStaffId: "s",
         requesterName: "Ann",
+        requesterShiftDate: d,
+        targetShiftDate: e,
+      }),
+      composeSwapProposed({
+        requestingStaffId: "s",
+        colleagueName: "Bea",
         requesterShiftDate: d,
         targetShiftDate: e,
       }),

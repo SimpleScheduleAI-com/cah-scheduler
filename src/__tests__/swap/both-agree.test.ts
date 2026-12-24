@@ -1,12 +1,10 @@
 /**
  * "Swap should only happen when both the staff who are swapping shifts with each
  * other agree" (founder, 2026-12-23). A directed swap is approved only with both
- * nurses' agreement on record: her own request and her own answer. "No need for
- * nurse manager to do it" (founder, 2026-12-24): since 1.37.1 nobody asks or
- * agrees in her place. Real route handlers on a scratch database.
+ * nurses' agreement on record: her own request, her own answer, or the manager's
+ * record that she said so. Real route handlers on a scratch database.
  */
 import { describe, it, expect, vi } from "vitest";
-import { NOBODY_AGREED_NOTE } from "@/lib/swap/swap-agreement";
 import { NURSE, swapWorld, useSwapDatabase } from "../helpers/swap-world";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -20,18 +18,6 @@ const BEA_WAITS =
   "bea Test has not agreed to this swap yet. It can be approved once bea accepts.";
 const BOTH_WAIT =
   "ann Test and bea Test have not agreed to this swap yet. It can be approved once both accept.";
-
-const ANSWER_REFUSED =
-  "Only the nurse can answer a swap request, signed in on their own page.";
-/** Everybody who is not a nurse in a session of her own. */
-const NOT_A_NURSE: [string, Record<string, string>][] = [
-  ["the open manager pages", {}],
-  ["a manager's session", { "x-user-role": "manager" }],
-  [
-    "a manager's session with a staff record",
-    { "x-user-role": "manager", "x-staff-id": "bea" },
-  ],
-];
 
 async function world() {
   const w = await swapWorld();
@@ -128,7 +114,7 @@ describe("a nurse asks a colleague", () => {
     expect(w.told("ann")).toEqual(["bea Test declined your swap"]);
     const before = w.everything();
     expect((await w.approve(body.id)).status).toBe(409);
-    expect((await w.record(body.id, "bea")).status).toBe(403);
+    expect((await w.record(body.id, "bea")).status).toBe(409);
     expect((await w.answer(body.id, "bea", "accept")).status).toBe(403);
     expect(w.everything()).toEqual(before);
   });
@@ -181,68 +167,56 @@ describe("who may answer", () => {
   );
 });
 
-describe.each(NOT_A_NURSE)("%s cannot act in a nurse's place", (_n, as) => {
-  it("cannot ask for a swap or give a shift away for her", async () => {
-    const w = await world();
-    const before = w.everything();
-    const open = {
-      requestingStaffId: "ann",
-      requestingAssignmentId: w.ann,
-    };
-    for (const body of [w.body, { ...w.body, bothAgreed: true }, open]) {
-      const res = await w.create(body, as);
-      expect(res.status).toBe(403);
-      expect(res.body.error).toBe(
-        "Only the nurse can ask for a swap, signed in on their own page.",
-      );
-    }
-    expect(w.everything()).toEqual(before);
-  });
-
-  it("cannot answer for her, and the swap still cannot be approved", async () => {
+describe("the manager records that a nurse agreed", () => {
+  it("stores what her own yes stores, says who recorded it, and does not approve", async () => {
     const w = await world();
     w.unanswered("s", [w.ann, "ann"], [w.bea, "bea"]);
-    const before = w.everything();
-    for (const action of [
-      "record-agreement",
-      "accept",
-      "decline",
-      "withdraw",
-    ]) {
-      const res = await w.decide("s", { action, staffId: "bea" }, as);
-      expect(res.status).toBe(403);
-      expect(res.body.error).toBe(ANSWER_REFUSED);
-    }
-    // An answer sent along with a decision is no way round it.
-    const both = { action: "accept", staffId: "bea", status: "approved" };
-    expect((await w.decide("s", both, as)).status).toBe(403);
-    expect((await w.decide("s", { status: "approved" }, as)).status).toBe(409);
+    expect((await w.record("s", "bea")).status).toBe(200);
+    const recorded = w.swapRow("s");
+    expect(recorded.status).toBe("pending");
+    expect(w.assignmentRow(w.ann).staffId).toBe("ann");
+
+    const audit = w.auditOf("s");
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({
+      performedBy: "nurse_manager",
+      description:
+        "Nurse manager recorded that bea Test agreed to this swap, on behalf of bea Test",
+    });
+    expect(w.told("ann")).toEqual(["bea Test accepted your swap"]);
+
+    // Again: nothing more is written.
+    const once = w.everything();
+    expect((await w.record("s", "bea")).status).toBe(200);
+    expect(w.everything()).toEqual(once);
+
+    w.unanswered("own", [w.cat, "cat"], [w.bea, "bea"]);
+    await w.answer("own", "bea", "accept");
+    expect(w.swapRow("own").validationNotes).toBe(recorded.validationNotes);
+
+    expect((await w.approve("s")).status).toBe(200);
+    expect(w.assignmentRow(w.ann).staffId).toBe("bea");
+  });
+
+  it("refuses a nurse the request does not name, an open request, and one out of date", async () => {
+    const w = await world();
+    w.unanswered("s", [w.ann, "ann"], [w.bea, "bea"]);
+    w.ask("open", [w.ann, "ann"]);
+    let before = w.everything();
+    expect((await w.record("s", "cat")).status).toBe(400);
+    expect((await w.record("open", "ann")).status).toBe(400);
+    expect(w.everything()).toEqual(before);
+
+    w.db
+      .update(w.schema.assignment)
+      .set({ staffId: "cat" })
+      .where(w.eq(w.schema.assignment.id, w.bea))
+      .run();
+    before = w.everything();
+    expect((await w.record("s", "bea")).status).toBe(409);
     expect(w.everything()).toEqual(before);
   });
 
-  it("approves, denies and deletes as before", async () => {
-    const w = await world();
-    w.ask("agreed", [w.ann, "ann"], [w.bea, "bea"]);
-    w.unanswered("waits", [w.cat, "cat"], [w.bea, "bea"]);
-    w.unanswered("gone", [w.cat, "cat"], [w.ann, "ann"]);
-    const { DELETE } = await import("@/app/api/swap-requests/[id]/route");
-    const del = await DELETE(
-      new Request("http://localhost/api/swap-requests/gone", { headers: as }),
-      { params: Promise.resolve({ id: "gone" }) },
-    );
-    expect(del.status).toBe(200);
-    expect(w.swapRow("gone")).toBeUndefined();
-    expect((await w.decide("waits", { status: "denied" }, as)).status).toBe(
-      200,
-    );
-    expect((await w.decide("agreed", { status: "approved" }, as)).status).toBe(
-      200,
-    );
-    expect(w.assignmentRow(w.ann).staffId).toBe("bea");
-  });
-});
-
-describe("an edit by the manager", () => {
   it("an edit of a waiting request cannot write an agreement or name other shifts", async () => {
     const w = await world();
     w.ask("agreed", [w.ann, "ann"], [w.bea, "bea"]);
@@ -265,78 +239,89 @@ describe("an edit by the manager", () => {
   });
 });
 
-describe("a swap a manager entered before 1.37.1", () => {
-  /** As the old window saved it: neither nurse has agreed. */
-  async function old() {
+describe("a swap the manager enters for two nurses", () => {
+  it("without the tick it waits for both, and both are asked", async () => {
     const w = await world();
-    w.ask("s", [w.ann, "ann"], [w.bea, "bea"], "pending", NOBODY_AGREED_NOTE);
-    return w;
-  }
-
-  it("waits for both; each answers on her own page, then it can be approved", async () => {
-    const w = await old();
-    const refused = await w.approve("s");
+    const { status, body } = await w.create(w.body);
+    expect(status).toBe(201);
+    expect(w.told("ann")).toEqual(["Swap with bea Test: do you agree?"]);
+    expect(w.told("bea")).toEqual(["Swap with ann Test: do you agree?"]);
+    const refused = await w.approve(body.id);
     expect(refused.status).toBe(409);
     expect(refused.body.error).toBe(BOTH_WAIT);
 
-    expect((await w.answer("s", "bea", "accept")).status).toBe(200);
+    expect((await w.answer(body.id, "bea", "accept")).status).toBe(200);
     expect(
       w.everything().notifications.find((n) => n.type === "swap_response")
         ?.body,
     ).toBe("Accepted. The swap still needs your answer.");
-    expect((await w.approve("s")).body.error).toBe(
+    expect((await w.approve(body.id)).body.error).toBe(
       "ann Test has not agreed to this swap yet. It can be approved once ann accepts.",
     );
-    expect((await w.answer("s", "ann", "accept")).status).toBe(200);
-    // Her own answers are logged under their names, and tell nobody else.
-    expect(w.auditOf("s").map((a) => a.performedBy)).toEqual([
-      "bea Test",
-      "ann Test",
-    ]);
-    expect(w.told("bea")).toEqual([]);
-    expect((await w.approve("s")).status).toBe(200);
+    expect((await w.answer(body.id, "ann", "accept")).status).toBe(200);
+    expect((await w.approve(body.id)).status).toBe(200);
+  });
+
+  it("the manager can record both answers, one at a time", async () => {
+    const w = await world();
+    const { body } = await w.create(w.body);
+    await w.record(body.id, "ann");
+    expect((await w.approve(body.id)).body.error).toBe(BEA_WAITS);
+    await w.record(body.id, "bea");
+    expect((await w.approve(body.id)).status).toBe(200);
   });
 
   it("the nurse it was entered for can decline it; her colleague is told", async () => {
-    const w = await old();
-    expect((await w.answer("s", "ann", "decline")).status).toBe(200);
-    expect(w.swapRow("s")).toMatchObject({
+    const w = await world();
+    const { body } = await w.create(w.body);
+    expect((await w.answer(body.id, "ann", "decline")).status).toBe(200);
+    expect(w.swapRow(body.id)).toMatchObject({
       status: "denied",
       denialReason: "ann Test declined the swap",
     });
-    expect(w.told("bea")).toEqual(["Swap request closed"]);
-    expect((await w.approve("s")).status).toBe(409);
+    expect(w.told("bea")).toEqual([
+      "Swap with ann Test: do you agree?",
+      "Swap request closed",
+    ]);
+    expect((await w.approve(body.id)).status).toBe(409);
   });
 
-  it("can be denied while it waits", async () => {
-    const w = await old();
-    expect((await w.deny("s")).status).toBe(200);
-    expect(w.swapRow("s").status).toBe("denied");
-  });
-
-  it("with both agreements recorded then, it can be approved now", async () => {
+  it("with the tick it can be approved, and the log names the manager", async () => {
     const w = await world();
-    w.ask(
-      "s",
-      [w.ann, "ann"],
-      [w.bea, "bea"],
-      "pending",
-      "Accepted by target nurse bea Test on 2026-03-01\nAccepted by requesting nurse ann Test on 2026-03-01",
-    );
-    expect((await w.approve("s")).status).toBe(200);
-    expect(w.assignmentRow(w.ann).staffId).toBe("bea");
+    const { body } = await w.create({ ...w.body, bothAgreed: true });
+    expect(
+      w.auditOf(body.id).map((a) => [a.performedBy, a.description]),
+    ).toContainEqual([
+      "nurse_manager",
+      "Nurse manager recorded that both ann Test and bea Test agreed to this swap",
+    ]);
+    // The words: manager-window.test.ts.
+    for (const nurse of ["ann", "bea"])
+      expect(w.told(nurse)).toEqual([
+        "Your manager recorded that you agreed to a swap",
+      ]);
+    expect((await w.approve(body.id)).status).toBe(200);
+  });
+
+  it("only a real tick counts", async () => {
+    const w = await world();
+    const { body } = await w.create({ ...w.body, bothAgreed: "no" });
+    expect((await w.approve(body.id)).status).toBe(409);
   });
 });
 
 describe("an open swap needs only the nurse's own request", () => {
-  it("nobody else is asked or told, and it can be approved", async () => {
+  it.each([
+    // Nobody asks for her agreement, but she hears that it was logged.
+    ["entered by the manager", {}, ["ann"]],
+    ["asked by the nurse", NURSE("ann"), []],
+  ])("%s", async (_name, headers, told) => {
     const w = await world();
-    const { status, body } = await w.create(
-      { requestingAssignmentId: w.ann },
-      NURSE("ann"),
+    const { body } = await w.create(
+      { requestingStaffId: "ann", requestingAssignmentId: w.ann },
+      headers,
     );
-    expect(status).toBe(201);
-    expect(w.everything().notifications).toEqual([]);
+    expect(w.everything().notifications.map((n) => n.staffId)).toEqual(told);
     expect((await w.validate(body.id)).body).toMatchObject({ valid: true });
     expect((await w.approve(body.id)).status).toBe(200);
     expect(w.assignmentRow(w.ann).status).toBe("swapped");

@@ -2100,9 +2100,6 @@ swapping shifts with each other agree."
 
 "Free swaps only" (2026-12-13, provisional) is about the generator and is unchanged.
 
-Changed on 2026-12-24 (1.37.1): the manager no longer records an agreement or enters a
-swap. See the entry of that date.
-
 ## 2026-12-23: a nurse far below her share of weekends takes one in trade (1.33.0)
 
 Founder, 2026-12-23: "Yes, build the trade with the guard and card line". In the
@@ -2435,3 +2432,14 @@ do. No need for nurse manager to do it."
   schedule page.
 - **Requests entered before** keep their notes and are decided as before, so the lines
   `NOBODY_AGREED_NOTE` and "Accepted by requesting nurse" are still read.
+
+## 2026-12-24: the manager's swap window stays for the demo (1.37.2)
+
+The founder, the same evening, about the entry above: "Sorry, my mistake. Keep it for demo."
+The code of 1.37.0 is back (a revert of commit 175e62c).
+
+- **Why:** only two demo nurses have a sign-in, so without the window a swap between any other
+  two nurses cannot be shown.
+- **Before a real hospital:** remove it again, by the entry above. What a manager enters for a
+  nurse cannot be proved. Commit 175e62c is the removal.
+- **A nurse's own session is not affected.** It never records an answer for somebody else.

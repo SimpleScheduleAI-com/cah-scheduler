@@ -770,7 +770,7 @@ Click **View** on any request to see: submission timestamp, leave type and date 
 
 ## Shift Swaps (`/swaps`)
 
-**Purpose:** Decide the shift trades that nurses ask for.
+**Purpose:** Log and manage shift trade requests between staff.
 
 ### What You'll See
 
@@ -783,29 +783,27 @@ Click **View** on any request to see: submission timestamp, leave type and date 
 
 | Task                         | How To                                            |
 | ---------------------------- | ------------------------------------------------- |
+| Log a new swap request       | Click **"Log Swap Request"** (top-right)          |
 | See requests awaiting action | Click "Pending" filter                            |
 | Approve a directed swap      | Click "Approve", read who gets what, then confirm |
-| See whose yes is missing     | Click "Review"                                    |
+| Record that a nurse agreed   | Click "Review", then "Record that ... agreed"     |
 | Deny a swap                  | "⋯" menu, "Deny", a reason if you like, confirm   |
 
-### Who Asks for a Swap
+### Logging a Swap Request
 
-The nurses do, on their own pages. There is no button for it here: "Nurses ask for and agree to swaps on their own pages. A swap comes here when both have agreed."
+1. Click **"Log Swap Request"**
+2. Under **Requesting Staff**: pick a staff member (type part of the name to find them), then choose one of their upcoming assignments as the shift they want to give up
+3. Under **Swap with**: pick a colleague and the shift given in return, or leave it blank to create an open request. The list shows only people who could do the swap: same role, trained for the unit, and with a coming shift. A shift from a schedule that is still a draft shows the schedule's name and "draft". A swap that would break a rule for either nurse (too little rest, too many days in a row, no charge nurse) is not in the list. If there is nobody, a line says so
+4. If both nurses have told you yes, tick **"Both ... have agreed to this swap"**. Both get a message that you recorded it. Without the tick both nurses are asked to confirm on their phones, and the request comes to you when both have agreed. A nurse who has no sign-in to the app cannot be asked: the window tells you so. When that nurse tells you yes, open **Review** on the request and record it; until then the request waits
+5. Add optional notes, then click **Submit Request**
 
-1. The nurse signs in, opens **Swaps** and picks the shift to give up
-2. She picks a colleague and the shift given in return, or leaves it open for anyone. The list shows only swaps that break no rule for either nurse, with shifts in the next 35 days
-3. The colleague gets a message and accepts or declines on her own page
-4. When both have agreed, the request is ready for your decision. An open request comes to you at once
-
-A nurse may ask several colleagues about the same shift; approving one request denies the others. An exact repeat of a waiting request is refused.
-
-**A nurse needs a sign-in of her own to ask for a swap or to agree to one.** Today only the demo nurses have one. Sign-ins for the nurses of a real hospital are not built yet.
+You can log requests to several colleagues for the same shift; approving one denies the others. An exact repeat of a waiting request is refused.
 
 ### Approving a Directed Swap
 
 A swap needs both nurses to agree. While one of them has not, the button on the row reads **Review** instead of **Approve**, and the window starts with "Ann Lee has not agreed to this swap yet. It can be approved once Ann accepts." The rules are checked all the same, so you can tell the nurses early if the swap would not be allowed.
 
-Ann answers on her own page. You cannot answer for her. When she has accepted, the window offers **Confirm Approval**.
+Ann answers on her own page. If she tells you in person instead, click **"Record that Ann Lee agreed"** and confirm. The change log shows that you recorded it. Then the window offers **Confirm Approval**.
 
 The nurse who asked can change her mind too: **Withdraw request** on her own page closes the request, as long as you have not decided it. No shift changes, and her colleague is told.
 
@@ -1111,9 +1109,12 @@ Use **Unpublish** only when the whole schedule needs redoing (for example, regen
 
 ```
 1. Go to Swaps page
-2. Filter by "Pending". The nurses have asked and agreed on their own pages
-   - "Review" on a request means that a nurse has not answered yet
-3. Click "Approve" to validate and perform the swap
+2. Click "Log Swap Request"
+3. Select requesting staff + shift they want to give up
+4. Select a colleague + the shift she gives in return (leave blank for open swap)
+5. Tick that both nurses have agreed, if they have, and click Submit
+   - Without the tick the request waits until both agree
+6. Click "Approve" to validate and perform the swap
    - If hard rules violated → dialog lists issues, swap blocked
    - If clean → assignments are swapped automatically
    - If open swap → Coverage Request created on Open Shifts page

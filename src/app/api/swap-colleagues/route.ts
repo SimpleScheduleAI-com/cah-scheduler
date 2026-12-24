@@ -3,10 +3,9 @@ import { staffWhoCanSignIn } from "@/lib/auth/can-sign-in";
 import { swapColleagues } from "@/lib/swap/swap-colleagues";
 
 /**
- * GET /api/swap-colleagues?assignmentId=…: with whom this shift could be swapped,
- * and which nurses can sign in to answer. Managers only (nurses are refused by
- * lib/auth/roles.ts; theirs is /api/my/swap-options). It served the manager's
- * swap window; no page reads it since that was removed (1.37.1).
+ * GET /api/swap-colleagues?assignmentId=…: who the manager can name for a swap
+ * of this shift, and which nurses can sign in to answer. Managers only (nurses are refused by lib/auth/roles.ts; theirs
+ * is /api/my/swap-options).
  */
 export async function GET(request: Request) {
   const assignmentId =

@@ -152,7 +152,7 @@ export async function PUT(
         tellCannotGoAhead(existing, refusal.error);
         return NextResponse.json(refusal, { status: problem ? 409 : 422 });
       }
-      return NextResponse.json(recordAgreement(existing, asked.side));
+      return NextResponse.json(recordAgreement(existing, asked.side, "nurse"));
     }
 
     const name = nurseName(callerStaffId);
@@ -216,21 +216,31 @@ export async function PUT(
     return NextResponse.json(declined);
   }
 
-  // An answer (accept, decline, withdraw) is the nurse's own, and nobody gives
-  // it in her place (founder, 2026-12-24). The manager sends a `status`.
-  if (body.action !== undefined) {
-    return NextResponse.json(
-      {
-        error:
-          "Only the nurse can answer a swap request, signed in on their own page.",
-      },
-      { status: 403 },
-    );
-  }
-
   // A decided request is final: it cannot be approved, denied or reopened.
   if (existing.status !== "pending") {
     return refused(alreadyDecidedMessage(existing.status));
+  }
+
+  // The manager records that a nurse agreed, told in person. Not a decision.
+  if (body.action === "record-agreement") {
+    const side = isOpenSwap(existing)
+      ? null
+      : body.staffId === existing.targetStaffId
+        ? ("colleague" as const)
+        : body.staffId === existing.requestingStaffId
+          ? ("requester" as const)
+          : null;
+    if (!side) {
+      return NextResponse.json(
+        { error: "This request does not wait for that nurse's agreement." },
+        { status: 400 },
+      );
+    }
+    const problem = swapRequestProblem(id);
+    if (problem) return refused(problem.message);
+    const refusal = swapRefusal(existing);
+    if (refusal) return NextResponse.json(refusal, { status: 422 });
+    return NextResponse.json(recordAgreement(existing, side, "manager"));
   }
 
   // The nurses agree to these shifts, so a request never moves to others.

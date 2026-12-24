@@ -21,14 +21,3 @@ export function nurseWithoutStaffResponse() {
     { status: 403 },
   );
 }
-
-/**
- * The staff id of the nurse whose own session this is, or null for everybody
- * else: a manager (also one whose sign-in has a staff record), the open manager
- * pages, sign-in off. Only the middleware sets these headers from the session.
- */
-export function signedInNurse(request: Request): string | null {
-  return request.headers.get("x-user-role") === "nurse"
-    ? request.headers.get("x-staff-id") || null
-    : null;
-}

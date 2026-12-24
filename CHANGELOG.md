@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.37.2] - 2026-12-24
+
+The manager's swap window is back, for the demo. No database change.
+
+Founder, 2026-12-24, about 1.37.1: "Sorry, my mistake. Keep it for demo." In the demo only two
+nurses have a sign-in, so without the window a swap between any other two cannot be shown.
+
+**Before a real hospital uses the app the window is to be removed again:** a tick or a yes that
+the manager enters cannot be proved. The removal is commit 175e62c (1.37.1).
+
+### Changed
+
+- **Everything 1.37.1 took away works as in 1.37.0:** "Log Swap Request" on the Shift Swaps page,
+  with or without the "both have agreed" tick; an open request in a nurse's name, which tells the
+  nurse at once; "Record that ... agreed" in the Review window; the sentences that say what
+  happens next; and the messages the nurses get. A nurse's own page and the approval are the same
+  in all three versions.
+
+### Files
+
+- The code and tests of commit 175e62c are reverted: `src/` is the same as in 1.37.0.
+- Documents: `package.json`, `package-lock.json`, `CLAUDE.md`, `RULES_SPECIFICATION.md` (1.30.2,
+  §10.1), `docs/06-managing-requests.md`, `docs/09-using-the-app.md`, `docs/ARCHITECTURE.md`,
+  `docs/DECISIONS.md`, `docs/KNOWN-TRAPS.md`, `DEMO-LOGINS.md`
+
 ## [1.37.1] - 2026-12-24
 
 Nurses ask for and agree to swaps themselves; the manager decides. No database change.

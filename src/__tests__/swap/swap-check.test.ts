@@ -6,7 +6,7 @@
  * that day". Real route handlers on a scratch database; shifts are 12 hours.
  */
 import { describe, it, expect, vi } from "vitest";
-import { NURSE, useSwapDatabase } from "../helpers/swap-world";
+import { useSwapDatabase } from "../helpers/swap-world";
 import { day, fillWorld } from "../helpers/fill-world";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -479,10 +479,11 @@ describe("a request that names a colleague names her shift too", () => {
     w.person("bea");
     const hers = w.put("ann", day(3));
     const before = w.everything();
-    const res = await w.create(
-      { requestingAssignmentId: hers, targetStaffId: "bea" },
-      NURSE("ann"),
-    );
+    const res = await w.create({
+      requestingStaffId: "ann",
+      requestingAssignmentId: hers,
+      targetStaffId: "bea",
+    });
     expect(res.status).toBe(400);
     expect(res.body.error).toBe(
       "Choose which of bea Test's shifts to swap for, or make it an open request with no colleague.",

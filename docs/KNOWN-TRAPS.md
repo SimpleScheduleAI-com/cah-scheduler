@@ -1138,8 +1138,7 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
 - **`validation_notes` holds who agreed to a swap (1.32.11).** Never write it as free text or
   test it with your own `startsWith`: use `swap-agreement.ts`. A pending request with no notes
   means that the nurse who asked has agreed and her colleague has not. Code that inserts a
-  request on somebody's behalf (the practice examples) must say who agreed, or it cannot be
-  approved. The routes take a request and an answer only from that nurse's session (1.37.1).
+  request on somebody's behalf must say who agreed, or it cannot be approved.
 - **A nurse withdraws her own swap request with PUT `{action: "withdraw"}` (1.33.1),** not
   DELETE (`roles.ts` gives her none, and the record must stay). The row is "cancelled" and
   its reason is in `denial_reason`.

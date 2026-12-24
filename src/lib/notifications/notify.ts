@@ -125,14 +125,75 @@ export function composeSwapRequested(params: {
   requesterName: string;
   requesterShiftDate: string | null;
   targetShiftDate: string | null;
+  /** The manager entered the request, so the other nurse did not ask. */
+  enteredByManager?: boolean;
 }): NotificationDraft {
   const theirs = dayOr(params.requesterShiftDate, "their shift");
   const yours = dayOr(params.targetShiftDate, "your shift");
   return {
     staffId: params.targetStaffId,
     type: "swap_requested",
-    title: `Swap request from ${params.requesterName}`,
-    body: `${theirs} ↔ ${yours}`,
+    title: !params.enteredByManager
+      ? `Swap request from ${params.requesterName}`
+      : `Swap with ${params.requesterName}: do you agree?`,
+    body: `${theirs} ↔ ${yours}${params.enteredByManager ? ". Your manager entered this swap." : ""}`,
+    href: "/my/swaps",
+  };
+}
+
+/**
+ * The manager entered a directed swap for two nurses without their agreement:
+ * ask the nurse whose request it is (her colleague gets `composeSwapRequested`).
+ */
+export function composeSwapProposed(params: {
+  requestingStaffId: string;
+  colleagueName: string;
+  requesterShiftDate: string | null;
+  targetShiftDate: string | null;
+}): NotificationDraft {
+  return {
+    staffId: params.requestingStaffId,
+    type: "swap_requested",
+    title: `Swap with ${params.colleagueName}: do you agree?`,
+    body: `${dayOr(params.requesterShiftDate, "your shift")} ↔ ${dayOr(params.targetShiftDate, "their shift")}. Your manager entered this swap.`,
+    href: "/my/swaps",
+  };
+}
+
+/**
+ * The manager put a nurse's agreement to a swap on record: she hears it, and what
+ * to do if it is wrong. One draft for each nurse whose agreement was recorded.
+ */
+export function composeSwapAgreementRecorded(params: {
+  staffId: string;
+  /** The shift she gives up and the one she takes, as "Mon, Mar 1 (Day Shift, ICU)". */
+  ownShift: string;
+  otherShift: string;
+  otherName: string;
+}): NotificationDraft {
+  return {
+    staffId: params.staffId,
+    type: "swap_requested",
+    title: "Your manager recorded that you agreed to a swap",
+    body: `Your manager recorded that you agreed to swap ${params.ownShift} for ${params.otherShift} with ${params.otherName}. If you did not agree, tell your manager.`,
+    href: "/my/swaps",
+  };
+}
+
+/**
+ * The manager logged an open request in a nurse's name. It counts as her own, so
+ * nobody asks for her agreement: she hears of it before it is decided.
+ */
+export function composeOpenSwapLogged(params: {
+  staffId: string;
+  /** The shift, as "Mon, Mar 1 (Day Shift, ICU)". */
+  shift: string;
+}): NotificationDraft {
+  return {
+    staffId: params.staffId,
+    type: "swap_requested",
+    title: "Your manager logged a swap request for you",
+    body: `Your manager logged a request to give away your shift on ${params.shift}. If you did not ask for this, tell your manager.`,
     href: "/my/swaps",
   };
 }
@@ -145,7 +206,7 @@ export function composeSwapResponse(params: {
   requestingStaffId: string;
   targetName: string;
   action: "accept" | "decline";
-  /** A swap the manager entered (before 1.37.1) that the requester has not answered yet. */
+  /** The manager entered the swap and the requester has not answered yet. */
   needsYourAnswer?: boolean;
 }): NotificationDraft {
   const accepted = params.action === "accept";

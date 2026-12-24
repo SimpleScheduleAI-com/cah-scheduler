@@ -16,15 +16,23 @@ import { staffWhoCanSignIn } from "@/lib/auth/can-sign-in";
 import {
   nurseWithoutStaff,
   nurseWithoutStaffResponse,
-  signedInNurse,
 } from "@/lib/auth/nurse-scope";
 import {
   insertNotification,
+  composeSwapProposed,
   composeSwapRequested,
 } from "@/lib/notifications/notify";
-import { shiftHasEnded } from "@/lib/date/hospital-time";
+import { hospitalToday, shiftHasEnded } from "@/lib/date/hospital-time";
+import {
+  tellAgreementRecorded,
+  tellOpenRequestLogged,
+} from "@/lib/swap/record-agreement";
 import { swapRefusal } from "@/lib/swap/swap-check";
-import { isOpenSwap } from "@/lib/swap/swap-agreement";
+import {
+  NOBODY_AGREED_NOTE,
+  isOpenSwap,
+  withAgreement,
+} from "@/lib/swap/swap-agreement";
 
 /** Day, evening, night or on call; null when the shift is gone. */
 function shiftTypeOf(
@@ -154,21 +162,17 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   if (nurseWithoutStaff(request)) return nurseWithoutStaffResponse();
-
-  // A nurse asks for a swap herself, and nobody asks in her place (founder,
-  // 2026-12-24). A name in the body is not read. Her colleague answers in
-  // PUT /api/swap-requests/[id].
-  const requestingStaffId = signedInNurse(request);
-  if (!requestingStaffId) {
-    return NextResponse.json(
-      {
-        error:
-          "Only the nurse can ask for a swap, signed in on their own page.",
-      },
-      { status: 403 },
-    );
-  }
   const body = await request.json();
+
+  // Phase 1 ownership: a nurse may only request a swap AS themselves — force the
+  // requestingStaffId to their own identity. Managers (or AUTH_ENABLED off) use
+  // the body value.
+  // PHASE 2 (done): the swap-accept split (a targeted nurse accepting/declining)
+  // lives in the PUT /api/swap-requests/[id] nurse branch.
+  const role = request.headers.get("x-user-role");
+  const callerStaffId = request.headers.get("x-staff-id");
+  const requestingStaffId =
+    role === "nurse" && callerStaffId ? callerStaffId : body.requestingStaffId;
 
   // The shifts named must be real, still assigned, and belong to the people the
   // request says they belong to (a nurse cannot name another nurse's shift).
@@ -339,7 +343,22 @@ export async function POST(request: Request) {
     ? `${tgtStaff.firstName} ${tgtStaff.lastName}`
     : null;
 
-  // She agrees by asking, so nothing is noted about it (swap-agreement.ts).
+  // A nurse agrees by asking. A swap the manager enters for two nurses waits for
+  // both, unless the manager says that both have agreed.
+  const enteredForTwo = role !== "nurse" && !newIsOpen;
+  const bothAgreed = enteredForTwo && body.bothAgreed === true;
+  const today = hospitalToday();
+  const validationNotes = !enteredForTwo
+    ? null
+    : bothAgreed
+      ? withAgreement(
+          withAgreement(NOBODY_AGREED_NOTE, "requester", reqName, today),
+          "colleague",
+          tgtName ?? body.targetStaffId,
+          today,
+        )
+      : NOBODY_AGREED_NOTE;
+
   const newRequest = db
     .insert(shiftSwapRequest)
     .values({
@@ -349,6 +368,7 @@ export async function POST(request: Request) {
       targetStaffId: body.targetStaffId || null,
       status: "pending",
       notes: body.notes || null,
+      validationNotes,
     })
     .returning()
     .get();
@@ -367,12 +387,34 @@ export async function POST(request: Request) {
         targetAssignmentId: body.targetAssignmentId ?? null,
         notes: body.notes ?? null,
       },
-      performedBy: reqName,
+      performedBy: role === "nurse" ? reqName : "nurse_manager",
     })
     .run();
+  if (bothAgreed) {
+    db.insert(exceptionLog)
+      .values({
+        entityType: "swap_request",
+        entityId: newRequest.id,
+        action: "updated",
+        description: `Nurse manager recorded that both ${reqName} and ${tgtName} agreed to this swap`,
+        newState: {
+          validationNotes,
+          recordedOnBehalfOf: [requestingStaffId, body.targetStaffId],
+        },
+        performedBy: "nurse_manager",
+      })
+      .run();
+  }
+
   // Phase 3 notification: a DIRECTED swap (targetStaffId set) asks a specific
   // colleague to accept. Notify the target. Best-effort — never break the POST.
-  if (newRequest.targetStaffId) {
+  if (bothAgreed) {
+    // Each hears that her agreement was recorded, and can object.
+    tellAgreementRecorded(newRequest, "requester");
+    tellAgreementRecorded(newRequest, "colleague");
+  } else if (role !== "nurse" && newIsOpen) {
+    tellOpenRequestLogged(newRequest);
+  } else if (newRequest.targetStaffId) {
     try {
       insertNotification(
         db,
@@ -382,8 +424,22 @@ export async function POST(request: Request) {
           requesterName: reqName,
           requesterShiftDate: reqShift?.date ?? null,
           targetShiftDate: tgtShift?.date ?? null,
+          enteredByManager: enteredForTwo,
         }),
       );
+      // Entered by the manager: the other nurse hears of it too.
+      if (enteredForTwo) {
+        insertNotification(
+          db,
+          notification,
+          composeSwapProposed({
+            requestingStaffId,
+            colleagueName: tgtName ?? "a colleague",
+            requesterShiftDate: reqShift?.date ?? null,
+            targetShiftDate: tgtShift?.date ?? null,
+          }),
+        );
+      }
     } catch (err) {
       console.error("[notify] swap_requested failed", err);
     }

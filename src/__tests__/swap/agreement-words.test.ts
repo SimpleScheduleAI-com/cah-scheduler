@@ -3,6 +3,9 @@
  * manager's window offers.
  */
 import { describe, it, expect } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { AgreementPanel } from "@/components/swaps/agreement-panel";
 import {
   NOBODY_AGREED_NOTE,
   askedToAgree,
@@ -109,6 +112,11 @@ describe("where a request stands", () => {
 });
 
 describe("the manager's window", () => {
+  const notAgreed = {
+    message:
+      "Bea Hill has not agreed to this swap yet. It can be approved once Bea accepts.",
+    waitingFor: [{ staffId: "bea", name: "Bea Hill" }],
+  };
   const state = {
     validating: false,
     error: null as string | null,
@@ -138,5 +146,25 @@ describe("the manager's window", () => {
     expect(shown.title).toBe("Not Agreed Yet");
     expect(shown.showPreview).toBe(true);
     expect(shown.description).not.toContain("may take");
+  });
+
+  const html = (confirming: string | null) =>
+    renderToStaticMarkup(
+      createElement(AgreementPanel, {
+        notAgreed,
+        confirming,
+        saving: false,
+        onAsk: () => {},
+        onCancel: () => {},
+        onConfirm: () => {},
+      }),
+    );
+
+  it("lets the manager record her agreement, after a confirmation", () => {
+    expect(html(null)).toContain(notAgreed.message);
+    expect(html(null)).toContain("Record that Bea Hill agreed");
+    expect(html(null)).not.toContain("told you so");
+    expect(html("bea")).toContain("Only do this if Bea Hill told you so.");
+    expect(html("bea")).toContain("Yes, Bea Hill agreed");
   });
 });
