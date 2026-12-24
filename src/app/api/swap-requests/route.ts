@@ -29,6 +29,11 @@ import {
 } from "@/lib/swap/record-agreement";
 import { swapRefusal } from "@/lib/swap/swap-check";
 import {
+  cannotSwapText,
+  readSwapShift,
+  swapShiftRule,
+} from "@/lib/swap/swap-shift";
+import {
   NOBODY_AGREED_NOTE,
   isOpenSwap,
   withAgreement,
@@ -174,19 +179,16 @@ export async function POST(request: Request) {
   const requestingStaffId =
     role === "nurse" && callerStaffId ? callerStaffId : body.requestingStaffId;
 
-  // The shifts named must be real, still assigned, and belong to the people the
-  // request says they belong to (a nurse cannot name another nurse's shift).
+  // The shifts named must exist, belong to the people the request says they
+  // belong to (a nurse cannot name another nurse's shift), and be able to change
+  // hands (`swapShiftRule`, which the lists and the approval ask too).
   if (!body.requestingAssignmentId) {
     return NextResponse.json(
       { error: "Choose the shift to swap." },
       { status: 400 },
     );
   }
-  const ownAssignment = db
-    .select()
-    .from(assignment)
-    .where(eq(assignment.id, body.requestingAssignmentId))
-    .get();
+  const ownAssignment = readSwapShift(body.requestingAssignmentId);
   if (!ownAssignment) {
     return NextResponse.json(
       { error: "That shift was not found." },
@@ -199,18 +201,16 @@ export async function POST(request: Request) {
       { status: 403 },
     );
   }
-  if (ownAssignment.status !== "assigned") {
+  const stopFor = swapShiftRule();
+  const ownStop = stopFor(ownAssignment, requestingStaffId);
+  if (ownStop) {
     return NextResponse.json(
-      { error: "That shift can no longer be swapped." },
+      { error: cannotSwapText(ownStop) },
       { status: 409 },
     );
   }
   if (body.targetAssignmentId) {
-    const otherAssignment = db
-      .select()
-      .from(assignment)
-      .where(eq(assignment.id, body.targetAssignmentId))
-      .get();
+    const otherAssignment = readSwapShift(body.targetAssignmentId);
     if (!otherAssignment) {
       return NextResponse.json(
         { error: "That shift was not found." },
@@ -223,9 +223,10 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
-    if (otherAssignment.status !== "assigned") {
+    const otherStop = stopFor(otherAssignment, body.targetStaffId);
+    if (otherStop) {
       return NextResponse.json(
-        { error: "That shift can no longer be swapped." },
+        { error: cannotSwapText(otherStop) },
         { status: 409 },
       );
     }

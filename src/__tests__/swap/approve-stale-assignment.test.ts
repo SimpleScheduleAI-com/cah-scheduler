@@ -31,6 +31,12 @@ vi.mock("@/lib/schedules/generation-status", () => ({
   generationInProgress: () => false,
 }));
 
+// Which schedule is real is read from a database (real-schedule-only.test.ts).
+vi.mock("@/lib/schedules/current-db", () => ({
+  comingRealWork: () => () => true,
+  loadAllSchedules: () => [],
+}));
+
 vi.mock("next/server", () => ({
   NextResponse: {
     json: (data: unknown, init?: { status?: number }) => ({
@@ -142,6 +148,7 @@ describe("PUT /api/swap-requests/[id] — stale-assignment guard", () => {
         id: "assign-req",
         staffId: "staff-req",
         shiftId: "shift-1",
+        date: "2026-07-01",
         status: "cancelled",
         isChargeNurse: false,
       })
@@ -149,6 +156,7 @@ describe("PUT /api/swap-requests/[id] — stale-assignment guard", () => {
         id: "assign-tgt",
         staffId: "staff-tgt",
         shiftId: "shift-2",
+        date: "2026-07-02",
         status: "assigned",
         isChargeNurse: false,
       });
@@ -165,6 +173,7 @@ describe("PUT /api/swap-requests/[id] — stale-assignment guard", () => {
         id: "assign-req",
         staffId: "staff-req",
         shiftId: "shift-1",
+        date: "2026-07-01",
         status: "assigned",
         isChargeNurse: false,
       })
@@ -172,6 +181,7 @@ describe("PUT /api/swap-requests/[id] — stale-assignment guard", () => {
         id: "assign-tgt",
         staffId: "staff-tgt",
         shiftId: "shift-2",
+        date: "2026-07-02",
         status: "called_out",
         isChargeNurse: false,
       });
@@ -188,6 +198,7 @@ describe("PUT /api/swap-requests/[id] — stale-assignment guard", () => {
         id: "assign-req",
         staffId: "staff-req",
         shiftId: "shift-1",
+        date: "2026-07-01",
         status: "cancelled",
         isChargeNurse: false,
       })
@@ -195,6 +206,7 @@ describe("PUT /api/swap-requests/[id] — stale-assignment guard", () => {
         id: "assign-tgt",
         staffId: "staff-tgt",
         shiftId: "shift-2",
+        date: "2026-07-02",
         status: "assigned",
         isChargeNurse: false,
       });

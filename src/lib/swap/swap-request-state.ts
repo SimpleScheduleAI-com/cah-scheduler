@@ -22,6 +22,11 @@ import {
   sidesStillToAgree,
   type NotAgreed,
 } from "@/lib/swap/swap-agreement";
+import {
+  readSwapShift,
+  swapShiftRule,
+  swapShiftText,
+} from "@/lib/swap/swap-shift";
 
 /** Why a swap request can no longer be approved. */
 export interface SwapRequestProblem {
@@ -46,45 +51,33 @@ function staffNameOf(staffId: string): string {
   return row ? `${row.firstName} ${row.lastName}` : "the nurse named in it";
 }
 
-/** A shift of the request that its named holder no longer works, or null. */
+/** Why a shift of the request can no longer change hands (`swapShiftRule`), or null. */
 function shiftProblem(
   assignmentId: string,
   holderId: string,
+  rule: ReturnType<typeof swapShiftRule>,
 ): SwapRequestProblem | null {
-  const row = db
-    .select()
-    .from(assignment)
-    .where(eq(assignment.id, assignmentId))
-    .get();
-  if (row && row.status === "assigned" && row.staffId === holderId) return null;
+  const row = readSwapShift(assignmentId);
+  const stop = row && rule(row, holderId);
+  if (row && !stop) return null;
 
   const staffName = staffNameOf(holderId);
-  const refuse = (what: string): SwapRequestProblem => ({
+  const what =
+    row && stop
+      ? `the shift on ${formatDay(row.date)} ${swapShiftText(stop, staffName)}`
+      : `${staffName}'s shift no longer exists`;
+  return {
     staffId: holderId,
     staffName,
     message: `This swap can no longer be approved: ${what}. Deny this request.`,
-  });
-  if (!row) return refuse(`${staffName}'s shift no longer exists`);
-
-  const date = db
-    .select({ date: shift.date })
-    .from(shift)
-    .where(eq(shift.id, row.shiftId))
-    .get()?.date;
-  const theShift = date
-    ? `the shift on ${formatDay(date)}`
-    : "one of the shifts";
-  return refuse(
-    row.staffId !== holderId
-      ? `${theShift} is no longer assigned to ${staffName}`
-      : `${theShift} is no longer active for ${staffName}`,
-  );
+  };
 }
 
 /**
  * Reads the request and its shifts as they are NOW. Null when the request is
- * still waiting and each shift it names is still assigned to the person it
- * names. Call it inside the transaction that writes the approval.
+ * still waiting and each shift it names can still change hands: assigned to the
+ * person it names, in a schedule that is still the real one. Call it inside the
+ * transaction that writes the approval.
  */
 export function swapRequestProblem(
   requestId: string,
@@ -108,12 +101,18 @@ export function swapRequestProblem(
       message: alreadyDecidedMessage(request.status),
     };
   }
+  const rule = swapShiftRule();
   const own = shiftProblem(
     request.requestingAssignmentId,
     request.requestingStaffId,
+    rule,
   );
   if (own || isOpenSwap(request)) return own;
-  return shiftProblem(request.targetAssignmentId!, request.targetStaffId!);
+  return shiftProblem(
+    request.targetAssignmentId!,
+    request.targetStaffId!,
+    rule,
+  );
 }
 
 /**

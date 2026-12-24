@@ -1,9 +1,9 @@
 /**
  * The shifts a nurse's shift can be swapped for, by colleague: the one list
  * behind "Swap with" on the nurse's phone and in the manager's window (founder,
- * 2026-12-23). A colleague is active and of the same role, her shift is a coming
- * one in the real schedule, and the approval's own check (swap-check.ts) finds
- * nothing in the way for either nurse. So nothing is offered that the approval
+ * 2026-12-23). Both shifts can change hands (swap-shift.ts), hers from today on.
+ * A colleague is active and of the same role, and the approval's own check
+ * (swap-check.ts) finds nothing in the way for either nurse. So nothing is offered that the approval
  * would refuse as things stand (1.37.0).
  */
 import { db } from "@/db";
@@ -17,7 +17,6 @@ import {
 } from "@/db/schema";
 import { and, eq, gte, lte, ne } from "drizzle-orm";
 import { hospitalToday } from "@/lib/date/hospital-time";
-import { comingRealWork } from "@/lib/schedules/current-db";
 import { roleLabel } from "@/lib/staffing/labels";
 import {
   canWorkInUnit,
@@ -29,6 +28,7 @@ import {
   swapViolations,
 } from "@/lib/swap/swap-check";
 import { eligibleSwapColleagues } from "@/lib/swap/swap-options";
+import { cannotSwapText, swapShiftRule } from "@/lib/swap/swap-shift";
 
 export interface SwapColleagues {
   /** By name, each with the shifts that could be given in return. */
@@ -48,7 +48,12 @@ export function swapColleagues(
   const own = db
     .select({
       staffId: assignment.staffId,
+      status: assignment.status,
       shiftId: assignment.shiftId,
+      scheduleId: assignment.scheduleId,
+      date: shift.date,
+      startTime: shiftDefinition.startTime,
+      durationHours: shiftDefinition.durationHours,
       unit: shiftDefinition.unit,
     })
     .from(assignment)
@@ -57,6 +62,9 @@ export function swapColleagues(
     .where(eq(assignment.id, assignmentId))
     .get();
   if (!own) return null;
+  const stopFor = swapShiftRule();
+  const stop = stopFor(own, own.staffId);
+  if (stop) return { colleagues: [], nobody: cannotSwapText(stop) };
 
   const unitNames = db
     .select({ name: unit.name })
@@ -76,7 +84,6 @@ export function swapColleagues(
       own.unit,
     ),
   );
-  const isReal = comingRealWork();
   const placeData = placeDataOnce();
   const possible = (a: { id: string; staffId: string }) => {
     const sides = swapSides({
@@ -91,8 +98,11 @@ export function swapColleagues(
     .select({
       id: assignment.id,
       staffId: assignment.staffId,
+      status: assignment.status,
       scheduleId: assignment.scheduleId,
       date: shift.date,
+      startTime: shiftDefinition.startTime,
+      durationHours: shiftDefinition.durationHours,
     })
     .from(assignment)
     .innerJoin(shift, eq(assignment.shiftId, shift.id))
@@ -100,8 +110,6 @@ export function swapColleagues(
     .innerJoin(schedule, eq(assignment.scheduleId, schedule.id))
     .where(
       and(
-        // The only status a swap request accepts.
-        eq(assignment.status, "assigned"),
         ne(assignment.shiftId, own.shiftId),
         gte(shift.date, hospitalToday()),
         ...(publishedUntil
@@ -111,7 +119,7 @@ export function swapColleagues(
     )
     .orderBy(shift.date, shiftDefinition.startTime)
     .all()
-    .filter(isReal);
+    .filter((a) => stopFor(a, a.staffId) === null);
 
   const colleagues = trained
     .map((s) => ({

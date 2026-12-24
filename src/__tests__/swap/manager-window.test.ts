@@ -187,8 +187,10 @@ describe('"Swap with" in the manager\'s window', () => {
       expect(await shifts()).toEqual([bea]);
       expect(await onHerPhone()).toEqual([bea]);
 
-      // Two posted: the one posted last is the real one, on every list.
+      // Two posted: the one posted last is the real one, on every list. It
+      // starts after ann's Monday, whose schedule stays the real one that day.
       another(w, "posted later", "published", {
+        startDate: WED,
         publishedAt: "2032-01-01T00:00:00.000Z",
       });
       expect((await w.colleagues(w.ann)).body.colleagues).toEqual([

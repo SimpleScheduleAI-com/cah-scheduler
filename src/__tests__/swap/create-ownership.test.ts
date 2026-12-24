@@ -15,6 +15,12 @@ const capturedInserts = vi.hoisted(
   () => [] as { table: string; vals: Record<string, unknown> }[],
 );
 
+// Which schedule is real is read from a database (real-schedule-only.test.ts).
+vi.mock("@/lib/schedules/current-db", () => ({
+  comingRealWork: () => () => true,
+  loadAllSchedules: () => [],
+}));
+
 vi.mock("next/server", () => ({
   NextResponse: {
     json: (data: unknown, init?: { status?: number }) => ({
@@ -35,6 +41,7 @@ vi.mock("@/db/schema", () => ({
   assignment: { _name: "assignment", id: "a$id", shiftId: "a$shiftId" },
   shift: { _name: "shift", id: "sh$id", date: "sh$date" },
   staff: { _name: "staff", id: "st$id", firstName: "st$f", lastName: "st$l" },
+  shiftDefinition: { _name: "definition", id: "d$id" },
   exceptionLog: { _name: "log" },
   notification: { _name: "notification" },
 }));
@@ -51,20 +58,24 @@ vi.mock("@/lib/swap/swap-check", () => ({ swapRefusal: () => null }));
 vi.mock("@/db", () => ({
   db: {
     select: () => ({
-      from: (table: { _name: string }) => ({
-        where: (cond: { _eq: [unknown, string] }) => ({
-          // No other request is waiting here (that rule: swap-ownership.test.ts).
-          all: () => [],
-          get: () => {
-            const id = cond._eq[1];
-            if (table._name === "assignment") return assignments[id];
-            if (table._name === "staff")
-              return { firstName: "Jane", lastName: "Doe" };
-            if (table._name === "shift") return { date: "2026-07-01" };
-            return undefined;
-          },
-        }),
-      }),
+      from: (table: { _name: string }) => {
+        const query = {
+          innerJoin: () => query,
+          where: (cond: { _eq: [unknown, string] }) => ({
+            // No other request is waiting here (that rule: swap-ownership.test.ts).
+            all: () => [],
+            get: () => {
+              const id = cond._eq[1];
+              if (table._name === "assignment") return assignments[id];
+              if (table._name === "staff")
+                return { firstName: "Jane", lastName: "Doe" };
+              if (table._name === "shift") return { date: "2026-07-01" };
+              return undefined;
+            },
+          }),
+        };
+        return query;
+      },
     }),
     insert: (table: { _name: string }) => ({
       values: (vals: Record<string, unknown>) => {
