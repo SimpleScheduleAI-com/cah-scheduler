@@ -9,6 +9,7 @@ import {
   denySwapText,
   swapNextSteps,
   swapShiftLabel,
+  type SwapNurse,
 } from "@/lib/swap/window-words";
 import {
   NURSE,
@@ -135,18 +136,26 @@ describe("a shift in the window's lists", () => {
 
 describe("denying a swap", () => {
   it("asks first, and says who is told", async () => {
-    expect(denySwapText({ requester: "Ann Lee", colleague: "Bea Cruz" })).toBe(
-      "Ann Lee and Bea Cruz keep their shifts, and both are told, with your reason if you give one. This cannot be undone.",
+    const says = (requester: SwapNurse, colleague: SwapNurse | null) =>
+      denySwapText({ requester, colleague });
+    expect(says(nurse("Ann Lee"), nurse("Bea Cruz"))).toBe(
+      "Ann Lee and Bea Cruz keep their shifts, and both are told in the app, with your reason if you give one. This cannot be undone.",
     );
-    expect(denySwapText({ requester: "Ann Lee", colleague: null })).toBe(
-      "Ann Lee keeps the shift and is told, with your reason if you give one. This cannot be undone.",
+    expect(says(nurse("Ann Lee"), null)).toBe(
+      "Ann Lee keeps the shift, and is told in the app, with your reason if you give one. This cannot be undone.",
+    );
+    expect(says(nurse("Ann Lee"), nurse("Bea Cruz", false))).toBe(
+      "Ann Lee and Bea Cruz keep their shifts, and Ann Lee is told in the app, with your reason if you give one. Bea Cruz has no sign-in: tell them yourself. This cannot be undone.",
+    );
+    expect(says(nurse("Ann Lee", false), null)).toBe(
+      "Ann Lee keeps the shift. Ann Lee has no sign-in: tell them yourself. This cannot be undone.",
     );
     // The table's Deny opens the window; only its button sends anything.
     const { DenySwapForm } =
       await import("@/components/swaps/deny-swap-dialog");
     const html = renderToStaticMarkup(
       createElement(DenySwapForm, {
-        requester: "Ann Lee",
+        requester: nurse("Ann Lee"),
         colleague: null,
         saving: false,
         error: null,

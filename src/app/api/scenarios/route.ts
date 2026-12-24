@@ -21,7 +21,11 @@ import {
 } from "@/lib/scenarios/variant-changes";
 import { changedSinceMade } from "@/lib/scenarios/changed-since";
 import { staffNamedInShare } from "@/lib/scenarios/fairness-order";
-import { GONE_NURSE_NAME } from "@/lib/scenarios/variant-wording";
+import { runsIntoNextOf } from "@/lib/scenarios/runs-into-next";
+import {
+  GONE_NURSE_NAME,
+  runsIntoNextLine,
+} from "@/lib/scenarios/variant-wording";
 import {
   compareWithFairness,
   variantFacts,
@@ -207,6 +211,7 @@ export async function GET(request: Request) {
     ]),
   );
   const nameOf = (id: string) => staffNames.get(id) ?? GONE_NURSE_NAME;
+  const intoNext = new Map(scheduleIds.map((id) => [id, runsIntoNextOf(id)]));
 
   return NextResponse.json(
     withCost.map(({ row, cost }) => {
@@ -254,6 +259,15 @@ export async function GET(request: Request) {
         ...row,
         /** The figures are not today's any more: the card says so. */
         figuresChangedSince: changedSince.get(row.scheduleId) ?? false,
+        /** Counted with the next schedule as it is today, as on the schedule page. */
+        runsIntoNextLine: runsIntoNextLine(
+          intoNext.get(row.scheduleId)!(
+            (row.assignmentSnapshot ?? []).flatMap((a) => {
+              const date = shiftInfo.get(a.shiftId)?.date;
+              return date ? [{ staffId: a.staffId, date }] : [];
+            }),
+          ),
+        ),
         estimatedCost: {
           total: cost.total,
           overtimePremium: cost.overtimePremium,

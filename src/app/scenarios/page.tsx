@@ -94,6 +94,8 @@ interface Scenario {
   createdAt: string;
   /** The schedule, or an earlier one the figures were counted with, changed since. */
   figuresChangedSince?: boolean;
+  /** Runs over the limit that go on into the next schedule; null when none. */
+  runsIntoNextLine?: string | null;
   id: string;
   scheduleId: string;
   name: string;
@@ -1053,6 +1055,7 @@ function ScenariosPageContent() {
                             {preferencesLine(s.fairnessFigures, s.figureNames)}
                           </p>
                           {weekendRuns && <p>{weekendRuns}</p>}
+                          {s.runsIntoNextLine && <p>{s.runsIntoNextLine}</p>}
                           {weekend && <p>{weekend}</p>}
                           <WeekendShareNote
                             share={s.fairnessFigures?.weekendShare}

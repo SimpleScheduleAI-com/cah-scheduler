@@ -15,7 +15,7 @@ import * as XLSX from "xlsx";
 import { roleLabel } from "@/lib/staffing/labels";
 import { buildSchedulerContext } from "@/lib/engine/scheduler";
 import { longestRunByStaff } from "@/lib/engine/scheduler/weekend-run-facts";
-import { figureOptionsOf } from "@/lib/engine/scheduler/weekends-worked";
+import { shownFigureOptions } from "@/lib/engine/scheduler/weekends-worked";
 import {
   holidayNumbers,
   countsTwelveMonths,
@@ -370,7 +370,7 @@ export async function GET(
   // the weekends of earlier schedules counted, as on the cards (1.34.0).
   const longestRunOf = longestRunByStaff(
     worked,
-    figureOptionsOf(context).outside,
+    shownFigureOptions(context).outside,
     () => true,
   );
   for (const s of sortedStaff) {

@@ -12,6 +12,7 @@ import {
 import { Repeat } from "lucide-react";
 import { useSession } from "@/lib/auth/use-session";
 import { SHIFT_GONE } from "@/lib/swap/shift-gone";
+import { SWAP_DAYS_AHEAD } from "@/lib/swap/window-words";
 import {
   askedToAgree,
   canWithdraw,
@@ -659,6 +660,9 @@ export default function SwapsPage() {
             {chosenAssignment && (
               <div className="space-y-1.5">
                 <Label htmlFor="swap-with">Swap with</Label>
+                <p className="text-sm text-muted-foreground">
+                  {`You can ask for a colleague's shift in the next ${SWAP_DAYS_AHEAD} days.`}
+                </p>
                 <Select
                   value={swapWith}
                   onValueChange={(v) => {

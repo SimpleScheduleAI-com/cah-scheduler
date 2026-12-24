@@ -81,7 +81,7 @@ import {
 } from "./group";
 import { belowContractOf, contractHours, periodInfo } from "./contract";
 import { weekendShareFairness, weekendTallies } from "./weekend-share";
-import { figureOptionsOf } from "./weekends-worked";
+import { decidingFigureOptions, shownFigureOptions } from "./weekends-worked";
 import { checkForUnexplainedUnderstaffing } from "./validate-output";
 import {
   buildStateFrom,
@@ -113,6 +113,7 @@ import {
 } from "@/lib/scenarios/variants";
 import {
   fairnessFigures,
+  weekendRunFigures,
   type FairnessFigures,
 } from "@/lib/scenarios/fairness-order";
 import {
@@ -426,6 +427,23 @@ function draftsDollars(
 }
 
 /**
+ * A build's figures as its card stores them (1.37.0). The builds are compared
+ * on `figures`, whose weekends in a row go on into a later schedule that exists
+ * already; a card looks back only, as the schedule page does.
+ */
+const shownFigures = (
+  c: VariantCandidate,
+  context: SchedulerContext,
+): FairnessFigures => ({
+  ...c.figures,
+  weekendRuns: weekendRunFigures(
+    c.assignments,
+    context.staffMap,
+    shownFigureOptions(context),
+  ),
+});
+
+/**
  * A build measured for the pool and the stored rows. The scores the picks and
  * the free-exchange guard read (costScore, weekendScore, preferenceScore) are
  * unrounded; `score`, what is stored, is rounded. `figures` are the six
@@ -450,7 +468,7 @@ export function measureCandidate(
   const figures = fairnessFigures(
     assignments,
     context.staffMap,
-    figureOptionsOf(context),
+    decidingFigureOptions(context),
   );
   // What the final fill's last resort did on full shifts (1.27.1): every
   // build, stored only when it did something.
@@ -1558,7 +1576,7 @@ async function runLockedJob(
     // reason. Every Cost row stores what it was judged on (1.32.9), for the
     // card's words when pay rates are filled in later.
     const costFigures: FairnessFigures = {
-      ...costStored.figures,
+      ...shownFigures(costStored, context),
       ...(cuts.length > 0 ? { contractCuts: cuts } : {}),
       pickedOn: poolHasDollars(pool) ? "price" : "counts",
     };
@@ -1614,7 +1632,7 @@ async function runLockedJob(
           description: variantText("fair", fairest),
           ...storedScores(fairest),
           assignmentSnapshot: snapshotOf(fairest),
-          fairnessFigures: fairest.figures,
+          fairnessFigures: shownFigures(fairest, context),
           offered: null,
           notOfferedReason: null,
           hardViolations: [],

@@ -25,7 +25,11 @@ import { isWorkingStatus } from "@/lib/staffing/load";
 import { formatCoverageLine } from "@/lib/staffing/coverage";
 import { shiftCounts, totalsOf } from "@/lib/staffing/shift-counts";
 import { scheduleFairness } from "@/lib/scenarios/schedule-fairness";
-import { historyLine, weekendRunsLine } from "@/lib/scenarios/variant-wording";
+import {
+  historyLine,
+  runsIntoNextLine,
+  weekendRunsLine,
+} from "@/lib/scenarios/variant-wording";
 import { hoursAgainstContract } from "@/lib/staffing/hours-against-contract";
 import { evaluateSchedule } from "@/lib/engine/rule-engine";
 import { loadHistorySchedules } from "@/lib/history/load-real-work";
@@ -197,6 +201,7 @@ export async function GET(
       allSchedules.find((s) => s.id === id)!,
     ),
     weekendRunsLine: fairness && weekendRunsLine(fairness, fairness.names),
+    runsIntoNextLine: fairness && runsIntoNextLine(fairness.runsIntoNext),
     historyLine:
       [historyLine(history), passedOver].filter(Boolean).join(". ") || null,
     generationInProgress: generationInProgress(id),

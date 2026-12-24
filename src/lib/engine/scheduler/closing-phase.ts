@@ -139,7 +139,7 @@ import {
 import { incomingRun } from "@/lib/history/fairness-history";
 import {
   compareLimitObjective,
-  figureOptionsOf,
+  decidingFigureOptions,
   limitObjective,
   overLimit,
   singleDayWeekends,
@@ -691,7 +691,11 @@ export function compareClosingResults(
   context: SchedulerContext,
 ): number {
   const figuresOf = (list: readonly AssignmentDraft[]) =>
-    fairnessFigures([...list], context.staffMap, figureOptionsOf(context));
+    fairnessFigures(
+      [...list],
+      context.staffMap,
+      decidingFigureOptions(context),
+    );
   return (
     compareFairness(figuresOf(a), figuresOf(b)) ||
     compareClosingObjectives(

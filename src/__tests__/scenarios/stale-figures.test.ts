@@ -165,8 +165,14 @@ describe("figures stored on an option", () => {
 
   it("are not touched by a change of a schedule they never read", async () => {
     const w = await world();
-    const icu = w.work("ann", day(9), "icu");
-    w.log("assignment", icu, "manual_assignment");
+    w.addSchedule("later", "draft");
+    w.db
+      .update(w.schema.schedule)
+      .set({ startDate: "2026-04-13", endDate: "2026-05-10" })
+      .where(w.eq(w.schema.schedule.id, "later"))
+      .run();
+    const later = w.work("ann", "2026-04-18", "later");
+    w.log("assignment", later, "manual_assignment");
     expect(await w.stale()).toEqual(NO);
   });
 });
@@ -452,6 +458,17 @@ describe("figures are old after", () => {
         );
       },
     ],
+    [
+      "any other setting of the unit",
+      async (w) => {
+        const u = w.db.select().from(w.schema.unit).all()[0];
+        const route = await import("@/app/api/units/[id]/route");
+        await route.PUT(
+          request("PUT", `/api/units/${u.id}`, { minStaffDay: 4 }),
+          w.ctx(u.id),
+        );
+      },
+    ],
   ];
   it.each(KINDS)("%s", async (_, change) => {
     const w = await more();
@@ -521,12 +538,30 @@ describe("figures are old after", () => {
       },
     ],
     [
-      "another setting of the unit",
+      "the unit's description, or its settings saved as they were",
       async (w) => {
         const u = w.db.select().from(w.schema.unit).all()[0];
         const route = await import("@/app/api/units/[id]/route");
         await route.PUT(
-          request("PUT", `/api/units/${u.id}`, { minStaffDay: 3 }),
+          request("PUT", `/api/units/${u.id}`, {
+            description: "Second floor",
+            minStaffDay: u.minStaffDay,
+          }),
+          w.ctx(u.id),
+        );
+      },
+    ],
+    [
+      "a setting of another unit",
+      async (w) => {
+        const u = w.db
+          .insert(w.schema.unit)
+          .values({ name: "Annex" })
+          .returning()
+          .get();
+        const route = await import("@/app/api/units/[id]/route");
+        await route.PUT(
+          request("PUT", `/api/units/${u.id}`, { maxConsecutiveWeekends: 3 }),
           w.ctx(u.id),
         );
       },
@@ -539,13 +574,165 @@ describe("figures are old after", () => {
   });
 });
 
+/** Shifts in another unit's schedule for the same weeks: March 14 is a Saturday. */
+describe("a change in the ICU's schedule for the same weeks", () => {
+  const remove = async (id: string) => {
+    const route = await import("@/app/api/schedules/[id]/assignments/route");
+    const res = await route.DELETE(
+      request(
+        "DELETE",
+        `/api/schedules/icu/assignments?assignmentId=${id}&reason=low`,
+      ),
+    );
+    expect(res.status).toBe(200);
+  };
+
+  it("counts when a nurse of this unit loses a weekend shift by hand", async () => {
+    const w = await world();
+    const icu = w.work("ann", day(14), "icu");
+    expect(await w.stale()).toEqual(NO);
+    await remove(icu);
+    expect(await w.stale()).toEqual(YES);
+  });
+
+  it("counts when she is put on one, or swaps into one", async () => {
+    const w = await world();
+    const icu = w.work("ann", day(14), "icu");
+    w.log("assignment", icu, "manual_assignment");
+    expect(await w.stale()).toEqual(YES);
+    w.db.delete(w.schema.exceptionLog).run();
+    w.log("schedule", "ms", "schedule_auto_generated", { createdAt: MADE });
+    expect(await w.stale()).toEqual(NO);
+    w.ask("s", [icu, "ann"], undefined, "approved");
+    w.log("swap_request", "s", "open_swap_approved");
+    expect(await w.stale()).toEqual(YES);
+  });
+
+  it("counts on a holiday in the week", async () => {
+    const w = await world();
+    w.db
+      .insert(w.schema.publicHoliday)
+      .values({ name: "Founders' Day", date: day(11), year: 2026 })
+      .run();
+    await remove(w.work("ann", day(11), "icu"));
+    expect(await w.stale()).toEqual(YES);
+  });
+
+  it("does not count on another weekday, for an ICU nurse, or in a replaced draft", async () => {
+    const w = await world();
+    w.person("ivy", { homeUnit: "ICU" });
+    await remove(w.work("ann", day(12), "icu"));
+    await remove(w.work("ivy", day(14), "icu"));
+    expect(await w.stale()).toEqual(NO);
+    const gone = w.work("ann", day(14), "icu");
+    w.db
+      .update(w.schema.schedule)
+      .set({ status: "archived" })
+      .where(w.eq(w.schema.schedule.id, "icu"))
+      .run();
+    w.log("assignment", gone, "manual_assignment");
+    expect(await w.stale()).toEqual(NO);
+  });
+
+  it("generated again: counts only when a nurse of this unit works a weekend in it", async () => {
+    const w = await world();
+    w.person("ivy", { homeUnit: "ICU" });
+    w.work("ivy", day(14), "icu");
+    w.log("schedule", "icu", "schedule_auto_generated");
+    expect(await w.stale()).toEqual(NO);
+    w.work("ann", day(15), "icu");
+    expect(await w.stale()).toEqual(YES);
+  });
+
+  it("a draft archived: her shifts there stop counting", async () => {
+    const w = await world();
+    w.work("ann", day(14), "icu");
+    w.log("schedule", "icu", "updated", {
+      previousState: { status: "draft" },
+      newState: { status: "archived" },
+    });
+    w.db
+      .update(w.schema.schedule)
+      .set({ status: "archived" })
+      .where(w.eq(w.schema.schedule.id, "icu"))
+      .run();
+    expect(await w.stale()).toEqual(YES);
+  });
+});
+
+describe("a rule changed after the options were made", () => {
+  const PARAMETERS = { evaluator: "consecutive-weekends", penalty: 1 };
+  async function ruled() {
+    const w = await world();
+    const rule = w.db
+      .insert(w.schema.rule)
+      .values({
+        name: "Weekends in a Row",
+        ruleType: "soft",
+        category: "fairness",
+        parameters: PARAMETERS,
+        weight: 1,
+        isActive: true,
+      })
+      .returning()
+      .get();
+    const route = await import("@/app/api/rules/[id]/route");
+    const ctx = { params: Promise.resolve({ id: rule.id }) };
+    const put = async (body: object) =>
+      expect(
+        (await route.PUT(request("PUT", `/api/rules/${rule.id}`, body), ctx))
+          .status,
+      ).toBe(200);
+    const remove = () =>
+      route.DELETE(request("DELETE", `/api/rules/${rule.id}`), ctx);
+    return { ...w, put, remove };
+  }
+
+  it.each([
+    ["turned off", { isActive: false }],
+    ["another number", { parameters: { ...PARAMETERS, penalty: 2 } }],
+    ["another weight", { weight: 3 }],
+  ])("makes the figures old: %s", async (_, change) => {
+    const w = await ruled();
+    await w.put(change);
+    expect(await w.stale()).toEqual(YES);
+  });
+
+  it("makes the figures old: removed", async () => {
+    const w = await ruled();
+    expect((await w.remove()).status).toBe(200);
+    expect(await w.stale()).toEqual(YES);
+  });
+
+  it("makes the figures old: a new one", async () => {
+    const added = await ruled();
+    const { POST } = await import("@/app/api/rules/route");
+    const res = await POST(
+      request("POST", "/api/rules", {
+        name: "New",
+        ruleType: "soft",
+        category: "fairness",
+        parameters: { evaluator: "x" },
+      }),
+    );
+    expect(res.status).toBe(201);
+    expect(await added.stale()).toEqual(YES);
+  });
+
+  it("does not when it is saved as it was", async () => {
+    const w = await ruled();
+    await w.put({ isActive: true, parameters: PARAMETERS });
+    expect(await w.stale()).toEqual(NO);
+  });
+});
+
 describe("the line", () => {
   it("says when the options were made, and where today's figures are", () => {
     const html = renderToStaticMarkup(
       createElement(StaleFiguresNote, { madeAt: "2026-12-24T07:53:00" }),
     );
     expect(html).toContain(
-      "These figures are from when the options were made (Dec 24, 2026, 7:53 AM). Shifts, approved leave, a staff record or a setting they are counted from has changed since; the schedule page shows today&#x27;s figures.",
+      "These figures are from when the options were made (Dec 24, 2026, 7:53 AM). Shifts, approved leave, a staff record, a rule or a setting has changed since; the schedule page shows today&#x27;s figures.",
     );
   });
 });

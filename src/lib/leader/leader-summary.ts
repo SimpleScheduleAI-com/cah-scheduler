@@ -136,10 +136,13 @@ function statusOf(s: ScheduleRow | null): string {
 function fairnessOf(s: ScheduleRow): LeaderFairness | null {
   const { fairness, history } = scheduleFairness(s.id);
   if (!fairness) return null;
-  const { weekendLimit, weekendRuns, names, ...shares } = fairness;
+  const { weekendLimit, weekendRuns, names } = fairness;
+  const { weekendShare, holidayShare, holidaysHere } = fairness;
   const nameOf = (id: string) => names[id] ?? GONE_NURSE_NAME;
   return {
-    ...shares,
+    weekendShare,
+    holidayShare,
+    holidaysHere,
     names,
     overLimit: {
       limit: weekendLimit.limit,

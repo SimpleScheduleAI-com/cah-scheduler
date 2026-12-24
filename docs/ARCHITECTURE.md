@@ -615,12 +615,18 @@ ordinary per-schedule job and reads the earlier ones as outside assignments.
 - **Old figures on an option card** — the figures are stored when the options are made
   and never worked out again. `changedSinceMade` (`src/lib/scenarios/changed-since.ts`)
   reads the change log after the generation: every entry about a shift, leave, a staff
-  record, a holiday or the unit's weekend settings counts when the figures read it, unless
-  it is known to move nobody. So a new way to change a schedule must write a log entry that
+  record or a holiday counts when the figures read it, unless it is known to move nobody;
+  so does a weekend or holiday shift of the unit's nurses in another unit's schedule for the
+  same dates, and any change of a rule or of the unit's settings. So a new way to change a schedule must write a log entry that
   names the shift, and nothing else. Staff, preference, unit and holiday entries hold the
   values before and after (`src/lib/staff/figure-fields.ts`,
   `src/lib/holidays/log-holiday-change.ts`). `GET /api/scenarios` returns it as
   `figuresChangedSince`.
+- **Weekends in a row, decided and shown** — `decidingFigureOptions` (a later schedule that
+  exists counts) is for the generator, `shownFigureOptions` (back only) for cards, page and
+  export; both in `weekends-worked.ts`. The runner stores the shown ones. The line about runs
+  into the next schedule is `runsIntoNextOf` (`src/lib/scenarios/runs-into-next.ts`), asked
+  live by the schedule route and `GET /api/scenarios`.
 - **Days in rule texts** — the rules write stored dates; `evaluateSchedule` puts them
   in words once (`datesInWords`), so no page has to.
 

@@ -8,14 +8,16 @@
  * entry about a shift counts unless it is known to move nobody
  * (`MOVES_NOBODY`), so a new way of changing a schedule brings up the line too.
  * Counted from: who works this schedule and the earlier ones it looked back at,
- * which earlier schedules are the real ones, approved leave, the staff records
- * and preferences, the holiday list, and the unit's weekend settings.
+ * which earlier schedules are the real ones, the weekends and holidays its nurses
+ * work in other units' real schedules for the same dates, approved leave, the
+ * staff records and preferences, the holiday list, and every setting of the rules
+ * and of the unit.
  *
- * Not seen: a change made without the app, and a shift of another unit's
- * schedule for the same weeks. All units are generated one after the other, so
- * counting that would bring up the line on options just made.
+ * Not seen: a change made without the app; and another unit's schedule for the
+ * same dates generated again so that a nurse no longer works a weekend in it (the
+ * log does not say who worked in the one before).
  */
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   assignment,
@@ -31,7 +33,7 @@ import {
   staffLeave,
   unit,
 } from "@/db/schema";
-import { addDays } from "@/lib/date/week";
+import { addDays, isWeekend } from "@/lib/date/week";
 import { isHomeStaff, isRegularStaff } from "@/lib/engine/scheduler/contract";
 import type { StaffInfo } from "@/lib/engine/rules/types";
 import { historyWindowStart } from "@/lib/history/fairness-history";
@@ -157,6 +159,19 @@ function touchedBy(e: Entry): Touched[] {
   }
 }
 
+/** Everything an entry about one shift says of who was moved: itself, and the rows it is about. */
+function whoIsIn(e: Entry): string {
+  const table = {
+    assignment,
+    callout,
+    open_shift: openShift,
+    swap_request: shiftSwapRequest,
+  }[e.entityType as "assignment" | "callout" | "open_shift" | "swap_request"];
+  const row =
+    table && db.select().from(table).where(eq(table.id, e.entityId)).get();
+  return JSON.stringify([e.entityId, e.previousState, e.newState, row]);
+}
+
 /** An open shift posted by hand asks for one more nurse: nobody was taken off. */
 const postedByHand = (e: Entry) =>
   e.action === "open_shift_created" && e.newState?.id === e.entityId;
@@ -262,13 +277,17 @@ export function changedSinceMade(
     : weekendsFrom < holidaysFrom
       ? weekendsFrom
       : holidaysFrom;
-  const earlierHolidays = db
-    .select({ date: publicHoliday.date })
-    .from(publicHoliday)
-    .where(eq(publicHoliday.isActive, true))
-    .all()
-    .map((h) => h.date)
-    .filter((d) => from <= d && d < weekendsFrom);
+  const holidays = new Set(
+    db
+      .select({ date: publicHoliday.date })
+      .from(publicHoliday)
+      .where(eq(publicHoliday.isActive, true))
+      .all()
+      .map((h) => h.date),
+  );
+  const earlierHolidays = [...holidays].filter(
+    (d) => from <= d && d < weekendsFrom,
+  );
 
   /** The dates before this schedule that `s` covers and the figures read. */
   const datesRead = (s: ScheduleRow): string[] => {
@@ -282,6 +301,23 @@ export function changedSinceMade(
       d = addDays(d, 1)
     )
       out.push(d);
+    return out;
+  };
+  /**
+   * The weekend days and holidays of this schedule that another unit's schedule
+   * covers: a shift there counts in a nurse's weekends and holidays. Her
+   * weekdays there are in no figure.
+   */
+  const datesAlongside = (s: ScheduleRow): string[] => {
+    const out: string[] = [];
+    if (s.unit === own.unit) return out;
+    for (let d = own.startDate; d <= own.endDate; d = addDays(d, 1))
+      if (
+        s.startDate <= d &&
+        d <= s.endDate &&
+        (isWeekend(d) || holidays.has(d))
+      )
+        out.push(d);
     return out;
   };
   const isReal = (s: ScheduleRow, date: string) =>
@@ -305,8 +341,11 @@ export function changedSinceMade(
         date,
         own.id,
       )?.id;
-    return datesRead(s).some(
-      (d) => realWith(change.before, d) !== realWith(change.after, d),
+    const switches = (d: string) =>
+      realWith(change.before, d) !== realWith(change.after, d);
+    return (
+      datesRead(s).some(switches) ||
+      datesAlongside(s).some((d) => switches(d) && countedWorkIn(s.unit, d))
     );
   };
 
@@ -330,6 +369,53 @@ export function changedSinceMade(
   const staffNow = (id: string): FigureFields | null => {
     const s = db.select().from(staff).where(eq(staff.id, id)).get();
     return s ? figureFieldsOf(s) : null;
+  };
+
+  /**
+   * The nurses whose weekends or holidays elsewhere are in a figure: those in
+   * the share, and other regular staff who work in this schedule.
+   */
+  const worksHere = new Set(
+    db
+      .selectDistinct({ id: assignment.staffId })
+      .from(assignment)
+      .where(eq(assignment.scheduleId, scheduleId))
+      .all()
+      .map((r) => r.id),
+  );
+  const countedIds = db
+    .select()
+    .from(staff)
+    .all()
+    .filter(
+      (s) =>
+        shares(figureFieldsOf(s)) || (isRegularStaff(s) && worksHere.has(s.id)),
+    )
+    .map((s) => s.id);
+  /** Whether one of them has a shift on this date in any schedule of that unit. */
+  const countedWorkIn = (unitName: string, date: string): boolean => {
+    const ids = schedules.filter((s) => s.unit === unitName).map((s) => s.id);
+    return db
+      .select({ id: assignment.staffId })
+      .from(assignment)
+      .innerJoin(shift, eq(assignment.shiftId, shift.id))
+      .where(and(inArray(shift.scheduleId, ids), eq(shift.date, date)))
+      .all()
+      .some((r) => countedIds.includes(r.id));
+  };
+  /** A change in another unit's real schedule for the same dates, of one of them. */
+  const changedAlongside = (e: Entry, t: Touched): boolean => {
+    const s = byId.get(t.scheduleId);
+    if (!s || s.id === own.id) return false;
+    const dates = datesAlongside(s).filter(
+      (d) => (t.date === null || t.date === d) && isReal(s, d),
+    );
+    if (dates.length === 0) return false;
+    // One shift: the entry, or the row it is about, names who was moved. The
+    // whole schedule: whoever works in it now.
+    if (t.date === null) return dates.some((d) => countedWorkIn(s.unit, d));
+    const who = whoIsIn(e);
+    return countedIds.some((id) => who.includes(JSON.stringify(id)));
   };
 
   const staffChanged = (e: Entry): boolean => {
@@ -377,17 +463,24 @@ export function changedSinceMade(
     );
   };
 
+  // Any setting: which of them a figure of the day is counted with is not worth
+  // a list that the next rule would have to be added to.
   const unitChanged = (e: Entry): boolean => {
-    const settings = (s: State) => [
-      s?.weekendShiftsRequired,
-      s?.schedulePeriodWeeks,
-      s?.maxConsecutiveWeekends,
-    ];
+    const settings = (s: State) => ({
+      ...s,
+      name: null,
+      description: null,
+      updatedAt: null,
+    });
     return (
       e.newState?.name === own.unit &&
       differs(settings(e.previousState), settings(e.newState))
     );
   };
+  const ruleChanged = (e: Entry): boolean =>
+    loggedHoliday(e.previousState) || loggedHoliday(e.newState)
+      ? holidayChanged(e)
+      : differs(e.previousState, e.newState);
 
   let ownChanged = false;
   for (const e of entries) {
@@ -399,7 +492,7 @@ export function changedSinceMade(
         if (leaveChanged(e)) return true;
         continue;
       case "rule":
-        if (holidayChanged(e)) return true;
+        if (ruleChanged(e)) return true;
         continue;
       case "unit":
         if (unitChanged(e)) return true;
@@ -416,7 +509,8 @@ export function changedSinceMade(
       continue;
     }
     const touched = touchedBy(e);
-    if (touched.some(readEarlier)) return true;
+    if (touched.some((t) => readEarlier(t) || changedAlongside(e, t)))
+      return true;
     if (!touched.some((t) => t.scheduleId === scheduleId)) continue;
     // An applied option replaces every row, but leaves open what is on leave now.
     ownChanged =

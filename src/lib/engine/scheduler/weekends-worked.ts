@@ -316,15 +316,7 @@ export function weekendLimitFacts(context: {
   return facts;
 }
 
-/**
- * What `fairnessFigures` needs from a scheduler context to measure weekends:
- * the run maximum, the outside rows (with the weekends of earlier schedules:
- * they lengthen runs, and lie outside the period, so the weekend limit does
- * not read them), which earlier schedules were read, the weekend limit and the
- * period. One
- * place, for the runner's figures and the closing phase's comparison.
- */
-export function figureOptionsOf(context: {
+type FigureContext = {
   shifts: readonly { date: string }[];
   unitConfig:
     | ({ weekendShiftsRequired?: number | null } & {
@@ -333,13 +325,34 @@ export function figureOptionsOf(context: {
     | null;
   priorAssignments?: readonly WeekendRow[];
   fairnessHistory?: FairnessHistory;
-}) {
+};
+
+/**
+ * What `fairnessFigures` needs from a scheduler context to measure weekends:
+ * the run maximum, the outside rows (with the weekends of earlier schedules:
+ * they lengthen runs, and lie outside the period, so the weekend limit does
+ * not read them), which earlier schedules were read, the weekend limit and the
+ * period. One place, for two uses that must stay apart (1.37.0):
+ *
+ * - `decidingFigureOptions`: everything the generator decides with, the
+ *   comparison between builds, the picks and the closing steps. Runs into a
+ *   later schedule that exists already count, so that none is built.
+ * - `shownFigureOptions`: what is stored on a card and read on the schedule
+ *   page and in the export. Looks back only.
+ */
+export const decidingFigureOptions = (context: FigureContext) =>
+  figureOptions(context, true);
+export const shownFigureOptions = (context: FigureContext) =>
+  figureOptions(context, false);
+
+function figureOptions(context: FigureContext, laterToo: boolean) {
   const facts = weekendLimitFacts(context);
   return {
     maxConsecutiveWeekends: weekendRunMaximum(context.unitConfig),
     outside: runOutsideRows(
       context.priorAssignments ?? [],
       context.fairnessHistory,
+      laterToo,
     ),
     ...(context.fairnessHistory
       ? {

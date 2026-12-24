@@ -12,6 +12,7 @@ import {
 } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { staffWhoCanSignIn } from "@/lib/auth/can-sign-in";
 import {
   nurseWithoutStaff,
   nurseWithoutStaffResponse,
@@ -79,6 +80,8 @@ export async function GET(request: Request) {
     });
   };
 
+  const signIn = new Set(staffWhoCanSignIn());
+
   // Enrich with staff and assignment details
   const enriched = allRequests.map((req) => {
     const requestor = db
@@ -122,6 +125,14 @@ export async function GET(request: Request) {
       ...req,
       /** In the counts here, on the dashboard and in the menu. */
       counted: swapCounts(shiftWaits, [requestorShift, targetShift]),
+      /** For the manager: whom the app cannot tell anything. */
+      ...(role === "nurse"
+        ? {}
+        : {
+            noSignIn: [req.requestingStaffId, req.targetStaffId].filter(
+              (id) => id !== null && !signIn.has(id),
+            ),
+          }),
       requestor: requestor
         ? { firstName: requestor.firstName, lastName: requestor.lastName }
         : null,

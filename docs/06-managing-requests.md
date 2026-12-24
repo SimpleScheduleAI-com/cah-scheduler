@@ -444,7 +444,7 @@ A written reason protects the hospital from fairness disputes. Staff have a righ
   4. Add optional notes and click **Submit Request**. If the app refuses it, the window stays open and says why
 - **Approve** pending swaps: the app checks the safety rules, then shows who gets which shift, or why the swap cannot be made. It works once both nurses have agreed
 - **Review** a swap that waits for a nurse: see whose answer is missing and whether the rules allow the swap, and record that a nurse agreed if she told you so
-- **Deny** pending swaps (**⋯** menu): a window asks you to confirm, and you can give a reason. Both nurses are told, with your reason. The request stays on file with Denied status
+- **Deny** pending swaps (**⋯** menu): a window asks you to confirm, and you can give a reason. Both nurses are told in the app, with your reason; the window names a nurse who has no sign-in, whom you have to tell yourself. The request stays on file with Denied status
 - Filter by status (All / Pending / Approved / Denied)
 
 ### PRN Availability Page (`/availability`)

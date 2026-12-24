@@ -1339,6 +1339,19 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
 - **`hospitalToday()` in a constant at the top of a file is the day the page was opened.**
   Ask it when the form opens (`newStaffForm`).
 
+## Figures that decide and figures that are shown (2026-12-24)
+
+- **The same figures served two uses, so a change of what is shown changed the schedules.**
+  When weekends in a row were made to look back only on the pages, the comparison between
+  builds read the same function: made before an existing schedule, one sample had four nurses
+  with three weekends in a row across the join where it had one. The generator reads
+  `decidingFigureOptions`, everything shown reads `shownFigureOptions` (`weekends-worked.ts`).
+  First schedules alone do not show such a change: also generate one when a later schedule
+  exists (`integration/later-schedule-exists.test.ts`).
+- **A page's wiring can be tested without a browser:** `helpers/page-harness.ts` runs the page
+  component with its real state and handlers. A test that only looks for text in the source
+  file passes when the wiring is gone.
+
 ## Pages: tables and dates (2026-12-24)
 
 - **A pinned column covers what is under it, and cards on a laptop show too few rows.**

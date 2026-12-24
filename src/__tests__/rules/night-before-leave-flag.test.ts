@@ -11,7 +11,7 @@ import {
   compareFairness,
   fairnessFigures,
 } from "@/lib/scenarios/fairness-order";
-import { figureOptionsOf } from "@/lib/engine/scheduler/weekends-worked";
+import { shownFigureOptions } from "@/lib/engine/scheduler/weekends-worked";
 import type { StaffInfo } from "@/lib/engine/rules/types";
 import {
   defaultUnitConfig,
@@ -132,7 +132,7 @@ describe("preference-match: a night that ends on the first day of approved leave
       fairnessFigures(
         ctx.assignments,
         ctx.staffMap,
-        figureOptionsOf({
+        shownFigureOptions({
           shifts: [{ date: "2026-02-02" }, { date: "2026-03-15" }],
           unitConfig: defaultUnitConfig,
         }),

@@ -30,11 +30,18 @@ undone. No database change.
 - **A charge place says whom to ask an agency for:** "charge-qualified RN, ICU, Fri, Jan 8".
 - **A nurse is told at once** when the manager logs an open swap request in the nurse's name.
 - **An option card says when its figures are no longer today's:** "These figures are from when
-  the options were made (Dec 24, 2026, 1:53 AM). Shifts, approved leave, a staff record or a
-  setting they are counted from has changed since; the schedule page shows today's figures." It
-  comes up for anything the figures are counted from, earlier schedules included. The stored
-  figures are not worked out again: they are why the option was made. Changes of preferences,
-  unit settings and holidays, and what changed in a staff record, are now in the change log.
+  the options were made (Dec 24, 2026, 1:53 AM). Shifts, approved leave, a staff record, a rule
+  or a setting has changed since; the schedule page shows today's figures." It comes up after a
+  change of a shift in this schedule or an earlier one it looked back at, of a weekend or holiday
+  shift that a nurse of the unit works in another unit's schedule for the same weeks, of approved
+  leave, a staff record, preferences, the holiday list, and any rule or setting of the unit. It
+  does not see another unit's schedule being generated again so that a nurse no longer works a
+  weekend there. The stored figures are not worked out again: they are why the option was made.
+  Changes of preferences, unit settings and holidays, rules added or removed, and what changed in
+  a staff record, are now in the change log.
+- **A run of weekends into the next schedule is named.** When the next schedule exists already,
+  the earlier one's page and cards add: "Counting the schedule that follows ("Med-Surg Feb"), 2
+  nurses work more than 2 weekends in a row: Ann Lee, Bea Cruz." No line when there are none.
 
 ### Changed
 
@@ -60,7 +67,11 @@ undone. No database change.
   Cancelling the leave behind it closes it as withdrawn.
 - **To do says who was added by hand** to a shift with an open callout or open shift, and how to
   close the request, instead of "Nobody is assigned yet".
-- **Denying a swap asks first** and takes a reason if you want to give one. Both nurses read it.
+- **Denying a swap asks first** and takes a reason if you want to give one. Both nurses read it
+  in the app; the window names a nurse with no sign-in, whom you have to tell yourself.
+- **The nurse's swap form says how far ahead it looks:** colleagues' shifts in the next 35 days.
+- **The flag panel of the schedule page names the holidays** behind a Holiday Fairness flag, with
+  their days, in the words of the shift's own window.
 - **"Log Swap Request" says what happens next:** both nurses are asked on their phones and the
   request comes to you when both have agreed. For a nurse with no sign-in it says that you have to
   record the yes yourself. A shift of a draft shows the schedule's name and "draft".
@@ -96,7 +107,10 @@ undone. No database change.
 
 - **A schedule's page counted weekends in a row into a later schedule.** January's page could say
   "2 nurses over 2 weekends in a row" because of a February draft, while January's card said
-  "none". Pages, cards, flags and the export now look back only; February shows the run.
+  "none". The figure on pages and cards, the flag and the export now look back only; February
+  shows the run. How schedules are made did not change: the generator still counts a later
+  schedule that exists, so that it builds no run into it (same shifts as before, on both cards,
+  in 12 of 12 runs of two rosters, half of them made before an existing schedule).
 - "Log a Callout" kept the nurse chosen last. It now opens empty.
 - "started on Feb 4, 2027" for a nurse who has not started yet reads "starts on".
 - The dashboard's "Open Schedule" buttons were cut off on a tablet (768 px).
@@ -126,7 +140,8 @@ undone. No database change.
   `src/lib/scenarios/changed-since.ts`, `src/components/schedule/stale-figures-note.tsx`,
   `src/lib/staff/figure-fields.ts`, `src/lib/holidays/log-holiday-change.ts`,
   `src/lib/engine/scheduler/weekend-reasons.ts`, `src/lib/swap/window-words.ts`,
-  `src/lib/auth/can-sign-in.ts`, `src/components/swaps/deny-swap-dialog.tsx`
+  `src/lib/auth/can-sign-in.ts`, `src/components/swaps/deny-swap-dialog.tsx`,
+  `src/lib/scenarios/runs-into-next.ts`, `src/lib/rules/logged-rule.ts`
 - Changed: `src/lib/schedules/`, `src/lib/leave/`, `src/lib/callout/`, `src/lib/swap/`,
   `src/lib/notifications/`, `src/lib/date/display.ts`, `src/lib/audit/words.ts`,
   `src/components/staff/staff-table.tsx`, `src/components/ui/entity-history-dialog.tsx`, the

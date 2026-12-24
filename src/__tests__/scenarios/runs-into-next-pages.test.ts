@@ -1,0 +1,120 @@
+/**
+ * The schedule page and the option card both print the line about weekends in a
+ * row that go on into the schedule that follows (1.37.0). The pages are run on
+ * the answers of the real routes; look-back-only.test.ts tests when there is a
+ * line. Scratch database.
+ */
+import { expect, it, vi } from "vitest";
+import SchedulePage from "@/app/schedule/[id]/page";
+import ScenariosPage from "@/app/scenarios/page";
+import { StaleFiguresNote } from "@/components/schedule/stale-figures-note";
+import { fairnessFigures } from "@/lib/scenarios/fairness-order";
+import { leaveWorld, setUpLeaveDatabase } from "../helpers/leave-world";
+import { mount, open } from "../helpers/page-harness";
+import { request } from "../helpers/swap-world";
+
+vi.mock("@/components/ui/toast", () => ({
+  useToast: () => ({ addToast: () => {} }),
+}));
+vi.mock("@/lib/onboarding/use-onboarding", () => ({
+  useOnboarding: () => ({ practice: null, guide: null }),
+}));
+vi.mock("next/navigation", () => ({
+  useParams: () => ({ id: "ms" }),
+  useRouter: () => ({ push: () => {} }),
+  useSearchParams: () => new URLSearchParams("scheduleId=ms"),
+}));
+
+setUpLeaveDatabase();
+
+const HOLIDAYS =
+  "becky Test worked Christmas (Fri, Dec 25); above her fair number of 0.9";
+
+it("the schedule page and the card say it", async () => {
+  const w = await leaveWorld();
+  w.addSchedule("later", "draft");
+  w.db
+    .update(w.schema.schedule)
+    .set({ name: "April", startDate: "2026-03-30", endDate: "2026-04-26" })
+    .where(w.eq(w.schema.schedule.id, "later"))
+    .run();
+  w.person("becky");
+  w.work("becky", "2026-03-21");
+  w.work("becky", "2026-03-28");
+  w.work("becky", "2026-04-04", "later");
+  w.db
+    .insert(w.schema.scenario)
+    .values({
+      scheduleId: "ms",
+      name: "Fairness Optimized",
+      status: "selected",
+      fairnessFigures: fairnessFigures([], new Map()),
+      hardViolations: [],
+      softViolations: [],
+      assignmentSnapshot: w.db
+        .select()
+        .from(w.schema.assignment)
+        .where(w.eq(w.schema.assignment.scheduleId, "ms"))
+        .all(),
+    })
+    .run();
+
+  w.db
+    .insert(w.schema.exceptionLog)
+    .values({
+      entityType: "assignment",
+      entityId: "becky@ms@2026-03-28",
+      action: "manual_assignment",
+      description: "x",
+      createdAt: "2099-01-01 00:00:00",
+    })
+    .run();
+
+  const schedules = await import("@/app/api/schedules/route");
+  const schedule = await import("@/app/api/schedules/[id]/route");
+  const scenarios = await import("@/app/api/scenarios/route");
+  vi.stubGlobal("window", { dispatchEvent: () => true });
+  vi.stubGlobal("document", {
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  });
+  vi.stubGlobal("fetch", async (url: string) => {
+    const asked = request("GET", url);
+    if (url === "/api/schedules") return schedules.GET();
+    if (url === "/api/schedules/ms")
+      return schedule.GET(asked, { params: Promise.resolve({ id: "ms" }) });
+    if (url.startsWith("/api/scenarios?")) return scenarios.GET(asked);
+    if (url === "/api/evaluate")
+      return Response.json({
+        hardViolations: [],
+        softViolations: [
+          {
+            ruleId: "holiday-fairness",
+            ruleName: "Holiday Fairness",
+            shiftId: "",
+            staffId: "becky",
+            description: HOLIDAYS,
+          },
+        ],
+      });
+    return Response.json({}, { status: 404 });
+  });
+
+  const LINE =
+    'Counting the schedule that follows ("April"), 1 nurse works more than 2 weekends in a row: becky Test.';
+  const page = mount(SchedulePage);
+  await page.settle();
+  expect(page.text()).toContain(LINE);
+  // The flag panel names the holidays, not only the rule.
+  expect(page.text()).toContain(HOLIDAYS);
+
+  const shell = mount(ScenariosPage);
+  const content = shell.all().find((e) => typeof e.type === "function")!;
+  const cards = open(content);
+  await cards.settle();
+  expect(cards.text()).toContain(LINE);
+  // The old-figures line: once above the cards, once on the one card.
+  expect(cards.all().filter((e) => e.type === StaleFiguresNote)).toHaveLength(
+    2,
+  );
+});

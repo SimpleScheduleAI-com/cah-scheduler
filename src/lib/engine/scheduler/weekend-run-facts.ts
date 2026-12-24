@@ -109,8 +109,9 @@ export interface RunRow {
  *
  * A schedule's figures look back only (1.37.0): the rule, the cards, the
  * schedule page and the export leave out the rows of a later schedule, whose own
- * page counts the run. The builder's search for shorter runs passes
- * `laterToo`, so that it does not build a run into a schedule made already.
+ * page counts the run, and name the runs that go on into it in a line of their
+ * own (`runsAcross`). Everything the generator decides with passes `laterToo`,
+ * so that it does not build a run into a schedule made already.
  */
 export function runOutsideRows(
   outside: readonly RunRow[],
@@ -166,6 +167,38 @@ export function longestRunByStaff(
       ];
     }),
   );
+}
+
+/**
+ * The counted nurses with a run over the maximum that holds a weekend of this
+ * schedule and one of a later schedule, each with the later weekends in it.
+ * `earlierRows` as `runOutsideRows` gives them without `laterToo`; `laterRows`
+ * the later schedules' weekend shifts, all of them, not only the first week's.
+ */
+export function runsAcross(
+  ownRows: readonly RunRow[],
+  earlierRows: readonly RunRow[],
+  laterRows: readonly RunRow[],
+  counted: (staffId: string) => boolean,
+  max: number,
+): Map<string, string[]> {
+  const own = weekendIdsByStaff(ownRows, counted);
+  const back = weekendIdsByStaff(earlierRows, counted);
+  const later = weekendIdsByStaff(laterRows, counted);
+  const out = new Map<string, string[]>();
+  for (const [staffId, ids] of own) {
+    const before = back.get(staffId) ?? NO_WEEKENDS;
+    const after = new Set(
+      [...(later.get(staffId) ?? NO_WEEKENDS)].filter(
+        (w) => !ids.has(w) && !before.has(w),
+      ),
+    );
+    const across = countedRuns(ids, new Set([...before, ...after]))
+      .filter((run) => run.length > max)
+      .flatMap((run) => run.filter((w) => after.has(w)));
+    if (across.length > 0) out.set(staffId, across);
+  }
+  return out;
 }
 
 /**

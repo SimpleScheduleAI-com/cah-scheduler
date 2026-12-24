@@ -55,6 +55,8 @@ interface SwapRequest {
   denialReason: string | null;
   requestor: { firstName: string; lastName: string } | null;
   target: { firstName: string; lastName: string } | null;
+  /** Which of the two the app cannot tell anything. */
+  noSignIn?: string[];
   requestorShiftDate: string | null;
   targetShiftDate: string | null;
   /** Its schedule still counts. */
@@ -628,10 +630,20 @@ export default function SwapsPage() {
       {denyTarget && (
         <DenySwapDialog
           key={denyTarget.id}
-          requester={fullName(denyTarget.requestor) ?? "The nurse"}
+          requester={{
+            name: fullName(denyTarget.requestor) ?? "The nurse",
+            canSignIn: !denyTarget.noSignIn?.includes(
+              denyTarget.requestingStaffId,
+            ),
+          }}
           colleague={
             denyTarget.targetStaffId
-              ? (fullName(denyTarget.target) ?? "the colleague")
+              ? {
+                  name: fullName(denyTarget.target) ?? "the colleague",
+                  canSignIn: !denyTarget.noSignIn?.includes(
+                    denyTarget.targetStaffId,
+                  ),
+                }
               : null
           }
           saving={denying}

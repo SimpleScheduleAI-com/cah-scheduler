@@ -28,6 +28,7 @@ import { costlierAtTodaysRatesLine } from "@/lib/cost/format";
 import { formatDateOnly } from "@/lib/date/display";
 import { hospitalToday } from "@/lib/date/hospital-time";
 import { roleLabel } from "@/lib/staffing/labels";
+import type { RunsIntoNext } from "./runs-into-next";
 import type { VariantComparison, VariantFacts } from "./variant-facts";
 import {
   COST_LEAD,
@@ -286,6 +287,17 @@ export function weekendRunsLine(
   return `Weekends in a row: ${n} ${n === 1 ? "nurse" : "nurses"} over ${runs.max} (longest ${runs.longest.count}: ${who})${runs.countsEarlier ? ", counting the weekends before this schedule" : ""}`;
 }
 
+/**
+ * Under the weekends in a row, when the next schedule exists and runs over the
+ * limit go on into it (`runsIntoNextOf`, 1.37.0). Null when there are none.
+ */
+export function runsIntoNextLine(runs: RunsIntoNext | null): string | null {
+  if (!runs) return null;
+  const named = runs.schedules.map((s) => `"${s}"`).join(" and ");
+  const [follows, n] = [runs.schedules.length, runs.nurses.length];
+  return `Counting the ${follows === 1 ? "schedule that follows" : "schedules that follow"} (${named}), ${n} ${n === 1 ? "nurse works" : "nurses work"} more than ${runs.limit} weekends in a row: ${runs.nurses.join(", ")}.`;
+}
+
 /** Earlier schedules the "Looked back at" line names; the rest are counted. */
 export const HISTORY_SCHEDULES_SHOWN = 6;
 
@@ -363,7 +375,7 @@ export function weekendLimitLine(
  * made (`changedSinceMade`). `made`: when, as the page writes it.
  */
 export const staleFiguresLine = (made: string): string =>
-  `These figures are from when the options were made (${made}). Shifts, approved leave, a staff record or a setting they are counted from has changed since; the schedule page shows today's figures.`;
+  `These figures are from when the options were made (${made}). Shifts, approved leave, a staff record, a rule or a setting has changed since; the schedule page shows today's figures.`;
 
 /** How many nurses a line on weekend shares names before "and N more" (1.33.0). */
 export const LOW_WEEKENDS_SHOWN = 3;
@@ -957,5 +969,8 @@ export function lessFairLine(c: VariantComparison): string | null {
       "",
     ),
   );
+  // A card looks back only, the choice also saw a later schedule: what decided
+  // it can be a run into that one, which has its own line (runsIntoNextLine).
+  if (parts.length === 0) return null;
   return `Less fair because: ${parts.join("; ")}.`;
 }

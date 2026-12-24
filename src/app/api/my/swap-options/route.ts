@@ -4,6 +4,7 @@ import { eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { hospitalToday } from "@/lib/date/hospital-time";
 import { addDays } from "@/lib/date/week";
+import { SWAP_DAYS_AHEAD } from "@/lib/swap/window-words";
 import { swapColleagues } from "@/lib/swap/swap-colleagues";
 import {
   nurseWithoutStaff,
@@ -16,7 +17,7 @@ import {
  * Nurse-facing. Given the session nurse and one of their own assignments,
  * returns the colleagues the shift can be swapped with and their shifts it can
  * be swapped for (`swapColleagues`, the manager's list too), in published
- * schedules over the next 35 days. Minimal payload, no sensitive fields.
+ * schedules over the next SWAP_DAYS_AHEAD days. Minimal payload, no sensitive fields.
  *
  * Ownership: the requesting nurse is identified from the x-staff-id header (set
  * by middleware when AUTH_ENABLED). The `assignmentId` must belong to that
@@ -58,8 +59,11 @@ export async function GET(request: Request) {
   }
 
   // The one list of possible swaps, here of what nurses can see: published
-  // schedules, today to 35 days from now.
-  const options = swapColleagues(assignmentId, addDays(hospitalToday(), 35))!;
+  // schedules, today to SWAP_DAYS_AHEAD days from now.
+  const options = swapColleagues(
+    assignmentId,
+    addDays(hospitalToday(), SWAP_DAYS_AHEAD),
+  )!;
   const rows = new Map(
     db
       .select({

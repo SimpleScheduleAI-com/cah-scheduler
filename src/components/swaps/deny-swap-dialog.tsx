@@ -10,12 +10,12 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { denySwapText } from "@/lib/swap/window-words";
+import { denySwapText, type SwapNurse } from "@/lib/swap/window-words";
 
 interface DenySwapFormProps {
-  requester: string;
+  requester: SwapNurse;
   /** Null for an open request. */
-  colleague: string | null;
+  colleague: SwapNurse | null;
   saving: boolean;
   /** Why the server refused; shown above the buttons. */
   error: string | null;

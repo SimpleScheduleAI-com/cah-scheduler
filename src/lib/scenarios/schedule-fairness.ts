@@ -15,7 +15,7 @@ import {
 import type { SchedulerContext } from "@/lib/engine/scheduler/types";
 import { weekendShareFigures } from "@/lib/engine/scheduler/weekend-fair-number";
 import { withWeekendReasons } from "@/lib/engine/scheduler/weekend-reasons";
-import { figureOptionsOf } from "@/lib/engine/scheduler/weekends-worked";
+import { shownFigureOptions } from "@/lib/engine/scheduler/weekends-worked";
 import { workingDrafts } from "@/lib/staffing/hours-against-contract";
 import {
   fairnessFigures,
@@ -25,6 +25,7 @@ import {
   type HolidayShareFigures,
   type WeekendShareFigures,
 } from "./fairness-order";
+import { runsIntoNextOf, type RunsIntoNext } from "./runs-into-next";
 
 export interface ScheduleFairness {
   weekendShare: WeekendShareFigures | null;
@@ -33,6 +34,8 @@ export interface ScheduleFairness {
   /** This schedule's own holidays per nurse in the share; null when none falls in it. */
   holidaysHere: { fewest: number; most: number } | null;
   weekendRuns: NonNullable<FairnessFigures["weekendRuns"]>;
+  /** The runs that go on into the next schedule, when it exists and any is over the limit. */
+  runsIntoNext: RunsIntoNext | null;
   weekendLimit: NonNullable<FairnessFigures["weekendLimit"]>;
   /** Everyone the figures name. */
   names: Record<string, string>;
@@ -45,7 +48,7 @@ export function scheduleFairness(scheduleId: string): {
   fairness: ScheduleFairness | null;
 } {
   const context = buildSchedulerContext(scheduleId);
-  const options = figureOptionsOf(context);
+  const options = shownFigureOptions(context);
   const rows = workingDrafts(
     context,
     db
@@ -88,6 +91,7 @@ export function scheduleFairness(scheduleId: string): {
           ? { fewest: Math.min(...here), most: Math.max(...here) }
           : null,
       weekendRuns,
+      runsIntoNext: runsIntoNextOf(scheduleId, context)(rows),
       weekendLimit,
       names,
     },

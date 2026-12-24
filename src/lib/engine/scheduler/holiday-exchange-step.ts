@@ -31,7 +31,7 @@ import {
   type FinishedBuild,
   type WeekendShareOutcome,
 } from "./weekend-share-step";
-import { figureOptionsOf } from "./weekends-worked";
+import { decidingFigureOptions } from "./weekends-worked";
 
 /** What speaks against the finished build `shared` compared with `plain`; null when nothing does. */
 export function holidayExchangeRefusal(
@@ -43,7 +43,7 @@ export function holidayExchangeRefusal(
   if (less) return less;
   if (cutsAContractWeek(shared, plain, context)) return "below contract";
   const figuresOf = (list: AssignmentDraft[]) => ({
-    ...fairnessFigures(list, context.staffMap, figureOptionsOf(context)),
+    ...fairnessFigures(list, context.staffMap, decidingFigureOptions(context)),
     weekendShare: weekendShareFigures(list, context) ?? undefined,
   });
   const after = figuresOf(shared);

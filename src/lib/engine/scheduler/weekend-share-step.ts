@@ -33,7 +33,7 @@ import {
   weekendSharers,
   weekendsWorkedByStaff,
 } from "./weekend-fair-number";
-import { figureOptionsOf } from "./weekends-worked";
+import { decidingFigureOptions } from "./weekends-worked";
 
 /** What the step did on one build, for the audit entry and the card. */
 export interface WeekendShareOutcome {
@@ -159,7 +159,7 @@ export function weekendShareRefusal(
   const less = coverRefusal(traded, plain, context);
   if (less) return less;
   const figuresOf = (list: AssignmentDraft[]) => ({
-    ...fairnessFigures(list, context.staffMap, figureOptionsOf(context)),
+    ...fairnessFigures(list, context.staffMap, decidingFigureOptions(context)),
     weekendShare: weekendShareFigures(list, context) ?? undefined,
   });
   const after = figuresOf(traded);

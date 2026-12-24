@@ -113,6 +113,8 @@ interface ScheduleData {
   notCounted?: string | null;
   /** Weekends in a row as the schedule stands, earlier schedules counted (1.34.0); null on an empty schedule. */
   weekendRunsLine?: string | null;
+  /** Runs over the limit that go on into the next schedule; null when none. */
+  runsIntoNextLine?: string | null;
   /** Which earlier schedules those weekends were read from (1.34.0). */
   historyLine?: string | null;
   /** Counted as on the dashboard, the To do page and the leader summary. */
@@ -919,7 +921,12 @@ export default function ScheduleBuilderPage() {
           // Group soft violations by staff member
           const staffViolationMap = new Map<
             string,
-            { name: string; count: number; rules: Set<string> }
+            {
+              name: string;
+              count: number;
+              rules: Set<string>;
+              holidays: string[];
+            }
           >();
           for (const v of evaluation.softViolations) {
             if (v.staffId) {
@@ -927,9 +934,13 @@ export default function ScheduleBuilderPage() {
                 name: staffNameFor(staffNames, v.staffId),
                 count: 0,
                 rules: new Set<string>(),
+                holidays: [],
               };
               entry.count++;
               entry.rules.add(v.ruleName);
+              // It names the holidays and their days (1.37.0).
+              if (v.ruleId === "holiday-fairness")
+                entry.holidays.push(v.description);
               staffViolationMap.set(v.staffId, entry);
             }
           }
@@ -1016,25 +1027,32 @@ export default function ScheduleBuilderPage() {
                           Affected staff (most impacted first):
                         </p>
                         <ul className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
-                          {staffViolationList.map(({ name, count, rules }) => (
-                            <li key={name} className="text-xs">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-medium truncate">
-                                  {name}
-                                </span>
-                                <Badge
-                                  variant="secondary"
-                                  className="shrink-0 text-[9px] px-1 py-0"
-                                >
-                                  {count}{" "}
-                                  {count === 1 ? "violation" : "violations"}
-                                </Badge>
-                              </div>
-                              <p className="mt-0.5 text-muted-foreground truncate">
-                                {[...rules].join(" · ")}
-                              </p>
-                            </li>
-                          ))}
+                          {staffViolationList.map(
+                            ({ name, count, rules, holidays }) => (
+                              <li key={name} className="text-xs">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-medium truncate">
+                                    {name}
+                                  </span>
+                                  <Badge
+                                    variant="secondary"
+                                    className="shrink-0 text-[9px] px-1 py-0"
+                                  >
+                                    {count}{" "}
+                                    {count === 1 ? "violation" : "violations"}
+                                  </Badge>
+                                </div>
+                                <p className="mt-0.5 text-muted-foreground truncate">
+                                  {[...rules].join(" · ")}
+                                </p>
+                                {holidays.map((text) => (
+                                  <p key={text} className="mt-0.5">
+                                    {text}
+                                  </p>
+                                ))}
+                              </li>
+                            ),
+                          )}
                         </ul>
                       </div>
                     )}
@@ -1083,6 +1101,7 @@ export default function ScheduleBuilderPage() {
       {(schedule.weekendRunsLine || schedule.historyLine) && (
         <div className="mb-6 rounded-lg border bg-card px-4 py-3 text-sm">
           {schedule.weekendRunsLine && <p>{schedule.weekendRunsLine}</p>}
+          {schedule.runsIntoNextLine && <p>{schedule.runsIntoNextLine}</p>}
           {schedule.historyLine && (
             <p className="text-xs text-muted-foreground break-words">
               {schedule.historyLine}

@@ -2,6 +2,8 @@ import { db } from "@/db";
 import { rule, exceptionLog } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { logAuditEvent } from "@/lib/audit/logger";
+import { loggedRule } from "@/lib/rules/logged-rule";
 import { ALWAYS_ACTIVE_RULES } from "@/lib/engine/rules/always-active";
 
 export async function GET(
@@ -82,18 +84,8 @@ export async function PUT(
       entityId: id,
       action: "updated",
       description: `Rule configuration updated: ${updated.name}`,
-      previousState: existing
-        ? {
-            weight: existing.weight,
-            isActive: existing.isActive,
-            parameters: existing.parameters,
-          }
-        : undefined,
-      newState: {
-        weight: updated.weight,
-        isActive: updated.isActive,
-        parameters: updated.parameters,
-      },
+      previousState: existing && loggedRule(existing),
+      newState: loggedRule(updated),
       performedBy: "nurse_manager",
     })
     .run();
@@ -116,5 +108,13 @@ export async function DELETE(
     );
   }
   db.delete(rule).where(eq(rule.id, id)).run();
+  if (existing)
+    logAuditEvent({
+      entityType: "rule",
+      entityId: id,
+      action: "deleted",
+      description: `Rule removed: ${existing.name}`,
+      previousState: loggedRule(existing),
+    });
   return NextResponse.json({ success: true });
 }
