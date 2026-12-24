@@ -259,6 +259,8 @@ When you click "Approve" on a swap between two nurses, the app checks each nurse
 | **On-call limits**       | She would have more on-call shifts than allowed                                                           |
 | **Already off or on it** | She called out that day, or she already has a record on that shift                                        |
 | **Request out of date**  | One of the shifts now belongs to someone else, or was called out or cancelled, since the request was made |
+| **Schedule replaced**    | One of the shifts is in a schedule you archived, or that another schedule replaced                        |
+| **Shift is over**        | One of the shifts has already ended. The schedule keeps who worked it                                     |
 
 Shifts in other schedules count too, for example in another unit, and the reason names that schedule: "already working ICU Night Shift on Mon, Jan 4, in "ICU Jan"". Only real schedules count: the published one, or your newest draft with people in it. A shift in an archived draft, or in a draft you replaced, stops nobody. The same holds for callouts, open shifts and cover after a leave.
 
@@ -266,7 +268,7 @@ If any check fails, the window lists every reason. The swap is **not** made and 
 
 If every check passes, the window says who takes which shift before you confirm. It may also show a note that does not stop you, for example that a nurse would work 48 hours that week, 8 of them overtime.
 
-If the request is **out of date**, deny it. The nurses can ask again with the shifts they have now.
+If the request is **out of date**, its schedule was replaced or a shift is over, deny it. The nurses can ask again with the shifts they have now.
 
 When you approve a swap, the app denies every other waiting request for either of those two shifts, because the shifts have changed hands. The nurse who asked sees the reason on her swaps page: "Another swap for this shift was approved." Both nurses get a message that the request can no longer go ahead. The same happens when approved leave cancels one of the shifts, or when you remove a nurse from it. The reason is also in the swaps table, under the Denied status.
 

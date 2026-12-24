@@ -582,7 +582,10 @@ ordinary per-schedule job and reads the earlier ones as outside assignments.
   the fairness history, for the shift's unit and date: a schedule another one
   replaced there, published or draft, does not count. `counts` keeps a published,
   since archived schedule's shifts that are over (leader summary, trend); `waits` is
-  what still needs the manager and holds nothing archived. The schedules come from
+  what still needs the manager and holds nothing archived. Two callers put it to work:
+  `swapShiftRule` (`swap/swap-shift.ts`, may this shift change hands: holder, status, real
+  schedule, not over) and `actionablePlaces` (`coverage/actionable-place.ts`, can this place
+  be covered), each for the lists and again in the transaction that saves. The schedules come from
   one loader, `loadHistorySchedules`. `src/lib/staffing/schedule-work.ts` gives the shifts, rows,
   agency and overtime counts and cost of what is left (the option cards count agency
   and overtime in `variantFacts`; a test holds the two equal); callouts are counted in

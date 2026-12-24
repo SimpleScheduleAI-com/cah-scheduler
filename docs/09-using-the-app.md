@@ -594,6 +594,8 @@ The number beside **To do** in the menu is the number of lines that wait for you
 - **Status Badges** - Pending Approval, No Candidates, Agency requested, Filled, Cancelled. The first three still need a nurse: they are under Pending and in the counts
 - **When nobody can take the shift** - One line says why, for example "None of your staff can take this shift. Of 12 trained for ICU who could cover an RN place: 9 past 60 hours in 7 days, 3 on approved leave." Each nurse is counted once, by the first rule that stops her. You can still click Review to ask an agency. The shift is checked again each time the page is opened, and goes back to Pending Approval when somebody can take it
 
+- **Not counted** - The schedule of this shift was archived, or another one replaced it. Nurses no longer see it, nobody can be put on it, and it is in no number. Cancel the request to clear it. On the Callouts page such a callout can only be closed
+
 ### Common Tasks
 
 | Task                          | How To                                     |
@@ -629,7 +631,7 @@ Nurses see these under the bell in the nurse app. You do not have to send anythi
 | You approve a nurse (your own or an agency nurse) | The other nurses who raised a hand                      | "Open shift filled", with thanks for being available                    |
 | You cancel the request                            | The nurses who raised a hand                            | "Open shift no longer needs cover", with thanks for being available     |
 
-As soon as you approve a nurse or cancel, the "Open shift you could pick up" notice for that shift disappears from every nurse's list and no longer counts on her bell. Notices for other shifts that are still open stay. A nurse who did not raise a hand, or took it back, gets no further message, and neither does the nurse whose shift it was.
+As soon as you approve a nurse or cancel, the "Open shift you could pick up" notice for that shift disappears from every nurse's list and no longer counts on her bell. The same happens when the shift is over, or when its schedule is archived or replaced. Notices for other shifts that are still open stay. A nurse who did not raise a hand, or took it back, gets no further message, and neither does the nurse whose shift it was.
 
 **Contact Agency** sends no message, because nobody is assigned yet. The notice stays, and nurses can still raise a hand. They hear how it ended when you assign somebody or cancel.
 

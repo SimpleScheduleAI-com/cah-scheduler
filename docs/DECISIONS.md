@@ -2443,3 +2443,19 @@ The code of 1.37.0 is back (a revert of commit 175e62c).
 - **Before a real hospital:** remove it again, by the entry above. What a manager enters for a
   nurse cannot be proved. Commit 175e62c is the removal.
 - **A nurse's own session is not affected.** It never records an answer for somebody else.
+
+## 2026-12-24: one question before a swap or a fill, outside the rule check (1.37.3)
+
+An outside review found that a swap, and a place on the nurses' board, could still change a
+schedule that had been archived or replaced. The rule check (`placeCheckFor`) looks from inside
+the shift's own schedule, which the generator needs and which must stay so.
+
+- **So the question is asked beside it, not in it:** `swapShiftRule` and `actionablePlaces` ask
+  `realShifts`, the rule the manager's pages already used. Nothing defines "real" a second time.
+- **Nothing is deleted or closed by the app.** A request of a replaced schedule stays on record;
+  the manager denies or cancels it. If the schedule becomes the real one again, so does the
+  request.
+- **A shift that is over is not swapped**, but a manager can still fill an open shift that is
+  over: that records who covered it.
+- **Open question for the founder:** may a swap be approved while one of its shifts is running?
+  No rule existed, so none was added.

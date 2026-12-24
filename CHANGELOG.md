@@ -6,6 +6,63 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.37.3] - 2026-12-24
+
+A swap or an open shift no longer outlives its schedule, and a shift that is over is not swapped.
+Found by an outside review of 1.37.0. No database change.
+
+Generator: see below, added at merge.
+
+### Fixed
+
+- **A swap changed a schedule that was no longer the real one.** A request made before its
+  schedule was archived or replaced could still be agreed to and approved: the check looks from
+  inside the shift's own schedule and never saw that another one had taken its place. Refused now
+  at every step: the lists, the request, each nurse's yes, the manager's window and the approval,
+  asked again in the transaction that moves the shifts. "This swap can no longer be approved: the
+  shift on Tue, Mar 3 is in a schedule that was archived or replaced by another one."
+- **A shift that was over could still be swapped**, which rewrote who had worked it, with the
+  hours and overtime. Refused at the same steps, from the shift's real end on the hospital's
+  clock: a night shift ends the next morning. A shift that has started and is not over is treated
+  as before.
+- **The nurses' board listed open shifts the manager's page no longer counted**, took a raised
+  hand for them, and the manager could put somebody on them. Now a nurse sees an open shift, and
+  can raise a hand, only while its schedule is the real one and the shift is not over; the bell
+  drops the message about it. Nobody can be put on a place in a schedule that was archived or
+  replaced, from Open Shifts or Callouts, no agency is asked for it, it is not opened again, and
+  no new open shift is posted for it. The row stays, says "Not counted" and why, and can be
+  cancelled. Leave approved in a schedule another one replaced calls nobody to its shifts.
+- **The manager's swap window offered confirmed shifts**, and answered for shifts already called
+  out or cancelled, which the request then refused. The lists and the request ask one function
+  now. Which statuses can be swapped is unchanged: only "assigned".
+
+### Documents
+
+- The 1.37.0 entry below and the rules said archived schedules count only on the leader summary.
+  Shifts worked in a schedule that was posted and later archived count in every history; that is
+  what the code does.
+
+### Files
+
+- New: `src/lib/swap/swap-shift.ts` (can this shift change hands),
+  `src/lib/coverage/actionable-place.ts` (can this place be covered)
+- Swaps: `src/lib/swap/swap-request-state.ts`, `src/lib/swap/swap-colleagues.ts`,
+  `src/app/api/swap-requests/route.ts`, `src/app/api/assignments/route.ts`,
+  `src/app/api/staff/[id]/schedule/route.ts`, `src/app/my/swaps/page.tsx`,
+  `src/lib/nurse/schedule-helpers.ts`
+- Open shifts and callouts: `src/app/api/open-shifts/route.ts`,
+  `src/app/api/open-shifts/[id]/route.ts`, `src/app/api/my/open-shifts/route.ts`,
+  `src/app/api/my/open-shifts/[id]/interest/route.ts`, `src/app/api/callouts/[id]/route.ts`,
+  `src/lib/notifications/open-shift-outcome.ts`, `src/lib/leave/approve-leave.ts`,
+  `src/lib/coverage/request-view.ts`, `src/lib/coverage/open-shift-status.ts`,
+  `src/components/open-shifts/open-shift-table.tsx`, `src/components/callouts/callout-table.tsx`
+- Tests: `src/__tests__/swap/real-schedule-only.test.ts`, `finished-shift.test.ts`,
+  `same-answer-everywhere.test.ts`, `nurse-consent.test.ts` (same folder),
+  `src/__tests__/coverage/nurse-board-real-work.test.ts`, `src/__tests__/helpers/swap-flow.ts`
+- Documents: `package.json`, `package-lock.json`, `CLAUDE.md`, `RULES_SPECIFICATION.md` (1.30.3),
+  `docs/06-managing-requests.md`, `docs/09-using-the-app.md`, `docs/ARCHITECTURE.md`,
+  `docs/DECISIONS.md`, `docs/KNOWN-TRAPS.md`
+
 ## [1.37.2] - 2026-12-24
 
 The manager's swap window is back, for the demo. No database change.

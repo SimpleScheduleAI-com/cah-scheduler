@@ -1352,6 +1352,19 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
   component with its real state and handlers. A test that only looks for text in the source
   file passes when the wiring is gone.
 
+## Requests outlive what they ask for (2026-12-24, 1.37.3)
+
+- **A swap, an open shift or a callout stays "waiting" when its schedule is archived or
+  replaced.** The rule checks do not notice: they work from inside the shift's own schedule,
+  which always counts itself (`workingOn`, `realWorkSeenFrom`). Before a save or a list that
+  moves somebody, ask `swapShiftRule` (`swap/swap-shift.ts`) or `actionablePlaces`
+  (`coverage/actionable-place.ts`), inside the transaction when it writes.
+- **A swap left open past its shift** would rewrite who worked it. `swapShiftRule` refuses it from
+  the shift's end on the hospital's clock. A shift that has started is not refused: nobody has
+  decided a cut-off.
+- **A test with fixed dates needs a fixed clock.** A swap of a March shift is refused once March
+  is past: call `useSwapClock()` (`helpers/swap-flow.ts`).
+
 ## Pages: tables and dates (2026-12-24)
 
 - **A pinned column covers what is under it, and cards on a laptop show too few rows.**
