@@ -7,6 +7,7 @@ import type {
   PublicHolidayInfo,
 } from "@/lib/engine/rules/types";
 import type { FairnessHistory } from "@/lib/history/fairness-history";
+import type { LaterWeekends } from "@/lib/history/later-weekends";
 import type { WeekendShareOutcome } from "./weekend-share-step";
 
 /**
@@ -143,6 +144,11 @@ export interface SchedulerContext {
    *  SchedulerState, so hours, rest and cost do not see them. The same object
    *  for every build of a generation. */
   fairnessHistory?: FairnessHistory;
+  /** The weekends each nurse works in later schedules that exist already
+   *  (1.37.2), as far as a run of them can go. Read by the counts of weekends
+   *  in a row alone; hours, rest and cost see `priorAssignments` only. Absent
+   *  when nobody works a weekend after this schedule. */
+  laterWeekends?: LaterWeekends;
   /** Weekends worked just before this schedule (`recentWeekends`): a tie-break in
    *  the score, only on the builds made without the six-month share (1.35.1). */
   recentWeekends?: ReadonlyMap<string, number>;

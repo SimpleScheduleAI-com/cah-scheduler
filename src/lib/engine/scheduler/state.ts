@@ -10,6 +10,7 @@ import {
   incomingRun,
   type EarlierWeekends,
 } from "@/lib/history/fairness-history";
+import { outgoingRun, type LaterWeekends } from "@/lib/history/later-weekends";
 
 // Canonical Mon–Sun, UTC-safe week helpers live in @/lib/date/week. Re-exported
 // here so existing importers of these names from this module keep working.
@@ -62,17 +63,22 @@ export class SchedulerState {
   private _totalCount = 0;
   /** Outside rows that are not in the 7 days before the period (see totalAssignmentCount). */
   private _outsideCount = 0;
-  /** The record of earlier schedules (1.34.0); see useHistory. */
+  /** The records of earlier (1.34.0) and later schedules (1.37.2); see useHistory. */
   private history: EarlierWeekends | undefined;
+  private later: LaterWeekends | undefined;
 
   /**
-   * Gives the state the record of earlier schedules. It answers the questions
-   * about whole weekends below for the days before the schedule; it adds no
-   * rows, so hours, rest and days in a row see nothing of it. `buildStateFrom`
-   * calls it; clones share it.
+   * Gives the state the records of earlier and later schedules. They answer the
+   * questions about whole weekends below for the days before and after the
+   * schedule; they add no rows, so hours, rest and days in a row see nothing of
+   * them. `buildStateFrom` calls it; clones share them.
    */
-  useHistory(history: EarlierWeekends | undefined): void {
+  useHistory(
+    history: EarlierWeekends | undefined,
+    later?: LaterWeekends,
+  ): void {
     this.history = history;
+    this.later = later;
   }
 
   addAssignment(draft: AssignmentDraft): void {
@@ -346,8 +352,8 @@ export class SchedulerState {
   /**
    * Whether she works on `date`, for a weekend measure: the record of earlier
    * schedules answers for a weekend day before the schedule (a Sunday start
-   * asks about the Saturday before), her rows for every other day. Without a
-   * record this is `hasWorkedDate`.
+   * asks about the Saturday before), the record of later ones for a day after
+   * it, her rows for every other day. Without a record this is `hasWorkedDate`.
    */
   worksWeekendDay(staffId: string, date: string): boolean {
     if (this.history && date < this.history.before)
@@ -355,14 +361,16 @@ export class SchedulerState {
         this.history.earlierWeekends.get(staffId)?.has(getWeekendId(date)) ??
         false
       );
+    if (this.later && date > this.later.after)
+      return this.later.worked.get(staffId)?.has(getWeekendId(date)) ?? false;
     return this.hasWorkedDate(staffId, date);
   }
 
   /**
    * True when she works a day of the weekend whose Saturday is `saturday`. The
    * one way to ask it: the rows seeded for the 7 days before the schedule are
-   * for hours and rest, and hold neither the weekends further back nor only
-   * the schedules that count (src/lib/history/record-schedules.ts).
+   * and after it are for hours and rest, and do not hold the weekends further
+   * away (src/lib/history).
    */
   worksWeekend(staffId: string, saturday: string): boolean {
     return (
@@ -398,6 +406,34 @@ export class SchedulerState {
     )
       after++;
     return 1 + this.weekendsInARowBefore(staffId, saturday, most) + after;
+  }
+
+  /**
+   * The weekends in a row after the one of `saturday` when they go on into a
+   * later schedule, looking at most `most` ahead; 0 when they end in this one.
+   */
+  weekendsInARowIntoLater(
+    staffId: string,
+    saturday: string,
+    most: number,
+  ): number {
+    if (!this.later) return 0;
+    let n = 0;
+    let last = saturday;
+    while (n < most && this.worksWeekend(staffId, addDays(last, 7))) {
+      last = addDays(last, 7);
+      n++;
+    }
+    return addDays(last, 1) > this.later.after ? n : 0;
+  }
+
+  /** The weekends that wait for her in later schedules (`outgoingRun`), and the date they start after; null without a record. */
+  weekendsAfterSchedule(
+    staffId: string,
+  ): { after: string; weekends: readonly string[] } | null {
+    return this.later
+      ? { after: this.later.after, weekends: outgoingRun(this.later, staffId) }
+      : null;
   }
 
   /**
@@ -505,6 +541,7 @@ export class SchedulerState {
     copy._totalCount = this._totalCount;
     copy._outsideCount = this._outsideCount;
     copy.history = this.history;
+    copy.later = this.later;
     for (const [id, list] of this.assignmentsByStaff) {
       copy.assignmentsByStaff.set(id, [...list]);
     }

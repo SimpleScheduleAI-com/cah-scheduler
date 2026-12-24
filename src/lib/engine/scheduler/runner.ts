@@ -67,6 +67,7 @@ import {
   recentWeekends,
   type FairnessHistory,
 } from "@/lib/history/fairness-history";
+import { outgoingRun } from "@/lib/history/later-weekends";
 import { loadCostStaff } from "@/lib/cost/schedule-cost";
 import {
   markJobQueued,
@@ -1044,7 +1045,12 @@ async function makeFiveBuilds({
   source,
   progress,
 }: FiveBuildsInput) {
-  const fairnessHistory = context.fairnessHistory ?? null;
+  // Both records as this set of builds reads them, for `generateSchedule`,
+  // which makes a context of its own.
+  const records = {
+    fairnessHistory: context.fairnessHistory ?? null,
+    laterWeekends: context.laterWeekends ?? null,
+  };
   const { baseline: balancedSeed, fairness: fairSeed, cost: costSeed } = seeds;
   const hourlyRates = new Map<string, number | null>(
     [...costRates].map(([id, c]) => [id, c.hourlyRate]),
@@ -1054,7 +1060,10 @@ async function makeFiveBuilds({
   // Every build ends with the weekend trade over six months, also one made
   // without them (finishWithBothTrades): its guard compares the finished
   // builds, and the cards may then say that no trade was possible.
-  const tradeHistory = measured.fairnessHistory ?? null;
+  const tradeRecords = {
+    fairnessHistory: measured.fairnessHistory,
+    laterWeekends: measured.laterWeekends,
+  };
 
   // (1) The baseline build: BALANCED weights, then the weekend exchanges
   // that cost nothing (same hours and no more overtime for everyone,
@@ -1079,7 +1088,7 @@ async function makeFiveBuilds({
     1500,
     undefined,
     balancedSeed,
-    { callerRunsClosingPhase: true, fairnessHistory, recentWeekends },
+    { callerRunsClosingPhase: true, ...records, recentWeekends },
   );
   const freeExchanges = freeExchangesAndRuns(balancedGenerated, context);
   // The build ends with the final fill (fillOpenGaps, 1.27.0: an open place
@@ -1129,7 +1138,7 @@ async function makeFiveBuilds({
       1500,
       undefined,
       fairSeed,
-      { fairnessHistory, tradeHistory, recentWeekends },
+      { ...records, tradeRecords, recentWeekends },
     );
     const fairOwn = measureCandidate(
       source("fairness own run"),
@@ -1224,7 +1233,7 @@ async function makeFiveBuilds({
     1500,
     BALANCED,
     costSeed,
-    { hourlyRates, fairnessHistory, tradeHistory, recentWeekends },
+    { hourlyRates, ...records, tradeRecords, recentWeekends },
   );
   const costOwn = measureCandidate(
     source("cost own run"),
@@ -1425,7 +1434,8 @@ async function runLockedJob(
     // reads the stored options or the holiday ledger (docs/KNOWN-TRAPS.md,
     // "Two cards").
     const context = buildSchedulerContext(scheduleId);
-    // It holds the one record of earlier schedules, loaded here.
+    // It holds the one record of earlier schedules and the weekends of later
+    // ones, loaded here.
 
     // ── 2. The five builds ────────────────────────────────────────────────
     // Built by the same steps, with the same seeds and in the same order as
@@ -1460,8 +1470,16 @@ async function runLockedJob(
     // the ten, a build left out could still equal it on the gap and be better
     // on a step after.
     const history = context.fairnessHistory;
+    // The same for the weekends that wait for a nurse in a later schedule that
+    // exists already (1.37.2): counting them further than the 7 days after the
+    // end turns nurses away in the same manner, so the builds without the
+    // records are there to be compared with. They still see those 7 days.
     const arrivesWithRun = context.staffList.some(
-      (s) => s.isActive && incomingRun(history, s.id).length > 0,
+      (s) =>
+        s.isActive &&
+        incomingRun(history, s.id).length +
+          outgoingRun(context.laterWeekends, s.id).length >
+          0,
     );
     const placesByShare = weekendTargets(context).size > 0;
     const again = placesByShare || arrivesWithRun;
@@ -1501,6 +1519,7 @@ async function runLockedJob(
         context: {
           ...context,
           fairnessHistory,
+          laterWeekends: fairnessHistory ? context.laterWeekends : undefined,
           recentWeekends: recentWeekends(
             history!,
             context.unitConfig?.schedulePeriodWeeks ?? 6,

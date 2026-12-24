@@ -14,22 +14,29 @@ import { roleLabel } from "@/lib/staffing/labels";
 
 /**
  * One state holding `assignments` and, from the context, the outside rows (so
- * boundary rest/consecutive/60h checks stay valid) and the record of earlier
- * schedules (so runs of weekends are seen across the start). Hand it the
+ * boundary rest/consecutive/60h checks stay valid) and the records of earlier
+ * and later schedules (so runs of weekends are seen across both ends). Hand it the
  * context: a state made from the rows alone does not know the earlier weekends
  * (a test holds the scheduler to it). A bare list of outside rows is for tests.
  */
 export function buildStateFrom(
   assignments: readonly AssignmentDraft[],
   context?:
-    | Pick<SchedulerContext, "priorAssignments" | "fairnessHistory">
+    | Pick<
+        SchedulerContext,
+        "priorAssignments" | "fairnessHistory" | "laterWeekends"
+      >
     | readonly AssignmentDraft[],
 ): SchedulerState {
-  const { priorAssignments, fairnessHistory } = isRows(context)
-    ? { priorAssignments: context, fairnessHistory: undefined }
+  const { priorAssignments, fairnessHistory, laterWeekends } = isRows(context)
+    ? {
+        priorAssignments: context,
+        fairnessHistory: undefined,
+        laterWeekends: undefined,
+      }
     : (context ?? {});
   const s = new SchedulerState();
-  s.useHistory(fairnessHistory);
+  s.useHistory(fairnessHistory, laterWeekends);
   for (const a of assignments) s.addAssignment(a);
   for (const p of priorAssignments ?? []) s.addAssignment(p);
   return s;

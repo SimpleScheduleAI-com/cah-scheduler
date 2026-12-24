@@ -6,8 +6,8 @@
  * A weekend is the Saturday-anchored id of `getWeekendId` (Saturday and its
  * Sunday are one weekend). Two weekends are in a row when their Saturdays are
  * 7 days apart. A nurse's weekends are those she works in this schedule
- * ("own") and those she works in other schedules or just outside the period
- * (the scheduler's `priorAssignments`, the rows `weekend-limit.ts` reads): the
+ * ("own") and those she works in other schedules, inside the period (the
+ * scheduler's `priorAssignments`) or outside it (the two records below): the
  * outside ones lengthen a run, and a run counts only when it holds at least one
  * weekend of this schedule; the "Consecutive Weekends Penalty" rule reads it
  * here too. Who is counted is the caller's choice (regular staff,
@@ -16,14 +16,16 @@
  * The weekends before the schedule come from the record of earlier schedules
  * (`FairnessHistory`, 1.34.0), not from the 7 days of `priorAssignments`:
  * callers with a context hand `runOutsideRows(priorAssignments, record)` as the
- * outside rows. `SchedulerState.worksWeekend` answers from the same record for
- * the steps that ask the working state.
+ * outside rows. For the generator the weekends after it come from a record too
+ * (`LaterWeekends`, 1.37.2; `decidingRunRows`). `SchedulerState.worksWeekend`
+ * answers from the same two records for the steps that ask the working state.
  */
 import { addDays, getWeekendId, isWeekend } from "@/lib/date/week";
 import {
   incomingRun,
   type EarlierWeekends,
 } from "@/lib/history/fairness-history";
+import { outgoingRun, type LaterWeekends } from "@/lib/history/later-weekends";
 
 /** One nurse's runs, against the unit's maximum. */
 export interface NurseRuns {
@@ -100,27 +102,56 @@ export interface RunRow {
 }
 
 /**
- * The outside rows a run count reads, given the context's outside rows and the
- * record of earlier schedules. With a record it alone answers for the days
- * before the schedule: the outside rows dated there are left out (they come
- * from every schedule, abandoned drafts included) and the weekends each nurse
- * arrives with are added, one row per weekend, dated its Saturday. Without one
- * the days before are read as they are.
+ * The outside rows a run count reads when it looks back only, given the
+ * context's outside rows and the record of earlier schedules. With a record it
+ * alone answers for the days before the schedule: the outside rows dated there
+ * are left out (they come from every schedule, abandoned drafts included) and
+ * the weekends each nurse arrives with are added, one row per weekend, dated its
+ * Saturday. Without one the days before are read as they are.
  *
  * A schedule's figures look back only (1.37.0): the rule, the cards, the
  * schedule page and the export leave out the rows of a later schedule, whose own
  * page counts the run, and name the runs that go on into it in a line of their
- * own (`runsAcross`). Everything the generator decides with passes `laterToo`,
- * so that it does not build a run into a schedule made already.
+ * own (`runsAcross`). What the generator decides with is `decidingRunRows`.
  */
 export function runOutsideRows(
   outside: readonly RunRow[],
   history: EarlierWeekends | undefined,
-  laterToo = false,
 ): readonly RunRow[] {
-  const read = laterToo
-    ? outside
-    : outside.filter((r) => (r.window ?? r.outsideWindow) !== "after");
+  return withEarlier(
+    outside.filter((r) => (r.window ?? r.outsideWindow) !== "after"),
+    history,
+  );
+}
+
+/**
+ * The outside rows of a run count the generator decides with: as
+ * `runOutsideRows`, and the weekends worked in later schedules that exist
+ * already, so that it does not build a run into one. They come from
+ * `laterWeekends`, as far as a run goes on, and not from the 7 days after the
+ * end the context's rows hold; without it (no later schedule, or a build that
+ * leaves the records out) those rows are read as they are.
+ */
+export function decidingRunRows(context: {
+  priorAssignments?: readonly RunRow[];
+  fairnessHistory?: EarlierWeekends;
+  laterWeekends?: LaterWeekends;
+}): readonly RunRow[] {
+  const outside = context.priorAssignments ?? [];
+  const later = context.laterWeekends;
+  if (!later) return withEarlier(outside, context.fairnessHistory);
+  const rows = outside.filter((r) => r.date <= later.after);
+  for (const staffId of later.worked.keys())
+    for (const date of outgoingRun(later, staffId))
+      rows.push({ staffId, date });
+  return withEarlier(rows, context.fairnessHistory);
+}
+
+/** `read` with the record of earlier schedules in place of its rows before the start. */
+function withEarlier(
+  read: readonly RunRow[],
+  history: EarlierWeekends | undefined,
+): readonly RunRow[] {
   if (!history) return read;
   const rows: RunRow[] = read.filter((r) => r.date >= history.before);
   for (const staffId of history.earlierWeekends.keys())
@@ -172,7 +203,7 @@ export function longestRunByStaff(
 /**
  * The counted nurses with a run over the maximum that holds a weekend of this
  * schedule and one of a later schedule, each with the later weekends in it.
- * `earlierRows` as `runOutsideRows` gives them without `laterToo`; `laterRows`
+ * `earlierRows` as `runOutsideRows` gives them; `laterRows`
  * the later schedules' weekend shifts, all of them, not only the first week's.
  */
 export function runsAcross(

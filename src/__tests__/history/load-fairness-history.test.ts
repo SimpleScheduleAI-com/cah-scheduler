@@ -11,7 +11,7 @@ import {
   useScratchDatabase,
 } from "../integration/sample-harness";
 
-const counter = vi.hoisted(() => ({ loads: 0 }));
+const counter = vi.hoisted(() => ({ loads: 0, later: 0 }));
 // Counted at the pure half (the loader calls it once per load): the loader
 // itself holds the database handle, which each test opens anew.
 vi.mock("@/lib/history/fairness-history", async (original) => {
@@ -24,6 +24,18 @@ vi.mock("@/lib/history/fairness-history", async (original) => {
     ) => {
       counter.loads++;
       return real.buildFairnessHistory(...args);
+    },
+  };
+});
+vi.mock("@/lib/history/later-weekends", async (original) => {
+  const real = await original<typeof import("@/lib/history/later-weekends")>();
+  return {
+    ...real,
+    buildLaterWeekends: (
+      ...args: Parameters<typeof real.buildLaterWeekends>
+    ) => {
+      counter.later++;
+      return real.buildLaterWeekends(...args);
     },
   };
 });
@@ -153,5 +165,23 @@ describe("how often the record is read", () => {
     counter.loads = 0;
     evaluateSchedule(w.february);
     expect(counter.loads).toBe(1);
+  });
+
+  it("the weekends of a later schedule once for a whole generation, and never for the rules", async () => {
+    const w = await world();
+    for (const date of ["2027-02-06", "2027-02-13"])
+      w.work(w.nurses[0].id, date, "assigned", w.february);
+    const { runGenerationJob } = await import("@/lib/engine/scheduler/runner");
+    const job = w.db
+      .insert(w.schema.generationJob)
+      .values({ scheduleId: w.january, status: "pending", progress: 0 })
+      .returning()
+      .get();
+    counter.later = 0;
+    await runGenerationJob(job.id, w.january, { seed: 1 });
+    expect(counter.later).toBe(1);
+    const { evaluateSchedule } = await import("@/lib/engine/rule-engine");
+    evaluateSchedule(w.january);
+    expect(counter.later).toBe(1);
   });
 });
