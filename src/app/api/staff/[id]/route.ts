@@ -11,6 +11,7 @@ import { deleteRefusal, staffRecords } from "@/lib/staff/staff-records";
 import { roleLabel } from "@/lib/staffing/labels";
 import { resolveStaffUnits } from "@/lib/units/names";
 import { parseHourlyRate } from "@/lib/cost/rate";
+import { figureFieldsOf } from "@/lib/staff/figure-fields";
 import {
   isUnschedulable,
   UNSCHEDULABLE_MESSAGE,
@@ -142,10 +143,9 @@ export async function PUT(
       description: `Staff record updated: ${updated.firstName} ${updated.lastName}`,
       // Audit entries are shown on a page other roles may read: record that
       // the rate changed, never its value.
+      previousState: current ? figureFieldsOf(current) : undefined,
       newState: {
-        isActive: updated.isActive,
-        role: updated.role,
-        fte: updated.fte,
+        ...figureFieldsOf(updated),
         hourlyRateChanged:
           rate.rate !== undefined &&
           (current?.hourlyRate ?? null) !== (updated.hourlyRate ?? null),
@@ -183,10 +183,7 @@ export async function DELETE(
         entityId: id,
         action: "deleted",
         description: `Staff member removed: ${existing.firstName} ${existing.lastName} (${roleLabel(existing.role)})`,
-        previousState: {
-          role: existing.role,
-          employmentType: existing.employmentType,
-        },
+        previousState: figureFieldsOf(existing),
         performedBy: "nurse_manager",
       })
       .run();

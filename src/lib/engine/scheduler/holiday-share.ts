@@ -31,9 +31,9 @@ import type { FairnessHistory } from "@/lib/history/fairness-history";
 import type { HolidayShareFigures } from "@/lib/scenarios/fairness-order";
 import { canBeCharge } from "@/lib/staffing/qualifications";
 import { isHomeStaff, isRegularStaff } from "./contract";
-import { passesHardRules } from "./eligibility";
 import type { AssignmentDraft, SchedulerContext } from "./types";
 import { buildStateFrom } from "./understaffed";
+import { nobodyElseCould } from "./weekend-reasons";
 
 const EPS = 1e-6;
 const NONE: ReadonlySet<string> = new Set();
@@ -351,16 +351,7 @@ function onlyChargeOn(
     .filter((r) => {
       const shift = context.shiftMap.get(r.shiftId);
       if (!shift) return false;
-      const on = new Set(
-        state.getShiftAssignments(r.shiftId).map((a) => a.staffId),
-      );
-      return !context.staffList.some(
-        (s) =>
-          s.id !== staffId &&
-          s.isActive &&
-          canBeCharge(s) &&
-          (on.has(s.id) || passesHardRules(s, shift, state, context)),
-      );
+      return nobodyElseCould(canBeCharge, staffId, shift, state, context);
     })
     .map((r) => facts.nameOf.get(facts.keyOf.get(r.date)!)!);
   return [...new Set(names)];

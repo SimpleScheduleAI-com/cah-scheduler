@@ -30,9 +30,11 @@ undone. No database change.
 - **A charge place says whom to ask an agency for:** "charge-qualified RN, ICU, Fri, Jan 8".
 - **A nurse is told at once** when the manager logs an open swap request in the nurse's name.
 - **An option card says when its figures are no longer today's:** "These figures are from when
-  the options were made (Dec 24, 2026, 1:53 AM). The schedule or an earlier schedule has changed
-  since; the schedule page shows today's figures." The stored figures are not worked out again:
-  they are why the option was made.
+  the options were made (Dec 24, 2026, 1:53 AM). Shifts, approved leave, a staff record or a
+  setting they are counted from has changed since; the schedule page shows today's figures." It
+  comes up for anything the figures are counted from, earlier schedules included. The stored
+  figures are not worked out again: they are why the option was made. Changes of preferences,
+  unit settings and holidays, and what changed in a staff record, are now in the change log.
 
 ### Changed
 
@@ -69,6 +71,11 @@ undone. No database change.
 - **The Holiday Fairness flag names the holidays and their days:** "Ann Lee worked Thanksgiving
   (Thu, Nov 26) and Christmas (Fri, Dec 25); 2 of the 3 holidays she could work in the last
   twelve months, above her fair number of 0.9".
+- **"Still high over six months" gives the real reason** when few nurses could take the weekends:
+  "the only charge nurse free on all 4 weekends worked in this schedule", the only RN free to
+  supervise a Level 2 nurse, or every other RN on leave, already working or at the weekend limit.
+  It used to say only "no trade was possible". The schedule page says it too. How schedules are
+  made is unchanged.
 - **"Swap with" lists only colleagues who could do the swap,** and both nurses are told when the
   manager records that they agreed. Only swaps ready for the manager are counted.
 - **A decided leave request cannot be deleted,** and neither can a staff member with shifts,

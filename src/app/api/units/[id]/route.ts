@@ -10,6 +10,7 @@ import {
 import { eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { matchUnitName } from "@/lib/units/names";
+import { logAuditEvent } from "@/lib/audit/logger";
 
 export async function GET(
   _request: Request,
@@ -57,6 +58,7 @@ export async function PUT(
     }
   }
 
+  const before = db.select().from(unit).where(eq(unit.id, id)).get();
   const updated = db
     .update(unit)
     .set({
@@ -85,6 +87,16 @@ export async function PUT(
   if (!updated) {
     return NextResponse.json({ error: "Unit not found" }, { status: 404 });
   }
+
+  // The weekend settings are in it: the options' figures are counted with them.
+  logAuditEvent({
+    entityType: "unit",
+    entityId: id,
+    action: "updated",
+    description: `Unit settings updated: ${updated.name}`,
+    previousState: before,
+    newState: updated,
+  });
 
   return NextResponse.json(updated);
 }

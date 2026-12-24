@@ -14,6 +14,7 @@ import {
 } from "@/lib/engine/scheduler/holiday-share";
 import type { SchedulerContext } from "@/lib/engine/scheduler/types";
 import { weekendShareFigures } from "@/lib/engine/scheduler/weekend-fair-number";
+import { withWeekendReasons } from "@/lib/engine/scheduler/weekend-reasons";
 import { figureOptionsOf } from "@/lib/engine/scheduler/weekends-worked";
 import { workingDrafts } from "@/lib/staffing/hours-against-contract";
 import {
@@ -59,7 +60,8 @@ export function scheduleFairness(scheduleId: string): {
   const figures = fairnessFigures(rows, context.staffMap, options);
   const weekendRuns = figures.weekendRuns!;
   const weekendLimit = figures.weekendLimit!;
-  const weekendShare = weekendShareFigures(rows, context);
+  const share = weekendShareFigures(rows, context);
+  const weekendShare = share && withWeekendReasons(share, rows, context);
   const holidayShare = holidayShareFigures(rows, context);
   const here = [...holidayNumbers(rows, context).values()]
     .filter((n) => n.fairNumber !== null)

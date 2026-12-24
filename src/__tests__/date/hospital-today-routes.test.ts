@@ -37,6 +37,8 @@ describe("in the evening, on a server that is a day ahead", () => {
 
   it("a colleague's shift tonight can still be asked for, up to 35 days ahead", async () => {
     const w = await world();
+    // The April nights lie inside the schedule's dates, as real ones do.
+    w.db.update(w.schema.schedule).set({ endDate: "2026-04-26" }).run();
     const mine = w.put("ann", day(20));
     for (const date of [day(3), day(4), "2026-04-08", "2026-04-09"])
       w.put("bea", date, "ms-night");

@@ -314,6 +314,21 @@ export interface LowWeekendNurse {
   avoidsWeekends?: boolean;
 }
 
+/**
+ * What kept weekends of this schedule with a nurse (1.37.0): of her `of`
+ * weekends in it, those on which nobody else could be charge nurse, nobody else
+ * could supervise a Level 2 nurse, or no other nurse of her role could work,
+ * with what kept those off (`why`). Each weekend is counted once.
+ */
+export interface WeekendDuty {
+  of: number;
+  charge: number;
+  supervisor: number;
+  others: number;
+  why: ("leave" | "working" | "limit" | "rules")[];
+  role: string;
+}
+
 /** One nurse far above her fair number of weekends over six months, with what is known of why (1.35.1). */
 export interface HighWeekendNurse {
   staffId: string;
@@ -333,6 +348,8 @@ export interface HighWeekendNurse {
     limit: number;
     some: boolean;
   };
+  /** What kept the weekends with her; not stored before 1.37.0. */
+  duty?: WeekendDuty;
   /** Generated options only: as for a low nurse. */
   tradeWorse?: WeekendShareRefusal;
 }

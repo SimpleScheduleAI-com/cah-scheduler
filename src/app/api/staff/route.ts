@@ -14,6 +14,7 @@ import {
   competencyLevelOf,
 } from "@/lib/staffing/competency-level";
 import { parseHourlyRate } from "@/lib/cost/rate";
+import { figureFieldsOf } from "@/lib/staff/figure-fields";
 import {
   isUnschedulable,
   UNSCHEDULABLE_MESSAGE,
@@ -115,11 +116,7 @@ export async function POST(request: Request) {
       entityId: newStaff.id,
       action: "created",
       description: `Staff member created: ${newStaff.firstName} ${newStaff.lastName} (${roleLabel(newStaff.role)}, ${newStaff.employmentType})`,
-      newState: {
-        role: newStaff.role,
-        employmentType: newStaff.employmentType,
-        fte: newStaff.fte,
-      },
+      newState: figureFieldsOf(newStaff),
       performedBy: "nurse_manager",
     })
     .run();

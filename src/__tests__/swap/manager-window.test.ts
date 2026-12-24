@@ -87,6 +87,129 @@ describe('"Swap with" in the manager\'s window', () => {
     ]);
   });
 
+  /** Another schedule of Med-Surg over the same dates, with bea on Wednesday. */
+  const another = (
+    w: Awaited<ReturnType<typeof world>>,
+    id: string,
+    status: "draft" | "published" | "archived",
+    over: Record<string, unknown> = {},
+  ) => {
+    w.db
+      .insert(w.schema.schedule)
+      .values({
+        id,
+        name: id,
+        startDate: MON,
+        endDate: "2027-03-28",
+        unit: "Med-Surg",
+        status,
+        createdAt: "2030-01-01 00:00:00",
+        ...over,
+      })
+      .run();
+    w.db
+      .insert(w.schema.shift)
+      .values({
+        id: `${id}-${WED}`,
+        scheduleId: id,
+        shiftDefinitionId: "ms-day",
+        date: WED,
+      })
+      .run();
+    w.db
+      .insert(w.schema.assignment)
+      .values({
+        id: `bea@${id}`,
+        scheduleId: id,
+        shiftId: `${id}-${WED}`,
+        staffId: "bea",
+      })
+      .run();
+  };
+
+  it("a colleague counts only with a shift in the real schedule, and then her shifts are listed", async () => {
+    const w = await world();
+    another(w, "newer draft", "draft");
+    another(w, "archived draft", "archived");
+    another(w, "archived posted", "archived", {
+      publishedAt: "2029-01-01T00:00:00.000Z",
+    });
+    w.db
+      .update(w.schema.schedule)
+      .set({ publishedAt: "2031-01-01T00:00:00.000Z" })
+      .where(w.eq(w.schema.schedule.id, "ms"))
+      .run();
+    /** The second list of the window: the chosen colleague's shifts. */
+    const shifts = async () => {
+      const route = await import("@/app/api/assignments/route");
+      const res = await route.GET(
+        request("GET", "/api/assignments?staffId=bea"),
+      );
+      return ((await res.json()) as { id: string }[]).map((a) => a.id);
+    };
+    /** The nurse's own list on her phone. */
+    const onHerPhone = async () => {
+      const route = await import("@/app/api/my/swap-options/route");
+      const res = await route.GET(
+        request(
+          "GET",
+          `/api/my/swap-options?assignmentId=${w.ann}`,
+          undefined,
+          NURSE("ann"),
+        ),
+      );
+      const list = (await res.json()) as {
+        staffId: string;
+        assignments: { assignmentId: string }[];
+      }[];
+      return list
+        .find((c) => c.staffId === "bea")!
+        .assignments.map((a) => a.assignmentId);
+    };
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-02-20T18:00:00Z"));
+    try {
+      expect((await w.colleagues(w.ann)).body.colleagues).toEqual([]);
+      expect(await shifts()).toEqual([]);
+      expect(await onHerPhone()).toEqual([]);
+
+      const bea = w.give("bea", WED);
+      expect((await w.colleagues(w.ann)).body.colleagues).toEqual([
+        { staffId: "bea", assignmentIds: [bea] },
+      ]);
+      expect(await shifts()).toEqual([bea]);
+      expect(await onHerPhone()).toEqual([bea]);
+
+      // Two posted: the one posted last is the real one, on every list.
+      another(w, "posted later", "published", {
+        publishedAt: "2032-01-01T00:00:00.000Z",
+      });
+      expect((await w.colleagues(w.ann)).body.colleagues).toEqual([
+        { staffId: "bea", assignmentIds: ["bea@posted later"] },
+      ]);
+      expect(await shifts()).toEqual(["bea@posted later"]);
+      expect(await onHerPhone()).toEqual(["bea@posted later"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("nobody works on under an archived schedule, also a posted one", async () => {
+    const w = await world();
+    w.db.delete(w.schema.assignment).run();
+    w.db
+      .update(w.schema.schedule)
+      .set({ status: "archived", publishedAt: "2027-01-01T00:00:00.000Z" })
+      .where(w.eq(w.schema.schedule.id, "ms"))
+      .run();
+    w.give("bea", WED);
+    const icu = w.give("ann", FRI, { scheduleId: "icu" });
+    expect((await w.colleagues(icu)).body.colleagues).toEqual([]);
+    const route = await import("@/app/api/assignments/route");
+    const res = await route.GET(request("GET", "/api/assignments?staffId=bea"));
+    expect(await res.json()).toEqual([]);
+  });
+
   it("says why nobody is listed", async () => {
     const w = await world();
     expect((await w.colleagues(w.annIcu)).body).toEqual({

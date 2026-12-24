@@ -340,6 +340,7 @@ This is a firm rule, not just a preference — a 0.5 FTE nurse working 36 hours 
   - Both nurses keep their hours over the whole schedule; a trade can move a shift from one week to another. Only when a nurse with too many weekends gives one away does each week keep its contract hours as well (version 1.36).
   - The cards and the schedule page then say both: "Weekends worked per nurse in this schedule: 1 to 2. Over the last six months, this schedule included: 5 to 7." and, for example, "Still low over six months: Vincent Alvarez, 3 weekends (fair number 6; on leave for 4 of the 30)."
   - Nurses far above their number are named too, with the reason (version 1.35.1): "Still high over six months: Tamara Hughes, 9 weekends (fair number 6.2; the full-time RNs below their number already work the weekend limit, 3 of 6)." That one means there is nobody left to take a weekend from her: the full-time nurses are at the most weekends you allow.
+  - When few nurses could take the weekends, the line says so (version 1.37): "Andre Castillo, 10 weekends (fair number 3.9; the only charge nurse free on all 4 weekends worked in this schedule)". It says the same for the only RN free to supervise a Level 2 nurse in the ICU or ER, and when every other nurse of the role was on leave, already working or at the weekend number. "No trade was possible" is left for when none of these is the reason.
   - The first schedule you make has nothing to look back at and is counted by itself.
 
 **A Saturday or Sunday day off can give way (founder, December 2026).** If a regular nurse asked for Saturday or Sunday off, the app honours it unless keeping it would put another regular nurse over the weekend number or over the weekends-in-a-row limit, or leave another nurse with a single-day weekend. Since version 1.33 it also gives way when the nurse herself is a whole weekend or more below her fair number (above). Then the wish gives way and she works that day. She is never pushed over her own weekend number, her own weekends-in-a-row limit, her contract hours or into overtime because of it. Nurses exempt from weekends are not affected. Weekday days off, shift-type wishes and "avoid weekends" are ordinary preferences and do not give way. When a weekend day off gave way, the flag on that shift says so, and the option card shows a "Weekend days off" line.
@@ -384,7 +385,7 @@ This is a firm rule, not just a preference — a 0.5 FTE nurse working 36 hours 
 
 ### 4. Holiday Fairness
 
-**What it means:** Holiday shifts should be distributed evenly **across the year** (not per schedule period).
+**What it means:** Holiday shifts should be distributed evenly **over the last twelve months** (not per schedule period).
 
 **How it works:**
 

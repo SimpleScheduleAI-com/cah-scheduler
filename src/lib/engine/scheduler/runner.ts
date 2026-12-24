@@ -51,6 +51,7 @@ import {
   withTradeRefusal,
   type WeekendShareOutcome,
 } from "./weekend-share-step";
+import { withWeekendReasons } from "./weekend-reasons";
 import { approvedLeaveCheck } from "@/lib/leave/approved-leave";
 import { withExchangeRefusal } from "./holiday-exchange-step";
 import { holidayShareFigures } from "./holiday-share";
@@ -471,7 +472,11 @@ export function measureCandidate(
   // build, stored with the option so a later edit of a nurse does not change
   // what its card says.
   const share = weekendShareFigures(assignments, context);
-  if (share) figures.weekendShare = withTradeRefusal(share, weekendTrade);
+  if (share)
+    figures.weekendShare = withTradeRefusal(
+      withWeekendReasons(share, assignments, context),
+      weekendTrade,
+    );
   // Holidays over twelve months (1.36.0), stored for the same reason.
   const holidays = holidayShareFigures(assignments, context);
   if (holidays)

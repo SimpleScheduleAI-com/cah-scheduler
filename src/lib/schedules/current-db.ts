@@ -3,7 +3,11 @@ import {
   loadHistorySchedules,
   type ScheduleRow,
 } from "@/lib/history/load-real-work";
-import { shownSchedule, type ShownSchedule } from "@/lib/schedules/current";
+import {
+  realShifts,
+  shownSchedule,
+  type ShownSchedule,
+} from "@/lib/schedules/current";
 
 export type { ScheduleRow };
 
@@ -13,6 +17,18 @@ export const loadAllSchedules = loadHistorySchedules;
 /** Every schedule that is not archived. */
 export function loadSchedules(): ScheduleRow[] {
   return loadAllSchedules().filter((s) => s.status !== "archived");
+}
+
+/**
+ * Whether a shift still to come is real work (`realShifts`), for the lists that
+ * offer shifts to swap: the manager's two and the nurse's.
+ */
+export function comingRealWork(): (shift: {
+  scheduleId: string;
+  date: string;
+}) => boolean {
+  const { waits } = realShifts(loadAllSchedules());
+  return ({ scheduleId, date }) => waits({ scheduleId, date, isOver: false });
 }
 
 /** The schedule a unit shows today (null: every unit), read from the database. */

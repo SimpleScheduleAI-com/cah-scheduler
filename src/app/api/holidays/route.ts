@@ -3,6 +3,7 @@ import { publicHoliday } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { yearOfDateString } from "@/lib/holidays/standard-holidays";
+import { logHolidayChange } from "@/lib/holidays/log-holiday-change";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -37,5 +38,6 @@ export async function POST(request: Request) {
     .returning()
     .get();
 
+  logHolidayChange(null, newHoliday);
   return NextResponse.json(newHoliday, { status: 201 });
 }

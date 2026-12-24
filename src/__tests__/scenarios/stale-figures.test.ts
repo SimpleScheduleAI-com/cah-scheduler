@@ -171,13 +171,381 @@ describe("figures stored on an option", () => {
   });
 });
 
+/** Every kind of change the figures are counted from, through the real route. */
+describe("figures are old after", () => {
+  /** World plus the routes; the February shift is bea's weekend one, ann keeps February a real draft. */
+  async function more() {
+    const w = await world();
+    const sat = w.work("bea", "2026-02-21", "feb");
+    // The options are made after that.
+    w.log("schedule", "ms", "schedule_auto_generated", { createdAt: MADE });
+    const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
+    const status = async (id: string, to: string) => {
+      const route = await import("@/app/api/schedules/[id]/route");
+      const res = await route.PUT(
+        request("PUT", `/api/schedules/${id}`, { status: to, reason: "x" }),
+        ctx(id),
+      );
+      expect(res.status).toBe(200);
+    };
+    const staffPut = async (id: string, body: Record<string, unknown>) => {
+      const route = await import("@/app/api/staff/[id]/route");
+      const res = await route.PUT(
+        request("PUT", `/api/staff/${id}`, body),
+        ctx(id),
+      );
+      expect(res.status).toBe(200);
+    };
+    const publishFeb = () =>
+      w.db
+        .update(w.schema.schedule)
+        .set({ status: "published", publishedAt: "2026-02-01T00:00:00.000Z" })
+        .where(w.eq(w.schema.schedule.id, "feb"))
+        .run();
+    expect(await w.stale()).toEqual(NO);
+    return { ...w, sat, ctx, status, staffPut, publishFeb };
+  }
+  type W = Awaited<ReturnType<typeof more>>;
+
+  const KINDS: [string, (w: W) => unknown][] = [
+    [
+      "leave approved over a shift of the earlier schedule",
+      async (w) => {
+        w.publishFeb();
+        w.leave("bea", "2026-02-21");
+        expect((await w.approve()).status).toBe(200);
+        expect(w.statusOf(w.sat)).toBe("cancelled");
+      },
+    ],
+    [
+      "leave approved over a shift of the schedule itself",
+      async (w) => {
+        w.leave("bea", day(9));
+        expect((await w.approve()).status).toBe(200);
+      },
+    ],
+    [
+      "leave approved on days of this schedule without a shift",
+      async (w) => {
+        w.leave("ann", day(14), day(15));
+        expect((await w.approve()).status).toBe(200);
+      },
+    ],
+    [
+      "leave approved on past days without a shift",
+      async (w) => {
+        w.leave("ann", "2025-11-26", "2025-11-28");
+        expect((await w.approve()).status).toBe(200);
+      },
+    ],
+    [
+      "an approved leave cancelled",
+      async (w) => {
+        w.leave("ann", day(14), day(15), { status: "approved" });
+        const res = await w.decide("leave", {
+          status: "cancelled",
+          cancelReason: "Trip off",
+        });
+        expect(res.status).toBe(200);
+      },
+    ],
+    [
+      "a nurse added by hand",
+      async (w) => {
+        const route =
+          await import("@/app/api/schedules/[id]/assignments/route");
+        const res = await route.POST(
+          request("POST", "/api/schedules/ms/assignments", {
+            shiftId: w.addShift(day(12), "ms-day", "ms"),
+            staffId: "ann",
+            reason: "short",
+          }),
+          w.ctx("ms"),
+        );
+        expect(res.status).toBe(201);
+      },
+    ],
+    [
+      "a nurse removed by hand",
+      async (w) => {
+        const route =
+          await import("@/app/api/schedules/[id]/assignments/route");
+        const res = await route.DELETE(
+          request(
+            "DELETE",
+            `/api/schedules/ms/assignments?assignmentId=${w.own}&reason=low`,
+          ),
+        );
+        expect(res.status).toBe(200);
+      },
+    ],
+    [
+      "a callout on the earlier schedule",
+      async (w) => {
+        w.publishFeb();
+        w.log("callout", "gone", "callout_logged", {
+          newState: { shiftId: w.assignmentRow(w.sat).shiftId },
+        });
+      },
+    ],
+    [
+      "a callout filled",
+      (w) =>
+        w.log("assignment", "ann", "manual_assignment", {
+          newState: { shiftId: w.assignmentRow(w.own).shiftId },
+        }),
+    ],
+    [
+      "a nurse put back on a shift",
+      (w) => w.log("assignment", w.own, "updated"),
+    ],
+    [
+      "an open shift filled",
+      (w) => {
+        const id = w.openShiftRow(w.own);
+        w.log("open_shift", id, "open_shift_filled");
+      },
+    ],
+    [
+      "a swap approved, between two schedules",
+      (w) => {
+        w.ask("s", [w.own, "bea"], [w.febShift, "ann"], "approved");
+        w.log("swap_request", "s", "swap_approved");
+      },
+    ],
+    [
+      "an open swap approved",
+      (w) => {
+        w.ask("s", [w.own, "bea"], undefined, "approved");
+        w.log("swap_request", "s", "open_swap_approved");
+      },
+    ],
+    [
+      "a new kind of entry about a shift, not on any list",
+      (w) => w.log("assignment", w.own, "pull_back"),
+    ],
+    [
+      "an option applied to the earlier schedule",
+      (w) => {
+        w.db
+          .insert(w.schema.scenario)
+          .values({ id: "feb option", scheduleId: "feb", name: "Cost" })
+          .run();
+        w.log("scenario", "feb option", "scenario_applied");
+      },
+    ],
+    [
+      "the earlier schedule archived",
+      async (w) => {
+        await w.status("feb", "archived");
+      },
+    ],
+    [
+      "another schedule of the same name published in the place of the earlier one",
+      async (w) => {
+        w.addSchedule("feb2", "draft");
+        w.db
+          .update(w.schema.schedule)
+          .set({
+            name: "February",
+            startDate: "2026-02-02",
+            endDate: "2026-03-01",
+            createdAt: "2026-01-10 09:00:00",
+          })
+          .where(w.eq(w.schema.schedule.id, "feb2"))
+          .run();
+        w.work("ann", "2026-02-11", "feb2");
+        expect(await w.stale()).toEqual(NO);
+        await w.status("feb2", "published");
+      },
+    ],
+    ["contract hours", (w) => w.staffPut("ann", { fte: 0.5 })],
+    ["the role", (w) => w.staffPut("ann", { role: "LPN" })],
+    ["the home unit", (w) => w.staffPut("ann", { homeUnit: "ICU" })],
+    ["weekend-exempt", (w) => w.staffPut("ann", { weekendExempt: true })],
+    ["the hire date", (w) => w.staffPut("ann", { hireDate: "2026-01-15" })],
+    ["a nurse marked inactive", (w) => w.staffPut("ann", { isActive: false })],
+    [
+      "the employment type",
+      (w) => w.staffPut("ann", { employmentType: "per_diem" }),
+    ],
+    [
+      "a nurse added",
+      async () => {
+        const route = await import("@/app/api/staff/route");
+        const res = await route.POST(
+          request("POST", "/api/staff", {
+            firstName: "New",
+            lastName: "Nurse",
+            role: "RN",
+            employmentType: "full_time",
+            fte: 1,
+            hireDate: "2026-03-02",
+            homeUnit: "Med-Surg",
+            icuCompetencyLevel: 3,
+          }),
+        );
+        expect(res.status).toBe(201);
+      },
+    ],
+    [
+      "a nurse deleted",
+      async (w) => {
+        w.db.delete(w.schema.assignment).run();
+        w.work("bea", "2026-02-10", "feb");
+        const route = await import("@/app/api/staff/[id]/route");
+        const res = await route.DELETE(
+          request("DELETE", "/api/staff/ann"),
+          w.ctx("ann"),
+        );
+        expect(res.status).toBe(200);
+      },
+    ],
+    [
+      "what a nurse asked for",
+      async () => {
+        const route =
+          await import("@/app/api/staff-preferences/[staffId]/route");
+        const res = await route.PUT(
+          request("PUT", "/api/staff-preferences/ann", { avoidWeekends: true }),
+          { params: Promise.resolve({ staffId: "ann" }) },
+        );
+        expect(res.status).toBeLessThan(300);
+      },
+    ],
+    [
+      "a holiday added to the list",
+      async () => {
+        const route = await import("@/app/api/holidays/route");
+        await route.POST(
+          request("POST", "/api/holidays", {
+            name: "Founders' Day",
+            date: "2025-10-01",
+          }),
+        );
+      },
+    ],
+    [
+      "a holiday taken off the list",
+      async (w) => {
+        const h = w.db
+          .insert(w.schema.publicHoliday)
+          .values({ name: "Christmas Day", date: "2025-12-25", year: 2025 })
+          .returning()
+          .get();
+        const route = await import("@/app/api/holidays/[id]/route");
+        await route.DELETE(
+          request("DELETE", `/api/holidays/${h.id}`),
+          w.ctx(h.id),
+        );
+      },
+    ],
+    [
+      "the unit's weekend limit",
+      async (w) => {
+        const u = w.db.select().from(w.schema.unit).all()[0];
+        expect(u.name).toBe("Med-Surg");
+        const route = await import("@/app/api/units/[id]/route");
+        await route.PUT(
+          request("PUT", `/api/units/${u.id}`, { weekendShiftsRequired: 2 }),
+          w.ctx(u.id),
+        );
+      },
+    ],
+  ];
+  it.each(KINDS)("%s", async (_, change) => {
+    const w = await more();
+    await change(w);
+    expect(await w.stale()).toEqual(YES);
+  });
+
+  const NOT: [string, (w: W) => unknown][] = [
+    [
+      "publishing the schedule itself",
+      async (w) => {
+        await w.status("ms", "draft");
+        await w.status("ms", "published");
+      },
+    ],
+    [
+      "publishing or unpublishing the only earlier schedule",
+      async (w) => {
+        await w.status("feb", "published");
+        await w.status("feb", "draft");
+      },
+    ],
+    [
+      "an edit of a staff record that no figure reads",
+      (w) => w.staffPut("ann", { phone: "555-0100", hourlyRate: 40 }),
+    ],
+    [
+      "a change of a nurse of another unit",
+      (w) => {
+        w.person("ivy", { homeUnit: "ICU" });
+        return w.staffPut("ivy", { fte: 0.5 });
+      },
+    ],
+    [
+      "leave of a nurse who does not share, or on days nobody reads",
+      async (w) => {
+        w.person("ivy", { homeUnit: "ICU" });
+        w.leave("ivy", day(14));
+        expect((await w.approve()).status).toBe(200);
+        w.db.delete(w.schema.staffLeave).run();
+        w.leave("ann", "2026-05-01");
+        expect((await w.approve()).status).toBe(200);
+      },
+    ],
+    [
+      "leave asked for, and denied",
+      async (w) => {
+        w.leave("ann", day(14));
+        expect((await w.deny()).status).toBe(200);
+      },
+    ],
+    [
+      "an open shift posted by hand, or cancelled",
+      async (w) => {
+        w.db
+          .update(w.schema.assignment)
+          .set({ status: "cancelled" })
+          .where(w.eq(w.schema.assignment.id, w.own))
+          .run();
+        const res = await w.createOpenShift({
+          shiftId: w.assignmentRow(w.own).shiftId,
+          originalStaffId: "bea",
+          reason: "other",
+        });
+        expect(res.status).toBe(201);
+        await w.putOpenShift(res.body.id, { action: "cancel" });
+      },
+    ],
+    [
+      "another setting of the unit",
+      async (w) => {
+        const u = w.db.select().from(w.schema.unit).all()[0];
+        const route = await import("@/app/api/units/[id]/route");
+        await route.PUT(
+          request("PUT", `/api/units/${u.id}`, { minStaffDay: 3 }),
+          w.ctx(u.id),
+        );
+      },
+    ],
+  ];
+  it.each(NOT)("but not after %s", async (_, change) => {
+    const w = await more();
+    await change(w);
+    expect(await w.stale()).toEqual(NO);
+  });
+});
+
 describe("the line", () => {
   it("says when the options were made, and where today's figures are", () => {
     const html = renderToStaticMarkup(
       createElement(StaleFiguresNote, { madeAt: "2026-12-24T07:53:00" }),
     );
     expect(html).toContain(
-      "These figures are from when the options were made (Dec 24, 2026, 7:53 AM). The schedule or an earlier schedule has changed since; the schedule page shows today&#x27;s figures.",
+      "These figures are from when the options were made (Dec 24, 2026, 7:53 AM). Shifts, approved leave, a staff record or a setting they are counted from has changed since; the schedule page shows today&#x27;s figures.",
     );
   });
 });

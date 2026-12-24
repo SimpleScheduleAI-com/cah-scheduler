@@ -10,6 +10,7 @@ import { eq, and, gte, lte, ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { hospitalToday } from "@/lib/date/hospital-time";
 import { addDays } from "@/lib/date/week";
+import { comingRealWork } from "@/lib/schedules/current-db";
 import { eligibleSwapColleagues } from "@/lib/swap/swap-options";
 import {
   nurseWithoutStaff,
@@ -22,7 +23,7 @@ import {
  * Nurse-facing. Given the session nurse and one of their own assignments,
  * returns colleagues eligible to swap with (active, SAME role, excluding self),
  * each with their upcoming assignments in published schedules over the next 35
- * days. Minimal payload — no sensitive fields.
+ * days, of two published ones the real one (`comingRealWork`). Minimal payload — no sensitive fields.
  *
  * Ownership: the requesting nurse is identified from the x-staff-id header (set
  * by middleware when AUTH_ENABLED). The `assignmentId` must belong to that
@@ -106,6 +107,7 @@ export async function GET(request: Request) {
     .select({
       staffId: assignment.staffId,
       assignmentId: assignment.id,
+      scheduleId: assignment.scheduleId,
       date: shift.date,
       shiftType: shiftDefinition.shiftType,
       startTime: shiftDefinition.startTime,
@@ -124,7 +126,8 @@ export async function GET(request: Request) {
         ne(assignment.id, assignmentId),
       ),
     )
-    .all();
+    .all()
+    .filter(comingRealWork());
 
   // Group upcoming assignments by colleague; drop rows outside the pool.
   const byStaff = new Map<

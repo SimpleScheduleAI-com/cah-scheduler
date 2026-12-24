@@ -33,6 +33,7 @@ import {
   pickByPenalty,
   softPenalty,
 } from "@/lib/engine/scheduler/scoring";
+import { withWeekendReasons } from "@/lib/engine/scheduler/weekend-reasons";
 import { withTradeRefusal } from "@/lib/engine/scheduler/weekend-share-step";
 import { tradeWeekends } from "@/lib/engine/scheduler/closing-phase";
 import { buildStateFrom } from "@/lib/engine/scheduler/understaffed";
@@ -347,6 +348,84 @@ describe("who is above her number, and why (1.35.1)", () => {
   it("without an earlier schedule nobody is named", () => {
     const alone = world(staff, null);
     expect(wordsOf(weekends("p", 4), alone).high).toBeNull();
+  });
+});
+
+/** The reviewer's case (1.37.0): few nurses can lead, and the others are away. */
+describe("why the weekends stay with a nurse who is above her number", () => {
+  const wordsOf = (
+    rows: AssignmentDraft[],
+    c: SchedulerContext,
+    where: "generated" | "now" = "generated",
+  ) =>
+    weekendShareWords(
+      withWeekendReasons(weekendShareFigures(rows, c)!, rows, c),
+      { andre: "Andre Castillo", mia: "Mia N" },
+      where,
+    )!.high!.shown;
+  const inCharge = (rows: AssignmentDraft[]) =>
+    rows.map((r) => ({ ...r, isChargeNurse: true }));
+  const lead = { isChargeNurseQualified: true, icuCompetencyLevel: 4 };
+  const plain = { isChargeNurseQualified: false, icuCompetencyLevel: 3 };
+  const before = { andre: 8, cleo: 0, bo: 0, dee: 0 };
+  const staff = [
+    nurse("andre", lead),
+    nurse("cleo", lead),
+    nurse("bo", plain),
+    nurse("dee", plain),
+  ];
+
+  it("the only charge nurse free, while the other one is on leave", () => {
+    const c = world(staff, before, [leave("cleo", START, END)]);
+    const rows = inCharge(weekends("andre", 4));
+    const why =
+      /^Still high over six months: Andre Castillo, 12 weekends \(fair number [\d.]+; the only charge nurse free on all 4 weekends worked in this schedule\)\.$/;
+    expect(wordsOf(rows, c)).toMatch(why);
+    // The schedule page says it too: it is about the schedule, not a trade.
+    expect(wordsOf(rows, c, "now")).toMatch(why);
+  });
+
+  it("on some of them only: the rest keeps what is said of trades", () => {
+    const c = world(staff, before, [
+      leave("cleo", HERE[0], addDays(HERE[1], 1)),
+    ]);
+    expect(wordsOf(inCharge(weekends("andre", 4)), c)).toContain(
+      "the only charge nurse free on 2 of the 4 weekends worked in this schedule; no trade was possible)",
+    );
+  });
+
+  it("the only one who can supervise a Level 2 nurse in the ICU", () => {
+    const team = [
+      nurse("andre", { ...lead, isChargeNurseQualified: false }),
+      nurse("mia", { ...plain, icuCompetencyLevel: 2 }),
+      nurse("bo", plain),
+    ].map((s) => ({ ...s, crossTrainedUnits: ["ICU"] }));
+    const c = world(team, { andre: 8, mia: 0, bo: 0 });
+    for (const s of c.shifts) s.unit = "ICU";
+    const rows = [...weekends("andre", 2), ...weekends("mia", 2)];
+    expect(wordsOf(rows, c)).toContain(
+      "the only RN free to supervise a Level 2 nurse on all 2 weekends worked in this schedule)",
+    );
+  });
+
+  it("every other nurse on leave, working already or at the limit", () => {
+    const c = world(staff, before, [
+      leave("cleo", START, END),
+      leave("dee", START, END),
+    ]);
+    const rows = [...weekends("andre", 1), ...weekends("bo", 1)];
+    expect(wordsOf(rows, c)).toContain(
+      "on the weekend worked in this schedule, every other RN who shares weekends was on leave or already working that weekend)",
+    );
+  });
+
+  it("falls back to the trade when somebody could have worked", () => {
+    const c = world(staff, before);
+    const rows = inCharge(weekends("andre", 2));
+    expect(wordsOf(rows, c)).toMatch(
+      /\(fair number [\d.]+; no trade was possible\)/,
+    );
+    expect(wordsOf(rows, c, "now")).toMatch(/\(fair number [\d.]+\)/);
   });
 });
 

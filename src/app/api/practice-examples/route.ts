@@ -29,6 +29,7 @@ import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import { REPLACED_NOTE } from "@/lib/schedules/replaced-record";
 import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
 import { hospitalToday } from "@/lib/date/hospital-time";
+import { logAuditEvent } from "@/lib/audit/logger";
 import { withAgreement } from "@/lib/swap/swap-agreement";
 
 /**
@@ -500,6 +501,20 @@ export async function GET() {
   });
 }
 
+/** Deletes a practice leave; the change log keeps what it was. */
+function removeLeave(id: string): void {
+  const was = db.select().from(staffLeave).where(eq(staffLeave.id, id)).get();
+  if (!was) return;
+  logAuditEvent({
+    entityType: "leave",
+    entityId: id,
+    action: "deleted",
+    description: `Practice leave removed (${was.startDate} to ${was.endDate})`,
+    previousState: was,
+  });
+  db.delete(staffLeave).where(eq(staffLeave.id, id)).run();
+}
+
 // ---------------------------------------------------------------------------
 // DELETE — deterministic teardown of the whole chain (idempotent)
 // ---------------------------------------------------------------------------
@@ -532,7 +547,7 @@ export async function DELETE() {
       if (!leave) continue;
       const ids = affectedAssignmentIds(leave);
       if (ids.length === 0) {
-        db.delete(staffLeave).where(eq(staffLeave.id, leave.id)).run();
+        removeLeave(leave.id);
         removed.leaves += 1;
         continue;
       }
@@ -604,7 +619,7 @@ export async function DELETE() {
       // approval sets them "cancelled"; a callout/open-shift fill sets the
       // original "called_out" (until 1.32.10). Either way, restore to
       // "assigned", but not a record of a schedule written again since.
-      const restore = db
+      const restored = db
         .update(assignment)
         .set({ status: "assigned", updatedAt: new Date().toISOString() })
         .where(
@@ -617,8 +632,18 @@ export async function DELETE() {
             or(isNull(assignment.notes), ne(assignment.notes, REPLACED_NOTE)),
           ),
         )
-        .run();
-      removed.restoredAssignments += restore.changes ?? 0;
+        .returning({ id: assignment.id })
+        .all();
+      removed.restoredAssignments += restored.length;
+      for (const { id } of restored)
+        logAuditEvent({
+          entityType: "assignment",
+          entityId: id,
+          action: "updated",
+          description:
+            "Put back on the shift, and any replacement taken off: practice examples removed",
+          newState: { status: "assigned" },
+        });
 
       // Replacements were deleted and originals restored — rebuild the
       // holiday credit for the shifts involved.
@@ -635,7 +660,7 @@ export async function DELETE() {
       reflagOvertimeForWeeks([leave.staffId], [leave.startDate]);
 
       // 2d. Delete the leave row.
-      db.delete(staffLeave).where(eq(staffLeave.id, leave.id)).run();
+      removeLeave(leave.id);
       removed.leaves += 1;
     }
 

@@ -20,6 +20,7 @@ import {
   type LowWeekendNurse,
   type OutsideWeekendShare,
   type WeekendShareFigures,
+  type WeekendDuty,
   type WeekendShareRefusal,
   type WorstOff,
 } from "./fairness-order";
@@ -357,11 +358,11 @@ export function weekendLimitLine(
 }
 
 /**
- * On an option whose schedule, or an earlier one it was counted with, changed
- * after it was made (`changedSinceMade`). `made`: when, as the page writes it.
+ * On an option when anything its figures were counted from changed after it was
+ * made (`changedSinceMade`). `made`: when, as the page writes it.
  */
 export const staleFiguresLine = (made: string): string =>
-  `These figures are from when the options were made (${made}). The schedule or an earlier schedule has changed since; the schedule page shows today's figures.`;
+  `These figures are from when the options were made (${made}). Shifts, approved leave, a staff record or a setting they are counted from has changed since; the schedule page shows today's figures.`;
 
 /** How many nurses a line on weekend shares names before "and N more" (1.33.0). */
 export const LOW_WEEKENDS_SHOWN = 3;
@@ -511,10 +512,51 @@ function lowWeekendReasons(
   return reasons;
 }
 
+const KEPT_OFF_WORDS = {
+  leave: "on leave",
+  working: "already working that weekend",
+  limit: "at the weekend limit",
+  rules: "kept off by a rest or hours rule",
+} as const;
+
+/** What kept weekends of this schedule with her (1.37.0), and whether that is all of them. */
+function dutyWords(duty: WeekendDuty): { words: string[]; all: boolean } {
+  const on = (n: number) =>
+    duty.of === 1
+      ? "on the weekend worked in this schedule"
+      : n === duty.of
+        ? `on all ${n} weekends worked in this schedule`
+        : `on ${n} of the ${duty.of} weekends worked in this schedule`;
+  const role = roleLabel(duty.role);
+  const { charge, supervisor, others } = duty;
+  return {
+    words: [
+      ...(charge ? [`the only charge nurse free ${on(charge)}`] : []),
+      ...(supervisor
+        ? [`the only RN free to supervise a Level 2 nurse ${on(supervisor)}`]
+        : []),
+      ...(others
+        ? [
+            `${on(others)}, every other ${role} who shares weekends was ${either(duty.why.map((k) => KEPT_OFF_WORDS[k]))}`,
+          ]
+        : []),
+    ],
+    all: charge + supervisor + others === duty.of,
+  };
+}
+
+/** "on leave, already working that weekend or at the weekend limit". */
+const either = (parts: string[]): string =>
+  parts.length < 2
+    ? parts.join("")
+    : `${parts.slice(0, -1).join(", ")} or ${parts.at(-1)}`;
+
 /**
- * Why she stays above her number (1.35.1), the first that is true: her weekends
- * are all from before; the nurses of her role below their number can take no
- * more; the trades would have made the schedule worse; no trade was possible.
+ * Why she stays above her number (1.35.1), what is known first: her weekends
+ * are all from before; nobody else could be charge nurse, supervise or work on
+ * them (1.37.0); the nurses of her role below their number can take no more. Of
+ * a trade only where none of these covers all her weekends here, or when trades
+ * would have made the schedule worse.
  */
 function highWeekendReasons(
   n: HighWeekendNurse,
@@ -522,8 +564,12 @@ function highWeekendReasons(
   where: WeekendShareWhere,
 ): string[] {
   const reasons = [`fair number ${n.fairNumber}`];
-  if (n.here === 0) reasons.push("none in this schedule, all from before");
-  else if (n.othersFull) {
+  if (n.here === 0)
+    return [...reasons, "none in this schedule, all from before"];
+  const duty = n.duty && dutyWords(n.duty);
+  if (duty) reasons.push(...duty.words);
+  if (duty?.all && !n.tradeWorse) return reasons;
+  if (n.othersFull) {
     const { role, fullTime, limit, some } = n.othersFull;
     reasons.push(
       `the ${fullTime ? "full-time " : ""}${roleLabel(role)}s below their number already work the weekend limit, ${limit} of ${share.weekends}${some ? ", or every weekend they can" : ""}`,

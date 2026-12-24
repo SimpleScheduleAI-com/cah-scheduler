@@ -2,7 +2,7 @@ import { db } from "@/db";
 import { assignment, shift, shiftDefinition, schedule } from "@/db/schema";
 import { eq, and, gte, ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { loadRealWork } from "@/lib/history/load-real-work";
+import { comingRealWork } from "@/lib/schedules/current-db";
 import { hospitalToday } from "@/lib/date/hospital-time";
 
 export async function GET(request: Request) {
@@ -17,7 +17,7 @@ export async function GET(request: Request) {
 
   // Only shifts that are real work: one in an archived or replaced draft cannot
   // be swapped (1.34.2).
-  const realWork = loadRealWork();
+  const isReal = comingRealWork();
   const rows = db
     .select({
       id: assignment.id,
@@ -47,7 +47,7 @@ export async function GET(request: Request) {
     )
     .orderBy(shift.date, shiftDefinition.startTime)
     .all()
-    .filter((r) => realWork.counts(r));
+    .filter(isReal);
 
   return NextResponse.json(rows);
 }
