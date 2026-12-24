@@ -10,6 +10,11 @@ import {
   LEGACY_SENTENCE,
   agencyLine,
   costCheckLine,
+  costCheckNote,
+  finalFillFolded,
+  weekendDaysOffFolded,
+  weekendDaysOffLine,
+  weekendHandOffFolded,
   isLegacySchedule,
   lessFairLine,
   notOfferedSentence,
@@ -173,6 +178,155 @@ describe("preferencesLine", () => {
         NAMES,
       ),
     ).toBe("Unmet preferences: 52 in total · most for one nurse 26 (2 nurses)");
+  });
+});
+
+describe("unmet preferences count the weekend days off too (1.38.0)", () => {
+  const limit = (misses: number) => ({
+    limit: 2,
+    weekends: 4,
+    most: worst(0),
+    over: [],
+    mostOver: 0,
+    totalOver: 0,
+    singleDays: 0,
+    weekendDaysOff: { misses, staffIds: ["carol"] },
+  });
+  it("never 'none' beside weekend days off that were worked", () => {
+    expect(preferencesLine(figures({ weekendLimit: limit(8) }), NAMES)).toBe(
+      "Unmet preferences: 8, all Saturday or Sunday days off",
+    );
+    expect(preferencesLine(figures({ weekendLimit: limit(1) }), NAMES)).toBe(
+      "Unmet preferences: 1, a Saturday or Sunday day off",
+    );
+    expect(preferencesLine(figures({ weekendLimit: limit(0) }), NAMES)).toBe(
+      "Unmet preferences: none",
+    );
+  });
+  it("with others: the total, how many are weekend days off, and the most without them", () => {
+    const f = (misses: number) =>
+      figures({
+        unmetPreferences: 4,
+        mostUnmetPreferences: worst(3, ["carol"]),
+        weekendLimit: limit(misses),
+      });
+    expect(preferencesLine(f(8), NAMES)).toBe(
+      "Unmet preferences: 12 in total, 8 of them regular nurses' Saturday or Sunday days off · most for one nurse, those 8 aside, 3 (Carol Ramirez)",
+    );
+    expect(preferencesLine(f(1), NAMES)).toBe(
+      "Unmet preferences: 5 in total, 1 of them a regular nurse's Saturday or Sunday day off · most for one nurse, that one aside, 3 (Carol Ramirez)",
+    );
+  });
+  it("the Cost card's comparison says it leaves them out", () => {
+    const fairness = figures({ weekendLimit: limit(8) });
+    const cost = figures({
+      unmetPreferences: 3,
+      mostUnmetPreferences: worst(1, ["marcus", "angela", "carol"]),
+      weekendLimit: limit(8),
+    });
+    const line = lessFairLine({
+      dollars: -90,
+      agencyShifts: 0,
+      floatShifts: null,
+      decidingStep: "mostUnmetPreferences",
+      figures: { fairness, cost },
+    } as VariantComparison)!;
+    expect(line).toContain(
+      "3 unmet preferences (regular nurses' Saturday and Sunday days off aside) where Fairness Optimized has none",
+    );
+  });
+});
+
+describe("short lines with the reason behind 'Why?' (1.38.0)", () => {
+  const f = figures({
+    weekendLimit: {
+      limit: 2,
+      weekends: 4,
+      most: worst(0),
+      over: [],
+      mostOver: 0,
+      totalOver: 0,
+      singleDays: 0,
+      weekendDaysOff: { misses: 8, staffIds: ["marcus", "carol"] },
+      handedOff: { perDiem: 2, staff: 0, agency: 2, traded: 2 },
+    },
+    finalFill: { gaveUpPlace: 2, keptExtra: 1 },
+  });
+  it.each([
+    [
+      weekendDaysOffFolded,
+      weekendDaysOffLine,
+      "Weekend days off: 2 nurses worked a preferred Saturday or Sunday off (8 shifts)",
+    ],
+    [
+      weekendHandOffFolded,
+      weekendHandOffLine,
+      "Weekend shifts handed off: 4 shifts to per-diem (2) and agency (2), 2 of them traded for the taker's weekday shifts of the same week",
+    ],
+    [
+      finalFillFolded,
+      finalFillLine,
+      "Charge nurse or supervisor added in the final check: 2 nurses gave up their shift; 1 shift keeps one extra nurse",
+    ],
+  ])("%o", (fold, whole, short) => {
+    const line = fold(f)!;
+    expect(line.short).toBe(short);
+    // Every word of the audit entry's line is in one of the two halves.
+    const said = `${line.short} ${line.why}`;
+    for (const word of whole(f)!.match(/[\w'-]+/g)!)
+      expect(said).toContain(word);
+    expect(fold(figures())).toBeNull();
+  });
+
+  it("a nurse who is still low: her count and fair number at once, the rest under Why", () => {
+    const n: LowWeekendNurse = {
+      staffId: "marcus",
+      worked: 3,
+      fairNumber: 6,
+      leaveWeekends: 4,
+      ofWeekends: 30,
+      weekendDaysOff: [],
+    };
+    const line = weekendShareWords(
+      {
+        weekends: 4,
+        fewest: 1,
+        most: 2,
+        sixMonths: { fewest: 3, most: 7, widestGap: 3 },
+        low: [n, { ...n, staffId: "carol" }, { ...n, staffId: "angela" }, n],
+      },
+      NAMES,
+      "generated",
+    )!.low!;
+    expect(line.brief).toBe(
+      "Still low over six months: Marcus Reyes, 3 weekends (fair number 6); Carol Ramirez, 3 weekends (fair number 6); Angela Torres, 3 weekends (fair number 6); and 1 more.",
+    );
+    expect(line.reasons).toHaveLength(4);
+    expect(line.reasons![0]).toBe(
+      "Marcus Reyes, 3 weekends (fair number 6; on leave for 4 of the 30; no trade was possible)",
+    );
+  });
+});
+
+describe("costCheckNote (1.38.0)", () => {
+  const row = {
+    name: "Cost Optimized",
+    offered: false,
+    notOfferedReason: "cost_none_cheaper" as const,
+  };
+  it("a heading a viewer sees, over the reason as before", () => {
+    expect(costCheckNote(row)).toEqual({
+      heading: "No cheaper schedule to offer this time",
+      line: costCheckLine(row),
+    });
+  });
+  it("claims no price when none was compared; nothing beside an offered card", () => {
+    expect(costCheckNote({ ...row, staffWithoutRate: 2 })!.heading).toBe(
+      "No second option to offer this time",
+    );
+    expect(
+      costCheckNote({ ...row, offered: true, notOfferedReason: null }),
+    ).toBeNull();
   });
 });
 

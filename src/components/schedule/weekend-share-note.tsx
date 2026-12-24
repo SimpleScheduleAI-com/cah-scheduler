@@ -11,7 +11,9 @@ import type {
 
 /**
  * Weekends per regular nurse, who is still far below her share (1.33.0) and who
- * is not in the share (1.33.2), then holidays over twelve months (1.36.0), on the option cards and the schedule page. Nothing when there are no figures
+ * is not in the share (1.33.2), then holidays over twelve months (1.36.0), on
+ * the option cards and the schedule page. Who and how many is read at once; the
+ * reasons open under "Why?" (1.38.0). Nothing when there are no figures
  * (options stored before, or an empty schedule).
  */
 export function WeekendShareNote({
@@ -53,6 +55,20 @@ export function WeekendShareNote({
 
 function NamedNurses({ line }: { line: NamedLine | null }) {
   if (!line) return null;
+  if (line.brief)
+    return (
+      <div>
+        <p>{line.brief}</p>
+        <details className="text-xs text-muted-foreground">
+          <summary className="cursor-pointer">Why?</summary>
+          <ul>
+            {line.reasons?.map((text, i) => (
+              <li key={i}>{text}</li>
+            ))}
+          </ul>
+        </details>
+      </div>
+    );
   return (
     <>
       <p>{line.shown}</p>

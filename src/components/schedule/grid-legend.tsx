@@ -25,7 +25,7 @@ export function GridLegend() {
   return (
     <div
       aria-label="Colour key for the schedule grid"
-      className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"
+      className="mb-3 flex print:hidden flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"
     >
       {roleDots.map((d) => (
         <span key={d.label} className="inline-flex items-center gap-1.5">

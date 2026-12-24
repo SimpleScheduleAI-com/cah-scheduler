@@ -48,15 +48,17 @@ import {
 } from "@/lib/scenarios/variant-facts";
 import type { FairnessFigures } from "@/lib/scenarios/fairness-order";
 import {
+  CONTRACT_CUT_NOTE,
   LEGACY_SENTENCE,
+  VARIANTS_INTRO,
   agencyLine,
   contractCutLine,
   contractCutsHeading,
   contractCutsWarning,
-  costCheckLine,
+  costCheckNote,
   costDescription,
   costIntro,
-  finalFillLine,
+  finalFillFolded,
   historyLine,
   sortedContractCuts,
   isLegacySchedule,
@@ -66,13 +68,14 @@ import {
   statusBadge,
   variantGridClass,
   visibleCards,
-  weekendDaysOffLine,
-  weekendHandOffLine,
+  weekendDaysOffFolded,
+  weekendHandOffFolded,
   weekendKeptWithAgencyLine,
   weekendLimitLine,
   weekendLine,
   weekendRunsLine,
 } from "@/lib/scenarios/variant-wording";
+import { FoldedNote } from "@/components/schedule/folded-line";
 import { StaleFiguresNote } from "@/components/schedule/stale-figures-note";
 import { WeekendShareNote } from "@/components/schedule/weekend-share-note";
 import {
@@ -88,6 +91,7 @@ interface Schedule {
   id: string;
   name: string;
   status: string;
+  unit: string;
 }
 
 interface Scenario {
@@ -190,6 +194,15 @@ interface LeftAloneDraft {
   unit: string;
 }
 
+const startingJob = (jobId: string): JobStatus => ({
+  jobId,
+  status: "pending",
+  progress: 0,
+  currentPhase: "Starting…",
+  error: null,
+  warnings: [],
+});
+
 const isActiveJob = (m: GroupMember) =>
   m.job?.status === "pending" || m.job?.status === "running";
 
@@ -257,6 +270,9 @@ function ScenariosPageContent() {
   // Opened by "Generate all units" on the schedule page (?group=1): the run may
   // be over before this page has loaded, so its outcome is shown on arrival.
   const arrivedFromGroupStartRef = useRef(searchParams.get("group") === "1");
+  // The run started by "Generate Schedule" on the schedule page (?job=): this
+  // page follows it and never starts one by itself.
+  const arrivedJobRef = useRef(searchParams.get("job"));
 
   useEffect(() => {
     fetch("/api/schedules")
@@ -385,38 +401,62 @@ function ScenariosPageContent() {
     };
   }, [selectedScheduleId, fetchGroup, startGroupPolling]);
 
-  function startPolling(jobId: string) {
-    if (pollRef.current) clearInterval(pollRef.current);
-    pollRef.current = setInterval(async () => {
-      const res = await fetch(`/api/scenarios/generate/status?jobId=${jobId}`);
-      const status: JobStatus = await res.json();
-      setJobStatus(status);
+  const selectedRef = useRef(selectedScheduleId);
+  useEffect(() => {
+    selectedRef.current = selectedScheduleId;
+  }, [selectedScheduleId]);
 
-      if (status.status === "completed" || status.status === "failed") {
-        clearInterval(pollRef.current!);
+  // Reads a job until it is over, then reloads the options of its schedule.
+  const startPolling = useCallback(
+    (jobId: string, scheduleId: string) => {
+      const stop = () => {
+        if (pollRef.current) clearInterval(pollRef.current);
         pollRef.current = null;
-        if (status.status === "completed" && selectedScheduleId) {
-          await fetchScenarios(selectedScheduleId);
+      };
+      stop();
+      const look = async () => {
+        const res = await fetch(
+          `/api/scenarios/generate/status?jobId=${jobId}`,
+        );
+        if (res.status === 404) {
+          // An old address: the job is gone, the options are what they are.
+          stop();
+          setJobStatus(null);
+          return;
+        }
+        if (!res.ok) return; // try again at the next look
+        const status: JobStatus = await res.json();
+        setJobStatus(status);
+        if (status.status !== "completed" && status.status !== "failed") return;
+        stop();
+        if (status.status === "completed") {
+          // Another schedule may have been chosen meanwhile: its options stay.
+          if (selectedRef.current === scheduleId)
+            await fetchScenarios(scheduleId);
           // Generation done — advance the sidebar next-step beacon.
           window.dispatchEvent(new Event("onboarding-refresh"));
         }
-      }
-    }, 2000);
-  }
+      };
+      pollRef.current = setInterval(look, 2000);
+      void look();
+    },
+    [fetchScenarios],
+  );
+
+  useEffect(() => {
+    const jobId = arrivedJobRef.current;
+    arrivedJobRef.current = null;
+    if (!jobId || !selectedScheduleId) return;
+    setJobStatus(startingJob(jobId));
+    startPolling(jobId, selectedScheduleId);
+  }, [selectedScheduleId, startPolling]);
 
   async function handleGenerate() {
     if (!selectedScheduleId) return;
     // A new generation replaces the list of the last all-units run.
     groupIdsRef.current = [];
     setShowGroup(false);
-    setJobStatus({
-      jobId: "",
-      status: "pending",
-      progress: 0,
-      currentPhase: "Starting…",
-      error: null,
-      warnings: [],
-    });
+    setJobStatus(startingJob(""));
 
     const res = await fetch("/api/scenarios/generate", {
       method: "POST",
@@ -436,7 +476,7 @@ function ScenariosPageContent() {
 
     const { jobId } = await res.json();
     setJobStatus((prev) => ({ ...prev!, jobId, status: "pending" }));
-    startPolling(jobId);
+    startPolling(jobId, selectedScheduleId);
   }
 
   // The run replaces every listed unit's schedule, and the server does not
@@ -538,30 +578,41 @@ function ScenariosPageContent() {
     fetchScenarios(selectedScheduleId);
   }
 
+  const selectedSchedule = schedules.find((s) => s.id === selectedScheduleId);
   const costRow = scenarios.find((s) => s.name === SCENARIO_NAMES.cost);
   const groupActive = groupMembers.some(isActiveJob);
   const isGenerating =
     jobStatus?.status === "pending" || jobStatus?.status === "running";
 
   // Why no option can be applied to the schedule on screen (it is not a draft).
-  const notADraft = applyRefusal(
-    schedules.find((s) => s.id === selectedScheduleId)?.status ?? "draft",
+  const notADraft = applyRefusal(selectedSchedule?.status ?? "draft");
+
+  // When a second option is shown: said beside the Cost card, or beside the
+  // note that stands in its place.
+  const whenCostIsShown = (
+    <details className="text-xs text-muted-foreground">
+      <summary className="cursor-pointer">
+        When is Cost Optimized offered?
+      </summary>
+      <p className="mt-1">
+        {costIntro(
+          costRow?.staffWithoutRate ?? 0,
+          costRow?.fairnessFigures?.pickedOn,
+        )}{" "}
+        {CONTRACT_CUT_NOTE}
+      </p>
+    </details>
   );
+  const costNotes = scenarios.flatMap((s) => {
+    const note = costCheckNote(s);
+    return note ? [{ id: s.id, ...note }] : [];
+  });
 
   return (
     <div>
       <div className="mb-6">
         <h1 className="text-2xl font-bold">Schedule Variants</h1>
-        <p className="mt-1 text-muted-foreground">
-          Generate and compare schedule options. Fairness Optimized is applied
-          as the draft.{" "}
-          {costIntro(
-            costRow?.staffWithoutRate ?? 0,
-            costRow?.fairnessFigures?.pickedOn,
-          )}{" "}
-          When it gives fewer hours to a nurse who is already under her contract
-          hours, the card names the nurse, and applying it needs a reason.
-        </p>
+        <p className="mt-1 text-muted-foreground">{VARIANTS_INTRO}</p>
       </div>
 
       <GuideNudge />
@@ -576,6 +627,7 @@ function ScenariosPageContent() {
             setShowGroup(false);
             setSelectedScheduleId(id);
             setApplyNote(null);
+            setJobStatus((job) => (isGenerating ? job : null));
           }}
         >
           <SelectTrigger className="w-64">
@@ -913,8 +965,7 @@ function ScenariosPageContent() {
           </div>
           <p className="text-lg font-medium">No schedule options yet</p>
           <p className="mt-2 text-sm text-muted-foreground">
-            Select a schedule above and click Generate Schedule to compare
-            Fairness Optimized and Cost Optimized
+            Select a schedule above and click Generate Schedule.
           </p>
         </div>
       ) : isLegacySchedule(scenarios) ? (
@@ -931,6 +982,15 @@ function ScenariosPageContent() {
               madeAt={scenarios[0].createdAt}
               className="mb-4"
             />
+          )}
+          {/* Whose options these are: the list of an all-units run sits above. */}
+          {selectedSchedule && (
+            <h2 className="mb-3 text-lg font-semibold">
+              Options for {selectedSchedule.unit}
+              <span className="ml-2 text-sm font-normal text-muted-foreground">
+                {selectedSchedule.name}
+              </span>
+            </h2>
           )}
           <div className={variantGridClass(visibleCards(scenarios).length)}>
             {visibleCards(scenarios).map((s) => {
@@ -955,10 +1015,10 @@ function ScenariosPageContent() {
                   weekendLine(s.facts, s.fairnessFigures, s.figureNames))
                 : null;
               const weekendDaysOff = s.fairnessFigures
-                ? weekendDaysOffLine(s.fairnessFigures)
+                ? weekendDaysOffFolded(s.fairnessFigures)
                 : null;
               const weekendHandOff = s.fairnessFigures
-                ? weekendHandOffLine(s.fairnessFigures)
+                ? weekendHandOffFolded(s.fairnessFigures)
                 : null;
               const weekendKept = s.fairnessFigures
                 ? weekendKeptWithAgencyLine(s.fairnessFigures)
@@ -966,7 +1026,7 @@ function ScenariosPageContent() {
               // A charge nurse or supervisor added to a full shift in the
               // final check (1.27.1); absent on options stored before.
               const finalFill = s.fairnessFigures
-                ? finalFillLine(s.fairnessFigures)
+                ? finalFillFolded(s.fairnessFigures)
                 : null;
               const weekendRuns = s.fairnessFigures
                 ? weekendRunsLine(s.fairnessFigures, s.figureNames)
@@ -1063,26 +1123,14 @@ function ScenariosPageContent() {
                             names={s.figureNames}
                             where="generated"
                           />
-                          {weekendDaysOff && (
-                            <p className="text-xs text-muted-foreground">
-                              {weekendDaysOff}
-                            </p>
-                          )}
-                          {weekendHandOff && (
-                            <p className="text-xs text-muted-foreground">
-                              {weekendHandOff}
-                            </p>
-                          )}
+                          <FoldedNote line={weekendDaysOff} />
+                          <FoldedNote line={weekendHandOff} />
                           {weekendKept && (
                             <p className="text-xs text-muted-foreground">
                               {weekendKept}
                             </p>
                           )}
-                          {finalFill && (
-                            <p className="text-xs text-muted-foreground">
-                              {finalFill}
-                            </p>
-                          )}
+                          <FoldedNote line={finalFill} />
                           {history && (
                             <p className="text-xs text-muted-foreground">
                               {history}
@@ -1129,6 +1177,10 @@ function ScenariosPageContent() {
                         )}
                       </div>
                     )}
+
+                    {s.name === SCENARIO_NAMES.cost &&
+                      !s.notOffered &&
+                      whenCostIsShown}
 
                     {!s.notOffered && s.changes && s.changes.length > 0 && (
                       <details className="text-xs">
@@ -1213,18 +1265,20 @@ function ScenariosPageContent() {
                 </Card>
               );
             })}
+            {/* The Cost row judged not offered: a note where its card would be. */}
+            {costNotes.map((note) => (
+              <Card key={note.id} className="min-w-0 border-dashed bg-muted/30">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">{note.heading}</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-sm">
+                  <p>{note.line}</p>
+                  <p>So there is one option to use: {SCENARIO_NAMES.fair}.</p>
+                  {whenCostIsShown}
+                </CardContent>
+              </Card>
+            ))}
           </div>
-          {/* The Cost row that was judged not offered: one line, not a card. */}
-          {scenarios.map((s) => {
-            const line = costCheckLine(s);
-            return (
-              line && (
-                <p key={s.id} className="mt-3 text-sm text-muted-foreground">
-                  {line}
-                </p>
-              )
-            );
-          })}
           {/* The estimate line, once for the row of cards, when a card shows dollars. */}
           {visibleCards(scenarios).some(
             (s) =>

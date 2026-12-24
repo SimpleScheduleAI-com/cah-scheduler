@@ -36,3 +36,38 @@ export function leaveNightsNote(count: number): string | null {
   const subject = count === 1 ? "1 shift ends" : `${count} shifts end`;
   return `${subject} on the first day of a nurse's approved leave: when the app makes a schedule it swaps such a night away only if that costs nobody a preference, a weekend, a holiday or overtime.`;
 }
+
+/** What the Fairness Flags card calls the rule "Staff Preference Match". */
+export const UNMET_PREFERENCES = "Unmet preferences";
+/** The rule holds three things; a nurse's flags are listed under this. */
+export const PREFERENCES = "Preferences";
+
+/**
+ * The rows the card lists for that rule, in the option cards' words (1.38.0):
+ * the rule flags unmet preferences, days worked in a row past a nurse's own
+ * limit, and shifts that end on the first day of leave, and only the first are
+ * what a card counts as unmet preferences. `unmet` is that count for the
+ * schedule as it stands (`unmetPreferencesInAll`); the rows add up to the flags.
+ */
+export function preferenceFlagRows(
+  flags: readonly Flag[],
+  unmet: number,
+): { label: string; count: number }[] {
+  const { mismatches, nightsBeforeLeave } = countPreferenceFlags(flags);
+  const asked = Math.min(unmet, mismatches);
+  return [
+    { label: UNMET_PREFERENCES, count: asked },
+    {
+      label: "Days in a row past a nurse's own limit",
+      count: mismatches - asked,
+    },
+    {
+      label: "Shifts ending on the first day of leave",
+      count: nightsBeforeLeave,
+    },
+  ].filter((r) => r.count > 0);
+}
+
+/** Whether a flag is of that rule, by its id. */
+export const isPreferenceFlag = (f: Pick<Flag, "ruleId">): boolean =>
+  f.ruleId === "preference-match";

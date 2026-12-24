@@ -81,17 +81,17 @@ export function ScheduleGrid({
   const headers = gridHeaders(shifts);
 
   return (
-    <div className="overflow-x-auto rounded-lg border">
-      <table className="w-full border-collapse text-sm">
+    <div className="overflow-x-auto rounded-lg border print:overflow-visible print:rounded-none">
+      <table className="w-full border-collapse text-sm print:text-xs">
         <thead className="bg-muted/50">
           <tr className="border-b-2 border-primary/20">
-            <th className="sticky left-0 bg-muted/50 px-4 py-3 text-left font-semibold">
+            <th className="sticky left-0 bg-muted/50 px-4 py-3 text-left font-semibold print:static print:px-1 print:py-0.5">
               Date
             </th>
-            <th className="min-w-62.5 px-4 py-3 text-left font-semibold">
+            <th className="min-w-62.5 px-4 py-3 text-left font-semibold print:min-w-0 print:px-1 print:py-0.5">
               {headers.day}
             </th>
-            <th className="min-w-62.5 px-4 py-3 text-left font-semibold">
+            <th className="min-w-62.5 px-4 py-3 text-left font-semibold print:min-w-0 print:px-1 print:py-0.5">
               {headers.night}
             </th>
           </tr>
@@ -110,7 +110,7 @@ export function ScheduleGrid({
                 className={`border-b transition-colors hover:bg-accent/20 ${isWeekend ? "bg-blue-50/50 dark:bg-blue-950/20" : ""}`}
               >
                 <td
-                  className={`sticky left-0 px-4 py-3 font-medium whitespace-nowrap ${isWeekend ? "bg-blue-50/50 dark:bg-blue-950/20" : "bg-background"}`}
+                  className={`sticky left-0 px-4 py-3 font-medium whitespace-nowrap print:static print:px-1 print:py-0.5 print:align-top ${isWeekend ? "bg-blue-50/50 dark:bg-blue-950/20" : "bg-background"}`}
                 >
                   <div>{format(dateObj, "EEE, MMM d")}</div>
                   {isWeekend && (
@@ -120,7 +120,10 @@ export function ScheduleGrid({
                   )}
                 </td>
                 {[day, night].map((shiftData, i) => (
-                  <td key={i} className="px-2 py-1">
+                  <td
+                    key={i}
+                    className="px-2 py-1 print:border-l print:px-1 print:py-0.5 print:align-top"
+                  >
                     {shiftData ? (
                       <ShiftCell
                         shift={shiftData}
@@ -150,6 +153,16 @@ export function ScheduleGrid({
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** "James W." on the screen, the whole name on paper: a printed page has no window to open. */
+function PersonName({ first, last }: { first: string; last: string }) {
+  return (
+    <span className="truncate font-medium print:overflow-visible print:whitespace-normal">
+      {first} <span className="print:hidden">{last[0]}.</span>
+      <span className="hidden print:inline">{last}</span>
+    </span>
   );
 }
 
@@ -204,9 +217,9 @@ function ShiftCell({
   return (
     <button
       onClick={onClick}
-      className={`w-full rounded-lg border-2 ${borderColor} bg-card p-3 text-left transition-colors duration-200 hover:bg-accent hover:shadow-sm`}
+      className={`w-full rounded-lg border-2 ${borderColor} bg-card p-3 text-left transition-colors duration-200 hover:bg-accent hover:shadow-sm print:border-0 print:p-0`}
     >
-      <div className="mb-1 flex items-center justify-between">
+      <div className="mb-1 flex items-center justify-between print:mb-0">
         <span className="text-xs text-muted-foreground">
           {shift.coverageLine ??
             `${staffCount}/${shift.requiredStaffCount} staff`}
@@ -216,7 +229,7 @@ function ShiftCell({
             </span>
           )}
         </span>
-        <div className="flex gap-1">
+        <div className="flex gap-1 print:hidden">
           {hasHardViolations && (
             <Badge
               variant="destructive"
@@ -291,7 +304,7 @@ function ShiftCell({
           )}
         </div>
       </div>
-      <div className="space-y-1.5">
+      <div className="space-y-1.5 print:grid print:grid-cols-2 print:gap-x-2 print:space-y-0">
         {activeAssignments.map((a) => (
           <div key={a.id} className="flex items-center gap-2 text-xs">
             <Avatar
@@ -300,20 +313,27 @@ function ShiftCell({
               size="xs"
               role={a.staffRole}
               isAgency={a.staffEmploymentType === "agency"}
+              className="print:hidden"
             />
             <div className="flex items-center gap-1 min-w-0 flex-1">
-              <span className="truncate font-medium">
-                {a.staffFirstName} {a.staffLastName[0]}.
-              </span>
+              <PersonName first={a.staffFirstName} last={a.staffLastName} />
               <span className="shrink-0 text-[10px] text-muted-foreground">
                 {roleLabel(a.staffRole)}
               </span>
+              {a.staffEmploymentType === "agency" && (
+                <span className="hidden text-[10px] print:inline">Agency</span>
+              )}
+              {a.isChargeNurse && (
+                <span className="hidden text-[10px] font-bold print:inline">
+                  Charge
+                </span>
+              )}
               {a.isChargeNurse && (
                 <span
                   title="Charge nurse"
                   aria-label="Charge nurse"
                   role="img"
-                  className="shrink-0"
+                  className="shrink-0 print:hidden"
                 >
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
@@ -335,7 +355,7 @@ function ShiftCell({
               {a.isOvertime && (
                 <Badge
                   variant="destructive"
-                  className="text-[8px] px-1 py-0 shrink-0"
+                  className="text-[8px] px-1 py-0 shrink-0 print:border-current print:bg-transparent print:text-black"
                 >
                   OT
                 </Badge>
@@ -348,9 +368,9 @@ function ShiftCell({
             key={a.id}
             className="flex items-center gap-1 text-xs opacity-60"
           >
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-orange-400" />
-            <span className="truncate line-through text-muted-foreground">
-              {a.staffFirstName} {a.staffLastName[0]}.
+            <span className="inline-block h-1.5 w-1.5 rounded-full bg-orange-400 print:hidden" />
+            <span className="line-through">
+              <PersonName first={a.staffFirstName} last={a.staffLastName} />
             </span>
             <Badge className="text-[9px] px-1 py-0 bg-orange-100 text-orange-700 border border-orange-300">
               {a.cancelledBy === "leave" ? "Leave" : "Taken off"}
@@ -374,7 +394,7 @@ function ShiftCell({
         </div>
       )}
       {isOverstaffed && (
-        <div className="mt-1 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+        <div className="mt-1 print:hidden rounded bg-blue-50 px-1.5 py-0.5 text-[10px] text-blue-700 dark:bg-blue-950 dark:text-blue-300">
           {excessCount} excess — click for flex-home suggestions
         </div>
       )}

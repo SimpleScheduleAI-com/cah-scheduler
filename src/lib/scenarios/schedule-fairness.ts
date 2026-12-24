@@ -37,6 +37,9 @@ export interface ScheduleFairness {
   /** The runs that go on into the next schedule, when it exists and any is over the limit. */
   runsIntoNext: RunsIntoNext | null;
   weekendLimit: NonNullable<FairnessFigures["weekendLimit"]>;
+  /** Unmet preferences as the cards count them (1.38.0). */
+  unmetPreferences: number;
+  mostUnmetPreferences: FairnessFigures["mostUnmetPreferences"];
   /** Everyone the figures name. */
   names: Record<string, string>;
 }
@@ -75,6 +78,7 @@ export function scheduleFairness(scheduleId: string): {
       ...weekendRuns.longest.staffIds,
       ...weekendRuns.over,
       ...weekendLimit.over,
+      ...figures.mostUnmetPreferences.staffIds,
     ].flatMap((id) => {
       const s = context.staffMap.get(id);
       return s ? [[id, `${s.firstName} ${s.lastName}`]] : [];
@@ -93,6 +97,8 @@ export function scheduleFairness(scheduleId: string): {
       weekendRuns,
       runsIntoNext: runsIntoNextOf(scheduleId, context)(rows),
       weekendLimit,
+      unmetPreferences: figures.unmetPreferences,
+      mostUnmetPreferences: figures.mostUnmetPreferences,
       names,
     },
   };

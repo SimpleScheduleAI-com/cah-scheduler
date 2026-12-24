@@ -294,34 +294,46 @@
   }
 }
 
-/* Printing a page marked `data-print-page` (the leader summary): the page alone,
-   without the menu, the demo strip and pop-ups. Two units fit one Letter sheet;
-   what does not fit breaks between sections, never after a heading. */
+/* Printing. Every page prints without the menu, the demo strip and pop-ups, and
+   in full: the app scrolls inside the window, paper needs the whole height. */
 @media print {
-  body:has([data-print-page]) {
+  body:has(main) {
     background: #ffffff;
     color: #000000;
   }
-  body:has([data-print-page]) > *:not(:has([data-print-page])),
-  body:has([data-print-page]) *:has(> main) > *:not(main) {
+  body:has(main) > *:not(main, :has(main)),
+  body *:has(> main) > *:not(main) {
     display: none !important;
   }
-  /* The app scrolls inside the window; paper needs the whole height. */
-  body:has([data-print-page]) *:has(> main),
-  body:has([data-print-page]) main {
+  body *:has(> main),
+  body main {
     display: block;
     height: auto;
+    min-height: 0;
     overflow: visible;
   }
-  body:has([data-print-page]) main > * {
+  body main > * {
     padding: 0;
   }
+  /* Two pages are laid out for paper, marked `data-print-page`: the leader
+     summary (two units fit one Letter sheet; what does not fit breaks between
+     sections, never after a heading) and the schedule ("schedule": one long
+     table, which breaks between days with its heading row on every page). */
   [data-print-page] table {
     line-height: 1.2;
   }
   [data-print-page] tbody,
   [data-print-page] tr {
     break-inside: avoid;
+  }
+  [data-print-page="schedule"] tbody {
+    break-inside: auto;
+  }
+  [data-print-page="schedule"] table :is(div, span) {
+    line-height: 1.25;
+  }
+  [data-print-page="schedule"] thead {
+    display: table-header-group;
   }
   [data-print-page] :is(h1, h2, h3, thead),
   [data-print-page] tr:has(> th[scope="colgroup"]) {

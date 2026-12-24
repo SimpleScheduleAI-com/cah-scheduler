@@ -99,6 +99,24 @@ export function costCheckLine(row: VerdictRow): string | null {
   return `${COST_CHECK_PREFIX} ${sentence}`;
 }
 
+/** What the page says beside the one card (1.38.0): as large as a card, with the reason. */
+export interface CostCheckNote {
+  heading: string;
+  /** `costCheckLine`: "Cost check: ..." */
+  line: string;
+}
+
+export function costCheckNote(row: VerdictRow): CostCheckNote | null {
+  const line = costCheckLine(row);
+  if (line === null) return null;
+  return {
+    heading: onCounts(row.staffWithoutRate ?? 0, row.fairnessFigures?.pickedOn)
+      ? "No second option to offer this time"
+      : "No cheaper schedule to offer this time",
+    line,
+  };
+}
+
 const ratesMissing = (staff: number): string =>
   `pay rates are missing for ${staff} ${staff === 1 ? "staff member" : "staff"}`;
 
@@ -156,7 +174,15 @@ export function costDescription(
     .join(" ");
 }
 
-/** The page's sentence on when Cost Optimized is shown. */
+/** The one sentence over the page; when Cost Optimized is shown is said beside the options. */
+export const VARIANTS_INTRO =
+  "Generating fills the schedule with the fairest option, and shows a cheaper one beside it when there is one to offer.";
+
+/** Said with `costIntro`, where a Cost card is or would have been. */
+export const CONTRACT_CUT_NOTE =
+  "When it gives fewer hours to a nurse who is already under her contract hours, the card names the nurse, and applying it needs a reason.";
+
+/** When Cost Optimized is shown. */
 export function costIntro(
   staffWithoutRate: number,
   pickedOn?: PickBasis,
@@ -224,13 +250,49 @@ export function overtimeLine(
   return `Staff overtime: ${shifts(f.staffOvertime)}${mostFor(f.mostOvertime, names)}`;
 }
 
-/** "Unmet preferences: none" / "Unmet preferences: 134 in total · most for one nurse 27 (Carol Ramirez)". */
+/** The figures the unmet-preferences line reads. */
+export type PreferenceFigures = Pick<
+  FairnessFigures,
+  "unmetPreferences" | "mostUnmetPreferences" | "weekendLimit"
+>;
+
+/** The Saturday and Sunday days off the preference step leaves out (step 11 counts them). */
+const weekendDaysOffMissed = (f: PreferenceFigures): number =>
+  f.weekendLimit?.weekendDaysOff?.misses ?? 0;
+
+/** Every unmet preference: the ones of the preference step and the weekend days off (1.38.0). */
+export const unmetPreferencesInAll = (f: PreferenceFigures): number =>
+  f.unmetPreferences + weekendDaysOffMissed(f);
+
+/**
+ * "Unmet preferences: none" / "Unmet preferences: 134 in total · most for one
+ * nurse 27 (Carol Ramirez)". The fairness order counts a regular nurse's
+ * Saturday or Sunday day off apart, so until 1.38.0 a card could read "none"
+ * beside a schedule page that flagged 8. The line now counts them and says
+ * so: "Unmet preferences: 8, all Saturday or Sunday days off", or with others
+ * "12 in total, 8 of them regular nurses' Saturday or Sunday days off · most
+ * for one nurse, those 8 aside, 3 (Carol Ramirez)". The schedule page prints
+ * the same line for the schedule as it stands.
+ */
 export function preferencesLine(
-  f: FairnessFigures,
+  f: PreferenceFigures,
   names: Record<string, string>,
 ): string {
-  if (f.unmetPreferences === 0) return "Unmet preferences: none";
-  return `Unmet preferences: ${f.unmetPreferences} in total${mostFor(f.mostUnmetPreferences, names)}`;
+  const all = unmetPreferencesInAll(f);
+  const weekend = weekendDaysOffMissed(f);
+  if (all === 0) return "Unmet preferences: none";
+  if (weekend === 0)
+    return `Unmet preferences: ${all} in total${mostFor(f.mostUnmetPreferences, names)}`;
+  if (weekend === all)
+    return all === 1
+      ? "Unmet preferences: 1, a Saturday or Sunday day off"
+      : `Unmet preferences: ${all}, all Saturday or Sunday days off`;
+  const which =
+    weekend === 1
+      ? "1 of them a regular nurse's Saturday or Sunday day off"
+      : `${weekend} of them regular nurses' Saturday or Sunday days off`;
+  const most = worstOffPart(f.mostUnmetPreferences, names);
+  return `Unmet preferences: ${all} in total, ${which}${most === null ? "" : ` · most for one nurse, ${weekend === 1 ? "that one" : `those ${weekend}`} aside, ${most}`}`;
 }
 
 /**
@@ -388,20 +450,39 @@ export interface NamedLine {
   shown: string;
   more: string | null;
   rest: string[];
+  /**
+   * The same line with who and how many only (1.38.0), when there are reasons
+   * to fold away; `reasons` is then every nurse with hers. Absent when `shown`
+   * has nothing to fold.
+   */
+  brief?: string;
+  reasons?: string[];
 }
+
+/** One nurse on such a line: in full, and without what goes behind "Why?". */
+type NamedPart = { full: string; brief: string };
+const plainPart = (text: string): NamedPart => ({ full: text, brief: text });
 
 function namedLine(
   start: string,
-  parts: string[],
+  parts: NamedPart[],
   separator: "," | ";",
 ): NamedLine | null {
   if (parts.length === 0) return null;
-  const rest = parts.slice(LOW_WEEKENDS_SHOWN);
-  const shown = parts.slice(0, LOW_WEEKENDS_SHOWN).join(`${separator} `);
+  const full = parts.map((p) => p.full);
+  const rest = full.slice(LOW_WEEKENDS_SHOWN);
+  const more = rest.length > 0 ? `and ${rest.length} more` : null;
+  const join = (texts: string[]) =>
+    texts.slice(0, LOW_WEEKENDS_SHOWN).join(`${separator} `);
+  const folds = parts.some((p) => p.brief !== p.full);
   return {
-    shown: `${start} ${shown}${rest.length > 0 ? separator : "."}`,
-    more: rest.length > 0 ? `and ${rest.length} more` : null,
+    shown: `${start} ${join(full)}${more ? separator : "."}`,
+    more,
     rest,
+    ...(folds && {
+      brief: `${start} ${join(parts.map((p) => p.brief))}${more ? `${separator} ${more}` : ""}.`,
+      reasons: full,
+    }),
   };
 }
 
@@ -456,25 +537,52 @@ export function weekendShareWords(
           : `Weekends worked per nurse: ${spread(fewest, most)}.`,
     low: namedLine(
       months ? "Still low over six months:" : "Still low:",
-      low.map((n) => {
-        const reasons = lowWeekendReasons(n, share, where).join("; ");
-        return `${nameOf(n.staffId)}, ${n.worked} ${n.worked === 1 ? "weekend" : "weekends"}${reasons ? ` (${reasons})` : ""}`;
-      }),
+      low.map((n) =>
+        nursePart(
+          `${nameOf(n.staffId)}, ${n.worked} ${n.worked === 1 ? "weekend" : "weekends"}`,
+          months ? n.fairNumber : null,
+          lowWeekendReasons(n, share, where),
+        ),
+      ),
       ";",
     ),
     high: namedLine(
       "Still high over six months:",
-      (share.high ?? []).map(
-        (n) =>
-          `${nameOf(n.staffId)}, ${n.worked} ${n.worked === 1 ? "weekend" : "weekends"} (${highWeekendReasons(n, share, where).join("; ")})`,
+      (share.high ?? []).map((n) =>
+        nursePart(
+          `${nameOf(n.staffId)}, ${n.worked} ${n.worked === 1 ? "weekend" : "weekends"}`,
+          n.fairNumber,
+          highWeekendReasons(n, share, where),
+        ),
       ),
       ";",
     ),
     outside: namedLine(
       "Not in the weekend share:",
-      outside.map((n) => `${nameOf(n.staffId)} (${outsideReason(n)})`),
+      outside.map((n) =>
+        plainPart(`${nameOf(n.staffId)} (${outsideReason(n)})`),
+      ),
       ",",
     ),
+  };
+}
+
+/**
+ * "Ann Lee, 3 weekends (fair number 6; on leave for 4 of the 30)", and in brief
+ * "Ann Lee, 3 weekends (fair number 6)". `fairNumber` null: none is shown.
+ */
+function nursePart(
+  who: string,
+  fairNumber: number | null,
+  reasons: string[],
+): NamedPart {
+  const all = [
+    ...(fairNumber === null ? [] : [`fair number ${fairNumber}`]),
+    ...reasons,
+  ];
+  return {
+    full: all.length > 0 ? `${who} (${all.join("; ")})` : who,
+    brief: fairNumber === null ? who : `${who} (fair number ${fairNumber})`,
   };
 }
 
@@ -498,7 +606,6 @@ function lowWeekendReasons(
   where: WeekendShareWhere,
 ): string[] {
   const reasons: string[] = [];
-  if (share.sixMonths) reasons.push(`fair number ${n.fairNumber}`);
   if (n.startedOn) reasons.push(startedOnWords(n.startedOn));
   if (n.leaveWeekends > 0)
     reasons.push(
@@ -577,9 +684,8 @@ function highWeekendReasons(
   share: WeekendShareFigures,
   where: WeekendShareWhere,
 ): string[] {
-  const reasons = [`fair number ${n.fairNumber}`];
-  if (n.here === 0)
-    return [...reasons, "none in this schedule, all from before"];
+  if (n.here === 0) return ["none in this schedule, all from before"];
+  const reasons: string[] = [];
   const duty = n.duty && dutyWords(n.duty);
   if (duty) reasons.push(...duty.words);
   if (duty?.all && !n.tradeWorse) return reasons;
@@ -621,10 +727,13 @@ export function holidayShareWords(
   ) =>
     namedLine(
       start,
-      nurses.map((n) => {
-        const reasons = [`fair number ${n.fairNumber}`, ...why(n)];
-        return `${names[n.staffId] ?? GONE_NURSE_NAME}, ${n.worked} ${n.worked === 1 ? "holiday" : "holidays"} (${reasons.join("; ")})`;
-      }),
+      nurses.map((n) =>
+        nursePart(
+          `${names[n.staffId] ?? GONE_NURSE_NAME}, ${n.worked} ${n.worked === 1 ? "holiday" : "holidays"}`,
+          n.fairNumber,
+          why(n),
+        ),
+      ),
       ";",
     );
   const exchange = (worse: WeekendShareRefusal | undefined): string[] =>
@@ -684,6 +793,28 @@ const TRADE_WORSE_WORDS: Record<WeekendShareRefusal, string> = {
   regularWeekendShifts: "more weekend shifts",
 };
 
+/** A card line in two halves (1.38.0): what is always read, and what "Why?" opens. */
+export interface FoldedLine {
+  short: string;
+  why: string;
+}
+
+const GIVES_WAY =
+  "such a day off gives way when keeping it would put another nurse over her weekend limit or her most weekends in a row, or leave another nurse a single-day weekend";
+
+/** The card's weekend-days-off line; the audit entry has it in one (`weekendDaysOffLine`). */
+export function weekendDaysOffFolded(
+  figures: FairnessFigures,
+): FoldedLine | null {
+  const d = figures.weekendLimit?.weekendDaysOff;
+  if (!d || d.misses === 0) return null;
+  const n = d.staffIds.length;
+  return {
+    short: `Weekend days off: ${n} ${n === 1 ? "nurse" : "nurses"} worked a preferred Saturday or Sunday off (${shifts(d.misses)})`,
+    why: GIVES_WAY,
+  };
+}
+
 /**
  * When regular nurses worked a preferred Saturday or Sunday off: "Weekend days
  * off: 2 nurses worked a preferred Saturday or Sunday off (3 shifts); such a
@@ -693,10 +824,8 @@ const TRADE_WORSE_WORDS: Record<WeekendShareRefusal, string> = {
  * audit entry of the Fairness option carries the same line.
  */
 export function weekendDaysOffLine(figures: FairnessFigures): string | null {
-  const d = figures.weekendLimit?.weekendDaysOff;
-  if (!d || d.misses === 0) return null;
-  const n = d.staffIds.length;
-  return `Weekend days off: ${n} ${n === 1 ? "nurse" : "nurses"} worked a preferred Saturday or Sunday off (${shifts(d.misses)}); such a day off gives way when keeping it would put another nurse over her weekend limit or her most weekends in a row, or leave another nurse a single-day weekend`;
+  const line = weekendDaysOffFolded(figures);
+  return line && `${line.short}; ${line.why}`;
 }
 
 /**
@@ -709,6 +838,26 @@ export function weekendDaysOffLine(figures: FairnessFigures): string | null {
  * option carries the same line.
  */
 export function weekendHandOffLine(figures: FairnessFigures): string | null {
+  const h = handOffWords(figures);
+  return h && `Weekend shifts handed off ${h.soThat}: ${h.what}${h.traded}`;
+}
+
+/** The card's form of it: the shifts and who took them, then why. */
+export function weekendHandOffFolded(
+  figures: FairnessFigures,
+): FoldedLine | null {
+  const h = handOffWords(figures);
+  return (
+    h && {
+      short: `Weekend shifts handed off: ${h.what}${h.traded}`,
+      why: h.soThat,
+    }
+  );
+}
+
+function handOffWords(
+  figures: FairnessFigures,
+): { what: string; traded: string; soThat: string } | null {
   const h = figures.weekendLimit?.handedOff;
   if (!h) return null;
   const total = h.perDiem + h.staff + h.agency;
@@ -734,7 +883,11 @@ export function weekendHandOffLine(figures: FairnessFigures): string | null {
         ? `, ${total === 1 ? "traded for the taker's weekday shift" : "each traded for the taker's weekday shifts"} of the same week`
         : `, ${h.traded} of them traded for the taker's weekday shifts of the same week`;
   const w = figures.weekendLimit!;
-  return `Weekend shifts handed off so that no nurse works more than ${w.limit} of ${w.weekends} weekends: ${shifts(total)} to ${to}${traded}`;
+  return {
+    what: `${shifts(total)} to ${to}`,
+    traded,
+    soThat: `so that no nurse works more than ${w.limit} of ${w.weekends} weekends`,
+  };
 }
 
 /**
@@ -780,21 +933,51 @@ export function weekendKeptWithAgencyLine(
  * option's when Cost is offered.
  */
 export function finalFillLine(figures: FairnessFigures): string | null {
+  const parts = finalFillParts(figures);
+  if (!parts) return null;
+  return `${FINAL_FILL_START} ${parts.map((p) => `${p.what}${p.joined}`).join("; ")}`;
+}
+
+/** The card's form of it: how many of each, then why. */
+export function finalFillFolded(figures: FairnessFigures): FoldedLine | null {
+  const parts = finalFillParts(figures);
+  if (!parts) return null;
+  return {
+    short: `${FINAL_FILL_START} ${parts.map((p) => p.what).join("; ")}`,
+    why: parts.map((p) => p.why).join("; "),
+  };
+}
+
+const FINAL_FILL_START = "Charge nurse or supervisor added in the final check:";
+
+function finalFillParts(
+  figures: FairnessFigures,
+): { what: string; why: string; joined: string }[] | null {
   const f = figures.finalFill;
   if (!f) return null;
-  const parts: string[] = [];
-  if (f.gaveUpPlace > 0)
-    parts.push(
-      `${f.gaveUpPlace} ${f.gaveUpPlace === 1 ? "nurse" : "nurses"} gave up ${f.gaveUpPlace === 1 ? "her shift" : "their shift"} (agency, per-diem, on overtime that week, or still at contract hours)`,
-    );
-  if (f.keptExtra > 0)
-    parts.push(
-      f.keptExtra === 1
-        ? "1 shift keeps one extra nurse, because the charge nurse or supervisor had to join and nobody on the shift could give up a place"
-        : `${f.keptExtra} shifts keep one extra nurse, because the charge nurse or supervisor had to join and nobody on the shift could give up a place`,
-    );
-  if (parts.length === 0) return null;
-  return `Charge nurse or supervisor added in the final check: ${parts.join("; ")}`;
+  const parts: { what: string; why: string; joined: string }[] = [];
+  if (f.gaveUpPlace > 0) {
+    const who =
+      "agency, per-diem, on overtime that week, or still at contract hours";
+    parts.push({
+      what: `${f.gaveUpPlace} ${f.gaveUpPlace === 1 ? "nurse" : "nurses"} gave up ${f.gaveUpPlace === 1 ? "her shift" : "their shift"}`,
+      why: `who gives up a shift: ${who}`,
+      joined: ` (${who})`,
+    });
+  }
+  if (f.keptExtra > 0) {
+    const why =
+      "because the charge nurse or supervisor had to join and nobody on the shift could give up a place";
+    parts.push({
+      what:
+        f.keptExtra === 1
+          ? "1 shift keeps one extra nurse"
+          : `${f.keptExtra} shifts keep one extra nurse`,
+      why: `an extra nurse stays ${why}`,
+      joined: `, ${why}`,
+    });
+  }
+  return parts.length === 0 ? null : parts;
 }
 
 /** How many nurses the card's contract-cut warning names before "and N more" (1.28.0). */
@@ -912,16 +1095,16 @@ const counted = (n: number, singular: string, plural: string): string =>
  */
 const LESS_FAIR: Record<
   FairnessStep,
-  (cost: number, fairness: number, max: number) => string
+  (cost: number, fairness: number, max: number, aside: string) => string
 > = {
   staffOvertime: (c, f) =>
     `${counted(c, "staff overtime shift", "staff overtime shifts")} where Fairness Optimized has ${bare(f)}.`,
   mostOvertime: (c, f) =>
     `one nurse works ${counted(c, "overtime shift", "overtime shifts")} ${mostEnd(f)}`,
-  mostUnmetPreferences: (c, f) =>
-    `one nurse has ${counted(c, "unmet preference", "unmet preferences")} ${mostEnd(f)}`,
-  unmetPreferences: (c, f) =>
-    `${counted(c, "unmet preference", "unmet preferences")} where Fairness Optimized has ${bare(f)}.`,
+  mostUnmetPreferences: (c, f, _max, aside) =>
+    `one nurse has ${counted(c, "unmet preference", "unmet preferences")}${aside} ${mostEnd(f)}`,
+  unmetPreferences: (c, f, _max, aside) =>
+    `${counted(c, "unmet preference", "unmet preferences")}${aside} where Fairness Optimized has ${bare(f)}.`,
   longestWeekendRunOver: (c, f, max) =>
     `one nurse works ${c} weekends in a row (the unit allows ${max}) ${
       f === 0
@@ -965,11 +1148,18 @@ export function lessFairLine(c: VariantComparison): string | null {
       ? (f.weekendRuns?.longest.count ?? 0)
       : stepValue(f, step);
   const max = cost.weekendRuns?.max ?? fairness.weekendRuns?.max ?? 2;
+  // The preference steps leave these out, the cards' own line does not.
+  const aside =
+    weekendDaysOffMissed(cost) + weekendDaysOffMissed(fairness) > 0
+      ? " (regular nurses' Saturday and Sunday days off aside)"
+      : "";
   const parts = worseSteps(fairness, cost).map((step) =>
-    LESS_FAIR[step](shown(cost, step), shown(fairness, step), max).replace(
-      /\.$/,
-      "",
-    ),
+    LESS_FAIR[step](
+      shown(cost, step),
+      shown(fairness, step),
+      max,
+      aside,
+    ).replace(/\.$/, ""),
   );
   // A card looks back only, the choice also saw a later schedule: what decided
   // it can be a run into that one, which has its own line (runsIntoNextLine).

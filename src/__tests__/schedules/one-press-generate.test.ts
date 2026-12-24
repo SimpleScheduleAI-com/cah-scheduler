@@ -1,0 +1,162 @@
+/**
+ * One press of "Generate Schedule" on the schedule page (1.38.0). The run is
+ * started there, once, and the variants page follows its job: opening that page,
+ * a refresh or the back button must never start one. A draft with people on it
+ * asks first, because the run replaces them.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import SchedulePage from "@/app/schedule/[id]/page";
+import ScenariosPage from "@/app/scenarios/page";
+import { ReplaceDraftDialog } from "@/components/schedule/replace-draft-dialog";
+import { Button } from "@/components/ui/button";
+import { act, mount, open, textOf } from "../helpers/page-harness";
+
+const go = vi.hoisted(() => ({ pushed: [] as string[], query: "" }));
+vi.mock("@/components/ui/toast", () => ({
+  useToast: () => ({ addToast: () => {} }),
+}));
+vi.mock("@/lib/onboarding/use-onboarding", () => ({
+  useOnboarding: () => ({ practice: null, guide: null }),
+}));
+vi.mock("next/navigation", () => ({
+  useParams: () => ({ id: "ms" }),
+  useRouter: () => ({ push: (to: string) => go.pushed.push(to) }),
+  useSearchParams: () => new URLSearchParams(go.query),
+}));
+
+let posts: string[];
+let status = "draft";
+let people: object[] = [];
+let answer: () => Response;
+
+const person = {
+  id: "a1",
+  staffId: "s1",
+  status: "assigned",
+  isChargeNurse: false,
+  isOvertime: false,
+  staffFirstName: "Ann",
+  staffLastName: "Lee",
+  staffRole: "RN",
+  staffCompetency: 4,
+};
+
+beforeEach(() => {
+  posts = [];
+  go.pushed = [];
+  status = "draft";
+  people = [];
+  answer = () => Response.json({ jobId: "job-1" });
+  vi.stubGlobal("window", { dispatchEvent: () => true });
+  vi.stubGlobal("document", {
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  });
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url === "/api/scenarios/generate") {
+      posts.push(String(init?.body));
+      return answer();
+    }
+    if (url === "/api/schedules/ms")
+      return Response.json({
+        id: "ms",
+        name: "January",
+        unit: "Med-Surg",
+        startDate: "2027-01-04",
+        endDate: "2027-01-31",
+        status,
+        totals: { needed: 1, filled: 0, short: 1, fillRate: 0 },
+        shifts: [
+          {
+            id: "s",
+            date: "2027-01-04",
+            shiftType: "day",
+            name: "Day",
+            requiredStaffCount: 1,
+            requiresChargeNurse: false,
+            actualCensus: null,
+            acuityLevel: null,
+            assignments: people,
+          },
+        ],
+      });
+    if (url === "/api/evaluate")
+      return Response.json({ hardViolations: [], softViolations: [] });
+    if (url === "/api/schedules")
+      return Response.json([
+        { id: "ms", name: "January", status, unit: "Med-Surg" },
+      ]);
+    if (url.startsWith("/api/scenarios/generate/status"))
+      return Response.json({
+        jobId: "job-1",
+        status: "completed",
+        progress: 100,
+        currentPhase: null,
+        error: null,
+        warnings: [],
+      });
+    if (url.startsWith("/api/scenarios?")) return Response.json([]);
+    return Response.json({}, { status: 404 });
+  });
+});
+
+async function press() {
+  const page = mount(SchedulePage);
+  await page.settle();
+  const button = page.get(Button, (e) => textOf(e) === "Generate Schedule");
+  act(button, "onClick");
+  await page.settle();
+  return page;
+}
+
+describe("Generate Schedule on the schedule page", () => {
+  it("an empty draft: one press starts the run and follows it", async () => {
+    await press();
+    expect(posts).toEqual([JSON.stringify({ scheduleId: "ms" })]);
+    expect(go.pushed).toEqual(["/scenarios?scheduleId=ms&job=job-1"]);
+  });
+
+  it("a draft with people on it asks first, and can show the options instead", async () => {
+    people = [person];
+    const page = await press();
+    expect(posts).toEqual([]);
+    expect(go.pushed).toEqual([]);
+    const dialog = page.get(ReplaceDraftDialog);
+    expect(dialog.props).toMatchObject({ open: true, assignmentCount: 1 });
+    act(dialog, "onSeeOptions");
+    expect(go.pushed).toEqual(["/scenarios?scheduleId=ms"]);
+    expect(posts).toEqual([]);
+    act(dialog, "onConfirm");
+    await page.settle();
+    expect(posts).toHaveLength(1);
+  });
+
+  it("a published schedule is not generated: its options open", async () => {
+    status = "published";
+    await press();
+    expect(posts).toEqual([]);
+    expect(go.pushed).toEqual(["/scenarios?scheduleId=ms"]);
+  });
+
+  it("refused: stays on the page; already running: follows that run", async () => {
+    answer = () => Response.json({ error: "No staff" }, { status: 422 });
+    await press();
+    expect(go.pushed).toEqual([]);
+    answer = () =>
+      Response.json({ error: "Running", jobId: "job-0" }, { status: 409 });
+    await press();
+    expect(go.pushed).toEqual(["/scenarios?scheduleId=ms&job=job-0"]);
+  });
+});
+
+describe("the variants page never starts a run by itself", () => {
+  it.each(["scheduleId=ms", "scheduleId=ms&job=job-1"])("%s", async (query) => {
+    go.query = query;
+    const shell = mount(ScenariosPage);
+    const content = open(
+      shell.all().find((e) => typeof e.type === "function")!,
+    );
+    await content.settle();
+    expect(posts).toEqual([]);
+  });
+});

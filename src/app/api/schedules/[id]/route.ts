@@ -27,7 +27,9 @@ import { shiftCounts, totalsOf } from "@/lib/staffing/shift-counts";
 import { scheduleFairness } from "@/lib/scenarios/schedule-fairness";
 import {
   historyLine,
+  preferencesLine,
   runsIntoNextLine,
+  unmetPreferencesInAll,
   weekendRunsLine,
 } from "@/lib/scenarios/variant-wording";
 import { hoursAgainstContract } from "@/lib/staffing/hours-against-contract";
@@ -201,6 +203,9 @@ export async function GET(
       allSchedules.find((s) => s.id === id)!,
     ),
     weekendRunsLine: fairness && weekendRunsLine(fairness, fairness.names),
+    // The option cards' own line, for the schedule as it stands (1.38.0).
+    preferencesLine: fairness && preferencesLine(fairness, fairness.names),
+    unmetPreferences: fairness ? unmetPreferencesInAll(fairness) : 0,
     runsIntoNextLine: fairness && runsIntoNextLine(fairness.runsIntoNext),
     historyLine:
       [historyLine(history), passedOver].filter(Boolean).join(". ") || null,

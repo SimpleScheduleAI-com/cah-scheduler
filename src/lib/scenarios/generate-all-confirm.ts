@@ -70,3 +70,20 @@ export function decideGenerateAll(
   const lines = membersToConfirm(members);
   return lines ? { action: "ask", lines } : { action: "start" };
 }
+
+export const REPLACE_DRAFT_TITLE = "Generate this schedule again?";
+export const REPLACE_DRAFT_BODY =
+  "Generating again replaces them, including any changes made by hand and any option you applied.";
+
+/**
+ * What a press of "Generate Schedule" on the schedule page does (1.38.0): an
+ * empty draft starts at once; a draft with people on it asks first, since the
+ * run replaces them; anything else is not generated, so its options open.
+ */
+export function decideGenerate(schedule: {
+  status: string;
+  assignmentCount: number;
+}): "start" | "ask" | "open-options" {
+  if (schedule.status !== "draft") return "open-options";
+  return schedule.assignmentCount > 0 ? "ask" : "start";
+}

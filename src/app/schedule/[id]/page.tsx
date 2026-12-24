@@ -16,19 +16,26 @@ import { AssignmentDialog } from "@/components/schedule/assignment-dialog";
 import { ChangeReasonDialog } from "@/components/schedule/change-reason-dialog";
 import { ShiftViolationsModal } from "@/components/schedule/shift-violations-modal";
 import { GenerateAllDialog } from "@/components/schedule/generate-all-dialog";
+import { ReplaceDraftDialog } from "@/components/schedule/replace-draft-dialog";
 import {
   CANNOT_CHECK_MESSAGE,
+  decideGenerate,
   decideGenerateAll,
   type ConfirmLine,
   type ConfirmMember,
 } from "@/lib/scenarios/generate-all-confirm";
-import { formatDateRange } from "@/lib/date/display";
+import { formatDateOnly, formatDateRange } from "@/lib/date/display";
+import { hospitalToday } from "@/lib/date/hospital-time";
+import { printedStatus, scheduleHeading } from "@/lib/schedules/heading";
 import { isWeekend as isWeekendDate } from "@/lib/date/week";
 import { fetchJson, FetchJsonError } from "@/lib/fetch-json";
 import { staffNameFor, staffNamesOf } from "@/lib/schedules/staff-names";
 import {
+  PREFERENCES,
   countPreferenceFlags,
+  isPreferenceFlag,
   leaveNightsNote,
+  preferenceFlagRows,
 } from "@/lib/schedules/preference-flags";
 import { WeekendShareNote } from "@/components/schedule/weekend-share-note";
 import type {
@@ -36,6 +43,7 @@ import type {
   WeekendShareFigures,
 } from "@/lib/scenarios/fairness-order";
 import { errorTextFrom } from "@/lib/api-error";
+import { countOf } from "@/lib/text/count";
 import type { Coverage } from "@/lib/staffing/coverage";
 import type { ShiftNeed } from "@/lib/staffing/need";
 import { roleLabel } from "@/lib/staffing/labels";
@@ -113,6 +121,10 @@ interface ScheduleData {
   notCounted?: string | null;
   /** Weekends in a row as the schedule stands, earlier schedules counted (1.34.0); null on an empty schedule. */
   weekendRunsLine?: string | null;
+  /** The option cards' line on unmet preferences, for the schedule as it stands (1.38.0). */
+  preferencesLine?: string | null;
+  /** How many that line counts. */
+  unmetPreferences?: number;
   /** Runs over the limit that go on into the next schedule; null when none. */
   runsIntoNextLine?: string | null;
   /** Which earlier schedules those weekends were read from (1.34.0). */
@@ -146,6 +158,9 @@ interface EvalResult {
   softViolations: RuleViolation[];
   totalPenalty: number;
 }
+
+/** How many nurses the Fairness Flags box lists before "Show all". */
+const FLAGGED_STAFF_SHOWN = 6;
 
 /** The period's usual shift length: the most common duration, a tie to the longer. */
 function usualShiftHours(shifts: ShiftData[]): number {
@@ -201,14 +216,21 @@ export default function ScheduleBuilderPage() {
   // are several.
   const [groupSize, setGroupSize] = useState(0);
   const [startingGroup, setStartingGroup] = useState(false);
+  // One press of "Generate Schedule" starts the run (1.38.0).
+  const [starting, setStarting] = useState(false);
+  const [askReplace, setAskReplace] = useState(false);
+  const [showAllFlagged, setShowAllFlagged] = useState(false);
   // The units the run would replace, while the manager is asked first.
   const [confirmLines, setConfirmLines] = useState<ConfirmLine[] | null>(null);
   const [pendingChange, setPendingChange] = useState<PendingChange | null>(
     null,
   );
 
+  // The schedule on screen stays while it is read again (after a change, or on
+  // coming back to the tab), so the page keeps its place.
+  const loadedId = useRef<string | null>(null);
   const fetchSchedule = useCallback(async () => {
-    setLoading(true);
+    if (loadedId.current !== scheduleId) setLoading(true);
     setLoadError(null);
     // The cost is fetched alongside the schedule and never fails the load.
     const requestId = ++costRequestId.current;
@@ -222,6 +244,7 @@ export default function ScheduleBuilderPage() {
       setSchedule(
         await fetchJson<ScheduleData>(`/api/schedules/${scheduleId}`),
       );
+      loadedId.current = scheduleId;
     } catch (err) {
       if (err instanceof FetchJsonError && err.status === 404) {
         setSchedule(null);
@@ -300,6 +323,50 @@ export default function ScheduleBuilderPage() {
     }, 3000);
     return () => clearInterval(timer);
   }, [generating, scheduleId]);
+
+  function handleGenerate() {
+    const next = decideGenerate({
+      status: schedule?.status ?? "",
+      assignmentCount,
+    });
+    if (next === "start") void startGenerate();
+    else if (next === "ask") setAskReplace(true);
+    else openOptions();
+  }
+
+  const openOptions = () => router.push(`/scenarios?scheduleId=${scheduleId}`);
+
+  // The run is started here and the variants page only follows it (&job=), so
+  // opening, refreshing or going back to that page never starts one.
+  async function startGenerate() {
+    setStarting(true);
+    try {
+      const res = await fetch("/api/scenarios/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scheduleId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      // A run already under way is refused with its job: follow that one.
+      if (typeof data.jobId === "string") {
+        router.push(`/scenarios?scheduleId=${scheduleId}&job=${data.jobId}`);
+        return;
+      }
+      addToast({
+        title: "Could not generate the schedule",
+        description: errorTextFrom(data, "Please try again."),
+        variant: "error",
+      });
+    } catch {
+      addToast({
+        title: "Could not generate the schedule",
+        description: "Please try again.",
+        variant: "error",
+      });
+    } finally {
+      setStarting(false);
+    }
+  }
 
   // The run replaces every listed unit's schedule, and the server does not
   // refuse to replace assignments. So the click looks up the group afresh
@@ -679,21 +746,37 @@ export default function ScheduleBuilderPage() {
   }
 
   return (
-    <div>
+    <div data-print-page="schedule">
+      {/* Here and not in globals.css: a page size rule is for every page printed. */}
+      <style>
+        {"@media print { @page { size: landscape; margin: 10mm; } }"}
+      </style>
+      <div className="mb-2 hidden print:block">
+        <h1 className="text-lg font-bold">{schedule.name}</h1>
+        <p className="text-xs">
+          {schedule.unit} ·{" "}
+          {formatDateRange(schedule.startDate, schedule.endDate)} ·{" "}
+          {printedStatus(schedule.status)}
+          {isPublished &&
+            (schedule.amendmentCount ?? 0) > 0 &&
+            `, changed ${countOf(schedule.amendmentCount ?? 0, "time")} since`}{" "}
+          · Printed {formatDateOnly(hospitalToday(), true)}
+        </p>
+      </div>
       {generating && (
-        <div className="mb-4 -mx-6 -mt-6 px-6 py-3 bg-amber-100 text-amber-900 text-sm font-medium">
+        <div className="print:hidden mb-4 -mx-6 -mt-6 px-6 py-3 bg-amber-100 text-amber-900 text-sm font-medium">
           This schedule is being generated. Changes are paused until it
           finishes.
         </div>
       )}
       <div
-        className={`mb-6 -mx-6 px-6 py-6 gradient-primary flex flex-col gap-4 ${generating ? "" : "-mt-6"}`}
+        className={`print:hidden mb-6 -mx-6 px-6 py-6 gradient-primary flex flex-col gap-4 ${generating ? "" : "-mt-6"}`}
       >
         {/* Title block on its own full-width line; the buttons wrap in a row
             below it, so nothing runs off the edge at any window width. */}
         <div className="min-w-0">
           <p className="text-xs uppercase tracking-wider text-white/70 font-semibold mb-1">
-            Current Schedule
+            {scheduleHeading(schedule)}
           </p>
           <h1 className="text-2xl font-bold text-white break-words">
             {schedule.name}
@@ -722,14 +805,15 @@ export default function ScheduleBuilderPage() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => router.push(`/scenarios?scheduleId=${scheduleId}`)}
+            onClick={handleGenerate}
+            disabled={starting}
             className="relative bg-white text-primary hover:bg-white/90 font-medium shadow-sm"
           >
             <GuideDot
               show={guide?.dot === "generate"}
               label="Suggested next step"
             />
-            Generate Schedule
+            {starting ? "Starting…" : "Generate Schedule"}
           </Button>
           {groupSize > 1 && (
             <Button
@@ -759,6 +843,14 @@ export default function ScheduleBuilderPage() {
             className="bg-white/90 text-primary hover:bg-white font-medium shadow-sm"
           >
             Export
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => window.print()}
+            className="bg-white/90 text-primary hover:bg-white font-medium shadow-sm"
+          >
+            Print
           </Button>
           {schedule.status !== "published" ? (
             <div className="flex flex-col items-center">
@@ -832,137 +924,192 @@ export default function ScheduleBuilderPage() {
         </div>
       </div>
 
-      <GuideNudge />
+      {/* All that is not the schedule stays off paper. */}
+      <div className="print:hidden">
+        <GuideNudge />
 
-      {changeNote && (
-        <Alert className="mb-4 border-amber-500 bg-amber-50 dark:bg-amber-950/20">
-          <AlertTitle>One more thing</AlertTitle>
-          <AlertDescription className="text-foreground">
-            <p>{changeNote}</p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setChangeNote(null)}
-            >
-              Got it
-            </Button>
-          </AlertDescription>
-        </Alert>
-      )}
+        {changeNote && (
+          <Alert className="mb-4 border-amber-500 bg-amber-50 dark:bg-amber-950/20">
+            <AlertTitle>One more thing</AlertTitle>
+            <AlertDescription className="text-foreground">
+              <p>{changeNote}</p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setChangeNote(null)}
+              >
+                Got it
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
 
-      {/* Summary cards */}
-      <div className="mb-6 grid grid-cols-3 gap-4">
-        <Card>
-          <CardContent className="pt-4">
-            <p className="text-sm text-muted-foreground">Fill Rate</p>
-            <p className="text-2xl font-bold">{schedule.totals.fillRate}%</p>
-            <p className="text-xs text-muted-foreground">
-              {schedule.totals.filled}/{schedule.totals.needed} places filled
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-4">
-            <p className="text-sm text-muted-foreground">
-              Compliance Rules Broken
-            </p>
-            <p
-              className={`text-2xl font-bold ${
-                !wording.card.showCount
-                  ? "text-muted-foreground"
-                  : evaluation && evaluation.hardViolations.length > 0
-                    ? "text-red-600"
-                    : "text-green-600"
-              }`}
-            >
-              {wording.card.showCount
-                ? (evaluation?.hardViolations.length ?? "-")
-                : "—"}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {wording.card.subline}
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-4">
-            <p className="text-sm text-muted-foreground">Fairness Flags</p>
-            <p className="text-2xl font-bold text-yellow-600">
-              {evaluation?.softViolations.length ?? "-"}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Preferences & scheduling quality
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+        {/* Summary cards */}
+        <div className="mb-6 grid grid-cols-3 gap-4">
+          <Card>
+            <CardContent className="pt-4">
+              <p className="text-sm text-muted-foreground">Fill Rate</p>
+              <p className="text-2xl font-bold">{schedule.totals.fillRate}%</p>
+              <p className="text-xs text-muted-foreground">
+                {schedule.totals.filled}/{schedule.totals.needed} places filled
+              </p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="pt-4">
+              <p className="text-sm text-muted-foreground">
+                Compliance Rules Broken
+              </p>
+              <p
+                className={`text-2xl font-bold ${
+                  !wording.card.showCount
+                    ? "text-muted-foreground"
+                    : evaluation && evaluation.hardViolations.length > 0
+                      ? "text-red-600"
+                      : "text-green-600"
+                }`}
+              >
+                {wording.card.showCount
+                  ? (evaluation?.hardViolations.length ?? "-")
+                  : "—"}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {wording.card.subline}
+              </p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="pt-4">
+              <p className="text-sm text-muted-foreground">Fairness Flags</p>
+              <p className="text-2xl font-bold text-yellow-600">
+                {evaluation?.softViolations.length ?? "-"}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Preferences & scheduling quality
+              </p>
+            </CardContent>
+          </Card>
+        </div>
 
-      {/* Violations summary — grouped by rule so 60 violations don't look like 60 separate crises */}
-      {evaluation &&
-        ((wording.showViolationList && evaluation.hardViolations.length > 0) ||
-          evaluation.softViolations.length > 0) &&
-        (() => {
-          // Group violations by rule name
-          const hardGroups = new Map<string, number>();
-          for (const v of evaluation.hardViolations) {
-            hardGroups.set(v.ruleName, (hardGroups.get(v.ruleName) ?? 0) + 1);
-          }
-          const softGroups = new Map<string, number>();
-          for (const v of evaluation.softViolations) {
-            softGroups.set(v.ruleName, (softGroups.get(v.ruleName) ?? 0) + 1);
-          }
-          const { mismatches: prefViolations, nightsBeforeLeave } =
-            countPreferenceFlags(evaluation.softViolations);
-          const leaveNote = leaveNightsNote(nightsBeforeLeave);
-
-          // Build staff name lookup from all assignments
-          const staffNames = staffNamesOf(schedule.shifts);
-
-          // Group soft violations by staff member
-          const staffViolationMap = new Map<
-            string,
-            {
-              name: string;
-              count: number;
-              rules: Set<string>;
-              holidays: string[];
+        {/* Violations summary — grouped by rule so 60 violations don't look like 60 separate crises */}
+        {evaluation &&
+          ((wording.showViolationList &&
+            evaluation.hardViolations.length > 0) ||
+            evaluation.softViolations.length > 0) &&
+          (() => {
+            // Group violations by rule name
+            const hardGroups = new Map<string, number>();
+            for (const v of evaluation.hardViolations) {
+              hardGroups.set(v.ruleName, (hardGroups.get(v.ruleName) ?? 0) + 1);
             }
-          >();
-          for (const v of evaluation.softViolations) {
-            if (v.staffId) {
-              const entry = staffViolationMap.get(v.staffId) ?? {
-                name: staffNameFor(staffNames, v.staffId),
-                count: 0,
-                rules: new Set<string>(),
-                holidays: [],
-              };
-              entry.count++;
-              entry.rules.add(v.ruleName);
-              // It names the holidays and their days (1.37.0).
-              if (v.ruleId === "holiday-fairness")
-                entry.holidays.push(v.description);
-              staffViolationMap.set(v.staffId, entry);
+            // The preference rule in the option cards' words (1.38.0).
+            const softGroups = new Map<string, number>(
+              preferenceFlagRows(
+                evaluation.softViolations,
+                schedule.unmetPreferences ?? 0,
+              ).map((row) => [row.label, row.count]),
+            );
+            for (const v of evaluation.softViolations) {
+              if (isPreferenceFlag(v)) continue;
+              softGroups.set(v.ruleName, (softGroups.get(v.ruleName) ?? 0) + 1);
             }
-          }
-          const staffViolationList = [...staffViolationMap.values()].sort(
-            (a, b) => b.count - a.count,
-          );
+            const { nightsBeforeLeave } = countPreferenceFlags(
+              evaluation.softViolations,
+            );
+            const leaveNote = leaveNightsNote(nightsBeforeLeave);
 
-          return (
-            <div className="mb-6 grid gap-4 md:grid-cols-2">
-              {evaluation.hardViolations.length > 0 &&
-                wording.showViolationList && (
-                  <Card className="border-red-200">
+            // Build staff name lookup from all assignments
+            const staffNames = staffNamesOf(schedule.shifts);
+
+            // Group soft violations by staff member
+            const staffViolationMap = new Map<
+              string,
+              {
+                name: string;
+                count: number;
+                rules: Set<string>;
+                holidays: string[];
+              }
+            >();
+            for (const v of evaluation.softViolations) {
+              if (v.staffId) {
+                const entry = staffViolationMap.get(v.staffId) ?? {
+                  name: staffNameFor(staffNames, v.staffId),
+                  count: 0,
+                  rules: new Set<string>(),
+                  holidays: [],
+                };
+                entry.count++;
+                entry.rules.add(isPreferenceFlag(v) ? PREFERENCES : v.ruleName);
+                // It names the holidays and their days (1.37.0).
+                if (v.ruleId === "holiday-fairness")
+                  entry.holidays.push(v.description);
+                staffViolationMap.set(v.staffId, entry);
+              }
+            }
+            const staffViolationList = [...staffViolationMap.values()].sort(
+              (a, b) => b.count - a.count,
+            );
+            const flaggedShown = showAllFlagged
+              ? staffViolationList
+              : staffViolationList.slice(0, FLAGGED_STAFF_SHOWN);
+
+            return (
+              <div className="mb-6 grid gap-4 md:grid-cols-2">
+                {evaluation.hardViolations.length > 0 &&
+                  wording.showViolationList && (
+                    <Card className="border-red-200">
+                      <CardHeader className="pb-2">
+                        <CardTitle className="text-sm text-red-600">
+                          Compliance Rules Broken —{" "}
+                          {evaluation.hardViolations.length} total{" "}
+                          {wording.listSuffix}
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <ul className="space-y-1">
+                          {[...hardGroups.entries()]
+                            .sort((a, b) => b[1] - a[1])
+                            .map(([rule, count]) => (
+                              <li
+                                key={rule}
+                                className="flex items-center justify-between text-sm"
+                              >
+                                <span className="text-muted-foreground">
+                                  {rule}
+                                </span>
+                                <Badge
+                                  variant="destructive"
+                                  className="ml-2 text-xs"
+                                >
+                                  {count}
+                                </Badge>
+                              </li>
+                            ))}
+                        </ul>
+                        <p className="mt-3 text-xs text-muted-foreground">
+                          Click any highlighted shift in the grid below for
+                          details and to manually fix it.
+                        </p>
+                      </CardContent>
+                    </Card>
+                  )}
+
+                {evaluation.softViolations.length > 0 && (
+                  <Card className="border-yellow-200">
                     <CardHeader className="pb-2">
-                      <CardTitle className="text-sm text-red-600">
-                        Compliance Rules Broken —{" "}
-                        {evaluation.hardViolations.length} total{" "}
-                        {wording.listSuffix}
+                      <CardTitle className="text-sm text-yellow-700">
+                        Fairness Flags — {evaluation.softViolations.length}{" "}
+                        total (schedule quality)
                       </CardTitle>
                     </CardHeader>
                     <CardContent>
+                      {/* By rule type */}
+                      <p className="mb-1 text-xs font-medium text-muted-foreground">
+                        By rule:
+                      </p>
                       <ul className="space-y-1">
-                        {[...hardGroups.entries()]
+                        {[...softGroups.entries()]
                           .sort((a, b) => b[1] - a[1])
                           .map(([rule, count]) => (
                             <li
@@ -973,7 +1120,7 @@ export default function ScheduleBuilderPage() {
                                 {rule}
                               </span>
                               <Badge
-                                variant="destructive"
+                                variant="secondary"
                                 className="ml-2 text-xs"
                               >
                                 {count}
@@ -981,210 +1128,182 @@ export default function ScheduleBuilderPage() {
                             </li>
                           ))}
                       </ul>
+
+                      {/* Per-staff breakdown */}
+                      {staffViolationList.length > 0 && (
+                        <div className="mt-3 border-t pt-3">
+                          <p className="mb-1.5 text-xs font-medium text-muted-foreground">
+                            Affected staff (most impacted first):
+                          </p>
+                          <ul className="space-y-1.5">
+                            {flaggedShown.map(
+                              ({ name, count, rules, holidays }) => (
+                                <li key={name} className="text-xs">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-medium">{name}</span>
+                                    <Badge
+                                      variant="secondary"
+                                      className="shrink-0 text-[9px] px-1 py-0"
+                                    >
+                                      {count} {count === 1 ? "flag" : "flags"}
+                                    </Badge>
+                                  </div>
+                                  <p className="mt-0.5 text-muted-foreground">
+                                    {[...rules].join(" · ")}
+                                  </p>
+                                  {holidays.map((text) => (
+                                    <p key={text} className="mt-0.5">
+                                      {text}
+                                    </p>
+                                  ))}
+                                </li>
+                              ),
+                            )}
+                          </ul>
+                          {staffViolationList.length > FLAGGED_STAFF_SHOWN && (
+                            <button
+                              type="button"
+                              className="mt-2 text-xs font-medium text-primary underline"
+                              onClick={() => setShowAllFlagged(!showAllFlagged)}
+                            >
+                              {showAllFlagged
+                                ? "Show fewer"
+                                : `Show all ${staffViolationList.length} nurses`}
+                            </button>
+                          )}
+                        </div>
+                      )}
+
                       <p className="mt-3 text-xs text-muted-foreground">
-                        Click any highlighted shift in the grid below for
-                        details and to manually fix it.
+                        A nurse who works 4 shifts she asked not to counts as 4.
+                        {(schedule.unmetPreferences ?? 0) > 0 && (
+                          <>
+                            {" "}
+                            {schedule.preferencesLine}. Some cannot be avoided:
+                            charge, supervision, rest and weekend limits decide
+                            who can work each shift. Cost Optimized, when
+                            offered, may trade some preferences for a lower
+                            cost.
+                          </>
+                        )}
+                        {leaveNote && <> {leaveNote}</>}
                       </p>
                     </CardContent>
                   </Card>
                 )}
+              </div>
+            );
+          })()}
 
-              {evaluation.softViolations.length > 0 && (
-                <Card className="border-yellow-200">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-sm text-yellow-700">
-                      Fairness Flags — {evaluation.softViolations.length} total
-                      (schedule quality)
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    {/* By rule type */}
-                    <p className="mb-1 text-xs font-medium text-muted-foreground">
-                      By rule:
-                    </p>
-                    <ul className="space-y-1">
-                      {[...softGroups.entries()]
-                        .sort((a, b) => b[1] - a[1])
-                        .map(([rule, count]) => (
-                          <li
-                            key={rule}
-                            className="flex items-center justify-between text-sm"
-                          >
-                            <span className="text-muted-foreground">
-                              {rule}
-                            </span>
-                            <Badge variant="secondary" className="ml-2 text-xs">
-                              {count}
-                            </Badge>
-                          </li>
-                        ))}
-                    </ul>
+        {/* Weekends and holidays per nurse, and who is far below her share: whether or not there are flags */}
+        <WeekendShareNote
+          share={schedule.weekendShare}
+          holidays={schedule.holidayShare}
+          names={schedule.shareNames ?? {}}
+          where="now"
+          className="mb-6 rounded-lg border bg-card px-4 py-3 text-sm"
+        />
 
-                    {/* Per-staff breakdown */}
-                    {staffViolationList.length > 0 && (
-                      <div className="mt-3 border-t pt-3">
-                        <p className="mb-1.5 text-xs font-medium text-muted-foreground">
-                          Affected staff (most impacted first):
-                        </p>
-                        <ul className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
-                          {staffViolationList.map(
-                            ({ name, count, rules, holidays }) => (
-                              <li key={name} className="text-xs">
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="font-medium truncate">
-                                    {name}
-                                  </span>
-                                  <Badge
-                                    variant="secondary"
-                                    className="shrink-0 text-[9px] px-1 py-0"
-                                  >
-                                    {count}{" "}
-                                    {count === 1 ? "violation" : "violations"}
-                                  </Badge>
-                                </div>
-                                <p className="mt-0.5 text-muted-foreground truncate">
-                                  {[...rules].join(" · ")}
-                                </p>
-                                {holidays.map((text) => (
-                                  <p key={text} className="mt-0.5">
-                                    {text}
-                                  </p>
-                                ))}
-                              </li>
-                            ),
-                          )}
-                        </ul>
-                      </div>
-                    )}
+        {schedule.notCounted && (
+          <p
+            role="status"
+            className="mb-6 rounded-lg border bg-card px-4 py-3 text-sm text-yellow-700 dark:text-yellow-500"
+          >
+            {schedule.notCounted}
+          </p>
+        )}
 
-                    <p className="mt-3 text-xs text-muted-foreground">
-                      Each count is the number of individual assignment-level
-                      mismatches across the full schedule — one nurse working 4
-                      non-preferred shifts counts as 4.
-                      {prefViolations > 0 && (
-                        <>
-                          {" "}
-                          {prefViolations} preference mismatches: some are
-                          unavoidable when charge, supervision and rest rules
-                          limit who can work each shift. Cost Optimized, when
-                          offered, may trade some preferences for a lower cost.
-                        </>
-                      )}
-                      {leaveNote && <> {leaveNote}</>}
-                    </p>
-                  </CardContent>
-                </Card>
-              )}
-            </div>
-          );
-        })()}
-
-      {/* Weekends and holidays per nurse, and who is far below her share: whether or not there are flags */}
-      <WeekendShareNote
-        share={schedule.weekendShare}
-        holidays={schedule.holidayShare}
-        names={schedule.shareNames ?? {}}
-        where="now"
-        className="mb-6 rounded-lg border bg-card px-4 py-3 text-sm"
-      />
-
-      {schedule.notCounted && (
-        <p
-          role="status"
-          className="mb-6 rounded-lg border bg-card px-4 py-3 text-sm text-yellow-700 dark:text-yellow-500"
-        >
-          {schedule.notCounted}
-        </p>
-      )}
-
-      {/* Weekends in a row, and the earlier schedules they were counted with */}
-      {(schedule.weekendRunsLine || schedule.historyLine) && (
-        <div className="mb-6 rounded-lg border bg-card px-4 py-3 text-sm">
-          {schedule.weekendRunsLine && <p>{schedule.weekendRunsLine}</p>}
-          {schedule.runsIntoNextLine && <p>{schedule.runsIntoNextLine}</p>}
-          {schedule.historyLine && (
-            <p className="text-xs text-muted-foreground break-words">
-              {schedule.historyLine}
-            </p>
-          )}
-        </div>
-      )}
-
-      {/* Labour cost: from the manager-only cost route; absent when it cannot be read */}
-      {laborCost && <LaborCostCard cost={laborCost} />}
-
-      {/* Hours against contract — collapsed; muted when within one shift */}
-      {schedule.hoursAgainstContract &&
-        schedule.hoursAgainstContract.length > 0 &&
-        (() => {
-          const oneShift = usualShiftHours(schedule.shifts);
-          return (
-            <details className="mb-6 rounded-lg border bg-card px-4 py-3">
-              <summary className="cursor-pointer text-sm font-medium">
-                Hours against contract
-              </summary>
-              <p className="mt-2 text-xs text-muted-foreground">
-                Contract is each nurse&apos;s FTE over this schedule&apos;s
-                dates, less approved leave and less the hours she already holds
-                in other units.
+        {/* Weekends in a row, and the earlier schedules they were counted with */}
+        {(schedule.weekendRunsLine || schedule.historyLine) && (
+          <div className="mb-6 rounded-lg border bg-card px-4 py-3 text-sm">
+            {schedule.weekendRunsLine && <p>{schedule.weekendRunsLine}</p>}
+            {schedule.runsIntoNextLine && <p>{schedule.runsIntoNextLine}</p>}
+            {schedule.historyLine && (
+              <p className="text-xs text-muted-foreground break-words">
+                {schedule.historyLine}
               </p>
-              <table className="mt-2 w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left text-xs text-muted-foreground">
-                    <th className="py-1 pr-2 font-medium">Name</th>
-                    <th className="py-1 pr-2 font-medium">Role</th>
-                    <th className="py-1 pr-2 text-right font-medium">
-                      Contract
-                    </th>
-                    <th className="py-1 pr-2 text-right font-medium">
-                      Scheduled
-                    </th>
-                    <th className="py-1 text-right font-medium">Difference</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {schedule.hoursAgainstContract.map((row) => (
-                    <tr
-                      key={row.staffId}
-                      className={`border-b last:border-0 ${
-                        Math.abs(row.difference) <= oneShift
-                          ? "text-muted-foreground"
-                          : ""
-                      }`}
-                    >
-                      <td className="py-1 pr-2">
-                        {row.name}
-                        {row.hoursInOtherUnits ? (
-                          <span className="ml-2 text-xs text-muted-foreground">
-                            {row.hoursInOtherUnits} h in other units
-                          </span>
-                        ) : null}
-                      </td>
-                      <td className="py-1 pr-2">{roleLabel(row.role)}</td>
-                      <td className="py-1 pr-2 text-right">
-                        {row.contractHours} h
-                      </td>
-                      <td className="py-1 pr-2 text-right">
-                        {row.scheduledHours} h
-                      </td>
-                      <td className="py-1 text-right">
-                        {row.difference > 0 ? "+" : ""}
-                        {row.difference} h
-                      </td>
+            )}
+          </div>
+        )}
+
+        {/* Labour cost: from the manager-only cost route; absent when it cannot be read */}
+        {laborCost && <LaborCostCard cost={laborCost} />}
+
+        {/* Hours against contract — collapsed; muted when within one shift */}
+        {schedule.hoursAgainstContract &&
+          schedule.hoursAgainstContract.length > 0 &&
+          (() => {
+            const oneShift = usualShiftHours(schedule.shifts);
+            return (
+              <details className="mb-6 rounded-lg border bg-card px-4 py-3">
+                <summary className="cursor-pointer text-sm font-medium">
+                  Hours against contract
+                </summary>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Contract is each nurse&apos;s FTE over this schedule&apos;s
+                  dates, less approved leave and less the hours she already
+                  holds in other units.
+                </p>
+                <table className="mt-2 w-full text-sm">
+                  <thead>
+                    <tr className="border-b text-left text-xs text-muted-foreground">
+                      <th className="py-1 pr-2 font-medium">Name</th>
+                      <th className="py-1 pr-2 font-medium">Role</th>
+                      <th className="py-1 pr-2 text-right font-medium">
+                        Contract
+                      </th>
+                      <th className="py-1 pr-2 text-right font-medium">
+                        Scheduled
+                      </th>
+                      <th className="py-1 text-right font-medium">
+                        Difference
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </details>
-          );
-        })()}
+                  </thead>
+                  <tbody>
+                    {schedule.hoursAgainstContract.map((row) => (
+                      <tr
+                        key={row.staffId}
+                        className={`border-b last:border-0 ${
+                          Math.abs(row.difference) <= oneShift
+                            ? "text-muted-foreground"
+                            : ""
+                        }`}
+                      >
+                        <td className="py-1 pr-2">
+                          {row.name}
+                          {row.hoursInOtherUnits ? (
+                            <span className="ml-2 text-xs text-muted-foreground">
+                              {row.hoursInOtherUnits} h in other units
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="py-1 pr-2">{roleLabel(row.role)}</td>
+                        <td className="py-1 pr-2 text-right">
+                          {row.contractHours} h
+                        </td>
+                        <td className="py-1 pr-2 text-right">
+                          {row.scheduledHours} h
+                        </td>
+                        <td className="py-1 text-right">
+                          {row.difference > 0 ? "+" : ""}
+                          {row.difference} h
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </details>
+            );
+          })()}
+      </div>
 
       {/* Schedule grid */}
-      <Card>
-        <CardHeader>
+      <Card className="print:block print:border-0 print:p-0 print:shadow-none">
+        <CardHeader className="print:hidden">
           <CardTitle>Schedule Grid</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="print:p-0">
           <GridLegend />
           <ScheduleGrid
             shifts={schedule.shifts}
@@ -1197,6 +1316,19 @@ export default function ScheduleBuilderPage() {
         </CardContent>
       </Card>
 
+      <ReplaceDraftDialog
+        open={askReplace}
+        assignmentCount={assignmentCount}
+        onCancel={() => setAskReplace(false)}
+        onSeeOptions={() => {
+          setAskReplace(false);
+          openOptions();
+        }}
+        onConfirm={() => {
+          setAskReplace(false);
+          void startGenerate();
+        }}
+      />
       {/* Reason prompt for changes to a published schedule */}
       <GenerateAllDialog
         open={confirmLines !== null}

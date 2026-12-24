@@ -646,7 +646,7 @@ export function getNudge(
       if (isScheduleDetail(pathname)) {
         return {
           message:
-            "Click Generate Schedule (at the top of this page) — the AI fills the grid in about a minute.",
+            "Click Generate Schedule (at the top of this page). The app fills the grid for you and shows how far it is; a larger unit takes longer.",
         };
       }
       if (pathname.startsWith("/scenarios")) {
