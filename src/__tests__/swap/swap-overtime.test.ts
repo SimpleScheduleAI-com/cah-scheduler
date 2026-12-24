@@ -6,10 +6,13 @@
  * Real route handlers on a scratch database; every shift is 12 hours.
  */
 import { describe, it, expect, vi } from "vitest";
+import { useSwapClock } from "../helpers/swap-flow";
 import { swapWorld, useSwapDatabase } from "../helpers/swap-world";
 
 vi.setConfig({ testTimeout: 60_000 });
 useSwapDatabase();
+// The shifts are in March 2026: a swap of one that is over is refused (1.37.3).
+useSwapClock();
 
 // Week 1 is Monday 2026-03-02 to Sunday 2026-03-08; week 2 starts 2026-03-09.
 const day = (d: number) => `2026-03-${String(d).padStart(2, "0")}`;

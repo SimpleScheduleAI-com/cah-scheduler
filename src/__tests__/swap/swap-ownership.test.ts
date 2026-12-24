@@ -5,6 +5,7 @@
  * Real route handlers on a scratch database.
  */
 import { describe, it, expect, vi } from "vitest";
+import { useSwapClock } from "../helpers/swap-flow";
 import {
   NURSE,
   request,
@@ -14,6 +15,8 @@ import {
 
 vi.setConfig({ testTimeout: 60_000 });
 useSwapDatabase();
+// The shifts are in March 2026: a swap of one that is over is refused (1.37.3).
+useSwapClock();
 
 const MON = "2026-03-02";
 const WED = "2026-03-04";

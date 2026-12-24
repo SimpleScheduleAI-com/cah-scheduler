@@ -229,9 +229,7 @@ export default function SwapsPage() {
     const { days } = await fetchJson<{ days?: NurseDay[] }>(
       `/api/staff/${staffId}/schedule?startDate=${rangeStart}&endDate=${rangeEnd}`,
     );
-    return upcomingShifts(days ?? [], todayStr).filter(
-      (s) => s.status === "assigned",
-    );
+    return upcomingShifts(days ?? [], todayStr).filter((s) => s.canSwap);
   }, [staffId, todayStr]);
 
   const fetchMyShifts = useCallback(async () => {

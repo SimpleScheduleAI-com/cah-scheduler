@@ -16,10 +16,13 @@ import {
   putBackReason,
 } from "@/lib/schedules/replace-reasons";
 import { day, fillWorld } from "../helpers/fill-world";
+import { useSwapClock } from "../helpers/swap-flow";
 import { NURSE, request, useSwapDatabase } from "../helpers/swap-world";
 
 vi.setConfig({ testTimeout: 60_000 });
 useSwapDatabase();
+// The shifts are in March 2026: a swap of one that is over is refused (1.37.3).
+useSwapClock();
 
 describe("an agency request", () => {
   it("leaves the place open: listed, counted, and it can still be filled or cancelled", async () => {

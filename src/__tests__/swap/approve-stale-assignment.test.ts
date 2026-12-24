@@ -148,7 +148,7 @@ describe("PUT /api/swap-requests/[id] — stale-assignment guard", () => {
         id: "assign-req",
         staffId: "staff-req",
         shiftId: "shift-1",
-        date: "2026-07-01",
+        date: "2099-07-01",
         status: "cancelled",
         isChargeNurse: false,
       })
@@ -156,7 +156,7 @@ describe("PUT /api/swap-requests/[id] — stale-assignment guard", () => {
         id: "assign-tgt",
         staffId: "staff-tgt",
         shiftId: "shift-2",
-        date: "2026-07-02",
+        date: "2099-07-02",
         status: "assigned",
         isChargeNurse: false,
       });
@@ -173,7 +173,7 @@ describe("PUT /api/swap-requests/[id] — stale-assignment guard", () => {
         id: "assign-req",
         staffId: "staff-req",
         shiftId: "shift-1",
-        date: "2026-07-01",
+        date: "2099-07-01",
         status: "assigned",
         isChargeNurse: false,
       })
@@ -181,7 +181,7 @@ describe("PUT /api/swap-requests/[id] — stale-assignment guard", () => {
         id: "assign-tgt",
         staffId: "staff-tgt",
         shiftId: "shift-2",
-        date: "2026-07-02",
+        date: "2099-07-02",
         status: "called_out",
         isChargeNurse: false,
       });
@@ -198,7 +198,7 @@ describe("PUT /api/swap-requests/[id] — stale-assignment guard", () => {
         id: "assign-req",
         staffId: "staff-req",
         shiftId: "shift-1",
-        date: "2026-07-01",
+        date: "2099-07-01",
         status: "cancelled",
         isChargeNurse: false,
       })
@@ -206,7 +206,7 @@ describe("PUT /api/swap-requests/[id] — stale-assignment guard", () => {
         id: "assign-tgt",
         staffId: "staff-tgt",
         shiftId: "shift-2",
-        date: "2026-07-02",
+        date: "2099-07-02",
         status: "assigned",
         isChargeNurse: false,
       });

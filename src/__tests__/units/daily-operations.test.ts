@@ -24,6 +24,7 @@ import { spawnSync } from "child_process";
 import fs from "fs";
 import path from "path";
 import os from "os";
+import { useSwapClock } from "../helpers/swap-flow";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -601,6 +602,8 @@ describe("callout fill and open-shift fills check unit training", () => {
 });
 
 describe("swap approval", () => {
+  // The shifts are in March 2026: a swap of one that is over is refused (1.37.3).
+  useSwapClock();
   /** A on a Med-Surg Wednesday day shift, B on an ICU Wednesday day shift. */
   // A swap reaches the rules once the colleague has agreed (v1.32.11).
   const COLLEAGUE_AGREED = "Accepted by target nurse on 2027-01-01";

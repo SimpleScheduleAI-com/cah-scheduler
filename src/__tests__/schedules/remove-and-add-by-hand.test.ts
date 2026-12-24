@@ -6,11 +6,14 @@
  * shift (one record per nurse and shift).
  */
 import { describe, it, expect, vi } from "vitest";
+import { useSwapClock } from "../helpers/swap-flow";
 import { request, useSwapDatabase } from "../helpers/swap-world";
 import { day, fillWorld } from "../helpers/fill-world";
 
 vi.setConfig({ testTimeout: 60_000 });
 useSwapDatabase();
+// The shifts are in March 2026: a swap of one that is over is refused (1.37.3).
+useSwapClock();
 
 async function world() {
   const w = await fillWorld();

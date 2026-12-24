@@ -26,6 +26,8 @@ export interface NurseShift {
   status: string; // "assigned" | "called_out" | ...
   scheduleName: string;
   scheduleId: string;
+  /** Whether a swap can be asked for it (`swapShiftRule`), from the server. */
+  canSwap?: boolean;
   /** Why a "cancelled" shift was cancelled; null for any other status. */
   cancelled?: {
     by: "leave" | "manager" | "other";

@@ -132,6 +132,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   for (const handle of openHandles) {
     try {
       handle.close();
@@ -655,6 +656,11 @@ describe("holiday ledger follows daily operations", () => {
   });
 
   it("approved directed swap moves the credit with the shift", async () => {
+    // A swap of a shift that is over is refused (1.37.3).
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-02-01T18:00:00Z"),
+    });
     const { dbMod, nurses, holidayShift, otherShift } =
       await holidayHeldByAlice();
     const { sqlite, scheduleId } = dbMod;
@@ -690,6 +696,11 @@ describe("holiday ledger follows daily operations", () => {
   });
 
   it("approved open swap removes the credit from the nurse giving it up", async () => {
+    // A swap of a shift that is over is refused (1.37.3).
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-02-01T18:00:00Z"),
+    });
     const { dbMod, nurses, holidayShift } = await holidayHeldByAlice();
     const { sqlite, scheduleId } = dbMod;
     const [alice] = nurses;

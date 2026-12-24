@@ -6,11 +6,14 @@
  * that day". Real route handlers on a scratch database; shifts are 12 hours.
  */
 import { describe, it, expect, vi } from "vitest";
+import { useSwapClock } from "../helpers/swap-flow";
 import { useSwapDatabase } from "../helpers/swap-world";
 import { day, fillWorld } from "../helpers/fill-world";
 
 vi.setConfig({ testTimeout: 60_000 });
 useSwapDatabase();
+// The shifts are in March 2026: a swap of one that is over is refused (1.37.3).
+useSwapClock();
 
 type World = Awaited<ReturnType<typeof fillWorld>>;
 

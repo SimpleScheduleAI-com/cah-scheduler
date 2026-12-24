@@ -9,6 +9,7 @@
 import { db } from "@/db";
 import { assignment, shift, shiftDefinition } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { hospitalToday, shiftHasEnded } from "@/lib/date/hospital-time";
 import { comingRealWork } from "@/lib/schedules/current-db";
 
 export interface SwapShiftFacts {
@@ -25,9 +26,10 @@ export interface SwapShiftFacts {
  * - `status`: it is not simply assigned any more: called out, given away,
  *   cancelled, confirmed or flexed;
  * - `schedule`: its schedule is not the real one for its unit and date, or is
- *   archived (`comingRealWork`).
+ *   archived (`comingRealWork`);
+ * - `over`: it has ended, on the hospital's clock. The record says who worked it.
  */
-export type SwapShiftStop = "holder" | "status" | "schedule";
+export type SwapShiftStop = "holder" | "status" | "schedule" | "over";
 
 /** Reads the schedules once; the answer is for this moment, so do not keep it. */
 export function swapShiftRule(): (
@@ -35,10 +37,13 @@ export function swapShiftRule(): (
   holderId: string,
 ) => SwapShiftStop | null {
   const isReal = comingRealWork();
+  const now = new Date();
+  const today = hospitalToday(now);
   return (s, holderId) => {
     if (s.staffId !== holderId) return "holder";
     if (s.status !== "assigned") return "status";
     if (!isReal(s)) return "schedule";
+    if (s.date <= today && shiftHasEnded(s, now)) return "over";
     return null;
   };
 }
@@ -75,12 +80,15 @@ export function swapShiftText(stop: SwapShiftStop, holder: string): string {
       return `is no longer active for ${holder}`;
     case "schedule":
       return REPLACED_SCHEDULE;
+    case "over":
+      return "is already over";
   }
 }
 
 /** Why it cannot be asked for, as the request route answers and the window says. */
 export function cannotSwapText(stop: SwapShiftStop): string {
   const cannot = "That shift can no longer be swapped";
+  if (stop === "over") return `${cannot}: it is already over.`;
   return stop === "schedule"
     ? `${cannot}: it ${REPLACED_SCHEDULE}.`
     : `${cannot}.`;

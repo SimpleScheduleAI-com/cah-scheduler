@@ -76,7 +76,7 @@ function shiftProblem(
 /**
  * Reads the request and its shifts as they are NOW. Null when the request is
  * still waiting and each shift it names can still change hands: assigned to the
- * person it names, in a schedule that is still the real one. Call it inside the
+ * person it names, in a schedule that is still the real one, and not over. Call it inside the
  * transaction that writes the approval.
  */
 export function swapRequestProblem(

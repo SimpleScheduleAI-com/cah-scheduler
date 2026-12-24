@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { canWithdraw, swapStanding } from "@/lib/swap/swap-agreement";
 import { WithdrawRequest } from "@/components/swaps/withdraw-request";
+import { useSwapClock } from "../helpers/swap-flow";
 import {
   NURSE,
   request,
@@ -17,6 +18,8 @@ import {
 
 vi.setConfig({ testTimeout: 60_000 });
 useSwapDatabase();
+// The shifts are in March 2026: a swap of one that is over is refused (1.37.3).
+useSwapClock();
 
 const REASON = "ann Test withdrew the request";
 

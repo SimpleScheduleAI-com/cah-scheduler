@@ -12,6 +12,7 @@ import { NextResponse } from "next/server";
 import { addDays, parseUTC } from "@/lib/date/week";
 import { loadRealWork } from "@/lib/history/load-real-work";
 import { isReplacedRecord } from "@/lib/schedules/replaced-record";
+import { swapShiftRule } from "@/lib/swap/swap-shift";
 import { cancelCauses, type CancelCause } from "@/lib/schedules/hand-change";
 
 export async function GET(
@@ -137,6 +138,7 @@ export async function GET(
       date: string;
       shifts: ((typeof assignments)[number] & {
         cancelled: CancelCause | null;
+        canSwap: boolean;
       })[];
       leave: (typeof leaves)[0] | null;
     }
@@ -151,12 +153,14 @@ export async function GET(
     dayData[dateStr] = { date: dateStr, shifts: [], leave: null };
   }
 
-  // Add assignments
+  // Add assignments; `canSwap`: a swap request accepts it.
+  const stopFor = swapShiftRule();
   for (const a of assignments) {
     if (dayData[a.date]) {
       dayData[a.date].shifts.push({
         ...a,
         cancelled: causes.get(a.assignmentId) ?? null,
+        canSwap: stopFor({ ...a, staffId }, staffId) === null,
       });
     }
   }
