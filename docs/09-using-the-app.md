@@ -787,14 +787,14 @@ Click **View** on any request to see: submission timestamp, leave type and date 
 | See requests awaiting action | Click "Pending" filter                            |
 | Approve a directed swap      | Click "Approve", read who gets what, then confirm |
 | Record that a nurse agreed   | Click "Review", then "Record that ... agreed"     |
-| Deny a swap                  | Click "Deny"                                      |
+| Deny a swap                  | "⋯" menu, "Deny", a reason if you like, confirm   |
 
 ### Logging a Swap Request
 
 1. Click **"Log Swap Request"**
 2. Under **Requesting Staff**: pick a staff member (type part of the name to find them), then choose one of their upcoming assignments as the shift they want to give up
-3. Under **Swap with**: pick a colleague and the shift given in return, or leave it blank to create an open request. The list shows only people who could do the swap: same role, trained for the unit, and with a coming shift. A swap that would break a rule for either nurse (too little rest, too many days in a row, no charge nurse) is not in the list. If there is nobody, a line says so
-4. If both nurses have told you yes, tick **"Both ... have agreed to this swap"**. Both get a message that you recorded it. Without the tick the request waits until each of them agrees
+3. Under **Swap with**: pick a colleague and the shift given in return, or leave it blank to create an open request. The list shows only people who could do the swap: same role, trained for the unit, and with a coming shift. A shift from a schedule that is still a draft shows the schedule's name and "draft". A swap that would break a rule for either nurse (too little rest, too many days in a row, no charge nurse) is not in the list. If there is nobody, a line says so
+4. If both nurses have told you yes, tick **"Both ... have agreed to this swap"**. Both get a message that you recorded it. Without the tick both nurses are asked to confirm on their phones, and the request comes to you when both have agreed. A nurse who has no sign-in to the app cannot be asked: the window tells you so. When that nurse tells you yes, open **Review** on the request and record it; until then the request waits
 5. Add optional notes, then click **Submit Request**
 
 You can log requests to several colleagues for the same shift; approving one denies the others. An exact repeat of a waiting request is refused.
@@ -975,7 +975,7 @@ If the New Schedule box refuses, see "Creating a New Schedule" above. The ICU an
 - **Period** — Opens on the period that covers today. Choose any other schedule period by its dates.
 - **Under each unit's name** — When its schedule was published, or "Draft, not published", or "No schedule". If a unit's schedule has other dates than the period, they are shown.
 - **Coverage** — Places needed, filled and open, the fill rate, shifts with no charge nurse, shifts missing a supervisor, and shifts that need attention. When the period holds today you also see the same numbers for the days so far and for what is still to come.
-- **Callouts** — How many, and how many were filled by your own staff, filled by agency, closed without a replacement, or are still open. One that was withdrawn (logged by mistake, or the leave behind it was cancelled) is not in the count and has its own line.
+- **Callouts** — How many, and how many were filled by your own staff, filled by agency, closed without a replacement, or are still open. A callout whose replacement left again is open while the place is empty. One that was withdrawn (logged by mistake, or the leave behind it was cancelled) is not in the count and has its own line.
 - **Agency and overtime** — Shifts and hours. Overtime is your own staff's; agency hours are in the agency line.
 - **Labor cost** — Staff at regular pay, the extra paid for overtime, agency, and the total. If no pay rate is entered the page says "Pay rates not set" and shows hours only. Work with no rate shows its hours and "rate not set", and a total that leaves such work out says so beside it. If some people have no rate, a note says how many hours are missing from the dollars.
 - **Fairness** — The same lines as on the option cards and the schedule page, for your regular nurses: weekends worked in this schedule and over six months, with who is still low or high and why; who is over the weekend limit; who works more weekends in a row than the unit allows, weekends of the schedules before counted; and holidays over the last twelve months.

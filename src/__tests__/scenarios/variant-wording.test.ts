@@ -3,7 +3,7 @@
  * the agency line, the "Less fair because" line, the Cost check line and the
  * legacy sentence. Pure; the card only prints them.
  */
-import { describe, it, expect } from "vitest";
+import { afterAll, beforeAll, describe, it, expect, vi } from "vitest";
 import {
   COST_CHECK_PREFIX,
   GONE_NURSE_NAME,
@@ -78,6 +78,16 @@ const figures = (over: Partial<FairnessFigures> = {}): FairnessFigures => ({
   mostWeekendShifts: worst(0),
   regularWeekendShifts: 0,
   ...over,
+});
+
+// The hire dates below have passed; the words differ for one still ahead.
+const TODAY = "2027-06-01T18:00:00Z";
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(TODAY);
+});
+afterAll(() => {
+  vi.useRealTimers();
 });
 
 describe("overtimeLine", () => {
@@ -1262,6 +1272,18 @@ describe("weekends per nurse (1.33.0)", () => {
     expect(
       lowLine(low("marcus", { worked: 1, startedOn: "2027-01-17" }), "now"),
     ).toBe("Still low: Marcus Reyes, 1 weekend (started on Jan 17, 2027).");
+  });
+
+  it("a hire date still ahead is a start to come, by the hospital's day (1.37.0)", () => {
+    const words = () => {
+      const line = lowLine(low("marcus", { startedOn: "2027-02-04" }), "now");
+      return /\((.*)\)/.exec(line ?? "")?.[1];
+    };
+    vi.setSystemTime("2027-02-03T20:00:00Z");
+    expect(words()).toBe("starts on Feb 4, 2027");
+    vi.setSystemTime("2027-02-04T20:00:00Z");
+    expect(words()).toBe("started on Feb 4, 2027");
+    vi.setSystemTime(TODAY);
   });
 
   it("the schedule as it stands now says nothing about trades, and nothing when no reason is known", () => {

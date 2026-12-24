@@ -26,6 +26,7 @@ import {
 } from "./fairness-order";
 import { costlierAtTodaysRatesLine } from "@/lib/cost/format";
 import { formatDateOnly } from "@/lib/date/display";
+import { hospitalToday } from "@/lib/date/hospital-time";
 import { roleLabel } from "@/lib/staffing/labels";
 import type { VariantComparison, VariantFacts } from "./variant-facts";
 import {
@@ -465,8 +466,9 @@ export function weekendShareWords(
   };
 }
 
+/** Her hire date, by the hospital's day: "starts on" while it is still ahead. */
 const startedOnWords = (date: string) =>
-  `started on ${formatDateOnly(date, true)}`;
+  `${date > hospitalToday() ? "starts" : "started"} on ${formatDateOnly(date, true)}`;
 
 function outsideReason(n: OutsideWeekendShare): string {
   if (n.why === "exempt") return "weekend-exempt";

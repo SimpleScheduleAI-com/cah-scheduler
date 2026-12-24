@@ -24,7 +24,11 @@ import {
   type OpenShiftRow,
 } from "@/lib/coverage/cancel-open-shifts";
 import { stillNeedsNurse } from "@/lib/coverage/open-shift-status";
-import { logPosition, placeTakenBy } from "@/lib/schedules/put-back";
+import {
+  addedByHand,
+  logPosition,
+  placeTakenBy,
+} from "@/lib/schedules/put-back";
 import { isReplacedRecord } from "@/lib/schedules/replaced-record";
 import { isWorkingStatus } from "@/lib/staffing/working-status";
 
@@ -272,6 +276,49 @@ export const calloutCover = (c: CalloutRow): Cover | null =>
 /** Who covers this open shift now; null when nobody does. */
 export const openShiftCover = (o: OpenShiftFill): Cover | null =>
   coverNow(asOpenShift(o as OpenShiftRow), o.shiftId, o.originalStaffId);
+
+/** A callout's place as it is now, for every page that says or counts something of it. */
+export interface CalloutPlace {
+  coveredBy: Cover | null;
+  /**
+   * It was filled, that person is gone, the place is empty and needed, the shift
+   * is not over and nobody has asked for cover since: open again.
+   */
+  lapsed: boolean;
+}
+export function calloutPlace(c: CalloutRow, isOver: boolean): CalloutPlace {
+  const coveredBy = calloutCover(c);
+  if (c.status !== "filled" || coveredBy || isOver)
+    return { coveredBy, lapsed: false };
+  const row = recordOf(c.assignmentId);
+  if (!row) return { coveredBy, lapsed: false };
+  const { heldBy, lapsed } = placeNow(row, asCallout(c).at);
+  return {
+    coveredBy,
+    lapsed:
+      heldBy === null &&
+      lapsed !== null &&
+      idOf(lapsed) === c.id &&
+      placeIsNeeded(row),
+  };
+}
+
+const recordOf = (assignmentId: string | null) =>
+  assignmentId
+    ? db.select().from(assignment).where(eq(assignment.id, assignmentId)).get()
+    : undefined;
+
+/** Who was put on the shift by hand since this request was made; null when nobody was, or the log cannot tell. */
+export function addedSince(
+  r: { callout: CalloutRow } | { openShift: OpenShiftRow },
+): string | null {
+  const [{ at }, id] =
+    "callout" in r
+      ? [asCallout(r.callout), r.callout.assignmentId]
+      : [asOpenShift(r.openShift), r.openShift.originalAssignmentId];
+  const row = recordOf(id);
+  return row && at > 0 ? addedByHand(row, at) : null;
+}
 
 /** Whether a request was made because this record left the shift. */
 export const isRequestOf = (r: Request, assignmentId: string): boolean =>

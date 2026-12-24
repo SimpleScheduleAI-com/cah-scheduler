@@ -87,6 +87,11 @@ export async function PUT(
 ) {
   const { id } = await params;
   const body = await request.json();
+  // A denial's reason is optional; spaces are no reason.
+  body.denialReason =
+    typeof body.denialReason === "string"
+      ? body.denialReason.trim() || undefined
+      : undefined;
 
   const existing = db
     .select()
@@ -593,7 +598,11 @@ export async function PUT(
         insertNotification(
           db,
           notification,
-          composeSwapDecided({ staffId: sid, outcome: body.status }),
+          composeSwapDecided({
+            staffId: sid,
+            outcome: body.status,
+            reason: body.denialReason,
+          }),
         );
       }
     } catch (err) {

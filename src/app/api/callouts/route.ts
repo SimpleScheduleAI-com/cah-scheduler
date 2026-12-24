@@ -18,7 +18,7 @@ import { isWorkingStatus } from "@/lib/staffing/load";
 import { shiftHasEnded } from "@/lib/date/hospital-time";
 import { realShifts } from "@/lib/schedules/current";
 import { loadAllSchedules } from "@/lib/schedules/current-db";
-import { calloutCover } from "@/lib/schedules/place-now";
+import { calloutPlace } from "@/lib/schedules/place-now";
 import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
 
 const replacementStaffAlias = alias(staff, "replacement_staff");
@@ -26,7 +26,7 @@ const replacementStaffAlias = alias(staff, "replacement_staff");
 /**
  * Every callout. `counted`: its schedule is the real one for the date and not
  * archived, so it is in the open count here, on the dashboard and in the menu.
- * `coveredBy`: who holds the place now.
+ * `coveredBy`: who holds the place now; `lapsed`: it was filled and is empty again.
  */
 export async function GET() {
   const { waits } = realShifts(loadAllSchedules());
@@ -72,7 +72,7 @@ export async function GET() {
       const isOver = shiftHasEnded({ ...c, date: c.shiftDate });
       return {
         ...c,
-        coveredBy: calloutCover(row),
+        ...calloutPlace(row, isOver),
         counted: waits({
           scheduleId: c.scheduleId,
           date: c.shiftDate,

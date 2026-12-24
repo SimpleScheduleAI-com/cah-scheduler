@@ -37,6 +37,8 @@ import { addDays } from "@/lib/date/week";
 import { isPracticeText } from "@/lib/onboarding/practice-marker";
 import { realShifts, shownSchedule, swapCounts } from "@/lib/schedules/current";
 import { loadAllSchedules } from "@/lib/schedules/current-db";
+import { addedSince, calloutPlace } from "@/lib/schedules/place-now";
+import { replacementLeftText } from "@/lib/coverage/replacement-left";
 import { countedShifts } from "@/lib/staffing/schedule-work";
 import { splitByNow, type ShiftCount } from "@/lib/staffing/shift-counts";
 import { isWorkingStatus } from "@/lib/staffing/working-status";
@@ -186,17 +188,33 @@ export function loadManagerQueue(now: Date = new Date()): ManagerQueue {
 
   const lines: { line: QueueLine; group: "toDo" | "waiting" | "over" }[] = [];
 
-  // ── Callouts nobody covers yet ──
+  /** What is true of an open request's place now: the app does not guess that a nurse added by hand covers it. */
+  const nobodyYet = (
+    added: string | null,
+    words: string,
+    toClose: string,
+  ): string =>
+    added
+      ? `${added} ${added.includes(" and ") ? "were" : "was"} added to this shift by hand. If that covers it, ${toClose}.`
+      : words;
+
+  // ── Callouts nobody covers yet, or whose replacement left ──
   const calls = db
     .select({ call: callout, shift: shiftFields })
     .from(callout)
     .innerJoin(shift, eq(callout.shiftId, shift.id))
     .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
     .innerJoin(schedule, eq(shift.scheduleId, schedule.id))
-    .where(eq(callout.status, "open"))
+    .where(inArray(callout.status, ["open", "filled"]))
     .all()
-    .filter((c) => waits(c.shift));
+    .filter(
+      (c) =>
+        waits(c.shift) &&
+        (c.call.status === "open" ||
+          calloutPlace(c.call, isOver(c.shift)).lapsed),
+    );
   for (const { call, shift: s } of calls) {
+    const lapsed = call.status !== "open";
     lines.push({
       group: isOver(s) ? "over" : "toDo",
       line: line(
@@ -207,10 +225,19 @@ export function loadManagerQueue(now: Date = new Date()): ManagerQueue {
           shiftId: s.id,
           what: practice(
             isPracticeText(call.reasonDetail) || isPracticeText(call.reason),
-            `${nameOf(call.staffId)} called out (${REASONS[call.reason] ?? call.reason}). Nobody is assigned yet.`,
+            `${nameOf(call.staffId)} called out (${REASONS[call.reason] ?? call.reason}). ${
+              lapsed
+                ? `${replacementLeftText(nameOf(call.replacementStaffId))} and nobody took it over.`
+                : nobodyYet(
+                    addedSince({ callout: call }),
+                    "Nobody is assigned yet.",
+                    'close the callout with "Close without a replacement"',
+                  )
+            }`,
           ),
-          href: "/callouts",
-          action: "Go to Callouts",
+          // A filled callout cannot be filled again: somebody is put on the shift.
+          href: lapsed ? `/schedule/${s.scheduleId}` : "/callouts",
+          action: lapsed ? "Go to the schedule" : "Go to Callouts",
           since: call.calledOutAt,
         },
         s,
@@ -237,13 +264,16 @@ export function loadManagerQueue(now: Date = new Date()): ManagerQueue {
   for (const { open, shift: s } of opens) {
     const raised = hands.get(open.id) ?? [];
     const agency = open.status === "approved";
-    const answer = agency
-      ? "Agency requested. Nobody is assigned yet."
-      : raised.length > 0
-        ? `Open shift: ${countOf(raised.length, "nurse")} raised a hand (${raised.join(", ")}).`
-        : open.status === "no_candidates"
-          ? "Open shift: none of your staff could take it when it was last checked."
-          : "Open shift: nobody has raised a hand yet.";
+    const added = addedSince({ openShift: open });
+    const answer = added
+      ? `${agency ? "Agency requested" : "Open shift"}. ${nobodyYet(added, "", 'cancel the request with "Cancel request"')}`
+      : agency
+        ? "Agency requested. Nobody is assigned yet."
+        : raised.length > 0
+          ? `Open shift: ${countOf(raised.length, "nurse")} raised a hand (${raised.join(", ")}).`
+          : open.status === "no_candidates"
+            ? "Open shift: none of your staff could take it when it was last checked."
+            : "Open shift: nobody has raised a hand yet.";
     lines.push({
       group: isOver(s) ? "over" : "toDo",
       line: line(

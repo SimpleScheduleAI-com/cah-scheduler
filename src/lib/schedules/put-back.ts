@@ -73,14 +73,9 @@ export function statusBefore(position: number): WorkingStatus {
     : "assigned";
 }
 
-/**
- * Who was put on the shift by hand after she left it, when the shift needs
- * nobody more; null when her place is still empty. `since` is where her leaving
- * stands in the change log. A replacement chosen through a callout or an open
- * shift is not asked here: `placeNow` follows those requests, and asks this.
- */
-export function placeTakenBy(row: AssignmentRow, since: number): string | null {
-  const others = db
+/** Everybody else who works the shift of this record now. */
+const othersOn = (row: AssignmentRow) =>
+  db
     .select({
       id: assignment.id,
       status: assignment.status,
@@ -93,13 +88,28 @@ export function placeTakenBy(row: AssignmentRow, since: number): string | null {
     .where(and(eq(assignment.shiftId, row.shiftId), ne(assignment.id, row.id)))
     .all()
     .filter((o) => isWorkingStatus(o.status));
-  const added = others.filter(
+
+/** The names of those put on her shift by hand after `since` who work it now. */
+export function addedByHand(row: AssignmentRow, since: number): string | null {
+  const added = othersOn(row).filter(
     (o) => logPosition(o.id, "manual_assignment") > since,
   );
-  if (added.length === 0) return null;
+  return added.length > 0 ? added.map(fullName).join(" and ") : null;
+}
+
+/**
+ * Who was put on the shift by hand after she left it, when the shift needs
+ * nobody more; null when her place is still empty. `since` is where her leaving
+ * stands in the change log. A replacement chosen through a callout or an open
+ * shift is not asked here: `placeNow` follows those requests, and asks this.
+ */
+export function placeTakenBy(row: AssignmentRow, since: number): string | null {
+  const added = addedByHand(row, since);
+  if (!added) return null;
   if (getStaffingSnapshot(row.shiftId)?.shortByRole) return null;
-  if (row.isChargeNurse && !others.some((o) => o.isChargeNurse)) return null;
-  return added.map(fullName).join(" and ");
+  if (row.isChargeNurse && !othersOn(row).some((o) => o.isChargeNurse))
+    return null;
+  return added;
 }
 
 /**

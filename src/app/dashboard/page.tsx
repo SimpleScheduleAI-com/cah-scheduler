@@ -736,7 +736,7 @@ export default function DashboardPage() {
                     </dd>
                   )}
                 </dl>
-                <div className="mt-3 flex justify-between">
+                <div className="mt-3 flex flex-wrap justify-between gap-2">
                   <Button
                     size="sm"
                     variant="ghost"
@@ -766,7 +766,7 @@ export default function DashboardPage() {
       {data.selectedUnit !== "all" && (
         <Card className="mb-6 overflow-hidden border-0 shadow-lg p-0">
           <div className="gradient-hero p-8">
-            <CardContent className="flex items-center justify-between p-0">
+            <CardContent className="flex flex-wrap items-center justify-between gap-4 p-0">
               {data.scheduleInfo ? (
                 <>
                   <div>

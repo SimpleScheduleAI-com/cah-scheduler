@@ -33,6 +33,7 @@ export const calloutRow = (over: Partial<CalloutRow>): CalloutRow => ({
   status: "open",
   escalationStepsTaken: null,
   coveredBy: null,
+  lapsed: false,
   replacementStaffId: null,
   replacementSource: null,
   replacementFirstName: null,

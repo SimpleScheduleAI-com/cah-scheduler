@@ -1326,7 +1326,7 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
 - **A filled request names who was chosen, not who works.** `replacementStaffId` and
   `filledByStaffId` stay after that nurse was removed, called out or swapped away. To
   know who holds a place now, ask `placeNow` (`src/lib/schedules/place-now.ts`); to
-  show or count a filled request, `calloutCover` / `openShiftCover` (same file). A
+  show or count a filled request, `calloutPlace` / `openShiftCover` (same file). A
   record with no fill in the change log (the sample data) stands as it was written.
 - **A cancelled leave is `denied` with `approvedAt`.** Ask `shownLeaveStatus`; the raw
   status alone says "denied".

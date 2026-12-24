@@ -2378,7 +2378,7 @@ and fill rate keeps its meaning (places only).
   closed as logged by mistake, or because the leave behind it was cancelled. It is
   outside the total and shown as withdrawn.
 - **A callout is filled only while somebody holds the place through it.** The lists
-  and counts ask the rows on the shift (`calloutCover`), not who was once chosen: a
+  and counts ask the rows on the shift (`calloutPlace`), not who was once chosen: a
   replacement who was removed is not "Filled by". The stored status stays, and nobody
   is asked again by itself; how a callout is filled or escalated did not change.
 

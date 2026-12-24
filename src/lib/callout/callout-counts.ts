@@ -6,7 +6,8 @@
  * A callout that was logged by mistake, or whose leave was cancelled, is
  * withdrawn: the nurse works after all, so it was no callout and is in no total.
  * One is filled only while somebody holds the place through it: `coveredBy` comes
- * from the rows on the shift (`calloutCover`), not from who was once chosen.
+ * from the rows on the shift (`calloutPlace`), not from who was once chosen. When
+ * that person left and the place is empty, it is open again (`lapsed`).
  */
 import type { EscalationStep } from "@/types/callout";
 import {
@@ -28,6 +29,8 @@ export interface CountedCallout {
   escalationStepsTaken: EscalationStep[] | null;
   /** Who holds the place now; null when nobody does. */
   coveredBy: { agency: boolean } | null;
+  /** It was filled, but the place is empty again and still needs somebody. */
+  lapsed: boolean;
 }
 
 export interface CalloutCounts extends Record<CalloutOutcome, number> {
@@ -45,7 +48,7 @@ export function isWithdrawnCallout(
 }
 
 export function calloutOutcome(c: CountedCallout): CalloutOutcome {
-  if (c.status === "open") return "stillOpen";
+  if (c.status === "open" || c.lapsed) return "stillOpen";
   if (isWithdrawnCallout(c)) return "withdrawn";
   if (c.status !== "filled" || !c.coveredBy) return "notFilled";
   return c.coveredBy.agency ? "byAgency" : "byStaff";
@@ -75,6 +78,12 @@ export function calloutAnswer(c: ShownCallout): {
   const chosen = [c.replacementFirstName, c.replacementLastName]
     .filter(Boolean)
     .join(" ");
+  if (c.status === "filled" && !c.coveredBy)
+    return {
+      label: REPLACEMENT_LEFT,
+      variant: "destructive",
+      line: replacementLeftText(chosen),
+    };
   switch (calloutOutcome(c)) {
     case "stillOpen":
       return {
@@ -89,17 +98,11 @@ export function calloutAnswer(c: ShownCallout): {
         line: closeReasonOf(c.escalationStepsTaken),
       };
     case "notFilled":
-      return c.status === "filled"
-        ? {
-            label: REPLACEMENT_LEFT,
-            variant: "destructive",
-            line: replacementLeftText(chosen),
-          }
-        : {
-            label: CALLOUT_STATUS_LABELS.unfilled_approved,
-            variant: "secondary",
-            line: closeReasonOf(c.escalationStepsTaken),
-          };
+      return {
+        label: CALLOUT_STATUS_LABELS.unfilled_approved,
+        variant: "secondary",
+        line: closeReasonOf(c.escalationStepsTaken),
+      };
     default: {
       const by = c.coveredBy!;
       // Another nurse took the shift from the one who was chosen.

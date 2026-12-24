@@ -262,7 +262,8 @@ describe.each(PATHS)(
       expect(await said(path, w.vacancy)).toEqual({
         label: "Replacement left",
         line: "bea Test no longer works this shift",
-        counts: counts({ total: 1, notFilled: 1 }),
+        // Open again: the place is empty (1.37.0).
+        counts: counts({ total: 1, stillOpen: 1 }),
       });
     });
 

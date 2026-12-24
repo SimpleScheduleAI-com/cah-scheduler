@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
+import { staffWhoCanSignIn } from "@/lib/auth/can-sign-in";
 import { swapColleagues } from "@/lib/swap/swap-colleagues";
 
 /**
  * GET /api/swap-colleagues?assignmentId=…: who the manager can name for a swap
- * of this shift. Managers only (nurses are refused by lib/auth/roles.ts; theirs
+ * of this shift, and which nurses can sign in to answer. Managers only (nurses are refused by lib/auth/roles.ts; theirs
  * is /api/my/swap-options).
  */
 export async function GET(request: Request) {
@@ -11,7 +12,7 @@ export async function GET(request: Request) {
     new URL(request.url).searchParams.get("assignmentId") ?? "";
   const answer = swapColleagues(assignmentId);
   return answer
-    ? NextResponse.json(answer)
+    ? NextResponse.json({ ...answer, canSignIn: staffWhoCanSignIn() })
     : NextResponse.json(
         { error: "That shift was not found." },
         { status: 404 },

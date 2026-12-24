@@ -6,9 +6,11 @@ const c = (
   status: string,
   coveredBy: { agency: boolean } | null = null,
   reason?: string,
+  lapsed = false,
 ) => ({
   status,
   coveredBy,
+  lapsed,
   escalationStepsTaken: reason ? withCloseReason([], reason) : null,
 });
 
@@ -18,7 +20,8 @@ describe("what became of a callout", () => {
       c("open"),
       c("filled", { agency: false }),
       c("filled", { agency: true }),
-      // Whoever was chosen is off the shift again.
+      // Whoever was chosen is off the shift again: the place is needed or not.
+      c("filled", null, undefined, true),
       c("filled"),
       c("unfilled_approved"),
       c("unfilled_approved", null, "The shift runs short"),
@@ -31,6 +34,7 @@ describe("what became of a callout", () => {
       "stillOpen",
       "byStaff",
       "byAgency",
+      "stillOpen",
       "notFilled",
       "notFilled",
       "notFilled",
@@ -39,7 +43,7 @@ describe("what became of a callout", () => {
       "withdrawn",
     ]);
     const { total, withdrawn, ...parts } = calloutCounts(all);
-    expect([total, withdrawn]).toEqual([7, 2]);
+    expect([total, withdrawn]).toEqual([8, 2]);
     expect(Object.values(parts).reduce((a, b) => a + b, 0)).toBe(total);
   });
 });

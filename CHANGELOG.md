@@ -55,8 +55,15 @@ undone. No database change.
 - **A withdrawn callout** (logged by mistake, or its leave cancelled) is in no total and reads
   "Withdrawn".
 - **A callout or open shift is filled only while the replacement holds the place.** If that
-  person was removed, called out or gave the shift away, it reads "Replacement left". Cancelling
-  the leave behind it closes it as withdrawn.
+  person was removed, called out or gave the shift away, it reads "Replacement left" and, while
+  the place is empty, the callout counts as open on every page, the leader summary included.
+  Cancelling the leave behind it closes it as withdrawn.
+- **To do says who was added by hand** to a shift with an open callout or open shift, and how to
+  close the request, instead of "Nobody is assigned yet".
+- **Denying a swap asks first** and takes a reason if you want to give one. Both nurses read it.
+- **"Log Swap Request" says what happens next:** both nurses are asked on their phones and the
+  request comes to you when both have agreed. For a nurse with no sign-in it says that you have to
+  record the yes yourself. A shift of a draft shows the schedule's name and "draft".
 - **Leave, Callouts, Open Shifts, Swaps and Staff are tables that fit the screen** from 768 px:
   no sideways scroll and no button over a name or a status. Each row has one main button and a
   "⋯" menu with the rest (Deny, Cancel leave, Close without a replacement, History). A long
@@ -90,6 +97,10 @@ undone. No database change.
 - **A schedule's page counted weekends in a row into a later schedule.** January's page could say
   "2 nurses over 2 weekends in a row" because of a February draft, while January's card said
   "none". Pages, cards, flags and the export now look back only; February shows the run.
+- "Log a Callout" kept the nurse chosen last. It now opens empty.
+- "started on Feb 4, 2027" for a nurse who has not started yet reads "starts on".
+- The dashboard's "Open Schedule" buttons were cut off on a tablet (768 px).
+- Manager pages open without a sign-in no longer fill the browser's console with 401 errors.
 - The dashboard, the menu badges, the analytics page and the schedule page each counted for
   themselves and could disagree. They now share one count.
 - **Add Staff filled in yesterday's date** when the page had been open since the day before.
@@ -112,7 +123,10 @@ undone. No database change.
   `src/components/leave/leave-table.tsx`, `src/components/callouts/callout-table.tsx`,
   `src/components/open-shifts/`, `src/components/swaps/swap-table.tsx`,
   `src/lib/coverage/replacement-left.ts`, `src/lib/scenarios/schedule-fairness.ts`,
-  `src/lib/scenarios/changed-since.ts`, `src/components/schedule/stale-figures-note.tsx`
+  `src/lib/scenarios/changed-since.ts`, `src/components/schedule/stale-figures-note.tsx`,
+  `src/lib/staff/figure-fields.ts`, `src/lib/holidays/log-holiday-change.ts`,
+  `src/lib/engine/scheduler/weekend-reasons.ts`, `src/lib/swap/window-words.ts`,
+  `src/lib/auth/can-sign-in.ts`, `src/components/swaps/deny-swap-dialog.tsx`
 - Changed: `src/lib/schedules/`, `src/lib/leave/`, `src/lib/callout/`, `src/lib/swap/`,
   `src/lib/notifications/`, `src/lib/date/display.ts`, `src/lib/audit/words.ts`,
   `src/components/staff/staff-table.tsx`, `src/components/ui/entity-history-dialog.tsx`, the

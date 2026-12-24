@@ -79,6 +79,8 @@ interface CalloutRecord {
   shiftName: string | null;
   /** Who holds the place now. */
   coveredBy: { staffId: string; name: string; agency: boolean } | null;
+  /** It was filled and the place is empty again: open. */
+  lapsed: boolean;
   /** Its schedule still counts: in the open count. */
   counted: boolean;
   shiftOver: boolean;
@@ -184,6 +186,14 @@ export default function CalloutsPage() {
   } | null>(null);
   const [calloutReason, setCalloutReason] = useState("sick");
   const [calloutDetail, setCalloutDetail] = useState("");
+  /** Every callout starts from an empty form, never from the last nurse's. */
+  function clearLogForm() {
+    setSelectedScheduleId("");
+    setStaffFilter("");
+    setSelectedAssignment(null);
+    setCalloutReason("sick");
+    setCalloutDetail("");
+  }
 
   // True while a callout or a replacement is being saved: its buttons are off,
   // so a double click cannot send the request twice.
@@ -276,7 +286,7 @@ export default function CalloutsPage() {
       return;
     }
     setLogDialogOpen(false);
-    setSelectedAssignment(null);
+    clearLogForm();
     fetchSchedules(); // the shift is no longer hers to call out of
     setActiveCalloutId(data.callout.id);
     // The answer to the POST carries no candidate costs; the callout's own GET does.
@@ -515,6 +525,7 @@ export default function CalloutsPage() {
           onClick={() => {
             // The page may have been open for a while: read the shifts again.
             fetchSchedules();
+            clearLogForm();
             setLogDialogOpen(true);
           }}
         >
@@ -712,16 +723,7 @@ export default function CalloutsPage() {
       )}
 
       {/* Log Callout Dialog */}
-      <Dialog
-        open={logDialogOpen}
-        onOpenChange={(open) => {
-          setLogDialogOpen(open);
-          if (!open) {
-            setStaffFilter("");
-            setSelectedAssignment(null);
-          }
-        }}
-      >
+      <Dialog open={logDialogOpen} onOpenChange={setLogDialogOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Log a Callout</DialogTitle>

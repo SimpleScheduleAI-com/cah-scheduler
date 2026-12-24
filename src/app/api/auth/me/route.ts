@@ -41,9 +41,11 @@ async function resolveIdentity(request: Request): Promise<Identity | null> {
 
 export async function GET(request: Request) {
   const identity = await resolveIdentity(request);
-  if (!identity) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  // Nobody is signed in: an answer, not an error. Every manager page asks this
+  // while its pages are open to all, and a 401 filled the browser's console
+  // (1.37.0). It tells nothing; the pages and routes that need a sign-in check
+  // it themselves (middleware.ts).
+  if (!identity) return NextResponse.json(null);
 
   const account = db.select().from(user).where(eq(user.id, identity.uid)).get();
   if (!account || !account.isActive) {
@@ -54,7 +56,7 @@ export async function GET(request: Request) {
     const res = NextResponse.json({ error: "unauthorized" }, { status: 401 });
     res.headers.set(
       "Set-Cookie",
-      `${SESSION_COOKIE_NAME}=; ${sessionCookieAttributes(0)}`
+      `${SESSION_COOKIE_NAME}=; ${sessionCookieAttributes(0)}`,
     );
     return res;
   }

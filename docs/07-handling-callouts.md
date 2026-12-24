@@ -149,13 +149,13 @@ Request available nurse
 
 Every callout ends in one of these states:
 
-| Status                           | Meaning                                                                                                         |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| **Filled**                       | Replacement found! Shift is covered.                                                                            |
-| **Closed without a replacement** | Nobody was chosen: the shift runs short, or a nurse you added by hand covers it. The reason is shown.           |
-| **Withdrawn**                    | It was no callout after all: it was logged by mistake, or the leave behind it was cancelled. It is in no count. |
-| **Replacement left**             | Somebody was found but is off the shift again, and nobody else took it. Check the shift on the schedule.        |
-| **Open**                         | Still looking for coverage                                                                                      |
+| Status                           | Meaning                                                                                                                                           |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Filled**                       | Replacement found! Shift is covered.                                                                                                              |
+| **Closed without a replacement** | Nobody was chosen: the shift runs short, or a nurse you added by hand covers it. The reason is shown.                                             |
+| **Withdrawn**                    | It was no callout after all: it was logged by mistake, or the leave behind it was cancelled. It is in no count.                                   |
+| **Replacement left**             | Somebody was found but is off the shift again, and nobody else took it. While the place is empty it counts as open: add somebody on the schedule. |
+| **Open**                         | Still looking for coverage                                                                                                                        |
 
 ---
 

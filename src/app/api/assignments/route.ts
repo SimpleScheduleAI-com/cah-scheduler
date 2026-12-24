@@ -31,6 +31,7 @@ export async function GET(request: Request) {
       startTime: shiftDefinition.startTime,
       endTime: shiftDefinition.endTime,
       scheduleName: schedule.name,
+      scheduleStatus: schedule.status,
     })
     .from(assignment)
     .innerJoin(shift, eq(assignment.shiftId, shift.id))

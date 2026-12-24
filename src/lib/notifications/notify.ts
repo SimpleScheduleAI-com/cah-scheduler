@@ -252,6 +252,8 @@ export function composeSwapCannotGoAhead(params: {
 export function composeSwapDecided(params: {
   staffId: string;
   outcome: "approved" | "denied";
+  /** The manager's own words for a denial, when some were given. */
+  reason?: string;
 }): NotificationDraft {
   const approved = params.outcome === "approved";
   return {
@@ -260,7 +262,7 @@ export function composeSwapDecided(params: {
     title: approved ? "Swap approved" : "Swap denied",
     body: approved
       ? "Your manager approved the shift swap."
-      : "Your manager denied the shift swap.",
+      : `Your manager denied the shift swap.${params.reason ? ` Reason: ${params.reason}` : ""}`,
     href: "/my/swaps",
   };
 }

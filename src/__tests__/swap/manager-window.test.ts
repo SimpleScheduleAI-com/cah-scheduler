@@ -223,6 +223,7 @@ describe('"Swap with" in the manager\'s window', () => {
       colleagues: [],
       nobody:
         "No RN trained for ICU has a coming shift that could be swapped for this one without breaking a rule.",
+      canSignIn: [],
     });
     w.db
       .update(w.schema.staff)

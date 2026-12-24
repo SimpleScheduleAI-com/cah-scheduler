@@ -6,16 +6,23 @@
  * as on the schedule page.
  */
 import { db } from "@/db";
-import { callout, exceptionLog, shift, unit } from "@/db/schema";
+import {
+  callout,
+  exceptionLog,
+  shift,
+  shiftDefinition,
+  unit,
+} from "@/db/schema";
 import { and, desc, eq } from "drizzle-orm";
 import {
   calloutCounts,
   type CalloutCounts,
 } from "@/lib/callout/callout-counts";
-import { calloutCover } from "@/lib/schedules/place-now";
+import { calloutPlace } from "@/lib/schedules/place-now";
 import { parseDbTime } from "@/lib/date/db-time";
 import { formatDateAs, formatDateRange } from "@/lib/date/display";
 import { hospitalToday } from "@/lib/date/hospital-time";
+import { splitByNow } from "@/lib/staffing/shift-counts";
 import { addDays } from "@/lib/date/week";
 import { isPosted } from "@/lib/history/record-schedules";
 import { PRN_TEMPLATE_SCHEDULE_ID } from "@/lib/prn-availability";
@@ -155,14 +162,25 @@ function figuresAndFairness(
 
   const callouts = calloutCounts(
     db
-      .select({ call: callout })
+      .select({
+        call: callout,
+        date: shift.date,
+        startTime: shiftDefinition.startTime,
+        durationHours: shiftDefinition.durationHours,
+      })
       .from(callout)
       .innerJoin(shift, eq(callout.shiftId, shift.id))
+      .innerJoin(
+        shiftDefinition,
+        eq(shift.shiftDefinitionId, shiftDefinition.id),
+      )
       .where(eq(shift.scheduleId, s.id))
       .all()
-      .map((c) => c.call)
-      .filter((c) => work.shiftIds.has(c.shiftId))
-      .map((c) => ({ ...c, coveredBy: calloutCover(c) })),
+      .filter((c) => work.shiftIds.has(c.call.shiftId))
+      .map((c) => ({
+        ...c.call,
+        ...calloutPlace(c.call, splitByNow([c], now).over.length > 0),
+      })),
   );
   // Nothing of an archived schedule waits: one never closed found nobody.
   if (s.status === "archived") {

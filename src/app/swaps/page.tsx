@@ -22,7 +22,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { formatDay } from "@/lib/date/display";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { StaffPicker } from "@/components/staff/staff-picker";
 import { isPracticeSwap, SwapTable } from "@/components/swaps/swap-table";
@@ -33,8 +32,10 @@ import { fetchJson } from "@/lib/fetch-json";
 import { errorTextFrom } from "@/lib/api-error";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { ApprovalPreview } from "@/components/swaps/approval-preview";
+import { DenySwapDialog } from "@/components/swaps/deny-swap-dialog";
 import { AgreementPanel } from "@/components/swaps/agreement-panel";
 import type { SwapColleagues } from "@/lib/swap/swap-colleagues";
+import { swapNextSteps, swapShiftLabel } from "@/lib/swap/window-words";
 import { approvalWindow } from "@/lib/swap/approval-window";
 import {
   denialNotes,
@@ -99,11 +100,11 @@ interface AssignmentOption {
   startTime: string;
   endTime: string;
   scheduleName: string;
+  scheduleStatus: string;
 }
 
-function formatAssignmentLabel(a: AssignmentOption): string {
-  return `${formatDay(a.date)} — ${a.shiftName} (${a.startTime}–${a.endTime})`;
-}
+const fullName = (p: { firstName: string; lastName: string } | null) =>
+  p ? `${p.firstName} ${p.lastName}` : null;
 
 export default function SwapsPage() {
   const { addToast } = useToast();
@@ -152,7 +153,9 @@ export default function SwapsPage() {
   >([]);
   const [requestingAssignmentId, setRequestingAssignmentId] = useState("");
   // Who can be named for the chosen shift; null until it is chosen and read.
-  const [swapWith, setSwapWith] = useState<SwapColleagues | null>(null);
+  const [swapWith, setSwapWith] = useState<
+    (SwapColleagues & { canSignIn: string[] }) | null
+  >(null);
   const [swapWithFailed, setSwapWithFailed] = useState(false);
   const swapWithFor = useRef("");
   const [targetStaffId, setTargetStaffId] = useState("");
@@ -186,6 +189,9 @@ export default function SwapsPage() {
 
   // True while a denial is being saved: the buttons are off.
   const [denying, setDenying] = useState(false);
+  // The request about to be denied, and why the last try failed.
+  const [denyTarget, setDenyTarget] = useState<SwapRequest | null>(null);
+  const [denyError, setDenyError] = useState<string | null>(null);
 
   useAutoRefresh({
     load: () => fetchJson<SwapRequest[]>("/api/swap-requests"),
@@ -309,17 +315,18 @@ export default function SwapsPage() {
     fetchData();
   }
 
-  async function handleDeny(id: string) {
-    if (denying) return;
+  async function handleDeny(reason: string) {
+    if (denying || !denyTarget) return;
     setDenying(true);
+    setDenyError(null);
     try {
-      await deny(id);
+      await deny(denyTarget.id, reason);
     } finally {
       setDenying(false);
     }
   }
 
-  async function deny(id: string) {
+  async function deny(id: string, reason: string) {
     let validationNotes: string | undefined;
     try {
       const vRes = await fetch(`/api/swap-requests/${id}/validate`);
@@ -334,18 +341,21 @@ export default function SwapsPage() {
     const res = await fetch(`/api/swap-requests/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "denied", validationNotes }),
+      body: JSON.stringify({
+        status: "denied",
+        validationNotes,
+        denialReason: reason || undefined,
+      }),
     }).catch(() => null);
     if (!res?.ok) {
       const data = await res?.json().catch(() => null);
-      addToast({
-        title: "Could not deny swap",
-        description: errorTextFrom(data, "Please try again."),
-        variant: "error",
-      });
+      setDenyError(
+        errorTextFrom(data, "The swap could not be denied. Try again."),
+      );
       fetchData();
       return;
     }
+    setDenyTarget(null);
     if (req) {
       const reqName = req.requestor
         ? `${req.requestor.firstName} ${req.requestor.lastName}`
@@ -398,7 +408,7 @@ export default function SwapsPage() {
     setSwapWith(null);
     setSwapWithFailed(false);
     if (!assignmentId) return;
-    const answer = await fetchJson<SwapColleagues>(
+    const answer = await fetchJson<SwapColleagues & { canSignIn: string[] }>(
       `/api/swap-colleagues?assignmentId=${encodeURIComponent(assignmentId)}`,
     ).catch(() => null);
     if (swapWithFor.current !== assignmentId) return;
@@ -429,6 +439,11 @@ export default function SwapsPage() {
     const person = allStaff.find((s) => s.id === id);
     return person ? `${person.firstName} ${person.lastName}` : "the nurse";
   };
+
+  const swapNurse = (id: string) => ({
+    name: nameOf(id),
+    canSignIn: swapWith?.canSignIn.includes(id) ?? false,
+  });
 
   async function handleSubmitSwap() {
     if (!requestingStaffId || !requestingAssignmentId || missingColleagueShift)
@@ -599,11 +614,32 @@ export default function SwapsPage() {
               onReview={(req) =>
                 guardRealAction(req, () => handleApproveClick(req.id))
               }
-              onDeny={(req) => guardRealAction(req, () => handleDeny(req.id))}
+              onDeny={(req) =>
+                guardRealAction(req, () => {
+                  setDenyError(null);
+                  setDenyTarget(req);
+                })
+              }
             />
           )}
         </CardContent>
       </Card>
+
+      {denyTarget && (
+        <DenySwapDialog
+          key={denyTarget.id}
+          requester={fullName(denyTarget.requestor) ?? "The nurse"}
+          colleague={
+            denyTarget.targetStaffId
+              ? (fullName(denyTarget.target) ?? "the colleague")
+              : null
+          }
+          saving={denying}
+          error={denyError}
+          onCancel={() => setDenyTarget(null)}
+          onConfirm={handleDeny}
+        />
+      )}
 
       {/* Log Swap Request Dialog */}
       <Dialog open={logDialogOpen} onOpenChange={setLogDialogOpen}>
@@ -611,9 +647,9 @@ export default function SwapsPage() {
           <DialogHeader>
             <DialogTitle>Log Swap Request</DialogTitle>
             <DialogDescription>
-              Use this only when both nurses have already agreed, for example by
-              phone or on paper. Both are told. For a shift a nurse wants to
-              give away, leave the colleague blank: an open request.
+              For two nurses who want to trade shifts. For a shift one nurse
+              wants to give away, leave the colleague blank: an open request,
+              ready for your approval as soon as you save it.
             </DialogDescription>
           </DialogHeader>
 
@@ -651,7 +687,7 @@ export default function SwapsPage() {
                       <SelectContent>
                         {requestingAssignments.map((a) => (
                           <SelectItem key={a.id} value={a.id}>
-                            {formatAssignmentLabel(a)}
+                            {swapShiftLabel(a)}
                             {a.isChargeNurse ? " ★ Charge" : ""}
                           </SelectItem>
                         ))}
@@ -712,7 +748,7 @@ export default function SwapsPage() {
                       <SelectContent>
                         {targetAssignments.map((a) => (
                           <SelectItem key={a.id} value={a.id}>
-                            {formatAssignmentLabel(a)}
+                            {swapShiftLabel(a)}
                             {a.isChargeNurse ? " ★ Charge" : ""}
                           </SelectItem>
                         ))}
@@ -742,10 +778,17 @@ export default function SwapsPage() {
                     {`Both ${nameOf(requestingStaffId)} and ${nameOf(targetStaffId)} have agreed to this swap`}
                   </span>
                 </label>
-                <p className="text-sm text-muted-foreground">
-                  Without this the request is saved, and it can be approved once
-                  both have agreed.
-                </p>
+                {swapNextSteps({
+                  nurses: [
+                    swapNurse(requestingStaffId),
+                    swapNurse(targetStaffId),
+                  ],
+                  bothAgreed,
+                }).map((step) => (
+                  <p key={step} className="text-sm text-muted-foreground">
+                    {step}
+                  </p>
+                ))}
               </div>
             )}
 

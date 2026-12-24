@@ -440,11 +440,11 @@ A written reason protects the hospital from fairness disputes. Staff have a righ
 - **Log Swap Request** — click the button in the top-right to open the creation dialog:
   1. Select the requesting staff member and the shift they want to give up
   2. Select a colleague and the shift given in return (the list shows only people with the same role who are trained for the unit, and only shifts that can be swapped without breaking a rule), or leave the colleague blank for an open request
-  3. Tick that both nurses have agreed, if they have
+  3. Tick that both nurses have agreed, if they have. If not, both are asked on their phones and the request comes to you when both have agreed. For a nurse with no sign-in, record the yes yourself with **Review**
   4. Add optional notes and click **Submit Request**. If the app refuses it, the window stays open and says why
 - **Approve** pending swaps: the app checks the safety rules, then shows who gets which shift, or why the swap cannot be made. It works once both nurses have agreed
 - **Review** a swap that waits for a nurse: see whose answer is missing and whether the rules allow the swap, and record that a nurse agreed if she told you so
-- **Deny** pending swaps (**⋯** menu) — request stays on file with Denied status
+- **Deny** pending swaps (**⋯** menu): a window asks you to confirm, and you can give a reason. Both nurses are told, with your reason. The request stays on file with Denied status
 - Filter by status (All / Pending / Approved / Denied)
 
 ### PRN Availability Page (`/availability`)
