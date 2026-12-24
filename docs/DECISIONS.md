@@ -2461,4 +2461,15 @@ the shift's own schedule, which the generator needs and which must stay so.
 - **A swap that cannot go ahead is shown, not closed:** the app does not deny it by itself,
   because the schedule can become the real one again. It says so on every page and is in no count.
 - **Open question for the founder:** may a swap be approved while one of its shifts is running?
-  No rule existed, so none was added: a shift under way is still offered and accepted.
+  Answered the same day, see the next entry.
+
+## 2026-12-24: a swap and a raised hand stop when the shift starts (1.37.4)
+
+The founder, asked whether a shift under way should be refused: "Yes, from start".
+
+- **The start is the shift's start time on the hospital's clock**, to the minute, for either
+  shift of a swap and at every step, and for the nurses' board and a raised hand.
+- **The manager's own cover is not affected.** The question was about swaps and raised hands. A
+  callout in the middle of a shift has to be covered, and who covered has to be recorded.
+- **"Has started" and "is over" stay two reasons.** To do lists a swap as a record to close only
+  when its shift is over; while the shift runs, the Swaps page shows it.

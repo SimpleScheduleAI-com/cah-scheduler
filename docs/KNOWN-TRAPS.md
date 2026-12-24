@@ -1369,8 +1369,12 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
 - **"Waits" and "counts" differ for an archived schedule that was posted:** nothing waits in it,
   but it is the record. A check for work to be done must not stop a correction of what was worked.
 - **A swap left open past its shift** would rewrite who worked it. `swapShiftRule` refuses it from
-  the shift's end on the hospital's clock. A shift that has started is not refused: nobody has
-  decided a cut-off.
+  the shift's start on the hospital's clock (1.37.4).
+- **"Not started" is for nurses, "not over" for the manager's work.** `forNurses` and
+  `swapShiftRule` ask `shiftHasStarted`; `counts`, `canRecord`, leave and callouts ask
+  `shiftHasEnded`. Swapping one for the other stops a manager from covering a callout mid-shift.
+- **A test of "tonight's shift" needs a clock before its start:** at 19:30 a 19:00 shift is gone
+  from the swap lists and the nurses' board.
 - **A test with fixed dates needs a fixed clock.** A swap of a March shift is refused once March
   is past: call `useSwapClock()` (`helpers/swap-flow.ts`).
 

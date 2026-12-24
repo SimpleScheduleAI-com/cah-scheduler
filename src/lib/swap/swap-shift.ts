@@ -13,7 +13,7 @@ import { db } from "@/db";
 import { assignment, schedule, shift, shiftDefinition } from "@/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { formatDay } from "@/lib/date/display";
-import { hospitalToday, shiftHasEnded } from "@/lib/date/hospital-time";
+import { shiftHasEnded, shiftHasStarted } from "@/lib/date/hospital-time";
 import { comingRealWork } from "@/lib/schedules/current-db";
 import { isOpenSwap } from "@/lib/swap/swap-agreement";
 
@@ -32,22 +32,25 @@ export interface SwapShiftFacts {
  *   cancelled, confirmed or flexed;
  * - `schedule`: its schedule is not the real one for its unit and date, or is
  *   archived (`comingRealWork`);
- * - `over`: it has ended, on the hospital's clock. The record says who worked it.
+ * - `started`: it is under way, on the hospital's clock. A swap stops at the
+ *   start (the founder, 2026-12-24: "Yes, from start"); a nurse who cannot finish
+ *   a shift is a callout;
+ * - `over`: it has ended. The record says who worked it.
  */
-export type SwapShiftStop = "holder" | "status" | "schedule" | "over";
+export type SwapShiftStop =
+  "holder" | "status" | "schedule" | "started" | "over";
 
 /** Reads the schedules once; the answer is for this moment, so do not keep it. */
 export function swapShiftRule(
   now: Date = new Date(),
 ): (s: SwapShiftFacts, holderId: string) => SwapShiftStop | null {
   const isReal = comingRealWork();
-  const today = hospitalToday(now);
   return (s, holderId) => {
     if (s.staffId !== holderId) return "holder";
     if (s.status !== "assigned") return "status";
     if (!isReal(s)) return "schedule";
-    if (s.date <= today && shiftHasEnded(s, now)) return "over";
-    return null;
+    if (!shiftHasStarted(s, now)) return null;
+    return shiftHasEnded(s, now) ? "over" : "started";
   };
 }
 
@@ -189,6 +192,8 @@ export function swapShiftText(stop: SwapShiftStop, holder: string): string {
       return `is no longer active for ${holder}`;
     case "schedule":
       return REPLACED_SCHEDULE;
+    case "started":
+      return "has already started";
     case "over":
       return "is already over";
   }
@@ -197,6 +202,7 @@ export function swapShiftText(stop: SwapShiftStop, holder: string): string {
 /** Why it cannot be asked for, as the request route answers and the window says. */
 export function cannotSwapText(stop: SwapShiftStop): string {
   const cannot = "That shift can no longer be swapped";
+  if (stop === "started") return `${cannot}: it has already started.`;
   if (stop === "over") return `${cannot}: it is already over.`;
   return stop === "schedule"
     ? `${cannot}: it ${REPLACED_SCHEDULE}.`

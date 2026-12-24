@@ -46,6 +46,14 @@ export function hospitalToday(now: Date = new Date()): string {
   return hospitalNow(now).slice(0, 10);
 }
 
+/** Whether a shift has started: from the minute of its start time, on the hospital's wall clock. */
+export function shiftHasStarted(
+  shift: { date: string; startTime: string },
+  now: Date = new Date(),
+): boolean {
+  return hospitalNow(now) >= `${shift.date}T${shift.startTime}`;
+}
+
 /**
  * Whether a shift is over: its start plus its length, on the hospital's wall
  * clock. A night shift is not over at midnight, and it ends at its usual hour on

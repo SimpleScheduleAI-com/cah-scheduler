@@ -2,7 +2,8 @@
  * A shift that is over is not swapped (1.37.3): the record says who worked it,
  * and attendance, overtime and pay follow from it. A request made while both
  * shifts were ahead could be agreed to and approved after one had been worked.
- * "Over" is the shift's real end on the hospital's clock.
+ * "Over" is the shift's real end on the hospital's clock. Since 1.37.4 a swap
+ * stops at the start (started-shift.test.ts); after the end the reason is "over".
  */
 import { describe, expect, it, vi } from "vitest";
 import { day } from "../helpers/fill-world";
@@ -13,6 +14,7 @@ vi.setConfig({ testTimeout: 60_000 });
 useSwapDatabase();
 useSwapClock();
 
+const STARTED = /the shift on \w{3}, Mar \d+ has already started/;
 const OVER = /the shift on \w{3}, Mar \d+ is already over/;
 /** The hospital is in US Central: 6 hours behind UTC until Mar 8, 2026, then 5. */
 const at = (utc: string) => vi.setSystemTime(new Date(utc));
@@ -84,20 +86,19 @@ describe("a night shift ends the next morning", () => {
       w.put("olivia", day(6), "ms-night"),
     ]);
 
-  it("is not over at midnight: at 3:00 the swap is still agreed to and approved", async () => {
+  it("is not over at midnight, but it has started: at 3:00 every step is refused", async () => {
     const w = await night();
     const id = await w.asked();
     at("2026-03-04T09:00:00Z");
-    expect((await w.accept(id)).status).toBe(200);
-    expect((await w.approve(id)).status).toBe(200);
-    expect(w.holders()).toEqual(["olivia", "james"]);
+    await w.expectStopped(id, STARTED);
+    expect(w.holders()).toEqual(["james", "olivia"]);
   });
 
   it("is over at 7:00", async () => {
     const w = await night();
     const id = await w.agreed();
     at("2026-03-04T12:59:00Z");
-    expect((await w.validate(id)).body.valid).toBe(true);
+    await w.expectStopped(id, STARTED);
     at("2026-03-04T13:00:00Z");
     await w.expectStopped(id, OVER);
   });
@@ -109,14 +110,14 @@ describe("a night shift ends the next morning", () => {
     ]);
     const id = await w.agreed();
     at("2026-03-08T11:59:00Z"); // 6:59, already on summer time
-    expect((await w.validate(id)).body.valid).toBe(true);
+    await w.expectStopped(id, STARTED);
     at("2026-03-08T12:00:00Z");
     await w.expectStopped(id, OVER);
   });
 });
 
 describe("asks the hospital's clock, not the machine's", () => {
-  // 20:00 on Mar 3 in Texas, 16:00 in Hawaii: at most one is the machine's zone.
+  // 8:00 on Mar 3 in Texas, 4:00 in Hawaii; the shift starts at 7:00.
   it.each([
     ["America/Chicago", 409],
     ["Pacific/Honolulu", 200],
@@ -124,7 +125,7 @@ describe("asks the hospital's clock, not the machine's", () => {
     process.env.HOSPITAL_TIME_ZONE = zone;
     const w = await swapFlow();
     const id = await w.agreed();
-    at("2026-03-04T02:00:00Z");
+    at("2026-03-03T14:00:00Z");
     expect((await w.approve(id)).status).toBe(status);
   });
 });

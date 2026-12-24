@@ -584,8 +584,8 @@ ordinary per-schedule job and reads the earlier ones as outside assignments.
   since archived schedule's shifts that are over (leader summary, trend); `waits` is
   what still needs the manager and holds nothing archived. Two callers put it to work:
   `swapShiftRule` (`swap/swap-shift.ts`, may this shift change hands: holder, status, real
-  schedule, not over) and `actionablePlaces` (`coverage/actionable-place.ts`, can this place
-  be covered), each for the lists and again in the transaction that saves. `swapStopRule`
+  schedule, not started) and `actionablePlaces` (`coverage/actionable-place.ts`, can this place
+  be covered; by a nurse's raised hand only before the start, `forNurses`), each for the lists and again in the transaction that saves. `swapStopRule`
   asks the first of both shifts of a waiting request; the Swaps list, both nurses' pages, To do
   and the counts read it. The second lets the record of an archived posted schedule be corrected
   (`canRecord`: over, so nothing waits, but who covered it can be saved). The schedules come from

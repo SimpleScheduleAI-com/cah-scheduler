@@ -211,7 +211,7 @@ An **open request** is different: nobody else is in it yet, so the nurse's own r
 
 ### The Swap Request Workflow
 
-A swap request must name a shift that belongs to the person asking and is still assigned; a nurse cannot ask to swap another nurse's shift.
+A swap request must name a shift that belongs to the person asking and is still assigned; a nurse cannot ask to swap another nurse's shift. Neither shift may have started, by the hospital's clock: a 7:00 shift can be swapped until 6:59. If a nurse cannot finish a shift that is under way, log a callout.
 
 A nurse may ask several colleagues about the same shift, and may also have an open request for it. When you approve one, the app denies the others. Only an exact repeat is refused while the first is waiting: the same two shifts, or a second open request for the same shift. The app then says "This swap request is already waiting for a decision."
 
@@ -260,6 +260,7 @@ When you click "Approve" on a swap between two nurses, the app checks each nurse
 | **Already off or on it** | She called out that day, or she already has a record on that shift                                        |
 | **Request out of date**  | One of the shifts now belongs to someone else, or was called out or cancelled, since the request was made |
 | **Schedule replaced**    | One of the shifts is in a schedule you archived, or that another schedule replaced                        |
+| **Shift has started**    | One of the shifts is under way. A swap is possible until the minute a shift starts                        |
 | **Shift is over**        | One of the shifts has already ended. The schedule keeps who worked it                                     |
 
 Shifts in other schedules count too, for example in another unit, and the reason names that schedule: "already working ICU Night Shift on Mon, Jan 4, in "ICU Jan"". Only real schedules count: the published one, or your newest draft with people in it. A shift in an archived draft, or in a draft you replaced, stops nobody. The same holds for callouts, open shifts and cover after a leave.
@@ -268,7 +269,7 @@ If any check fails, the window lists every reason. The swap is **not** made and 
 
 If every check passes, the window says who takes which shift before you confirm. It may also show a note that does not stop you, for example that a nurse would work 48 hours that week, 8 of them overtime.
 
-If the request is **out of date**, its schedule was replaced or a shift is over, deny it. The nurses can ask again with the shifts they have now.
+If the request is **out of date**, its schedule was replaced, or a shift has started or is over, deny it. The nurses can ask again with the shifts they have now.
 
 When you approve a swap, the app denies every other waiting request for either of those two shifts, because the shifts have changed hands. The nurse who asked sees the reason on her swaps page: "Another swap for this shift was approved." Both nurses get a message that the request can no longer go ahead. The same happens when approved leave cancels one of the shifts, or when you remove a nurse from it. The reason is also in the swaps table, under the Denied status.
 
@@ -445,7 +446,7 @@ A written reason protects the hospital from fairness disputes. Staff have a righ
   3. Tick that both nurses have agreed, if they have. If not, both are asked on their phones and the request comes to you when both have agreed. For a nurse with no sign-in, record the yes yourself with **Review**
   4. Add optional notes and click **Submit Request**. If the app refuses it, the window stays open and says why
 - **Approve** pending swaps: the app checks the safety rules, then shows who gets which shift, or why the swap cannot be made. It works once both nurses have agreed
-- **"Cannot go ahead"**: a shift of the swap is over, is no longer that nurse's, or is in a schedule that was archived or replaced. The row says why, and you can only deny it; the nurse who asked can withdraw it. It is in no count
+- **"Cannot go ahead"**: a shift of the swap has started or is over, is no longer that nurse's, or is in a schedule that was archived or replaced. The row says why, and you can only deny it; the nurse who asked can withdraw it. It is in no count
 - **Review** a swap that waits for a nurse: see whose answer is missing and whether the rules allow the swap, and record that a nurse agreed if she told you so
 - **Deny** pending swaps (**⋯** menu): a window asks you to confirm, and you can give a reason. Both nurses are told in the app, with your reason; the window names a nurse who has no sign-in, whom you have to tell yourself. The request stays on file with Denied status
 - Filter by status (All / Pending / Approved / Denied)

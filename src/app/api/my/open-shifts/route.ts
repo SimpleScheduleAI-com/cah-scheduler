@@ -70,8 +70,8 @@ export async function GET(request: Request) {
     .orderBy(shift.date)
     .all();
 
-  // A nurse never sees their own vacated shift as pick-up-able, nor one that is
-  // over or whose schedule was archived or replaced.
+  // A nurse never sees their own vacated shift as pick-up-able, nor one that has
+  // started or whose schedule was archived or replaced.
   const { forNurses } = actionablePlaces();
   const candidateRows = rows.filter(
     (r) =>

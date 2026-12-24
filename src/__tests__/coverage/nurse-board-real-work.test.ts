@@ -509,3 +509,133 @@ describe("a hand refused says why", () => {
     );
   });
 });
+
+/**
+ * The founder, 2026-12-24, on shifts under way: "Yes, from start". A nurse offers
+ * to work a shift only before it starts (1.37.4). The manager still covers one
+ * under way: that is what a callout in the middle of a shift needs.
+ */
+describe("a shift that has started", () => {
+  // Mar 20, 7:00 to 19:00 at the hospital, 5 hours behind UTC.
+  const BEFORE = new Date("2026-03-20T11:59:00Z");
+  const START = new Date("2026-03-20T12:00:00Z");
+  const STARTED = "This shift is not open any more: it has already started.";
+
+  it("one minute before the start: listed, and a hand goes up", async () => {
+    const w = await board();
+    w.notice();
+    vi.setSystemTime(BEFORE);
+    expect(await w.mine()).toEqual([w.id]);
+    expect((await w.phone()).unreadCount).toBe(1);
+    expect((await w.hand("POST")).status).toBe(201);
+    expect(w.hands()).toHaveLength(1);
+  });
+
+  it("from the start: not listed, no hand, no message about it", async () => {
+    const w = await board();
+    w.notice();
+    vi.setSystemTime(START);
+    expect(await w.mine()).toEqual([]);
+    expect(await w.hand("POST")).toMatchObject({
+      status: 409,
+      body: { error: STARTED },
+    });
+    expect(w.hands()).toEqual([]);
+    expect((await w.phone()).notifications).toEqual([]);
+    // It still waits for the manager.
+    expect(await w.waiting()).toEqual({ toDo: 1, menu: 1, page: 1, nurse: 0 });
+  });
+
+  it("a night shift: from 19:00 and after midnight, until it is over", async () => {
+    const w = await board();
+    const night = w.openShiftRow(w.put("james", day(18), "ms-night"));
+    const hand = () => w.hand("POST", "olivia", night);
+    for (const [utc, listed, error] of [
+      ["2026-03-18T23:59:00Z", true, null],
+      ["2026-03-19T00:00:00Z", false, STARTED],
+      ["2026-03-19T08:00:00Z", false, STARTED],
+      [
+        "2026-03-19T12:00:00Z",
+        false,
+        "This shift is not open any more: it is already over.",
+      ],
+    ] as const) {
+      vi.setSystemTime(new Date(utc));
+      expect((await w.mine()).includes(night)).toBe(listed);
+      if (error) expect((await hand()).body.error).toBe(error);
+    }
+  });
+
+  it.each(["Asia/Tokyo", "Pacific/Honolulu"])(
+    "is asked of the hospital's clock, with the server on %s",
+    async (zone) => {
+      const TZ = process.env.TZ;
+      process.env.TZ = zone;
+      try {
+        const w = await board();
+        vi.setSystemTime(BEFORE);
+        expect((await w.hand("POST")).status).toBe(201);
+        vi.setSystemTime(START);
+        expect((await w.hand("POST", "extra")).body.error).toBe(STARTED);
+      } finally {
+        if (TZ === undefined) delete process.env.TZ;
+        else process.env.TZ = TZ;
+      }
+    },
+  );
+
+  it("starts while she raises her hand: nothing is recorded", async () => {
+    const w = await board();
+    vi.setSystemTime(BEFORE);
+    const pending = w.hand("POST");
+    // The route waits for the request's body and the list of candidates.
+    await Promise.resolve();
+    vi.setSystemTime(START);
+    expect((await pending).status).toBe(409);
+    expect(w.hands()).toEqual([]);
+  });
+
+  it.each([
+    [
+      "an open shift, by a hand raised before",
+      async (w: Board) => {
+        vi.setSystemTime(BEFORE);
+        expect((await w.hand("POST")).status).toBe(201);
+        vi.setSystemTime(new Date("2026-03-20T17:00:00Z"));
+        return w.putOpenShift(w.id, {
+          action: "approve",
+          selectedStaffId: "olivia",
+        });
+      },
+    ],
+    [
+      "an open shift, direct",
+      async (w: Board) => {
+        vi.setSystemTime(new Date("2026-03-20T17:00:00Z"));
+        return w.putOpenShift(w.id, {
+          action: "fill",
+          filledByStaffId: "olivia",
+        });
+      },
+    ],
+    [
+      "a callout logged in the middle of the shift",
+      async (w: Board) => {
+        const working = w.put("extra", day(20));
+        vi.setSystemTime(new Date("2026-03-20T17:00:00Z"));
+        const logged = await w.logCallout(working);
+        expect(logged.status).toBe(201);
+        const [out] = w.snapshot().callouts;
+        return w.putCallout(out.id, {
+          replacementStaffId: "olivia",
+          replacementSource: "overtime",
+          status: "filled",
+        });
+      },
+    ],
+  ])("the manager fills %s", async (_n, fill) => {
+    const w = await board();
+    expect((await fill(w)).status).toBe(200);
+    expect(w.onShift(w.row().shiftId)).toContain("olivia");
+  });
+});

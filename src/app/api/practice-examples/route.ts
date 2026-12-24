@@ -5,6 +5,7 @@ import {
   shiftSwapRequest,
   assignment,
   shift,
+  shiftDefinition,
   schedule,
   staff,
   callout,
@@ -28,7 +29,7 @@ import { NextResponse } from "next/server";
 import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import { REPLACED_NOTE } from "@/lib/schedules/replaced-record";
 import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
-import { hospitalToday } from "@/lib/date/hospital-time";
+import { hospitalToday, shiftHasStarted } from "@/lib/date/hospital-time";
 import { logAuditEvent } from "@/lib/audit/logger";
 import { withAgreement } from "@/lib/swap/swap-agreement";
 
@@ -86,12 +87,14 @@ function publishedFutureAssignments() {
       staffId: assignment.staffId,
       shiftId: shift.id,
       shiftDate: shift.date,
+      startTime: shiftDefinition.startTime,
       role: staff.role,
       staffFirstName: staff.firstName,
       staffLastName: staff.lastName,
     })
     .from(assignment)
     .innerJoin(shift, eq(assignment.shiftId, shift.id))
+    .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
     .innerJoin(schedule, eq(assignment.scheduleId, schedule.id))
     .innerJoin(staff, eq(assignment.staffId, staff.id))
     .where(
@@ -176,7 +179,12 @@ export async function POST() {
   const usedStaff = new Set(
     [leaveACandidate?.staffId, leaveBCandidate?.staffId].filter(Boolean),
   );
-  const rnRows = rows.filter((r) => r.role === "RN");
+  // A shift that has started cannot be swapped (swap-shift.ts).
+  const rnRows = rows.filter(
+    (r) =>
+      r.role === "RN" &&
+      !shiftHasStarted({ date: r.shiftDate, startTime: r.startTime }),
+  );
   let swapReq: (typeof rows)[number] | undefined;
   let swapTgt: (typeof rows)[number] | undefined;
   for (const a of rnRows) {

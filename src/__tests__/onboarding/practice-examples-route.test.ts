@@ -212,6 +212,34 @@ describe("POST /api/practice-examples preconditions", () => {
     expect(body.error).not.toMatch(/Publish a schedule first/);
   });
 
+  it("the practice swap leaves out today's shift once it has started", async () => {
+    const seeded = {
+      scheduleStatus: "published" as const,
+      shifts: [
+        { staffId: "nurseC", role: "RN" as const, daysOut: 0 },
+        { staffId: "nurseA", role: "RN" as const, daysOut: 2 },
+        { staffId: "nurseB", role: "RN" as const, daysOut: 8 },
+        { staffId: "nurseD", role: "RN" as const, daysOut: 4 },
+        { staffId: "nurseE", role: "RN" as const, daysOut: 5 },
+      ],
+    };
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // 6:59 and 7:00 at the hospital; the shift starts at 7:00.
+    vi.setSystemTime(new Date("2026-03-03T12:59:00Z"));
+    const before = await postAndParse(await seed(seeded));
+    expect(before.body.created.swap.requesting).toBe("nurseC Test");
+
+    fs.copyFileSync(templateDbPath, `${scratchDbPath}.started`);
+    process.env.DATABASE_PATH = `${scratchDbPath}.started`;
+    vi.setSystemTime(new Date("2026-03-03T13:00:00Z"));
+    const { status, body } = await postAndParse(await seed(seeded));
+    expect(status).toBe(201);
+    expect(body.created.swap).toMatchObject({
+      requesting: "nurseD Test",
+      target: "nurseE Test",
+    });
+  });
+
   it("names the missing ingredient when the window has shifts but no two RNs", async () => {
     const route = await seed({
       scheduleStatus: "published",

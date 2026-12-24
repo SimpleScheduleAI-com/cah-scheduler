@@ -40,7 +40,7 @@ function toMillis(stamp: string): number {
 
 /**
  * `rows` without the "open shift posted" notices whose posting is filled,
- * cancelled or deleted, or whose shift is over or in a schedule that was archived
+ * cancelled or deleted, or whose shift has started or is in a schedule that was archived
  * or replaced (as on the board, `forNurses`). Worked out from the posting each time instead
  * of marking or deleting the notices, so there is no second record that can
  * disagree with the posting.

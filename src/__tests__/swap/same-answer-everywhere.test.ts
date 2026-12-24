@@ -63,6 +63,11 @@ const ABOUT_THE_SHIFT: Record<string, Fact> = {
     is: (w) => w.archive("icu"),
     defs: ["icu-day", "ms-day"],
   },
+  "under way": {
+    is: () => {
+      vi.setSystemTime(new Date("2026-03-10T17:00:00Z"));
+    },
+  },
   over: {
     is: () => {
       vi.setSystemTime(new Date("2026-03-11T18:00:00Z"));

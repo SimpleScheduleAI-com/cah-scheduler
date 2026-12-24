@@ -111,6 +111,10 @@ const STOPS: Record<string, [(w: SwapFlow) => void, RegExp]> = {
     new RegExp(`^The shift on Tue, Mar 3 ${REPLACED.source}`),
   ],
   "the schedule is archived": [(w) => w.archive(), REPLACED],
+  "the first shift has started": [
+    () => vi.setSystemTime(new Date("2026-03-03T13:00:00Z")),
+    /^The shift on Tue, Mar 3 has already started\.$/,
+  ],
   "the first shift is over": [
     () => vi.setSystemTime(new Date("2026-03-04T18:00:00Z")),
     /^The shift on Tue, Mar 3 is already over\.$/,

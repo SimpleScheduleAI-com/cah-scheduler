@@ -6,6 +6,46 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.37.4] - 2026-12-24
+
+A swap and a raised hand stop when the shift starts, not when it is over. The founder's
+decision of 2026-12-24 on the question 1.37.3 left open: "Yes, from start". No database change.
+
+### Changed
+
+- **A swap is refused once either of its shifts has started**, by its start time on the
+  hospital's clock: a 7:00 shift can be swapped until 6:59. The same at every step: both lists,
+  the request, each nurse's yes, the manager's record of a yes and "both have agreed", the
+  manager's window, and the approval, asked again in its transaction. A waiting request whose
+  shift has started says "Cannot go ahead" and "The shift on Tue, Mar 3 has already started.",
+  for the manager and both nurses, and is in no count.
+- **A nurse can raise a hand for an open shift only before it starts.** From then on the shift
+  is not on the nurses' board, its message leaves the bell, and a hand from a page that is out of
+  date gets "This shift is not open any more: it has already started."
+- **Practice mode** no longer picks a shift that has started for its example swap.
+
+### Not changed
+
+- **The manager can still cover a shift under way or already worked**, from Open Shifts and
+  Callouts, also with a nurse whose hand went up before the start. Covering a callout in the
+  middle of a shift, and recording who covered, are real work. The decision was about swaps and
+  raised hands only.
+- Leave approved for a shift under way still opens a callout.
+
+### Files
+
+- `src/lib/date/hospital-time.ts` (`shiftHasStarted`), `src/lib/swap/swap-shift.ts`,
+  `src/lib/coverage/actionable-place.ts`, `src/app/api/practice-examples/route.ts`; comments in
+  `src/app/api/my/open-shifts/route.ts`, `src/lib/notifications/open-shift-outcome.ts`
+- Tests: new `swap/started-shift.test.ts`; more cases in `coverage/nurse-board-real-work.test.ts`,
+  `swap/same-answer-everywhere.test.ts`, `swap/cannot-go-ahead.test.ts`,
+  `date/hospital-time.test.ts`, `onboarding/practice-examples-route.test.ts`; moved to the new
+  cut-off: `swap/finished-shift.test.ts`, `date/hospital-today-routes.test.ts`
+- Documents: `RULES_SPECIFICATION.md` (§7.2, §10.1), `docs/06-managing-requests.md`,
+  `docs/09-using-the-app.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/KNOWN-TRAPS.md`
+
+---
+
 ## [1.37.3] - 2026-12-24
 
 A swap or an open shift no longer outlives its schedule, and a shift that is over is not swapped.
@@ -65,8 +105,8 @@ review of 1.37.0. No database change.
 
 ### Limits
 
-- **A shift under way is still offered and accepted**, in a swap and on the nurses' board. No
-  rule for a shift that has started was decided, so nothing was changed.
+- A shift under way was still offered and accepted, in a swap and on the nurses' board.
+  _(Closed by 1.37.4: both stop at the start.)_
 - When leave empties a draft (its only nurse leaves), her place can still be filled, unless a
   posted schedule or an older draft with people in it covers the date: then that one is the real
   schedule.

@@ -11,7 +11,11 @@
 import { db } from "@/db";
 import { shift, shiftDefinition } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { hospitalToday, shiftHasEnded } from "@/lib/date/hospital-time";
+import {
+  hospitalToday,
+  shiftHasEnded,
+  shiftHasStarted,
+} from "@/lib/date/hospital-time";
 import { realShifts } from "@/lib/schedules/current";
 import { loadAllSchedules } from "@/lib/schedules/current-db";
 
@@ -31,7 +35,11 @@ export interface ActionablePlaces {
    * recorded, as a correction.
    */
   canRecord: (place: PlaceShift) => boolean;
-  /** A nurse can still offer to work it: it counts and is not over. */
+  /**
+   * A nurse can still offer to work it: it counts and has not started (the
+   * founder, 2026-12-24: "Yes, from start"). The manager can still cover a shift
+   * under way: that is a callout in the middle of it.
+   */
   forNurses: (place: PlaceShift) => boolean;
 }
 
@@ -50,7 +58,7 @@ export function actionablePlaces(): ActionablePlaces {
   return {
     counts,
     canRecord: (p) => isOver(p) && !counts(p) && real.counts(asked(p, true)),
-    forNurses: (p) => !isOver(p) && real.waits(asked(p, false)),
+    forNurses: (p) => !shiftHasStarted(p, now) && real.waits(asked(p, false)),
   };
 }
 
@@ -81,7 +89,6 @@ export function placeRefusal(shiftId: string): string | null {
 export function handsClosed(shiftId: string): string | null {
   const place = readPlace(shiftId);
   if (place && actionablePlaces().forNurses(place)) return null;
-  return place && shiftHasEnded(place)
-    ? "it is already over"
-    : "the schedule changed";
+  if (!place || !shiftHasStarted(place)) return "the schedule changed";
+  return shiftHasEnded(place) ? "it is already over" : "it has already started";
 }

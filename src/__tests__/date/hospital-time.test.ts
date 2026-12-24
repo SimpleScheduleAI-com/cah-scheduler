@@ -8,6 +8,7 @@ import {
   hospitalNow,
   hospitalToday,
   shiftHasEnded,
+  shiftHasStarted,
 } from "@/lib/date/hospital-time";
 
 const ENV = { ...process.env };
@@ -23,6 +24,31 @@ const ended = (
   date: string,
   utc: string,
 ) => shiftHasEnded({ ...shift, date }, new Date(utc));
+
+describe("a shift has started", () => {
+  const started = (startTime: string, utc: string) =>
+    shiftHasStarted({ date: "2026-03-03", startTime }, new Date(utc));
+
+  it("from the minute of its start, and still after midnight and after its end", () => {
+    expect(started("07:00", "2026-03-03T12:59:59Z")).toBe(false);
+    expect(started("07:00", "2026-03-03T13:00:00Z")).toBe(true);
+    expect(started("19:00", "2026-03-04T00:59:59Z")).toBe(false);
+    expect(started("19:00", "2026-03-04T01:00:00Z")).toBe(true);
+    expect(started("19:00", "2026-03-04T08:00:00Z")).toBe(true);
+    expect(started("19:00", "2026-03-05T08:00:00Z")).toBe(true);
+  });
+
+  it("asks the hospital's zone, whatever the server's", () => {
+    for (const TZ of ["UTC", "Asia/Tokyo", "Pacific/Honolulu"]) {
+      process.env.TZ = TZ;
+      expect(started("07:00", "2026-03-03T12:59:00Z")).toBe(false);
+      expect(started("07:00", "2026-03-03T13:00:00Z")).toBe(true);
+    }
+    process.env.HOSPITAL_TIME_ZONE = "Pacific/Honolulu";
+    expect(started("07:00", "2026-03-03T13:00:00Z")).toBe(false);
+    expect(started("07:00", "2026-03-03T17:00:00Z")).toBe(true);
+  });
+});
 
 describe("now at the hospital", () => {
   it("is US Central by default, on a server in any time zone", () => {

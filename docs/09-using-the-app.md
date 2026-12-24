@@ -631,7 +631,7 @@ Nurses see these under the bell in the nurse app. You do not have to send anythi
 | You approve a nurse (your own or an agency nurse) | The other nurses who raised a hand                      | "Open shift filled", with thanks for being available                    |
 | You cancel the request                            | The nurses who raised a hand                            | "Open shift no longer needs cover", with thanks for being available     |
 
-As soon as you approve a nurse or cancel, the "Open shift you could pick up" notice for that shift disappears from every nurse's list and no longer counts on her bell. The same happens when the shift is over, or when its schedule is archived or replaced. Notices for other shifts that are still open stay. A nurse who did not raise a hand, or took it back, gets no further message, and neither does the nurse whose shift it was.
+As soon as you approve a nurse or cancel, the "Open shift you could pick up" notice for that shift disappears from every nurse's list and no longer counts on her bell. The same happens when the shift starts, or when its schedule is archived or replaced: from then on nurses cannot raise a hand for it. You can still put somebody on a shift that is under way, or record who covered one that is over. Notices for other shifts that are still open stay. A nurse who did not raise a hand, or took it back, gets no further message, and neither does the nurse whose shift it was.
 
 **Contact Agency** sends no message, because nobody is assigned yet. The notice stays, and nurses can still raise a hand. They hear how it ended when you assign somebody or cancel.
 
@@ -778,7 +778,7 @@ Click **View** on any request to see: submission timestamp, leave type and date 
 
 - **Swap List** - All swap requests, showing requesting staff, their shift date, target staff, target shift date, status, and notes
 - **Status Badges** - "Waiting for Ann Lee to agree", "Both agreed: ready for your decision", "Ann Lee declined", "Ann Lee withdrew the request", Approved, Denied
-- **Cannot go ahead** - One of the two shifts is over, is no longer that nurse's, or is in a schedule that was archived or replaced. The row says which and why. It is in no count and cannot be approved; deny it to close it. The nurses read the same and have nothing to answer
+- **Cannot go ahead** - One of the two shifts has started or is over, is no longer that nurse's, or is in a schedule that was archived or replaced. The row says which and why. It is in no count and cannot be approved; deny it to close it. The nurses read the same and have nothing to answer
 - **A line at the top** - how many requests are ready for your decision and how many wait for a nurse
 - **Pending count** badge on the Pending filter button
 

@@ -1,5 +1,5 @@
 /**
- * "Today" on the lists a nurse sees is the hospital's date. At 7:30 pm on 4 March
+ * "Today" on the lists a nurse sees is the hospital's date. At 6:30 pm on 4 March
  * in Texas a server on UTC is already in 5 March: tonight's open shift was gone
  * from the nurses' board, and tonight's shifts from the swap lists.
  */
@@ -11,7 +11,7 @@ vi.setConfig({ testTimeout: 60_000 });
 useSwapDatabase();
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-03-05T01:30:00Z") });
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-03-05T00:30:00Z") });
 });
 afterEach(() => void vi.useRealTimers());
 
