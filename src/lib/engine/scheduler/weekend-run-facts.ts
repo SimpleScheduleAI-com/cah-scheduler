@@ -94,6 +94,9 @@ export function nurseRuns(
 export interface RunRow {
   staffId: string;
   date: string; // YYYY-MM-DD
+  /** Where an outside row lies: before, inside or after the schedule (the rules and the builder name it differently). */
+  window?: "before" | "inside" | "after";
+  outsideWindow?: "before" | "inside" | "after";
 }
 
 /**
@@ -102,14 +105,23 @@ export interface RunRow {
  * before the schedule: the outside rows dated there are left out (they come
  * from every schedule, abandoned drafts included) and the weekends each nurse
  * arrives with are added, one row per weekend, dated its Saturday. Without one
- * the rows are returned as they are.
+ * the days before are read as they are.
+ *
+ * A schedule's figures look back only (1.37.0): the rule, the cards, the
+ * schedule page and the export leave out the rows of a later schedule, whose own
+ * page counts the run. The builder's search for shorter runs passes
+ * `laterToo`, so that it does not build a run into a schedule made already.
  */
 export function runOutsideRows(
   outside: readonly RunRow[],
   history: EarlierWeekends | undefined,
+  laterToo = false,
 ): readonly RunRow[] {
-  if (!history) return outside;
-  const rows: RunRow[] = outside.filter((r) => r.date >= history.before);
+  const read = laterToo
+    ? outside
+    : outside.filter((r) => (r.window ?? r.outsideWindow) !== "after");
+  if (!history) return read;
+  const rows: RunRow[] = read.filter((r) => r.date >= history.before);
   for (const staffId of history.earlierWeekends.keys())
     for (const date of incomingRun(history, staffId))
       rows.push({ staffId, date });

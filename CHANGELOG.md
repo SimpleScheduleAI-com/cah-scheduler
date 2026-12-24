@@ -76,7 +76,10 @@ undone. No database change.
   supervise a Level 2 nurse, or every other RN on leave, already working or at the weekend limit.
   It used to say only "no trade was possible". The schedule page says it too. How schedules are
   made is unchanged.
-- **"Swap with" lists only colleagues who could do the swap,** and both nurses are told when the
+- **"Swap with" lists only swaps you could approve,** on the nurse's phone too. The check behind
+  Approve is now asked for the lists, when a request is sent and when a nurse says yes. If things
+  changed in between, the yes is refused with the reason and both nurses are told. Before, two
+  nurses could agree to a swap that broke a rest or charge nurse rule. Also, both nurses are told when the
   manager records that they agreed. Only swaps ready for the manager are counted.
 - **A decided leave request cannot be deleted,** and neither can a staff member with shifts,
   leave, requests or history: mark the person inactive.
@@ -84,6 +87,9 @@ undone. No database change.
 
 ### Fixed
 
+- **A schedule's page counted weekends in a row into a later schedule.** January's page could say
+  "2 nurses over 2 weekends in a row" because of a February draft, while January's card said
+  "none". Pages, cards, flags and the export now look back only; February shows the run.
 - The dashboard, the menu badges, the analytics page and the schedule page each counted for
   themselves and could disagree. They now share one count.
 - **Add Staff filled in yesterday's date** when the page had been open since the day before.

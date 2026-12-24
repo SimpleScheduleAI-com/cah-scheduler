@@ -164,9 +164,22 @@ function describe(
   }
 }
 
+/** Reads each shift's surroundings once, for a list that checks many swaps. */
+export function placeDataOnce(): typeof loadPlaceData {
+  const read = new Map<string, ReturnType<typeof loadPlaceData>>();
+  return (shiftId) => {
+    if (!read.has(shiftId)) read.set(shiftId, loadPlaceData(shiftId));
+    return read.get(shiftId)!;
+  };
+}
+
 /** The check of the place `giver` leaves, with `taker`'s own shift already gone. */
-function placeTakenBy(taker: SwapSide, giver: SwapSide): PlaceCheck | null {
-  const data = loadPlaceData(giver.shift.shiftId);
+function placeTakenBy(
+  taker: SwapSide,
+  giver: SwapSide,
+  placeData = loadPlaceData,
+): PlaceCheck | null {
+  const data = placeData(giver.shift.shiftId);
   if (!data) return null;
   return createPlaceCheck(
     {
@@ -189,13 +202,16 @@ const bothWays = (sides: { requester: SwapSide; colleague: SwapSide }) =>
     [sides.colleague, sides.requester],
   ] as const;
 
-/** Every hard rule the swap would break, the requester's side first. */
-export function swapViolations(sides: {
-  requester: SwapSide;
-  colleague: SwapSide;
-}): SwapViolation[] {
+/**
+ * Every hard rule the swap would break, the requester's side first. Asked by the
+ * lists of possible swaps, the request, each nurse's yes and the approval.
+ */
+export function swapViolations(
+  sides: { requester: SwapSide; colleague: SwapSide },
+  placeData = loadPlaceData,
+): SwapViolation[] {
   return bothWays(sides).flatMap(([taker, giver]) => {
-    const place = placeTakenBy(taker, giver);
+    const place = placeTakenBy(taker, giver, placeData);
     if (!place) return [];
     return place.check(taker.staffId).blocks.map((block) => ({
       staffId: taker.staffId,
@@ -205,6 +221,23 @@ export function swapViolations(sides: {
       description: describe(block, taker, giver, place.shift.unit),
     }));
   });
+}
+
+/** Why a swap is refused, as the routes answer it; null when no rule is in the way. */
+export function swapRefusal(
+  request: SwapRequestFacts,
+): { error: string; violations: SwapViolation[] } | null {
+  const sides = swapSides(request);
+  const violations = sides ? swapViolations(sides) : [];
+  return violations.length > 0
+    ? {
+        error: [
+          "This swap is not possible.",
+          ...violations.map((v) => v.description),
+        ].join(" "),
+        violations,
+      }
+    : null;
 }
 
 // ─── What it would do ───────────────────────────────────────────────────────

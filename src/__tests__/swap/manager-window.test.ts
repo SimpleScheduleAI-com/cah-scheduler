@@ -72,6 +72,11 @@ describe('"Swap with" in the manager\'s window', () => {
 
   it("leaves out shifts that are over, not hers any more, or in a unit the first nurse is not trained for", async () => {
     const w = await world();
+    // Ann is free on Friday, hal's day.
+    w.db
+      .delete(w.schema.assignment)
+      .where(w.eq(w.schema.assignment.id, w.annIcu))
+      .run();
     w.person("gia", { homeUnit: "ICU", crossTrainedUnits: ["Med-Surg"] });
     w.person("hal");
     w.give("hal", WED);
@@ -162,9 +167,11 @@ describe('"Swap with" in the manager\'s window', () => {
         staffId: string;
         assignments: { assignmentId: string }[];
       }[];
-      return list
-        .find((c) => c.staffId === "bea")!
-        .assignments.map((a) => a.assignmentId);
+      return (
+        list
+          .find((c) => c.staffId === "bea")
+          ?.assignments.map((a) => a.assignmentId) ?? []
+      );
     };
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2027-02-20T18:00:00Z"));
@@ -215,7 +222,7 @@ describe('"Swap with" in the manager\'s window', () => {
     expect((await w.colleagues(w.annIcu)).body).toEqual({
       colleagues: [],
       nobody:
-        "No RN trained for ICU has a coming shift that ann Test could take in return.",
+        "No RN trained for ICU has a coming shift that could be swapped for this one without breaking a rule.",
     });
     w.db
       .update(w.schema.staff)

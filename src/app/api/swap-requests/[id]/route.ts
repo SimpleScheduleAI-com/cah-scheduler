@@ -20,14 +20,18 @@ import {
   composeOpenShiftPosted,
 } from "@/lib/notifications/notify";
 import { findCandidatesForShift } from "@/lib/coverage/find-candidates";
-import { swapSides, swapViolations } from "@/lib/swap/swap-check";
+import { swapRefusal, swapSides, swapViolations } from "@/lib/swap/swap-check";
 import {
   askedToAgree,
   declinedReason,
   isOpenSwap,
 } from "@/lib/swap/swap-agreement";
 import { withdrawRequest } from "@/lib/swap/withdraw-request";
-import { nurseName, recordAgreement } from "@/lib/swap/record-agreement";
+import {
+  nurseName,
+  recordAgreement,
+  tellCannotGoAhead,
+} from "@/lib/swap/record-agreement";
 import {
   alreadyDecidedMessage,
   dateOfAssignment,
@@ -134,6 +138,15 @@ export async function PUT(
     }
 
     if (action === "accept") {
+      // The shifts, leave or the roster may have changed since the request.
+      const problem = swapRequestProblem(id);
+      const refusal = problem
+        ? { error: problem.message.replace(" Deny this request.", "") }
+        : swapRefusal(existing);
+      if (refusal) {
+        tellCannotGoAhead(existing, refusal.error);
+        return NextResponse.json(refusal, { status: problem ? 409 : 422 });
+      }
       return NextResponse.json(recordAgreement(existing, asked.side, "nurse"));
     }
 
@@ -220,6 +233,8 @@ export async function PUT(
     }
     const problem = swapRequestProblem(id);
     if (problem) return refused(problem.message);
+    const refusal = swapRefusal(existing);
+    if (refusal) return NextResponse.json(refusal, { status: 422 });
     return NextResponse.json(recordAgreement(existing, side, "manager"));
   }
 

@@ -135,7 +135,18 @@ describe("/api/my/swap-options", () => {
   it("answers a nurse for her own shift only", async () => {
     const w = await world();
     expect((await w.options(w.bea, NURSE("ann"))).status).toBe(403);
-    const own = await w.options(w.ann, NURSE("ann"));
+    w.db
+      .update(w.schema.schedule)
+      .set({
+        status: "published",
+        startDate: "2026-03-02",
+        endDate: "2026-03-29",
+      })
+      .run();
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-03-01T18:00Z") });
+    const own = await w
+      .options(w.ann, NURSE("ann"))
+      .finally(() => vi.useRealTimers());
     expect(own.status).toBe(200);
     expect(own.body.map((c: { staffId: string }) => c.staffId)).toEqual([
       "bea",

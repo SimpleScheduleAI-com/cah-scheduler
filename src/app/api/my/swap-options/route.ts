@@ -1,17 +1,10 @@
 import { db } from "@/db";
-import {
-  staff,
-  assignment,
-  shift,
-  shiftDefinition,
-  schedule,
-} from "@/db/schema";
-import { eq, and, gte, lte, ne } from "drizzle-orm";
+import { staff, assignment, shift, shiftDefinition } from "@/db/schema";
+import { eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { hospitalToday } from "@/lib/date/hospital-time";
 import { addDays } from "@/lib/date/week";
-import { comingRealWork } from "@/lib/schedules/current-db";
-import { eligibleSwapColleagues } from "@/lib/swap/swap-options";
+import { swapColleagues } from "@/lib/swap/swap-colleagues";
 import {
   nurseWithoutStaff,
   nurseWithoutStaffResponse,
@@ -21,9 +14,9 @@ import {
  * GET /api/my/swap-options?assignmentId=<myAssignmentId>
  *
  * Nurse-facing. Given the session nurse and one of their own assignments,
- * returns colleagues eligible to swap with (active, SAME role, excluding self),
- * each with their upcoming assignments in published schedules over the next 35
- * days, of two published ones the real one (`comingRealWork`). Minimal payload — no sensitive fields.
+ * returns the colleagues the shift can be swapped with and their shifts it can
+ * be swapped for (`swapColleagues`, the manager's list too), in published
+ * schedules over the next 35 days. Minimal payload, no sensitive fields.
  *
  * Ownership: the requesting nurse is identified from the x-staff-id header (set
  * by middleware when AUTH_ENABLED). The `assignmentId` must belong to that
@@ -64,104 +57,56 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const requesterStaffId = myAssignment.staffId;
-  const requester = db
-    .select({ id: staff.id, role: staff.role })
-    .from(staff)
-    .where(eq(staff.id, requesterStaffId))
-    .get();
-
-  if (!requester) {
-    return NextResponse.json({ error: "Staff not found" }, { status: 404 });
-  }
-
-  // Active staff pool, then filter to same-role colleagues (pure helper).
-  const pool = db
-    .select({
-      id: staff.id,
-      firstName: staff.firstName,
-      lastName: staff.lastName,
-      role: staff.role,
-      isActive: staff.isActive,
-    })
-    .from(staff)
-    .where(eq(staff.isActive, true))
-    .all();
-
-  const colleagues = eligibleSwapColleagues(
-    { id: requester.id, role: requester.role },
-    pool,
+  // The one list of possible swaps, here of what nurses can see: published
+  // schedules, today to 35 days from now.
+  const options = swapColleagues(assignmentId, addDays(hospitalToday(), 35))!;
+  const rows = new Map(
+    db
+      .select({
+        assignmentId: assignment.id,
+        date: shift.date,
+        shiftType: shiftDefinition.shiftType,
+        startTime: shiftDefinition.startTime,
+        endTime: shiftDefinition.endTime,
+      })
+      .from(assignment)
+      .innerJoin(shift, eq(assignment.shiftId, shift.id))
+      .innerJoin(
+        shiftDefinition,
+        eq(shift.shiftDefinitionId, shiftDefinition.id),
+      )
+      .where(
+        inArray(
+          assignment.id,
+          options.colleagues.flatMap((c) => c.assignmentIds),
+        ),
+      )
+      .all()
+      .map((r) => [r.assignmentId, r]),
+  );
+  const people = new Map(
+    db
+      .select({
+        id: staff.id,
+        firstName: staff.firstName,
+        lastName: staff.lastName,
+        role: staff.role,
+      })
+      .from(staff)
+      .all()
+      .map((s) => [s.id, s]),
   );
 
-  if (colleagues.length === 0) {
-    return NextResponse.json([]);
-  }
-
-  // Upcoming published assignments for the colleague pool: date in [today, +35d].
-  const today = hospitalToday();
-  const horizon = addDays(today, 35);
-
-  const colleagueIds = new Set(colleagues.map((c) => c.id));
-
-  const rows = db
-    .select({
-      staffId: assignment.staffId,
-      assignmentId: assignment.id,
-      scheduleId: assignment.scheduleId,
-      date: shift.date,
-      shiftType: shiftDefinition.shiftType,
-      startTime: shiftDefinition.startTime,
-      endTime: shiftDefinition.endTime,
-    })
-    .from(assignment)
-    .innerJoin(shift, eq(assignment.shiftId, shift.id))
-    .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
-    .innerJoin(schedule, eq(assignment.scheduleId, schedule.id))
-    .where(
-      and(
-        eq(schedule.status, "published"),
-        eq(assignment.status, "assigned"),
-        gte(shift.date, today),
-        lte(shift.date, horizon),
-        ne(assignment.id, assignmentId),
-      ),
-    )
-    .all()
-    .filter(comingRealWork());
-
-  // Group upcoming assignments by colleague; drop rows outside the pool.
-  const byStaff = new Map<
-    string,
-    {
-      assignmentId: string;
-      date: string;
-      shiftType: string;
-      startTime: string;
-      endTime: string;
-    }[]
-  >();
-  for (const r of rows) {
-    if (!colleagueIds.has(r.staffId)) continue;
-    const list = byStaff.get(r.staffId) ?? [];
-    list.push({
-      assignmentId: r.assignmentId,
-      date: r.date,
-      shiftType: r.shiftType,
-      startTime: r.startTime,
-      endTime: r.endTime,
-    });
-    byStaff.set(r.staffId, list);
-  }
-
-  const result = colleagues.map((c) => ({
-    staffId: c.id,
-    name: `${c.firstName} ${c.lastName}`,
-    role: c.role,
-    assignments: (byStaff.get(c.id) ?? []).sort(
-      (a, b) =>
-        a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime),
-    ),
-  }));
-
-  return NextResponse.json(result);
+  return NextResponse.json(
+    options.colleagues.map(({ staffId, assignmentIds }) => {
+      const c = people.get(staffId)!;
+      return {
+        staffId,
+        name: `${c.firstName} ${c.lastName}`,
+        role: c.role,
+        // In order of date and start time.
+        assignments: assignmentIds.map((id) => rows.get(id)!),
+      };
+    }),
+  );
 }

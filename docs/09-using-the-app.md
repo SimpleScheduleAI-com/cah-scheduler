@@ -793,7 +793,7 @@ Click **View** on any request to see: submission timestamp, leave type and date 
 
 1. Click **"Log Swap Request"**
 2. Under **Requesting Staff**: pick a staff member (type part of the name to find them), then choose one of their upcoming assignments as the shift they want to give up
-3. Under **Swap with**: pick a colleague and the shift given in return, or leave it blank to create an open request. The list shows only people who could do the swap: same role, trained for the unit, and with a coming shift the first nurse could take. If there is nobody, a line says so
+3. Under **Swap with**: pick a colleague and the shift given in return, or leave it blank to create an open request. The list shows only people who could do the swap: same role, trained for the unit, and with a coming shift. A swap that would break a rule for either nurse (too little rest, too many days in a row, no charge nurse) is not in the list. If there is nobody, a line says so
 4. If both nurses have told you yes, tick **"Both ... have agreed to this swap"**. Both get a message that you recorded it. Without the tick the request waits until each of them agrees
 5. Add optional notes, then click **Submit Request**
 

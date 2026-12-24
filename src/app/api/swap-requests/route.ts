@@ -26,6 +26,7 @@ import {
   tellAgreementRecorded,
   tellOpenRequestLogged,
 } from "@/lib/swap/record-agreement";
+import { swapRefusal } from "@/lib/swap/swap-check";
 import {
   NOBODY_AGREED_NOTE,
   isOpenSwap,
@@ -275,6 +276,15 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
+
+  // Asking for what the approval would refuse only sends two nurses to agree to it.
+  const refusal = swapRefusal({
+    requestingStaffId,
+    requestingAssignmentId: body.requestingAssignmentId,
+    targetStaffId: body.targetStaffId || null,
+    targetAssignmentId: body.targetAssignmentId || null,
+  });
+  if (refusal) return NextResponse.json(refusal, { status: 422 });
 
   const reqStaff = db
     .select({ firstName: staff.firstName, lastName: staff.lastName })

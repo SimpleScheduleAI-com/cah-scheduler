@@ -225,6 +225,26 @@ export function composeSwapResponse(params: {
   };
 }
 
+/** A nurse said yes to a swap that a rule or a change stands in the way of now. One draft for each nurse. */
+export function composeSwapCannotGoAhead(params: {
+  staffId: string;
+  requesterShiftDate: string | null;
+  targetShiftDate: string | null;
+  why: string;
+}): NotificationDraft {
+  const dates = [params.requesterShiftDate, params.targetShiftDate]
+    .filter((d) => d !== null)
+    .map(formatDay)
+    .join(" ↔ ");
+  return {
+    staffId: params.staffId,
+    type: "swap_response",
+    title: "Swap could not be accepted",
+    body: `${dates ? `${dates}. ` : ""}${params.why}`,
+    href: "/my/swaps",
+  };
+}
+
 /**
  * A manager approved or denied a swap. Notify one party (the requester, and the
  * target too for directed swaps — the caller composes one draft per recipient).

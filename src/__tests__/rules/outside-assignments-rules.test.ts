@@ -208,7 +208,10 @@ describe("weekend rules with outside weekends", () => {
     // Outside weekends 03-07 and 03-21, own 03-14: three in a row (max 2).
     const ctx = ctxFor(
       ["2026-03-14"],
-      [outside("2026-03-07"), outside("2026-03-21")],
+      [
+        outside("2026-03-07", { window: "inside" }),
+        outside("2026-03-21", { window: "inside" }),
+      ],
     );
     const v = consecutiveWeekendRule.evaluate(ctx);
     expect(v).toHaveLength(1);
@@ -227,11 +230,14 @@ describe("consecutive-weekends reports only streaks this schedule takes part in"
   });
 
   it("a streak that mixes own and outside weekends is reported, saying how many are elsewhere (own W3, outside W4-W5)", () => {
-    const ctx = ctxFor(
-      ["2026-03-21"],
-      [outside("2026-03-28"), outside("2026-04-04")],
-    );
-    const v = consecutiveWeekendRule.evaluate(ctx);
+    const elsewhere = (window: "inside" | "after") =>
+      ctxFor(
+        ["2026-03-21"],
+        [outside("2026-03-28", { window }), outside("2026-04-04", { window })],
+      );
+    // A later schedule reports the run itself (1.37.0).
+    expect(consecutiveWeekendRule.evaluate(elsewhere("after"))).toEqual([]);
+    const v = consecutiveWeekendRule.evaluate(elsewhere("inside"));
     expect(v).toHaveLength(1);
     expect(v[0].description).toContain("3 consecutive weekends");
     expect(v[0].description).toContain("2 of them in other schedules");

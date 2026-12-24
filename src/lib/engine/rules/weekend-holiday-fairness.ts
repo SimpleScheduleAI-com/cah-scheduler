@@ -195,7 +195,7 @@ export const consecutiveWeekendRule: RuleEvaluator = {
     // Her longest run that holds a weekend of THIS schedule, by the one
     // definition of a run (weekend-run-facts.ts), which the builder, the
     // repair step and the cards count with. Weekends elsewhere lengthen it:
-    // other units inside the period, just after it, and earlier schedules
+    // other units inside the period and earlier schedules, never later ones
     // (the record of 1.34.0; until then only the 7 days before were seen).
     const longest = longestRunByStaff(
       context.assignments,

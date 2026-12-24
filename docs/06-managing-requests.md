@@ -241,6 +241,8 @@ automatically       dialog lists each issue —
 
 ### What Does the System Check Automatically?
 
+The same check runs four times: when the lists of colleagues and shifts are shown, when the request is sent, when a nurse says yes, and when you approve. So nurses are not offered a swap that you could not approve. If something changed after the request was made, the nurse who says yes is told why it is no longer possible, and both nurses get a message. You can then deny the request.
+
 When you click "Approve" on a swap between two nurses, the app checks each nurse against the shift she would take, as if she had already given up her own. These are the same rules the app uses to fill a callout or an open shift:
 
 | Check                    | What It Catches                                                                                           |
@@ -437,7 +439,7 @@ A written reason protects the hospital from fairness disputes. Staff have a righ
 
 - **Log Swap Request** — click the button in the top-right to open the creation dialog:
   1. Select the requesting staff member and the shift they want to give up
-  2. Select a colleague and the shift given in return (the list shows only people with the same role who are trained for the unit and have a shift the first nurse could take), or leave the colleague blank for an open request
+  2. Select a colleague and the shift given in return (the list shows only people with the same role who are trained for the unit, and only shifts that can be swapped without breaking a rule), or leave the colleague blank for an open request
   3. Tick that both nurses have agreed, if they have
   4. Add optional notes and click **Submit Request**. If the app refuses it, the window stays open and says why
 - **Approve** pending swaps: the app checks the safety rules, then shows who gets which shift, or why the swap cannot be made. It works once both nurses have agreed

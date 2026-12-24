@@ -371,6 +371,8 @@ This is a firm rule, not just a preference — a 0.5 FTE nurse working 36 hours 
 
 **Across schedules (version 1.34):** the count goes on from one schedule into the next. If Maria worked the last two weekends of January, the first weekend of February would be her third in a row, and the scheduler looks for somebody else. The weekend is still staffed when there is nobody else: her run is then flagged, and the message says "counting the weekends before this schedule".
 
+A schedule only looks back (version 1.37). A February schedule never changes what January's page says: the run is shown on February, where the third weekend is.
+
 **A shorter run never costs more important things.** The app first makes sure that shifts are covered, that staff do not work more overtime and that no more preferences are missed. Only between schedules that are equal on those does it choose the one with fewer weekends in a row.
 
 **Which earlier schedules count:** for each unit and each day, the one you published. If none was published, your newest draft that has people in it. An old schedule you archived counts if it had been published, and does not count if it never was. A weekend she did not work ends the run, whether she was off, on leave, or no schedule covered that week. The app tells you which schedules it read: "Looked back at: Med-Surg Jan 2027 (draft)".

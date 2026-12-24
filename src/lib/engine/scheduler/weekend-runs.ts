@@ -122,7 +122,11 @@ export function weekendRunObjective(
   return runObjective(
     runsByStaff(
       assignments,
-      runOutsideRows(context.priorAssignments ?? [], context.fairnessHistory),
+      runOutsideRows(
+        context.priorAssignments ?? [],
+        context.fairnessHistory,
+        true,
+      ),
       (id) => {
         const s = context.staffMap.get(id);
         return !!s && isRegularStaff(s);

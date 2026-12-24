@@ -195,6 +195,7 @@ export default function SwapsPage() {
   // Directed-swap dialog state (step 2 + step 3).
   const [colleagues, setColleagues] = useState<SwapOptionColleague[]>([]);
   const [optionsLoading, setOptionsLoading] = useState(false);
+  const [optionsFailed, setOptionsFailed] = useState(false);
   // "" until a shift is picked; then ANYONE (open) or a colleague's staffId.
   const [swapWith, setSwapWith] = useState<string>(ANYONE);
   const [chosenTargetAssignment, setChosenTargetAssignment] = useState("");
@@ -270,15 +271,20 @@ export default function SwapsPage() {
     }
     let cancelled = false;
     setOptionsLoading(true);
+    setOptionsFailed(false);
     (async () => {
       try {
         const res = await fetch(
           `/api/my/swap-options?assignmentId=${chosenAssignment}`,
         );
         const data = await res.json();
-        if (!cancelled) setColleagues(Array.isArray(data) ? data : []);
+        if (cancelled) return;
+        setColleagues(Array.isArray(data) ? data : []);
+        setOptionsFailed(!Array.isArray(data));
       } catch {
-        if (!cancelled) setColleagues([]);
+        if (cancelled) return;
+        setColleagues([]);
+        setOptionsFailed(true);
       } finally {
         if (!cancelled) setOptionsLoading(false);
       }
@@ -677,6 +683,13 @@ export default function SwapsPage() {
                 {optionsLoading && (
                   <p className="text-xs text-muted-foreground">
                     Loading colleagues…
+                  </p>
+                )}
+                {!optionsLoading && colleagues.length === 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    {optionsFailed
+                      ? "The list of colleagues could not be loaded. Choose your shift again."
+                      : "No colleague has a shift you could swap this one for without breaking a rule. You can still ask your manager to find cover."}
                   </p>
                 )}
               </div>

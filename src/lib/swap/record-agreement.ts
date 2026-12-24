@@ -14,15 +14,17 @@ import {
   shiftSwapRequest,
   staff,
 } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { formatDateAs } from "@/lib/date/display";
 import { hospitalToday } from "@/lib/date/hospital-time";
 import {
   composeOpenSwapLogged,
   composeSwapAgreementRecorded,
+  composeSwapCannotGoAhead,
   composeSwapResponse,
   insertNotification,
 } from "@/lib/notifications/notify";
+import { dateOfAssignment } from "@/lib/swap/swap-request-state";
 import {
   hasAgreed,
   withAgreement,
@@ -113,6 +115,39 @@ export function tellOpenRequestLogged(request: SwapRequestRow): void {
     );
   } catch (err) {
     console.error("[notify] open swap logged failed", err);
+  }
+}
+
+/**
+ * Tells both nurses that the swap could not be agreed to, and why. It keeps
+ * waiting: what is in the way may go. The same words are not sent twice while
+ * they are unread. Best-effort.
+ */
+export function tellCannotGoAhead(request: SwapRequestRow, why: string): void {
+  try {
+    for (const staffId of [request.requestingStaffId, request.targetStaffId]) {
+      if (!staffId) continue;
+      const draft = composeSwapCannotGoAhead({
+        staffId,
+        requesterShiftDate: dateOfAssignment(request.requestingAssignmentId),
+        targetShiftDate: dateOfAssignment(request.targetAssignmentId),
+        why,
+      });
+      const told = db
+        .select({ id: notification.id })
+        .from(notification)
+        .where(
+          and(
+            eq(notification.staffId, staffId),
+            eq(notification.body, draft.body!),
+            isNull(notification.readAt),
+          ),
+        )
+        .get();
+      if (!told) insertNotification(db, notification, draft);
+    }
+  } catch (err) {
+    console.error("[notify] swap cannot go ahead failed", err);
   }
 }
 

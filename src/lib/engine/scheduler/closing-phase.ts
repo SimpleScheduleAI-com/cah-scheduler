@@ -504,7 +504,7 @@ export function closingObjectives(
     weekendRuns: runObjective(
       runsByStaff(
         assignments,
-        runOutsideRows(prior, context.fairnessHistory),
+        runOutsideRows(prior, context.fairnessHistory, true),
         (id) => {
           const s = context.staffMap.get(id);
           return !!s && isRegularStaff(s);

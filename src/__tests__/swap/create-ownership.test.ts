@@ -45,6 +45,9 @@ vi.mock("@/lib/notifications/notify", () => ({
   composeSwapProposed: vi.fn(() => ({})),
 }));
 
+// The rules have their own tests (only-possible-swaps.test.ts).
+vi.mock("@/lib/swap/swap-check", () => ({ swapRefusal: () => null }));
+
 vi.mock("@/db", () => ({
   db: {
     select: () => ({

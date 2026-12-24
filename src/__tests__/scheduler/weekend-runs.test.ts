@@ -770,7 +770,7 @@ describe("runs that begin in an earlier schedule (1.34.0)", () => {
 
   it("runOutsideRows without a record returns the outside rows unchanged", () => {
     const rows = [outside("n", "2027-01-02", "before")];
-    expect(runOutsideRows(rows, undefined)).toBe(rows);
+    expect(runOutsideRows(rows, undefined)).toEqual(rows);
   });
 
   it("with a record, the rows before the start give way to it; the others stay", () => {
@@ -781,7 +781,7 @@ describe("runs that begin in an earlier schedule (1.34.0)", () => {
       outside("n", "2027-02-06", "after"),
     ];
     const datesOf = (weekends: string[]) =>
-      runOutsideRows(rows, record({ n: weekends }))
+      runOutsideRows(rows, record({ n: weekends }), true)
         .map((r) => r.date)
         .sort();
     expect(datesOf([])).toEqual(["2027-01-16", "2027-02-06"]);
@@ -790,6 +790,10 @@ describe("runs that begin in an earlier schedule (1.34.0)", () => {
       "2027-01-02",
       "2027-01-16",
       "2027-02-06",
+    ]);
+    // The figures look back only: the later schedule's weekend is not theirs.
+    expect(runOutsideRows(rows, record({ n: [] })).map((r) => r.date)).toEqual([
+      "2027-01-16",
     ]);
   });
 
