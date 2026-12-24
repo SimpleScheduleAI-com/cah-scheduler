@@ -574,7 +574,7 @@ export function Sidebar() {
                 ?
               </button>
               {helpOpen && (
-                <div className="absolute bottom-9 right-0 z-50 w-56 rounded-md border bg-popover p-1 text-sm shadow-md">
+                <div className="absolute bottom-9 right-0 z-50 w-48 rounded-md border bg-popover p-1 text-sm shadow-md">
                   <button
                     type="button"
                     className="flex w-full items-center rounded px-2.5 py-2 text-left hover:bg-accent hover:text-accent-foreground"
@@ -586,7 +586,7 @@ export function Sidebar() {
                       router.push("/dashboard");
                     }}
                   >
-                    Getting-started checklist
+                    Getting-started steps
                   </button>
                   <button
                     type="button"

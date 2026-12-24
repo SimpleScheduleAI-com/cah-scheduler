@@ -38,11 +38,12 @@ Here's every page in the application and what you can do on each.
 
 ### What You'll See
 
-- **Download Template (.xlsx)** - Step 1 on the page. With staff in the database it downloads your current data as an Excel file; with none it downloads a sample hospital
-- **Short-staffed sample (two RN vacancies)** - A link next to the button, shown only while there are no staff in the database. It downloads the same sample hospital without two Med-Surg RNs (see "First-time setup" below)
+- **Step 1: the first download** - With no staff in the app the button reads **Download sample roster (.xlsx)**: a made-up hospital, filled in, whose layout you copy for your own staff. With staff in the app it reads **Download current data (.xlsx)** and gives you your own
+- **Short-staffed sample (two RN vacancies)** - A link next to the button, always there. It downloads the same sample hospital without two Med-Surg RNs (see "First-time setup" below)
 - **Upload Area** - Drag and drop your Excel file
 - **Preview** - See counts of what will be imported
 - **Errors/Warnings** - Issues that need fixing before import
+- **Import Successful!** - After an import the page shows only this, with how many staff, units and holidays came in and what to do next. **Import Another File** brings the steps back
 
 ### Importing Replaces Everything
 
@@ -60,7 +61,7 @@ Then it loads the file and gives every unit the standard Day Shift and Night Shi
 To add a unit or a nurse once you are using the app, use the **Units** page and the **Staff** page. Do not import.
 
 ```
-1. Click "Download Template (.xlsx)" (with staff in the database: your current Staff, Units, Holidays, Census Bands, Staff Leave)
+1. Click "Download current data (.xlsx)" (with staff in the database: your current Staff, Units, Holidays, Census Bands, Staff Leave)
         ↓
 2. Edit in Excel
         ↓
@@ -73,9 +74,9 @@ To add a unit or a nurse once you are using the app, use the **Units** page and 
 6. Confirm the data reset: everything above is deleted and the file is loaded
 ```
 
-**First-time setup:** If the database is empty, "Download Template (.xlsx)" gives you a sample hospital instead of a blank file. It is a small Texas-style critical access hospital with two units and 46 staff. Med-Surg (Medical-Surgical and Swing Bed) has 33 staff: 16 RNs, 7 LVNs and 10 CNAs, including full-time, part-time, float, per-diem and agency staff. The ICU (4 beds) has 13 staff of its own, all RNs: 9 full-time, 2 part-time, 1 per-diem and 1 agency, six of its own nurses charge-qualified. Three of the agency RNs are agency charge nurses (two for Med-Surg, one for the ICU): the schedule generator books one only for a shift that none of the unit's own charge nurses can cover, for example when several of them are on leave in the same week, so the shift is not left without a charge nurse. Each nurse belongs to one unit, except three who are also trained for the other one (Tiffany Ross and Kevin Turner of Med-Surg for the ICU, Naomi Whitaker of the ICU for Med-Surg), so you can create a schedule for either unit and it is staffed from the nurses trained for that unit. To see the rule at work, open an ICU shift and click Assign: a nurse who works only in Med-Surg is listed under Unavailable as "not trained for ICU". Assign Tiffany or Kevin to an ICU shift, then open the Med-Surg shift of the same day: she or he shows there as "working ICU Day Shift" (or Night Shift). The regular staff (full-time, part-time and float) have a little more contract time than the shifts need, so a schedule generated from the sample gives each of them hours close to their contract, with per-diem and agency staff held in reserve. Med-Surg has four census bands (at Normal Census a day shift needs 5 people and a night shift 4) and the ICU three (at Normal Census every shift needs 2 RNs); both units come with their Day and Night shifts, which the Units page shows next to each unit's staffing grid. The file also has the standard holidays for this year and next and five leave rows: three approved (one of them an ICU RN's) and two waiting for your approval. The leave dates are set relative to the day you download the file, so they always fall in the next few weeks. Every one of the 46 staff also has a sample hourly rate, so labor cost shows in dollars from your first schedule (the rates are illustrative, not a survey of what hospitals pay). Upload the file to try the app, or use it as a model and replace the rows with your own hospital's data.
+**First-time setup:** If the app has no staff yet, "Download sample roster (.xlsx)" gives you a sample hospital instead of a blank file. It is a small Texas-style critical access hospital with two units and 46 staff. Med-Surg (Medical-Surgical and Swing Bed) has 33 staff: 16 RNs, 7 LVNs and 10 CNAs, including full-time, part-time, float, per-diem and agency staff. The ICU (4 beds) has 13 staff of its own, all RNs: 9 full-time, 2 part-time, 1 per-diem and 1 agency, six of its own nurses charge-qualified. Three of the agency RNs are agency charge nurses (two for Med-Surg, one for the ICU): the schedule generator books one only for a shift that none of the unit's own charge nurses can cover, for example when several of them are on leave in the same week, so the shift is not left without a charge nurse. Each nurse belongs to one unit, except three who are also trained for the other one (Tiffany Ross and Kevin Turner of Med-Surg for the ICU, Naomi Whitaker of the ICU for Med-Surg), so you can create a schedule for either unit and it is staffed from the nurses trained for that unit. To see the rule at work, open an ICU shift and click Assign: a nurse who works only in Med-Surg is listed under Unavailable as "not trained for ICU". Assign Tiffany or Kevin to an ICU shift, then open the Med-Surg shift of the same day: she or he shows there as "working ICU Day Shift" (or Night Shift). The regular staff (full-time, part-time and float) have a little more contract time than the shifts need, so a schedule generated from the sample gives each of them hours close to their contract, with per-diem and agency staff held in reserve. Med-Surg has four census bands (at Normal Census a day shift needs 5 people and a night shift 4) and the ICU three (at Normal Census every shift needs 2 RNs); both units come with their Day and Night shifts, which the Units page shows next to each unit's staffing grid. The file also has the standard holidays for this year and next and five leave rows: three approved (one of them an ICU RN's) and two waiting for your approval. The leave dates are set relative to the day you download the file, so they always fall in the next few weeks. Every one of the 46 staff also has a sample hourly rate, so labor cost shows in dollars from your first schedule (the rates are illustrative, not a survey of what hospitals pay). Upload the file to try the app, or use it as a model and replace the rows with your own hospital's data.
 
-**The short-staffed sample.** While the database is empty, a second link next to the button, **"Short-staffed sample (two RN vacancies)"**, downloads the same hospital without Kevin Turner and Emily Cooper, two full-time Med-Surg RNs. Med-Surg then has fewer contract hours than its shifts need, and per-diem nurses fill the gap. Use it to see the two options differ more: on the default sample there is no overtime, per-diem or agency to save, so Cost Optimized has little or nothing cheaper to offer (see "Schedule Variants" below).
+**The short-staffed sample.** A second link next to the button, **"Short-staffed sample (two RN vacancies)"**, downloads the same hospital without Kevin Turner and Emily Cooper, two full-time Med-Surg RNs. Med-Surg then has fewer contract hours than its shifts need, and per-diem nurses fill the gap. Use it to see the two options differ more: on the default sample there is no overtime, per-diem or agency to save, so Cost Optimized has little or nothing cheaper to offer (see "Schedule Variants" below).
 
 ### Excel Template Sheets
 
@@ -126,7 +127,7 @@ To add a unit or a nurse once you are using the app, use the **Units** page and 
 
 | Task                  | How To                                       |
 | --------------------- | -------------------------------------------- |
-| Download current data | Click "Download Template (.xlsx)" button     |
+| Download current data | Click "Download current data (.xlsx)" button |
 | Upload data           | Drag file to upload area or click "Browse"   |
 | Fix errors            | Read error messages, fix in Excel, re-upload |
 | Import                | Click "Import Data" after preview looks good |
@@ -267,22 +268,22 @@ When you click any shift in the grid, a dialog opens showing:
 
 - **Coverage by role** — the same line as the shift cell (for example **RN 1/2 · CNA 1/1**), plus a red **Short …** tag when a place is open
 - **Flex-Home / VTO Suggestions** _(blue panel — only appears when overstaffed)_ — it appears only when every place is filled and there are still extra people on the shift (for example after the census tier was reduced to Blue). A shift that is short a role never shows "excess", even if it has plenty of people in other roles. The panel lists which staff to offer flex-home or VTO first, in priority order, with a reason for each:
-  - Staff on overtime are listed first (sending them home stops the OT clock and saves payroll)
+  - Staff on overtime are listed first (sending them home stops the overtime pay)
   - Agency staff next (flex before permanent staff)
   - PRN staff before full-time
   - Lower-competency staff before higher-competency (keep your most experienced nurses on the floor)
   - The charge nurse is never recommended regardless of other factors
 - **Currently Assigned** — everyone on this shift, with:
   - Badges for Charge, competency level, and **OT** (red) if this nurse's total hours for the week exceed 40h — the badge appears on every overtime shift, not just the first one
-  - Hours worked this week _including_ this shift — shown in amber if a part-time nurse is above their FTE target
-  - FTE target in parentheses for part-time staff (e.g., "28h this week (20h FTE target)")
+  - Hours worked this week _including_ this shift — shown in amber if a part-time nurse is above their contract hours
+  - Contract hours in parentheses for staff under 40 h a week (e.g., "28h this week (contract: 20h)")
   - Preference mismatches in amber — "Prefers nights", "Prefers Monday off", "Avoids weekends"
 - **Available Staff** — all staff who pass hard scheduling rules for this shift, each showing:
   - Hours already worked this week — helps you pick someone with capacity
-  - FTE target for part-time staff (shown in amber if they're already above it)
-  - **Would OT** badge (red) — assigning this person would cross 40 h/week
+  - Contract hours for staff under 40 h a week (shown in amber if they're already above it)
+  - **Would be overtime** badge (red) — assigning this person would cross 40 h/week
   - Preference mismatches in amber — "Prefers nights", "Prefers Monday off", "Avoids weekends"
-- **Unavailable** — staff blocked by a hard rule, with the reason shown (e.g., "insufficient rest", "on approved leave"). Two reasons come from the units: **"not trained for ICU"** means the nurse's home unit and cross-trained units do not include the shift's unit; **"working ICU Day Shift"** means she is already on a shift in another unit's schedule at the same time (a rest reason names the other unit's shift too). Nobody on this list can be assigned by hand. If something changed after you opened the window, for example the other unit published its schedule, the app refuses and says why.
+- **Unavailable** — staff blocked by a hard rule, with the reason shown (e.g., "not enough rest: 0 h before this shift, 10 h needed", "on approved leave"). A nurse between two of her shifts gets one rest reason with both gaps. Two reasons come from the units: **"not trained for ICU"** means the nurse's home unit and cross-trained units do not include the shift's unit; **"working ICU Day Shift"** means she is already on a shift in another unit's schedule at the same time (a rest reason names the other unit's shift too). Nobody on this list can be assigned by hand. If something changed after you opened the window, for example the other unit published its schedule, the app refuses and says why.
 
 If a shift requires a charge nurse, eligible charge nurses (Level 4+) show an **Assign as Charge** button instead of the plain Assign button. The app only records someone as charge nurse if they can be one (an RN who is charge-qualified at Level 4 or above); anyone else is assigned as regular staff. The same goes when a replacement fills in for a charge nurse who called out.
 
@@ -327,7 +328,7 @@ Every unit can be scheduled once it has an active shift. If the app refuses, the
    and offers Cost Optimized when it is at least $50 cheaper
    (with several units: "Generate all units for these dates")
         ↓
-3. Go to Schedule Variants page, compare the two cards and Apply the one you prefer
+3. You are taken to the Schedule Variants page: compare the two cards and Apply the one you prefer
         ↓
 4. Return here and review the applied schedule
         ↓
@@ -349,6 +350,10 @@ Click **"Export"** in the schedule header to download a `.xlsx` file. The file c
 | **Per-Staff List**   | Every assignment sorted by staff name then date, with shift name, start/end time, charge/overtime flags, and "Weekends Worked (All Units)": how many weekends the nurse works between this schedule's first and last day, shifts in other units' schedules included, the same count as on the option cards. "Most Weekends in a Row (Earlier Schedules Counted)" is the nurse's longest run of weekends that includes one of this schedule, with the weekends just before it in earlier schedules counted. "Weekends Over Six Months (This Schedule Included)" and "Fair Number of Weekends Over Six Months" stand side by side, so you can see who is behind; the fair number is empty for nurses who do not share the weekends, and both columns are there only when an earlier schedule counts. "Holidays Over Twelve Months (This Schedule Included)" and "Fair Number of Holidays Over Twelve Months" do the same for holidays, once an earlier schedule had one. Useful for distributing individual schedules or importing into payroll. |
 
 The export works on both draft and published schedules. Column widths are pre-set so the file is readable without manual adjustment.
+
+### Printing the Schedule
+
+Click **"Print"** beside Export. The paper has the schedule's name, unit, dates and status ("Draft, not published" or "Published") at the top, then the whole grid with every nurse's full name, sideways on the page. The shift names are repeated on each page. The menu, the buttons and the boxes above the grid are not printed. Any other page of the app also prints without the menu.
 
 ### Labor Cost
 
@@ -461,7 +466,7 @@ Both cover the shifts at least as well as the app's usual way of scheduling (as 
 
 **"Less fair because".** The Cost Optimized card ends with a line that names every step of the order on which it is worse than Fairness Optimized, with both numbers, for example "Less fair because: 17 staff overtime shifts where Fairness Optimized has none." or "Less fair because: one nurse has 11 unmet preferences where the most in Fairness Optimized is 4." Cost Optimized can still be better on another step (for example fewer unmet preferences in total); both cards show every figure so you can see it.
 
-**One card.** When nothing at least $50 cheaper was found, only the Fairness Optimized card is shown, with one line under it that starts "Cost check:" and says why, for example "Cost check: No overtime or agency to remove, and no schedule at least $50 cheaper was found." On a well-staffed roster this is normal: paid hours are fixed by the shifts and the contracts, the app does not take contract hours from a nurse just to save money, and with no overtime or agency there is little to save.
+**One card.** When nothing at least $50 cheaper was found, only the Fairness Optimized card is shown, with a note beside it, "No cheaper schedule to offer this time", and a line that starts "Cost check:" and says why, for example "Cost check: No overtime or agency to remove, and no schedule at least $50 cheaper was found." On a well-staffed roster this is normal: paid hours are fixed by the shifts and the contracts, the app does not take contract hours from a nurse just to save money, and with no overtime or agency there is little to save.
 
 **A Cost Optimized card with a warning.** Sometimes the only cheaper schedule gives fewer hours to a nurse who is already under her contract hours. This happens mostly on a unit with more staff than work, where a cheaper schedule moves agency shifts to your own staff and one nurse ends up with a shift less. The card is still shown, with a yellow block that names each such nurse and her hours, for example "Yolanda Long: 240 hours here, 252 in Fairness Optimized (contract 288)". Applying it opens a box that lists the nurses and asks for a reason of at least 5 characters. The reason is saved in the change log with the nurses' names. A cheaper schedule that takes hours from nobody is always chosen first, so the warning appears only when there is no such schedule. A schedule that covers fewer shifts is never offered.
 
@@ -474,8 +479,8 @@ An option is saved as it was when generated: if another unit's schedule has chan
 - **Schedule dropdown** - Select which schedule to view options for (auto-filled when you arrive from the Schedule page)
 - **Looked back at** - One line under the schedule picker: which earlier schedules the app reads to see who worked the weekends just before, for example "Looked back at: Med-Surg Jan 2027 (draft), ICU Jan 2027 (published)". If it says "No earlier schedule found: everyone starts level", the app does not know who worked last weekend. A missing schedule in this line is one you have not made in the app, or one you archived without publishing. Both option cards carry the same line, as it was when they were made
 - **Generate all units for these dates button** - Appears beside Generate Schedule when drafts of two or more units have exactly the same start and end dates (see "Generating every unit at once" below)
-- **Generate Schedule button** - Starts generation; shows a live progress bar and two steps, **Building schedules** (the text counts "1 of 5" to "5 of 5", or up to 10 or 15 when there are schedules before it) and **Choosing the fairest and the cheapest** If leave is approved for a nurse in the new schedule while it is being made, nothing is changed and a message says for whom: generate again.
-- **The cards** - One for Fairness Optimized and, when it was found, one for Cost Optimized. Each shows its name and status (the one on the schedule is "active"), one sentence about it with "Full coverage achieved." or what is not covered (for example "5 shift(s) short of a required role; 10 shift(s) without a charge nurse."), then **Estimated cost as generated $286,890**, **Staff overtime** ("none" or "17 shifts · most for one nurse 5 (Denise Walker)"), **Unmet preferences** ("143 in total · most for one nurse 28 (Carol Ramirez)"), **Weekend shifts** ("4 to 11 per nurse (most: Raymond Patterson) · 131 by regular staff") and **Agency** ("none" or "19 shifts"). When several nurses share the most, the line says how many instead of a name: "most for one nurse 4 (2 nurses)", or on the weekend line "(most: 2 nurses)". The Cost Optimized card then adds the difference ("$7,549 less than Fairness Optimized"), the "Less fair because" line and "Changes N of M assignments compared with Fairness Optimized."
+- **Generate Schedule button** - Starts generation (pressing it on the schedule page starts it too, and brings you here to follow it); shows a live progress bar and two steps, **Building schedules** (the text counts "1 of 5" to "5 of 5", or up to 10 or 15 when there are schedules before it) and **Choosing the fairest and the cheapest** If leave is approved for a nurse in the new schedule while it is being made, nothing is changed and a message says for whom: generate again.
+- **The cards** - One for Fairness Optimized and, when it was found, one for Cost Optimized. Each shows its name and status (the one on the schedule is "active"), one sentence about it with "Full coverage achieved." or what is not covered (for example "5 shift(s) short of a required role; 10 shift(s) without a charge nurse."), then **Estimated cost as generated $286,890**, **Staff overtime** ("none" or "17 shifts · most for one nurse 5 (Denise Walker)"), **Unmet preferences** ("143 in total · most for one nurse 28 (Carol Ramirez)"; Saturday and Sunday days off are in the total and named apart, for example "8, all Saturday or Sunday days off", and the schedule page says the same line), **Weekend shifts** ("4 to 11 per nurse (most: Raymond Patterson) · 131 by regular staff") and **Agency** ("none" or "19 shifts"). When several nurses share the most, the line says how many instead of a name: "most for one nurse 4 (2 nurses)", or on the weekend line "(most: 2 nurses)". The Cost Optimized card then adds the difference ("$7,549 less than Fairness Optimized"), the "Less fair because" line and "Changes N of M assignments compared with Fairness Optimized."
 - **See the N changes** - On the Cost Optimized card, a folded line **"See the 6 changes"** (**"See the 6 changes, on 5 shifts"** when two people change on one shift). Open it to see each changed shift, for example **Mon, Feb 8 · Night** with **"Carol Ramirez instead of Angela Torres"** beside it: who works that shift in Cost Optimized instead of whom in Fairness Optimized. When one side only changes it reads "Carol Ramirez added" or "Angela Torres taken off". The list shows the first 40 shifts and then "and K more shifts"
 - **Score details** - Folded on each card, below the figures (on the Cost Optimized card, below the list of changes): bars for Coverage, Cost, Preferences met and Skill Mix (there is no overall percentage)
 - **Status badge** - draft (available), active (currently applied), or not applied (the option you did not apply, or set aside with Reject)
@@ -571,7 +576,7 @@ When you click a staff member's **name** (not the edit button), a calendar opens
 - **Waiting for a nurse** — Swaps you can decide once both nurses have agreed. A swap that can no longer go ahead is not here; the Shift Swaps page says why.
 - **The shift is over** — Records nobody closed. Close them on their page.
 
-The number beside **To do** in the menu is the number of lines that wait for you. The two quiet groups at the bottom are not in it. The numbers beside Callouts, Open Shifts and Leave can be higher: they also count records of shifts that are over and were never closed. The page brings itself up to date every minute.
+The number beside **To do** in the menu is the number of lines that wait for you. The two quiet groups at the bottom are not in it. The small **i** under the page title says what each number counts. The numbers beside Callouts, Open Shifts and Leave can be higher: they also count records of shifts that are over and were never closed. The page brings itself up to date every minute.
 
 ### Good to Know
 
@@ -588,7 +593,7 @@ The number beside **To do** in the menu is the number of lines that wait for you
 
 ### What You'll See
 
-- **Coverage Requests** - Shifts that need replacements with auto-found candidates
+- **The list** - Shifts that need replacements with auto-found candidates
 - **Filter Tabs** - Pending, Filled, Cancelled, All
 - **Recommended or Assigned** - The best nurse for a shift that is still open, checked again each time the page is read. For a closed request it says who took the shift, or that nobody was assigned
 - **Status Badges** - Pending Approval, No Candidates, Agency requested, Filled, Cancelled. The first three still need a nurse: they are under Pending and in the counts

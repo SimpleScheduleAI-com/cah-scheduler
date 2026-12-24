@@ -1,5 +1,6 @@
 "use client";
 
+import { patientsText } from "@/lib/units/words";
 import { useEffect, useState, useCallback } from "react";
 import { roleLabel } from "@/lib/staffing/labels";
 import { formatDayYear } from "@/lib/date/display";
@@ -533,7 +534,7 @@ export default function CensusPage() {
                                 </span>
                               </TableCell>
                               <TableCell className="text-sm text-muted-foreground">
-                                {b.minPatients} – {b.maxPatients} patients
+                                {patientsText(b.minPatients, b.maxPatients)}
                               </TableCell>
                               <TableCell>{b.requiredRNs}</TableCell>
                               <TableCell>{b.requiredLPNs}</TableCell>

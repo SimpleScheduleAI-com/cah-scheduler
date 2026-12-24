@@ -551,14 +551,14 @@ export async function POST(request: Request) {
 // leave dates relative to today) — this also unblocks the demo,
 // which now resets to an empty hospital and needs something importable.
 // `?sample=short-staffed` asks for the short-staffed sample instead (the
-// default one minus SHORT_STAFFED_VACANCIES); it too is served only on an
-// empty hospital, and any other value of `sample` is ignored.
+// default one minus SHORT_STAFFED_VACANCIES), whether or not there are staff
+// (1.38.0); any other value of `sample` is ignored.
 export async function GET(request: Request) {
   const staffCount = db.select().from(schema.staff).all().length;
 
-  if (staffCount === 0) {
-    const shortStaffed =
-      new URL(request.url).searchParams.get("sample") === "short-staffed";
+  const shortStaffed =
+    new URL(request.url).searchParams.get("sample") === "short-staffed";
+  if (staffCount === 0 || shortStaffed) {
     const buffer = buildSampleWorkbook(new Date(), { shortStaffed });
     return new NextResponse(buffer, {
       status: 200,
@@ -566,8 +566,8 @@ export async function GET(request: Request) {
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": shortStaffed
-          ? "attachment; filename=cah-scheduler-sample-short-staffed.xlsx"
-          : "attachment; filename=cah-scheduler-sample-data.xlsx",
+          ? "attachment; filename=simplescheduleai-sample-short-staffed.xlsx"
+          : "attachment; filename=simplescheduleai-sample-roster.xlsx",
       },
     });
   }
@@ -578,7 +578,7 @@ export async function GET(request: Request) {
     headers: {
       "Content-Type":
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": "attachment; filename=cah-scheduler-data.xlsx",
+      "Content-Disposition": "attachment; filename=simplescheduleai-data.xlsx",
     },
   });
 }

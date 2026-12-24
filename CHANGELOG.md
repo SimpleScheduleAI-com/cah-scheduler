@@ -6,6 +6,75 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.38.0] - 2026-12-24
+
+What a first-time viewer noticed on a walk through the product: printing, numbers that seemed to
+disagree, a second Generate press, long card text, and small spots. The schedules made, the rules
+and the sample hospital are the same. No database change.
+
+### Added
+
+- **Print** beside Export on the schedule page: name, unit, dates and status, then the whole grid
+  sideways, full names, the shift names repeated on each page and no day split where it fits. The
+  menu is left out when any page is printed (before, only on the leader summary).
+
+### Changed
+
+- **One press of Generate Schedule on the schedule page starts the run** and opens the variants
+  page to follow it. A draft with people on it asks first, because a run replaces them. A
+  published schedule only opens its options. Opening, refreshing or going back to the variants
+  page never starts a run. The guide no longer promises "about a minute".
+- **Unmet preferences are one number everywhere.** The card left out a regular nurse's Saturday or
+  Sunday day off, which gives way to other nurses' weekends, so it could say "none" beside a
+  schedule page with 8. Card and schedule page now say the same line: "Unmet preferences: 8, all
+  Saturday or Sunday days off". The fairness order and scores count as before.
+- **Shorter option cards.** One sentence over the page; the reasons for each nurse and the long
+  explanations are behind "Why?". The audit entry and the export keep them in full. With no
+  cheaper option, a note as large as a card says so and why, where the card would be. The cards
+  say which unit they are for.
+- **Fairness Flags** says "flags", not "violations", and shows whole rows with "Show all".
+- **The holiday flag** reads "has worked or is scheduled for none of the 3 holidays she could work
+  in the twelve months that end with this schedule": it said "worked" of holidays still to come.
+- **Import page:** a success stands alone at the top with its counts. The first download is named
+  for what it is, "Download sample roster" or, with staff, "Download current data". Files are
+  named simplescheduleai-*.xlsx. The short-staffed sample can be downloaded at any time; with
+  staff in the app the same address used to give the hospital's own data.
+- **Shift window:** one rest reason with both gaps, "Would be overtime", "(contract: 36h)". The page
+  keeps its place after a change.
+- **Dashboard:** no "All Clear" before there are shifts, "Fill Rate" once, and today's items above
+  the "Learn daily management" card.
+- **Smaller:** Units page in words instead of codes, and "1 patient"; Holidays opens on the year of
+  the next holiday, each year once; the Open Shifts page has the menu's name; the line over a
+  schedule's name says draft, coming, current or past; "Low flex hours YTD" in plain words; the
+  note on the To do page is behind an "i"; the Help menu is no longer cut off.
+
+### Fixed
+
+- **Analytics showed no overtime beside a dollar figure for it.** The chart compared a nurse's
+  hours over the whole schedule with 40 times its weeks, so one long week was hidden by a short
+  one. It now counts hours over 40 in each week, as the cost and the leader summary do.
+
+### Files
+
+- New: `src/lib/cost/overtime-by-person.ts`, `src/lib/schedules/heading.ts`, `rest-words.ts`,
+  `src/lib/units/words.ts`, `src/lib/holidays/holiday-years.ts`,
+  `src/components/schedule/folded-line.tsx`, `replace-draft-dialog.tsx`
+- `src/app/globals.css`, the schedule, variants, analytics, setup, dashboard, units, holidays,
+  queue, census and open-shifts pages, `schedule-grid.tsx`, `assignment-dialog.tsx`,
+  `weekend-share-note.tsx`, `sidebar.tsx`, `src/lib/scenarios/variant-wording.ts`,
+  `schedule-fairness.ts`, `generate-all-confirm.ts`, `src/lib/schedules/preference-flags.ts`,
+  `add-window.ts`, `src/lib/import/sample-links.ts`, `src/lib/coverage/find-candidates.ts`,
+  `src/app/api/analytics/route.ts`, `import/route.ts`, `schedules/[id]/route.ts`; in the engine
+  only the words of the holiday flag (`rules/weekend-holiday-fairness.ts`)
+- Tests: new `schedules/one-press-generate`, `heading`, `rest-words`, `units/words`,
+  `holidays/holiday-years`; more cases in `cost/dashboard-analytics-cost`,
+  `scenarios/variant-wording`, `schedules/preference-flags`, `import/sample-links`,
+  `integration/sample-workbook`
+- Documents: `RULES_SPECIFICATION.md` (§4.4, §7.2), `CLAUDE.md`, `docs/05`, `08`, `09`, `11`,
+  `docs/DEMO-SETUP.md`
+
+---
+
 ## [1.37.5] - 2026-12-24
 
 No weekend trade takes a week below a nurse's contract hours. The founder's decision of

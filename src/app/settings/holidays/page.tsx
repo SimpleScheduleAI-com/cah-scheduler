@@ -23,6 +23,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { openingYear, yearButtons } from "@/lib/holidays/holiday-years";
+import { hospitalToday } from "@/lib/date/hospital-time";
 import { getStandardHolidays } from "@/lib/holidays/standard-holidays";
 
 interface Holiday {
@@ -40,7 +42,8 @@ export default function HolidaysPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingHoliday, setEditingHoliday] = useState<Holiday | null>(null);
   const [form, setForm] = useState({ name: "", date: "" });
-  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  // null until chosen: the page opens on the year of the next holiday to come.
+  const [chosenYear, setSelectedYear] = useState<number | null>(null);
 
   const fetchData = useCallback(async () => {
     const res = await fetch("/api/holidays");
@@ -52,6 +55,17 @@ export default function HolidaysPage() {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  const selectedYear =
+    chosenYear ??
+    openingYear(
+      holidays.map((h) => h.date),
+      hospitalToday(),
+    );
+  const buttons = yearButtons(
+    holidays.map((h) => h.year),
+    selectedYear,
+  );
 
   function openNewDialog() {
     setEditingHoliday(null);
@@ -91,6 +105,7 @@ export default function HolidaysPage() {
   }
 
   async function addStandardHolidays(year: number) {
+    setSelectedYear(year);
     // Date-only strings computed per year by rule (see standard-holidays.ts);
     // never via new Date(y, m, d).toISOString(), which is a day early east of UTC.
     for (const h of getStandardHolidays(year)) {
@@ -101,12 +116,6 @@ export default function HolidaysPage() {
       });
     }
     fetchData();
-  }
-
-  const years = [...new Set(holidays.map((h) => h.year))].sort((a, b) => b - a);
-  if (!years.includes(selectedYear)) {
-    years.push(selectedYear);
-    years.sort((a, b) => b - a);
   }
 
   const filteredHolidays = holidays
@@ -126,6 +135,7 @@ export default function HolidaysPage() {
           <Button
             variant="outline"
             onClick={() => addStandardHolidays(selectedYear)}
+            disabled={loading}
           >
             Add Standard Holidays ({selectedYear})
           </Button>
@@ -134,7 +144,7 @@ export default function HolidaysPage() {
       </div>
 
       <div className="mb-4 flex gap-2">
-        {years.map((year) => (
+        {buttons.years.map((year) => (
           <Button
             key={year}
             variant={selectedYear === year ? "default" : "outline"}
@@ -147,9 +157,9 @@ export default function HolidaysPage() {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => setSelectedYear(selectedYear + 1)}
+          onClick={() => setSelectedYear(buttons.next)}
         >
-          + {selectedYear + 1}
+          + {buttons.next}
         </Button>
       </div>
 

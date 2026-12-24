@@ -334,6 +334,8 @@ export default function DashboardPage() {
   // status + visit flags), not the retired click-tracking.
   const learnDone = learnProgress(practice, visits);
 
+  const hasShifts = data.totalShifts > 0;
+
   // With "All units": one card per unit; otherwise none.
   const cards = data.unitCards ?? [];
   // The estimate line shows once, under the stat row, when a dollar figure is on screen.
@@ -512,153 +514,6 @@ export default function DashboardPage() {
         </Card>
       )}
 
-      {/* Phase 2 — schedule is live; learn the daily tools by ACTING on seeded
-          practice records built from the real roster (the guided practice loop). */}
-      {guide?.showLearn &&
-        !learnDismissed &&
-        !(learnDone.allComplete && !practice?.active) && (
-          <Card className="mb-6 border-2 border-primary/25 bg-accent/40 animate-slide-up">
-            <CardContent className="pt-5 pb-4">
-              <div className="flex items-start justify-between">
-                <div className="flex-1">
-                  <p className="font-semibold">
-                    {learnDone.allComplete
-                      ? "You know the daily tools"
-                      : "Learn daily management"}
-                  </p>
-
-                  {!practice?.active ? (
-                    <>
-                      <p className="mt-0.5 text-sm text-muted-foreground">
-                        Your schedule is live. These six tools handle everything
-                        that changes after publishing. Learn them by acting on a
-                        few clearly-labeled example requests.
-                      </p>
-                      <ul className="mt-4 space-y-3">
-                        {LEARN_STEPS.map((item) => (
-                          <li key={item.key} className="flex items-start gap-3">
-                            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-primary/40 text-[10px] font-bold text-primary">
-                              {item.order}
-                            </span>
-                            <div>
-                              <p className="text-sm font-medium">
-                                {item.title}
-                              </p>
-                              <p className="text-xs text-muted-foreground">
-                                {item.blurb}
-                              </p>
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                      <p className="mt-4 text-xs text-muted-foreground">
-                        Creates a few clearly-labeled example requests using
-                        your real roster. You&apos;ll approve them and watch
-                        what happens. Removable afterwards.
-                      </p>
-                      <Button
-                        className="mt-3"
-                        size="sm"
-                        onClick={handleStartPractice}
-                        disabled={practiceBusy}
-                      >
-                        {practiceBusy ? "Starting…" : "Start practice mode"}
-                      </Button>
-                      {practiceError && (
-                        <p className="mt-2 text-xs text-destructive">
-                          {practiceError}
-                        </p>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <p className="mt-0.5 text-sm text-muted-foreground">
-                        {learnDone.allComplete
-                          ? "Remove the practice entries to finish."
-                          : `Practice in progress — ${learnDone.completedCount} of 6 steps done. Follow the highlighted next step in the sidebar.`}
-                      </p>
-                      <ul className="mt-4 space-y-3">
-                        {LEARN_STEPS.map((item) => {
-                          const done = learnDone.done[item.key];
-                          return (
-                            <li
-                              key={item.key}
-                              className="flex items-start gap-3"
-                            >
-                              <span
-                                className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
-                                  done
-                                    ? "bg-primary text-primary-foreground"
-                                    : item.key === learnDone.next
-                                      ? "border-2 border-primary text-primary ring-2 ring-primary/25"
-                                      : "border-2 border-primary/40 text-primary"
-                                }`}
-                              >
-                                {done ? (
-                                  <svg
-                                    xmlns="http://www.w3.org/2000/svg"
-                                    width="11"
-                                    height="11"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="3"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                  >
-                                    <path d="M20 6 9 17l-5-5" />
-                                  </svg>
-                                ) : (
-                                  item.order
-                                )}
-                              </span>
-                              <div>
-                                <Link
-                                  href={item.href}
-                                  className={`text-sm font-medium underline underline-offset-2 hover:text-primary ${
-                                    done
-                                      ? "text-muted-foreground line-through"
-                                      : ""
-                                  }`}
-                                >
-                                  {item.title} →
-                                </Link>
-                                <p className="text-xs text-muted-foreground">
-                                  {item.blurb}
-                                </p>
-                              </div>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                      <Button
-                        variant="outline"
-                        className="mt-4"
-                        size="sm"
-                        onClick={handleRemovePractice}
-                        disabled={practiceBusy}
-                      >
-                        {practiceBusy
-                          ? "Removing…"
-                          : "Remove my practice entries"}
-                      </Button>
-                      {practiceRemovedMsg && (
-                        <p className="mt-2 text-xs text-green-700 dark:text-green-400">
-                          Practice entries removed — your schedule is back to
-                          normal.
-                        </p>
-                      )}
-                    </>
-                  )}
-                </div>
-                <Button variant="ghost" size="sm" onClick={dismissLearn}>
-                  Dismiss
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
       {/* All units: one current-schedule card per unit */}
       {data.selectedUnit === "all" && (
         <div className="mb-6 grid gap-4 md:grid-cols-2">
@@ -806,7 +661,7 @@ export default function DashboardPage() {
                 <>
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wide text-white/80">
-                      Current Schedule
+                      Schedule
                     </p>
                     <p className="mt-1 text-2xl font-bold text-white">
                       {data.scheduleNote ?? "No schedule yet"}
@@ -830,8 +685,19 @@ export default function DashboardPage() {
         </Card>
       )}
 
-      {/* Needs Attention */}
-      {notices.length === 0 && data.attentionTotal === 0 ? (
+      {/* Needs Attention. Nothing to look at yet is not "all clear" (1.38.0). */}
+      {notices.length === 0 && data.attentionTotal === 0 && !hasShifts ? (
+        <Card className="mb-6">
+          <CardContent className="pt-5 pb-4">
+            <p className="font-semibold">Nothing to check yet</p>
+            <p className="text-sm text-muted-foreground">
+              {data.staffCount === 0
+                ? "Import your staff first, then create a schedule."
+                : "Create a schedule, and what needs you shows here."}
+            </p>
+          </CardContent>
+        </Card>
+      ) : notices.length === 0 && data.attentionTotal === 0 ? (
         <Card className="mb-6 border-2 border-green-200 bg-gradient-to-br from-green-50 to-emerald-50 dark:from-green-950/20 dark:to-emerald-950/20 animate-fade-in">
           <CardContent className="pt-5 pb-4">
             <div className="flex items-center gap-3">
@@ -1018,6 +884,153 @@ export default function DashboardPage() {
         </Card>
       )}
 
+      {/* Phase 2 — schedule is live; learn the daily tools by ACTING on seeded
+          practice records built from the real roster (the guided practice loop). */}
+      {guide?.showLearn &&
+        !learnDismissed &&
+        !(learnDone.allComplete && !practice?.active) && (
+          <Card className="mb-6 border-2 border-primary/25 bg-accent/40 animate-slide-up">
+            <CardContent className="pt-5 pb-4">
+              <div className="flex items-start justify-between">
+                <div className="flex-1">
+                  <p className="font-semibold">
+                    {learnDone.allComplete
+                      ? "You know the daily tools"
+                      : "Learn daily management"}
+                  </p>
+
+                  {!practice?.active ? (
+                    <>
+                      <p className="mt-0.5 text-sm text-muted-foreground">
+                        Your schedule is live. These six tools handle everything
+                        that changes after publishing. Learn them by acting on a
+                        few clearly-labeled example requests.
+                      </p>
+                      <ul className="mt-4 space-y-3">
+                        {LEARN_STEPS.map((item) => (
+                          <li key={item.key} className="flex items-start gap-3">
+                            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-primary/40 text-[10px] font-bold text-primary">
+                              {item.order}
+                            </span>
+                            <div>
+                              <p className="text-sm font-medium">
+                                {item.title}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                {item.blurb}
+                              </p>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="mt-4 text-xs text-muted-foreground">
+                        Creates a few clearly-labeled example requests using
+                        your real roster. You&apos;ll approve them and watch
+                        what happens. Removable afterwards.
+                      </p>
+                      <Button
+                        className="mt-3"
+                        size="sm"
+                        onClick={handleStartPractice}
+                        disabled={practiceBusy}
+                      >
+                        {practiceBusy ? "Starting…" : "Start practice mode"}
+                      </Button>
+                      {practiceError && (
+                        <p className="mt-2 text-xs text-destructive">
+                          {practiceError}
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <p className="mt-0.5 text-sm text-muted-foreground">
+                        {learnDone.allComplete
+                          ? "Remove the practice entries to finish."
+                          : `Practice in progress — ${learnDone.completedCount} of 6 steps done. Follow the highlighted next step in the sidebar.`}
+                      </p>
+                      <ul className="mt-4 space-y-3">
+                        {LEARN_STEPS.map((item) => {
+                          const done = learnDone.done[item.key];
+                          return (
+                            <li
+                              key={item.key}
+                              className="flex items-start gap-3"
+                            >
+                              <span
+                                className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                                  done
+                                    ? "bg-primary text-primary-foreground"
+                                    : item.key === learnDone.next
+                                      ? "border-2 border-primary text-primary ring-2 ring-primary/25"
+                                      : "border-2 border-primary/40 text-primary"
+                                }`}
+                              >
+                                {done ? (
+                                  <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    width="11"
+                                    height="11"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="3"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                  >
+                                    <path d="M20 6 9 17l-5-5" />
+                                  </svg>
+                                ) : (
+                                  item.order
+                                )}
+                              </span>
+                              <div>
+                                <Link
+                                  href={item.href}
+                                  className={`text-sm font-medium underline underline-offset-2 hover:text-primary ${
+                                    done
+                                      ? "text-muted-foreground line-through"
+                                      : ""
+                                  }`}
+                                >
+                                  {item.title} →
+                                </Link>
+                                <p className="text-xs text-muted-foreground">
+                                  {item.blurb}
+                                </p>
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                      <Button
+                        variant="outline"
+                        className="mt-4"
+                        size="sm"
+                        onClick={handleRemovePractice}
+                        disabled={practiceBusy}
+                      >
+                        {practiceBusy
+                          ? "Removing…"
+                          : "Remove my practice entries"}
+                      </Button>
+                      {practiceRemovedMsg && (
+                        <p className="mt-2 text-xs text-green-700 dark:text-green-400">
+                          Practice entries removed — your schedule is back to
+                          normal.
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
+                <Button variant="ghost" size="sm" onClick={dismissLearn}>
+                  Dismiss
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
       {/* Alert cards */}
       <div
         className={`${showEstimateLine ? "mb-2" : "mb-6"} grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6`}
@@ -1046,14 +1059,22 @@ export default function DashboardPage() {
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground self-start mb-2">
               Fill Rate
             </p>
-            <DoughnutChart
-              percentage={data.fillRate}
-              size={100}
-              strokeWidth={10}
-            />
-            <p className="mt-2 text-xs text-muted-foreground">
-              {data.filledSlots}/{data.totalSlots} places filled
-            </p>
+            {hasShifts ? (
+              <>
+                <DoughnutChart
+                  percentage={data.fillRate}
+                  size={100}
+                  strokeWidth={10}
+                />
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {data.filledSlots}/{data.totalSlots} places filled
+                </p>
+              </>
+            ) : (
+              <p className="self-start text-sm text-muted-foreground">
+                No shifts yet
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -1114,7 +1135,9 @@ export default function DashboardPage() {
             <p className="mt-1 text-xs text-muted-foreground">
               {data.overstaffedShifts > 0
                 ? "Flex-home candidates"
-                : "Staffing on target"}
+                : hasShifts
+                  ? "Staffing on target"
+                  : "No shifts yet"}
             </p>
           </CardContent>
         </Card>
@@ -1137,7 +1160,7 @@ export default function DashboardPage() {
               </p>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              {data.openCallouts > 0 ? "Needs attention" : "All resolved"}
+              {data.openCallouts > 0 ? "Needs attention" : "None open"}
             </p>
           </CardContent>
         </Card>

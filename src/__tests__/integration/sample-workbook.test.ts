@@ -558,7 +558,7 @@ describe("the demo workbook", () => {
     const route = await import("@/app/api/import/route");
     const res = await route.GET(new Request("http://localhost/api/import"));
     expect(res.headers.get("Content-Disposition")).toBe(
-      "attachment; filename=cah-scheduler-sample-data.xlsx",
+      "attachment; filename=simplescheduleai-sample-roster.xlsx",
     );
     const served = Buffer.from(await res.arrayBuffer());
     // The fake clock is pinned to TODAY, so the served leave dates match it.
@@ -574,7 +574,7 @@ describe("the demo workbook", () => {
       new Request("http://localhost/api/import?sample=short-staffed"),
     );
     expect(res.headers.get("Content-Disposition")).toBe(
-      "attachment; filename=cah-scheduler-sample-short-staffed.xlsx",
+      "attachment; filename=simplescheduleai-sample-short-staffed.xlsx",
     );
     const served = Buffer.from(await res.arrayBuffer());
     expect(
@@ -590,7 +590,7 @@ describe("the demo workbook", () => {
         new Request(`http://localhost/api/import${query}`),
       );
       expect(other.headers.get("Content-Disposition"), query).toBe(
-        "attachment; filename=cah-scheduler-sample-data.xlsx",
+        "attachment; filename=simplescheduleai-sample-roster.xlsx",
       );
       expect(
         Buffer.from(await other.arrayBuffer()).equals(
@@ -601,17 +601,27 @@ describe("the demo workbook", () => {
     }
   });
 
-  it("GET /api/import?sample=short-staffed exports the current data once the hospital has staff", async () => {
+  it("GET /api/import?sample=short-staffed is still the sample once the hospital has staff; without it the current data is exported", async () => {
     await importWorkbook(buildSampleWorkbook(TODAY));
     const route = await import("@/app/api/import/route");
     const res = await route.GET(
       new Request("http://localhost/api/import?sample=short-staffed"),
     );
     expect(res.headers.get("Content-Disposition")).toBe(
-      "attachment; filename=cah-scheduler-data.xlsx",
+      "attachment; filename=simplescheduleai-sample-short-staffed.xlsx",
+    );
+    expect(
+      Buffer.from(await res.arrayBuffer()).equals(
+        buildSampleWorkbook(TODAY, { shortStaffed: true }),
+      ),
+    ).toBe(true);
+
+    const own = await route.GET(new Request("http://localhost/api/import"));
+    expect(own.headers.get("Content-Disposition")).toBe(
+      "attachment; filename=simplescheduleai-data.xlsx",
     );
     // The export holds the imported staff, Kevin Turner among them.
-    const names = staffSheetRows(Buffer.from(await res.arrayBuffer()))
+    const names = staffSheetRows(Buffer.from(await own.arrayBuffer()))
       .slice(1)
       .map((r) => `${r[0]} ${r[1]}`);
     expect(names).toContain("Kevin Turner");

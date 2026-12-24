@@ -71,7 +71,7 @@ The list is sorted with the biggest difference first. A difference of one shift 
 
 1. Open any schedule (or create one via the Excel import flow). With several units, **New Schedule → All units** creates one for each; to generate them together see "Generating every unit for the same dates" below.
 2. Click the **Generate Schedule** button at the top of the schedule page, under the schedule name.
-3. You will be taken to the **Schedule Variants** page. It shows a progress bar and two steps: **Building schedules** (the text above the bar counts "1 of 5" to "5 of 5") and **Choosing the fairest and the cheapest**. While it starts, the bar shows a moving stripe so you can see that generation has begun.
+3. Generation starts, and you are taken to the **Schedule Variants** page to follow it. If the draft already has people on it, the app first asks **"Generate this schedule again?"**, because a new run replaces them, hand changes included; **See the options already made** opens the page without starting anything. A published schedule is never generated: the button opens its options. The page shows a progress bar and two steps: **Building schedules** (the text above the bar counts "1 of 5" to "5 of 5") and **Choosing the fairest and the cheapest**. While it starts, the bar shows a moving stripe so you can see that generation has begun. Refreshing the page or going back to it does not start another run.
 4. Generation typically takes a few seconds for a 6-week schedule.
 5. When it is done, the schedule holds the **Fairness Optimized** option as its draft. The page shows that card and, when one was found, a **Cost Optimized** card you can apply instead (see below).
 
@@ -129,11 +129,11 @@ When a shift needs someone beyond the nurses' contract hours, the fairest schedu
 
 ### What a card shows
 
-Each card has its name and status, then one sentence about it ("The fairest of the schedules built: staff overtime first, then preferences, then weekends." or "The cheapest of the schedules built."), followed by "Full coverage achieved." or what is not covered (shifts short of a required role, shifts without a charge nurse, ICU or ER shifts without an RN supervisor). Then:
+Each card has its name and status, then one sentence about it ("The fairest of the schedules built: staff overtime first, then preferences, then weekends." or "The cheapest of the schedules built."), followed by "Full coverage achieved." or what is not covered (shifts short of a required role, shifts without a charge nurse, ICU or ER shifts without an RN supervisor). Lines with a long explanation show who and how many; click **Why?** for the rest. Then:
 
 - **Estimated cost as generated $286,890**
 - **Staff overtime:** "none", or for example "17 shifts · most for one nurse 5 (Denise Walker)"
-- **Unmet preferences:** for example "143 in total · most for one nurse 28 (Carol Ramirez)"
+- **Unmet preferences:** for example "143 in total · most for one nurse 28 (Carol Ramirez)". Every unmet preference is in the total. A regular nurse's Saturday or Sunday day off is judged apart (it gives way to other nurses' weekends), so the line says how many are that: "8, all Saturday or Sunday days off", or "12 in total, 8 of them regular nurses' Saturday or Sunday days off · most for one nurse, those 8 aside, 3 (Carol Ramirez)". The schedule page says the same line for the schedule as it stands now
 - **Weekends worked** (version 1.26): "nobody over 3 of 6", or for example "2 nurses over 2 of 4 (most: 3, Marcus Reyes) · 4 single-day weekends not asked for; 9 more follow a nurse's own day off" (3 or 2 is your unit's weekend number for this schedule's length, 6 or 4 the weekends in it). A single-day weekend is a Saturday or a Sunday worked without the other. When the other day is one the nurse asked to have off, it follows her own wish and does not count against the schedule; both numbers together are what you see on the calendar. Options made before version 1.26 show the older line instead, for example "Weekend shifts: 4 to 11 per nurse (most: Raymond Patterson) · 131 by regular staff".
 - **Weekend days off** (version 1.26, only when it happened): for example "2 nurses worked a preferred Saturday or Sunday off (3 shifts); such a day off gives way when keeping it would put another nurse over her weekend limit or her most weekends in a row, or leave another nurse a single-day weekend". The audit entry of Fairness Optimized carries the same line.
 - **Weekend shifts handed off** (version 1.27, Fairness Optimized only, only when it happened): for example "Weekend shifts handed off so that no nurse works more than 2 of 4 weekends: 4 shifts to per-diem (2) and agency (2), 2 of them traded for the taker's weekday shifts of the same week" (or "4 shifts to agency" when they all went to one kind of nurse): weekend shifts of a regular nurse over your unit's weekend number that went to someone else (see "Some misses remain" above).
@@ -159,7 +159,7 @@ Every card has **Score details** (folded): bars for Coverage, Cost, Preferences 
 
 ### When there is only one card
 
-When nothing at least $50 cheaper than Fairness Optimized was found, or the only cheaper schedules were not allowed, the page shows the Fairness Optimized card alone, and one line under it that starts **"Cost check:"** and says why:
+When nothing at least $50 cheaper than Fairness Optimized was found, or the only cheaper schedules were not allowed, the page shows the Fairness Optimized card, and beside it a note as large as a card, **"No cheaper schedule to offer this time"** (or "No second option to offer this time" when staff have no hourly rates), with a line that starts **"Cost check:"** and says why:
 
 - "A cheaper schedule was found, but it covers less than Fairness Optimized: more places unfilled, or more shifts without a charge nurse or supervisor." (Since version 1.25.1 a cheaper schedule is never offered if it leaves more places unfilled, more shifts without a charge nurse, or more ICU or ER shifts without a supervisor than Fairness Optimized, even when it makes up for it elsewhere: the two cards always differ in fairness and cost, never in how the shifts are covered.)
 - "A cheaper schedule was found, but it gives a nurse who is below her contract hours fewer hours than Fairness Optimized does." (Only on options made with versions 1.25.1 to 1.27.1. Since version 1.28 such a schedule is shown as Cost Optimized with the nurse named; see below.)
@@ -224,7 +224,7 @@ A schedule generated before version 1.23 has the three older options (Balanced, 
 Measured on 12 December 2026, two runs of each sample, six-week schedules:
 
 - **Default sample.** It needs no overtime, per-diem or agency. On Med-Surg one run showed a Cost card at $90 less and the other showed one card ("Cost check: No overtime or agency to remove, and no schedule at least $50 cheaper was found."). On ICU both runs showed a Cost card at $60 less. These Cost cards differ only in who works which shift, and read for example "Less fair because: one nurse has 5 unmet preferences where the most in Fairness Optimized is 3."
-- **Short-staffed sample.** To see the options differ more, start from an empty hospital and download **"Short-staffed sample (two RN vacancies)"** on the Import / Export page (see "Import / Export" in the Using the App guide). It is the same hospital without two full-time Med-Surg RNs; per-diem nurses fill the gap without overtime. On Med-Surg the Cost card was $282 and $492 less. Fairness Optimized: no nurse with more than 4 unmet preferences, 30 to 39 in total. Cost Optimized: one nurse (Brian Sanders) with 11, 45 in total, and 6 to 7 more weekend shifts for regular staff. Its card reads "Less fair because: one nurse has 11 unmet preferences where the most in Fairness Optimized is 4." ICU is the same as on the default sample.
+- **Short-staffed sample.** To see the options differ more, download **"Short-staffed sample (two RN vacancies)"** on the Import / Export page (see "Import / Export" in the Using the App guide). It is the same hospital without two full-time Med-Surg RNs; per-diem nurses fill the gap without overtime. On Med-Surg the Cost card was $282 and $492 less. Fairness Optimized: no nurse with more than 4 unmet preferences, 30 to 39 in total. Cost Optimized: one nurse (Brian Sanders) with 11, 45 in total, and 6 to 7 more weekend shifts for regular staff. Its card reads "Less fair because: one nurse has 11 unmet preferences where the most in Fairness Optimized is 4." ICU is the same as on the default sample.
 
 ### Applying the Other Option
 
@@ -237,7 +237,7 @@ If you prefer Cost Optimized:
 
 If you approved leave after the options were made, applying one does not put that nurse back on her leave days. Those places are left open, and the message says how many: "2 shifts were left open: leave was approved after this option was made." Fill them before you post the schedule, or generate again.
 
-You can switch back at any time: every option that is not active shows an **Apply** button, whether it was applied before or set aside. An option that is not on the schedule is marked **not applied**. When Cost Optimized was not offered there is only the "Cost check:" line and nothing to apply.
+You can switch back at any time: every option that is not active shows an **Apply** button, whether it was applied before or set aside. An option that is not on the schedule is marked **not applied**. When Cost Optimized was not offered there is only the "Cost check:" note and nothing to apply.
 
 ---
 
@@ -285,21 +285,21 @@ Shown in **red**. These represent situations that are unsafe or non-compliant �
 
 Shown in **yellow**. These are not rule breaches but indicate that the schedule is not ideal — for example, a nurse is working a shift type they prefer to avoid, or someone works more weekends than your unit's weekend number.
 
-The soft violations panel shows two breakdowns:
+The Fairness Flags box shows two breakdowns:
 
 **By rule** — which optimisation rules fired and how many times. Common ones include:
 
-- _Preference Match_ — staff assigned to a shift type, day, or weekend they prefer to avoid
+- _Unmet preferences_ — staff assigned to a shift type, day, or weekend they prefer to avoid
 - _Weekends Over the Limit_ (called _Weekend Shifts Required_ before version 1.26) — a regular nurse works more weekends than your unit's weekend number for this schedule's length; one entry per weekend over, on her first shift of that weekend
-- _Overtime_ — a nurse's hours exceed their FTE target for the week
+- _Overtime_ — a nurse's hours exceed their contract hours for the week
 
-**Affected staff** — every nurse who has at least one soft violation, sorted by how many they have. This tells you at a glance who is most impacted. For example:
+**Affected staff** — every nurse with at least one flag, the most first; the first six, and **Show all** for the rest. This tells you at a glance who is most impacted. For example:
 
 ```
-Alice Smith    8 violations
-  Preference Match · Weekends Over the Limit
+Alice Smith    8 flags
+  Preferences · Weekends Over the Limit
 
-Bob Jones      3 violations
+Bob Jones      3 flags
   Overtime
 ```
 
@@ -402,8 +402,8 @@ Each nurse already on this shift shows:
 
 | Indicator                         | What it means                                                                                                                                                                                          |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Xh this week**                  | Total hours in the same week as this shift, _including_ this shift. Shown in amber if a part-time nurse is above their FTE target.                                                                     |
-| **Xh FTE target**                 | Shown for part-time staff only. If their total is at or above this number, the text turns amber — they are working extra hours above their contracted level.                                           |
+| **Xh this week**                  | Total hours in the same week as this shift, _including_ this shift. Shown in amber if a part-time nurse is above their contract hours.                                                                 |
+| **(contract: Xh)**                | Shown for part-time staff only. If their total is at or above this number, the text turns amber — they are working extra hours above their contracted level.                                           |
 | **OT** (red badge)                | This nurse is working overtime this week — their total hours for the week exceed 40h. The badge appears on every shift that falls in the overtime zone, not just the first one to cross the threshold. |
 | **Preference mismatches** (amber) | Shift type conflict, preferred day off, or weekend avoidance — same indicators as for available staff.                                                                                                 |
 
@@ -418,8 +418,8 @@ Each eligible staff member shows a detail line to help you make the right choice
 | Indicator                        | What it means                                                                                                                                                                      |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Xh this week**                 | Hours already worked in the same week as this shift. Lower is better — they have more capacity.                                                                                    |
-| **Xh FTE target**                | Shown for part-time staff. If their weekly hours are already at or above this number, the text turns amber — they are working above their contracted hours even before this shift. |
-| **Would OT** (red)               | Assigning this shift would push the person above 40 hours for the week, incurring overtime pay. Choose someone without this badge when possible.                                   |
+| **(contract: Xh)**               | Shown for part-time staff. If their weekly hours are already at or above this number, the text turns amber — they are working above their contracted hours even before this shift. |
+| **Would be overtime** (red)      | Assigning this shift would push the person above 40 hours for the week, incurring overtime pay. Choose someone without this badge when possible.                                   |
 | **Prefers [shift type]** (amber) | This person prefers a different shift type (e.g., prefers nights but this is a day shift).                                                                                         |
 | **Prefers [day] off** (amber)    | This person listed this day as a preferred day off.                                                                                                                                |
 | **Avoids weekends** (amber)      | This person prefers not to work weekends and this is a Saturday or Sunday shift.                                                                                                   |

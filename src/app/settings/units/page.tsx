@@ -1,5 +1,6 @@
 "use client";
 
+import { calloutOrderWords, lowCensusOrderWords } from "@/lib/units/words";
 import { useEffect, useState, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -277,13 +278,13 @@ export default function UnitsPage() {
                       Callout Escalation Order
                     </p>
                     <p className="font-medium">
-                      {unit.escalationSequence.join(" → ")}
+                      {calloutOrderWords(unit.escalationSequence)}
                     </p>
                   </div>
                   <div className="col-span-2">
                     <p className="text-muted-foreground">Low Census Order</p>
                     <p className="font-medium">
-                      {unit.lowCensusOrder.join(" → ")}
+                      {lowCensusOrderWords(unit.lowCensusOrder)}
                     </p>
                   </div>
                   <div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { patientsText } from "@/lib/units/words";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { TableCell } from "@/components/ui/table";
@@ -238,9 +239,7 @@ export function BandEditCells({
 export function BandViewCells({ band }: { band: CensusBand }) {
   return (
     <>
-      <TableCell>
-        {band.minPatients} – {band.maxPatients} patients
-      </TableCell>
+      <TableCell>{patientsText(band.minPatients, band.maxPatients)}</TableCell>
       <TableCell>{band.requiredRNs}</TableCell>
       <TableCell>{band.requiredLPNs}</TableCell>
       <TableCell>{band.requiredCNAs}</TableCell>

@@ -283,7 +283,7 @@ function tierReasons(place: PlaceCheck, tier: Tier, s: StaffRow): string[] {
   if (tier === "per_diem" && s.reliabilityRating >= 4)
     reasons.push(`High reliability rating (${s.reliabilityRating}/5)`);
   if (tier === "overtime" && s.flexHoursYearToDate < 20)
-    reasons.push("Low flex hours YTD (fair distribution)");
+    reasons.push("Under 20 hours sent home for low census this year");
   if (place.chargeRequired && s.isChargeNurseQualified)
     reasons.push("Charge nurse qualified");
   return reasons;

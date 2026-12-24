@@ -343,7 +343,7 @@ export default function CoverageRequestsPage() {
     <div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Coverage Requests</h1>
+          <h1 className="text-2xl font-bold">Open Shifts</h1>
           <p className="mt-1 text-muted-foreground">
             {pendingCount} {pendingCount === 1 ? "shift" : "shifts"} still
             without a nurse

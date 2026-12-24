@@ -240,10 +240,10 @@ function holidayWords(c: HolidayCount, holidays: NamedHoliday[]): string {
   const named = inOrder(
     holidays.map((h) => `${h.name} (${h.days.map(formatDay).join(" and ")})`),
   );
-  const could = `${c.had.size} ${c.had.size === 1 ? "holiday" : "holidays"} she could work in the last twelve months`;
+  const could = `${c.had.size} ${c.had.size === 1 ? "holiday" : "holidays"} she could work in the twelve months that end with this schedule`;
   return c.worked > 0
-    ? `worked ${named}; ${c.worked} of the ${could},`
-    : `worked none of the ${could}: ${named};`;
+    ? `has worked or is scheduled for ${named}; ${c.worked} of the ${could},`
+    : `has worked or is scheduled for none of the ${could}: ${named};`;
 }
 
 /**

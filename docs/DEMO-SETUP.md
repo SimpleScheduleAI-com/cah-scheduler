@@ -70,7 +70,7 @@ curl -X POST https://<demo-url>/api/demo/reset \
 
 Near-instant (no engine run). Response: `{"ok":true}`.
 
-To actually populate the demo, go to `/setup` and use "Download Template" —
+To actually populate the demo, go to `/setup` and use "Download sample roster" —
 GET `/api/import` builds the sample workbook fresh (from
 `src/lib/demo/sample-hospital.ts`) whenever the database has no staff — then
 upload that same file back through the import UI. No schedule is generated
@@ -232,8 +232,8 @@ yourself) through it in this order:
 
 1. Send the URL — the prospect lands on the manager app (no login). Click **Reset demo** in the banner first if a previous visitor left data behind.
 2. Follow the Getting Started guide's first step: go to `/setup` and click
-   **Download Template** — since the database has no staff yet, this serves
-   the sample two-unit hospital workbook (Med-Surg and ICU) instead of an empty template.
+   **Download sample roster** — since the database has no staff yet, this serves
+   the sample two-unit hospital workbook (Med-Surg and ICU) instead of your own data.
 3. Upload that same file back through the `/setup` import UI.
 4. Open **Schedule** and click **New Schedule**. Choose **All units** as the
    unit, give it a name and dates, and click **Create Schedule**. The dialog
@@ -258,13 +258,12 @@ yourself) through it in this order:
    preferences, weekend shifts and agency. On the default sample the two
    options are close: in testing (12 December 2026) the Cost Optimized card
    was $90 less on Med-Surg in one run of two (the other run showed one card
-   and the line "Cost check: No overtime or agency to remove, and no schedule
+   and the note "Cost check: No overtime or agency to remove, and no schedule
    at least $50 cheaper was found.") and $60 less on ICU in both. Its last
    line says what the saving costs the nurses, for example "Less fair
    because: one nurse has 5 unmet preferences where the most in Fairness
    Optimized is 3." To show a bigger difference, import the "Short-staffed
-   sample (two RN vacancies)" instead (offered on Import / Export while the
-   hospital has no staff). There the Med-Surg Cost card was $282 to $492
+   sample (two RN vacancies)" instead (always offered on Import / Export). There the Med-Surg Cost card was $282 to $492
    less, with "Less fair because: one nurse has 11 unmet preferences where
    the most in Fairness Optimized is 4." Open "See the N changes" on it to
    show who works which shift instead of whom. On a roster that needs

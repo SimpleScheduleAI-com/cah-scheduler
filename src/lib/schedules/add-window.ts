@@ -14,6 +14,7 @@ import {
 import { buildStateFrom } from "@/lib/engine/scheduler/understaffed";
 import type { SchedulerContext } from "@/lib/engine/scheduler/types";
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
+import { plainRestReasons } from "@/lib/schedules/rest-words";
 import { outsideAssignmentDrafts } from "@/lib/staffing/outside-assignments";
 
 export function loadAddWindow(scheduleId: string) {
@@ -42,7 +43,9 @@ export function loadAddWindow(scheduleId: string) {
   /** The rules in the way; empty when she may be added. */
   const reasonsAgainst = (person: StaffInfo, shift: ShiftInfo): string[] => {
     if (passesHardRules(person, shift, state, context)) return [];
-    const reasons = getRejectionReasons(person, shift, state, context);
+    const reasons = plainRestReasons(
+      getRejectionReasons(person, shift, state, context),
+    );
     return reasons.length > 0 ? reasons : ["blocked by a scheduling rule"];
   };
 

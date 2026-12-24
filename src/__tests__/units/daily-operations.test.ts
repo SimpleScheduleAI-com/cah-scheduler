@@ -255,7 +255,7 @@ describe("assignment dialog list (eligible-staff)", () => {
     )!;
     expect(row.eligible).toBe(false);
     expect(row.ineligibleReasons).toEqual([
-      `insufficient rest (0.0h, need 10h) after working ICU Night Shift on ${formatDateAs(TUE, "EEE, MMM d")}, in "icu"`,
+      `not enough rest: 0 h after working ICU Night Shift on ${formatDateAs(TUE, "EEE, MMM d")}, in "icu", 10 h needed`,
     ]);
   });
 

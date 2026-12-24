@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { InfoTip } from "@/components/ui/info-tip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { QueueLineCard } from "@/components/queue/queue-line-card";
 import { fetchJson } from "@/lib/fetch-json";
@@ -125,9 +126,11 @@ export default function QueuePage() {
     <div className="max-w-4xl">
       <h1 className="text-2xl font-bold">To do</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Everything that waits for you, the soonest shift first.
+        Everything that waits for you, the soonest shift first.{" "}
+        <InfoTip label="What do the numbers in the menu count?">
+          {QUEUE_COUNT_HELP}
+        </InfoTip>
       </p>
-      <p className="mt-1 text-xs text-muted-foreground">{QUEUE_COUNT_HELP}</p>
       <div className="my-4 flex flex-wrap items-center gap-4">
         {queue && queue.units.length > 1 && (
           <Filter

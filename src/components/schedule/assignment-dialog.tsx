@@ -154,19 +154,19 @@ export function AssignmentDialog({
 
         if (a.isOvertime) {
           score += 100;
-          reasons.push("On overtime — sending home stops OT clock");
+          reasons.push("On overtime: sending them home stops the overtime pay");
         }
         if (ctx?.employmentType === "per_diem") {
           score += 40;
-          reasons.push("PRN — flex before FTE staff");
+          reasons.push("PRN: send home before regular staff");
         } else if (ctx?.employmentType === "agency") {
           score += 50;
-          reasons.push("Agency — flex before permanent staff");
+          reasons.push("Agency: send home before permanent staff");
         }
         if (ctx && ctx.weeklyHours >= (ctx.standardWeeklyHours ?? 40)) {
           score += 30;
           reasons.push(
-            `At FTE target (${ctx.weeklyHours}h / ${ctx.standardWeeklyHours}h)`,
+            `Contract hours reached (${ctx.weeklyHours} of ${ctx.standardWeeklyHours} h this week)`,
           );
         } else if (ctx) {
           score += ctx.weeklyHours; // more hours = higher priority to go home
@@ -411,7 +411,7 @@ export function AssignmentDialog({
                             >
                               {ctx.weeklyHours}h this week
                               {ctx.standardWeeklyHours < 40 &&
-                                ` (${ctx.standardWeeklyHours}h FTE target)`}
+                                ` (contract: ${ctx.standardWeeklyHours}h)`}
                             </span>
                             {prefMismatch && (
                               <span className="text-xs text-amber-600">
@@ -538,14 +538,14 @@ export function AssignmentDialog({
                                 >
                                   {s.weeklyHours}h this week
                                   {s.standardWeeklyHours < 40 &&
-                                    ` (${s.standardWeeklyHours}h FTE target)`}
+                                    ` (contract: ${s.standardWeeklyHours}h)`}
                                 </span>
                                 {s.wouldCauseOT && (
                                   <Badge
                                     variant="destructive"
                                     className="text-xs py-0"
                                   >
-                                    Would OT
+                                    Would be overtime
                                   </Badge>
                                 )}
                                 {prefMismatch && (

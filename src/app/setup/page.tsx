@@ -24,7 +24,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { shouldWarnDataReset } from "@/lib/import/reset-warning";
 import {
   SHORT_STAFFED_SAMPLE_URL,
-  shouldOfferShortStaffedSample,
+  firstDownload,
 } from "@/lib/import/sample-links";
 
 interface ValidationError {
@@ -73,7 +73,8 @@ export default function SetupPage() {
   // Rows GET /api/staff returns (null = not known yet); drives the data-reset warning.
   const [staffRows, setStaffRows] = useState<number | null>(null);
   const warnReset = shouldWarnDataReset(staffRows);
-  const offerShortStaffed = shouldOfferShortStaffedSample(staffRows);
+  const download = firstDownload(staffRows);
+  const resultRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   async function loadStaffRows() {
@@ -89,6 +90,11 @@ export default function SetupPage() {
   useEffect(() => {
     void loadStaffRows();
   }, []);
+
+  // What the import did is brought into view, wherever the page was.
+  useEffect(() => {
+    if (result) resultRef.current?.scrollIntoView({ block: "center" });
+  }, [result]);
 
   async function downloadTemplate() {
     window.location.href = "/api/import";
@@ -218,208 +224,10 @@ export default function SetupPage() {
         </p>
       </div>
 
-      {/* Template Download */}
-      <Card className="mb-6">
-        <CardHeader>
-          <CardTitle className="text-lg">Step 1: Download Template</CardTitle>
-          <CardDescription>
-            Download the Excel template and fill it with your hospital data
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button onClick={downloadTemplate} variant="outline">
-              Download Template (.xlsx)
-            </Button>
-            {offerShortStaffed && (
-              <Button asChild variant="link">
-                <a href={SHORT_STAFFED_SAMPLE_URL}>
-                  Short-staffed sample (two RN vacancies)
-                </a>
-              </Button>
-            )}
-          </div>
-          <p className="mt-3 text-sm text-muted-foreground">
-            The template contains 5 sheets: <strong>Staff</strong>,{" "}
-            <strong>Units</strong>, <strong>Holidays</strong>,{" "}
-            <strong>Census Bands</strong>, and <strong>Staff Leave</strong>
-          </p>
-          <p className="mt-2 text-sm text-muted-foreground">
-            A staff row with an empty Competency Level is imported as Level 3.
-          </p>
-        </CardContent>
-      </Card>
-
-      {/* File Upload */}
-      <Card className="mb-6">
-        <CardHeader>
-          <CardTitle className="text-lg">Step 2: Upload Your Data</CardTitle>
-          <CardDescription>
-            Upload your filled Excel file to import data
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {/* Drop zone */}
-          <div
-            className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors ${
-              isDragging
-                ? "border-primary bg-primary/5"
-                : "border-muted-foreground/25 hover:border-muted-foreground/50"
-            }`}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-          >
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={handleFileInputChange}
-              accept=".xlsx,.xls"
-              className="hidden"
-            />
-            {selectedFile ? (
-              <div>
-                <p className="font-medium">{selectedFile.name}</p>
-                <p className="text-sm text-muted-foreground mt-1">
-                  {(selectedFile.size / 1024).toFixed(1)} KB
-                </p>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={resetForm}
-                  className="mt-2"
-                >
-                  Remove
-                </Button>
-              </div>
-            ) : (
-              <div>
-                <p className="text-muted-foreground mb-2">
-                  Drag and drop your Excel file here, or
-                </p>
-                <Button
-                  variant="outline"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  Browse Files
-                </Button>
-              </div>
-            )}
-          </div>
-
-          {/* Warning: only when there is existing data to delete */}
-          {warnReset && (
-            <Alert className="mt-4" variant="destructive">
-              <AlertTitle>Warning: Data Reset</AlertTitle>
-              <AlertDescription>
-                Importing will delete ALL existing data (staff, schedules,
-                assignments, etc.) and replace it with the data from your Excel
-                file.
-              </AlertDescription>
-            </Alert>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Preview / Validation Results */}
-      {uploading && (
-        <Card className="mb-6">
-          <CardContent className="py-8 text-center">
-            <p className="text-muted-foreground">Processing file...</p>
-          </CardContent>
-        </Card>
-      )}
-
-      {preview && !uploading && (
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle className="text-lg">Step 3: Review & Import</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {/* Counts */}
-            {preview.preview && (
-              <div className="grid grid-cols-3 gap-4 mb-4">
-                <div className="bg-muted rounded-lg p-4 text-center">
-                  <p className="text-2xl font-bold">{preview.preview.staff}</p>
-                  <p className="text-sm text-muted-foreground">Staff</p>
-                </div>
-                <div className="bg-muted rounded-lg p-4 text-center">
-                  <p className="text-2xl font-bold">{preview.preview.units}</p>
-                  <p className="text-sm text-muted-foreground">Units</p>
-                </div>
-                <div className="bg-muted rounded-lg p-4 text-center">
-                  <p className="text-2xl font-bold">
-                    {preview.preview.holidays}
-                  </p>
-                  <p className="text-sm text-muted-foreground">Holidays</p>
-                </div>
-              </div>
-            )}
-
-            {/* Errors */}
-            {preview.errors.length > 0 && (
-              <div className="mb-4">
-                <h4 className="font-medium text-red-600 mb-2">
-                  Errors ({preview.errors.length})
-                </h4>
-                <div className="bg-red-50 border border-red-200 rounded-lg p-3 max-h-48 overflow-y-auto">
-                  {preview.errors.map((error, i) => (
-                    <div key={i} className="text-sm text-red-700 mb-1">
-                      <Badge variant="outline" className="mr-2">
-                        {error.sheet} {error.row > 0 && `Row ${error.row}`}
-                      </Badge>
-                      {error.message}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Warnings */}
-            {preview.warnings.length > 0 && (
-              <div className="mb-4">
-                <h4 className="font-medium text-yellow-600 mb-2">
-                  Warnings ({preview.warnings.length})
-                </h4>
-                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 max-h-48 overflow-y-auto">
-                  {preview.warnings.map((warning, i) => (
-                    <div key={i} className="text-sm text-yellow-700 mb-1">
-                      <Badge variant="outline" className="mr-2">
-                        {warning.sheet}{" "}
-                        {warning.row > 0 && `Row ${warning.row}`}
-                      </Badge>
-                      {warning.message}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Action buttons */}
-            <div className="flex gap-3">
-              <Button
-                onClick={handleConfirmImport}
-                disabled={preview.errors.length > 0 || uploading}
-              >
-                Import Data
-              </Button>
-              <Button variant="outline" onClick={resetForm}>
-                Cancel
-              </Button>
-            </div>
-
-            {preview.errors.length > 0 && (
-              <p className="mt-2 text-sm text-red-600">
-                Please fix the errors above before importing
-              </p>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Import Result */}
+      {/* What the import did. A success stands alone at the top: the steps, with
+          their warning about replacing the data, come back for another file. */}
       {result && (
-        <Card className="mb-6">
+        <Card className="mb-6" ref={resultRef}>
           <CardContent className="py-6">
             {result.success ? (
               <div className="text-center">
@@ -485,6 +293,214 @@ export default function SetupPage() {
             )}
           </CardContent>
         </Card>
+      )}
+
+      {!result?.success && (
+        <>
+          {/* The first download */}
+          <Card className="mb-6">
+            <CardHeader>
+              <CardTitle className="text-lg">{download.title}</CardTitle>
+              <CardDescription>{download.description}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button onClick={downloadTemplate} variant="outline">
+                  {download.button}
+                </Button>
+                <Button asChild variant="link">
+                  <a href={SHORT_STAFFED_SAMPLE_URL}>
+                    Short-staffed sample (two RN vacancies)
+                  </a>
+                </Button>
+              </div>
+              <p className="mt-3 text-sm text-muted-foreground">
+                The file has 5 sheets: <strong>Staff</strong>,{" "}
+                <strong>Units</strong>, <strong>Holidays</strong>,{" "}
+                <strong>Census Bands</strong>, and <strong>Staff Leave</strong>
+              </p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                A staff row with an empty Competency Level is imported as Level
+                3.
+              </p>
+            </CardContent>
+          </Card>
+
+          {/* File Upload */}
+          <Card className="mb-6">
+            <CardHeader>
+              <CardTitle className="text-lg">
+                Step 2: Upload Your Data
+              </CardTitle>
+              <CardDescription>
+                Upload your filled Excel file to import data
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {/* Drop zone */}
+              <div
+                className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors ${
+                  isDragging
+                    ? "border-primary bg-primary/5"
+                    : "border-muted-foreground/25 hover:border-muted-foreground/50"
+                }`}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+              >
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleFileInputChange}
+                  accept=".xlsx,.xls"
+                  className="hidden"
+                />
+                {selectedFile ? (
+                  <div>
+                    <p className="font-medium">{selectedFile.name}</p>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      {(selectedFile.size / 1024).toFixed(1)} KB
+                    </p>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={resetForm}
+                      className="mt-2"
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                ) : (
+                  <div>
+                    <p className="text-muted-foreground mb-2">
+                      Drag and drop your Excel file here, or
+                    </p>
+                    <Button
+                      variant="outline"
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      Browse Files
+                    </Button>
+                  </div>
+                )}
+              </div>
+
+              {/* Warning: only when there is existing data to delete */}
+              {warnReset && (
+                <Alert className="mt-4" variant="destructive">
+                  <AlertTitle>Warning: Data Reset</AlertTitle>
+                  <AlertDescription>
+                    Importing will delete ALL existing data (staff, schedules,
+                    assignments, etc.) and replace it with the data from your
+                    Excel file.
+                  </AlertDescription>
+                </Alert>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Preview / Validation Results */}
+          {uploading && (
+            <Card className="mb-6">
+              <CardContent className="py-8 text-center">
+                <p className="text-muted-foreground">Processing file...</p>
+              </CardContent>
+            </Card>
+          )}
+
+          {preview && !uploading && (
+            <Card className="mb-6">
+              <CardHeader>
+                <CardTitle className="text-lg">
+                  Step 3: Review & Import
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {/* Counts */}
+                {preview.preview && (
+                  <div className="grid grid-cols-3 gap-4 mb-4">
+                    <div className="bg-muted rounded-lg p-4 text-center">
+                      <p className="text-2xl font-bold">
+                        {preview.preview.staff}
+                      </p>
+                      <p className="text-sm text-muted-foreground">Staff</p>
+                    </div>
+                    <div className="bg-muted rounded-lg p-4 text-center">
+                      <p className="text-2xl font-bold">
+                        {preview.preview.units}
+                      </p>
+                      <p className="text-sm text-muted-foreground">Units</p>
+                    </div>
+                    <div className="bg-muted rounded-lg p-4 text-center">
+                      <p className="text-2xl font-bold">
+                        {preview.preview.holidays}
+                      </p>
+                      <p className="text-sm text-muted-foreground">Holidays</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Errors */}
+                {preview.errors.length > 0 && (
+                  <div className="mb-4">
+                    <h4 className="font-medium text-red-600 mb-2">
+                      Errors ({preview.errors.length})
+                    </h4>
+                    <div className="bg-red-50 border border-red-200 rounded-lg p-3 max-h-48 overflow-y-auto">
+                      {preview.errors.map((error, i) => (
+                        <div key={i} className="text-sm text-red-700 mb-1">
+                          <Badge variant="outline" className="mr-2">
+                            {error.sheet} {error.row > 0 && `Row ${error.row}`}
+                          </Badge>
+                          {error.message}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Warnings */}
+                {preview.warnings.length > 0 && (
+                  <div className="mb-4">
+                    <h4 className="font-medium text-yellow-600 mb-2">
+                      Warnings ({preview.warnings.length})
+                    </h4>
+                    <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 max-h-48 overflow-y-auto">
+                      {preview.warnings.map((warning, i) => (
+                        <div key={i} className="text-sm text-yellow-700 mb-1">
+                          <Badge variant="outline" className="mr-2">
+                            {warning.sheet}{" "}
+                            {warning.row > 0 && `Row ${warning.row}`}
+                          </Badge>
+                          {warning.message}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Action buttons */}
+                <div className="flex gap-3">
+                  <Button
+                    onClick={handleConfirmImport}
+                    disabled={preview.errors.length > 0 || uploading}
+                  >
+                    Import Data
+                  </Button>
+                  <Button variant="outline" onClick={resetForm}>
+                    Cancel
+                  </Button>
+                </div>
+
+                {preview.errors.length > 0 && (
+                  <p className="mt-2 text-sm text-red-600">
+                    Please fix the errors above before importing
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          )}
+        </>
       )}
 
       {/* Confirmation Dialog */}
