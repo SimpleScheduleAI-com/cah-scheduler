@@ -21,10 +21,12 @@ import { fetchJson } from "@/lib/fetch-json";
 import { groupView, memberStatusLabel } from "@/lib/scenarios/group-view";
 import {
   CANNOT_CHECK_MESSAGE,
+  decideGenerate,
   decideGenerateAll,
   type ConfirmLine,
 } from "@/lib/scenarios/generate-all-confirm";
 import { GenerateAllDialog } from "@/components/schedule/generate-all-dialog";
+import { ReplaceDraftDialog } from "@/components/schedule/replace-draft-dialog";
 import { ChangeReasonDialog } from "@/components/schedule/change-reason-dialog";
 import {
   SCENARIO_NAMES,
@@ -64,11 +66,10 @@ import {
   isLegacySchedule,
   lessFairLine,
   overtimeLine,
-  preferencesLine,
+  preferenceCardLines,
   statusBadge,
   variantGridClass,
   visibleCards,
-  weekendDaysOffFolded,
   weekendHandOffFolded,
   weekendKeptWithAgencyLine,
   weekendLimitLine,
@@ -100,6 +101,8 @@ interface Scenario {
   figuresChangedSince?: boolean;
   /** Runs over the limit that go on into the next schedule; null when none. */
   runsIntoNextLine?: string | null;
+  /** Flags an offered Cost row has more of than Fairness Optimized; null when none. */
+  alsoWorseLine?: string | null;
   id: string;
   scheduleId: string;
   name: string;
@@ -261,6 +264,8 @@ function ScenariosPageContent() {
   const [groupLeftAlone, setGroupLeftAlone] = useState<LeftAloneDraft[]>([]);
   // The units a run would replace, while the manager is asked first.
   const [confirmLines, setConfirmLines] = useState<ConfirmLine[] | null>(null);
+  // What the draft on screen holds, while the manager is asked first (1.38.1).
+  const [confirmDraft, setConfirmDraft] = useState<number | null>(null);
   // Whether the group's progress and outcome are on screen (a run was started
   // here, or one is running), and the schedules that run covers.
   const [showGroup, setShowGroup] = useState(false);
@@ -376,6 +381,61 @@ function ScenariosPageContent() {
     [fetchGroup, fetchScenarios],
   );
 
+  const selectedRef = useRef(selectedScheduleId);
+  useEffect(() => {
+    selectedRef.current = selectedScheduleId;
+  }, [selectedScheduleId]);
+
+  // Reads a job until it is over, then reloads the options of its schedule.
+  const startPolling = useCallback(
+    (jobId: string, scheduleId: string) => {
+      const stop = () => {
+        if (pollRef.current) clearInterval(pollRef.current);
+        pollRef.current = null;
+      };
+      stop();
+      // The group was read while this job ran: it is over there too, and the
+      // buttons are free again (1.38.1).
+      const over = (status: "completed" | "failed" | null) => {
+        stop();
+        setGroupMembers((members) =>
+          members.map((m) =>
+            m.scheduleId === scheduleId
+              ? { ...m, job: status && m.job && { ...m.job, status } }
+              : m,
+          ),
+        );
+        if (selectedRef.current) void fetchGroup(selectedRef.current);
+      };
+      const look = async () => {
+        const res = await fetch(
+          `/api/scenarios/generate/status?jobId=${jobId}`,
+        );
+        if (res.status === 404) {
+          // An old address: the job is gone, the options are what they are.
+          setJobStatus(null);
+          over(null);
+          return;
+        }
+        if (!res.ok) return; // try again at the next look
+        const status: JobStatus = await res.json();
+        setJobStatus(status);
+        if (status.status !== "completed" && status.status !== "failed") return;
+        over(status.status);
+        if (status.status === "completed") {
+          // Another schedule may have been chosen meanwhile: its options stay.
+          if (selectedRef.current === scheduleId)
+            await fetchScenarios(scheduleId);
+          // Generation done — advance the sidebar next-step beacon.
+          window.dispatchEvent(new Event("onboarding-refresh"));
+        }
+      };
+      pollRef.current = setInterval(look, 2000);
+      void look();
+    },
+    [fetchGroup, fetchScenarios],
+  );
+
   // On choosing a schedule: which schedules share its dates, and whether the
   // list of an all-units run is shown (groupView): a run under way, one this
   // page was opened for (?group=1), or a finished one while the schedule chosen
@@ -395,53 +455,21 @@ function ScenariosPageContent() {
       groupIdsRef.current = view.shownIds;
       setShowGroup(view.show);
       if (view.poll) startGroupPolling(selectedScheduleId);
+      // A run of this schedule alone that nobody here follows yet.
+      const job = members.find((m) => m.scheduleId === selectedScheduleId)?.job;
+      if (
+        !view.poll &&
+        !pollRef.current &&
+        (job?.status === "pending" || job?.status === "running")
+      ) {
+        setJobStatus(startingJob(job.jobId));
+        startPolling(job.jobId, selectedScheduleId);
+      }
     });
     return () => {
       cancelled = true;
     };
-  }, [selectedScheduleId, fetchGroup, startGroupPolling]);
-
-  const selectedRef = useRef(selectedScheduleId);
-  useEffect(() => {
-    selectedRef.current = selectedScheduleId;
-  }, [selectedScheduleId]);
-
-  // Reads a job until it is over, then reloads the options of its schedule.
-  const startPolling = useCallback(
-    (jobId: string, scheduleId: string) => {
-      const stop = () => {
-        if (pollRef.current) clearInterval(pollRef.current);
-        pollRef.current = null;
-      };
-      stop();
-      const look = async () => {
-        const res = await fetch(
-          `/api/scenarios/generate/status?jobId=${jobId}`,
-        );
-        if (res.status === 404) {
-          // An old address: the job is gone, the options are what they are.
-          stop();
-          setJobStatus(null);
-          return;
-        }
-        if (!res.ok) return; // try again at the next look
-        const status: JobStatus = await res.json();
-        setJobStatus(status);
-        if (status.status !== "completed" && status.status !== "failed") return;
-        stop();
-        if (status.status === "completed") {
-          // Another schedule may have been chosen meanwhile: its options stay.
-          if (selectedRef.current === scheduleId)
-            await fetchScenarios(scheduleId);
-          // Generation done — advance the sidebar next-step beacon.
-          window.dispatchEvent(new Event("onboarding-refresh"));
-        }
-      };
-      pollRef.current = setInterval(look, 2000);
-      void look();
-    },
-    [fetchScenarios],
-  );
+  }, [selectedScheduleId, fetchGroup, startGroupPolling, startPolling]);
 
   useEffect(() => {
     const jobId = arrivedJobRef.current;
@@ -451,7 +479,26 @@ function ScenariosPageContent() {
     startPolling(jobId, selectedScheduleId);
   }, [selectedScheduleId, startPolling]);
 
+  // A draft with people on it asks first, as on the schedule page: the run
+  // replaces them. What it holds is read afresh; when it cannot be, nothing
+  // starts. A schedule that is not a draft has no group: the server says why.
   async function handleGenerate() {
+    if (!selectedScheduleId) return;
+    setGroupError(null);
+    const members = await lookupGroup(selectedScheduleId);
+    if (members === null) {
+      setGroupError(CANNOT_CHECK_MESSAGE);
+      return;
+    }
+    const own = members.find((m) => m.scheduleId === selectedScheduleId);
+    if (own && decideGenerate({ status: "draft", ...own }) === "ask") {
+      setConfirmDraft(own.assignmentCount);
+      return;
+    }
+    await startGenerate();
+  }
+
+  async function startGenerate() {
     if (!selectedScheduleId) return;
     // A new generation replaces the list of the last all-units run.
     groupIdsRef.current = [];
@@ -540,7 +587,7 @@ function ScenariosPageContent() {
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({ error: "Unknown error" }));
-      setApplyError(err.error ?? "Failed to apply scenario");
+      setApplyError(err.error ?? "Unknown error");
       setApplyingId(null);
       return;
     }
@@ -557,8 +604,8 @@ function ScenariosPageContent() {
     const applied = scenarios.find((s) => s.id === scenarioId);
     addToast({
       title: applied?.name
-        ? `${applied.name} variant applied to the schedule`
-        : "Variant applied to the schedule",
+        ? `${applied.name} option applied to the schedule`
+        : "Option applied to the schedule",
       description: appliedBody?.leftOpenReason ?? undefined,
       // Longer than the usual 3 seconds when there is something to read.
       duration: appliedBody?.leftOpenReason ? 10_000 : undefined,
@@ -615,7 +662,7 @@ function ScenariosPageContent() {
         <p className="mt-1 text-muted-foreground">{VARIANTS_INTRO}</p>
       </div>
 
-      <GuideNudge />
+      <GuideNudge optionsShown={scenarios.length > 0} />
 
       <div className="mb-6 flex flex-wrap items-center gap-3 sm:gap-4">
         <Select
@@ -704,6 +751,16 @@ function ScenariosPageContent() {
           </div>
         )}
       </ChangeReasonDialog>
+      <ReplaceDraftDialog
+        open={confirmDraft !== null}
+        assignmentCount={confirmDraft ?? 0}
+        onCancel={() => setConfirmDraft(null)}
+        onSeeOptions={() => setConfirmDraft(null)}
+        onConfirm={() => {
+          setConfirmDraft(null);
+          void startGenerate();
+        }}
+      />
       <GenerateAllDialog
         open={confirmLines !== null}
         lines={confirmLines ?? []}
@@ -897,7 +954,7 @@ function ScenariosPageContent() {
       {/* Apply error */}
       {applyError && (
         <div className="mb-6 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-700">
-          Could not apply scenario: {applyError}
+          Could not apply this option: {applyError}
         </div>
       )}
 
@@ -930,7 +987,7 @@ function ScenariosPageContent() {
       )}
 
       {loading ? (
-        <p className="text-muted-foreground">Loading scenarios…</p>
+        <p className="text-muted-foreground">Loading options…</p>
       ) : loadError ? (
         <div className="flex flex-col items-start gap-3">
           <p className="text-sm text-destructive">{loadError}</p>
@@ -1014,9 +1071,16 @@ function ScenariosPageContent() {
                 ? (weekendLimitLine(s.fairnessFigures, s.figureNames) ??
                   weekendLine(s.facts, s.fairnessFigures, s.figureNames))
                 : null;
-              const weekendDaysOff = s.fairnessFigures
-                ? weekendDaysOffFolded(s.fairnessFigures)
+              const preferences = s.fairnessFigures
+                ? preferenceCardLines(s.fairnessFigures, s.figureNames)
                 : null;
+              // Without words of its own it belongs right under the line on
+              // preferences, which then says it all.
+              const weekendDaysOff = (
+                <FoldedNote line={preferences?.weekendDaysOff ?? null} />
+              );
+              const daysOffSaidAbove =
+                preferences?.weekendDaysOff?.short === "";
               const weekendHandOff = s.fairnessFigures
                 ? weekendHandOffFolded(s.fairnessFigures)
                 : null;
@@ -1111,9 +1175,8 @@ function ScenariosPageContent() {
                           <p>
                             {overtimeLine(s.fairnessFigures, s.figureNames)}
                           </p>
-                          <p>
-                            {preferencesLine(s.fairnessFigures, s.figureNames)}
-                          </p>
+                          <p>{preferences?.preferences}</p>
+                          {daysOffSaidAbove && weekendDaysOff}
                           {weekendRuns && <p>{weekendRuns}</p>}
                           {s.runsIntoNextLine && <p>{s.runsIntoNextLine}</p>}
                           {weekend && <p>{weekend}</p>}
@@ -1123,7 +1186,7 @@ function ScenariosPageContent() {
                             names={s.figureNames}
                             where="generated"
                           />
-                          <FoldedNote line={weekendDaysOff} />
+                          {!daysOffSaidAbove && weekendDaysOff}
                           <FoldedNote line={weekendHandOff} />
                           {weekendKept && (
                             <p className="text-xs text-muted-foreground">
@@ -1161,6 +1224,7 @@ function ScenariosPageContent() {
                     {(costDifference ||
                       costlier ||
                       lessFair ||
+                      s.alsoWorseLine ||
                       changesLine) && (
                       <div className="space-y-1 border-t pt-2 text-sm break-words">
                         {costDifference && <p>{costDifference}</p>}
@@ -1170,6 +1234,7 @@ function ScenariosPageContent() {
                           </p>
                         )}
                         {lessFair && <p>{lessFair}</p>}
+                        {s.alsoWorseLine && <p>{s.alsoWorseLine}</p>}
                         {changesLine && (
                           <p className="text-xs text-muted-foreground">
                             {changesLine}

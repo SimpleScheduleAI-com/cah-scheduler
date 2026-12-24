@@ -132,7 +132,9 @@ export default function StaffPage() {
             {staff.filter((s) => s.isActive).length} active)
           </p>
         </div>
-        <Button onClick={handleAdd}>Add Staff</Button>
+        <Button onClick={handleAdd} className="print:hidden">
+          Add Staff
+        </Button>
       </div>
 
       <GuideNudge />

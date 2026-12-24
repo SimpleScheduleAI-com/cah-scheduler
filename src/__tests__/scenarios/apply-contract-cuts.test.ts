@@ -209,7 +209,21 @@ async function setUp(costFigures: FairnessFigures) {
       .from(schema.exceptionLog)
       .all()
       .filter((e) => e.action === "scenario_applied");
-  return { apply, assigned, statuses, applied };
+  const { optionAppliedLine } = await import("@/lib/scenarios/option-applied");
+  const line = () => optionAppliedLine("sch1");
+  /** Puts somebody else on the shift, as a change by hand does. */
+  const changeByHand = (staffId: string) =>
+    db.update(schema.assignment).set({ staffId }).run();
+  const removeAll = () => db.delete(schema.assignment).run();
+  return {
+    apply,
+    assigned,
+    statuses,
+    applied,
+    line,
+    changeByHand,
+    removeAll,
+  };
 }
 
 describe("applying a Cost option with contract cuts (1.28.0)", () => {
@@ -225,7 +239,7 @@ describe("applying a Cost option with contract cuts (1.28.0)", () => {
       expect(res.status, JSON.stringify(extra)).toBe(400);
       const body = await res.json();
       expect(body.error).toBe(
-        "This schedule gives fewer hours to 1 nurse who is already under her contract hours. Give a reason of at least 5 characters to apply it; the reason is recorded in the change log.",
+        "This schedule gives fewer hours to 1 nurse who is already under their contract hours. Give a reason of at least 5 characters to apply it; the reason is recorded in the change log.",
       );
     }
     expect(t.assigned()).toEqual(["rn1"]);
@@ -245,8 +259,8 @@ describe("applying a Cost option with contract cuts (1.28.0)", () => {
     const [entry] = t.applied();
     expect(entry.justification).toBe("Agency contract ends this month");
     expect(entry.description).toBe(
-      'Scenario "Cost Optimized" applied to schedule: replaced 1 assignments with 1. ' +
-        "This schedule gives fewer hours to 1 nurse who is already under her contract hours. " +
+      'Option "Cost Optimized" applied to the schedule: 1 of 1 assignments changed. ' +
+        "This schedule gives fewer hours to 1 nurse who is already under their contract hours. " +
         "Yolanda Long: 240 hours here, 252 in Fairness Optimized (contract 288). " +
         "Reason: Agency contract ends this month",
     );
@@ -272,6 +286,19 @@ describe("applying a Cost option with contract cuts (1.28.0)", () => {
     // An empty list is no cuts.
     const t2 = await setUp(figures({ contractCuts: [] }));
     expect((await t2.apply("cost")).status).toBe(200);
+  });
+
+  it("the schedule says which option it holds, and when it was changed since (1.38.1)", async () => {
+    const t = await setUp(figures());
+    expect(t.line()).toBe("Option applied: Fairness Optimized");
+    expect((await t.apply("cost")).status).toBe(200);
+    expect(t.line()).toBe("Option applied: Cost Optimized");
+    t.changeByHand("rn1");
+    expect(t.line()).toBe("Option applied: Cost Optimized, changed since");
+    t.changeByHand("rn2");
+    expect(t.line()).toBe("Option applied: Cost Optimized");
+    t.removeAll();
+    expect(t.line()).toBeNull();
   });
 
   it("applying Fairness Optimized back needs no reason", async () => {

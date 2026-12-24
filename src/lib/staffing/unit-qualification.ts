@@ -43,7 +43,7 @@ export function notTrainedReason(unitName: string): string {
 }
 
 export const UNSCHEDULABLE_MESSAGE =
-  "A float-pool nurse needs at least one unit she is trained for. Tick her units under Cross-Trained Units.";
+  "A float-pool nurse needs at least one unit they are trained for. Tick their units under Cross-Trained Units.";
 export const UNSCHEDULABLE_TOOLTIP =
   "Cannot be scheduled: no home unit and no cross-trained unit.";
 

@@ -1,0 +1,174 @@
+/**
+ * The variants page and the run it follows (1.38.1): the Generate button is
+ * free again when the run is over, however it ended; pressing it on a draft
+ * with people on it asks first, as the schedule page does.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import ScenariosPage from "@/app/scenarios/page";
+import { ReplaceDraftDialog } from "@/components/schedule/replace-draft-dialog";
+import { Button } from "@/components/ui/button";
+import { GuideNudge } from "@/components/ui/guide-nudge";
+import { act, mount, open, textOf } from "../helpers/page-harness";
+
+const go = vi.hoisted(() => ({ query: "" }));
+vi.mock("@/components/ui/toast", () => ({
+  useToast: () => ({ addToast: () => {} }),
+}));
+vi.mock("@/lib/onboarding/use-onboarding", () => ({
+  useOnboarding: () => ({ practice: null, guide: null }),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: () => {} }),
+  usePathname: () => "/scenarios",
+  useSearchParams: () => new URLSearchParams(go.query),
+}));
+
+type Status = "running" | "completed" | "failed" | "gone";
+let job: Status;
+let assignmentCount: number;
+let groupAnswers: boolean;
+let posts: string[];
+let looks: (() => void)[];
+
+beforeEach(() => {
+  go.query = "scheduleId=ms&job=job-1";
+  job = "running";
+  assignmentCount = 0;
+  groupAnswers = true;
+  posts = [];
+  looks = [];
+  vi.stubGlobal("window", { dispatchEvent: () => true });
+  // The page looks every two seconds; here a look is made when the test says so.
+  vi.stubGlobal("setInterval", (look: () => void) => looks.push(look));
+  vi.stubGlobal("clearInterval", (id: number) => {
+    looks[id - 1] = () => {};
+  });
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url === "/api/scenarios/generate") {
+      posts.push(String(init?.body));
+      return Response.json({ jobId: "job-2" });
+    }
+    if (url === "/api/schedules")
+      return Response.json([
+        { id: "ms", name: "January", status: "draft", unit: "Med-Surg" },
+      ]);
+    const state = { progress: 50, currentPhase: null, error: null };
+    if (url.startsWith("/api/scenarios/generate/status"))
+      return job === "gone"
+        ? Response.json({}, { status: 404 })
+        : Response.json({ jobId: "j", status: job, warnings: [], ...state });
+    if (url.startsWith("/api/scenarios/generate/group"))
+      return groupAnswers
+        ? Response.json({
+            members: [
+              {
+                scheduleId: "ms",
+                name: "January",
+                unit: "Med-Surg",
+                tightness: 1,
+                assignmentCount,
+                skipped: null,
+                note: null,
+                job:
+                  job === "gone" ? null : { jobId: "j", status: job, ...state },
+              },
+            ],
+          })
+        : Response.json({}, { status: 500 });
+    if (url.startsWith("/api/scenarios?")) return Response.json([]);
+    return Response.json({}, { status: 404 });
+  });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+async function arrive() {
+  const shell = mount(ScenariosPage);
+  const page = open(shell.all().find((e) => typeof e.type === "function")!);
+  await page.settle();
+  return page;
+}
+type Page = Awaited<ReturnType<typeof arrive>>;
+const generate = (page: Page) =>
+  page.get(Button, (e) => /^Generat(e Schedule|ing…)$/.test(textOf(e)));
+
+describe("the Generate button after a run", () => {
+  it.each(["completed", "failed", "gone"] as const)(
+    "is free again when the run it follows is %s",
+    async (end) => {
+      const page = await arrive();
+      expect(generate(page).props.disabled).toBe(true);
+      job = end;
+      for (const look of [...looks]) look();
+      await page.settle();
+      expect(textOf(generate(page))).toBe("Generate Schedule");
+      expect(generate(page).props.disabled).toBe(false);
+    },
+  );
+
+  it.each(["completed", "failed"] as const)(
+    "is free on arrival when the run is already %s",
+    async (end) => {
+      job = end;
+      expect(generate(await arrive()).props.disabled).toBe(false);
+    },
+  );
+
+  it("a run under way is followed to its end without its address", async () => {
+    go.query = "scheduleId=ms";
+    const page = await arrive();
+    expect(textOf(generate(page))).toBe("Generating…");
+    job = "completed";
+    for (const look of [...looks]) look();
+    await page.settle();
+    expect(generate(page).props.disabled).toBe(false);
+  });
+});
+
+describe("Generate on the variants page", () => {
+  beforeEach(() => {
+    go.query = "scheduleId=ms";
+    job = "completed";
+  });
+
+  it("an empty draft starts at once", async () => {
+    const page = await arrive();
+    act(generate(page), "onClick");
+    await page.settle();
+    expect(posts).toHaveLength(1);
+  });
+
+  it("a filled draft asks first; cancel and the options start nothing", async () => {
+    assignmentCount = 252;
+    const page = await arrive();
+    act(generate(page), "onClick");
+    await page.settle();
+    expect(posts).toEqual([]);
+    const dialog = () => page.get(ReplaceDraftDialog);
+    expect(dialog().props).toMatchObject({ open: true, assignmentCount: 252 });
+    act(dialog(), "onSeeOptions");
+    await page.settle();
+    expect(dialog().props.open).toBe(false);
+    expect(posts).toEqual([]);
+    act(generate(page), "onClick");
+    await page.settle();
+    act(dialog(), "onConfirm");
+    await page.settle();
+    expect(posts).toHaveLength(1);
+    expect(dialog().props.open).toBe(false);
+  });
+
+  it("starts nothing when what the draft holds cannot be read", async () => {
+    const page = await arrive();
+    groupAnswers = false;
+    act(generate(page), "onClick");
+    await page.settle();
+    expect(posts).toEqual([]);
+    expect(page.text()).toContain("Could not check what would be replaced");
+  });
+});
+
+it("the banner is told whether options are on the page", async () => {
+  go.query = "";
+  const page = await arrive();
+  expect(page.get(GuideNudge).props.optionsShown).toBe(false);
+});

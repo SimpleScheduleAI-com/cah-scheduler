@@ -106,7 +106,9 @@ describe("applying a saved option after a leave was approved", () => {
       { who: "away 12", overtime: false },
     ]);
     const [audit] = w.audits("scenario_applied");
-    expect(audit.description).toContain("with 3. 2 shifts were left open");
+    expect(audit.description).toMatch(
+      / of 3 assignments changed( \(\d+ before\))?\. 2 shifts were left open/,
+    );
     expect(audit.newState).toMatchObject({
       assignmentCount: 3,
       leftOpenForLeave: 2,
@@ -136,7 +138,9 @@ describe("applying a saved option after a leave was approved", () => {
       leftOpenForLeave: 0,
       leftOpenReason: null,
     });
-    expect(w.audits("scenario_applied")[0].description).toMatch(/with 5$/);
+    expect(w.audits("scenario_applied")[0].description).toMatch(
+      / of 5 assignments changed/,
+    );
   });
 
   it("a draft that does hold her on a leave day is refused at posting", async () => {

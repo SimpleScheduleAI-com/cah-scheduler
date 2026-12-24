@@ -577,7 +577,7 @@ export function applyReasonRefusal(
     reason.trim().length >= APPLY_REASON_MIN_CHARS
   )
     return null;
-  return `This schedule gives fewer hours to ${n} ${n === 1 ? "nurse who is already under her" : "nurses who are already under their"} contract hours. Give a reason of at least ${APPLY_REASON_MIN_CHARS} characters to apply it; the reason is recorded in the change log.`;
+  return `This schedule gives fewer hours to ${n} ${n === 1 ? "nurse who is" : "nurses who are"} already under their contract hours. Give a reason of at least ${APPLY_REASON_MIN_CHARS} characters to apply it; the reason is recorded in the change log.`;
 }
 
 /** The build Cost would have been on price alone and was refused (`costRefusal`), or null. */
@@ -616,7 +616,7 @@ export function notOfferedSentence(reason: NotOfferedReason): string {
     case "cost_less_coverage":
       return "A cheaper schedule was found, but it covers less than Fairness Optimized: more places unfilled, or more shifts without a charge nurse or supervisor.";
     case "cost_below_contract":
-      return "A cheaper schedule was found, but it gives a nurse who is below her contract hours fewer hours than Fairness Optimized does.";
+      return "A cheaper schedule was found, but it gives a nurse who is below their contract hours fewer hours than Fairness Optimized does.";
     case "cost_none_cheaper":
     default:
       return `No schedule at least $${COST_MIN_SAVING_DOLLARS} cheaper was found.`;

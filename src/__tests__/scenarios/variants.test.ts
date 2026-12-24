@@ -697,7 +697,7 @@ describe("the Cost pick covers no less than the Fairness pick and cuts nobody be
     expect(pickCheapest(pool, fair)).toBeNull();
     expect(costNotOfferedReason(pool, fair)).toBe("cost_below_contract");
     expect(notOfferedSentence("cost_below_contract")).toBe(
-      "A cheaper schedule was found, but it gives a nurse who is below her contract hours fewer hours than Fairness Optimized does.",
+      "A cheaper schedule was found, but it gives a nurse who is below their contract hours fewer hours than Fairness Optimized does.",
     );
   });
 
@@ -1041,7 +1041,7 @@ describe("applying an option with contract cuts needs a reason (1.28.0)", () => 
     expect(APPLY_REASON_MIN_CHARS).toBe(5);
     for (const reason of [undefined, null, 42, "", "   ", " abcd "])
       expect(applyReasonRefusal([cut], reason)).toMatch(
-        /gives fewer hours to 1 nurse who is already under her contract hours\. Give a reason of at least 5 characters/,
+        /gives fewer hours to 1 nurse who is already under their contract hours\. Give a reason of at least 5 characters/,
       );
     expect(applyReasonRefusal([cut, cut], "")).toMatch(
       /gives fewer hours to 2 nurses who are already under their contract hours/,

@@ -931,6 +931,8 @@ describe("getEscalationOptions — a nurse already working that day is listed be
 
     expect(eligible.map((c) => c.staffId)).toEqual(["busy-only"]);
     expect(eligible[0].isAvailable).toBe(false);
+    // The list says what keeps them busy (1.38.1).
+    expect(eligible[0].busyWith).toMatch(/^(Already working|Only .* rest)/);
   });
 });
 

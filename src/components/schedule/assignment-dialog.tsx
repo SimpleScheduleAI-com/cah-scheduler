@@ -69,6 +69,17 @@ interface StaffOption {
   avoidWeekends: boolean;
 }
 
+/** " (contract: 36h)"; nothing for agency and per-diem, who have no contract hours, or for full time. */
+const contractPart = (s: {
+  employmentType: string;
+  standardWeeklyHours: number;
+}) =>
+  hasContract(s) && s.standardWeeklyHours < 40
+    ? ` (contract: ${s.standardWeeklyHours}h)`
+    : "";
+const hasContract = (s: { employmentType: string }) =>
+  s.employmentType !== "agency" && s.employmentType !== "per_diem";
+
 export function AssignmentDialog({
   open,
   onOpenChange,
@@ -165,9 +176,10 @@ export function AssignmentDialog({
         }
         if (ctx && ctx.weeklyHours >= (ctx.standardWeeklyHours ?? 40)) {
           score += 30;
-          reasons.push(
-            `Contract hours reached (${ctx.weeklyHours} of ${ctx.standardWeeklyHours} h this week)`,
-          );
+          if (hasContract(ctx))
+            reasons.push(
+              `Contract hours reached (${ctx.weeklyHours} of ${ctx.standardWeeklyHours} h this week)`,
+            );
         } else if (ctx) {
           score += ctx.weeklyHours; // more hours = higher priority to go home
         }
@@ -376,6 +388,7 @@ export function AssignmentDialog({
                     isWeekend && ctx?.avoidWeekends ? "Avoids weekends" : null;
                   const aboveFTE =
                     ctx &&
+                    hasContract(ctx) &&
                     ctx.standardWeeklyHours < 40 &&
                     ctx.weeklyHours >= ctx.standardWeeklyHours;
 
@@ -410,8 +423,7 @@ export function AssignmentDialog({
                               className={`text-xs ${aboveFTE ? "text-amber-600" : "text-muted-foreground"}`}
                             >
                               {ctx.weeklyHours}h this week
-                              {ctx.standardWeeklyHours < 40 &&
-                                ` (contract: ${ctx.standardWeeklyHours}h)`}
+                              {contractPart(ctx)}
                             </span>
                             {prefMismatch && (
                               <span className="text-xs text-amber-600">
@@ -502,6 +514,7 @@ export function AssignmentDialog({
                             : null;
 
                         const aboveFTE =
+                          hasContract(s) &&
                           s.standardWeeklyHours < 40 &&
                           s.weeklyHours >= s.standardWeeklyHours;
 
@@ -537,8 +550,7 @@ export function AssignmentDialog({
                                   className={`text-xs ${aboveFTE ? "text-amber-600" : "text-muted-foreground"}`}
                                 >
                                   {s.weeklyHours}h this week
-                                  {s.standardWeeklyHours < 40 &&
-                                    ` (contract: ${s.standardWeeklyHours}h)`}
+                                  {contractPart(s)}
                                 </span>
                                 {s.wouldCauseOT && (
                                   <Badge

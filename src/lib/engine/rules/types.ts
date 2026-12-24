@@ -1,3 +1,4 @@
+import type { NamedHoliday } from "@/lib/engine/scheduler/holiday-share";
 import type { FairnessHistory } from "@/lib/history/fairness-history";
 import type { ShiftNeed } from "@/lib/staffing/need";
 
@@ -19,6 +20,18 @@ export interface RuleViolation {
    * approved leave is a Staff Preference Match flag but no unmet preference.
    */
   kind?: "night-before-leave";
+  /** A holiday flag's facts, for a list that says the shared ones once (1.38.1). */
+  holiday?: HolidayFlag;
+}
+
+export interface HolidayFlag {
+  worked: number;
+  /** Holidays of the twelve months not on approved leave or before the hire date. */
+  possible: number;
+  above: boolean;
+  fairNumber: number;
+  /** The ones worked, with the days worked; with none, the possible ones. */
+  named: NamedHoliday[];
 }
 
 export interface AssignmentInfo {

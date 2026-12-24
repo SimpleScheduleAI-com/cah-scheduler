@@ -146,7 +146,7 @@ describe("Cost Optimized with contract cuts on an overstaffed unit (1.28.0)", ()
       "Cost Optimized offered with contract cuts: ",
     );
     expect(costEntry.description).toContain(
-      "This schedule gives fewer hours to 1 nurse who is already under her contract hours. Yolanda Long: 240 hours here, 252 in Fairness Optimized (contract 288).",
+      "This schedule gives fewer hours to 1 nurse who is already under their contract hours. Yolanda Long: 240 hours here, 252 in Fairness Optimized (contract 288).",
     );
     expect(cost.contractCuts).toEqual([
       {
@@ -232,7 +232,7 @@ describe("Cost Optimized with contract cuts on an overstaffed unit (1.28.0)", ()
     expect(contractCutsWarning(card.fairnessFigures, card.figureNames)).toEqual(
       {
         heading:
-          "This schedule gives fewer hours to 1 nurse who is already under her contract hours.",
+          "This schedule gives fewer hours to 1 nurse who is already under their contract hours.",
         lines: [
           "Yolanda Long: 240 hours here, 252 in Fairness Optimized (contract 288)",
         ],

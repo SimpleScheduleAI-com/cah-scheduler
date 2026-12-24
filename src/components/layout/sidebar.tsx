@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
+import { HelpMenu } from "@/components/layout/help-menu";
 import { showsManagerLogout } from "@/lib/layout/chrome";
 import { useSession } from "@/lib/auth/use-session";
 // Single source of truth for the footer version — package.json.version is
@@ -402,7 +403,6 @@ export function Sidebar() {
   const { guide } = useOnboarding();
   const { user, logout } = useSession();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
   const [counts, setCounts] = useState<NotificationCounts | null>(null);
 
   // Next-step beacon target comes from the shared guide; suppressed once the
@@ -564,61 +564,16 @@ export function Sidebar() {
               <p className="text-xs text-muted-foreground/50">v{appVersion}</p>
             </div>
             {/* Help menu — makes the checklist, ⌘K palette and shortcuts discoverable */}
-            <div className="relative">
-              <button
-                type="button"
-                aria-label="Help"
-                onClick={() => setHelpOpen((v) => !v)}
-                className="flex h-7 w-7 items-center justify-center rounded-full border border-muted-foreground/30 text-sm font-semibold text-muted-foreground hover:border-primary hover:text-primary transition-colors"
-              >
-                ?
-              </button>
-              {helpOpen && (
-                <div className="absolute bottom-9 right-0 z-50 w-48 rounded-md border bg-popover p-1 text-sm shadow-md">
-                  <button
-                    type="button"
-                    className="flex w-full items-center rounded px-2.5 py-2 text-left hover:bg-accent hover:text-accent-foreground"
-                    onClick={() => {
-                      localStorage.removeItem("gettingStartedDismissed");
-                      localStorage.removeItem("learnDailyOpsDismissed");
-                      window.dispatchEvent(new Event("reopen-getting-started"));
-                      setHelpOpen(false);
-                      router.push("/dashboard");
-                    }}
-                  >
-                    Getting-started steps
-                  </button>
-                  <button
-                    type="button"
-                    className="flex w-full items-center justify-between rounded px-2.5 py-2 text-left hover:bg-accent hover:text-accent-foreground"
-                    onClick={() => {
-                      window.dispatchEvent(new Event("open-command-palette"));
-                      setHelpOpen(false);
-                    }}
-                  >
-                    Quick navigation
-                    <kbd className="rounded border bg-muted px-1.5 py-0.5 text-[10px]">
-                      {modKey === "⌘" ? "⌘K" : "Ctrl+K"}
-                    </kbd>
-                  </button>
-                  <button
-                    type="button"
-                    className="flex w-full items-center justify-between rounded px-2.5 py-2 text-left hover:bg-accent hover:text-accent-foreground"
-                    onClick={() => {
-                      window.dispatchEvent(
-                        new Event("open-keyboard-shortcuts"),
-                      );
-                      setHelpOpen(false);
-                    }}
-                  >
-                    Keyboard shortcuts
-                    <kbd className="rounded border bg-muted px-1.5 py-0.5 text-[10px]">
-                      ?
-                    </kbd>
-                  </button>
-                </div>
-              )}
-            </div>
+            <HelpMenu
+              pathname={pathname}
+              modKey={modKey}
+              onGettingStarted={() => {
+                localStorage.removeItem("gettingStartedDismissed");
+                localStorage.removeItem("learnDailyOpsDismissed");
+                window.dispatchEvent(new Event("reopen-getting-started"));
+                router.push("/dashboard");
+              }}
+            />
           </div>
         </div>
       </aside>

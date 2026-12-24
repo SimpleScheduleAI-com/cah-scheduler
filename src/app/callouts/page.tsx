@@ -98,6 +98,7 @@ interface ReplacementCandidate {
   reliabilityRating: number;
   source: string;
   isAvailable: boolean;
+  busyWith?: string;
   wouldBeOvertime: boolean;
   isEligible: boolean;
   ineligibilityReasons: string[];
@@ -938,7 +939,8 @@ export default function CalloutsPage() {
                           )}
                           {c.isEligible && !c.isAvailable && (
                             <span className="text-xs text-orange-500">
-                              Busy
+                              Busy that day
+                              {c.busyWith ? `: ${c.busyWith}` : ""}
                             </span>
                           )}
                         </div>
@@ -988,7 +990,7 @@ export default function CalloutsPage() {
                           const cons: { text: string; red?: boolean }[] = [];
                           if (c.wouldBeOvertime)
                             cons.push({
-                              text: `Overtime — ${c.hoursThisWeek}h this week (OT pay applies)`,
+                              text: `Would be paid overtime: already ${c.hoursThisWeek}h this week`,
                             });
                           for (const caution of c.cautions ?? [])
                             cons.push({ text: caution });
@@ -1005,7 +1007,9 @@ export default function CalloutsPage() {
                                   key={i}
                                   className={`flex items-start gap-1 text-xs ${con.red ? "text-red-600" : "text-amber-600"}`}
                                 >
-                                  <span className="mt-px shrink-0">✗</span>
+                                  <span className="mt-px shrink-0">
+                                    {con.red ? "✗" : "⚠"}
+                                  </span>
                                   {con.text}
                                 </li>
                               ))}

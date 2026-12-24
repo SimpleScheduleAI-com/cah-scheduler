@@ -559,7 +559,9 @@ export default function DashboardPage() {
                   </dd>
                   <dt className="text-muted-foreground">Fill rate</dt>
                   <dd className="text-right font-medium">
-                    {c.fillRate}% ({c.filledSlots}/{c.totalSlots} places)
+                    {c.scheduleInfo
+                      ? `${c.fillRate}% (${c.filledSlots}/${c.totalSlots} places)`
+                      : "No schedule yet"}
                   </dd>
                   <dt className="text-muted-foreground">
                     Shifts that need attention

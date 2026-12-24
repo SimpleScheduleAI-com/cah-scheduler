@@ -60,7 +60,7 @@ export const preferenceMatchRule: RuleEvaluator = {
               a.date,
               isRegularStaff(staff) && !staff.weekendExempt,
             )
-              ? " (a Saturday or Sunday day off gives way when keeping it would put another nurse over her weekend limit or her most weekends in a row, or leave another nurse a single-day weekend)"
+              ? " (a Saturday or Sunday day off gives way when keeping it would put another nurse over the weekend limit or the most weekends in a row, or leave another nurse a single-day weekend)"
               : ""
           }`,
           penaltyScore: 0.7,

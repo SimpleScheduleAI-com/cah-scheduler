@@ -212,7 +212,7 @@ export function StaffTable({
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-7 px-2"
+                className="h-7 px-2 print:hidden"
                 onClick={() => onEdit(s.id)}
               >
                 Edit

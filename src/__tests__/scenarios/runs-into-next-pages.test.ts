@@ -28,7 +28,7 @@ vi.mock("next/navigation", () => ({
 setUpLeaveDatabase();
 
 const HOLIDAYS =
-  "becky Test worked Christmas (Fri, Dec 25); above her fair number of 0.9";
+  "Holidays: 1 of 2 possible (Christmas); above a fair number of 0.9";
 
 it("the schedule page and the card say it", async () => {
   const w = await leaveWorld();
@@ -93,7 +93,14 @@ it("the schedule page and the card say it", async () => {
             ruleName: "Holiday Fairness",
             shiftId: "",
             staffId: "becky",
-            description: HOLIDAYS,
+            description: "becky Test has worked Christmas",
+            holiday: {
+              worked: 1,
+              possible: 2,
+              above: true,
+              fairNumber: 0.9,
+              named: [{ name: "Christmas", days: ["2026-12-25"] }],
+            },
           },
         ],
       });
@@ -107,6 +114,7 @@ it("the schedule page and the card say it", async () => {
   expect(page.text()).toContain(LINE);
   // The flag panel names the holidays, not only the rule.
   expect(page.text()).toContain(HOLIDAYS);
+  expect(page.text().split("Christmas (Fri, Dec 25)")).toHaveLength(2);
 
   const shell = mount(ScenariosPage);
   const content = shell.all().find((e) => typeof e.type === "function")!;

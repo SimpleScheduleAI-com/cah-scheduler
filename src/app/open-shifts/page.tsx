@@ -619,7 +619,7 @@ export default function CoverageRequestsPage() {
                           const cons: { text: string; red?: boolean }[] = [];
                           if (candidate.isOvertime)
                             cons.push({
-                              text: `Overtime — ${candidate.hoursThisWeek}h this week (+${selectedRequest.durationHours}h = OT cost)`,
+                              text: `Would be paid overtime: already ${candidate.hoursThisWeek}h this week, and this shift is ${selectedRequest.durationHours}h`,
                             });
                           for (const caution of candidate.cautions ?? [])
                             cons.push({ text: caution });
@@ -639,7 +639,9 @@ export default function CoverageRequestsPage() {
                                   key={i}
                                   className={`flex items-start gap-1.5 text-xs ${con.red ? "text-red-600" : "text-amber-600"}`}
                                 >
-                                  <span className="mt-px shrink-0">✗</span>
+                                  <span className="mt-px shrink-0">
+                                    {con.red ? "✗" : "⚠"}
+                                  </span>
                                   {con.text}
                                 </li>
                               ))}
@@ -778,7 +780,7 @@ export default function CoverageRequestsPage() {
                                 key={caution}
                                 className="text-xs text-amber-600"
                               >
-                                ✗ {caution}
+                                ⚠ {caution}
                               </p>
                             ))}
                           </div>

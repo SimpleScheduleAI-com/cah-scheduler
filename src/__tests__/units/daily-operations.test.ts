@@ -856,7 +856,7 @@ const NEW_STAFF = {
   icuCompetencyLevel: 3,
 };
 const NO_UNIT_MESSAGE =
-  "A float-pool nurse needs at least one unit she is trained for. Tick her units under Cross-Trained Units.";
+  "A float-pool nurse needs at least one unit they are trained for. Tick their units under Cross-Trained Units.";
 
 describe("staff API: no home unit and no cross-trained unit", () => {
   it("POST refuses a non-agency nurse with that sentence and stores nothing", async () => {

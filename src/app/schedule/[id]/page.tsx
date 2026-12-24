@@ -26,6 +26,8 @@ import {
 } from "@/lib/scenarios/generate-all-confirm";
 import { formatDateOnly, formatDateRange } from "@/lib/date/display";
 import { hospitalToday } from "@/lib/date/hospital-time";
+import type { HolidayFlag } from "@/lib/engine/rules/types";
+import { holidayFlagWords } from "@/lib/schedules/holiday-flags";
 import { printedStatus, scheduleHeading } from "@/lib/schedules/heading";
 import { isWeekend as isWeekendDate } from "@/lib/date/week";
 import { fetchJson, FetchJsonError } from "@/lib/fetch-json";
@@ -119,6 +121,8 @@ interface ScheduleData {
   shareNames?: Record<string, string>;
   /** Why this schedule does not count for cover or history; null when it does. */
   notCounted?: string | null;
+  /** Which option it holds, and whether it was changed since; null before the first generation. */
+  optionAppliedLine?: string | null;
   /** Weekends in a row as the schedule stands, earlier schedules counted (1.34.0); null on an empty schedule. */
   weekendRunsLine?: string | null;
   /** The option cards' line on unmet preferences, for the schedule as it stands (1.38.0). */
@@ -150,6 +154,7 @@ interface RuleViolation {
   description: string;
   penaltyScore?: number;
   kind?: "night-before-leave";
+  holiday?: HolidayFlag;
 }
 
 interface EvalResult {
@@ -785,6 +790,11 @@ export default function ScheduleBuilderPage() {
             {formatDateRange(schedule.startDate, schedule.endDate)} |{" "}
             {schedule.unit}
           </p>
+          {schedule.optionAppliedLine && (
+            <p className="mt-1 text-sm text-white/80">
+              {schedule.optionAppliedLine}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Badge
@@ -1021,6 +1031,11 @@ export default function ScheduleBuilderPage() {
             // Build staff name lookup from all assignments
             const staffNames = staffNamesOf(schedule.shifts);
 
+            // The holidays and their days once, over the list (1.38.1).
+            const holidayWords = holidayFlagWords(
+              evaluation.softViolations.flatMap((v) => v.holiday ?? []),
+            );
+
             // Group soft violations by staff member
             const staffViolationMap = new Map<
               string,
@@ -1041,9 +1056,8 @@ export default function ScheduleBuilderPage() {
                 };
                 entry.count++;
                 entry.rules.add(isPreferenceFlag(v) ? PREFERENCES : v.ruleName);
-                // It names the holidays and their days (1.37.0).
-                if (v.ruleId === "holiday-fairness")
-                  entry.holidays.push(v.description);
+                if (v.holiday)
+                  entry.holidays.push(holidayWords.line(v.holiday));
                 staffViolationMap.set(v.staffId, entry);
               }
             }
@@ -1135,6 +1149,11 @@ export default function ScheduleBuilderPage() {
                           <p className="mb-1.5 text-xs font-medium text-muted-foreground">
                             Affected staff (most impacted first):
                           </p>
+                          {holidayWords.heading && (
+                            <p className="mb-1.5 text-xs text-muted-foreground">
+                              {holidayWords.heading}
+                            </p>
+                          )}
                           <ul className="space-y-1.5">
                             {flaggedShown.map(
                               ({ name, count, rules, holidays }) => (
@@ -1175,7 +1194,8 @@ export default function ScheduleBuilderPage() {
                       )}
 
                       <p className="mt-3 text-xs text-muted-foreground">
-                        A nurse who works 4 shifts she asked not to counts as 4.
+                        A nurse who works 4 shifts they asked not to counts as
+                        4.
                         {(schedule.unmetPreferences ?? 0) > 0 && (
                           <>
                             {" "}
@@ -1241,8 +1261,8 @@ export default function ScheduleBuilderPage() {
                 </summary>
                 <p className="mt-2 text-xs text-muted-foreground">
                   Contract is each nurse&apos;s FTE over this schedule&apos;s
-                  dates, less approved leave and less the hours she already
-                  holds in other units.
+                  dates, less approved leave and less the hours already held in
+                  other units.
                 </p>
                 <table className="mt-2 w-full text-sm">
                   <thead>

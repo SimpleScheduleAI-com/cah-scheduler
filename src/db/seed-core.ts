@@ -1082,7 +1082,7 @@ export async function seedDatabase(
       ruleType: "hard" as const,
       category: "staffing" as const,
       description:
-        "A nurse works only in her home unit or a unit she is cross-trained for. Always active.",
+        "A nurse works only in their home unit or a unit they are cross-trained for. Always active.",
       parameters: { evaluator: "unit-qualification" },
       weight: 1.0,
     },

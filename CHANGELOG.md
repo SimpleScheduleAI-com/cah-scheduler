@@ -6,6 +6,57 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.38.1] - 2026-12-24
+
+Corrections to 1.38.0 after a walk through it in a browser. The schedules made and the rules are
+the same. No database change.
+
+### Fixed
+
+- **Generate Schedule stayed greyed after a run** on the variants page. The page had read the
+  schedule's run while it was under way and never read it again. It is free now when the run ends,
+  fails or is gone, and a run already under way is followed without its address.
+- **Generate on the variants page replaced a filled draft without asking.** It asks what the
+  schedule page asks, and starts nothing when it cannot read what the draft holds.
+- **The Cost card understated its price.** After "Less fair because" it now says what the order of
+  the options does not compare, only where Cost Optimized is worse: "Also: 13 shifts with extra
+  hours above contract where Fairness Optimized has 5; 12 holiday flags where Fairness Optimized
+  has 5." They are counted by the schedule page's own rules, so the page shows the same numbers
+  after applying. The order and the choice are unchanged.
+- **The Help menu** closes on Escape, on a click outside it and when the page changes.
+- **"Your schedule is generated"** no longer stands over "No schedule options yet".
+
+### Changed
+
+- **No text calls a person she or he:** the app does not know. A test reads every text in the app.
+- **Fairness Flags** says the holidays and their days once, over the list; each nurse's row says how
+  many of how many, and the fair number.
+- **The option cards say things once:** one nurse over the weekend limit is not also "1 weekend over
+  the limit"; when every unmet preference is a Saturday or Sunday day off, one line has the shifts
+  and the nurses. Each "Why?" says what it answers.
+- **Applying an option:** the audit says "Option ... applied to the schedule: 98 of 252 assignments
+  changed", and the schedule page says under its name which option it holds, and "changed since"
+  when it is not exactly that any more.
+- **Smaller:** a unit without a schedule says "No schedule yet" instead of "0% (0/0 places)"; no
+  "(contract: 0h)" for agency and per-diem; the replacement lists say what somebody is busy with and
+  mark what the manager may decide with a warning, not a cross; the title of Analytics prints and
+  the Staff buttons do not.
+
+### Files
+
+- New: `src/lib/scenarios/option-flags.ts`, `option-applied.ts`, `src/lib/schedules/holiday-flags.ts`,
+  `src/components/layout/help-menu.tsx`
+- `src/app/scenarios/page.tsx`, the schedule, dashboard, analytics, staff, callouts, open-shifts and
+  audit pages, `src/lib/scenarios/variant-wording.ts`, `variants.ts`, `src/lib/onboarding/guide.ts`,
+  `src/lib/callout/escalation.ts`, `src/app/api/scenarios/route.ts`, `scenarios/[id]/route.ts`,
+  `schedules/[id]/route.ts`; in the engine only words and the facts beside them
+  (`rules/weekend-holiday-fairness.ts`, `preference-match.ts`, `types.ts`)
+- Tests: new `scenarios/variants-page-run`, `layout/help-menu`, `schedules/holiday-flags`,
+  `wording/no-gendered-words`; more cases in `scenarios/variant-wording`, `apply-contract-cuts`,
+  `integration/short-staffed-sample`; `integration/weekends-over-six-months` holds the third schedule
+  to one fixed limit
+- Documents: `RULES_SPECIFICATION.md` (§4.4), `CLAUDE.md`, `docs/05`, `07`, `11`, `docs/DECISIONS.md`
+
 ## [1.38.0] - 2026-12-24
 
 What a first-time viewer noticed on a walk through the product: printing, numbers that seemed to
@@ -108,7 +159,7 @@ think we will need to handle that bit." No database change.
 - **60 later schedules, made from the same starting point by both versions:** 17 Fairness and 7
   Cost schedules change. None is worse on cover, overtime, preferences, agency, weekends in a row
   or single weekend days. Two more nurses stay below their fair number (87 to 89, of 60
-  schedules), and two nurses read the new reason on the card.
+  schedules; 87 to 93 when each version builds on its own earlier schedules), and two nurses read the new reason on the card.
 
 ### Not changed
 

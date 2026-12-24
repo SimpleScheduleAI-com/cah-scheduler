@@ -48,8 +48,8 @@ const actionLabels: Record<string, string> = {
   archived: "Archived",
   callout_logged: "Callout Logged",
   callout_filled: "Callout Filled",
-  scenario_selected: "Scenario Selected",
-  scenario_rejected: "Scenario Rejected",
+  scenario_selected: "Option Selected",
+  scenario_rejected: "Option Rejected",
   swap_requested: "Swap Requested",
   swap_approved: "Swap Approved",
   open_swap_approved: "Open Swap Approved",
@@ -220,7 +220,7 @@ export default function AuditPage() {
             <SelectItem value="leave_requested">Leave Requested</SelectItem>
             <SelectItem value="leave_approved">Leave Approved</SelectItem>
             <SelectItem value="leave_denied">Leave Denied</SelectItem>
-            <SelectItem value="scenario_selected">Scenario Selected</SelectItem>
+            <SelectItem value="scenario_selected">Option Selected</SelectItem>
             <SelectItem value="override_hard_rule">
               Hard Rule Override
             </SelectItem>

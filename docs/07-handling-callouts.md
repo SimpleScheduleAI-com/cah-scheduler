@@ -211,7 +211,7 @@ the three best choices, so an agency nurse appears only when fewer than three of
 your own staff can cover the shift. Click **Show all** to see everybody.
 
 A nurse whose other shift that day overlaps this one, or leaves her less than 10
-hours of rest, is marked "Busy" and cannot be assigned. She is listed only when fewer than three nurses can be
+hours of rest, is marked "Busy that day", with the reason, and cannot be assigned. She is listed only when fewer than three nurses can be
 assigned, and always below them.
 
 **The rules are checked again when you click Assign.** The list may be a few

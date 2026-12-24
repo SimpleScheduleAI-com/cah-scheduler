@@ -37,6 +37,7 @@ interface ScenarioRow {
   estimatedCost: { total: number };
   assignmentSnapshot: { shiftId: string; staffId: string }[] | null;
   facts: { overtimeShifts: number; preferencesNotMet: number | null };
+  alsoWorseLine: string | null;
   comparison: {
     dollars: number | null;
     preferencesNotMet: number | null;
@@ -209,6 +210,36 @@ describe("the short-staffed sample", () => {
     // schedule breaks no hard rule. (two-cards-bounds.test.ts checks every
     // offered Cost row the same way.)
     expect(pairsOf(cost)).not.toEqual(pairsOf(fair));
+
+    // (f) The flags the card counts for each option are the ones the schedule
+    // page shows with that option applied (1.38.1); the card's line says what
+    // Cost has more of, and nothing else.
+    const { evaluateSchedule } = await import("@/lib/engine/rule-engine");
+    const { optionFlagsOf } = await import("@/lib/scenarios/option-flags");
+    const { alsoWorseLine } = await import("@/lib/scenarios/variant-wording");
+    const onThePage = () => {
+      const flags = evaluateSchedule(g.scheduleId).softViolations;
+      const of = (id: string) => flags.filter((v) => v.ruleId === id).length;
+      return {
+        extraHours: of("extra-hours"),
+        holidays: of("holiday-fairness"),
+      };
+    };
+    const count = optionFlagsOf(g.scheduleId);
+    const fairFlags = onThePage();
+    expect(count(fair.assignmentSnapshot!)).toEqual(fairFlags);
+    const costFlags = count(cost.assignmentSnapshot!);
+    expect(costFlags.extraHours + fairFlags.extraHours).toBeGreaterThan(0);
+    // This roster: 13 against 5 and 12 against 5 when it was written.
+    expect(cost.alsoWorseLine).toMatch(/^Also: \d+ shifts with extra hours/);
+    expect(cost.alsoWorseLine).toBe(alsoWorseLine(costFlags, fairFlags));
+    expect(fair.alsoWorseLine).toBeNull();
+    const { optionAppliedLine } =
+      await import("@/lib/scenarios/option-applied");
+    expect(optionAppliedLine(g.scheduleId)).toBe(
+      "Option applied: Fairness Optimized",
+    );
+
     const scenarioRoute = await import("@/app/api/scenarios/[id]/route");
     const applied = await scenarioRoute.PUT(
       new Request(`http://localhost/api/scenarios/${cost.id}`, {
@@ -218,7 +249,10 @@ describe("the short-staffed sample", () => {
       { params: Promise.resolve({ id: cost.id }) },
     );
     expect(applied.status).toBe(200);
-    const { evaluateSchedule } = await import("@/lib/engine/rule-engine");
+    expect(onThePage()).toEqual(costFlags);
+    expect(optionAppliedLine(g.scheduleId)).toBe(
+      "Option applied: Cost Optimized",
+    );
     expect(
       evaluateSchedule(g.scheduleId).hardViolations.map(
         (v) => `[${v.ruleId}] ${v.description}`,

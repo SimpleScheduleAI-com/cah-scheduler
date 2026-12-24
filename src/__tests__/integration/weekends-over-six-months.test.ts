@@ -301,14 +301,12 @@ describe("three schedules in a row (the stage's gate)", () => {
       expect(spread(third)).toBeLessThan(3.5);
       // And it does not grow from schedule to schedule, as it did on 1.34.2:
       // 2.1 to 2.6, 3.1 to 2.6 and 2.8 to 2.2 for seeds 1 to 3 (1.36.0). It may
-      // widen a little, by less than one weekend: weekends come whole, and
-      // cover, overtime and wishes come first. A second schedule more even than
-      // the 2.1 this was set on does not make the third one worse (1.37.5: seed
-      // 1 goes 1.5 to 2.7, where 1.37.4 went 2.1 to 2.7; over 12 seeds the third
-      // one is 2.69 on average, before 2.72).
-      expect(spread(third)).toBeLessThanOrEqual(
-        Math.max(spread(second), 2.1) + 0.75,
-      );
+      // widen a little: weekends come whole, and cover, overtime and wishes come
+      // first. One fixed limit on the third schedule, not one that moves with
+      // the second: a second schedule that came out more even does not make the
+      // third one worse, and a looser second one must not excuse it (1.37.5:
+      // seed 1 goes 1.5 to 2.7, where 1.37.4 went 2.1 to 2.7).
+      expect(spread(third)).toBeLessThanOrEqual(2.75);
 
       // The export and Analytics give the same numbers.
       const numbers = new Map(

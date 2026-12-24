@@ -271,7 +271,7 @@ describe("the fair number over six months", () => {
     ]);
     const words = weekendShareWords(figures, { b: "Bea N" }, "generated")!;
     expect(words.low!.shown).toContain(
-      "on leave for 3 of the 12; works every weekend she can in this schedule",
+      "on leave for 3 of the 12; works every weekend possible in this schedule",
     );
     expect(words.low!.shown).not.toContain("no trade was possible");
   });

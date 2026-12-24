@@ -7,7 +7,7 @@ import { useOnboarding } from "@/lib/onboarding/use-onboarding";
 import { getNudge } from "@/lib/onboarding/guide";
 
 /**
- * One-line contextual "do this next" banner for the first cycle. Fully propless:
+ * One-line contextual "do this next" banner for the first cycle:
  * it reads the derived stage from the onboarding hook and the current page from
  * the router, then resolves the right copy. Renders nothing when the guide is
  * still loading, dismissed, or has nothing to say on this page — so pages just
@@ -15,7 +15,12 @@ import { getNudge } from "@/lib/onboarding/guide";
  *
  * The pulsing dot matches the sidebar next-step beacon so users connect the two.
  */
-export function GuideNudge() {
+export function GuideNudge({
+  optionsShown = true,
+}: {
+  /** On the variants page: whether options are on screen (1.38.1). */
+  optionsShown?: boolean;
+}) {
   const { guide, practice, visits, markStaffReviewed, markLearnStep } =
     useOnboarding();
   const pathname = usePathname();
@@ -28,7 +33,8 @@ export function GuideNudge() {
     pathname,
     guide.activeScheduleId,
     practice,
-    visits
+    visits,
+    optionsShown,
   );
   if (!nudge) return null;
 

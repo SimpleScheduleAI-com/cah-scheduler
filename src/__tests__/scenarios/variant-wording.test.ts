@@ -16,7 +16,9 @@ import {
   weekendDaysOffLine,
   weekendHandOffFolded,
   isLegacySchedule,
+  alsoWorseLine,
   lessFairLine,
+  preferenceCardLines,
   notOfferedSentence,
   overtimeLine,
   preferencesLine,
@@ -669,7 +671,7 @@ describe("finalFillLine (1.27.1)", () => {
   });
   it("says how many nurses gave up a place and how many shifts keep one extra nurse", () => {
     expect(finalFillLine(filled(1, 0))).toBe(
-      "Charge nurse or supervisor added in the final check: 1 nurse gave up her shift (agency, per-diem, on overtime that week, or still at contract hours)",
+      "Charge nurse or supervisor added in the final check: 1 nurse gave up their shift (agency, per-diem, on overtime that week, or still at contract hours)",
     );
     expect(finalFillLine(filled(0, 2))).toBe(
       "Charge nurse or supervisor added in the final check: 2 shifts keep one extra nurse, because the charge nurse or supervisor had to join and nobody on the shift could give up a place",
@@ -1171,7 +1173,7 @@ describe("the contract-cut warning of a Cost option (1.28.0)", () => {
       ),
     ).toEqual({
       heading:
-        "This schedule gives fewer hours to 1 nurse who is already under her contract hours.",
+        "This schedule gives fewer hours to 1 nurse who is already under their contract hours.",
       lines: [
         "Yolanda Long: 240 hours here, 252 in Fairness Optimized (contract 288)",
       ],
@@ -1468,7 +1470,7 @@ describe("weekends per nurse (1.33.0)", () => {
 
   it("a trade refused for contract hours is said as that (1.37.5)", () => {
     expect(lowLine(low("marcus", { tradeWorse: "below contract" }))).toBe(
-      "Still low: Marcus Reyes, 0 weekends (a trade would have left a nurse short of her contract hours in a week).",
+      "Still low: Marcus Reyes, 0 weekends (a trade would have left a nurse short of contract hours in a week).",
     );
   });
 
@@ -1561,5 +1563,119 @@ describe("weekends per nurse (1.33.0)", () => {
       more: "and 2 more",
       rest: [`${GONE_NURSE_NAME}, 0 weekends`, "Yolanda Long, 0 weekends"],
     });
+  });
+});
+
+describe("said once (1.38.1)", () => {
+  const compared = (fairness: FairnessFigures, cost: FairnessFigures) =>
+    lessFairLine({
+      dollars: -90,
+      agencyShifts: 0,
+      floatShifts: null,
+      decidingStep: "staffOvertime",
+      figures: { fairness, cost },
+    });
+  const limit = (mostOver: number, totalOver: number) =>
+    ({
+      limit: 2,
+      weekends: 4,
+      most: worst(2, []),
+      over: [],
+      mostOver,
+      totalOver,
+      singleDays: 0,
+      weekendDaysOff: { misses: 0, staffIds: [] },
+    }) as unknown as FairnessFigures["weekendLimit"];
+
+  it("one nurse has all of it and Fairness none: the total does not say it again", () => {
+    expect(
+      compared(
+        figures({ weekendLimit: limit(0, 0) }),
+        figures({ weekendLimit: limit(1, 1) }),
+      ),
+    ).toBe(
+      "Less fair because: one nurse works 1 weekend over the unit's weekend limit where Fairness Optimized has none.",
+    );
+    expect(
+      compared(
+        figures(),
+        figures({ staffOvertime: 1, mostOvertime: worst(1, ["ann"]) }),
+      ),
+    ).toBe(
+      "Less fair because: one nurse works 1 overtime shift where Fairness Optimized has none.",
+    );
+  });
+
+  it("two facts stay two, and the total says that it is one", () => {
+    expect(
+      compared(
+        figures({ weekendLimit: limit(0, 0) }),
+        figures({ weekendLimit: limit(1, 3) }),
+      ),
+    ).toBe(
+      "Less fair because: one nurse works 1 weekend over the unit's weekend limit where Fairness Optimized has none; 3 weekends over the unit's weekend limit in all where Fairness Optimized has none.",
+    );
+    expect(
+      compared(
+        figures({ weekendLimit: limit(1, 1) }),
+        figures({ weekendLimit: limit(2, 2) }),
+      ),
+    ).toContain("2 weekends over the unit's weekend limit in all");
+  });
+
+  const daysOff = (misses: number, nurses: number, others = 0) =>
+    figures({
+      unmetPreferences: others,
+      mostUnmetPreferences: worst(others, others ? ["ann"] : []),
+      weekendLimit: {
+        ...limit(0, 0),
+        weekendDaysOff: {
+          misses,
+          staffIds: Array.from({ length: nurses }, (_, i) => `n${i}`),
+        },
+      } as FairnessFigures["weekendLimit"],
+    });
+
+  it("every unmet preference a weekend day off: one line with both numbers and its reason", () => {
+    const said = preferenceCardLines(daysOff(8, 7), {});
+    expect(said.preferences).toBe(
+      "Unmet preferences: 8, all Saturday or Sunday days off, worked by 7 nurses",
+    );
+    expect(said.weekendDaysOff).toMatchObject({
+      short: "",
+      ask: "Why do days off give way?",
+    });
+    expect(said.weekendDaysOff!.why).toContain("such a day off gives way");
+    expect(preferenceCardLines(daysOff(1, 1), {}).preferences).toBe(
+      "Unmet preferences: 1, a Saturday or Sunday day off, worked by 1 nurse",
+    );
+  });
+
+  it("others among them: both lines; none: no line on days off", () => {
+    const mixed = preferenceCardLines(daysOff(8, 7, 3), { ann: "Ann Lee" });
+    expect(mixed.preferences).toContain("11 in total, 8 of them");
+    expect(mixed.weekendDaysOff!.short).toBe(
+      "Weekend days off: 7 nurses worked a preferred Saturday or Sunday off (8 shifts)",
+    );
+    expect(preferenceCardLines(figures(), {})).toEqual({
+      preferences: "Unmet preferences: none",
+      weekendDaysOff: null,
+    });
+  });
+});
+
+describe("alsoWorseLine (1.38.1)", () => {
+  const f = (extraHours: number, holidays: number) => ({
+    extraHours,
+    holidays,
+  });
+  it("names only the flags Cost has more of", () => {
+    expect(alsoWorseLine(f(9, 6), f(5, 4))).toBe(
+      "Also: 9 shifts with extra hours above contract where Fairness Optimized has 5; 6 holiday flags where Fairness Optimized has 4.",
+    );
+    expect(alsoWorseLine(f(1, 2), f(0, 4))).toBe(
+      "Also: 1 shift with extra hours above contract where Fairness Optimized has none.",
+    );
+    expect(alsoWorseLine(f(5, 3), f(5, 4))).toBeNull();
   });
 });

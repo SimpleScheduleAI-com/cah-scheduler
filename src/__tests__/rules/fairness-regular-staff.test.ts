@@ -133,7 +133,7 @@ describe("holiday-fairness: regular staff on this schedule, averaged over regula
       person("c", "full_time"),
     );
     expect(violations.map((v) => v.staffId)).toEqual(["a"]);
-    expect(violations[0].description).toContain("above her fair number of 1.0");
+    expect(violations[0].description).toContain("above a fair number of 1.0");
   });
 
   it("per-diem and agency nurses who worked every holiday are not flagged", () => {
@@ -221,8 +221,8 @@ describe("holiday-fairness: regular staff on this schedule, averaged over regula
       person("pd", "per_diem"),
     );
     expect(violations.map((v) => v.staffId)).toEqual(["a"]);
-    expect(violations[0].description).toContain("; 3 of the 5 holidays");
-    expect(violations[0].description).toContain("above her fair number of 1.0");
+    expect(violations[0].description).toContain("; 3 of 5 possible holidays");
+    expect(violations[0].description).toContain("above a fair number of 1.0");
   });
 
   it("a regular nurse with no assignment in this schedule is not flagged", () => {

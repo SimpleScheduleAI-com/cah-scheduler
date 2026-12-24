@@ -218,7 +218,7 @@ export default function AnalyticsPage() {
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold bg-linear-to-r from-primary to-blue-600 bg-clip-text text-transparent">
+          <h1 className="text-3xl font-bold bg-linear-to-r from-primary to-blue-600 bg-clip-text text-transparent print:bg-none print:text-foreground">
             Analytics & Insights
           </h1>
           <p className="text-muted-foreground mt-1">
@@ -501,8 +501,9 @@ export default function AnalyticsPage() {
               <CardDescription>
                 Regular nurses who share the weekends of this unit, earlier
                 schedules and this one together. The fair number follows each
-                nurse&apos;s hours and the weekends she was here: approved leave
-                and the time before her hire date are not held against her.
+                nurse&apos;s hours and the weekends they were here: approved
+                leave and the time before the hire date are not held against
+                them.
               </CardDescription>
             </CardHeader>
             <CardContent>

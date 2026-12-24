@@ -1,5 +1,10 @@
 import { inSchedulesNamed } from "@/lib/staffing/outside-conflicts";
-import type { RuleEvaluator, RuleContext, RuleViolation } from "./types";
+import type {
+  HolidayFlag,
+  RuleContext,
+  RuleEvaluator,
+  RuleViolation,
+} from "./types";
 import { isRegularStaff } from "@/lib/engine/scheduler/contract";
 import {
   addDays,
@@ -23,10 +28,8 @@ import {
   holidayFacts,
   holidaysBehind,
   holidaysWorkedByStaff,
-  type HolidayCount,
-  type NamedHoliday,
 } from "@/lib/engine/scheduler/holiday-share";
-import { formatDay } from "@/lib/date/display";
+import { holidayWithDays, inOrder } from "@/lib/schedules/holiday-flags";
 import { WEEKEND_LIMIT_RULE_NAME } from "./rule-names";
 
 /** What the Fairness Flags card shows for the weekend limit (it read "Weekend Shifts Required" before 1.26.0). */
@@ -229,21 +232,13 @@ export const consecutiveWeekendRule: RuleEvaluator = {
   },
 };
 
-/** "a", "a and b", "a, b and c". */
-const inOrder = (parts: string[]): string =>
-  parts.length < 2
-    ? parts.join()
-    : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
-
 /** The flag names the holidays it counts, with their days (1.37.0). */
-function holidayWords(c: HolidayCount, holidays: NamedHoliday[]): string {
-  const named = inOrder(
-    holidays.map((h) => `${h.name} (${h.days.map(formatDay).join(" and ")})`),
-  );
-  const could = `${c.had.size} ${c.had.size === 1 ? "holiday" : "holidays"} she could work in the twelve months that end with this schedule`;
-  return c.worked > 0
-    ? `has worked or is scheduled for ${named}; ${c.worked} of the ${could},`
-    : `has worked or is scheduled for none of the ${could}: ${named};`;
+function holidayWords({ worked, possible, named }: HolidayFlag): string {
+  const names = inOrder(named.map(holidayWithDays));
+  const of = `${possible} possible ${possible === 1 ? "holiday" : "holidays"} in the twelve months that end with this schedule`;
+  return worked > 0
+    ? `has worked or is scheduled for ${names}; ${worked} of ${of},`
+    : `has worked or is scheduled for none of ${of}: ${names};`;
 }
 
 /**
@@ -276,13 +271,21 @@ export const holidayFairnessRule: RuleEvaluator = {
       const above = c.ahead > 1 + 1e-9;
       if (!above && c.ahead >= -1 - 1e-9) continue;
       const s = context.staffMap.get(staffId)!;
+      const holiday: HolidayFlag = {
+        worked: c.worked,
+        possible: c.had.size,
+        above,
+        fairNumber: c.fair,
+        named: holidaysBehind(staffId, c, context.assignments, context),
+      };
       violations.push({
         ruleId: "holiday-fairness",
         ruleName: "Holiday Fairness",
         ruleType: "soft",
         shiftId: "",
         staffId,
-        description: `${s.firstName} ${s.lastName} ${holidayWords(c, holidaysBehind(staffId, c, context.assignments, context))} ${above ? "above" : "below"} her fair number of ${c.fair.toFixed(1)}`,
+        description: `${s.firstName} ${s.lastName} ${holidayWords(holiday)} ${above ? "above" : "below"} a fair number of ${c.fair.toFixed(1)}`,
+        holiday,
         penaltyScore: Math.abs(c.ahead) * (above ? 0.4 : 0.3),
       });
     }

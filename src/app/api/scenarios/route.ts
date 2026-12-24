@@ -22,8 +22,10 @@ import {
 import { changedSinceMade } from "@/lib/scenarios/changed-since";
 import { staffNamedInShare } from "@/lib/scenarios/fairness-order";
 import { runsIntoNextOf } from "@/lib/scenarios/runs-into-next";
+import { optionFlagsOf } from "@/lib/scenarios/option-flags";
 import {
   GONE_NURSE_NAME,
+  alsoWorseLine,
   runsIntoNextLine,
 } from "@/lib/scenarios/variant-wording";
 import {
@@ -255,8 +257,16 @@ export async function GET(request: Request) {
               nameOf,
             )
           : null;
+      // Flags the order does not compare, by the schedule page's own rules.
+      const flagsOf = compared && fair ? optionFlagsOf(row.scheduleId) : null;
       return {
         ...row,
+        alsoWorseLine:
+          flagsOf &&
+          alsoWorseLine(
+            flagsOf(row.assignmentSnapshot ?? []),
+            flagsOf(fair?.assignmentSnapshot ?? []),
+          ),
         /** The figures are not today's any more: the card says so. */
         figuresChangedSince: changedSince.get(row.scheduleId) ?? false,
         /** Counted with the next schedule as it is today, as on the schedule page. */

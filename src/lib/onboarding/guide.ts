@@ -592,6 +592,8 @@ export function getNudge(
   activeScheduleId: string | null,
   practice?: PracticeStatus | null,
   visits?: LearnVisitFlags,
+  /** On the variants page: false while no options are on screen. */
+  optionsShown = true,
 ): Nudge | null {
   // S6 guided practice loop — only speaks while practice is active.
   if (stage === "S6") {
@@ -673,7 +675,10 @@ export function getNudge(
       }
       if (isScheduleList(pathname) || pathname.startsWith("/scenarios")) {
         return {
-          message: "Your schedule is generated — open it and hit Publish.",
+          message:
+            optionsShown || !pathname.startsWith("/scenarios")
+              ? "Your schedule is generated — open it and hit Publish."
+              : "A schedule is ready to publish. Choose it below to see its options, or open it and hit Publish.",
           href: activeScheduleId
             ? `/schedule/${activeScheduleId}`
             : "/schedule",

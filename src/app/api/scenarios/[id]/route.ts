@@ -73,7 +73,7 @@ export async function PUT(
       return NextResponse.json(
         {
           error:
-            "Scenario has no assignment snapshot — regenerate the schedule to fix this",
+            "This option was stored without its shifts. Generate the schedule again.",
         },
         { status: 400 },
       );
@@ -122,12 +122,17 @@ export async function PUT(
     // Applying replaces the schedule's assignments; not while it is being generated.
     const blocked = generationBlock(scheduleId);
     if (blocked) return blocked;
-    const prevCount = db
-      .select({ status: assignment.status })
+    const before = db
+      .select({
+        status: assignment.status,
+        shiftId: assignment.shiftId,
+        staffId: assignment.staffId,
+      })
       .from(assignment)
       .where(eq(assignment.scheduleId, scheduleId))
       .all()
-      .filter((a) => isWorkingStatus(a.status)).length;
+      .filter((a) => isWorkingStatus(a.status));
+    const prevCount = before.length;
 
     const allScenarios = db
       .select()
@@ -287,6 +292,12 @@ export async function PUT(
     }
     tellClosedRequests(closed);
 
+    // Counted as the card counts "Changes 98 of 252 assignments".
+    const heldBefore = new Set(before.map((a) => `${a.shiftId} ${a.staffId}`));
+    const changed = placed.filter(
+      (a) => !heldBefore.has(`${a.shiftId} ${a.staffId}`),
+    ).length;
+
     // Audit entry (outside transaction — non-critical)
     db.insert(exceptionLog)
       .values({
@@ -294,7 +305,8 @@ export async function PUT(
         entityId: id,
         action: "scenario_applied",
         description:
-          `Scenario "${s.name}" applied to schedule: replaced ${prevCount} assignments with ${placed.length}` +
+          `Option "${s.name}" applied to the schedule: ${changed} of ${placed.length} assignments changed` +
+          (placed.length === prevCount ? "" : ` (${prevCount} before)`) +
           (leftOpenReason ? `. ${leftOpenReason.replace(/\.$/, "")}` : "") +
           // With contract cuts (1.28.0): who, in the card's words, and why.
           (applyReason
@@ -357,7 +369,7 @@ export async function PUT(
       entityId: id,
       action:
         body.status === "selected" ? "scenario_selected" : "scenario_rejected",
-      description: `Scenario "${updated.name}" ${body.status}`,
+      description: `Option "${updated.name}" ${body.status}`,
     });
   }
 

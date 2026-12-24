@@ -309,6 +309,15 @@ describe("getNudge — copy per stage/page", () => {
   });
 
   it("S4 on a list/scenarios page links to the active schedule", () => {
+    // No option on screen (1.38.1): the banner does not say there is one.
+    expect(
+      getNudge("S4", "/scenarios", "sch-9", null, undefined, false),
+    ).toMatchObject({
+      message: expect.stringMatching(
+        /^A schedule is ready to publish\. Choose/,
+      ),
+      href: "/schedule/sch-9",
+    });
     const n = getNudge("S4", "/scenarios", "sch-9");
     expect(n?.href).toBe("/schedule/sch-9");
     expect(n?.linkLabel).toBe("Open schedule");

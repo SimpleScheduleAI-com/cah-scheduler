@@ -2486,8 +2486,9 @@ will need to handle that bit."
   not, because the decision was about trades.
 - **Measured before changing:** the trade cut weeks (36 hours to 24) but never made overtime or a
   week above contract. The hours it took went to a week that was short.
-- **It costs almost nothing:** on 78 first schedules as many nurses stay below their fair number
-  as before.
+- **It cost nothing on first schedules:** on 78 of them as many nurses stay below their fair number
+  as before. On 60 later ones a few more do: 87 to 89 from the same start, 93 when each version
+  builds on its own earlier schedules.
 - **Accepted:** schedules with no history are no longer always those of 1.33.2.
 - **Not settled by this:** most uneven weeks do not come from trades.
 

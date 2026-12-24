@@ -35,11 +35,13 @@ export interface ReplacementCandidate {
   reliabilityRating: number;
   source: "float" | "per_diem" | "overtime" | "agency";
   isAvailable: boolean;
+  /** What keeps an unavailable one busy that day, in words (1.38.1). */
+  busyWith?: string;
   wouldBeOvertime: boolean;
   isEligible: boolean;
   ineligibilityReasons: string[];
   reasons: string[]; // why this person is a good recommendation (favourable or neutral facts only)
-  cautions: string[]; // points against this person (shown with a cross)
+  cautions: string[]; // points against this person (shown with a warning mark)
   score: number; // numeric rank (higher = better)
   hoursThisWeek: number; // hours already scheduled in the shift's calendar week
   // What this shift would cost with this person, on top of the hours she already has this
@@ -61,7 +63,7 @@ const NOT_LISTED = new Set<PlaceBlock["rule"]>([
   "unit",
   "role",
 ]);
-/** Conflicts with another shift; on the shift's own date she shows as "Busy". */
+/** Conflicts with another shift; on the shift's own date she shows as "Busy", with what. */
 const TIMING = new Set<PlaceBlock["rule"]>([
   "overlap",
   "restBefore",
@@ -100,6 +102,12 @@ export function getEscalationOptions(
     const ineligibilityReasons = answer.blocks
       .filter((b) => isAvailable || !TIMING.has(b.rule))
       .map((b) => blockLabel(b, shiftRow.unit));
+    const busyWith = isAvailable
+      ? undefined
+      : answer.blocks
+          .filter((b) => TIMING.has(b.rule))
+          .map((b) => blockLabel(b, shiftRow.unit))
+          .join("; ");
     const isEligible = ineligibilityReasons.length === 0;
     const offeredThisDate = !answer.blocks.some((b) => b.rule === "prn");
     const { hoursThisWeek, restHoursBefore } = answer;
@@ -247,6 +255,7 @@ export function getEscalationOptions(
       reliabilityRating: s.reliabilityRating,
       source,
       isAvailable,
+      busyWith,
       wouldBeOvertime,
       isEligible,
       ineligibilityReasons,

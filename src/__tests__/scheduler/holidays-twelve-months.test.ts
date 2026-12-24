@@ -467,8 +467,8 @@ describe("the Holiday Fairness flag", () => {
       }),
     );
     expect(flags.map((f) => f.description)).toEqual([
-      "a N has worked or is scheduled for New Year's Day (Thu, Jan 1), Thanksgiving (Thu, Nov 26) and Christmas (Fri, Dec 25); 3 of the 3 holidays she could work in the twelve months that end with this schedule, above her fair number of 1.8",
-      "b N has worked or is scheduled for none of the 3 holidays she could work in the twelve months that end with this schedule: New Year's Day (Thu, Jan 1), Thanksgiving (Thu, Nov 26) and Christmas (Thu, Dec 24 and Fri, Dec 25); below her fair number of 1.8",
+      "a N has worked or is scheduled for New Year's Day (Thu, Jan 1), Thanksgiving (Thu, Nov 26) and Christmas (Fri, Dec 25); 3 of 3 possible holidays in the twelve months that end with this schedule, above a fair number of 1.8",
+      "b N has worked or is scheduled for none of 3 possible holidays in the twelve months that end with this schedule: New Year's Day (Thu, Jan 1), Thanksgiving (Thu, Nov 26) and Christmas (Thu, Dec 24 and Fri, Dec 25); below a fair number of 1.8",
     ]);
   });
 
@@ -495,7 +495,7 @@ describe("the Holiday Fairness flag", () => {
       }),
     );
     expect(flags.map((f) => f.description)).toEqual([
-      "a N has worked or is scheduled for New Year's Day (Thu, Jan 1), Thanksgiving (Thu, Nov 26) and Christmas (Thu, Dec 24 and Fri, Dec 25); 3 of the 3 holidays she could work in the twelve months that end with this schedule, above her fair number of 1.0",
+      "a N has worked or is scheduled for New Year's Day (Thu, Jan 1), Thanksgiving (Thu, Nov 26) and Christmas (Thu, Dec 24 and Fri, Dec 25); 3 of 3 possible holidays in the twelve months that end with this schedule, above a fair number of 1.0",
     ]);
   });
 });

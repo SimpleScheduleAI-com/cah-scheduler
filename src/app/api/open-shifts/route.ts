@@ -215,7 +215,7 @@ export async function POST(request: Request) {
       return {
         status: 400,
         refused:
-          "This nurse was never on this shift, so she left no place to cover.",
+          "This nurse was never on this shift, so there is no place to cover.",
       };
     if (isWorkingStatus(held.status))
       return {

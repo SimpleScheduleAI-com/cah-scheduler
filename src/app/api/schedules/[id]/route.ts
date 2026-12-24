@@ -24,6 +24,7 @@ import {
 import { isWorkingStatus } from "@/lib/staffing/load";
 import { formatCoverageLine } from "@/lib/staffing/coverage";
 import { shiftCounts, totalsOf } from "@/lib/staffing/shift-counts";
+import { optionAppliedLine } from "@/lib/scenarios/option-applied";
 import { scheduleFairness } from "@/lib/scenarios/schedule-fairness";
 import {
   historyLine,
@@ -198,6 +199,7 @@ export async function GET(
 
   return NextResponse.json({
     ...sched,
+    optionAppliedLine: optionAppliedLine(id),
     notCounted: notCountedLine(
       allSchedules,
       allSchedules.find((s) => s.id === id)!,
