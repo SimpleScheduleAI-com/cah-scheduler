@@ -6,7 +6,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { FoldedNote } from "@/components/schedule/folded-line";
 import { GuideNudge } from "@/components/ui/guide-nudge";
+import type { FoldedLine } from "@/lib/scenarios/variant-wording";
 import { GuideDot } from "@/components/ui/guide-dot";
 import { useToast } from "@/components/ui/toast";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
@@ -127,6 +129,8 @@ interface ScheduleData {
   weekendRunsLine?: string | null;
   /** The option cards' line on unmet preferences, for the schedule as it stands (1.38.0). */
   preferencesLine?: string | null;
+  weekendDaysOff?: FoldedLine | null;
+  weekendDaysOffGaveWay?: number;
   /** How many that line counts. */
   unmetPreferences?: number;
   /** Runs over the limit that go on into the next schedule; null when none. */
@@ -1017,6 +1021,7 @@ export default function ScheduleBuilderPage() {
               preferenceFlagRows(
                 evaluation.softViolations,
                 schedule.unmetPreferences ?? 0,
+                schedule.weekendDaysOffGaveWay ?? 0,
               ).map((row) => [row.label, row.count]),
             );
             for (const v of evaluation.softViolations) {
@@ -1208,6 +1213,7 @@ export default function ScheduleBuilderPage() {
                         )}
                         {leaveNote && <> {leaveNote}</>}
                       </p>
+                      <FoldedNote line={schedule.weekendDaysOff ?? null} />
                     </CardContent>
                   </Card>
                 )}

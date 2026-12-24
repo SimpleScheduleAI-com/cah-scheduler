@@ -18,7 +18,7 @@ import {
   isLegacySchedule,
   alsoWorseLine,
   lessFairLine,
-  preferenceCardLines,
+  withoutDaysOffReason,
   notOfferedSentence,
   overtimeLine,
   preferencesLine,
@@ -183,58 +183,73 @@ describe("preferencesLine", () => {
   });
 });
 
-describe("unmet preferences count the weekend days off too (1.38.0)", () => {
-  const limit = (misses: number) => ({
-    limit: 2,
-    weekends: 4,
-    most: worst(0),
-    over: [],
-    mostOver: 0,
-    totalOver: 0,
-    singleDays: 0,
-    weekendDaysOff: { misses, staffIds: ["carol"] },
-  });
-  it("never 'none' beside weekend days off that were worked", () => {
-    expect(preferencesLine(figures({ weekendLimit: limit(8) }), NAMES)).toBe(
-      "Unmet preferences: 8, all Saturday or Sunday days off",
-    );
-    expect(preferencesLine(figures({ weekendLimit: limit(1) }), NAMES)).toBe(
-      "Unmet preferences: 1, a Saturday or Sunday day off",
-    );
-    expect(preferencesLine(figures({ weekendLimit: limit(0) }), NAMES)).toBe(
-      "Unmet preferences: none",
-    );
-  });
-  it("with others: the total, how many are weekend days off, and the most without them", () => {
-    const f = (misses: number) =>
-      figures({
-        unmetPreferences: 4,
-        mostUnmetPreferences: worst(3, ["carol"]),
-        weekendLimit: limit(misses),
-      });
-    expect(preferencesLine(f(8), NAMES)).toBe(
-      "Unmet preferences: 12 in total, 8 of them regular nurses' Saturday or Sunday days off · most for one nurse, those 8 aside, 3 (Carol Ramirez)",
-    );
-    expect(preferencesLine(f(1), NAMES)).toBe(
-      "Unmet preferences: 5 in total, 1 of them a regular nurse's Saturday or Sunday day off · most for one nurse, that one aside, 3 (Carol Ramirez)",
-    );
-  });
-  it("the Cost card's comparison says it leaves them out", () => {
-    const fairness = figures({ weekendLimit: limit(8) });
-    const cost = figures({
-      unmetPreferences: 3,
-      mostUnmetPreferences: worst(1, ["marcus", "angela", "carol"]),
-      weekendLimit: limit(8),
+describe("weekend days off that gave way are never unmet preferences (1.38.2)", () => {
+  const f = (misses: number, nurses: number, unmet = 0) =>
+    figures({
+      unmetPreferences: unmet,
+      mostUnmetPreferences: worst(unmet && 1, unmet ? ["marcus"] : []),
+      weekendLimit: {
+        limit: 2,
+        weekends: 4,
+        most: worst(0),
+        over: [],
+        mostOver: 0,
+        totalOver: 0,
+        singleDays: 0,
+        weekendDaysOff: {
+          misses,
+          staffIds: Array.from({ length: nurses }, (_, i) => `n${i}`),
+        },
+      },
     });
-    const line = lessFairLine({
+  it("the line is the number the fairness order compares, whatever gave way", () => {
+    expect(preferencesLine(f(10, 7), NAMES)).toBe("Unmet preferences: none");
+    expect(preferencesLine(f(10, 7, 1), NAMES)).toBe(
+      "Unmet preferences: 1 (Marcus Reyes)",
+    );
+  });
+  it("the days off have a line of their own, whose answer stands alone", () => {
+    expect(weekendDaysOffFolded(f(10, 7, 1))).toEqual({
+      short: "Weekend days off that gave way: 10 shifts, 7 nurses",
+      ask: "Why do days off give way?",
+      why: expect.stringMatching(
+        /^a regular nurse's Saturday or Sunday day off gives way when keeping it would /,
+      ),
+    });
+    expect(weekendDaysOffFolded(f(1, 1))!.short).toBe(
+      "Weekend days off that gave way: 1 shift, 1 nurse",
+    );
+    expect(weekendDaysOffFolded(f(0, 0))).toBeNull();
+    expect(weekendDaysOffFolded(figures())).toBeNull();
+  });
+  const lessFair = (fairness: FairnessFigures, cost: FairnessFigures) =>
+    lessFairLine({
       dollars: -90,
       agencyShifts: 0,
       floatShifts: null,
-      decidingStep: "mostUnmetPreferences",
+      decidingStep: "unmetPreferences",
       figures: { fairness, cost },
-    } as VariantComparison)!;
-    expect(line).toContain(
-      "3 unmet preferences (regular nurses' Saturday and Sunday days off aside) where Fairness Optimized has none",
+    } as VariantComparison);
+  it("the comparison names those days off only when Cost has more of them", () => {
+    expect(lessFair(f(10, 7), f(4, 3, 1))).toBe(
+      "Less fair because: one nurse has 1 unmet preference where Fairness Optimized has none.",
+    );
+    expect(lessFair(f(4, 3), f(10, 7, 1))).toContain(
+      "10 preferred weekend days off not met where Fairness Optimized has 4.",
+    );
+  });
+  it("the dashboard's form leaves the reason out, of old entries too", () => {
+    const now = `252 assignments. ${weekendDaysOffLine(f(10, 7))}. Next sentence`;
+    expect(now).toContain("gives way when");
+    expect(withoutDaysOffReason(now)).toBe(
+      "252 assignments. Weekend days off that gave way: 10 shifts, 7 nurses. Next sentence",
+    );
+    expect(
+      withoutDaysOffReason(
+        "Weekend days off: 2 nurses worked a preferred Saturday or Sunday off (3 shifts); such a day off gives way when keeping it would put another nurse over the weekend limit or the most weekends in a row, or leave another nurse a single-day weekend. Next",
+      ),
+    ).toBe(
+      "Weekend days off: 2 nurses worked a preferred Saturday or Sunday off (3 shifts). Next",
     );
   });
 });
@@ -258,7 +273,7 @@ describe("short lines with the reason behind 'Why?' (1.38.0)", () => {
     [
       weekendDaysOffFolded,
       weekendDaysOffLine,
-      "Weekend days off: 2 nurses worked a preferred Saturday or Sunday off (8 shifts)",
+      "Weekend days off that gave way: 8 shifts, 2 nurses",
     ],
     [
       weekendHandOffFolded,
@@ -1622,46 +1637,6 @@ describe("said once (1.38.1)", () => {
       ),
     ).toContain("2 weekends over the unit's weekend limit in all");
   });
-
-  const daysOff = (misses: number, nurses: number, others = 0) =>
-    figures({
-      unmetPreferences: others,
-      mostUnmetPreferences: worst(others, others ? ["ann"] : []),
-      weekendLimit: {
-        ...limit(0, 0),
-        weekendDaysOff: {
-          misses,
-          staffIds: Array.from({ length: nurses }, (_, i) => `n${i}`),
-        },
-      } as FairnessFigures["weekendLimit"],
-    });
-
-  it("every unmet preference a weekend day off: one line with both numbers and its reason", () => {
-    const said = preferenceCardLines(daysOff(8, 7), {});
-    expect(said.preferences).toBe(
-      "Unmet preferences: 8, all Saturday or Sunday days off, worked by 7 nurses",
-    );
-    expect(said.weekendDaysOff).toMatchObject({
-      short: "",
-      ask: "Why do days off give way?",
-    });
-    expect(said.weekendDaysOff!.why).toContain("such a day off gives way");
-    expect(preferenceCardLines(daysOff(1, 1), {}).preferences).toBe(
-      "Unmet preferences: 1, a Saturday or Sunday day off, worked by 1 nurse",
-    );
-  });
-
-  it("others among them: both lines; none: no line on days off", () => {
-    const mixed = preferenceCardLines(daysOff(8, 7, 3), { ann: "Ann Lee" });
-    expect(mixed.preferences).toContain("11 in total, 8 of them");
-    expect(mixed.weekendDaysOff!.short).toBe(
-      "Weekend days off: 7 nurses worked a preferred Saturday or Sunday off (8 shifts)",
-    );
-    expect(preferenceCardLines(figures(), {})).toEqual({
-      preferences: "Unmet preferences: none",
-      weekendDaysOff: null,
-    });
-  });
 });
 
 describe("alsoWorseLine (1.38.1)", () => {
@@ -1677,5 +1652,10 @@ describe("alsoWorseLine (1.38.1)", () => {
       "Also: 1 shift with extra hours above contract where Fairness Optimized has none.",
     );
     expect(alsoWorseLine(f(5, 3), f(5, 4))).toBeNull();
+  });
+  it("says it is counted today once the other figures are older (1.38.2)", () => {
+    expect(alsoWorseLine(f(9, 4), f(5, 4), true)).toBe(
+      "Also, counted today: 9 shifts with extra hours above contract where Fairness Optimized has 5.",
+    );
   });
 });

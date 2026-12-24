@@ -4,6 +4,7 @@ import { eq, desc, count } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { inPlainWords } from "@/lib/audit/entry-names";
 import { hospitalToday } from "@/lib/date/hospital-time";
+import { withoutDaysOffReason } from "@/lib/scenarios/variant-wording";
 import {
   loadManagerQueue,
   queueCounts,
@@ -267,7 +268,11 @@ export async function GET(request?: Request) {
     // The staff who can be scheduled nowhere belong to no unit's list.
     unschedulableStaffCount: oneUnit === null ? unschedulableStaffCount : 0,
     unitsCount,
-    recentAudit: inPlainWords(recentAudit),
+    // Short here; the audit trail has the whole text.
+    recentAudit: inPlainWords(recentAudit).map((e) => ({
+      ...e,
+      description: withoutDaysOffReason(e.description),
+    })),
     // Several units only: what the switcher offers, what is shown, one card
     // per unit (with "all units").
     ...(multiUnit

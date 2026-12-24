@@ -306,7 +306,9 @@ export async function PUT(
         action: "scenario_applied",
         description:
           `Option "${s.name}" applied to the schedule: ${changed} of ${placed.length} assignments changed` +
-          (placed.length === prevCount ? "" : ` (${prevCount} before)`) +
+          (placed.length === prevCount
+            ? ""
+            : `; the schedule had ${prevCount} before`) +
           (leftOpenReason ? `. ${leftOpenReason.replace(/\.$/, "")}` : "") +
           // With contract cuts (1.28.0): who, in the card's words, and why.
           (applyReason

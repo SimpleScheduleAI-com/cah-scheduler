@@ -35,7 +35,7 @@ export interface ReplacementCandidate {
   reliabilityRating: number;
   source: "float" | "per_diem" | "overtime" | "agency";
   isAvailable: boolean;
-  /** What keeps an unavailable one busy that day, in words (1.38.1). */
+  /** What an unavailable one is doing, then the rest it leaves: "Works the night shift that day; only 0h rest after this shift". */
   busyWith?: string;
   wouldBeOvertime: boolean;
   isEligible: boolean;
@@ -99,15 +99,22 @@ export function getEscalationOptions(
     const isAvailable = !(
       answer.worksThatDay && answer.blocks.some((b) => TIMING.has(b.rule))
     );
+    const timing = answer.blocks.filter((b) => TIMING.has(b.rule));
+    // What they are doing first, then the rest it leaves. An overlap is said
+    // by the shift itself.
+    const working = [
+      ...answer.clashes,
+      ...timing
+        .filter((b) => b.rule !== "overlap" || b.elsewhere)
+        .map((b) => blockLabel(b, shiftRow.unit)),
+    ]
+      .map((s, i) => (i === 0 ? s : s.charAt(0).toLowerCase() + s.slice(1)))
+      .join("; ");
     const ineligibilityReasons = answer.blocks
-      .filter((b) => isAvailable || !TIMING.has(b.rule))
+      .filter((b) => !TIMING.has(b.rule))
       .map((b) => blockLabel(b, shiftRow.unit));
-    const busyWith = isAvailable
-      ? undefined
-      : answer.blocks
-          .filter((b) => TIMING.has(b.rule))
-          .map((b) => blockLabel(b, shiftRow.unit))
-          .join("; ");
+    if (isAvailable && timing.length > 0) ineligibilityReasons.push(working);
+    const busyWith = isAvailable ? undefined : working;
     const isEligible = ineligibilityReasons.length === 0;
     const offeredThisDate = !answer.blocks.some((b) => b.rule === "prn");
     const { hoursThisWeek, restHoursBefore } = answer;

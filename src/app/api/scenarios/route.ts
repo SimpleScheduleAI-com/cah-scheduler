@@ -266,6 +266,7 @@ export async function GET(request: Request) {
           alsoWorseLine(
             flagsOf(row.assignmentSnapshot ?? []),
             flagsOf(fair?.assignmentSnapshot ?? []),
+            changedSince.get(row.scheduleId) ?? false,
           ),
         /** The figures are not today's any more: the card says so. */
         figuresChangedSince: changedSince.get(row.scheduleId) ?? false,

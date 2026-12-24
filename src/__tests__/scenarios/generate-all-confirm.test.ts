@@ -55,7 +55,7 @@ describe("membersToConfirm", () => {
   it("says what the dialog says", () => {
     expect(CONFIRM_TITLE).toBe("Generate all units for these dates?");
     expect(CONFIRM_BODY).toBe(
-      "This replaces the current schedule of every unit listed, including any changes made by hand and any variant you applied.",
+      "This replaces the current schedule of every unit listed, including any changes made by hand and any option you applied.",
     );
     expect(assignmentsText(42)).toBe("42 assignments");
     expect(assignmentsText(1)).toBe("1 assignment");

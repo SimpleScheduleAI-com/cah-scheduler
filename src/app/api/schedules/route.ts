@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { schedule, unit as unitTable } from "@/db/schema";
+import { scenario, schedule, unit as unitTable } from "@/db/schema";
 import { ne } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { matchUnitName } from "@/lib/units/names";
@@ -21,10 +21,18 @@ export async function GET() {
     .all();
   const all = loadHistorySchedules();
   const byId = new Map(all.map((s) => [s.id, s]));
+  const withOptions = new Set(
+    db
+      .selectDistinct({ id: scenario.scheduleId })
+      .from(scenario)
+      .all()
+      .map((r) => r.id),
+  );
   return NextResponse.json(
     schedules.map((s) => ({
       ...s,
       notCounted: notCountedLine(all, byId.get(s.id)!),
+      hasOptions: withOptions.has(s.id),
     })),
   );
 }

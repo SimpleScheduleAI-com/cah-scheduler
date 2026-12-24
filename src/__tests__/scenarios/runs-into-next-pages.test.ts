@@ -121,8 +121,8 @@ it("the schedule page and the card say it", async () => {
   const cards = open(content);
   await cards.settle();
   expect(cards.text()).toContain(LINE);
-  // The old-figures line: once above the cards, once on the one card.
+  // The old-figures line: once, above the cards (1.38.2).
   expect(cards.all().filter((e) => e.type === StaleFiguresNote)).toHaveLength(
-    2,
+    1,
   );
 });

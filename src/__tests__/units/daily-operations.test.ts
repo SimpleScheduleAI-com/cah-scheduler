@@ -391,7 +391,7 @@ describe("callout candidates (getEscalationOptions)", () => {
     )!;
     expect(c.isEligible).toBe(false);
     expect(c.ineligibilityReasons).toEqual([
-      'Only 0h rest before this shift, after ICU Night Shift on Tue, Mar 3, in "icu"',
+      'Works the night before; only 0h rest before this shift, after ICU Night Shift on Tue, Mar 3, in "icu"',
     ]);
   });
 

@@ -335,7 +335,7 @@ describe("a group run", () => {
     );
     // Behaviour 7: the sentence itself (the group GET decides which units get it).
     expect(group.EARLIER_UNIT_NOTE).toBe(
-      "Its other variants were made before the later units were generated; applying one re-checks it against them.",
+      "Its other options were made before the later units were generated; applying one re-checks it against them.",
     );
 
     // Order of work, and each member's context built after the one before it was written.
@@ -1758,9 +1758,36 @@ describe("the variants page shows an all-units run's outcome on arrival", () => 
   const m = (
     id: string,
     job: { status: "pending" | "running" | "completed" | "failed" } | null,
+    at = "2026-12-25 10:00:00",
   ) => ({
     scheduleId: id,
-    job,
+    job: job && { ...job, createdAt: at },
+  });
+
+  it("one unit's own run beside another's finished one is followed, never listed (1.38.2)", async () => {
+    const { groupView } = await import("@/lib/scenarios/group-view");
+    const members = [
+      m("ms", done, "2026-12-25 09:50:00"),
+      m("icu", { status: "running" }),
+    ];
+    for (const selectedScheduleId of ["icu", "ms"])
+      expect(
+        groupView({
+          members,
+          selectedScheduleId,
+          shownIds: [],
+          arrivedFromGroupStart: false,
+        }),
+      ).toEqual({ show: false, poll: true, shownIds: [] });
+    // Arriving from "Generate all units": the list, still followed.
+    expect(
+      groupView({
+        members,
+        selectedScheduleId: "icu",
+        shownIds: [],
+        arrivedFromGroupStart: true,
+      }),
+    ).toEqual({ show: true, poll: true, shownIds: ["ms", "icu"] });
   });
 
   it("a run under way is shown and followed", async () => {

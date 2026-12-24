@@ -37,7 +37,7 @@ export interface ScheduleFairness {
   /** The runs that go on into the next schedule, when it exists and any is over the limit. */
   runsIntoNext: RunsIntoNext | null;
   weekendLimit: NonNullable<FairnessFigures["weekendLimit"]>;
-  /** Unmet preferences as the cards count them (1.38.0). */
+  /** Unmet preferences as the cards and the fairness order count them. */
   unmetPreferences: number;
   mostUnmetPreferences: FairnessFigures["mostUnmetPreferences"];
   /** Everyone the figures name. */

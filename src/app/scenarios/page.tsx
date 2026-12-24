@@ -66,10 +66,11 @@ import {
   isLegacySchedule,
   lessFairLine,
   overtimeLine,
-  preferenceCardLines,
+  preferencesLine,
   statusBadge,
   variantGridClass,
   visibleCards,
+  weekendDaysOffFolded,
   weekendHandOffFolded,
   weekendKeptWithAgencyLine,
   weekendLimitLine,
@@ -93,6 +94,8 @@ interface Schedule {
   name: string;
   status: string;
   unit: string;
+  /** Options were generated for it. */
+  hasOptions?: boolean;
 }
 
 interface Scenario {
@@ -181,6 +184,7 @@ interface GroupMember {
   skipped: string | null;
   job: {
     jobId: string;
+    createdAt: string;
     status: "pending" | "running" | "completed" | "failed";
     progress: number;
     currentPhase: string | null;
@@ -282,7 +286,13 @@ function ScenariosPageContent() {
   useEffect(() => {
     fetch("/api/schedules")
       .then((r) => r.json())
-      .then(setSchedules);
+      .then((all: Schedule[]) => {
+        setSchedules(all);
+        // Opened without a schedule: the only one with options is the one.
+        const withOptions = all.filter((s) => s.hasOptions);
+        if (withOptions.length === 1)
+          setSelectedScheduleId((chosen) => chosen || withOptions[0].id);
+      });
   }, []);
 
   const fetchScenarios = useCallback(async (scheduleId: string) => {
@@ -294,7 +304,7 @@ function ScenariosPageContent() {
       );
     } catch {
       setLoadError(
-        "Couldn't load schedule variants. The server may be restarting — try again in a moment.",
+        "Couldn't load the schedule options. The server may be restarting — try again in a moment.",
       );
     } finally {
       setLoading(false);
@@ -439,7 +449,9 @@ function ScenariosPageContent() {
   // On choosing a schedule: which schedules share its dates, and whether the
   // list of an all-units run is shown (groupView): a run under way, one this
   // page was opened for (?group=1), or a finished one while the schedule chosen
-  // is one of its units (the links in the list switch between them).
+  // is one of its units (the links in the list switch between them). A run of
+  // one unit alone never opens the list; it is followed so the buttons are free
+  // again when it ends.
   useEffect(() => {
     if (!selectedScheduleId) return;
     let cancelled = false;
@@ -458,7 +470,7 @@ function ScenariosPageContent() {
       // A run of this schedule alone that nobody here follows yet.
       const job = members.find((m) => m.scheduleId === selectedScheduleId)?.job;
       if (
-        !view.poll &&
+        !view.show &&
         !pollRef.current &&
         (job?.status === "pending" || job?.status === "running")
       ) {
@@ -702,7 +714,7 @@ function ScenariosPageContent() {
             onClick={handleGenerateAllUnits}
             disabled={!selectedScheduleId || isGenerating || groupActive}
           >
-            {groupActive
+            {groupActive && showGroup
               ? "Generating all units…"
               : "Generate all units for these dates"}
           </Button>
@@ -819,7 +831,7 @@ function ScenariosPageContent() {
                       className="font-medium text-primary underline"
                       onClick={() => setSelectedScheduleId(m.scheduleId)}
                     >
-                      View {m.unit} variants
+                      View {m.unit} options
                     </button>
                     {m.note && <p className="mt-0.5">{m.note}</p>}
                   </div>
@@ -1020,9 +1032,15 @@ function ScenariosPageContent() {
               <path d="M18 9a9 9 0 0 1-9 9" />
             </svg>
           </div>
-          <p className="text-lg font-medium">No schedule options yet</p>
+          <p className="text-lg font-medium">
+            {selectedScheduleId
+              ? "No schedule options yet"
+              : "No schedule chosen"}
+          </p>
           <p className="mt-2 text-sm text-muted-foreground">
-            Select a schedule above and click Generate Schedule.
+            {selectedScheduleId
+              ? "Press Generate Schedule above to make them."
+              : "Choose a schedule above to see its options."}
           </p>
         </div>
       ) : isLegacySchedule(scenarios) ? (
@@ -1071,16 +1089,6 @@ function ScenariosPageContent() {
                 ? (weekendLimitLine(s.fairnessFigures, s.figureNames) ??
                   weekendLine(s.facts, s.fairnessFigures, s.figureNames))
                 : null;
-              const preferences = s.fairnessFigures
-                ? preferenceCardLines(s.fairnessFigures, s.figureNames)
-                : null;
-              // Without words of its own it belongs right under the line on
-              // preferences, which then says it all.
-              const weekendDaysOff = (
-                <FoldedNote line={preferences?.weekendDaysOff ?? null} />
-              );
-              const daysOffSaidAbove =
-                preferences?.weekendDaysOff?.short === "";
               const weekendHandOff = s.fairnessFigures
                 ? weekendHandOffFolded(s.fairnessFigures)
                 : null;
@@ -1175,8 +1183,12 @@ function ScenariosPageContent() {
                           <p>
                             {overtimeLine(s.fairnessFigures, s.figureNames)}
                           </p>
-                          <p>{preferences?.preferences}</p>
-                          {daysOffSaidAbove && weekendDaysOff}
+                          <p>
+                            {preferencesLine(s.fairnessFigures, s.figureNames)}
+                          </p>
+                          <FoldedNote
+                            line={weekendDaysOffFolded(s.fairnessFigures)}
+                          />
                           {weekendRuns && <p>{weekendRuns}</p>}
                           {s.runsIntoNextLine && <p>{s.runsIntoNextLine}</p>}
                           {weekend && <p>{weekend}</p>}
@@ -1186,7 +1198,6 @@ function ScenariosPageContent() {
                             names={s.figureNames}
                             where="generated"
                           />
-                          {!daysOffSaidAbove && weekendDaysOff}
                           <FoldedNote line={weekendHandOff} />
                           {weekendKept && (
                             <p className="text-xs text-muted-foreground">
@@ -1198,9 +1209,6 @@ function ScenariosPageContent() {
                             <p className="text-xs text-muted-foreground">
                               {history}
                             </p>
-                          )}
-                          {s.figuresChangedSince && (
-                            <StaleFiguresNote madeAt={s.createdAt} />
                           )}
                         </>
                       )}
@@ -1289,6 +1297,10 @@ function ScenariosPageContent() {
                           label="Preferences met"
                           score={s.preferenceScore}
                         />
+                        <p className="text-xs text-muted-foreground">
+                          Preferences met: all wishes, weekend days off
+                          included.
+                        </p>
                         <ScoreBar label="Skill Mix" score={s.skillMixScore} />
                       </div>
                     </details>

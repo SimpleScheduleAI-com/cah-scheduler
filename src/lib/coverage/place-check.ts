@@ -67,6 +67,8 @@ export interface PlaceAnswer {
   restHoursBefore?: number;
   /** She works another shift on the shift's own date. */
   worksThatDay: boolean;
+  /** Her shifts that overlap it or leave too little rest, in words: "Works the night shift that day". */
+  clashes: string[];
   /** She already covers a callout this week: a caution, not a rule. */
   calloutWarning?: string;
   /**
@@ -162,6 +164,7 @@ export function createPlaceCheck(
   function check(staffId: string): PlaceAnswer {
     const person = people.get(staffId);
     const own = data.rows.filter((r) => r.staffId === staffId);
+    const held = own.filter((r) => isWorkingStatus(r.status));
     const working = state.getStaffAssignments(staffId);
     const lastEnd = working.some(
       (a) => a.date === dayBefore || a.date === target.date,
@@ -174,6 +177,9 @@ export function createPlaceCheck(
         ? (start.getTime() - lastEnd.getTime()) / (1000 * 60 * 60)
         : undefined,
       worksThatDay: working.some((a) => a.date === target.date),
+      clashes: held
+        .filter((r) => r.shiftId !== target.id && conflictBetween(target, r))
+        .map((r) => worksWords(r, target.date)),
       calloutWarning: own.some(
         (r) =>
           r.assignmentSource === "callout_replacement" &&
@@ -216,7 +222,6 @@ export function createPlaceCheck(
     // A callout means she is not coming in that day, for any shift of the date.
     if (own.some((r) => r.status === "called_out" && r.date === target.date))
       blocks.push({ rule: "calledOut" });
-    const held = own.filter((r) => isWorkingStatus(r.status));
     blocks.push(
       ...hardRuleBlocks(
         { ...person, ...resolveQualificationUnits(person, data.unitNames) },
@@ -247,6 +252,19 @@ export function createPlaceCheck(
       (s) => `Ask for a ${s.needs}: ${s.who} would have none on this shift`,
     ),
   };
+}
+
+/** What someone does around `date`: "Works the night shift that day", "Works the night before". */
+function worksWords(r: PlaceRow, date: string): string {
+  const when =
+    r.date === date
+      ? "that day"
+      : r.date < date
+        ? "the day before"
+        : "the next day";
+  if (r.shiftType === "on_call") return `Is on call ${when}`;
+  if (r.shiftType === "night" && r.date < date) return "Works the night before";
+  return `Works the ${r.shiftType} shift ${when}`;
 }
 
 /** The block with the shifts in other schedules it comes from, when there are any. */

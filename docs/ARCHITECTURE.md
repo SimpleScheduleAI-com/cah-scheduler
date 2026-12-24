@@ -558,7 +558,7 @@ ordinary per-schedule job and reads the earlier ones as outside assignments.
   schedule can be generated.", also for a single schedule).
   `GET /api/scenarios/generate/group?scheduleId=` returns the members with name,
   tightness, assignment count, `skipped`, each one's latest job (a stuck job as
-  failed), the note about variants made before the later units (on a unit whose
+  failed), the note about options made before the later units (on a unit whose
   latest job completed, except the one that completed last) and `leftAlone`.
   Screens: `src/app/scenarios/page.tsx` and `src/app/schedule/[id]/page.tsx`; the
   button looks the group up afresh and asks first (`GenerateAllDialog`) when a unit already has assignments, and starts nothing when the lookup fails (`decideGenerateAll`, `src/lib/scenarios/generate-all-confirm.ts`). `closeUnfinishedJobs` leaves a job this process has marked as queued alone.

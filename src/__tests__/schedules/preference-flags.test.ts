@@ -42,16 +42,22 @@ describe("leaveNightsNote", () => {
 
 describe("preferenceFlagRows (1.38.0)", () => {
   const flags = [preference, preference, preference, beforeLeave, overtime];
-  it("unmet preferences are the cards' count; the rule's other flags have rows of their own", () => {
-    expect(preferenceFlagRows(flags, 2)).toEqual([
-      { label: "Unmet preferences", count: 2 },
+  it("the cards' two counts have a row each, never added together; the rule's other flags have rows of their own", () => {
+    expect(preferenceFlagRows(flags, 1, 1)).toEqual([
+      { label: "Unmet preferences", count: 1 },
+      { label: "Weekend days off that gave way", count: 1 },
       { label: "Days in a row past a nurse's own limit", count: 1 },
       { label: "Shifts ending on the first day of leave", count: 1 },
     ]);
-    expect(preferenceFlagRows(flags, 3).map((r) => r.count)).toEqual([3, 1]);
+    expect(preferenceFlagRows(flags, 0, 3)).toEqual([
+      { label: "Weekend days off that gave way", count: 3 },
+      { label: "Shifts ending on the first day of leave", count: 1 },
+    ]);
   });
   it("adds up to the flags even when the count is from a moment before", () => {
-    expect(preferenceFlagRows(flags, 9).map((r) => r.count)).toEqual([3, 1]);
-    expect(preferenceFlagRows([overtime], 0)).toEqual([]);
+    expect(preferenceFlagRows(flags, 2, 9).map((r) => r.count)).toEqual([
+      2, 1, 1,
+    ]);
+    expect(preferenceFlagRows([overtime], 0, 0)).toEqual([]);
   });
 });

@@ -88,6 +88,7 @@ export async function GET(request: Request) {
       job: job
         ? {
             jobId: job.id,
+            createdAt: job.createdAt,
             status: job.status,
             progress: job.progress,
             currentPhase: job.currentPhase,

@@ -6,6 +6,51 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.38.2] - 2026-12-25
+
+Corrections after a second walk in a browser. The schedules made and the rules are the same. No
+database change.
+
+### Changed
+
+- **"Unmet preferences" is the number the fairness order compares, everywhere.** 1.38.0 added the
+  regular nurses' Saturday and Sunday days off that gave way, so Fairness Optimized could read "11 in
+  total" beside "6" on Cost Optimized: as if the cheaper schedule were the fairer one. The order
+  ranks those days off apart, after weekends. They now have a line of their own under it, on both
+  cards and the schedule page: "Weekend days off that gave way: 10 shifts, 7 nurses". Fairness Flags
+  has a row for each. The answer to "Why do days off give way?" can be read by itself, and Score
+  details says that "Preferences met" counts all wishes, weekend days off included.
+- **Replacement lists say what somebody works,** then the rest it leaves: "Works the night shift that
+  day; only 0h rest after this shift".
+- **Dashboard:** Recent Activity leaves out the long reason about weekend days off; the audit trail
+  has it.
+- **Smaller:** "option" instead of "variant" but in the page's own name; the audit entry of an
+  applied option says "the schedule had 251 before" instead of a bare "(251 before)".
+
+### Fixed
+
+- **One unit's own run opened the list of all units,** with another unit's old "Done" in it. The list
+  is for a run of all units: jobs made in one go. Older rule, seen since one press on the schedule
+  page starts the run (1.38.0).
+- **The variants page opened from the menu** said "No schedule options yet" and asked to generate while
+  options existed. It chooses the only schedule that has options; otherwise it asks which.
+- **"These figures are from when the options were made"** was on the page three times; it is there
+  once, above the cards. The "Also:" line is counted when the page is opened and now says so
+  ("Also, counted today: ...") when the other figures are older.
+
+### Files
+
+- `src/lib/scenarios/variant-wording.ts`, `group-view.ts`, `generate-all-confirm.ts`,
+  `src/lib/schedules/preference-flags.ts`, `src/lib/coverage/place-check.ts`,
+  `src/lib/callout/escalation.ts`, the variants and schedule pages,
+  `src/components/schedule/folded-line.tsx`; the routes of the dashboard, schedules, options and the
+  group; in the engine one sentence (`scheduler/group.ts`)
+- Tests: new `integration/card-and-page-preferences`; more cases in `scenarios/variant-wording`,
+  `variants-page-run`, `schedules/preference-flags`, `callouts/escalation-candidates`,
+  `integration/generate-all-units`
+- Documents: `RULES_SPECIFICATION.md` (§12.12), `CLAUDE.md`, `docs/05`, `07`, `09`, `11`,
+  `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`
+
 ## [1.38.1] - 2026-12-24
 
 Corrections to 1.38.0 after a walk through it in a browser. The schedules made and the rules are
@@ -32,8 +77,8 @@ the same. No database change.
 - **Fairness Flags** says the holidays and their days once, over the list; each nurse's row says how
   many of how many, and the fair number.
 - **The option cards say things once:** one nurse over the weekend limit is not also "1 weekend over
-  the limit"; when every unmet preference is a Saturday or Sunday day off, one line has the shifts
-  and the nurses. Each "Why?" says what it answers.
+  the limit". Each "Why?" says what it answers. (Its one line for unmet preferences and weekend
+  days off is taken back in 1.38.2.)
 - **Applying an option:** the audit says "Option ... applied to the schedule: 98 of 252 assignments
   changed", and the schedule page says under its name which option it holds, and "changed since"
   when it is not exactly that any more.
@@ -75,7 +120,7 @@ and the sample hospital are the same. No database change.
   page to follow it. A draft with people on it asks first, because a run replaces them. A
   published schedule only opens its options. Opening, refreshing or going back to the variants
   page never starts a run. The guide no longer promises "about a minute".
-- **Unmet preferences are one number everywhere.** The card left out a regular nurse's Saturday or
+- **Unmet preferences are one number everywhere** (reversed in 1.38.2, see there). The card left out a regular nurse's Saturday or
   Sunday day off, which gives way to other nurses' weekends, so it could say "none" beside a
   schedule page with 8. Card and schedule page now say the same line: "Unmet preferences: 8, all
   Saturday or Sunday days off". The fairness order and scores count as before.

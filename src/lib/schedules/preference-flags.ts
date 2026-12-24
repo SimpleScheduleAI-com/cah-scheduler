@@ -5,6 +5,7 @@
  * and worded by itself. It is told apart by the flag's `kind`, never its text.
  */
 import type { RuleViolation } from "@/lib/engine/rules/types";
+import { DAYS_OFF_GAVE_WAY } from "@/lib/scenarios/variant-wording";
 
 type Flag = Pick<RuleViolation, "ruleId" | "ruleName" | "kind">;
 
@@ -44,22 +45,25 @@ export const PREFERENCES = "Preferences";
 
 /**
  * The rows the card lists for that rule, in the option cards' words (1.38.0):
- * the rule flags unmet preferences, days worked in a row past a nurse's own
- * limit, and shifts that end on the first day of leave, and only the first are
- * what a card counts as unmet preferences. `unmet` is that count for the
- * schedule as it stands (`unmetPreferencesInAll`); the rows add up to the flags.
+ * the rule flags unmet preferences, weekend days off that gave way, days worked
+ * in a row past a nurse's own limit, and shifts that end on the first day of
+ * leave. `unmet` and `gaveWay` are the cards' two counts for the schedule as it
+ * stands (two rows since 1.38.2); the rows add up to the flags.
  */
 export function preferenceFlagRows(
   flags: readonly Flag[],
   unmet: number,
+  gaveWay: number,
 ): { label: string; count: number }[] {
   const { mismatches, nightsBeforeLeave } = countPreferenceFlags(flags);
   const asked = Math.min(unmet, mismatches);
+  const daysOff = Math.min(gaveWay, mismatches - asked);
   return [
     { label: UNMET_PREFERENCES, count: asked },
+    { label: DAYS_OFF_GAVE_WAY, count: daysOff },
     {
       label: "Days in a row past a nurse's own limit",
-      count: mismatches - asked,
+      count: mismatches - asked - daysOff,
     },
     {
       label: "Shifts ending on the first day of leave",

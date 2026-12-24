@@ -30,7 +30,8 @@ import {
   historyLine,
   preferencesLine,
   runsIntoNextLine,
-  unmetPreferencesInAll,
+  weekendDaysOffFolded,
+  weekendDaysOffGaveWay,
   weekendRunsLine,
 } from "@/lib/scenarios/variant-wording";
 import { hoursAgainstContract } from "@/lib/staffing/hours-against-contract";
@@ -205,9 +206,11 @@ export async function GET(
       allSchedules.find((s) => s.id === id)!,
     ),
     weekendRunsLine: fairness && weekendRunsLine(fairness, fairness.names),
-    // The option cards' own line, for the schedule as it stands (1.38.0).
+    // The option cards' own two lines, for the schedule as it stands.
     preferencesLine: fairness && preferencesLine(fairness, fairness.names),
-    unmetPreferences: fairness ? unmetPreferencesInAll(fairness) : 0,
+    unmetPreferences: fairness?.unmetPreferences ?? 0,
+    weekendDaysOff: fairness && weekendDaysOffFolded(fairness),
+    weekendDaysOffGaveWay: fairness ? weekendDaysOffGaveWay(fairness) : 0,
     runsIntoNextLine: fairness && runsIntoNextLine(fairness.runsIntoNext),
     historyLine:
       [historyLine(history), passedOver].filter(Boolean).join(". ") || null,

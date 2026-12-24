@@ -29,6 +29,9 @@ let assignmentCount: number;
 let groupAnswers: boolean;
 let posts: string[];
 let looks: (() => void)[];
+/** Which schedules have options, and another unit's old run beside this one. */
+let hasOptions: string[];
+let otherUnitDone: boolean;
 
 beforeEach(() => {
   go.query = "scheduleId=ms&job=job-1";
@@ -37,6 +40,8 @@ beforeEach(() => {
   groupAnswers = true;
   posts = [];
   looks = [];
+  hasOptions = [];
+  otherUnitDone = false;
   vi.stubGlobal("window", { dispatchEvent: () => true });
   // The page looks every two seconds; here a look is made when the test says so.
   vi.stubGlobal("setInterval", (look: () => void) => looks.push(look));
@@ -49,9 +54,12 @@ beforeEach(() => {
       return Response.json({ jobId: "job-2" });
     }
     if (url === "/api/schedules")
-      return Response.json([
-        { id: "ms", name: "January", status: "draft", unit: "Med-Surg" },
-      ]);
+      return Response.json(
+        [
+          { id: "ms", name: "January", status: "draft", unit: "Med-Surg" },
+          { id: "icu", name: "January ICU", status: "draft", unit: "ICU" },
+        ].map((s) => ({ ...s, hasOptions: hasOptions.includes(s.id) })),
+      );
     const state = { progress: 50, currentPhase: null, error: null };
     if (url.startsWith("/api/scenarios/generate/status"))
       return job === "gone"
@@ -70,8 +78,34 @@ beforeEach(() => {
                 skipped: null,
                 note: null,
                 job:
-                  job === "gone" ? null : { jobId: "j", status: job, ...state },
+                  job === "gone"
+                    ? null
+                    : {
+                        jobId: "j",
+                        createdAt: "2026-12-25 10:00:00",
+                        status: job,
+                        ...state,
+                      },
               },
+              ...(otherUnitDone
+                ? [
+                    {
+                      scheduleId: "icu",
+                      name: "January ICU",
+                      unit: "ICU",
+                      tightness: 2,
+                      assignmentCount: 100,
+                      skipped: null,
+                      note: null,
+                      job: {
+                        jobId: "old",
+                        createdAt: "2026-12-25 09:50:00",
+                        ...state,
+                        status: "completed",
+                      },
+                    },
+                  ]
+                : []),
             ],
           })
         : Response.json({}, { status: 500 });
@@ -171,4 +205,44 @@ it("the banner is told whether options are on the page", async () => {
   go.query = "";
   const page = await arrive();
   expect(page.get(GuideNudge).props.optionsShown).toBe(false);
+});
+
+describe("opened without a schedule (1.38.2)", () => {
+  beforeEach(() => {
+    go.query = "";
+    job = "completed";
+  });
+  const chosen = (page: Page) => generate(page).props.disabled === false;
+
+  it("the only schedule with options is chosen", async () => {
+    hasOptions = ["ms"];
+    expect(chosen(await arrive())).toBe(true);
+  });
+
+  it.each([[[]], [["ms", "icu"]]])(
+    "otherwise the page asks which, and never to generate again (%j)",
+    async (ids) => {
+      hasOptions = ids;
+      const page = await arrive();
+      expect(chosen(page)).toBe(false);
+      expect(page.text()).toContain(
+        "Choose a schedule above to see its options.",
+      );
+      expect(page.text()).not.toContain("No schedule options yet");
+      expect(page.text()).not.toContain("Press Generate Schedule");
+    },
+  );
+});
+
+it("one unit's own run never opens the list of all units, and is followed to its end (1.38.2)", async () => {
+  otherUnitDone = true;
+  const page = await arrive();
+  const list = "All units for these dates, tightest unit first";
+  expect(page.text()).not.toContain(list);
+  expect(generate(page).props.disabled).toBe(true);
+  job = "completed";
+  for (const look of [...looks]) look();
+  await page.settle();
+  expect(page.text()).not.toContain(list);
+  expect(generate(page).props.disabled).toBe(false);
 });

@@ -932,7 +932,36 @@ describe("getEscalationOptions — a nurse already working that day is listed be
     expect(eligible.map((c) => c.staffId)).toEqual(["busy-only"]);
     expect(eligible[0].isAvailable).toBe(false);
     // The list says what keeps them busy (1.38.1).
-    expect(eligible[0].busyWith).toMatch(/^(Already working|Only .* rest)/);
+    expect(eligible[0].busyWith).toBe(
+      "Works the night shift that day; only 0h rest after this shift",
+    );
+  });
+
+  it("someone coming off a night says so before the rest it leaves (1.38.2)", () => {
+    mockPlace.mockReturnValue(
+      placeData({
+        shift: makeShiftRow(),
+        original: { id: CALLED_OUT_ID, role: "RN", level: 3, charge: false },
+        candidates: [makeCandidate({ id: "off-night" })],
+        extraRows: [
+          {
+            staffId: "off-night",
+            date: "2026-03-09",
+            startTime: "19:00",
+            endTime: "07:00",
+            shiftType: "night",
+          },
+        ],
+      }),
+    );
+    mockGet
+      .mockReturnValueOnce({ startDate: "2026-02-01", endDate: "2026-03-31" })
+      .mockReturnValueOnce(undefined);
+    mockAll.mockReturnValueOnce([]);
+    const [c] = getEscalationOptions(SHIFT_ID, CALLED_OUT_ID);
+    expect(c.ineligibilityReasons).toEqual([
+      "Works the night before; only 0h rest before this shift",
+    ]);
   });
 });
 

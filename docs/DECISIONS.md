@@ -2494,3 +2494,17 @@ will need to handle that bit."
 
 If wrong: hold `cutsContractWeek` (`closing-phase.ts`) to `goal === "holidayShare"` and drop the
 check in `weekendShareRefusal`.
+
+## 2026-12-25: weekend days off that gave way are not "unmet preferences" (1.38.2)
+
+1.38.0 put both into one number, so that a card could not say "none" beside a schedule page with 8
+flags. On real cards that made Fairness Optimized read worse on preferences (11) than Cost Optimized
+(6), against its own sentence.
+
+- **"Unmet preferences" is the fairness order's count** (steps 3 and 4), on the cards, on the schedule
+  page and in "Less fair because".
+- **The days off have their own line and row** ("Weekend days off that gave way", step 11), always
+  shown when any did, also when Cost Optimized has fewer. "Less fair because" names them only when
+  Cost Optimized has more.
+
+If wrong: `preferencesLine` and `weekendDaysOffFolded` (`variant-wording.ts`) are the only places.

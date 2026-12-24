@@ -349,7 +349,7 @@ export function groupForSchedule(scheduleId: string): GroupMemberRow[] {
  * out which units get it; nothing in the run itself does.
  */
 export const EARLIER_UNIT_NOTE =
-  "Its other variants were made before the later units were generated; applying one re-checks it against them.";
+  "Its other options were made before the later units were generated; applying one re-checks it against them.";
 
 /** Written on a member's job when the run for all units stopped before its turn. */
 export const RUN_STOPPED_TEXT =

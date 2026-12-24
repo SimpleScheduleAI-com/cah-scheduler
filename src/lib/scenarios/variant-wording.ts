@@ -250,49 +250,29 @@ export function overtimeLine(
   return `Staff overtime: ${shifts(f.staffOvertime)}${mostFor(f.mostOvertime, names)}`;
 }
 
-/** The figures the unmet-preferences line reads. */
+/** The figures the lines on preferences read. */
 export type PreferenceFigures = Pick<
   FairnessFigures,
   "unmetPreferences" | "mostUnmetPreferences" | "weekendLimit"
 >;
 
-/** The Saturday and Sunday days off the preference step leaves out (step 11 counts them). */
-const weekendDaysOffMissed = (f: PreferenceFigures): number =>
-  f.weekendLimit?.weekendDaysOff?.misses ?? 0;
-
-/** Every unmet preference: the ones of the preference step and the weekend days off (1.38.0). */
-export const unmetPreferencesInAll = (f: PreferenceFigures): number =>
-  f.unmetPreferences + weekendDaysOffMissed(f);
-
 /**
- * "Unmet preferences: none" / "Unmet preferences: 134 in total · most for one
- * nurse 27 (Carol Ramirez)". The fairness order counts a regular nurse's
- * Saturday or Sunday day off apart, so until 1.38.0 a card could read "none"
- * beside a schedule page that flagged 8. The line now counts them and says
- * so: "Unmet preferences: 8, all Saturday or Sunday days off", or with others
- * "12 in total, 8 of them regular nurses' Saturday or Sunday days off · most
- * for one nurse, those 8 aside, 3 (Carol Ramirez)". The schedule page prints
- * the same line for the schedule as it stands.
+ * "Unmet preferences: none" / "1 (Marcus Reyes)" / "134 in total · most for one
+ * nurse 27 (Carol Ramirez)": the number the fairness order compares, always. A
+ * regular nurse's Saturday or Sunday day off that gave way is not in it (the
+ * order ranks those after weekends) and has its own line right below
+ * (`weekendDaysOffFolded`). 1.38.0 and 1.38.1 added them in, and Fairness
+ * Optimized then read as the option with more unmet preferences. The schedule
+ * page prints the same two lines for the schedule as it stands.
  */
 export function preferencesLine(
   f: PreferenceFigures,
   names: Record<string, string>,
 ): string {
-  const all = unmetPreferencesInAll(f);
-  const weekend = weekendDaysOffMissed(f);
-  if (all === 0) return "Unmet preferences: none";
-  if (weekend === 0)
-    return `Unmet preferences: ${all} in total${mostFor(f.mostUnmetPreferences, names)}`;
-  if (weekend === all)
-    return all === 1
-      ? "Unmet preferences: 1, a Saturday or Sunday day off"
-      : `Unmet preferences: ${all}, all Saturday or Sunday days off`;
-  const which =
-    weekend === 1
-      ? "1 of them a regular nurse's Saturday or Sunday day off"
-      : `${weekend} of them regular nurses' Saturday or Sunday days off`;
-  const most = worstOffPart(f.mostUnmetPreferences, names);
-  return `Unmet preferences: ${all} in total, ${which}${most === null ? "" : ` · most for one nurse, ${weekend === 1 ? "that one" : `those ${weekend}`} aside, ${most}`}`;
+  if (f.unmetPreferences === 0) return "Unmet preferences: none";
+  if (f.unmetPreferences === 1)
+    return `Unmet preferences: ${worstOffPart(f.mostUnmetPreferences, names) ?? 1}`;
+  return `Unmet preferences: ${f.unmetPreferences} in total${mostFor(f.mostUnmetPreferences, names)}`;
 }
 
 /**
@@ -809,57 +789,51 @@ export interface FoldedLine {
   why: string;
 }
 
+/** Also the name of their row in the schedule page's Fairness Flags box. */
+export const DAYS_OFF_GAVE_WAY = "Weekend days off that gave way";
 const WHY_DAYS_OFF = "Why do days off give way?";
 const GIVES_WAY =
-  "such a day off gives way when keeping it would put another nurse over the weekend limit or the most weekends in a row, or leave another nurse a single-day weekend";
+  "a regular nurse's Saturday or Sunday day off gives way when keeping it would put another nurse over the weekend limit or the most weekends in a row, or leave another nurse a single-day weekend";
 
-/** The card's weekend-days-off line; the audit entry has it in one (`weekendDaysOffLine`). */
+/** Regular nurses' Saturday and Sunday days off they worked all the same. */
+export const weekendDaysOffGaveWay = (
+  f: Pick<FairnessFigures, "weekendLimit">,
+): number => f.weekendLimit?.weekendDaysOff?.misses ?? 0;
+
+/**
+ * "Weekend days off that gave way: 10 shifts, 7 nurses", right under the unmet
+ * preferences on every card and on the schedule page (1.38.2). Null when none
+ * did, or for options stored before 1.26.0.
+ */
 export function weekendDaysOffFolded(
-  figures: FairnessFigures,
+  f: Pick<FairnessFigures, "weekendLimit">,
 ): FoldedLine | null {
-  const d = figures.weekendLimit?.weekendDaysOff;
-  if (!d || d.misses === 0) return null;
-  const n = d.staffIds.length;
+  const n = weekendDaysOffGaveWay(f);
+  if (n === 0) return null;
+  const nurses = f.weekendLimit!.weekendDaysOff.staffIds.length;
   return {
-    short: `Weekend days off: ${n} ${n === 1 ? "nurse" : "nurses"} worked a preferred Saturday or Sunday off (${shifts(d.misses)})`,
+    short: `${DAYS_OFF_GAVE_WAY}: ${shifts(n)}, ${nurses} ${nurses === 1 ? "nurse" : "nurses"}`,
     ask: WHY_DAYS_OFF,
     why: GIVES_WAY,
   };
 }
 
-/**
- * The card's lines on preferences (1.38.1). When every unmet preference is a
- * weekend day off they are the same shifts, so one line says both: "Unmet
- * preferences: 8, all Saturday or Sunday days off, worked by 7 nurses". With
- * others among them, the two lines of 1.38.0.
- */
-export function preferenceCardLines(
-  f: FairnessFigures,
-  names: Record<string, string>,
-): { preferences: string; weekendDaysOff: FoldedLine | null } {
-  const preferences = preferencesLine(f, names);
-  const weekendDaysOff = weekendDaysOffFolded(f);
-  if (!weekendDaysOff || f.unmetPreferences > 0)
-    return { preferences, weekendDaysOff };
-  const n = f.weekendLimit!.weekendDaysOff.staffIds.length;
-  return {
-    preferences: `${preferences}, worked by ${n} ${n === 1 ? "nurse" : "nurses"}`,
-    weekendDaysOff: { ...weekendDaysOff, short: "" },
-  };
-}
-
-/**
- * When regular nurses worked a preferred Saturday or Sunday off: "Weekend days
- * off: 2 nurses worked a preferred Saturday or Sunday off (3 shifts); such a
- * day off gives way when keeping it would put another nurse over the weekend
- * limit or the most weekends in a row, or leave another nurse a single-day
- * weekend". Null when none did, or for options stored before 1.26.0. The
- * audit entry of the Fairness option carries the same line.
- */
+/** The same with its reason in one: the audit entry of the Fairness option. */
 export function weekendDaysOffLine(figures: FairnessFigures): string | null {
   const line = weekendDaysOffFolded(figures);
   return line && `${line.short}; ${line.why}`;
 }
+
+/**
+ * An audit entry without the reason days off give way: the dashboard's short
+ * form (1.38.2). The audit trail keeps the whole text. Reads the wording of
+ * entries written before 1.38.2 too.
+ */
+export const withoutDaysOffReason = (description: string): string =>
+  description.replace(
+    /; (?:such a day off|a regular nurse's Saturday or Sunday day off) gives way when .*?a single-day weekend/g,
+    "",
+  );
 
 /**
  * When the Fairness build gave weekends of regular nurses over the weekend
@@ -1136,16 +1110,16 @@ const counted = (n: number, singular: string, plural: string): string =>
  */
 const LESS_FAIR: Record<
   FairnessStep,
-  (cost: number, fairness: number, max: number, aside: string) => string
+  (cost: number, fairness: number, max: number) => string
 > = {
   staffOvertime: (c, f) =>
     `${counted(c, "staff overtime shift", "staff overtime shifts")} where Fairness Optimized has ${bare(f)}.`,
   mostOvertime: (c, f) =>
     `one nurse works ${counted(c, "overtime shift", "overtime shifts")} ${mostEnd(f)}`,
-  mostUnmetPreferences: (c, f, _max, aside) =>
-    `one nurse has ${counted(c, "unmet preference", "unmet preferences")}${aside} ${mostEnd(f)}`,
-  unmetPreferences: (c, f, _max, aside) =>
-    `${counted(c, "unmet preference", "unmet preferences")}${aside} where Fairness Optimized has ${bare(f)}.`,
+  mostUnmetPreferences: (c, f) =>
+    `one nurse has ${counted(c, "unmet preference", "unmet preferences")} ${mostEnd(f)}`,
+  unmetPreferences: (c, f) =>
+    `${counted(c, "unmet preference", "unmet preferences")} where Fairness Optimized has ${bare(f)}.`,
   longestWeekendRunOver: (c, f, max) =>
     `one nurse works ${c} weekends in a row (the unit allows ${max}) ${
       f === 0
@@ -1174,11 +1148,14 @@ const LESS_FAIR: Record<
 /**
  * After "Less fair because" (1.38.1): the flags of the schedule page the order
  * of the options does not compare, only those Cost Optimized has more of. Null
- * when it has no more of either; it never says that Cost is better.
+ * when it has no more of either; it never says that Cost is better. Both are
+ * counted when the page is opened, so once something has changed since the
+ * options were made (`today`) the line says so: the other figures are older.
  */
 export function alsoWorseLine(
   cost: { extraHours: number; holidays: number },
   fairness: { extraHours: number; holidays: number },
+  today = false,
 ): string | null {
   const parts = [
     cost.extraHours > fairness.extraHours &&
@@ -1186,7 +1163,9 @@ export function alsoWorseLine(
     cost.holidays > fairness.holidays &&
       `${counted(cost.holidays, "holiday flag", "holiday flags")} where Fairness Optimized has ${bare(fairness.holidays)}`,
   ].filter((p) => p !== false);
-  return parts.length === 0 ? null : `Also: ${parts.join("; ")}.`;
+  return parts.length === 0
+    ? null
+    : `Also${today ? ", counted today" : ""}: ${parts.join("; ")}.`;
 }
 
 /** A total of the order, and the step that says how much of it one nurse has. */
@@ -1214,11 +1193,6 @@ export function lessFairLine(c: VariantComparison): string | null {
       ? (f.weekendRuns?.longest.count ?? 0)
       : stepValue(f, step);
   const max = cost.weekendRuns?.max ?? fairness.weekendRuns?.max ?? 2;
-  // The preference steps leave these out, the cards' own line does not.
-  const aside =
-    weekendDaysOffMissed(cost) + weekendDaysOffMissed(fairness) > 0
-      ? " (regular nurses' Saturday and Sunday days off aside)"
-      : "";
   const worse = worseSteps(fairness, cost);
   // One nurse has them all and Fairness Optimized has none: the total and the
   // most for one nurse are the same fact, so it is said once (1.38.1).
@@ -1233,12 +1207,10 @@ export function lessFairLine(c: VariantComparison): string | null {
   };
   const steps = worse.filter((step) => !saidTwice(step));
   const parts = steps.map((step) =>
-    LESS_FAIR[step](
-      shown(cost, step),
-      shown(fairness, step),
-      max,
-      aside,
-    ).replace(/\.$/, ""),
+    LESS_FAIR[step](shown(cost, step), shown(fairness, step), max).replace(
+      /\.$/,
+      "",
+    ),
   );
   // A card looks back only, the choice also saw a later schedule: what decided
   // it can be a run into that one, which has its own line (runsIntoNextLine).
