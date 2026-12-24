@@ -22,8 +22,13 @@ review of 1.37.0. No database change.
   shift on Tue, Mar 3 is in a schedule that was archived or replaced by another one."
 - **A shift that was over could still be swapped**, which rewrote who had worked it, with the
   hours and overtime. Refused at the same steps, from the shift's real end on the hospital's
-  clock: a night shift ends the next morning. A shift that has started and is not over is treated
-  as before.
+  clock: a night shift ends the next morning.
+- **A swap that can no longer go ahead looked live.** It still said "ready for your decision"
+  with Approve, the nurses had Accept, and To do counted it when only the second nurse's shift
+  was replaced. Now the manager's row and both nurses' pages say "Cannot go ahead" and
+  why, from one answer about both shifts. Nobody can approve or accept it; the manager can deny
+  it, or the nurse who asked withdraw it. It counts neither as ready nor as waiting for a nurse,
+  and To do lists it only as a record to close when a shift is over.
 - **The nurses' board listed open shifts the manager's page no longer counted**, took a raised
   hand for them, and the manager could put somebody on them. Now a nurse sees an open shift, and
   can raise a hand, only while its schedule is the real one and the shift is not over; the bell
@@ -31,6 +36,15 @@ review of 1.37.0. No database change.
   replaced, from Open Shifts or Callouts, no agency is asked for it, it is not opened again, and
   no new open shift is posted for it. The row stays, says "Not counted" and why, and can be
   cancelled. Leave approved in a schedule another one replaced calls nobody to its shifts.
+  Who covered a shift that is over can still be recorded, also in a posted schedule that was
+  archived since.
+- **A hand refused on a board that is out of date:** the message says why ("This shift is not
+  open any more: the schedule changed.") and the card goes away at once.
+- **After approving leave** the app asked the manager to fill a draft another schedule had
+  replaced. It now says the draft is not counted on those dates, why, and that there is nothing
+  to fill. After cancelling leave, two shifts of one date are told apart by shift and schedule.
+- **A nurse's swap page** marks a shift of a draft as "draft, not yet posted", and reads "You
+  withdrew the request" and "You declined" for what the nurse did.
 - **A schedule made before one that already exists no longer runs weekends into it unseen.** The
   generator saw only the first week of the next schedule. A nurse on the last weekend of one and
   the first two of the next worked three in a row, and it counted two. It now counts the later
@@ -49,11 +63,20 @@ review of 1.37.0. No database change.
   out or cancelled, which the request then refused. The lists and the request ask one function
   now. Which statuses can be swapped is unchanged: only "assigned".
 
+### Limits
+
+- **A shift under way is still offered and accepted**, in a swap and on the nurses' board. No
+  rule for a shift that has started was decided, so nothing was changed.
+- When leave empties a draft (its only nurse leaves), her place can still be filled, unless a
+  posted schedule or an older draft with people in it covers the date: then that one is the real
+  schedule.
+
 ### Documents
 
 - The 1.37.0 entry below and the rules said archived schedules count only on the leader summary.
-  Shifts worked in a schedule that was posted and later archived count in every history; that is
-  what the code does.
+  A schedule that was posted and later archived counts in every history, on all its dates; the
+  leader summary and the callout trend count only its shifts that are over. That is what the
+  code does.
 
 ### Files
 
@@ -62,12 +85,16 @@ review of 1.37.0. No database change.
 - Swaps: `src/lib/swap/swap-request-state.ts`, `src/lib/swap/swap-colleagues.ts`,
   `src/app/api/swap-requests/route.ts`, `src/app/api/assignments/route.ts`,
   `src/app/api/staff/[id]/schedule/route.ts`, `src/app/my/swaps/page.tsx`,
-  `src/lib/nurse/schedule-helpers.ts`
+  `src/lib/nurse/schedule-helpers.ts`, `src/lib/swap/swap-agreement.ts`,
+  `src/components/swaps/swap-table.tsx`, `src/app/swaps/page.tsx`,
+  `src/lib/queue/manager-queue.ts`, `src/lib/schedules/current.ts`
+- Leave messages: `src/lib/leave/leave-outcome.ts`, `src/lib/leave/approve-leave.ts`,
+  `src/lib/leave/cancel-leave.ts`, `src/lib/history/record-schedules.ts`
 - Open shifts and callouts: `src/app/api/open-shifts/route.ts`,
   `src/app/api/open-shifts/[id]/route.ts`, `src/app/api/my/open-shifts/route.ts`,
   `src/app/api/my/open-shifts/[id]/interest/route.ts`, `src/app/api/callouts/[id]/route.ts`,
-  `src/lib/notifications/open-shift-outcome.ts`, `src/lib/leave/approve-leave.ts`,
-  `src/lib/coverage/request-view.ts`, `src/lib/coverage/open-shift-status.ts`,
+  `src/lib/notifications/open-shift-outcome.ts`, `src/app/api/callouts/route.ts`,
+  `src/components/nurse/open-shift-board.tsx`, `src/lib/coverage/request-view.ts`, `src/lib/coverage/open-shift-status.ts`,
   `src/components/open-shifts/open-shift-table.tsx`, `src/components/callouts/callout-table.tsx`
 - Generator: new `src/lib/history/later-weekends.ts`, `src/lib/history/load-later-weekends.ts`;
   changed in `src/lib/engine/scheduler/`: `closing-phase.ts`, `index.ts`, `local-search.ts`,
@@ -81,7 +108,9 @@ review of 1.37.0. No database change.
   `scenarios/variants.test.ts`
 - Tests: `src/__tests__/swap/real-schedule-only.test.ts`, `finished-shift.test.ts`,
   `same-answer-everywhere.test.ts`, `nurse-consent.test.ts` (same folder),
-  `src/__tests__/coverage/nurse-board-real-work.test.ts`, `src/__tests__/helpers/swap-flow.ts`
+  `src/__tests__/coverage/nurse-board-real-work.test.ts`, `src/__tests__/helpers/swap-flow.ts`,
+  `src/__tests__/swap/cannot-go-ahead.test.ts`, `src/__tests__/leave/draft-not-counted.test.ts`,
+  `src/__tests__/nurse/open-shift-board-refused.test.ts`
 - Documents: `package.json`, `package-lock.json`, `CLAUDE.md`, `RULES_SPECIFICATION.md` (1.30.3),
   `docs/05-scheduling-rules.md`, `docs/06-managing-requests.md`, `docs/09-using-the-app.md`,
   `docs/11-generating-schedules.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`,
@@ -215,8 +244,8 @@ undone. No database change.
   trend.
 - **A schedule archived without being posted counts nowhere.** One that was posted and archived
   later is a record of what was worked: its shifts that are over count on the leader summary, in
-  the callout trend, and in each nurse's weekends, holidays, hours and own calendar, on dates no
-  other posted schedule took over. Nothing in an archived schedule waits for anybody.
+  the callout trend, and all its shifts in each nurse's weekends, holidays, hours and own
+  calendar, on dates no other posted schedule took over. Nothing in an archived schedule waits for anybody.
   _(Corrected in 1.37.3: this said "only on the leader summary".)_
 - **A withdrawn callout** (logged by mistake, or its leave cancelled) is in no total and reads
   "Withdrawn".

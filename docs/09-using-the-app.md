@@ -568,7 +568,7 @@ When you click a staff member's **name** (not the edit button), a calendar opens
 - **On each line:** what it is, the unit, the shift's date and time, how soon it starts and how long it has waited. "Starts in 5 hours" is red when the shift starts within 24 hours. A red edge means the shift starts within 24 hours or has no charge nurse or supervisor; amber means within 7 days.
 - **One button** that takes you to the page where you decide. This page only shows; it changes nothing.
 - **Unit** and **Show** choose one unit or one kind.
-- **Waiting for a nurse** — Swaps you can decide once both nurses have agreed.
+- **Waiting for a nurse** — Swaps you can decide once both nurses have agreed. A swap that can no longer go ahead is not here; the Shift Swaps page says why.
 - **The shift is over** — Records nobody closed. Close them on their page.
 
 The number beside **To do** in the menu is the number of lines that wait for you. The two quiet groups at the bottom are not in it. The numbers beside Callouts, Open Shifts and Leave can be higher: they also count records of shifts that are over and were never closed. The page brings itself up to date every minute.
@@ -594,7 +594,7 @@ The number beside **To do** in the menu is the number of lines that wait for you
 - **Status Badges** - Pending Approval, No Candidates, Agency requested, Filled, Cancelled. The first three still need a nurse: they are under Pending and in the counts
 - **When nobody can take the shift** - One line says why, for example "None of your staff can take this shift. Of 12 trained for ICU who could cover an RN place: 9 past 60 hours in 7 days, 3 on approved leave." Each nurse is counted once, by the first rule that stops her. You can still click Review to ask an agency. The shift is checked again each time the page is opened, and goes back to Pending Approval when somebody can take it
 
-- **Not counted** - The schedule of this shift was archived, or another one replaced it. Nurses no longer see it, nobody can be put on it, and it is in no number. Cancel the request to clear it. On the Callouts page such a callout can only be closed
+- **Not counted** - The schedule of this shift was archived, or another one replaced it. Nurses no longer see it, nobody can be put on it, and it is in no number. Cancel the request to clear it. On the Callouts page such a callout can only be closed. One exception: when the shift is over and its schedule had been published before it was archived, you can still record who covered it, with **Review** or **Find Replacement**
 
 ### Common Tasks
 
@@ -778,6 +778,7 @@ Click **View** on any request to see: submission timestamp, leave type and date 
 
 - **Swap List** - All swap requests, showing requesting staff, their shift date, target staff, target shift date, status, and notes
 - **Status Badges** - "Waiting for Ann Lee to agree", "Both agreed: ready for your decision", "Ann Lee declined", "Ann Lee withdrew the request", Approved, Denied
+- **Cannot go ahead** - One of the two shifts is over, is no longer that nurse's, or is in a schedule that was archived or replaced. The row says which and why. It is in no count and cannot be approved; deny it to close it. The nurses read the same and have nothing to answer
 - **A line at the top** - how many requests are ready for your decision and how many wait for a nurse
 - **Pending count** badge on the Pending filter button
 

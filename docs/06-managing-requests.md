@@ -72,7 +72,7 @@ When a manager approves leave, the system **automatically handles affected shift
 
 A shift is over when it ends, not at midnight: for a night shift that is still running at 1 am, the app still asks for a replacement.
 
-After you approve, a message says what was done, for example: "2 posted shifts were cancelled and cover requested; 1 shift was removed from the draft "ICU April" (fill it before posting)."
+After you approve, a message says what was done, for example: "2 posted shifts were cancelled and cover requested; 1 shift was removed from the draft "ICU April" (fill it before posting)." When a published schedule or a newer draft covers those dates, the draft is not the real one, and the message says so instead: "...removed from the draft "ICU April", which is not counted on that date (a published schedule covers these dates), so there is nothing to fill."
 
 Either all of this happens or none of it. If something goes wrong, the app says that nothing was changed, the request stays pending, and you can click Approve again.
 
@@ -445,6 +445,7 @@ A written reason protects the hospital from fairness disputes. Staff have a righ
   3. Tick that both nurses have agreed, if they have. If not, both are asked on their phones and the request comes to you when both have agreed. For a nurse with no sign-in, record the yes yourself with **Review**
   4. Add optional notes and click **Submit Request**. If the app refuses it, the window stays open and says why
 - **Approve** pending swaps: the app checks the safety rules, then shows who gets which shift, or why the swap cannot be made. It works once both nurses have agreed
+- **"Cannot go ahead"**: a shift of the swap is over, is no longer that nurse's, or is in a schedule that was archived or replaced. The row says why, and you can only deny it; the nurse who asked can withdraw it. It is in no count
 - **Review** a swap that waits for a nurse: see whose answer is missing and whether the rules allow the swap, and record that a nurse agreed if she told you so
 - **Deny** pending swaps (**⋯** menu): a window asks you to confirm, and you can give a reason. Both nurses are told in the app, with your reason; the window names a nurse who has no sign-in, whom you have to tell yourself. The request stays on file with Denied status
 - Filter by status (All / Pending / Approved / Denied)

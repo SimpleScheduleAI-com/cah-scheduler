@@ -2364,9 +2364,9 @@ and fill rate keeps its meaning (places only).
   page lists them, also for shifts that are over. The To do number counts only
   what the manager can act on now. The To do page says so under its title.
 - **Archived schedules** (`realShifts`, `src/lib/schedules/current.ts`): nothing
-  in one ever waits. One that was published counts for its shifts that are over,
-  since nurses worked them, on the leader summary and in every history (weekends,
-  holidays, hours, the callout trend); one never published counts nowhere. An open callout left in an archived one reads "closed without a
+  in one ever waits. One that was published counts on the leader summary and in the callout
+  trend for its shifts that are over, and in every history (weekends, holidays, hours,
+  rest) on all its dates, over or not (`recordScheduleFor`); one never published counts nowhere. An open callout left in an archived one reads "closed without a
   replacement" there.
 - **Two schedules over the same dates:** the screens ask the rule the fairness
   history has (`recordScheduleFor`): published last, else the newest draft with
@@ -2455,7 +2455,10 @@ the shift's own schedule, which the generator needs and which must stay so.
 - **Nothing is deleted or closed by the app.** A request of a replaced schedule stays on record;
   the manager denies or cancels it. If the schedule becomes the real one again, so does the
   request.
-- **A shift that is over is not swapped**, but a manager can still fill an open shift that is
-  over: that records who covered it.
+- **A shift that is over is not swapped**, but a manager can still fill an open shift or a
+  callout that is over: that records who covered it. Also in a posted schedule archived since,
+  which stays the record; not in one that was never posted or that another one replaced.
+- **A swap that cannot go ahead is shown, not closed:** the app does not deny it by itself,
+  because the schedule can become the real one again. It says so on every page and is in no count.
 - **Open question for the founder:** may a swap be approved while one of its shifts is running?
-  No rule existed, so none was added.
+  No rule existed, so none was added: a shift under way is still offered and accepted.

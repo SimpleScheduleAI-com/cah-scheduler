@@ -585,7 +585,10 @@ ordinary per-schedule job and reads the earlier ones as outside assignments.
   what still needs the manager and holds nothing archived. Two callers put it to work:
   `swapShiftRule` (`swap/swap-shift.ts`, may this shift change hands: holder, status, real
   schedule, not over) and `actionablePlaces` (`coverage/actionable-place.ts`, can this place
-  be covered), each for the lists and again in the transaction that saves. The schedules come from
+  be covered), each for the lists and again in the transaction that saves. `swapStopRule`
+  asks the first of both shifts of a waiting request; the Swaps list, both nurses' pages, To do
+  and the counts read it. The second lets the record of an archived posted schedule be corrected
+  (`canRecord`: over, so nothing waits, but who covered it can be saved). The schedules come from
   one loader, `loadHistorySchedules`. `src/lib/staffing/schedule-work.ts` gives the shifts, rows,
   agency and overtime counts and cost of what is left (the option cards count agency
   and overtime in `variantFacts`; a test holds the two equal); callouts are counted in

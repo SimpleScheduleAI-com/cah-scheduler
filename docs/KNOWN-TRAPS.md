@@ -1363,7 +1363,11 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
   replaced.** The rule checks do not notice: they work from inside the shift's own schedule,
   which always counts itself (`workingOn`, `realWorkSeenFrom`). Before a save or a list that
   moves somebody, ask `swapShiftRule` (`swap/swap-shift.ts`) or `actionablePlaces`
-  (`coverage/actionable-place.ts`), inside the transaction when it writes.
+  (`coverage/actionable-place.ts`), inside the transaction when it writes. A list or a count of
+  waiting swaps asks `swapStopRule`, which looks at both shifts: a refusal on save alone leaves
+  the request looking live.
+- **"Waits" and "counts" differ for an archived schedule that was posted:** nothing waits in it,
+  but it is the record. A check for work to be done must not stop a correction of what was worked.
 - **A swap left open past its shift** would rewrite who worked it. `swapShiftRule` refuses it from
   the shift's end on the hospital's clock. A shift that has started is not refused: nobody has
   decided a cut-off.
