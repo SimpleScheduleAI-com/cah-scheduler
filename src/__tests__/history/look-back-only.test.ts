@@ -119,6 +119,89 @@ describe("weekends in a row", () => {
   });
 });
 
+describe("the later weekends the builder reads (1.37.2)", () => {
+  const LAST = "2026-03-28";
+  const [FIRST, SECOND, THIRD] = ["2026-04-04", "2026-04-11", "2026-04-18"];
+
+  /** The later weekends of "becky" the builder has, and how many rows it seeds after the end. */
+  async function read() {
+    const { buildSchedulerContext } = await import("@/lib/engine/scheduler");
+    const { weekendRunObjective } =
+      await import("@/lib/engine/scheduler/weekend-runs");
+    const context = buildSchedulerContext("ms");
+    const own = [{ staffId: "becky", date: LAST }] as unknown as Parameters<
+      typeof weekendRunObjective
+    >[0];
+    return {
+      over: weekendRunObjective(own, context).totalOver,
+      rowsAfter: context.priorAssignments!.filter((r) => r.date > "2026-03-29")
+        .length,
+      weekends: [...(context.laterWeekends?.worked.get("becky") ?? [])].sort(),
+    };
+  }
+
+  it("go as far as the run; the rows for rest and hours stay the 7 days", async () => {
+    const w = await world();
+    expect(await read()).toEqual({ over: 0, rowsAfter: 0, weekends: [] });
+    for (const date of [FIRST, SECOND, THIRD]) w.work("becky", date, "later");
+    expect(await read()).toEqual({
+      over: 2,
+      rowsAfter: 1,
+      weekends: [FIRST, SECOND, THIRD],
+    });
+  });
+
+  it.each(["cancelled", "called_out", "swapped"] as const)(
+    "leave out a shift that is %s: the run stops there",
+    async (status) => {
+      const w = await world();
+      w.work("becky", FIRST, "later");
+      w.work("becky", SECOND, "later", { status });
+      w.work("becky", THIRD, "later");
+      expect(await read()).toMatchObject({ over: 0, weekends: [FIRST, THIRD] });
+    },
+  );
+
+  it("come from the real schedules of every unit and date", async () => {
+    const w = await world();
+    w.work("becky", FIRST, "later");
+    w.work("becky", SECOND, "later");
+    const set = (
+      id: string,
+      values: Partial<typeof w.schema.schedule.$inferInsert>,
+    ) =>
+      w.db
+        .update(w.schema.schedule)
+        .set(values)
+        .where(w.eq(w.schema.schedule.id, id))
+        .run();
+    expect((await read()).over).toBe(1);
+    // Archived without having been posted: nobody's work. After posting: worked.
+    set("later", { status: "archived" });
+    expect((await read()).over).toBe(0);
+    set("later", { publishedAt: "2026-03-01T00:00:00Z" });
+    expect((await read()).over).toBe(1);
+    // A second posted schedule takes its place, and she is off in it.
+    w.addSchedule("newer", "published");
+    w.dates("newer", "2026-03-30", "2026-04-26");
+    set("newer", { publishedAt: "2026-03-02T00:00:00Z" });
+    expect((await read()).over).toBe(0);
+    // In another unit it is work besides: she has the first weekend here, the second there.
+    set("newer", { unit: "ICU" });
+    set("later", { endDate: "2026-04-05" });
+    expect((await read()).over).toBe(0);
+    w.work("becky", SECOND, "newer");
+    expect((await read()).over).toBe(1);
+  });
+
+  it("never reach the rules, which look back", async () => {
+    const w = await world();
+    w.work("becky", FIRST, "later");
+    const { buildContext } = await import("@/lib/engine/rule-engine");
+    expect(buildContext("ms")).not.toHaveProperty("laterWeekends");
+  });
+});
+
 describe("runs that go on into the schedule that follows", () => {
   const LINE =
     'Counting the schedule that follows ("later"), 1 nurse works more than 2 weekends in a row: becky Test.';

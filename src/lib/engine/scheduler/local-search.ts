@@ -321,8 +321,9 @@ function totalStreakPenalty(
  * of a whole streak penalty, in both directions of the same swap.)
  *
  * The weekends before the schedule come from the record of earlier schedules
- * when the state has one (1.34.0), in place of her seeded rows of those days:
- * what she gives up here never takes one of them away.
+ * when the state has one (1.34.0), in place of her seeded rows of those days,
+ * and the weekends after it from the record of later ones (1.37.2): what she
+ * gives up here never takes one of them away.
  */
 export function staffConsecWeekendDelta(
   staffId: string,
@@ -336,9 +337,12 @@ export function staffConsecWeekendDelta(
   // one of them still works that weekend.
   const shiftsInWeekend = new Map<string, number>();
   const earlier = state.weekendsBeforeSchedule(staffId);
-  for (const wid of earlier?.weekends ?? []) shiftsInWeekend.set(wid, Infinity);
+  const later = state.weekendsAfterSchedule(staffId);
+  for (const wid of [...(earlier?.weekends ?? []), ...(later?.weekends ?? [])])
+    shiftsInWeekend.set(wid, Infinity);
   for (const a of state.getStaffAssignments(staffId)) {
     if (earlier && a.date < earlier.before) continue;
+    if (later && a.date > later.after) continue;
     const wid = weekendIdForDate(a.date);
     if (wid) shiftsInWeekend.set(wid, (shiftsInWeekend.get(wid) ?? 0) + 1);
   }
@@ -1630,7 +1634,8 @@ export function weekendRedistributionSweep(
       streakRepairOuter: for (const exIdx of streakIndices) {
         const exStaffId = assignments[exIdx].staffId;
 
-        // Compute backward streak for this nurse's weekend assignment
+        // Compute backward streak for this nurse's weekend assignment, and
+        // the weekends after it when they run on into a later schedule
         const exDate = assignments[exIdx].date;
         // (date arithmetic through the UTC-safe helpers of lib/date/week)
         const exSat = getWeekendId(exDate);
@@ -1639,7 +1644,12 @@ export function weekendRedistributionSweep(
           exSat,
           lookBound,
         );
-        if (1 + streakBack <= maxConsecutiveWknd) continue; // no streak violation here
+        const streakAhead = state.weekendsInARowIntoLater(
+          exStaffId,
+          exSat,
+          lookBound,
+        );
+        if (1 + streakBack + streakAhead <= maxConsecutiveWknd) continue; // no streak violation here
 
         // Candidate partners: any other nurse who counts, lowest weekend share
         // first. A weekend-for-weekend swap leaves every share as it is; a

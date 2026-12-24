@@ -130,13 +130,14 @@ import {
   compareRunObjective,
   nurseRuns,
   runObjective,
-  runOutsideRows,
+  decidingRunRows,
   runsByStaff,
   weekendRunMaximum,
   type NurseRuns,
   type RunObjective,
 } from "./weekend-run-facts";
 import { incomingRun } from "@/lib/history/fairness-history";
+import { outgoingRun } from "@/lib/history/later-weekends";
 import {
   compareLimitObjective,
   decidingFigureOptions,
@@ -504,7 +505,7 @@ export function closingObjectives(
     weekendRuns: runObjective(
       runsByStaff(
         assignments,
-        runOutsideRows(prior, context.fairnessHistory, true),
+        decidingRunRows(context),
         (id) => {
           const s = context.staffMap.get(id);
           return !!s && isRegularStaff(s);
@@ -772,18 +773,24 @@ function closingPhaseInOrder(
 
   /**
    * One nurse's weekends for a run count: this schedule's own, and those
-   * elsewhere (other units, after the period, and the ones she arrives with
-   * from earlier schedules). Every run read below, the trade's guards
-   * included, starts here.
+   * elsewhere (other units, the ones she arrives with from earlier schedules
+   * and the ones that wait for her in later ones). Every run read below, the
+   * trade's guards included, starts here; the same weekends as
+   * `decidingRunRows`.
    */
   const runWeekends = (id: string, rows: readonly AssignmentDraft[]) => {
     const own = new Set<string>();
-    const outside = new Set<string>(incomingRun(context.fairnessHistory, id));
+    const later = context.laterWeekends;
+    const outside = new Set<string>([
+      ...incomingRun(context.fairnessHistory, id),
+      ...outgoingRun(later, id),
+    ]);
     const recordEnds = context.fairnessHistory?.before ?? "";
     for (const r of rows) {
       if (!isWeekend(r.date)) continue;
       if (!r.outside) own.add(getWeekendId(r.date));
-      else if (r.date >= recordEnds) outside.add(getWeekendId(r.date));
+      else if (r.date >= recordEnds && !(later && r.date > later.after))
+        outside.add(getWeekendId(r.date));
     }
     return { own, outside };
   };

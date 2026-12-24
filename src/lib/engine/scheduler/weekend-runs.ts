@@ -18,8 +18,8 @@
  *
  * What counts: runs of regular staff (`isRegularStaff`; per-diem and agency
  * choose their days and are not limited), with weekends worked in other
- * units' schedules, just after the period and, since 1.34.0, in earlier
- * schedules (the record, src/lib/history) counted, measured by
+ * units' schedules, in earlier ones (1.34.0) and in later ones made already
+ * (1.37.2; the records of src/lib/history) counted, measured by
  * `weekend-run-facts.ts`, the one measure the fairness figures and the cards
  * also use.
  *
@@ -75,8 +75,8 @@ import type { AssignmentDraft, SchedulerContext, WeightProfile } from "./types";
 import { isRegularStaff } from "./contract";
 import { closingPhase, type RefusalReason } from "./closing-phase";
 import {
+  decidingRunRows,
   runObjective,
-  runOutsideRows,
   runsByStaff,
   weekendRunMaximum,
   type RunObjective,
@@ -122,11 +122,7 @@ export function weekendRunObjective(
   return runObjective(
     runsByStaff(
       assignments,
-      runOutsideRows(
-        context.priorAssignments ?? [],
-        context.fairnessHistory,
-        true,
-      ),
+      decidingRunRows(context),
       (id) => {
         const s = context.staffMap.get(id);
         return !!s && isRegularStaff(s);

@@ -29,6 +29,7 @@ import type {
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
 import { addDays, isWeekend } from "@/lib/date/week";
 import {
+  decidingRunRows,
   longestRunByStaff,
   nurseRuns,
   runOutsideRows,
@@ -781,7 +782,10 @@ describe("runs that begin in an earlier schedule (1.34.0)", () => {
       outside("n", "2027-02-06", "after"),
     ];
     const datesOf = (weekends: string[]) =>
-      runOutsideRows(rows, record({ n: weekends }), true)
+      decidingRunRows({
+        priorAssignments: rows,
+        fairnessHistory: record({ n: weekends }),
+      })
         .map((r) => r.date)
         .sort();
     expect(datesOf([])).toEqual(["2027-01-16", "2027-02-06"]);

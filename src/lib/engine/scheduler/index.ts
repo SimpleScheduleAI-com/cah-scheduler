@@ -1,5 +1,7 @@
 import { buildContext } from "@/lib/engine/rule-engine";
 import type { FairnessHistory } from "@/lib/history/fairness-history";
+import type { LaterWeekends } from "@/lib/history/later-weekends";
+import { loadLaterWeekends } from "@/lib/history/load-later-weekends";
 import type {
   AssignmentDraft,
   GenerationResult,
@@ -39,11 +41,16 @@ import {
  * context builder. The returned context has an empty `assignments` array so
  * the scheduler starts from a blank slate. `opts.fairnessHistory`: the record
  * of earlier schedules when the caller already holds it, null to leave it out;
- * loaded otherwise.
+ * loaded otherwise. `opts.laterWeekends`: the same for the weekends worked
+ * after it. That one is loaded here and not by `buildContext`: the rules look
+ * back only and never see it.
  */
 export function buildSchedulerContext(
   scheduleId: string,
-  opts: { fairnessHistory?: FairnessHistory | null } = {},
+  opts: {
+    fairnessHistory?: FairnessHistory | null;
+    laterWeekends?: LaterWeekends | null;
+  } = {},
 ): SchedulerContext {
   // Reuse the rule-engine's context builder — it fetches all schedule data
   const ruleContext = buildContext(scheduleId, opts);
@@ -78,6 +85,16 @@ export function buildSchedulerContext(
     ruleContext.priorAssignments ?? [],
   );
 
+  const laterWeekends =
+    opts.laterWeekends === undefined && ruleContext.scheduleEndDate
+      ? loadLaterWeekends({
+          id: scheduleId,
+          unit: ruleContext.scheduleUnit,
+          startDate: ruleContext.scheduleStartDate,
+          endDate: ruleContext.scheduleEndDate,
+        })
+      : (opts.laterWeekends ?? undefined);
+
   return {
     scheduleId,
     shifts,
@@ -91,6 +108,7 @@ export function buildSchedulerContext(
     publicHolidays: ruleContext.publicHolidays,
     priorAssignments,
     fairnessHistory: ruleContext.fairnessHistory,
+    laterWeekends,
     hospitalMaxConsecutiveDays: ruleContext.hospitalMaxConsecutiveDays,
   };
 }
@@ -138,8 +156,10 @@ export function generateSchedule(
     callerRunsClosingPhase?: boolean;
     /** The record of earlier schedules, when the caller already holds it; null: not counted. */
     fairnessHistory?: FairnessHistory | null;
-    /** The whole record, for the second weekend trade of a build made without the six-month share (`finishWithBothTrades`). */
-    tradeHistory?: FairnessHistory | null;
+    /** The weekends worked in later schedules, when the caller already holds them; null: not counted. */
+    laterWeekends?: LaterWeekends | null;
+    /** The whole records, for the second weekend trade of a build made without the six-month share (`finishWithBothTrades`). */
+    tradeRecords?: Pick<SchedulerContext, "fairnessHistory" | "laterWeekends">;
     /** SchedulerContext.recentWeekends. */
     recentWeekends?: ReadonlyMap<string, number>;
   },
@@ -150,6 +170,7 @@ export function generateSchedule(
 
   const context = buildSchedulerContext(scheduleId, {
     fairnessHistory: opts?.fairnessHistory,
+    laterWeekends: opts?.laterWeekends,
   });
   if (opts?.hourlyRates) context.hourlyRates = opts.hourlyRates;
   if (opts?.recentWeekends) context.recentWeekends = opts.recentWeekends;
@@ -292,8 +313,8 @@ export function generateSchedule(
     : finishWithBothTrades(
         closingPhase(levelled, context, weights),
         context,
-        opts?.tradeHistory
-          ? { ...context, fairnessHistory: opts.tradeHistory }
+        opts?.tradeRecords?.fairnessHistory
+          ? { ...context, ...opts.tradeRecords }
           : context,
         weights,
         finish,

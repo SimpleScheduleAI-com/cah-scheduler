@@ -41,7 +41,13 @@ import {
   schedulesReadOf,
   type FairnessHistory,
 } from "@/lib/history/fairness-history";
-import { runOutsideRows, weekendRunMaximum } from "./weekend-run-facts";
+import type { LaterWeekends } from "@/lib/history/later-weekends";
+import {
+  decidingRunRows,
+  runOutsideRows,
+  weekendRunMaximum,
+  type RunRow,
+} from "./weekend-run-facts";
 
 /** The scheduler-side unit facts the limit is made from. */
 export interface WeekendLimitUnit {
@@ -325,6 +331,7 @@ type FigureContext = {
     | null;
   priorAssignments?: readonly WeekendRow[];
   fairnessHistory?: FairnessHistory;
+  laterWeekends?: LaterWeekends;
 };
 
 /**
@@ -335,25 +342,25 @@ type FigureContext = {
  * period. One place, for two uses that must stay apart (1.37.0):
  *
  * - `decidingFigureOptions`: everything the generator decides with, the
- *   comparison between builds, the picks and the closing steps. Runs into a
- *   later schedule that exists already count, so that none is built.
+ *   comparison between builds, the picks and the closing steps. Runs into
+ *   later schedules that exist already count, as far as they go, so that none
+ *   is built.
  * - `shownFigureOptions`: what is stored on a card and read on the schedule
  *   page and in the export. Looks back only.
  */
 export const decidingFigureOptions = (context: FigureContext) =>
-  figureOptions(context, true);
+  figureOptions(context, decidingRunRows(context));
 export const shownFigureOptions = (context: FigureContext) =>
-  figureOptions(context, false);
+  figureOptions(
+    context,
+    runOutsideRows(context.priorAssignments ?? [], context.fairnessHistory),
+  );
 
-function figureOptions(context: FigureContext, laterToo: boolean) {
+function figureOptions(context: FigureContext, outside: readonly RunRow[]) {
   const facts = weekendLimitFacts(context);
   return {
     maxConsecutiveWeekends: weekendRunMaximum(context.unitConfig),
-    outside: runOutsideRows(
-      context.priorAssignments ?? [],
-      context.fairnessHistory,
-      laterToo,
-    ),
+    outside,
     ...(context.fairnessHistory
       ? {
           history: {
