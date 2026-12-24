@@ -2255,9 +2255,10 @@ trade kept every week's contract hours, not only the total.
 **1.36.0.** The last point holds only where a nurse above her number gives a weekend away,
 the trade 1.35.0 added. In every trade it also changed the one of 1.33.0, which the founder
 approved as it was, and 23 of 78 schedules with no earlier one. **Open, for the founder:**
-should every trade, and the holiday exchange, keep every week whole? It would change those 23
-(the totals the options are compared on stay the same) and protect a nurse from a week with one
-shift less, and so less pay in that week, made up in another.
+should the trade of 1.33.0 keep every week whole too? It would change those 23 (the totals the
+options are compared on stay the same) and protect a nurse from a week with one shift less, and
+so less pay in that week, made up in another. The holiday exchange, new in 1.36.0, keeps every
+week whole since 1.37.0: what is new does not take a nurse below her contract in any week.
 
 ## 2026-12-24 — Holidays are shared over a rolling twelve months, from shifts worked
 
@@ -2283,8 +2284,17 @@ holidays, the flag counted by calendar year, and two New Year's Days could read 
 - **An exchange at the end, not a term in the penalty score.** Both were measured on 191
   schedules. The term, though below everything else, moved the search elsewhere and left 15
   schedules worse on a step that comes before holidays; without it the share is as even.
-- **Hours stay the same over the schedule, not in every week,** as in the weekend trade of
-  1.33.0 (the open question above).
+- **Every week keeps its contract hours (1.37.0).** 1.36.0 kept only the total and cut 72 weeks
+  of nurses in 26 of 68 changed Fairness schedules. Guarded in the search and on the finished
+  build. The price is small: mean gap 2.06 instead of 2.03 (2.45 without the exchange), Cost
+  2.54 instead of 2.41 (2.89), flags 176 instead of 164 (343).
+- **This is a partial fix.** The placement of holidays does not look at earlier schedules; only
+  the exchange does, and it gives up when anything above it would pay. In twelve second
+  schedules of the Thanksgiving, Christmas, New Year chains, 39 nurses work both Thanksgiving
+  and Christmas while a colleague of the role had both free and works neither (57 without the
+  exchange). The card names them; `holidays-across-schedules.test.ts` pins the number for one
+  chain. Doing better needs a placement that reads the record without the losses measured
+  above: not tried yet.
 
 If wrong: return the input from `exchangeHolidays`.
 

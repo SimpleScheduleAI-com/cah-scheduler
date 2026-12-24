@@ -393,8 +393,9 @@ This is a firm rule, not just a preference — a 0.5 FTE nurse working 36 hours 
 - Each holiday is shared equally by the regular nurses of the unit with the same role who were here for it. Full-time or part-time makes no difference. That gives each nurse a fair number
 - A holiday on her approved leave, or before her hire date, is not held against her: she does not have to make up for it
 - Per-diem and agency nurses choose their days, and nurses exempt from weekends are left out too
-- At the end of making a schedule, a nurse with many holidays can hand one to a nurse with few, for the same number of other shifts. This never costs cover, overtime, anyone's wishes or anyone's weekends, so on a short unit it may not come out even
-- A nurse who works in the schedule is flagged when she is more than one holiday above or below her fair number
+- At the end of making a schedule, a nurse with many holidays can hand one to a nurse with few, for the same number of other shifts. The app does it only when nothing it checks gets worse: safety rules, cover (charge nurses and supervisors too), agency shifts, staff overtime, anyone's wishes, anyone's weekends, and each nurse's contract hours in every week
+- **This does not make holidays come out even every time.** Until that last step the app gives out holidays without looking at earlier schedules. So a nurse can still work both Thanksgiving and Christmas while a colleague with the same role works neither. In our test schedules over Christmas this happened to about three nurses in each. The card names them, so look at that line before you publish and swap by hand if you can
+- A nurse who works in the schedule is flagged when she is more than one holiday above or below her fair number. The flag names the holidays: "Ann Lee worked Thanksgiving (Thu, Nov 26) and Christmas (Fri, Dec 25); 2 of the 3 holidays she could work in the last twelve months, above her fair number of 0.9"
 - The option cards and the schedule page say how it stands, for example "Holidays worked per nurse over the last twelve months: 1 to 3." and name the nurses with few or many, with the reason: "Many holidays: Ann Lee, 3 holidays (fair number 1.6; the only charge nurse free on Christmas)." The line appears once an earlier schedule had a holiday in it
 
 **Christmas Grouping:**

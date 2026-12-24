@@ -2,9 +2,9 @@
  * The holiday exchange's guard on the whole result (1.36.0), as the weekend
  * trade has (weekend-share-step.ts): the build is finished from its list as it
  * is and from the list with the exchanges, and the one with them is kept only
- * when it is no worse on anything the app compares schedules on. Holidays are
- * not a step of the fairness order, so they may cost no step of it, not even
- * the last.
+ * when it is no worse on anything the app compares schedules on, and no week of
+ * a nurse is further below her contract hours (1.37.0). Holidays are not a step
+ * of the fairness order, so they may cost no step of it, not even the last.
  */
 import {
   FAIRNESS_STEPS,
@@ -14,6 +14,7 @@ import {
   type WeekendShareRefusal,
 } from "@/lib/scenarios/fairness-order";
 import { exchangeHolidays } from "./closing-phase";
+import { cutsAContractWeek } from "./contract";
 import {
   compareHolidayObjective,
   holidayCounts,
@@ -40,6 +41,7 @@ export function holidayExchangeRefusal(
 ): WeekendShareRefusal | null {
   const less = coverRefusal(shared, plain, context);
   if (less) return less;
+  if (cutsAContractWeek(shared, plain, context)) return "below contract";
   const figuresOf = (list: AssignmentDraft[]) => ({
     ...fairnessFigures(list, context.staffMap, figureOptionsOf(context)),
     weekendShare: weekendShareFigures(list, context) ?? undefined,

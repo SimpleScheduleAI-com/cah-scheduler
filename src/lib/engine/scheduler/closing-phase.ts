@@ -1033,18 +1033,18 @@ function closingPhaseInOrder(
   };
 
   /**
-   * A weekend given away by a nurse above her number takes no week further
-   * below a nurse's contract hours (1.35.2). Only that trade: the trade for a
-   * nurse a whole weekend below is as the founder approved it in 1.33.0, and
-   * whether it, and the holiday exchange, should keep every week whole too is
-   * his decision (docs/DECISIONS.md).
+   * A weekend given away by a nurse above her number (1.35.2) and a holiday
+   * exchange (1.37.0) take no week further below a nurse's contract hours. The
+   * trade for a nurse a whole weekend below does not look at it: that is as the
+   * founder approved it in 1.33.0, and changing it is his decision
+   * (docs/DECISIONS.md).
    */
   const cutsContractWeek = (
     staff: StaffInfo,
     before: number,
     after: number,
   ): boolean =>
-    givingAway &&
+    (givingAway || goal === "holidayShare") &&
     after < before - EPS &&
     after < weeklyContractHours(staff) - EPS;
 

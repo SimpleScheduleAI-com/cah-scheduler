@@ -258,7 +258,7 @@ describe("three schedules in a row (the stage's gate)", () => {
       const after: Line[][] = [];
       for (const [i, period] of PERIODS.entries()) {
         const run = await generateForUnit(UNIT, seed, period, body);
-        // Every set of five is whole (1.36.1): the runner once left Fairness
+        // Every set of five is whole (1.36.0): the runner once left Fairness
         // builds out when the fairest so far had nothing above the six-month
         // gap, and lost 1.34.2's choice, equal on the gap and better after it.
         const made = await buildsOf(run.scheduleId);

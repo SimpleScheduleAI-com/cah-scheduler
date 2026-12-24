@@ -4,11 +4,11 @@
  * Pure helpers: no database, no clock. Hours are read from SchedulerState so
  * the numbers stay correct when the state also holds other units' schedules.
  */
-import { addDays, parseUTC } from "@/lib/date/week";
+import { addDays, getWeekStart, parseUTC } from "@/lib/date/week";
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
 import { notYetHired } from "@/lib/staffing/hire-date";
 import { isQualifiedForUnit } from "@/lib/staffing/unit-qualification";
-import type { SchedulerContext } from "./types";
+import type { AssignmentDraft, SchedulerContext } from "./types";
 import type { SchedulerState } from "./state";
 
 /** Guards ceil/floor against float noise such as 24.000000000000004 / 12. */
@@ -65,6 +65,39 @@ export function weeklyContractHours(
 ): number {
   if (!isRegularStaff(staff)) return 0;
   return (staff.preferences?.maxHoursPerWeek ?? 40) * staff.fte;
+}
+
+/**
+ * True when some Monday-to-Sunday week of a nurse has fewer hours in `after`
+ * than in `before` and ends below her contract hours, every unit's shifts
+ * counted. The rows are two versions of one schedule.
+ */
+export function cutsAContractWeek(
+  after: readonly AssignmentDraft[],
+  before: readonly AssignmentDraft[],
+  context: Pick<SchedulerContext, "staffMap" | "priorAssignments">,
+): boolean {
+  const hoursOf = (rows: readonly AssignmentDraft[]) => {
+    const out = new Map<string, number>();
+    for (const r of rows) {
+      const at = `${r.staffId} ${getWeekStart(r.date)}`;
+      out.set(at, (out.get(at) ?? 0) + r.durationHours);
+    }
+    return out;
+  };
+  const now = hoursOf(after);
+  const outside = hoursOf(context.priorAssignments ?? []);
+  for (const [at, hours] of hoursOf(before)) {
+    const staff = context.staffMap.get(at.slice(0, at.lastIndexOf(" ")));
+    if (!staff) continue;
+    const left = now.get(at) ?? 0;
+    if (
+      left < hours - EPS &&
+      left + (outside.get(at) ?? 0) < weeklyContractHours(staff) - EPS
+    )
+      return true;
+  }
+  return false;
 }
 
 /**

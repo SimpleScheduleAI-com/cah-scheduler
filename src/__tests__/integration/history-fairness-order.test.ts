@@ -154,6 +154,11 @@ describe("roster K, the second period", () => {
           expect(b.allCounted).toHaveLength(5);
           expect(Math.min(...b.allCounted.map(gaps))).toBeGreaterThan(0);
           expect(b.allCounted).not.toContain(b.stored);
+          // On 1.34.2 only the five that do not count the runs covered it, and
+          // one of them was stored. Those five still cover it; now a build of
+          // the other set does too and is fairer, so the stored one is that.
+          expect(Math.min(...b.notCounted.map(gaps))).toBe(0);
+          expect(gaps(b.stored)).toBe(0);
         } else {
           expect(Math.min(...b.notCounted.map(gaps))).toBeGreaterThan(0);
           expect(b.storedName.endsWith(RUNS_NOT_COUNTED)).toBe(false);

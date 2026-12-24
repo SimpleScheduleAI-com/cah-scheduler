@@ -603,6 +603,7 @@ const TRADE_WORSE_WORDS: Record<WeekendShareRefusal, string> = {
   "charge nurse": "another shift without a charge nurse",
   supervisor: "another shift without an RN supervisor",
   "agency shifts": "more agency shifts",
+  "below contract": "a week below contract hours for a nurse",
   "night before leave": "another night shift just before a nurse's leave",
   "holiday shifts": "other nurses working a holiday",
   "no nurse helped": "no nurse closer to a fair share",

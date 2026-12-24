@@ -1433,7 +1433,7 @@ async function runLockedJob(
     // builds of those two sets are the builds of 1.34.2, tie-break and trade
     // included, each with the six-month trade tried on top (1.35.1): neither
     // card is then worse than without the six-month share on any step above
-    // it. The third set is always whole (1.36.1): however good the fairest of
+    // it. The third set is always whole (1.36.0): however good the fairest of
     // the ten, a build left out could still equal it on the gap and be better
     // on a step after.
     const history = context.fairnessHistory;

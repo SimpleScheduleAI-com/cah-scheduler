@@ -172,12 +172,55 @@ export function holidaysWorkedByStaff(
   return out;
 }
 
+/** A holiday and days of it, for a text. */
+export interface NamedHoliday {
+  name: string;
+  /** In order. */
+  days: string[];
+}
+
+/**
+ * The holidays behind a nurse's count (1.37.0), in order: the ones she worked
+ * with the days she worked, and with none, the ones she could have worked with
+ * all their days.
+ */
+export function holidaysBehind(
+  staffId: string,
+  count: HolidayCount,
+  rows: readonly { staffId: string; date: string }[],
+  context: HolidayContext & {
+    priorAssignments?: readonly { staffId: string; date: string }[];
+  },
+): NamedHoliday[] {
+  const record = context.fairnessHistory?.holidays;
+  const mine = new Set(record?.workedOn.get(staffId) ?? []);
+  for (const r of [...rows, ...(context.priorAssignments ?? [])])
+    if (r.staffId === staffId) mine.add(r.date);
+  const out = new Map<string, NamedHoliday>();
+  for (const h of [...(record?.earlier ?? []), ...holidayFacts(context).here]) {
+    const days =
+      count.worked > 0
+        ? h.days.filter((d) => mine.has(d))
+        : count.had.has(h.key)
+          ? h.days
+          : [];
+    if (days.length === 0) continue;
+    const known = out.get(h.key);
+    // Christmas Eve can be in one schedule and Christmas Day in the next.
+    if (known) known.days.push(...days);
+    else out.set(h.key, { name: h.name, days: [...days] });
+  }
+  return [...out.values()];
+}
+
 /** One nurse's holidays over the twelve months. */
 export interface HolidayCount {
   role: string;
   /** Holidays she works in this schedule. */
   here: number;
   worked: number;
+  /** The ones she worked or could have. */
+  had: ReadonlySet<string>;
   fair: number;
   /** `worked` less `fair`. */
   ahead: number;
@@ -221,6 +264,7 @@ export function holidayCounts(
           role: p.role,
           here: p.here,
           worked: p.worked.size,
+          had: p.had,
           fair,
           ahead: p.worked.size - fair,
         },

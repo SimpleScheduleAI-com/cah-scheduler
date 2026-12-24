@@ -1303,6 +1303,10 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
 - **Do not count holidays from `staff_holiday_assignment` (1.36.0).** It has one row per
   nurse, name and calendar year, so a schedule over New Year's mixes two years and two
   holidays of one name merge. Count with `holidayCounts` (`holiday-share.ts`).
+- **The holiday exchange evens out, it does not prevent (1.36.0).** Placement does not know who
+  worked the last holiday, so the same nurse can be on both Thanksgiving and Christmas. The
+  "known limit" test in `holidays-across-schedules.test.ts` holds the count: lower it when it
+  gets better, never raise it.
 - **Christmas is two dates and one holiday.** Group with `holidaysOf` before counting or
   comparing dates: counted by date, one nurse with both days looks like two holidays, and an
   exchange of one day changes nothing. New Year's Eve and New Year's Day are two holidays.

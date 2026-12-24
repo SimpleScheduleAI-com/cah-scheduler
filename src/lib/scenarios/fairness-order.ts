@@ -350,6 +350,7 @@ export type WeekendShareRefusal =
   | "charge nurse"
   | "supervisor"
   | "agency shifts"
+  | "below contract"
   | "night before leave"
   | "holiday shifts"
   | "no nurse helped"

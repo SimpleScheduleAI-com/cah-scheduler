@@ -351,6 +351,32 @@ describe("the holiday exchange", () => {
     );
   });
 
+  it("takes no week below a nurse's contract hours, though both would work as many hours in all (1.37.0)", () => {
+    const c = world([nurse("a"), nurse("b")], { a: [THANKSGIVING] });
+    // b's shifts are in the week before: for one of them a would work 24
+    // hours at Christmas instead of 36, and b 24 the week before.
+    const apart = [
+      ...on("a", ["2026-12-21", "2026-12-22", DAY]),
+      ...on("b", ["2026-12-14", "2026-12-15", "2026-12-16"]),
+    ];
+    const seen = new Set<string>();
+    expect(
+      exchangeHolidays(apart, c, fair, {
+        onRefused: (_goal, _nurse, reason) => seen.add(reason),
+      }),
+    ).toBe(apart);
+    expect([...seen]).toContain("below contract");
+    // Whatever the steps after the exchange do, the finished build is held to it.
+    const moved = apart.map((r) =>
+      r.date === DAY
+        ? { ...r, staffId: "b" }
+        : r.date === "2026-12-14"
+          ? { ...r, staffId: "a" }
+          : r,
+    );
+    expect(holidayExchangeRefusal(moved, apart, c)).toBe("below contract");
+  });
+
   it("does nothing without an earlier holiday on record", () => {
     const c = world([nurse("a"), nurse("b")], null);
     expect(exchangeHolidays(rows, c, fair)).toBe(rows);
@@ -418,6 +444,34 @@ describe("the words", () => {
 });
 
 describe("the Holiday Fairness flag", () => {
+  it("names the days she really worked, and what she could have worked when she worked none", () => {
+    const staff = ["a", "b", "c", "d"].map((id) => nurse(id));
+    const winterDays = ["2026-01-01", THANKSGIVING];
+    const c = world(
+      staff,
+      { a: winterDays, c: winterDays, d: winterDays },
+      [],
+      [LAST_WINTER, NOVEMBER],
+    );
+    const flags = holidayFairnessRule.evaluate(
+      makeContext({
+        staffMap: c.staffMap,
+        scheduleUnit: UNIT,
+        publicHolidays: c.publicHolidays,
+        fairnessHistory: c.fairnessHistory,
+        assignments: [
+          makeAssignment({ staffId: "a", date: DAY }),
+          makeAssignment({ staffId: "b", date: "2026-12-16" }),
+          makeAssignment({ staffId: "c", date: "2026-12-16" }),
+        ],
+      }),
+    );
+    expect(flags.map((f) => f.description)).toEqual([
+      "a N worked New Year's Day (Thu, Jan 1), Thanksgiving (Thu, Nov 26) and Christmas (Fri, Dec 25); 3 of the 3 holidays she could work in the last twelve months, above her fair number of 1.8",
+      "b N worked none of the 3 holidays she could work in the last twelve months: New Year's Day (Thu, Jan 1), Thanksgiving (Thu, Nov 26) and Christmas (Thu, Dec 24 and Fri, Dec 25); below her fair number of 1.8",
+    ]);
+  });
+
   it("counts the same twelve months: over New Year, last year's holidays still count and nobody's twice", () => {
     const staff = ["a", "b", "c"].map((id) => nurse(id));
     const c = world(
@@ -441,7 +495,7 @@ describe("the Holiday Fairness flag", () => {
       }),
     );
     expect(flags.map((f) => f.description)).toEqual([
-      "a N has worked 3 holidays in the last twelve months, above her fair number of 1.0",
+      "a N worked New Year's Day (Thu, Jan 1), Thanksgiving (Thu, Nov 26) and Christmas (Thu, Dec 24 and Fri, Dec 25); 3 of the 3 holidays she could work in the last twelve months, above her fair number of 1.0",
     ]);
   });
 });

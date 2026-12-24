@@ -63,6 +63,12 @@ undone. No database change.
   Wed, Jan 6", "Dec 21, 2026 – Jan 17, 2027". The rule problems, the notes under a generated schedule and
   the schedule's header do too. One day of leave is no longer written as a range.
 - **Add Staff asks for a competency level.** Nothing is preselected.
+- **The holiday exchange keeps every week's contract hours.** In 1.36.0 it could leave a nurse
+  one shift short in a week and make it up in another. The figures under 1.36.0 are measured
+  with this in place.
+- **The Holiday Fairness flag names the holidays and their days:** "Ann Lee worked Thanksgiving
+  (Thu, Nov 26) and Christmas (Fri, Dec 25); 2 of the 3 holidays she could work in the last
+  twelve months, above her fair number of 0.9".
 - **"Swap with" lists only colleagues who could do the swap,** and both nurses are told when the
   manager records that they agreed. Only swaps ready for the manager are counted.
 - **A decided leave request cannot be deleted,** and neither can a staff member with shifts,
@@ -100,22 +106,30 @@ undone. No database change.
   dashboard, notifications, analytics, callouts, open-shifts, leave and swap routes and pages,
   the menu, the command palette, `src/app/globals.css`; the schedule and scenarios pages and
   routes; `src/lib/engine/rule-engine.ts` (dates in rule texts) and `scheduler/runner.ts`,
-  `group.ts` (the stored text of a failed run). No schedule comes out differently from 1.36.0.
+  `group.ts` (the stored text of a failed run); `closing-phase.ts`, `holiday-exchange-step.ts`,
+  `contract.ts`, `holiday-share.ts`, `rules/weekend-holiday-fairness.ts`, `holiday-history.ts`
+  (holiday exchange and flag). Only a schedule with a holiday and an earlier schedule can come
+  out differently from 1.36.0.
 - Removed: `src/components/ui/sparkline.tsx`
 
 ## [1.36.0] - 2026-12-24
 
-Holidays are shared over the last twelve months, not from January 1. A nurse who worked
-Thanksgiving and Christmas is not handed New Year's Day because a new schedule, or a new
-year, started. No database change.
+Holidays are counted over the last twelve months, not from January 1, and shared more evenly
+over them. This is a partial fix: a nurse can still work both Thanksgiving and Christmas while
+a colleague works neither. No database change.
 
 ### Added
 
 - **The last step of every schedule: a holiday exchange.** A nurse ahead of the others over
   twelve months hands a whole holiday (Christmas with both its days) to a nurse of her role
-  who is behind, for the same number of other shifts. It is kept only when nothing gets
-  worse: places filled, charge nurses, overtime, missed wishes, and every weekend figure the
-  two options are compared on.
+  who is behind, for the same number of other shifts. It is kept only when nothing the app
+  checks gets worse: the hard rules, places filled, charge nurses and supervisors, agency
+  shifts, staff overtime, missed wishes, every weekend figure the options are compared on, and
+  (since 1.37.0) each nurse's contract hours in every week.
+- **What it cannot do.** Holidays are still given out without a look at earlier schedules; only
+  this last step reads them. In twelve schedules over Christmas, each made after one over
+  Thanksgiving, 39 times a nurse works both while a colleague of her role had both free and
+  works neither (57 without the exchange). The card names each of these nurses.
 - **A line on the option cards and the schedule page:** "Holidays worked per nurse over the
   last twelve months: 1 to 3.", with the nurses who have few or many, their fair number and
   why. It appears once an earlier schedule had a holiday in it. The export has two new
@@ -129,8 +143,7 @@ year, started. No database change.
   equal share within her role, full-time or part-time. Christmas Eve and Christmas Day are
   still one holiday.
 - **The Holiday Fairness flag** compares a nurse with her own fair number over the twelve
-  months, no longer with the average of the calendar year: "has worked 3 holidays in the last
-  twelve months, above her fair number of 1.0".
+  months, no longer with the average of the calendar year.
 - The holiday ledger in the database is still written, but no fairness figure reads it.
 
 ### Fixed
@@ -171,8 +184,19 @@ Christmas and New Year), each also made by 1.34.2 from a copy of the same databa
   nurse below her contract hours, and now there is one that does not.
 - The holiday exchange alone, against the same version without it, 132 schedules: none is worse
   on any step, Fairness or Cost. The widest gap in holidays between two nurses of a role is on
-  average 2.0 instead of 2.4 (Cost 2.4 instead of 2.9), and flags for holidays in later
-  schedules 164 instead of 347.
+  average 2.06 instead of 2.45 (Cost 2.54 instead of 2.89), and flags for holidays in later
+  schedules 176 instead of 343. Measured on 1.37.0; before the exchange kept every week's
+  contract hours it was 2.03, Cost 2.41 and 164 flags, with 72 weeks of nurses cut below
+  contract in 26 Fairness schedules. Now it cuts none.
+- **Worse than 1.35.2 with nothing better on an earlier step,** from the corrections below and
+  not from the exchange. Four schedules: Fairness, a gap of 3 weekends over six months instead
+  of 2 (one schedule), one more single-day weekend (two schedules: 5 for 4, 2 for 1). Cost, one
+  schedule: $93,024 instead of $92,202, two nurses over the limit of weekends in a row instead
+  of one, a gap of 3 instead of 2, and one agency shift instead of none. There the $92,202
+  schedule is still built, but it now gives a nurse fewer contract hours than the new Fairness
+  schedule does, and one that cuts nobody goes first; the cheaper offer, which named Raymond
+  Patterson (132 to 120 hours), is gone. Five more schedules have one more weekend day off not
+  met.
 - It does not come out even everywhere. On rosters that are short of nurses, or where a nurse
   arrives with many holidays, some still have three or four when others have one. The line
   names them.

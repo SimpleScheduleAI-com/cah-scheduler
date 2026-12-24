@@ -28,6 +28,8 @@ export interface HolidayHistory {
   earlier: Holiday[];
   /** Of them, by nurse, the ones (keys) she worked in any unit's real schedule. */
   worked: Map<string, Set<string>>;
+  /** The days of those holidays she worked, for the texts that name them (1.37.0). */
+  workedOn: Map<string, Set<string>>;
   /**
    * The ones she could have worked, those she worked included, for each active
    * regular nurse who may work the unit and is not weekend-exempt: a real
@@ -101,7 +103,10 @@ export function buildHolidayHistory(
     .map((h) => ({ ...h, days: h.days.filter((d) => d >= from) }))
     .filter((h) => h.days.length > 0);
   const worked = new Map<string, Set<string>>();
+  const workedOn = new Map<string, Set<string>>();
   for (const [id, dates] of workedDates) {
+    const counted = [...dates].filter((d) => d >= from);
+    if (counted.length > 0) workedOn.set(id, new Set(counted));
     const keys = earlier
       .filter((h) => h.days.some((d) => dates.has(d)))
       .map((h) => h.key);
@@ -150,5 +155,14 @@ export function buildHolidayHistory(
     if (away.size > 0) onLeave.set(s.id, away);
     if (early.size > 0) beforeHire.set(s.id, early);
   }
-  return { from, earlier, worked, had, onLeave, beforeHire, lastTime };
+  return {
+    from,
+    earlier,
+    worked,
+    workedOn,
+    had,
+    onLeave,
+    beforeHire,
+    lastTime,
+  };
 }

@@ -21,8 +21,12 @@ import {
 import {
   holidayCounts,
   holidayFacts,
+  holidaysBehind,
   holidaysWorkedByStaff,
+  type HolidayCount,
+  type NamedHoliday,
 } from "@/lib/engine/scheduler/holiday-share";
+import { formatDay } from "@/lib/date/display";
 import { WEEKEND_LIMIT_RULE_NAME } from "./rule-names";
 
 /** What the Fairness Flags card shows for the weekend limit (it read "Weekend Shifts Required" before 1.26.0). */
@@ -225,6 +229,23 @@ export const consecutiveWeekendRule: RuleEvaluator = {
   },
 };
 
+/** "a", "a and b", "a, b and c". */
+const inOrder = (parts: string[]): string =>
+  parts.length < 2
+    ? parts.join()
+    : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+
+/** The flag names the holidays it counts, with their days (1.37.0). */
+function holidayWords(c: HolidayCount, holidays: NamedHoliday[]): string {
+  const named = inOrder(
+    holidays.map((h) => `${h.name} (${h.days.map(formatDay).join(" and ")})`),
+  );
+  const could = `${c.had.size} ${c.had.size === 1 ? "holiday" : "holidays"} she could work in the last twelve months`;
+  return c.worked > 0
+    ? `worked ${named}; ${c.worked} of the ${could},`
+    : `worked none of the ${could}: ${named};`;
+}
+
 /**
  * Holiday Fairness Rule (Soft)
  * Holidays over the twelve months that end with this schedule (1.36.0), counted
@@ -261,7 +282,7 @@ export const holidayFairnessRule: RuleEvaluator = {
         ruleType: "soft",
         shiftId: "",
         staffId,
-        description: `${s.firstName} ${s.lastName} has worked ${c.worked} ${c.worked === 1 ? "holiday" : "holidays"} in the last twelve months, ${above ? "above" : "below"} her fair number of ${c.fair.toFixed(1)}`,
+        description: `${s.firstName} ${s.lastName} ${holidayWords(c, holidaysBehind(staffId, c, context.assignments, context))} ${above ? "above" : "below"} her fair number of ${c.fair.toFixed(1)}`,
         penaltyScore: Math.abs(c.ahead) * (above ? 0.4 : 0.3),
       });
     }

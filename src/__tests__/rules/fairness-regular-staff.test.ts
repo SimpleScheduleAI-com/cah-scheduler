@@ -195,6 +195,12 @@ describe("holiday-fairness: regular staff on this schedule, averaged over regula
           ["a", keys],
           ["pd", keys],
         ]),
+        workedOn: new Map(
+          ["a", "pd"].map((id) => [
+            id,
+            new Set(earlier.flatMap((h) => h.days)),
+          ]),
+        ),
         had: new Map(ids.map((id) => [id, keys])),
         onLeave: new Map(),
         beforeHire: new Map(),
@@ -215,7 +221,7 @@ describe("holiday-fairness: regular staff on this schedule, averaged over regula
       person("pd", "per_diem"),
     );
     expect(violations.map((v) => v.staffId)).toEqual(["a"]);
-    expect(violations[0].description).toContain("worked 3 holidays");
+    expect(violations[0].description).toContain("; 3 of the 5 holidays");
     expect(violations[0].description).toContain("above her fair number of 1.0");
   });
 
