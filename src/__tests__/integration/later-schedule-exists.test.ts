@@ -71,7 +71,7 @@ describe("an earlier schedule generated when a later one exists", () => {
     // It names the one that was there when it was made (1.41.1), and the one
     // made first names none.
     expect(laterSchedulesLine(card.fairnessFigures.history)).toBe(
-      "Made with a later schedule in view: Six-week test, Med-Surg (draft). Its weekends were counted, so the result can differ from a run without it.",
+      "Made with a later schedule in view: Six-week test, Med-Surg (draft). The options were compared with its weekends counted, so the result can differ from a run without it.",
     );
     expect(
       laterSchedulesLine(

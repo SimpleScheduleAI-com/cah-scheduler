@@ -38,6 +38,7 @@ import {
   Users,
   AlertTriangle,
 } from "lucide-react";
+import { weekendBarsLegend } from "@/lib/scenarios/weekend-bars";
 import { RULES_AND_GAPS } from "@/lib/schedules/publish-wording";
 
 interface Schedule {
@@ -59,6 +60,8 @@ interface AnalyticsData {
   overtimeLine?: string | null;
   calloutTrend: { label: string; value: number }[];
   weekendDistribution: { label: string; value: number; color: string }[];
+  /** The unit's, for this schedule's length; null without a schedule. */
+  weekendLimit: number | null;
   /** Null without an earlier schedule on record. */
   weekendsOverSixMonths:
     | {
@@ -471,8 +474,10 @@ export default function AnalyticsPage() {
               Weekend Distribution
             </CardTitle>
             <CardDescription>
-              Weekends worked per nurse (Saturday + Sunday count as one; red
-              over the weekend limit, amber at it) — {periodLabel}
+              Weekends worked per nurse (Saturday + Sunday count as one) —{" "}
+              {periodLabel}.
+              {data.weekendLimit !== null &&
+                ` ${weekendBarsLegend(data.weekendLimit)}`}
             </CardDescription>
           </CardHeader>
           <CardContent>

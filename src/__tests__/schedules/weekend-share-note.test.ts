@@ -27,7 +27,7 @@ describe("the weekends-per-nurse note", () => {
       { weekends: 6, fewest: 0, most: 3, low: ["a", "b", "c", "d"].map(low) },
       { a: "Ann Lee", b: "Bea Hill", c: "Cy Moss", d: "Dee Ray" },
     );
-    expect(html).toContain("Weekends worked per nurse: 0 to 3.");
+    expect(html).toContain("Weekends worked per regular nurse: 0 to 3.");
     expect(html).toContain("Still low: Ann Lee, 0 weekends");
     expect(html).toMatch(/<summary[^>]*>and 1 more<\/summary>.*Dee Ray/);
   });
@@ -54,7 +54,7 @@ describe("the weekends-per-nurse note", () => {
 
   it("nobody low: only the range; no figures: nothing", () => {
     const html = draw({ weekends: 6, fewest: 2, most: 2, low: [] });
-    expect(html).toContain("Weekends worked per nurse: 2.");
+    expect(html).toContain("Weekends worked per regular nurse: 2.");
     expect(html).not.toContain("Still low");
     expect(draw(null)).toBe("");
   });

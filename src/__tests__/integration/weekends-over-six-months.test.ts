@@ -440,7 +440,7 @@ describe("too few nurses (stress roster K)", () => {
     const low = figures.weekendShare!.low;
     const words = weekendShareWords(figures.weekendShare!, names, "generated")!;
     expect(words.range).toMatch(
-      /^Weekends worked per nurse in this schedule: \d to \d\. Over the last six months, this schedule included: \d+ to \d+\.$/,
+      /^Weekends worked per regular nurse in this schedule: \d to \d\. Over the last six months, this schedule included: \d+ to \d+\.$/,
     );
     for (const n of low.slice(0, 3))
       expect(words.low!.shown).toContain(names[n.staffId]);

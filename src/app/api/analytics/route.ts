@@ -36,6 +36,7 @@ import {
 } from "@/lib/engine/scheduler/holiday-share";
 import { weekendCounts } from "@/lib/engine/scheduler/weekend-fair-number";
 import { isRegularStaff } from "@/lib/engine/scheduler/contract";
+import { weekendBarColor } from "@/lib/scenarios/weekend-bars";
 import { filledPercent } from "@/lib/staffing/percent";
 
 /** The default schedule: the one a unit shows today, else the first unit's that has one. */
@@ -84,6 +85,7 @@ export async function GET(request: Request) {
         overtimeLine: null,
         calloutTrend: [],
         weekendDistribution: [],
+        weekendLimit: null,
         weekendsOverSixMonths: null,
         holidayBalance: [],
         costAnalysis: {
@@ -238,9 +240,9 @@ export async function GET(request: Request) {
     // Weekends worked (a Saturday and its Sunday count as one, 1.26.0), per
     // nurse, the 15 with the most. Shifts the nurse works in another unit's
     // schedule inside these dates count when that schedule is the real one there
-    // (loadRealWork, 1.34.2), as for the "Weekends Over the Limit" flag. A regular nurse held to the limit (not weekend-exempt) is red over
-    // the unit's limit scaled to this schedule's length (scaledWeekendLimit,
-    // the flag's and the builder's number), amber at it; everyone else blue.
+    // (loadRealWork, 1.34.2), as for the "Weekends Over the Limit" flag. The
+    // limit is the unit's, scaled to this schedule's length (scaledWeekendLimit,
+    // the flag's and the builder's number); the colours are in weekend-bars.ts.
 
     const period = {
       start: targetSchedule.startDate,
@@ -313,12 +315,7 @@ export async function GET(request: Request) {
         return {
           label: `${p.firstName.substring(0, 1)}. ${p.lastName}`,
           value: weekends,
-          color:
-            held && weekends > weekendLimit
-              ? "#ef4444"
-              : held && weekends === weekendLimit
-                ? "#f59e0b"
-                : "#3B82F6",
+          color: weekendBarColor(held, weekends, weekendLimit),
         };
       });
 
@@ -455,6 +452,7 @@ export async function GET(request: Request) {
       overtimeLine: overtime.line,
       calloutTrend,
       weekendDistribution,
+      weekendLimit,
       weekendsOverSixMonths,
       holidaysOverTwelveMonths,
       costAnalysis,

@@ -46,7 +46,7 @@ const extra = (
 
 // Every reason the step can leave a shift for, one phrase each (1.41.1).
 const WHY =
-  "No per-diem nurse of the same role could take those shifts without one of these: a broken rule, or a day not offered; more than 40 hours in a week, or than that nurse's own maximum; a shift or day that nurse asked not to work; more weekends, in all or in a row, than the unit allows; a night straight into a day, or into leave; a shift without its charge nurse or supervisor; a schedule less fair to the regular nurses; or a nurse left below contract hours, for the schedule or for a week.";
+  "No per-diem nurse of the same role could take those shifts without one of these: a broken rule, or a day not offered; more than 40 hours in a week, or than that nurse's own maximum; a shift or day that nurse asked not to work; more weekends, in all or in a row, than the unit allows; a weekend shift for a weekend-exempt nurse; a night straight into a day, or into leave; a shift without its charge nurse or supervisor; a schedule less fair to the regular nurses; or a nurse left below contract hours, for the schedule or for a week.";
 
 describe("the lines on nurses past contract hours", () => {
   it("nobody past contract: neither card says anything", () => {

@@ -113,6 +113,7 @@ describe("the leader summary's figures", () => {
                 overLimit: { limit: 2, names: [] },
                 inARow: { max: 2, names: ["Bea Hill"] },
                 history: "Looked back at: December (Med-Surg, published)",
+                perDiemWeekends: "Per-diem nurses: Cy Fox.",
               },
             },
             {
@@ -132,11 +133,14 @@ describe("the leader summary's figures", () => {
       }),
     );
     for (const words of [
-      "Weekends worked per nurse in this schedule: 1 to 2. Over the last six months, this schedule included: 3 to 7.",
+      "Weekends worked per regular nurse in this schedule: 1 to 2. Over the last six months, this schedule included: 3 to 7.",
       "Still low over six months: Ann Lee, 3 weekends (fair number 6).",
       "Holidays worked per nurse over the last twelve months: 0 to 2.",
       "Holidays worked per nurse in this schedule: 0 to 1.",
+      "Regular nurses over the weekend limit",
+      "Regular nurses with more weekends in a row than allowed, earlier schedules counted",
       "1: Bea Hill",
+      "Per-diem nurses: Cy Fox.",
       "Looked back at: December (Med-Surg, published)",
     ])
       expect(page).toContain(words);

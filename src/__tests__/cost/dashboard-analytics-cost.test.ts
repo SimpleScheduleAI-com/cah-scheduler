@@ -3,6 +3,7 @@
  * units") and in analytics (`costAnalysis`), both from `scheduleCost`. Scratch
  * database through DATABASE_PATH (pattern: dashboard-units.test.ts).
  */
+import { weekendBarsLegend } from "@/lib/scenarios/weekend-bars";
 import {
   describe,
   it,
@@ -419,5 +420,29 @@ describe("GET /api/analytics weekendDistribution (1.27.0)", () => {
     expect(await bar([5, 12, 19, 26])).toEqual([
       expect.objectContaining({ value: 4, color: "#ef4444" }),
     ]);
+  });
+
+  it.each([[[5, 12, 19]], [[5, 12, 19, 26]]])(
+    "gray for a per-diem nurse, whom the limit is not for: weekends at offsets %j (1.41.2)",
+    async (offsets) => {
+      await seed({
+        rates: { "Med-Surg": 40, ICU: 50 },
+        schedules: { "Med-Surg": offsets },
+      });
+      const { db } = await import("@/db");
+      const { staff } = await import("@/db/schema");
+      db.update(staff).set({ employmentType: "per_diem" }).run();
+      const body = await analytics("?scheduleId=sched-Med-Surg");
+      expect(body.weekendLimit).toBe(3);
+      expect(body.weekendDistribution).toEqual([
+        expect.objectContaining({ value: offsets.length, color: "#94a3b8" }),
+      ]);
+    },
+  );
+
+  it("the legend says what each colour means (1.41.2)", () => {
+    expect(weekendBarsLegend(3)).toBe(
+      "Regular nurses: red over the weekend limit (3), amber at it, blue under it. Gray: the limit is not for them. Per-diem nurses work the days they offered; agency and weekend-exempt nurses are gray too.",
+    );
   });
 });

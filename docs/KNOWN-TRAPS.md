@@ -1433,6 +1433,11 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
   agency nurse. Until 1.41.1 the step so gave per-diem nurses three weekends in a row on the sample and twelve on a
   crowded roster. Ask what a move does to the taker by itself (`newWeekendOver`, `weekend-limit.ts`); the test helper
   `per-diem-load.ts` counts it from dated rows with its own arithmetic.
+- **The builds do not limit a per-diem nurse's weekends;** only that step does, for the shifts it moves. On the sample
+  downloaded on 25 December 2026 a per-diem nurse works five in a row across two periods. The screens name such a
+  nurse (1.41.2, `per-diem-weekends.ts`). So a line that counts regular nurses must say "regular".
+- **`later-weekends-counted.test.ts` does not guard that step's weekend check:** it passes with the check switched off.
+  `per-diem-before-past-contract.test.ts` does (14 tests fail).
 - **Any small change of one schedule changes the next one made.** Schedules made from the last to the first
   (`later-weekends-counted.test.ts`): with the builds alone, 0 of 24 seeds gave a nurse three weekends in a row across a
   join (3 of 24 with other seeds); with the step of 1.41.0, 5 of 24. In the case looked at (the test's), every build of that

@@ -125,12 +125,15 @@ describe("five schedules made from the last to the first", () => {
     });
   });
 
-  // The product as shipped, whatever the builds did: the step itself lengthens
-  // no run of a regular nurse, and none of a per-diem nurse beyond the unit's
-  // maximum, and takes no week below contract. Before 1.41.1 it took such weeks
-  // on this chain.
+  // What this guards on this chain: the giving nurse's weeks. Before 1.41.1 the
+  // step took weeks below contract here. The weekend half of `stepMadeWorse` is
+  // asked too, but does not bite: it passes with the step's weekend check switched
+  // off, and the step cannot lengthen a regular nurse's run, since it only takes
+  // shifts from regular nurses. The weekend check is guarded in
+  // per-diem-before-past-contract.test.ts (14 tests fail without it) and
+  // scheduler/past-contract.test.ts.
   it.each([8720, 8730, 8740, 8750, 8760, 8770])(
-    "the step for shifts past contract leaves nobody worse off: no longer run of weekends for a regular nurse, none past the unit's maximum for a per-diem nurse, no week below contract (seed %i)",
+    "the step for shifts past contract takes no week of the giving nurse below contract (seed %i); its weekend check is guarded in per-diem-before-past-contract",
     async (seed) => {
       const w = await icuChain(seed);
       let moves = 0;

@@ -6,17 +6,67 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.41.2] - 2026-12-25
+
+Lines about weekends read as if nobody worked too many, while on the short-staffed sample a per-diem nurse, Natalie
+Price, works five weekends in a row. Per-diem nurses work only days they offered, the generator does not limit their
+weekends, and those lines count regular nurses only. Now they say so, and such a per-diem nurse is named. Wording only:
+no rule, weight, threshold or order of choice changed, every schedule comes out the same, and no database change.
+
+### Added
+
+- **A line that names per-diem nurses with many weekends,** on both cards and the Leader page: "Per-diem nurses work
+  the days they offered: Natalie Price works 5 weekends in a row, earlier schedules counted, and 4 of the 4 weekends in
+  this period." It appears when one works more weekends, in a row or in the period, than the unit allows a regular
+  nurse. Earlier schedules count as they do for regular nurses; the cards also count a schedule that follows. It is
+  information, not a flag: no score, count, order or pick reads it.
+
+### Changed
+
+- **Lines that count weekends say "regular nurse":** "Weekends worked per regular nurse: 1 to 2", the two rows of the
+  Leader page and its printout, "Less fair because", and "so that no regular nurse works more than 2 of 4 weekends".
+- **Analytics, Weekend Distribution:** a nurse the limit is not for (per-diem, agency, weekend-exempt) has a gray bar,
+  and the legend says what each colour means, with the limit. Before, such a bar was blue at and over the limit, against
+  the legend.
+- **The reasons a shift past contract stays with the regular nurse** list the one that was missing: a weekend shift for
+  a weekend-exempt nurse.
+- **"Made with a later schedule in view"** now says that the options were compared with its weekends counted. "Its
+  weekends were counted" was not true of a schedule from a build made without them.
+
+### Corrected
+
+- Sentences the review of 1.41.1 found false or overstated, in the entries of 1.41.0 and 1.41.1 below, in
+  `RULES_SPECIFICATION.md` and in `docs/11`: that nobody gets too many weekends in a row, that a schedule beside a
+  changed one moves only "a little", and what the weekend check of a per-diem nurse judges.
+- A test in `later-weekends-counted` was named for more than it guards.
+
+### Files
+
+- New: `src/lib/scenarios/per-diem-weekends.ts`, `src/lib/scenarios/weekend-bars.ts`
+- `variant-wording.ts`, `runs-into-next.ts`, `schedule-fairness.ts`, `leader-summary.ts`, `leader-table.tsx`
+- Pages: Schedule Variants, Analytics. Routes: `scenarios`, `analytics`
+- Tests: new `history/per-diem-weekends`, `integration/demo-weekend-lines` (the schedules of the demo path are those of
+  1.41.1); `cost/dashboard-analytics-cost`, `leader/leader-table`, `scenarios/runs-into-next-pages`; changed wording:
+  `scenarios/variant-wording`, `scenarios/past-contract-wording`, `schedules/weekend-share-note`,
+  `scheduler/weekend-six-months`, `integration/later-schedule-exists`, `integration/later-weekends-counted`,
+  `integration/weekends-over-six-months`
+- Documents: `RULES_SPECIFICATION.md` (1.32.2), `docs/05`, `09`, `11`, `docs/DECISIONS.md`, `KNOWN-TRAPS.md`
+
+---
+
 ## [1.41.1] - 2026-12-25
 
 The step of 1.41.0, which gives shifts past contract to per-diem nurses, looked only at regular nurses. It gave
 per-diem nurses long runs of weekends, on the short-staffed sample too: Natalie Price worked three weekends in a row
-on a unit that allows two, and no card said so. It could also take a week of the giving nurse below contract. Both
-are fixed, and card lines that misled are reworded. No rule, weight, threshold or step of the fairness order changed,
+on a unit that allows two, and no card said so. It could also take a week of the giving nurse below contract. The
+step now does neither, and card lines that misled are reworded. (Corrected in 1.41.2: "Both are fixed" was true of the
+shifts this step moves only. The builds still schedule a per-diem nurse on every weekend offered; the screens name
+that nurse from 1.41.2.) No rule, weight, threshold or step of the fairness order changed,
 and no database change.
 
 ### Fixed
 
-- **A per-diem nurse gets no weekend too many.** A shift past contract is not given to a per-diem nurse when that
+- **A per-diem nurse gets no weekend too many by this step** ("by this step" added in 1.41.2). A shift past contract is not given to a per-diem nurse when that
   makes more weekends than the unit allows, in the schedule or in a row, counting the schedules before and after. A
   single Saturday or Sunday is still allowed for them: one who offers only Sundays can never work both days.
 - **No week below contract.** A shift is not taken from a nurse whose week would then hold fewer hours than the
@@ -47,8 +97,10 @@ and no database change.
 ### Known limits
 
 - On crowded rosters more hours stay past contract than in 1.41.0, for the reasons above; the card names the nurses.
-- A schedule made beside a changed one can come out a little fairer or a little less fair than in 1.40.2, on the sample
-  too: of the 128, 34 fairer, 73 the same, 21 less fair (one of the 48 of the short-staffed sample).
+- A schedule made beside a changed one can come out fairer or less fair than in 1.40.2, on the sample too: of the
+  128, 34 fairer, 73 the same, 21 less fair (one of the 48 of the short-staffed sample). The largest changes the
+  review looked at: a regular nurse's run of weekends from 3 to 6 on a crowded test roster, and a per-diem nurse's
+  from 2 to 5 on the sample (corrected in 1.41.2; "a little" was written first).
 
 ### Files
 
@@ -94,8 +146,8 @@ or step of the fairness order changed, and no database change.
 ### Known limits
 
 - One shift moves at a time. A shift no per-diem nurse can take as it stands stays, and the card names the nurse.
-- A schedule made beside a changed one can come out a little fairer or a little less fair, on the sample too: of 103
-  schedules checked, 20 fairer, 67 the same, 16 less fair (`docs/KNOWN-TRAPS.md`; corrected in 1.41.1).
+- A schedule made beside a changed one can come out fairer or less fair, on the sample too: of 103
+  schedules checked, 20 fairer, 67 the same, 16 less fair (`docs/KNOWN-TRAPS.md`; corrected in 1.41.1, and in 1.41.2, where the range is given).
 
 ### Files
 

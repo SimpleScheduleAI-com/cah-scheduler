@@ -118,6 +118,8 @@ interface Scenario {
   figuresChangedSince?: boolean;
   /** Runs over the limit that go on into the next schedule; null when none. */
   runsIntoNextLine?: string | null;
+  /** Per-diem nurses with more weekends than a regular nurse may work; null when none. */
+  perDiemWeekendsLine?: string | null;
   /** Flags an offered Cost row has more of than Fairness Optimized; null when none. */
   alsoWorseLine?: string | null;
   id: string;
@@ -1270,6 +1272,9 @@ function ScenariosPageContent() {
                           />
                           {weekendRuns && <p>{weekendRuns}</p>}
                           {weekend && <p>{weekend}</p>}
+                          {s.perDiemWeekendsLine && (
+                            <p>{s.perDiemWeekendsLine}</p>
+                          )}
                           <WeekendShareNote
                             share={s.fairnessFigures?.weekendShare}
                             holidays={s.fairnessFigures?.holidayShare}

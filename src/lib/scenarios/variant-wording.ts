@@ -28,6 +28,7 @@ import { costlierAtTodaysRatesLine } from "@/lib/cost/format";
 import { formatDateOnly } from "@/lib/date/display";
 import { hospitalToday } from "@/lib/date/hospital-time";
 import { roleLabel } from "@/lib/staffing/labels";
+import type { PerDiemWeekends } from "./per-diem-weekends";
 import type { RunsIntoNext } from "./runs-into-next";
 import type { VariantComparison, VariantFacts } from "./variant-facts";
 import {
@@ -277,8 +278,8 @@ export function preferencesLine(
 }
 
 /**
- * "Weekend shifts: 5 to 20 per nurse (most: Denise Walker) · 156 by regular
- * staff" ("5 per nurse" when the fewest equals the most). The most is the
+ * "Weekend shifts: 5 to 20 per regular nurse (most: Denise Walker) · 156 by regular
+ * staff" ("5 per regular nurse" when the fewest equals the most). The most is the
  * stored figure and the nurse who has it is named, as on the overtime and
  * preference lines: a tie reads "(most: 2 nurses)", a nurse who is gone reads
  * GONE_NURSE_NAME, and a most of 0 names nobody. The fewest is read from the
@@ -301,7 +302,7 @@ export function weekendLine(
       : worst.staffIds.length === 1
         ? ` (most: ${names[worst.staffIds[0]] ?? GONE_NURSE_NAME})`
         : ` (most: ${worst.staffIds.length} nurses)`;
-  return `Weekend shifts: ${perNurse} per nurse${who} · ${figures.regularWeekendShifts} by regular staff`;
+  return `Weekend shifts: ${perNurse} per regular nurse${who} · ${figures.regularWeekendShifts} by regular staff`;
 }
 
 /**
@@ -361,6 +362,41 @@ export function weekendsInARow(
   return `${own}${inside}. ${next}`;
 }
 
+/**
+ * Per-diem nurses with more weekends than a regular nurse may work (1.41.2),
+ * beside the lines on weekends, which count regular nurses only: "Per-diem
+ * nurses work the days they offered: Natalie Price works 5 weekends in a row,
+ * earlier schedules counted, and 4 of the 4 weekends in this period." Null when
+ * there are none.
+ */
+export function perDiemWeekendsLine(
+  nurses: readonly PerDiemWeekends[],
+): string | null {
+  if (nurses.length === 0) return null;
+  const said = nurses.map(({ name, run, period }) => {
+    const beside = run && [
+      ...(run.earlier ? ["earlier schedules"] : []),
+      ...(run.into.length > 0
+        ? [
+            `the ${run.into.length === 1 ? "schedule that follows" : "schedules that follow"} (${run.into.map((s) => `"${s}"`).join(" and ")})`,
+          ]
+        : []),
+    ];
+    const parts = [
+      ...(run
+        ? [
+            `${run.count} weekends in a row${beside!.length > 0 ? `, ${beside!.join(" and ")} counted` : ""}`,
+          ]
+        : []),
+      ...(period
+        ? [`${period.worked} of the ${period.of} weekends in this period`]
+        : []),
+    ];
+    return `${name} works ${parts.join(beside?.length ? ", and " : " and ")}`;
+  });
+  return `Per-diem nurses work the days they offered: ${said.join("; ")}.`;
+}
+
 /** "January (ICU, published)", "ICU Jan 2027 (draft)". */
 const scheduleNamed = (s: HistoryRead["schedules"][number]): string => {
   const unit = s.name.toLowerCase().includes(s.unit.toLowerCase())
@@ -393,9 +429,11 @@ export function historyLine(
 /**
  * The later schedules the generator counted the weekends of (1.41.1), so that
  * the manager knows why this one can differ from one made before them: "Made
- * with a later schedule in view: Med-Surg Jan25 (draft). Its weekends were
- * counted, so the result can differ from a run without it." Null when there
- * was none, and for options stored before.
+ * with a later schedule in view: Med-Surg Jan25 (draft). The options were
+ * compared with its weekends counted, so the result can differ from a run
+ * without it." Said of the comparison, not of the build (1.41.2): the one picked
+ * can be one made with the later runs not counted (`LATER_RUNS_NOT_COUNTED`).
+ * Null when there was none, and for options stored before.
  */
 export function laterSchedulesLine(
   history: Pick<HistoryRead, "later"> | null | undefined,
@@ -403,7 +441,7 @@ export function laterSchedulesLine(
   const later = history?.later ?? [];
   if (later.length === 0) return null;
   const one = later.length === 1;
-  return `Made with ${one ? "a later schedule" : "later schedules"} in view: ${later.map(scheduleNamed).join(", ")}. ${one ? "Its" : "Their"} weekends were counted, so the result can differ from a run without ${one ? "it" : "them"}.`;
+  return `Made with ${one ? "a later schedule" : "later schedules"} in view: ${later.map(scheduleNamed).join(", ")}. The options were compared with ${one ? "its" : "their"} weekends counted, so the result can differ from a run without ${one ? "it" : "them"}.`;
 }
 
 /**
@@ -512,12 +550,12 @@ function namedLine(
 
 /**
  * Weekends per regular nurse, in words (1.33.0). `range`: "Weekends worked per
- * nurse: 1 to 3.", the nurses in the weekend share only (null when nobody is).
+ * regular nurse: 1 to 3.", the nurses in the weekend share only (null when nobody is).
  * `low`: "Still low: Vincent Alvarez, 0 weekends (on leave for 2 of the 6;
  * prefers Saturdays off; no trade was possible)", those a whole weekend or
  * more below their fair number. With an earlier schedule on record (1.35.0)
- * the range gives both counts, "Weekends worked per nurse in this schedule: 1
- * to 2. Over the last six months, this schedule included: 5 to 7.", and `low`
+ * the range gives both counts, "Weekends worked per regular nurse in this
+ * schedule: 1 to 2. Over the last six months, this schedule included: 5 to 7.", and `low`
  * is over six months: "Still low over six months: Vincent Alvarez, 3 weekends
  * (fair number 6; on leave for 4 of the 30; no trade was possible)". `high`
  * (1.35.1): the nurses a whole weekend or more above theirs, with why. `outside`: "Not in the weekend share: Emily
@@ -557,8 +595,8 @@ export function weekendShareWords(
       fewest === null || most === null
         ? null
         : months
-          ? `Weekends worked per nurse in this schedule: ${spread(fewest, most)}. Over the last six months, this schedule included: ${spread(months.fewest, months.most)}.`
-          : `Weekends worked per nurse: ${spread(fewest, most)}.`,
+          ? `Weekends worked per regular nurse in this schedule: ${spread(fewest, most)}. Over the last six months, this schedule included: ${spread(months.fewest, months.most)}.`
+          : `Weekends worked per regular nurse: ${spread(fewest, most)}.`,
     low: namedLine(
       months ? "Still low over six months:" : "Still low:",
       low.map((n) =>
@@ -878,7 +916,7 @@ export const withoutDaysOffReason = (description: string): string =>
 /**
  * When the Fairness build gave weekends of regular nurses over the weekend
  * limit to other nurses (`handOffExtraWeekends`, 1.27.0): "Weekend shifts
- * handed off so that no nurse works more than 2 of 4 weekends: 4 shifts to
+ * handed off so that no regular nurse works more than 2 of 4 weekends: 4 shifts to
  * per-diem (2) and agency (2), 2 of them traded for the taker's weekday shifts
  * of the same week"; one kind of taker reads "4 shifts to agency". Null when
  * none moved, and for options stored before. The audit entry of the Fairness
@@ -934,7 +972,7 @@ function handOffWords(
   return {
     what: `${shifts(total)} to ${to}`,
     traded,
-    soThat: `so that no nurse works more than ${w.limit} of ${w.weekends} weekends`,
+    soThat: `so that no regular nurse works more than ${w.limit} of ${w.weekends} weekends`,
   };
 }
 
@@ -942,7 +980,7 @@ function handOffWords(
  * When the Fairness build kept weekend shifts with agency because every
  * regular nurse free to take one would go over the weekend limit or the most
  * weekends in a row (`weekendsKeptWithAgency`, 1.27.0): "3 weekend shifts stay
- * with agency so that no nurse works more than 2 of 4 weekends" (then " or
+ * with agency so that no regular nurse works more than 2 of 4 weekends" (then " or
  * more than 2 weekends in a row" when the run maximum kept any). Null when
  * none did, and for options stored before. The audit entry of the Fairness
  * option carries the same line.
@@ -965,7 +1003,7 @@ export function weekendKeptWithAgencyLine(
       : null,
   ].filter((r): r is string => r !== null);
   const verb = total === 1 ? "weekend shift stays" : "weekend shifts stay";
-  return `${total} ${verb} with agency so that no nurse works ${reasons.join(" or ")}`;
+  return `${total} ${verb} with agency so that no regular nurse works ${reasons.join(" or ")}`;
 }
 
 /**
@@ -1127,7 +1165,7 @@ const againstContract = (n: {
 
 /** Every test of `settlePastContract` (past-contract.ts), in a manager's words. */
 const WHY_NOT_PER_DIEM =
-  "No per-diem nurse of the same role could take those shifts without one of these: a broken rule, or a day not offered; more than 40 hours in a week, or than that nurse's own maximum; a shift or day that nurse asked not to work; more weekends, in all or in a row, than the unit allows; a night straight into a day, or into leave; a shift without its charge nurse or supervisor; a schedule less fair to the regular nurses; or a nurse left below contract hours, for the schedule or for a week.";
+  "No per-diem nurse of the same role could take those shifts without one of these: a broken rule, or a day not offered; more than 40 hours in a week, or than that nurse's own maximum; a shift or day that nurse asked not to work; more weekends, in all or in a row, than the unit allows; a weekend shift for a weekend-exempt nurse; a night straight into a day, or into leave; a shift without its charge nurse or supervisor; a schedule less fair to the regular nurses; or a nurse left below contract hours, for the schedule or for a week.";
 
 /**
  * Fairness Optimized only (1.41.0): the regular nurses still past contract
@@ -1244,24 +1282,24 @@ const LESS_FAIR: Record<
   unmetPreferences: (c, f) =>
     `${counted(c, "unmet preference", "unmet preferences")} where Fairness Optimized has ${bare(f)}.`,
   longestWeekendRunOver: (c, f, max) =>
-    `one nurse works ${c} weekends in a row (the unit allows ${max}) ${
+    `one regular nurse works ${c} weekends in a row (the unit allows ${max}) ${
       f === 0
         ? "where Fairness Optimized has none."
         : `where the longest in Fairness Optimized is ${f}.`
     }`,
   staffOverWeekendRuns: (c, f) =>
-    `${counted(c, "nurse works", "nurses work")} more weekends in a row than the unit allows where Fairness Optimized has ${bare(f)}.`,
+    `${counted(c, "regular nurse works", "regular nurses work")} more weekends in a row than the unit allows where Fairness Optimized has ${bare(f)}.`,
   mostWeekendsOverLimit: (c, f) =>
-    `one nurse works ${counted(c, "weekend", "weekends")} over the unit's weekend limit ${mostEnd(f)}`,
+    `one regular nurse works ${counted(c, "weekend", "weekends")} over the unit's weekend limit ${mostEnd(f)}`,
   weekendsOverLimit: (c, f) =>
-    `${counted(c, "weekend", "weekends")} over the unit's weekend limit in all where Fairness Optimized has ${bare(f)}.`,
+    `regular nurses work ${counted(c, "weekend", "weekends")} over the unit's weekend limit in all where Fairness Optimized has ${bare(f)}.`,
   widestWeekendGap: (c, f) =>
-    `over six months, the nurse with the most weekends for their hours and the one with the fewest are ${counted(c, "weekend", "weekends")} apart, where in Fairness Optimized they are ${f === 0 ? "level" : `${f} apart`}.`,
+    `over six months, the regular nurse with the most weekends for their hours and the one with the fewest are ${counted(c, "weekend", "weekends")} apart, where in Fairness Optimized they are ${f === 0 ? "level" : `${f} apart`}.`,
   singleDayWeekends: (c, f) =>
     `${counted(c, "single-day weekend", "single-day weekends")} not asked for where Fairness Optimized has ${bare(f)}.`,
   // Options stored before 1.26.0 (LEGACY_FAIRNESS_STEPS).
   mostWeekendShifts: (c, f) =>
-    `one nurse works ${counted(c, "weekend shift", "weekend shifts")} ${mostEnd(f)}`,
+    `one regular nurse works ${counted(c, "weekend shift", "weekend shifts")} ${mostEnd(f)}`,
   regularWeekendShifts: (c, f) =>
     `regular staff work ${counted(c, "weekend shift", "weekend shifts")} where Fairness Optimized has ${bare(f)}.`,
   weekendDaysOffNotMet: (c, f) =>
@@ -1301,7 +1339,7 @@ const MOST_OF: Partial<Record<FairnessStep, FairnessStep>> = {
 /**
  * The Cost card's last line: every step of the fairness order on which it is
  * worse, in that order, with both figures, e.g. "Less fair because: 18 staff
- * overtime shifts where Fairness Optimized has none; one nurse works 4
+ * overtime shifts where Fairness Optimized has none; one regular nurse works 4
  * weekends in a row (the unit allows 2) where Fairness Optimized has none."
  * Before 1.33.2 it named the first one only. Then the runs into the schedule
  * that follows (`worseIntoNext`). Null when it is worse on nothing.
@@ -1319,7 +1357,7 @@ export function lessFairLine(c: VariantComparison): string | null {
 function worseIntoNext({ runsIntoNext: r }: VariantComparison): string[] {
   if (!r || r.cost <= r.fairness) return [];
   return [
-    `with the schedule that follows, ${counted(r.cost, "nurse works", "nurses work")} more than ${r.limit} weekends in a row where Fairness Optimized has ${bare(r.fairness)}`,
+    `with the schedule that follows, ${counted(r.cost, "regular nurse works", "regular nurses work")} more than ${r.limit} weekends in a row where Fairness Optimized has ${bare(r.fairness)}`,
   ];
 }
 

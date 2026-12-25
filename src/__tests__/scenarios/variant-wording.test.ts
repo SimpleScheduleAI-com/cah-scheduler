@@ -364,7 +364,7 @@ describe("weekendLine", () => {
         NAMES,
       ),
     ).toBe(
-      "Weekend shifts: 5 to 12 per nurse (most: Carol Ramirez) · 157 by regular staff",
+      "Weekend shifts: 5 to 12 per regular nurse (most: Carol Ramirez) · 157 by regular staff",
     );
   });
   it("one number when the fewest equals the most", () => {
@@ -375,7 +375,7 @@ describe("weekendLine", () => {
         NAMES,
       ),
     ).toBe(
-      "Weekend shifts: 12 per nurse (most: Carol Ramirez) · 96 by regular staff",
+      "Weekend shifts: 12 per regular nurse (most: Carol Ramirez) · 96 by regular staff",
     );
   });
   it("a tie says how many nurses, not who", () => {
@@ -386,14 +386,14 @@ describe("weekendLine", () => {
         NAMES,
       ),
     ).toBe(
-      "Weekend shifts: 5 to 12 per nurse (most: 2 nurses) · 157 by regular staff",
+      "Weekend shifts: 5 to 12 per regular nurse (most: 2 nurses) · 157 by regular staff",
     );
   });
   it("a nurse the names do not know reads as no longer on the roster", () => {
     expect(
       weekendLine(facts({ weekendSpread: { fewest: 5, most: 12 } }), f(), {}),
     ).toBe(
-      `Weekend shifts: 5 to 12 per nurse (most: ${GONE_NURSE_NAME}) · 157 by regular staff`,
+      `Weekend shifts: 5 to 12 per regular nurse (most: ${GONE_NURSE_NAME}) · 157 by regular staff`,
     );
   });
   it("no name when the most is 0", () => {
@@ -403,7 +403,7 @@ describe("weekendLine", () => {
         f({ mostWeekendShifts: worst(0), regularWeekendShifts: 0 }),
         NAMES,
       ),
-    ).toBe("Weekend shifts: 0 per nurse · 0 by regular staff");
+    ).toBe("Weekend shifts: 0 per regular nurse · 0 by regular staff");
   });
   it("the most is the stored figure, and the fewest never exceeds it", () => {
     // The facts, read from the snapshot, say 3 to 9; the stored most is 6.
@@ -414,7 +414,7 @@ describe("weekendLine", () => {
         NAMES,
       ),
     ).toBe(
-      "Weekend shifts: 3 to 6 per nurse (most: Carol Ramirez) · 157 by regular staff",
+      "Weekend shifts: 3 to 6 per regular nurse (most: Carol Ramirez) · 157 by regular staff",
     );
     expect(
       weekendLine(
@@ -423,7 +423,7 @@ describe("weekendLine", () => {
         NAMES,
       ),
     ).toBe(
-      "Weekend shifts: 6 per nurse (most: Carol Ramirez) · 157 by regular staff",
+      "Weekend shifts: 6 per regular nurse (most: Carol Ramirez) · 157 by regular staff",
     );
   });
   it("is null when there is no regular staff", () => {
@@ -566,16 +566,16 @@ describe("a later schedule that was there already (1.41.1)", () => {
     posted,
   });
 
-  it("is named, and that its weekends were counted", () => {
+  it("is named, and that the options were compared with its weekends counted", () => {
     expect(laterSchedulesLine({ later: [read("Med-Surg Jan25")] })).toBe(
-      "Made with a later schedule in view: Med-Surg Jan25 (draft). Its weekends were counted, so the result can differ from a run without it.",
+      "Made with a later schedule in view: Med-Surg Jan25 (draft). The options were compared with its weekends counted, so the result can differ from a run without it.",
     );
     expect(
       laterSchedulesLine({
         later: [read("Med-Surg Jan25"), read("January", true, "ICU")],
       }),
     ).toBe(
-      "Made with later schedules in view: Med-Surg Jan25 (draft), January (ICU, published). Their weekends were counted, so the result can differ from a run without them.",
+      "Made with later schedules in view: Med-Surg Jan25 (draft), January (ICU, published). The options were compared with their weekends counted, so the result can differ from a run without them.",
     );
   });
 
@@ -658,22 +658,22 @@ describe("weekendHandOffLine (1.27.0)", () => {
     expect(
       weekendHandOffLine(limit({ perDiem: 2, staff: 0, agency: 2, traded: 0 })),
     ).toBe(
-      "Weekend shifts handed off so that no nurse works more than 2 of 4 weekends: 4 shifts to per-diem (2) and agency (2)",
+      "Weekend shifts handed off so that no regular nurse works more than 2 of 4 weekends: 4 shifts to per-diem (2) and agency (2)",
     );
     expect(
       weekendHandOffLine(limit({ perDiem: 2, staff: 1, agency: 2, traded: 2 })),
     ).toBe(
-      "Weekend shifts handed off so that no nurse works more than 2 of 4 weekends: 5 shifts to per-diem (2), other staff (1) and agency (2), 2 of them traded for the taker's weekday shifts of the same week",
+      "Weekend shifts handed off so that no regular nurse works more than 2 of 4 weekends: 5 shifts to per-diem (2), other staff (1) and agency (2), 2 of them traded for the taker's weekday shifts of the same week",
     );
     expect(
       weekendHandOffLine(limit({ perDiem: 0, staff: 0, agency: 1, traded: 1 })),
     ).toBe(
-      "Weekend shifts handed off so that no nurse works more than 2 of 4 weekends: 1 shift to agency, traded for the taker's weekday shift of the same week",
+      "Weekend shifts handed off so that no regular nurse works more than 2 of 4 weekends: 1 shift to agency, traded for the taker's weekday shift of the same week",
     );
     expect(
       weekendHandOffLine(limit({ perDiem: 0, staff: 0, agency: 4, traded: 0 })),
     ).toBe(
-      "Weekend shifts handed off so that no nurse works more than 2 of 4 weekends: 4 shifts to agency",
+      "Weekend shifts handed off so that no regular nurse works more than 2 of 4 weekends: 4 shifts to agency",
     );
   });
 });
@@ -701,13 +701,13 @@ describe("weekendKeptWithAgencyLine (1.27.0)", () => {
   });
   it("says how many and which limit", () => {
     expect(weekendKeptWithAgencyLine(kept({ limit: 3, run: 0 }))).toBe(
-      "3 weekend shifts stay with agency so that no nurse works more than 2 of 4 weekends",
+      "3 weekend shifts stay with agency so that no regular nurse works more than 2 of 4 weekends",
     );
     expect(weekendKeptWithAgencyLine(kept({ limit: 0, run: 1 }))).toBe(
-      "1 weekend shift stays with agency so that no nurse works more than 2 weekends in a row",
+      "1 weekend shift stays with agency so that no regular nurse works more than 2 weekends in a row",
     );
     expect(weekendKeptWithAgencyLine(kept({ limit: 2, run: 1 }))).toBe(
-      "3 weekend shifts stay with agency so that no nurse works more than 2 of 4 weekends or more than 2 weekends in a row",
+      "3 weekend shifts stay with agency so that no regular nurse works more than 2 of 4 weekends or more than 2 weekends in a row",
     );
   });
 });
@@ -865,7 +865,7 @@ describe("lessFairLine", () => {
       ),
     ).toBe(
       "Less fair because: 9 staff overtime shifts where Fairness Optimized has 4; " +
-        "one nurse works 6 weekends in a row (the unit allows 2) where the longest in Fairness Optimized is 3; " +
+        "one regular nurse works 6 weekends in a row (the unit allows 2) where the longest in Fairness Optimized is 3; " +
         "19 single-day weekends not asked for where Fairness Optimized has 3.",
     );
   });
@@ -980,7 +980,7 @@ describe("lessFairLine", () => {
         ),
       ),
     ).toBe(
-      "Less fair because: one nurse works 9 weekend shifts where the most in Fairness Optimized is 6.",
+      "Less fair because: one regular nurse works 9 weekend shifts where the most in Fairness Optimized is 6.",
     );
     expect(
       lessFairLine(
@@ -991,7 +991,7 @@ describe("lessFairLine", () => {
         ),
       ),
     ).toBe(
-      "Less fair because: one nurse works 1 weekend shift where Fairness Optimized has none.",
+      "Less fair because: one regular nurse works 1 weekend shift where Fairness Optimized has none.",
     );
   });
 
@@ -1013,7 +1013,7 @@ describe("lessFairLine", () => {
         ),
       ),
     ).toBe(
-      "Less fair because: one nurse works 4 weekends in a row (the unit allows 2) where the longest in Fairness Optimized is 2; 1 nurse works more weekends in a row than the unit allows where Fairness Optimized has none.",
+      "Less fair because: one regular nurse works 4 weekends in a row (the unit allows 2) where the longest in Fairness Optimized is 2; 1 regular nurse works more weekends in a row than the unit allows where Fairness Optimized has none.",
     );
   });
 
@@ -1035,7 +1035,7 @@ describe("lessFairLine", () => {
         ),
       ),
     ).toBe(
-      "Less fair because: one nurse works 3 weekends in a row (the unit allows 2) where the longest in Fairness Optimized is 2; 1 nurse works more weekends in a row than the unit allows where Fairness Optimized has none.",
+      "Less fair because: one regular nurse works 3 weekends in a row (the unit allows 2) where the longest in Fairness Optimized is 2; 1 regular nurse works more weekends in a row than the unit allows where Fairness Optimized has none.",
     );
     expect(
       lessFairLine(
@@ -1058,7 +1058,7 @@ describe("lessFairLine", () => {
         ),
       ),
     ).toBe(
-      "Less fair because: 2 nurses work more weekends in a row than the unit allows where Fairness Optimized has 1.",
+      "Less fair because: 2 regular nurses work more weekends in a row than the unit allows where Fairness Optimized has 1.",
     );
   });
 
@@ -1480,14 +1480,14 @@ describe("weekends per nurse (1.33.0)", () => {
     expect(
       weekendShareWords(share([], { fewest: 1 }), NAMES, "generated"),
     ).toEqual({
-      range: "Weekends worked per nurse: 1 to 3.",
+      range: "Weekends worked per regular nurse: 1 to 3.",
       low: null,
       high: null,
       outside: null,
     });
     expect(
       weekendShareWords(share([], { fewest: 2, most: 2 }), NAMES, "now")!.range,
-    ).toBe("Weekends worked per nurse: 2.");
+    ).toBe("Weekends worked per regular nurse: 2.");
   });
 
   it("names a low nurse with each reason known", () => {
@@ -1685,10 +1685,10 @@ describe("weekends in a row and the schedule that follows are one statement (1.4
     });
   it("Less fair because lists it when Cost has more of them, and only then", () => {
     expect(compared(1, 0, "staffOvertime")).toBe(
-      "Less fair because: 1 staff overtime shift where Fairness Optimized has none; with the schedule that follows, 1 nurse works more than 2 weekends in a row where Fairness Optimized has none.",
+      "Less fair because: 1 staff overtime shift where Fairness Optimized has none; with the schedule that follows, 1 regular nurse works more than 2 weekends in a row where Fairness Optimized has none.",
     );
     expect(compared(2, 1, null)).toBe(
-      "Less fair because: with the schedule that follows, 2 nurses work more than 2 weekends in a row where Fairness Optimized has 1.",
+      "Less fair because: with the schedule that follows, 2 regular nurses work more than 2 weekends in a row where Fairness Optimized has 1.",
     );
     expect(compared(1, 1, null)).toBeNull();
     expect(compared(0, 1, null)).toBeNull();
@@ -1718,7 +1718,7 @@ describe("the gap in weekends over six months, in plain words (1.40.2)", () => {
     });
   it("says who is compared and by how much", () => {
     expect(line(2, 1)).toBe(
-      "Less fair because: over six months, the nurse with the most weekends for their hours and the one with the fewest are 2 weekends apart, where in Fairness Optimized they are 1 apart.",
+      "Less fair because: over six months, the regular nurse with the most weekends for their hours and the one with the fewest are 2 weekends apart, where in Fairness Optimized they are 1 apart.",
     );
     expect(line(1, 0)).toContain(
       "are 1 weekend apart, where in Fairness Optimized they are level.",
@@ -1754,7 +1754,7 @@ describe("said once (1.38.1)", () => {
         figures({ weekendLimit: limit(1, 1) }),
       ),
     ).toBe(
-      "Less fair because: one nurse works 1 weekend over the unit's weekend limit where Fairness Optimized has none.",
+      "Less fair because: one regular nurse works 1 weekend over the unit's weekend limit where Fairness Optimized has none.",
     );
     expect(
       compared(
@@ -1773,7 +1773,7 @@ describe("said once (1.38.1)", () => {
         figures({ weekendLimit: limit(1, 3) }),
       ),
     ).toBe(
-      "Less fair because: one nurse works 1 weekend over the unit's weekend limit where Fairness Optimized has none; 3 weekends over the unit's weekend limit in all where Fairness Optimized has none.",
+      "Less fair because: one regular nurse works 1 weekend over the unit's weekend limit where Fairness Optimized has none; regular nurses work 3 weekends over the unit's weekend limit in all where Fairness Optimized has none.",
     );
     expect(
       compared(

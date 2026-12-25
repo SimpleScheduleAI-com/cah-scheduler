@@ -20,6 +20,7 @@ import { shownFigureOptions } from "@/lib/engine/scheduler/weekends-worked";
 import { loadRealWork } from "@/lib/history/load-real-work";
 import type { WorkingOn } from "@/lib/history/record-schedules";
 import { WORKING_STATUS_EXCLUDED } from "@/lib/staffing/working-status";
+import { perDiemWeekends, type PerDiemWeekends } from "./per-diem-weekends";
 
 export interface RunsIntoNext {
   /** The unit's most weekends in a row. */
@@ -105,4 +106,23 @@ export function runsIntoNextOf(
         .sort((a, b) => a.localeCompare(b)),
     };
   };
+}
+
+/**
+ * `perDiemWeekends` of one schedule's option, the schedules that follow counted
+ * too, as `runsIntoNextOf` does for regular nurses: with the schedules beside it
+ * as they are today.
+ */
+export function perDiemWeekendsOf(
+  scheduleId: string,
+): (rows: readonly RunRow[]) => PerDiemWeekends[] {
+  const sched = db
+    .select()
+    .from(schedule)
+    .where(eq(schedule.id, scheduleId))
+    .get();
+  if (!sched) return () => [];
+  const context = buildSchedulerContext(scheduleId);
+  const later = laterWeekendShifts(sched);
+  return (rows) => perDiemWeekends(rows, context, later);
 }

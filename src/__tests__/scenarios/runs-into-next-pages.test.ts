@@ -42,6 +42,8 @@ it("the schedule page and the card say it", async () => {
   w.work("becky", "2026-03-21");
   w.work("becky", "2026-03-28");
   w.work("becky", "2026-04-04", "later");
+  w.person("pat", { employmentType: "per_diem" });
+  for (const d of ["2026-03-07", "2026-03-14", "2026-03-21"]) w.work("pat", d);
   w.db
     .insert(w.schema.scenario)
     .values({
@@ -134,6 +136,10 @@ it("the schedule page and the card say it", async () => {
     /Weekends in a row: no regular nurse over \d+ inside this schedule\. With the schedule that follows/,
   );
   expect(cards.text()).toContain(LINE);
+  // Per-diem nurses are named beside the lines that do not count them (1.41.2).
+  expect(cards.text()).toContain(
+    "Per-diem nurses work the days they offered: pat Test works 3 weekends in a row",
+  );
   // The old-figures line: once, above the cards (1.38.2).
   expect(cards.all().filter((e) => e.type === StaleFiguresNote)).toHaveLength(
     1,

@@ -30,7 +30,11 @@ import {
   scheduleFairness,
   type ScheduleFairness,
 } from "@/lib/scenarios/schedule-fairness";
-import { GONE_NURSE_NAME, historyLine } from "@/lib/scenarios/variant-wording";
+import {
+  GONE_NURSE_NAME,
+  historyLine,
+  perDiemWeekendsLine,
+} from "@/lib/scenarios/variant-wording";
 import {
   isCurrentCandidate,
   realSchedule,
@@ -52,6 +56,8 @@ export interface LeaderFairness extends Pick<
   overLimit: { limit: number; names: string[] };
   /** Counted across schedules. */
   inARow: { max: number; names: string[] };
+  /** Per-diem nurses with more weekends than that, in a sentence; null when none. */
+  perDiemWeekends: string | null;
   /** Which earlier schedules were read, in the cards' words. */
   history: string | null;
 }
@@ -149,6 +155,7 @@ function fairnessOf(s: ScheduleRow): LeaderFairness | null {
       names: weekendLimit.over.map(nameOf),
     },
     inARow: { max: weekendRuns.max, names: weekendRuns.over.map(nameOf) },
+    perDiemWeekends: perDiemWeekendsLine(fairness.perDiemWeekends),
     history: historyLine(history),
   };
 }

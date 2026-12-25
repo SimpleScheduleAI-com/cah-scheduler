@@ -2580,5 +2580,8 @@ make it".
   to every weekend. The step now asks the unit's own two weekend limits of the taker, and takes no week of the giving
   nurse below contract. When that leaves nobody to take the shift, the regular nurse keeps it and the card says so.
   Single-day weekends are not judged for per-diem nurses: one who offers only Sundays can never work a pair.
+- **What the builds give a per-diem nurse is left as it is, and named (1.41.2).** They do not limit per-diem weekends,
+  so one who offers every weekend can work every weekend. Fairness flags are for regular staff, so the cards and the
+  leader summary say it in a line, as information; nothing is counted, scored or picked by it.
 
 If wrong: the call of `asShownInFairness` in `runner.ts` is the only place.

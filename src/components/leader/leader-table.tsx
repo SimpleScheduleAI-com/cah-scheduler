@@ -93,7 +93,7 @@ const fairnessRows: Row<LeaderFairness>[] = [
       ),
   },
   {
-    label: "Over the weekend limit",
+    label: "Regular nurses over the weekend limit",
     cell: (f) => (
       <>
         {whoIs(f.overLimit.names)}
@@ -104,7 +104,8 @@ const fairnessRows: Row<LeaderFairness>[] = [
     ),
   },
   {
-    label: "More weekends in a row than allowed, earlier schedules counted",
+    label:
+      "Regular nurses with more weekends in a row than allowed, earlier schedules counted",
     cell: (f) => (
       <>
         {whoIs(f.inARow.names)}
@@ -112,6 +113,9 @@ const fairnessRows: Row<LeaderFairness>[] = [
           Allowed: {f.inARow.max} in a row
         </span>
         {f.history && <span className={`block ${small}`}>{f.history}</span>}
+        {f.perDiemWeekends && (
+          <span className={`block ${small}`}>{f.perDiemWeekends}</span>
+        )}
       </>
     ),
   },

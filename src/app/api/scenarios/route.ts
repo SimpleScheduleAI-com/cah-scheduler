@@ -21,11 +21,15 @@ import {
 } from "@/lib/scenarios/variant-changes";
 import { changedSinceMade } from "@/lib/scenarios/changed-since";
 import { staffNamedInShare } from "@/lib/scenarios/fairness-order";
-import { runsIntoNextOf } from "@/lib/scenarios/runs-into-next";
+import {
+  perDiemWeekendsOf,
+  runsIntoNextOf,
+} from "@/lib/scenarios/runs-into-next";
 import { optionFlagsOf } from "@/lib/scenarios/option-flags";
 import {
   GONE_NURSE_NAME,
   alsoWorseLine,
+  perDiemWeekendsLine,
   runsIntoNextLine,
 } from "@/lib/scenarios/variant-wording";
 import {
@@ -217,14 +221,20 @@ export async function GET(request: Request) {
   );
   const nameOf = (id: string) => staffNames.get(id) ?? GONE_NURSE_NAME;
   const intoNext = new Map(scheduleIds.map((id) => [id, runsIntoNextOf(id)]));
+  const datedRows = (r: (typeof rows)[number]) =>
+    (r.assignmentSnapshot ?? []).flatMap((a) => {
+      const date = shiftInfo.get(a.shiftId)?.date;
+      return date ? [{ staffId: a.staffId, date }] : [];
+    });
   /** With the next schedule as it is today, as on the schedule page. */
   const intoNextOf = (r: (typeof rows)[number]) =>
-    intoNext.get(r.scheduleId)!(
-      (r.assignmentSnapshot ?? []).flatMap((a) => {
-        const date = shiftInfo.get(a.shiftId)?.date;
-        return date ? [{ staffId: a.staffId, date }] : [];
-      }),
-    );
+    intoNext.get(r.scheduleId)!(datedRows(r));
+  // Only a schedule with a card has the line.
+  const perDiemOf = new Map(
+    [...new Set(rows.filter((r) => !r.legacy).map((r) => r.scheduleId))].map(
+      (id) => [id, perDiemWeekendsOf(id)],
+    ),
+  );
 
   return NextResponse.json(
     withCost.map(({ row, cost }) => {
@@ -283,6 +293,9 @@ export async function GET(request: Request) {
         /** The figures are not today's any more: the card says so. */
         figuresChangedSince: changedSince.get(row.scheduleId) ?? false,
         runsIntoNextLine: runsIntoNextLine(runs),
+        perDiemWeekendsLine: perDiemWeekendsLine(
+          perDiemOf.get(row.scheduleId)?.(datedRows(row)) ?? [],
+        ),
         estimatedCost: {
           total: cost.total,
           overtimePremium: cost.overtimePremium,

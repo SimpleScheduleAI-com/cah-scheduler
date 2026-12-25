@@ -693,7 +693,7 @@ describe("the words", () => {
     )!;
     const words = weekendShareWords(f, { b: "Bea N" }, "now")!;
     expect(words.range).toBe(
-      "Weekends worked per nurse in this schedule: 1 to 2. Over the last six months, this schedule included: 4 to 7.",
+      "Weekends worked per regular nurse in this schedule: 1 to 2. Over the last six months, this schedule included: 4 to 7.",
     );
     expect(words.low!.shown).toBe(
       "Still low over six months: Bea N, 4 weekends (fair number 5.5).",
@@ -706,6 +706,6 @@ describe("the words", () => {
       {},
       "generated",
     )!;
-    expect(words.range).toBe("Weekends worked per nurse: 1 to 2.");
+    expect(words.range).toBe("Weekends worked per regular nurse: 1 to 2.");
   });
 });
