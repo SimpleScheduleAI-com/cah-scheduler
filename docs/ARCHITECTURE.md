@@ -379,14 +379,15 @@ Both options are scored and written: Fairness Optimized to the live
 row. Each generation run is tracked in a `generation_job` row (progress,
 status).
 
-`runGenerationJob(jobId, scheduleId, opts?: { seed, replacing })` takes a seed
+`runGenerationJob(jobId, scheduleId, opts?: { seed })` takes a seed
 for tests. Production does not pass one: the seed then comes from the unit's
 name and the schedule's dates (`baseSeedFor`, `base-seed.ts`, 1.40.0), so the
-same data gives the same schedule and cards on every press, also after a
-re-import. No tie may be settled by a record id (`byStaffName`,
-`staff-order.ts`; `inFileOrder`, `rule-engine.ts`). `replacing`, set by the
-group runner, names the drafts the same press generates next: their old rows
-are not outside assignments.
+same data gives the same schedule and cards, also after a re-import (what
+counts as the same data: `RULES_SPECIFICATION.md` §12.1). No tie may be settled by a record id (`byStaffName`,
+`staff-order.ts`; `inFileOrder`, `rule-engine.ts`). The group runner clears
+the drafts of all its members before the first one runs (`clearDrafts`,
+`src/lib/schedules/clear-drafts.ts`, 1.40.1); `failureWords` then says so in the
+text of a member that fails, read from the audit entry of the clearing.
 
 Key files: `src/lib/engine/scheduler/greedy.ts`,
 `src/lib/engine/scheduler/repair.ts`,

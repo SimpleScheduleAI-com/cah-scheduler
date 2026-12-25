@@ -1018,74 +1018,107 @@ describe("a waiting job re-checks before it runs", () => {
     return { group, members, jobs, before, db, s, eq };
   }
 
-  it("the schedule is published while the job is queued: nothing is written, the job fails with the reason, the other member completes", async () => {
-    const { group, members, jobs, before, db, s, eq } = await queuedPair();
-    const events: string[] = [];
-    group.__setGroupTestHooks({
-      onPhase: (e) => {
-        events.push(`${e.phase} ${e.scheduleId}`);
-        // While the first member runs, the manager publishes the second one's schedule.
-        if (e.phase === "start" && e.scheduleId === members[0].scheduleId)
-          db.update(s.schedule)
-            .set({ status: "published" })
-            .where(eq(s.schedule.id, members[1].scheduleId))
-            .run();
-      },
-    });
-    const outcomes = await group.runGenerationGroup(jobs, { seed: 1 });
+  // The app refuses to publish a schedule while a job waits for it (409, tested
+  // below); these write to the database directly. Before the run starts the
+  // draft is untouched; once it has started, the draft was cleared (1.40.1).
+  const CLEARED = " Its earlier draft was cleared when this run started.";
+  const WHEN = [
+    { when: "before the run starts", during: false },
+    { when: "while the first unit is generated", during: true },
+  ];
 
-    expect(outcomes[0].status).toBe("completed");
-    expect(outcomes[1].status).toBe("failed");
-    expect(outcomes[1].error).toBe(
-      "Not generated: the schedule was published while this job was waiting.",
-    );
-    expect(events, "the second job never started").toEqual([
-      `start ${members[0].scheduleId}`,
-      `end ${members[0].scheduleId}`,
-    ]);
-    expect(await assignmentRows(members[1].scheduleId)).toEqual(before);
-    expect(await scenarioNames(members[1].scheduleId)).toEqual([]);
-    expect(
-      db
-        .select()
-        .from(s.schedule)
-        .where(eq(s.schedule.id, members[1].scheduleId))
-        .get()?.status,
-    ).toBe("published");
-    const row = await jobRow(jobs[1].jobId);
-    expect(row.status).toBe("failed");
-    expect(row.error).toContain("published while this job was waiting");
-    expect(row.currentPhase).toContain("published while this job was waiting");
-  });
+  it.each(WHEN)(
+    "the schedule is published while the job is queued, $when: nothing is generated, the job fails with the reason, the other member completes",
+    async ({ during }) => {
+      const { group, members, jobs, before, db, s, eq } = await queuedPair();
+      const publish = () =>
+        db
+          .update(s.schedule)
+          .set({ status: "published" })
+          .where(eq(s.schedule.id, members[1].scheduleId))
+          .run();
+      if (!during) publish();
+      const events: string[] = [];
+      group.__setGroupTestHooks({
+        onPhase: (e) => {
+          events.push(`${e.phase} ${e.scheduleId}`);
+          if (
+            during &&
+            e.phase === "start" &&
+            e.scheduleId === members[0].scheduleId
+          )
+            publish();
+        },
+      });
+      const outcomes = await group.runGenerationGroup(jobs, { seed: 1 });
 
-  it("a job replaced (reclaimed) while it was queued does not run when its turn comes", async () => {
-    const { group, members, jobs, before, db, s, eq } = await queuedPair();
-    const events: string[] = [];
-    group.__setGroupTestHooks({
-      onPhase: (e) => {
-        events.push(`${e.phase} ${e.scheduleId}`);
-        if (e.phase === "start" && e.scheduleId === members[0].scheduleId)
-          db.update(s.generationJob)
-            .set({
-              status: "failed",
-              error:
-                "Reclaimed: generation did not complete (process restarted?)",
-            })
-            .where(eq(s.generationJob.id, jobs[1].jobId))
-            .run();
-      },
-    });
-    const outcomes = await group.runGenerationGroup(jobs, { seed: 1 });
+      const reason = `Not generated: the schedule was published while this job was waiting.${during ? CLEARED : ""}`;
+      expect(outcomes[0].status).toBe("completed");
+      expect(outcomes[1].status).toBe("failed");
+      expect(outcomes[1].error).toBe(reason);
+      expect(events, "the second job never started").toEqual([
+        `start ${members[0].scheduleId}`,
+        `end ${members[0].scheduleId}`,
+      ]);
+      expect(await assignmentRows(members[1].scheduleId)).toEqual(
+        during ? [] : before,
+      );
+      expect(await scenarioNames(members[1].scheduleId)).toEqual([]);
+      expect(
+        db
+          .select()
+          .from(s.schedule)
+          .where(eq(s.schedule.id, members[1].scheduleId))
+          .get()?.status,
+      ).toBe("published");
+      const row = await jobRow(jobs[1].jobId);
+      expect(row.status).toBe("failed");
+      expect(row.error).toBe(reason);
+      expect(row.currentPhase).toBe(reason);
+    },
+  );
 
-    expect(outcomes[1].status).toBe("failed");
-    expect(events).toEqual([
-      `start ${members[0].scheduleId}`,
-      `end ${members[0].scheduleId}`,
-    ]);
-    expect(await assignmentRows(members[1].scheduleId)).toEqual(before);
-    // The row keeps what it said (it was not pending, so it is not rewritten).
-    expect((await jobRow(jobs[1].jobId)).error).toContain("Reclaimed");
-  });
+  it.each(WHEN)(
+    "a job replaced (reclaimed) while it was queued, $when, does not run when its turn comes",
+    async ({ during }) => {
+      const { group, members, jobs, before, db, s, eq } = await queuedPair();
+      const reclaim = () =>
+        db
+          .update(s.generationJob)
+          .set({
+            status: "failed",
+            error:
+              "Reclaimed: generation did not complete (process restarted?)",
+          })
+          .where(eq(s.generationJob.id, jobs[1].jobId))
+          .run();
+      if (!during) reclaim();
+      const events: string[] = [];
+      group.__setGroupTestHooks({
+        onPhase: (e) => {
+          events.push(`${e.phase} ${e.scheduleId}`);
+          if (
+            during &&
+            e.phase === "start" &&
+            e.scheduleId === members[0].scheduleId
+          )
+            reclaim();
+        },
+      });
+      const outcomes = await group.runGenerationGroup(jobs, { seed: 1 });
+
+      expect(outcomes[1].status).toBe("failed");
+      expect(events).toEqual([
+        `start ${members[0].scheduleId}`,
+        `end ${members[0].scheduleId}`,
+      ]);
+      expect(await assignmentRows(members[1].scheduleId)).toEqual(
+        during ? [] : before,
+      );
+      // The row keeps what it said (it was not pending, so it is not rewritten).
+      expect((await jobRow(jobs[1].jobId)).error).toContain("Reclaimed");
+    },
+  );
 
   it("a deleted schedule's job does not run either", async () => {
     const { group, members, jobs, db, s, eq } = await queuedPair();

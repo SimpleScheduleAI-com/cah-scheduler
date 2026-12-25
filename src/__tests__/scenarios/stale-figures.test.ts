@@ -136,6 +136,14 @@ describe("figures stored on an option", () => {
     expect(await w.stale()).toEqual(YES);
   });
 
+  it("are old when the earlier draft was cleared by a run for all units that did not reach it", async () => {
+    const w = await world();
+    w.log("schedule", "feb", "updated", { newState: { name: "Feb" } });
+    expect(await w.stale()).toEqual(NO);
+    w.log("schedule", "feb", "updated", { newState: { clearedForJob: "j" } });
+    expect(await w.stale()).toEqual(YES);
+  });
+
   it("are old when another schedule counts in the place of the earlier one", async () => {
     const second = await world();
     second.addSchedule("feb2", "draft");

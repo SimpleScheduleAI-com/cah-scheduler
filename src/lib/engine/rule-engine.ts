@@ -48,11 +48,7 @@ const inFileOrder = () => sql`rowid`;
  */
 export function buildContext(
   scheduleId: string,
-  opts: {
-    fairnessHistory?: FairnessHistory | null;
-    /** Drafts whose rows are about to be replaced (`OutsideWindowSchedule.replacing`). */
-    replacing?: readonly string[];
-  } = {},
+  opts: { fairnessHistory?: FairnessHistory | null } = {},
 ): RuleContext {
   // Fetch the schedule to get unit and date range
   const scheduleRecord = db
@@ -345,9 +341,7 @@ export function buildContext(
     };
     // Outside assignments (design 7.5): working assignments of OTHER
     // schedules this schedule has to respect, from the one shared loader.
-    priorAssignments.push(
-      ...loadOutsideAssignments({ ...target, replacing: opts.replacing }),
-    );
+    priorAssignments.push(...loadOutsideAssignments(target));
   }
 
   return {

@@ -16,6 +16,7 @@ import {
   type ClosedRequests,
 } from "@/lib/schedules/replace-assignments";
 import { GENERATED_AGAIN } from "@/lib/schedules/replace-reasons";
+import { failureWords } from "@/lib/schedules/failure-words";
 import {
   generateSchedule,
   buildSchedulerContext,
@@ -1021,8 +1022,6 @@ function assertNobodyOnNewLeave(
 /** What the five ways of building a schedule are made from. */
 interface FiveBuildsInput {
   scheduleId: string;
-  /** GenerationOptions.replacing, for `generateSchedule`, as `context` was made with. */
-  replacing?: readonly string[];
   /** What the builds read: with the record of earlier schedules, or without. */
   context: SchedulerContext;
   /** What every build is measured with: always with the record. */
@@ -1042,7 +1041,6 @@ interface FiveBuildsInput {
  */
 async function makeFiveBuilds({
   scheduleId,
-  replacing,
   context,
   measured,
   costRates,
@@ -1055,7 +1053,6 @@ async function makeFiveBuilds({
   const records = {
     fairnessHistory: context.fairnessHistory ?? null,
     laterWeekends: context.laterWeekends ?? null,
-    replacing,
   };
   const { baseline: balancedSeed, fairness: fairSeed, cost: costSeed } = seeds;
   const hourlyRates = new Map<string, number | null>(
@@ -1321,13 +1318,6 @@ async function makeFiveBuilds({
 
 // ─── Main runner ──────────────────────────────────────────────────────────────
 
-export interface GenerationOptions {
-  /** Replaces the seed the run gives itself (`baseSeedFor`). For the tests. */
-  seed?: number;
-  /** The drafts the same press generates after this one (`OutsideWindowSchedule.replacing`). */
-  replacing?: readonly string[];
-}
-
 /**
  * Runs the full generation job in the background: five builds, one pool, two
  * picks, two stored rows (Fairness Optimized and Cost Optimized).
@@ -1345,7 +1335,7 @@ export interface GenerationOptions {
 export async function runGenerationJob(
   jobId: string,
   scheduleId: string,
-  opts?: GenerationOptions,
+  opts?: { seed?: number },
 ): Promise<void> {
   // One generation at a time in the whole process (see group.ts): a job builds
   // its context from the other units' schedules and then rewrites its own, so
@@ -1367,7 +1357,10 @@ export async function runGenerationJob(
  * is still the pending job (not reclaimed or replaced), and its schedule still
  * exists and is a draft (not published or archived meanwhile).
  */
-function reasonNotToRun(jobId: string, scheduleId: string): string | null {
+export function reasonNotToRun(
+  jobId: string,
+  scheduleId: string,
+): string | null {
   const job = db
     .select({ status: generationJob.status })
     .from(generationJob)
@@ -1407,10 +1400,11 @@ function baseSeedOf(scheduleId: string): number {
 async function runLockedJob(
   jobId: string,
   scheduleId: string,
-  opts?: GenerationOptions,
+  opts?: { seed?: number },
 ): Promise<void> {
-  const refusal = reasonNotToRun(jobId, scheduleId);
-  if (refusal) {
+  const reason = reasonNotToRun(jobId, scheduleId);
+  if (reason) {
+    const refusal = failureWords(jobId, reason);
     // Only a still-pending job row is marked; one already failed, replaced or
     // finished keeps what it says.
     db.update(generationJob)
@@ -1463,8 +1457,7 @@ async function runLockedJob(
     // count of earlier weekends seven days before), and nothing in the builds
     // reads the stored options or the holiday ledger (docs/KNOWN-TRAPS.md,
     // "Two cards").
-    const replacing = opts?.replacing;
-    const context = buildSchedulerContext(scheduleId, { replacing });
+    const context = buildSchedulerContext(scheduleId);
     // It holds the one record of earlier schedules and the weekends of later
     // ones, loaded here.
 
@@ -1532,7 +1525,6 @@ async function runLockedJob(
     };
     const counted = await makeFiveBuilds({
       scheduleId,
-      replacing,
       context,
       measured: context,
       costRates,
@@ -1549,7 +1541,6 @@ async function runLockedJob(
     ) => {
       const made = await makeFiveBuilds({
         scheduleId,
-        replacing,
         context: {
           ...context,
           fairnessHistory,
@@ -1830,39 +1821,47 @@ async function runLockedJob(
           createdAt: now,
         })
         .run();
+
+      // ── 7. Mark job complete ────────────────────────────────────────────
+      // In the same transaction (1.40.1): a job says "Done" exactly when its
+      // schedule was saved, also when the server stops right after.
+      const allUnderstaffed: UnderstaffedShift[] = fairest.understaffed.map(
+        (u) => ({ ...u, variant: "fair" }),
+      );
+      db.update(generationJob)
+        .set({
+          status: "completed",
+          progress: 100,
+          currentPhase: "Done",
+          // A finished row never carries an old failure text.
+          error: null,
+          completedAt: new Date().toISOString(),
+          warnings: allUnderstaffed,
+        })
+        .where(eq(generationJob.id, jobId))
+        .run();
       return closed;
     });
-    tellClosedRequests(closedRequests);
-
-    // ── 7. Mark job complete ──────────────────────────────────────────────
-    const allUnderstaffed: UnderstaffedShift[] = fairest.understaffed.map(
-      (u) => ({ ...u, variant: "fair" }),
-    );
-
-    db.update(generationJob)
-      .set({
-        status: "completed",
-        progress: 100,
-        currentPhase: "Done",
-        // A finished row never carries an old failure text.
-        error: null,
-        completedAt: new Date().toISOString(),
-        warnings: allUnderstaffed,
-      })
-      .where(eq(generationJob.id, jobId))
-      .run();
+    // The schedule is saved: a notice that cannot be sent does not undo that.
+    try {
+      tellClosedRequests(closedRequests);
+    } catch (err) {
+      console.error("[generate] could not tell the nurses", err);
+    }
   } catch (err) {
     console.error("[generate] job failed", err);
     db.update(generationJob)
       .set({
         status: "failed",
         // The page shows this text: never the database driver's own words.
-        error:
+        error: failureWords(
+          jobId,
           err instanceof Error && err.name === "SqliteError"
             ? "The schedule could not be saved. Nothing was changed. Generate again."
             : err instanceof NotGenerated
               ? err.message
               : GENERATION_FAILED,
+        ),
         completedAt: new Date().toISOString(),
       })
       .where(eq(generationJob.id, jobId))

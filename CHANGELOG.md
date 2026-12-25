@@ -6,9 +6,49 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.40.1] - 2026-12-25
+
+"Generate all units" could leave a nurse booked twice when a later unit failed. It now clears the old
+drafts first. The documents say exactly what "the same data" means. No rule, weight or order of choice
+changed, and no database change.
+
+### Fixed
+
+- **A run for all units that stops part-way leaves no double booking.** In 1.40.0 the first unit was built as
+  if the later units' old drafts were gone. When a later unit then failed, or the server stopped, its old
+  draft was still there, and nurses who work in both units were booked twice (7 of 8 cases tried, now 0).
+  The run now empties the drafts of all its units before it builds the first one, all together or not at all.
+- **A unit that then fails says so:** "The schedule could not be saved. Its earlier draft was cleared when
+  this run started. Generate it again." "Nothing was changed" is said only where nothing was. The box before
+  the run says that a unit that cannot be generated is left empty.
+- **"Done" is written together with the schedule,** so a server that stops right after a save no longer calls a
+  saved schedule "Not finished".
+- **The holiday record links the same shift every time** when a nurse works two shifts of one holiday: the
+  earlier one. It went by a random record id. Who is credited did not change.
+
+### Changed
+
+- **Headings:** "No cheaper schedule to offer" is now "No cheaper schedule found", and "No second option to
+  offer" is "No second option found". The line with the reason is the same.
+- **What "the same data" means** is written out in the user guide and the rules: also the unit's schedules
+  before and after this one, the other units' drafts, and the order of the rows in the staff file.
+
+### Files
+
+- New: `src/lib/schedules/clear-drafts.ts`, `failure-words.ts`
+- `group.ts`, `runner.ts`, `index.ts`, `rule-engine.ts`, `outside-assignments.ts`, `generation-status.ts`,
+  `replace-reasons.ts`, `changed-since.ts`, `holiday-tracking.ts`, `generate-all-confirm.ts`, `variant-wording.ts`
+- Tests: new `integration/all-units-stopped`; `integration/same-data-same-schedule` (all units pressed twice
+  with borrowed nurses; the clock moved by weeks), `holidays/holiday-ledger`, `scenarios/stale-figures`. Changed:
+  `integration/generate-all-units` (a unit whose job is taken away during the run was cleared) and wording tests
+- Documents: `RULES_SPECIFICATION.md` (1.31.1), `CLAUDE.md`, `docs/09`, `11`, `docs/ARCHITECTURE.md`,
+  `DECISIONS.md`, `KNOWN-TRAPS.md`
+
 ## [1.40.0] - 2026-12-25
 
-The same data gives the same schedule and the same cards on every press of Generate. Before, one press
+The same data gives the same schedule and the same cards when Generate is pressed again. "The same data"
+includes the unit's schedules before and after this one, the other units' drafts for the same weeks, and
+the order of the rows in the staff file. Before, one press
 could offer a cheaper schedule and the next say there was none. No rule, weight or order of choice
 changed, and no database change. Every hospital gets other schedules than before from its next
 generation on, as it did on every press until now.
@@ -18,7 +58,7 @@ generation on, as it did on every press until now.
 - **Same data, same schedule (the founder's decision).** The seed of a run comes from the unit's name
   and the schedule's dates, no longer from the clock. Importing the same file into a fresh database
   gives the same schedule too.
-- **No tie is settled by a record id.** Ids are random per import. Ties now go by last name, first name
+- **No tie in the schedule is settled by a record id.** Ids are random per import. Ties now go by last name, first name
   and the order of the file (levelling, agency weekends), by the shift's start (closing phase), or by
   the schedule's name (two drafts made in the same second).
 - **"Generate all units" pressed again gives every unit the same schedule.** The unit built first used to
@@ -29,9 +69,10 @@ generation on, as it did on every press until now.
 ### Known limits
 
 - A unit generated on its own works around the other units' drafts, so it can change when one of those
-  was made or changed in between.
+  was made or changed in between. The same goes for the unit's own schedule after this one: pressing the
+  first four weeks again once the next four existed changed about half of it.
 - "Generate all units": if a later unit fails, its old draft stays and may clash with the new schedule of
-  a unit before it. The schedule page shows the clash; press again.
+  a unit before it. The schedule page shows the clash; press again. (Fixed in 1.40.1.)
 - A run does not try every schedule. On some data another seed would find one $50 cheaper; drawing more
   schedules when there is no Cost card was measured and left out (`docs/DECISIONS.md`).
 - The short-staffed sample is unchanged. It shows both Med-Surg cards on most days it is downloaded, not

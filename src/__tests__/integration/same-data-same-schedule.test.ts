@@ -8,7 +8,6 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { buildSampleWorkbook } from "@/lib/demo/sample-hospital";
-import * as wording from "@/lib/scenarios/variant-wording";
 import {
   addIsoDays,
   createScheduleForUnit,
@@ -17,6 +16,7 @@ import {
   TODAY,
   useScratchDatabase,
 } from "./sample-harness";
+import { icuNursesOnLeave, seenSchedule as seen } from "./seen-schedule";
 
 useScratchDatabase();
 vi.setConfig({ testTimeout: 300_000 });
@@ -26,77 +26,6 @@ const period = (k: number) => ({
   start: addIsoDays("2026-11-23", 28 * k),
   end: addIsoDays("2026-11-23", 28 * k + 27),
 });
-
-/** What the manager sees of a schedule: who works what, and the cards' words. */
-async function seen(scheduleId: string) {
-  const { db } = await import("@/db");
-  const s = await import("@/db/schema");
-  const { eq } = await import("drizzle-orm");
-  const names = new Map(
-    db
-      .select()
-      .from(s.staff)
-      .all()
-      .map((p) => [p.id, `${p.firstName} ${p.lastName}`]),
-  );
-  const shifts = new Map(
-    db
-      .select({
-        id: s.shift.id,
-        date: s.shift.date,
-        name: s.shiftDefinition.name,
-      })
-      .from(s.shift)
-      .innerJoin(
-        s.shiftDefinition,
-        eq(s.shift.shiftDefinitionId, s.shiftDefinition.id),
-      )
-      .all()
-      .map((x) => [x.id, `${x.date} ${x.name}`]),
-  );
-  type Pair = { shiftId: string; staffId: string; isChargeNurse: boolean };
-  const pairs = (list: Pair[]) =>
-    list
-      .map(
-        (a) =>
-          `${shifts.get(a.shiftId)} ${names.get(a.staffId)}${a.isChargeNurse ? " (charge)" : ""}`,
-      )
-      .sort();
-  const stored = db
-    .select()
-    .from(s.assignment)
-    .where(eq(s.assignment.scheduleId, scheduleId))
-    .all() as Pair[];
-  const { GET } = await import("@/app/api/scenarios/route");
-  const rows = await (
-    await GET(
-      new Request(`http://localhost/api/scenarios?scheduleId=${scheduleId}`),
-    )
-  ).json();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const cards = rows.map((row: any) => {
-    const f = row.fairnessFigures;
-    const n = row.figureNames;
-    return {
-      name: row.name,
-      offered: row.offered,
-      cost: row.estimatedCost,
-      saving: row.costDifferenceFromFairness,
-      pairs: pairs(row.assignmentSnapshot),
-      words: [
-        row.description,
-        wording.overtimeLine(f, n),
-        wording.preferencesLine(f, n),
-        wording.weekendRunsLine(f, n),
-        wording.weekendLimitLine(f, n),
-        wording.weekendShareWords(f["weekendShare"], n, "generated"),
-        wording.holidayShareWords(f["holidayShare"], n, "generated"),
-        wording.costCheckLine(row),
-      ],
-    };
-  });
-  return { schedule: pairs(stored), cards };
-}
 
 /** Imports the sample and generates `schedules` periods of both units, each posted before the next, as the app does it. */
 async function importAndPress(shortStaffed: boolean, schedules: number) {
@@ -145,10 +74,12 @@ describe("the same data gives the same schedule and cards", () => {
     expect(two.out).toEqual(one.out);
   });
 
-  it("pressed again on one database, at another moment", async () => {
+  it("pressed again on one database, weeks later", async () => {
     const { out, ids, body } = await importAndPress(true, 1);
     for (const [i, unit] of UNITS.entries()) {
-      vi.setSystemTime(new Date(TODAY.getTime() + (i + 1) * 1_234_567));
+      // 23 and 46 days on: inside the schedule, then after its last day.
+      const days = (i + 1) * 23;
+      vi.setSystemTime(new Date(TODAY.getTime() + days * 86_400_000));
       await generateForUnit(unit, undefined, period(0), body, ids[i]);
       expect(await seen(ids[i])).toEqual(out[i]);
     }
@@ -159,7 +90,10 @@ describe("the same data gives the same schedule and cards", () => {
   });
 
   it("all units pressed again: each unit is built as on the first press", async () => {
+    // The ICU borrows Med-Surg nurses, so its draft would change the Med-Surg
+    // schedule of the second press if that were built around it.
     await importWorkbook(buildSampleWorkbook(TODAY));
+    await icuNursesOnLeave(period(0));
     const ids: string[] = [];
     for (const unit of UNITS)
       ids.push(await createScheduleForUnit(unit, period(0)));
@@ -171,21 +105,6 @@ describe("the same data gives the same schedule and cards", () => {
     };
     const first = await press();
     expect(first[0].schedule.length).toBeGreaterThan(0);
-    // The second press replaces both drafts. Until 1.40.0 the unit built first
-    // still worked around the other's old draft, which was about to go.
-    const { loadOutsideAssignments } =
-      await import("@/lib/staffing/outside-assignments");
-    const [startDate, endDate] = [period(0).start, period(0).end];
-    const of = (replacing?: string[]) =>
-      loadOutsideAssignments({
-        id: ids[0],
-        unit: UNITS[0],
-        startDate,
-        endDate,
-        replacing,
-      });
-    expect(of().length).toBeGreaterThan(0);
-    expect(of([ids[1]])).toEqual([]);
     expect(await press()).toEqual(first);
   });
 });

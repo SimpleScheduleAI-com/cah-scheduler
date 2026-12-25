@@ -333,13 +333,13 @@ describe("costCheckNote (1.38.0)", () => {
   };
   it("a heading a viewer sees, over the reason as before", () => {
     expect(costCheckNote(row)).toEqual({
-      heading: "No cheaper schedule to offer",
+      heading: "No cheaper schedule found",
       line: costCheckLine(row),
     });
   });
   it("claims no price when none was compared; nothing beside an offered card", () => {
     expect(costCheckNote({ ...row, staffWithoutRate: 2 })!.heading).toBe(
-      "No second option to offer",
+      "No second option found",
     );
     expect(
       costCheckNote({ ...row, offered: true, notOfferedReason: null }),

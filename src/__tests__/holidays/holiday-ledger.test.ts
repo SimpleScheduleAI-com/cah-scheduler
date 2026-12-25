@@ -457,6 +457,56 @@ describe("holiday ledger follows the chosen schedule", () => {
     expect(christmasRows()).toEqual([{ shiftId: b.shiftId }]);
   });
 
+  it("two shifts on one holiday: the ledger links the earlier one, whatever the ids", async () => {
+    const { sqlite, db, scheduleId } = await seededDb();
+    // A nurse of her own: no request of the seed names her rows.
+    const { staff } = await import("@/db/schema");
+    const nurse = db
+      .insert(staff)
+      .values({
+        firstName: "Dora",
+        lastName: "Field",
+        role: "RN",
+        employmentType: "full_time",
+        homeUnit: "ICU",
+        hireDate: "2020-01-01",
+      })
+      .returning()
+      .get().id;
+    const { syncScheduleHolidayRows } =
+      await import("@/lib/holidays/holiday-tracking");
+    const shifts = sqlite
+      .prepare(
+        `SELECT s.id FROM shift s JOIN shift_definition d ON d.id = s.shift_definition_id
+         WHERE s.schedule_id = ? AND s.date = ? ORDER BY d.start_time`,
+      )
+      .all(scheduleId, PRESIDENTS_DAY) as { id: string }[];
+    const [early, late] = [shifts[0].id, shifts[shifts.length - 1].id];
+    expect(early).not.toBe(late);
+    for (const [idOfEarly, idOfLate] of [
+      ["a", "z"],
+      ["z", "a"],
+    ]) {
+      sqlite
+        .prepare("DELETE FROM staff_holiday_assignment WHERE staff_id = ?")
+        .run(nurse);
+      sqlite.prepare("DELETE FROM assignment WHERE staff_id = ?").run(nurse);
+      const add = sqlite.prepare(
+        "INSERT INTO assignment (id, shift_id, staff_id, schedule_id) VALUES (?, ?, ?, ?)",
+      );
+      add.run(idOfLate, late, nurse, scheduleId);
+      add.run(idOfEarly, early, nurse, scheduleId);
+      db.transaction(() => syncScheduleHolidayRows(scheduleId));
+      expect(
+        sqlite
+          .prepare(
+            "SELECT shift_id AS s, assignment_id AS a FROM staff_holiday_assignment WHERE staff_id = ? AND holiday_name = 'Presidents'' Day'",
+          )
+          .all(nurse),
+      ).toEqual([{ s: early, a: idOfEarly }]);
+    }
+  });
+
   it("repair plan fixes pre-existing drift and is idempotent", async () => {
     const dbMod = await seededDb();
     const { sqlite, scheduleId, db } = dbMod;

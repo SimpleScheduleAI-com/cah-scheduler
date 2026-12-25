@@ -36,6 +36,7 @@ vi.mock("next/server", () => ({
 vi.mock("drizzle-orm", () => ({
   eq: vi.fn((a: unknown, b: unknown) => ({ _eq: [a, b] })),
   and: vi.fn((...args: unknown[]) => ({ _and: args })),
+  sql: vi.fn(() => ({})),
 }));
 
 vi.mock("@/db/schema", () => ({
@@ -53,6 +54,8 @@ vi.mock("@/db/schema", () => ({
     homeUnit: "staff$homeUnit",
   },
   shift: { _table: "shift", id: "shift$id", scheduleId: "shift$scheduleId" },
+  // Asked whether the stopped job's draft had been cleared.
+  exceptionLog: { _table: "exceptionLog", id: "log$id" },
 }));
 
 vi.mock("@/db", () => ({

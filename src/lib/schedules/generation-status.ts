@@ -7,8 +7,9 @@
  */
 import { db } from "@/db";
 import { assignment, generationJob, shift } from "@/db/schema";
-import { and, eq, gte, inArray, lte, notInArray } from "drizzle-orm";
+import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { failureWords } from "@/lib/schedules/failure-words";
 import { isWorkingStatus } from "@/lib/staffing/working-status";
 
 export const GENERATION_IN_PROGRESS_MESSAGE =
@@ -81,14 +82,9 @@ export function isStuckJob(job: JobRow): boolean {
  * a job nobody is working on. Any other row is returned as it is.
  */
 export function reportedJob<T extends JobRow>(job: T): T {
-  return isStuckJob(job)
-    ? {
-        ...job,
-        status: "failed",
-        error: RESTARTED_JOB_TEXT,
-        currentPhase: RESTARTED_JOB_TEXT,
-      }
-    : job;
+  if (!isStuckJob(job)) return job;
+  const text = failureWords(job.id, RESTARTED_JOB_TEXT);
+  return { ...job, status: "failed", error: text, currentPhase: text };
 }
 
 /**
@@ -101,21 +97,28 @@ export function reportedJob<T extends JobRow>(job: T): T {
  */
 export function closeUnfinishedJobs(): number {
   const alive = queuedJobIds();
-  const unfinished = inArray(generationJob.status, ["pending", "running"]);
-  return db
-    .update(generationJob)
+  const unfinished = db
+    .select({ id: generationJob.id })
+    .from(generationJob)
+    .where(inArray(generationJob.status, ["pending", "running"]))
+    .all()
+    .filter((j) => !alive.includes(j.id));
+  for (const { id } of unfinished) closeRestarted(id);
+  return unfinished.length;
+}
+
+/** Marks a job nobody is working on any more as failed. */
+function closeRestarted(jobId: string): void {
+  const text = failureWords(jobId, RESTARTED_JOB_TEXT);
+  db.update(generationJob)
     .set({
       status: "failed",
-      error: RESTARTED_JOB_TEXT,
-      currentPhase: RESTARTED_JOB_TEXT,
+      error: text,
+      currentPhase: text,
       completedAt: new Date().toISOString(),
     })
-    .where(
-      alive.length > 0
-        ? and(unfinished, notInArray(generationJob.id, alive))
-        : unfinished,
-    )
-    .run().changes;
+    .where(eq(generationJob.id, jobId))
+    .run();
 }
 
 function activeJobs(scheduleId: string): JobRow[] {
@@ -138,15 +141,7 @@ export function reclaimStuckAndFindActiveJob(
   let existing: JobRow | undefined;
   for (const job of activeJobs(scheduleId)) {
     if (isStuckJob(job)) {
-      db.update(generationJob)
-        .set({
-          status: "failed",
-          error: RESTARTED_JOB_TEXT,
-          currentPhase: RESTARTED_JOB_TEXT,
-          completedAt: new Date().toISOString(),
-        })
-        .where(eq(generationJob.id, job.id))
-        .run();
+      closeRestarted(job.id);
     } else {
       existing = job;
     }

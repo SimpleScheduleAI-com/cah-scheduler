@@ -43,15 +43,13 @@ import {
  * of earlier schedules when the caller already holds it, null to leave it out;
  * loaded otherwise. `opts.laterWeekends`: the same for the weekends worked
  * after it. That one is loaded here and not by `buildContext`: the rules look
- * back only and never see it. `opts.replacing`: drafts whose rows are about to
- * be replaced and hold nobody.
+ * back only and never see it.
  */
 export function buildSchedulerContext(
   scheduleId: string,
   opts: {
     fairnessHistory?: FairnessHistory | null;
     laterWeekends?: LaterWeekends | null;
-    replacing?: readonly string[];
   } = {},
 ): SchedulerContext {
   // Reuse the rule-engine's context builder — it fetches all schedule data
@@ -160,8 +158,6 @@ export function generateSchedule(
     fairnessHistory?: FairnessHistory | null;
     /** The weekends worked in later schedules, when the caller already holds them; null: not counted. */
     laterWeekends?: LaterWeekends | null;
-    /** Drafts whose rows are about to be replaced (`OutsideWindowSchedule.replacing`). */
-    replacing?: readonly string[];
     /** The whole records, for the second weekend trade of a build made without the six-month share (`finishWithBothTrades`). */
     tradeRecords?: Pick<SchedulerContext, "fairnessHistory" | "laterWeekends">;
     /** SchedulerContext.recentWeekends. */
@@ -174,7 +170,6 @@ export function generateSchedule(
   const context = buildSchedulerContext(scheduleId, {
     fairnessHistory: opts?.fairnessHistory,
     laterWeekends: opts?.laterWeekends,
-    replacing: opts?.replacing,
   });
   if (opts?.hourlyRates) context.hourlyRates = opts.hourlyRates;
   if (opts?.recentWeekends) context.recentWeekends = opts.recentWeekends;

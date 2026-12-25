@@ -504,7 +504,13 @@ export function changedSinceMade(
     }
     if (MOVES_NOBODY[e.entityType]?.includes(e.action) || postedByHand(e))
       continue;
-    if (e.entityType === "schedule" && e.action !== "schedule_auto_generated") {
+    // A draft cleared before a run for all units lost its nurses, as when it is
+    // generated again; the run may not have reached it (clear-drafts.ts).
+    if (
+      e.entityType === "schedule" &&
+      e.action !== "schedule_auto_generated" &&
+      !e.newState?.clearedForJob
+    ) {
       if (changesWhichIsReal(e)) return true;
       continue;
     }

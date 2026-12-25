@@ -202,14 +202,16 @@ session — that rule is in CLAUDE.md and is not optional.
   another schedule. Use the name, the date, the shift's start, or the order of
   the file (`byStaffName`, `inFileOrder`). The sample hides such a tie: test on
   a tighter roster.
-- **"The same data" includes the other units' drafts.** A unit is built around
-  the shifts its shared nurses hold in the other unit's draft of the same weeks.
-  Generating Med-Surg, then ICU, then Med-Surg again can therefore give
-  Med-Surg another schedule: ICU's draft did not exist the first time. "Generate
-  all units" gives the same on every press (1.40.0): drafts about to be replaced
-  by the same press are not counted. If a later unit then fails, its old draft
-  stays, and a nurse who works in both units can be booked twice until all
-  units are generated again; the schedule page shows it as a hard violation.
+- **"The same data" is more than the roster.** It includes the unit's schedules
+  before AND after this one (pressing the first four weeks again once the next
+  four exist changed about half of it, and a Cost card was gone), the other
+  units' drafts of the same weeks (Med-Surg, then ICU, then Med-Surg again can
+  give another Med-Surg), and the order of the rows in the staff file.
+- **Never build a unit as if a row were gone that is still in the database.** The
+  run for all units did (1.40.0); when a later unit failed, its old draft was
+  still there and shared nurses were booked twice. Since 1.40.1 the drafts are
+  really cleared first (`clearDrafts`), so a stop at any point leaves only what
+  was counted. Text that says "Nothing was changed" goes through `failureWords`.
 - **Regenerate `public/sample-hospital-data.xlsx` after changing the sample
   roster.** Run `npx tsx scripts/build-sample-workbook.ts`. The snapshot test
   compares the file's Staff sheet with `buildSampleWorkbook` row for row and

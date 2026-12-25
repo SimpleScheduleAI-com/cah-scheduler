@@ -111,8 +111,8 @@ export function costCheckNote(row: VerdictRow): CostCheckNote | null {
   if (line === null) return null;
   return {
     heading: onCounts(row.staffWithoutRate ?? 0, row.fairnessFigures?.pickedOn)
-      ? "No second option to offer"
-      : "No cheaper schedule to offer",
+      ? "No second option found"
+      : "No cheaper schedule found",
     line,
   };
 }

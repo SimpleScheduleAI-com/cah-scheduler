@@ -26,9 +26,10 @@ import {
   publicHoliday,
   schedule,
   shift,
+  shiftDefinition,
   staffHolidayAssignment,
 } from "@/db/schema";
-import { and, eq, inArray, notInArray } from "drizzle-orm";
+import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { getLogicalHolidayName } from "./holiday-groups";
 import { yearOfDateString } from "./standard-holidays";
 
@@ -60,7 +61,9 @@ function keyOf(r: {
 
 /**
  * Every live assignment on an active public holiday, optionally limited to
- * `years`, sorted by date then assignment id (deterministic source choice).
+ * `years`, by date, then start, then unit, then the order in which the rows were
+ * written: never by an id, which is random, so the ledger links the same shift
+ * whenever the same schedules are made (1.40.1).
  */
 export function loadHolidayWork(years?: number[]): HolidayWork[] {
   const holidays = db
@@ -83,9 +86,14 @@ export function loadHolidayWork(years?: number[]): HolidayWork[] {
       shiftId: assignment.shiftId,
       scheduleId: assignment.scheduleId,
       date: shift.date,
+      startTime: shiftDefinition.startTime,
+      unit: schedule.unit,
+      written: sql<number>`${assignment}.rowid`,
     })
     .from(assignment)
     .innerJoin(shift, eq(assignment.shiftId, shift.id))
+    .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
+    .innerJoin(schedule, eq(assignment.scheduleId, schedule.id))
     .where(
       and(
         inArray(shift.date, [...dateToName.keys()]),
@@ -95,16 +103,22 @@ export function loadHolidayWork(years?: number[]): HolidayWork[] {
     .all();
 
   return rows
-    .map((r) => ({
-      ...r,
-      holidayName: dateToName.get(r.date)!,
-      year: yearOfDateString(r.date),
-    }))
     .sort(
       (a, b) =>
         a.date.localeCompare(b.date) ||
-        a.assignmentId.localeCompare(b.assignmentId),
-    );
+        a.startTime.localeCompare(b.startTime) ||
+        a.unit.localeCompare(b.unit) ||
+        a.written - b.written,
+    )
+    .map(({ staffId, shiftId, assignmentId, scheduleId, date }) => ({
+      staffId,
+      shiftId,
+      assignmentId,
+      scheduleId,
+      date,
+      holidayName: dateToName.get(date)!,
+      year: yearOfDateString(date),
+    }));
 }
 
 /** Calendar years touched by an inclusive YYYY-MM-DD range. */

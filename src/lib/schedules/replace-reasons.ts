@@ -3,6 +3,8 @@
  * each request and shown on its page, so it is in a file without the database.
  */
 export const GENERATED_AGAIN = "The schedule was generated again";
+/** "Generate all units" clears every unit's draft before it starts (1.40.1); a unit may then fail. */
+export const DRAFT_CLEARED = "The schedule was cleared to be generated again";
 export const OPTION_APPLIED = "Another option was applied to the schedule";
 
 /** Why an open shift was closed when the nurse who left the place is back on it. */
@@ -32,11 +34,16 @@ export function applyRefusal(scheduleStatus: string): string | null {
     : NOT_A_DRAFT;
 }
 
-export type ReplaceReason = typeof GENERATED_AGAIN | typeof OPTION_APPLIED;
+const REPLACE_REASONS = [
+  GENERATED_AGAIN,
+  DRAFT_CLEARED,
+  OPTION_APPLIED,
+] as const;
+export type ReplaceReason = (typeof REPLACE_REASONS)[number];
 
 /** The stored note when it is one of these reasons; null for any other note. */
 export function replaceReasonOf(
   note: string | null | undefined,
 ): ReplaceReason | null {
-  return note === GENERATED_AGAIN || note === OPTION_APPLIED ? note : null;
+  return REPLACE_REASONS.find((r) => r === note) ?? null;
 }

@@ -38,9 +38,11 @@ import {
   markJobQueued,
   unmarkJobQueued,
 } from "@/lib/schedules/generation-status";
+import { clearDrafts } from "@/lib/schedules/clear-drafts";
+import { failureWords } from "@/lib/schedules/failure-words";
 import { weeklyContractHours } from "./contract";
 import { mulberry32 } from "./local-search";
-import { runGenerationJob } from "./runner";
+import { reasonNotToRun, runGenerationJob } from "./runner";
 
 // ─── Process-wide generation lock ─────────────────────────────────────────────
 
@@ -121,6 +123,8 @@ export interface GroupTestHooks {
   failJobInsertFor?: string[];
   /** Schedules whose run is followed by a bookkeeping step that throws. */
   failBookkeepingFor?: string[];
+  /** The run goes no further after this schedule, as when the server stops there. */
+  stopAfter?: { scheduleId: string; reached: () => void };
 }
 
 let testHooks: GroupTestHooks = {};
@@ -404,11 +408,12 @@ export function abandonGroupJobs(members: { jobId: string }[]): void {
   for (const { jobId } of members) {
     try {
       unmarkJobQueued(jobId);
+      const text = failureWords(jobId, RUN_STOPPED_TEXT);
       db.update(generationJob)
         .set({
           status: "failed",
-          error: RUN_STOPPED_TEXT,
-          currentPhase: RUN_STOPPED_TEXT,
+          error: text,
+          currentPhase: text,
           completedAt: new Date().toISOString(),
         })
         .where(
@@ -445,12 +450,13 @@ function outcomeFromJob(
  * fails does not stop the rest, and neither does an unexpected throw in the
  * bookkeeping around it. Every job goes through the generation lock, and its
  * context is built when its turn comes, after the members before it were
- * written. The old drafts of the members still to come are not counted
- * (1.40.0): they are about to be replaced, and counting them gave the first
- * units another schedule on the second press. When a later member then fails,
- * its old draft stays and may clash with the units before it; the rules show
- * that on the schedule page. `opts.seed` (tests) gives each member its own seed
- * derived from it. However the run ends, no member is left marked as queued or pending.
+ * written. Before the first one, the old drafts of all of them are cleared
+ * (`clearDrafts`, 1.40.1): no unit is built around a draft that is about to go,
+ * so pressing again gives the same, and none is built as if a draft were gone
+ * that stays when its unit fails or the server stops. When they cannot be
+ * cleared nothing runs and nothing was changed. `opts.seed` (tests) gives each
+ * member its own seed derived from it. However the run ends, no member is left
+ * marked as queued or pending.
  */
 export async function runGenerationGroup(
   members: { scheduleId: string; jobId: string }[],
@@ -459,24 +465,25 @@ export async function runGenerationGroup(
   const seeds = mulberry32(opts?.seed ?? 0);
   const outcomes: GroupOutcome[] = [];
   try {
-    for (let i = 0; i < members.length; i++) {
-      const { scheduleId, jobId } = members[i];
+    await withGenerationLock(async () =>
+      clearDrafts(
+        members.filter((m) => reasonNotToRun(m.jobId, m.scheduleId) === null),
+      ),
+    );
+    for (const { scheduleId, jobId } of members) {
       const seed =
         opts?.seed === undefined ? undefined : Math.floor(seeds() * 0x7fffffff);
       let outcome: Omit<GroupOutcome, "note">;
       try {
         try {
-          await runGenerationJob(jobId, scheduleId, {
-            seed,
-            replacing: members.slice(i + 1).map((m) => m.scheduleId),
-          });
+          await runGenerationJob(jobId, scheduleId, { seed });
         } catch (err) {
           // runGenerationJob records its own failures; this is for anything else.
           console.error("[generate all] job failed", err);
           db.update(generationJob)
             .set({
               status: "failed",
-              error: GENERATION_FAILED,
+              error: failureWords(jobId, GENERATION_FAILED),
               completedAt: new Date().toISOString(),
             })
             .where(eq(generationJob.id, jobId))
@@ -494,10 +501,19 @@ export async function runGenerationGroup(
         try {
           outcome = outcomeFromJob(scheduleId, jobId);
         } catch {
-          outcome = { scheduleId, status: "failed", error: GENERATION_FAILED };
+          outcome = {
+            scheduleId,
+            status: "failed",
+            error: "The result of this unit could not be read.",
+          };
         }
       }
       outcomes.push(outcome);
+      // For a test, the server stops here: nothing after this line runs.
+      if (testHooks.stopAfter?.scheduleId === scheduleId) {
+        testHooks.stopAfter.reached();
+        await new Promise(() => {});
+      }
       // Let status polls be answered before the next member starts.
       await yieldToEventLoop();
     }

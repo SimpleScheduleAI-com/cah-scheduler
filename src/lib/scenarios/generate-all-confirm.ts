@@ -20,7 +20,7 @@ export interface ConfirmLine {
 
 export const CONFIRM_TITLE = "Generate all units for these dates?";
 export const CONFIRM_BODY =
-  "This replaces the current schedule of every unit listed, including any changes made by hand and any option you applied.";
+  "This replaces the current schedule of every unit listed, including any changes made by hand and any option you applied. The current schedules are cleared first: a unit that then cannot be generated is left empty.";
 
 /**
  * The members whose schedule the run would replace, when at least one of them

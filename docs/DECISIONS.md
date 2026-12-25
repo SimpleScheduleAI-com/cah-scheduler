@@ -2521,7 +2521,11 @@ Cost card and some did not.
   change the draw. Not from the schedule's name: renaming would change it.
 - **Given up:** pressing Generate again for a different attempt.
 - **"Generate all units" ignores the old drafts it is about to replace,** or the second press would differ
-  from the first.
+  from the first. (Replaced in 1.40.1, next entry.)
+- **What counts as the same data** is wider than the roster: the unit's schedules before and after this one,
+  the other units' drafts for the same weeks, and the order of the rows in the staff file. Pressing the
+  first four weeks again once the next four existed changed 124 to 143 of 252 places, and a Cost card of
+  $762 was gone. Sorting the staff file differently changes about half of the schedule.
 - **Tried and left out: more draws when there is no Cost card** (up to two more rounds of the Fairness and
   Cost own runs, same pool, same picks). Mixed cases went from 18 to 14 of 24, 31 of 322 runs without a
   card gained one, and those runs took twice as long. So "no cheaper schedule was found" is still true
@@ -2530,3 +2534,20 @@ Cost card and some did not.
   made both cards certain on every day; unchanged it did best (48 of 56 download days).
 
 If wrong: `baseSeedOf` in `runner.ts` is the only place that gives a run its seed.
+
+## 2026-12-25: "Generate all units" clears the old drafts first (1.40.1)
+
+In 1.40.0 each unit was built as if the drafts of the units after it were already gone. When a later unit
+then failed, its old draft was still there: in 7 of 8 cases a nurse the two units share was booked twice.
+
+- **The run empties every unit's draft before it builds the first one,** in one transaction. The manager
+  has agreed to replace them. Whatever stops the run after that, also the server going down, what is saved
+  was built from what is saved.
+- **Given up:** a unit that fails in a run for all units no longer keeps its earlier draft. It is empty and
+  says so. A unit generated on its own still keeps its draft when it fails.
+- **Not chosen:** building every unit first and saving all at the end. A long run would lose the finished
+  units when the last one fails, and each unit's build reads the ones before it from the database.
+- **Not chosen:** putting the old draft back when a unit fails. It was made around another schedule of the
+  first unit, so it can clash, and a server that stops cannot put anything back.
+
+If wrong: the call of `clearDrafts` in `runGenerationGroup` (`group.ts`) is the only place.
