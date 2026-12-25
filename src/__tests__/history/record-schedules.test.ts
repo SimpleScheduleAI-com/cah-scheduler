@@ -70,11 +70,17 @@ describe("recordScheduleFor", () => {
     expect(record([newer, older])).toBe("a");
   });
 
-  it("drafts created in the same second are settled by id", () => {
-    const a = sched({ id: "a" });
-    const b = sched({ id: "b" });
-    expect(record([a, b])).toBe("b");
-    expect(record([b, a])).toBe("b");
+  // By name since 1.40.0: ids are random, so after another import the same data
+  // could have counted the other draft.
+  it("drafts created in the same second are settled by name, then by id", () => {
+    const a = sched({ id: "z", name: "January" });
+    const b = sched({ id: "y", name: "January, second try" });
+    expect(record([a, b])).toBe("y");
+    expect(record([b, a])).toBe("y");
+    const c = sched({ id: "a" });
+    const d = sched({ id: "b" });
+    expect(record([c, d])).toBe("b");
+    expect(record([d, c])).toBe("b");
   });
 
   it("a schedule of another unit is not the record", () => {

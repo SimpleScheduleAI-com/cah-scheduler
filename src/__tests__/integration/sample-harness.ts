@@ -158,7 +158,8 @@ export async function createScheduleForUnit(
  */
 export async function generateForUnit(
   unit: string,
-  seed: number,
+  /** Undefined: the seed the app gives itself (`baseSeedFor`). */
+  seed: number | undefined,
   period: { start: string; end: string },
   importBody: ImportBody,
   existingScheduleId?: string,
@@ -195,7 +196,7 @@ export async function generateForUnit(
  */
 export async function readGenerated(
   unit: string,
-  seed: number,
+  seed: number | undefined,
   scheduleId: string,
   importBody: ImportBody,
   jobId: string,

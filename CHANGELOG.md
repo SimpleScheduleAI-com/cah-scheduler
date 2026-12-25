@@ -6,6 +6,48 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.40.0] - 2026-12-25
+
+The same data gives the same schedule and the same cards on every press of Generate. Before, one press
+could offer a cheaper schedule and the next say there was none. No rule, weight or order of choice
+changed, and no database change. Every hospital gets other schedules than before from its next
+generation on, as it did on every press until now.
+
+### Changed
+
+- **Same data, same schedule (the founder's decision).** The seed of a run comes from the unit's name
+  and the schedule's dates, no longer from the clock. Importing the same file into a fresh database
+  gives the same schedule too.
+- **No tie is settled by a record id.** Ids are random per import. Ties now go by last name, first name
+  and the order of the file (levelling, agency weekends), by the shift's start (closing phase), or by
+  the schedule's name (two drafts made in the same second).
+- **"Generate all units" pressed again gives every unit the same schedule.** The unit built first used to
+  work around the other units' old drafts, which the same press was about to replace.
+- **Wording:** "No cheaper schedule to offer this time" is now "No cheaper schedule to offer", and "No
+  second option to offer this time" is "No second option to offer": pressing again changes neither.
+
+### Known limits
+
+- A unit generated on its own works around the other units' drafts, so it can change when one of those
+  was made or changed in between.
+- "Generate all units": if a later unit fails, its old draft stays and may clash with the new schedule of
+  a unit before it. The schedule page shows the clash; press again.
+- A run does not try every schedule. On some data another seed would find one $50 cheaper; drawing more
+  schedules when there is no Cost card was measured and left out (`docs/DECISIONS.md`).
+- The short-staffed sample is unchanged. It shows both Med-Surg cards on most days it is downloaded, not
+  on all.
+
+### Files
+
+- New: `src/lib/engine/scheduler/base-seed.ts`, `staff-order.ts`
+- `runner.ts`, `group.ts`, `index.ts`, `levelling.ts`, `agency.ts`, `closing-phase.ts`,
+  `src/lib/engine/rule-engine.ts`, `src/lib/staffing/outside-assignments.ts`,
+  `src/lib/history/record-schedules.ts`, `src/lib/scenarios/variant-wording.ts`
+- Tests: new `integration/same-data-same-schedule`, `scheduler/base-seed`; `history/record-schedules` and
+  `scenarios/variant-wording` follow the changes above
+- Documents: `RULES_SPECIFICATION.md` (1.31.0), `CLAUDE.md`, `docs/09`, `11`, `docs/ARCHITECTURE.md`,
+  `DECISIONS.md`, `KNOWN-TRAPS.md`, `DEMO-SETUP.md`
+
 ## [1.39.0] - 2026-12-25
 
 The schedule page shows the grid that hangs on the unit's wall. The schedules made and the rules are

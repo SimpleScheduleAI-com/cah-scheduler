@@ -160,7 +160,7 @@ Every card has **Score details** (folded): bars for Coverage, Cost, Preferences 
 
 ### When there is only one card
 
-When nothing at least $50 cheaper than Fairness Optimized was found, or the only cheaper schedules were not allowed, the page shows the Fairness Optimized card, and beside it a note as large as a card, **"No cheaper schedule to offer this time"** (or "No second option to offer this time" when staff have no hourly rates), with a line that starts **"Cost check:"** and says why:
+When nothing at least $50 cheaper than Fairness Optimized was found, or the only cheaper schedules were not allowed, the page shows the Fairness Optimized card, and beside it a note as large as a card, **"No cheaper schedule to offer"** (or "No second option to offer" when staff have no hourly rates), with a line that starts **"Cost check:"** and says why:
 
 - "A cheaper schedule was found, but it covers less than Fairness Optimized: more places unfilled, or more shifts without a charge nurse or supervisor." (Since version 1.25.1 a cheaper schedule is never offered if it leaves more places unfilled, more shifts without a charge nurse, or more ICU or ER shifts without a supervisor than Fairness Optimized, even when it makes up for it elsewhere: the two cards always differ in fairness and cost, never in how the shifts are covered.)
 - "A cheaper schedule was found, but it gives a nurse who is below her contract hours fewer hours than Fairness Optimized does." (Only on options made with versions 1.25.1 to 1.27.1. Since version 1.28 such a schedule is shown as Cost Optimized with the nurse named; see below.)
@@ -458,8 +458,8 @@ On ICU and ER shifts, competency requirements mean only a subset of staff are el
 Yes. After generation, you can open any shift and add, remove, or change assignments individually. Those changes are preserved unless you regenerate.
 
 **Will I get the same schedule if I generate again?**
-No. Each run starts from a different random number, so the result varies slightly even with the same staff and shift data, and which of the five schedules is fairest can turn on one unmet preference. Two runs of the same roster can therefore put different schedules on the two cards. This is intentional: it lets you generate a few times and pick the result you like best. Every run is recorded in the audit log with its random number, so any specific result can be reproduced exactly by the development team if needed.
+Yes, as long as nothing it is made from has changed (version 1.40). The same staff, preferences, leave, rates, rules, earlier schedules and dates give the same schedule and the same options on every press, also after the same file is imported again. So if the page says there is no cheaper schedule to offer, pressing again does not change that; changing the data can. One thing is easy to miss: when a nurse works in two units, the other unit's draft for the same weeks is part of the data. If you generate Med-Surg, then ICU, then Med-Surg again, Med-Surg may change, because ICU's draft now holds some of her shifts. **Generate all units for these dates** gives the same result every time. The app does not try every possible schedule, so "no cheaper schedule was found" means none among the ones it made.
 
 ---
 
-_Last Updated: December 2026, v1.23.0_
+_Last Updated: December 2026, v1.40.0_

@@ -445,8 +445,12 @@ function outcomeFromJob(
  * fails does not stop the rest, and neither does an unexpected throw in the
  * bookkeeping around it. Every job goes through the generation lock, and its
  * context is built when its turn comes, after the members before it were
- * written. `opts.seed` (tests) gives each member its own seed derived from it.
- * However the run ends, no member is left marked as queued or pending.
+ * written. The old drafts of the members still to come are not counted
+ * (1.40.0): they are about to be replaced, and counting them gave the first
+ * units another schedule on the second press. When a later member then fails,
+ * its old draft stays and may clash with the units before it; the rules show
+ * that on the schedule page. `opts.seed` (tests) gives each member its own seed
+ * derived from it. However the run ends, no member is left marked as queued or pending.
  */
 export async function runGenerationGroup(
   members: { scheduleId: string; jobId: string }[],
@@ -462,7 +466,10 @@ export async function runGenerationGroup(
       let outcome: Omit<GroupOutcome, "note">;
       try {
         try {
-          await runGenerationJob(jobId, scheduleId, { seed });
+          await runGenerationJob(jobId, scheduleId, {
+            seed,
+            replacing: members.slice(i + 1).map((m) => m.scheduleId),
+          });
         } catch (err) {
           // runGenerationJob records its own failures; this is for anything else.
           console.error("[generate all] job failed", err);

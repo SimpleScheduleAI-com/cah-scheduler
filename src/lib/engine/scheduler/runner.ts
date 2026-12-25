@@ -57,6 +57,7 @@ import { withExchangeRefusal } from "./holiday-exchange-step";
 import { holidayShareFigures } from "./holiday-share";
 import { weekendShareFigures, weekendTargets } from "./weekend-fair-number";
 import { fillOpenGaps, type FinalFillReport } from "./repair";
+import { baseSeedFor } from "./base-seed";
 import {
   laborCost,
   type CostShift,
@@ -1020,6 +1021,8 @@ function assertNobodyOnNewLeave(
 /** What the five ways of building a schedule are made from. */
 interface FiveBuildsInput {
   scheduleId: string;
+  /** GenerationOptions.replacing, for `generateSchedule`, as `context` was made with. */
+  replacing?: readonly string[];
   /** What the builds read: with the record of earlier schedules, or without. */
   context: SchedulerContext;
   /** What every build is measured with: always with the record. */
@@ -1039,6 +1042,7 @@ interface FiveBuildsInput {
  */
 async function makeFiveBuilds({
   scheduleId,
+  replacing,
   context,
   measured,
   costRates,
@@ -1051,6 +1055,7 @@ async function makeFiveBuilds({
   const records = {
     fairnessHistory: context.fairnessHistory ?? null,
     laterWeekends: context.laterWeekends ?? null,
+    replacing,
   };
   const { baseline: balancedSeed, fairness: fairSeed, cost: costSeed } = seeds;
   const hourlyRates = new Map<string, number | null>(
@@ -1316,6 +1321,13 @@ async function makeFiveBuilds({
 
 // ─── Main runner ──────────────────────────────────────────────────────────────
 
+export interface GenerationOptions {
+  /** Replaces the seed the run gives itself (`baseSeedFor`). For the tests. */
+  seed?: number;
+  /** The drafts the same press generates after this one (`OutsideWindowSchedule.replacing`). */
+  replacing?: readonly string[];
+}
+
 /**
  * Runs the full generation job in the background: five builds, one pool, two
  * picks, two stored rows (Fairness Optimized and Cost Optimized).
@@ -1333,7 +1345,7 @@ async function makeFiveBuilds({
 export async function runGenerationJob(
   jobId: string,
   scheduleId: string,
-  opts?: { seed?: number },
+  opts?: GenerationOptions,
 ): Promise<void> {
   // One generation at a time in the whole process (see group.ts): a job builds
   // its context from the other units' schedules and then rewrites its own, so
@@ -1376,10 +1388,26 @@ function reasonNotToRun(jobId: string, scheduleId: string): string | null {
   return null;
 }
 
+/** The seed of a run nobody gave one: from the schedule's unit and dates. */
+function baseSeedOf(scheduleId: string): number {
+  const row = db
+    .select({
+      unit: schedule.unit,
+      startDate: schedule.startDate,
+      endDate: schedule.endDate,
+    })
+    .from(schedule)
+    .where(eq(schedule.id, scheduleId))
+    .get();
+  if (!row)
+    throw new NotGenerated("Not generated: the schedule no longer exists.");
+  return baseSeedFor(row);
+}
+
 async function runLockedJob(
   jobId: string,
   scheduleId: string,
-  opts?: { seed?: number },
+  opts?: GenerationOptions,
 ): Promise<void> {
   const refusal = reasonNotToRun(jobId, scheduleId);
   if (refusal) {
@@ -1416,9 +1444,10 @@ async function runLockedJob(
     // One base seed per job; three build seeds derived from it, in this order
     // (the baseline first, so its schedule for a given seed never depends on
     // the others). Record baseSeed in the audit log — sufficient to reproduce
-    // all five builds. opts.seed (tests) replaces the clock-derived base seed
-    // so runs repeat.
-    const baseSeed = opts?.seed ?? Date.now() & 0x7fffffff;
+    // all of them. It comes from the unit and the dates (base-seed.ts, 1.40.0),
+    // so the same data gives the same schedule and cards on every press;
+    // opts.seed (tests) replaces it.
+    const baseSeed = opts?.seed ?? baseSeedOf(scheduleId);
     const seedGen = mulberry32(baseSeed);
     const balancedSeed = Math.floor(seedGen() * 0x7fffffff);
     const fairSeed = Math.floor(seedGen() * 0x7fffffff);
@@ -1434,7 +1463,8 @@ async function runLockedJob(
     // count of earlier weekends seven days before), and nothing in the builds
     // reads the stored options or the holiday ledger (docs/KNOWN-TRAPS.md,
     // "Two cards").
-    const context = buildSchedulerContext(scheduleId);
+    const replacing = opts?.replacing;
+    const context = buildSchedulerContext(scheduleId, { replacing });
     // It holds the one record of earlier schedules and the weekends of later
     // ones, loaded here.
 
@@ -1502,6 +1532,7 @@ async function runLockedJob(
     };
     const counted = await makeFiveBuilds({
       scheduleId,
+      replacing,
       context,
       measured: context,
       costRates,
@@ -1518,6 +1549,7 @@ async function runLockedJob(
     ) => {
       const made = await makeFiveBuilds({
         scheduleId,
+        replacing,
         context: {
           ...context,
           fairnessHistory,

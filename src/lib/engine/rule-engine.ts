@@ -13,7 +13,7 @@ import {
   publicHoliday,
   schedule,
 } from "@/db/schema";
-import { eq, and, ne } from "drizzle-orm";
+import { eq, and, ne, sql } from "drizzle-orm";
 import { getEvaluator } from "./rules";
 import { matchUnitName } from "@/lib/units/names";
 import { loadOutsideAssignments } from "@/lib/staffing/outside-assignments";
@@ -36,6 +36,9 @@ import type {
 } from "./rules/types";
 import { addDays } from "@/lib/engine/scheduler/state";
 
+/** The order the rows were stored in: never that of the random ids an index holds, which another import changes (1.40.0). */
+const inFileOrder = () => sql`rowid`;
+
 /**
  * Everything the rules and the generator read about one schedule. The record
  * of earlier schedules is loaded here unless the caller already holds it
@@ -45,7 +48,11 @@ import { addDays } from "@/lib/engine/scheduler/state";
  */
 export function buildContext(
   scheduleId: string,
-  opts: { fairnessHistory?: FairnessHistory | null } = {},
+  opts: {
+    fairnessHistory?: FairnessHistory | null;
+    /** Drafts whose rows are about to be replaced (`OutsideWindowSchedule.replacing`). */
+    replacing?: readonly string[];
+  } = {},
 ): RuleContext {
   // Fetch the schedule to get unit and date range
   const scheduleRecord = db
@@ -118,6 +125,7 @@ export function buildContext(
     .select()
     .from(shift)
     .where(eq(shift.scheduleId, scheduleId))
+    .orderBy(inFileOrder())
     .all();
 
   // Build shift map
@@ -165,7 +173,7 @@ export function buildContext(
   });
 
   // Fetch all staff with preferences
-  const allStaff = db.select().from(staff).all();
+  const allStaff = db.select().from(staff).orderBy(inFileOrder()).all();
   const allPrefs = db.select().from(staffPreferences).all();
   const prefsMap = new Map(allPrefs.map((p) => [p.staffId, p]));
 
@@ -337,7 +345,9 @@ export function buildContext(
     };
     // Outside assignments (design 7.5): working assignments of OTHER
     // schedules this schedule has to respect, from the one shared loader.
-    priorAssignments.push(...loadOutsideAssignments(target));
+    priorAssignments.push(
+      ...loadOutsideAssignments({ ...target, replacing: opts.replacing }),
+    );
   }
 
   return {

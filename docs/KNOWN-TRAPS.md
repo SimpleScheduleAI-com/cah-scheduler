@@ -192,9 +192,24 @@ session — that rule is in CLAUDE.md and is not optional.
   local search. The check (`worsensShortfall`) runs only when the two roles
   differ. Do not "fix" it by running it for every swap.
 - **`runGenerationJob` takes an optional seed for tests**
-  (`runGenerationJob(jobId, scheduleId, { seed })`, `runner.ts`). Production
-  does not pass it and still seeds from the clock, so two real runs differ.
-  A test that needs a repeatable schedule must pass a seed.
+  (`runGenerationJob(jobId, scheduleId, { seed })`, `runner.ts`). Without one
+  the seed comes from the unit and the dates (`baseSeedFor`, 1.40.0; before,
+  from the clock). `same-data-same-schedule.test.ts` runs without one, as the
+  app does. A change to `baseSeedFor` gives every hospital other schedules.
+- **Never settle a tie by a record id, and never read rows for the generator
+  without an order.** Ids are random per import, and a query without `ORDER BY`
+  may follow an index on them, so the same workbook in a fresh database gives
+  another schedule. Use the name, the date, the shift's start, or the order of
+  the file (`byStaffName`, `inFileOrder`). The sample hides such a tie: test on
+  a tighter roster.
+- **"The same data" includes the other units' drafts.** A unit is built around
+  the shifts its shared nurses hold in the other unit's draft of the same weeks.
+  Generating Med-Surg, then ICU, then Med-Surg again can therefore give
+  Med-Surg another schedule: ICU's draft did not exist the first time. "Generate
+  all units" gives the same on every press (1.40.0): drafts about to be replaced
+  by the same press are not counted. If a later unit then fails, its old draft
+  stays, and a nurse who works in both units can be booked twice until all
+  units are generated again; the schedule page shows it as a hard violation.
 - **Regenerate `public/sample-hospital-data.xlsx` after changing the sample
   roster.** Run `npx tsx scripts/build-sample-workbook.ts`. The snapshot test
   compares the file's Staff sheet with `buildSampleWorkbook` row for row and

@@ -43,13 +43,15 @@ import {
  * of earlier schedules when the caller already holds it, null to leave it out;
  * loaded otherwise. `opts.laterWeekends`: the same for the weekends worked
  * after it. That one is loaded here and not by `buildContext`: the rules look
- * back only and never see it.
+ * back only and never see it. `opts.replacing`: drafts whose rows are about to
+ * be replaced and hold nobody.
  */
 export function buildSchedulerContext(
   scheduleId: string,
   opts: {
     fairnessHistory?: FairnessHistory | null;
     laterWeekends?: LaterWeekends | null;
+    replacing?: readonly string[];
   } = {},
 ): SchedulerContext {
   // Reuse the rule-engine's context builder — it fetches all schedule data
@@ -132,7 +134,7 @@ export function buildSchedulerContext(
  *                             own, in construction and everywhere after it.
  * @param seed                 32-bit integer seed for the local search PRNG.
  *                             The same seed + same weights always produces the same
- *                             schedule. Defaults to a time-based value when omitted;
+ *                             schedule. Defaults to 0 when omitted;
  *                             pass an explicit seed from the runner to record it in
  *                             the audit log and enable later reproduction.
  * @param opts                 `hourlyRates`: staff id to hourly rate (null = none on
@@ -158,19 +160,21 @@ export function generateSchedule(
     fairnessHistory?: FairnessHistory | null;
     /** The weekends worked in later schedules, when the caller already holds them; null: not counted. */
     laterWeekends?: LaterWeekends | null;
+    /** Drafts whose rows are about to be replaced (`OutsideWindowSchedule.replacing`). */
+    replacing?: readonly string[];
     /** The whole records, for the second weekend trade of a build made without the six-month share (`finishWithBothTrades`). */
     tradeRecords?: Pick<SchedulerContext, "fairnessHistory" | "laterWeekends">;
     /** SchedulerContext.recentWeekends. */
     recentWeekends?: ReadonlyMap<string, number>;
   },
 ): GenerationResult {
-  // Generate a seed if not provided (time-based — not reproducible, but fine for
-  // ad-hoc use; runner.ts always passes an explicit seed that it records).
-  const resolvedSeed = seed ?? Date.now() & 0x7fffffff;
+  // runner.ts always passes the seed it records; without one, always the same.
+  const resolvedSeed = seed ?? 0;
 
   const context = buildSchedulerContext(scheduleId, {
     fairnessHistory: opts?.fairnessHistory,
     laterWeekends: opts?.laterWeekends,
+    replacing: opts?.replacing,
   });
   if (opts?.hourlyRates) context.hourlyRates = opts.hourlyRates;
   if (opts?.recentWeekends) context.recentWeekends = opts.recentWeekends;

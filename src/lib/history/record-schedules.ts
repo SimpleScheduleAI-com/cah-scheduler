@@ -40,7 +40,11 @@ export function isPosted(
   );
 }
 
-/** The one with the greatest time; equal times are settled by id, so the answer never changes. */
+/** Settles two schedules equal on dates: by name, and by id only when the names are equal too. */
+const byName = (a: HistorySchedule, b: HistorySchedule): number =>
+  a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+
+/** The one with the greatest time; equal times are settled by name (byName), so the answer never changes. */
 function newest(
   schedules: readonly HistorySchedule[],
   timeOf: (s: HistorySchedule) => string,
@@ -50,7 +54,7 @@ function newest(
     if (
       best === null ||
       timeOf(s) > timeOf(best) ||
-      (timeOf(s) === timeOf(best) && s.id > best.id)
+      (timeOf(s) === timeOf(best) && byName(s, best) > 0)
     )
       best = s;
   }
@@ -183,10 +187,7 @@ export function draftsPassedOver(
         s.startDate <= last &&
         s.endDate >= from,
     )
-    .sort(
-      (a, b) =>
-        a.startDate.localeCompare(b.startDate) || a.id.localeCompare(b.id),
-    )
+    .sort((a, b) => a.startDate.localeCompare(b.startDate) || byName(a, b))
     .flatMap((s) => {
       for (
         let date = s.startDate > from ? s.startDate : from;

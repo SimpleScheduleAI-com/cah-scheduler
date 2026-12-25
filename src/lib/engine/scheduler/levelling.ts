@@ -9,6 +9,7 @@
  */
 import { isWeekend } from "@/lib/date/week";
 import type { ShiftInfo, StaffInfo } from "@/lib/engine/rules/types";
+import { byStaffName } from "./staff-order";
 import type { AssignmentDraft, SchedulerContext } from "./types";
 import type { SchedulerState } from "./state";
 import { passesHardRules, isICUUnit } from "./eligibility";
@@ -229,23 +230,7 @@ export function levelHours(
     hours.set(s.id, periodHours(s.id, state, period));
   const distance = (s: StaffInfo) =>
     (hours.get(s.id) ?? 0) - (shares.get(s.id) ?? 0);
-  // Ties between equally distant nurses break by name, then id: ids are random
-  // per import, so an id-only tie-break gave a re-imported hospital a
-  // different schedule for the same seed.
-  const byName = (a: StaffInfo, b: StaffInfo) =>
-    a.lastName < b.lastName
-      ? -1
-      : a.lastName > b.lastName
-        ? 1
-        : a.firstName < b.firstName
-          ? -1
-          : a.firstName > b.firstName
-            ? 1
-            : a.id < b.id
-              ? -1
-              : a.id > b.id
-                ? 1
-                : 0;
+  // Ties between equally distant nurses break by name (byStaffName).
 
   // A (giver, receiver) pair that failed is not retried until a move is made.
   const failed = new Set<string>();
@@ -255,7 +240,7 @@ export function levelHours(
     let moved = false;
     const givers = staffInPlay
       .filter((s) => (hours.get(s.id) ?? 0) > 0)
-      .sort((a, b) => distance(b) - distance(a) || byName(a, b));
+      .sort((a, b) => distance(b) - distance(a) || byStaffName(a, b));
 
     for (const giver of givers) {
       const giverDistance = distance(giver);
@@ -267,7 +252,7 @@ export function levelHours(
             s.role === giver.role &&
             s.id !== giver.id,
         )
-        .sort((a, b) => distance(a) - distance(b) || byName(a, b));
+        .sort((a, b) => distance(a) - distance(b) || byStaffName(a, b));
 
       for (const receiver of receivers) {
         const gap = giverDistance - distance(receiver);

@@ -173,7 +173,7 @@ also checked together, for nurses who work in both
   to $0.25. Years of service count to 1 January of the year the workbook is
   built, so the committed snapshot changes once a year.
 - These are illustrative sample rates, not a survey of what hospitals pay. On
-  a generated sample (the seed varies) Med-Surg costs about $137,000 and the ICU
+  a generated sample Med-Surg costs about $137,000 and the ICU
   about $85,500 for the six weeks, with no overtime premium (the sample has no
   overtime).
 

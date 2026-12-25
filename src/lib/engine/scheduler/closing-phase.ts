@@ -1756,7 +1756,7 @@ function closingPhaseInOrder(
           ordinary(nurse, y.date, y.shiftType) -
             ordinary(nurse, x.date, x.shiftType) ||
           x.date.localeCompare(y.date) ||
-          x.shiftId.localeCompare(y.shiftId),
+          x.startTime.localeCompare(y.startTime),
       );
     return tryRows(nurse, rows, preferenceOffer);
   }

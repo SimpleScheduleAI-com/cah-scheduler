@@ -14,7 +14,7 @@
  */
 import { db } from "@/db";
 import { assignment, shift, shiftDefinition, schedule } from "@/db/schema";
-import { and, eq, gte, lte, ne, inArray } from "drizzle-orm";
+import { and, eq, gte, lte, ne, inArray, sql } from "drizzle-orm";
 import { addDays } from "@/lib/engine/scheduler/state";
 import { loadRealWork } from "@/lib/history/load-real-work";
 import type { PriorAssignmentInfo } from "@/lib/engine/rules/types";
@@ -25,6 +25,11 @@ export interface OutsideWindowSchedule {
   unit: string;
   startDate: string;
   endDate: string;
+  /**
+   * Drafts about to be generated again after this one, by the same press of
+   * "Generate all units" (1.40.0): their old rows are going and hold nobody.
+   */
+  replacing?: readonly string[];
 }
 
 /**
@@ -72,11 +77,19 @@ export function loadOutsideAssignments(
         staffIds ? inArray(assignment.staffId, [...staffIds]) : undefined,
       ),
     )
+    // Never in the order of the random ids an index holds (1.40.0).
+    .orderBy(
+      shift.date,
+      shiftDefinition.startTime,
+      schedule.unit,
+      sql`${assignment}.rowid`,
+    )
     .all();
 
   const result: PriorAssignmentInfo[] = [];
   for (const r of outsideRows) {
     if (r.otherScheduleId === sched.id) continue;
+    if (sched.replacing?.includes(r.otherScheduleId)) continue;
     const window: "before" | "inside" | "after" =
       r.date < scheduleStartDate
         ? "before"

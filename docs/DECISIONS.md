@@ -2508,3 +2508,25 @@ flags. On real cards that made Fairness Optimized read worse on preferences (11)
   Cost Optimized has more.
 
 If wrong: `preferencesLine` and `weekendDaysOffFolded` (`variant-wording.ts`) are the only places.
+
+## 2026-12-25: the same data gives the same schedule (1.40.0)
+
+The founder: when there is a schedule with a cost saving, there should not be another press where only
+the fairness card shows and the page says nothing cheaper is available. A saving that differs is fine.
+Measured on 1.38.2 with 20 seeds each: in 18 of 24 cases (sample, day, unit, schedule) some seeds gave a
+Cost card and some did not.
+
+- **The seed comes from the unit's name and the schedule's dates** (`baseSeedFor`), not from the clock,
+  and no tie goes by a record id. Not from the roster: then every small change of data would also
+  change the draw. Not from the schedule's name: renaming would change it.
+- **Given up:** pressing Generate again for a different attempt.
+- **"Generate all units" ignores the old drafts it is about to replace,** or the second press would differ
+  from the first.
+- **Tried and left out: more draws when there is no Cost card** (up to two more rounds of the Fairness and
+  Cost own runs, same pool, same picks). Mixed cases went from 18 to 14 of 24, 31 of 322 runs without a
+  card gained one, and those runs took twice as long. So "no cheaper schedule was found" is still true
+  only of the schedules a run makes.
+- **The short-staffed sample was not changed.** Neither two more leave rows nor two part-time staff fewer
+  made both cards certain on every day; unchanged it did best (48 of 56 download days).
+
+If wrong: `baseSeedOf` in `runner.ts` is the only place that gives a run its seed.

@@ -104,6 +104,7 @@ import {
 import { penaltyParts, pickByPenalty } from "./scoring";
 import { buildStateFrom } from "./understaffed";
 import { makeDraft } from "./repair";
+import { byStaffName } from "./staff-order";
 import { keepsChargeNurse } from "./charge-flag";
 import { weekendTargets } from "./weekend-fair-number";
 import { keepsSupervision } from "./levelling";
@@ -574,7 +575,11 @@ export function handOffExtraWeekends(
     ]
       .map(([id, w]) => ({ id, w, n: overLimit(w, facts.limit) }))
       .filter((x) => x.n > 0 && !skip.has(x.id))
-      .sort((a, b) => b.n - a.n || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      .sort(
+        (a, b) =>
+          b.n - a.n ||
+          byStaffName(context.staffMap.get(a.id), context.staffMap.get(b.id)),
+      );
   if (over(assignments, new Set()).length === 0) return nothing;
 
   const list = assignments.map((a) => ({ ...a }));
