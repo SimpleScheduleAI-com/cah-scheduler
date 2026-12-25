@@ -43,6 +43,8 @@ export function nurseGridSource(
       employmentType: s.employmentType,
       canBeCharge: canBeCharge(s),
       scheduledHours: hoursOf(s.id),
+      fromUnit:
+        s.homeUnit && s.homeUnit !== context.scheduleUnit ? s.homeUnit : null,
     }));
   const shown = new Set(people.map((p) => p.id));
   return {

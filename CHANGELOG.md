@@ -48,6 +48,101 @@ generation on, as it did on every press until now.
 - Documents: `RULES_SPECIFICATION.md` (1.31.0), `CLAUDE.md`, `docs/09`, `11`, `docs/ARCHITECTURE.md`,
   `DECISIONS.md`, `KNOWN-TRAPS.md`, `DEMO-SETUP.md`
 
+## [1.39.3] - 2026-12-25
+
+The red count's subline is true on a draft with both kinds of problem. No database change.
+
+### Fixed
+
+- **"Compliance Rules Broken" no longer says all of them lock Publish.** It said "Must fix before
+  publishing" under the whole count, although open gaps publish with a recorded reason. It now says, for
+  example, "6 to fix before publishing, 4 open gaps", by the same gate as the Publish button and the
+  "Still to fix" list. Files: `src/lib/schedules/publish-wording.ts` and its test.
+
+## [1.39.2] - 2026-12-25
+
+Corrections after a second walk through the "By nurse" view: what must be fixed was hard to find, the
+keyboard could take a nurse off a shift by accident, and some "Next step" lines were not true. The
+schedules made and the rules are the same. No database change.
+
+### Added
+
+- **"Still to fix" lists every broken rule,** not only shortages, with the day, the shift and the
+  person, under the grid in both views. It has as many lines as the red count; what locks Publish comes
+  first, under its own count. A line opens the shift.
+- A red line beside the "By nurse | By day" switch names the first two. It takes no height from the
+  grid. "See which" goes to the list.
+
+### Fixed
+
+- **The shift window opens with the keyboard on its heading,** not on "Remove", and closing it goes
+  back to the box or line that opened it. The same for the "Shift Issues" window.
+- **"Next step" is true for the page it is on:** with Publish locked it leads to what must be fixed;
+  with open gaps it says so; Schedule Variants speaks of the schedule chosen there; the schedule list
+  names the empty schedule and leaves the generated ones alone.
+- "Getting Started" on the dashboard ticks "Generate" once a schedule is generated, and names an empty
+  one beside it as its own step. "Review units & rules", ticked by the import, reads "Set up units &
+  rules".
+- The shift window says "Per Diem", "Full Time" and "Part Time" like the Staff page, and "Hours against
+  contract" no longer says "FTE". On a phone "Per Diem" stands under the name instead of being cut.
+
+### Files
+
+- New: `src/lib/schedules/must-fix.ts`, `src/components/schedule/must-fix-list.tsx`,
+  `use-harmless-focus.ts`
+- `src/lib/onboarding/guide.ts` (`gettingStartedSteps`, `NudgePage`), `guide-nudge.tsx`, the schedule
+  page, the schedule list and its route (`hasAssignments`), the variants page, the dashboard
+- `src/components/schedule/nurse-grid.tsx`, `schedule-views.tsx`, `assignment-dialog.tsx`,
+  `shift-violations-modal.tsx`, `src/lib/schedules/nurse-grid.ts`
+- Tests: new `schedules/must-fix`; `onboarding/guide`, `schedules/nurse-grid`,
+  `schedules/nurse-grid-page`
+- Documents: `CLAUDE.md`, `docs/09`, `11`, `docs/ARCHITECTURE.md`
+
+## [1.39.1] - 2026-12-25
+
+Corrections after a walk through the "By nurse" view in a browser: the grid was right, but two
+screens down the page, and its reasons could be read only with a mouse. The schedules made and the
+rules are the same. No database change.
+
+### Added
+
+- **What is short, in words,** under the grid: "Thu, Jan 14, day: short 1 LVN". A line opens the shift.
+- The shift window shows the reason of a flag or a broken rule under the person's name.
+- Beside a name: "Per Diem", "Float" and the unit somebody comes from ("from ICU").
+- **The grid by keyboard:** Tab goes into it once, the arrow keys move between the shifts, and the
+  reason shows and is read out as it does under the mouse.
+
+### Changed
+
+- **The grid is directly under the three counts,** in both views, and the counts are lower. Flags,
+  weekends and holidays, cost and hours against contract follow below it. "See which" in the red count
+  jumps to the broken rules.
+- The end of a row says "84 of 108 h" and "24 h under" instead of "−24 84 / 108 h".
+- On paper each person has the hours worked alone, without under or over.
+- The key's sample of a short shift looks like one in the grid; weekends are darker and start with a
+  heavier line; the flag is larger.
+- The flags read "Extra hours above contract" and "Shifts outside the home unit" where they said
+  "FTE" and "Minimize Float Assignments".
+
+### Fixed
+
+- **"Next step" speaks of the schedule that is open.** While another schedule was empty, the page of a
+  finished one asked to click Generate Schedule, which would have replaced it.
+- A schedule with nothing generated showed every shift as short and every nurse far under contract. It
+  now says that nothing is generated yet and shows the names and blank days.
+- On a phone the menu button covered the start of the heading.
+
+### Files
+
+- `src/lib/onboarding/guide.ts` (`guideForSchedule`), `src/components/ui/guide-nudge.tsx`
+- `src/lib/schedules/nurse-grid.ts`, `nurse-grid-source.ts`, new `flag-names.ts`;
+  `src/lib/staffing/labels.ts` (`EMPLOYMENT_LABELS`, one list for the Staff page and the grid)
+- `src/components/schedule/nurse-grid.tsx`, `schedule-views.tsx`, `assignment-dialog.tsx`,
+  `shift-violations-modal.tsx`, the schedule page, the staff table and window
+- Tests: `onboarding/guide`, `schedules/nurse-grid`, `schedules/nurse-grid-page`, new
+  `schedules/flag-names`
+- Documents: `CLAUDE.md`, `docs/09`, `11`, `docs/ARCHITECTURE.md`
+
 ## [1.39.0] - 2026-12-25
 
 The schedule page shows the grid that hangs on the unit's wall. The schedules made and the rules are

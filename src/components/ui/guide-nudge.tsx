@@ -4,7 +4,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
-import { getNudge } from "@/lib/onboarding/guide";
+import {
+  getNudge,
+  guideForSchedule,
+  type NudgePage,
+} from "@/lib/onboarding/guide";
 
 /**
  * One-line contextual "do this next" banner for the first cycle:
@@ -17,15 +21,23 @@ import { getNudge } from "@/lib/onboarding/guide";
  */
 export function GuideNudge({
   optionsShown = true,
+  open,
+  drafts,
 }: {
   /** On the variants page: whether options are on screen (1.38.1). */
   optionsShown?: boolean;
-}) {
-  const { guide, practice, visits, markStaffReviewed, markLearnStep } =
-    useOnboarding();
+} & NudgePage) {
+  const {
+    guide: appGuide,
+    practice,
+    visits,
+    markStaffReviewed,
+    markLearnStep,
+  } = useOnboarding();
   const pathname = usePathname();
   const router = useRouter();
 
+  const guide = appGuide && open ? guideForSchedule(appGuide, open) : appGuide;
   if (!guide || guide.dismissed) return null;
 
   const nudge = getNudge(
@@ -35,6 +47,7 @@ export function GuideNudge({
     practice,
     visits,
     optionsShown,
+    { open, drafts },
   );
   if (!nudge) return null;
 

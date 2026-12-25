@@ -105,6 +105,8 @@ export function publishWording(input: {
   }
 
   const n = gate.blocking.length;
+  // The red count includes the open gaps, which do not lock Publish.
+  const open = gate.gaps.length;
   return {
     ...base,
     canPublish: false,
@@ -113,7 +115,13 @@ export function publishWording(input: {
     helper: `${n} ${plural(n, "issue must", "issues must")} be fixed first`,
     showLock: true,
     showShortRoleHint: hasShortRole,
-    card: mustFixCard,
+    card:
+      open === 0
+        ? mustFixCard
+        : {
+            showCount: true,
+            subline: `${n} to fix before publishing, ${open} open ${plural(open, "gap", "gaps")}`,
+          },
   };
 }
 

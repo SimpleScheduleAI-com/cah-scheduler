@@ -624,6 +624,12 @@ ordinary per-schedule job and reads the earlier ones as outside assignments.
   leave as dates only, holidays). Hours are `hoursInSchedule`, the function inside
   `hoursAgainstContract`; cover is the shift's own coverage; the outline is `shiftState`
   in both views. One table per group, so paper repeats the group's name and the dates.
+  The page's order is counts, grid, then every other box
+  (`schedules/nurse-grid-page.test.ts`). The guide's banner and dots on this page go
+  through `guideForSchedule`: the open schedule, not the app's active one. Every broken
+  rule is one line of `mustFix` (`src/lib/schedules/must-fix.ts`), split by the publish
+  gate: the list under the grid, the line beside the switch, the red count and the
+  Publish button cannot disagree.
 - **The leader summary** — `/leader`, read by `GET /api/leader?period=<start>_<end>`
   (`loadLeaderSummary`, `src/lib/leader/leader-summary.ts`; a manager
   page, open to anyone under `AUTH_SCOPE=nurse_only`; it only reads). Per unit: the schedule the dashboard shows when the period holds

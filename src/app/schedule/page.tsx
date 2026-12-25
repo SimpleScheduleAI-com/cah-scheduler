@@ -37,6 +37,8 @@ interface Schedule {
   unit: string;
   status: string;
   createdAt: string;
+  /** Somebody works on it: it is generated, or filled by hand. */
+  hasAssignments: boolean;
   /** Why this schedule does not count for cover or history; null when it does. */
   notCounted: string | null;
 }
@@ -221,7 +223,7 @@ export default function SchedulePage() {
         <Button onClick={openDialog}>New Schedule</Button>
       </div>
 
-      <GuideNudge />
+      <GuideNudge drafts={schedules.filter((s) => s.status === "draft")} />
 
       {schedules.length === 0 ? (
         <div className="rounded-lg border-2 border-dashed border-muted p-16 text-center">

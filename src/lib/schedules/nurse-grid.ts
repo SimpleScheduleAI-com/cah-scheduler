@@ -5,10 +5,10 @@
  * shifts' own coverage: nothing is worked out a second time here.
  */
 import { formatDateAs, formatDay } from "@/lib/date/display";
-import { addDays, isWeekend } from "@/lib/date/week";
+import { addDays, isWeekend, utcDayOfWeek } from "@/lib/date/week";
 import { shiftState, type ShiftState } from "@/lib/schedules/shift-state";
 import { formatCounts, type Coverage } from "@/lib/staffing/coverage";
-import { roleLabel } from "@/lib/staffing/labels";
+import { EMPLOYMENT_LABELS, roleLabel } from "@/lib/staffing/labels";
 import type { ShiftNeed } from "@/lib/staffing/need";
 import { isWorkingStatus } from "@/lib/staffing/working-status";
 import { countOf } from "@/lib/text/count";
@@ -23,6 +23,8 @@ export interface NurseGridPerson {
   canBeCharge: boolean;
   /** Hours worked in this schedule. */
   scheduledHours: number;
+  /** The home unit, when it is another one than this schedule's. */
+  fromUnit: string | null;
 }
 export interface NurseGridLeave {
   staffId: string;
@@ -78,6 +80,7 @@ export interface GridDay {
   /** "Jan" on the first day and on the 1st; otherwise null. */
   month: string | null;
   isWeekend: boolean;
+  isSaturday: boolean;
   isToday: boolean;
   holiday: string | null;
   /** The whole of it in words: "Fri, Jan 1, holiday: New Year's Day". */
@@ -103,17 +106,23 @@ export interface GridCell<S> {
 }
 
 export interface GridHours {
-  text: string;
-  /** "−12" or "+12"; null at contract, or without one. */
-  mark: string | null;
+  worked: number;
+  /** "132 of 144 h"; "24 h" without contract hours. */
+  total: string;
+  /** "12 h under" or "12 h over"; null at contract, or without one. */
+  off: string | null;
+  offBy: number;
   label: string;
 }
 
 export interface GridRow<S> {
   person: NurseGridPerson;
   name: string;
+  /** Beside the name: what the group's heading does not say of this person. */
+  note: string | null;
   cells: GridCell<S>[];
-  hours: GridHours;
+  /** Null while nothing is generated. */
+  hours: GridHours | null;
 }
 
 export interface GridCover {
@@ -127,6 +136,8 @@ export interface GridCover {
 }
 
 export interface NurseGrid<S> {
+  /** Nobody works in it: nothing is generated yet, so nothing is short either. */
+  isEmpty: boolean;
   days: GridDay[];
   groups: { label: string; isAgency: boolean; rows: GridRow<S>[] }[];
   /** Null on a day without that shift. */
@@ -174,6 +185,7 @@ function daysOf(
           ? formatDateAs(date, "MMM")
           : null,
       isWeekend: isWeekend(date),
+      isSaturday: utcDayOfWeek(date) === 6,
       isToday,
       holiday,
       label: [
@@ -192,17 +204,35 @@ function hoursOf(
 ): GridHours {
   if (!row)
     return {
-      text: `${person.scheduledHours} h`,
-      mark: null,
+      worked: person.scheduledHours,
+      total: `${person.scheduledHours} h`,
+      off: null,
+      offBy: 0,
       label: `${person.scheduledHours} hours, no contract hours here`,
     };
   const off = Math.abs(row.difference);
-  const side = row.difference < 0 ? "under" : "over";
+  const words = off
+    ? `${off} h ${row.difference < 0 ? "under" : "over"}`
+    : null;
   return {
-    text: `${row.scheduledHours} / ${row.contractHours} h`,
-    mark: off === 0 ? null : `${row.difference < 0 ? "−" : "+"}${off}`,
-    label: `${row.scheduledHours} of ${row.contractHours} contract hours${off === 0 ? "" : `, ${off} ${side} contract`}`,
+    worked: row.scheduledHours,
+    total: `${row.scheduledHours} of ${row.contractHours} h`,
+    off: words,
+    offBy: off,
+    label: `${row.scheduledHours} of ${row.contractHours} contract hours${words ? `, ${words}` : ""}`,
   };
+}
+
+/** The agency group has every role in it; the others say theirs in the heading. */
+function noteOf(p: NurseGridPerson): string | null {
+  if (isAgency(p)) return roleLabel(p.role);
+  const note = [
+    ...(p.employmentType === "per_diem" || p.employmentType === "float"
+      ? [EMPLOYMENT_LABELS[p.employmentType]]
+      : []),
+    ...(p.fromUnit ? [`from ${p.fromUnit}`] : []),
+  ].join(", ");
+  return note || null;
 }
 
 /**
@@ -254,6 +284,9 @@ export function buildNurseGrid<S extends NurseGridShift>(
     input.holidays,
     input.today,
   );
+  const isEmpty = !input.shifts.some((s) =>
+    s.assignments.some((a) => isWorkingStatus(a.status)),
+  );
   const contract = new Map(input.contract.map((r) => [r.staffId, r]));
 
   // Flags by shift and person; "" for what is about the shift itself.
@@ -300,7 +333,8 @@ export function buildNurseGrid<S extends NurseGridShift>(
     return {
       person,
       name,
-      hours: hoursOf(person, contract.get(person.id)),
+      note: noteOf(person),
+      hours: isEmpty ? null : hoursOf(person, contract.get(person.id)),
       cells: days.map(({ date }) => {
         const here = work.get(`${person.id}|${date}`) ?? [];
         const onLeave = leave.some(
@@ -353,6 +387,8 @@ export function buildNurseGrid<S extends NurseGridShift>(
       rows: people.sort(byName).map(rowOf),
     }));
 
+  if (isEmpty) return { isEmpty, days, groups, cover: [] };
+
   const cover = (["day", "night"] as const).map((type) => {
     const byDate = new Map<string, S>();
     // The first of each type, as in the "By day" view.
@@ -367,5 +403,5 @@ export function buildNurseGrid<S extends NurseGridShift>(
     };
   });
 
-  return { days, groups, cover };
+  return { isEmpty, days, groups, cover };
 }

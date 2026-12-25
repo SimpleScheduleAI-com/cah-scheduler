@@ -1,5 +1,7 @@
 "use client";
 
+import { flagName, flagSentence } from "@/lib/schedules/flag-names";
+import { useHarmlessFocus } from "@/components/schedule/use-harmless-focus";
 import {
   Dialog,
   DialogContent,
@@ -44,6 +46,7 @@ export function ShiftViolationsModal({
   shift,
   violations,
 }: ShiftViolationsModalProps) {
+  const focus = useHarmlessFocus();
   if (!shift) return null;
 
   const hardViolations = violations.filter((v) => v.ruleType === "hard");
@@ -53,9 +56,15 @@ export function ShiftViolationsModal({
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+      <DialogContent
+        {...focus.content}
+        className="max-w-lg max-h-[80vh] overflow-y-auto"
+      >
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+          <DialogTitle
+            {...focus.heading}
+            className="flex items-center gap-2 outline-none"
+          >
             <AlertTriangle
               className={`h-5 w-5 ${hardViolations.length > 0 ? "text-red-500" : "text-yellow-500"}`}
             />
@@ -90,8 +99,12 @@ export function ShiftViolationsModal({
                     key={idx}
                     className="rounded bg-white p-2 text-sm shadow-sm"
                   >
-                    <div className="font-medium text-red-900">{v.ruleName}</div>
-                    <div className="text-red-700">{v.description}</div>
+                    <div className="font-medium text-red-900">
+                      {flagName(v.ruleName)}
+                    </div>
+                    <div className="text-red-700">
+                      {flagSentence(v.description)}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -125,7 +138,7 @@ export function ShiftViolationsModal({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium text-yellow-900">
-                        {v.ruleName}
+                        {flagName(v.ruleName)}
                       </span>
                       <div className="flex items-center gap-1 shrink-0">
                         {!v.shiftId && (
@@ -138,7 +151,9 @@ export function ShiftViolationsModal({
                         )}
                       </div>
                     </div>
-                    <div className="text-yellow-700">{v.description}</div>
+                    <div className="text-yellow-700">
+                      {flagSentence(v.description)}
+                    </div>
                   </li>
                 ))}
               </ul>

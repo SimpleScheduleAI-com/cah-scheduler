@@ -96,6 +96,8 @@ interface Schedule {
   unit: string;
   /** Options were generated for it. */
   hasOptions?: boolean;
+  /** Somebody works on it, as the list was read. */
+  hasAssignments?: boolean;
 }
 
 interface Scenario {
@@ -674,7 +676,24 @@ function ScenariosPageContent() {
         <p className="mt-1 text-muted-foreground">{VARIANTS_INTRO}</p>
       </div>
 
-      <GuideNudge optionsShown={scenarios.length > 0} />
+      {/* Not while a run is under way or the options are being read. */}
+      {!isGenerating &&
+        !groupActive &&
+        !loading &&
+        (!selectedScheduleId || selectedSchedule) && (
+          <GuideNudge
+            optionsShown={scenarios.length > 0}
+            open={
+              selectedSchedule && {
+                id: selectedSchedule.id,
+                status: selectedSchedule.status,
+                hasAssignments:
+                  scenarios.length > 0 ||
+                  selectedSchedule.hasAssignments === true,
+              }
+            }
+          />
+        )}
 
       <div className="mb-6 flex flex-wrap items-center gap-3 sm:gap-4">
         <Select

@@ -93,7 +93,7 @@ describe("publishWording", () => {
     expect(w.label).toBe("Publish");
     expect(w.helper).toBe("2 issues must be fixed first");
     expect(w.title).toBe("Fix 2 issues before publishing");
-    expect(w.card.subline).toBe("Must fix before publishing");
+    expect(w.card.subline).toBe("2 to fix before publishing, 3 open gaps");
     expect(w.listSuffix).toBe("(must fix)");
     expect(w.showViolationList).toBe(true);
     expect(w.showShortRoleHint).toBe(true);
@@ -107,6 +107,26 @@ describe("publishWording", () => {
     expect(w.helper).toBe("1 issue must be fixed first");
     expect(w.title).toBe("Fix 1 issue before publishing");
     expect(w.showShortRoleHint).toBe(false);
+  });
+
+  it("the red count's subline is true for each kind of draft", () => {
+    const subline = (rules: { ruleId: string }[], published = false) =>
+      publishWording({
+        assignmentCount: 10,
+        gate: publishGate(rules),
+        published,
+      }).card.subline;
+    const locks = many("rest-hours", 6);
+    const open = many("min-staff", 4);
+    expect(subline(locks)).toBe("Must fix before publishing");
+    expect(subline([...locks, ...open])).toBe(
+      "6 to fix before publishing, 4 open gaps",
+    );
+    expect(subline([v("rest-hours"), v("min-staff")])).toBe(
+      "1 to fix before publishing, 1 open gap",
+    );
+    expect(subline(open)).toBe("Fix, or publish with a recorded reason");
+    expect(subline([...locks, ...open], true)).toBe("Needs cover or a fix");
   });
 
   it("a published schedule keeps its own wording whatever the gate says", () => {

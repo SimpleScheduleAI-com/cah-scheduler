@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { countOf } from "@/lib/text/count";
-import { roleLabel } from "@/lib/staffing/labels";
+import { EMPLOYMENT_LABELS, roleLabel } from "@/lib/staffing/labels";
 import { format } from "date-fns";
 import { CalendarPlus } from "lucide-react";
 import {
@@ -52,14 +52,6 @@ interface StaffDetailDialogProps {
   onClose: () => void;
   staff: Staff | null;
 }
-
-const employmentLabels: Record<string, string> = {
-  full_time: "Full Time",
-  part_time: "Part Time",
-  per_diem: "Per Diem",
-  float: "Float",
-  agency: "Agency",
-};
 
 const shiftLabels: Record<string, string> = {
   day: "Day Shift",
@@ -159,7 +151,7 @@ export function StaffDetailDialog({
           <div>
             <p className="text-muted-foreground">Employment</p>
             <p className="font-medium">
-              {employmentLabels[staff.employmentType] || staff.employmentType}
+              {EMPLOYMENT_LABELS[staff.employmentType] || staff.employmentType}
             </p>
           </div>
           <div>

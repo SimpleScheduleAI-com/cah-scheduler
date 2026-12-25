@@ -353,30 +353,34 @@ The export works on both draft and published schedules. Column widths are pre-se
 
 ### Two Views: By Nurse and By Day
 
-The switch above the grid changes how the same schedule is shown. The app remembers your last choice in this browser.
+The grid is directly under the three counts at the top of the page. The boxes with the flags, the weekends and holidays, the cost and the hours against contract are below it; when a compliance rule is broken, a red line beside the switch names the first ones, and **See which** jumps to the list of all of them, **Still to fix**, under the grid. The switch above the grid changes how the same schedule is shown. The app remembers your last choice in this browser.
 
 **By nurse** is the grid that hangs on the unit's wall: staff down the side, days across.
 
-- Staff are grouped under RN, LVN and CNA, with agency staff last. In each group, people who can be charge nurse come first, then by first name. Everyone of the unit has a row, also without a shift; agency staff and people from other units are there only when they work in this schedule.
+- Staff are grouped under RN, LVN and CNA, with agency staff last. In each group, people who can be charge nurse come first, then by first name. Everyone of the unit has a row, also without a shift; agency staff and people from other units are there only when they work in this schedule. Beside the name stands what is special about a person, in the Staff page's words: "Per Diem", "Float", or the unit somebody comes from, such as "from ICU".
 - **D** is a day shift, **N** a night shift, **L** approved leave. A blank box is a day off. A star marks the charge nurse of that shift.
-- Weekends are shaded, a holiday has an **H** above its date, and today's date is highlighted.
-- At the end of the row are the hours in this schedule against the contract hours, for example "132 / 144 h". A small "−12" or "+12" in front says how far under or over; it is bold when it is more than one shift. These are the numbers of the "Hours against contract" box. Per-diem and agency staff have no contract hours, so only their hours are shown.
-- Under the staff, the **Cover** rows show the places filled of the places needed on each day and night, for example "4/5". A shift that is short, or has no charge nurse, has a red "!".
+- Weekends are shaded and start with a heavier line, a holiday has an **H** above its date, and today's date is highlighted.
+- At the end of the row are the hours in this schedule against the contract hours, for example "132 of 144 h", and under them how far off that is, "12 h under" or "12 h over". The words are bold when it is more than one shift; nothing is said when the hours match. These are the numbers of the "Hours against contract" box. Per-diem and agency staff have no contract hours, so only their hours are shown.
+- Under the staff, the **Cover** rows show the places filled of the places needed on each day and night, for example "4/5". A shift that is short, or has no charge nurse, has a red outline and a "!".
+- Before you generate, the grid shows the names, blank days and approved leave only.
 - Click a box with a shift, or a cover number, to open that shift and change who works it. Blank boxes do nothing.
-- A red outline with "!" means a rule is broken for that person on that shift; a yellow outline with a small flag is a fairness flag. Point at the box to read why. Flags about a whole schedule (too many weekends, for example) are in the boxes above the grid.
+- A red outline with "!" means a rule is broken for that person on that shift; a yellow outline with a small flag is a fairness flag. Point at the box to read why, or click it: the shift window has the reason under the person's name. Flags about a whole schedule (too many weekends, for example) are in the boxes below the grid.
+- With the keyboard, Tab goes into the grid once, the arrow keys move from shift to shift and show the reason of each, and Enter opens one.
 
 Four weeks fit on a normal computer screen. For a longer schedule, or on a phone, scroll the grid sideways: the names stay in place.
 
 **By day** lists each date with everyone on its day and night shift.
 
+**Still to fix**, under the grid in both views, has one line for every broken rule, with the day, the shift and the person, for example "Thu, Jan 14, day: short 1 LVN" or "Wed, Jan 13, day: Naomi Whitaker is not trained for Med-Surg". What must be fixed before you can publish comes first; open gaps, which you can also publish with a reason, come after. Click a line to open that shift. The list has as many lines as the red count at the top.
+
 ### Printing the Schedule
 
 Click **"Print"** beside Export. It prints the view you are looking at, sideways on the page, with the schedule's name, unit, dates and status ("Draft, not published" or "Published") at the top.
 
-- **By nurse** prints the whole period as a wall grid. The group's name and the dates are repeated on each page. Flags about people are left off, because the paper hangs where everyone can read it; the hours at the end of each row are printed.
+- **By nurse** prints the whole period as a wall grid. The group's name and the dates are repeated on each page. Flags about people are left off, because the paper hangs where everyone can read it; the hours each person works are printed, without the contract hours or how far under or over.
 - **By day** prints every date with the full names. The shift names are repeated on each page.
 
-The menu, the buttons and the boxes above the grid are not printed. Any other page of the app also prints without the menu.
+The menu, the buttons and the boxes below the grid are not printed. Any other page of the app also prints without the menu.
 
 ### Labor Cost
 

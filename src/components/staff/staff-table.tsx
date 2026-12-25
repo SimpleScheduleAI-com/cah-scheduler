@@ -1,7 +1,7 @@
 "use client";
 
 import { Badge } from "@/components/ui/badge";
-import { roleLabel } from "@/lib/staffing/labels";
+import { EMPLOYMENT_LABELS, roleLabel } from "@/lib/staffing/labels";
 import { InfoTip, TERM_HELP } from "@/components/ui/info-tip";
 import { staffLevelColor } from "@/lib/utils";
 import {
@@ -43,14 +43,6 @@ interface Staff {
   certifications?: string[];
   notes?: string | null;
 }
-
-const employmentLabels: Record<string, string> = {
-  full_time: "Full Time",
-  part_time: "Part Time",
-  per_diem: "Per Diem",
-  float: "Float",
-  agency: "Agency",
-};
 
 export function StaffTable({
   staff,
@@ -146,7 +138,7 @@ export function StaffTable({
             </ListCell>
             <ListCell on="detail" wide>
               <TwoLines
-                main={employmentLabels[s.employmentType] || s.employmentType}
+                main={EMPLOYMENT_LABELS[s.employmentType] || s.employmentType}
                 sub={`FTE ${s.fte}`}
               />
             </ListCell>

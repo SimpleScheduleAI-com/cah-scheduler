@@ -16,6 +16,8 @@ import {
   learnProgress,
   nextIncompleteStep,
   LEARN_STEPS,
+  guideForSchedule,
+  gettingStartedSteps,
   type OnboardingCounts,
   type GuideFlags,
   type PracticeStatus,
@@ -313,9 +315,7 @@ describe("getNudge — copy per stage/page", () => {
     expect(
       getNudge("S4", "/scenarios", "sch-9", null, undefined, false),
     ).toMatchObject({
-      message: expect.stringMatching(
-        /^A schedule is ready to publish\. Choose/,
-      ),
+      message: expect.stringMatching(/^A schedule is generated\. Choose/),
       href: "/schedule/sch-9",
     });
     const n = getNudge("S4", "/scenarios", "sch-9");
@@ -832,5 +832,269 @@ describe("isPastStaffReview", () => {
     expect(deriveGuide(counts({ scheduleCount: 1 }), noFlags).stage).not.toBe(
       "S1",
     );
+  });
+});
+
+describe("guideForSchedule — the page speaks of the schedule that is open", () => {
+  const of = (
+    active: OnboardingCounts["activeSchedule"],
+    open: { status: string; hasAssignments: boolean },
+  ) => {
+    const guide = guideForSchedule(
+      deriveGuide(counts({ scheduleCount: 2, activeSchedule: active }), {
+        ...noFlags,
+        staffReviewed: true,
+      }),
+      open,
+    );
+    return {
+      dot: guide.dot,
+      message: getNudge(guide.stage, "/schedule/other", "sch-1")?.message,
+    };
+  };
+
+  it("does not ask to generate a filled schedule while another one is empty", () => {
+    const { dot, message } = of(draftEmpty, draftFilled);
+    expect(message).not.toContain("Generate Schedule");
+    expect(message).toContain("Publish");
+    expect(dot).toBe("publish");
+  });
+
+  it("asks to generate an empty one while another one is filled", () => {
+    const { dot, message } = of(draftFilled, draftEmpty);
+    expect(message).toContain("Click Generate Schedule");
+    expect(dot).toBe("generate");
+  });
+
+  it("says nothing on a published or an archived one", () => {
+    for (const status of ["published", "archived"])
+      expect(of(draftEmpty, { status, hasAssignments: true })).toEqual({
+        dot: null,
+        message: undefined,
+      });
+  });
+
+  it("leaves the other stages alone", () => {
+    const s0 = deriveGuide(counts({ staffCount: 0 }), noFlags);
+    expect(guideForSchedule(s0, draftFilled)).toBe(s0);
+  });
+});
+
+describe("every line is true for the page it is on (1.39.2)", () => {
+  const reviewed = { ...noFlags, staffReviewed: true };
+  const say = (
+    path: string,
+    active: OnboardingCounts["activeSchedule"],
+    page: Parameters<typeof getNudge>[6],
+    optionsShown = true,
+  ) => {
+    const app = deriveGuide(
+      counts({ scheduleCount: 2, activeSchedule: active }),
+      reviewed,
+    );
+    const guide = page?.open ? guideForSchedule(app, page.open) : app;
+    return {
+      dot: guide.dot,
+      nudge: getNudge(
+        guide.stage,
+        path,
+        guide.activeScheduleId,
+        null,
+        undefined,
+        optionsShown,
+        page,
+      ),
+    };
+  };
+
+  describe("an open schedule", () => {
+    const open = (over: object) =>
+      say("/schedule/a", draftEmpty, { open: { ...draftFilled, ...over } });
+
+    it("with a rule that blocks publishing: to the list, not to Publish", () => {
+      const { dot, nudge } = open({ blocking: 1, gaps: 2 });
+      expect(nudge).toEqual({
+        message:
+          "1 issue must be fixed before you can publish. It is listed under the grid.",
+        href: "#still-to-fix",
+        linkLabel: "See it",
+      });
+      expect(dot).toBeNull();
+      expect(open({ blocking: 3, gaps: 0 }).nudge?.message).toBe(
+        "3 issues must be fixed before you can publish. They are listed under the grid.",
+      );
+    });
+
+    it("with open gaps only: fill them, or publish with a reason", () => {
+      const { dot, nudge } = open({ blocking: 0, gaps: 2 });
+      expect(nudge?.message).toBe(
+        "2 staffing gaps are still open. Fill them, or publish with a reason (at the top of this page).",
+      );
+      expect(nudge?.href).toBe("#still-to-fix");
+      expect(dot).toBe("publish");
+      expect(open({ blocking: 0, gaps: 1 }).nudge?.message).toContain(
+        "1 staffing gap is still open. Fill it,",
+      );
+    });
+
+    it("clean: review and publish", () => {
+      const { dot, nudge } = open({ blocking: 0, gaps: 0 });
+      expect(nudge?.message).toMatch(/^Review the grid, then hit Publish/);
+      expect(dot).toBe("publish");
+    });
+  });
+
+  describe("Schedule Variants", () => {
+    it("a generated schedule is not asked to be generated", () => {
+      const { nudge } = say("/scenarios", draftEmpty, {
+        open: { ...draftFilled, id: "a" },
+      });
+      expect(nudge?.message).toBe(
+        "This schedule is generated. See its options below, then open it to review and publish it.",
+      );
+      expect(nudge?.href).toBe("/schedule/a");
+    });
+    it("filled by hand, without options, it does not speak of options", () => {
+      const { nudge } = say(
+        "/scenarios",
+        draftEmpty,
+        { open: { ...draftFilled, id: "a" } },
+        false,
+      );
+      expect(nudge?.message).toBe(
+        "This schedule has staff on it. Open it to review and publish it.",
+      );
+    });
+    it("an empty one is, and a published one has no line", () => {
+      expect(
+        say("/scenarios", draftFilled, { open: { ...draftEmpty, id: "a" } })
+          .nudge?.message,
+      ).toMatch(/^Click Generate Schedule/);
+      expect(
+        say("/scenarios", draftEmpty, { open: publishedSched }).nudge,
+      ).toBeNull();
+    });
+    it("with none chosen, to choose one", () => {
+      expect(say("/scenarios", draftEmpty, {}).nudge?.message).toMatch(
+        /^Select your schedule and click Generate/,
+      );
+    });
+  });
+
+  describe("the schedule list", () => {
+    const list = (...filled: boolean[]) =>
+      say("/schedule", draftEmpty, {
+        drafts: filled.map((hasAssignments, i) => ({
+          id: `s${i}`,
+          name: `Unit ${i}`,
+          hasAssignments,
+        })),
+      }).nudge;
+
+    it("all empty, one or several", () => {
+      expect(list(false)?.message).toBe(
+        "Open your schedule below, then click Generate Schedule.",
+      );
+      expect(list(false, false)?.message).toBe(
+        "Open a schedule below, then click Generate Schedule.",
+      );
+    });
+    it("all generated, one or several", () => {
+      expect(list(true)).toEqual({
+        message:
+          "Your schedule is generated. Open it to review and publish it.",
+        href: "/schedule/s0",
+        linkLabel: "Open schedule",
+      });
+      expect(list(true, true)).toEqual({
+        message:
+          "Your schedules are generated. Open each one to review and publish it.",
+      });
+    });
+    it("some of each: names the empty one and leaves the other alone", () => {
+      expect(list(true, false)).toEqual({
+        message:
+          "Unit 1 has nothing generated yet: open it and click Generate Schedule. The rest are ready to review.",
+        href: "/schedule/s1",
+        linkLabel: "Open Unit 1",
+      });
+      expect(list(true, false, false)?.message).toBe(
+        "2 schedules have nothing generated yet: open them and click Generate Schedule. The rest are ready to review.",
+      );
+    });
+  });
+});
+
+describe("gettingStartedSteps", () => {
+  const reviewed = { ...noFlags, staffReviewed: true };
+  const ticks = (o: Partial<OnboardingCounts>, flags = reviewed) =>
+    gettingStartedSteps(counts(o), flags).map(
+      (s) => `${s.done ? "x" : "-"} ${s.label}`,
+    );
+
+  it("no data, then staff only", () => {
+    expect(ticks({ staffCount: 0, unitsCount: 0 }, noFlags)).toEqual([
+      "- Import your staff roster",
+      "- Review your staff",
+      "- Set up units & rules",
+      "- Create a schedule period",
+      "- Generate the schedule",
+      "- Review and publish it",
+    ]);
+    expect(ticks({}, noFlags).slice(0, 3)).toEqual([
+      "x Import your staff roster",
+      "- Review your staff",
+      "x Set up units & rules",
+    ]);
+  });
+
+  it("a schedule that is empty, then generated", () => {
+    expect(ticks({ scheduleCount: 1, activeSchedule: draftEmpty })[4]).toBe(
+      "- Generate the schedule",
+    );
+    const generated = { scheduleCount: 1, generatedCount: 1 };
+    expect(ticks({ ...generated, activeSchedule: draftFilled })).toEqual([
+      "x Import your staff roster",
+      "x Review your staff",
+      "x Set up units & rules",
+      "x Create a schedule period",
+      "x Generate the schedule",
+      "- Review and publish it",
+    ]);
+  });
+
+  it("one generated and one empty: both are said, and publishing leads to the list", () => {
+    const steps = gettingStartedSteps(
+      counts({
+        scheduleCount: 2,
+        generatedCount: 1,
+        activeSchedule: draftEmpty,
+      }),
+      reviewed,
+    );
+    expect(steps.slice(4)).toEqual([
+      { label: "Generate the first schedule", done: true, href: "/schedule" },
+      {
+        label: "Generate the schedule that is still empty",
+        done: false,
+        href: "/schedule/sch-1",
+      },
+      {
+        label: "Review and publish what is generated",
+        done: false,
+        href: "/schedule",
+      },
+    ]);
+  });
+
+  it("published", () => {
+    expect(
+      ticks({
+        scheduleCount: 1,
+        generatedCount: 1,
+        publishedCount: 1,
+        activeSchedule: publishedSched,
+      }).every((t) => t.startsWith("x")),
+    ).toBe(true);
   });
 });
