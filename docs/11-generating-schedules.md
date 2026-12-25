@@ -271,7 +271,7 @@ If a shift has more than one of these, the app shows the most serious one: red f
 
 ## Reading the Violations Report
 
-After generation (or after any manual edits), the schedule page shows a summary of violations above the grid.
+After generation (or after any manual edits), the schedule page shows how many rules are broken above the grid, and which ones in the boxes below it.
 
 ### Hard Violations — Must Fix
 

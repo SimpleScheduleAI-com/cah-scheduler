@@ -3,6 +3,7 @@
  * leave shows, and that its hours are those of "Hours against contract". Real
  * route handler on a scratch database.
  */
+import fs from "fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, it, expect, vi } from "vitest";
@@ -85,7 +86,13 @@ describe("the By nurse view", () => {
         shifts: s.shifts,
         contract: s.hoursAgainstContract,
         ruleBroken: [],
-        fairnessFlags: [],
+        fairnessFlags: [
+          {
+            shiftId: `ms|ms-night|${day(4)}`,
+            staffId: "ann",
+            description: "ann Test (0.9 FTE, 36h/week) reaches 48h",
+          },
+        ],
         oneShift: 12,
         onShiftClick: () => {},
       }),
@@ -101,10 +108,38 @@ describe("the By nurse view", () => {
     expect(html).toContain(
       'aria-label="ann Test, Tue, Mar 3: day shift, charge nurse"',
     );
-    expect(html).toContain('title="off Test, Fri, Mar 6: approved leave"');
+    expect(html).toContain('data-tip="off Test, Fri, Mar 6: approved leave"');
     expect(html).toContain("holiday: Founders Day");
     expect(html).not.toMatch(/medical/i);
     // Every box with a shift can be pressed; blank and leave boxes cannot.
     expect(html.match(/<button[^>]*Test, /g)).toHaveLength(4);
+    // The reason is in the box's name, and Tab stops in the grid once.
+    expect(html).toContain(
+      'aria-label="ann Test, Wed, Mar 4: night shift, fairness flag. ann Test (36h/week) reaches 48h"',
+    );
+    expect(
+      html.match(
+        /<button[^>]*tabindex="0"[^>]*data-|data-box[^>]*tabindex="0"/gi,
+      ),
+    ).toHaveLength(1);
+    // Somebody without contract hours is said to be, beside the name.
+    expect(html).toContain(">Per Diem<");
+    // Paper has the hours alone.
+    expect(html).toMatch(/hidden print:inline">24 h</);
   });
+});
+
+it("the page has the counts, then the grid, then every other box (1.39.1)", () => {
+  const page = fs.readFileSync("src/app/schedule/[id]/page.tsx", "utf8");
+  const at = [
+    "{/* Summary cards */}",
+    "<ScheduleViews",
+    'id="rules-broken"',
+    "Fairness Flags —",
+    "<WeekendShareNote",
+    "<LaborCostCard",
+    "Hours against contract\n",
+  ].map((text) => page.indexOf(text));
+  expect(at).not.toContain(-1);
+  expect(at).toEqual([...at].sort((a, b) => a - b));
 });

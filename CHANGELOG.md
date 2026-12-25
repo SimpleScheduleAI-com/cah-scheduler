@@ -6,6 +6,51 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.39.1] - 2026-12-25
+
+Corrections after a walk through the "By nurse" view in a browser: the grid was right, but two
+screens down the page, and its reasons could be read only with a mouse. The schedules made and the
+rules are the same. No database change.
+
+### Added
+
+- **What is short, in words,** under the grid: "Thu, Jan 14, day: short 1 LVN". A line opens the shift.
+- The shift window shows the reason of a flag or a broken rule under the person's name.
+- Beside a name: "Per Diem", "Float" and the unit somebody comes from ("from ICU").
+- **The grid by keyboard:** Tab goes into it once, the arrow keys move between the shifts, and the
+  reason shows and is read out as it does under the mouse.
+
+### Changed
+
+- **The grid is directly under the three counts,** in both views, and the counts are lower. Flags,
+  weekends and holidays, cost and hours against contract follow below it. "See which" in the red count
+  jumps to the broken rules.
+- The end of a row says "84 of 108 h" and "24 h under" instead of "−24 84 / 108 h".
+- On paper each person has the hours worked alone, without under or over.
+- The key's sample of a short shift looks like one in the grid; weekends are darker and start with a
+  heavier line; the flag is larger.
+- The flags read "Extra hours above contract" and "Shifts outside the home unit" where they said
+  "FTE" and "Minimize Float Assignments".
+
+### Fixed
+
+- **"Next step" speaks of the schedule that is open.** While another schedule was empty, the page of a
+  finished one asked to click Generate Schedule, which would have replaced it.
+- A schedule with nothing generated showed every shift as short and every nurse far under contract. It
+  now says that nothing is generated yet and shows the names and blank days.
+- On a phone the menu button covered the start of the heading.
+
+### Files
+
+- `src/lib/onboarding/guide.ts` (`guideForSchedule`), `src/components/ui/guide-nudge.tsx`
+- `src/lib/schedules/nurse-grid.ts`, `nurse-grid-source.ts`, new `flag-names.ts`;
+  `src/lib/staffing/labels.ts` (`EMPLOYMENT_LABELS`, one list for the Staff page and the grid)
+- `src/components/schedule/nurse-grid.tsx`, `schedule-views.tsx`, `assignment-dialog.tsx`,
+  `shift-violations-modal.tsx`, the schedule page, the staff table and window
+- Tests: `onboarding/guide`, `schedules/nurse-grid`, `schedules/nurse-grid-page`, new
+  `schedules/flag-names`
+- Documents: `CLAUDE.md`, `docs/09`, `11`, `docs/ARCHITECTURE.md`
+
 ## [1.39.0] - 2026-12-25
 
 The schedule page shows the grid that hangs on the unit's wall. The schedules made and the rules are

@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-type View = "nurse" | "day";
+export type ScheduleView = "nurse" | "day";
 const KEY = "schedule-view";
 
-function savedView(): View {
+function savedView(): ScheduleView {
   try {
     return localStorage.getItem(KEY) === "day" ? "day" : "nurse";
   } catch {
@@ -16,29 +16,46 @@ function savedView(): View {
 }
 
 /**
- * The switch between the two views of a schedule. The last choice is kept in
- * this browser, for every schedule. Only the view in front is on the page, so
- * Print prints that one. Drawn after the schedule has loaded, never on the
- * server, so the choice can be read at once.
+ * Which view is in front, and the way to change it. The last choice is kept in
+ * this browser, for every schedule. The page draws nothing of a schedule before
+ * it has loaded in the browser, so the choice can be read at once.
  */
+export function useScheduleView(): [
+  ScheduleView,
+  (next: ScheduleView) => void,
+] {
+  const [view, setView] = useState<ScheduleView>(savedView);
+  return [
+    view,
+    (next) => {
+      setView(next);
+      try {
+        localStorage.setItem(KEY, next);
+      } catch {
+        // The choice then lasts until the page is left.
+      }
+    },
+  ];
+}
+
+/** The switch between the two views; only the one in front is on the page, so Print prints that one. */
 export function ScheduleViews({
+  view,
+  onViewChange,
   byNurse,
   byDay,
 }: {
+  view: ScheduleView;
+  onViewChange: (next: ScheduleView) => void;
   byNurse: React.ReactNode;
   byDay: React.ReactNode;
 }) {
-  const [view, setView] = useState<View>(savedView);
-  const choose = (next: string) => {
-    setView(next === "day" ? "day" : "nurse");
-    try {
-      localStorage.setItem(KEY, next);
-    } catch {
-      // The choice then lasts until the page is left.
-    }
-  };
   return (
-    <Tabs value={view} onValueChange={choose} className="min-w-0 print:block">
+    <Tabs
+      value={view}
+      onValueChange={(next) => onViewChange(next === "day" ? "day" : "nurse")}
+      className="min-w-0 print:block"
+    >
       <TabsList aria-label="View of the schedule" className="mb-2 print:hidden">
         <TabsTrigger value="nurse" className="px-4">
           By nurse

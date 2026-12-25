@@ -11,10 +11,15 @@ import { GuideNudge } from "@/components/ui/guide-nudge";
 import type { FoldedLine } from "@/lib/scenarios/variant-wording";
 import { GuideDot } from "@/components/ui/guide-dot";
 import { useToast } from "@/components/ui/toast";
+import { guideForSchedule } from "@/lib/onboarding/guide";
+import { flagName } from "@/lib/schedules/flag-names";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
 import { ScheduleGrid } from "@/components/schedule/schedule-grid";
 import { NurseGrid } from "@/components/schedule/nurse-grid";
-import { ScheduleViews } from "@/components/schedule/schedule-views";
+import {
+  ScheduleViews,
+  useScheduleView,
+} from "@/components/schedule/schedule-views";
 import { GridLegend } from "@/components/schedule/grid-legend";
 import { AssignmentDialog } from "@/components/schedule/assignment-dialog";
 import { ChangeReasonDialog } from "@/components/schedule/change-reason-dialog";
@@ -202,7 +207,8 @@ export default function ScheduleBuilderPage() {
   const params = useParams();
   const router = useRouter();
   const { addToast } = useToast();
-  const { guide } = useOnboarding();
+  const { guide: appGuide } = useOnboarding();
+  const [view, setView] = useScheduleView();
   const scheduleId = params.id as string;
 
   const [schedule, setSchedule] = useState<ScheduleData | null>(null);
@@ -687,6 +693,13 @@ export default function ScheduleBuilderPage() {
     return <p className="text-muted-foreground">Schedule not found.</p>;
   }
 
+  // The next step of the schedule that is open, not of the app's active one.
+  const openSchedule = {
+    status: schedule.status,
+    hasAssignments: assignmentCount > 0,
+  };
+  const guide = appGuide && guideForSchedule(appGuide, openSchedule);
+
   // Build violations maps for the grid
   // hardViolationMap  → red border + "N hard" badge
   // softViolationMap  → yellow border + "N soft" badge (separate from hard)
@@ -781,7 +794,7 @@ export default function ScheduleBuilderPage() {
         </p>
       </div>
       {generating && (
-        <div className="print:hidden mb-4 -mx-6 -mt-6 px-6 py-3 bg-amber-100 text-amber-900 text-sm font-medium">
+        <div className="print:hidden mb-4 -mx-6 -mt-6 px-6 max-md:pl-16 py-3 bg-amber-100 text-amber-900 text-sm font-medium">
           This schedule is being generated. Changes are paused until it
           finishes.
         </div>
@@ -792,7 +805,8 @@ export default function ScheduleBuilderPage() {
         {/* Title block on its own full-width line; the buttons wrap in a row
             below it, so nothing runs off the edge at any window width. */}
         <div className="min-w-0">
-          <p className="text-xs uppercase tracking-wider text-white/70 font-semibold mb-1">
+          {/* On a phone the menu button lies over the corner. */}
+          <p className="text-xs uppercase tracking-wider text-white/70 font-semibold mb-1 max-md:min-h-9 max-md:pl-12">
             {scheduleHeading(schedule)}
           </p>
           <h1 className="text-2xl font-bold text-white break-words">
@@ -948,7 +962,7 @@ export default function ScheduleBuilderPage() {
 
       {/* All that is not the schedule stays off paper. */}
       <div className="print:hidden">
-        <GuideNudge />
+        <GuideNudge openSchedule={openSchedule} />
 
         {changeNote && (
           <Alert className="mb-4 border-amber-500 bg-amber-50 dark:bg-amber-950/20">
@@ -967,52 +981,117 @@ export default function ScheduleBuilderPage() {
         )}
 
         {/* Summary cards */}
-        <div className="mb-6 grid grid-cols-3 gap-4">
-          <Card>
-            <CardContent className="pt-4">
+        <div className="mb-3 grid grid-cols-3 gap-4 max-md:gap-2">
+          <Card className="py-3">
+            <CardContent className="max-md:px-3">
               <p className="text-sm text-muted-foreground">Fill Rate</p>
-              <p className="text-2xl font-bold">{schedule.totals.fillRate}%</p>
-              <p className="text-xs text-muted-foreground">
-                {schedule.totals.filled}/{schedule.totals.needed} places filled
-              </p>
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <p className="text-2xl font-bold">
+                  {schedule.totals.fillRate}%
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {schedule.totals.filled}/{schedule.totals.needed} places
+                  filled
+                </p>
+              </div>
             </CardContent>
           </Card>
-          <Card>
-            <CardContent className="pt-4">
+          <Card className="py-3">
+            <CardContent className="max-md:px-3">
               <p className="text-sm text-muted-foreground">
                 Compliance Rules Broken
               </p>
-              <p
-                className={`text-2xl font-bold ${
-                  !wording.card.showCount
-                    ? "text-muted-foreground"
-                    : evaluation && evaluation.hardViolations.length > 0
-                      ? "text-red-600"
-                      : "text-green-600"
-                }`}
-              >
-                {wording.card.showCount
-                  ? (evaluation?.hardViolations.length ?? "-")
-                  : "—"}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {wording.card.subline}
-              </p>
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <p
+                  className={`text-2xl font-bold ${
+                    !wording.card.showCount
+                      ? "text-muted-foreground"
+                      : evaluation && evaluation.hardViolations.length > 0
+                        ? "text-red-600"
+                        : "text-green-600"
+                  }`}
+                >
+                  {wording.card.showCount
+                    ? (evaluation?.hardViolations.length ?? "-")
+                    : "—"}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {wording.card.subline}
+                  {wording.showViolationList &&
+                    evaluation &&
+                    evaluation.hardViolations.length > 0 && (
+                      <>
+                        {". "}
+                        <a href="#rules-broken" className="underline">
+                          See which
+                        </a>
+                      </>
+                    )}
+                </p>
+              </div>
             </CardContent>
           </Card>
-          <Card>
-            <CardContent className="pt-4">
+          <Card className="py-3">
+            <CardContent className="max-md:px-3">
               <p className="text-sm text-muted-foreground">Fairness Flags</p>
-              <p className="text-2xl font-bold text-yellow-600">
-                {evaluation?.softViolations.length ?? "-"}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Preferences & scheduling quality
-              </p>
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <p className="text-2xl font-bold text-yellow-600">
+                  {evaluation?.softViolations.length ?? "-"}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Preferences & scheduling quality
+                </p>
+              </div>
             </CardContent>
           </Card>
         </div>
 
+        {assignmentCount === 0 && !generating && (
+          <p role="status" className="mb-3 text-sm font-medium">
+            Nothing is generated yet. Click Generate Schedule at the top of this
+            page to fill the days.
+          </p>
+        )}
+      </div>
+
+      {/* Schedule grid */}
+      <Card className="mb-6 py-3 print:block print:border-0 print:p-0 print:shadow-none">
+        <CardContent className="print:p-0">
+          <ScheduleViews
+            view={view}
+            onViewChange={setView}
+            byNurse={
+              <NurseGrid
+                source={schedule.nurseGrid}
+                startDate={schedule.startDate}
+                endDate={schedule.endDate}
+                shifts={schedule.shifts}
+                contract={schedule.hoursAgainstContract ?? NONE}
+                ruleBroken={evaluation?.hardViolations ?? NONE}
+                fairnessFlags={evaluation?.softViolations ?? NONE}
+                oneShift={usualShiftHours(schedule.shifts)}
+                onShiftClick={handleShiftClick}
+              />
+            }
+            byDay={
+              <>
+                <GridLegend />
+                <ScheduleGrid
+                  shifts={schedule.shifts}
+                  onShiftClick={handleShiftClick}
+                  onViolationsClick={handleViolationsClick}
+                  violations={hardViolationMap}
+                  softViolations={softViolationMap}
+                  violationDetails={violationDetailsMap}
+                />
+              </>
+            }
+          />
+        </CardContent>
+      </Card>
+
+      {/* What the grid adds up to; off paper too. */}
+      <div className="print:hidden">
         {/* Violations summary — grouped by rule so 60 violations don't look like 60 separate crises */}
         {evaluation &&
           ((wording.showViolationList &&
@@ -1034,7 +1113,8 @@ export default function ScheduleBuilderPage() {
             );
             for (const v of evaluation.softViolations) {
               if (isPreferenceFlag(v)) continue;
-              softGroups.set(v.ruleName, (softGroups.get(v.ruleName) ?? 0) + 1);
+              const name = flagName(v.ruleName);
+              softGroups.set(name, (softGroups.get(name) ?? 0) + 1);
             }
             const { nightsBeforeLeave } = countPreferenceFlags(
               evaluation.softViolations,
@@ -1068,7 +1148,9 @@ export default function ScheduleBuilderPage() {
                   holidays: [],
                 };
                 entry.count++;
-                entry.rules.add(isPreferenceFlag(v) ? PREFERENCES : v.ruleName);
+                entry.rules.add(
+                  isPreferenceFlag(v) ? PREFERENCES : flagName(v.ruleName),
+                );
                 if (v.holiday)
                   entry.holidays.push(holidayWords.line(v.holiday));
                 staffViolationMap.set(v.staffId, entry);
@@ -1085,7 +1167,7 @@ export default function ScheduleBuilderPage() {
               <div className="mb-6 grid gap-4 md:grid-cols-2">
                 {evaluation.hardViolations.length > 0 &&
                   wording.showViolationList && (
-                    <Card className="border-red-200">
+                    <Card id="rules-broken" className="border-red-200">
                       <CardHeader className="pb-2">
                         <CardTitle className="text-sm text-red-600">
                           Compliance Rules Broken —{" "}
@@ -1115,8 +1197,9 @@ export default function ScheduleBuilderPage() {
                             ))}
                         </ul>
                         <p className="mt-3 text-xs text-muted-foreground">
-                          Click any highlighted shift in the grid below for
-                          details and to manually fix it.
+                          {view === "nurse"
+                            ? "Every short shift is listed under the grid above, and a person a rule is broken for has a red box in it. Click either to open the shift and fix it."
+                            : "Click any highlighted shift in the grid above for details and to manually fix it."}
                         </p>
                       </CardContent>
                     </Card>
@@ -1332,43 +1415,6 @@ export default function ScheduleBuilderPage() {
           })()}
       </div>
 
-      {/* Schedule grid */}
-      <Card className="print:block print:border-0 print:p-0 print:shadow-none">
-        <CardHeader className="print:hidden">
-          <CardTitle>Schedule Grid</CardTitle>
-        </CardHeader>
-        <CardContent className="print:p-0">
-          <ScheduleViews
-            byNurse={
-              <NurseGrid
-                source={schedule.nurseGrid}
-                startDate={schedule.startDate}
-                endDate={schedule.endDate}
-                shifts={schedule.shifts}
-                contract={schedule.hoursAgainstContract ?? NONE}
-                ruleBroken={evaluation?.hardViolations ?? NONE}
-                fairnessFlags={evaluation?.softViolations ?? NONE}
-                oneShift={usualShiftHours(schedule.shifts)}
-                onShiftClick={handleShiftClick}
-              />
-            }
-            byDay={
-              <>
-                <GridLegend />
-                <ScheduleGrid
-                  shifts={schedule.shifts}
-                  onShiftClick={handleShiftClick}
-                  onViolationsClick={handleViolationsClick}
-                  violations={hardViolationMap}
-                  softViolations={softViolationMap}
-                  violationDetails={violationDetailsMap}
-                />
-              </>
-            }
-          />
-        </CardContent>
-      </Card>
-
       <ReplaceDraftDialog
         open={askReplace}
         assignmentCount={assignmentCount}
@@ -1420,6 +1466,7 @@ export default function ScheduleBuilderPage() {
           if (!open) setSelectedShift(null);
         }}
         shift={selectedShift}
+        flags={violationDetailsMap.get(selectedShift?.id ?? "")}
         error={changeError}
         scheduleId={scheduleId}
         onAssign={handleAssign}

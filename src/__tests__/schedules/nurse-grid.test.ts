@@ -20,6 +20,7 @@ const person = (
   employmentType: "full_time",
   canBeCharge: false,
   scheduledHours: 0,
+  fromUnit: null,
   ...over,
 });
 
@@ -232,28 +233,35 @@ describe("the hours", () => {
     },
   ];
 
+  const shifts = [shift("d4", "2027-01-04", "day", [["Ann"]])];
+
   it("are the page's own figures against contract", () => {
-    const [ann, pat] = grid({ people, contract }).groups[0].rows;
+    const [ann, pat] = grid({ people, contract, shifts }).groups[0].rows;
     expect(ann.hours).toEqual({
-      text: "132 / 144 h",
-      mark: "−12",
-      label: "132 of 144 contract hours, 12 under contract",
+      worked: 132,
+      total: "132 of 144 h",
+      off: "12 h under",
+      offBy: 12,
+      label: "132 of 144 contract hours, 12 h under",
     });
     expect(pat.hours).toEqual({
-      text: "24 h",
-      mark: null,
+      worked: 24,
+      total: "24 h",
+      off: null,
+      offBy: 0,
       label: "24 hours, no contract hours here",
     });
   });
 
-  it("carry no mark at contract, and a plus above it", () => {
+  it("say nothing more at contract, and how far over above it", () => {
     const row = (difference: number) =>
       grid({
+        shifts,
         people: [people[0]],
         contract: [{ ...contract[0], difference }],
-      }).groups[0].rows[0].hours.mark;
+      }).groups[0].rows[0].hours!.off;
     expect(row(0)).toBeNull();
-    expect(row(4)).toBe("+4");
+    expect(row(4)).toBe("4 h over");
   });
 });
 
@@ -297,5 +305,75 @@ describe("cover", () => {
     expect(
       coverOf(shift("a", "2027-01-04", "day", full), ["Too many patients"]),
     ).toMatchObject({ state: "ruleBroken", notes: ["Too many patients"] });
+  });
+});
+
+describe("the words beside a name", () => {
+  it("are the Staff page's, for people without contract hours here", () => {
+    const note = (over: Partial<NurseGridPerson>) =>
+      grid({ people: [person("Pat", over)] }).groups[0].rows[0].note;
+    expect(note({})).toBeNull();
+    expect(note({ employmentType: "part_time" })).toBeNull();
+    expect(note({ employmentType: "per_diem" })).toBe("Per Diem");
+    expect(note({ employmentType: "float" })).toBe("Float");
+    expect(note({ fromUnit: "ICU" })).toBe("from ICU");
+    expect(note({ employmentType: "per_diem", fromUnit: "ICU" })).toBe(
+      "Per Diem, from ICU",
+    );
+    // The group already says agency; the role is what it does not say.
+    expect(note({ employmentType: "agency", role: "LPN" })).toBe("LVN");
+  });
+});
+
+describe("what is short, in words", () => {
+  it("is listed by day, the day shift first, and nothing when all is covered", () => {
+    const full = [["Ann", { isChargeNurse: true }], ["Bea"]] as Parameters<
+      typeof shift
+    >[3];
+    const g = grid({
+      shifts: [
+        shift("n5", "2027-01-05", "night", [["Ann"], ["Bea"]]),
+        shift("n4", "2027-01-04", "night", full),
+        shift("d5", "2027-01-05", "day", [["Cy", { isChargeNurse: true }]]),
+        shift("d4", "2027-01-04", "day", full),
+      ],
+      ruleBroken: [
+        { shiftId: "d4", description: "7 patients per nurse" },
+        { shiftId: "d5", description: "Has 1 RN of 2" },
+      ],
+    });
+    expect(g.gaps.map((x) => [x.shift.id, x.text])).toEqual([
+      ["d4", "Mon, Jan 4, day: 7 patients per nurse"],
+      ["d5", "Tue, Jan 5, day: short 1 RN"],
+      ["n5", "Tue, Jan 5, night: no charge nurse"],
+    ]);
+    expect(
+      grid({ shifts: [shift("d4", "2027-01-04", "day", full)] }).gaps,
+    ).toEqual([]);
+  });
+});
+
+describe("a schedule with nothing generated", () => {
+  it("has names, blank days and leave, but no cover, hours or gaps", () => {
+    const g = grid({
+      people: [person("Ann")],
+      shifts: [shift("d4", "2027-01-04", "day")],
+      contract: [
+        {
+          staffId: "Ann",
+          contractHours: 144,
+          scheduledHours: 0,
+          difference: -144,
+        },
+      ],
+      leave: [
+        { staffId: "Ann", startDate: "2027-01-05", endDate: "2027-01-05" },
+      ],
+    });
+    expect(g.isEmpty).toBe(true);
+    expect(g.cover).toEqual([]);
+    expect(g.gaps).toEqual([]);
+    expect(g.groups[0].rows[0].hours).toBeNull();
+    expect(cell(g, "Ann", "2027-01-05").onLeave).toBe(true);
   });
 });

@@ -17,6 +17,7 @@ import { canSupervise } from "@/lib/staffing/qualifications";
 import { formatCounts, overQualifiedLine } from "@/lib/staffing/coverage";
 import { isWorkingStatus } from "@/lib/staffing/working-status";
 import type { Coverage } from "@/lib/staffing/coverage";
+import { flagSentence } from "@/lib/schedules/flag-names";
 import type { ShiftNeed } from "@/lib/staffing/need";
 
 interface ShiftAssignment {
@@ -85,6 +86,7 @@ export function AssignmentDialog({
   onOpenChange,
   shift: shownShift,
   error,
+  flags = [],
   scheduleId,
   onAssign,
   onRemove,
@@ -94,6 +96,8 @@ export function AssignmentDialog({
   shift: ShiftData | null;
   /** Why the last Assign or Remove was refused. */
   error?: string | null;
+  /** What is flagged on this shift; each is listed under the person it is about. */
+  flags?: readonly { staffId?: string; description: string }[];
   scheduleId: string;
   onAssign: (shiftId: string, staffId: string, isChargeNurse: boolean) => void;
   onRemove: (assignmentId: string) => void;
@@ -442,6 +446,13 @@ export function AssignmentDialog({
                             )}
                           </div>
                         )}
+                        {flags
+                          .filter((f) => f.staffId === a.staffId)
+                          .map((f, i) => (
+                            <p key={i} className="text-xs text-amber-700">
+                              {flagSentence(f.description)}
+                            </p>
+                          ))}
                       </div>
                       <Button
                         variant="ghost"

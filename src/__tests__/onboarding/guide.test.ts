@@ -16,6 +16,7 @@ import {
   learnProgress,
   nextIncompleteStep,
   LEARN_STEPS,
+  guideForSchedule,
   type OnboardingCounts,
   type GuideFlags,
   type PracticeStatus,
@@ -832,5 +833,50 @@ describe("isPastStaffReview", () => {
     expect(deriveGuide(counts({ scheduleCount: 1 }), noFlags).stage).not.toBe(
       "S1",
     );
+  });
+});
+
+describe("guideForSchedule — the page speaks of the schedule that is open", () => {
+  const of = (
+    active: OnboardingCounts["activeSchedule"],
+    open: { status: string; hasAssignments: boolean },
+  ) => {
+    const guide = guideForSchedule(
+      deriveGuide(counts({ scheduleCount: 2, activeSchedule: active }), {
+        ...noFlags,
+        staffReviewed: true,
+      }),
+      open,
+    );
+    return {
+      dot: guide.dot,
+      message: getNudge(guide.stage, "/schedule/other", "sch-1")?.message,
+    };
+  };
+
+  it("does not ask to generate a filled schedule while another one is empty", () => {
+    const { dot, message } = of(draftEmpty, draftFilled);
+    expect(message).not.toContain("Generate Schedule");
+    expect(message).toContain("Publish");
+    expect(dot).toBe("publish");
+  });
+
+  it("asks to generate an empty one while another one is filled", () => {
+    const { dot, message } = of(draftFilled, draftEmpty);
+    expect(message).toContain("Click Generate Schedule");
+    expect(dot).toBe("generate");
+  });
+
+  it("says nothing on a published or an archived one", () => {
+    for (const status of ["published", "archived"])
+      expect(of(draftEmpty, { status, hasAssignments: true })).toEqual({
+        dot: null,
+        message: undefined,
+      });
+  });
+
+  it("leaves the other stages alone", () => {
+    const s0 = deriveGuide(counts({ staffCount: 0 }), noFlags);
+    expect(guideForSchedule(s0, draftFilled)).toBe(s0);
   });
 });

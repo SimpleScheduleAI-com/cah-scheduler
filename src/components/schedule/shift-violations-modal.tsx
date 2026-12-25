@@ -1,5 +1,6 @@
 "use client";
 
+import { flagName, flagSentence } from "@/lib/schedules/flag-names";
 import {
   Dialog,
   DialogContent,
@@ -90,8 +91,12 @@ export function ShiftViolationsModal({
                     key={idx}
                     className="rounded bg-white p-2 text-sm shadow-sm"
                   >
-                    <div className="font-medium text-red-900">{v.ruleName}</div>
-                    <div className="text-red-700">{v.description}</div>
+                    <div className="font-medium text-red-900">
+                      {flagName(v.ruleName)}
+                    </div>
+                    <div className="text-red-700">
+                      {flagSentence(v.description)}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -125,7 +130,7 @@ export function ShiftViolationsModal({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium text-yellow-900">
-                        {v.ruleName}
+                        {flagName(v.ruleName)}
                       </span>
                       <div className="flex items-center gap-1 shrink-0">
                         {!v.shiftId && (
@@ -138,7 +143,9 @@ export function ShiftViolationsModal({
                         )}
                       </div>
                     </div>
-                    <div className="text-yellow-700">{v.description}</div>
+                    <div className="text-yellow-700">
+                      {flagSentence(v.description)}
+                    </div>
                   </li>
                 ))}
               </ul>

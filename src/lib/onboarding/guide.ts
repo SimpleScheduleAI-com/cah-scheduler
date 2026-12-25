@@ -199,6 +199,23 @@ export function deriveGuide(
   return { ...base, stage: "S7", beaconHref: null };
 }
 
+/**
+ * The guide on the page of one schedule. The stage is derived from the app's
+ * active schedule, which may be another one than the page shows; asking to
+ * generate or publish must go by the schedule that is open, or following it
+ * would replace a finished schedule because another is still empty.
+ */
+export function guideForSchedule(
+  guide: Guide,
+  open: { status: string; hasAssignments: boolean },
+): Guide {
+  if (guide.stage !== "S3" && guide.stage !== "S4") return guide;
+  if (open.status !== "draft") return { ...guide, stage: "S7", dot: null };
+  return open.hasAssignments
+    ? { ...guide, stage: "S4", dot: "publish" }
+    : { ...guide, stage: "S3", dot: "generate" };
+}
+
 // ===========================================================================
 // LEARN-PHASE GUIDED LOOP (S6)
 // ===========================================================================
