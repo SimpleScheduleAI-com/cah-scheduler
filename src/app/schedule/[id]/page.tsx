@@ -8,7 +8,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { FoldedNote } from "@/components/schedule/folded-line";
 import { GuideNudge } from "@/components/ui/guide-nudge";
-import type { FoldedLine } from "@/lib/scenarios/variant-wording";
+import {
+  weekendsInARow,
+  type FoldedLine,
+} from "@/lib/scenarios/variant-wording";
 import { GuideDot } from "@/components/ui/guide-dot";
 import { useToast } from "@/components/ui/toast";
 import { guideForSchedule } from "@/lib/onboarding/guide";
@@ -64,6 +67,7 @@ import { roleLabel } from "@/lib/staffing/labels";
 import { isWorkingStatus } from "@/lib/staffing/working-status";
 import { publishGate, summariseGaps } from "@/lib/schedules/publish-gate";
 import {
+  RULES_AND_GAPS,
   publishWording,
   gapsRecordedMessage,
   workingAssignmentCount,
@@ -124,6 +128,8 @@ interface ScheduleData {
   amendmentCount?: number;
   /** A generation is pending or running for this schedule; changes are refused meanwhile. */
   generationInProgress?: boolean;
+  /** Requests still waiting on it (swaps, callouts, open shifts). */
+  waitingRequests?: number;
   /** Largest absolute difference first; absent from older responses. */
   hoursAgainstContract?: HoursAgainstContractRow[];
   /** Who has a row in the "By nurse" view, their leave, and the holidays. */
@@ -467,6 +473,7 @@ export default function ScheduleBuilderPage() {
     assignmentCount,
     gate,
     published: isPublished,
+    generating,
   });
 
   /** Sends an Assign or Remove; null (and the reason in the window) when refused. */
@@ -709,7 +716,7 @@ export default function ScheduleBuilderPage() {
     wording.showViolationList ? (evaluation?.hardViolations ?? NONE) : NONE,
     schedule.shifts,
   );
-  const toFix = mustFixSummary(fix);
+  const toFix = mustFixSummary(fix, isPublished);
 
   // Build violations maps for the grid
   // hardViolationMap  → red border + "N hard" badge
@@ -950,10 +957,9 @@ export default function ScheduleBuilderPage() {
                   {wording.helper}
                 </p>
               )}
-              {wording.showShortRoleHint && (
+              {wording.shortRoleHint && (
                 <p className="text-[11px] text-white/70 text-center mt-0.5 leading-tight">
-                  Short of a role? Assign a nurse of that role, a per-diem or
-                  agency nurse, or a higher license to cover.
+                  {wording.shortRoleHint}
                 </p>
               )}
             </div>
@@ -1009,9 +1015,7 @@ export default function ScheduleBuilderPage() {
           </Card>
           <Card className="py-3">
             <CardContent className="max-md:px-3">
-              <p className="text-sm text-muted-foreground">
-                Compliance Rules Broken
-              </p>
+              <p className="text-sm text-muted-foreground">{RULES_AND_GAPS}</p>
               <div className="flex flex-wrap items-baseline gap-x-2">
                 <p
                   className={`text-2xl font-bold ${
@@ -1199,9 +1203,8 @@ export default function ScheduleBuilderPage() {
                     <Card className="border-red-200">
                       <CardHeader className="pb-2">
                         <CardTitle className="text-sm text-red-600">
-                          Compliance Rules Broken —{" "}
-                          {evaluation.hardViolations.length} total{" "}
-                          {wording.listSuffix}
+                          {RULES_AND_GAPS} — {evaluation.hardViolations.length}{" "}
+                          total {wording.listSuffix}
                         </CardTitle>
                       </CardHeader>
                       <CardContent>
@@ -1362,8 +1365,14 @@ export default function ScheduleBuilderPage() {
         {/* Weekends in a row, and the earlier schedules they were counted with */}
         {(schedule.weekendRunsLine || schedule.historyLine) && (
           <div className="mb-6 rounded-lg border bg-card px-4 py-3 text-sm">
-            {schedule.weekendRunsLine && <p>{schedule.weekendRunsLine}</p>}
-            {schedule.runsIntoNextLine && <p>{schedule.runsIntoNextLine}</p>}
+            {schedule.weekendRunsLine && (
+              <p>
+                {weekendsInARow(
+                  schedule.weekendRunsLine,
+                  schedule.runsIntoNextLine ?? null,
+                )}
+              </p>
+            )}
             {schedule.historyLine && (
               <p className="text-xs text-muted-foreground break-words">
                 {schedule.historyLine}
@@ -1447,6 +1456,7 @@ export default function ScheduleBuilderPage() {
       <ReplaceDraftDialog
         open={askReplace}
         assignmentCount={assignmentCount}
+        waitingRequests={schedule.waitingRequests ?? 0}
         onCancel={() => setAskReplace(false)}
         onSeeOptions={() => {
           setAskReplace(false);
@@ -1512,6 +1522,7 @@ export default function ScheduleBuilderPage() {
         }}
         shift={selectedShiftForViolations}
         violations={selectedViolations}
+        published={isPublished}
       />
     </div>
   );

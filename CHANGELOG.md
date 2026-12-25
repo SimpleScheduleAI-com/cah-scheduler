@@ -6,6 +6,56 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.40.2] - 2026-12-25
+
+Lines on screen that were false, or that contradicted the line beside them, now say what is true. Wording
+only: no rule, weight, threshold or order of choice changed, every schedule comes out the same, and no
+database change.
+
+### Fixed
+
+- **The contract warning on Cost Optimized** said "already under their contract hours" also of a nurse whom
+  that very schedule takes below them. It now says "This schedule takes 1 nurse below contract hours.", and
+  keeps the old sentence for a nurse who is under them in Fairness Optimized too. The card, the apply window,
+  the refusal and the change log use the same words.
+- **An open gap is no longer called "must fix".** The red tile, the line above the grid, the lower box, the
+  shift window and Analytics count "Rules Broken and Open Gaps", and split them the same way: "1 to fix
+  before publishing, 3 open gaps". A count of 0 says "Nothing to fix". The hint about a shift short of a role
+  names the shifts it is about when something else locks Publish.
+- **The next-step line** says "review and publish it" only after the check behind the Publish button found
+  nothing that locks it. Otherwise it says how many issues must be fixed first, and on which schedule.
+- **Weekends in a row** are one statement: "none over 2 inside this schedule. With the schedule that follows
+  ("Jan25"), 1 nurse works more than 2 weekends in a row". "Less fair because" lists it when Cost Optimized
+  has more such nurses.
+- **"Less fair because"** gives the six-month weekend gap in plain words, and calls weekend days off that gave
+  way by that name, not "not met".
+- **While a schedule is generated** its page says "Being generated now" and no longer asks for it to be
+  generated. On Schedule Variants a unit that waits its turn says so.
+- **The change log names the nurse** who sent a leave request from the phone page. It named the nurse manager.
+  Entries already written stay as they are.
+- **Requests closed by a new run are announced.** Generating a schedule again closes the swaps, callouts and
+  open shifts still waiting on it. The box before the run, for one unit or all, now says how many, and a unit
+  left empty by a run for all units says how many were closed. What is closed, and who is told, did not change.
+
+### Changed
+
+- The guides no longer say that nothing is replaced when a run for all units fails, and give the texts and the
+  close reason such a run uses.
+
+### Files
+
+- New: `src/lib/schedules/waiting-requests.ts`
+- `publish-gate.ts`, `publish-wording.ts`, `must-fix.ts`, `failure-words.ts`, `clear-drafts.ts`, `variants.ts`,
+  `variant-wording.ts`, `variant-facts.ts`, `group-view.ts`, `generate-all-confirm.ts`, `onboarding/guide.ts`,
+  `runner.ts` (the words of a change log entry)
+- Pages and parts: schedule, Schedule Variants, Analytics, `shift-violations-modal`, `change-reason-dialog`,
+  `generate-all-dialog`, `replace-draft-dialog`, `guide-nudge`
+- Routes: `scenarios`, `scenarios/[id]`, `scenarios/generate/group`, `schedules/[id]`, `staff-leave`
+- Tests: new `onboarding/guide-nudge-check`; the wording tests of each part, `integration/all-units-stopped`
+- Documents: `RULES_SPECIFICATION.md` (1.31.2), `CLAUDE.md`, `docs/05`, `09`, `11`
+
+---
+
 ## [1.40.1] - 2026-12-25
 
 "Generate all units" could leave a nurse booked twice when a later unit failed. It now clears the old

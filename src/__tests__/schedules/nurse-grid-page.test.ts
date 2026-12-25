@@ -135,7 +135,7 @@ it("the page has the counts, then the grid, then every other box (1.39.1)", () =
     "{/* Summary cards */}",
     "<ScheduleViews",
     "<MustFixList",
-    "Compliance Rules Broken —",
+    "{RULES_AND_GAPS} —",
     "Fairness Flags —",
     "<WeekendShareNote",
     "<LaborCostCard",

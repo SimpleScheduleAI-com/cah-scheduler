@@ -4,6 +4,7 @@ import {
   generationBlock,
   generationInProgress,
 } from "@/lib/schedules/generation-status";
+import { waitingRequestCount } from "@/lib/schedules/waiting-requests";
 import {
   schedule,
   shift,
@@ -216,6 +217,7 @@ export async function GET(
     historyLine:
       [historyLine(history), passedOver].filter(Boolean).join(". ") || null,
     generationInProgress: generationInProgress(id),
+    waitingRequests: waitingRequestCount(id),
     amendmentCount,
     hoursAgainstContract: hoursList,
     nurseGrid: nurseGridSource(context, assignments),

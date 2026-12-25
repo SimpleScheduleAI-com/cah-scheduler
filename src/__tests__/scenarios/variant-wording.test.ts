@@ -31,6 +31,7 @@ import {
   weekendLimitLine,
   weekendLine,
   weekendRunsLine,
+  weekendsInARow,
   historyLine,
   weekendShareWords,
   weekendKeptWithAgencyLine,
@@ -235,7 +236,7 @@ describe("weekend days off that gave way are never unmet preferences (1.38.2)", 
       "Less fair because: one nurse has 1 unmet preference where Fairness Optimized has none.",
     );
     expect(lessFair(f(4, 3), f(10, 7, 1))).toContain(
-      "10 preferred weekend days off not met where Fairness Optimized has 4.",
+      "10 weekend days off that gave way where Fairness Optimized has 4.",
     );
   });
   it("the dashboard's form leaves the reason out, of old entries too", () => {
@@ -1197,6 +1198,34 @@ describe("the contract-cut warning of a Cost option (1.28.0)", () => {
     });
   });
 
+  it("at contract in Fairness Optimized: it is this schedule that takes the nurse below", () => {
+    const heading = (...cuts: ReturnType<typeof cut>[]) =>
+      contractCutsWarning(figures({ contractCuts: cuts }), names)!.heading;
+    expect(heading(cut("y", 288, 276))).toBe(
+      "This schedule takes 1 nurse below contract hours.",
+    );
+    expect(heading(cut("y", 288, 276), cut("a", 300, 276))).toBe(
+      "This schedule takes 2 nurses below contract hours.",
+    );
+  });
+
+  it("both kinds: says both, each with its own count", () => {
+    expect(
+      contractCutsWarning(
+        figures({
+          contractCuts: [
+            cut("y", 288, 276),
+            cut("a", 252, 240),
+            cut("b", 276, 264),
+          ],
+        }),
+        names,
+      )!.heading,
+    ).toBe(
+      "This schedule takes 1 nurse below contract hours. It also gives fewer hours to 2 nurses who are already under their contract hours.",
+    );
+  });
+
   it("several nurses: plural, most hours lost first, then by name", () => {
     const w = contractCutsWarning(
       figures({
@@ -1578,6 +1607,88 @@ describe("weekends per nurse (1.33.0)", () => {
       more: "and 2 more",
       rest: [`${GONE_NURSE_NAME}, 0 weekends`, "Yolanda Long, 0 weekends"],
     });
+  });
+});
+
+describe("weekends in a row and the schedule that follows are one statement (1.40.2)", () => {
+  const NEXT =
+    'With the schedule that follows ("Jan25"), 1 nurse works more than 2 weekends in a row: Angela Torres.';
+  const runs = (over: string[]) =>
+    figures({
+      weekendRuns: { max: 2, longest: worst(over.length ? 3 : 2, over), over },
+    });
+  it("none inside this schedule, one with the next", () => {
+    expect(weekendsInARow(weekendRunsLine(runs([]), NAMES), NEXT)).toBe(
+      `Weekends in a row: none over 2 inside this schedule. ${NEXT}`,
+    );
+  });
+  it("some inside it too, no next schedule, and options without run figures", () => {
+    expect(weekendsInARow(weekendRunsLine(runs(["carol"]), NAMES), NEXT)).toBe(
+      `Weekends in a row: 1 nurse over 2 (longest 3: Carol Ramirez). ${NEXT}`,
+    );
+    expect(weekendsInARow(weekendRunsLine(runs([]), NAMES), null)).toBe(
+      "Weekends in a row: none over 2",
+    );
+    expect(weekendsInARow(null, NEXT)).toBe(NEXT);
+    expect(weekendsInARow(null, null)).toBeNull();
+  });
+
+  const compared = (
+    cost: number,
+    fairness: number,
+    step: null | "staffOvertime",
+  ) =>
+    lessFairLine({
+      dollars: -90,
+      agencyShifts: 0,
+      floatShifts: null,
+      decidingStep: step,
+      figures: {
+        fairness: figures(),
+        cost: figures(step ? { staffOvertime: 1 } : {}),
+      },
+      runsIntoNext: { cost, fairness, limit: 2 },
+    });
+  it("Less fair because lists it when Cost has more of them, and only then", () => {
+    expect(compared(1, 0, "staffOvertime")).toBe(
+      "Less fair because: 1 staff overtime shift where Fairness Optimized has none; with the schedule that follows, 1 nurse works more than 2 weekends in a row where Fairness Optimized has none.",
+    );
+    expect(compared(2, 1, null)).toBe(
+      "Less fair because: with the schedule that follows, 2 nurses work more than 2 weekends in a row where Fairness Optimized has 1.",
+    );
+    expect(compared(1, 1, null)).toBeNull();
+    expect(compared(0, 1, null)).toBeNull();
+  });
+});
+
+describe("the gap in weekends over six months, in plain words (1.40.2)", () => {
+  const gap = (widestGap: number) =>
+    figures({
+      weekendLimit: {
+        mostOver: 0,
+        totalOver: 0,
+        singleDays: 0,
+        weekendDaysOff: { misses: 0 },
+      } as unknown as FairnessFigures["weekendLimit"],
+      weekendShare: {
+        sixMonths: { widestGap },
+      } as unknown as FairnessFigures["weekendShare"],
+    });
+  const line = (cost: number, fairness: number) =>
+    lessFairLine({
+      dollars: -90,
+      agencyShifts: 0,
+      floatShifts: null,
+      decidingStep: "widestWeekendGap",
+      figures: { fairness: gap(fairness), cost: gap(cost) },
+    });
+  it("says who is compared and by how much", () => {
+    expect(line(2, 1)).toBe(
+      "Less fair because: over six months, the nurse with the most weekends for their hours and the one with the fewest are 2 weekends apart, where in Fairness Optimized they are 1 apart.",
+    );
+    expect(line(1, 0)).toContain(
+      "are 1 weekend apart, where in Fairness Optimized they are level.",
+    );
   });
 });
 

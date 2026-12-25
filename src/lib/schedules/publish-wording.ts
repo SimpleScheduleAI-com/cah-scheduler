@@ -4,7 +4,13 @@
  * decision itself comes from `publishGate` (publish-gate.ts).
  */
 import { isWorkingStatus } from "@/lib/staffing/working-status";
-import type { PublishGate } from "./publish-gate";
+import { splitWords, type PublishGate } from "./publish-gate";
+
+/**
+ * Over every count of hard rules broken (1.40.2): an open staffing gap is
+ * counted too, and may be published with a reason.
+ */
+export const RULES_AND_GAPS = "Rules Broken and Open Gaps";
 
 export interface PublishWording {
   /** The Publish button is enabled. */
@@ -17,15 +23,19 @@ export interface PublishWording {
   helper?: string;
   /** Show the lock icon on the button. */
   showLock: boolean;
-  /** Show the "short of a role?" hint (a minimum-staff gap exists). */
-  showShortRoleHint: boolean;
-  /** The "Compliance Rules Broken" summary card. */
+  /** What to do for a shift short of a role; null when none is. */
+  shortRoleHint: string | null;
+  /** The summary card (RULES_AND_GAPS). */
   card: { showCount: boolean; subline: string };
-  /** The red list card ("Compliance Rules Broken — N total"). */
+  /** The red list card (RULES_AND_GAPS, "N total"). */
   showViolationList: boolean;
   /** Ending of the red list card's heading. */
   listSuffix: string;
 }
+
+const BEING_GENERATED = "Being generated now";
+const assignCover = (verb: "Assign" | "assign") =>
+  `${verb} a nurse of that role, a per-diem or agency nurse, or a higher license to cover.`;
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
@@ -45,20 +55,28 @@ export function publishWording(input: {
   gate: PublishGate<{ ruleId: string }> | null;
   /** The schedule is already published: its own wording, whatever the gate says. */
   published?: boolean;
+  /** A run is making it now. */
+  generating?: boolean;
 }): PublishWording {
-  const { assignmentCount, gate, published } = input;
+  const { assignmentCount, gate, published, generating } = input;
 
   if (assignmentCount === 0) {
     return {
       canPublish: false,
       label: "Publish",
-      title: "Generate the schedule before publishing",
-      helper: "Nothing to publish yet — generate the schedule first",
+      title: generating
+        ? BEING_GENERATED
+        : "Generate the schedule before publishing",
+      helper: generating
+        ? BEING_GENERATED
+        : "Nothing to publish yet — generate the schedule first",
       showLock: true,
-      showShortRoleHint: false,
+      shortRoleHint: null,
       card: {
         showCount: false,
-        subline: "Generate the schedule to check the rules",
+        subline: generating
+          ? BEING_GENERATED
+          : "Generate the schedule to check the rules",
       },
       showViolationList: false,
       listSuffix: "(must fix)",
@@ -66,14 +84,11 @@ export function publishWording(input: {
   }
 
   const base = {
-    showShortRoleHint: false,
+    shortRoleHint: null,
     showViolationList: true,
-    listSuffix: "(must fix)",
+    listSuffix: published ? "(needs cover or a fix)" : "(must fix)",
   };
-  const mustFixCard = {
-    showCount: true,
-    subline: published ? "Needs cover or a fix" : "Must fix before publishing",
-  };
+  const total = gate ? gate.blocking.length + gate.gaps.length : null;
 
   if (!gate || gate.mode === "clear" || published) {
     return {
@@ -81,11 +96,19 @@ export function publishWording(input: {
       canPublish: true,
       label: "Publish",
       showLock: false,
-      card: mustFixCard,
+      card: {
+        showCount: true,
+        subline:
+          total === null
+            ? "Checking the rules"
+            : total === 0
+              ? "Nothing to fix"
+              : "Needs cover or a fix",
+      },
     };
   }
 
-  const hasShortRole = gate.gaps.some((g) => g.ruleId === "min-staff");
+  const shortShifts = gate.gaps.filter((g) => g.ruleId === "min-staff").length;
 
   if (gate.mode === "needs_reason") {
     const n = gate.gaps.length;
@@ -95,7 +118,8 @@ export function publishWording(input: {
       label: `Publish with ${n} open ${plural(n, "gap", "gaps")}`,
       helper: `${n} open staffing ${plural(n, "gap", "gaps")} — fix ${plural(n, "it", "them")}, or publish with a recorded reason`,
       showLock: false,
-      showShortRoleHint: hasShortRole,
+      shortRoleHint:
+        shortShifts > 0 ? `Short of a role? ${assignCover("Assign")}` : null,
       card: {
         showCount: true,
         subline: "Fix, or publish with a recorded reason",
@@ -114,14 +138,37 @@ export function publishWording(input: {
     title: `Fix ${n} ${plural(n, "issue", "issues")} before publishing`,
     helper: `${n} ${plural(n, "issue must", "issues must")} be fixed first`,
     showLock: true,
-    showShortRoleHint: hasShortRole,
-    card:
-      open === 0
-        ? mustFixCard
-        : {
-            showCount: true,
-            subline: `${n} to fix before publishing, ${open} open ${plural(open, "gap", "gaps")}`,
-          },
+    // Under a lock no shortage causes: it names the shifts it is about.
+    shortRoleHint:
+      shortShifts > 0
+        ? `For the ${shortShifts === 1 ? "shift" : `${shortShifts} shifts`} short of a role: ${assignCover("assign")}`
+        : null,
+    card: {
+      showCount: true,
+      subline: open === 0 ? "Must fix before publishing" : splitWords(n, open),
+    },
+    listSuffix: open === 0 ? base.listSuffix : `(${splitWords(n, open)})`,
+  };
+}
+
+/** The badge and the line over what is broken or short on one shift. */
+export function shiftIssuesWords(
+  { blocking, gaps }: PublishGate<{ ruleId: string }>,
+  published: boolean,
+): { badge: string; text: string } {
+  if (published) return { badge: "To fix", text: "Needs cover or a fix." };
+  const split = splitWords(blocking.length, gaps.length);
+  if (blocking.length === 0)
+    return {
+      badge: split,
+      text: `Fill ${plural(gaps.length, "it", "them")}, or publish with a recorded reason.`,
+    };
+  return {
+    badge: "Must Fix",
+    text:
+      gaps.length === 0
+        ? "To be fixed before the schedule can be published."
+        : `${split}. An open gap can also be published with a recorded reason.`,
   };
 }
 

@@ -214,7 +214,13 @@ export interface NudgePage {
   /** A schedule's own page, or the one chosen on the variants page. */
   open?: OpenSchedule;
   /** The schedule list: every draft on it. */
-  drafts?: readonly { id: string; name: string; hasAssignments: boolean }[];
+  drafts?: readonly {
+    id: string;
+    name: string;
+    hasAssignments: boolean;
+    /** Broken rules that lock Publish; left out until checked. */
+    blocking?: number;
+  }[];
 }
 
 /**
@@ -684,7 +690,12 @@ function getLearnNudge(
 }
 
 /** An open schedule with shifts filled, on its own page: what stands before publishing. */
-function reviewNudge({ blocking = 0, gaps = 0 }: Partial<OpenSchedule>): Nudge {
+function reviewNudge({ blocking, gaps = 0 }: Partial<OpenSchedule>): Nudge {
+  if (blocking === undefined)
+    return {
+      message:
+        "Review the grid. The Publish button (at the top of this page) says what is left to do.",
+    };
   const list = { href: "#still-to-fix" };
   if (blocking > 0) {
     const one = blocking === 1;
@@ -708,6 +719,44 @@ function reviewNudge({ blocking = 0, gaps = 0 }: Partial<OpenSchedule>): Nudge {
   };
 }
 
+/** "1 issue must be fixed before you can publish it". */
+const issuesFirst = (n: number) =>
+  `${n} ${n === 1 ? "issue" : "issues"} must be fixed before you can publish it`;
+const fixIt = (n: number) => `open it to fix ${n === 1 ? "it" : "them"}.`;
+/** Publishing is spoken of only once a check found nothing that locks it. */
+const reviewIt = (blocking: number | undefined) =>
+  blocking === 0 ? "review and publish it" : "review it";
+const sentence = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+/** One generated schedule that is not open: what it says before publishing. */
+function generatedNudge(blocking: number | undefined): string {
+  return blocking
+    ? `Your schedule is generated, but ${issuesFirst(blocking)}. ${sentence(fixIt(blocking))}`
+    : `Your schedule is generated. Open it to ${reviewIt(blocking)}.`;
+}
+
+/** Several generated schedules, none empty: the locked ones are named. */
+function allGeneratedNudge(drafts: NonNullable<NudgePage["drafts"]>): Nudge {
+  const locked = drafts.filter((d) => d.blocking);
+  if (locked.length === 0) {
+    const all = drafts.every((d) => d.blocking === 0) ? 0 : undefined;
+    return {
+      message: `Your schedules are generated. Open each one to ${reviewIt(all)}.`,
+    };
+  }
+  const start = "Your schedules are generated, but";
+  if (locked.length > 1)
+    return {
+      message: `${start} ${locked.length} of them (${locked.map((d) => d.name).join(", ")}) have issues that must be fixed before you can publish them. Open each one to review it.`,
+    };
+  const [{ id, name, blocking: n }] = locked;
+  return {
+    message: `${start} ${name} has ${n} ${n === 1 ? "issue" : "issues"} that must be fixed before you can publish it. Open each one to review it.`,
+    href: `/schedule/${id}`,
+    linkLabel: `Open ${name}`,
+  };
+}
+
 /** The schedule list, by the drafts on it: some may be generated and some not. */
 function listNudge(drafts: NonNullable<NudgePage["drafts"]>): Nudge {
   const empty = drafts.filter((d) => !d.hasAssignments);
@@ -719,15 +768,11 @@ function listNudge(drafts: NonNullable<NudgePage["drafts"]>): Nudge {
   if (empty.length === 0)
     return filled === 1
       ? {
-          message:
-            "Your schedule is generated. Open it to review and publish it.",
+          message: generatedNudge(drafts[0].blocking),
           href: `/schedule/${drafts[0].id}`,
           linkLabel: "Open schedule",
         }
-      : {
-          message:
-            "Your schedules are generated. Open each one to review and publish it.",
-        };
+      : allGeneratedNudge(drafts);
   const rest = "The rest are ready to review.";
   return empty.length === 1
     ? {
@@ -844,10 +889,15 @@ export function getNudge(
         return reviewNudge(page.open ?? {});
       }
       if (pathname.startsWith("/scenarios") && page.open) {
+        const { blocking } = page.open;
+        const is = optionsShown
+          ? "This schedule is generated"
+          : "This schedule has staff on it";
+        const next = blocking
+          ? fixIt(blocking)
+          : `open it to ${reviewIt(blocking)}.`;
         return {
-          message: optionsShown
-            ? "This schedule is generated. See its options below, then open it to review and publish it."
-            : "This schedule has staff on it. Open it to review and publish it.",
+          message: `${is}${blocking ? `, but ${issuesFirst(blocking)}` : ""}. ${optionsShown ? `See its options below, then ${next}` : sentence(next)}`,
           href: `/schedule/${page.open.id ?? activeScheduleId}`,
           linkLabel: "Open schedule",
         };
@@ -856,8 +906,8 @@ export function getNudge(
         return {
           message:
             optionsShown || !pathname.startsWith("/scenarios")
-              ? "Your schedule is generated. Open it to review and publish it."
-              : "A schedule is generated. Choose it below to see its options, or open it to review and publish it.",
+              ? generatedNudge(undefined)
+              : "A schedule is generated. Choose it below to see its options, or open it to review it.",
           href: activeScheduleId
             ? `/schedule/${activeScheduleId}`
             : "/schedule",

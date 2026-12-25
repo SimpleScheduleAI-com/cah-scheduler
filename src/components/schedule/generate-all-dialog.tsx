@@ -13,6 +13,7 @@ import {
   CONFIRM_BODY,
   CONFIRM_TITLE,
   assignmentsText,
+  closesRequestsText,
   type ConfirmLine,
 } from "@/lib/scenarios/generate-all-confirm";
 
@@ -32,6 +33,7 @@ export function GenerateAllDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const closes = closesRequestsText(lines);
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
       <DialogContent className="sm:max-w-md">
@@ -47,6 +49,7 @@ export function GenerateAllDialog({
                 ))}
               </ul>
               <p>{CONFIRM_BODY}</p>
+              {closes && <p className="mt-2">{closes}</p>}
             </div>
           </DialogDescription>
         </DialogHeader>

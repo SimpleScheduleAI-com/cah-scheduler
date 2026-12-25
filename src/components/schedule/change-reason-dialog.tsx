@@ -24,8 +24,8 @@ import { APPLY_REASON_MIN_CHARS } from "@/lib/scenarios/variants";
  * and withdraws the schedule from everyone, so it needs a reason too.
  * Publishing a schedule that still has open staffing gaps is the fourth case:
  * the gaps are listed (children) and the reason is recorded with them.
- * Applying a Cost Optimized option that gives nurses below contract fewer
- * hours (1.28.0) is the fifth: the nurses are listed (children), and the
+ * Applying a Cost Optimized option that leaves nurses below contract with
+ * fewer hours (1.28.0) is the fifth: the nurses are listed (children), and the
  * reason must be at least APPLY_REASON_MIN_CHARS characters, as the server
  * checks.
  */
@@ -80,7 +80,7 @@ const COPY: Record<
   apply_contract_cuts: {
     title: "Apply Cost Optimized",
     description:
-      "This schedule gives fewer hours to nurses who are already under their contract hours. Say why you are applying it; the reason is recorded in the change log.",
+      "This schedule leaves the nurses listed here under contract hours, with fewer hours than Fairness Optimized gives them. Say why you are applying it; the reason is recorded in the change log.",
     confirm: "Apply",
     placeholder: "e.g. Over budget this quarter; hours made up next schedule",
     minLength: APPLY_REASON_MIN_CHARS,

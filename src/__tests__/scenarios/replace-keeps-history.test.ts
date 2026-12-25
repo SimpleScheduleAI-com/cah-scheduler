@@ -118,6 +118,35 @@ const ROWS: [string, number][] = [
 ];
 const PLACED = ["ann 12", "cat 10", "dan 17", "out 13"];
 
+describe("the requests that writing a schedule again closes (1.40.2)", () => {
+  it("are counted as they are closed: the waiting ones of every kind, no decided one", async () => {
+    const w = await world();
+    const { waitingRequestCount } =
+      await import("@/lib/schedules/waiting-requests");
+    expect(waitingRequestCount("draft")).toBe(4);
+    const route = await import("@/app/api/schedules/[id]/route");
+    const res = await route.GET(request("GET", "/x"), ctx("draft"));
+    expect((await res.json()).waitingRequests).toBe(4);
+    w.option("one", ROWS);
+    expect((await w.apply("one")).status).toBe(200);
+    expect(waitingRequestCount("draft")).toBe(0);
+  });
+  it("in the text of a unit left empty", async () => {
+    const { wordsFor } = await import("@/lib/schedules/failure-words");
+    const text = "It failed. Nothing was changed. Generate again.";
+    expect(wordsFor(text, null)).toBe(text);
+    const CLEARED =
+      "It failed. Its earlier draft was cleared when this run started";
+    expect(wordsFor(text, 0)).toBe(`${CLEARED}. Generate it again.`);
+    expect(wordsFor(text, 1)).toBe(
+      `${CLEARED}, and the request waiting on it was closed. Generate it again.`,
+    );
+    expect(wordsFor("It failed.", 3)).toBe(
+      `${CLEARED}, and the 3 requests waiting on it were closed.`,
+    );
+  });
+});
+
 describe("applying a saved option over a schedule with requests", () => {
   it("puts exactly the option's nurses on the shifts and leaves nothing dangling, twice", async () => {
     const w = await world();

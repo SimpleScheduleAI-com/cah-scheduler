@@ -186,6 +186,8 @@ export async function POST(request: Request) {
       description: `Leave requested for ${staffNameFor(staffId)}: ${body.leaveType} from ${body.startDate} to ${body.endDate}${reasonSuffix}`,
       newState: newLeave as unknown as Record<string, unknown>,
       justification: body.notes || undefined,
+      // Who sent it (1.40.2): the nurse from the phone page, else the manager.
+      performedBy: role === "nurse" ? staffNameFor(staffId) : undefined,
     });
     return newLeave;
   };

@@ -18,7 +18,11 @@ import {
 } from "@/components/ui/select";
 import { applyRefusal } from "@/lib/schedules/replace-reasons";
 import { fetchJson } from "@/lib/fetch-json";
-import { groupView, memberStatusLabel } from "@/lib/scenarios/group-view";
+import {
+  groupView,
+  memberStatusLabel,
+  noOptionsWords,
+} from "@/lib/scenarios/group-view";
 import {
   CANNOT_CHECK_MESSAGE,
   decideGenerate,
@@ -76,6 +80,7 @@ import {
   weekendLimitLine,
   weekendLine,
   weekendRunsLine,
+  weekendsInARow,
 } from "@/lib/scenarios/variant-wording";
 import { FoldedNote } from "@/components/schedule/folded-line";
 import { StaleFiguresNote } from "@/components/schedule/stale-figures-note";
@@ -182,6 +187,8 @@ interface GroupMember {
   tightness: number | null;
   /** What the draft holds now: a run replaces it. */
   assignmentCount: number;
+  /** Requests still waiting on it, closed by a run. */
+  waitingRequests: number;
   /** Why this unit gets no job in a run (no staff, no shifts), else null. */
   skipped: string | null;
   job: {
@@ -271,7 +278,7 @@ function ScenariosPageContent() {
   // The units a run would replace, while the manager is asked first.
   const [confirmLines, setConfirmLines] = useState<ConfirmLine[] | null>(null);
   // What the draft on screen holds, while the manager is asked first (1.38.1).
-  const [confirmDraft, setConfirmDraft] = useState<number | null>(null);
+  const [confirmDraft, setConfirmDraft] = useState<GroupMember | null>(null);
   // Whether the group's progress and outcome are on screen (a run was started
   // here, or one is running), and the schedules that run covers.
   const [showGroup, setShowGroup] = useState(false);
@@ -506,7 +513,7 @@ function ScenariosPageContent() {
     }
     const own = members.find((m) => m.scheduleId === selectedScheduleId);
     if (own && decideGenerate({ status: "draft", ...own }) === "ask") {
-      setConfirmDraft(own.assignmentCount);
+      setConfirmDraft(own);
       return;
     }
     await startGenerate();
@@ -642,6 +649,7 @@ function ScenariosPageContent() {
   const selectedSchedule = schedules.find((s) => s.id === selectedScheduleId);
   const costRow = scenarios.find((s) => s.name === SCENARIO_NAMES.cost);
   const groupActive = groupMembers.some(isActiveJob);
+  const noOptions = noOptionsWords(groupMembers, selectedScheduleId);
   const isGenerating =
     jobStatus?.status === "pending" || jobStatus?.status === "running";
 
@@ -766,7 +774,7 @@ function ScenariosPageContent() {
           <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">
             <p className="font-medium">
               {contractCutsHeading(
-                reasonFor.fairnessFigures?.contractCuts?.length ?? 0,
+                reasonFor.fairnessFigures?.contractCuts ?? [],
               )}
             </p>
             <ul className="mt-1 max-h-60 space-y-0.5 overflow-y-auto text-xs">
@@ -784,7 +792,8 @@ function ScenariosPageContent() {
       </ChangeReasonDialog>
       <ReplaceDraftDialog
         open={confirmDraft !== null}
-        assignmentCount={confirmDraft ?? 0}
+        assignmentCount={confirmDraft?.assignmentCount ?? 0}
+        waitingRequests={confirmDraft?.waitingRequests ?? 0}
         onCancel={() => setConfirmDraft(null)}
         onSeeOptions={() => setConfirmDraft(null)}
         onConfirm={() => {
@@ -1052,13 +1061,11 @@ function ScenariosPageContent() {
             </svg>
           </div>
           <p className="text-lg font-medium">
-            {selectedScheduleId
-              ? "No schedule options yet"
-              : "No schedule chosen"}
+            {selectedScheduleId ? noOptions.heading : "No schedule chosen"}
           </p>
           <p className="mt-2 text-sm text-muted-foreground">
             {selectedScheduleId
-              ? "Press Generate Schedule above to make them."
+              ? noOptions.text
               : "Choose a schedule above to see its options."}
           </p>
         </div>
@@ -1119,9 +1126,11 @@ function ScenariosPageContent() {
               const finalFill = s.fairnessFigures
                 ? finalFillFolded(s.fairnessFigures)
                 : null;
-              const weekendRuns = s.fairnessFigures
-                ? weekendRunsLine(s.fairnessFigures, s.figureNames)
-                : null;
+              const weekendRuns = weekendsInARow(
+                s.fairnessFigures &&
+                  weekendRunsLine(s.fairnessFigures, s.figureNames),
+                s.runsIntoNextLine ?? null,
+              );
               // The earlier schedules read when it was generated (1.34.0).
               const history = historyLine(s.fairnessFigures?.history);
               const badge = statusBadge(s.status);
@@ -1140,7 +1149,7 @@ function ScenariosPageContent() {
                   : null;
               const lessFair = s.comparison ? lessFairLine(s.comparison) : null;
               // A Cost option offered with contract cuts (1.28.0): who loses
-              // hours while under contract; null on every other card.
+              // hours and ends under contract; null on every other card.
               const cutsWarning = s.notOffered
                 ? null
                 : contractCutsWarning(s.fairnessFigures, s.figureNames);
@@ -1209,7 +1218,6 @@ function ScenariosPageContent() {
                             line={weekendDaysOffFolded(s.fairnessFigures)}
                           />
                           {weekendRuns && <p>{weekendRuns}</p>}
-                          {s.runsIntoNextLine && <p>{s.runsIntoNextLine}</p>}
                           {weekend && <p>{weekend}</p>}
                           <WeekendShareNote
                             share={s.fairnessFigures?.weekendShare}

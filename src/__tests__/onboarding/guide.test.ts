@@ -937,6 +937,12 @@ describe("every line is true for the page it is on (1.39.2)", () => {
       );
     });
 
+    it("not checked yet: points at the button, claims nothing", () => {
+      expect(open({}).nudge?.message).toBe(
+        "Review the grid. The Publish button (at the top of this page) says what is left to do.",
+      );
+    });
+
     it("clean: review and publish", () => {
       const { dot, nudge } = open({ blocking: 0, gaps: 0 });
       expect(nudge?.message).toMatch(/^Review the grid, then hit Publish/);
@@ -947,7 +953,7 @@ describe("every line is true for the page it is on (1.39.2)", () => {
   describe("Schedule Variants", () => {
     it("a generated schedule is not asked to be generated", () => {
       const { nudge } = say("/scenarios", draftEmpty, {
-        open: { ...draftFilled, id: "a" },
+        open: { ...draftFilled, id: "a", blocking: 0, gaps: 0 },
       });
       expect(nudge?.message).toBe(
         "This schedule is generated. See its options below, then open it to review and publish it.",
@@ -958,11 +964,46 @@ describe("every line is true for the page it is on (1.39.2)", () => {
       const { nudge } = say(
         "/scenarios",
         draftEmpty,
-        { open: { ...draftFilled, id: "a" } },
+        { open: { ...draftFilled, id: "a", blocking: 0, gaps: 1 } },
         false,
       );
       expect(nudge?.message).toBe(
         "This schedule has staff on it. Open it to review and publish it.",
+      );
+    });
+    it("locked: says that something must be fixed first (1.40.2)", () => {
+      const at = (blocking: number, optionsShown = true) =>
+        say(
+          "/scenarios",
+          draftEmpty,
+          { open: { ...draftFilled, id: "a", blocking, gaps: 2 } },
+          optionsShown,
+        ).nudge;
+      expect(at(1)).toEqual({
+        message:
+          "This schedule is generated, but 1 issue must be fixed before you can publish it. See its options below, then open it to fix it.",
+        href: "/schedule/a",
+        linkLabel: "Open schedule",
+      });
+      expect(at(2)?.message).toContain("2 issues must be fixed before");
+      expect(at(2)?.message).toContain("open it to fix them.");
+      expect(at(1, false)?.message).toBe(
+        "This schedule has staff on it, but 1 issue must be fixed before you can publish it. Open it to fix it.",
+      );
+    });
+    it("not checked yet: does not say that it can be published", () => {
+      const at = (optionsShown: boolean) =>
+        say(
+          "/scenarios",
+          draftEmpty,
+          { open: { ...draftFilled, id: "a" } },
+          optionsShown,
+        ).nudge?.message;
+      expect(at(true)).toBe(
+        "This schedule is generated. See its options below, then open it to review it.",
+      );
+      expect(at(false)).toBe(
+        "This schedule has staff on it. Open it to review it.",
       );
     });
     it("an empty one is, and a published one has no line", () => {
@@ -982,14 +1023,46 @@ describe("every line is true for the page it is on (1.39.2)", () => {
   });
 
   describe("the schedule list", () => {
-    const list = (...filled: boolean[]) =>
+    /** Each draft: empty, generated and free to publish, locked by so many issues, or not checked. */
+    const list = (...drafts: (boolean | number | "unchecked")[]) =>
       say("/schedule", draftEmpty, {
-        drafts: filled.map((hasAssignments, i) => ({
+        drafts: drafts.map((d, i) => ({
           id: `s${i}`,
           name: `Unit ${i}`,
-          hasAssignments,
+          hasAssignments: d !== false,
+          blocking: d === "unchecked" ? undefined : Number(d === true ? 0 : d),
         })),
       }).nudge;
+
+    it("locked: says that something must be fixed first (1.40.2)", () => {
+      expect(list(1)).toEqual({
+        message:
+          "Your schedule is generated, but 1 issue must be fixed before you can publish it. Open it to fix it.",
+        href: "/schedule/s0",
+        linkLabel: "Open schedule",
+      });
+      expect(list(true, 2)).toEqual({
+        message:
+          "Your schedules are generated, but Unit 1 has 2 issues that must be fixed before you can publish it. Open each one to review it.",
+        href: "/schedule/s1",
+        linkLabel: "Open Unit 1",
+      });
+      expect(list(1, 2, true)).toEqual({
+        message:
+          "Your schedules are generated, but 2 of them (Unit 0, Unit 1) have issues that must be fixed before you can publish them. Open each one to review it.",
+      });
+    });
+    it("not checked yet: does not say that they can be published", () => {
+      expect(list("unchecked")?.message).toBe(
+        "Your schedule is generated. Open it to review it.",
+      );
+      expect(list(true, "unchecked")?.message).toBe(
+        "Your schedules are generated. Open each one to review it.",
+      );
+      expect(getNudge("S4", "/schedule", "a")?.message).toBe(
+        "Your schedule is generated. Open it to review it.",
+      );
+    });
 
     it("all empty, one or several", () => {
       expect(list(false)?.message).toBe(

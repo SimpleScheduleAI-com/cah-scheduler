@@ -134,6 +134,55 @@ describe.each([
     );
   });
 
+  it("a unit left empty says that its waiting requests were closed (1.40.2)", async () => {
+    const { medSurg, icu } = await icuDrafted(shortStaffed);
+    const { db, sqlite, s, eq, group } = await load();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const [a, b] = db
+      .select()
+      .from(s.assignment)
+      .where(eq(s.assignment.scheduleId, icu))
+      .all();
+    db.insert(s.callout)
+      .values({
+        assignmentId: a.id,
+        staffId: a.staffId,
+        shiftId: a.shiftId,
+        reason: "sick",
+        calledOutAt: "2026-11-20T08:00:00.000Z",
+        status: "open",
+      })
+      .run();
+    db.insert(s.openShift)
+      .values({
+        shiftId: b.shiftId,
+        originalStaffId: b.staffId,
+        originalAssignmentId: b.id,
+        reason: "callout",
+        status: "pending_approval",
+      })
+      .run();
+    const waiting = async () => {
+      const { GET } = await import("@/app/api/scenarios/generate/group/route");
+      const { members } = await (
+        await GET(new Request(`http://localhost/x?scheduleId=${medSurg}`))
+      ).json();
+      return members.map((m: { waitingRequests: number }) => m.waitingRequests);
+    };
+    expect(await waiting()).toEqual([0, 2]);
+    sqlite.exec(
+      `CREATE TRIGGER inject BEFORE INSERT ON scenario WHEN NEW.schedule_id = '${icu}' BEGIN SELECT RAISE(ABORT, 'injected'); END`,
+    );
+    await group.runGenerationGroup(group.createGroupJobs([medSurg, icu]));
+    expect((await listed(medSurg)).ICU.error).toBe(
+      "The schedule could not be saved. Its earlier draft was cleared when this run started, and the 2 requests waiting on it were closed. Generate it again.",
+    );
+    expect(await waiting()).toEqual([0, 0]);
+    // What was counted is what was closed.
+    expect(db.select().from(s.callout).get()!.status).toBe("unfilled_approved");
+    expect(db.select().from(s.openShift).get()!.status).toBe("cancelled");
+  });
+
   it("the drafts cannot be cleared: nothing runs and nothing was changed", async () => {
     const { medSurg, icu } = await icuDrafted(shortStaffed);
     const { sqlite, group } = await load();

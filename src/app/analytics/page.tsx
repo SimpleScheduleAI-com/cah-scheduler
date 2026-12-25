@@ -38,6 +38,7 @@ import {
   Users,
   AlertTriangle,
 } from "lucide-react";
+import { RULES_AND_GAPS } from "@/lib/schedules/publish-wording";
 
 interface Schedule {
   id: string;
@@ -270,7 +271,7 @@ export default function AnalyticsPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium">
-              Compliance Rules Broken
+              {RULES_AND_GAPS}
             </CardTitle>
             <AlertTriangle className="h-4 w-4 text-red-600" />
           </CardHeader>
@@ -793,9 +794,9 @@ export default function AnalyticsPage() {
             <div className="space-y-3">
               <div className="flex items-center justify-between p-4 rounded-lg bg-red-50 dark:bg-red-950/20">
                 <div>
-                  <p className="text-sm font-medium">Compliance Rules Broken</p>
+                  <p className="text-sm font-medium">{RULES_AND_GAPS}</p>
                   <p className="text-xs text-muted-foreground">
-                    Safety / legal rule breaks (must fix)
+                    Safety and legal rules broken, and shifts short of staff
                   </p>
                 </div>
                 <div

@@ -312,7 +312,7 @@ export async function PUT(
           (leftOpenReason ? `. ${leftOpenReason.replace(/\.$/, "")}` : "") +
           // With contract cuts (1.28.0): who, in the card's words, and why.
           (applyReason
-            ? `. ${contractCutsHeading(cuts.length)} ${cutsListed
+            ? `. ${contractCutsHeading(cuts)} ${cutsListed
                 .map((c) => contractCutLine(c, Object.fromEntries(cutNames)))
                 .join("; ")}. Reason: ${applyReason}`
             : ""),

@@ -46,6 +46,20 @@ export function publishGate<V extends { ruleId: string }>(
   return { mode, gaps, blocking };
 }
 
+const openGaps = (n: number) => `${n} open ${n === 1 ? "gap" : "gaps"}`;
+
+/**
+ * "1 to fix before publishing, 2 open gaps": what a count of both is made of
+ * (1.40.2). The tile, the line above the grid, the lower box and a shift's
+ * window all say it this way, so none calls a gap something that locks Publish.
+ */
+export function splitWords(blocking: number, gaps: number): string {
+  return [
+    ...(blocking > 0 ? [`${blocking} to fix before publishing`] : []),
+    ...(gaps > 0 ? [openGaps(gaps)] : []),
+  ].join(", ");
+}
+
 /** Gap counts by rule, for the dialog and the audit entry, in GAP_RULE_IDS order. */
 export function summariseGaps<V extends { ruleId: string; ruleName?: string }>(
   gaps: V[],

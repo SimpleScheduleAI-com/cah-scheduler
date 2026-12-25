@@ -560,6 +560,25 @@ export function decideCost<T extends PoolCandidate>(
 export const APPLY_REASON_MIN_CHARS = 5;
 
 /**
+ * What a Cost option does to the nurses it cuts (`contractCuts`), over their
+ * names on the card, in the Apply window, in the refusal and in the audit
+ * entries: "This schedule takes 1 nurse below contract hours." for those who
+ * have them in Fairness Optimized (1.40.2), "This schedule gives fewer hours to
+ * 1 nurse who is already under their contract hours." for those below there
+ * too (1.28.0), and both when it has both.
+ */
+export function contractCutsHeading(cuts: readonly ContractCut[]): string {
+  const under = cuts.filter(
+    (c) => c.fairnessHours < c.targetHours - 1e-9,
+  ).length;
+  const taken = cuts.length - under;
+  const gives = `gives fewer hours to ${under} ${under === 1 ? "nurse who is" : "nurses who are"} already under their contract hours.`;
+  if (taken === 0) return `This schedule ${gives}`;
+  const takes = `This schedule takes ${taken} ${taken === 1 ? "nurse" : "nurses"} below contract hours.`;
+  return under === 0 ? takes : `${takes} It also ${gives}`;
+}
+
+/**
  * Why applying an option is refused for its reason (1.28.0), or null when it
  * may be applied: an option with contract cuts (`cuts` not empty) needs a
  * reason of at least APPLY_REASON_MIN_CHARS characters once trimmed; any
@@ -577,7 +596,7 @@ export function applyReasonRefusal(
     reason.trim().length >= APPLY_REASON_MIN_CHARS
   )
     return null;
-  return `This schedule gives fewer hours to ${n} ${n === 1 ? "nurse who is" : "nurses who are"} already under their contract hours. Give a reason of at least ${APPLY_REASON_MIN_CHARS} characters to apply it; the reason is recorded in the change log.`;
+  return `${contractCutsHeading(cuts!)} Give a reason of at least ${APPLY_REASON_MIN_CHARS} characters to apply it; the reason is recorded in the change log.`;
 }
 
 /** The build Cost would have been on price alone and was refused (`costRefusal`), or null. */
@@ -616,7 +635,7 @@ export function notOfferedSentence(reason: NotOfferedReason): string {
     case "cost_less_coverage":
       return "A cheaper schedule was found, but it covers less than Fairness Optimized: more places unfilled, or more shifts without a charge nurse or supervisor.";
     case "cost_below_contract":
-      return "A cheaper schedule was found, but it gives a nurse who is below their contract hours fewer hours than Fairness Optimized does.";
+      return "A cheaper schedule was found, but it leaves a nurse below contract hours, with fewer hours than Fairness Optimized gives.";
     case "cost_none_cheaper":
     default:
       return `No schedule at least $${COST_MIN_SAVING_DOLLARS} cheaper was found.`;

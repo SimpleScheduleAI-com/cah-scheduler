@@ -214,6 +214,14 @@ export async function GET(request: Request) {
   );
   const nameOf = (id: string) => staffNames.get(id) ?? GONE_NURSE_NAME;
   const intoNext = new Map(scheduleIds.map((id) => [id, runsIntoNextOf(id)]));
+  /** With the next schedule as it is today, as on the schedule page. */
+  const intoNextOf = (r: (typeof rows)[number]) =>
+    intoNext.get(r.scheduleId)!(
+      (r.assignmentSnapshot ?? []).flatMap((a) => {
+        const date = shiftInfo.get(a.shiftId)?.date;
+        return date ? [{ staffId: a.staffId, date }] : [];
+      }),
+    );
 
   return NextResponse.json(
     withCost.map(({ row, cost }) => {
@@ -258,6 +266,7 @@ export async function GET(request: Request) {
             )
           : null;
       // Flags the order does not compare, by the schedule page's own rules.
+      const runs = intoNextOf(row);
       const flagsOf = compared && fair ? optionFlagsOf(row.scheduleId) : null;
       return {
         ...row,
@@ -270,15 +279,7 @@ export async function GET(request: Request) {
           ),
         /** The figures are not today's any more: the card says so. */
         figuresChangedSince: changedSince.get(row.scheduleId) ?? false,
-        /** Counted with the next schedule as it is today, as on the schedule page. */
-        runsIntoNextLine: runsIntoNextLine(
-          intoNext.get(row.scheduleId)!(
-            (row.assignmentSnapshot ?? []).flatMap((a) => {
-              const date = shiftInfo.get(a.shiftId)?.date;
-              return date ? [{ staffId: a.staffId, date }] : [];
-            }),
-          ),
-        ),
+        runsIntoNextLine: runsIntoNextLine(runs),
         estimatedCost: {
           total: cost.total,
           overtimePremium: cost.overtimePremium,
@@ -294,15 +295,24 @@ export async function GET(request: Request) {
         changes,
         comparison:
           compared && fair && fairFacts
-            ? compareWithFairness(
-                factsOf.get(row.id)!,
-                fairFacts,
-                costDifference,
-                {
-                  fairness: fair.fairnessFigures ?? null,
-                  cost: row.fairnessFigures ?? null,
-                },
-              )
+            ? {
+                ...compareWithFairness(
+                  factsOf.get(row.id)!,
+                  fairFacts,
+                  costDifference,
+                  {
+                    fairness: fair.fairnessFigures ?? null,
+                    cost: row.fairnessFigures ?? null,
+                  },
+                ),
+                ...(runs && {
+                  runsIntoNext: {
+                    cost: runs.nurses.length,
+                    fairness: intoNextOf(fair)?.nurses.length ?? 0,
+                    limit: runs.limit,
+                  },
+                }),
+              }
             : null,
       };
     }),

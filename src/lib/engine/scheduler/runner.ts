@@ -1779,7 +1779,7 @@ async function runLockedJob(
               // The nurses it gives fewer hours while below contract
               // (1.28.0), every one of them, in the card's words.
               (cuts.length > 0
-                ? `. ${contractCutsHeading(cuts.length)} ` +
+                ? `. ${contractCutsHeading(cuts)} ` +
                   cutsListed
                     .map((c) => contractCutLine(c, cutNames))
                     .join("; ") +

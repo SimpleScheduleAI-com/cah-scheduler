@@ -140,6 +140,8 @@ export interface VariantComparison {
   decidingStep: FairnessStep | null;
   /** The two stored figure sets; null when either is missing. */
   figures: { fairness: FairnessFigures; cost: FairnessFigures } | null;
+  /** Nurses with a run over `limit` weekends that goes on into the schedule that follows, as it is today (1.40.2). Absent when the Cost option has none. */
+  runsIntoNext?: { cost: number; fairness: number; limit: number };
 }
 
 /**

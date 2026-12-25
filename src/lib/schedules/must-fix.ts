@@ -6,7 +6,7 @@
 import { formatDay } from "@/lib/date/display";
 import { formatCounts, type Coverage } from "@/lib/staffing/coverage";
 import { flagSentence } from "./flag-names";
-import { publishGate } from "./publish-gate";
+import { publishGate, splitWords } from "./publish-gate";
 
 interface BrokenRule {
   ruleId: string;
@@ -80,19 +80,20 @@ export function mustFix<S extends FixShift>(
 }
 
 /**
- * "3 to fix: Sat, Jan 16, day: short 1 LVN; …" and "and 1 more", apart so that the
- * count stays in sight when the names are cut to one line; null when nothing is.
+ * "1 to fix before publishing, 2 open gaps: Sat, Jan 16, day: short 1 LVN; …" and
+ * "and 1 more", apart so that the count stays in sight when the names are cut to
+ * one line; null when nothing is. `published`: "3 to fix: …".
  */
-export function mustFixSummary({
-  blocking,
-  gaps,
-}: MustFix<unknown>): { named: string; more: string | null } | null {
+export function mustFixSummary(
+  { blocking, gaps }: MustFix<unknown>,
+  published = false,
+): { named: string; more: string | null } | null {
   const all = [...blocking, ...gaps];
   if (all.length === 0) return null;
   const named = all.slice(0, 2).map((l) => l.text);
   const more = all.length - named.length;
   return {
-    named: `${all.length} to fix: ${named.join("; ")}`,
+    named: `${published ? `${all.length} to fix` : splitWords(blocking.length, gaps.length)}: ${named.join("; ")}`,
     more: more > 0 ? `and ${more} more` : null,
   };
 }

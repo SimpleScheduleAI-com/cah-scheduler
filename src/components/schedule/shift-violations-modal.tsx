@@ -1,6 +1,11 @@
 "use client";
 
 import { flagName, flagSentence } from "@/lib/schedules/flag-names";
+import { publishGate } from "@/lib/schedules/publish-gate";
+import {
+  RULES_AND_GAPS,
+  shiftIssuesWords,
+} from "@/lib/schedules/publish-wording";
 import { useHarmlessFocus } from "@/components/schedule/use-harmless-focus";
 import {
   Dialog,
@@ -38,6 +43,7 @@ interface ShiftViolationsModalProps {
   onClose: () => void;
   shift: ShiftData | null;
   violations: RuleViolation[];
+  published: boolean;
 }
 
 export function ShiftViolationsModal({
@@ -45,11 +51,13 @@ export function ShiftViolationsModal({
   onClose,
   shift,
   violations,
+  published,
 }: ShiftViolationsModalProps) {
   const focus = useHarmlessFocus();
   if (!shift) return null;
 
   const hardViolations = violations.filter((v) => v.ruleType === "hard");
+  const words = shiftIssuesWords(publishGate(hardViolations), published);
   // All soft violations — shift-specific (e.g. preference match) and schedule-wide (e.g. overtime,
   // consecutive weekends) are shown together; schedule-wide items carry a "Schedule-wide" badge.
   const softViolations = violations.filter((v) => v.ruleType === "soft");
@@ -83,16 +91,13 @@ export function ShiftViolationsModal({
               <div className="mb-2 flex items-center gap-2">
                 <AlertCircle className="h-4 w-4 text-red-600" />
                 <span className="font-medium text-red-800">
-                  Compliance Rules Broken ({hardViolations.length})
+                  {RULES_AND_GAPS} ({hardViolations.length})
                 </span>
                 <Badge variant="destructive" className="ml-auto">
-                  Must Fix
+                  {words.badge}
                 </Badge>
               </div>
-              <p className="mb-2 text-xs text-red-700">
-                These violations must be resolved before the schedule can be
-                published.
-              </p>
+              <p className="mb-2 text-xs text-red-700">{words.text}</p>
               <ul className="space-y-2">
                 {hardViolations.map((v, idx) => (
                   <li

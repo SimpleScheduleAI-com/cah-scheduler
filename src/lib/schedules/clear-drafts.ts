@@ -16,6 +16,7 @@ import {
   type ClosedRequests,
 } from "./replace-assignments";
 import { DRAFT_CLEARED } from "./replace-reasons";
+import { waitingRequestCount } from "./waiting-requests";
 
 export function clearDrafts(
   members: readonly { scheduleId: string; jobId: string }[],
@@ -38,6 +39,7 @@ export function clearDrafts(
         .run().changes;
       // Nothing there: nothing to say of it either.
       if (people === 0 && options === 0) return [];
+      const requestsClosed = waitingRequestCount(scheduleId);
       const requests = replaceAssignments(scheduleId, [], DRAFT_CLEARED);
       syncScheduleHolidayRows(scheduleId);
       db.update(schedule)
@@ -50,7 +52,11 @@ export function clearDrafts(
         action: "updated",
         description: `Draft cleared to generate all units: ${people} ${people === 1 ? "assignment" : "assignments"} removed`,
         previousState: { assignmentCount: people },
-        newState: { assignmentCount: 0, clearedForJob: jobId },
+        newState: {
+          assignmentCount: 0,
+          clearedForJob: jobId,
+          requestsClosed,
+        },
         performedBy: "system",
       });
       return [requests];

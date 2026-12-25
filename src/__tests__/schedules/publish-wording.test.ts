@@ -6,6 +6,7 @@ import { describe, it, expect } from "vitest";
 import { publishGate } from "@/lib/schedules/publish-gate";
 import {
   publishWording,
+  shiftIssuesWords,
   gapsRecordedMessage,
   workingAssignmentCount,
 } from "@/lib/schedules/publish-wording";
@@ -30,7 +31,7 @@ describe("publishWording", () => {
     expect(w.card.showCount).toBe(false);
     expect(w.card.subline).toBe("Generate the schedule to check the rules");
     expect(w.showViolationList).toBe(false);
-    expect(w.showShortRoleHint).toBe(false);
+    expect(w.shortRoleHint).toBeNull();
   });
 
   it("clear: plain Publish, today's wording", () => {
@@ -40,12 +41,37 @@ describe("publishWording", () => {
     expect(w.helper).toBeUndefined();
     expect(w.card).toEqual({
       showCount: true,
-      subline: "Must fix before publishing",
+      subline: "Nothing to fix",
     });
+  });
+
+  it("a count of 0 never asks for a fix, published or not", () => {
+    for (const published of [false, true])
+      expect(
+        publishWording({
+          assignmentCount: 10,
+          gate: publishGate([]),
+          published,
+        }).card.subline,
+      ).toBe("Nothing to fix");
+  });
+
+  it("while it is being generated, an empty one is not asked to be generated", () => {
+    const w = publishWording({
+      assignmentCount: 0,
+      gate: publishGate(many("min-staff", 56)),
+      generating: true,
+    });
+    expect(w.canPublish).toBe(false);
+    expect(w.helper).toBe("Being generated now");
+    expect(w.title).toBe("Being generated now");
+    expect(w.card.subline).toBe("Being generated now");
+    expect(w.showViolationList).toBe(false);
   });
 
   it("before the evaluation has loaded: Publish stays as today (enabled, no helper)", () => {
     const w = publishWording({ assignmentCount: 10, gate: null });
+    expect(w.card.subline).toBe("Checking the rules");
     expect(w.canPublish).toBe(true);
     expect(w.label).toBe("Publish");
     expect(w.helper).toBeUndefined();
@@ -64,7 +90,7 @@ describe("publishWording", () => {
     expect(w.card.subline).toBe("Fix, or publish with a recorded reason");
     expect(w.listSuffix).toBe("(fix, or publish with a reason)");
     expect(w.showViolationList).toBe(true);
-    expect(w.showShortRoleHint).toBe(false);
+    expect(w.shortRoleHint).toBeNull();
   });
 
   it("needs_reason with 4 gaps", () => {
@@ -77,7 +103,7 @@ describe("publishWording", () => {
     expect(w.helper).toBe(
       "4 open staffing gaps — fix them, or publish with a recorded reason",
     );
-    expect(w.showShortRoleHint).toBe(true);
+    expect(w.shortRoleHint).toMatch(/^Short of a role\? Assign a nurse/);
   });
 
   it("blocked with 2 blocking + 3 gaps: counts the blocking ones only", () => {
@@ -94,9 +120,12 @@ describe("publishWording", () => {
     expect(w.helper).toBe("2 issues must be fixed first");
     expect(w.title).toBe("Fix 2 issues before publishing");
     expect(w.card.subline).toBe("2 to fix before publishing, 3 open gaps");
-    expect(w.listSuffix).toBe("(must fix)");
+    expect(w.listSuffix).toBe("(2 to fix before publishing, 3 open gaps)");
     expect(w.showViolationList).toBe(true);
-    expect(w.showShortRoleHint).toBe(true);
+    // Not under the lock as if it were the way to open it: it names its shifts.
+    expect(w.shortRoleHint).toMatch(
+      /^For the 3 shifts short of a role: assign a nurse/,
+    );
   });
 
   it("blocked with one issue is singular", () => {
@@ -106,7 +135,7 @@ describe("publishWording", () => {
     });
     expect(w.helper).toBe("1 issue must be fixed first");
     expect(w.title).toBe("Fix 1 issue before publishing");
-    expect(w.showShortRoleHint).toBe(false);
+    expect(w.shortRoleHint).toBeNull();
   });
 
   it("the red count's subline is true for each kind of draft", () => {
@@ -136,8 +165,33 @@ describe("publishWording", () => {
       published: true,
     });
     expect(w.card.subline).toBe("Needs cover or a fix");
-    expect(w.listSuffix).toBe("(must fix)");
+    expect(w.listSuffix).toBe("(needs cover or a fix)");
     expect(w.showViolationList).toBe(true);
+  });
+});
+
+describe("shiftIssuesWords", () => {
+  const words = (rules: string[], published = false) =>
+    shiftIssuesWords(publishGate(rules.map(v)), published);
+  it("asks for a fix before publishing only where one is needed", () => {
+    expect(words(["rest-hours"])).toEqual({
+      badge: "Must Fix",
+      text: "To be fixed before the schedule can be published.",
+    });
+    expect(words(["min-staff", "charge-nurse"])).toEqual({
+      badge: "2 open gaps",
+      text: "Fill them, or publish with a recorded reason.",
+    });
+    expect(words(["min-staff", "rest-hours"])).toEqual({
+      badge: "Must Fix",
+      text: "1 to fix before publishing, 1 open gap. An open gap can also be published with a recorded reason.",
+    });
+  });
+  it("on a published schedule speaks of cover, not of publishing", () => {
+    expect(words(["min-staff", "rest-hours"], true)).toEqual({
+      badge: "To fix",
+      text: "Needs cover or a fix.",
+    });
   });
 });
 

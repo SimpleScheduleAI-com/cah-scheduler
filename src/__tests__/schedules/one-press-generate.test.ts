@@ -26,6 +26,8 @@ vi.mock("next/navigation", () => ({
 
 let posts: string[];
 let status = "draft";
+let generationInProgress = false;
+let waitingRequests = 0;
 let people: object[] = [];
 let answer: () => Response;
 
@@ -45,6 +47,8 @@ beforeEach(() => {
   posts = [];
   go.pushed = [];
   status = "draft";
+  generationInProgress = false;
+  waitingRequests = 0;
   people = [];
   answer = () => Response.json({ jobId: "job-1" });
   vi.stubGlobal("window", { dispatchEvent: () => true });
@@ -65,6 +69,8 @@ beforeEach(() => {
         startDate: "2027-01-04",
         endDate: "2027-01-31",
         status,
+        generationInProgress,
+        waitingRequests,
         totals: { needed: 1, filled: 0, short: 1, fillRate: 0 },
         shifts: [
           {
@@ -100,6 +106,16 @@ beforeEach(() => {
   });
 });
 
+it("opened while it is being generated, the page says so and asks for nothing (1.40.2)", async () => {
+  generationInProgress = true;
+  const page = mount(SchedulePage);
+  await page.settle();
+  expect(page.text()).toContain("This schedule is being generated.");
+  expect(page.text()).toContain("Being generated now");
+  expect(page.text()).not.toContain("generate the schedule first");
+  expect(page.text()).not.toContain("Generate the schedule to check");
+});
+
 async function press() {
   const page = mount(SchedulePage);
   await page.settle();
@@ -123,12 +139,23 @@ describe("Generate Schedule on the schedule page", () => {
     expect(go.pushed).toEqual([]);
     const dialog = page.get(ReplaceDraftDialog);
     expect(dialog.props).toMatchObject({ open: true, assignmentCount: 1 });
+    const words = () => open(page.get(ReplaceDraftDialog)).text();
+    expect(words()).not.toContain("closed too");
     act(dialog, "onSeeOptions");
     expect(go.pushed).toEqual(["/scenarios?scheduleId=ms"]);
     expect(posts).toEqual([]);
     act(dialog, "onConfirm");
     await page.settle();
     expect(posts).toHaveLength(1);
+  });
+
+  it("says so when requests waiting on the draft are closed with it (1.40.2)", async () => {
+    people = [person];
+    waitingRequests = 2;
+    const page = await press();
+    expect(open(page.get(ReplaceDraftDialog)).text()).toContain(
+      "2 requests still waiting on this schedule (shift swaps, callouts or open shifts) are closed too. Any nurse waiting for an answer is told.",
+    );
   });
 
   it("a published schedule is not generated: its options open", async () => {

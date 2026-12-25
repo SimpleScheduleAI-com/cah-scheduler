@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,36 @@ import {
   guideForSchedule,
   type NudgePage,
 } from "@/lib/onboarding/guide";
+import { publishGate } from "@/lib/schedules/publish-gate";
+
+/**
+ * How many broken rules lock Publish on each of these schedules, by the check
+ * the Publish button asks (1.40.2). One not checked yet, or whose check failed,
+ * is not in it: the line then says nothing about publishing.
+ */
+function useBlocking(ids: string): Record<string, number> {
+  const [found, setFound] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let current = true;
+    for (const scheduleId of ids.split(",").filter(Boolean))
+      fetch("/api/evaluate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scheduleId }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((body) => {
+          if (!current || !Array.isArray(body?.hardViolations)) return;
+          const { blocking } = publishGate(body.hardViolations);
+          setFound((f) => ({ ...f, [scheduleId]: blocking.length }));
+        })
+        .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [ids]);
+  return found;
+}
 
 /**
  * One-line contextual "do this next" banner for the first cycle:
@@ -38,6 +69,16 @@ export function GuideNudge({
   const router = useRouter();
 
   const guide = appGuide && open ? guideForSchedule(appGuide, open) : appGuide;
+  // The list and the variants page do not know what locks Publish; a schedule's
+  // own page does (it names no id here).
+  const speaks =
+    guide && !guide.dismissed && (guide.stage === "S3" || guide.stage === "S4");
+  const unchecked = [...(drafts ?? []), ...(open ? [open] : [])].flatMap((s) =>
+    speaks && s.id && s.hasAssignments && s.blocking === undefined
+      ? [s.id]
+      : [],
+  );
+  const blocking = useBlocking(unchecked.join(","));
   if (!guide || guide.dismissed) return null;
 
   const nudge = getNudge(
@@ -47,7 +88,16 @@ export function GuideNudge({
     practice,
     visits,
     optionsShown,
-    { open, drafts },
+    {
+      open: open && {
+        ...open,
+        blocking: open.blocking ?? blocking[open.id ?? ""],
+      },
+      drafts: drafts?.map((d) => ({
+        ...d,
+        blocking: d.blocking ?? blocking[d.id],
+      })),
+    },
   );
   if (!nudge) return null;
 

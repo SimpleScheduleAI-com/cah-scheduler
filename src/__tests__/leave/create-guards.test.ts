@@ -85,6 +85,7 @@ vi.mock("@/db", () => ({
 }));
 
 import { POST } from "@/app/api/staff-leave/route";
+import { logAuditEvent } from "@/lib/audit/logger";
 
 // Server clock: Mon 2026-06-15, noon local.
 const SERVER_TODAY = "2026-06-15";
@@ -126,6 +127,15 @@ describe("POST /api/staff-leave — request guards", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("the audit trail names who sent the request: the nurse, or the manager (1.40.2)", async () => {
+    const by = () => vi.mocked(logAuditEvent).mock.lastCall![0].performedBy;
+    await post({});
+    expect(by()).toBe("Jane Doe");
+    await post({}, MANAGER);
+    // Left out, the logger writes the nurse manager.
+    expect(by()).toBeUndefined();
   });
 
   describe("status (N2)", () => {

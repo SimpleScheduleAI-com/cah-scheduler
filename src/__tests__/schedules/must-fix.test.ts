@@ -88,13 +88,25 @@ describe("mustFixSummary", () => {
   it("names two in one line and counts the rest", () => {
     expect(mustFixSummary(mustFix(broken, shifts))).toEqual({
       named:
-        "4 to fix: Wed, Jan 13, day: Naomi Whitaker is not trained for Med-Surg (home unit: ICU); Sat, Jan 16, day: short 1 LVN",
+        "1 to fix before publishing, 3 open gaps: Wed, Jan 13, day: Naomi Whitaker is not trained for Med-Surg (home unit: ICU); Sat, Jan 16, day: short 1 LVN",
       more: "and 2 more",
     });
     expect(mustFixSummary(mustFix([broken[2]], shifts))).toEqual({
-      named: "1 to fix: Sat, Jan 16, day: short 1 LVN",
+      named: "1 open gap: Sat, Jan 16, day: short 1 LVN",
       more: null,
     });
+    expect(mustFixSummary(mustFix([broken[3]], shifts))?.named).toMatch(
+      /^1 to fix before publishing: Wed, Jan 13/,
+    );
     expect(mustFixSummary(mustFix([], shifts))).toBeNull();
+  });
+  it("splits the count as the red tile does; published, nothing waits for publishing", () => {
+    const { subline } = publishWording({
+      assignmentCount: 1,
+      gate: publishGate(broken),
+    }).card;
+    const fix = mustFix(broken, shifts);
+    expect(mustFixSummary(fix)!.named.startsWith(`${subline}: `)).toBe(true);
+    expect(mustFixSummary(fix, true)!.named).toMatch(/^4 to fix: Wed/);
   });
 });

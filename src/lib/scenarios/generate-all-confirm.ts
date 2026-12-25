@@ -8,6 +8,8 @@
 export interface ConfirmMember {
   name: string;
   assignmentCount: number;
+  /** Requests still waiting on it: writing it again closes them (1.40.2). */
+  waitingRequests?: number;
   /** Why this unit gets no job (no staff, no shifts); such a unit is not replaced. */
   skipped?: string | null;
   job?: { status: string } | null;
@@ -16,6 +18,7 @@ export interface ConfirmMember {
 export interface ConfirmLine {
   name: string;
   assignmentCount: number;
+  waitingRequests?: number;
 }
 
 export const CONFIRM_TITLE = "Generate all units for these dates?";
@@ -39,12 +42,31 @@ export function membersToConfirm(
   return replaced.map((m) => ({
     name: m.name,
     assignmentCount: m.assignmentCount,
+    waitingRequests: m.waitingRequests,
   }));
 }
 
 /** "N assignments" (a single one reads "1 assignment"). */
 export function assignmentsText(count: number): string {
   return `${count} ${count === 1 ? "assignment" : "assignments"}`;
+}
+
+/**
+ * The requests that go with the drafts a run replaces, said in the boxes that ask
+ * before it; null when none is waiting. The nurses told are those of a pending
+ * swap and those who raised a hand for an open shift.
+ */
+export function closesRequestsText(
+  replaced: readonly { waitingRequests?: number }[],
+): string | null {
+  const n = replaced.reduce((sum, r) => sum + (r.waitingRequests ?? 0), 0);
+  if (n === 0) return null;
+  const on = replaced.length === 1 ? "on this schedule" : "on these schedules";
+  const what =
+    n === 1
+      ? `1 request still waiting ${on} (a shift swap, a callout or an open shift) is`
+      : `${n} requests still waiting ${on} (shift swaps, callouts or open shifts) are`;
+  return `${what} closed too. Any nurse waiting for an answer is told.`;
 }
 
 export const CANNOT_CHECK_MESSAGE =

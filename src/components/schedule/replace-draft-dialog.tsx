@@ -13,6 +13,7 @@ import {
   REPLACE_DRAFT_BODY,
   REPLACE_DRAFT_TITLE,
   assignmentsText,
+  closesRequestsText,
 } from "@/lib/scenarios/generate-all-confirm";
 
 /**
@@ -23,16 +24,20 @@ import {
 export function ReplaceDraftDialog({
   open,
   assignmentCount,
+  waitingRequests,
   onCancel,
   onSeeOptions,
   onConfirm,
 }: {
   open: boolean;
   assignmentCount: number;
+  /** Requests still waiting on the draft. */
+  waitingRequests: number;
   onCancel: () => void;
   onSeeOptions: () => void;
   onConfirm: () => void;
 }) {
+  const closes = closesRequestsText([{ waitingRequests }]);
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
       <DialogContent className="sm:max-w-md">
@@ -41,6 +46,7 @@ export function ReplaceDraftDialog({
           <DialogDescription>
             This draft has {assignmentsText(assignmentCount)}.{" "}
             {REPLACE_DRAFT_BODY}
+            {closes && ` ${closes}`}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

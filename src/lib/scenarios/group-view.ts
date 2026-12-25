@@ -78,6 +78,40 @@ export function groupView(input: GroupViewInput): GroupView {
 }
 
 /**
+ * What stands where the options go while a schedule has none (1.40.2). During a
+ * run for all units the page reads the options again when the whole run is over,
+ * and Generate cannot be pressed.
+ */
+export function noOptionsWords(
+  members: readonly {
+    scheduleId: string;
+    unit: string;
+    job: { status: "pending" | "running" | "completed" | "failed" } | null;
+  }[],
+  selectedScheduleId: string,
+): { heading: string; text: string } {
+  const own = members.find((m) => m.scheduleId === selectedScheduleId);
+  const underWay = members.some(
+    (m) => m.job?.status === "pending" || m.job?.status === "running",
+  );
+  const now = {
+    pending: "is waiting its turn",
+    running: "is being generated now",
+    completed: "is generated",
+    failed: null,
+  }[own?.job?.status ?? "failed"];
+  return underWay && now
+    ? {
+        heading: `${own!.unit} ${now}`,
+        text: "Its options appear here when the run is over.",
+      }
+    : {
+        heading: "No schedule options yet",
+        text: "Press Generate Schedule above to make them.",
+      };
+}
+
+/**
  * What the result list says beside a unit's name. A unit the run skipped (no
  * staff, no shifts) reads "Skipped", whatever an older job of it says: the
  * reason is shown under it, and an old "Done" above would contradict it.

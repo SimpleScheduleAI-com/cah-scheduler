@@ -48,7 +48,14 @@ it("the schedule page and the card say it", async () => {
       scheduleId: "ms",
       name: "Fairness Optimized",
       status: "selected",
-      fairnessFigures: fairnessFigures([], new Map()),
+      fairnessFigures: {
+        ...fairnessFigures([], new Map()),
+        weekendRuns: {
+          max: 2,
+          longest: { count: 2, staffIds: ["becky"] },
+          over: [],
+        },
+      },
       hardViolations: [],
       softViolations: [],
       assignmentSnapshot: w.db
@@ -108,10 +115,13 @@ it("the schedule page and the card say it", async () => {
   });
 
   const LINE =
-    'Counting the schedule that follows ("April"), 1 nurse works more than 2 weekends in a row: becky Test.';
+    'With the schedule that follows ("April"), 1 nurse works more than 2 weekends in a row: becky Test.';
   const page = mount(SchedulePage);
   await page.settle();
-  expect(page.text()).toContain(LINE);
+  // One statement with the line about this schedule (1.40.2).
+  expect(page.text()).toContain(
+    `Weekends in a row: none over 2 inside this schedule. ${LINE}`,
+  );
   // The flag panel names the holidays, not only the rule.
   expect(page.text()).toContain(HOLIDAYS);
   expect(page.text().split("Christmas (Fri, Dec 25)")).toHaveLength(2);
@@ -120,6 +130,9 @@ it("the schedule page and the card say it", async () => {
   const content = shell.all().find((e) => typeof e.type === "function")!;
   const cards = open(content);
   await cards.settle();
+  expect(cards.text()).toMatch(
+    /Weekends in a row: none over \d+ inside this schedule\. With the schedule that follows/,
+  );
   expect(cards.text()).toContain(LINE);
   // The old-figures line: once, above the cards (1.38.2).
   expect(cards.all().filter((e) => e.type === StaleFiguresNote)).toHaveLength(

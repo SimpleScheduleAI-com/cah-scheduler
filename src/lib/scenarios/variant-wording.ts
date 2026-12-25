@@ -34,11 +34,12 @@ import {
   COST_LEAD,
   COST_MIN_SAVING_DOLLARS,
   SCENARIO_NAMES,
+  contractCutsHeading,
   notOfferedSentence,
   type NotOfferedReason,
 } from "./variants";
 
-export { notOfferedSentence };
+export { contractCutsHeading, notOfferedSentence };
 
 /** Shown instead of cards for a schedule generated before the two-card design. */
 export const LEGACY_SENTENCE =
@@ -132,7 +133,7 @@ const NOT_OFFERED_WITHOUT_RATES: Record<NotOfferedReason, string> = {
   cost_less_coverage:
     "Another schedule was found, but it covers less than Fairness Optimized: more places unfilled, or more shifts without a charge nurse or supervisor.",
   cost_below_contract:
-    "Another schedule was found, but it gives a nurse who is below their contract hours fewer hours than Fairness Optimized does.",
+    "Another schedule was found, but it leaves a nurse below contract hours, with fewer hours than Fairness Optimized gives.",
 };
 
 /**
@@ -180,7 +181,7 @@ export const VARIANTS_INTRO =
 
 /** Said with `costIntro`, where a Cost card is or would have been. */
 export const CONTRACT_CUT_NOTE =
-  "When it gives fewer hours to a nurse who is already under their contract hours, the card names the nurse, and applying it needs a reason.";
+  "When it takes a nurse below contract hours, or gives fewer hours to one already under them, the card names the nurse, and applying it needs a reason.";
 
 /** When Cost Optimized is shown. */
 export function costIntro(
@@ -330,14 +331,30 @@ export function weekendRunsLine(
 }
 
 /**
- * Under the weekends in a row, when the next schedule exists and runs over the
- * limit go on into it (`runsIntoNextOf`, 1.37.0). Null when there are none.
+ * Said with the weekends in a row (`weekendsInARow`) when the next schedule
+ * exists and runs over the limit go on into it (`runsIntoNextOf`, 1.37.0).
+ * Null when there are none.
  */
 export function runsIntoNextLine(runs: RunsIntoNext | null): string | null {
   if (!runs) return null;
   const named = runs.schedules.map((s) => `"${s}"`).join(" and ");
   const [follows, n] = [runs.schedules.length, runs.nurses.length];
-  return `Counting the ${follows === 1 ? "schedule that follows" : "schedules that follow"} (${named}), ${n} ${n === 1 ? "nurse works" : "nurses work"} more than ${runs.limit} weekends in a row: ${runs.nurses.join(", ")}.`;
+  return `With the ${follows === 1 ? "schedule that follows" : "schedules that follow"} (${named}), ${n} ${n === 1 ? "nurse works" : "nurses work"} more than ${runs.limit} weekends in a row: ${runs.nurses.join(", ")}.`;
+}
+
+/**
+ * `weekendRunsLine` and `runsIntoNextLine` as one statement (1.40.2): "Weekends
+ * in a row: none over 2 inside this schedule. With the schedule that follows
+ * ("Jan25"), 1 nurse works more than 2 weekends in a row: Angela Torres." The
+ * first alone when there is no second.
+ */
+export function weekendsInARow(
+  own: string | null,
+  next: string | null,
+): string | null {
+  if (!own || !next) return own ?? next;
+  const inside = /: none over \d+$/.test(own) ? " inside this schedule" : "";
+  return `${own}${inside}. ${next}`;
 }
 
 /** Earlier schedules the "Looked back at" line names; the rest are counted. */
@@ -1026,11 +1043,6 @@ export function contractCutLine(
   return `${names[cut.staffId] ?? GONE_NURSE_NAME}: ${hoursText(cut.costHours)} hours here, ${hoursText(cut.fairnessHours)} in ${SCENARIO_NAMES.fair} (contract ${hoursText(cut.targetHours)})`;
 }
 
-/** "This schedule gives fewer hours to 1 nurse who is already under their contract hours." (1.28.0). */
-export function contractCutsHeading(n: number): string {
-  return `This schedule gives fewer hours to ${n} ${n === 1 ? "nurse who is" : "nurses who are"} already under their contract hours.`;
-}
-
 /**
  * The warning a Cost option offered with contract cuts shows (1.28.0, the
  * founder's option B): the heading (`contractCutsHeading`), one line per
@@ -1053,7 +1065,7 @@ export function contractCutsWarning(
   const sorted = sortedContractCuts(cuts, names);
   const hidden = sorted.length - CONTRACT_CUTS_SHOWN;
   return {
-    heading: contractCutsHeading(sorted.length),
+    heading: contractCutsHeading(sorted),
     lines: sorted
       .slice(0, CONTRACT_CUTS_SHOWN)
       .map((c) => contractCutLine(c, names)),
@@ -1133,7 +1145,7 @@ const LESS_FAIR: Record<
   weekendsOverLimit: (c, f) =>
     `${counted(c, "weekend", "weekends")} over the unit's weekend limit in all where Fairness Optimized has ${bare(f)}.`,
   widestWeekendGap: (c, f) =>
-    `over six months ${counted(c, "weekend", "weekends")} between the nurse furthest above a fair number and the one furthest below it where Fairness Optimized has ${bare(f)}.`,
+    `over six months, the nurse with the most weekends for their hours and the one with the fewest are ${counted(c, "weekend", "weekends")} apart, where in Fairness Optimized they are ${f === 0 ? "level" : `${f} apart`}.`,
   singleDayWeekends: (c, f) =>
     `${counted(c, "single-day weekend", "single-day weekends")} not asked for where Fairness Optimized has ${bare(f)}.`,
   // Options stored before 1.26.0 (LEGACY_FAIRNESS_STEPS).
@@ -1142,7 +1154,7 @@ const LESS_FAIR: Record<
   regularWeekendShifts: (c, f) =>
     `regular staff work ${counted(c, "weekend shift", "weekend shifts")} where Fairness Optimized has ${bare(f)}.`,
   weekendDaysOffNotMet: (c, f) =>
-    `${counted(c, "preferred weekend day off", "preferred weekend days off")} not met where Fairness Optimized has ${bare(f)}.`,
+    `${counted(c, "weekend day off", "weekend days off")} that gave way where Fairness Optimized has ${bare(f)}.`,
 };
 
 /**
@@ -1180,11 +1192,28 @@ const MOST_OF: Partial<Record<FairnessStep, FairnessStep>> = {
  * worse, in that order, with both figures, e.g. "Less fair because: 18 staff
  * overtime shifts where Fairness Optimized has none; one nurse works 4
  * weekends in a row (the unit allows 2) where Fairness Optimized has none."
- * Before 1.33.2 it named the first one only. Null when no step decides (or the
- * rows have no stored figures).
+ * Before 1.33.2 it named the first one only. Then the runs into the schedule
+ * that follows (`worseIntoNext`). Null when it is worse on nothing.
  */
 export function lessFairLine(c: VariantComparison): string | null {
-  if (c.decidingStep === null || c.figures === null) return null;
+  const parts = [...lessFairSteps(c), ...worseIntoNext(c)];
+  return parts.length === 0 ? null : `Less fair because: ${parts.join("; ")}.`;
+}
+
+/**
+ * Runs of weekends over the limit that go on into the schedule that follows,
+ * when Cost Optimized has more nurses with one (1.40.2). Its card names them
+ * (`runsIntoNextLine`), and so does the Fairness card when it has any.
+ */
+function worseIntoNext({ runsIntoNext: r }: VariantComparison): string[] {
+  if (!r || r.cost <= r.fairness) return [];
+  return [
+    `with the schedule that follows, ${counted(r.cost, "nurse works", "nurses work")} more than ${r.limit} weekends in a row where Fairness Optimized has ${bare(r.fairness)}`,
+  ];
+}
+
+function lessFairSteps(c: VariantComparison): string[] {
+  if (c.decidingStep === null || c.figures === null) return [];
   const { cost, fairness } = c.figures;
   // The run step compares how far over the maximum; the sentence gives the
   // run lengths themselves.
@@ -1206,14 +1235,10 @@ export function lessFairLine(c: VariantComparison): string | null {
     );
   };
   const steps = worse.filter((step) => !saidTwice(step));
-  const parts = steps.map((step) =>
+  return steps.map((step) =>
     LESS_FAIR[step](shown(cost, step), shown(fairness, step), max).replace(
       /\.$/,
       "",
     ),
   );
-  // A card looks back only, the choice also saw a later schedule: what decided
-  // it can be a run into that one, which has its own line (runsIntoNextLine).
-  if (parts.length === 0) return null;
-  return `Less fair because: ${parts.join("; ")}.`;
 }
