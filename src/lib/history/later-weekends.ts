@@ -17,8 +17,13 @@ import {
   isWeekend,
   utcDayOfWeek,
 } from "@/lib/date/week";
-import { FAIRNESS_LOOKBACK_WEEKS, type HistoryRow } from "./fairness-history";
 import {
+  FAIRNESS_LOOKBACK_WEEKS,
+  type HistoryRow,
+  type ScheduleRead,
+} from "./fairness-history";
+import {
+  isPosted,
   realWorkSeenFrom,
   type HistorySchedule,
   type WorkingOn,
@@ -29,6 +34,11 @@ export interface LaterWeekends {
   after: string;
   /** Weekends worked (Saturdays), by nurse, on a day after `after`, in any unit's real schedule. */
   worked: ReadonlyMap<string, ReadonlySet<string>>;
+  /**
+   * The schedules those weekends are in that a run of this schedule can go on
+   * into (`outgoingRun`), the first one first (1.41.1): the card names them.
+   */
+  schedules?: ScheduleRead[];
 }
 
 /** The last Saturday read: as many weeks ahead as the record of earlier schedules looks back. */
@@ -49,6 +59,7 @@ export function buildLaterWeekends(
   const until = laterWindowEnd(after);
   const real = realWorkSeenFrom(schedules, target);
   const worked = new Map<string, Set<string>>();
+  const workedIn = new Map<string, Set<string>>();
   for (const r of rows) {
     if (r.date <= after || r.scheduleId === target.id || !isWeekend(r.date))
       continue;
@@ -57,8 +68,25 @@ export function buildLaterWeekends(
     const hers = worked.get(r.staffId) ?? new Set<string>();
     hers.add(saturday);
     worked.set(r.staffId, hers);
+    const key = `${r.staffId} ${saturday}`;
+    workedIn.set(key, (workedIn.get(key) ?? new Set()).add(r.scheduleId));
   }
-  return { after, worked };
+  const later: LaterWeekends = { after, worked };
+  const read = new Set(
+    [...worked.keys()].flatMap((id) =>
+      outgoingRun(later, id).flatMap((w) => [...workedIn.get(`${id} ${w}`)!]),
+    ),
+  );
+  later.schedules = schedules
+    .filter((s) => read.has(s.id))
+    .sort(
+      (a, b) =>
+        a.startDate.localeCompare(b.startDate) ||
+        a.unit.localeCompare(b.unit) ||
+        a.name.localeCompare(b.name),
+    )
+    .map((s) => ({ name: s.name, unit: s.unit, posted: isPosted(s) }));
+  return later;
 }
 
 const NONE: readonly string[] = [];

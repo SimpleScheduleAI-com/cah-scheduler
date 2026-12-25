@@ -181,7 +181,7 @@ export const VARIANTS_INTRO =
 
 /** Said with `costIntro`, where a Cost card is or would have been. */
 export const CONTRACT_CUT_NOTE =
-  "When it takes a nurse below contract hours, or gives fewer hours to one already under them, the card names the nurse, and applying it needs a reason.";
+  "When it takes a nurse below contract hours, or gives fewer hours to one already under them, the card names the nurse, and applying it needs a reason. When it gives a nurse more hours past contract than Fairness Optimized does, the card names that nurse too; that alone needs no reason.";
 
 /** When Cost Optimized is shown. */
 export function costIntro(
@@ -305,8 +305,9 @@ export function weekendLine(
 }
 
 /**
- * "Weekends in a row: none over 2" / "Weekends in a row: 1 nurse over 2
- * (longest 3: Marcus Reyes)". The number after "over" is the unit's maximum
+ * "Weekends in a row: no regular nurse over 2" / "Weekends in a row: 1 regular
+ * nurse over 2 (longest 3: Marcus Reyes)": per-diem and agency nurses are not
+ * counted, and the line says so (1.41.1). The number after "over" is the unit's maximum
  * the runs were measured against. Who has the longest run follows the weekend
  * line's rule: one nurse is named (a nurse who is gone reads
  * GONE_NURSE_NAME), a tie reads how many. Since 1.34.0 the runs count the
@@ -320,14 +321,15 @@ export function weekendRunsLine(
 ): string | null {
   const runs = figures.weekendRuns;
   if (!runs) return null;
-  if (runs.over.length === 0) return `Weekends in a row: none over ${runs.max}`;
+  if (runs.over.length === 0)
+    return `Weekends in a row: no regular nurse over ${runs.max}`;
   const n = runs.over.length;
   const ids = runs.longest.staffIds;
   const who =
     ids.length === 1
       ? (names[ids[0]] ?? GONE_NURSE_NAME)
       : `${ids.length} nurses`;
-  return `Weekends in a row: ${n} ${n === 1 ? "nurse" : "nurses"} over ${runs.max} (longest ${runs.longest.count}: ${who})${runs.countsEarlier ? ", counting the weekends before this schedule" : ""}`;
+  return `Weekends in a row: ${counted(n, "regular nurse", "regular nurses")} over ${runs.max} (longest ${runs.longest.count}: ${who})${runs.countsEarlier ? ", counting the weekends before this schedule" : ""}`;
 }
 
 /**
@@ -339,13 +341,13 @@ export function runsIntoNextLine(runs: RunsIntoNext | null): string | null {
   if (!runs) return null;
   const named = runs.schedules.map((s) => `"${s}"`).join(" and ");
   const [follows, n] = [runs.schedules.length, runs.nurses.length];
-  return `With the ${follows === 1 ? "schedule that follows" : "schedules that follow"} (${named}), ${n} ${n === 1 ? "nurse works" : "nurses work"} more than ${runs.limit} weekends in a row: ${runs.nurses.join(", ")}.`;
+  return `With the ${follows === 1 ? "schedule that follows" : "schedules that follow"} (${named}), ${counted(n, "regular nurse works", "regular nurses work")} more than ${runs.limit} weekends in a row: ${runs.nurses.join(", ")}.`;
 }
 
 /**
  * `weekendRunsLine` and `runsIntoNextLine` as one statement (1.40.2): "Weekends
- * in a row: none over 2 inside this schedule. With the schedule that follows
- * ("Jan25"), 1 nurse works more than 2 weekends in a row: Angela Torres." The
+ * in a row: no regular nurse over 2 inside this schedule. With the schedule that
+ * follows ("Jan25"), 1 regular nurse works more than 2 weekends in a row: Angela Torres." The
  * first alone when there is no second.
  */
 export function weekendsInARow(
@@ -353,9 +355,19 @@ export function weekendsInARow(
   next: string | null,
 ): string | null {
   if (!own || !next) return own ?? next;
-  const inside = /: none over \d+$/.test(own) ? " inside this schedule" : "";
+  const inside = /: no regular nurse over \d+$/.test(own)
+    ? " inside this schedule"
+    : "";
   return `${own}${inside}. ${next}`;
 }
+
+/** "January (ICU, published)", "ICU Jan 2027 (draft)". */
+const scheduleNamed = (s: HistoryRead["schedules"][number]): string => {
+  const unit = s.name.toLowerCase().includes(s.unit.toLowerCase())
+    ? ""
+    : `${s.unit}, `;
+  return `${s.name} (${unit}${s.posted ? "published" : "draft"})`;
+};
 
 /** Earlier schedules the "Looked back at" line names; the rest are counted. */
 export const HISTORY_SCHEDULES_SHOWN = 6;
@@ -373,14 +385,25 @@ export function historyLine(
   if (!history) return null;
   if (history.schedules.length === 0)
     return "No earlier schedule found: everyone starts level.";
-  const named = [...history.schedules].reverse().map((s) => {
-    const unit = s.name.toLowerCase().includes(s.unit.toLowerCase())
-      ? ""
-      : `${s.unit}, `;
-    return `${s.name} (${unit}${s.posted ? "published" : "draft"})`;
-  });
+  const named = [...history.schedules].reverse().map(scheduleNamed);
   const more = named.length - HISTORY_SCHEDULES_SHOWN;
   return `Looked back at: ${named.slice(0, HISTORY_SCHEDULES_SHOWN).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+}
+
+/**
+ * The later schedules the generator counted the weekends of (1.41.1), so that
+ * the manager knows why this one can differ from one made before them: "Made
+ * with a later schedule in view: Med-Surg Jan25 (draft). Its weekends were
+ * counted, so the result can differ from a run without it." Null when there
+ * was none, and for options stored before.
+ */
+export function laterSchedulesLine(
+  history: Pick<HistoryRead, "later"> | null | undefined,
+): string | null {
+  const later = history?.later ?? [];
+  if (later.length === 0) return null;
+  const one = later.length === 1;
+  return `Made with ${one ? "a later schedule" : "later schedules"} in view: ${later.map(scheduleNamed).join(", ")}. ${one ? "Its" : "Their"} weekends were counted, so the result can differ from a run without ${one ? "it" : "them"}.`;
 }
 
 /**
@@ -403,8 +426,8 @@ function singleDaysPart(notAsked: number, ownWish: number): string {
 }
 
 /**
- * "Weekends worked: nobody over 2 of 4" / "Weekends worked: 3 nurses over 2
- * of 4 (most: 3, Marcus Reyes)" (a tie reads "(most: 3, 2 nurses)", a nurse
+ * "Weekends worked: no regular nurse over 2 of 4" / "Weekends worked: 3 regular
+ * nurses over 2 of 4 (most: 3, Marcus Reyes)" (a tie reads "(most: 3, 2 nurses)", a nurse
  * who is gone GONE_NURSE_NAME), then the single-day weekends when there are
  * any (`singleDaysPart`). 2 is the unit's weekend limit for this schedule's length, 4 the weekends
  * in it. A weekend is Saturday + Sunday, worked when either day is. Null for
@@ -419,14 +442,14 @@ export function weekendLimitLine(
   const ofAll = `${w.limit} of ${w.weekends}`;
   const singles = singleDaysPart(w.singleDays, w.singleDaysOwnWish ?? 0);
   if (w.over.length === 0)
-    return `Weekends worked: nobody over ${ofAll}${singles}`;
+    return `Weekends worked: no regular nurse over ${ofAll}${singles}`;
   const n = w.over.length;
   const ids = w.most.staffIds;
   const who =
     ids.length === 1
       ? (names[ids[0]] ?? GONE_NURSE_NAME)
       : `${ids.length} nurses`;
-  return `Weekends worked: ${n} ${n === 1 ? "nurse" : "nurses"} over ${ofAll} (most: ${w.most.count}, ${who})${singles}`;
+  return `Weekends worked: ${counted(n, "regular nurse", "regular nurses")} over ${ofAll} (most: ${w.most.count}, ${who})${singles}`;
 }
 
 /**
@@ -1102,6 +1125,10 @@ const againstContract = (n: {
 }): string =>
   `${n.elsewhereHours > 0 ? `, and ${hoursText(n.elsewhereHours)} in other units` : ""} (contract ${hoursText(n.contractHours)})`;
 
+/** Every test of `settlePastContract` (past-contract.ts), in a manager's words. */
+const WHY_NOT_PER_DIEM =
+  "No per-diem nurse of the same role could take those shifts without one of these: a broken rule, or a day not offered; more than 40 hours in a week, or than that nurse's own maximum; a shift or day that nurse asked not to work; more weekends, in all or in a row, than the unit allows; a night straight into a day, or into leave; a shift without its charge nurse or supervisor; a schedule less fair to the regular nurses; or a nurse left below contract hours, for the schedule or for a week.";
+
 /**
  * Fairness Optimized only (1.41.0): the regular nurses still past contract
  * hours, most hours past first, and why: no per-diem nurse could take the
@@ -1115,7 +1142,7 @@ export function pastContractNote(
   const nurses = figures?.pastContract ?? [];
   if (nurses.length === 0) return null;
   return {
-    heading: `${counted(nurses.length, "nurse works", "nurses work")} past contract hours. No per-diem nurse of the same role could take those shifts without breaking a rule, adding overtime, making the schedule less fair or leaving a nurse short of contract hours.`,
+    heading: `${counted(nurses.length, "nurse works", "nurses work")} past contract hours. ${WHY_NOT_PER_DIEM}`,
     lines: [...nurses]
       .sort(
         byHoursThenName(
@@ -1133,7 +1160,8 @@ export function pastContractNote(
 /**
  * Cost Optimized only (1.41.0): every nurse it gives more hours past contract
  * than Fairness Optimized does, most hours more first. That per-diem nurses
- * cover them there is said only when it is so (`perDiemInFairness`). Applying
+ * cover them there is said only when it is so (`perDiemInFairness`), and why
+ * that is dearer only when their pay says so (`perDiemCostsMore`). Applying
  * the option needs no reason for it. Null when there are none, and for options
  * stored before.
  */
@@ -1146,7 +1174,7 @@ export function extraHoursNote(
   const who = counted(extra.nurses.length, "nurse", "nurses");
   return {
     heading: extra.perDiemInFairness
-      ? `Gives ${who} hours past contract that per-diem nurses cover in ${SCENARIO_NAMES.fair}.`
+      ? `Gives ${who} hours past contract that per-diem nurses cover in ${SCENARIO_NAMES.fair}.${extra.perDiemCostsMore ? ` That is cheaper: a per-diem hour costs more than ${extra.nurses.length === 1 ? "the nurse's" : "these nurses'"} own.` : ""}`
       : `Gives ${who} more hours past contract than ${SCENARIO_NAMES.fair} does.`,
     lines: [...extra.nurses]
       .sort(byHoursThenName(names, (n) => n.costHours - n.fairnessHours))
@@ -1254,7 +1282,7 @@ export function alsoWorseLine(
 ): string | null {
   const parts = [
     cost.extraHours > fairness.extraHours &&
-      `${counted(cost.extraHours, "shift", "shifts")} with extra hours above contract where Fairness Optimized has ${bare(fairness.extraHours)}`,
+      `${counted(cost.extraHours, "shift", "shifts")} past a nurse's contract hours for a single week where Fairness Optimized has ${bare(fairness.extraHours)}`,
     cost.holidays > fairness.holidays &&
       `${counted(cost.holidays, "holiday flag", "holiday flags")} where Fairness Optimized has ${bare(fairness.holidays)}`,
   ].filter((p) => p !== false);

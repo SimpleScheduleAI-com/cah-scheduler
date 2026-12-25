@@ -6,6 +6,64 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.41.1] - 2026-12-25
+
+The step of 1.41.0, which gives shifts past contract to per-diem nurses, looked only at regular nurses. It gave
+per-diem nurses long runs of weekends, on the short-staffed sample too: Natalie Price worked three weekends in a row
+on a unit that allows two, and no card said so. It could also take a week of the giving nurse below contract. Both
+are fixed, and card lines that misled are reworded. No rule, weight, threshold or step of the fairness order changed,
+and no database change.
+
+### Fixed
+
+- **A per-diem nurse gets no weekend too many.** A shift past contract is not given to a per-diem nurse when that
+  makes more weekends than the unit allows, in the schedule or in a row, counting the schedules before and after. A
+  single Saturday or Sunday is still allowed for them: one who offers only Sundays can never work both days.
+- **No week below contract.** A shift is not taken from a nurse whose week would then hold fewer hours than the
+  weekly contract. It is the check every trade has made since 1.37.5.
+- **Whose turn it is.** A per-diem nurse of this unit goes before one from another unit who is trained for this one;
+  for a weekend shift the one with the fewest weekends goes first; then the one with the fewest hours.
+- **When nobody can take the shift,** the regular nurse keeps it, and the card names that nurse and lists every
+  reason that can apply, among them too many weekends and a night straight into a day.
+
+### Changed
+
+- **"Weekends in a row" and "Weekends worked"** say "no regular nurse over 2", because only regular nurses are counted.
+- **"Also: 6 shifts past a nurse's contract hours for a single week where Fairness Optimized has 2"** says what it
+  counts; before, "with extra hours above contract", beside a line saying nobody is past contract. The schedule page's
+  flag is now "Hours above contract in a single week".
+- **Cost Optimized says why it is cheaper** when it gives a nurse such hours: "a per-diem hour costs more than the
+  nurse's own". Only when the rates on file say so, and no rate is shown. "When is Cost Optimized offered?" names the case.
+- **A later schedule that was counted is named on the cards:** "Made with a later schedule in view: Med-Surg Jan25
+  (draft)." It is why the same dates can come out different once a later schedule exists.
+
+### Measured
+
+- Short-staffed sample (Med-Surg, eight schedules), against 1.40.2: hours past contract 420, now 0; per-diem hours 708,
+  now 1,128; $108 to $396 more each, $1,809 in all. The normal sample is unchanged.
+- 128 schedules, 627 shifts moved: no regular nurse has a longer run of weekends by the step, no per-diem nurse goes
+  past the unit's limits by it, and no week is taken below contract. With 1.41.0 one of these happened in 60 of the 128.
+
+### Known limits
+
+- On crowded rosters more hours stay past contract than in 1.41.0, for the reasons above; the card names the nurses.
+- A schedule made beside a changed one can come out a little fairer or a little less fair than in 1.40.2, on the sample
+  too: of the 128, 34 fairer, 73 the same, 21 less fair (one of the 48 of the short-staffed sample).
+
+### Files
+
+- `past-contract.ts`, `weekend-limit.ts` (`newWeekendOver`, shared), `runner.ts`, `weekends-worked.ts`,
+  `later-weekends.ts`, `fairness-order.ts` (two stored fields), `variant-wording.ts`, `flag-names.ts`
+- Page: Schedule Variants
+- Tests: new helper `integration/per-diem-load`; `scheduler/past-contract`, `integration/per-diem-before-past-contract`,
+  `integration/later-weekends-counted`, `integration/icu-chain-harness`, `integration/later-schedule-exists`,
+  `scenarios/past-contract-wording`, `scenarios/variant-wording`; changed wording: `scenarios/runs-into-next-pages`,
+  `history/look-back-only`, `leader/leader-summary`, `schedules/flag-names`, `integration/short-staffed-sample`,
+  `integration/history-across-schedules`
+- Documents: `RULES_SPECIFICATION.md` (1.32.1), `docs/05`, `11`, `docs/DECISIONS.md`, `KNOWN-TRAPS.md`
+
+---
+
 ## [1.41.0] - 2026-12-25
 
 On Fairness Optimized a full-time or part-time nurse works past contract hours only where no per-diem nurse can
@@ -18,8 +76,8 @@ or step of the fairness order changed, and no database change.
 
 - **A per-diem nurse goes first.** After the fairest schedule is picked, each shift a per-diem nurse can take from
   a regular nurse past contract is given to one: same role, a date that nurse offered, every hard rule, at most 40
-  hours that week. A move that makes cover, overtime, a preference, a weekend or a holiday worse for anyone is not
-  made. Never to agency or another regular nurse, and nobody goes below contract, counting the hours in all units.
+  hours that week. A move that makes cover, a regular nurse's overtime, preferences or weekends, or the spread of
+  holidays worse is not made (corrected in 1.41.1: the per-diem nurse's weekends were not looked at). Never to agency or another regular nurse, and nobody goes below contract, counting the hours in all units.
 - **Fairness Optimized names who is still past contract,** and says that no per-diem nurse could take the shifts.
 - **Cost Optimized names whom it gives more hours past contract,** with the hours on both cards. The Apply window
   and the change log say it too. No reason is asked for it.
@@ -31,13 +89,13 @@ or step of the fairness order changed, and no database change.
   most as fair, with the extra hours. That one takes no
   hours from a nurse under contract, so it goes before a cheaper one that does.
 - On the short-staffed sample (Med-Surg, eight schedules): 420 hours past contract before, 0 now; per-diem hours
-  708, now 1,128; $192 to $396 more each. The normal sample is unchanged.
+  708, now 1,128; $108 to $396 more each, $1,761 in all (corrected in 1.41.1). The normal sample is unchanged.
 
 ### Known limits
 
 - One shift moves at a time. A shift no per-diem nurse can take as it stands stays, and the card names the nurse.
-- A schedule made beside a changed one comes out different. On crowded test rosters some came out a little less
-  fair, some fairer (`docs/KNOWN-TRAPS.md`).
+- A schedule made beside a changed one can come out a little fairer or a little less fair, on the sample too: of 103
+  schedules checked, 20 fairer, 67 the same, 16 less fair (`docs/KNOWN-TRAPS.md`; corrected in 1.41.1).
 
 ### Files
 

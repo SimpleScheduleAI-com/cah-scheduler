@@ -1419,7 +1419,7 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
   and `datesInWords` turns them into words when a nurse's list is read. Log entries
   stay raw and are put in words when read (`entryWords`).
 
-## Hours past contract: limits to know (2026-12-25, 1.41.0)
+## Hours past contract: limits to know (2026-12-25, 1.41.0 and 1.41.1)
 
 - **`buildTargets` is not a nurse's contract.** It is 0 for a nurse whose home is another unit, and the hours in other
   units are already taken off. Read as the contract, it makes a visiting nurse past contract with the first shift, and
@@ -1429,11 +1429,17 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
   be a second member at the same price.
 - **`candidates[storedCandidate]` in the audit entry is the build before the step.** The schedule shown is `asShown`,
   or that build when `asShown` is null.
+- **The fairness order counts regular nurses only.** "Nothing in the order got worse" says nothing about a per-diem or
+  agency nurse. Until 1.41.1 the step so gave per-diem nurses three weekends in a row on the sample and twelve on a
+  crowded roster. Ask what a move does to the taker by itself (`newWeekendOver`, `weekend-limit.ts`); the test helper
+  `per-diem-load.ts` counts it from dated rows with its own arithmetic.
 - **Any small change of one schedule changes the next one made.** Schedules made from the last to the first
   (`later-weekends-counted.test.ts`): with the builds alone, 0 of 24 seeds gave a nurse three weekends in a row across a
-  join; with this step, 5 of 24. In the case looked at (the test's), every build of that schedule already held the run before
-  the step, which moves no weekend to a regular nurse. Three harmless weekday exchanges between regular nurses in each schedule, without the step, gave
-  5 of 48. Made from the first to the last: 0 of 24, with the step and without. So do not read such a run as made by the
-  step; look at `candidates` first. The builds could search harder there; that was left alone.
+  join (3 of 24 with other seeds); with the step of 1.41.0, 5 of 24. In the case looked at (the test's), every build of that
+  schedule held a run before the step, but not all the same one: mostly another nurse's (qa-07). The recorded run
+  (qa-06) was in two of them only, the build picked among them. The step moves no weekend to a regular nurse. Three
+  harmless weekday exchanges between regular nurses in each schedule, without the step, gave 5 of 48. Made from the
+  first to the last: 0 of 24, with the step and without. So do not read such a run as made by the step; look at
+  `candidates` first. The builds could search harder there; that was left alone.
 - **One shift at a time.** A shift that no per-diem nurse can take as it stands stays, even where an exchange between
   three people would free it.

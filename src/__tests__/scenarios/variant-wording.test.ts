@@ -33,6 +33,7 @@ import {
   weekendRunsLine,
   weekendsInARow,
   historyLine,
+  laterSchedulesLine,
   weekendShareWords,
   weekendKeptWithAgencyLine,
   finalFillLine,
@@ -443,10 +444,10 @@ describe("weekendRunsLine", () => {
         figures({ weekendRuns: runs(2, worst(2, ["marcus"])) }),
         NAMES,
       ),
-    ).toBe("Weekends in a row: none over 2");
+    ).toBe("Weekends in a row: no regular nurse over 2");
     expect(
       weekendRunsLine(figures({ weekendRuns: runs(3, worst(0)) }), NAMES),
-    ).toBe("Weekends in a row: none over 3");
+    ).toBe("Weekends in a row: no regular nurse over 3");
   });
 
   it("counts the nurses over and names the one with the longest run", () => {
@@ -455,7 +456,9 @@ describe("weekendRunsLine", () => {
         figures({ weekendRuns: runs(2, worst(3, ["marcus"]), ["marcus"]) }),
         NAMES,
       ),
-    ).toBe("Weekends in a row: 1 nurse over 2 (longest 3: Marcus Reyes)");
+    ).toBe(
+      "Weekends in a row: 1 regular nurse over 2 (longest 3: Marcus Reyes)",
+    );
     expect(
       weekendRunsLine(
         figures({
@@ -463,7 +466,9 @@ describe("weekendRunsLine", () => {
         }),
         NAMES,
       ),
-    ).toBe("Weekends in a row: 2 nurses over 2 (longest 4: Carol Ramirez)");
+    ).toBe(
+      "Weekends in a row: 2 regular nurses over 2 (longest 4: Carol Ramirez)",
+    );
   });
 
   it("follows the weekend line's privacy rule: a tie reads how many, a nurse who is gone reads so", () => {
@@ -477,13 +482,15 @@ describe("weekendRunsLine", () => {
         }),
         NAMES,
       ),
-    ).toBe("Weekends in a row: 2 nurses over 2 (longest 3: 2 nurses)");
+    ).toBe("Weekends in a row: 2 regular nurses over 2 (longest 3: 2 nurses)");
     expect(
       weekendRunsLine(
         figures({ weekendRuns: runs(2, worst(3, ["x"]), ["x"]) }),
         NAMES,
       ),
-    ).toBe(`Weekends in a row: 1 nurse over 2 (longest 3: ${GONE_NURSE_NAME})`);
+    ).toBe(
+      `Weekends in a row: 1 regular nurse over 2 (longest 3: ${GONE_NURSE_NAME})`,
+    );
   });
 
   it("is null for options stored before 1.24.0 (no run figures)", () => {
@@ -512,7 +519,7 @@ describe("earlier schedules on the cards and pages (1.34.0)", () => {
         NAMES,
       ),
     ).toBe(
-      "Weekends in a row: 1 nurse over 2 (longest 3: Marcus Reyes), counting the weekends before this schedule",
+      "Weekends in a row: 1 regular nurse over 2 (longest 3: Marcus Reyes), counting the weekends before this schedule",
     );
   });
 
@@ -552,6 +559,33 @@ describe("earlier schedules on the cards and pages (1.34.0)", () => {
   });
 });
 
+describe("a later schedule that was there already (1.41.1)", () => {
+  const read = (name: string, posted = false, unit = "Med-Surg") => ({
+    name,
+    unit,
+    posted,
+  });
+
+  it("is named, and that its weekends were counted", () => {
+    expect(laterSchedulesLine({ later: [read("Med-Surg Jan25")] })).toBe(
+      "Made with a later schedule in view: Med-Surg Jan25 (draft). Its weekends were counted, so the result can differ from a run without it.",
+    );
+    expect(
+      laterSchedulesLine({
+        later: [read("Med-Surg Jan25"), read("January", true, "ICU")],
+      }),
+    ).toBe(
+      "Made with later schedules in view: Med-Surg Jan25 (draft), January (ICU, published). Their weekends were counted, so the result can differ from a run without them.",
+    );
+  });
+
+  it("nothing when there was none, and for options stored before", () => {
+    expect(laterSchedulesLine({})).toBeNull();
+    expect(laterSchedulesLine({ later: [] })).toBeNull();
+    expect(laterSchedulesLine(undefined)).toBeNull();
+  });
+});
+
 describe("single-day weekends on the weekend line say what they count (1.33.2)", () => {
   const line = (singleDays: number, singleDaysOwnWish?: number) =>
     weekendLimitLine(
@@ -570,7 +604,7 @@ describe("single-day weekends on the weekend line say what they count (1.33.2)",
       }),
       NAMES,
     );
-  const start = "Weekends worked: nobody over 2 of 4";
+  const start = "Weekends worked: no regular nurse over 2 of 4";
   it("those not asked for, and those that follow a nurse's own day off", () => {
     expect(line(1, 9)).toBe(
       `${start} · 1 single-day weekend not asked for; 9 more follow a nurse's own day off`,
@@ -1612,22 +1646,22 @@ describe("weekends per nurse (1.33.0)", () => {
 
 describe("weekends in a row and the schedule that follows are one statement (1.40.2)", () => {
   const NEXT =
-    'With the schedule that follows ("Jan25"), 1 nurse works more than 2 weekends in a row: Angela Torres.';
+    'With the schedule that follows ("Jan25"), 1 regular nurse works more than 2 weekends in a row: Angela Torres.';
   const runs = (over: string[]) =>
     figures({
       weekendRuns: { max: 2, longest: worst(over.length ? 3 : 2, over), over },
     });
   it("none inside this schedule, one with the next", () => {
     expect(weekendsInARow(weekendRunsLine(runs([]), NAMES), NEXT)).toBe(
-      `Weekends in a row: none over 2 inside this schedule. ${NEXT}`,
+      `Weekends in a row: no regular nurse over 2 inside this schedule. ${NEXT}`,
     );
   });
   it("some inside it too, no next schedule, and options without run figures", () => {
     expect(weekendsInARow(weekendRunsLine(runs(["carol"]), NAMES), NEXT)).toBe(
-      `Weekends in a row: 1 nurse over 2 (longest 3: Carol Ramirez). ${NEXT}`,
+      `Weekends in a row: 1 regular nurse over 2 (longest 3: Carol Ramirez). ${NEXT}`,
     );
     expect(weekendsInARow(weekendRunsLine(runs([]), NAMES), null)).toBe(
-      "Weekends in a row: none over 2",
+      "Weekends in a row: no regular nurse over 2",
     );
     expect(weekendsInARow(null, NEXT)).toBe(NEXT);
     expect(weekendsInARow(null, null)).toBeNull();
@@ -1757,16 +1791,16 @@ describe("alsoWorseLine (1.38.1)", () => {
   });
   it("names only the flags Cost has more of", () => {
     expect(alsoWorseLine(f(9, 6), f(5, 4))).toBe(
-      "Also: 9 shifts with extra hours above contract where Fairness Optimized has 5; 6 holiday flags where Fairness Optimized has 4.",
+      "Also: 9 shifts past a nurse's contract hours for a single week where Fairness Optimized has 5; 6 holiday flags where Fairness Optimized has 4.",
     );
     expect(alsoWorseLine(f(1, 2), f(0, 4))).toBe(
-      "Also: 1 shift with extra hours above contract where Fairness Optimized has none.",
+      "Also: 1 shift past a nurse's contract hours for a single week where Fairness Optimized has none.",
     );
     expect(alsoWorseLine(f(5, 3), f(5, 4))).toBeNull();
   });
   it("says it is counted today once the other figures are older (1.38.2)", () => {
     expect(alsoWorseLine(f(9, 4), f(5, 4), true)).toBe(
-      "Also, counted today: 9 shifts with extra hours above contract where Fairness Optimized has 5.",
+      "Also, counted today: 9 shifts past a nurse's contract hours for a single week where Fairness Optimized has 5.",
     );
   });
 });

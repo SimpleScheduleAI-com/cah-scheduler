@@ -1677,7 +1677,12 @@ async function runLockedJob(
     };
     const extraHours =
       cheapest &&
-      extraContractHours(cheapest.assignments, fairest.assignments, context);
+      extraContractHours(
+        cheapest.assignments,
+        fairest.assignments,
+        context,
+        (id) => costRates.get(id)?.hourlyRate,
+      );
     const costFigures: FairnessFigures = {
       ...(cheapest ? shownFigures(cheapest, context) : fairFigures),
       ...(extraHours ? { extraHours } : {}),

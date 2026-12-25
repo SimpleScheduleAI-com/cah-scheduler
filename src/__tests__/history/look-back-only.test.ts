@@ -204,7 +204,7 @@ describe("the later weekends the builder reads (1.37.3)", () => {
 
 describe("runs that go on into the schedule that follows", () => {
   const LINE =
-    'With the schedule that follows ("later"), 1 nurse works more than 2 weekends in a row: becky Test.';
+    'With the schedule that follows ("later"), 1 regular nurse works more than 2 weekends in a row: becky Test.';
 
   it("are said on the page and on the card, the headline stays as it is", async () => {
     const w = await world();
@@ -248,7 +248,7 @@ describe("runs that go on into the schedule that follows", () => {
         nurses: ["Ann Lee", "Bea Cruz"],
       }),
     ).toBe(
-      'With the schedules that follow ("ICU Apr" and "Med-Surg Apr"), 2 nurses work more than 2 weekends in a row: Ann Lee, Bea Cruz.',
+      'With the schedules that follow ("ICU Apr" and "Med-Surg Apr"), 2 regular nurses work more than 2 weekends in a row: Ann Lee, Bea Cruz.',
     );
   });
 });

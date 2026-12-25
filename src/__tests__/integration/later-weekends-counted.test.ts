@@ -14,6 +14,7 @@ import {
   MAX_IN_A_ROW,
   type WorkedRow,
 } from "./icu-chain-harness";
+import { stepMadeWorse, workedRows, type StepCall } from "./per-diem-load";
 import { useScratchDatabase } from "./sample-harness";
 
 vi.setConfig({ testTimeout: 600_000 });
@@ -44,15 +45,22 @@ vi.mock("@/lib/engine/scheduler/weekend-share-step", async (original) => {
 });
 
 // The step after the pick that gives shifts past contract to per-diem nurses
-// (1.41.0) can be left out, to see what the generator's builds do by themselves.
-const perDiemStep = vi.hoisted(() => ({ on: true }));
+// (1.41.0) can be left out, to see what the generator's builds do by themselves;
+// what it got and gave back is noted.
+const perDiemStep = vi.hoisted(() => ({ on: true, calls: [] as unknown[] }));
 vi.mock("@/lib/engine/scheduler/past-contract", async (original) => {
   const real =
     await original<typeof import("@/lib/engine/scheduler/past-contract")>();
-  const settlePastContract: typeof real.settlePastContract = (rows, context) =>
-    perDiemStep.on
+  const settlePastContract: typeof real.settlePastContract = (
+    rows,
+    context,
+  ) => {
+    const result = perDiemStep.on
       ? real.settlePastContract(rows, context)
       : { assignments: rows, moves: [] };
+    perDiemStep.calls.push({ rows, context, result });
+    return result;
+  };
   return { ...real, settlePastContract };
 });
 
@@ -74,11 +82,11 @@ describe("five schedules made from the last to the first", () => {
     }
   });
 
-  // The third schedule is made beside others than in the test above, and each
-  // of its builds then holds a run: so do 5 of 48 such chains when a few
-  // weekday shifts are exchanged instead (docs/KNOWN-TRAPS.md). The step moves
-  // no weekend to a regular nurse and may not lengthen a run.
-  it("with shifts past contract given to per-diem nurses: one run, which every build of that schedule had before the step (1.41.0)", async () => {
+  // The third schedule is made beside others than in the test above. The build
+  // picked for it held qa-06's run before the step, and every other build holds
+  // a run too, mostly qa-07's: so do 5 of 48 such chains when a few weekday
+  // shifts are exchanged instead (docs/KNOWN-TRAPS.md).
+  it("with shifts past contract given to per-diem nurses: one run, which the build picked had before the step; every other build of that schedule has a run too, for one nurse or another (1.41.0)", async () => {
     const w = await icuChain();
     for (const i of BACKWARDS) await w.generate(i);
     expect(w.rows()).toHaveLength(910);
@@ -116,6 +124,29 @@ describe("five schedules made from the last to the first", () => {
       run: ["2026-11-07", "2026-11-14", "2026-11-21"],
     });
   });
+
+  // The product as shipped, whatever the builds did: the step itself lengthens
+  // no run of a regular nurse, and none of a per-diem nurse beyond the unit's
+  // maximum, and takes no week below contract. Before 1.41.1 it took such weeks
+  // on this chain.
+  it.each([8720, 8730, 8740, 8750, 8760, 8770])(
+    "the step for shifts past contract leaves nobody worse off: no longer run of weekends for a regular nurse, none past the unit's maximum for a per-diem nurse, no week below contract (seed %i)",
+    async (seed) => {
+      const w = await icuChain(seed);
+      let moves = 0;
+      const worse: string[] = [];
+      for (const i of BACKWARDS) {
+        perDiemStep.calls = [];
+        await w.generate(i);
+        const [call] = perDiemStep.calls as StepCall[];
+        moves += call.result.moves.length;
+        for (const line of stepMadeWorse(call, await workedRows()))
+          worse.push(`period ${i}, ${line}`);
+      }
+      expect(worse).toEqual([]);
+      expect(moves).toBeGreaterThan(0);
+    },
+  );
 
   it("the generator counts every run of the dated rows, whatever the rows", async () => {
     const w = await icuChain();

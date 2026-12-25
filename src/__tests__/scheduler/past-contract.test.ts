@@ -54,11 +54,11 @@ const wishes = (over: Partial<NonNullable<StaffInfo["preferences"]>>) => ({
 function world(
   staff: StaffInfo[],
   offers: Record<string, number[]> = {},
-  over: Partial<SchedulerContext> & { unit?: string } = {},
+  over: Partial<SchedulerContext> & { unit?: string; days?: number } = {},
 ): SchedulerContext {
   const unit = over.unit ?? "Med-Surg";
   const shifts: ShiftInfo[] = [];
-  for (let i = 0; i < 14; i++)
+  for (let i = 0; i < (over.days ?? 14); i++)
     for (const night of [false, true])
       shifts.push(
         makeShift({
@@ -154,12 +154,12 @@ describe("a regular nurse past contract gives the shift to a per-diem nurse", ()
         regular("fay", { employmentType: "full_time", fte: 0.9 }),
         perDiem("pat"),
       ],
-      { pat: [9] },
+      { pat: [4] },
     );
     const rows = holds("fay", 0, 1, 2, 4, 7, 8, 9);
     rows[3].isOvertime = true;
     expect(daysOf(settlePastContract(rows, ctx).assignments, "pat")).toEqual([
-      9,
+      4,
     ]);
   });
 
@@ -303,6 +303,115 @@ describe("who may not take the shift", () => {
   });
 });
 
+describe("what the shift would do to the per-diem nurse's weekends (1.41.1)", () => {
+  // Four weeks: Saturdays on 5, 12, 19 and 26. Two weekends in a row at most.
+  // Tina's 0.6 FTE is 96 hours, eight shifts; the ninth is one too many.
+  const four = (
+    offers: Record<string, number[]>,
+    staff: StaffInfo[] = [perDiem("pat")],
+    over: Partial<SchedulerContext> & { limit?: number } = {},
+  ) =>
+    world([regular("tina"), ...staff], offers, {
+      ...over,
+      days: 28,
+      unitConfig: {
+        ...defaultUnitConfig,
+        name: "Med-Surg",
+        maxConsecutiveWeekends: 2,
+        weekendShiftsRequired: over.limit ?? 3,
+      },
+    });
+  const TINA = holds("tina", 0, 1, 7, 8, 12, 14, 15, 21, 22);
+  const takes = (rows: AssignmentDraft[], ctx: SchedulerContext) =>
+    settlePastContract(rows, ctx).moves.map((m) => `${m.shiftId} ${m.to}`);
+
+  it("not a third weekend in a row, at the end of two or between two", () => {
+    const ctx = four({ pat: [12] });
+    expect(takes([...TINA, ...holds("pat", 5)], ctx)).toEqual(["d12 pat"]);
+    expect(takes([...TINA, ...holds("pat", 5, 19)], ctx)).toEqual([]);
+    expect(takes([...TINA, ...holds("pat", 19, 26)], ctx)).toEqual([]);
+  });
+
+  it("not a run already too long made longer", () => {
+    const rows = holds("tina", 0, 1, 5, 7, 8, 14, 15, 21, 22);
+    const ctx = four({ pat: [5] }, undefined, { limit: 4 });
+    expect(takes([...rows, ...holds("pat", 12, 19, 26)], ctx)).toEqual([]);
+  });
+
+  it("the weekends of the schedules before and after count", () => {
+    const first = holds("tina", 0, 1, 5, 7, 8, 14, 15, 21, 22);
+    expect(takes(first, four({ pat: [5] }))).toEqual(["d5 pat"]);
+    const fairnessHistory = {
+      before: on(0),
+      from: on(-180),
+      schedulesRead: [],
+      earlierWeekends: new Map([["pat", new Set([on(-9), on(-2)])]]),
+      available: new Map<string, Set<string>>(),
+    };
+    expect(
+      takes(first, four({ pat: [5] }, undefined, { fairnessHistory })),
+    ).toEqual([]);
+    const last = holds("tina", 0, 1, 7, 8, 14, 15, 21, 22, 26);
+    expect(takes(last, four({ pat: [26] }))).toEqual(["d26 pat"]);
+    const laterWeekends = {
+      after: on(27),
+      worked: new Map([["pat", new Set([on(33), on(40)])]]),
+    };
+    expect(
+      takes(last, four({ pat: [26] }, undefined, { laterWeekends })),
+    ).toEqual([]);
+  });
+
+  it("not over the unit's weekend limit; the other day of a weekend already worked is no new weekend", () => {
+    const ctx = four({ pat: [12] }, undefined, { limit: 1 });
+    expect(takes(TINA, ctx)).toEqual(["d12 pat"]);
+    expect(takes([...TINA, ...holds("pat", 26)], ctx)).toEqual([]);
+    expect(takes([...TINA, ...holds("pat", 13)], ctx)).toEqual(["d12 pat"]);
+  });
+
+  it("whose turn: this unit's own before one from another unit, then the fewest weekends, then the fewest hours", () => {
+    const abe = perDiem("abe", {
+      homeUnit: "ICU",
+      crossTrainedUnits: ["Med-Surg"],
+    });
+    const [cal, zoe] = [perDiem("cal"), perDiem("zoe")];
+    const all = { abe: [3, 12], cal: [3, 12], zoe: [3, 12] };
+    // Zoe has more hours and no weekend; Cal has one.
+    const held = [...holds("cal", 26), ...holds("zoe", 2, 10, 24)];
+    expect(takes([...TINA, ...held], four(all, [abe, cal, zoe]))).toEqual([
+      "d12 zoe",
+    ]);
+    // Abe has neither hours nor weekends, and still comes after Cal.
+    expect(
+      takes([...TINA, ...holds("cal", 26)], four(all, [abe, cal])),
+    ).toEqual(["d12 cal"]);
+    expect(takes(TINA, four({ abe: [12], cal: [3] }, [abe, cal]))).toEqual([
+      "d12 abe",
+    ]);
+    // On a weekday the weekends do not matter, the hours do.
+    const weekday = holds("tina", 0, 1, 3, 7, 8, 14, 15, 21, 22);
+    expect(takes([...weekday, ...held], four(all, [abe, cal, zoe]))).toEqual([
+      "d3 cal",
+    ]);
+  });
+});
+
+describe("the giving nurse's weeks (1.41.1)", () => {
+  it("no week goes below the weekly contract, whatever the period adds up to", () => {
+    // 36 and 24 hours on 24 a week: only the first week has a shift to give.
+    const rows = holds("tina", 0, 1, 2, 7, 8);
+    const offered = (pat: number[]) =>
+      settlePastContract(
+        rows,
+        world([regular("tina"), perDiem("pat")], { pat }),
+      );
+    expect(offered([7, 8]).moves).toEqual([]);
+    expect(offered([2, 7, 8]).moves).toEqual([
+      { shiftId: "d2", from: "tina", to: "pat" },
+    ]);
+  });
+});
+
 describe("a nurse who works two units is counted on all the hours", () => {
   const offers = { pat: [0, 1, 2, 7, 8, 9] };
 
@@ -344,10 +453,12 @@ describe("what Cost Optimized gives past contract that Fairness Optimized does n
     { pat: [2, 9] },
   );
   const four = holds("tina", 0, 1, 7, 8);
+  const pay: Record<string, number | null> = { tina: 38, pat: 46, ann: 90 };
+  const rateOf = (id: string) => pay[id];
 
   it("each such nurse with the hours, and whether per-diem nurses work them in Fairness Optimized", () => {
     expect(
-      extraContractHours(SIX, [...four, ...holds("pat", 2, 9)], ctx),
+      extraContractHours(SIX, [...four, ...holds("pat", 2, 9)], ctx, rateOf),
     ).toEqual({
       nurses: [
         {
@@ -359,19 +470,33 @@ describe("what Cost Optimized gives past contract that Fairness Optimized does n
         },
       ],
       perDiemInFairness: true,
+      perDiemCostsMore: true,
     });
     expect(
       extraContractHours(
         SIX,
         [...four, ...holds("pat", 2), ...holds("ann", 9)],
         ctx,
+        rateOf,
       )?.perDiemInFairness,
     ).toBe(false);
   });
 
+  it("that a per-diem hour costs more is said only when the pay on file says so (1.41.1)", () => {
+    const said = (rate: number | null | undefined) =>
+      extraContractHours(SIX, [...four, ...holds("pat", 2, 9)], ctx, (id) =>
+        id === "pat" ? rate : 38,
+      )!;
+    expect(said(46).perDiemCostsMore).toBe(true);
+    for (const rate of [38, 30, null, undefined]) {
+      expect(said(rate).perDiemInFairness).toBe(true);
+      expect(said(rate)).not.toHaveProperty("perDiemCostsMore");
+    }
+  });
+
   it("null when nobody has more past contract than in Fairness Optimized", () => {
-    expect(extraContractHours(four, SIX, ctx)).toBeNull();
-    expect(extraContractHours(SIX, SIX, ctx)).toBeNull();
-    expect(extraContractHours(four, holds("tina", 0), ctx)).toBeNull();
+    expect(extraContractHours(four, SIX, ctx, rateOf)).toBeNull();
+    expect(extraContractHours(SIX, SIX, ctx, rateOf)).toBeNull();
+    expect(extraContractHours(four, holds("tina", 0), ctx, rateOf)).toBeNull();
   });
 });

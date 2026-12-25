@@ -10,6 +10,7 @@ import type {
   PastContractHours,
 } from "@/lib/scenarios/fairness-order";
 import {
+  CONTRACT_CUT_NOTE,
   extraHoursNote,
   noteText,
   pastContractNote,
@@ -43,8 +44,9 @@ const extra = (
   ...over,
 });
 
+// Every reason the step can leave a shift for, one phrase each (1.41.1).
 const WHY =
-  "No per-diem nurse of the same role could take those shifts without breaking a rule, adding overtime, making the schedule less fair or leaving a nurse short of contract hours.";
+  "No per-diem nurse of the same role could take those shifts without one of these: a broken rule, or a day not offered; more than 40 hours in a week, or than that nurse's own maximum; a shift or day that nurse asked not to work; more weekends, in all or in a row, than the unit allows; a night straight into a day, or into leave; a shift without its charge nurse or supervisor; a schedule less fair to the regular nurses; or a nurse left below contract hours, for the schedule or for a week.";
 
 describe("the lines on nurses past contract hours", () => {
   it("nobody past contract: neither card says anything", () => {
@@ -67,6 +69,29 @@ describe("the lines on nurses past contract hours", () => {
     });
     expect(noteText(extraHoursNote(f, names)!)).toBe(
       "Gives 1 nurse hours past contract that per-diem nurses cover in Fairness Optimized. Tiffany Ross: 144 hours here, 96 in Fairness Optimized (contract 96)",
+    );
+  });
+
+  it("says in one clause why it is cheaper, when the pay on file says so (1.41.1)", () => {
+    const heading = (n: number) =>
+      extraHoursNote(
+        figures({
+          extraHours: {
+            nurses: [extra(), extra({ staffId: "b" })].slice(0, n),
+            perDiemInFairness: true,
+            perDiemCostsMore: true,
+          },
+        }),
+        names,
+      )!.heading;
+    expect(heading(1)).toBe(
+      "Gives 1 nurse hours past contract that per-diem nurses cover in Fairness Optimized. That is cheaper: a per-diem hour costs more than the nurse's own.",
+    );
+    expect(heading(2)).toBe(
+      "Gives 2 nurses hours past contract that per-diem nurses cover in Fairness Optimized. That is cheaper: a per-diem hour costs more than these nurses' own.",
+    );
+    expect(CONTRACT_CUT_NOTE).toContain(
+      "When it gives a nurse more hours past contract than Fairness Optimized does, the card names that nurse too; that alone needs no reason.",
     );
   });
 

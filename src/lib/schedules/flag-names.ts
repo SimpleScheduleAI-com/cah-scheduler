@@ -3,7 +3,7 @@
  * on the Rules page; here they are read beside people's names.
  */
 const PLAIN: Record<string, string> = {
-  "Extra Hours Above FTE": "Extra hours above contract",
+  "Extra Hours Above FTE": "Hours above contract in a single week",
   "Minimize Float Assignments": "Shifts outside the home unit",
 };
 

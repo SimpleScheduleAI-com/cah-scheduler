@@ -92,6 +92,12 @@ export interface HistoryRead {
   /** The first day read. */
   from: string;
   schedules: ScheduleRead[];
+  /**
+   * The later schedules that existed when the option was made and whose
+   * weekends the generator counted (`LaterWeekends.schedules`, 1.41.1). Absent
+   * when there were none, and on options stored before.
+   */
+  later?: ScheduleRead[];
 }
 
 /** Weekends worked against the unit's weekend limit, for regular, non-exempt nurses (1.26.0). */
@@ -421,6 +427,13 @@ export interface ExtraContractHours {
   }[];
   /** True when per-diem nurses of the same roles work at least that many more hours in Fairness Optimized. */
   perDiemInFairness: boolean;
+  /**
+   * True when, besides, every per-diem nurse of those roles in Fairness
+   * Optimized is paid more an hour than each of these nurses (1.41.1): then the
+   * card says why the option is cheaper. Absent otherwise, and when a rate is
+   * missing.
+   */
+  perDiemCostsMore?: true;
 }
 
 export const FAIRNESS_STEPS = [

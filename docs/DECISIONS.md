@@ -2573,6 +2573,12 @@ make it".
   hours. It takes no hours from a nurse under contract, so it goes before a cheaper schedule that does (the rule of
   1.28.0). On two of eight short-staffed schedules the Cost card so became a smaller saving that cuts nobody ($234
   for $684, $210 for $786; before, one nurse went from 132 to 120 hours on a contract of 144).
-- **Price:** $192 to $396 more on each of the eight short-staffed Med-Surg schedules, $1,845 in all.
+- **Price:** $108 to $396 more on each of the eight short-staffed Med-Surg schedules, $1,761 in all (corrected in
+  1.41.1; "$192 to $396, $1,845" was written first). With the guards of 1.41.1: $108 to $396, $1,809 in all.
+- **The per-diem nurse is not to pay for it (1.41.1).** The fairness order counts regular nurses only, so the first
+  version could give a per-diem nurse a third weekend in a row and no card showed it. Offering a date is not agreeing
+  to every weekend. The step now asks the unit's own two weekend limits of the taker, and takes no week of the giving
+  nurse below contract. When that leaves nobody to take the shift, the regular nurse keeps it and the card says so.
+  Single-day weekends are not judged for per-diem nurses: one who offers only Sundays can never work a pair.
 
 If wrong: the call of `asShownInFairness` in `runner.ts` is the only place.

@@ -231,7 +231,9 @@ describe("the short-staffed sample", () => {
     const costFlags = count(cost.assignmentSnapshot!);
     expect(costFlags.extraHours + fairFlags.extraHours).toBeGreaterThan(0);
     // This roster: 13 against 5 and 12 against 5 when it was written.
-    expect(cost.alsoWorseLine).toMatch(/^Also: \d+ shifts with extra hours/);
+    expect(cost.alsoWorseLine).toMatch(
+      /^Also: \d+ shifts past a nurse's contract hours for a single week/,
+    );
     expect(cost.alsoWorseLine).toBe(alsoWorseLine(costFlags, fairFlags));
     expect(fair.alsoWorseLine).toBeNull();
     const { optionAppliedLine } =

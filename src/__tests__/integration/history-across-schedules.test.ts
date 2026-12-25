@@ -321,7 +321,7 @@ describe("when a third weekend in a row cannot be avoided", () => {
     const { GET } = await import("@/app/api/schedules/[id]/route");
     const page = await (await GET(new Request("http://x"), params)).json();
     expect(page.weekendRunsLine).toContain(
-      `Weekends in a row: ${over.size} nurse`,
+      `Weekends in a row: ${over.size} regular nurse`,
     );
     expect(page.weekendRunsLine).toContain(
       ", counting the weekends before this schedule",

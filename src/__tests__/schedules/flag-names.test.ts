@@ -3,7 +3,9 @@ import { expect, it } from "vitest";
 import { flagName, flagSentence } from "@/lib/schedules/flag-names";
 
 it("names two rules in plain words and leaves the others", () => {
-  expect(flagName("Extra Hours Above FTE")).toBe("Extra hours above contract");
+  expect(flagName("Extra Hours Above FTE")).toBe(
+    "Hours above contract in a single week",
+  );
   expect(flagName("Minimize Float Assignments")).toBe(
     "Shifts outside the home unit",
   );

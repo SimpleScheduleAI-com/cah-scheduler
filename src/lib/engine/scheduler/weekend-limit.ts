@@ -43,21 +43,35 @@ export function handBackBreaksWeekendLimit(
   if (policy !== "fairness" || !isRegularStaff(staff) || !isWeekend(date))
     return false;
 
-  const staffId = staff.id;
-  const max = Math.max(1, context.unitConfig?.maxConsecutiveWeekends ?? 2);
+  const over = newWeekendOver(staff.id, date, state, context);
+  return over.run || (over.limit && !belowContract?.(staff));
+}
+
+/**
+ * What a shift on `date` would do to a nurse's weekends: `limit` when it adds
+ * a weekend past the unit's weekend limit for the period, `run` when it makes
+ * more weekends in a row than the unit's maximum, the schedules before and
+ * after counted. Neither on a weekday, or on the other day of a weekend the
+ * nurse already works: that is no new weekend. Asked of regular nurses above,
+ * and of the per-diem nurse who takes a shift past contract (past-contract.ts).
+ */
+export function newWeekendOver(
+  staffId: string,
+  date: string,
+  state: Pick<SchedulerState, "worksWeekend" | "weekendRunWith"> &
+    Partial<Pick<SchedulerState, "getWeekendCount">>,
+  context: Pick<SchedulerContext, "unitConfig">,
+): { limit: boolean; run: boolean } {
   const saturday = getWeekendId(date);
-  if (state.worksWeekend(staffId, saturday)) return false;
-
+  if (!isWeekend(date) || state.worksWeekend(staffId, saturday))
+    return { limit: false, run: false };
+  const max = Math.max(1, context.unitConfig?.maxConsecutiveWeekends ?? 2);
   const limit = Math.max(1, context.unitConfig?.weekendShiftsRequired ?? 3);
-  if (
-    state.getWeekendCount &&
-    state.getWeekendCount(staffId) + 1 > limit &&
-    !belowContract?.(staff)
-  )
-    return true;
-
-  // Counting more than `max` weekends on either side cannot change the answer.
-  return state.weekendRunWith(staffId, saturday, max) > max;
+  return {
+    limit: (state.getWeekendCount?.(staffId) ?? 0) + 1 > limit,
+    // Counting more than `max` weekends on either side cannot change the answer.
+    run: state.weekendRunWith(staffId, saturday, max) > max,
+  };
 }
 
 /** Floating-point guard for hour comparisons. */

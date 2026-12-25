@@ -71,6 +71,7 @@ import {
   extraHoursNote,
   finalFillFolded,
   historyLine,
+  laterSchedulesLine,
   sortedContractCuts,
   isLegacySchedule,
   lessFairLine,
@@ -1169,6 +1170,10 @@ function ScenariosPageContent() {
               );
               // The earlier schedules read when it was generated (1.34.0).
               const history = historyLine(s.fairnessFigures?.history);
+              // The later ones, when some were there already (1.41.1).
+              const laterSchedules = laterSchedulesLine(
+                s.fairnessFigures?.history,
+              );
               const badge = statusBadge(s.status);
               const costDifference = costDifferenceLine(
                 s.costDifferenceFromFairness,
@@ -1281,6 +1286,11 @@ function ScenariosPageContent() {
                           {history && (
                             <p className="text-xs text-muted-foreground">
                               {history}
+                            </p>
+                          )}
+                          {laterSchedules && (
+                            <p className="text-xs text-muted-foreground">
+                              {laterSchedules}
                             </p>
                           )}
                         </>

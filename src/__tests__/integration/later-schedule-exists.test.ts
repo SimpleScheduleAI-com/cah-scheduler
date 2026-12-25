@@ -12,6 +12,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { buildSampleWorkbook } from "@/lib/demo/sample-hospital";
+import { laterSchedulesLine } from "@/lib/scenarios/variant-wording";
 import {
   generateForUnit,
   importWorkbook,
@@ -56,19 +57,27 @@ describe("an earlier schedule generated when a later one exists", () => {
     // Its cards say so: nobody over, and no line about a run into the next one
     // (history/look-back-only.test.ts has the line when there is one).
     const cards = await import("@/app/api/scenarios/route");
-    const fairnessCard = async () =>
+    const fairnessCard = async (id = earlier.scheduleId) =>
       (
         await (
           await cards.GET(
-            new Request(
-              `http://localhost/api/scenarios?scheduleId=${earlier.scheduleId}`,
-            ),
+            new Request(`http://localhost/api/scenarios?scheduleId=${id}`),
           )
         ).json()
       ).find((c: { name: string }) => c.name === "Fairness Optimized");
     const card = await fairnessCard();
     expect(card.fairnessFigures.weekendRuns.over).toEqual([]);
     expect(card.runsIntoNextLine).toBeNull();
+    // It names the one that was there when it was made (1.41.1), and the one
+    // made first names none.
+    expect(laterSchedulesLine(card.fairnessFigures.history)).toBe(
+      "Made with a later schedule in view: Six-week test, Med-Surg (draft). Its weekends were counted, so the result can differ from a run without it.",
+    );
+    expect(
+      laterSchedulesLine(
+        (await fairnessCard(later.scheduleId)).fairnessFigures.history,
+      ),
+    ).toBeNull();
 
     // And they name a run as soon as there is one: a nurse with the last two
     // weekends of November is put on the first of December by hand.

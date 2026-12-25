@@ -26,7 +26,8 @@ export interface WorkedRow {
   scheduleId: string;
 }
 
-export async function icuChain() {
+/** `seed`: the first period's; each later one's is one more. */
+export async function icuChain(seed = 8720) {
   vi.resetModules();
   const { db, sqlite } = await import("@/db");
   trackHandle(sqlite);
@@ -185,7 +186,7 @@ export async function icuChain() {
       .values({ scheduleId: id, status: "pending", progress: 0 })
       .returning()
       .get();
-    await runGenerationJob(job.id, id, { seed: 8720 + i });
+    await runGenerationJob(job.id, id, { seed: seed + i });
     const done = db
       .select()
       .from(s.generationJob)

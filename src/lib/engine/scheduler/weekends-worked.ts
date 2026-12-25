@@ -367,6 +367,9 @@ function figureOptions(context: FigureContext, outside: readonly RunRow[]) {
             before: context.fairnessHistory.before,
             from: context.fairnessHistory.from,
             schedules: schedulesReadOf(context.fairnessHistory),
+            ...(context.laterWeekends?.schedules?.length
+              ? { later: context.laterWeekends.schedules }
+              : {}),
           },
         }
       : {}),

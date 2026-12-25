@@ -247,7 +247,7 @@ describe("the leader summary", () => {
     expect(after.holidayShare).toEqual(now.holidayShare);
     expect(after.holidayShare).toMatchObject({ fewest: 0, most: 1 });
     expect(after.inARow.names).toEqual(["ann Test", "lead Test"]);
-    expect(now.weekendRunsLine).toContain("2 nurses over 2");
+    expect(now.weekendRunsLine).toContain("2 regular nurses over 2");
     expect(now.historyLine).toBe(after.history);
     expect(after.history).toBe(
       "Looked back at: February (Med-Surg, published)",

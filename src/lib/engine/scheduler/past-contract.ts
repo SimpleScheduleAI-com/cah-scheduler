@@ -8,8 +8,10 @@
  *
  * The unit of measure is hours over the whole schedule period, every unit's
  * shifts together, never one week. It is an order of choice below the fairness
- * order: a move that makes anything in that order, or the cover, worse for
- * anyone is not made. The runner calls it once, on the build already picked.
+ * order: a move that makes anything in that order, or the cover, worse is not
+ * made. That order counts regular nurses only, so what the shift does to the
+ * per-diem nurse's weekends is asked here (1.41.1). The runner calls it once,
+ * on the build already picked.
  */
 import { preferenceChecks } from "@/lib/scenarios/preference-misses";
 import type {
@@ -45,6 +47,7 @@ import { byStaffName } from "./staff-order";
 import type { SchedulerState } from "./state";
 import type { AssignmentDraft, SchedulerContext } from "./types";
 import { buildStateFrom } from "./understaffed";
+import { newWeekendOver } from "./weekend-limit";
 import { coverRefusal } from "./weekend-share-step";
 
 const EPS = 1e-9;
@@ -86,11 +89,15 @@ export function pastContractHours(
   return hoursAgainstContract(rows, context).filter((h) => past(h) > EPS);
 }
 
-/** Whom `cost` gives more hours past contract than `fairness` does; null when nobody. */
+/**
+ * Whom `cost` gives more hours past contract than `fairness` does; null when
+ * nobody. `rateOf`: a nurse's pay for an hour, when it is known.
+ */
 export function extraContractHours(
   cost: readonly AssignmentDraft[],
   fairness: readonly AssignmentDraft[],
   context: SchedulerContext,
+  rateOf: (staffId: string) => number | null | undefined,
 ): ExtraContractHours | null {
   const inFairness = new Map(
     hoursAgainstContract(fairness, context).map((h) => [h.staffId, h]),
@@ -114,12 +121,25 @@ export function extraContractHours(
         ? sum + r.durationHours
         : sum;
     }, 0);
+  const perDiemInFairness = [...extraByRole].every(
+    ([role, hours]) =>
+      perDiemHours(fairness, role) - perDiemHours(cost, role) >= hours - EPS,
+  );
+  const roleOf = (id: string) => context.staffMap.get(id)?.role;
+  const isPerDiem = (id: string) =>
+    context.staffMap.get(id)?.employmentType === "per_diem";
+  const costsMore = nurses.every((n) =>
+    fairness.every((r) => {
+      if (!isPerDiem(r.staffId) || roleOf(r.staffId) !== roleOf(n.staffId))
+        return true;
+      const [theirs, own] = [rateOf(r.staffId), rateOf(n.staffId)];
+      return theirs != null && own != null && theirs > own;
+    }),
+  );
   return {
     nurses,
-    perDiemInFairness: [...extraByRole].every(
-      ([role, hours]) =>
-        perDiemHours(fairness, role) - perDiemHours(cost, role) >= hours - EPS,
-    ),
+    perDiemInFairness,
+    ...(perDiemInFairness && costsMore ? { perDiemCostsMore: true } : {}),
   };
 }
 
@@ -164,6 +184,8 @@ function give(
   if (others.some((s) => s.id === to.id)) return null;
   if (row.isChargeNurse && !canBeCharge(to)) return null;
   if (isWeekend(shift.date) && to.weekendExempt) return null;
+  const weekends = newWeekendOver(to.id, shift.date, state, context);
+  if (weekends.limit || weekends.run) return null;
   if (preferenceChecks(to.preferences, shift.date, shift.shiftType).misses > 0)
     return null;
   if (endsOnLeave(to.id, shift, context.staffLeaves)) return null;
@@ -201,11 +223,12 @@ function give(
  * `rows` after every shift a per-diem nurse can take from a regular nurse of
  * the same role past contract hours has been given to one. Per-diem nurses only:
  * never agency, never another regular nurse. No move takes the giving nurse
- * below contract. The nurse most past contract gives first; of that nurse's
- * shifts, first those of weeks that keep their contract hours without them, the
- * latest first; the per-diem nurse with the fewest hours in the period takes.
- * Ties go by name (`byStaffName`), never by id. The input is not changed, and
- * comes back itself when there is nothing to move.
+ * below contract, for the period or for a week (`cutsBelowContract`, as every
+ * trade since 1.37.5). The nurse most past contract gives first, the latest
+ * shift first. Whose turn it is to take: a nurse of this unit before one of
+ * another unit, on a weekend the fewest weekends in the period, then the fewest
+ * hours. Ties go by name (`byStaffName`), never by id. The input is not
+ * changed, and comes back itself when there is nothing to move.
  */
 export function settlePastContract(
   rows: AssignmentDraft[],
@@ -233,28 +256,43 @@ export function settlePastContract(
           outsidePeriodHours(s.id, context, period),
       ]),
     );
-    const takers = [...perDiem].sort(
-      (a, b) => hoursOf.get(a.id)! - hoursOf.get(b.id)! || byStaffName(a, b),
-    );
+    const visits = (s: StaffInfo) => (isHomeStaff(s, context) ? 0 : 1);
+    const takersOn = (date: string) => {
+      const weekends = new Map(
+        perDiem.map((s) => [
+          s.id,
+          isWeekend(date) ? state.getWeekendCount(s.id) : 0,
+        ]),
+      );
+      return [...perDiem].sort(
+        (a, b) =>
+          visits(a) - visits(b) ||
+          weekends.get(a.id)! - weekends.get(b.id)! ||
+          hoursOf.get(a.id)! - hoursOf.get(b.id)! ||
+          byStaffName(a, b),
+      );
+    };
     for (const giver of givers) {
       const from = person(giver.staffId);
-      const cutsWeek = (a: AssignmentDraft): number => {
+      const cutsWeek = (a: AssignmentDraft): boolean => {
         const hours = state.getWeeklyHours(from.id, a.date);
-        return cutsBelowContract(from, hours, hours - a.durationHours) ? 1 : 0;
+        return cutsBelowContract(from, hours, hours - a.durationHours);
       };
       const shifts = list
         .filter(
-          (a) => a.staffId === from.id && a.durationHours <= past(giver) + EPS,
+          (a) =>
+            a.staffId === from.id &&
+            a.durationHours <= past(giver) + EPS &&
+            !cutsWeek(a),
         )
         .sort(
           (a, b) =>
-            cutsWeek(a) - cutsWeek(b) ||
             b.date.localeCompare(a.date) ||
             b.startTime.localeCompare(a.startTime),
         );
       for (const row of shifts) {
         state.removeAssignment(row);
-        for (const to of takers) {
+        for (const to of takersOn(row.date)) {
           if (to.role !== from.role) continue;
           const next = give(list, row, to, state, context);
           if (!next) continue;
