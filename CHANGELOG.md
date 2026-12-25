@@ -6,6 +6,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.39.2] - 2026-12-25
+
+Corrections after a second walk through the "By nurse" view: what must be fixed was hard to find, the
+keyboard could take a nurse off a shift by accident, and some "Next step" lines were not true. The
+schedules made and the rules are the same. No database change.
+
+### Added
+
+- **"Still to fix" lists every broken rule,** not only shortages, with the day, the shift and the
+  person, under the grid in both views. It has as many lines as the red count; what locks Publish comes
+  first, under its own count. A line opens the shift.
+- A red line beside the "By nurse | By day" switch names the first two. It takes no height from the
+  grid. "See which" goes to the list.
+
+### Fixed
+
+- **The shift window opens with the keyboard on its heading,** not on "Remove", and closing it goes
+  back to the box or line that opened it. The same for the "Shift Issues" window.
+- **"Next step" is true for the page it is on:** with Publish locked it leads to what must be fixed;
+  with open gaps it says so; Schedule Variants speaks of the schedule chosen there; the schedule list
+  names the empty schedule and leaves the generated ones alone.
+- "Getting Started" on the dashboard ticks "Generate" once a schedule is generated, and names an empty
+  one beside it as its own step. "Review units & rules", ticked by the import, reads "Set up units &
+  rules".
+- The shift window says "Per Diem", "Full Time" and "Part Time" like the Staff page, and "Hours against
+  contract" no longer says "FTE". On a phone "Per Diem" stands under the name instead of being cut.
+
+### Files
+
+- New: `src/lib/schedules/must-fix.ts`, `src/components/schedule/must-fix-list.tsx`,
+  `use-harmless-focus.ts`
+- `src/lib/onboarding/guide.ts` (`gettingStartedSteps`, `NudgePage`), `guide-nudge.tsx`, the schedule
+  page, the schedule list and its route (`hasAssignments`), the variants page, the dashboard
+- `src/components/schedule/nurse-grid.tsx`, `schedule-views.tsx`, `assignment-dialog.tsx`,
+  `shift-violations-modal.tsx`, `src/lib/schedules/nurse-grid.ts`
+- Tests: new `schedules/must-fix`; `onboarding/guide`, `schedules/nurse-grid`,
+  `schedules/nurse-grid-page`
+- Documents: `CLAUDE.md`, `docs/09`, `11`, `docs/ARCHITECTURE.md`
+
 ## [1.39.1] - 2026-12-25
 
 Corrections after a walk through the "By nurse" view in a browser: the grid was right, but two

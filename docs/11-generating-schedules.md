@@ -280,7 +280,7 @@ Shown in **red**. These represent situations that are unsafe or non-compliant â€
 > **Publish is blocked while a rule that protects a nurse is broken.** If the schedule breaks one (rest between shifts, 60 hours, overlapping shifts, approved leave, competency, days in a row, per-diem availability, unit training, on-call limits), the Publish button shows a lock icon and displays how many issues must be fixed first. If the only problems are open staffing gaps (too few staff, no charge nurse, no supervisor for a Level 2 nurse, over the patient-to-nurse ratio), the button reads "Publish with N open gaps" and asks for a reason, which is recorded in the audit trail.
 
 - Each red entry shows the rule that was broken and how many shifts are affected.
-- Click any **red-bordered shift** in the grid to open the assignment dialog and fix it manually.
+- **Still to fix**, under the grid, lists each one with its day, shift and person. Click a line, or any **red-bordered shift** in the grid, to open the shift and fix it.
 
 ### Soft Violations â€” Schedule Quality
 

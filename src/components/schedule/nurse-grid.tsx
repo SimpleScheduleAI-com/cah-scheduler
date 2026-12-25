@@ -202,7 +202,8 @@ export function NurseGrid<S extends NurseGridShift>({
         onFocus={(e) => {
           const box = boxOf(e.target);
           if (box) setStop(box.dataset.box!);
-          showTip(e.target);
+          // Not after a click: the keyboard alone needs it shown on focus.
+          if (e.target.matches(":focus-visible")) showTip(e.target);
         }}
         onBlur={() => setTip(null)}
         onClick={() => setTip(null)}
@@ -268,7 +269,6 @@ export function NurseGrid<S extends NurseGridShift>({
           </GroupTable>
         )}
       </div>
-      <Gaps gaps={grid.gaps} onShiftClick={onShiftClick} />
       {tip &&
         createPortal(
           // The box's own name says the same to a screen reader.
@@ -291,50 +291,6 @@ export function NurseGrid<S extends NurseGridShift>({
 /** Which box: one person's on a shift, or the cover of the shift. */
 const boxId = (shift: { id: string }, staffId = "cover") =>
   `${shift.id}|${staffId}`;
-
-/** How many gaps are listed before "Show all". */
-const GAPS_SHOWN = 8;
-
-/** What is short, in words: the cover rows have room for a number only. */
-function Gaps<S extends NurseGridShift>({
-  gaps,
-  onShiftClick,
-}: {
-  gaps: Grid<S>["gaps"];
-  onShiftClick: (shift: S) => void;
-}) {
-  const [all, setAll] = useState(false);
-  if (gaps.length === 0) return null;
-  return (
-    <div className="mt-3 text-sm print:hidden">
-      <p className="font-medium text-red-700 dark:text-red-400">
-        Still to fix, click a line to open the shift:
-      </p>
-      <ul className="mt-1 gap-x-6 sm:columns-2 xl:columns-3">
-        {(all ? gaps : gaps.slice(0, GAPS_SHOWN)).map((g) => (
-          <li key={g.shift.id}>
-            <button
-              type="button"
-              onClick={() => onShiftClick(g.shift)}
-              className="cursor-pointer text-left underline-offset-2 hover:underline"
-            >
-              {g.text}
-            </button>
-          </li>
-        ))}
-      </ul>
-      {gaps.length > GAPS_SHOWN && (
-        <button
-          type="button"
-          onClick={() => setAll(!all)}
-          className="mt-1 cursor-pointer text-xs font-medium text-primary underline"
-        >
-          {all ? "Show fewer" : `Show all ${gaps.length}`}
-        </button>
-      )}
-    </div>
-  );
-}
 
 function GroupTable({
   days,
@@ -455,7 +411,7 @@ function PersonRow<S extends NurseGridShift>({
         <span className="block truncate">
           {row.name}
           {row.note && (
-            <span className="ml-1.5 text-[10px] font-normal text-muted-foreground print:text-[7px]">
+            <span className="text-[10px] font-normal text-muted-foreground max-sm:block max-sm:truncate max-sm:leading-none sm:ml-1.5 print:ml-1.5 print:inline print:text-[7px]">
               {row.note}
             </span>
           )}

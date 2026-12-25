@@ -13,7 +13,7 @@ import { useOnboarding } from "@/lib/onboarding/use-onboarding";
 import {
   LEARN_STEPS,
   learnProgress,
-  isPastStaffReview,
+  gettingStartedSteps,
 } from "@/lib/onboarding/guide";
 import { AttentionList } from "@/components/queue/attention-list";
 import type { QueueLine } from "@/lib/queue/queue-line";
@@ -284,43 +284,7 @@ export default function DashboardPage() {
   // it can never drift from the sidebar beacon or nudges. Steps 5-6 are where
   // new users previously got lost (nothing pointed from "schedule created" to
   // "generate and publish it").
-  const activeSchedule = counts?.activeSchedule ?? null;
-  const scheduleHref = activeSchedule
-    ? `/schedule/${activeSchedule.id}`
-    : "/schedule";
-  const hasPublished = (counts?.publishedCount ?? 0) > 0;
-  const gettingStartedSteps = [
-    {
-      label: "Import your staff roster",
-      done: (counts?.staffCount ?? 0) > 0,
-      href: "/setup",
-    },
-    {
-      label: "Review your staff",
-      done: counts ? isPastStaffReview(flags, counts) : flags.staffReviewed,
-      href: "/staff",
-    },
-    {
-      label: "Review units & rules",
-      done: (counts?.unitsCount ?? 0) > 0,
-      href: "/settings/units",
-    },
-    {
-      label: "Create a schedule period",
-      done: (counts?.scheduleCount ?? 0) > 0,
-      href: "/schedule",
-    },
-    {
-      label: "Generate the schedule",
-      done: Boolean(activeSchedule?.hasAssignments) || flags.celebrated,
-      href: scheduleHref,
-    },
-    {
-      label: "Review and publish it",
-      done: hasPublished || flags.celebrated,
-      href: scheduleHref,
-    },
-  ];
+  const steps = gettingStartedSteps(counts, flags);
   // Card is visible while the first cycle is in flight (S0–S4) and not dismissed.
   const inFirstCycleStages =
     guide?.stage === "S0" ||
@@ -458,7 +422,7 @@ export default function DashboardPage() {
                   reopen this anytime from the ? button in the sidebar.
                 </p>
                 <ol className="mt-4 space-y-2">
-                  {gettingStartedSteps.map((step, i) => (
+                  {steps.map((step, i) => (
                     <li key={i} className="flex items-center gap-3">
                       <span
                         className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-all duration-300 ${

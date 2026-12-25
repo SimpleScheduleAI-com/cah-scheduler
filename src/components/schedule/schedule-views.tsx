@@ -44,11 +44,14 @@ export function ScheduleViews({
   onViewChange,
   byNurse,
   byDay,
+  aside,
 }: {
   view: ScheduleView;
   onViewChange: (next: ScheduleView) => void;
   byNurse: React.ReactNode;
   byDay: React.ReactNode;
+  /** One line beside the switch, so it takes no height from the grid. */
+  aside?: React.ReactNode;
 }) {
   return (
     <Tabs
@@ -56,14 +59,17 @@ export function ScheduleViews({
       onValueChange={(next) => onViewChange(next === "day" ? "day" : "nurse")}
       className="min-w-0 print:block"
     >
-      <TabsList aria-label="View of the schedule" className="mb-2 print:hidden">
-        <TabsTrigger value="nurse" className="px-4">
-          By nurse
-        </TabsTrigger>
-        <TabsTrigger value="day" className="px-4">
-          By day
-        </TabsTrigger>
-      </TabsList>
+      <div className="mb-2 flex items-center gap-x-4 gap-y-2 max-md:flex-wrap print:hidden">
+        <TabsList aria-label="View of the schedule">
+          <TabsTrigger value="nurse" className="px-4">
+            By nurse
+          </TabsTrigger>
+          <TabsTrigger value="day" className="px-4">
+            By day
+          </TabsTrigger>
+        </TabsList>
+        {aside}
+      </div>
       <TabsContent value="nurse" className="min-w-0">
         {byNurse}
       </TabsContent>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { roleLabel } from "@/lib/staffing/labels";
+import { EMPLOYMENT_LABELS, roleLabel } from "@/lib/staffing/labels";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import { formatCounts, overQualifiedLine } from "@/lib/staffing/coverage";
 import { isWorkingStatus } from "@/lib/staffing/working-status";
 import type { Coverage } from "@/lib/staffing/coverage";
 import { flagSentence } from "@/lib/schedules/flag-names";
+import { useHarmlessFocus } from "@/components/schedule/use-harmless-focus";
 import type { ShiftNeed } from "@/lib/staffing/need";
 
 interface ShiftAssignment {
@@ -102,6 +103,7 @@ export function AssignmentDialog({
   onAssign: (shiftId: string, staffId: string, isChargeNurse: boolean) => void;
   onRemove: (assignmentId: string) => void;
 }) {
+  const focus = useHarmlessFocus();
   const [availableStaff, setAvailableStaff] = useState<StaffOption[]>([]);
   const [assignedContext, setAssignedContext] = useState<
     Map<string, StaffOption>
@@ -173,7 +175,7 @@ export function AssignmentDialog({
         }
         if (ctx?.employmentType === "per_diem") {
           score += 40;
-          reasons.push("PRN: send home before regular staff");
+          reasons.push("Per diem: send home before regular staff");
         } else if (ctx?.employmentType === "agency") {
           score += 50;
           reasons.push("Agency: send home before permanent staff");
@@ -233,9 +235,12 @@ export function AssignmentDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent
+        {...focus.content}
+        className="max-h-[85vh] overflow-y-auto sm:max-w-lg"
+      >
         <DialogHeader>
-          <DialogTitle>
+          <DialogTitle {...focus.heading} className="outline-none">
             {shift.name}, {formatDay(shift.date)}
           </DialogTitle>
         </DialogHeader>
@@ -471,13 +476,6 @@ export function AssignmentDialog({
 
           {/* Available staff */}
           {(() => {
-            const employmentLabels: Record<string, string> = {
-              full_time: "FT",
-              part_time: "PT",
-              per_diem: "PRN",
-              float: "Float",
-              agency: "Agency",
-            };
             const eligible = availableStaff.filter((s) => s.eligible);
             const ineligible = availableStaff.filter((s) => !s.eligible);
 
@@ -543,7 +541,7 @@ export function AssignmentDialog({
                                   {roleLabel(s.role)}
                                 </Badge>
                                 <span className="text-xs text-muted-foreground">
-                                  {employmentLabels[s.employmentType] ||
+                                  {EMPLOYMENT_LABELS[s.employmentType] ||
                                     s.employmentType}
                                 </span>
                                 <span className="text-xs text-muted-foreground">

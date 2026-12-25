@@ -145,8 +145,6 @@ export interface NurseGrid<S> {
     name: string;
     cells: ((GridCover & { shift: S }) | null)[];
   }[];
-  /** Every shift with a gap, in words: "Thu, Jan 14, day: short 1 LVN". */
-  gaps: { shift: S; text: string }[];
 }
 
 /** An evening or on-call shift is left from older data; its hours count, so it shows. */
@@ -389,7 +387,7 @@ export function buildNurseGrid<S extends NurseGridShift>(
       rows: people.sort(byName).map(rowOf),
     }));
 
-  if (isEmpty) return { isEmpty, days, groups, cover: [], gaps: [] };
+  if (isEmpty) return { isEmpty, days, groups, cover: [] };
 
   const cover = (["day", "night"] as const).map((type) => {
     const byDate = new Map<string, S>();
@@ -405,26 +403,5 @@ export function buildNurseGrid<S extends NurseGridShift>(
     };
   });
 
-  const gaps = days.flatMap((_, i) =>
-    cover.flatMap(({ name, cells }) => {
-      const c = cells[i];
-      if (!c) return [];
-      const missing = [
-        ...(c.short ? [`short ${formatCounts(c.shift.coverage!.short)}`] : []),
-        ...(c.noCharge ? ["no charge nurse"] : []),
-      ];
-      // A broken rule about the shift that neither of those explains.
-      const words = missing.length > 0 ? missing : c.notes;
-      return words.length > 0
-        ? [
-            {
-              shift: c.shift as S,
-              text: `${formatDay(c.shift.date)}, ${name.toLowerCase()}: ${words.join(", ")}`,
-            },
-          ]
-        : [];
-    }),
-  );
-
-  return { isEmpty, days, groups, cover, gaps };
+  return { isEmpty, days, groups, cover };
 }

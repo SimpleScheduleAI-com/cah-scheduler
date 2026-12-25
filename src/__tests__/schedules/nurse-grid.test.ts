@@ -325,34 +325,6 @@ describe("the words beside a name", () => {
   });
 });
 
-describe("what is short, in words", () => {
-  it("is listed by day, the day shift first, and nothing when all is covered", () => {
-    const full = [["Ann", { isChargeNurse: true }], ["Bea"]] as Parameters<
-      typeof shift
-    >[3];
-    const g = grid({
-      shifts: [
-        shift("n5", "2027-01-05", "night", [["Ann"], ["Bea"]]),
-        shift("n4", "2027-01-04", "night", full),
-        shift("d5", "2027-01-05", "day", [["Cy", { isChargeNurse: true }]]),
-        shift("d4", "2027-01-04", "day", full),
-      ],
-      ruleBroken: [
-        { shiftId: "d4", description: "7 patients per nurse" },
-        { shiftId: "d5", description: "Has 1 RN of 2" },
-      ],
-    });
-    expect(g.gaps.map((x) => [x.shift.id, x.text])).toEqual([
-      ["d4", "Mon, Jan 4, day: 7 patients per nurse"],
-      ["d5", "Tue, Jan 5, day: short 1 RN"],
-      ["n5", "Tue, Jan 5, night: no charge nurse"],
-    ]);
-    expect(
-      grid({ shifts: [shift("d4", "2027-01-04", "day", full)] }).gaps,
-    ).toEqual([]);
-  });
-});
-
 describe("a schedule with nothing generated", () => {
   it("has names, blank days and leave, but no cover, hours or gaps", () => {
     const g = grid({
@@ -372,7 +344,6 @@ describe("a schedule with nothing generated", () => {
     });
     expect(g.isEmpty).toBe(true);
     expect(g.cover).toEqual([]);
-    expect(g.gaps).toEqual([]);
     expect(g.groups[0].rows[0].hours).toBeNull();
     expect(cell(g, "Ann", "2027-01-05").onLeave).toBe(true);
   });

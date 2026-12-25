@@ -12,6 +12,8 @@ import type { FoldedLine } from "@/lib/scenarios/variant-wording";
 import { GuideDot } from "@/components/ui/guide-dot";
 import { useToast } from "@/components/ui/toast";
 import { guideForSchedule } from "@/lib/onboarding/guide";
+import { MustFixList } from "@/components/schedule/must-fix-list";
+import { mustFix, mustFixSummary } from "@/lib/schedules/must-fix";
 import { flagName } from "@/lib/schedules/flag-names";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
 import { ScheduleGrid } from "@/components/schedule/schedule-grid";
@@ -697,8 +699,17 @@ export default function ScheduleBuilderPage() {
   const openSchedule = {
     status: schedule.status,
     hasAssignments: assignmentCount > 0,
+    blocking: gate?.blocking.length,
+    gaps: gate?.gaps.length,
   };
   const guide = appGuide && guideForSchedule(appGuide, openSchedule);
+
+  // Nothing to fix in a schedule that is not generated yet.
+  const fix = mustFix(
+    wording.showViolationList ? (evaluation?.hardViolations ?? NONE) : NONE,
+    schedule.shifts,
+  );
+  const toFix = mustFixSummary(fix);
 
   // Build violations maps for the grid
   // hardViolationMap  → red border + "N hard" badge
@@ -962,7 +973,7 @@ export default function ScheduleBuilderPage() {
 
       {/* All that is not the schedule stays off paper. */}
       <div className="print:hidden">
-        <GuideNudge openSchedule={openSchedule} />
+        {!generating && <GuideNudge open={openSchedule} />}
 
         {changeNote && (
           <Alert className="mb-4 border-amber-500 bg-amber-50 dark:bg-amber-950/20">
@@ -1017,16 +1028,14 @@ export default function ScheduleBuilderPage() {
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {wording.card.subline}
-                  {wording.showViolationList &&
-                    evaluation &&
-                    evaluation.hardViolations.length > 0 && (
-                      <>
-                        {". "}
-                        <a href="#rules-broken" className="underline">
-                          See which
-                        </a>
-                      </>
-                    )}
+                  {toFix && (
+                    <>
+                      {". "}
+                      <a href="#still-to-fix" className="underline">
+                        See which
+                      </a>
+                    </>
+                  )}
                 </p>
               </div>
             </CardContent>
@@ -1060,6 +1069,21 @@ export default function ScheduleBuilderPage() {
           <ScheduleViews
             view={view}
             onViewChange={setView}
+            aside={
+              toFix && (
+                <p className="flex min-w-0 items-baseline gap-2 text-sm text-red-700 dark:text-red-400">
+                  <span className="truncate font-medium" title={toFix.named}>
+                    {toFix.named}
+                  </span>
+                  {toFix.more && (
+                    <span className="shrink-0 font-medium">{toFix.more}</span>
+                  )}
+                  <a href="#still-to-fix" className="shrink-0 underline">
+                    See which
+                  </a>
+                </p>
+              )
+            }
             byNurse={
               <NurseGrid
                 source={schedule.nurseGrid}
@@ -1086,6 +1110,11 @@ export default function ScheduleBuilderPage() {
                 />
               </>
             }
+          />
+          <MustFixList
+            fix={fix}
+            published={isPublished}
+            onShiftClick={handleShiftClick}
           />
         </CardContent>
       </Card>
@@ -1167,7 +1196,7 @@ export default function ScheduleBuilderPage() {
               <div className="mb-6 grid gap-4 md:grid-cols-2">
                 {evaluation.hardViolations.length > 0 &&
                   wording.showViolationList && (
-                    <Card id="rules-broken" className="border-red-200">
+                    <Card className="border-red-200">
                       <CardHeader className="pb-2">
                         <CardTitle className="text-sm text-red-600">
                           Compliance Rules Broken —{" "}
@@ -1197,9 +1226,9 @@ export default function ScheduleBuilderPage() {
                             ))}
                         </ul>
                         <p className="mt-3 text-xs text-muted-foreground">
-                          {view === "nurse"
-                            ? "Every short shift is listed under the grid above, and a person a rule is broken for has a red box in it. Click either to open the shift and fix it."
-                            : "Click any highlighted shift in the grid above for details and to manually fix it."}
+                          Each one is listed under the grid above, with its day
+                          and shift. Click its line to open the shift and fix
+                          it.
                         </p>
                       </CardContent>
                     </Card>
@@ -1357,9 +1386,9 @@ export default function ScheduleBuilderPage() {
                   Hours against contract
                 </summary>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Contract is each nurse&apos;s FTE over this schedule&apos;s
-                  dates, less approved leave and less the hours already held in
-                  other units.
+                  Contract is the hours each nurse is hired for over this
+                  schedule&apos;s dates, less approved leave and less the hours
+                  already held in other units.
                 </p>
                 <table className="mt-2 w-full text-sm">
                   <thead>

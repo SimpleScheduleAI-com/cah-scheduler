@@ -199,21 +199,106 @@ export function deriveGuide(
   return { ...base, stage: "S7", beaconHref: null };
 }
 
+/** The schedule a page shows. */
+export interface OpenSchedule {
+  id?: string;
+  status: string;
+  hasAssignments: boolean;
+  /** Broken rules that lock Publish, and open gaps; left out until checked. */
+  blocking?: number;
+  gaps?: number;
+}
+
+/** What is on screen, where the next step depends on it. */
+export interface NudgePage {
+  /** A schedule's own page, or the one chosen on the variants page. */
+  open?: OpenSchedule;
+  /** The schedule list: every draft on it. */
+  drafts?: readonly { id: string; name: string; hasAssignments: boolean }[];
+}
+
 /**
  * The guide on the page of one schedule. The stage is derived from the app's
  * active schedule, which may be another one than the page shows; asking to
  * generate or publish must go by the schedule that is open, or following it
- * would replace a finished schedule because another is still empty.
+ * would replace a finished schedule because another is still empty. While
+ * Publish is locked no dot points at it.
  */
-export function guideForSchedule(
-  guide: Guide,
-  open: { status: string; hasAssignments: boolean },
-): Guide {
+export function guideForSchedule(guide: Guide, open: OpenSchedule): Guide {
   if (guide.stage !== "S3" && guide.stage !== "S4") return guide;
   if (open.status !== "draft") return { ...guide, stage: "S7", dot: null };
   return open.hasAssignments
-    ? { ...guide, stage: "S4", dot: "publish" }
+    ? { ...guide, stage: "S4", dot: open.blocking ? null : "publish" }
     : { ...guide, stage: "S3", dot: "generate" };
+}
+
+export interface GettingStartedStep {
+  label: string;
+  done: boolean;
+  href: string;
+}
+
+/** The dashboard's "Getting Started" list. */
+export function gettingStartedSteps(
+  o: OnboardingCounts | null,
+  flags: GuideFlags,
+): GettingStartedStep[] {
+  const active = o?.activeSchedule ?? null;
+  const activeHref = active ? `/schedule/${active.id}` : "/schedule";
+  const generated = (o?.generatedCount ?? 0) > 0 || flags.celebrated;
+  // The active schedule is the one furthest from done: with another generated,
+  // an empty one is still to do, and the one to publish is on the list.
+  const oneStillEmpty =
+    generated &&
+    !flags.celebrated &&
+    active !== null &&
+    active.status !== "published" &&
+    !active.hasAssignments;
+  return [
+    {
+      label: "Import your staff roster",
+      done: (o?.staffCount ?? 0) > 0,
+      href: "/setup",
+    },
+    {
+      label: "Review your staff",
+      done: o ? isPastStaffReview(flags, o) : flags.staffReviewed,
+      href: "/staff",
+    },
+    {
+      label: "Set up units & rules",
+      done: (o?.unitsCount ?? 0) > 0,
+      href: "/settings/units",
+    },
+    {
+      label: "Create a schedule period",
+      done: (o?.scheduleCount ?? 0) > 0,
+      href: "/schedule",
+    },
+    ...(oneStillEmpty
+      ? [
+          {
+            label: "Generate the first schedule",
+            done: true,
+            href: "/schedule",
+          },
+          {
+            label: "Generate the schedule that is still empty",
+            done: false,
+            href: activeHref,
+          },
+        ]
+      : [
+          { label: "Generate the schedule", done: generated, href: activeHref },
+        ]),
+    {
+      label: oneStillEmpty
+        ? "Review and publish what is generated"
+        : "Review and publish it",
+      done: (o?.publishedCount ?? 0) > 0 || flags.celebrated,
+      href: oneStillEmpty ? "/schedule" : activeHref,
+    },
+  ];
 }
 
 // ===========================================================================
@@ -598,6 +683,63 @@ function getLearnNudge(
   return null;
 }
 
+/** An open schedule with shifts filled, on its own page: what stands before publishing. */
+function reviewNudge({ blocking = 0, gaps = 0 }: Partial<OpenSchedule>): Nudge {
+  const list = { href: "#still-to-fix" };
+  if (blocking > 0) {
+    const one = blocking === 1;
+    return {
+      message: `${blocking} ${one ? "issue" : "issues"} must be fixed before you can publish. ${one ? "It is" : "They are"} listed under the grid.`,
+      ...list,
+      linkLabel: one ? "See it" : "See them",
+    };
+  }
+  if (gaps > 0) {
+    const one = gaps === 1;
+    return {
+      message: `${gaps} staffing ${one ? "gap is" : "gaps are"} still open. Fill ${one ? "it" : "them"}, or publish with a reason (at the top of this page).`,
+      ...list,
+      linkLabel: one ? "See it" : "See them",
+    };
+  }
+  return {
+    message:
+      "Review the grid, then hit Publish (at the top of this page) to make it official.",
+  };
+}
+
+/** The schedule list, by the drafts on it: some may be generated and some not. */
+function listNudge(drafts: NonNullable<NudgePage["drafts"]>): Nudge {
+  const empty = drafts.filter((d) => !d.hasAssignments);
+  const filled = drafts.length - empty.length;
+  if (filled === 0)
+    return {
+      message: `Open ${empty.length === 1 ? "your" : "a"} schedule below, then click Generate Schedule.`,
+    };
+  if (empty.length === 0)
+    return filled === 1
+      ? {
+          message:
+            "Your schedule is generated. Open it to review and publish it.",
+          href: `/schedule/${drafts[0].id}`,
+          linkLabel: "Open schedule",
+        }
+      : {
+          message:
+            "Your schedules are generated. Open each one to review and publish it.",
+        };
+  const rest = "The rest are ready to review.";
+  return empty.length === 1
+    ? {
+        message: `${empty[0].name} has nothing generated yet: open it and click Generate Schedule. ${rest}`,
+        href: `/schedule/${empty[0].id}`,
+        linkLabel: `Open ${empty[0].name}`,
+      }
+    : {
+        message: `${empty.length} schedules have nothing generated yet: open them and click Generate Schedule. ${rest}`,
+      };
+}
+
 /**
  * The one-line contextual nudge for a given stage + page. Audience is nurse
  * managers; copy never references a pilot. Returns null when the current page
@@ -611,12 +753,20 @@ export function getNudge(
   visits?: LearnVisitFlags,
   /** On the variants page: false while no options are on screen. */
   optionsShown = true,
+  page: NudgePage = {},
 ): Nudge | null {
   // S6 guided practice loop — only speaks while practice is active.
   if (stage === "S6") {
     if (!practice?.active) return null;
     return getLearnNudge(pathname, practice, visits ?? NO_VISITS);
   }
+
+  if (
+    (stage === "S3" || stage === "S4") &&
+    isScheduleList(pathname) &&
+    page.drafts?.length
+  )
+    return listNudge(page.drafts);
 
   switch (stage) {
     case "S0":
@@ -668,6 +818,12 @@ export function getNudge(
             "Click Generate Schedule (at the top of this page). The app fills the grid for you and shows how far it is; a larger unit takes longer.",
         };
       }
+      if (pathname.startsWith("/scenarios") && page.open) {
+        return {
+          message:
+            "Click Generate Schedule. The options appear below; afterwards, publish it from the Schedule page.",
+        };
+      }
       if (pathname.startsWith("/scenarios")) {
         return {
           message:
@@ -685,17 +841,23 @@ export function getNudge(
 
     case "S4":
       if (isScheduleDetail(pathname)) {
+        return reviewNudge(page.open ?? {});
+      }
+      if (pathname.startsWith("/scenarios") && page.open) {
         return {
-          message:
-            "Review the grid, then hit Publish (at the top of this page) to make it official.",
+          message: optionsShown
+            ? "This schedule is generated. See its options below, then open it to review and publish it."
+            : "This schedule has staff on it. Open it to review and publish it.",
+          href: `/schedule/${page.open.id ?? activeScheduleId}`,
+          linkLabel: "Open schedule",
         };
       }
       if (isScheduleList(pathname) || pathname.startsWith("/scenarios")) {
         return {
           message:
             optionsShown || !pathname.startsWith("/scenarios")
-              ? "Your schedule is generated — open it and hit Publish."
-              : "A schedule is ready to publish. Choose it below to see its options, or open it and hit Publish.",
+              ? "Your schedule is generated. Open it to review and publish it."
+              : "A schedule is generated. Choose it below to see its options, or open it to review and publish it.",
           href: activeScheduleId
             ? `/schedule/${activeScheduleId}`
             : "/schedule",

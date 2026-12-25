@@ -134,7 +134,8 @@ it("the page has the counts, then the grid, then every other box (1.39.1)", () =
   const at = [
     "{/* Summary cards */}",
     "<ScheduleViews",
-    'id="rules-broken"',
+    "<MustFixList",
+    "Compliance Rules Broken —",
     "Fairness Flags —",
     "<WeekendShareNote",
     "<LaborCostCard",

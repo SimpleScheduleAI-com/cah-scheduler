@@ -1,7 +1,8 @@
 import { db } from "@/db";
-import { scenario, schedule, unit as unitTable } from "@/db/schema";
-import { ne } from "drizzle-orm";
+import { assignment, scenario, schedule, unit as unitTable } from "@/db/schema";
+import { ne, notInArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { WORKING_STATUS_EXCLUDED } from "@/lib/staffing/working-status";
 import { matchUnitName } from "@/lib/units/names";
 import { loadHistorySchedules } from "@/lib/history/load-real-work";
 import { notCountedLine } from "@/lib/history/record-schedules";
@@ -28,11 +29,20 @@ export async function GET() {
       .all()
       .map((r) => r.id),
   );
+  const withStaff = new Set(
+    db
+      .selectDistinct({ id: assignment.scheduleId })
+      .from(assignment)
+      .where(notInArray(assignment.status, [...WORKING_STATUS_EXCLUDED]))
+      .all()
+      .map((r) => r.id),
+  );
   return NextResponse.json(
     schedules.map((s) => ({
       ...s,
       notCounted: notCountedLine(all, byId.get(s.id)!),
       hasOptions: withOptions.has(s.id),
+      hasAssignments: withStaff.has(s.id),
     })),
   );
 }
