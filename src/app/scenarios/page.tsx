@@ -33,6 +33,10 @@ import { GenerateAllDialog } from "@/components/schedule/generate-all-dialog";
 import { ReplaceDraftDialog } from "@/components/schedule/replace-draft-dialog";
 import { ChangeReasonDialog } from "@/components/schedule/change-reason-dialog";
 import {
+  ApplyExtraHoursDialog,
+  NursesNoteText,
+} from "@/components/schedule/apply-extra-hours-dialog";
+import {
   SCENARIO_NAMES,
   appliedIssuesSentence,
   changesSentence,
@@ -64,12 +68,14 @@ import {
   costCheckNote,
   costDescription,
   costIntro,
+  extraHoursNote,
   finalFillFolded,
   historyLine,
   sortedContractCuts,
   isLegacySchedule,
   lessFairLine,
   overtimeLine,
+  pastContractNote,
   preferencesLine,
   statusBadge,
   variantGridClass,
@@ -270,6 +276,8 @@ function ScenariosPageContent() {
   const [applyNote, setApplyNote] = useState<string | null>(null);
   // A Cost option with contract cuts waiting on the manager's reason (1.28.0).
   const [reasonFor, setReasonFor] = useState<Scenario | null>(null);
+  /** The Cost option whose nurses past contract hours are named before it is applied. */
+  const [extraHoursFor, setExtraHoursFor] = useState<Scenario | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // Draft schedules with exactly these dates, tightest unit first; "Generate
   // all units" is offered only when there are several.
@@ -587,9 +595,12 @@ function ScenariosPageContent() {
   }
 
   // An option with contract cuts (1.28.0) asks for the reason first; the
-  // server refuses it without one. Any other option applies at once.
+  // server refuses it without one. One that gives nurses more hours past
+  // contract (1.41.0) names them first. Any other option applies at once.
   function requestApply(s: Scenario) {
     if ((s.fairnessFigures?.contractCuts?.length ?? 0) > 0) setReasonFor(s);
+    else if (extraHoursNote(s.fairnessFigures, s.figureNames))
+      setExtraHoursFor(s);
     else void handleApply(s.id);
   }
 
@@ -789,7 +800,32 @@ function ScenariosPageContent() {
             </ul>
           </div>
         )}
+        {reasonFor && (
+          <div className="text-sm">
+            <NursesNoteText
+              note={extraHoursNote(
+                reasonFor.fairnessFigures,
+                reasonFor.figureNames,
+              )}
+            />
+          </div>
+        )}
       </ChangeReasonDialog>
+      <ApplyExtraHoursDialog
+        note={
+          extraHoursFor &&
+          extraHoursNote(
+            extraHoursFor.fairnessFigures,
+            extraHoursFor.figureNames,
+          )
+        }
+        onCancel={() => setExtraHoursFor(null)}
+        onConfirm={() => {
+          const s = extraHoursFor;
+          setExtraHoursFor(null);
+          if (s) void handleApply(s.id);
+        }}
+      />
       <ReplaceDraftDialog
         open={confirmDraft !== null}
         assignmentCount={confirmDraft?.assignmentCount ?? 0}
@@ -1153,6 +1189,16 @@ function ScenariosPageContent() {
               const cutsWarning = s.notOffered
                 ? null
                 : contractCutsWarning(s.fairnessFigures, s.figureNames);
+              // Nurses past contract hours (1.41.0): on Fairness Optimized those
+              // no per-diem nurse could relieve, on an offered Cost card those
+              // it gives more of them.
+              const pastContract =
+                s.name === SCENARIO_NAMES.fair
+                  ? pastContractNote(s.fairnessFigures, s.figureNames)
+                  : null;
+              const extraHours = s.notOffered
+                ? null
+                : extraHoursNote(s.fairnessFigures, s.figureNames);
               const nowLine = scheduleNowLine(
                 s.scheduleCostNow,
                 s.estimatedCost,
@@ -1240,6 +1286,7 @@ function ScenariosPageContent() {
                         </>
                       )}
                       <p>{agencyLine(s.facts)}</p>
+                      <NursesNoteText note={pastContract} />
                       {s.status === "selected" && nowLine && (
                         <p className="text-xs text-muted-foreground">
                           {nowLine}
@@ -1259,6 +1306,7 @@ function ScenariosPageContent() {
                     {(costDifference ||
                       costlier ||
                       lessFair ||
+                      extraHours ||
                       s.alsoWorseLine ||
                       changesLine) && (
                       <div className="space-y-1 border-t pt-2 text-sm break-words">
@@ -1268,6 +1316,7 @@ function ScenariosPageContent() {
                             {costlier}
                           </p>
                         )}
+                        <NursesNoteText note={extraHours} />
                         {lessFair && <p>{lessFair}</p>}
                         {s.alsoWorseLine && <p>{s.alsoWorseLine}</p>}
                         {changesLine && (

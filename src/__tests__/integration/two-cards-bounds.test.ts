@@ -10,8 +10,12 @@
  *    selected row;
  *  - its figures are first in the fairness order among the pool members the
  *    audit entry lists;
+ *  - where shifts went from nurses past contract to per-diem nurses (1.41.0),
+ *    its figures are those measured after that (`asShown`), no worse than the
+ *    build's own;
  *  - an offered Cost row is strictly behind it on the order and at least $50
- *    cheaper; one that is not offered holds its pairs and a Cost reason;
+ *    cheaper; it may be level only when it is the very build picked, before
+ *    those shifts moved (1.41.0); one that is not offered holds its pairs and a Cost reason;
  *  - the pool is the builds with the fewest coverage gaps in total (1.25.1:
  *    places short plus shifts without a charge nurse plus shifts without a
  *    supervisor; `coverageGaps`), neither row has more gaps than any of the
@@ -158,6 +162,9 @@ interface Observed {
   fair: {
     storedCandidate: string;
     candidates: Record<string, Summary>;
+    /** The schedule shown, when shifts went to per-diem nurses after the pick (1.41.0). */
+    asShown: Summary | null;
+    perDiemMoves: unknown[];
   };
   cost: {
     storedCandidate: string;
@@ -389,7 +396,7 @@ function allRuns(): Promise<Observed[]> {
             `${sample.name} ${run.unit} seed ${seed}`,
             run,
           );
-          const fairSum = o.fair.candidates[o.fair.storedCandidate];
+          const fairSum = shownSummary(o);
           console.log(
             `[two-cards] ${o.label}: Fairness = ${o.fair.storedCandidate} ($${fairSum?.dollars}); Cost ${
               o.cost.offered
@@ -440,6 +447,9 @@ const SEED1_CUTS = [
 
 const rowOf = (o: Observed, name: string) =>
   o.rows.find((r) => r.name === name)!;
+/** The numbers of the Fairness schedule as shown: the build picked, or what it became (1.41.0). */
+const shownSummary = (o: Observed): Summary =>
+  o.fair.asShown ?? o.fair.candidates[o.fair.storedCandidate];
 const cents = (d: number) => Math.round(d * 100);
 
 describe("two cards: the bounds on generated runs", () => {
@@ -492,8 +502,13 @@ describe("two cards: the bounds on generated runs", () => {
       expect(o.fair.candidates[o.fair.storedCandidate].inPool, o.label).toBe(
         true,
       );
-      expect(figures, o.label).toEqual(
-        o.fair.candidates[o.fair.storedCandidate].figures,
+      expect(o.fair.asShown !== null, o.label).toBe(
+        o.fair.perDiemMoves.length > 0,
+      );
+      // Plus the nurses still past contract (1.41.0), checked in
+      // per-diem-before-past-contract.test.ts.
+      expect({ ...figures, pastContract: undefined }, o.label).toEqual(
+        shownSummary(o).figures,
       );
       for (const [source, c] of members)
         expect(
@@ -509,13 +524,15 @@ describe("two cards: the bounds on generated runs", () => {
       expect(cost.offered, o.label).toBe(o.cost.offered);
       if (!cost.offered) continue;
       expect(cost.notOfferedReason, o.label).toBeNull();
-      expect(
-        compareFairness(
-          rowOf(o, "Fairness Optimized").fairnessFigures!,
-          cost.fairnessFigures!,
-        ),
-        o.label,
-      ).toBeLessThan(0);
+      const order = compareFairness(
+        rowOf(o, "Fairness Optimized").fairnessFigures!,
+        cost.fairnessFigures!,
+      );
+      // Level only as the build picked, before its shifts went to per-diem
+      // nurses (1.41.0).
+      if (o.fair.asShown && o.cost.storedCandidate === o.fair.storedCandidate)
+        expect(order, o.label).toBeLessThanOrEqual(0);
+      else expect(order, o.label).toBeLessThan(0);
       // The build's figures, plus the cuts recorded with it (1.28.0), which
       // the bound below checks.
       // (toEqual reads a field set to undefined as absent.) Every rate is on
@@ -525,6 +542,7 @@ describe("two cards: the bounds on generated runs", () => {
         {
           ...cost.fairnessFigures!,
           contractCuts: undefined,
+          extraHours: undefined,
           pickedOn: undefined,
         },
         o.label,
@@ -667,7 +685,7 @@ describe("two cards: the bounds on generated runs", () => {
       cutting++;
       // No pool build that cuts nobody and covers no less than the Fairness
       // pick was at least $50 cheaper than it (it would have been offered).
-      const fairSum = o.fair.candidates[o.fair.storedCandidate];
+      const fairSum = shownSummary(o);
       for (const [source, c] of Object.entries(o.fair.candidates)) {
         if (!c.inPool || source === o.fair.storedCandidate) continue;
         const coversNoLess =

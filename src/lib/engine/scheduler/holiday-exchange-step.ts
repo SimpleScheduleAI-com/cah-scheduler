@@ -33,15 +33,16 @@ import {
 } from "./weekend-share-step";
 import { decidingFigureOptions } from "./weekends-worked";
 
-/** What speaks against the finished build `shared` compared with `plain`; null when nothing does. */
-export function holidayExchangeRefusal(
+/**
+ * The first way in which `shared` is less fair than `plain`: any step of the
+ * fairness order, nights that end on a nurse's leave, or whole weekends off the
+ * fair numbers. Null when none; an improvement elsewhere never makes up for one.
+ */
+export function lessFairRefusal(
   shared: AssignmentDraft[],
   plain: AssignmentDraft[],
   context: SchedulerContext,
 ): WeekendShareRefusal | null {
-  const less = coverRefusal(shared, plain, context);
-  if (less) return less;
-  if (cutsAContractWeek(shared, plain, context)) return "below contract";
   const figuresOf = (list: AssignmentDraft[]) => ({
     ...fairnessFigures(list, context.staffMap, decidingFigureOptions(context)),
     weekendShare: weekendShareFigures(list, context) ?? undefined,
@@ -56,6 +57,20 @@ export function holidayExchangeRefusal(
   const offBefore = weekendsOff(plain, context);
   if (off.below > offBefore.below || off.above > offBefore.above)
     return "widestWeekendGap";
+  return null;
+}
+
+/** What speaks against the finished build `shared` compared with `plain`; null when nothing does. */
+export function holidayExchangeRefusal(
+  shared: AssignmentDraft[],
+  plain: AssignmentDraft[],
+  context: SchedulerContext,
+): WeekendShareRefusal | null {
+  const less = coverRefusal(shared, plain, context);
+  if (less) return less;
+  if (cutsAContractWeek(shared, plain, context)) return "below contract";
+  const unfair = lessFairRefusal(shared, plain, context);
+  if (unfair) return unfair;
   const objective = (list: AssignmentDraft[]) =>
     holidayObjective(
       holidayFacts(context),

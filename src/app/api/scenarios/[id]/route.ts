@@ -36,6 +36,8 @@ import {
 import {
   contractCutLine,
   contractCutsHeading,
+  extraHoursNote,
+  noteText,
   sortedContractCuts,
 } from "@/lib/scenarios/variant-wording";
 
@@ -89,8 +91,12 @@ export async function PUT(
       cuts.length > 0 && typeof body.reason === "string"
         ? body.reason.trim()
         : null;
+    // The nurses a Cost option gives more hours past contract (1.41.0) are
+    // named in the change log too; they need no reason.
+    const extra = s.fairnessFigures?.extraHours?.nurses ?? [];
+    const namedIds = [...cuts, ...extra].map((n) => n.staffId);
     const cutNames = new Map(
-      cuts.length > 0
+      namedIds.length > 0
         ? db
             .select({
               id: staff.id,
@@ -98,17 +104,16 @@ export async function PUT(
               lastName: staff.lastName,
             })
             .from(staff)
-            .where(
-              inArray(
-                staff.id,
-                cuts.map((c) => c.staffId),
-              ),
-            )
+            .where(inArray(staff.id, namedIds))
             .all()
             .map((p) => [p.id, `${p.firstName} ${p.lastName}`])
         : [],
     );
     const cutsListed = sortedContractCuts(cuts, Object.fromEntries(cutNames));
+    const extraNote = extraHoursNote(
+      s.fairnessFigures,
+      Object.fromEntries(cutNames),
+    );
 
     const scheduleId = s.scheduleId;
     const target = db
@@ -310,6 +315,7 @@ export async function PUT(
             ? ""
             : `; the schedule had ${prevCount} before`) +
           (leftOpenReason ? `. ${leftOpenReason.replace(/\.$/, "")}` : "") +
+          (extraNote ? `. ${noteText(extraNote)}` : "") +
           // With contract cuts (1.28.0): who, in the card's words, and why.
           (applyReason
             ? `. ${contractCutsHeading(cuts)} ${cutsListed
@@ -322,6 +328,14 @@ export async function PUT(
           assignmentCount: placed.length,
           ...(leftOpenForLeave > 0 ? { leftOpenForLeave } : {}),
           scenarioName: s.name,
+          ...(extra.length > 0
+            ? {
+                extraHours: extra.map((n) => ({
+                  ...n,
+                  name: cutNames.get(n.staffId) ?? null,
+                })),
+              }
+            : {}),
           ...(applyReason
             ? {
                 contractCuts: cutsListed.map((c) => ({

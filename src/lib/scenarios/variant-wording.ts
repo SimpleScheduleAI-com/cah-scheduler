@@ -1074,6 +1074,89 @@ export function contractCutsWarning(
   };
 }
 
+/** A line on the cards that names nurses: what holds for them, then each with their hours. */
+export interface NursesNote {
+  heading: string;
+  lines: string[];
+}
+
+/** The note as one text, for the change log. */
+export const noteText = (note: NursesNote): string =>
+  `${note.heading} ${note.lines.join("; ")}`;
+
+const byHoursThenName =
+  <N extends { staffId: string }>(
+    names: Record<string, string>,
+    hours: (n: N) => number,
+  ) =>
+  (a: N, b: N): number =>
+    hours(b) - hours(a) ||
+    (names[a.staffId] ?? GONE_NURSE_NAME).localeCompare(
+      names[b.staffId] ?? GONE_NURSE_NAME,
+    );
+
+/** ", and 12 in other units (contract 96)" */
+const againstContract = (n: {
+  elsewhereHours: number;
+  contractHours: number;
+}): string =>
+  `${n.elsewhereHours > 0 ? `, and ${hoursText(n.elsewhereHours)} in other units` : ""} (contract ${hoursText(n.contractHours)})`;
+
+/**
+ * Fairness Optimized only (1.41.0): the regular nurses still past contract
+ * hours, most hours past first, and why: no per-diem nurse could take the
+ * shifts (`settlePastContract`, whose tests the sentence lists). Null when
+ * nobody is, and for options stored before.
+ */
+export function pastContractNote(
+  figures: Pick<FairnessFigures, "pastContract"> | null,
+  names: Record<string, string>,
+): NursesNote | null {
+  const nurses = figures?.pastContract ?? [];
+  if (nurses.length === 0) return null;
+  return {
+    heading: `${counted(nurses.length, "nurse works", "nurses work")} past contract hours. No per-diem nurse of the same role could take those shifts without breaking a rule, adding overtime, making the schedule less fair or leaving a nurse short of contract hours.`,
+    lines: [...nurses]
+      .sort(
+        byHoursThenName(
+          names,
+          (n) => n.hours + n.elsewhereHours - n.contractHours,
+        ),
+      )
+      .map(
+        (n) =>
+          `${names[n.staffId] ?? GONE_NURSE_NAME}: ${hoursText(n.hours)} hours${againstContract(n)}`,
+      ),
+  };
+}
+
+/**
+ * Cost Optimized only (1.41.0): every nurse it gives more hours past contract
+ * than Fairness Optimized does, most hours more first. That per-diem nurses
+ * cover them there is said only when it is so (`perDiemInFairness`). Applying
+ * the option needs no reason for it. Null when there are none, and for options
+ * stored before.
+ */
+export function extraHoursNote(
+  figures: Pick<FairnessFigures, "extraHours"> | null,
+  names: Record<string, string>,
+): NursesNote | null {
+  const extra = figures?.extraHours;
+  if (!extra || extra.nurses.length === 0) return null;
+  const who = counted(extra.nurses.length, "nurse", "nurses");
+  return {
+    heading: extra.perDiemInFairness
+      ? `Gives ${who} hours past contract that per-diem nurses cover in ${SCENARIO_NAMES.fair}.`
+      : `Gives ${who} more hours past contract than ${SCENARIO_NAMES.fair} does.`,
+    lines: [...extra.nurses]
+      .sort(byHoursThenName(names, (n) => n.costHours - n.fairnessHours))
+      .map(
+        (n) =>
+          `${names[n.staffId] ?? GONE_NURSE_NAME}: ${hoursText(n.costHours)} hours here, ${hoursText(n.fairnessHours)} in ${SCENARIO_NAMES.fair}${againstContract(n)}`,
+      ),
+  };
+}
+
 /**
  * The badge a card shows for its stored status. "selected" reads "active" in
  * the strong style. "rejected" (stored when the manager applied the other

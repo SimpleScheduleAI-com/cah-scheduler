@@ -2551,3 +2551,28 @@ then failed, its old draft was still there: in 7 of 8 cases a nurse the two unit
   first unit, so it can clash, and a server that stops cannot put anything back.
 
 If wrong: the call of `clearDrafts` in `runGenerationGroup` (`group.ts`) is the only place.
+
+## 2026-12-25 — A per-diem nurse goes before a regular nurse past contract, on Fairness Optimized only (1.41.0)
+
+On the short-staffed sample the fair schedule gave a part-time nurse 144 hours on a contract of 96 while per-diem
+nurses who had offered the days stayed at home. The founder was asked for the rule "a regular nurse goes past
+contract only when no per-diem nurse can take the shift", for the Fairness Optimized card only. His answer: "ok
+make it".
+
+- **Why.** Hours above contract are normally picked up by choice, and the app has no record of who wants them. A
+  per-diem nurse has offered the day. The fair schedule must not assume that a part-time nurse wants half as many
+  hours again.
+- **An order of choice, not a hard rule,** and below the fairness order: a move that makes anything in that order or
+  the cover worse is not made, and the card then names the nurse who is still past contract.
+- **Cost Optimized is left to use the cheaper hour, on purpose.** It may propose the extra hours, by name and with
+  the numbers, on the card, in the Apply window and in the change log. No reason is asked for it.
+- **It runs once, after the pick, on the schedule shown.** Put inside each build it changed which build was picked
+  and brought other differences with it. The builds, the pool and the order are as before, and Cost is judged
+  against the schedule shown.
+- **The build as picked stays in the pool.** It can be offered as Cost Optimized: the same schedule with the cheaper
+  hours. It takes no hours from a nurse under contract, so it goes before a cheaper schedule that does (the rule of
+  1.28.0). On two of eight short-staffed schedules the Cost card so became a smaller saving that cuts nobody ($234
+  for $684, $210 for $786; before, one nurse went from 132 to 120 hours on a contract of 144).
+- **Price:** $192 to $396 more on each of the eight short-staffed Med-Surg schedules, $1,845 in all.
+
+If wrong: the call of `asShownInFairness` in `runner.ts` is the only place.

@@ -5,7 +5,7 @@
 **CAH Scheduler** is a nurse scheduling application for Critical Access Hospitals (small rural hospitals, ≤25 beds). It automates complex staff scheduling while enforcing hard rules (safety/legal) and soft rules (fairness/preferences).
 
 - **GitHub:** https://github.com/SimpleScheduleAI-com/cah-scheduler
-- **Current version:** 1.40.2 (the top entry of `CHANGELOG.md`)
+- **Current version:** 1.41.0 (the top entry of `CHANGELOG.md`)
 - Stack: Next.js App Router, TypeScript strict, React 19 + Radix UI + Tailwind 4, SQLite via synchronous `better-sqlite3` + Drizzle ORM. Path alias `@/*` → `./src/*`.
 
 ---
@@ -60,6 +60,7 @@
 - Skill mix (diverse experience per shift)
 - Float penalty (minimize cross-unit assignments)
 - Charge clustering (distribute charge nurses)
+- Order of choice, not a rule (1.41.0): on the schedule shown as Fairness Optimized a regular nurse is past contract hours for the period only where no per-diem nurse can take the shift with nothing less fair (`past-contract.ts`, once, after the pick); Cost Optimized may use the cheaper hour and names the nurse
 - Weekend-exempt staff protection (deterrent penalty; last-resort weekend assignment for exempt staff)
 
 Full specification: `RULES_SPECIFICATION.md`

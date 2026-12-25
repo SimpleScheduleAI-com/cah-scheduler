@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ScenariosPage from "@/app/scenarios/page";
 import { ReplaceDraftDialog } from "@/components/schedule/replace-draft-dialog";
+import { ApplyExtraHoursDialog } from "@/components/schedule/apply-extra-hours-dialog";
 import { Button } from "@/components/ui/button";
 import { GuideNudge } from "@/components/ui/guide-nudge";
 import { act, mount, open, textOf } from "../helpers/page-harness";
@@ -32,6 +33,9 @@ let looks: (() => void)[];
 /** Which schedules have options, and another unit's old run beside this one. */
 let hasOptions: string[];
 let otherUnitDone: boolean;
+/** The options of the schedule, and what was applied. */
+let options: object[];
+let applied: string[];
 
 beforeEach(() => {
   go.query = "scheduleId=ms&job=job-1";
@@ -42,6 +46,8 @@ beforeEach(() => {
   looks = [];
   hasOptions = [];
   otherUnitDone = false;
+  options = [];
+  applied = [];
   vi.stubGlobal("window", { dispatchEvent: () => true });
   // The page looks every two seconds; here a look is made when the test says so.
   vi.stubGlobal("setInterval", (look: () => void) => looks.push(look));
@@ -109,7 +115,11 @@ beforeEach(() => {
             ],
           })
         : Response.json({}, { status: 500 });
-    if (url.startsWith("/api/scenarios?")) return Response.json([]);
+    if (url.startsWith("/api/scenarios?")) return Response.json(options);
+    if (init?.method === "PUT") {
+      applied.push(`${url} ${init.body}`);
+      return Response.json({ complianceIssues: 0 });
+    }
     return Response.json({}, { status: 404 });
   });
 });
@@ -198,6 +208,87 @@ describe("Generate on the variants page", () => {
     await page.settle();
     expect(posts).toEqual([]);
     expect(page.text()).toContain("Could not check what would be replaced");
+  });
+});
+
+describe("applying a Cost option that gives a nurse more hours past contract (1.41.0)", () => {
+  const nobody = { count: 0, staffIds: [] };
+  const cost = (extraHours?: object) => ({
+    id: "cost",
+    scheduleId: "ms",
+    name: "Cost Optimized",
+    description: "The cheapest of the schedules built.",
+    status: "draft",
+    offered: true,
+    notOffered: false,
+    legacy: false,
+    notOfferedReason: null,
+    changedAssignments: 4,
+    fairnessAssignments: 252,
+    staffWithoutRate: 0,
+    costDifferenceFromFairness: -200,
+    figureNames: { t: "Tiffany Ross" },
+    facts: { agencyShifts: 0, floatShifts: 0, overtimeShifts: 0 },
+    fairnessFigures: {
+      staffOvertime: 0,
+      mostOvertime: nobody,
+      mostUnmetPreferences: nobody,
+      unmetPreferences: 0,
+      mostWeekendShifts: nobody,
+      regularWeekendShifts: 0,
+      ...(extraHours ? { extraHours } : {}),
+    },
+  });
+  const applyButton = (page: Page) =>
+    page.get(Button, (e) => textOf(e) === "Apply");
+
+  beforeEach(() => {
+    go.query = "scheduleId=ms";
+    job = "completed";
+  });
+
+  it("names the nurse and the hours first, and asks no reason", async () => {
+    options = [
+      cost({
+        nurses: [
+          {
+            staffId: "t",
+            contractHours: 96,
+            costHours: 144,
+            fairnessHours: 96,
+            elsewhereHours: 0,
+          },
+        ],
+        perDiemInFairness: true,
+      }),
+    ];
+    const page = await arrive();
+    const dialog = () => page.get(ApplyExtraHoursDialog);
+    expect(dialog().props.note).toBeNull();
+    act(applyButton(page), "onClick");
+    await page.settle();
+    expect(applied).toEqual([]);
+    expect(dialog().props.note).toMatchObject({
+      lines: [
+        "Tiffany Ross: 144 hours here, 96 in Fairness Optimized (contract 96)",
+      ],
+    });
+    act(dialog(), "onCancel");
+    await page.settle();
+    expect(dialog().props.note).toBeNull();
+    act(applyButton(page), "onClick");
+    await page.settle();
+    act(dialog(), "onConfirm");
+    await page.settle();
+    expect(applied).toEqual(['/api/scenarios/cost {"action":"apply"}']);
+  });
+
+  it("any other option is applied at once", async () => {
+    options = [cost()];
+    const page = await arrive();
+    act(applyButton(page), "onClick");
+    await page.settle();
+    expect(applied).toHaveLength(1);
   });
 });
 

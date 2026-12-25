@@ -202,6 +202,28 @@ export function outsidePeriodHours(
 }
 
 /**
+ * A regular nurse's contract hours over the whole period, every unit's shifts
+ * together: the weekly contract (at most what fits in 40 hours) over the dates,
+ * less approved leave and the days before the hire date, to the nearest whole
+ * shift. 0 for per-diem and agency nurses.
+ */
+export function periodContractHours(
+  staff: StaffInfo,
+  context: SchedulerContext,
+  period: PeriodInfo,
+): number {
+  const { days, shiftHours } = period;
+  if (!isRegularStaff(staff) || days <= 0 || shiftHours <= 0) return 0;
+  // Most shifts that fit in a 40-hour week (three 12s, five 8s).
+  const weekCap = Math.floor(40 / shiftHours + EPS) * shiftHours;
+  const weekly = Math.min(weeklyContractHours(staff), weekCap);
+  const awayDays = awayDaysInPeriod(staff, context, period);
+  const raw = weekly * (days / 7) * (1 - awayDays / days);
+  // Nearest whole shift, half rounds up.
+  return Math.floor(raw / shiftHours + 0.5 + EPS) * shiftHours;
+}
+
+/**
  * Target hours for THIS schedule's period, per staff id: the period target
  * (FTE over the dates, less approved leave and the days before her hire date) less what she already holds in
  * other schedules inside the period (outsidePeriodHours), never below 0. 0 for
@@ -211,27 +233,15 @@ export function outsidePeriodHours(
 export function buildTargets(context: SchedulerContext): Map<string, number> {
   const period = periodInfo(context);
   const targets = new Map<string, number>();
-  const { days, shiftHours } = period;
-  // Most shifts that fit in a 40-hour week (three 12s, five 8s).
-  const weekCap = Math.floor(40 / shiftHours + EPS) * shiftHours;
   for (const staff of context.staffList) {
-    if (
-      !isRegularStaff(staff) ||
-      !isHomeStaff(staff, context) ||
-      days <= 0 ||
-      shiftHours <= 0
-    ) {
-      targets.set(staff.id, 0);
-      continue;
-    }
-    const weekly = Math.min(weeklyContractHours(staff), weekCap);
-    const awayDays = awayDaysInPeriod(staff, context, period);
-    const raw = weekly * (days / 7) * (1 - awayDays / days);
-    // Nearest whole shift, half rounds up.
-    const periodTarget = Math.floor(raw / shiftHours + 0.5 + EPS) * shiftHours;
+    const contract = isHomeStaff(staff, context)
+      ? periodContractHours(staff, context, period)
+      : 0;
     targets.set(
       staff.id,
-      Math.max(0, periodTarget - outsidePeriodHours(staff.id, context, period)),
+      contract === 0
+        ? 0
+        : Math.max(0, contract - outsidePeriodHours(staff.id, context, period)),
     );
   }
   return targets;

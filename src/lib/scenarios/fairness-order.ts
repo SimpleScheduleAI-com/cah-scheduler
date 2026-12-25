@@ -193,6 +193,19 @@ export interface FairnessFigures {
    */
   contractCuts?: ContractCut[];
   /**
+   * The Fairness Optimized schedule only (1.41.0): the regular nurses still past
+   * contract hours after a per-diem nurse took what one could
+   * (`settlePastContract`), sorted by id. Absent when nobody is, and on options
+   * stored before. Not a step of the order.
+   */
+  pastContract?: PastContractHours[];
+  /**
+   * The Cost option only (1.41.0): the regular nurses it gives more hours past
+   * contract than Fairness Optimized does (`extraContractHours`). Absent when
+   * there are none, and on options stored before. Not a step of the order.
+   */
+  extraHours?: ExtraContractHours;
+  /**
    * The Cost row only (1.32.9): whether the run compared its schedules in
    * dollars or, because a pay rate was missing, on shift counts
    * (`poolHasDollars`). For the card's words; absent on every other row and
@@ -382,6 +395,32 @@ export interface ContractCut {
   fairnessHours: number;
   /** Her period hours in the Cost option. */
   costHours: number;
+}
+
+/** A regular nurse past contract hours for the period (1.41.0). */
+export interface PastContractHours {
+  staffId: string;
+  /** Contract hours over the period, leave taken off, for all units together. */
+  contractHours: number;
+  /** Hours in this schedule. */
+  hours: number;
+  /** Hours in other units' schedules on the same dates. */
+  elsewhereHours: number;
+}
+
+/** Whom a Cost option gives more hours past contract than Fairness Optimized does (1.41.0). */
+export interface ExtraContractHours {
+  /** Sorted by id. */
+  nurses: {
+    staffId: string;
+    contractHours: number;
+    /** Hours in the Cost option, and in Fairness Optimized. */
+    costHours: number;
+    fairnessHours: number;
+    elsewhereHours: number;
+  }[];
+  /** True when per-diem nurses of the same roles work at least that many more hours in Fairness Optimized. */
+  perDiemInFairness: boolean;
 }
 
 export const FAIRNESS_STEPS = [

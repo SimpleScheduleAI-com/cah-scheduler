@@ -114,6 +114,7 @@ export async function GET(request: Request) {
   // The nurses a stored figure names (the most overtime, unmet preferences or
   // weekend shifts on one nurse, the longest run of weekends, the most
   // weekends worked, 1.28.0, the nurses a Cost option cuts below contract,
+  // 1.41.0, those either option has past contract,
   // and, 1.33.0, those far from their fair number of weekends or not in the
   // weekend share), by row.
   const figureStaffIds = (r: (typeof rows)[number]): string[] => {
@@ -126,6 +127,8 @@ export async function GET(request: Request) {
           ...(f.weekendRuns?.longest.staffIds ?? []),
           ...(f.weekendLimit?.most.staffIds ?? []),
           ...(f.contractCuts?.map((c) => c.staffId) ?? []),
+          ...(f.pastContract?.map((n) => n.staffId) ?? []),
+          ...(f.extraHours?.nurses.map((n) => n.staffId) ?? []),
           ...staffNamedInShare(f.weekendShare, f.holidayShare),
         ]
       : [];

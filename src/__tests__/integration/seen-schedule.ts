@@ -65,6 +65,8 @@ export async function seenSchedule(scheduleId: string) {
         wording.weekendShareWords(f["weekendShare"], n, "generated"),
         wording.holidayShareWords(f["holidayShare"], n, "generated"),
         wording.costCheckLine(row),
+        wording.pastContractNote(f, n),
+        wording.extraHoursNote(f, n),
       ],
     };
   });

@@ -6,6 +6,53 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.41.0] - 2026-12-25
+
+On Fairness Optimized a full-time or part-time nurse works past contract hours only where no per-diem nurse can
+take the shift. Before, the short-staffed sample gave a part-time nurse 144 hours on a contract of 96 while
+per-diem nurses had offered those days. Hours above contract are a nurse's to volunteer for, and the app has no
+record of who wants them (the founder's decision). An order of choice, not a hard rule: no rule, weight, threshold
+or step of the fairness order changed, and no database change.
+
+### Added
+
+- **A per-diem nurse goes first.** After the fairest schedule is picked, each shift a per-diem nurse can take from
+  a regular nurse past contract is given to one: same role, a date that nurse offered, every hard rule, at most 40
+  hours that week. A move that makes cover, overtime, a preference, a weekend or a holiday worse for anyone is not
+  made. Never to agency or another regular nurse, and nobody goes below contract, counting the hours in all units.
+- **Fairness Optimized names who is still past contract,** and says that no per-diem nurse could take the shifts.
+- **Cost Optimized names whom it gives more hours past contract,** with the hours on both cards. The Apply window
+  and the change log say it too. No reason is asked for it.
+
+### Changed
+
+- **The saving on Cost Optimized** is counted against Fairness Optimized as shown, after these moves. So a Cost card
+  can appear where there was none, and it can be the very schedule that was picked, before its shifts moved: at
+  most as fair, with the extra hours. That one takes no
+  hours from a nurse under contract, so it goes before a cheaper one that does.
+- On the short-staffed sample (Med-Surg, eight schedules): 420 hours past contract before, 0 now; per-diem hours
+  708, now 1,128; $192 to $396 more each. The normal sample is unchanged.
+
+### Known limits
+
+- One shift moves at a time. A shift no per-diem nurse can take as it stands stays, and the card names the nurse.
+- A schedule made beside a changed one comes out different. On crowded test rosters some came out a little less
+  fair, some fairer (`docs/KNOWN-TRAPS.md`).
+
+### Files
+
+- New: `src/lib/engine/scheduler/past-contract.ts`, `src/components/schedule/apply-extra-hours-dialog.tsx`
+- `runner.ts`, `contract.ts` (`periodContractHours`), `holiday-exchange-step.ts` (`lessFairRefusal`),
+  `fairness-order.ts` (two stored lists), `variant-wording.ts`, `variants.ts` (comment)
+- Page: Schedule Variants. Routes: `scenarios`, `scenarios/[id]`
+- Tests: new `scheduler/past-contract`, `scenarios/past-contract-wording`,
+  `integration/per-diem-before-past-contract`; `scenarios/apply-contract-cuts`, `scenarios/variants-page-run`,
+  `integration/seen-schedule`; changed: `integration/two-cards-bounds`, `integration/later-weekends-counted`
+- Documents: `RULES_SPECIFICATION.md` (1.32.0), `CLAUDE.md`, `docs/05`, `11`, `docs/DECISIONS.md`,
+  `KNOWN-TRAPS.md`
+
+---
+
 ## [1.40.2] - 2026-12-25
 
 Lines on screen that were false, or that contradicted the line beside them, now say what is true. Wording

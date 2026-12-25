@@ -57,6 +57,11 @@ import { approvedLeaveCheck } from "@/lib/leave/approved-leave";
 import { withExchangeRefusal } from "./holiday-exchange-step";
 import { holidayShareFigures } from "./holiday-share";
 import { weekendShareFigures, weekendTargets } from "./weekend-fair-number";
+import {
+  extraContractHours,
+  pastContractHours,
+  settlePastContract,
+} from "./past-contract";
 import { fillOpenGaps, type FinalFillReport } from "./repair";
 import { baseSeedFor } from "./base-seed";
 import {
@@ -127,6 +132,9 @@ import {
   finalFillLine,
   contractCutLine,
   contractCutsHeading,
+  extraHoursNote,
+  noteText,
+  pastContractNote,
   sortedContractCuts,
 } from "@/lib/scenarios/variant-wording";
 import type {
@@ -575,6 +583,37 @@ function afterClosingPhase(
     assignments,
     understaffed: describeUnderstaffed(assignments, context),
   };
+}
+
+/**
+ * The build picked as Fairness Optimized as it is shown (1.41.0): each shift a
+ * per-diem nurse can take from a regular nurse past contract hours is given to
+ * one (`settlePastContract`), and the schedule is measured again. `shown` is
+ * `picked` itself when nothing moved. It is no worse than `picked` on any step
+ * of the fairness order or on cover, so it still comes before every build of
+ * the pool.
+ */
+function asShownInFairness(
+  picked: VariantCandidate,
+  context: SchedulerContext,
+  rates: Map<string, CostStaff>,
+) {
+  const { assignments, moves } = settlePastContract(
+    picked.assignments,
+    context,
+  );
+  if (moves.length === 0) return { shown: picked, moves };
+  const shown = measureCandidate(
+    picked.source,
+    assignments,
+    describeUnderstaffed(assignments, context),
+    context,
+    rates,
+    picked.figures.weekendLimit?.handedOff,
+    picked.figures.finalFill,
+    picked.weekendTrade,
+  );
+  return { shown, moves };
 }
 
 /** At most this many rounds of free exchanges and the closing phase on the baseline. */
@@ -1587,11 +1626,23 @@ async function runLockedJob(
     // decideCost in @/lib/scenarios/variants.
     setProgress(jobId, 82, "Choosing the fairest and the cheapest");
     const pool = eligiblePool(builds);
-    const fairest = pickFairest(pool);
+    // Then, on the Fairness pick alone, a per-diem nurse goes before a regular
+    // nurse past contract (1.41.0). After the pick, so the builds, the pool and
+    // the pick are what they were; before the Cost decision, so its saving is
+    // judged against the schedule shown. The build as picked stays a schedule
+    // Cost may offer: it is as fair or less fair, and cheaper by the
+    // difference between a per-diem and a part-time hour.
+    const picked = pickFairest(pool);
+    const { shown: fairest, moves: perDiemMoves } = asShownInFairness(
+      picked,
+      context,
+      costRates,
+    );
+    const costPool = fairest === picked ? pool : [...pool, fairest];
     // Cost is the cheapest of all of them, the builds that do not count the runs
     // included (1.34.2: left out, the card could cost more than a cheaper build
     // that was no less fair on overtime and preferences).
-    const costDecision = decideCost(pool, fairest);
+    const costDecision = decideCost(costPool, fairest);
     const cheapest = costDecision.pick;
     const cuts = costDecision.cuts;
 
@@ -1619,17 +1670,36 @@ async function runLockedJob(
     // its figures (1.28.0): the card names them and applying it needs a
     // reason. Every Cost row stores what it was judged on (1.32.9), for the
     // card's words when pay rates are filled in later.
-    const costFigures: FairnessFigures = {
-      ...shownFigures(costStored, context),
-      ...(cuts.length > 0 ? { contractCuts: cuts } : {}),
-      pickedOn: poolHasDollars(pool) ? "price" : "counts",
+    const pastContract = pastContractHours(fairest.assignments, context);
+    const fairFigures: FairnessFigures = {
+      ...shownFigures(fairest, context),
+      ...(pastContract.length > 0 ? { pastContract } : {}),
     };
-    // The cuts with the nurses' names, for the change log, in the card's order.
+    const extraHours =
+      cheapest &&
+      extraContractHours(cheapest.assignments, fairest.assignments, context);
+    const costFigures: FairnessFigures = {
+      ...(cheapest ? shownFigures(cheapest, context) : fairFigures),
+      ...(extraHours ? { extraHours } : {}),
+      ...(cuts.length > 0 ? { contractCuts: cuts } : {}),
+      pickedOn: poolHasDollars(costPool) ? "price" : "counts",
+    };
+    // The nurses' names for the change log, whose lists are in the card's order.
+    const nameOf = (id: string) => {
+      const p = context.staffMap.get(id);
+      return p ? `${p.firstName} ${p.lastName}` : id;
+    };
     const cutNames = Object.fromEntries(
-      cuts.map((c) => {
-        const p = context.staffMap.get(c.staffId);
-        return [c.staffId, p ? `${p.firstName} ${p.lastName}` : c.staffId];
-      }),
+      cuts.map((c) => [c.staffId, nameOf(c.staffId)]),
+    );
+    const named = <N extends { staffId: string }>(list: readonly N[]) =>
+      list.map((n) => ({ ...n, name: nameOf(n.staffId) }));
+    const namesOf = (list: readonly { staffId: string }[]) =>
+      Object.fromEntries(list.map((n) => [n.staffId, nameOf(n.staffId)]));
+    const pastNote = pastContractNote(fairFigures, namesOf(pastContract));
+    const extraNote = extraHoursNote(
+      costFigures,
+      namesOf(extraHours?.nurses ?? []),
     );
     const cutsListed = sortedContractCuts(cuts, cutNames);
 
@@ -1676,7 +1746,7 @@ async function runLockedJob(
           description: variantText("fair", fairest),
           ...storedScores(fairest),
           assignmentSnapshot: snapshotOf(fairest),
-          fairnessFigures: shownFigures(fairest, context),
+          fairnessFigures: fairFigures,
           offered: null,
           notOfferedReason: null,
           hardViolations: [],
@@ -1731,7 +1801,13 @@ async function runLockedJob(
             // final check (1.27.1), in the card's words.
             (finalFillLine(fairest.figures)
               ? `. ${finalFillLine(fairest.figures)}`
-              : ""),
+              : "") +
+            // Shifts past contract given to per-diem nurses, and who is still
+            // past contract, in the card's words (1.41.0).
+            (perDiemMoves.length > 0
+              ? `. ${perDiemMoves.length} ${perDiemMoves.length === 1 ? "shift" : "shifts"} past contract hours given to per-diem nurses`
+              : "") +
+            (pastNote ? `. ${noteText(pastNote)}` : ""),
           newState: {
             variant: "fair",
             storedCandidate: fairest.source,
@@ -1757,6 +1833,18 @@ async function runLockedJob(
             // Every build, by source: its six figures, dollars and whether it
             // was in the pool.
             candidates,
+            // The shifts moved from nurses past contract to per-diem nurses
+            // on the build picked, and the numbers of the schedule after them
+            // (1.41.0; none and null when nothing moved: it is then the build
+            // `storedCandidate` as listed).
+            perDiemMoves: perDiemMoves.map((m) => ({
+              ...m,
+              from: nameOf(m.from),
+              to: nameOf(m.to),
+            })),
+            asShown:
+              fairest === picked ? null : candidateSummary(fairest, false),
+            pastContract: named(pastContract),
           },
           performedBy: "system",
           createdAt: now,
@@ -1784,6 +1872,10 @@ async function runLockedJob(
                     .map((c) => contractCutLine(c, cutNames))
                     .join("; ") +
                   "."
+                : "") +
+              // Whom it gives more hours past contract (1.41.0).
+              (extraNote
+                ? `${cuts.length > 0 ? " " : ". "}${noteText(extraNote)}`
                 : "")
             : `Cost Optimized not offered: ${notOfferedSentence(costVerdict.notOfferedReason!)}`,
           newState: {
@@ -1805,10 +1897,10 @@ async function runLockedJob(
               : null,
             // The nurses the offered Cost pick cuts below contract, with
             // their hours and names (1.28.0); empty when none.
-            contractCuts: cutsListed.map((c) => ({
-              ...c,
-              name: cutNames[c.staffId],
-            })),
+            contractCuts: named(cutsListed),
+            // Whom it gives more hours past contract than the Fairness
+            // schedule (1.41.0); empty when nobody.
+            extraHours: named(extraHours?.nurses ?? []),
             // The nurses each pool build cuts below contract against the
             // Fairness pick (cutBelowContract, by id; 1.28.0): what the
             // Cost decision read. Kept here, not with the builds in the

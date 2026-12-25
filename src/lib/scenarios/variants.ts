@@ -449,14 +449,14 @@ function pickOnPrice<T extends PoolCandidate>(
  * Cost Optimized: the cheapest member of `pool` that may be the Cost pick
  * (`costRefusal` null: it covers no less than `fairest`, the Fairness pick,
  * and leaves no nurse below contract who is not below it there; 1.25.1) and
- * is offered against `fairest`, or null when none is. In both branches an
- * offered Cost pick is strictly behind `fairest` on the fairness order: Cost
- * is never as fair as, or fairer than, the Fairness card.
+ * is offered against `fairest`, or null when none is. An offered Cost pick is
+ * never fairer than `fairest`, and strictly behind it on the fairness order but
+ * in one case (1.41.0): `fairest` is then the build picked after shifts past
+ * contract went to per-diem nurses, and that build as it was before may be
+ * level with it and be offered for its lower price (with dollars only).
  * With dollars for every member of `pool`: the fewest whole cents, ties to
  * the fairer (compareFairness), then pool order; offered when it is not
- * `fairest` and costs at least COST_MIN_SAVING_DOLLARS less. Since `fairest`
- * is first on the order and wins a tie on every step by its dollars, such a
- * pick is always strictly behind it on the order.
+ * `fairest` and costs at least COST_MIN_SAVING_DOLLARS less.
  * Otherwise (some member has no dollars, so no total is compared): among the
  * members that are strictly behind `fairest` on the order (compareFairness
  * above 0) and pass isCheaperByScore(member, fairest), the lowest cost score,

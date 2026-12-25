@@ -288,6 +288,35 @@ describe("applying a Cost option with contract cuts (1.28.0)", () => {
     expect((await t2.apply("cost")).status).toBe(200);
   });
 
+  it("a Cost option that gives a nurse more hours past contract applies without a reason, and the change log names the nurse and the hours (1.41.0)", async () => {
+    const nurse = {
+      staffId: "yolanda",
+      contractHours: 96,
+      costHours: 144,
+      fairnessHours: 96,
+      elsewhereHours: 0,
+    };
+    const extraHours = { nurses: [nurse], perDiemInFairness: true };
+    const line =
+      "Gives 1 nurse hours past contract that per-diem nurses cover in Fairness Optimized. " +
+      "Yolanda Long: 144 hours here, 96 in Fairness Optimized (contract 96)";
+    const t = await setUp(figures({ extraHours }));
+    expect((await t.apply("cost")).status).toBe(200);
+    const [entry] = t.applied();
+    expect(entry.justification).toBeNull();
+    expect(entry.description).toBe(
+      `Option "Cost Optimized" applied to the schedule: 1 of 1 assignments changed. ${line}`,
+    );
+    expect(entry.newState).toMatchObject({
+      extraHours: [{ ...nurse, name: "Yolanda Long" }],
+    });
+    // With a nurse below contract too, the reason is asked for that alone.
+    const both = await setUp(figures({ extraHours, contractCuts: [CUT] }));
+    expect((await both.apply("cost")).status).toBe(400);
+    expect((await both.apply("cost", { reason: "Budget" })).status).toBe(200);
+    expect(both.applied()[0].description).toContain(line);
+  });
+
   it("the schedule says which option it holds, and when it was changed since (1.38.1)", async () => {
     const t = await setUp(figures());
     expect(t.line()).toBe("Option applied: Fairness Optimized");
