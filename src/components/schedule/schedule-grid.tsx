@@ -9,6 +9,7 @@ import { roleLabel } from "@/lib/staffing/labels";
 import type { Coverage } from "@/lib/staffing/coverage";
 import type { ShiftNeed } from "@/lib/staffing/need";
 import { gridHeaders } from "@/lib/schedules/grid-headers";
+import { shiftState } from "@/lib/schedules/shift-state";
 
 interface ShiftAssignment {
   id: string;
@@ -191,7 +192,6 @@ function ShiftCell({
   const coverage = shift.coverage;
   const shortTotal = coverage?.shortTotal ?? 0;
   const isShort = shortTotal > 0;
-  const isFull = !isShort;
   const surplus = coverage?.surplus ?? 0;
   const isOverstaffed = !isShort && surplus > 0;
   const excessCount = isOverstaffed ? surplus : 0;
@@ -201,18 +201,17 @@ function ShiftCell({
   const hasHardViolations = violations.length > 0;
   const hasSoftViolations = softViolationCount > 0;
 
-  let borderColor: string = GRID_BORDER.empty;
-  if (hasHardViolations) {
-    borderColor = GRID_BORDER.ruleBroken;
-  } else if (hasSoftViolations) {
-    borderColor = GRID_BORDER.fairnessFlag;
-  } else if (isOverstaffed) {
-    borderColor = GRID_BORDER.extraStaff;
-  } else if (isFull && (!shift.requiresChargeNurse || hasCharge)) {
-    borderColor = GRID_BORDER.fullyStaffed;
-  } else if (staffCount > 0) {
-    borderColor = GRID_BORDER.shortOrNoCharge;
-  }
+  const borderColor =
+    GRID_BORDER[
+      shiftState({
+        ruleBroken: hasHardViolations,
+        fairnessFlag: hasSoftViolations,
+        coverage,
+        requiresChargeNurse: shift.requiresChargeNurse,
+        hasCharge,
+        working: staffCount,
+      })
+    ];
 
   return (
     <button

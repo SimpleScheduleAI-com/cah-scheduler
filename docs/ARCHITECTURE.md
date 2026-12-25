@@ -611,6 +611,13 @@ ordinary per-schedule job and reads the earlier ones as outside assignments.
   while it lists them; so "none of your staff could take it" is the answer stored
   at the last check. Lines link to the page where they are decided; those pages
   do not open one item from the address yet.
+- **The two views of a schedule** — `schedule-views.tsx` holds the switch and mounts only
+  the view in front, so Print prints that one. "By day" is `schedule-grid.tsx`; "By nurse"
+  is `nurse-grid.tsx`, which draws what `buildNurseGrid` (`src/lib/schedules/nurse-grid.ts`,
+  pure) returns. The route adds `nurseGrid` (`nurseGridSource`: who has a row, approved
+  leave as dates only, holidays). Hours are `hoursInSchedule`, the function inside
+  `hoursAgainstContract`; cover is the shift's own coverage; the outline is `shiftState`
+  in both views. One table per group, so paper repeats the group's name and the dates.
 - **The leader summary** — `/leader`, read by `GET /api/leader?period=<start>_<end>`
   (`loadLeaderSummary`, `src/lib/leader/leader-summary.ts`; a manager
   page, open to anyone under `AUTH_SCOPE=nurse_only`; it only reads). Per unit: the schedule the dashboard shows when the period holds

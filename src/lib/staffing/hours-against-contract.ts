@@ -66,6 +66,21 @@ export function workingDrafts(
 }
 
 /**
+ * The hours anybody holds in this schedule, by the function behind the hours
+ * against contract; for per-diem and agency staff too, who have no contract row.
+ */
+export function hoursInSchedule(
+  context: SchedulerContext,
+  assignments: readonly { shiftId: string; staffId: string; status: string }[],
+): (staffId: string) => number {
+  // No outside rows in this state: periodHours counts only this schedule's own
+  // rows, and the hours in other units come from the context.
+  const state = buildStateFrom(workingDrafts(context, assignments));
+  const period = periodInfo(context);
+  return (staffId) => periodHours(staffId, state, period);
+}
+
+/**
  * Regular home staff with a target above 0, hours in the period or hours in
  * other units, each with the contract hours the generator aims at (reduced by
  * what she holds in other units) and the hours she holds here,
@@ -81,11 +96,7 @@ export function hoursAgainstContract(
   context: SchedulerContext,
   assignments: { shiftId: string; staffId: string; status: string }[],
 ): HoursAgainstContractRow[] {
-  const drafts = workingDrafts(context, assignments);
-
-  // No outside rows in this state: periodHours counts only this schedule's own
-  // rows, and the hours in other units come from the context.
-  const state = buildStateFrom(drafts);
+  const hoursOf = hoursInSchedule(context, assignments);
   const targets = buildTargets(context);
   const period = periodInfo(context);
 
@@ -93,7 +104,7 @@ export function hoursAgainstContract(
   for (const s of context.staffList) {
     if (!isRegularStaff(s) || !isHomeStaff(s, context)) continue;
     const contractHours = targets.get(s.id) ?? 0;
-    const scheduledHours = periodHours(s.id, state, period);
+    const scheduledHours = hoursOf(s.id);
     const otherUnits = outsidePeriodHours(s.id, context, period);
     if (contractHours <= 0 && scheduledHours <= 0 && otherUnits <= 0) continue;
     rows.push({

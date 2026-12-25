@@ -35,6 +35,7 @@ import {
   weekendRunsLine,
 } from "@/lib/scenarios/variant-wording";
 import { hoursAgainstContract } from "@/lib/staffing/hours-against-contract";
+import { nurseGridSource } from "@/lib/schedules/nurse-grid-source";
 import { evaluateSchedule } from "@/lib/engine/rule-engine";
 import { loadHistorySchedules } from "@/lib/history/load-real-work";
 import {
@@ -217,6 +218,7 @@ export async function GET(
     generationInProgress: generationInProgress(id),
     amendmentCount,
     hoursAgainstContract: hoursList,
+    nurseGrid: nurseGridSource(context, assignments),
     weekendShare: fairness?.weekendShare ?? null,
     holidayShare: fairness?.holidayShare ?? null,
     shareNames: fairness?.names ?? {},

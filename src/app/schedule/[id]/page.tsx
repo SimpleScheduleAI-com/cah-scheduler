@@ -13,6 +13,8 @@ import { GuideDot } from "@/components/ui/guide-dot";
 import { useToast } from "@/components/ui/toast";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
 import { ScheduleGrid } from "@/components/schedule/schedule-grid";
+import { NurseGrid } from "@/components/schedule/nurse-grid";
+import { ScheduleViews } from "@/components/schedule/schedule-views";
 import { GridLegend } from "@/components/schedule/grid-legend";
 import { AssignmentDialog } from "@/components/schedule/assignment-dialog";
 import { ChangeReasonDialog } from "@/components/schedule/change-reason-dialog";
@@ -28,6 +30,7 @@ import {
 } from "@/lib/scenarios/generate-all-confirm";
 import { formatDateOnly, formatDateRange } from "@/lib/date/display";
 import { hospitalToday } from "@/lib/date/hospital-time";
+import type { NurseGridSource } from "@/lib/schedules/nurse-grid-source";
 import type { HolidayFlag } from "@/lib/engine/rules/types";
 import { holidayFlagWords } from "@/lib/schedules/holiday-flags";
 import { printedStatus, scheduleHeading } from "@/lib/schedules/heading";
@@ -116,6 +119,8 @@ interface ScheduleData {
   generationInProgress?: boolean;
   /** Largest absolute difference first; absent from older responses. */
   hoursAgainstContract?: HoursAgainstContractRow[];
+  /** Who has a row in the "By nurse" view, their leave, and the holidays. */
+  nurseGrid: NurseGridSource;
   /** Weekends per regular nurse as the schedule stands, and who is far below her share (1.33.0). */
   weekendShare?: WeekendShareFigures | null;
   holidayShare?: HolidayShareFigures | null;
@@ -170,6 +175,9 @@ interface EvalResult {
 
 /** How many nurses the Fairness Flags box lists before "Show all". */
 const FLAGGED_STAFF_SHOWN = 6;
+
+// One empty list, so the "By nurse" grid is not worked out again on every draw.
+const NONE: never[] = [];
 
 /** The period's usual shift length: the most common duration, a tie to the longer. */
 function usualShiftHours(shifts: ShiftData[]): number {
@@ -1330,14 +1338,33 @@ export default function ScheduleBuilderPage() {
           <CardTitle>Schedule Grid</CardTitle>
         </CardHeader>
         <CardContent className="print:p-0">
-          <GridLegend />
-          <ScheduleGrid
-            shifts={schedule.shifts}
-            onShiftClick={handleShiftClick}
-            onViolationsClick={handleViolationsClick}
-            violations={hardViolationMap}
-            softViolations={softViolationMap}
-            violationDetails={violationDetailsMap}
+          <ScheduleViews
+            byNurse={
+              <NurseGrid
+                source={schedule.nurseGrid}
+                startDate={schedule.startDate}
+                endDate={schedule.endDate}
+                shifts={schedule.shifts}
+                contract={schedule.hoursAgainstContract ?? NONE}
+                ruleBroken={evaluation?.hardViolations ?? NONE}
+                fairnessFlags={evaluation?.softViolations ?? NONE}
+                oneShift={usualShiftHours(schedule.shifts)}
+                onShiftClick={handleShiftClick}
+              />
+            }
+            byDay={
+              <>
+                <GridLegend />
+                <ScheduleGrid
+                  shifts={schedule.shifts}
+                  onShiftClick={handleShiftClick}
+                  onViolationsClick={handleViolationsClick}
+                  violations={hardViolationMap}
+                  softViolations={softViolationMap}
+                  violationDetails={violationDetailsMap}
+                />
+              </>
+            }
           />
         </CardContent>
       </Card>

@@ -351,9 +351,32 @@ Click **"Export"** in the schedule header to download a `.xlsx` file. The file c
 
 The export works on both draft and published schedules. Column widths are pre-set so the file is readable without manual adjustment.
 
+### Two Views: By Nurse and By Day
+
+The switch above the grid changes how the same schedule is shown. The app remembers your last choice in this browser.
+
+**By nurse** is the grid that hangs on the unit's wall: staff down the side, days across.
+
+- Staff are grouped under RN, LVN and CNA, with agency staff last. In each group, people who can be charge nurse come first, then by first name. Everyone of the unit has a row, also without a shift; agency staff and people from other units are there only when they work in this schedule.
+- **D** is a day shift, **N** a night shift, **L** approved leave. A blank box is a day off. A star marks the charge nurse of that shift.
+- Weekends are shaded, a holiday has an **H** above its date, and today's date is highlighted.
+- At the end of the row are the hours in this schedule against the contract hours, for example "132 / 144 h". A small "−12" or "+12" in front says how far under or over; it is bold when it is more than one shift. These are the numbers of the "Hours against contract" box. Per-diem and agency staff have no contract hours, so only their hours are shown.
+- Under the staff, the **Cover** rows show the places filled of the places needed on each day and night, for example "4/5". A shift that is short, or has no charge nurse, has a red "!".
+- Click a box with a shift, or a cover number, to open that shift and change who works it. Blank boxes do nothing.
+- A red outline with "!" means a rule is broken for that person on that shift; a yellow outline with a small flag is a fairness flag. Point at the box to read why. Flags about a whole schedule (too many weekends, for example) are in the boxes above the grid.
+
+Four weeks fit on a normal computer screen. For a longer schedule, or on a phone, scroll the grid sideways: the names stay in place.
+
+**By day** lists each date with everyone on its day and night shift.
+
 ### Printing the Schedule
 
-Click **"Print"** beside Export. The paper has the schedule's name, unit, dates and status ("Draft, not published" or "Published") at the top, then the whole grid with every nurse's full name, sideways on the page. The shift names are repeated on each page. The menu, the buttons and the boxes above the grid are not printed. Any other page of the app also prints without the menu.
+Click **"Print"** beside Export. It prints the view you are looking at, sideways on the page, with the schedule's name, unit, dates and status ("Draft, not published" or "Published") at the top.
+
+- **By nurse** prints the whole period as a wall grid. The group's name and the dates are repeated on each page. Flags about people are left off, because the paper hangs where everyone can read it; the hours at the end of each row are printed.
+- **By day** prints every date with the full names. The shift names are repeated on each page.
+
+The menu, the buttons and the boxes above the grid are not printed. Any other page of the app also prints without the menu.
 
 ### Labor Cost
 

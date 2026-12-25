@@ -244,7 +244,7 @@ You can switch back at any time: every option that is not active shows an **Appl
 
 ## What the Colours Mean in the Grid
 
-A small key above the schedule grid explains the colours. In plain words:
+The schedule page has two views, **By nurse** and **By day** (see [Using the App](09-using-the-app.md)). A small key above each explains its marks. The colours below are those of **By day**; **By nurse** uses the same outline colours for a person's box and for the Cover rows.
 
 **The circle next to a name shows the person's role:**
 

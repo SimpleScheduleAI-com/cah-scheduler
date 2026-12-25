@@ -6,6 +6,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.39.0] - 2026-12-25
+
+The schedule page shows the grid that hangs on the unit's wall. The schedules made and the rules are
+the same. No database change.
+
+### Added
+
+- **"By nurse", a second view of a schedule:** staff down the side, days across. A walk through the
+  demo found that the page listed shifts day by day and nowhere showed a nurse's own run of shifts.
+  Rows are grouped RN, LVN, CNA, agency last; boxes hold D, N or L (approved leave), with a star for
+  the charge nurse; weekends, holidays and today are marked. Each row ends with the hours against
+  contract, and two rows under the grid show the cover of each day and night.
+- **A switch, "By nurse | By day",** above the grid. "By nurse" comes first; the last choice is kept
+  in the browser. "By day" is the view there was, unchanged.
+- A box with a shift, or a cover number, opens the same shift window as "By day".
+
+### Changed
+
+- **Print prints the view in front.** "By nurse" is a wall grid on landscape paper, with the group's
+  name and the dates on every page and without flags about people.
+
+### Files
+
+- New: `src/components/schedule/nurse-grid.tsx`, `schedule-views.tsx`,
+  `src/lib/schedules/nurse-grid.ts`, `nurse-grid-source.ts`, `shift-state.ts` (the outline of a shift,
+  taken out of `schedule-grid.tsx` so both views ask one function)
+- `src/lib/staffing/hours-against-contract.ts` (`hoursInSchedule`, taken out of the same function),
+  the schedule page and its route, `grid-colors.ts`
+- Tests: new `schedules/nurse-grid`, `schedules/nurse-grid-page`
+- Documents: `CLAUDE.md`, `docs/09`, `11`, `docs/ARCHITECTURE.md`
+
 ## [1.38.2] - 2026-12-25
 
 Corrections after a second walk in a browser. The schedules made and the rules are the same. No
