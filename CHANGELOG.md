@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.39.3] - 2026-12-25
+
+The red count's subline is true on a draft with both kinds of problem. No database change.
+
+### Fixed
+
+- **"Compliance Rules Broken" no longer says all of them lock Publish.** It said "Must fix before
+  publishing" under the whole count, although open gaps publish with a recorded reason. It now says, for
+  example, "6 to fix before publishing, 4 open gaps", by the same gate as the Publish button and the
+  "Still to fix" list. Files: `src/lib/schedules/publish-wording.ts` and its test.
+
 ## [1.39.2] - 2026-12-25
 
 Corrections after a second walk through the "By nurse" view: what must be fixed was hard to find, the
