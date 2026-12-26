@@ -153,6 +153,8 @@ interface ScheduleData {
   unmetPreferences?: number;
   /** Runs over the limit that go on into the next schedule; null when none. */
   runsIntoNextLine?: string | null;
+  /** The option cards' line on per-diem nurses with many weekends (1.41.3); null when none. */
+  perDiemWeekendsLine?: string | null;
   /** Which earlier schedules those weekends were read from (1.34.0). */
   historyLine?: string | null;
   /** Counted as on the dashboard, the To do page and the leader summary. */
@@ -1372,6 +1374,10 @@ export default function ScheduleBuilderPage() {
                   schedule.runsIntoNextLine ?? null,
                 )}
               </p>
+            )}
+            {/* Information: not a flag, and publishing does not ask about it. */}
+            {schedule.perDiemWeekendsLine && (
+              <p>{schedule.perDiemWeekendsLine}</p>
             )}
             {schedule.historyLine && (
               <p className="text-xs text-muted-foreground break-words">

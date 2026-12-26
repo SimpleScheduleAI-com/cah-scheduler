@@ -341,7 +341,7 @@ describe("the holiday exchange", () => {
       "generated",
     )!;
     expect(words.range).toBe(
-      "Holidays worked per nurse over the last twelve months: 0 to 2.",
+      "Holidays worked per regular nurse over the last twelve months: 0 to 2.",
     );
     expect(words.high!.shown).toBe(
       "Many holidays: Ann Lee, 2 holidays (fair number 1; the only charge nurse free on Christmas).",

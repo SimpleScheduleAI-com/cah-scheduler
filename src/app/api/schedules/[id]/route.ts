@@ -29,6 +29,7 @@ import { optionAppliedLine } from "@/lib/scenarios/option-applied";
 import { scheduleFairness } from "@/lib/scenarios/schedule-fairness";
 import {
   historyLine,
+  perDiemWeekendsLine,
   preferencesLine,
   runsIntoNextLine,
   weekendDaysOffFolded,
@@ -214,6 +215,8 @@ export async function GET(
     weekendDaysOff: fairness && weekendDaysOffFolded(fairness),
     weekendDaysOffGaveWay: fairness ? weekendDaysOffGaveWay(fairness) : 0,
     runsIntoNextLine: fairness && runsIntoNextLine(fairness.runsIntoNext),
+    perDiemWeekendsLine:
+      fairness && perDiemWeekendsLine(fairness.perDiemWeekendsAhead),
     historyLine:
       [historyLine(history), passedOver].filter(Boolean).join(". ") || null,
     generationInProgress: generationInProgress(id),

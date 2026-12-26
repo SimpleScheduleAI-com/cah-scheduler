@@ -364,37 +364,39 @@ export function weekendsInARow(
 
 /**
  * Per-diem nurses with more weekends than a regular nurse may work (1.41.2),
- * beside the lines on weekends, which count regular nurses only: "Per-diem
- * nurses work the days they offered: Natalie Price works 5 weekends in a row,
- * earlier schedules counted, and 4 of the 4 weekends in this period." Null when
- * there are none.
+ * beside the lines on weekends, which count regular nurses only. One sentence
+ * per nurse, the name first (1.41.3): "Natalie Price (per diem) works 5 weekends
+ * in a row, Jan 23 to Feb 21, earlier schedules counted, and 4 of the 4 weekends
+ * in this schedule.", then once that they offered the days and that the app sets
+ * no limit. The words of the cards, the schedule page and the leader summary.
+ * Null when there are none.
  */
 export function perDiemWeekendsLine(
   nurses: readonly PerDiemWeekends[],
 ): string | null {
   if (nurses.length === 0) return null;
   const said = nurses.map(({ name, run, period }) => {
-    const beside = run && [
-      ...(run.earlier ? ["earlier schedules"] : []),
-      ...(run.into.length > 0
-        ? [
-            `the ${run.into.length === 1 ? "schedule that follows" : "schedules that follow"} (${run.into.map((s) => `"${s}"`).join(" and ")})`,
-          ]
-        : []),
-    ];
-    const parts = [
-      ...(run
-        ? [
-            `${run.count} weekends in a row${beside!.length > 0 ? `, ${beside!.join(" and ")} counted` : ""}`,
-          ]
-        : []),
-      ...(period
-        ? [`${period.worked} of the ${period.of} weekends in this period`]
-        : []),
-    ];
-    return `${name} works ${parts.join(beside?.length ? ", and " : " and ")}`;
+    const parts: string[] = [];
+    if (run) {
+      const beside = [
+        ...(run.earlier ? ["earlier schedules"] : []),
+        ...(run.into.length > 0
+          ? [
+              `the ${run.into.length === 1 ? "schedule that follows" : "schedules that follow"} (${run.into.map((s) => `"${s}"`).join(" and ")})`,
+            ]
+          : []),
+      ];
+      parts.push(
+        `${run.count} weekends in a row, ${formatDateOnly(run.from)} to ${formatDateOnly(run.to)}${beside.length > 0 ? `, ${beside.join(" and ")} counted` : ""}`,
+      );
+    }
+    if (period)
+      parts.push(
+        `${period.worked} of the ${period.of} weekends in this schedule`,
+      );
+    return `${name} (per diem) works ${parts.join(", and ")}.`;
   });
-  return `Per-diem nurses work the days they offered: ${said.join("; ")}.`;
+  return `${said.join(" ")} These are days the ${nurses.length === 1 ? "nurse" : "nurses"} offered; the app does not limit a per-diem nurse's weekends.`;
 }
 
 /** "January (ICU, published)", "ICU Jan 2027 (draft)". */
@@ -770,8 +772,8 @@ const listed = (names: string[]): string =>
 
 /**
  * Holidays per regular nurse over the last twelve months, in words (1.36.0):
- * "Holidays worked per nurse over the last twelve months: 1 to 3.", then the
- * nurses between whom the share is still more than one holiday apart, with why:
+ * "Holidays worked per regular nurse over the last twelve months: 1 to 3.", then
+ * the nurses between whom the share is still more than one holiday apart, with why:
  * "Few holidays: Ann Lee, 0 holidays (fair number 1.2; on leave for
  * Thanksgiving)", "Many holidays: Bea Hill, 3 holidays (fair number 1.6; the
  * only charge nurse free on Christmas)". Christmas Eve and Christmas Day are
@@ -805,7 +807,7 @@ export function holidayShareWords(
   const exchange = (worse: WeekendShareRefusal | undefined): string[] =>
     where === "generated" ? [exchangeWords(worse)] : [];
   return {
-    range: `Holidays worked per nurse over the last twelve months: ${share.fewest === share.most ? share.most : `${share.fewest} to ${share.most}`}.`,
+    range: `Holidays worked per regular nurse over the last twelve months: ${share.fewest === share.most ? share.most : `${share.fewest} to ${share.most}`}.`,
     low: line("Few holidays:", share.low, "Why so few holidays?", (n) => {
       const known = [
         ...(n.startedOn ? [startedOnWords(n.startedOn)] : []),

@@ -16,13 +16,16 @@ import {
   shownFigureOptions,
   weekendsByStaff,
 } from "@/lib/engine/scheduler/weekends-worked";
-import { getWeekendId } from "@/lib/date/week";
+import { addDays, getWeekendId } from "@/lib/date/week";
 
 export interface PerDiemWeekends {
   name: string;
   /** The longest run of weekends in a row, when it is over the unit's most. */
   run?: {
     count: number;
+    /** The Saturday of its first weekend and the Sunday of its last. */
+    from: string;
+    to: string;
     /** It holds a weekend of an earlier schedule. */
     earlier: boolean;
     /** The later schedules it goes on into, by name, the first one first. */
@@ -63,6 +66,8 @@ export function perDiemWeekends(
       if (run.weekends.length > max)
         out.run = {
           count: run.weekends.length,
+          from: run.weekends[0],
+          to: addDays(run.weekends[run.weekends.length - 1], 1),
           earlier:
             period !== null && run.elsewhere.some((w) => w < period.start),
           into: [

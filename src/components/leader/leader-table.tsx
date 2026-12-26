@@ -132,7 +132,7 @@ const fairnessRows: Row<LeaderFairness>[] = [
         />
       ) : f.holidaysHere ? (
         <span className={small}>
-          Holidays worked per nurse in this schedule:{" "}
+          Holidays worked per regular nurse in this schedule:{" "}
           {f.holidaysHere.fewest === f.holidaysHere.most
             ? f.holidaysHere.most
             : `${f.holidaysHere.fewest} to ${f.holidaysHere.most}`}

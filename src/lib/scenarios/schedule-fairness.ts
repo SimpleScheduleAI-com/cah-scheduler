@@ -26,13 +26,17 @@ import {
   type WeekendShareFigures,
 } from "./fairness-order";
 import { perDiemWeekends, type PerDiemWeekends } from "./per-diem-weekends";
-import { runsIntoNextOf, type RunsIntoNext } from "./runs-into-next";
+import {
+  perDiemWeekendsOf,
+  runsIntoNextOf,
+  type RunsIntoNext,
+} from "./runs-into-next";
 
 export interface ScheduleFairness {
   weekendShare: WeekendShareFigures | null;
   /** Null without an earlier schedule that held a holiday, as on the cards. */
   holidayShare: HolidayShareFigures | null;
-  /** This schedule's own holidays per nurse in the share; null when none falls in it. */
+  /** This schedule's own holidays per regular nurse in the share; null when none falls in it. */
   holidaysHere: { fewest: number; most: number } | null;
   weekendRuns: NonNullable<FairnessFigures["weekendRuns"]>;
   /** The runs that go on into the next schedule, when it exists and any is over the limit. */
@@ -40,6 +44,8 @@ export interface ScheduleFairness {
   weekendLimit: NonNullable<FairnessFigures["weekendLimit"]>;
   /** Per-diem nurses with more weekends than a regular nurse may work, looking back only (1.41.2). */
   perDiemWeekends: PerDiemWeekends[];
+  /** The same, the schedules that follow counted too, as on the cards (1.41.3). */
+  perDiemWeekendsAhead: PerDiemWeekends[];
   /** Unmet preferences as the cards and the fairness order count them. */
   unmetPreferences: number;
   mostUnmetPreferences: FairnessFigures["mostUnmetPreferences"];
@@ -101,6 +107,7 @@ export function scheduleFairness(scheduleId: string): {
       runsIntoNext: runsIntoNextOf(scheduleId, context)(rows),
       weekendLimit,
       perDiemWeekends: perDiemWeekends(rows, context),
+      perDiemWeekendsAhead: perDiemWeekendsOf(scheduleId, context)(rows),
       unmetPreferences: figures.unmetPreferences,
       mostUnmetPreferences: figures.mostUnmetPreferences,
       names,

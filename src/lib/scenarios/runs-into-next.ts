@@ -111,10 +111,11 @@ export function runsIntoNextOf(
 /**
  * `perDiemWeekends` of one schedule's option, the schedules that follow counted
  * too, as `runsIntoNextOf` does for regular nurses: with the schedules beside it
- * as they are today.
+ * as they are today. `context` when the caller holds it.
  */
 export function perDiemWeekendsOf(
   scheduleId: string,
+  context: SchedulerContext = buildSchedulerContext(scheduleId),
 ): (rows: readonly RunRow[]) => PerDiemWeekends[] {
   const sched = db
     .select()
@@ -122,7 +123,6 @@ export function perDiemWeekendsOf(
     .where(eq(schedule.id, scheduleId))
     .get();
   if (!sched) return () => [];
-  const context = buildSchedulerContext(scheduleId);
   const later = laterWeekendShifts(sched);
   return (rows) => perDiemWeekends(rows, context, later);
 }

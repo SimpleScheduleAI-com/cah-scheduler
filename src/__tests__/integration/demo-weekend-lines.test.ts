@@ -101,9 +101,10 @@ async function decided(run: Generated): Promise<string> {
     .slice(0, 16);
 }
 
-const OFFERED = "Per-diem nurses work the days they offered: ";
+const OFFERED =
+  " These are days the nurse offered; the app does not limit a per-diem nurse's weekends.";
 
-/** The per-diem line on each card, on the leader summary, and the bars of Analytics. */
+/** The per-diem line on each card, the schedule page and the leader summary, and the bars of Analytics. */
 async function screens(run: Generated) {
   const cards = await import("@/app/api/scenarios/route");
   const rows = (await (
@@ -117,6 +118,13 @@ async function screens(run: Generated) {
     perDiemWeekendsLine: string | null;
     fairnessFigures: FairnessFigures;
   }[];
+  const one = await import("@/app/api/schedules/[id]/route");
+  const page = await (
+    await one.GET(
+      new Request(`http://localhost/api/schedules/${run.scheduleId}`),
+      { params: Promise.resolve({ id: run.scheduleId }) },
+    )
+  ).json();
   const { loadLeaderSummary } = await import("@/lib/leader/leader-summary");
   const leader = loadLeaderSummary()
     .periods.flatMap((p) => loadLeaderSummary(p.key).units)
@@ -138,6 +146,7 @@ async function screens(run: Generated) {
         weekendShareWords(r.fairnessFigures.weekendShare, {}, "generated")!
           .range,
     ),
+    page: page.perDiemWeekendsLine as string | null,
     leader: leader.perDiemWeekends,
     regular: [...leader.inARow.names, ...leader.overLimit.names],
     natalie: bars.find((b) => b.label === "N. Price"),
@@ -175,17 +184,20 @@ it("the demo path: the schedules of 1.41.1, and Natalie Price named where weeken
   expect(alone).toEqual({
     lines: { "Fairness Optimized": null, "Cost Optimized": null },
     ranges: Array(2).fill("Weekends worked per regular nurse: 1 to 2."),
+    page: null,
     leader: null,
     regular: [],
     natalie: { label: "N. Price", value: 2, color: "#94a3b8" },
   });
   const later = await screens(second);
+  const natalie = `Natalie Price (per diem) works 5 weekends in a row, Jan 23 to Feb 21, earlier schedules counted, and 4 of the 4 weekends in this schedule.${OFFERED}`;
   expect(later).toMatchObject({
     lines: {
-      "Fairness Optimized": `${OFFERED}Natalie Price works 5 weekends in a row, earlier schedules counted, and 4 of the 4 weekends in this period.`,
-      "Cost Optimized": `${OFFERED}Naomi Whitaker works 3 weekends in a row, earlier schedules counted.`,
+      "Fairness Optimized": natalie,
+      "Cost Optimized": `Naomi Whitaker (per diem) works 3 weekends in a row, Jan 23 to Feb 7, earlier schedules counted.${OFFERED}`,
     },
-    leader: `${OFFERED}Natalie Price works 5 weekends in a row, earlier schedules counted, and 4 of the 4 weekends in this period.`,
+    page: natalie,
+    leader: natalie,
     regular: [],
     natalie: { label: "N. Price", value: 4, color: "#94a3b8" },
   });
@@ -193,13 +205,21 @@ it("the demo path: the schedules of 1.41.1, and Natalie Price named where weeken
     expect(range).toMatch(
       /^Weekends worked per regular nurse in this schedule: 1 to 2\. /,
     );
-  // The first schedule's cards then name the run into the second, as they do for
+  // Nobody to name in the ICU, in either period.
+  for (const run of [icu, runs[3]])
+    expect(await screens(run)).toMatchObject({
+      lines: { "Fairness Optimized": null },
+      page: null,
+      leader: null,
+    });
+  // The first schedule's cards and page then name the run into the second, as they do for
   // a regular nurse; the leader summary looks back only, as for one too.
-  const { lines, leader } = await screens(first);
-  const across = `${OFFERED}Natalie Price works 5 weekends in a row, the schedule that follows ("Six-week test, Med-Surg") counted.`;
+  const { lines, page, leader } = await screens(first);
+  const across = `Natalie Price (per diem) works 5 weekends in a row, Jan 23 to Feb 21, the schedule that follows ("Six-week test, Med-Surg") counted.${OFFERED}`;
   expect(lines).toEqual({
     "Fairness Optimized": across,
     "Cost Optimized": across,
   });
+  expect(page).toBe(across);
   expect(leader).toBeNull();
 });

@@ -136,10 +136,12 @@ it("the schedule page and the card say it", async () => {
     /Weekends in a row: no regular nurse over \d+ inside this schedule\. With the schedule that follows/,
   );
   expect(cards.text()).toContain(LINE);
-  // Per-diem nurses are named beside the lines that do not count them (1.41.2).
-  expect(cards.text()).toContain(
-    "Per-diem nurses work the days they offered: pat Test works 3 weekends in a row",
-  );
+  // Per-diem nurses are named beside the lines that do not count them (1.41.2),
+  // on the schedule page too, once, in the same words (1.41.3).
+  const PER_DIEM =
+    "pat Test (per diem) works 3 weekends in a row, Mar 7 to Mar 22, and 3 of the 4 weekends in this schedule. These are days the nurse offered; the app does not limit a per-diem nurse's weekends.";
+  expect(cards.text()).toContain(PER_DIEM);
+  expect(page.text().split(PER_DIEM)).toHaveLength(2);
   // The old-figures line: once, above the cards (1.38.2).
   expect(cards.all().filter((e) => e.type === StaleFiguresNote)).toHaveLength(
     1,

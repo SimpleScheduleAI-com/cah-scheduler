@@ -1,7 +1,7 @@
 /**
  * The line that names per-diem nurses with more weekends than a regular nurse may
- * work (1.41.2), as the option card and the leader summary get it from their
- * routes. March 2026 has four weekends; the unit allows a regular nurse 2 of
+ * work (1.41.2), as the option card, the schedule page (1.41.3) and the leader
+ * summary get it from their routes. March 2026 has four weekends; the unit allows a regular nurse 2 of
  * them, and 2 in a row. Scratch database.
  */
 import { describe, expect, it, vi } from "vitest";
@@ -13,7 +13,8 @@ import { request } from "../helpers/swap-world";
 vi.setConfig({ testTimeout: 60_000 });
 setUpLeaveDatabase();
 
-const OFFERED = "Per-diem nurses work the days they offered: ";
+const OFFERED =
+  " These are days the nurse offered; the app does not limit a per-diem nurse's weekends.";
 
 async function world() {
   const w = await leaveWorld();
@@ -31,7 +32,7 @@ async function world() {
   w.addShift("2026-03-29", "ms-day", "ms");
   w.person("ann", { employmentType: "per_diem" });
   w.person("bea", { employmentType: "per_diem" });
-  /** The line on the card of an option with the schedule's shifts, and on the leader summary. */
+  /** The line on the card of an option with the schedule's shifts, on the schedule page and on the leader summary. */
   const lines = async () => {
     db.delete(schema.scenario).run();
     db.insert(schema.scenario)
@@ -56,12 +57,19 @@ async function world() {
     const [card] = await (
       await cards.GET(request("GET", "/api/scenarios?scheduleId=ms"))
     ).json();
+    const one = await import("@/app/api/schedules/[id]/route");
+    const page = await (
+      await one.GET(request("GET", "/api/schedules/ms"), {
+        params: Promise.resolve({ id: "ms" }),
+      })
+    ).json();
     const { loadLeaderSummary } = await import("@/lib/leader/leader-summary");
     const leader = loadLeaderSummary("2026-03-02_2026-03-29").units.find(
       (u) => u.schedule?.id === "ms",
     )!.fairness!;
     return {
       card: card.perDiemWeekendsLine as string | null,
+      page: page.perDiemWeekendsLine as string | null,
       leader: leader.perDiemWeekends,
       regular: [...leader.inARow.names, ...leader.overLimit.names],
     };
@@ -69,8 +77,9 @@ async function world() {
   return { ...w, lines };
 }
 
-const both = (line: string | null) => ({
+const everywhere = (line: string | null) => ({
   card: line,
+  page: line,
   leader: line,
   regular: [],
 });
@@ -80,7 +89,7 @@ describe("per-diem nurses with more weekends than a regular nurse may work", () 
     const w = await world();
     for (const d of ["2026-03-07", "2026-03-14", "2026-03-15"])
       w.work("ann", d);
-    expect(await w.lines()).toEqual(both(null));
+    expect(await w.lines()).toEqual(everywhere(null));
   });
 
   it("a run that began in an earlier schedule", async () => {
@@ -89,8 +98,8 @@ describe("per-diem nurses with more weekends than a regular nurse may work", () 
     w.work("ann", "2026-03-08");
     w.work("ann", "2026-03-14");
     expect(await w.lines()).toEqual(
-      both(
-        `${OFFERED}ann Test works 3 weekends in a row, earlier schedules counted.`,
+      everywhere(
+        `ann Test (per diem) works 3 weekends in a row, Feb 28 to Mar 15, earlier schedules counted.${OFFERED}`,
       ),
     );
   });
@@ -100,7 +109,9 @@ describe("per-diem nurses with more weekends than a regular nurse may work", () 
     for (const d of ["2026-03-07", "2026-03-14", "2026-03-28"])
       w.work("ann", d);
     expect(await w.lines()).toEqual(
-      both(`${OFFERED}ann Test works 3 of the 4 weekends in this period.`),
+      everywhere(
+        `ann Test (per diem) works 3 of the 4 weekends in this schedule.${OFFERED}`,
+      ),
     );
   });
 
@@ -113,18 +124,20 @@ describe("per-diem nurses with more weekends than a regular nurse may work", () 
       for (const d of ["2026-03-07", "2026-03-14", "2026-03-21"])
         w.work(who, d);
     const { regular, ...said } = await w.lines();
-    const line = `${OFFERED}ann Test works 4 weekends in a row, earlier schedules counted, and 3 of the 4 weekends in this period; bea Test works 3 weekends in a row and 3 of the 4 weekends in this period.`;
-    expect(said).toEqual({ card: line, leader: line });
+    const line =
+      "ann Test (per diem) works 4 weekends in a row, Feb 28 to Mar 22, earlier schedules counted, and 3 of the 4 weekends in this schedule. bea Test (per diem) works 3 weekends in a row, Mar 7 to Mar 22, and 3 of the 4 weekends in this schedule. These are days the nurses offered; the app does not limit a per-diem nurse's weekends.";
+    expect(said).toEqual({ card: line, page: line, leader: line });
     expect(regular).toEqual(["cora Test", "cora Test"]);
   });
 
-  it("a run into the schedule that follows: on the card, as for regular nurses; the leader page looks back only", async () => {
+  it("a run into the schedule that follows: on the card and the schedule page, as for regular nurses; the leader page looks back only", async () => {
     const w = await world();
     for (const d of ["2026-03-21", "2026-03-28"]) w.work("ann", d);
     w.work("ann", "2026-04-04", "April");
+    const line = `ann Test (per diem) works 3 weekends in a row, Mar 21 to Apr 5, the schedule that follows ("April") counted.${OFFERED}`;
     expect(await w.lines()).toEqual({
-      ...both(null),
-      card: `${OFFERED}ann Test works 3 weekends in a row, the schedule that follows ("April") counted.`,
+      ...everywhere(line),
+      leader: null,
     });
   });
 
@@ -133,12 +146,18 @@ describe("per-diem nurses with more weekends than a regular nurse may work", () 
       perDiemWeekendsLine([
         {
           name: "Ann Lee",
-          run: { count: 7, earlier: true, into: ["April", "May"] },
+          run: {
+            count: 7,
+            from: "2026-02-28",
+            to: "2026-04-12",
+            earlier: true,
+            into: ["April", "May"],
+          },
           period: { worked: 4, of: 4 },
         },
       ]),
     ).toBe(
-      `${OFFERED}Ann Lee works 7 weekends in a row, earlier schedules and the schedules that follow ("April" and "May") counted, and 4 of the 4 weekends in this period.`,
+      `Ann Lee (per diem) works 7 weekends in a row, Feb 28 to Apr 12, earlier schedules and the schedules that follow ("April" and "May") counted, and 4 of the 4 weekends in this schedule.${OFFERED}`,
     );
   });
 });

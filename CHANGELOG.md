@@ -6,6 +6,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.41.3] - 2026-12-26
+
+A per-diem nurse who works many weekends was named on the cards and the Leader page, but not on the schedule page,
+where the manager publishes, and the line read like a general note. The founder decided that the app does not limit a
+per-diem nurse's weekends, only shows them. So the line is now on the schedule page and starts with the nurse's name.
+Wording and display only: no rule, weight, threshold or order of choice changed, every schedule comes out the same, and
+no database change.
+
+### Added
+
+- **The schedule page names a per-diem nurse with many weekends,** in the box "Weekends in a row" under the grid. It
+  counts as the cards do: earlier schedules, and a later one when it exists. It is information, not a flag, and does
+  not stop publishing. Like the other notes under the grid, it is not printed.
+
+### Changed
+
+- **The words of that line, the same on the cards, the schedule page and the Leader page:** "Natalie Price (per diem)
+  works 5 weekends in a row, Jan 23 to Feb 21, earlier schedules counted, and 4 of the 4 weekends in this schedule.
+  These are days the nurse offered; the app does not limit a per-diem nurse's weekends." One sentence per nurse; the
+  last sentence comes once.
+- **"Holidays worked per regular nurse"** on the cards, the schedule page and the Leader page. It said "per nurse", but
+  only regular nurses are counted.
+
+### Files
+
+- `variant-wording.ts`, `per-diem-weekends.ts` (the dates of the run), `runs-into-next.ts`, `schedule-fairness.ts`,
+  `leader-table.tsx`
+- Page: Schedule. Route: `schedules/[id]`
+- Tests: `history/per-diem-weekends`, `integration/demo-weekend-lines` (its record of the demo path's schedules is
+  unchanged), `scenarios/runs-into-next-pages`, `leader/leader-table`, `scheduler/holidays-twelve-months`
+- Documents: `RULES_SPECIFICATION.md` (1.32.3), `docs/05`, `09`, `11`, `docs/DECISIONS.md`
+
+---
+
 ## [1.41.2] - 2026-12-25
 
 Lines about weekends read as if nobody worked too many, while on the short-staffed sample a per-diem nurse, Natalie
