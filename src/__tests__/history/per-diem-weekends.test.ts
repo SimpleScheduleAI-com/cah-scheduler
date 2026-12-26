@@ -134,7 +134,7 @@ describe("per-diem nurses with more weekends than a regular nurse may work", () 
     const w = await world();
     for (const d of ["2026-03-21", "2026-03-28"]) w.work("ann", d);
     w.work("ann", "2026-04-04", "April");
-    const line = `ann Test (per diem) works 3 weekends in a row, Mar 21 to Apr 5, the schedule that follows ("April") counted.${OFFERED}`;
+    const line = `ann Test (per diem) works 3 weekends in a row, Mar 21 to Apr 5, 2 of them in this schedule, the schedule that follows ("April") counted.${OFFERED}`;
     expect(await w.lines()).toEqual({
       ...everywhere(line),
       leader: null,
@@ -148,6 +148,7 @@ describe("per-diem nurses with more weekends than a regular nurse may work", () 
           name: "Ann Lee",
           run: {
             count: 7,
+            here: 4,
             from: "2026-02-28",
             to: "2026-04-12",
             earlier: true,

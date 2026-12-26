@@ -8,12 +8,17 @@ import {
   schedule,
   shift,
   shiftDefinition,
+  unit,
 } from "@/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { logAuditEvent } from "@/lib/audit/logger";
 import { syncScheduleHolidayRows } from "@/lib/holidays/holiday-tracking";
 import { canBeCharge } from "@/lib/staffing/qualifications";
+import {
+  floatMark,
+  resolveQualificationUnits,
+} from "@/lib/staffing/unit-qualification";
 import {
   loadOutsideAssignments,
   outsideAssignmentDrafts,
@@ -157,6 +162,8 @@ export async function PUT(
           role: staff.role,
           icuCompetencyLevel: staff.icuCompetencyLevel,
           isChargeNurseQualified: staff.isChargeNurseQualified,
+          homeUnit: staff.homeUnit,
+          crossTrainedUnits: staff.crossTrainedUnits,
         })
         .from(staff)
         .where(inArray(staff.id, snapshotStaffIds))
@@ -188,6 +195,21 @@ export async function PUT(
         .all()
         .map((row) => [row.id, row]),
     );
+
+    // An option stores who works which shift, not who is outside the home unit:
+    // worked out here as the generator does (1.41.4; the mark was lost before).
+    const unitNames = db
+      .select({ name: unit.name })
+      .from(unit)
+      .all()
+      .map((u) => u.name);
+    const awayFromHome = (snap: { staffId: string; shiftId: string }) => {
+      const nurse = staffById.get(snap.staffId);
+      return floatMark(
+        nurse && resolveQualificationUnits(nurse, unitNames).homeUnit,
+        shiftById.get(snap.shiftId)?.unit ?? "",
+      );
+    };
 
     // Leave approved since the option was made: she is not put back on her leave
     // days. Those places stay open and the answer says how many. Nothing is
@@ -226,8 +248,7 @@ export async function PUT(
           unit: sh.unit,
           isChargeNurse: snap.isChargeNurse,
           isOvertime: snap.isOvertime,
-          isFloat: false,
-          floatFromUnit: null,
+          ...awayFromHome(snap),
         });
       });
       recomputeOvertimeFlags(
@@ -266,6 +287,7 @@ export async function PUT(
             isChargeNurse:
               snap.isChargeNurse && canBeCharge(staffById.get(snap.staffId)),
             isOvertime: overtimeBySnapshotRow.get(row) ?? snap.isOvertime,
+            ...awayFromHome(snap),
             assignmentSource: "scenario_applied" as const,
           })),
           OPTION_APPLIED,

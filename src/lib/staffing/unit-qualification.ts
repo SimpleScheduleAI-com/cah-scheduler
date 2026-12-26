@@ -105,3 +105,20 @@ export function resolveQualificationUnits(
     }),
   };
 }
+
+/**
+ * The mark of a shift worked outside the nurse's home unit, as an assignment
+ * stores it; the flag "Shifts outside the home unit" reads it. The one definition
+ * (1.41.4): the generator, a callout filled and an option applied all ask it. A
+ * nurse with no home unit (float pool, agency) is never away from it. Names are
+ * compared as stored: pass a home unit already resolved
+ * (`resolveQualificationUnits`).
+ */
+export function floatMark(
+  homeUnit: string | null | undefined,
+  shiftUnit: string,
+): { isFloat: boolean; floatFromUnit: string | null } {
+  return homeUnit && homeUnit !== shiftUnit
+    ? { isFloat: true, floatFromUnit: homeUnit }
+    : { isFloat: false, floatFromUnit: null };
+}

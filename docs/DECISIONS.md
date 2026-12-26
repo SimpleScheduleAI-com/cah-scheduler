@@ -2583,6 +2583,7 @@ make it".
 - **What the builds give a per-diem nurse is left as it is, and named (1.41.2).** They do not limit per-diem weekends,
   so one who offers every weekend can work every weekend. Fairness flags are for regular staff, so the cards and the
   leader summary say it in a line, as information; nothing is counted, scored or picked by it. The founder confirmed it
-  on 2026-12-26 ("No, just show it"): no limit for per-diem weekends. The schedule page has the line from 1.41.3.
+  on 2026-12-26 ("No, just show it"): no limit for per-diem weekends. The schedule page has the line from 1.41.3, and a short
+  note above the grid from 1.41.4, because Publish is at the top. It stays information: no dialog, no count, no color.
 
 If wrong: the call of `asShownInFairness` in `runner.ts` is the only place.

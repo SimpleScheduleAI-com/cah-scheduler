@@ -29,6 +29,7 @@ import { singleDaysChange } from "./weekends-worked";
 import { canBeCharge, canSupervise } from "@/lib/staffing/qualifications";
 import { shiftNeed } from "@/lib/staffing/need";
 import { worsensShortfall } from "@/lib/staffing/places";
+import { floatMark } from "@/lib/staffing/unit-qualification";
 
 // ---------------------------------------------------------------------------
 // Seeded PRNG — mulberry32
@@ -736,11 +737,7 @@ export function isSwapValid(
     endTime: shiftB.endTime,
     durationHours: shiftB.durationHours,
     unit: shiftB.unit,
-    isFloat: !!(staffA.homeUnit && staffA.homeUnit !== shiftB.unit),
-    floatFromUnit:
-      staffA.homeUnit && staffA.homeUnit !== shiftB.unit
-        ? (staffA.homeUnit ?? null)
-        : null,
+    ...floatMark(staffA.homeUnit, shiftB.unit),
   };
   let draftAAdded = false;
 
@@ -897,21 +894,13 @@ export function localSearch(
       ...a,
       staffId: b.staffId,
       unit: shiftA.unit,
-      isFloat: !!(staffB.homeUnit && staffB.homeUnit !== shiftA.unit),
-      floatFromUnit:
-        staffB.homeUnit && staffB.homeUnit !== shiftA.unit
-          ? (staffB.homeUnit ?? null)
-          : null,
+      ...floatMark(staffB.homeUnit, shiftA.unit),
     };
     const newB: AssignmentDraft = {
       ...b,
       staffId: a.staffId,
       unit: shiftB.unit,
-      isFloat: !!(staffA.homeUnit && staffA.homeUnit !== shiftB.unit),
-      floatFromUnit:
-        staffA.homeUnit && staffA.homeUnit !== shiftB.unit
-          ? (staffA.homeUnit ?? null)
-          : null,
+      ...floatMark(staffA.homeUnit, shiftB.unit),
     };
 
     // Delta penalty: only re-scores the ~15-30 affected assignments instead of
@@ -1100,20 +1089,12 @@ export function overtimeReductionSweep(
         const newA: AssignmentDraft = {
           ...a,
           staffId: b.staffId,
-          isFloat: !!(staffB.homeUnit && staffB.homeUnit !== shiftA.unit),
-          floatFromUnit:
-            staffB.homeUnit && staffB.homeUnit !== shiftA.unit
-              ? (staffB.homeUnit ?? null)
-              : null,
+          ...floatMark(staffB.homeUnit, shiftA.unit),
         };
         const newB: AssignmentDraft = {
           ...b,
           staffId: a.staffId,
-          isFloat: !!(staffA.homeUnit && staffA.homeUnit !== shiftB.unit),
-          floatFromUnit:
-            staffA.homeUnit && staffA.homeUnit !== shiftB.unit
-              ? (staffA.homeUnit ?? null)
-              : null,
+          ...floatMark(staffA.homeUnit, shiftB.unit),
         };
 
         const delta = computeSwapDeltaPenalty(
@@ -1342,13 +1323,7 @@ export function overtimeReductionSweep(
           const replacement: AssignmentDraft = {
             ...a,
             staffId: staffInfo.id,
-            isFloat: !!(
-              staffInfo.homeUnit && staffInfo.homeUnit !== shiftA.unit
-            ),
-            floatFromUnit:
-              staffInfo.homeUnit && staffInfo.homeUnit !== shiftA.unit
-                ? (staffInfo.homeUnit ?? null)
-                : null,
+            ...floatMark(staffInfo.homeUnit, shiftA.unit),
             isOvertime: false,
           };
 
@@ -1579,20 +1554,12 @@ export function weekendRedistributionSweep(
         const newA: AssignmentDraft = {
           ...a,
           staffId: b.staffId,
-          isFloat: !!(staffB.homeUnit && staffB.homeUnit !== shiftA.unit),
-          floatFromUnit:
-            staffB.homeUnit && staffB.homeUnit !== shiftA.unit
-              ? (staffB.homeUnit ?? null)
-              : null,
+          ...floatMark(staffB.homeUnit, shiftA.unit),
         };
         const newB: AssignmentDraft = {
           ...b,
           staffId: a.staffId,
-          isFloat: !!(staffA.homeUnit && staffA.homeUnit !== shiftB.unit),
-          floatFromUnit:
-            staffA.homeUnit && staffA.homeUnit !== shiftB.unit
-              ? (staffA.homeUnit ?? null)
-              : null,
+          ...floatMark(staffA.homeUnit, shiftB.unit),
         };
 
         const delta = computeSwapDeltaPenalty(
@@ -1713,20 +1680,12 @@ export function weekendRedistributionSweep(
           const newA: AssignmentDraft = {
             ...a,
             staffId: b.staffId,
-            isFloat: !!(staffB.homeUnit && staffB.homeUnit !== shiftA.unit),
-            floatFromUnit:
-              staffB.homeUnit && staffB.homeUnit !== shiftA.unit
-                ? (staffB.homeUnit ?? null)
-                : null,
+            ...floatMark(staffB.homeUnit, shiftA.unit),
           };
           const newB: AssignmentDraft = {
             ...b,
             staffId: a.staffId,
-            isFloat: !!(staffA.homeUnit && staffA.homeUnit !== shiftB.unit),
-            floatFromUnit:
-              staffA.homeUnit && staffA.homeUnit !== shiftB.unit
-                ? (staffA.homeUnit ?? null)
-                : null,
+            ...floatMark(staffA.homeUnit, shiftB.unit),
           };
 
           const delta = computeSwapDeltaPenalty(

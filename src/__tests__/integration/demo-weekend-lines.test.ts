@@ -215,7 +215,7 @@ it("the demo path: the schedules of 1.41.1, and Natalie Price named where weeken
   // The first schedule's cards and page then name the run into the second, as they do for
   // a regular nurse; the leader summary looks back only, as for one too.
   const { lines, page, leader } = await screens(first);
-  const across = `Natalie Price (per diem) works 5 weekends in a row, Jan 23 to Feb 21, the schedule that follows ("Six-week test, Med-Surg") counted.${OFFERED}`;
+  const across = `Natalie Price (per diem) works 5 weekends in a row, Jan 23 to Feb 21, 1 of them in this schedule, the schedule that follows ("Six-week test, Med-Surg") counted.${OFFERED}`;
   expect(lines).toEqual({
     "Fairness Optimized": across,
     "Cost Optimized": across,

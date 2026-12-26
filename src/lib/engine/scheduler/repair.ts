@@ -30,6 +30,7 @@ import {
   worsensShortfall,
   type PlaceKind,
 } from "@/lib/staffing/places";
+import { floatMark } from "@/lib/staffing/unit-qualification";
 
 // ── Internal helpers ──────────────────────────────────────────────────────────
 
@@ -42,7 +43,6 @@ export function makeDraft(
 ): AssignmentDraft {
   const staff = context.staffMap.get(staffId)!;
   const weekHours = state.getWeeklyHours(staffId, shift.date);
-  const isFloat = !!(staff.homeUnit && staff.homeUnit !== shift.unit);
   return {
     shiftId: shift.id,
     staffId,
@@ -56,8 +56,7 @@ export function makeDraft(
     unit: shift.unit,
     isChargeNurse,
     isOvertime: weekHours + shift.durationHours > 40,
-    isFloat,
-    floatFromUnit: isFloat ? (staff.homeUnit ?? null) : null,
+    ...floatMark(staff.homeUnit, shift.unit),
   };
 }
 

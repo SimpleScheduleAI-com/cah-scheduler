@@ -368,8 +368,11 @@ export function weekendsInARow(
  * per nurse, the name first (1.41.3): "Natalie Price (per diem) works 5 weekends
  * in a row, Jan 23 to Feb 21, earlier schedules counted, and 4 of the 4 weekends
  * in this schedule.", then once that they offered the days and that the app sets
- * no limit. The words of the cards, the schedule page and the leader summary.
- * Null when there are none.
+ * no limit. A run that goes on into a schedule that follows can lie mostly there, so
+ * it says how many of its weekends are in this one, unless the count for the period
+ * already does (1.41.4): "5 weekends in a row, Jan 23 to Feb 21, 1 of them in this
+ * schedule, the schedule that follows ("Jan25") counted". The words of the cards,
+ * the schedule page and the leader summary. Null when there are none.
  */
 export function perDiemWeekendsLine(
   nurses: readonly PerDiemWeekends[],
@@ -386,8 +389,12 @@ export function perDiemWeekendsLine(
             ]
           : []),
       ];
+      const here =
+        run.into.length > 0 && !period
+          ? `, ${run.here} of them in this schedule`
+          : "";
       parts.push(
-        `${run.count} weekends in a row, ${formatDateOnly(run.from)} to ${formatDateOnly(run.to)}${beside.length > 0 ? `, ${beside.join(" and ")} counted` : ""}`,
+        `${run.count} weekends in a row, ${formatDateOnly(run.from)} to ${formatDateOnly(run.to)}${here}${beside.length > 0 ? `, ${beside.join(" and ")} counted` : ""}`,
       );
     }
     if (period)
@@ -397,6 +404,27 @@ export function perDiemWeekendsLine(
     return `${name} (per diem) works ${parts.join(", and ")}.`;
   });
   return `${said.join(" ")} These are days the ${nurses.length === 1 ? "nurse" : "nurses"} offered; the app does not limit a per-diem nurse's weekends.`;
+}
+
+/**
+ * The same nurses in a few words, for the top of the schedule page (1.41.4):
+ * "Natalie Price (per diem) works 5 weekends in a row." With more than one nurse, the
+ * names only. Null when there are none.
+ */
+export function perDiemWeekendsShort(
+  nurses: readonly PerDiemWeekends[],
+): string | null {
+  if (nurses.length === 0) return null;
+  if (nurses.length > 1) {
+    const names = nurses.map((n) => n.name);
+    return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} (per diem) work many weekends.`;
+  }
+  const [{ name, run, period }] = nurses;
+  return `${name} (per diem) works ${
+    run
+      ? `${run.count} weekends in a row`
+      : `${period!.worked} of the ${period!.of} weekends in this schedule`
+  }.`;
 }
 
 /** "January (ICU, published)", "ICU Jan 2027 (draft)". */

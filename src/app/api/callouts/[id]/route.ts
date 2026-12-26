@@ -28,6 +28,7 @@ import {
   overtimeHoursInWeek,
   reflagOvertimeForWeeks,
 } from "@/lib/staffing/overtime-flag";
+import { floatMark } from "@/lib/staffing/unit-qualification";
 
 export async function GET(
   _request: Request,
@@ -249,9 +250,6 @@ function fillPlace(
     .where(eq(staff.id, replacementId))
     .get()!;
   const name = staffName(replacementId);
-  // A nurse with no home unit (float pool) is not "floated" by this fill.
-  const isFloat =
-    replacement.homeUnit !== null && replacement.homeUnit !== target.unit;
 
   const overtimeBefore = overtimeHoursInWeek(
     replacementId,
@@ -264,8 +262,7 @@ function fillPlace(
     scheduleId: target.scheduleId,
     status: "assigned",
     assignmentSource: "callout_replacement",
-    isFloat,
-    floatFromUnit: isFloat ? replacement.homeUnit : null,
+    ...floatMark(replacement.homeUnit, target.unit),
     isChargeNurse: original?.isChargeNurse === true && canBeCharge(replacement),
     // Set by the re-flag below, from the cost rule (never from the
     // candidate's source).

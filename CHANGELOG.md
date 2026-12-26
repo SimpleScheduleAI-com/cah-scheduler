@@ -6,6 +6,46 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.41.4] - 2026-12-26
+
+Applying an option lost some fairness flags. On the short-staffed sample the schedule page said 15 flags after Generate,
+2 of them "Shifts outside the home unit"; after applying Cost Optimized and then Fairness Optimized again, the same
+schedule said 13 and that row was gone. An option stores who works which shift, not who is outside the home unit, and
+Apply did not work that out, so every nurse was written as working at home. It has been so since options could be applied
+(February 2026). Who works when, the dollars, overtime, hours and every hard rule were right all along. No rule, weight,
+threshold or order of choice changed, every generated schedule comes out the same, and no database change.
+
+### Fixed
+
+- **An applied option has all its flags.** Generate, Apply and filling a callout now ask one function whether a shift is
+  outside the nurse's home unit. Applied Cost Optimized schedules can show more flags than before for the same reason: the
+  flags were missing there too. The "float" label on the nurse's own page and in the staff calendar is back as well.
+  A schedule applied with an earlier version gets its flags back when an option is applied again.
+
+### Added
+
+- **A short line above the grid, seen before Publish:** "Worth a look before you publish: Natalie Price (per diem) works 5
+  weekends in a row. Read more". It leads to the full sentence, which is far down the page. It is information: not a flag,
+  not counted, and publishing does not ask about it. Not printed.
+
+### Changed
+
+- **A per-diem nurse's run that goes on into the next schedule** says how many of its weekends are in this one: "5 weekends
+  in a row, Jan 23 to Feb 21, 1 of them in this schedule, the schedule that follows ("Med-Surg Jan25") counted." The same
+  words on the cards and the schedule page.
+
+### Files
+
+- `unit-qualification.ts` (`floatMark`), `greedy.ts`, `repair.ts`, `local-search.ts`; routes: `scenarios/[id]`,
+  `callouts/[id]`, `schedules/[id]`
+- `worth-a-look.ts`, `worth-a-look-notes.tsx`, `variant-wording.ts`, `per-diem-weekends.ts`. Page: Schedule
+- Tests: `integration/apply-gives-same-schedule` (every stored field and page, as generated and as applied again),
+  `schedules/worth-a-look`, `history/per-diem-weekends`, `integration/demo-weekend-lines` (its record of the demo path's
+  schedules is unchanged)
+- Documents: `RULES_SPECIFICATION.md` (1.32.4), `docs/09`, `11`, `docs/DECISIONS.md`, `docs/KNOWN-TRAPS.md`
+
+---
+
 ## [1.41.3] - 2026-12-26
 
 A per-diem nurse who works many weekends was named on the cards and the Leader page, but not on the schedule page,

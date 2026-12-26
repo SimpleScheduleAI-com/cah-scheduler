@@ -37,6 +37,7 @@ import {
   weekendRunsLine,
 } from "@/lib/scenarios/variant-wording";
 import { hoursAgainstContract } from "@/lib/staffing/hours-against-contract";
+import { worthALook } from "@/lib/schedules/worth-a-look";
 import { nurseGridSource } from "@/lib/schedules/nurse-grid-source";
 import { evaluateSchedule } from "@/lib/engine/rule-engine";
 import { loadHistorySchedules } from "@/lib/history/load-real-work";
@@ -217,6 +218,10 @@ export async function GET(
     runsIntoNextLine: fairness && runsIntoNextLine(fairness.runsIntoNext),
     perDiemWeekendsLine:
       fairness && perDiemWeekendsLine(fairness.perDiemWeekendsAhead),
+    // Information for the top of the page; no flag, and publishing never asks.
+    worthALook: worthALook({
+      perDiemWeekends: fairness?.perDiemWeekendsAhead ?? [],
+    }),
     historyLine:
       [historyLine(history), passedOver].filter(Boolean).join(". ") || null,
     generationInProgress: generationInProgress(id),

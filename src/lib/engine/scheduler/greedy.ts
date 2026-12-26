@@ -28,6 +28,7 @@ import {
   overRank,
   type PlaceKind,
 } from "@/lib/staffing/places";
+import { floatMark } from "@/lib/staffing/unit-qualification";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -70,7 +71,6 @@ function buildDraft(
 ): AssignmentDraft {
   const weekHours = state.getWeeklyHours(staff.id, shift.date);
   const isOvertime = weekHours + shift.durationHours > 40;
-  const isFloat = !!(staff.homeUnit && staff.homeUnit !== shift.unit);
   return {
     shiftId: shift.id,
     staffId: staff.id,
@@ -84,8 +84,7 @@ function buildDraft(
     unit: shift.unit,
     isChargeNurse,
     isOvertime,
-    isFloat,
-    floatFromUnit: isFloat ? (staff.homeUnit ?? null) : null,
+    ...floatMark(staff.homeUnit, shift.unit),
   };
 }
 

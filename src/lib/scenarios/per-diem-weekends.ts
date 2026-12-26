@@ -23,6 +23,8 @@ export interface PerDiemWeekends {
   /** The longest run of weekends in a row, when it is over the unit's most. */
   run?: {
     count: number;
+    /** How many of them the nurse works in this schedule. */
+    here: number;
     /** The Saturday of its first weekend and the Sunday of its last. */
     from: string;
     to: string;
@@ -66,6 +68,7 @@ export function perDiemWeekends(
       if (run.weekends.length > max)
         out.run = {
           count: run.weekends.length,
+          here: run.weekends.length - run.elsewhere.length,
           from: run.weekends[0],
           to: addDays(run.weekends[run.weekends.length - 1], 1),
           earlier:

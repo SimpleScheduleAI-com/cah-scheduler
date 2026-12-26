@@ -610,12 +610,20 @@ subagent completes work in the same tree, before building on top of them.
   bonuses, benefits and meal-break deductions are not in any figure, and staff with
   no rate are left out and counted, not zero-costed. A figure of $0 never means
   "free"; check the "not costed" note first.
-- **Applying a stored variant drops the float flag.** `PUT /api/scenarios/[id]` with
-  `apply` writes each assignment without `isFloat` (the drafts it re-checks set it
-  false), so an applied Cost or Fairness schedule shows no float assignments even
-  where the variant had them. The 1.18.1 runner stored `isFloat` in the snapshots;
-  the runner of 1.19.0 to 1.23.2 does not, so a fix must store it first. Found
-  2026-11-23; not fixed.
+- **An option stores who works which shift, not every mark of the row** (nurse, shift,
+  charge, overtime). Whatever else an assignment row holds must be worked out again in
+  `PUT /api/scenarios/[id]`, by the function the generator uses, or it is lost on Apply:
+  until 1.41.4 `isFloat` was, so the "Shifts outside the home unit" flags went away when
+  an option was applied (found 2026-11-23, written down here and not fixed; seen by the
+  demo walk of 2026-12-26: 15 flags, then 13). `floatMark` (`unit-qualification.ts`) is
+  the one definition now. `src/__tests__/integration/apply-gives-same-schedule.test.ts`
+  compares every stored field and every page before and after Apply, so a new column
+  that Apply forgets fails there; add a new page to `whole-state.ts`.
+- **Schedules applied before 1.41.4 keep the missing mark** until an option is applied or
+  the schedule is generated again. Nothing repairs them.
+- **Hand changes do not set the mark.** Adding a nurse in the shift window and filling an
+  open shift store no float mark, and an approved swap leaves the mark of the nurse who
+  gave the shift away; a callout filled does set it. Known limit, 2026-12-26.
 - **The read-time Cost test counts agency from today's staff list** (superseded by
   the two-card design, 1.23.0: the Cost verdict is now stored at generation).
   `sameAsBalanced` for a Cost card counts agency pairs by today's employment type. A nurse changed

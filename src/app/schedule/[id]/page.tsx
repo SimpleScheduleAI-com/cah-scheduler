@@ -54,6 +54,11 @@ import {
   leaveNightsNote,
   preferenceFlagRows,
 } from "@/lib/schedules/preference-flags";
+import {
+  PER_DIEM_WEEKENDS_NOTE,
+  type WorthALook,
+} from "@/lib/schedules/worth-a-look";
+import { WorthALookNotes } from "@/components/schedule/worth-a-look-notes";
 import { WeekendShareNote } from "@/components/schedule/weekend-share-note";
 import type {
   HolidayShareFigures,
@@ -155,6 +160,8 @@ interface ScheduleData {
   runsIntoNextLine?: string | null;
   /** The option cards' line on per-diem nurses with many weekends (1.41.3); null when none. */
   perDiemWeekendsLine?: string | null;
+  /** Short notes for the top of the page (1.41.4); absent from older responses. */
+  worthALook?: WorthALook[];
   /** Which earlier schedules those weekends were read from (1.34.0). */
   historyLine?: string | null;
   /** Counted as on the dashboard, the To do page and the leader summary. */
@@ -1061,6 +1068,11 @@ export default function ScheduleBuilderPage() {
           </Card>
         </div>
 
+        <WorthALookNotes
+          notes={schedule.worthALook ?? NONE}
+          published={isPublished}
+        />
+
         {assignmentCount === 0 && !generating && (
           <p role="status" className="mb-3 text-sm font-medium">
             Nothing is generated yet. Click Generate Schedule at the top of this
@@ -1377,7 +1389,9 @@ export default function ScheduleBuilderPage() {
             )}
             {/* Information: not a flag, and publishing does not ask about it. */}
             {schedule.perDiemWeekendsLine && (
-              <p>{schedule.perDiemWeekendsLine}</p>
+              <p id={PER_DIEM_WEEKENDS_NOTE} className="scroll-mt-4">
+                {schedule.perDiemWeekendsLine}
+              </p>
             )}
             {schedule.historyLine && (
               <p className="text-xs text-muted-foreground break-words">
