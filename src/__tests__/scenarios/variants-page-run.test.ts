@@ -289,7 +289,7 @@ describe("applying a Cost option that gives a nurse more hours past contract (1.
 
   it("requests waiting on the schedule: any option says first that they are closed (1.41.7)", async () => {
     options = [cost()];
-    waitingRequests = { swaps: 1, callouts: 0, openShifts: 0, raisedHands: 0 };
+    waitingRequests = { swaps: 1, callouts: [], openShifts: 0, raisedHands: 0 };
     const page = await arrive();
     act(applyButton(page), "onClick");
     await page.settle();
@@ -298,7 +298,7 @@ describe("applying a Cost option that gives a nurse more hours past contract (1.
     const words = open(dialog()).text();
     expect(words).toContain("Apply Cost Optimized");
     expect(words).toContain(
-      "This closes 1 request still waiting on this schedule: 1 shift swap. In the nurse app, each nurse in a swap is told.",
+      "This closes 1 request still waiting on this schedule: 1 shift swap. In the nurse app, each nurse in a swap is told that the request was closed because the schedule was changed.",
     );
     expect(words).not.toContain("extra hours");
     act(dialog(), "onCancel");
@@ -330,7 +330,19 @@ describe("applying a Cost option that gives a nurse more hours past contract (1.
         },
       },
     ];
-    waitingRequests = { swaps: 0, callouts: 2, openShifts: 0, raisedHands: 0 };
+    const sick = (name: string, optionIds: string[]) => ({
+      name,
+      date: "2027-02-27",
+      shiftType: "night",
+      onLeave: false,
+      optionIds,
+    });
+    waitingRequests = {
+      swaps: 0,
+      callouts: [sick("Laura Peterson", ["cost"]), sick("Bo Day", ["fair"])],
+      openShifts: 0,
+      raisedHands: 0,
+    };
     const page = await arrive();
     act(applyButton(page), "onClick");
     await page.settle();
@@ -338,6 +350,13 @@ describe("applying a Cost option that gives a nurse more hours past contract (1.
     expect(page.get(ChangeReasonDialog).props.open).toBe(true);
     expect(textOf(page.get(ChangeReasonDialog))).toContain(
       "This closes 2 requests still waiting on this schedule: 2 callouts.",
+    );
+    // Judged for the option pressed (1.41.8).
+    expect(textOf(page.get(ChangeReasonDialog))).toContain(
+      "applying it puts Laura Peterson back on that shift",
+    );
+    expect(textOf(page.get(ChangeReasonDialog))).toContain(
+      "this option does not put Bo Day back on that shift",
     );
   });
 

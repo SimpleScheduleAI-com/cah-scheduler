@@ -17,7 +17,7 @@ import {
 } from "@/lib/schedules/ended-notice";
 import { liveLine, nextStepLine } from "@/lib/schedules/live-line";
 import { Button } from "@/components/ui/button";
-import { mount, textOf } from "../helpers/page-harness";
+import { act, mount, textOf } from "../helpers/page-harness";
 
 const TODAY = "2027-01-15";
 let publishedCount = 0;
@@ -28,6 +28,7 @@ vi.mock("@/lib/onboarding/use-onboarding", () => ({
     flags: {},
     practice: null,
     visits: {},
+    dismiss: () => {},
   }),
 }));
 
@@ -167,7 +168,7 @@ describe("the page", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  async function page(rows: Row[]) {
+  async function page(rows: Row[], extra: object = {}) {
     const { schedule, staffed } = show(null, rows);
     const shown = shownSchedule(null, rows, TODAY);
     const alerts = scheduleAlerts(null, shown, rows, TODAY);
@@ -190,6 +191,7 @@ describe("the page", () => {
         attentionTotal: 0,
         prnMissingCount: 0,
         recentAudit: [],
+        ...extra,
       }),
     );
     const mounted = mount(DashboardPage);
@@ -198,7 +200,12 @@ describe("the page", () => {
       Button,
       (e) => textOf(e) === "Start practice mode",
     );
-    return { text: mounted.text(), startOff: start.props.disabled, alerts };
+    return {
+      mounted,
+      text: mounted.text(),
+      startOff: start.props.disabled,
+      alerts,
+    };
   }
 
   it("only a draft is left after an unpublish: not live, not all clear, no practice", async () => {
@@ -223,5 +230,53 @@ describe("the page", () => {
     expect(text).toContain(endedNoticeText(alerts.scheduleEnded!));
     expect(text).not.toContain("is live");
     expect(text).not.toContain("All Clear");
+  });
+
+  it("one unit chosen: the empty To do line names it, since the list has the other units' items too (1.41.8)", async () => {
+    const icu = { unitNames: ["ICU", "Med-Surg"], selectedUnit: "ICU" };
+    const draft = await page([row("Jan", "MS", "draft", NOW)], icu);
+    expect(draft.text).toContain("Nothing on your To do list for ICU");
+    const live = [row("Jan", "MS", "published", NOW)];
+    expect((await page(live, icu)).text).toContain(
+      "Nothing on your To do list for ICU.",
+    );
+    expect((await page(live)).text).toContain("Nothing on your To do list.");
+  });
+
+  it("the ? menu shows the Getting Started steps again after the first publish, until dismissed (1.41.8)", async () => {
+    const live = [row("Jan", "MS", "published", NOW)];
+    const kept = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => kept.get(k) ?? null,
+      setItem: (k: string, v: string) => void kept.set(k, v),
+      removeItem: (k: string) => void kept.delete(k),
+    };
+    vi.stubGlobal("sessionStorage", storage);
+    vi.stubGlobal("localStorage", storage);
+    const listeners = new Map<string, () => void>();
+    vi.stubGlobal("window", {
+      addEventListener: (name: string, f: () => void) => listeners.set(name, f),
+      removeEventListener: () => {},
+      dispatchEvent: (e: Event) => listeners.get(e.type)?.(),
+    });
+    vi.stubGlobal("StorageEvent", Event);
+    const { reopenSteps } = await import("@/lib/onboarding/reopen-steps");
+    const { mounted, text } = await page(live);
+    expect(text).not.toContain("Getting Started");
+    // On the Dashboard.
+    reopenSteps();
+    await mounted.settle();
+    expect(mounted.text()).toContain("Getting Started");
+    act(
+      mounted
+        .all()
+        .filter((e) => e.type === Button && textOf(e) === "Dismiss")[0],
+      "onClick",
+    );
+    await mounted.settle();
+    expect(mounted.text()).not.toContain("Getting Started");
+    // From another page: the Dashboard opens afterwards.
+    reopenSteps();
+    expect((await page(live)).text).toContain("Getting Started");
   });
 });

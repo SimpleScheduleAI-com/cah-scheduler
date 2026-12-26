@@ -192,7 +192,7 @@ export async function PUT(
       status: result.refused.status,
     });
   for (const o of result.undone?.closed ?? [])
-    notifyOpenShiftDecided(o, "cancelled", null);
+    notifyOpenShiftDecided(o, "not_needed", null);
   return NextResponse.json({
     ...result.saved,
     cautions: result.cautions ?? [],

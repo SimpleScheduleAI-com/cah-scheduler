@@ -370,7 +370,7 @@ export async function PUT(
       return { saved };
     });
     if ("refused" in outcome) return refusedResponse(outcome.refused);
-    notifyOpenShiftDecided(existing, "cancelled", null);
+    notifyOpenShiftDecided(existing, "request_cancelled", null);
     return NextResponse.json(outcome.saved);
   }
 

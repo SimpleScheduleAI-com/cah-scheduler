@@ -352,7 +352,7 @@ describe("composeOpenShiftDecided: who hears what", () => {
   });
 
   it("the nurse whose shift it was hears nothing, in every outcome", () => {
-    for (const outcome of ["filled", "cancelled"] as const) {
+    for (const outcome of ["filled", "not_needed"] as const) {
       expect(
         decide({
           outcome,
@@ -363,9 +363,26 @@ describe("composeOpenShiftDecided: who hears what", () => {
     }
   });
 
-  it("cancelled: a volunteer hears it no longer needs cover", () => {
+  it("a request closed while the shift may still be short says that and nothing more (1.41.8)", () => {
+    const again = "If cover is asked for again, you will see a new request.";
+    for (const [outcome, body] of [
+      [
+        "schedule_changed",
+        `${SHIFT}: this request was closed because the schedule for that date was changed. ${again}`,
+      ],
+      [
+        "request_cancelled",
+        `${SHIFT}: your manager closed this request. ${again}`,
+      ],
+    ] as const)
+      expect(decide({ outcome, raisedHandStaffIds: ["bea"] })).toEqual([
+        { ...covered("bea"), title: "Open shift request closed", body },
+      ]);
+  });
+
+  it("not needed: a volunteer hears it no longer needs cover", () => {
     expect(
-      decide({ outcome: "cancelled", raisedHandStaffIds: ["bea"] }),
+      decide({ outcome: "not_needed", raisedHandStaffIds: ["bea"] }),
     ).toEqual([
       {
         ...covered("bea"),
@@ -377,6 +394,6 @@ describe("composeOpenShiftDecided: who hears what", () => {
 
   it("nobody volunteered and nobody assigned: no messages", () => {
     expect(decide({ outcome: "filled" })).toEqual([]);
-    expect(decide({ outcome: "cancelled" })).toEqual([]);
+    expect(decide({ outcome: "not_needed" })).toEqual([]);
   });
 });

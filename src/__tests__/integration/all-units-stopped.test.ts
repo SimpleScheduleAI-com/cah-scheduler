@@ -169,10 +169,10 @@ describe.each([
       ).json();
       return members.map((m: { waitingRequests: object }) => m.waitingRequests);
     };
-    const none = { swaps: 0, callouts: 0, openShifts: 0, raisedHands: 0 };
+    const none = { swaps: 0, callouts: [], openShifts: 0, raisedHands: 0 };
     expect(await waiting()).toEqual([
       none,
-      { ...none, callouts: 1, openShifts: 1 },
+      { ...none, callouts: [expect.anything()], openShifts: 1 },
     ]);
     sqlite.exec(
       `CREATE TRIGGER inject BEFORE INSERT ON scenario WHEN NEW.schedule_id = '${icu}' BEGIN SELECT RAISE(ABORT, 'injected'); END`,

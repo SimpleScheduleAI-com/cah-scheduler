@@ -13,6 +13,7 @@ import {
   decideGenerate,
   decideGenerateAll,
   membersToConfirm,
+  type WaitingCallout,
   type WaitingRequests,
 } from "@/lib/scenarios/generate-all-confirm";
 import { memberStatusLabel, noOptionsWords } from "@/lib/scenarios/group-view";
@@ -65,9 +66,20 @@ describe("membersToConfirm", () => {
   });
 });
 
+const called = (
+  name: string,
+  over: Partial<WaitingCallout> = {},
+): WaitingCallout => ({
+  name,
+  date: "2027-02-27",
+  shiftType: "night",
+  onLeave: false,
+  optionIds: [],
+  ...over,
+});
 const waiting = (over: Partial<WaitingRequests> = {}): WaitingRequests => ({
   swaps: 0,
-  callouts: 0,
+  callouts: [],
   openShifts: 0,
   raisedHands: 0,
   ...over,
@@ -80,11 +92,11 @@ describe("closesRequestsText (1.40.2, by kind 1.41.7)", () => {
     [{}, null],
     [
       { swaps: 1 },
-      "This closes 1 request still waiting on this schedule: 1 shift swap. In the nurse app, each nurse in a swap is told.",
+      "This closes 1 request still waiting on this schedule: 1 shift swap. In the nurse app, each nurse in a swap is told that the request was closed because the schedule was changed.",
     ],
     [
-      { callouts: 2 },
-      "This closes 2 requests still waiting on this schedule: 2 callouts. No nurse gets a message about it.",
+      { callouts: [called("Ann Lee")] },
+      "This closes 1 request still waiting on this schedule: 1 callout. No nurse gets a message about it. Callout of Ann Lee (Sat, Feb 27, night): the new schedule does not know about the callout and may put Ann Lee on that shift again. Check that shift afterwards.",
     ],
     [
       { openShifts: 1 },
@@ -92,11 +104,16 @@ describe("closesRequestsText (1.40.2, by kind 1.41.7)", () => {
     ],
     [
       { openShifts: 1, raisedHands: 2 },
-      "This closes 1 request still waiting on this schedule: 1 open shift. In the nurse app, each nurse who raised a hand is told.",
+      "This closes 1 request still waiting on this schedule: 1 open shift. In the nurse app, each nurse who raised a hand is told that the request was closed because the schedule was changed.",
     ],
     [
-      { swaps: 1, callouts: 2, openShifts: 1, raisedHands: 1 },
-      "This closes 4 requests still waiting on this schedule: 1 shift swap, 2 callouts and 1 open shift. In the nurse app, each nurse in a swap and each nurse who raised a hand is told.",
+      {
+        swaps: 1,
+        callouts: [called("Ann Lee"), called("Bo Day", { onLeave: true })],
+        openShifts: 1,
+        raisedHands: 1,
+      },
+      "This closes 4 requests still waiting on this schedule: 1 shift swap, 2 callouts and 1 open shift. In the nurse app, each nurse in a swap and each nurse who raised a hand is told that the request was closed because the schedule was changed. Callout of Ann Lee (Sat, Feb 27, night): the new schedule does not know about the callout and may put Ann Lee on that shift again. Check that shift afterwards. Callout of Bo Day (Sat, Feb 27, night): Bo Day is on approved leave that day and is not put on that shift.",
     ],
   ])("%j", (over, text) => expect(said(over)).toBe(text));
 
@@ -104,11 +121,36 @@ describe("closesRequestsText (1.40.2, by kind 1.41.7)", () => {
     expect(closesRequestsText([{}])).toBeNull();
     expect(
       closesRequestsText([
-        { waitingRequests: waiting({ callouts: 2 }) },
-        { waitingRequests: waiting({ callouts: 1 }) },
+        {
+          waitingRequests: waiting({
+            callouts: [called("A B"), called("C D")],
+          }),
+        },
+        { waitingRequests: waiting({ callouts: [called("E F")] }) },
       ]),
     ).toMatch(
       /^This closes 3 requests still waiting on these schedules: 3 callouts\./,
+    );
+  });
+  it("Apply: says who comes back on the shift and who does not (1.41.8)", () => {
+    const apply = (...callouts: WaitingCallout[]) =>
+      closesRequestsText([{ waitingRequests: waiting({ callouts }) }], "cost")!
+        .split("No nurse gets a message about it. ")
+        .at(-1);
+    const has = { optionIds: ["cost"] };
+    expect(apply(called("Laura Peterson", has))).toBe(
+      "Callout of Laura Peterson (Sat, Feb 27, night): this option was made before the callout, so applying it puts Laura Peterson back on that shift. Log the callout again afterwards.",
+    );
+    const stays =
+      "Callout of Laura Peterson (Sat, Feb 27, night): this option does not put Laura Peterson back on that shift.";
+    expect(apply(called("Laura Peterson", { optionIds: ["fair"] }))).toBe(
+      stays,
+    );
+    expect(apply(called("Laura Peterson", { ...has, onLeave: true }))).toBe(
+      stays,
+    );
+    expect(apply(...["A", "B", "C", "D", "E"].map((n) => called(n, has)))).toBe(
+      "Callouts of A (Sat, Feb 27, night), B (Sat, Feb 27, night), C (Sat, Feb 27, night) and 2 more: this option was made before the callouts, so applying it puts these nurses back on those shifts. Log the callouts again afterwards.",
     );
   });
   it("counts only the units this press replaces", () => {
@@ -129,7 +171,10 @@ describe("closesRequestsText (1.40.2, by kind 1.41.7)", () => {
   });
   it("a draft with nobody on it but a request waiting on it is asked about", () => {
     const empty = { assignmentCount: 0, waitingRequests: waiting() };
-    const asks = { ...empty, waitingRequests: waiting({ callouts: 1 }) };
+    const asks = {
+      ...empty,
+      waitingRequests: waiting({ callouts: [called("E F")] }),
+    };
     expect(membersToConfirm([{ name: "ICU", ...empty }])).toBeNull();
     expect(membersToConfirm([{ name: "ICU", ...asks }])).toHaveLength(1);
     expect(decideGenerate({ status: "draft", ...empty })).toBe("start");

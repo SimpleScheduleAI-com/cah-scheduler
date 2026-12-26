@@ -129,23 +129,75 @@ describe("the requests that writing a schedule again closes (1.40.2)", () => {
         .insert(w.schema.openShiftInterest)
         .values({ openShiftId: w.ids.openShift, staffId })
         .run();
-    const byKind = { swaps: 1, callouts: 1, openShifts: 2, raisedHands: 1 };
+    w.option("one", ROWS);
+    const byKind = {
+      swaps: 1,
+      callouts: [
+        {
+          name: "out Test",
+          date: day(18),
+          shiftType: "day",
+          onLeave: false,
+          optionIds: [],
+        },
+      ],
+      openShifts: 2,
+      raisedHands: 1,
+    };
     expect(waitingRequestsOn("draft")).toEqual(byKind);
     expect(waitingRequestCount("draft")).toBe(4);
     const route = await import("@/app/api/schedules/[id]/route");
     const res = await route.GET(request("GET", "/x"), ctx("draft"));
     expect((await res.json()).waitingRequests).toEqual(byKind);
-    w.option("one", ROWS);
     expect((await w.apply("one")).status).toBe(200);
     expect(waitingRequestCount("draft")).toBe(0);
     // Exactly the nurses the window speaks of: the swap's two and the hand.
     const told = w.db.select().from(w.schema.notification).all();
     expect(told.map((n) => [n.staffId, n.title]).sort()).toEqual([
-      ["bea", "Open shift no longer needs cover"],
+      ["bea", "Open shift request closed"],
       ["cat", "Swap request closed"],
       ["dan", "Swap request closed"],
     ]);
   });
+  it.each([
+    ["with", false, true],
+    ["without", false, false],
+    ["with", true, false],
+  ])(
+    "option %s the nurse who called out on the shift, on leave %s: back %s, as the window says (1.41.8)",
+    async (option, onLeave, back) => {
+      const w = await world();
+      const { waitingRequestsOn } =
+        await import("@/lib/schedules/waiting-requests");
+      const { closesRequestsText } =
+        await import("@/lib/scenarios/generate-all-confirm");
+      w.option("with", [...ROWS, ["out", 18]]);
+      w.option("without", ROWS);
+      if (onLeave)
+        w.db
+          .insert(w.schema.staffLeave)
+          .values({
+            staffId: "out",
+            leaveType: "sick",
+            startDate: day(18),
+            endDate: day(18),
+            status: "approved",
+          })
+          .run();
+      const waitingRequests = waitingRequestsOn("draft");
+      expect(waitingRequests.callouts).toMatchObject([
+        { onLeave, optionIds: ["with"] },
+      ]);
+      expect(closesRequestsText([{ waitingRequests }], option)).toContain(
+        back
+          ? "applying it puts out Test back on that shift"
+          : "this option does not put out Test back on that shift",
+      );
+      expect((await w.apply(option)).status).toBe(200);
+      expect(w.working().includes("out 18")).toBe(back);
+      expect(w.calloutOf(w.ids.openCallout).status).toBe("unfilled_approved");
+    },
+  );
   it("in the text of a unit left empty", async () => {
     const { wordsFor } = await import("@/lib/schedules/failure-words");
     const text = "It failed. Nothing was changed. Generate again.";

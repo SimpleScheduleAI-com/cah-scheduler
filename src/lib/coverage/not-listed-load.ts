@@ -33,11 +33,16 @@ export function loadNotListed(now: Date = new Date()): NotListed {
     if (kind === "open_shift" || kind === "agency")
       requests.set(shiftId, (requests.get(shiftId) ?? 0) + 1);
   }
-  const uncovered = splitByNow(counted, now).toCome.filter(
-    (s) => callouts.has(s.id) || s.open > (requests.get(s.id) ?? 0),
-  );
+  const toCome = splitByNow(counted, now).toCome;
+  const isUncovered = (s: (typeof toCome)[number]) =>
+    callouts.has(s.id) || s.open > (requests.get(s.id) ?? 0);
   const of = (scheduleId: string) =>
-    uncovered.filter((s) => s.scheduleId === scheduleId).length;
+    toCome.filter((s) => s.scheduleId === scheduleId && isUncovered(s)).length;
+  const requestedOf = (scheduleId: string) =>
+    toCome.filter(
+      (s) =>
+        s.scheduleId === scheduleId && requests.has(s.id) && !isUncovered(s),
+    ).length;
 
   const published = watched.filter((s) => s.status === "published");
   return {
@@ -48,6 +53,7 @@ export function loadNotListed(now: Date = new Date()): NotListed {
         id: s.id,
         name: s.name,
         shifts: of(s.id),
+        requested: requestedOf(s.id),
         empty: !s.hasWork,
       })),
   };

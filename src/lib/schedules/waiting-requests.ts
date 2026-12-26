@@ -12,12 +12,58 @@ import {
   callout,
   openShift,
   openShiftInterest,
+  scenario,
   shift,
+  shiftDefinition,
   shiftSwapRequest,
   staff,
 } from "@/db/schema";
+import { approvedLeaveCheck } from "@/lib/leave/approved-leave";
 import { STILL_OPEN_STATUSES } from "@/lib/coverage/open-shift-status";
-import type { WaitingRequests } from "@/lib/scenarios/generate-all-confirm";
+import type {
+  WaitingCallout,
+  WaitingRequests,
+} from "@/lib/scenarios/generate-all-confirm";
+
+/** The open callouts, soonest first, with the options that have the nurse there. */
+function waitingCallouts(scheduleId: string): WaitingCallout[] {
+  const rows = db
+    .select({
+      staffId: callout.staffId,
+      shiftId: callout.shiftId,
+      firstName: staff.firstName,
+      lastName: staff.lastName,
+      date: shift.date,
+      shiftType: shiftDefinition.shiftType,
+    })
+    .from(callout)
+    .innerJoin(shift, eq(callout.shiftId, shift.id))
+    .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
+    .innerJoin(staff, eq(callout.staffId, staff.id))
+    .where(and(eq(callout.status, "open"), eq(shift.scheduleId, scheduleId)))
+    .orderBy(shift.date, shiftDefinition.shiftType, staff.lastName)
+    .all();
+  if (rows.length === 0) return [];
+  const onLeave = approvedLeaveCheck(rows.map((r) => r.staffId));
+  const options = db
+    .select({ id: scenario.id, snapshot: scenario.assignmentSnapshot })
+    .from(scenario)
+    .where(eq(scenario.scheduleId, scheduleId))
+    .all();
+  return rows.map((r) => ({
+    name: `${r.firstName} ${r.lastName}`,
+    date: r.date,
+    shiftType: r.shiftType,
+    onLeave: onLeave(r.staffId, r.date),
+    optionIds: options
+      .filter((o) =>
+        o.snapshot?.some(
+          (a) => a.shiftId === r.shiftId && a.staffId === r.staffId,
+        ),
+      )
+      .map((o) => o.id),
+  }));
+}
 
 export function waitingRequestsOn(scheduleId: string): WaitingRequests {
   const assignments = db
@@ -41,11 +87,7 @@ export function waitingRequestsOn(scheduleId: string): WaitingRequests {
       ),
     )
     .get()!.n;
-  const callouts = db
-    .select({ n: count() })
-    .from(callout)
-    .where(and(eq(callout.status, "open"), inArray(callout.shiftId, shifts)))
-    .get()!.n;
+  const callouts = waitingCallouts(scheduleId);
   const waiting = and(
     inArray(openShift.status, [...STILL_OPEN_STATUSES]),
     inArray(openShift.shiftId, shifts),
@@ -74,5 +116,5 @@ export function waitingRequestsOn(scheduleId: string): WaitingRequests {
 
 export function waitingRequestCount(scheduleId: string): number {
   const { swaps, callouts, openShifts } = waitingRequestsOn(scheduleId);
-  return swaps + callouts + openShifts;
+  return swaps + callouts.length + openShifts;
 }

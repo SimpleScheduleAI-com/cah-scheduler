@@ -15,6 +15,11 @@ import {
   learnProgress,
   gettingStartedSteps,
 } from "@/lib/onboarding/guide";
+import {
+  REOPEN_STEPS_EVENT,
+  closeReopenedSteps,
+  stepsReopened,
+} from "@/lib/onboarding/reopen-steps";
 import { AttentionList } from "@/components/queue/attention-list";
 import type { QueueLine } from "@/lib/queue/queue-line";
 import type { ShownState } from "@/lib/schedules/current";
@@ -163,6 +168,8 @@ export default function DashboardPage() {
   // null until the remembered choice has been read; "" means no choice yet.
   const [unitChoice, setUnitChoice] = useState<string | null>(null);
   const [learnDismissed, setLearnDismissed] = useState(false);
+  // The manager asked for the Getting Started steps in the ? menu.
+  const [stepsAsked, setStepsAsked] = useState(false);
   // Practice-mode UI state for the Learn card v2.
   const [practiceError, setPracticeError] = useState<string | null>(null);
   const [practiceBusy, setPracticeBusy] = useState(false);
@@ -213,20 +220,23 @@ export default function DashboardPage() {
     setUnitChoice(choice);
   }
 
-  // The sidebar Help menu re-opens both checklists from any page: clear the
-  // fcg:dismissed flag (via the hook) so the Getting Started card returns, plus
-  // the local learn flag so the Learn card returns too.
+  // The sidebar Help menu re-opens both checklists (`reopenSteps`): from another
+  // page this one reads the flag as it opens, on this page it hears the event.
   useEffect(() => {
+    setStepsAsked(stepsReopened());
     const reopen = () => {
-      localStorage.removeItem("fcg:dismissed");
-      window.dispatchEvent(
-        new StorageEvent("storage", { key: "fcg:dismissed" }),
-      );
+      setStepsAsked(true);
       setLearnDismissed(false);
     };
-    window.addEventListener("reopen-getting-started", reopen);
-    return () => window.removeEventListener("reopen-getting-started", reopen);
+    window.addEventListener(REOPEN_STEPS_EVENT, reopen);
+    return () => window.removeEventListener(REOPEN_STEPS_EVENT, reopen);
   }, []);
+
+  function dismissSteps() {
+    closeReopenedSteps();
+    setStepsAsked(false);
+    dismiss();
+  }
 
   function dismissLearn() {
     localStorage.setItem("learnDailyOpsDismissed", "true");
@@ -288,14 +298,16 @@ export default function DashboardPage() {
   // new users previously got lost (nothing pointed from "schedule created" to
   // "generate and publish it").
   const steps = gettingStartedSteps(counts, flags);
-  // Card is visible while the first cycle is in flight (S0–S4) and not dismissed.
+  // Card is visible while the first cycle is in flight (S0–S4) and not dismissed,
+  // and at any later time when the manager asked for it.
   const inFirstCycleStages =
     guide?.stage === "S0" ||
     guide?.stage === "S1" ||
     guide?.stage === "S2" ||
     guide?.stage === "S3" ||
     guide?.stage === "S4";
-  const showGettingStarted = inFirstCycleStages && !guide?.dismissed;
+  const showGettingStarted =
+    guide !== null && (stepsAsked || (inFirstCycleStages && !guide.dismissed));
 
   // Learn-card v2 progress: sourced from the shared learn-progress model (practice
   // status + visit flags), not the retired click-tracking.
@@ -321,6 +333,11 @@ export default function DashboardPage() {
           },
         ];
   const nextStep = nextStepLine(shownUnits);
+  // The list below is of the unit chosen; the To do page has every unit's.
+  const nothingToDo =
+    data.selectedUnit && data.selectedUnit !== "all"
+      ? `Nothing on your To do list for ${data.selectedUnit}`
+      : "Nothing on your To do list";
   const nothingPublished = counts?.publishedCount === 0;
   // The estimate line shows once, under the stat row, when a dollar figure is on screen.
   const showEstimateLine =
@@ -489,7 +506,7 @@ export default function DashboardPage() {
                 variant="ghost"
                 size="sm"
                 className="text-amber-700 hover:text-amber-900"
-                onClick={dismiss}
+                onClick={dismissSteps}
               >
                 Dismiss
               </Button>
@@ -686,7 +703,7 @@ export default function DashboardPage() {
       ) : notices.length === 0 && data.attentionTotal === 0 && nextStep ? (
         <Card className="mb-6">
           <CardContent className="pt-5 pb-4">
-            <p className="font-semibold">Nothing on your To do list</p>
+            <p className="font-semibold">{nothingToDo}</p>
             <p className="text-sm text-muted-foreground">{nextStep}</p>
           </CardContent>
         </Card>
@@ -716,7 +733,7 @@ export default function DashboardPage() {
                   All Clear
                 </p>
                 <p className="text-sm text-green-700 dark:text-green-300">
-                  Nothing on your To do list.
+                  {nothingToDo}.
                 </p>
               </div>
             </div>

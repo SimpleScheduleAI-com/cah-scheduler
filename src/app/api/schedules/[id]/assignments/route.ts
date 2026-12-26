@@ -198,7 +198,7 @@ export async function POST(
   if ("against" in added)
     return NextResponse.json({ error: added.against }, { status: 422 });
   const newAssignment = added.row;
-  for (const o of added.closed) notifyOpenShiftDecided(o, "cancelled", null);
+  for (const o of added.closed) notifyOpenShiftDecided(o, "not_needed", null);
 
   const staffName = staffRecord
     ? `${staffRecord.firstName} ${staffRecord.lastName}`

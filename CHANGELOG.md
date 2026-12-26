@@ -6,6 +6,43 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.41.8] - 2026-12-26
+
+What a browser walk of 1.41.7 found, made true. No rule, weight, threshold or order of choice changed, every generated or
+applied schedule comes out the same, what is closed and who is told is as before, and no database change.
+
+### Fixed
+
+- **Open Shifts: a published shift that needs cover was easy to miss.** It was a line of small text under "0 open shift
+  requests still need a nurse". It is now a yellow warning straight under the number: "1 shift in a published schedule
+  still needs cover and is not on this page.", with the button "See To do". The empty list says so too. The number counts
+  what it counted.
+- **The line for a draft** left out the shifts that have a request on the page, so it said 1 where the schedule showed 2.
+  It now says "1 other shift with an open place, besides 1 shift with a request on this page".
+- **A nurse who raised a hand was told "no longer needs cover" about a shift that was still short.** When the schedule is
+  written again (option applied, generated again, all units), or the manager cancels the request, the message is now
+  "Open shift request closed" with that reason. "No longer needs cover" is kept for a nurse who works the shift again. The
+  windows before Apply and Generate say the same.
+- **Apply can put a nurse who called out back on the shift, and now says so first.** The window names up to three nurses
+  who called out and says for each whether this option puts them back. The windows before a run say that the new schedule
+  does not know about the callout. What Apply and a run do is unchanged.
+- **Dashboard, one unit chosen:** "Nothing on your To do list for ICU", since other units may have something on theirs.
+- **"You can reopen this anytime from the ? button"** did nothing after the first publish, or for a dismissed card from
+  another page (both also before 1.41.7). The steps now show, with true ticks, until they are dismissed.
+
+### Files
+
+- New: `src/lib/onboarding/reopen-steps.ts`
+- `not-listed.ts`, `not-listed-load.ts`, `notify.ts`, `waiting-requests.ts`, `generate-all-confirm.ts`,
+  `replace-assignments.ts`, `cancel-leave.ts`, `cancel-open-shifts.ts`, `sidebar.tsx`. Routes: `callouts/[id]`,
+  `open-shifts/[id]`, `schedules/[id]/assignments`. Pages: Dashboard, Open Shifts, Schedule Variants
+- Tests: new `integration/generate-after-callout`; `queue/open-shifts-number`, `schedules/live-line`,
+  `schedules/one-press-generate`, `scenarios/generate-all-confirm`, `replace-keeps-history`, `variants-page-run`,
+  `notifications/composers`, `open-shift-outcome`, `integration/all-units-stopped`
+- Documents: `docs/09`, `11`, `docs/ARCHITECTURE.md`
+
+---
+
 ## [1.41.7] - 2026-12-26
 
 Three lines the founder asked to correct: the Dashboard said "Your schedule is live." with only drafts left, Open Shifts

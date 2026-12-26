@@ -4,12 +4,24 @@
  * whether the manager is asked first, and what the question lists. Pure, so
  * the rule is tested without a page.
  */
+import { formatDay } from "@/lib/date/display";
 import { countOf, listOf } from "@/lib/text/count";
+
+/** An open callout on a schedule, and what writing the schedule again does to it. */
+export interface WaitingCallout {
+  name: string;
+  date: string;
+  shiftType: string;
+  /** On approved leave that day: neither Apply nor a run puts the nurse there. */
+  onLeave: boolean;
+  /** The schedule's options that have the nurse on that shift. */
+  optionIds: string[];
+}
 
 /** The requests still waiting on a schedule, by kind (`waitingRequestsOn`). */
 export interface WaitingRequests {
   swaps: number;
-  callouts: number;
+  callouts: WaitingCallout[];
   openShifts: number;
   /** Hands raised for those open shifts by a nurse who gets a message. */
   raisedHands: number;
@@ -66,20 +78,87 @@ export function assignmentsText(count: number): string {
 }
 
 /**
+ * What happens to the nurses who called out (1.41.8), up to three of them named.
+ * An option was made before every callout still open (a run closes them), so
+ * applying it puts the nurse back when the option has the nurse on that shift. A
+ * run does not read callouts: it may or may not. Neither puts anybody on a day of
+ * approved leave.
+ */
+function calloutsText(
+  callouts: readonly WaitingCallout[],
+  optionId?: string,
+): string[] {
+  const say = (
+    list: readonly WaitingCallout[],
+    one: (name: string) => string,
+    many: string,
+  ): string[] => {
+    if (list.length === 0) return [];
+    const named = list
+      .slice(0, 3)
+      .map(
+        (c) =>
+          `${c.name} (${formatDay(c.date)}, ${c.shiftType.replace("_", " ")})`,
+      );
+    const more = list.length - named.length;
+    const who = listOf([...named, ...(more > 0 ? [`${more} more`] : [])]);
+    return [
+      list.length === 1
+        ? `Callout of ${who}: ${one(list[0].name)}`
+        : `Callouts of ${who}: ${many}`,
+    ];
+  };
+  if (optionId !== undefined) {
+    const back = (c: WaitingCallout) =>
+      !c.onLeave && c.optionIds.includes(optionId);
+    return [
+      ...say(
+        callouts.filter(back),
+        (name) =>
+          `this option was made before the callout, so applying it puts ${name} back on that shift. Log the callout again afterwards.`,
+        "this option was made before the callouts, so applying it puts these nurses back on those shifts. Log the callouts again afterwards.",
+      ),
+      ...say(
+        callouts.filter((c) => !back(c)),
+        (name) => `this option does not put ${name} back on that shift.`,
+        "this option does not put these nurses back on those shifts.",
+      ),
+    ];
+  }
+  return [
+    ...say(
+      callouts.filter((c) => !c.onLeave),
+      (name) =>
+        `the new schedule does not know about the callout and may put ${name} on that shift again. Check that shift afterwards.`,
+      "the new schedule does not know about the callouts and may put these nurses on those shifts again. Check those shifts afterwards.",
+    ),
+    ...say(
+      callouts.filter((c) => c.onLeave),
+      (name) =>
+        `${name} is on approved leave that day and is not put on that shift.`,
+      "these nurses are on approved leave on those days and are not put on those shifts.",
+    ),
+  ];
+}
+
+/**
  * The requests that are closed when these schedules are written again: the one
  * sentence for Generate, "Generate all units" and Apply; null when none is
  * waiting. A message goes to both nurses of a waiting swap and to those who raised
- * a hand, and to nobody else (`tellClosedRequests`).
+ * a hand, and to nobody else (`tellClosedRequests`). `optionId`: the option about
+ * to be applied; without it the schedule is generated.
  */
 export function closesRequestsText(
   replaced: readonly { waitingRequests?: WaitingRequests }[],
+  optionId?: string,
 ): string | null {
-  const sum = (kind: keyof WaitingRequests) =>
+  const callouts = replaced.flatMap((r) => r.waitingRequests?.callouts ?? []);
+  const sum = (kind: "swaps" | "openShifts" | "raisedHands") =>
     replaced.reduce((n, r) => n + (r.waitingRequests?.[kind] ?? 0), 0);
   const kinds = (
     [
       [sum("swaps"), "shift swap"],
-      [sum("callouts"), "callout"],
+      [callouts.length, "callout"],
       [sum("openShifts"), "open shift"],
     ] as const
   ).filter(([n]) => n > 0);
@@ -90,12 +169,13 @@ export function closesRequestsText(
     ...(sum("swaps") > 0 ? ["each nurse in a swap"] : []),
     ...(sum("raisedHands") > 0 ? ["each nurse who raised a hand"] : []),
   ];
-  return (
-    `This closes ${countOf(total, "request")} still waiting on ${on}: ${listOf(kinds.map(([n, kind]) => countOf(n, kind)))}. ` +
-    (told.length > 0
-      ? `In the nurse app, ${listOf(told)} is told.`
-      : "No nurse gets a message about it.")
-  );
+  return [
+    `This closes ${countOf(total, "request")} still waiting on ${on}: ${listOf(kinds.map(([n, kind]) => countOf(n, kind)))}.`,
+    told.length > 0
+      ? `In the nurse app, ${listOf(told)} is told that the request was closed because the schedule was changed.`
+      : "No nurse gets a message about it.",
+    ...calloutsText(callouts, optionId),
+  ].join(" ");
 }
 
 export const CANNOT_CHECK_MESSAGE =

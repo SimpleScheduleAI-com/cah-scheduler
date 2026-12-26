@@ -158,7 +158,7 @@ async function postedByLeave() {
 const POSTED = "Open shift you could pick up";
 const PICKED = "You were picked for an open shift";
 const FILLED = "Open shift filled";
-const NOT_NEEDED = "Open shift no longer needs cover";
+const CLOSED = "Open shift request closed";
 
 const shows = (...titles: string[]) => ({ titles, unread: titles.length });
 
@@ -214,8 +214,8 @@ describe("the manager decides an open shift", () => {
     w.raiseHand("bea", w.id);
     await w.put(w.id, { action: "cancel" });
     await w.put(w.id, { action: "cancel" });
-    expect(w.titles()).toEqual([`bea: ${NOT_NEEDED}`]);
-    expect(await w.phone("bea")).toEqual(shows(NOT_NEEDED));
+    expect(w.titles()).toEqual([`bea: ${CLOSED}`]);
+    expect(await w.phone("bea")).toEqual(shows(CLOSED));
     expect(await w.phone("cat")).toEqual(shows());
   });
 
@@ -273,11 +273,11 @@ describe("the manager decides an open shift", () => {
       expect(w.titles()).toEqual([`bea: ${FILLED}`, `temp: ${PICKED}`]);
     });
 
-    it("then the request is cancelled: a volunteer hears it is not needed", async () => {
+    it("then the request is cancelled: a volunteer hears that the request is closed", async () => {
       const w = await agencyAsked();
       await w.put(w.id, { action: "cancel" });
       await w.put(w.id, { action: "cancel" });
-      expect(w.titles()).toEqual([`bea: ${NOT_NEEDED}`]);
+      expect(w.titles()).toEqual([`bea: ${CLOSED}`]);
       expect(await w.phone("cat")).toEqual(shows());
     });
   });
@@ -303,7 +303,7 @@ describe("the manager decides an open shift", () => {
       .where(eq(w.schema.staff.id, "cat"))
       .run();
     await w.put(w.id, { action: "cancel" });
-    expect(w.titles()).toEqual([`bea: ${NOT_NEEDED}`]);
+    expect(w.titles()).toEqual([`bea: ${CLOSED}`]);
   });
 
   it("the notice of another posting that is still open stays, even for the same shift", async () => {

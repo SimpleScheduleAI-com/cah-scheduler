@@ -617,6 +617,7 @@ function ScenariosPageContent() {
     }
     const closes = closesRequestsText(
       members.filter((m) => m.scheduleId === s.scheduleId),
+      s.id,
     );
     setApplyCloses(closes);
     if ((s.fairnessFigures?.contractCuts?.length ?? 0) > 0) setReasonFor(s);

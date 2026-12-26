@@ -157,5 +157,5 @@ export function tellClosedRequests(closed: ClosedRequests): void {
   const why = `${closed.reason.charAt(0).toLowerCase()}${closed.reason.slice(1)}`;
   tellVoidedSwaps(closed.swaps, why);
   for (const o of closed.openShifts)
-    notifyOpenShiftDecided(o, "cancelled", null);
+    notifyOpenShiftDecided(o, "schedule_changed", null);
 }

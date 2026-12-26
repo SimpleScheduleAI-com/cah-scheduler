@@ -388,20 +388,52 @@ export function composeOpenShiftPosted(params: {
   };
 }
 
-/** How an open shift ended. Asking an agency ends nothing: nobody is assigned. */
-export type OpenShiftOutcome = "filled" | "cancelled";
+/**
+ * How an open shift ended. Asking an agency ends nothing: nobody is assigned.
+ * - "not_needed": the nurse who left works the shift again.
+ * - "schedule_changed": the schedule was written again; the shift may still be short.
+ * - "request_cancelled": the manager closed the request; the same.
+ */
+export type OpenShiftOutcome =
+  "filled" | "not_needed" | "schedule_changed" | "request_cancelled";
+
+const ASKED_AGAIN = "If cover is asked for again, you will see a new request.";
+
+/** What a nurse with a raised hand reads (1.41.8): only what is true of the shift. */
+const RAISED_HAND_WORDS: Record<
+  OpenShiftOutcome,
+  { title: string; body: (shift: string) => string }
+> = {
+  filled: {
+    title: "Open shift filled",
+    body: (s) => `${s} has been covered. Thank you for being available.`,
+  },
+  not_needed: {
+    title: "Open shift no longer needs cover",
+    body: (s) => `${s} no longer needs cover. Thank you for being available.`,
+  },
+  schedule_changed: {
+    title: "Open shift request closed",
+    body: (s) =>
+      `${s}: this request was closed because the schedule for that date was changed. ${ASKED_AGAIN}`,
+  },
+  request_cancelled: {
+    title: "Open shift request closed",
+    body: (s) => `${s}: your manager closed this request. ${ASKED_AGAIN}`,
+  },
+};
 
 /**
  * Who hears what when the manager decides an open shift. One draft per person:
  * - the nurse assigned to it: "You were picked" (raised hand or not);
  * - everyone else with a raised hand: it has been covered (by a colleague or an
- *   agency nurse), or it no longer needs cover (cancelled);
+ *   agency nurse), it no longer needs cover, or the request was closed;
  * - the nurse whose shift it was, and nurses who were only told about it:
  *   nothing (founder, 2026-12-22). Their notice goes away instead.
  */
 export function composeOpenShiftDecided(params: {
   outcome: OpenShiftOutcome;
-  /** The staff member assigned to the shift; null for cancel. */
+  /** The staff member assigned to the shift; null unless it was filled. */
   assignedStaffId: string | null;
   originalStaffId: string;
   raisedHandStaffIds: string[];
@@ -434,19 +466,10 @@ export function composeOpenShiftDecided(params: {
     );
   }
 
-  const [title, body] =
-    params.outcome === "cancelled"
-      ? ["Open shift no longer needs cover", "no longer needs cover"]
-      : ["Open shift filled", "has been covered"];
+  const words = RAISED_HAND_WORDS[params.outcome];
   for (const staffId of new Set(params.raisedHandStaffIds)) {
     if (staffId === assignedStaffId || staffId === originalStaffId) continue;
-    drafts.push(
-      draft(
-        staffId,
-        title,
-        `${shiftText} ${body}. Thank you for being available.`,
-      ),
-    );
+    drafts.push(draft(staffId, words.title, words.body(shiftText)));
   }
   return drafts;
 }

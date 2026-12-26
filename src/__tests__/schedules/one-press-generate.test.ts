@@ -151,15 +151,41 @@ describe("Generate Schedule on the schedule page", () => {
 
   it("says so when requests waiting on the draft are closed with it (1.40.2)", async () => {
     people = [person];
-    waitingRequests = { swaps: 0, callouts: 1, openShifts: 1, raisedHands: 0 };
+    waitingRequests = {
+      swaps: 0,
+      callouts: [
+        {
+          name: "Ann Lee",
+          date: "2027-02-27",
+          shiftType: "night",
+          onLeave: false,
+          optionIds: [],
+        },
+      ],
+      openShifts: 1,
+      raisedHands: 0,
+    };
     const page = await press();
     expect(open(page.get(ReplaceDraftDialog)).text()).toContain(
-      "This closes 2 requests still waiting on this schedule: 1 callout and 1 open shift. No nurse gets a message about it.",
+      "This closes 2 requests still waiting on this schedule: 1 callout and 1 open shift. No nurse gets a message about it. Callout of Ann Lee (Sat, Feb 27, night): the new schedule does not know about the callout and may put Ann Lee on that shift again. Check that shift afterwards.",
     );
   });
 
   it("an empty draft with a request waiting on it asks too, and speaks of nothing else (1.41.7)", async () => {
-    waitingRequests = { swaps: 0, callouts: 1, openShifts: 1, raisedHands: 0 };
+    waitingRequests = {
+      swaps: 0,
+      callouts: [
+        {
+          name: "Ann Lee",
+          date: "2027-02-27",
+          shiftType: "night",
+          onLeave: false,
+          optionIds: [],
+        },
+      ],
+      openShifts: 1,
+      raisedHands: 0,
+    };
     const page = await press();
     expect(posts).toEqual([]);
     const words = open(page.get(ReplaceDraftDialog)).text();

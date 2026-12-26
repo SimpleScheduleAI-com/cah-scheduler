@@ -862,7 +862,8 @@ list unreviewed → S2 reviewed but no schedule period → S3 schedule exists,
 ungenerated → S4 generated, unpublished → S5 first publish (celebration) →
 S6 daily-ops "Learn" guided practice loop → S7 fallback/inconsistent state.
 S6 means a schedule was published once, not that one is published now: what the
-dashboard says of "live" comes from `src/lib/schedules/live-line.ts`.
+dashboard says of "live" comes from `src/lib/schedules/live-line.ts`. The ? menu
+opens the Getting Started card at any stage (`src/lib/onboarding/reopen-steps.ts`).
 
 `src/lib/onboarding/use-onboarding.tsx` is the provider/hook that reads DB
 state, layers `fcg:*` localStorage flags (`fcg:staffReviewed`,

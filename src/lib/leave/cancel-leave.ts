@@ -271,6 +271,6 @@ export function cancelLeave(params: {
       notPutBack: posted(outcome.notPutBack),
     }),
   );
-  for (const o of closed) notifyOpenShiftDecided(o, "cancelled", null);
+  for (const o of closed) notifyOpenShiftDecided(o, "not_needed", null);
   return { ...leave, outcome };
 }

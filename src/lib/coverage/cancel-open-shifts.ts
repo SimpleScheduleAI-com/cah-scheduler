@@ -1,7 +1,7 @@
 /**
  * Closes open shifts whose place is gone, with the reason. Synchronous: call it
  * inside the transaction of the change that makes them pointless, and
- * `notifyOpenShiftDecided(row, "cancelled", null)` for each after the commit.
+ * `notifyOpenShiftDecided(row, "not_needed", null)` for each after the commit.
  */
 import { db } from "@/db";
 import { openShift } from "@/db/schema";

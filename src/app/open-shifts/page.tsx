@@ -13,7 +13,9 @@ import {
   CardTitle,
   CardDescription,
 } from "@/components/ui/card";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { TriangleAlert } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -41,6 +43,7 @@ import {
 import {
   COUNTS_REQUESTS_ONLY,
   draftNotListedText,
+  emptyListText,
   openShiftsHeadline,
   publishedNotListedText,
   type NotListed,
@@ -358,6 +361,8 @@ export default function CoverageRequestsPage() {
   const windowLine = selectedRequest
     ? coverageAnswer(selectedRequest).line
     : null;
+  // Shifts in published schedules that need cover and have no request here.
+  const missing = notListed?.publishedShifts ?? 0;
   const shownStaff = visibleCandidates(ownStaff, showAllCandidates);
 
   return (
@@ -366,21 +371,26 @@ export default function CoverageRequestsPage() {
         <div>
           <h1 className="text-2xl font-bold">Open Shifts</h1>
           {!loadError && (requests.length > 0 || !loading) && (
-            <>
-              <p className="mt-1 text-muted-foreground">
-                {openShiftsHeadline(pendingCount)}
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {COUNTS_REQUESTS_ONLY}
-              </p>
-            </>
+            <p className="mt-1 text-muted-foreground">
+              {openShiftsHeadline(pendingCount)}
+            </p>
           )}
-          {notListed && notListed.publishedShifts > 0 && (
-            <p className="mt-1 text-sm">
-              {publishedNotListedText(notListed.publishedShifts)}{" "}
-              <Link href="/queue" className="underline underline-offset-2">
-                See To do
-              </Link>
+          {missing > 0 && (
+            <Alert className="mt-3 border-amber-500 bg-amber-50 dark:bg-amber-950/20">
+              <TriangleAlert className="text-amber-600" />
+              <AlertTitle className="line-clamp-none">
+                {publishedNotListedText(missing)}
+              </AlertTitle>
+              <AlertDescription>
+                <Button asChild variant="outline" size="sm" className="mt-1">
+                  <Link href="/queue">See To do</Link>
+                </Button>
+              </AlertDescription>
+            </Alert>
+          )}
+          {!loadError && (requests.length > 0 || !loading) && (
+            <p className="mt-2 text-sm text-muted-foreground">
+              {COUNTS_REQUESTS_ONLY}
             </p>
           )}
           {notListed?.drafts.map((d) => (
@@ -473,9 +483,12 @@ export default function CoverageRequestsPage() {
                 coverage requests
               </p>
               <p className="mt-1 text-sm text-muted-foreground">
-                {filter === "all" || filter === "pending_approval"
-                  ? "Coverage requests appear here when you need staff beyond the schedule — including leave approved more than 7 days out."
-                  : "Shifts needing coverage will appear here"}
+                {missing > 0 &&
+                (filter === "all" || filter === "pending_approval")
+                  ? emptyListText(missing)
+                  : filter === "all" || filter === "pending_approval"
+                    ? "Coverage requests appear here when you need staff beyond the schedule — including leave approved more than 7 days out."
+                    : "Shifts needing coverage will appear here"}
               </p>
             </div>
           ) : (

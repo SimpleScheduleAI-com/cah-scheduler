@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
+import { reopenSteps } from "@/lib/onboarding/reopen-steps";
 import { HelpMenu } from "@/components/layout/help-menu";
 import { showsManagerLogout } from "@/lib/layout/chrome";
 import { useSession } from "@/lib/auth/use-session";
@@ -570,7 +571,7 @@ export function Sidebar() {
               onGettingStarted={() => {
                 localStorage.removeItem("gettingStartedDismissed");
                 localStorage.removeItem("learnDailyOpsDismissed");
-                window.dispatchEvent(new Event("reopen-getting-started"));
+                reopenSteps();
                 router.push("/dashboard");
               }}
             />
