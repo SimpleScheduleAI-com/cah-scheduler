@@ -207,6 +207,16 @@ session — that rule is in CLAUDE.md and is not optional.
   four exist changed about half of it, and a Cost card was gone), the other
   units' drafts of the same weeks (Med-Surg, then ICU, then Med-Surg again can
   give another Med-Surg), and the order of the rows in the staff file.
+- **The order the staff rows are stored in is data: keep it in a restore or a
+  rebuild.** The generator reads staff and shifts by SQLite's `rowid`
+  (`inFileOrder`, `rule-engine.ts`): that is what "the order of the file" is once
+  imported, and it settles ties, by design. An outside review turned the stored
+  staff rows round, nothing else, and every schedule came out different. Nothing
+  warns of it. `sqlite3 .backup` and a copy of the file (server stopped) keep the
+  order. An export and import again in another order does not, nor does any script
+  or table rebuild that copies rows without `ORDER BY rowid`; a nurse deleted and
+  added again goes to the end. After a restore compare
+  `SELECT id FROM staff ORDER BY rowid` with the original.
 - **Never build a unit as if a row were gone that is still in the database.** The
   run for all units did (1.40.0); when a later unit failed, its old draft was
   still there and shared nurses were booked twice. Since 1.40.1 the drafts are

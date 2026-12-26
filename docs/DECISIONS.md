@@ -2489,6 +2489,10 @@ will need to handle that bit."
 - **It cost nothing on first schedules:** on 78 of them as many nurses stay below their fair number
   as before. On 60 later ones a few more do: 87 to 89 from the same start, 93 when each version
   builds on its own earlier schedules.
+- **Over six months it is about even, not better** (measured for 1.41.6: three schedules in a row, twelve seeds). The
+  distance between the nurse furthest above the fair number and the one furthest below: 4 seeds better, 4 the same, 4
+  worse; 2.72 weekends on average before, 2.69 after; at worst 3.62 before, 3.65 after (seed 6). Contract hours win, so
+  the test holds seed 6 as a known exception (`weekends-over-six-months.test.ts`); the engine is not changed for it.
 - **Accepted:** schedules with no history are no longer always those of 1.33.2.
 - **Not settled by this:** most uneven weeks do not come from trades.
 

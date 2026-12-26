@@ -23,8 +23,11 @@ export interface PublishWording {
   helper?: string;
   /** Show the lock icon on the button. */
   showLock: boolean;
-  /** What to do for a shift short of a role; null when none is. */
-  shortRoleHint: string | null;
+  /**
+   * The line under the helper, about the open gaps: how to cover a shift short of
+   * a role, or, under a lock, that they are not what locks. Null when neither.
+   */
+  gapHint: string | null;
   /** The summary card (RULES_AND_GAPS). */
   card: { showCount: boolean; subline: string };
   /** The red list card (RULES_AND_GAPS, "N total"). */
@@ -34,10 +37,18 @@ export interface PublishWording {
 }
 
 const BEING_GENERATED = "Being generated now";
-const assignCover = (verb: "Assign" | "assign") =>
-  `${verb} a nurse of that role, a per-diem or agency nurse, or a higher license to cover.`;
+const SHORT_OF_A_ROLE =
+  "Short of a role? Assign a nurse of that role, a per-diem or agency nurse, or a higher license to cover.";
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+/**
+ * The open gaps of a schedule that `blocking` issues lock (1.41.6). No gap ever
+ * locks Publish (every shortage rule is in GAP_RULE_IDS), so beside a lock how to
+ * fill one is not the way to open it.
+ */
+const gapsDoNotLock = (gaps: number, blocking: number) =>
+  `The ${plural(gaps, "open gap does", `${gaps} open gaps do`)} not stop publishing: fill ${plural(gaps, "it", "them")} too, or publish with a recorded reason once the ${plural(blocking, "issue is", `${blocking} issues are`)} fixed.`;
 
 /** The assignments somebody works; a cancelled, given-away or called-out record is not one. */
 export function workingAssignmentCount(
@@ -71,7 +82,7 @@ export function publishWording(input: {
         ? BEING_GENERATED
         : "Nothing to publish yet — generate the schedule first",
       showLock: true,
-      shortRoleHint: null,
+      gapHint: null,
       card: {
         showCount: false,
         subline: generating
@@ -84,7 +95,7 @@ export function publishWording(input: {
   }
 
   const base = {
-    shortRoleHint: null,
+    gapHint: null,
     showViolationList: true,
     listSuffix: published ? "(needs cover or a fix)" : "(must fix)",
   };
@@ -108,8 +119,6 @@ export function publishWording(input: {
     };
   }
 
-  const shortShifts = gate.gaps.filter((g) => g.ruleId === "min-staff").length;
-
   if (gate.mode === "needs_reason") {
     const n = gate.gaps.length;
     return {
@@ -118,8 +127,9 @@ export function publishWording(input: {
       label: `Publish with ${n} open ${plural(n, "gap", "gaps")}`,
       helper: `${n} open staffing ${plural(n, "gap", "gaps")} — fix ${plural(n, "it", "them")}, or publish with a recorded reason`,
       showLock: false,
-      shortRoleHint:
-        shortShifts > 0 ? `Short of a role? ${assignCover("Assign")}` : null,
+      gapHint: gate.gaps.some((g) => g.ruleId === "min-staff")
+        ? SHORT_OF_A_ROLE
+        : null,
       card: {
         showCount: true,
         subline: "Fix, or publish with a recorded reason",
@@ -136,13 +146,9 @@ export function publishWording(input: {
     canPublish: false,
     label: "Publish",
     title: `Fix ${n} ${plural(n, "issue", "issues")} before publishing`,
-    helper: `${n} ${plural(n, "issue must", "issues must")} be fixed first`,
+    helper: `${n} ${plural(n, "issue must", "issues must")} be fixed first: see "Still to fix" under the grid`,
     showLock: true,
-    // Under a lock no shortage causes: it names the shifts it is about.
-    shortRoleHint:
-      shortShifts > 0
-        ? `For the ${shortShifts === 1 ? "shift" : `${shortShifts} shifts`} short of a role: ${assignCover("assign")}`
-        : null,
+    gapHint: open > 0 ? gapsDoNotLock(open, n) : null,
     card: {
       showCount: true,
       subline: open === 0 ? "Must fix before publishing" : splitWords(n, open),
@@ -151,24 +157,32 @@ export function publishWording(input: {
   };
 }
 
-/** The badge and the line over what is broken or short on one shift. */
+/**
+ * The badge and the line over what is broken or short on one shift. `locks`: how
+ * many issues lock Publish on the whole schedule; one on another shift locks it
+ * for this shift's gap too.
+ */
 export function shiftIssuesWords(
   { blocking, gaps }: PublishGate<{ ruleId: string }>,
   published: boolean,
+  locks: number,
 ): { badge: string; text: string } {
   if (published) return { badge: "To fix", text: "Needs cover or a fix." };
   const split = splitWords(blocking.length, gaps.length);
-  if (blocking.length === 0)
+  if (blocking.length > 0)
     return {
-      badge: split,
-      text: `Fill ${plural(gaps.length, "it", "them")}, or publish with a recorded reason.`,
+      badge: "Must Fix",
+      text:
+        gaps.length === 0
+          ? "To be fixed before the schedule can be published."
+          : `${split}. ${gapsDoNotLock(gaps.length, locks)}`,
     };
   return {
-    badge: "Must Fix",
+    badge: split,
     text:
-      gaps.length === 0
-        ? "To be fixed before the schedule can be published."
-        : `${split}. An open gap can also be published with a recorded reason.`,
+      locks > 0
+        ? `${locks} ${plural(locks, "issue", "issues")} elsewhere in this schedule must be fixed first. ${gapsDoNotLock(gaps.length, locks)}`
+        : `Fill ${plural(gaps.length, "it", "them")}, or publish with a recorded reason.`,
   };
 }
 

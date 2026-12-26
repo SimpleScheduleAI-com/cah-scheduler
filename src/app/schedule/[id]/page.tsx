@@ -966,9 +966,9 @@ export default function ScheduleBuilderPage() {
                   {wording.helper}
                 </p>
               )}
-              {wording.shortRoleHint && (
+              {wording.gapHint && (
                 <p className="text-[11px] text-white/70 text-center mt-0.5 leading-tight">
-                  {wording.shortRoleHint}
+                  {wording.gapHint}
                 </p>
               )}
             </div>
@@ -1543,6 +1543,7 @@ export default function ScheduleBuilderPage() {
         shift={selectedShiftForViolations}
         violations={selectedViolations}
         published={isPublished}
+        locks={gate?.blocking.length ?? 0}
       />
     </div>
   );

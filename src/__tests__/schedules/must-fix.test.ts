@@ -59,7 +59,7 @@ describe("mustFix", () => {
     const { blocking, gaps } = mustFix(broken, shifts);
     expect(blocking.length + gaps.length).toBe(broken.length);
     expect(publishWording({ assignmentCount: 1, gate }).helper).toBe(
-      `${blocking.length} issue must be fixed first`,
+      `${blocking.length} issue must be fixed first: see "Still to fix" under the grid`,
     );
     const open = broken.filter((v) => v.ruleId !== "unit-qualification");
     expect(

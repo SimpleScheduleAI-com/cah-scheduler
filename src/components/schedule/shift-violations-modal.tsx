@@ -44,6 +44,8 @@ interface ShiftViolationsModalProps {
   shift: ShiftData | null;
   violations: RuleViolation[];
   published: boolean;
+  /** Issues that lock Publish on the whole schedule. */
+  locks: number;
 }
 
 export function ShiftViolationsModal({
@@ -52,12 +54,13 @@ export function ShiftViolationsModal({
   shift,
   violations,
   published,
+  locks,
 }: ShiftViolationsModalProps) {
   const focus = useHarmlessFocus();
   if (!shift) return null;
 
   const hardViolations = violations.filter((v) => v.ruleType === "hard");
-  const words = shiftIssuesWords(publishGate(hardViolations), published);
+  const words = shiftIssuesWords(publishGate(hardViolations), published, locks);
   // All soft violations — shift-specific (e.g. preference match) and schedule-wide (e.g. overtime,
   // consecutive weekends) are shown together; schedule-wide items carry a "Schedule-wide" badge.
   const softViolations = violations.filter((v) => v.ruleType === "soft");

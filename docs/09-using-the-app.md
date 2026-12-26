@@ -1101,7 +1101,7 @@ When a change leaves a shift with a role missing, the note at the end of the ent
 4. Go to Schedule Variants page when generation completes
 5. Compare the two cards; click "Apply" on Cost Optimized if you prefer it
 6. Return to Schedule, make any manual adjustments
-7. Click "Publish" — if a rule that protects a nurse is still broken, the Publish button shows a lock icon and says how many issues must be fixed first; if the only problems are open staffing gaps, the button reads "Publish with N open gaps" and asks for a reason (see "Publishing with open gaps")
+7. Click "Publish" — if a rule that protects a nurse is still broken, the Publish button shows a lock icon and says how many issues must be fixed first and where they are listed (open gaps beside them do not lock it); if the only problems are open staffing gaps, the button reads "Publish with N open gaps" and asks for a reason (see "Publishing with open gaps")
 8. Click "Export" to download the schedule as an Excel file for distribution
 ```
 

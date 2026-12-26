@@ -6,6 +6,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.41.6] - 2026-12-26
+
+Two points from an outside review of 1.41.5: words beside a locked Publish button, and a test that looked at too few
+cases. No rule, weight, threshold or order of choice changed, what may be published is as before, every generated
+schedule comes out the same, and no database change.
+
+### Fixed
+
+- **Under a locked Publish button the page gave advice about the wrong problem.** With one nurse not trained for the unit
+  and one shift short, it said "1 issue must be fixed first" and then how to cover the short shift. Covering it does not
+  open the lock. Now it says: "1 issue must be fixed first: see "Still to fix" under the grid" and "The open gap does not
+  stop publishing: fill it too, or publish with a recorded reason once the issue is fixed." How to cover a shift is said
+  only when open gaps are all there is.
+- **The window of a shift** says the same. It also offered "Fill it, or publish with a recorded reason" while an issue on
+  another shift locked Publish; now it says that issue comes first.
+
+### Tests
+
+- **Weekends over six months is checked on twelve seeds, not three.** Eleven keep the limit of 2.75 weekends on the third
+  schedule. Seed 6 does not: 3.65, since 1.37.5. It is written down as the one known exception and may not get worse. The
+  average (at most 2.70) and the worst case are held too. No limit for seeds 1 to 3 changed.
+
+### Corrected
+
+- In the entry of 1.37.5 below: what the decision did to the weekends over six months.
+
+### Files
+
+- `src/lib/schedules/publish-wording.ts`, `src/components/schedule/shift-violations-modal.tsx`. Page: Schedule
+- Tests: `schedules/publish-wording` (a table of every combination; and that no rule about a shift short of people locks
+  Publish), `schedules/must-fix`, `integration/weekends-over-six-months`
+- Documents: `RULES_SPECIFICATION.md` (1.32.6), `docs/05`, `09`, `11`, `docs/DECISIONS.md`, `docs/KNOWN-TRAPS.md` (the
+  order of the staff rows in the database)
+
+---
+
 ## [1.41.5] - 2026-12-26
 
 Version 1.41.4 gave an applied option its flags "Shifts outside the home unit" back. A review found the same mark still
@@ -735,6 +771,10 @@ think we will need to handle that bit." No database change.
   overtime, unmet preferences, agency shifts, weekends in a row and over the limit are the same
   in each, and as many nurses stay below their fair number as before (73 and 41): another trade
   was found.
+- **Weekends over six months did not get more even on every roster** (added in 1.41.6). Three four-week schedules in a row,
+  twelve seeds, the distance between the nurse furthest above the fair number and the one furthest below after the third:
+  better on 4 seeds, the same on 4, worse on 4. On average 2.72 weekends before and 2.69 after; the worst 3.62 before
+  (seed 4, now 2.62) and 3.65 after (seed 6, before 2.95).
 - **So a schedule with no history is no longer always the one 1.33.2 made.** That was a rule of
   the outside review; these schedules differ from it by this decision. The review's own six
   first schedules, its five in a row made forward and backward, and 24 more such chains in
