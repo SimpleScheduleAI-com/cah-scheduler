@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ScenariosPage from "@/app/scenarios/page";
 import { ReplaceDraftDialog } from "@/components/schedule/replace-draft-dialog";
 import { ApplyExtraHoursDialog } from "@/components/schedule/apply-extra-hours-dialog";
+import { ChangeReasonDialog } from "@/components/schedule/change-reason-dialog";
 import { Button } from "@/components/ui/button";
 import { GuideNudge } from "@/components/ui/guide-nudge";
 import { act, mount, open, textOf } from "../helpers/page-harness";
@@ -28,6 +29,7 @@ type Status = "running" | "completed" | "failed" | "gone";
 let job: Status;
 let assignmentCount: number;
 let groupAnswers: boolean;
+let waitingRequests: object | undefined;
 let posts: string[];
 let looks: (() => void)[];
 /** Which schedules have options, and another unit's old run beside this one. */
@@ -42,6 +44,7 @@ beforeEach(() => {
   job = "running";
   assignmentCount = 0;
   groupAnswers = true;
+  waitingRequests = undefined;
   posts = [];
   looks = [];
   hasOptions = [];
@@ -81,6 +84,7 @@ beforeEach(() => {
                 unit: "Med-Surg",
                 tightness: 1,
                 assignmentCount,
+                waitingRequests,
                 skipped: null,
                 note: null,
                 job:
@@ -281,6 +285,70 @@ describe("applying a Cost option that gives a nurse more hours past contract (1.
     act(dialog(), "onConfirm");
     await page.settle();
     expect(applied).toEqual(['/api/scenarios/cost {"action":"apply"}']);
+  });
+
+  it("requests waiting on the schedule: any option says first that they are closed (1.41.7)", async () => {
+    options = [cost()];
+    waitingRequests = { swaps: 1, callouts: 0, openShifts: 0, raisedHands: 0 };
+    const page = await arrive();
+    act(applyButton(page), "onClick");
+    await page.settle();
+    expect(applied).toEqual([]);
+    const dialog = () => page.get(ApplyExtraHoursDialog);
+    const words = open(dialog()).text();
+    expect(words).toContain("Apply Cost Optimized");
+    expect(words).toContain(
+      "This closes 1 request still waiting on this schedule: 1 shift swap. In the nurse app, each nurse in a swap is told.",
+    );
+    expect(words).not.toContain("extra hours");
+    act(dialog(), "onCancel");
+    await page.settle();
+    expect(open(dialog()).text()).not.toContain("Cost Optimized");
+    expect(applied).toEqual([]);
+    act(applyButton(page), "onClick");
+    await page.settle();
+    act(dialog(), "onConfirm");
+    await page.settle();
+    expect(applied).toHaveLength(1);
+  });
+
+  it("the window that asks for a reason has the same line (1.41.7)", async () => {
+    const option = cost();
+    options = [
+      {
+        ...option,
+        fairnessFigures: {
+          ...option.fairnessFigures,
+          contractCuts: [
+            {
+              staffId: "t",
+              contractHours: 96,
+              costHours: 72,
+              fairnessHours: 84,
+            },
+          ],
+        },
+      },
+    ];
+    waitingRequests = { swaps: 0, callouts: 2, openShifts: 0, raisedHands: 0 };
+    const page = await arrive();
+    act(applyButton(page), "onClick");
+    await page.settle();
+    expect(applied).toEqual([]);
+    expect(page.get(ChangeReasonDialog).props.open).toBe(true);
+    expect(textOf(page.get(ChangeReasonDialog))).toContain(
+      "This closes 2 requests still waiting on this schedule: 2 callouts.",
+    );
+  });
+
+  it("nothing is applied when what is waiting cannot be read (1.41.7)", async () => {
+    options = [cost()];
+    const page = await arrive();
+    groupAnswers = false;
+    act(applyButton(page), "onClick");
+    await page.settle();
+    expect(applied).toEqual([]);
+    expect(page.text()).toContain("Could not check what would be replaced");
   });
 
   it("any other option is applied at once", async () => {

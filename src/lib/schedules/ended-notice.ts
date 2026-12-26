@@ -11,6 +11,7 @@ import {
   type ShownSchedule,
 } from "@/lib/schedules/current";
 import { addDays } from "@/lib/date/week";
+import { countOf } from "@/lib/text/count";
 import { formatDateAs, formatDateOnly } from "@/lib/date/display";
 
 export interface EndedNoticeJson {
@@ -43,8 +44,27 @@ function daysBetween(from: string, to: string): number {
   );
 }
 
+export interface EndingSoonJson {
+  daysUntilEnd: number;
+  unit?: string;
+  /** It covers today and is not published. */
+  draft?: true;
+}
+
+export function endingSoonText({
+  daysUntilEnd,
+  unit,
+  draft,
+}: EndingSoonJson): string {
+  const what = draft ? "draft for today" : "current schedule";
+  const named = unit
+    ? `${unit}: ${what}`
+    : what[0].toUpperCase() + what.slice(1);
+  return `${named} ends in ${countOf(daysUntilEnd, "day")} — ${draft ? "publish it, and create" : "create"} the next period`;
+}
+
 export interface ScheduleAlerts {
-  scheduleEndingSoon: { daysUntilEnd: number; unit?: string } | null;
+  scheduleEndingSoon: EndingSoonJson | null;
   scheduleEnded: EndedNoticeJson | null;
 }
 
@@ -104,7 +124,11 @@ export function scheduleAlerts<T extends CurrentCandidate & { name: string }>(
     !own.some((s) => s.startDate > schedule.endDate);
   return {
     scheduleEndingSoon: endsSoon
-      ? { ...named, daysUntilEnd: daysBetween(today, schedule.endDate) }
+      ? {
+          ...named,
+          daysUntilEnd: daysBetween(today, schedule.endDate),
+          ...(state === "draft" ? { draft: true as const } : {}),
+        }
       : null,
     scheduleEnded,
   };

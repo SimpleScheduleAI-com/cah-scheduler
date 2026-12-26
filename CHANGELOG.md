@@ -6,6 +6,51 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.41.7] - 2026-12-26
+
+Three lines the founder asked to correct: the Dashboard said "Your schedule is live." with only drafts left, Open Shifts
+said no shift was without a nurse when some were, and applying an option closed waiting requests without a word. No rule,
+weight, threshold or order of choice changed, every generated or applied schedule comes out the same, what is closed and
+who is told is as before, and no database change.
+
+### Fixed
+
+- **Dashboard: "Your schedule is live."** It was shown for good after the first publish. Now the line goes by the
+  schedules on screen, for the unit chosen: "Med-Surg is live. ICU is not live: "ICU Jan" is a draft, not published."
+  Live means published and covering today.
+- **The same on the rest of the Dashboard.** "All Clear" is not shown while a unit has only a draft or no schedule: the
+  next step is ("Next: review and publish "Med-Surg Jan""). The last steps of "Getting Started" are ticked only while a
+  schedule is generated, and published. A draft that ends soon is no longer called the current schedule. Practice mode
+  cannot be started while nothing is published (it was refused after the press). The window after the first publish says
+  "published", since the schedule may start later.
+- **Open Shifts: "0 shifts still without a nurse".** The number counts open shift requests, and now says so: "0 open
+  shift requests still need a nurse", with "Counts only the requests on this page, not gaps in a draft schedule." A line
+  names what has no request here: shifts in published schedules with a callout or an open place, with a link to To do, and
+  each draft with open places, with a link to it. While the list is loading, or could not be read, no zero is shown.
+- **Applying an option closes the requests waiting on the schedule, and now says so first:** how many, of which kind, and
+  which nurses are told. The windows that ask for a reason, or name nurses past contract hours, have the same line. With
+  nothing waiting there is no extra window. When the app cannot find out, it applies nothing and says so.
+- **One sentence for Generate, "Generate all units" and Apply.** It said "Any nurse waiting for an answer is told" even
+  when nobody was. A message goes to the nurses in a waiting swap and to those who raised a hand; nobody gets one about a
+  callout. A draft with nobody on it but a request waiting on it is now asked about too.
+- **"Applied. This schedule now has N compliance issues"** counted open gaps. They are now said apart: "1 compliance
+  issue and 2 open gaps".
+
+### Files
+
+- New: `src/lib/schedules/live-line.ts`, `src/lib/coverage/not-listed.ts`, `not-listed-load.ts`,
+  `src/app/api/open-shifts/not-listed/route.ts` (only reads)
+- `waiting-requests.ts`, `generate-all-confirm.ts`, `variants.ts`, `ended-notice.ts`, `guide.ts`, `text/count.ts`,
+  `replace-draft-dialog.tsx`, `apply-extra-hours-dialog.tsx`, `celebration-modal.tsx`. Routes: `scenarios/[id]`,
+  `scenarios/generate/group`, `schedules/[id]`. Pages: Dashboard, Open Shifts, Schedule Variants, Schedule
+- Tests: new `schedules/live-line` (each state, and the page) and `queue/open-shifts-number` (against the To do list, that
+  it writes nothing, and the page); `scenarios/generate-all-confirm`, `replace-keeps-history`, `variants-page-run`,
+  `variants`, `apply-respects-leave`, `apply-recheck-error`, `onboarding/guide`, `schedules/one-press-generate`,
+  `integration/all-units-stopped`
+- Documents: `docs/09`, `11`, `docs/ARCHITECTURE.md`
+
+---
+
 ## [1.41.6] - 2026-12-26
 
 Two points from an outside review of 1.41.5: words beside a locked Publish button, and a test that looked at too few

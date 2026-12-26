@@ -31,6 +31,7 @@ import {
   type ContractCut,
   type FairnessFigures,
 } from "./fairness-order";
+import { countOf, listOf } from "@/lib/text/count";
 
 export type { ContractCut };
 
@@ -884,12 +885,20 @@ export function leftOpenForLeaveSentence(places: number): string | null {
 /**
  * What the Schedule Variants page says after applying a variant whose schedule
  * now has compliance issues (other units may have changed since the variant was
- * generated). Null when there are none. `null` issues means the check itself
+ * generated) or open staffing gaps, which are not compliance issues here, as they
+ * are not on the schedule page (`publishGate`). Null when there are none. `null` issues means the check itself
  * failed after the variant was applied.
  */
-export function appliedIssuesSentence(issues: number | null): string | null {
+export function appliedIssuesSentence(
+  issues: number | null,
+  gaps = 0,
+): string | null {
   if (issues === null)
     return "Applied. The schedule could not be re-checked: open it and press Re-evaluate.";
-  if (!(issues > 0)) return null;
-  return `Applied. This schedule now has ${issues} compliance ${issues === 1 ? "issue" : "issues"}: open it to review.`;
+  const has = [
+    ...(issues > 0 ? [countOf(issues, "compliance issue")] : []),
+    ...(gaps > 0 ? [countOf(gaps, "open gap")] : []),
+  ];
+  if (has.length === 0) return null;
+  return `Applied. This schedule now has ${listOf(has)}: open it to review.`;
 }

@@ -568,7 +568,7 @@ ordinary per-schedule job and reads the earlier ones as outside assignments.
   failed), the note about options made before the later units (on a unit whose
   latest job completed, except the one that completed last) and `leftAlone`.
   Screens: `src/app/scenarios/page.tsx` and `src/app/schedule/[id]/page.tsx`; the
-  button looks the group up afresh and asks first (`GenerateAllDialog`) when a unit already has assignments, and starts nothing when the lookup fails (`decideGenerateAll`, `src/lib/scenarios/generate-all-confirm.ts`). `closeUnfinishedJobs` leaves a job this process has marked as queued alone.
+  button looks the group up afresh and asks first (`GenerateAllDialog`) when a unit already has assignments or waiting requests (`closesRequestsText` is the one sentence for these, Generate and Apply), and starts nothing when the lookup fails (`decideGenerateAll`, `src/lib/scenarios/generate-all-confirm.ts`). `closeUnfinishedJobs` leaves a job this process has marked as queued alone.
 - **Creating all units' schedules** — `POST /api/schedules` with `allUnits: true`
   (`createScheduleForUnit`, `src/lib/schedules/create-for-unit.ts`): one
   transaction, a unit without an active shift stops everything (400), a unit with a
@@ -861,6 +861,8 @@ write storage. Stages: S0 no staff/units imported → S1 imported but staff
 list unreviewed → S2 reviewed but no schedule period → S3 schedule exists,
 ungenerated → S4 generated, unpublished → S5 first publish (celebration) →
 S6 daily-ops "Learn" guided practice loop → S7 fallback/inconsistent state.
+S6 means a schedule was published once, not that one is published now: what the
+dashboard says of "live" comes from `src/lib/schedules/live-line.ts`.
 
 `src/lib/onboarding/use-onboarding.tsx` is the provider/hook that reads DB
 state, layers `fcg:*` localStorage flags (`fcg:staffReviewed`,

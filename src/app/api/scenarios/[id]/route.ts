@@ -27,6 +27,7 @@ import {
   tellClosedRequests,
   type ClosedRequests,
 } from "@/lib/schedules/replace-assignments";
+import { publishGate } from "@/lib/schedules/publish-gate";
 import { OPTION_APPLIED, applyRefusal } from "@/lib/schedules/replace-reasons";
 import { isWorkingStatus } from "@/lib/staffing/working-status";
 import {
@@ -352,21 +353,27 @@ export async function PUT(
       .run();
 
     // Other units may have changed since this variant was generated: say how
-    // many compliance issues the schedule has now, so the manager finds out.
+    // many compliance issues the schedule has now, and apart from them how many
+    // open gaps (they never lock Publish), so the manager finds out.
     // The apply is committed by now: a checker error must not turn it into an
     // error answer, so it is reported as "could not be re-checked" (null).
     let complianceIssues: number | null;
+    let openGaps: number | null;
     try {
-      complianceIssues = evaluateSchedule(scheduleId).hardViolations.length;
+      const gate = publishGate(evaluateSchedule(scheduleId).hardViolations);
+      complianceIssues = gate.blocking.length;
+      openGaps = gate.gaps.length;
     } catch (err) {
       console.error("[apply scenario] re-check failed", err);
       complianceIssues = null;
+      openGaps = null;
     }
 
     return NextResponse.json({
       success: true,
       assignmentsApplied: placed.length,
       complianceIssues,
+      openGaps,
       leftOpenForLeave,
       leftOpenReason,
     });

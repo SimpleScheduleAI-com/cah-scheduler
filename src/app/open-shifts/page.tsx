@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import Link from "next/link";
 import { coverageAnswer, coverageReason } from "@/lib/coverage/request-view";
 import { roleLabel } from "@/lib/staffing/labels";
 import { useToast } from "@/components/ui/toast";
@@ -37,6 +38,13 @@ import {
   agencyRole,
   stillNeedsNurse,
 } from "@/lib/coverage/open-shift-status";
+import {
+  COUNTS_REQUESTS_ONLY,
+  draftNotListedText,
+  openShiftsHeadline,
+  publishedNotListedText,
+  type NotListed,
+} from "@/lib/coverage/not-listed";
 import { visibleCandidates } from "@/lib/coverage/visible-candidates";
 import { candidateCostLabel } from "@/lib/cost/format";
 
@@ -145,6 +153,8 @@ export default function CoverageRequestsPage() {
   const [requests, setRequests] = useState<CoverageRequestData[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // What the number leaves out; null: not known, and then nothing is said.
+  const [notListed, setNotListed] = useState<NotListed | null>(null);
   const [approveDialogOpen, setApproveDialogOpen] = useState(false);
   const [selectedRequest, setSelectedRequest] =
     useState<CoverageRequestData | null>(null);
@@ -190,6 +200,17 @@ export default function CoverageRequestsPage() {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  // Read again whenever the list is.
+  useEffect(() => {
+    let latest = true;
+    fetchJson<NotListed>("/api/open-shifts/not-listed")
+      .then((fresh) => latest && setNotListed(fresh))
+      .catch(() => latest && setNotListed(null));
+    return () => {
+      latest = false;
+    };
+  }, [requests]);
 
   // True while an approval or a cancellation is being saved: the buttons are
   // off, so a double click cannot send the request twice.
@@ -344,10 +365,35 @@ export default function CoverageRequestsPage() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Open Shifts</h1>
-          <p className="mt-1 text-muted-foreground">
-            {pendingCount} {pendingCount === 1 ? "shift" : "shifts"} still
-            without a nurse
-          </p>
+          {!loadError && (requests.length > 0 || !loading) && (
+            <>
+              <p className="mt-1 text-muted-foreground">
+                {openShiftsHeadline(pendingCount)}
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {COUNTS_REQUESTS_ONLY}
+              </p>
+            </>
+          )}
+          {notListed && notListed.publishedShifts > 0 && (
+            <p className="mt-1 text-sm">
+              {publishedNotListedText(notListed.publishedShifts)}{" "}
+              <Link href="/queue" className="underline underline-offset-2">
+                See To do
+              </Link>
+            </p>
+          )}
+          {notListed?.drafts.map((d) => (
+            <p key={d.id} className="mt-1 text-sm text-muted-foreground">
+              <Link
+                href={`/schedule/${d.id}`}
+                className="underline underline-offset-2"
+              >
+                {d.name}
+              </Link>{" "}
+              {draftNotListedText(d)}.
+            </p>
+          ))}
         </div>
       </div>
 

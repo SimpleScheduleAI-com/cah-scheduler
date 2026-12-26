@@ -244,19 +244,21 @@ export interface GettingStartedStep {
   href: string;
 }
 
-/** The dashboard's "Getting Started" list. */
+/**
+ * The dashboard's "Getting Started" list. A step is done when the app holds what it
+ * asks for now: that a schedule was published once (`celebrated`) ticks nothing.
+ */
 export function gettingStartedSteps(
   o: OnboardingCounts | null,
   flags: GuideFlags,
 ): GettingStartedStep[] {
   const active = o?.activeSchedule ?? null;
   const activeHref = active ? `/schedule/${active.id}` : "/schedule";
-  const generated = (o?.generatedCount ?? 0) > 0 || flags.celebrated;
+  const generated = (o?.generatedCount ?? 0) > 0;
   // The active schedule is the one furthest from done: with another generated,
   // an empty one is still to do, and the one to publish is on the list.
   const oneStillEmpty =
     generated &&
-    !flags.celebrated &&
     active !== null &&
     active.status !== "published" &&
     !active.hasAssignments;
@@ -301,7 +303,7 @@ export function gettingStartedSteps(
       label: oneStillEmpty
         ? "Review and publish what is generated"
         : "Review and publish it",
-      done: (o?.publishedCount ?? 0) > 0 || flags.celebrated,
+      done: (o?.publishedCount ?? 0) > 0,
       href: oneStillEmpty ? "/schedule" : activeHref,
     },
   ];

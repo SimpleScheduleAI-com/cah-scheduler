@@ -121,15 +121,30 @@ const PLACED = ["ann 12", "cat 10", "dan 17", "out 13"];
 describe("the requests that writing a schedule again closes (1.40.2)", () => {
   it("are counted as they are closed: the waiting ones of every kind, no decided one", async () => {
     const w = await world();
-    const { waitingRequestCount } =
+    const { waitingRequestCount, waitingRequestsOn } =
       await import("@/lib/schedules/waiting-requests");
+    // Two hands: one of the nurse who left the place, who gets no message.
+    for (const staffId of ["bea", "out"])
+      w.db
+        .insert(w.schema.openShiftInterest)
+        .values({ openShiftId: w.ids.openShift, staffId })
+        .run();
+    const byKind = { swaps: 1, callouts: 1, openShifts: 2, raisedHands: 1 };
+    expect(waitingRequestsOn("draft")).toEqual(byKind);
     expect(waitingRequestCount("draft")).toBe(4);
     const route = await import("@/app/api/schedules/[id]/route");
     const res = await route.GET(request("GET", "/x"), ctx("draft"));
-    expect((await res.json()).waitingRequests).toBe(4);
+    expect((await res.json()).waitingRequests).toEqual(byKind);
     w.option("one", ROWS);
     expect((await w.apply("one")).status).toBe(200);
     expect(waitingRequestCount("draft")).toBe(0);
+    // Exactly the nurses the window speaks of: the swap's two and the hand.
+    const told = w.db.select().from(w.schema.notification).all();
+    expect(told.map((n) => [n.staffId, n.title]).sort()).toEqual([
+      ["bea", "Open shift no longer needs cover"],
+      ["cat", "Swap request closed"],
+      ["dan", "Swap request closed"],
+    ]);
   });
   it("in the text of a unit left empty", async () => {
     const { wordsFor } = await import("@/lib/schedules/failure-words");

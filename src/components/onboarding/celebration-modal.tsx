@@ -53,7 +53,7 @@ export function CelebrationModal() {
       <div className="relative w-full max-w-md mx-4 bg-card rounded-xl shadow-2xl border-2 border-primary/20 overflow-hidden animate-scale-in">
         <div className="gradient-hero p-6">
           <h2 className="text-2xl font-bold text-white">
-            Your first schedule is live.
+            Your first schedule is published.
           </h2>
         </div>
         <div className="p-6">

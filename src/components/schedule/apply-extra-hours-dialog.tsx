@@ -27,33 +27,44 @@ export function NursesNoteText({ note }: { note: NursesNote | null }) {
 }
 
 /**
- * Asked before applying a Cost option that gives nurses more hours past
- * contract than Fairness Optimized does (1.41.0): names them, needs no reason.
+ * The Apply window, for an option that needs no reason: shown when it gives nurses
+ * more hours past contract than Fairness Optimized does (1.41.0), whom it names,
+ * and when applying closes requests that still wait on the schedule (1.41.7).
  * An option that also takes a nurse below contract asks in
- * `ChangeReasonDialog`, with this note in it.
+ * `ChangeReasonDialog`, with both notes in it.
  */
 export function ApplyExtraHoursDialog({
+  optionName,
   note,
+  closes,
   onCancel,
   onConfirm,
 }: {
-  /** Null: closed. */
+  /** The option asked about; null: the window is closed. */
+  optionName: string | null;
   note: NursesNote | null;
+  /** `closesRequestsText`: null when no request is waiting. */
+  closes: string | null;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
   return (
-    <Dialog open={note !== null} onOpenChange={(next) => !next && onCancel()}>
+    <Dialog
+      open={optionName !== null}
+      onOpenChange={(next) => !next && onCancel()}
+    >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Apply Cost Optimized</DialogTitle>
+          <DialogTitle>Apply {optionName}</DialogTitle>
           <DialogDescription>
-            The app does not know whether a nurse wants extra hours: ask before
-            you post the schedule.
+            {note
+              ? "The app does not know whether a nurse wants extra hours: ask before you post the schedule."
+              : "This replaces the shifts on the schedule now."}
           </DialogDescription>
         </DialogHeader>
-        <div className="text-sm">
+        <div className="space-y-2 text-sm">
           <NursesNoteText note={note} />
+          {closes && <p>{closes}</p>}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onCancel}>

@@ -1170,4 +1170,25 @@ describe("gettingStartedSteps", () => {
       }).every((t) => t.startsWith("x")),
     ).toBe(true);
   });
+
+  it("published once is not published now: the last steps do not stay ticked (1.41.7)", () => {
+    const celebrated = { ...reviewed, celebrated: true };
+    // Every schedule deleted since.
+    expect(ticks({}, celebrated).slice(3)).toEqual([
+      "- Create a schedule period",
+      "- Generate the schedule",
+      "- Review and publish it",
+    ]);
+    // Unpublished: the draft is there and still filled.
+    expect(
+      ticks(
+        { scheduleCount: 1, generatedCount: 1, activeSchedule: draftFilled },
+        celebrated,
+      ).slice(3),
+    ).toEqual([
+      "x Create a schedule period",
+      "x Generate the schedule",
+      "- Review and publish it",
+    ]);
+  });
 });

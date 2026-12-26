@@ -28,6 +28,8 @@ import {
   decideGenerate,
   decideGenerateAll,
   type ConfirmLine,
+  closesRequestsText,
+  type WaitingRequests,
 } from "@/lib/scenarios/generate-all-confirm";
 import { GenerateAllDialog } from "@/components/schedule/generate-all-dialog";
 import { ReplaceDraftDialog } from "@/components/schedule/replace-draft-dialog";
@@ -197,7 +199,7 @@ interface GroupMember {
   /** What the draft holds now: a run replaces it. */
   assignmentCount: number;
   /** Requests still waiting on it, closed by a run. */
-  waitingRequests: number;
+  waitingRequests?: WaitingRequests;
   /** Why this unit gets no job in a run (no staff, no shifts), else null. */
   skipped: string | null;
   job: {
@@ -279,8 +281,10 @@ function ScenariosPageContent() {
   const [applyNote, setApplyNote] = useState<string | null>(null);
   // A Cost option with contract cuts waiting on the manager's reason (1.28.0).
   const [reasonFor, setReasonFor] = useState<Scenario | null>(null);
-  /** The Cost option whose nurses past contract hours are named before it is applied. */
-  const [extraHoursFor, setExtraHoursFor] = useState<Scenario | null>(null);
+  /** The option asked about before it is applied, without a reason. */
+  const [askApply, setAskApply] = useState<Scenario | null>(null);
+  /** What applying the option asked about closes; null: nothing. */
+  const [applyCloses, setApplyCloses] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // Draft schedules with exactly these dates, tightest unit first; "Generate
   // all units" is offered only when there are several.
@@ -599,12 +603,26 @@ function ScenariosPageContent() {
 
   // An option with contract cuts (1.28.0) asks for the reason first; the
   // server refuses it without one. One that gives nurses more hours past
-  // contract (1.41.0) names them first. Any other option applies at once.
-  function requestApply(s: Scenario) {
+  // contract (1.41.0) names them first. With requests waiting on the schedule
+  // every option says first that they are closed (1.41.7): they are read afresh,
+  // and when they cannot be, nothing is applied. Any other option applies at once.
+  async function requestApply(s: Scenario) {
+    setApplyError(null);
+    setApplyingId(s.id);
+    const members = await lookupGroup(s.scheduleId);
+    setApplyingId(null);
+    if (members === null) {
+      setApplyError(CANNOT_CHECK_MESSAGE);
+      return;
+    }
+    const closes = closesRequestsText(
+      members.filter((m) => m.scheduleId === s.scheduleId),
+    );
+    setApplyCloses(closes);
     if ((s.fairnessFigures?.contractCuts?.length ?? 0) > 0) setReasonFor(s);
-    else if (extraHoursNote(s.fairnessFigures, s.figureNames))
-      setExtraHoursFor(s);
-    else void handleApply(s.id);
+    else if (closes || extraHoursNote(s.fairnessFigures, s.figureNames))
+      setAskApply(s);
+    else await handleApply(s.id);
   }
 
   async function handleApply(scenarioId: string, reason?: string) {
@@ -633,6 +651,7 @@ function ScenariosPageContent() {
         appliedBody?.complianceIssues === null
           ? null
           : (appliedBody?.complianceIssues ?? 0),
+        appliedBody?.openGaps ?? 0,
       ),
     );
     await fetchScenarios(selectedScheduleId);
@@ -804,35 +823,35 @@ function ScenariosPageContent() {
           </div>
         )}
         {reasonFor && (
-          <div className="text-sm">
+          <div className="space-y-2 text-sm">
             <NursesNoteText
               note={extraHoursNote(
                 reasonFor.fairnessFigures,
                 reasonFor.figureNames,
               )}
             />
+            {applyCloses && <p>{applyCloses}</p>}
           </div>
         )}
       </ChangeReasonDialog>
       <ApplyExtraHoursDialog
+        optionName={askApply?.name ?? null}
         note={
-          extraHoursFor &&
-          extraHoursNote(
-            extraHoursFor.fairnessFigures,
-            extraHoursFor.figureNames,
-          )
+          askApply &&
+          extraHoursNote(askApply.fairnessFigures, askApply.figureNames)
         }
-        onCancel={() => setExtraHoursFor(null)}
+        closes={applyCloses}
+        onCancel={() => setAskApply(null)}
         onConfirm={() => {
-          const s = extraHoursFor;
-          setExtraHoursFor(null);
+          const s = askApply;
+          setAskApply(null);
           if (s) void handleApply(s.id);
         }}
       />
       <ReplaceDraftDialog
         open={confirmDraft !== null}
         assignmentCount={confirmDraft?.assignmentCount ?? 0}
-        waitingRequests={confirmDraft?.waitingRequests ?? 0}
+        waitingRequests={confirmDraft?.waitingRequests}
         onCancel={() => setConfirmDraft(null)}
         onSeeOptions={() => setConfirmDraft(null)}
         onConfirm={() => {
@@ -1037,7 +1056,7 @@ function ScenariosPageContent() {
         </div>
       )}
 
-      {/* Applied, but the schedule now has compliance issues */}
+      {/* Applied, but the schedule now has compliance issues or open gaps */}
       {applyNote && (
         <div className="mb-6 rounded-lg border border-yellow-300 bg-yellow-50 p-4 text-sm text-yellow-800">
           {applyNote}

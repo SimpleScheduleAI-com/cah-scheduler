@@ -14,12 +14,13 @@ import {
   REPLACE_DRAFT_TITLE,
   assignmentsText,
   closesRequestsText,
+  type WaitingRequests,
 } from "@/lib/scenarios/generate-all-confirm";
 
 /**
  * Asked before "Generate Schedule" on the schedule page when the draft already
- * has people on it: one press now starts the run (1.38.0), and the run replaces
- * them. The options made before can be opened instead.
+ * has people on it, or requests waiting on it: one press now starts the run
+ * (1.38.0), and the run replaces and closes them. The options made before can be opened instead.
  */
 export function ReplaceDraftDialog({
   open,
@@ -32,7 +33,7 @@ export function ReplaceDraftDialog({
   open: boolean;
   assignmentCount: number;
   /** Requests still waiting on the draft. */
-  waitingRequests: number;
+  waitingRequests?: WaitingRequests;
   onCancel: () => void;
   onSeeOptions: () => void;
   onConfirm: () => void;
@@ -44,9 +45,9 @@ export function ReplaceDraftDialog({
         <DialogHeader>
           <DialogTitle>{REPLACE_DRAFT_TITLE}</DialogTitle>
           <DialogDescription>
-            This draft has {assignmentsText(assignmentCount)}.{" "}
-            {REPLACE_DRAFT_BODY}
-            {closes && ` ${closes}`}
+            {assignmentCount > 0 &&
+              `This draft has ${assignmentsText(assignmentCount)}. ${REPLACE_DRAFT_BODY} `}
+            {closes}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

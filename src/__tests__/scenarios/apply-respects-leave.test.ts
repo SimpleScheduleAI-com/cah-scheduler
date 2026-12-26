@@ -95,6 +95,7 @@ describe("applying a saved option after a leave was approved", () => {
       success: true,
       assignmentsApplied: 3,
       complianceIssues: 0,
+      openGaps: 0,
       leftOpenForLeave: 2,
       leftOpenReason:
         "2 shifts were left open: leave was approved after this option was made.",

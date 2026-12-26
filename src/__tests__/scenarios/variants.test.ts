@@ -1749,6 +1749,14 @@ describe("appliedIssuesSentence", () => {
       "Applied. This schedule now has 3 compliance issues: open it to review.",
     );
   });
+  it("an open gap is not called a compliance issue (1.41.7)", () => {
+    expect(appliedIssuesSentence(0, 1)).toBe(
+      "Applied. This schedule now has 1 open gap: open it to review.",
+    );
+    expect(appliedIssuesSentence(1, 2)).toBe(
+      "Applied. This schedule now has 1 compliance issue and 2 open gaps: open it to review.",
+    );
+  });
   it("says the schedule could not be re-checked when the check itself failed", () => {
     expect(appliedIssuesSentence(null)).toBe(
       "Applied. The schedule could not be re-checked: open it and press Re-evaluate.",

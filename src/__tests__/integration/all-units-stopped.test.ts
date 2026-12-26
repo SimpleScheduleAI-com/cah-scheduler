@@ -167,9 +167,13 @@ describe.each([
       const { members } = await (
         await GET(new Request(`http://localhost/x?scheduleId=${medSurg}`))
       ).json();
-      return members.map((m: { waitingRequests: number }) => m.waitingRequests);
+      return members.map((m: { waitingRequests: object }) => m.waitingRequests);
     };
-    expect(await waiting()).toEqual([0, 2]);
+    const none = { swaps: 0, callouts: 0, openShifts: 0, raisedHands: 0 };
+    expect(await waiting()).toEqual([
+      none,
+      { ...none, callouts: 1, openShifts: 1 },
+    ]);
     sqlite.exec(
       `CREATE TRIGGER inject BEFORE INSERT ON scenario WHEN NEW.schedule_id = '${icu}' BEGIN SELECT RAISE(ABORT, 'injected'); END`,
     );
@@ -177,7 +181,7 @@ describe.each([
     expect((await listed(medSurg)).ICU.error).toBe(
       "The schedule could not be saved. Its earlier draft was cleared when this run started, and the 2 requests waiting on it were closed. Generate it again.",
     );
-    expect(await waiting()).toEqual([0, 0]);
+    expect(await waiting()).toEqual([none, none]);
     // What was counted is what was closed.
     expect(db.select().from(s.callout).get()!.status).toBe("unfilled_approved");
     expect(db.select().from(s.openShift).get()!.status).toBe("cancelled");

@@ -10,8 +10,10 @@ import {
   CONFIRM_TITLE,
   assignmentsText,
   closesRequestsText,
+  decideGenerate,
   decideGenerateAll,
   membersToConfirm,
+  type WaitingRequests,
 } from "@/lib/scenarios/generate-all-confirm";
 import { memberStatusLabel, noOptionsWords } from "@/lib/scenarios/group-view";
 
@@ -63,24 +65,75 @@ describe("membersToConfirm", () => {
   });
 });
 
-describe("closesRequestsText (1.40.2)", () => {
-  it("says how many waiting requests go with the drafts, and nothing when none do", () => {
-    expect(closesRequestsText([{ waitingRequests: 0 }, {}])).toBeNull();
-    expect(closesRequestsText([{ waitingRequests: 1 }])).toBe(
-      "1 request still waiting on this schedule (a shift swap, a callout or an open shift) is closed too. Any nurse waiting for an answer is told.",
-    );
+const waiting = (over: Partial<WaitingRequests> = {}): WaitingRequests => ({
+  swaps: 0,
+  callouts: 0,
+  openShifts: 0,
+  raisedHands: 0,
+  ...over,
+});
+
+describe("closesRequestsText (1.40.2, by kind 1.41.7)", () => {
+  const said = (over: Partial<WaitingRequests>) =>
+    closesRequestsText([{ waitingRequests: waiting(over) }]);
+  it.each([
+    [{}, null],
+    [
+      { swaps: 1 },
+      "This closes 1 request still waiting on this schedule: 1 shift swap. In the nurse app, each nurse in a swap is told.",
+    ],
+    [
+      { callouts: 2 },
+      "This closes 2 requests still waiting on this schedule: 2 callouts. No nurse gets a message about it.",
+    ],
+    [
+      { openShifts: 1 },
+      "This closes 1 request still waiting on this schedule: 1 open shift. No nurse gets a message about it.",
+    ],
+    [
+      { openShifts: 1, raisedHands: 2 },
+      "This closes 1 request still waiting on this schedule: 1 open shift. In the nurse app, each nurse who raised a hand is told.",
+    ],
+    [
+      { swaps: 1, callouts: 2, openShifts: 1, raisedHands: 1 },
+      "This closes 4 requests still waiting on this schedule: 1 shift swap, 2 callouts and 1 open shift. In the nurse app, each nurse in a swap and each nurse who raised a hand is told.",
+    ],
+  ])("%j", (over, text) => expect(said(over)).toBe(text));
+
+  it("several units are added up; an unknown count says nothing", () => {
+    expect(closesRequestsText([{}])).toBeNull();
     expect(
-      closesRequestsText([{ waitingRequests: 2 }, { waitingRequests: 1 }]),
-    ).toBe(
-      "3 requests still waiting on these schedules (shift swaps, callouts or open shifts) are closed too. Any nurse waiting for an answer is told.",
+      closesRequestsText([
+        { waitingRequests: waiting({ callouts: 2 }) },
+        { waitingRequests: waiting({ callouts: 1 }) },
+      ]),
+    ).toMatch(
+      /^This closes 3 requests still waiting on these schedules: 3 callouts\./,
     );
   });
   it("counts only the units this press replaces", () => {
     const lines = membersToConfirm([
-      { name: "Med-Surg", assignmentCount: 5, waitingRequests: 1 },
-      { name: "ICU", assignmentCount: 5, waitingRequests: 4, skipped: "x" },
+      {
+        name: "Med-Surg",
+        assignmentCount: 5,
+        waitingRequests: waiting({ swaps: 1 }),
+      },
+      {
+        name: "ICU",
+        assignmentCount: 5,
+        waitingRequests: waiting({ swaps: 4 }),
+        skipped: "x",
+      },
     ]);
-    expect(closesRequestsText(lines!)).toMatch(/^1 request still/);
+    expect(closesRequestsText(lines!)).toMatch(/^This closes 1 request still/);
+  });
+  it("a draft with nobody on it but a request waiting on it is asked about", () => {
+    const empty = { assignmentCount: 0, waitingRequests: waiting() };
+    const asks = { ...empty, waitingRequests: waiting({ callouts: 1 }) };
+    expect(membersToConfirm([{ name: "ICU", ...empty }])).toBeNull();
+    expect(membersToConfirm([{ name: "ICU", ...asks }])).toHaveLength(1);
+    expect(decideGenerate({ status: "draft", ...empty })).toBe("start");
+    expect(decideGenerate({ status: "draft", ...asks })).toBe("ask");
   });
 });
 

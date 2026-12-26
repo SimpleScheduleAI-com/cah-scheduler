@@ -34,6 +34,7 @@ import { ReplaceDraftDialog } from "@/components/schedule/replace-draft-dialog";
 import {
   CANNOT_CHECK_MESSAGE,
   decideGenerate,
+  type WaitingRequests,
   decideGenerateAll,
   type ConfirmLine,
   type ConfirmMember,
@@ -134,7 +135,7 @@ interface ScheduleData {
   /** A generation is pending or running for this schedule; changes are refused meanwhile. */
   generationInProgress?: boolean;
   /** Requests still waiting on it (swaps, callouts, open shifts). */
-  waitingRequests?: number;
+  waitingRequests?: WaitingRequests;
   /** Largest absolute difference first; absent from older responses. */
   hoursAgainstContract?: HoursAgainstContractRow[];
   /** Who has a row in the "By nurse" view, their leave, and the holidays. */
@@ -368,6 +369,7 @@ export default function ScheduleBuilderPage() {
     const next = decideGenerate({
       status: schedule?.status ?? "",
       assignmentCount,
+      waitingRequests: schedule?.waitingRequests,
     });
     if (next === "start") void startGenerate();
     else if (next === "ask") setAskReplace(true);
@@ -1476,7 +1478,7 @@ export default function ScheduleBuilderPage() {
       <ReplaceDraftDialog
         open={askReplace}
         assignmentCount={assignmentCount}
-        waitingRequests={schedule.waitingRequests ?? 0}
+        waitingRequests={schedule.waitingRequests}
         onCancel={() => setAskReplace(false)}
         onSeeOptions={() => {
           setAskReplace(false);

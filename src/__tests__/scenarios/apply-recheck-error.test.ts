@@ -160,6 +160,7 @@ describe("applying a variant when the checker throws", () => {
         success: true,
         assignmentsApplied: 1,
         complianceIssues: null,
+        openGaps: null,
         leftOpenForLeave: 0,
         leftOpenReason: null,
       });

@@ -21,8 +21,11 @@ import type { ShownState } from "@/lib/schedules/current";
 import { fetchJson } from "@/lib/fetch-json";
 import {
   endedNoticeText,
+  endingSoonText,
   type EndedNoticeJson,
+  type EndingSoonJson,
 } from "@/lib/schedules/ended-notice";
+import { liveLine, nextStepLine } from "@/lib/schedules/live-line";
 import {
   ESTIMATE_LINE,
   costFigure,
@@ -75,7 +78,7 @@ interface UnitCard extends Figures {
   scheduleNote: string | null;
   laborCost?: DashboardLaborCost | null;
   openCallouts: number;
-  scheduleEndingSoon: { daysUntilEnd: number; unit?: string } | null;
+  scheduleEndingSoon: EndingSoonJson | null;
   scheduleEnded: EndedNoticeJson | null;
 }
 
@@ -100,7 +103,7 @@ interface DashboardData extends Figures {
   attentionTotal: number;
   prnMissingCount: number;
   unschedulableStaffCount?: number;
-  scheduleEndingSoon: { daysUntilEnd: number; unit?: string } | null;
+  scheduleEndingSoon: EndingSoonJson | null;
   scheduleEnded: EndedNoticeJson | null;
   recentAudit: {
     id: string;
@@ -302,6 +305,23 @@ export default function DashboardPage() {
 
   // With "All units": one card per unit; otherwise none.
   const cards = data.unitCards ?? [];
+  // The schedules shown, one per unit: what the status lines go by.
+  const shownUnits =
+    data.selectedUnit === "all"
+      ? cards.map((c) => ({
+          unit: c.unit,
+          schedule: c.scheduleInfo,
+          staffed: c.filledSlots > 0,
+        }))
+      : [
+          {
+            unit: data.selectedUnit ?? null,
+            schedule: data.scheduleInfo,
+            staffed: data.filledSlots > 0,
+          },
+        ];
+  const nextStep = nextStepLine(shownUnits);
+  const nothingPublished = counts?.publishedCount === 0;
   // The estimate line shows once, under the stat row, when a dollar figure is on screen.
   const showEstimateLine =
     costFigure(data.laborCost).kind === "amount" ||
@@ -370,7 +390,7 @@ export default function DashboardPage() {
       .filter((a) => a !== null)
       .map((a) => ({
         href: "/schedule",
-        text: `${a.unit ? `${a.unit}: current` : "Current"} schedule ends in ${a.daysUntilEnd} day${a.daysUntilEnd !== 1 ? "s" : ""} — create next period`,
+        text: endingSoonText(a),
         urgent: true,
       })),
     ...[data.scheduleEnded, ...cards.map((c) => c.scheduleEnded)]
@@ -418,8 +438,8 @@ export default function DashboardPage() {
                   Getting Started
                 </p>
                 <p className="mt-0.5 text-sm text-amber-800/70 dark:text-amber-300/70">
-                  Complete these steps to publish your first schedule. You can
-                  reopen this anytime from the ? button in the sidebar.
+                  Complete these steps to publish a schedule. You can reopen
+                  this anytime from the ? button in the sidebar.
                 </p>
                 <ol className="mt-4 space-y-2">
                   {steps.map((step, i) => (
@@ -657,10 +677,17 @@ export default function DashboardPage() {
           <CardContent className="pt-5 pb-4">
             <p className="font-semibold">Nothing to check yet</p>
             <p className="text-sm text-muted-foreground">
-              {data.staffCount === 0
+              {(counts?.staffCount ?? data.staffCount) === 0
                 ? "Import your staff first, then create a schedule."
                 : "Create a schedule, and what needs you shows here."}
             </p>
+          </CardContent>
+        </Card>
+      ) : notices.length === 0 && data.attentionTotal === 0 && nextStep ? (
+        <Card className="mb-6">
+          <CardContent className="pt-5 pb-4">
+            <p className="font-semibold">Nothing on your To do list</p>
+            <p className="text-sm text-muted-foreground">{nextStep}</p>
           </CardContent>
         </Card>
       ) : notices.length === 0 && data.attentionTotal === 0 ? (
@@ -689,7 +716,7 @@ export default function DashboardPage() {
                   All Clear
                 </p>
                 <p className="text-sm text-green-700 dark:text-green-300">
-                  Everything looks good — no action needed.
+                  Nothing on your To do list.
                 </p>
               </div>
             </div>
@@ -850,7 +877,7 @@ export default function DashboardPage() {
         </Card>
       )}
 
-      {/* Phase 2 — schedule is live; learn the daily tools by ACTING on seeded
+      {/* Phase 2 — a schedule was published once; learn the daily tools by ACTING on seeded
           practice records built from the real roster (the guided practice loop). */}
       {guide?.showLearn &&
         !learnDismissed &&
@@ -868,9 +895,12 @@ export default function DashboardPage() {
                   {!practice?.active ? (
                     <>
                       <p className="mt-0.5 text-sm text-muted-foreground">
-                        Your schedule is live. These six tools handle everything
-                        that changes after publishing. Learn them by acting on a
-                        few clearly-labeled example requests.
+                        {liveLine(shownUnits)} These six tools handle everything
+                        that changes after publishing.{" "}
+                        {nothingPublished
+                          ? "Publish a schedule first; then learn them"
+                          : "Learn them"}{" "}
+                        by acting on a few clearly-labeled example requests.
                       </p>
                       <ul className="mt-4 space-y-3">
                         {LEARN_STEPS.map((item) => (
@@ -898,7 +928,7 @@ export default function DashboardPage() {
                         className="mt-3"
                         size="sm"
                         onClick={handleStartPractice}
-                        disabled={practiceBusy}
+                        disabled={practiceBusy || nothingPublished}
                       >
                         {practiceBusy ? "Starting…" : "Start practice mode"}
                       </Button>

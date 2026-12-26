@@ -8,7 +8,7 @@ import {
   groupDetailForSchedule,
 } from "@/lib/engine/scheduler/group";
 import { reportedJob } from "@/lib/schedules/generation-status";
-import { waitingRequestCount } from "@/lib/schedules/waiting-requests";
+import { waitingRequestsOn } from "@/lib/schedules/waiting-requests";
 import { WORKING_STATUS_EXCLUDED } from "@/lib/staffing/working-status";
 import {
   preflightProblem,
@@ -84,7 +84,7 @@ export async function GET(request: Request) {
             ),
           )
           .get()?.n ?? 0,
-      waitingRequests: waitingRequestCount(m.scheduleId),
+      waitingRequests: waitingRequestsOn(m.scheduleId),
       // Why this unit would get no job (no staff, no shifts), else null.
       skipped: problem ? skippedText(m.unit, problem) : null,
       job: job

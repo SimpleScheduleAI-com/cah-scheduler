@@ -71,7 +71,7 @@ The list is sorted with the biggest difference first. A difference of one shift 
 
 1. Open any schedule (or create one via the Excel import flow). With several units, **New Schedule → All units** creates one for each; to generate them together see "Generating every unit for the same dates" below.
 2. Click the **Generate Schedule** button at the top of the schedule page, under the schedule name.
-3. Generation starts, and you are taken to the **Schedule Variants** page to follow it. If the draft already has people on it, the app first asks **"Generate this schedule again?"**, because a new run replaces them, hand changes included (and closes any swaps, callouts and open shifts still waiting on it: the question says how many); **See the options already made** opens the page without starting anything. A published schedule is never generated: the button opens its options. The page shows a progress bar and two steps: **Building schedules** (the text above the bar counts "1 of 5" to "5 of 5") and **Choosing the fairest and the cheapest**. While it starts, the bar shows a moving stripe so you can see that generation has begun. Refreshing the page or going back to it does not start another run.
+3. Generation starts, and you are taken to the **Schedule Variants** page to follow it. If the draft already has people on it, the app first asks **"Generate this schedule again?"**, because a new run replaces them, hand changes included (and closes any swaps, callouts and open shifts still waiting on it: the question says how many, of which kind, and which nurses are told; it is also asked when only such requests are there); **See the options already made** opens the page without starting anything. A published schedule is never generated: the button opens its options. The page shows a progress bar and two steps: **Building schedules** (the text above the bar counts "1 of 5" to "5 of 5") and **Choosing the fairest and the cheapest**. While it starts, the bar shows a moving stripe so you can see that generation has begun. Refreshing the page or going back to it does not start another run.
 4. Generation typically takes a few seconds for a 6-week schedule.
 5. When it is done, the schedule holds the **Fairness Optimized** option as its draft. The page shows that card and, when one was found, a **Cost Optimized** card you can apply instead (see below).
 
@@ -237,7 +237,7 @@ If you prefer Cost Optimized:
 
 1. Go to the **Schedule Variants** page for your schedule.
 2. Find the **Cost Optimized** card.
-3. Click **Apply**. This replaces the current assignments with that option's roster.
+3. Click **Apply**. This replaces the current assignments with that option's roster. If swaps, callouts or open shifts are still waiting on the schedule, they are closed, and a window says so first.
 4. The schedule page refreshes automatically.
 
 If you approved leave after the options were made, applying one does not put that nurse back on her leave days. Those places are left open, and the message says how many: "2 shifts were left open: leave was approved after this option was made." Fill them before you post the schedule, or generate again.
