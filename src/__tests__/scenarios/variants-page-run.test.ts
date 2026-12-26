@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ScenariosPage from "@/app/scenarios/page";
 import { ReplaceDraftDialog } from "@/components/schedule/replace-draft-dialog";
 import { ApplyExtraHoursDialog } from "@/components/schedule/apply-extra-hours-dialog";
+import { ClosesRequests } from "@/components/schedule/closes-requests";
 import { ChangeReasonDialog } from "@/components/schedule/change-reason-dialog";
 import { Button } from "@/components/ui/button";
 import { GuideNudge } from "@/components/ui/guide-nudge";
@@ -297,9 +298,9 @@ describe("applying a Cost option that gives a nurse more hours past contract (1.
     const dialog = () => page.get(ApplyExtraHoursDialog);
     const words = open(dialog()).text();
     expect(words).toContain("Apply Cost Optimized");
-    expect(words).toContain(
+    expect(open(dialog()).get(ClosesRequests).props.lines).toEqual([
       "This closes 1 request still waiting on this schedule: 1 shift swap. In the nurse app, each nurse in a swap is told that the request was closed because the schedule was changed.",
-    );
+    ]);
     expect(words).not.toContain("extra hours");
     act(dialog(), "onCancel");
     await page.settle();
@@ -330,16 +331,16 @@ describe("applying a Cost option that gives a nurse more hours past contract (1.
         },
       },
     ];
-    const sick = (name: string, optionIds: string[]) => ({
+    const sick = (name: string, optionId: string) => ({
       name,
       date: "2027-02-27",
       shiftType: "night",
       onLeave: false,
-      optionIds,
+      options: [{ id: optionId, onShift: true, otherShifts: [] }],
     });
     waitingRequests = {
       swaps: 0,
-      callouts: [sick("Laura Peterson", ["cost"]), sick("Bo Day", ["fair"])],
+      callouts: [sick("Laura Peterson", "cost"), sick("Bo Day", "fair")],
       openShifts: 0,
       raisedHands: 0,
     };
@@ -348,16 +349,16 @@ describe("applying a Cost option that gives a nurse more hours past contract (1.
     await page.settle();
     expect(applied).toEqual([]);
     expect(page.get(ChangeReasonDialog).props.open).toBe(true);
-    expect(textOf(page.get(ChangeReasonDialog))).toContain(
-      "This closes 2 requests still waiting on this schedule: 2 callouts.",
-    );
     // Judged for the option pressed (1.41.8).
-    expect(textOf(page.get(ChangeReasonDialog))).toContain(
-      "applying it puts Laura Peterson back on that shift",
-    );
-    expect(textOf(page.get(ChangeReasonDialog))).toContain(
-      "this option does not put Bo Day back on that shift",
-    );
+    expect(page.get(ClosesRequests).props.lines).toEqual([
+      "This closes 2 requests still waiting on this schedule: 2 callouts. No nurse gets a message about it.",
+      expect.stringContaining(
+        "applying it puts Laura Peterson back on that shift",
+      ),
+      expect.stringContaining(
+        "this option does not put Bo Day back on that shift",
+      ),
+    ]);
   });
 
   it("nothing is applied when what is waiting cannot be read (1.41.7)", async () => {

@@ -9,11 +9,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { ClosesRequests } from "@/components/schedule/closes-requests";
 import {
   REPLACE_DRAFT_BODY,
   REPLACE_DRAFT_TITLE,
   assignmentsText,
-  closesRequestsText,
+  closesRequestsLines,
   type WaitingRequests,
 } from "@/lib/scenarios/generate-all-confirm";
 
@@ -38,16 +39,23 @@ export function ReplaceDraftDialog({
   onSeeOptions: () => void;
   onConfirm: () => void;
 }) {
-  const closes = closesRequestsText([{ waitingRequests }]);
+  const closes = closesRequestsLines([{ waitingRequests }]);
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
-      <DialogContent className="sm:max-w-md">
+      {/* Wide enough for the three buttons side by side (1.41.9). */}
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{REPLACE_DRAFT_TITLE}</DialogTitle>
-          <DialogDescription>
-            {assignmentCount > 0 &&
-              `This draft has ${assignmentsText(assignmentCount)}. ${REPLACE_DRAFT_BODY} `}
-            {closes}
+          <DialogDescription asChild>
+            <div className="space-y-2">
+              {assignmentCount > 0 && (
+                <p>
+                  This draft has {assignmentsText(assignmentCount)}.{" "}
+                  {REPLACE_DRAFT_BODY}
+                </p>
+              )}
+              <ClosesRequests lines={closes} />
+            </div>
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

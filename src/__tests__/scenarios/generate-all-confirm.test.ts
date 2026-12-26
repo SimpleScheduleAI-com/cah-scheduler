@@ -9,7 +9,7 @@ import {
   CONFIRM_BODY,
   CONFIRM_TITLE,
   assignmentsText,
-  closesRequestsText,
+  closesRequestsLines,
   decideGenerate,
   decideGenerateAll,
   membersToConfirm,
@@ -74,7 +74,7 @@ const called = (
   date: "2027-02-27",
   shiftType: "night",
   onLeave: false,
-  optionIds: [],
+  options: [],
   ...over,
 });
 const waiting = (over: Partial<WaitingRequests> = {}): WaitingRequests => ({
@@ -85,9 +85,12 @@ const waiting = (over: Partial<WaitingRequests> = {}): WaitingRequests => ({
   ...over,
 });
 
-describe("closesRequestsText (1.40.2, by kind 1.41.7)", () => {
+const closesText = (...args: Parameters<typeof closesRequestsLines>) =>
+  closesRequestsLines(...args)?.join(" ") ?? null;
+
+describe("closesRequestsLines (1.40.2, by kind 1.41.7)", () => {
   const said = (over: Partial<WaitingRequests>) =>
-    closesRequestsText([{ waitingRequests: waiting(over) }]);
+    closesText([{ waitingRequests: waiting(over) }]);
   it.each([
     [{}, null],
     [
@@ -118,9 +121,9 @@ describe("closesRequestsText (1.40.2, by kind 1.41.7)", () => {
   ])("%j", (over, text) => expect(said(over)).toBe(text));
 
   it("several units are added up; an unknown count says nothing", () => {
-    expect(closesRequestsText([{}])).toBeNull();
+    expect(closesText([{}])).toBeNull();
     expect(
-      closesRequestsText([
+      closesText([
         {
           waitingRequests: waiting({
             callouts: [called("A B"), called("C D")],
@@ -134,24 +137,58 @@ describe("closesRequestsText (1.40.2, by kind 1.41.7)", () => {
   });
   it("Apply: says who comes back on the shift and who does not (1.41.8)", () => {
     const apply = (...callouts: WaitingCallout[]) =>
-      closesRequestsText([{ waitingRequests: waiting({ callouts }) }], "cost")!
-        .split("No nurse gets a message about it. ")
-        .at(-1);
-    const has = { optionIds: ["cost"] };
+      closesRequestsLines([{ waitingRequests: waiting({ callouts }) }], "cost")!
+        .slice(1)
+        .join("\n");
+    const on = (id: string, onShift: boolean, ...otherShifts: string[]) => ({
+      options: [{ id, onShift, otherShifts }],
+    });
+    const has = on("cost", true);
     expect(apply(called("Laura Peterson", has))).toBe(
       "Callout of Laura Peterson (Sat, Feb 27, night): this option was made before the callout, so applying it puts Laura Peterson back on that shift. Log the callout again afterwards.",
     );
     const stays =
       "Callout of Laura Peterson (Sat, Feb 27, night): this option does not put Laura Peterson back on that shift.";
-    expect(apply(called("Laura Peterson", { optionIds: ["fair"] }))).toBe(
-      stays,
-    );
+    expect(apply(called("Laura Peterson", on("fair", true)))).toBe(stays);
     expect(apply(called("Laura Peterson", { ...has, onLeave: true }))).toBe(
       stays,
     );
     expect(apply(...["A", "B", "C", "D", "E"].map((n) => called(n, has)))).toBe(
       "Callouts of A (Sat, Feb 27, night), B (Sat, Feb 27, night), C (Sat, Feb 27, night) and 2 more: this option was made before the callouts, so applying it puts these nurses back on those shifts. Log the callouts again afterwards.",
     );
+  });
+  it("Apply: says when the option has the nurse on another shift that day (1.41.9)", () => {
+    const lines = (...callouts: WaitingCallout[]) =>
+      closesRequestsLines(
+        [{ waitingRequests: waiting({ callouts }) }],
+        "cost",
+      )!.slice(1);
+    const on = (...otherShifts: string[]) => ({
+      options: [
+        { id: "fair", onShift: true, otherShifts: [] },
+        { id: "cost", onShift: false, otherShifts },
+      ],
+    });
+    expect(lines(called("Laura Peterson", on("day")))).toEqual([
+      "Callout of Laura Peterson (Sat, Feb 27, night): this option does not put Laura Peterson back on that shift; it has Laura Peterson on the day shift that day instead.",
+    ]);
+    // On leave the nurse is taken off that shift too.
+    expect(
+      lines(called("Laura Peterson", { ...on("day"), onLeave: true })),
+    ).toEqual([
+      "Callout of Laura Peterson (Sat, Feb 27, night): this option does not put Laura Peterson back on that shift.",
+    ]);
+    // Each kind has a line of its own.
+    expect(
+      lines(
+        called("A"),
+        called("B", on("day")),
+        called("C", on("night", "evening")),
+      ),
+    ).toEqual([
+      "Callout of A (Sat, Feb 27, night): this option does not put A back on that shift.",
+      "Callouts of B (Sat, Feb 27, night) and C (Sat, Feb 27, night): this option does not put these nurses back on those shifts; it has them on another shift that day instead: B on the day shift, C on another night shift and the evening shift.",
+    ]);
   });
   it("counts only the units this press replaces", () => {
     const lines = membersToConfirm([
@@ -167,7 +204,7 @@ describe("closesRequestsText (1.40.2, by kind 1.41.7)", () => {
         skipped: "x",
       },
     ]);
-    expect(closesRequestsText(lines!)).toMatch(/^This closes 1 request still/);
+    expect(closesText(lines!)).toMatch(/^This closes 1 request still/);
   });
   it("a draft with nobody on it but a request waiting on it is asked about", () => {
     const empty = { assignmentCount: 0, waitingRequests: waiting() };

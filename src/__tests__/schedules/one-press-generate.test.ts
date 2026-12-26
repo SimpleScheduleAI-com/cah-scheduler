@@ -7,6 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SchedulePage from "@/app/schedule/[id]/page";
 import ScenariosPage from "@/app/scenarios/page";
+import { ClosesRequests } from "@/components/schedule/closes-requests";
 import { ReplaceDraftDialog } from "@/components/schedule/replace-draft-dialog";
 import { Button } from "@/components/ui/button";
 import { act, mount, open, textOf } from "../helpers/page-harness";
@@ -139,8 +140,9 @@ describe("Generate Schedule on the schedule page", () => {
     expect(go.pushed).toEqual([]);
     const dialog = page.get(ReplaceDraftDialog);
     expect(dialog.props).toMatchObject({ open: true, assignmentCount: 1 });
-    const words = () => open(page.get(ReplaceDraftDialog)).text();
-    expect(words()).not.toContain("This closes");
+    expect(
+      open(page.get(ReplaceDraftDialog)).get(ClosesRequests).props.lines,
+    ).toBeNull();
     act(dialog, "onSeeOptions");
     expect(go.pushed).toEqual(["/scenarios?scheduleId=ms"]);
     expect(posts).toEqual([]);
@@ -159,16 +161,19 @@ describe("Generate Schedule on the schedule page", () => {
           date: "2027-02-27",
           shiftType: "night",
           onLeave: false,
-          optionIds: [],
+          options: [],
         },
       ],
       openShifts: 1,
       raisedHands: 0,
     };
     const page = await press();
-    expect(open(page.get(ReplaceDraftDialog)).text()).toContain(
-      "This closes 2 requests still waiting on this schedule: 1 callout and 1 open shift. No nurse gets a message about it. Callout of Ann Lee (Sat, Feb 27, night): the new schedule does not know about the callout and may put Ann Lee on that shift again. Check that shift afterwards.",
-    );
+    expect(
+      open(page.get(ReplaceDraftDialog)).get(ClosesRequests).props.lines,
+    ).toEqual([
+      "This closes 2 requests still waiting on this schedule: 1 callout and 1 open shift. No nurse gets a message about it.",
+      "Callout of Ann Lee (Sat, Feb 27, night): the new schedule does not know about the callout and may put Ann Lee on that shift again. Check that shift afterwards.",
+    ]);
   });
 
   it("an empty draft with a request waiting on it asks too, and speaks of nothing else (1.41.7)", async () => {
@@ -180,7 +185,7 @@ describe("Generate Schedule on the schedule page", () => {
           date: "2027-02-27",
           shiftType: "night",
           onLeave: false,
-          optionIds: [],
+          options: [],
         },
       ],
       openShifts: 1,
@@ -188,9 +193,9 @@ describe("Generate Schedule on the schedule page", () => {
     };
     const page = await press();
     expect(posts).toEqual([]);
-    const words = open(page.get(ReplaceDraftDialog)).text();
-    expect(words).toContain("This closes 2 requests");
-    expect(words).not.toContain("0 assignments");
+    const dialog = open(page.get(ReplaceDraftDialog));
+    expect(dialog.get(ClosesRequests).props.lines).toHaveLength(2);
+    expect(dialog.text()).not.toContain("0 assignments");
   });
 
   it("a published schedule is not generated: its options open", async () => {

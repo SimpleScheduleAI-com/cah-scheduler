@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { ClosesRequests } from "@/components/schedule/closes-requests";
 import type { NursesNote } from "@/lib/scenarios/variant-wording";
 
 /** Nurses past contract hours, by name (1.41.0): on a card and in the Apply window. */
@@ -43,8 +44,8 @@ export function ApplyExtraHoursDialog({
   /** The option asked about; null: the window is closed. */
   optionName: string | null;
   note: NursesNote | null;
-  /** `closesRequestsText`: null when no request is waiting. */
-  closes: string | null;
+  /** `closesRequestsLines`: null when no request is waiting. */
+  closes: string[] | null;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -64,7 +65,7 @@ export function ApplyExtraHoursDialog({
         </DialogHeader>
         <div className="space-y-2 text-sm">
           <NursesNoteText note={note} />
-          {closes && <p>{closes}</p>}
+          <ClosesRequests lines={closes} />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onCancel}>

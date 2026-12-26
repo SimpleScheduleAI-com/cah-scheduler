@@ -9,11 +9,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { ClosesRequests } from "@/components/schedule/closes-requests";
 import {
   CONFIRM_BODY,
   CONFIRM_TITLE,
   assignmentsText,
-  closesRequestsText,
+  closesRequestsLines,
   type ConfirmLine,
 } from "@/lib/scenarios/generate-all-confirm";
 
@@ -33,15 +34,15 @@ export function GenerateAllDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const closes = closesRequestsText(lines);
+  const closes = closesRequestsLines(lines);
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{CONFIRM_TITLE}</DialogTitle>
           <DialogDescription asChild>
-            <div>
-              <ul className="mb-3 list-disc space-y-1 pl-5 text-foreground">
+            <div className="space-y-2">
+              <ul className="list-disc space-y-1 pl-5 text-foreground">
                 {lines.map((l, i) => (
                   <li key={`${l.name}-${i}`}>
                     {l.name} ({assignmentsText(l.assignmentCount)})
@@ -49,7 +50,7 @@ export function GenerateAllDialog({
                 ))}
               </ul>
               <p>{CONFIRM_BODY}</p>
-              {closes && <p className="mt-2">{closes}</p>}
+              <ClosesRequests lines={closes} />
             </div>
           </DialogDescription>
         </DialogHeader>

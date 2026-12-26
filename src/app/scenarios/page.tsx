@@ -28,11 +28,12 @@ import {
   decideGenerate,
   decideGenerateAll,
   type ConfirmLine,
-  closesRequestsText,
+  closesRequestsLines,
   type WaitingRequests,
 } from "@/lib/scenarios/generate-all-confirm";
 import { GenerateAllDialog } from "@/components/schedule/generate-all-dialog";
 import { ReplaceDraftDialog } from "@/components/schedule/replace-draft-dialog";
+import { ClosesRequests } from "@/components/schedule/closes-requests";
 import { ChangeReasonDialog } from "@/components/schedule/change-reason-dialog";
 import {
   ApplyExtraHoursDialog,
@@ -284,7 +285,7 @@ function ScenariosPageContent() {
   /** The option asked about before it is applied, without a reason. */
   const [askApply, setAskApply] = useState<Scenario | null>(null);
   /** What applying the option asked about closes; null: nothing. */
-  const [applyCloses, setApplyCloses] = useState<string | null>(null);
+  const [applyCloses, setApplyCloses] = useState<string[] | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // Draft schedules with exactly these dates, tightest unit first; "Generate
   // all units" is offered only when there are several.
@@ -615,7 +616,7 @@ function ScenariosPageContent() {
       setApplyError(CANNOT_CHECK_MESSAGE);
       return;
     }
-    const closes = closesRequestsText(
+    const closes = closesRequestsLines(
       members.filter((m) => m.scheduleId === s.scheduleId),
       s.id,
     );
@@ -831,7 +832,7 @@ function ScenariosPageContent() {
                 reasonFor.figureNames,
               )}
             />
-            {applyCloses && <p>{applyCloses}</p>}
+            <ClosesRequests lines={applyCloses} />
           </div>
         )}
       </ChangeReasonDialog>

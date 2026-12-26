@@ -14,8 +14,14 @@ export interface WaitingCallout {
   shiftType: string;
   /** On approved leave that day: neither Apply nor a run puts the nurse there. */
   onLeave: boolean;
-  /** The schedule's options that have the nurse on that shift. */
-  optionIds: string[];
+  /** The schedule's options that have the nurse at work that day. */
+  options: {
+    id: string;
+    /** On the shift of the callout. */
+    onShift: boolean;
+    /** The types of the other shifts of that date the option has the nurse on. */
+    otherShifts: string[];
+  }[];
 }
 
 /** The requests still waiting on a schedule, by kind (`waitingRequestsOn`). */
@@ -62,7 +68,7 @@ export function membersToConfirm(
   );
   if (
     !replaced.some((m) => m.assignmentCount > 0) &&
-    closesRequestsText(replaced) === null
+    closesRequestsLines(replaced) === null
   )
     return null;
   return replaced.map((m) => ({
@@ -76,6 +82,8 @@ export function membersToConfirm(
 export function assignmentsText(count: number): string {
   return `${count} ${count === 1 ? "assignment" : "assignments"}`;
 }
+
+const inWords = (shiftType: string): string => shiftType.replace("_", " ");
 
 /**
  * What happens to the nurses who called out (1.41.8), up to three of them named.
@@ -91,26 +99,32 @@ function calloutsText(
   const say = (
     list: readonly WaitingCallout[],
     one: (name: string) => string,
-    many: string,
+    many: string | ((named: readonly WaitingCallout[]) => string),
   ): string[] => {
     if (list.length === 0) return [];
     const named = list
       .slice(0, 3)
-      .map(
-        (c) =>
-          `${c.name} (${formatDay(c.date)}, ${c.shiftType.replace("_", " ")})`,
-      );
+      .map((c) => `${c.name} (${formatDay(c.date)}, ${inWords(c.shiftType)})`);
     const more = list.length - named.length;
     const who = listOf([...named, ...(more > 0 ? [`${more} more`] : [])]);
     return [
       list.length === 1
         ? `Callout of ${who}: ${one(list[0].name)}`
-        : `Callouts of ${who}: ${many}`,
+        : `Callouts of ${who}: ${typeof many === "string" ? many : many(list.slice(0, 3))}`,
     ];
   };
   if (optionId !== undefined) {
-    const back = (c: WaitingCallout) =>
-      !c.onLeave && c.optionIds.includes(optionId);
+    const inOption = (c: WaitingCallout) =>
+      c.onLeave ? undefined : c.options.find((o) => o.id === optionId);
+    const back = (c: WaitingCallout) => inOption(c)?.onShift === true;
+    // Not back on that shift, but on another one of the same date (1.41.9).
+    const instead = (c: WaitingCallout): string =>
+      listOf(
+        (inOption(c)?.otherShifts ?? []).map(
+          (t) => `${t === c.shiftType ? "another" : "the"} ${inWords(t)} shift`,
+        ),
+      );
+    const off = callouts.filter((c) => !back(c));
     return [
       ...say(
         callouts.filter(back),
@@ -119,9 +133,16 @@ function calloutsText(
         "this option was made before the callouts, so applying it puts these nurses back on those shifts. Log the callouts again afterwards.",
       ),
       ...say(
-        callouts.filter((c) => !back(c)),
+        off.filter((c) => !instead(c)),
         (name) => `this option does not put ${name} back on that shift.`,
         "this option does not put these nurses back on those shifts.",
+      ),
+      ...say(
+        off.filter((c) => instead(c)),
+        (name) =>
+          `this option does not put ${name} back on that shift; it has ${name} on ${instead(off.find((c) => instead(c))!)} that day instead.`,
+        (named) =>
+          `this option does not put these nurses back on those shifts; it has them on another shift that day instead: ${named.map((c) => `${c.name} on ${instead(c)}`).join(", ")}.`,
       ),
     ];
   }
@@ -143,15 +164,16 @@ function calloutsText(
 
 /**
  * The requests that are closed when these schedules are written again: the one
- * sentence for Generate, "Generate all units" and Apply; null when none is
- * waiting. A message goes to both nurses of a waiting swap and to those who raised
- * a hand, and to nobody else (`tellClosedRequests`). `optionId`: the option about
- * to be applied; without it the schedule is generated.
+ * text for Generate, "Generate all units" and Apply, a line for the requests and
+ * one for each sentence about callouts (`ClosesRequests` shows them); null when
+ * none is waiting. A message goes to both nurses of a waiting swap and to those who
+ * raised a hand, and to nobody else (`tellClosedRequests`). `optionId`: the option
+ * about to be applied; without it the schedule is generated.
  */
-export function closesRequestsText(
+export function closesRequestsLines(
   replaced: readonly { waitingRequests?: WaitingRequests }[],
   optionId?: string,
-): string | null {
+): string[] | null {
   const callouts = replaced.flatMap((r) => r.waitingRequests?.callouts ?? []);
   const sum = (kind: "swaps" | "openShifts" | "raisedHands") =>
     replaced.reduce((n, r) => n + (r.waitingRequests?.[kind] ?? 0), 0);
@@ -170,12 +192,12 @@ export function closesRequestsText(
     ...(sum("raisedHands") > 0 ? ["each nurse who raised a hand"] : []),
   ];
   return [
-    `This closes ${countOf(total, "request")} still waiting on ${on}: ${listOf(kinds.map(([n, kind]) => countOf(n, kind)))}.`,
-    told.length > 0
-      ? `In the nurse app, ${listOf(told)} is told that the request was closed because the schedule was changed.`
-      : "No nurse gets a message about it.",
+    `This closes ${countOf(total, "request")} still waiting on ${on}: ${listOf(kinds.map(([n, kind]) => countOf(n, kind)))}. ` +
+      (told.length > 0
+        ? `In the nurse app, ${listOf(told)} is told that the request was closed because the schedule was changed.`
+        : "No nurse gets a message about it."),
     ...calloutsText(callouts, optionId),
-  ].join(" ");
+  ];
 }
 
 export const CANNOT_CHECK_MESSAGE =
@@ -217,7 +239,7 @@ export function decideGenerate(schedule: {
   waitingRequests?: WaitingRequests;
 }): "start" | "ask" | "open-options" {
   if (schedule.status !== "draft") return "open-options";
-  return schedule.assignmentCount > 0 || closesRequestsText([schedule])
+  return schedule.assignmentCount > 0 || closesRequestsLines([schedule])
     ? "ask"
     : "start";
 }

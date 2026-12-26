@@ -25,7 +25,7 @@ import type {
   WaitingRequests,
 } from "@/lib/scenarios/generate-all-confirm";
 
-/** The open callouts, soonest first, with the options that have the nurse there. */
+/** The open callouts, soonest first, with the options that have the nurse at work that day. */
 function waitingCallouts(scheduleId: string): WaitingCallout[] {
   const rows = db
     .select({
@@ -50,18 +50,42 @@ function waitingCallouts(scheduleId: string): WaitingCallout[] {
     .from(scenario)
     .where(eq(scenario.scheduleId, scheduleId))
     .all();
+  const sameDays = db
+    .select({
+      id: shift.id,
+      date: shift.date,
+      shiftType: shiftDefinition.shiftType,
+    })
+    .from(shift)
+    .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
+    .where(
+      and(
+        eq(shift.scheduleId, scheduleId),
+        inArray(
+          shift.date,
+          rows.map((r) => r.date),
+        ),
+      ),
+    )
+    .orderBy(shiftDefinition.startTime)
+    .all();
   return rows.map((r) => ({
     name: `${r.firstName} ${r.lastName}`,
     date: r.date,
     shiftType: r.shiftType,
     onLeave: onLeave(r.staffId, r.date),
-    optionIds: options
-      .filter((o) =>
-        o.snapshot?.some(
-          (a) => a.shiftId === r.shiftId && a.staffId === r.staffId,
-        ),
-      )
-      .map((o) => o.id),
+    options: options.flatMap(({ id, snapshot }) => {
+      const has = new Set(
+        snapshot?.filter((a) => a.staffId === r.staffId).map((a) => a.shiftId),
+      );
+      const onShift = has.has(r.shiftId);
+      const otherShifts = sameDays
+        .filter((s) => s.date === r.date && s.id !== r.shiftId && has.has(s.id))
+        .map((s) => s.shiftType);
+      return onShift || otherShifts.length > 0
+        ? [{ id, onShift, otherShifts }]
+        : [];
+    }),
   }));
 }
 

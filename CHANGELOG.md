@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.41.9] - 2026-12-27
+
+What a second browser walk found in the windows of 1.41.8. No rule, weight, threshold or order of choice changed, every
+generated or applied schedule comes out the same, and no database change.
+
+### Fixed
+
+- **"Generate this schedule again?" was cut off at the right:** the ends of its lines and of the button "Generate again".
+  Its three buttons need more width than the window had, since they were added in 1.38.0. The window is wider, and in
+  every window the text now keeps to the window's width and buttons that do not fit go to a second line.
+- **The windows before Generate, "Generate all units" and Apply** showed the requests they close as the end of one long
+  paragraph. The requests now have their own paragraph, and so has each sentence about nurses who called out.
+- **Apply: a nurse who called out and is on another shift the same day.** The window said only that the option does not
+  put the nurse back on that shift. It now adds, for example, "it has Laura Peterson on the day shift that day instead."
+
+### Files
+
+- New: `src/components/schedule/closes-requests.tsx`
+- `ui/dialog.tsx`, `replace-draft-dialog.tsx`, `generate-all-dialog.tsx`, `apply-extra-hours-dialog.tsx`,
+  `generate-all-confirm.ts`, `waiting-requests.ts`. Page: Schedule Variants
+- Tests: `scenarios/generate-all-confirm`, `replace-keeps-history`, `variants-page-run`, `schedules/one-press-generate`
+- Documents: `docs/09`, `docs/ARCHITECTURE.md`
+
+---
+
 ## [1.41.8] - 2026-12-26
 
 What a browser walk of 1.41.7 found, made true. No rule, weight, threshold or order of choice changed, every generated or

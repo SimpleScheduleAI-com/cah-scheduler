@@ -138,7 +138,7 @@ describe("the requests that writing a schedule again closes (1.40.2)", () => {
           date: day(18),
           shiftType: "day",
           onLeave: false,
-          optionIds: [],
+          options: [],
         },
       ],
       openShifts: 2,
@@ -169,7 +169,7 @@ describe("the requests that writing a schedule again closes (1.40.2)", () => {
       const w = await world();
       const { waitingRequestsOn } =
         await import("@/lib/schedules/waiting-requests");
-      const { closesRequestsText } =
+      const { closesRequestsLines } =
         await import("@/lib/scenarios/generate-all-confirm");
       w.option("with", [...ROWS, ["out", 18]]);
       w.option("without", ROWS);
@@ -186,9 +186,11 @@ describe("the requests that writing a schedule again closes (1.40.2)", () => {
           .run();
       const waitingRequests = waitingRequestsOn("draft");
       expect(waitingRequests.callouts).toMatchObject([
-        { onLeave, optionIds: ["with"] },
+        { onLeave, options: [{ id: "with", onShift: true, otherShifts: [] }] },
       ]);
-      expect(closesRequestsText([{ waitingRequests }], option)).toContain(
+      expect(
+        closesRequestsLines([{ waitingRequests }], option)!.join(" "),
+      ).toContain(
         back
           ? "applying it puts out Test back on that shift"
           : "this option does not put out Test back on that shift",
@@ -198,6 +200,32 @@ describe("the requests that writing a schedule again closes (1.40.2)", () => {
       expect(w.calloutOf(w.ids.openCallout).status).toBe("unfilled_approved");
     },
   );
+  it("an option that has the nurse on another shift of the same date is known (1.41.9)", async () => {
+    const w = await world();
+    const night = w.addShift(day(18), "ms-night", "draft");
+    w.db
+      .insert(w.schema.scenario)
+      .values({
+        id: "moved",
+        scheduleId: "draft",
+        name: "Cost Optimized",
+        assignmentSnapshot: [
+          {
+            staffId: "out",
+            shiftId: night,
+            isChargeNurse: false,
+            isOvertime: false,
+          },
+        ],
+        status: "draft",
+      })
+      .run();
+    const { waitingRequestsOn } =
+      await import("@/lib/schedules/waiting-requests");
+    expect(waitingRequestsOn("draft").callouts[0].options).toEqual([
+      { id: "moved", onShift: false, otherShifts: ["night"] },
+    ]);
+  });
   it("in the text of a unit left empty", async () => {
     const { wordsFor } = await import("@/lib/schedules/failure-words");
     const text = "It failed. Nothing was changed. Generate again.";
