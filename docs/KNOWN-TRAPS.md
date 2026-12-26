@@ -615,15 +615,32 @@ subagent completes work in the same tree, before building on top of them.
   `PUT /api/scenarios/[id]`, by the function the generator uses, or it is lost on Apply:
   until 1.41.4 `isFloat` was, so the "Shifts outside the home unit" flags went away when
   an option was applied (found 2026-11-23, written down here and not fixed; seen by the
-  demo walk of 2026-12-26: 15 flags, then 13). `floatMark` (`unit-qualification.ts`) is
-  the one definition now. `src/__tests__/integration/apply-gives-same-schedule.test.ts`
-  compares every stored field and every page before and after Apply, so a new column
-  that Apply forgets fails there; add a new page to `whole-state.ts`.
-- **Schedules applied before 1.41.4 keep the missing mark** until an option is applied or
-  the schedule is generated again. Nothing repairs them.
-- **Hand changes do not set the mark.** Adding a nurse in the shift window and filling an
-  open shift store no float mark, and an approved swap leaves the mark of the nurse who
-  gave the shift away; a callout filled does set it. Known limit, 2026-12-26.
+  demo walk of 2026-12-26: 15 flags, then 13).
+  `src/__tests__/integration/apply-gives-same-schedule.test.ts` compares a schedule as
+  generated with the same option applied again: the stored rows (not their ids; of the
+  times only that they are there, and the source must say who wrote the row), and what
+  the routes of `whole-state.ts` answer: the schedule page, cost, cards, Analytics, Leader
+  page, dashboard, To do, Excel, staff calendars. It does not open a page in a browser. A
+  new column that Apply forgets fails there only if Generate gives it another value than
+  the default in one of the test's schedules. With Cost Optimized applied it compares the
+  rows with the card and today's staff list, not page by page. Add a new page to
+  `whole-state.ts`.
+- **The mark "outside the home unit" belongs to who holds the shift, so every write of the
+  holder works it out** (1.41.5). `homeMark` (`src/lib/staffing/home-mark.ts`) resolves
+  the home unit as the generator does and asks `floatMark` (`unit-qualification.ts`). Write
+  through `putOnShift`, `putOnShiftAgain` or `handOver` (`replaced-record.ts`); they take
+  no mark from the caller. `outside-home-unit-guard.test.ts` reads the source and fails
+  on a write of the assignment table that sets a holder without it. It cannot see raw SQL
+  built from pieces, or a table passed to a helper under another name.
+- **Rows stored before are not repaired.** Applied before 1.41.4: the mark is missing.
+  Changed by hand before 1.41.5 (open shift, shift window, swap): missing, or the other
+  nurse's. A draft is right again after Generate, or after applying the other option and
+  then this one (the option in use has no Apply button); both replace hand changes. A
+  published schedule keeps its marks: Generate and Apply are refused until it is
+  unpublished. One shift is put right by taking the nurse off and adding the same nurse.
+- **A changed home unit does not reach stored rows.** The mark is as of the moment the
+  nurse was put on the shift; a nurse put back on their own shift (leave cancelled, callout
+  logged by mistake) keeps the mark the row had.
 - **The read-time Cost test counts agency from today's staff list** (superseded by
   the two-card design, 1.23.0: the Cost verdict is now stored at generation).
   `sameAsBalanced` for a Cost card counts agency pairs by today's employment type. A nurse changed

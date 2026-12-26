@@ -6,14 +6,21 @@
  * it is not in the way when the same nurse is put on the same shift: there is one
  * row per nurse and shift (a unique index), so that row is used again.
  *
- * Whatever puts a nurse on a shift goes through `putOnShift` or `handOver`.
+ * Whatever puts a nurse on a shift goes through `putOnShift`, `putOnShiftAgain` or
+ * `handOver`. They work out the mark "outside the home unit" for the nurse who holds
+ * the shift from then on (`homeMark`, 1.41.5); a caller cannot give it.
  */
 import { db } from "@/db";
 import { assignment } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
+import { homeMark } from "@/lib/staffing/home-mark";
 
 type AssignmentRow = typeof assignment.$inferSelect;
-type NewAssignment = typeof assignment.$inferInsert;
+/** What a caller says of a new row; the mark is not the caller's to give. */
+export type NewAssignment = Omit<
+  typeof assignment.$inferInsert,
+  "isFloat" | "floatFromUnit"
+>;
 
 export const REPLACED_NOTE = "Replaced: the schedule was written again";
 
@@ -61,8 +68,6 @@ function asNew(values: NewAssignment) {
     agencyReason: null,
     safeHarborInvoked: false,
     safeHarborFormId: null,
-    isFloat: false,
-    floatFromUnit: null,
     notes: null,
     ...values,
     createdAt: now,
@@ -72,20 +77,42 @@ function asNew(values: NewAssignment) {
 
 /** Puts a nurse on a shift: a new row, or the one a replaced schedule left. */
 export function putOnShift(values: NewAssignment): AssignmentRow {
-  const old = replacedRecordOf(values.shiftId, values.staffId);
+  const { shiftId, staffId } = values;
+  const old = replacedRecordOf(shiftId, staffId);
   return old
     ? db
         .update(assignment)
-        .set(asNew(values))
+        .set({ ...asNew(values), ...homeMark(staffId, shiftId) })
         .where(eq(assignment.id, old.id))
         .returning()
         .get()
-    : db.insert(assignment).values(values).returning().get();
+    : db
+        .insert(assignment)
+        .values({ ...values, ...homeMark(staffId, shiftId) })
+        .returning()
+        .get();
+}
+
+/** Puts a nurse back on a shift by hand: the record Remove kept works again. */
+export function putOnShiftAgain(
+  assignmentId: string,
+  values: NewAssignment,
+): AssignmentRow {
+  return db
+    .update(assignment)
+    .set({
+      ...values,
+      updatedAt: new Date().toISOString(),
+      ...homeMark(values.staffId, values.shiftId),
+    })
+    .where(eq(assignment.id, assignmentId))
+    .returning()
+    .get();
 }
 
 /**
- * Gives a shift to another nurse (an approved swap). The row moves to her; when a
- * replaced schedule left her one for this shift, that one works again and the
+ * Gives a shift to another nurse (an approved swap). The row moves to that nurse;
+ * when a replaced schedule left them one for this shift, that one works again and the
  * first stays as the history the request names.
  */
 export function handOver(assignmentId: string, staffId: string): void {
@@ -106,6 +133,7 @@ export function handOver(assignmentId: string, staffId: string): void {
       staffId,
       assignmentSource: "swap",
       updatedAt: new Date().toISOString(),
+      ...homeMark(staffId, held.shiftId),
     })
     .where(eq(assignment.id, assignmentId))
     .run();

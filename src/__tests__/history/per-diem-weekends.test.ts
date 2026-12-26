@@ -141,6 +141,28 @@ describe("per-diem nurses with more weekends than a regular nurse may work", () 
     });
   });
 
+  // Each run has one weekend here, and three of the four are worked.
+  it("a run out of an earlier schedule, and more weekends worked here than are in it: both numbers", async () => {
+    const w = await world();
+    for (const d of ["2026-02-21", "2026-02-28"]) w.work("ann", d, "February");
+    for (const d of ["2026-03-07", "2026-03-21", "2026-03-28"])
+      w.work("ann", d);
+    expect(await w.lines()).toEqual(
+      everywhere(
+        `ann Test (per diem) works 3 weekends in a row, Feb 21 to Mar 8, 1 of them in this schedule, earlier schedules counted, and 3 of the 4 weekends in this schedule.${OFFERED}`,
+      ),
+    );
+  });
+
+  it("the same with a run into the schedule that follows", async () => {
+    const w = await world();
+    for (const d of ["2026-03-07", "2026-03-14", "2026-03-28"])
+      w.work("ann", d);
+    for (const d of ["2026-04-04", "2026-04-11"]) w.work("ann", d, "April");
+    const line = `ann Test (per diem) works 3 weekends in a row, Mar 28 to Apr 12, 1 of them in this schedule, the schedule that follows ("April") counted, and 3 of the 4 weekends in this schedule.${OFFERED}`;
+    expect(await w.lines()).toMatchObject({ card: line, page: line });
+  });
+
   it("in words: a run through the schedules on both sides", () => {
     expect(
       perDiemWeekendsLine([

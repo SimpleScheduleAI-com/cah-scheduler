@@ -976,8 +976,6 @@ function writeAssignments(
         status: "assigned" as const,
         isChargeNurse: draft.isChargeNurse,
         isOvertime: draft.isOvertime,
-        isFloat: draft.isFloat,
-        floatFromUnit: draft.floatFromUnit,
         assignmentSource: "auto_generated" as const,
       })),
       GENERATED_AGAIN,

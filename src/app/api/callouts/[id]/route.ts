@@ -28,7 +28,6 @@ import {
   overtimeHoursInWeek,
   reflagOvertimeForWeeks,
 } from "@/lib/staffing/overtime-flag";
-import { floatMark } from "@/lib/staffing/unit-qualification";
 
 export async function GET(
   _request: Request,
@@ -238,10 +237,8 @@ function fillPlace(
     .select({
       scheduleId: shift.scheduleId,
       date: shift.date,
-      unit: shiftDefinition.unit,
     })
     .from(shift)
-    .innerJoin(shiftDefinition, eq(shift.shiftDefinitionId, shiftDefinition.id))
     .where(eq(shift.id, filled.shiftId))
     .get()!;
   const replacement = db
@@ -262,7 +259,6 @@ function fillPlace(
     scheduleId: target.scheduleId,
     status: "assigned",
     assignmentSource: "callout_replacement",
-    ...floatMark(replacement.homeUnit, target.unit),
     isChargeNurse: original?.isChargeNurse === true && canBeCharge(replacement),
     // Set by the re-flag below, from the cost rule (never from the
     // candidate's source).

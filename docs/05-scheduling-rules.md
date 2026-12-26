@@ -455,6 +455,8 @@ Two nurses swap one shift each, or, when no such swap works, three nurses pass s
 - Float to cross-trained unit: Small penalty
 - Float to a unit she is not trained for: not allowed at all (see hard rule 14)
 
+**After a change by hand:** the flag "Shifts outside the home unit" follows the nurse who works the shift now, also after a swap, a filled callout or open shift, or a nurse you add yourself (version 1.41.5). Shifts changed by hand in an earlier version keep the flag they had.
+
 ### 7. Distribute Charge Nurses
 
 **What it means:** Don't put all the charge-qualified nurses on the same shift.

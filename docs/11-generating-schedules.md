@@ -242,7 +242,7 @@ If you prefer Cost Optimized:
 
 If you approved leave after the options were made, applying one does not put that nurse back on her leave days. Those places are left open, and the message says how many: "2 shifts were left open: leave was approved after this option was made." Fill them before you post the schedule, or generate again.
 
-What you apply is the schedule its card was made from. Going to Cost Optimized and back to Fairness Optimized gives the same schedule as when it was generated, with the same flags (unless you approved leave in between, or changed a nurse's record). Before version 1.41.4 the flags "Shifts outside the home unit" went missing when an option was applied.
+What you apply is the schedule its card was made from. Going to Cost Optimized and back to Fairness Optimized gives the same schedule as when it was generated, with the same flags, if nothing else changed in between. Leave you approved, a nurse's record you edited, another unit's schedule that changed (it can move overtime marks) or a rule setting you changed can make a difference. Changes you made by hand are replaced. Before version 1.41.4 the flags "Shifts outside the home unit" went missing when an option was applied.
 
 You can switch back at any time: every option that is not active shows an **Apply** button, whether it was applied before or set aside. An option that is not on the schedule is marked **not applied**. When Cost Optimized was not offered there is only the "Cost check:" note and nothing to apply.
 

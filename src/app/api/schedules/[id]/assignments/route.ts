@@ -34,7 +34,7 @@ import {
 } from "@/lib/schedules/hand-change";
 import { notifyOpenShiftDecided } from "@/lib/notifications/open-shift-outcome";
 import { addRefusal } from "@/lib/schedules/add-window";
-import { putOnShift } from "@/lib/schedules/replaced-record";
+import { putOnShift, putOnShiftAgain } from "@/lib/schedules/replaced-record";
 import type { VoidedSwap } from "@/lib/swap/swap-request-state";
 import { tellVoidedSwaps } from "@/lib/swap/voided-swap-notices";
 
@@ -183,20 +183,11 @@ export async function POST(
       assignmentSource: body.assignmentSource ?? "manual",
       safeHarborInvoked: body.safeHarborInvoked ?? false,
       safeHarborFormId: body.safeHarborFormId || null,
-      isFloat: body.isFloat ?? false,
-      floatFromUnit: body.floatFromUnit || null,
       agencyReason: body.agencyReason || null,
       notes: body.notes || null,
     };
     // Removed by hand before: her record is still there, and works again.
-    const row = held
-      ? db
-          .update(assignment)
-          .set({ ...values, updatedAt: new Date().toISOString() })
-          .where(eq(assignment.id, held.reuse))
-          .returning()
-          .get()
-      : putOnShift(values);
+    const row = held ? putOnShiftAgain(held.reuse, values) : putOnShift(values);
     // The nurse's week gained a shift: re-flag it from the cost rule.
     if (shiftRecord) reflagOvertimeForWeeks([body.staffId], [shiftRecord.date]);
     const closed = closeHerOpenShifts(body.shiftId, body.staffId);

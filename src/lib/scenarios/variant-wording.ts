@@ -369,9 +369,11 @@ export function weekendsInARow(
  * in a row, Jan 23 to Feb 21, earlier schedules counted, and 4 of the 4 weekends
  * in this schedule.", then once that they offered the days and that the app sets
  * no limit. A run that goes on into a schedule that follows can lie mostly there, so
- * it says how many of its weekends are in this one, unless the count for the period
- * already does (1.41.4): "5 weekends in a row, Jan 23 to Feb 21, 1 of them in this
- * schedule, the schedule that follows ("Jan25") counted". The words of the cards,
+ * it says how many of its weekends are in this one (1.41.4): "5 weekends in a row, Jan
+ * 23 to Feb 21, 1 of them in this schedule, the schedule that follows ("Jan25")
+ * counted". The count for the period, when said too, is of all weekends worked, so it
+ * stands for the run's own count only when the two are the same; otherwise both are
+ * said, for a run out of an earlier schedule as well (1.41.5). The words of the cards,
  * the schedule page and the leader summary. Null when there are none.
  */
 export function perDiemWeekendsLine(
@@ -389,10 +391,13 @@ export function perDiemWeekendsLine(
             ]
           : []),
       ];
-      const here =
-        run.into.length > 0 && !period
-          ? `, ${run.here} of them in this schedule`
-          : "";
+      const here = (
+        period
+          ? beside.length > 0 && run.here !== period.worked
+          : run.into.length > 0
+      )
+        ? `, ${run.here} of them in this schedule`
+        : "";
       parts.push(
         `${run.count} weekends in a row, ${formatDateOnly(run.from)} to ${formatDateOnly(run.to)}${here}${beside.length > 0 ? `, ${beside.join(" and ")} counted` : ""}`,
       );

@@ -27,7 +27,11 @@ import {
   type OpenShiftRow,
 } from "@/lib/coverage/cancel-open-shifts";
 import { notifyOpenShiftDecided } from "@/lib/notifications/open-shift-outcome";
-import { putOnShift, retireRecord } from "@/lib/schedules/replaced-record";
+import {
+  putOnShift,
+  retireRecord,
+  type NewAssignment,
+} from "@/lib/schedules/replaced-record";
 import type { ReplaceReason } from "@/lib/schedules/replace-reasons";
 import {
   voidPendingSwaps,
@@ -130,7 +134,7 @@ function closeWaitingRequests(
 
 export function replaceAssignments(
   scheduleId: string,
-  rows: Omit<typeof assignment.$inferInsert, "scheduleId">[],
+  rows: Omit<NewAssignment, "scheduleId">[],
   reason: ReplaceReason,
 ): ClosedRequests {
   const namedIds = namedAssignmentIds(scheduleId);

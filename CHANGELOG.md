@@ -6,6 +6,49 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.41.5] - 2026-12-26
+
+Version 1.41.4 gave an applied option its flags "Shifts outside the home unit" back. A review found the same mark still
+wrong on shifts changed by hand: an ICU nurse put on a Med-Surg shift through an open shift or the shift window was stored
+as working at home, and after a swap the nurse who took the shift was shown as "floated from ICU" when it was the other
+nurse who had been. Now the mark is worked out for the nurse who holds the shift, each time a shift gets a nurse. So the
+flag and the "Float" label can appear, or go away, after a change by hand. It is a fairness flag: no dollar figure, no
+hard rule and no question at Publish depends on it. No rule, weight, threshold or order of choice changed, who may take
+which shift is as before, every generated schedule comes out the same, and no database change.
+
+### Fixed
+
+- **An open shift approved or filled, a nurse added in the shift window, and a swap** store whether the shift is outside
+  the home unit of the nurse who now works it. For a swap, that is worked out for both nurses.
+- **A callout filled by a nurse whose home unit is typed differently from the unit's name** ("icu", or a name that is no
+  unit) is marked as Generate and Apply would mark it.
+- **The line on a per-diem nurse with many weekends** says how many weekends of the run are in this schedule whenever
+  the other number in the sentence is not the run's: "3 weekends in a row, Feb 21 to Mar 8, 1 of them in this schedule,
+  earlier schedules counted, and 3 of the 4 weekends in this schedule." Before, the 3 of 4 could be read as the run's.
+
+### What stays as it was
+
+- Shifts changed by hand before this version keep the mark they have. Nothing repairs them. Taking the nurse off the
+  shift and adding the same nurse again sets it; Generate and Apply set it for the whole schedule, but they replace the
+  changes made by hand and need a draft.
+
+### Corrected
+
+- In the entry of 1.41.4 below: which schedules get their flags back, what the test compares, and when the line on a
+  per-diem nurse says how many weekends of a run are in this schedule. The same in `docs/11` and `docs/KNOWN-TRAPS.md`.
+
+### Files
+
+- New: `src/lib/staffing/home-mark.ts` (`homeMark`). `replaced-record.ts` (`putOnShift`, `putOnShiftAgain`, `handOver`),
+  `replace-assignments.ts`, `runner.ts`, `unit-qualification.ts` (comment), `variant-wording.ts`, `seed-core.ts` (the same
+  data). Routes: `scenarios/[id]`, `callouts/[id]`, `schedules/[id]/assignments`
+- Tests: new `staffing/outside-home-unit-mark` (each way a nurse is put on a shift) and `staffing/outside-home-unit-guard`
+  (fails when new code writes who holds a shift without the mark); `history/per-diem-weekends`,
+  `integration/apply-gives-same-schedule` (also the source, the times and the empty fields of each row)
+- Documents: `RULES_SPECIFICATION.md` (1.32.5), `docs/05`, `11`, `docs/KNOWN-TRAPS.md`
+
+---
+
 ## [1.41.4] - 2026-12-26
 
 Applying an option lost some fairness flags. On the short-staffed sample the schedule page said 15 flags after Generate,
@@ -20,7 +63,10 @@ threshold or order of choice changed, every generated schedule comes out the sam
 - **An applied option has all its flags.** Generate, Apply and filling a callout now ask one function whether a shift is
   outside the nurse's home unit. Applied Cost Optimized schedules can show more flags than before for the same reason: the
   flags were missing there too. The "float" label on the nurse's own page and in the staff calendar is back as well.
-  A schedule applied with an earlier version gets its flags back when an option is applied again.
+  A draft applied with an earlier version gets its flags back when it is generated again, or when an option is applied:
+  the option in use has no Apply button, so apply the other one and then this one again. A published schedule keeps the
+  missing flags, because Generate and Apply are refused unless it is unpublished first. (Corrected in 1.41.5: this said
+  only "when an option is applied again".)
 
 ### Added
 
@@ -32,14 +78,16 @@ threshold or order of choice changed, every generated schedule comes out the sam
 
 - **A per-diem nurse's run that goes on into the next schedule** says how many of its weekends are in this one: "5 weekends
   in a row, Jan 23 to Feb 21, 1 of them in this schedule, the schedule that follows ("Med-Surg Jan25") counted." The same
-  words on the cards and the schedule page.
+  words on the cards and the schedule page. (Corrected in 1.41.5: in this version it was left out when the nurse was also
+  over the number of weekends for the period; the sentence then gave only all the weekends worked in the schedule.)
 
 ### Files
 
 - `unit-qualification.ts` (`floatMark`), `greedy.ts`, `repair.ts`, `local-search.ts`; routes: `scenarios/[id]`,
   `callouts/[id]`, `schedules/[id]`
 - `worth-a-look.ts`, `worth-a-look-notes.tsx`, `variant-wording.ts`, `per-diem-weekends.ts`. Page: Schedule
-- Tests: `integration/apply-gives-same-schedule` (every stored field and page, as generated and as applied again),
+- Tests: `integration/apply-gives-same-schedule` (the stored rows without ids, times and source, and what the pages get,
+  as generated and as applied again; corrected in 1.41.5, it said "every stored field and page"),
   `schedules/worth-a-look`, `history/per-diem-weekends`, `integration/demo-weekend-lines` (its record of the demo path's
   schedules is unchanged)
 - Documents: `RULES_SPECIFICATION.md` (1.32.4), `docs/09`, `11`, `docs/DECISIONS.md`, `docs/KNOWN-TRAPS.md`

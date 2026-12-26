@@ -7,6 +7,7 @@ import {
   WEEKEND_LIMIT_RULE_NAME,
 } from "../lib/engine/rules/rule-names";
 import { ensurePrnTemplateSchedule } from "../lib/staffing/prn-template";
+import { floatMark } from "../lib/staffing/unit-qualification";
 
 function uuid() {
   return crypto.randomUUID();
@@ -1464,6 +1465,14 @@ export async function seedDatabase(
   const orientee = staffData.find((s) => s.icuCompetencyLevel === 1);
   const preceptors = staffData.filter((s) => s.icuCompetencyLevel === 5);
 
+  const homeUnitOf = new Map(staffData.map((s) => [s.id, s.homeUnit]));
+  /** Every shift here is an ICU shift. */
+  const assign = (row: typeof schema.assignment.$inferInsert) =>
+    db
+      .insert(schema.assignment)
+      .values({ ...row, ...floatMark(homeUnitOf.get(row.staffId), "ICU") })
+      .run();
+
   // Fill first 21 days (3 weeks)
   for (let i = 0; i < 21; i++) {
     const date = format(addDays(startDate, i), "yyyy-MM-dd");
@@ -1476,16 +1485,14 @@ export async function seedDatabase(
       // Charge nurse (rotate between charge-qualified staff)
       const chargeNurse = chargeRNs[i % chargeRNs.length];
       const aId1 = uuid();
-      db.insert(schema.assignment)
-        .values({
-          id: aId1,
-          shiftId: dayShift.id,
-          staffId: chargeNurse.id,
-          scheduleId,
-          isChargeNurse: true,
-          assignmentSource: "manual",
-        })
-        .run();
+      assign({
+        id: aId1,
+        shiftId: dayShift.id,
+        staffId: chargeNurse.id,
+        scheduleId,
+        isChargeNurse: true,
+        assignmentSource: "manual",
+      });
       assignmentIds.push({
         id: aId1,
         shiftId: dayShift.id,
@@ -1496,15 +1503,13 @@ export async function seedDatabase(
       // Second RN (Level 4)
       const secondRN = level4PlusRNs[i % level4PlusRNs.length];
       const aId2 = uuid();
-      db.insert(schema.assignment)
-        .values({
-          id: aId2,
-          shiftId: dayShift.id,
-          staffId: secondRN.id,
-          scheduleId,
-          assignmentSource: "manual",
-        })
-        .run();
+      assign({
+        id: aId2,
+        shiftId: dayShift.id,
+        staffId: secondRN.id,
+        scheduleId,
+        assignmentSource: "manual",
+      });
       assignmentIds.push({
         id: aId2,
         shiftId: dayShift.id,
@@ -1515,15 +1520,13 @@ export async function seedDatabase(
       // Third RN (Level 3) - skip if on approved leave
       const thirdRN = level3RNs[(i + 1) % level3RNs.length];
       const aId3 = uuid();
-      db.insert(schema.assignment)
-        .values({
-          id: aId3,
-          shiftId: dayShift.id,
-          staffId: thirdRN.id,
-          scheduleId,
-          assignmentSource: "manual",
-        })
-        .run();
+      assign({
+        id: aId3,
+        shiftId: dayShift.id,
+        staffId: thirdRN.id,
+        scheduleId,
+        assignmentSource: "manual",
+      });
       assignmentIds.push({
         id: aId3,
         shiftId: dayShift.id,
@@ -1534,15 +1537,13 @@ export async function seedDatabase(
       // LPN on weekdays
       if (!isWeekend && lpns.length > 0) {
         const aId4 = uuid();
-        db.insert(schema.assignment)
-          .values({
-            id: aId4,
-            shiftId: dayShift.id,
-            staffId: lpns[0].id,
-            scheduleId,
-            assignmentSource: "manual",
-          })
-          .run();
+        assign({
+          id: aId4,
+          shiftId: dayShift.id,
+          staffId: lpns[0].id,
+          scheduleId,
+          assignmentSource: "manual",
+        });
         assignmentIds.push({
           id: aId4,
           shiftId: dayShift.id,
@@ -1554,15 +1555,13 @@ export async function seedDatabase(
       // CNA
       const cna = cnas[i % cnas.length];
       const aId5 = uuid();
-      db.insert(schema.assignment)
-        .values({
-          id: aId5,
-          shiftId: dayShift.id,
-          staffId: cna.id,
-          scheduleId,
-          assignmentSource: "manual",
-        })
-        .run();
+      assign({
+        id: aId5,
+        shiftId: dayShift.id,
+        staffId: cna.id,
+        scheduleId,
+        assignmentSource: "manual",
+      });
       assignmentIds.push({ id: aId5, shiftId: dayShift.id, staffId: cna.id });
       assignmentCount++;
 
@@ -1574,16 +1573,14 @@ export async function seedDatabase(
       ) {
         const preceptor = preceptors[0]; // Maria is preceptor
         const aId6 = uuid();
-        db.insert(schema.assignment)
-          .values({
-            id: aId6,
-            shiftId: dayShift.id,
-            staffId: orientee.id,
-            scheduleId,
-            assignmentSource: "manual",
-            notes: `Precepted by ${preceptor.firstName} ${preceptor.lastName}`,
-          })
-          .run();
+        assign({
+          id: aId6,
+          shiftId: dayShift.id,
+          staffId: orientee.id,
+          scheduleId,
+          assignmentSource: "manual",
+          notes: `Precepted by ${preceptor.firstName} ${preceptor.lastName}`,
+        });
         assignmentIds.push({
           id: aId6,
           shiftId: dayShift.id,
@@ -1601,16 +1598,14 @@ export async function seedDatabase(
       // Charge nurse
       const nightCharge = chargeRNs[(i + 1) % chargeRNs.length];
       const aNight1 = uuid();
-      db.insert(schema.assignment)
-        .values({
-          id: aNight1,
-          shiftId: nightShift.id,
-          staffId: nightCharge.id,
-          scheduleId,
-          isChargeNurse: true,
-          assignmentSource: "manual",
-        })
-        .run();
+      assign({
+        id: aNight1,
+        shiftId: nightShift.id,
+        staffId: nightCharge.id,
+        scheduleId,
+        isChargeNurse: true,
+        assignmentSource: "manual",
+      });
       assignmentIds.push({
         id: aNight1,
         shiftId: nightShift.id,
@@ -1621,15 +1616,13 @@ export async function seedDatabase(
       // Second RN
       const nightRN = level3RNs[(i + 2) % level3RNs.length];
       const aNight2 = uuid();
-      db.insert(schema.assignment)
-        .values({
-          id: aNight2,
-          shiftId: nightShift.id,
-          staffId: nightRN.id,
-          scheduleId,
-          assignmentSource: "manual",
-        })
-        .run();
+      assign({
+        id: aNight2,
+        shiftId: nightShift.id,
+        staffId: nightRN.id,
+        scheduleId,
+        assignmentSource: "manual",
+      });
       assignmentIds.push({
         id: aNight2,
         shiftId: nightShift.id,
@@ -1640,15 +1633,13 @@ export async function seedDatabase(
       // CNA on nights
       const nightCNA = cnas[(i + 1) % cnas.length];
       const aNight3 = uuid();
-      db.insert(schema.assignment)
-        .values({
-          id: aNight3,
-          shiftId: nightShift.id,
-          staffId: nightCNA.id,
-          scheduleId,
-          assignmentSource: "manual",
-        })
-        .run();
+      assign({
+        id: aNight3,
+        shiftId: nightShift.id,
+        staffId: nightCNA.id,
+        scheduleId,
+        assignmentSource: "manual",
+      });
       assignmentIds.push({
         id: aNight3,
         shiftId: nightShift.id,

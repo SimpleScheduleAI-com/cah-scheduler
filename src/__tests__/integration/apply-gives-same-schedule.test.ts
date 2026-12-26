@@ -1,8 +1,8 @@
 /**
  * Applying an option gives the schedule its card shows, and applying Fairness
- * Optimized again gives back the schedule as generated: every stored row, every flag,
+ * Optimized again gives back the schedule as generated: the stored rows, the flags,
  * the dollars, the hours, the "By nurse" grid, Analytics, the Leader page, the Excel
- * file (1.41.4). Until then Apply lost the mark of a nurse outside the home unit, and
+ * file (1.41.4; what is compared: `whole-state.ts`). Until then Apply lost the mark of a nurse outside the home unit, and
  * the "Shifts outside the home unit" flags went with it (demo walk, 26 December 2026:
  * 15 flags, then 13).
  */
@@ -73,6 +73,50 @@ async function awayFromHome(rows: Row[]): Promise<string[]> {
     .sort();
 }
 
+/**
+ * The fields of the stored rows that `wholeState` or the comparison with a card leaves
+ * out: who wrote the row, that it has its times, and that what neither Generate nor
+ * Apply gives is empty.
+ */
+async function writtenBy(
+  scheduleId: string,
+  source: "auto_generated" | "scenario_applied",
+  label: string,
+) {
+  const { db } = await import("@/db");
+  const s = await import("@/db/schema");
+  const { eq } = await import("drizzle-orm");
+  const homeOf = new Map(
+    db
+      .select()
+      .from(s.staff)
+      .all()
+      .map((p) => [p.id, p.homeUnit]),
+  );
+  const rows = db
+    .select()
+    .from(s.assignment)
+    .where(eq(s.assignment.scheduleId, scheduleId))
+    .all();
+  expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) {
+    const { id, shiftId, staffId, isChargeNurse, isOvertime, ...rest } = row;
+    const { createdAt, updatedAt, isFloat, floatFromUnit, ...fixed } = rest;
+    const which = `${label}, ${source}: ${id} ${shiftId} ${isChargeNurse} ${isOvertime}`;
+    expect(fixed, which).toEqual({
+      scheduleId,
+      status: "assigned",
+      assignmentSource: source,
+      agencyReason: null,
+      safeHarborInvoked: false,
+      safeHarborFormId: null,
+      notes: null,
+    });
+    expect(Date.parse(createdAt) && Date.parse(updatedAt), which).toBeTruthy();
+    expect(floatFromUnit, which).toBe(isFloat ? homeOf.get(staffId) : null);
+  }
+}
+
 /** Cost Optimized, then Fairness Optimized again; answers what the case held. */
 async function applyBoth(scheduleId: string, label: string) {
   const marks = async (rows: Row[]) =>
@@ -86,6 +130,7 @@ async function applyBoth(scheduleId: string, label: string) {
 
   const generated = await wholeState(scheduleId);
   await marks(generated.rows);
+  await writtenBy(scheduleId, "auto_generated", label);
   const cards = generated.cards as unknown as Card[];
   const cost = cards.find((c) => c.name === "Cost Optimized")!;
   const fair = cards.find((c) => c.name === "Fairness Optimized")!;
@@ -94,6 +139,7 @@ async function applyBoth(scheduleId: string, label: string) {
   await applyOption(cost, "A test of Apply");
   const applied = await wholeState(scheduleId);
   await marks(applied.rows);
+  await writtenBy(scheduleId, "scenario_applied", label);
   const pick = (list: Card["assignmentSnapshot"]) =>
     list
       .map(
@@ -126,6 +172,7 @@ async function applyBoth(scheduleId: string, label: string) {
   ).toEqual([]);
 
   await applyOption(fair);
+  await writtenBy(scheduleId, "scenario_applied", label);
   expect(
     differences(generated, await wholeState(scheduleId)),
     `${label}: generated, then applied again`,
