@@ -751,8 +751,8 @@ skill-mix) plus one later soft addition, weekend-exempt (v1.6.17, documented
 in the spec changelog) — so the registry holds 9 soft evaluators total: 23
 rules, 14 compliance and 9 fairness (since 1.16.0).
 `overtime-v2` supersedes the legacy `overtime-cost`/`weekend-fairness`
-evaluators, which exist as files but are intentionally NOT registered, to
-avoid double-penalizing the same hours or weekends under two rules at once.
+evaluators, whose files were removed on 2026-12-27; they are not to come back,
+to avoid double-penalizing the same hours or weekends under two rules at once.
 
 UI copy calls these "compliance rules" (e.g. swap approval: "compliance
 rules (60-hour caps, rest, competency) are checked automatically"), not

@@ -74,19 +74,14 @@ session — that rule is in CLAUDE.md and is not optional.
   build. `scripts/setup-hooks.mjs` guards this — keep the `existsSync(".git")`
   check if you touch it.
 
-- **The `drizzle/` migrations folder is out of date** relative to
-  `src/db/schema.ts`. Production applies the schema with `drizzle-kit push`
-  (at container start), not with migration files, so `npm run db:generate` emits
-  migrations for unrelated tables that already exist. Do not commit that
-  output; additive columns (like the three night-number columns on
-  `census_band` in 1.12.0) reach production through `push` alone.
-  Hit again on 2026-11-16 (`staff.hourly_rate`): `db:generate` also emitted the
-  `notification`, `open_shift_interest` and `user` tables and the night-number
-  columns, so the generated file and its snapshot were discarded. Hit a third
-  time on 2026-11-30 (`scenario.offered`, `scenario.not_offered_reason`): the
-  generated migration re-created existing tables and was removed. Do not run
-  `npm run db:migrate` either: nothing in this project runs `drizzle/`, and the
-  stale files would try to create tables that exist.
+- **There are no migration files: `npm run db:push` is the only way a schema
+  change reaches a database.** Production applies `src/db/schema.ts` with
+  `drizzle-kit push` (at container start); additive columns (like the three
+  night-number columns on `census_band` in 1.12.0) reach it through `push`
+  alone. The `drizzle/` folder, stale since v1.7, and the commands
+  `db:generate` and `db:migrate` were removed on 2026-12-27. Do not bring them
+  back by running `drizzle-kit generate` or `migrate` by hand: a generated file
+  re-creates tables that exist (hit three times, last on 2026-11-30).
 
 - **`roleLabel` reads `NEXT_PUBLIC_VOCATIONAL_NURSE_LABEL` at two different
   times.** Client code gets the value fixed at build time; server code reads
@@ -143,8 +138,8 @@ session — that rule is in CLAUDE.md and is not optional.
   penalty and the "Weekend Shifts Required" flag) counts _weekends_ per person,
   the same for every FTE. The variant card's weekend line counts _weekend
   shifts_. A new fairness reader uses `weekendTallies`; do not add a fourth.
-  (`src/lib/engine/rules/weekend-fairness.ts` is an older raw-count measure,
-  marked superseded in `rules/index.ts`; it is not the fairness score.) The
+  (An older raw-count measure, the `weekend-fairness` rule, was superseded and
+  its file removed on 2026-12-27; it was not the fairness score.) The
   sweep must decide by `shareSpread`, never a stand-in: Σ w²/t agrees with the
   score only when every nurse holds the same number of shifts.
 - **The weekend score counts weekends, not weekend days.** A nurse who works
@@ -344,7 +339,8 @@ session — that rule is in CLAUDE.md and is not optional.
   is computed only in `src/lib/staffing/`; `buildContext` overwrites
   `requiredStaffCount`; charge/supervisor eligibility goes through
   `canBeCharge` / `canSupervise`; the pre-commit hook is not executable on a
-  fresh macOS clone; prettier is not pinned; the `drizzle/` folder is stale.
+  fresh macOS clone; prettier is not pinned; the `drizzle/` folder is stale
+  (removed 2026-12-27).
 
 - 2026-11-16 — five traps from Stage 1 Plan 3 (every unit set up, v1.15.0):
   start-up creates missing unit defaults; home staff are matched by the exact
@@ -363,8 +359,8 @@ session — that rule is in CLAUDE.md and is not optional.
   unit's current schedule is one rule, `shownSchedule`); added five
   traps, in "Generating all units: limits to know" below.
 - 2026-11-16 — Stage 3 Dollars (labor cost, v1.18.0): added six traps, in "Labor
-  cost: limits to know" below. The `db:generate` trap under Build / deploy was hit
-  again by `staff.hourly_rate` (noted there).
+  cost: limits to know" below. The migration-file trap under Build / deploy was
+  hit again by `staff.hourly_rate`.
 
 ## Derived ledgers go stale when assignments are replaced wholesale (2026-10-16)
 
@@ -567,7 +563,7 @@ subagent completes work in the same tree, before building on top of them.
   has no such column until you run `npm run db:push` (reads of the staff table fail
   with a missing-column error until then). Rebuild `public/sample-hospital-data.xlsx` with
   `npx tsx scripts/build-sample-workbook.ts` when the roster or the sample rates
-  change. Do not commit `db:generate` output (the `drizzle/` folder is stale, see
+  change. There are no migration files to generate or commit (see
   Build / deploy).
 - **Regenerating the sample snapshot in a later calendar year changes the sample
   rates.** `sampleHourlyRate` counts years of service to 1 January of the build
@@ -694,9 +690,8 @@ subagent completes work in the same tree, before building on top of them.
   container start and the test harness runs it on its template, but a local
   `cah-scheduler.db` made before 1.22.0 has neither column, and the Schedule
   Variants page fails on a missing column until you run `npm run db:push`.
-- **Do not run `db:generate` or `db:migrate` for these columns.** The `drizzle/`
-  migrations are stale since v1.7; a generated file re-creates tables that exist
-  (see Build / deploy).
+- **Do not generate a migration file for these columns.** `db:push` is the only
+  way; a generated file re-creates tables that exist (see Build / deploy).
 - **The spread rule must not be applied to the charge place.**
   `spreadExtraShifts` is called by `narrowForPlace` only. Applied in
   `narrowForCharge`, at any position, it lost one filled place and one charge

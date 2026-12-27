@@ -59,7 +59,6 @@ npm run lint         # ESLint
 
 # Database
 npm run db:push      # Apply schema changes to the SQLite file
-npm run db:generate  # Generate Drizzle migration files
 npm run db:studio    # Open Drizzle Studio (visual DB browser at localhost:4983)
 npm run db:seed      # Load test data
 

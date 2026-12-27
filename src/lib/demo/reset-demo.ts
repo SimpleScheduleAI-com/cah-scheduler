@@ -3,6 +3,7 @@ import path from "path";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { provisionAuthUsers } from "@/lib/auth/provision-users";
+import { clearAllData } from "@/lib/db/clear-all-data";
 
 // Reset epoch: written on every reset, surfaced via GET /api/demo/status so
 // browsers can drop their stale client-side onboarding flags (fcg:* in
@@ -40,31 +41,7 @@ export async function resetDemoData(): Promise<{ staffCount: number }> {
     );
   }
 
-  // Wipe every table, FK-safe order — mirrors deleteAllData() in
-  // src/app/api/import/route.ts (kept in sync manually; that function isn't
-  // exported, so the order is duplicated here).
-  db.delete(schema.exceptionLog).run();
-  db.delete(schema.scenario).run();
-  db.delete(schema.callout).run();
-  db.delete(schema.shiftSwapRequest).run();
-  db.delete(schema.openShift).run();
-
-  db.delete(schema.assignment).run();
-  db.delete(schema.staffHolidayAssignment).run();
-  db.delete(schema.prnAvailability).run();
-  db.delete(schema.staffLeave).run();
-
-  db.delete(schema.shift).run();
-  db.delete(schema.shiftDefinition).run();
-  db.delete(schema.schedule).run();
-
-  db.delete(schema.staffPreferences).run();
-  db.delete(schema.staff).run();
-
-  db.delete(schema.censusBand).run();
-  db.delete(schema.rule).run();
-  db.delete(schema.publicHoliday).run();
-  db.delete(schema.unit).run();
+  clearAllData();
 
   // Auth accounts: with no staff left, nurse logins skip gracefully
   // (skippedNoStaff: true) and only the manager account gets (re)created.

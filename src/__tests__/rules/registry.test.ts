@@ -5,9 +5,10 @@
  * overtime-v2 (which separates true >40h FLSA overtime from sub-40h extra
  * hours), and weekend-fairness was replaced by weekend-count +
  * consecutive-weekends (which count Sat+Sun of one weekend as a single
- * rotation). Keeping the old evaluators in the registry lets an admin
- * activate them alongside the v2 rules via the Rules UI or an import,
- * double-penalizing the same hours/weekends with conflicting math.
+ * rotation). Their files were removed on 2026-12-27. Putting an evaluator
+ * back under either id lets an admin activate it alongside its replacement
+ * via the Rules UI or an import, double-penalizing the same hours/weekends
+ * with conflicting math.
  */
 
 // No database queries here, but imported modules open @/db: an empty scratch file.

@@ -4,7 +4,6 @@
  * - skill-mix
  * - charge-clustering
  * - preference-match
- * - weekend-fairness
  * - weekend-count (from weekend-holiday-fairness)
  * - consecutive-weekends (from weekend-holiday-fairness)
  */
@@ -15,7 +14,6 @@ import { floatPenaltyRule } from "@/lib/engine/rules/float-penalty";
 import { skillMixRule } from "@/lib/engine/rules/skill-mix";
 import { chargeClusteringRule } from "@/lib/engine/rules/charge-clustering";
 import { preferenceMatchRule } from "@/lib/engine/rules/preference-match";
-import { weekendFairnessRule } from "@/lib/engine/rules/weekend-fairness";
 import {
   weekendCountRule,
   consecutiveWeekendRule,
@@ -376,78 +374,6 @@ describe("preference-match rule", () => {
         (v) => v.penaltyScore === 0.6 && v.description.includes("no weekends"),
       ),
     ).toBe(true);
-  });
-});
-
-// ─── weekend-fairness ─────────────────────────────────────────────────────────
-describe("weekend-fairness rule", () => {
-  it("returns empty when only one staff member is active", () => {
-    const staff = makeStaff({ id: "staff-1" });
-    const a1 = makeAssignment({
-      id: "a1",
-      staffId: "staff-1",
-      date: "2026-02-14",
-    }); // Saturday
-    const ctx = makeContext({
-      assignments: [a1],
-      staffMap: new Map([["staff-1", staff]]),
-    });
-    expect(weekendFairnessRule.evaluate(ctx)).toHaveLength(0);
-  });
-
-  it("flags staff significantly above average weekend count when stdDev > 1", () => {
-    const staff1 = makeStaff({ id: "s1", firstName: "Alice", lastName: "A" });
-    const staff2 = makeStaff({ id: "s2", firstName: "Bob", lastName: "B" });
-    const staff3 = makeStaff({ id: "s3", firstName: "Carol", lastName: "C" });
-
-    // The algorithm only counts staff who have assignments (uses activeStaff set from assignments).
-    // Alice works 6 weekend shifts; Bob and Carol each work 1 weekday shift (no weekend).
-    // weekendCounts: Alice=6, Bob=0, Carol=0
-    // Mean = 2, variance = ((6-2)²+(0-2)²+(0-2)²)/3 = (16+4+4)/3 ≈ 8, stdDev ≈ 2.83 > 1
-    // Alice = 6 > 2 + 2.83 ≈ 4.83 → flagged
-    const aliceWeekends = [
-      "2026-02-07",
-      "2026-02-08",
-      "2026-02-14",
-      "2026-02-15",
-      "2026-02-21",
-      "2026-02-22",
-    ];
-    const assignments = [
-      ...aliceWeekends.map((date, i) =>
-        makeAssignment({ id: `a${i}`, staffId: "s1", date }),
-      ),
-      makeAssignment({ id: "b1", staffId: "s2", date: "2026-02-10" }), // weekday
-      makeAssignment({ id: "c1", staffId: "s3", date: "2026-02-10" }), // weekday
-    ];
-    const ctx = makeContext({
-      assignments,
-      staffMap: new Map([
-        ["s1", staff1],
-        ["s2", staff2],
-        ["s3", staff3],
-      ]),
-    });
-    const violations = weekendFairnessRule.evaluate(ctx);
-    expect(violations.some((v) => v.staffId === "s1")).toBe(true);
-  });
-
-  it("does not flag when distribution is equal", () => {
-    const staff1 = makeStaff({ id: "s1" });
-    const staff2 = makeStaff({ id: "s2" });
-    // Each works exactly 2 weekends
-    const a1 = makeAssignment({ id: "a1", staffId: "s1", date: "2026-02-07" }); // Sat
-    const a2 = makeAssignment({ id: "a2", staffId: "s1", date: "2026-02-08" }); // Sun
-    const a3 = makeAssignment({ id: "a3", staffId: "s2", date: "2026-02-07" }); // Sat
-    const a4 = makeAssignment({ id: "a4", staffId: "s2", date: "2026-02-08" }); // Sun
-    const ctx = makeContext({
-      assignments: [a1, a2, a3, a4],
-      staffMap: new Map([
-        ["s1", staff1],
-        ["s2", staff2],
-      ]),
-    });
-    expect(weekendFairnessRule.evaluate(ctx)).toHaveLength(0);
   });
 });
 

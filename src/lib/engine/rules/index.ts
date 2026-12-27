@@ -7,9 +7,9 @@ import { maxConsecutiveRule } from "./max-consecutive";
 import { icuCompetencyRule } from "./icu-competency";
 import { preferenceMatchRule } from "./preference-match";
 import { skillMixRule } from "./skill-mix";
-// NOTE: overtime-cost and weekend-fairness are superseded (by overtime-v2 and
-// weekend-count/consecutive-weekends respectively) and intentionally NOT
-// registered — activating them alongside their replacements would
+// NOTE: overtime-cost and weekend-fairness were superseded (by overtime-v2 and
+// weekend-count/consecutive-weekends respectively) and their files removed.
+// Do not bring them back: alongside their replacements they would
 // double-penalize the same hours/weekends with conflicting math.
 // New rules
 import {

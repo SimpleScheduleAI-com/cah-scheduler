@@ -24,8 +24,6 @@ import {
   weekendCountRule,
   consecutiveWeekendRule,
 } from "@/lib/engine/rules/weekend-holiday-fairness";
-import { weekendFairnessRule } from "@/lib/engine/rules/weekend-fairness";
-import { overtimeCostRule } from "@/lib/engine/rules/overtime-cost";
 import { passesHardRules } from "@/lib/engine/scheduler/eligibility";
 import { getShiftPriority } from "@/lib/engine/scheduler/greedy";
 import { SchedulerState } from "@/lib/engine/scheduler/state";
@@ -124,58 +122,6 @@ describe("consecutive-weekends reads a weekend in UTC", () => {
     );
     expect(violations).toHaveLength(1);
     expect(violations[0].description).toContain("2 consecutive weekends");
-  });
-});
-
-describe("weekend-fairness (not registered) reads a weekend in UTC", () => {
-  it("counts Saturdays as weekend shifts", () => {
-    const saturdays = ["2027-01-02", "2027-01-09", "2027-01-16", "2027-01-23"];
-    const staffMap = new Map(
-      ["a", "b", "c", "d"].map((id) => [id, makeStaff({ id })]),
-    );
-    const assignments = [
-      ...saturdays.map((date, i) =>
-        makeAssignment({ id: `w${i}`, staffId: "a", date }),
-      ),
-      ...["b", "c", "d"].map((id) =>
-        makeAssignment({ id: `m-${id}`, staffId: id, date: MONDAY }),
-      ),
-    ];
-    const violations = weekendFairnessRule.evaluate(
-      makeContext({ assignments, staffMap }),
-    );
-    expect(violations.map((v) => v.staffId)).toEqual(["a"]);
-  });
-});
-
-describe("overtime-cost groups days into the Monday-to-Sunday week in UTC", () => {
-  it("Saturday and Sunday belong to the week of the Monday before", () => {
-    const assignments = [SATURDAY, SATURDAY, SUNDAY, SUNDAY].map((date, i) =>
-      makeAssignment({ id: `a${i}`, staffId: "s1", date, durationHours: 12 }),
-    );
-    const violations = overtimeCostRule.evaluate(
-      makeContext({
-        assignments,
-        staffMap: new Map([["s1", makeStaff({ id: "s1", fte: 1 })]]),
-      }),
-    );
-    expect(violations).toHaveLength(1);
-    expect(violations[0].description).toContain("week of 2026-12-28");
-  });
-
-  it("a Monday starts a new week", () => {
-    const assignments = [SUNDAY, MONDAY, MONDAY, MONDAY, MONDAY].map(
-      (date, i) =>
-        makeAssignment({ id: `a${i}`, staffId: "s1", date, durationHours: 12 }),
-    );
-    const violations = overtimeCostRule.evaluate(
-      makeContext({
-        assignments,
-        staffMap: new Map([["s1", makeStaff({ id: "s1", fte: 1 })]]),
-      }),
-    );
-    expect(violations).toHaveLength(1);
-    expect(violations[0].description).toContain("week of 2027-01-04");
   });
 });
 

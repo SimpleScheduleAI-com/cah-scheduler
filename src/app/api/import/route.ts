@@ -2,6 +2,7 @@ import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { clearAllData } from "@/lib/db/clear-all-data";
 import { plainError } from "@/lib/plain-error";
 import {
   parseExcelFile,
@@ -19,37 +20,6 @@ import {
   WEEKEND_LIMIT_RULE_DESCRIPTION,
   WEEKEND_LIMIT_RULE_NAME,
 } from "@/lib/engine/rules/rule-names";
-
-// DELETE all existing data in correct order for FK constraints
-function deleteAllData() {
-  // Level 1: Tables with most FK dependencies
-  db.delete(schema.exceptionLog).run();
-  db.delete(schema.scenario).run();
-  db.delete(schema.callout).run();
-  db.delete(schema.shiftSwapRequest).run();
-  db.delete(schema.openShift).run();
-
-  // Level 2: Assignment and related
-  db.delete(schema.assignment).run();
-  db.delete(schema.staffHolidayAssignment).run();
-  db.delete(schema.prnAvailability).run();
-  db.delete(schema.staffLeave).run();
-
-  // Level 3: Shift and schedule
-  db.delete(schema.shift).run();
-  db.delete(schema.shiftDefinition).run();
-  db.delete(schema.schedule).run();
-
-  // Level 4: Staff related
-  db.delete(schema.staffPreferences).run();
-  db.delete(schema.staff).run();
-
-  // Level 5: Configuration tables
-  db.delete(schema.censusBand).run();
-  db.delete(schema.rule).run();
-  db.delete(schema.publicHoliday).run();
-  db.delete(schema.unit).run();
-}
 
 // Create default rules
 function createDefaultRules() {
@@ -505,7 +475,7 @@ export async function POST(request: Request) {
     // delete rolls back too, so a malformed file can never leave the database
     // empty (previously this wiped schedules/staff/audit with no recovery).
     db.transaction(() => {
-      deleteAllData();
+      clearAllData();
       importData(result);
     });
 

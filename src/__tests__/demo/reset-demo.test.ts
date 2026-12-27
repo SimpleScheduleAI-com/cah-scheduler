@@ -5,12 +5,10 @@
  * imports @/db fresh, mirroring the env-isolation pattern in
  * src/__tests__/auth/middleware.test.ts.
  *
- * Schema setup: the repo's checked-in drizzle/*.sql migrations predate the
- * `user` and `notification` tables (the live DB was advanced with `db:push`
- * schema-diffing, not `db:generate`), so replaying them leaves those tables
- * missing. `drizzle-kit push --force` against the scratch DATABASE_PATH
- * builds the exact current schema instead — scoped to the scratch file via
- * an explicit env override, never touching the default `cah-scheduler.db`.
+ * Schema setup: the repo keeps no migration files. `drizzle-kit push --force`
+ * against the scratch DATABASE_PATH builds the exact current schema, as
+ * production does at start — scoped to the scratch file via an explicit env
+ * override, never touching the default `cah-scheduler.db`.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { spawnSync } from "child_process";
@@ -82,6 +80,121 @@ async function loadDb() {
   return import("@/db");
 }
 
+type Db = typeof import("@/db").db;
+
+/**
+ * At least one row in every table: the sample workbook through the real import,
+ * then one row by hand in each table the import leaves empty.
+ */
+async function seedOneRowEverywhere(db: Db): Promise<void> {
+  const { buildSampleWorkbook } = await import("@/lib/demo/sample-hospital");
+  const { POST } = await import("@/app/api/import/route");
+  const form = new FormData();
+  form.append(
+    "file",
+    new File([buildSampleWorkbook(new Date())], "sample.xlsx", {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }),
+  );
+  const res = await POST(
+    new Request("http://localhost/api/import", { method: "POST", body: form }),
+  );
+  expect(res.status).toBe(200);
+
+  const [nurse, other] = db.select().from(schema.staff).all();
+  const definition = db.select().from(schema.shiftDefinition).all()[0];
+  const ruleRow = db.select().from(schema.rule).all()[0];
+  const sched = db
+    .insert(schema.schedule)
+    .values({
+      name: "Reset test",
+      startDate: "2026-12-07",
+      endDate: "2026-12-13",
+      unit: definition.unit,
+    })
+    .returning()
+    .get();
+  const shiftRow = db
+    .insert(schema.shift)
+    .values({
+      scheduleId: sched.id,
+      shiftDefinitionId: definition.id,
+      date: "2026-12-08",
+    })
+    .returning()
+    .get();
+  const held = db
+    .insert(schema.assignment)
+    .values({
+      shiftId: shiftRow.id,
+      staffId: nurse.id,
+      scheduleId: sched.id,
+    })
+    .returning()
+    .get();
+  db.insert(schema.staffLeave)
+    .values({
+      staffId: nurse.id,
+      leaveType: "vacation",
+      startDate: "2026-12-10",
+      endDate: "2026-12-11",
+    })
+    .run();
+  db.insert(schema.callout)
+    .values({
+      assignmentId: held.id,
+      staffId: nurse.id,
+      shiftId: shiftRow.id,
+      reason: "sick",
+    })
+    .run();
+  db.insert(schema.shiftSwapRequest)
+    .values({ requestingAssignmentId: held.id, requestingStaffId: nurse.id })
+    .run();
+  const posted = db
+    .insert(schema.openShift)
+    .values({
+      shiftId: shiftRow.id,
+      originalStaffId: nurse.id,
+      originalAssignmentId: held.id,
+      reason: "callout",
+    })
+    .returning()
+    .get();
+  db.insert(schema.openShiftInterest)
+    .values({ openShiftId: posted.id, staffId: other.id })
+    .run();
+  db.insert(schema.notification)
+    .values({
+      staffId: nurse.id,
+      type: "schedule_published",
+      title: "Schedule posted",
+    })
+    .run();
+  db.insert(schema.exceptionLog)
+    .values({
+      entityType: "rule",
+      entityId: ruleRow.id,
+      action: "override_soft_rule",
+      description: "Reset test",
+      overriddenRuleId: ruleRow.id,
+    })
+    .run();
+  db.insert(schema.scenario)
+    .values({ scheduleId: sched.id, name: "Fairness Optimized" })
+    .run();
+  db.insert(schema.generationJob).values({ scheduleId: sched.id }).run();
+  db.insert(schema.staffHolidayAssignment)
+    .values({
+      staffId: nurse.id,
+      holidayName: "Christmas",
+      year: 2026,
+      shiftId: shiftRow.id,
+      assignmentId: held.id,
+    })
+    .run();
+}
+
 describe("resetDemoData", () => {
   it('refuses to run when DEMO_MODE is not "true"', async () => {
     delete process.env.DEMO_MODE;
@@ -145,4 +258,33 @@ describe("resetDemoData", () => {
     expect(users.length).toBe(1);
     expect(users[0].role).toBe("manager");
   });
+
+  it("leaves every table empty except the one manager user", async () => {
+    const resetDemoData = await loadResetDemoData();
+    const { db } = await loadDb();
+    const { getTableName, is } = await import("drizzle-orm");
+    const { SQLiteTable } = await import("drizzle-orm/sqlite-core");
+    // Read from the schema itself: a table added later is covered too.
+    const tables = Object.values(schema).filter((v) => is(v, SQLiteTable));
+    // One row in every table a reset must clear.
+    await seedOneRowEverywhere(db);
+    for (const t of tables) {
+      expect(
+        db.select().from(t).all().length,
+        `${getTableName(t)} has a row before the reset`,
+      ).toBeGreaterThan(0);
+    }
+
+    await resetDemoData();
+    for (const t of tables) {
+      const rows = db.select().from(t).all();
+      const name = getTableName(t);
+      if (name === "user") {
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ role: "manager" });
+      } else {
+        expect(rows, name).toHaveLength(0);
+      }
+    }
+  }, 30_000);
 });
