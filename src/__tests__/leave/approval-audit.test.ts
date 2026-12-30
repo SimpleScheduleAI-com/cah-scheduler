@@ -7,7 +7,7 @@
  * 2. The audit description has the staff member's name, not the id.
  * 3. Beyond the threshold an open shift is made and logged with its own id.
  * 4. Urgent with at least one full day to go: every eligible nurse is told
- *    (2026-09-13, Dr. Tara demo: a night charge nurse's leave 6 days out went
+ *    (2026-09-13, prospect demo: a night charge nurse's leave 6 days out went
  *    down the callout path and no nurse heard the shift was vacant). Same-day
  *    shifts stay silent: the manager is on the phone.
  */

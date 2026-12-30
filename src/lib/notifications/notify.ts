@@ -479,7 +479,7 @@ export function composeOpenShiftDecided(params: {
  * leave inside the unit's callout threshold). The manager works the
  * escalation chain, but the nurses who could cover it should know it is
  * open — a night nurse should hear that a night shift is vacant (founder
- * direction 2026-09-13, after the Dr. Tara demo). Same-day and past-dated
+ * direction 2026-09-13, after a prospect demo). Same-day and past-dated
  * callouts are NOT posted: with hours to go, a board notification is noise.
  * There is no open-shift row to raise a hand on, so the nurse is told to
  * contact the manager.

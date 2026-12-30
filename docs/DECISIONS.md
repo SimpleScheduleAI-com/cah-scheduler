@@ -110,7 +110,7 @@ gone from the assignments route. Unpublish survives for wholesale rework
 `unpublished` audit action. Rejected alternative: keep the 409 and make
 unpublish → re-publish cheaper — re-publish must keep alerting everyone
 (that is its job), so it can never be the right tool for a one-person change.
-Founder direction after the 2026-09-11 Dr. Tara demo; she also asked that
+Founder direction after the 2026-09-11 prospect demo; the CNO also asked that
 every change be tracked and that nurses see only that their own shift moved.
 
 ## 2026-09-13 — Urgent callouts notify eligible nurses when ≥ 1 day out

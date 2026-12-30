@@ -7031,8 +7031,8 @@ Three holiday bugs found by a read-only code review on 2026-10-15.
 
 ## [1.11.0] - 2026-09-13
 
-Both changes come from the 2026-09-11 demo to Dr. Tara Shajan (CNO, OMH
-psychiatric hospital, NY), where the founder spotted two gaps live.
+Both changes come from the 2026-09-11 demo to a prospect hospital's CNO,
+where the founder spotted two gaps live.
 
 ### Added
 

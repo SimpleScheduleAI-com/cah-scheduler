@@ -210,7 +210,7 @@ Date-ranged rows expire on their own. `weekendExempt` migrates to one
 `blocked_weekday` row pair. Also tag each `rule` row with a `source`
 (law / contract / policy / preference) so the audit trail can say why a rule
 exists when a nurse disputes a schedule (first live case: union seniority at
-the OMH prospect).
+a prospect hospital).
 
 ### 4. Seasonal census bands
 
@@ -243,7 +243,7 @@ the schedule" — pitch "rules plus whoever fills the grid".
 
 ## Gaps register — everything we do not handle yet (consolidated 2026-09-20)
 
-One line each. Sources: senior-industry review (Sep 2026), Dr. Tara / OMH
+One line each. Sources: senior-industry review (Sep 2026), a prospect CNO
 meeting (2026-09-11), multi-unit assessment (2026-09-13), code inspection.
 Items already expanded above are cross-referenced, not repeated.
 
@@ -275,14 +275,14 @@ Items already expanded above are cross-referenced, not repeated.
   but there is no agency contract object: guaranteed hours, contract dates,
   cost per hour, "cannot be sole coverage" flag. Agency is a placeholder row.
 - **Regular-staff floor.** No hard rule that at least one regular (non-agency)
-  RN is on every shift. Dr. Tara asked for it explicitly; reviewer implies it.
+  RN is on every shift. A prospect CNO asked for it explicitly; reviewer implies it.
 - **Seasonality.** Static census bands. See item 4.
 - **Twinned units / "it comes in the door, it is yours".** Needs item 5 plus
   on-call activation (item 1).
 - **On-call as standby that converts to worked hours.** See item 1.
 - **1:1 observation demand.** `shift.sitterCount` exists but is not driven by
   a patient-level input and does not feed the staffing requirement in the
-  generator. Dr. Tara had 22 concurrent 1:1s.
+  generator. One prospect hospital had 22 concurrent 1:1s.
 
 ### C. Schedule shapes we cannot generate
 
@@ -317,8 +317,8 @@ Items already expanded above are cross-referenced, not repeated.
 - **Rejection reasons.** Leave and swap denials have `denialReason` fields but
   the manager UI does not require or prompt for one.
 - **Sick-call cutoff.** Callouts record no "called at" time; a 1-hour cutoff
-  policy (OMH) or a 2-hour one (typical) cannot be enforced or reported.
-- **Notification channels.** In-app only. Email is the channel Dr. Tara will
+  policy (one prospect) or a 2-hour one (typical) cannot be enforced or reported.
+- **Notification channels.** In-app only. Email is the channel a prospect CNO will
   accept; SMS is refused by staff who will not use work phones.
 - **Paper trail linkage.** No way to attach or reference the paper "pink slip"
   a clerk keyed in, so the audit trail cannot point at its supporting document.
