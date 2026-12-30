@@ -42,6 +42,14 @@ export function formatDateRange(start: string, end: string): string {
 export const formatDayYear = (iso: string): string =>
   formatDateAs(iso, "EEE, MMM d, yyyy");
 
+/** Whether a day is in another year than `today`: a list then says the year. */
+export const notInYearOf = (today: string, ...days: string[]): boolean =>
+  days.some((day) => day.slice(0, 4) !== today.slice(0, 4));
+
+/** One day in a list a manager works from, with the year when it is not this one. */
+export const dayInList = (iso: string, today: string): string =>
+  notInYearOf(today, iso) ? formatDayYear(iso) : formatDay(iso);
+
 /**
  * The days of a leave: "Mon, Jan 4 – Wed, Jan 6", and "Mon, Jan 4" for one day.
  * With the year: "Mon, Jan 4 – Wed, Jan 6, 2027", on both across a year end.

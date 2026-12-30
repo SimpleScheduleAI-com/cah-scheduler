@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { Fragment, useEffect, useState, useCallback } from "react";
 import { countOf } from "@/lib/text/count";
 import { roleLabel } from "@/lib/staffing/labels";
 import { isWorkingStatus } from "@/lib/staffing/working-status";
@@ -47,7 +47,7 @@ import { searchSteps } from "@/lib/callout/close-callout";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { formatDay, formatDayYear, formatStamp } from "@/lib/date/display";
 import { postedSchedules } from "@/lib/callout/posted-schedules";
-import { visibleCandidates } from "@/lib/coverage/visible-candidates";
+import { shownCandidates } from "@/lib/coverage/visible-candidates";
 import { candidateCostLabel } from "@/lib/cost/format";
 
 interface EscalationStep {
@@ -135,6 +135,170 @@ interface ScheduleInfo {
 /** A "[PRACTICE]" marker in the callout's own reason text (either field). */
 function isPracticeCalloutMarker(c: CalloutRecord): boolean {
   return isPracticeText(c.reason) || isPracticeText(c.reasonDetail);
+}
+
+/** One person on the replacement list, with the reasons for and against. */
+function CandidateRow({
+  candidate: c,
+  isBestMatch,
+  chargeNurseRequired,
+  costUnavailable,
+  saving,
+  onAssign,
+}: {
+  candidate: ReplacementCandidate;
+  isBestMatch: boolean;
+  chargeNurseRequired: boolean;
+  costUnavailable: boolean;
+  saving: boolean;
+  onAssign: () => void;
+}) {
+  return (
+    <div
+      className={`rounded-md border px-3 py-2 ${
+        !c.isEligible
+          ? "border-red-200 bg-red-50 opacity-70"
+          : !c.isAvailable
+            ? "opacity-60"
+            : ""
+      }`}
+    >
+      {/* Name row */}
+      <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-sm font-medium">
+            {c.firstName} {c.lastName}
+          </span>
+          {isBestMatch && <Badge className="text-xs">Best match</Badge>}
+          <Badge variant="secondary" className="text-xs">
+            {roleLabel(c.role)}
+          </Badge>
+          {c.isChargeNurseQualified && (
+            <Badge variant="outline" className="text-xs">
+              Charge RN
+            </Badge>
+          )}
+          <Badge variant="outline" className="text-xs">
+            {CALLOUT_SOURCE_LABELS[c.source] ?? c.source}
+          </Badge>
+          <span className="text-xs text-muted-foreground">
+            Lv {c.icuCompetencyLevel}/5
+          </span>
+          {c.hoursThisWeek > 0 && (
+            <Badge
+              className={`text-[10px] px-1 py-0 ${
+                c.wouldBeOvertime
+                  ? "bg-orange-500 text-white"
+                  : "bg-slate-200 text-slate-800"
+              }`}
+            >
+              {c.hoursThisWeek}h{c.wouldBeOvertime ? " OT" : " this wk"}
+            </Badge>
+          )}
+          {c.isEligible && !c.isAvailable && (
+            <span className="text-xs text-orange-500">
+              Busy that day
+              {c.busyWith ? `: ${c.busyWith}` : ""}
+            </span>
+          )}
+        </div>
+        <Button
+          size="sm"
+          disabled={!c.isAvailable || !c.isEligible || saving}
+          onClick={onAssign}
+          className="ml-2 shrink-0"
+        >
+          Assign
+        </Button>
+      </div>
+
+      {/* What this shift would cost with her (not a score) */}
+      {(() => {
+        const cost = candidateCostLabel(c);
+        if (cost === null && !costUnavailable) return null;
+        return (
+          <p className="mt-1 pl-1 text-xs text-muted-foreground">
+            {cost === null ? "Cost unavailable" : `Cost of this shift: ${cost}`}
+          </p>
+        );
+      })()}
+
+      {/* Pros */}
+      {c.isEligible && c.reasons.length > 0 && (
+        <ul className="mt-1.5 space-y-0.5 pl-1">
+          {c.reasons.map((r, i) => (
+            <li
+              key={i}
+              className="flex items-start gap-1 text-xs text-muted-foreground"
+            >
+              <span className="mt-px text-green-600 font-medium shrink-0">
+                ✓
+              </span>
+              {r}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {/* Cons (eligible candidates) */}
+      {c.isEligible &&
+        (() => {
+          const cons: { text: string; red?: boolean }[] = [];
+          if (c.wouldBeOvertime)
+            cons.push({
+              text: `Would be paid overtime: already ${c.hoursThisWeek}h this week`,
+            });
+          for (const caution of c.cautions ?? []) cons.push({ text: caution });
+          if (chargeNurseRequired && !c.isChargeNurseQualified)
+            cons.push({
+              text: "Not charge nurse qualified — hard rule violation",
+              red: true,
+            });
+          if (cons.length === 0) return null;
+          return (
+            <ul className="mt-1 space-y-0.5 pl-1">
+              {cons.map((con, i) => (
+                <li
+                  key={i}
+                  className={`flex items-start gap-1 text-xs ${con.red ? "text-red-600" : "text-amber-600"}`}
+                >
+                  <span className="mt-px shrink-0">{con.red ? "✗" : "⚠"}</span>
+                  {con.text}
+                </li>
+              ))}
+            </ul>
+          );
+        })()}
+
+      {/* Rest hours before shift */}
+      {c.isEligible && (
+        <p
+          className={`mt-1 pl-1 text-xs ${
+            c.restHoursBefore !== undefined && c.restHoursBefore < 12
+              ? "text-amber-600"
+              : "text-muted-foreground"
+          }`}
+        >
+          · Rest before shift:{" "}
+          {c.restHoursBefore !== undefined
+            ? `${Math.round(c.restHoursBefore)}h${c.restHoursBefore < 12 ? " — short turnaround" : ""}`
+            : "24h+"}
+        </p>
+      )}
+
+      {/* Ineligibility reasons */}
+      {!c.isEligible && c.ineligibilityReasons.length > 0 && (
+        <ul className="mt-1 space-y-0.5 pl-1">
+          {c.ineligibilityReasons.map((r, i) => (
+            <li key={i} className="flex items-start gap-1 text-xs text-red-600">
+              <span className="mt-px shrink-0">✗</span>
+              {r}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 export default function CalloutsPage() {
@@ -510,6 +674,21 @@ export default function CalloutsPage() {
     act();
   }
 
+  const shown = shownCandidates(escalationOptions, showAllCandidates);
+  // The first one who can be assigned.
+  const bestMatchId = [...shown.staff, ...shown.agency][0]?.staffId;
+  const candidateRow = (c: ReplacementCandidate) => (
+    <CandidateRow
+      key={c.staffId}
+      candidate={c}
+      isBestMatch={c.staffId === bestMatchId}
+      chargeNurseRequired={chargeNurseRequired}
+      costUnavailable={costUnavailable}
+      saving={saving}
+      onAssign={() => handleFillCallout(c)}
+    />
+  );
+
   return (
     <div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -871,199 +1050,37 @@ export default function CalloutsPage() {
           )}
 
           <div className="space-y-2">
-            {(() => {
-              // The top-ranked candidate the manager can actually assign (eligible
-              // and available) is the recommended pick. Mark it so both this list
-              // and the open-shifts list present their #1 the same way.
-              const bestMatchStaffId = escalationOptions.find(
-                (x) => x.isEligible && x.isAvailable,
-              )?.staffId;
-              const shown = visibleCandidates(
-                escalationOptions,
-                showAllCandidates,
-              );
-              return shown.map((c, idx) => {
-                const eligibleCount = escalationOptions.filter(
-                  (x) => x.isEligible,
-                ).length;
-                const showDivider =
-                  !c.isEligible && idx > 0 && shown[idx - 1].isEligible;
-                const isBestMatch = c.staffId === bestMatchStaffId;
-                return (
-                  <div key={c.staffId}>
-                    {showDivider && (
-                      <p className="py-1 text-xs font-medium text-muted-foreground">
-                        {eligibleCount === 0
-                          ? "No eligible candidates"
-                          : "Not eligible"}
-                      </p>
-                    )}
-                    <div
-                      className={`rounded-md border px-3 py-2 ${
-                        !c.isEligible
-                          ? "border-red-200 bg-red-50 opacity-70"
-                          : !c.isAvailable
-                            ? "opacity-60"
-                            : ""
-                      }`}
-                    >
-                      {/* Name row */}
-                      <div className="flex items-center justify-between">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-sm font-medium">
-                            {c.firstName} {c.lastName}
-                          </span>
-                          {isBestMatch && (
-                            <Badge className="text-xs">Best match</Badge>
-                          )}
-                          <Badge variant="secondary" className="text-xs">
-                            {roleLabel(c.role)}
-                          </Badge>
-                          <Badge variant="outline" className="text-xs">
-                            {CALLOUT_SOURCE_LABELS[c.source] ?? c.source}
-                          </Badge>
-                          <span className="text-xs text-muted-foreground">
-                            Lv {c.icuCompetencyLevel}/5
-                          </span>
-                          {c.hoursThisWeek > 0 && (
-                            <Badge
-                              className={`text-[10px] px-1 py-0 ${
-                                c.wouldBeOvertime
-                                  ? "bg-orange-500 text-white"
-                                  : "bg-slate-200 text-slate-800"
-                              }`}
-                            >
-                              {c.hoursThisWeek}h
-                              {c.wouldBeOvertime ? " OT" : " this wk"}
-                            </Badge>
-                          )}
-                          {c.isEligible && !c.isAvailable && (
-                            <span className="text-xs text-orange-500">
-                              Busy that day
-                              {c.busyWith ? `: ${c.busyWith}` : ""}
-                            </span>
-                          )}
-                        </div>
-                        <Button
-                          size="sm"
-                          disabled={!c.isAvailable || !c.isEligible || saving}
-                          onClick={() => handleFillCallout(c)}
-                          className="ml-2 shrink-0"
-                        >
-                          Assign
-                        </Button>
-                      </div>
-
-                      {/* What this shift would cost with her (not a score) */}
-                      {(() => {
-                        const cost = candidateCostLabel(c);
-                        if (cost === null && !costUnavailable) return null;
-                        return (
-                          <p className="mt-1 pl-1 text-xs text-muted-foreground">
-                            {cost === null
-                              ? "Cost unavailable"
-                              : `Cost of this shift: ${cost}`}
-                          </p>
-                        );
-                      })()}
-
-                      {/* Pros */}
-                      {c.isEligible && c.reasons.length > 0 && (
-                        <ul className="mt-1.5 space-y-0.5 pl-1">
-                          {c.reasons.map((r, i) => (
-                            <li
-                              key={i}
-                              className="flex items-start gap-1 text-xs text-muted-foreground"
-                            >
-                              <span className="mt-px text-green-600 font-medium shrink-0">
-                                ✓
-                              </span>
-                              {r}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-
-                      {/* Cons (eligible candidates) */}
-                      {c.isEligible &&
-                        (() => {
-                          const cons: { text: string; red?: boolean }[] = [];
-                          if (c.wouldBeOvertime)
-                            cons.push({
-                              text: `Would be paid overtime: already ${c.hoursThisWeek}h this week`,
-                            });
-                          for (const caution of c.cautions ?? [])
-                            cons.push({ text: caution });
-                          if (chargeNurseRequired && !c.isChargeNurseQualified)
-                            cons.push({
-                              text: "Not charge nurse qualified — hard rule violation",
-                              red: true,
-                            });
-                          if (cons.length === 0) return null;
-                          return (
-                            <ul className="mt-1 space-y-0.5 pl-1">
-                              {cons.map((con, i) => (
-                                <li
-                                  key={i}
-                                  className={`flex items-start gap-1 text-xs ${con.red ? "text-red-600" : "text-amber-600"}`}
-                                >
-                                  <span className="mt-px shrink-0">
-                                    {con.red ? "✗" : "⚠"}
-                                  </span>
-                                  {con.text}
-                                </li>
-                              ))}
-                            </ul>
-                          );
-                        })()}
-
-                      {/* Rest hours before shift */}
-                      {c.isEligible && (
-                        <p
-                          className={`mt-1 pl-1 text-xs ${
-                            c.restHoursBefore !== undefined &&
-                            c.restHoursBefore < 12
-                              ? "text-amber-600"
-                              : "text-muted-foreground"
-                          }`}
-                        >
-                          · Rest before shift:{" "}
-                          {c.restHoursBefore !== undefined
-                            ? `${Math.round(c.restHoursBefore)}h${c.restHoursBefore < 12 ? " — short turnaround" : ""}`
-                            : "24h+"}
-                        </p>
-                      )}
-
-                      {/* Ineligibility reasons */}
-                      {!c.isEligible && c.ineligibilityReasons.length > 0 && (
-                        <ul className="mt-1 space-y-0.5 pl-1">
-                          {c.ineligibilityReasons.map((r, i) => (
-                            <li
-                              key={i}
-                              className="flex items-start gap-1 text-xs text-red-600"
-                            >
-                              <span className="mt-px shrink-0">✗</span>
-                              {r}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  </div>
-                );
-              });
-            })()}
-            {!showAllCandidates &&
-              visibleCandidates(escalationOptions, false).length <
-                escalationOptions.length && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setShowAllCandidates(true)}
-                >
-                  Show all ({escalationOptions.length})
-                </Button>
-              )}
+            {shown.staff.map(candidateRow)}
+            {shown.agency.length > 0 && (
+              <h5 className="pt-1 text-sm font-medium">
+                Agency nurses on your staff list
+              </h5>
+            )}
+            {shown.agency.map(candidateRow)}
+            {shown.cannot.map((c, idx) => (
+              <Fragment key={c.staffId}>
+                {/* The Busy come first; their rows say so. */}
+                {!c.isEligible &&
+                  (idx === 0 || shown.cannot[idx - 1].isEligible) && (
+                    <p className="py-1 text-xs font-medium text-muted-foreground">
+                      {escalationOptions.some((x) => x.isEligible)
+                        ? "Not eligible"
+                        : "No eligible candidates"}
+                    </p>
+                  )}
+                {candidateRow(c)}
+              </Fragment>
+            ))}
+            {shown.staff.length + shown.agency.length + shown.cannot.length <
+              shown.total && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setShowAllCandidates(true)}
+              >
+                Show all ({shown.total})
+              </Button>
+            )}
             {escalationOptions.length === 0 && (
               <p className="text-sm text-muted-foreground">
                 No candidates available.

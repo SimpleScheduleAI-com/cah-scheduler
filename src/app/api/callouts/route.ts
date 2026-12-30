@@ -8,17 +8,14 @@ import {
   shift,
   shiftDefinition,
 } from "@/db/schema";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { syncHolidayRowsForShifts } from "@/lib/holidays/holiday-tracking";
 import { alias } from "drizzle-orm/sqlite-core";
-import { logAuditEvent } from "@/lib/audit/logger";
 import { getEscalationOptions } from "@/lib/callout/escalation";
-import { isWorkingStatus } from "@/lib/staffing/load";
+import { logCallout } from "@/lib/callout/log-callout";
 import { shiftHasEnded } from "@/lib/date/hospital-time";
 import { actionablePlaces } from "@/lib/coverage/actionable-place";
 import { calloutPlace } from "@/lib/schedules/place-now";
-import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
 
 const replacementStaffAlias = alias(staff, "replacement_staff");
 
@@ -111,89 +108,13 @@ export async function POST(request: Request) {
   const blocked = generationBlock(calledOut?.scheduleId);
   if (blocked) return blocked;
 
-  // One synchronous transaction: read the assignment again, refuse a shift that
-  // is no longer hers to call out of, then write the callout and everything that
-  // follows from it. The nurse and the shift come from the assignment itself.
-  let result:
-    | { refused: { status: number; error: string } }
-    | { logged: typeof callout.$inferSelect; chargeNurseRequired: boolean };
+  // The nurse and the shift come from the assignment itself.
+  let result: ReturnType<typeof logCallout>;
   try {
-    result = db.transaction(() => {
-      const held = db
-        .select({
-          id: assignment.id,
-          staffId: assignment.staffId,
-          shiftId: assignment.shiftId,
-          status: assignment.status,
-          isChargeNurse: assignment.isChargeNurse,
-          date: shift.date,
-          firstName: staff.firstName,
-          lastName: staff.lastName,
-        })
-        .from(assignment)
-        .innerJoin(shift, eq(assignment.shiftId, shift.id))
-        .innerJoin(staff, eq(assignment.staffId, staff.id))
-        .where(eq(assignment.id, body.assignmentId ?? ""))
-        .get();
-      if (!held)
-        return { refused: { status: 404, error: "Assignment not found" } };
-      const name = `${held.firstName} ${held.lastName}`;
-      if (!isWorkingStatus(held.status)) {
-        const why =
-          held.status === "called_out"
-            ? `${name} is already called out of this shift.`
-            : held.status === "swapped"
-              ? `${name} has already given this shift away.`
-              : `${name} is no longer on this shift: it was cancelled.`;
-        return { refused: { status: 409, error: why } };
-      }
-      const open = db
-        .select({ id: callout.id })
-        .from(callout)
-        .where(
-          and(eq(callout.assignmentId, held.id), eq(callout.status, "open")),
-        )
-        .get();
-      if (open)
-        return {
-          refused: {
-            status: 409,
-            error: `There is already an open callout for ${name} on this shift.`,
-          },
-        };
-
-      db.update(assignment)
-        .set({ status: "called_out", updatedAt: new Date().toISOString() })
-        .where(eq(assignment.id, held.id))
-        .run();
-      // She no longer works the shift: a holiday credit on it goes, and her
-      // other shifts that week may stop being overtime.
-      syncHolidayRowsForShifts([held.shiftId]);
-      reflagOvertimeForWeeks([held.staffId], [held.date]);
-
-      const logged = db
-        .insert(callout)
-        .values({
-          assignmentId: held.id,
-          staffId: held.staffId,
-          shiftId: held.shiftId,
-          reason: body.reason,
-          reasonDetail: body.reasonDetail || null,
-          status: "open",
-        })
-        .returning()
-        .get();
-      const detail = body.reasonDetail ? ` — Detail: ${body.reasonDetail}` : "";
-      logAuditEvent({
-        entityType: "callout",
-        entityId: logged.id,
-        action: "callout_logged",
-        description: `Callout logged for ${name} (${body.reason})${detail}`,
-        // What she goes back to if it was logged by mistake.
-        previousState: { assignmentStatus: held.status },
-        newState: logged as unknown as Record<string, unknown>,
-      });
-      return { logged, chargeNurseRequired: held.isChargeNurse };
+    result = logCallout({
+      assignmentId: body.assignmentId,
+      reason: body.reason,
+      reasonDetail: body.reasonDetail || null,
     });
   } catch (err) {
     console.error("[callout log] failed", err);

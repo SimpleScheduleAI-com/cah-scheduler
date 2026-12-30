@@ -206,14 +206,22 @@ The scheduler helps by showing:
 - Who would go into overtime (more expensive)
 
 The list is in cost order. Nurses who would not go into overtime come first,
-then nurses who would, and agency nurses are always last. The list first shows
-the three best choices, so an agency nurse appears only when fewer than three of
-your own staff can cover the shift. Click **Show all** to see everybody.
+then nurses who would, and agency nurses are always last. The window shows, from
+top to bottom:
+
+1. The three best choices from your own staff who can take the shift.
+2. The best agency nurse on your staff list who can take it, under "Agency nurses
+   on your staff list". This nurse is always shown, also when three of your own
+   staff can cover.
+3. Some of the nurses who cannot take it, with the reason.
+
+Click **Show all** to see everybody. For a charge nurse's shift, only nurses who can
+be charge nurse are offered, agency nurses too.
 
 A nurse whose other shift that day overlaps this one, or leaves her less than 10
 hours of rest, is marked "Busy that day", with what she works and the rest it leaves
-("Works the night shift that day; only 0h rest after this shift"), and cannot be assigned. She is listed only when fewer than three nurses can be
-assigned, and always below them.
+("Works the night shift that day; only 0h rest after this shift"), and cannot be assigned. She is always below the nurses who can be
+assigned, and shown at first only when fewer than three of your own staff can be.
 
 **The rules are checked again when you click Assign.** The list may be a few
 minutes old. If the nurse can no longer take the shift, nothing is changed and
@@ -377,8 +385,8 @@ When a manager approves leave (beyond threshold):
    - **Step 1:** Check Float Pool staff
    - **Step 2:** Check PRN staff who marked the date as available
    - **Step 3:** Check regular staff for overtime
-   - **Step 4:** Agency option (requires external contact)
-3. Top 3 candidates are presented with reasons
+   - **Step 4:** Check the agency nurses on your staff list, and offer to contact an outside agency
+3. The first 3 candidates from your own staff and the best agency nurse are presented with reasons
 4. Manager reviews and approves one candidate
 5. Assignment is created automatically
 
@@ -388,9 +396,9 @@ This page shows coverage requests with recommendations:
 
 - **Pending** tab: Every shift that still needs a nurse, also when an agency was asked ("Agency requested")
 - Each request shows the top recommended candidate
-- Click **Review** to see the first 3 candidates with reasons, and **Show all** for the others
+- Click **Review** to see the first 3 candidates from your own staff with reasons. The best agency nurse on your staff list who can take the shift is always shown under them. **Show all** lists everybody
 - Approve a candidate to auto-assign them
-- **Contact Agency** records the request. Nobody is assigned until you do it
+- **Contact Agency** records that you asked an outside agency. Nobody is assigned until you do it
 - Each candidate shows:
   - Source (Float Pool, PRN, Overtime, Agency)
   - Reasons (e.g., "Cross-trained for ICU", "High reliability")

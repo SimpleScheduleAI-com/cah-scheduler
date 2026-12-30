@@ -40,8 +40,11 @@ export function leaveNightsNote(count: number): string | null {
 
 /** What the Fairness Flags card calls the rule "Staff Preference Match". */
 export const UNMET_PREFERENCES = "Unmet preferences";
-/** The rule holds three things; a nurse's flags are listed under this. */
-export const PREFERENCES = "Preferences";
+/**
+ * A nurse's flags of that rule are listed under this: it holds all four kinds of
+ * `preferenceFlagRows`, so it says more than the cards' "Unmet preferences".
+ */
+export const PREFERENCES = "Preferences, days off or leave";
 
 /**
  * The rows the card lists for that rule, in the option cards' words (1.38.0):

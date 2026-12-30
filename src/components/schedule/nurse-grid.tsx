@@ -53,6 +53,13 @@ const ROW = "h-7 print:h-3.5";
 /** The name stays in place while the days scroll under it. */
 const NAME =
   "sticky left-0 z-10 bg-card px-2 text-left font-medium print:static print:px-1";
+/**
+ * The hours stay in place at the other end: the grid is often a little wider
+ * than the window, and nothing else says that a cut-off column can be scrolled
+ * to. The edge is a shadow, on top of the last day's own line.
+ */
+const HOURS =
+  "sticky right-0 z-10 border-b px-2 text-right whitespace-nowrap shadow-[-1px_0_0_var(--border)] print:static print:px-1 print:shadow-none";
 
 /** The marks that carry a state without its colour; the boxes say them in words. */
 const MARK = "absolute text-[11px] leading-none print:text-[7px]";
@@ -194,7 +201,10 @@ export function NurseGrid<S extends NurseGridShift>({
         role="group"
         aria-label="Schedule by nurse"
         aria-describedby="nurse-grid-keys"
-        className="relative overflow-x-auto rounded-lg border [--hours:5.75rem] [--name:7.5rem] sm:[--name:13.5rem] print:overflow-visible print:rounded-none print:border-0 print:[--hours:3.5rem] print:[--name:10rem]"
+        // The room below is for a scroll bar drawn over the content (macOS),
+        // which would otherwise lie on the last row, the night cover. The scroll
+        // padding keeps a shift reached by the arrow keys clear of both ends.
+        className="relative scroll-pr-(--hours) scroll-pl-(--name) overflow-x-auto rounded-lg border pb-4 print:pb-0 [--hours:5.75rem] [--name:7.5rem] sm:[--name:13.5rem] print:overflow-visible print:rounded-none print:border-0 print:[--hours:3.5rem] print:[--name:10rem]"
         style={{ "--days": grid.days.length } as React.CSSProperties}
         onMouseOver={(e) => showTip(e.target)}
         onMouseLeave={() => setTip(null)}
@@ -372,14 +382,12 @@ function GroupTable({
           {lastColumn ? (
             <th
               scope="col"
-              className={cn(
-                "border-b bg-muted/50 px-2 text-right align-bottom font-medium print:px-1",
-              )}
+              className={cn(HOURS, "bg-muted align-bottom font-medium")}
             >
               {lastColumn}
             </th>
           ) : (
-            <td className="border-b bg-muted/50" />
+            <td className={cn(HOURS, "bg-muted")} />
           )}
         </tr>
       </thead>
@@ -427,7 +435,7 @@ function PersonRow<S extends NurseGridShift>({
           />
         </td>
       ))}
-      <td className="border-b px-2 text-right whitespace-nowrap tabular-nums print:px-1">
+      <td className={cn(HOURS, "bg-card tabular-nums")}>
         {row.hours && <Hours hours={row.hours} oneShift={oneShift} />}
       </td>
     </tr>
@@ -577,7 +585,7 @@ function CoverRow<S extends NurseGridShift>({
           )}
         </td>
       ))}
-      <td className="border-b" />
+      <td className={cn(HOURS, "bg-card")} />
     </tr>
   );
 }

@@ -1,12 +1,34 @@
 import { db } from "@/db";
 import { generationJob } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { GENERATION_FAILED, plainStoredError } from "@/lib/plain-error";
-import { reportedJob } from "@/lib/schedules/generation-status";
+import {
+  isStuckJob,
+  jobTime,
+  reportedJob,
+} from "@/lib/schedules/generation-status";
+
+/**
+ * The run under way, for a page opened without a schedule: the job at work, or
+ * else the one next in line (a run for all units makes its jobs in turn order).
+ */
+function runUnderWay() {
+  const jobs = db
+    .select()
+    .from(generationJob)
+    .where(inArray(generationJob.status, ["pending", "running"]))
+    .orderBy(asc(generationJob.createdAt), asc(sql`rowid`))
+    .all()
+    .filter((j) => !isStuckJob(j));
+  const job = jobs.find((j) => j.status === "running") ?? jobs[0];
+  return job ? { jobId: job.id, scheduleId: job.scheduleId } : null;
+}
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
+  if (searchParams.get("active") === "1")
+    return NextResponse.json({ run: runUnderWay() });
   const jobId = searchParams.get("jobId");
 
   if (!jobId) {
@@ -37,6 +59,10 @@ export async function GET(request: Request) {
     error: plainStoredError(job.error, GENERATION_FAILED),
     warnings: job.warnings,
     startedAt: job.startedAt,
+    // By the server's own clock, for the time a page shows beside the bar.
+    runningSeconds: job.startedAt
+      ? Math.max(0, Math.round((Date.now() - jobTime(job.startedAt)) / 1000))
+      : null,
     completedAt: job.completedAt,
   });
 }

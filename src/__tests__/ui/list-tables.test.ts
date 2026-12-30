@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CalloutTable } from "@/components/callouts/callout-table";
 import { LeaveTable } from "@/components/leave/leave-table";
 import { OpenShiftTable } from "@/components/open-shifts/open-shift-table";
@@ -35,6 +35,8 @@ const TABLES: Record<string, ReactElement> = {
     saving: false,
     onApprove: no,
     onDeny: no,
+    sort: null,
+    onSort: no,
     onCancel: no,
     onView: no,
   }),
@@ -104,6 +106,10 @@ describe.each(Object.entries(TABLES))("the %s list", (page, table) => {
     }
   });
 
+  it("no text is cut on one line", () => {
+    expect(html).not.toMatch(/\btruncate\b/);
+  });
+
   it("the page uses it", () => {
     const file = page === "staff" ? "staff" : page;
     const text = readFileSync(
@@ -122,6 +128,62 @@ describe("the dates in them", () => {
     expect(renderToStaticMarkup(TABLES.callouts)).toContain("Mon, Dec 28");
     expect(renderToStaticMarkup(TABLES.swaps)).toContain("Wed, Jan 13");
     expect(renderToStaticMarkup(TABLES["open-shifts"])).toContain("Sat, Jan 9");
+  });
+});
+
+describe("what was cut at laptop width", () => {
+  const source = (file: string) =>
+    readFileSync(join(process.cwd(), "src/app", file, "page.tsx"), "utf8");
+
+  it("the Audit Trail is one of these tables, so By wraps", () => {
+    expect(source("audit")).toContain("<ListTable>");
+    expect(source("audit")).not.toMatch(/<Table\b|whitespace-nowrap/);
+  });
+
+  it("the tier select has room for its longest words, and covers no shift", () => {
+    expect(source("census")).toContain('className="w-52 px-3 max-md:w-full"');
+    expect(source("census")).not.toContain("TableActionsCell");
+  });
+});
+
+describe("the year of a date", () => {
+  const at = (now: string, table: (typeof TABLES)[string]) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(now) });
+    try {
+      return renderToStaticMarkup(table).replace(/<[^>]+>/g, "|");
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+
+  // At 02:00 UTC on January 1 it is still December 31 at the hospital.
+  it.each([
+    ["leave", "Mon, Jan 4 – Wed, Jan 6", ", 2027"],
+    ["open-shifts", "Sat, Jan 9", ", 2027"],
+  ])("%s: said only when it is not this year", (name, days, year) => {
+    expect(at("2027-01-01T02:00:00Z", TABLES[name])).toContain(days + year);
+    const now = at("2027-01-01T12:00:00Z", TABLES[name]);
+    expect(now).toContain(days);
+    expect(now).not.toContain(days + year);
+  });
+
+  it("callouts: a day of last year has it, one of this year has not", () => {
+    expect(at("2027-01-02T12:00:00Z", TABLES.callouts)).toContain(
+      "Mon, Dec 28, 2026",
+    );
+    expect(at("2026-12-27T12:00:00Z", TABLES.callouts)).not.toContain(
+      "Mon, Dec 28, 2026",
+    );
+  });
+
+  it("a leave over New Year has both", () => {
+    const table = createElement(LeaveTable, {
+      ...(TABLES.leave.props as Parameters<typeof LeaveTable>[0]),
+      rows: [leaveRow({ startDate: "2026-12-30", endDate: "2027-01-02" })],
+    });
+    expect(at("2026-12-27T12:00:00Z", table)).toContain(
+      "Wed, Dec 30, 2026 – Sat, Jan 2, 2027",
+    );
   });
 });
 

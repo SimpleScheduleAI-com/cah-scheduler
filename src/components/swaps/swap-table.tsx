@@ -7,7 +7,7 @@ import {
   ListHeader,
   ListRow,
   ListTable,
-  OneLine,
+  WrappedText,
   PracticeBadge,
   StatusCell,
 } from "@/components/ui/list-table";
@@ -109,7 +109,7 @@ export function SwapTable<T extends SwapRow>({
                 )}
               </ListCell>
               <ListCell on="detail" wide>
-                <OneLine text={stripPracticeMarker(req.notes)} />
+                <WrappedText text={stripPracticeMarker(req.notes)} />
               </ListCell>
               <StatusCell
                 label={text}

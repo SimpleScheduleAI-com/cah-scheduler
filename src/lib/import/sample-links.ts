@@ -20,7 +20,7 @@ export function firstDownload(staffRows: number | null): {
     return {
       title: "Step 1: Get the sample roster",
       description:
-        "A made-up hospital with 46 staff, filled in. Import it as it is to try the app, or type your own staff over it: the import reads this layout.",
+        "A made-up hospital with 43 staff, filled in. Import it as it is to try the app, or type your own staff over it: the import reads this layout.",
       button: "Download sample roster (.xlsx)",
     };
   if (staffRows === null)

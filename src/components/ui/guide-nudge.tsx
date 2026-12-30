@@ -8,6 +8,7 @@ import { useOnboarding } from "@/lib/onboarding/use-onboarding";
 import {
   getNudge,
   guideForSchedule,
+  type LearnVisitFlags,
   type NudgePage,
 } from "@/lib/onboarding/guide";
 import { publishGate } from "@/lib/schedules/publish-gate";
@@ -40,6 +41,21 @@ function useBlocking(ids: string): Record<string, number> {
   }, [ids]);
   return found;
 }
+
+/**
+ * The practice buttons: the step each one ends, and the page it opens. Without a
+ * page the banner stays and says where to go next.
+ */
+const LEARN_ACTIONS: Record<
+  string,
+  { step: keyof LearnVisitFlags; goTo?: string } | undefined
+> = {
+  "learn-callouts-done": { step: "callouts" },
+  "learn-open-shifts-done": { step: "openShifts" },
+  "learn-swaps-done": { step: "swaps" },
+  "learn-census-done": { step: "census", goTo: "/audit" },
+  "learn-audit-done": { step: "audit", goTo: "/dashboard" },
+};
 
 /**
  * One-line contextual "do this next" banner for the first cycle:
@@ -100,6 +116,7 @@ export function GuideNudge({
     },
   );
   if (!nudge) return null;
+  const learnAction = LEARN_ACTIONS[nudge.action ?? ""];
 
   return (
     <div className="mb-4 flex items-center gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/20 dark:text-amber-200 animate-fade-in">
@@ -121,25 +138,13 @@ export function GuideNudge({
           {nudge.actionLabel}
         </Button>
       )}
-      {nudge.action === "learn-census-done" && nudge.actionLabel && (
+      {learnAction && nudge.actionLabel && (
         <Button
           size="sm"
           className="ml-auto shrink-0"
           onClick={() => {
-            markLearnStep("census");
-            router.push("/audit");
-          }}
-        >
-          {nudge.actionLabel}
-        </Button>
-      )}
-      {nudge.action === "learn-audit-done" && nudge.actionLabel && (
-        <Button
-          size="sm"
-          className="ml-auto shrink-0"
-          onClick={() => {
-            markLearnStep("audit");
-            router.push("/dashboard");
+            markLearnStep(learnAction.step);
+            if (learnAction.goTo) router.push(learnAction.goTo);
           }}
         >
           {nudge.actionLabel}

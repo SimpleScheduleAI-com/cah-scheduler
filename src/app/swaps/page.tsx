@@ -239,6 +239,9 @@ export default function SwapsPage() {
       if (!data.valid && data.error) {
         setConfirmError(data.error);
       }
+      // The practice banner says the same as the window.
+      if (!data.valid && practiceActive)
+        window.dispatchEvent(new Event("onboarding-refresh"));
     } catch {
       setConfirmValidating(false);
       setConfirmError(

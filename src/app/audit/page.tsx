@@ -16,13 +16,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  ListBody,
+  ListCell,
+  ListHead,
+  ListHeader,
+  ListRow,
+  ListTable,
+  TwoLines,
+  WRAPPING_BADGE,
+} from "@/components/ui/list-table";
 import { GuideNudge } from "@/components/ui/guide-nudge";
 import { parseDbTime } from "@/lib/date/db-time";
 import { entityWords, performerWords } from "@/lib/audit/words";
@@ -279,63 +281,71 @@ export default function AuditPage() {
           ) : logs.length === 0 ? (
             <p className="text-muted-foreground">No audit entries found.</p>
           ) : (
-            <Table className="table-fixed w-full">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-36">Time</TableHead>
-                  <TableHead className="w-40">Action</TableHead>
-                  <TableHead className="w-28">Entity</TableHead>
-                  <TableHead>Description</TableHead>
-                  <TableHead className="w-28">By</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {logs.map((entry) => (
-                  <TableRow key={entry.id}>
-                    <TableCell className="text-sm text-muted-foreground align-top whitespace-nowrap">
-                      {(() => {
-                        const ts = parseDbTime(entry.createdAt);
-                        if (!ts) return <div>—</div>;
-                        const recent = isAfter(ts, subHours(new Date(), 24));
-                        return (
-                          <>
-                            <div>{format(ts, "MMM d, yyyy")}</div>
-                            <div className="text-xs opacity-70">
-                              {recent
-                                ? formatDistanceToNow(ts, { addSuffix: true })
-                                : format(ts, "h:mm a")}
-                            </div>
-                          </>
-                        );
-                      })()}
-                    </TableCell>
-                    <TableCell className="align-top overflow-hidden">
-                      <Badge
-                        variant={actionColors[entry.action] ?? "secondary"}
+            <ListTable>
+              <ListHeader>
+                <ListHead className="w-[21%] lg:w-[16%]">Time</ListHead>
+                <ListHead className="w-[31%] lg:w-[25%]">
+                  Action, Entity
+                </ListHead>
+                <ListHead>Description</ListHead>
+                <ListHead className="w-[18%] lg:w-[16%]">By</ListHead>
+              </ListHeader>
+              <ListBody>
+                {logs.map((entry) => {
+                  const ts = parseDbTime(entry.createdAt);
+                  const recent = ts && isAfter(ts, subHours(new Date(), 24));
+                  return (
+                    <ListRow key={entry.id}>
+                      <ListCell
+                        on="what"
+                        className="text-muted-foreground md:py-2 md:align-top"
                       >
-                        {actionLabels[entry.action] ?? entry.action}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="align-top overflow-hidden">
-                      <Badge variant="outline">
-                        {entityWords(entry.entityType)}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-sm break-words align-top whitespace-normal">
-                      <div>{entry.description}</div>
-                      {entry.justification && (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Justification: {entry.justification}
-                        </p>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground align-top">
-                      {performerWords(entry.performedBy)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                        <TwoLines
+                          main={ts ? format(ts, "MMM d, yyyy") : "—"}
+                          sub={
+                            ts &&
+                            (recent
+                              ? formatDistanceToNow(ts, { addSuffix: true })
+                              : format(ts, "h:mm a"))
+                          }
+                        />
+                      </ListCell>
+                      <ListCell
+                        on="who"
+                        className="max-md:col-span-2 md:py-2 md:align-top"
+                      >
+                        <div className="flex flex-wrap gap-1">
+                          <Badge
+                            variant={actionColors[entry.action] ?? "secondary"}
+                            className={WRAPPING_BADGE}
+                          >
+                            {actionLabels[entry.action] ?? entry.action}
+                          </Badge>
+                          <Badge variant="outline" className={WRAPPING_BADGE}>
+                            {entityWords(entry.entityType)}
+                          </Badge>
+                        </div>
+                      </ListCell>
+                      <ListCell on="detail" className="md:py-2 md:align-top">
+                        {entry.description}
+                        {entry.justification && (
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Justification: {entry.justification}
+                          </p>
+                        )}
+                      </ListCell>
+                      <ListCell
+                        on="note"
+                        className="text-muted-foreground max-md:col-span-2 md:py-2 md:align-top"
+                      >
+                        <span className="md:hidden">By </span>
+                        {performerWords(entry.performedBy)}
+                      </ListCell>
+                    </ListRow>
+                  );
+                })}
+              </ListBody>
+            </ListTable>
           )}
         </CardContent>
       </Card>

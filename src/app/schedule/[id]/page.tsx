@@ -39,6 +39,7 @@ import {
   type ConfirmLine,
   type ConfirmMember,
 } from "@/lib/scenarios/generate-all-confirm";
+import { confirmReplace } from "@/lib/scenarios/replace-confirmed";
 import { formatDateOnly, formatDateRange } from "@/lib/date/display";
 import { hospitalToday } from "@/lib/date/hospital-time";
 import type { NurseGridSource } from "@/lib/schedules/nurse-grid-source";
@@ -371,43 +372,18 @@ export default function ScheduleBuilderPage() {
       assignmentCount,
       waitingRequests: schedule?.waitingRequests,
     });
-    if (next === "start") void startGenerate();
+    if (next === "start") startGenerate();
     else if (next === "ask") setAskReplace(true);
     else openOptions();
   }
 
   const openOptions = () => router.push(`/scenarios?scheduleId=${scheduleId}`);
 
-  // The run is started here and the variants page only follows it (&job=), so
-  // opening, refreshing or going back to that page never starts one.
-  async function startGenerate() {
+  // The variants page starts the run (&start=1) and shows its progress. Started
+  // here, a long run kept the server too busy to open that page until it was over.
+  function startGenerate() {
     setStarting(true);
-    try {
-      const res = await fetch("/api/scenarios/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scheduleId }),
-      });
-      const data = await res.json().catch(() => ({}));
-      // A run already under way is refused with its job: follow that one.
-      if (typeof data.jobId === "string") {
-        router.push(`/scenarios?scheduleId=${scheduleId}&job=${data.jobId}`);
-        return;
-      }
-      addToast({
-        title: "Could not generate the schedule",
-        description: errorTextFrom(data, "Please try again."),
-        variant: "error",
-      });
-    } catch {
-      addToast({
-        title: "Could not generate the schedule",
-        description: "Please try again.",
-        variant: "error",
-      });
-    } finally {
-      setStarting(false);
-    }
+    router.push(`/scenarios?scheduleId=${scheduleId}&start=1`);
   }
 
   // The run replaces every listed unit's schedule, and the server does not
@@ -1486,7 +1462,8 @@ export default function ScheduleBuilderPage() {
         }}
         onConfirm={() => {
           setAskReplace(false);
-          void startGenerate();
+          confirmReplace(scheduleId);
+          startGenerate();
         }}
       />
       {/* Reason prompt for changes to a published schedule */}

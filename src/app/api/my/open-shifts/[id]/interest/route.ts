@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { findCandidatesForShift } from "@/lib/coverage/find-candidates";
 import { handsClosed } from "@/lib/coverage/actionable-place";
 import { decidePlace } from "@/lib/coverage/place-check";
+import { isPracticeEntry } from "@/lib/onboarding/practice-marker";
 import { logAuditEvent } from "@/lib/audit/logger";
 
 /**
@@ -69,7 +70,7 @@ export async function POST(
     .from(openShift)
     .where(eq(openShift.id, id))
     .get();
-  if (!existing) {
+  if (!existing || isPracticeEntry(existing)) {
     return NextResponse.json(
       { error: "Open shift not found" },
       { status: 404 },
@@ -91,9 +92,9 @@ export async function POST(
     existing.originalStaffId,
     Infinity,
   );
-  if (!candidates.some((c) => c.staffId === staffId)) {
-    // The same check, for its reasons. Agency staff pass it but are booked by
-    // the manager, so they are never on the list.
+  // Agency staff may pass the rules but are booked by the manager.
+  if (!candidates.some((c) => c.staffId === staffId && c.source !== "agency")) {
+    // The same check, for its reasons.
     const { refusal } = decidePlace(
       existing.shiftId,
       existing.originalStaffId,

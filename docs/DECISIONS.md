@@ -1276,6 +1276,10 @@ no-overtime group is a one-line change, and the tests that pin today's order
 are `coverage/scoring.test.ts` ("byCostOrder") and
 `callouts/escalation-candidates.test.ts` ("agency is always last").
 
+Superseded in part 2026-12-27 (1.41.10): the founder wants an agency nurse who can
+take the shift always shown as an option. The order stands; the window now shows the
+best one under the three staff nurses (`shownCandidates`), as on Open Shifts.
+
 ## 2026-12-12 — In the callout list, a nurse already working that day is listed below those who can be assigned
 
 Found while checking the agency-last change above in the app: Teresa Holloway
@@ -2401,8 +2405,8 @@ something changed, and that the schedule page has today's.
   either.
 - Applying an option writes its own rows again, so the schedule counts as unchanged
   from there, unless places were left open because of leave approved since.
-- Limit: "Remove practice examples" deletes its rows without log entries, so it does
-  not bring up the line.
+- Limit: "Remove practice examples" deletes the replacements' rows without log
+  entries, so it does not bring up the line.
 
 ## 2026-12-24 — The leader summary only reads, and defines nothing of its own
 
@@ -2591,3 +2595,24 @@ make it".
   note above the grid from 1.41.4, because Publish is at the top. It stays information: no dialog, no count, no color.
 
 If wrong: the call of `asShownInFairness` in `runner.ts` is the only place.
+
+## 2026-12-27: the sample the app hands out is smaller than the test roster
+
+The download leaves out three nurses (`DEMO_LEFT_OUT`: Brenda Jenkins, Tamara
+Hughes, Leah Hartman) and changes two (`DEMO_CHANGES`: Emily Cooper part-time,
+Naomi Whitaker offering five days), so that a first schedule shows two options,
+as the founder asked, and Fairness Optimized puts no regular nurse over the
+weekend limit or on more than 2 weekends in a row. The pending week of vacation
+is Yolanda Long's. The full roster of 46 stays the default in the code because
+about 70 tests are measured on it.
+
+A first choice the same day (Laura Peterson, Raymond Patterson, Renee Foster and
+Leah Hartman left out) showed both options, but on 24 of 26 import dates the
+Fairness card had a Med-Surg nurse over the limit, Rebecca Hall on 4 weekends of
+4 on some: with one RN fewer, the charge nurses carry the weekends. The sample
+now was run on 40 import dates, December 2026 to May 2027, first 4-week schedule
+of each unit: both options, nobody over, no gap, no hard-rule violation and no
+agency in Fairness Optimized on all 40. This is a property of the sample, not of
+the generator: on a tighter roster a nurse at her contract hours can still be
+over the limit (`handOffExtraWeekends` gives no weekend to agency when that
+leaves her below contract, 1.27.0).

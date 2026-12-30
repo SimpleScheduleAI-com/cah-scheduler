@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useRef, Suspense } from "react";
 import { formatDay } from "@/lib/date/display";
 import { countOf } from "@/lib/text/count";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { applyRefusal } from "@/lib/schedules/replace-reasons";
+import { errorTextFrom } from "@/lib/api-error";
 import { fetchJson } from "@/lib/fetch-json";
+import { cn } from "@/lib/utils";
 import {
   groupView,
   memberStatusLabel,
@@ -31,6 +33,7 @@ import {
   closesRequestsLines,
   type WaitingRequests,
 } from "@/lib/scenarios/generate-all-confirm";
+import { takeReplaceConfirmed } from "@/lib/scenarios/replace-confirmed";
 import { GenerateAllDialog } from "@/components/schedule/generate-all-dialog";
 import { ReplaceDraftDialog } from "@/components/schedule/replace-draft-dialog";
 import { ClosesRequests } from "@/components/schedule/closes-requests";
@@ -60,6 +63,7 @@ import {
   type VariantFacts,
 } from "@/lib/scenarios/variant-facts";
 import type { FairnessFigures } from "@/lib/scenarios/fairness-order";
+import type { PerDiemUse } from "@/lib/scenarios/per-diem-use";
 import {
   CONTRACT_CUT_NOTE,
   LEGACY_SENTENCE,
@@ -72,29 +76,27 @@ import {
   costDescription,
   costIntro,
   extraHoursNote,
-  finalFillFolded,
-  historyLine,
-  laterSchedulesLine,
   sortedContractCuts,
   isLegacySchedule,
-  lessFairLine,
+  lessFairRows,
+  optionDetail,
   overtimeLine,
-  pastContractNote,
+  pastContractFolded,
   preferencesLine,
   statusBadge,
   variantGridClass,
   visibleCards,
-  weekendDaysOffFolded,
-  weekendHandOffFolded,
-  weekendKeptWithAgencyLine,
-  weekendLimitLine,
   weekendLine,
-  weekendRunsLine,
-  weekendsInARow,
+  weekendSummaryLine,
+  type CompareRow,
 } from "@/lib/scenarios/variant-wording";
-import { FoldedNote } from "@/components/schedule/folded-line";
+import {
+  LessFairTable,
+  OptionDetail,
+  Reasons,
+  Why,
+} from "@/components/scenarios/option-detail";
 import { StaleFiguresNote } from "@/components/schedule/stale-figures-note";
-import { WeekendShareNote } from "@/components/schedule/weekend-share-note";
 import {
   ESTIMATE_LINE,
   costDifferenceLine,
@@ -123,8 +125,12 @@ interface Scenario {
   runsIntoNextLine?: string | null;
   /** Per-diem nurses with more weekends than a regular nurse may work; null when none. */
   perDiemWeekendsLine?: string | null;
-  /** Flags an offered Cost row has more of than Fairness Optimized; null when none. */
-  alsoWorseLine?: string | null;
+  /** Shifts per-diem nurses work, or why none; absent from an older response. */
+  perDiemLine?: string;
+  /** Each per-diem nurse's shifts in the option and days offered. */
+  perDiemNurses?: PerDiemUse["nurses"];
+  /** Flags an offered Cost row has more of than Fairness Optimized. */
+  alsoWorseRows?: CompareRow[];
   id: string;
   scheduleId: string;
   name: string;
@@ -175,6 +181,7 @@ interface Scenario {
 
 interface JobStatus {
   jobId: string;
+  scheduleId: string;
   status: "pending" | "running" | "completed" | "failed";
   progress: number;
   currentPhase: string | null;
@@ -189,6 +196,8 @@ interface JobStatus {
     shortByRole?: string;
     reasons: string[];
   }[];
+  /** When the run began, by this browser's clock. */
+  since: number;
 }
 
 /** One draft of the group "Generate all units for these dates" runs, with its latest job. */
@@ -222,14 +231,23 @@ interface LeftAloneDraft {
   unit: string;
 }
 
-const startingJob = (jobId: string): JobStatus => ({
+const startingJob = (jobId: string, scheduleId: string): JobStatus => ({
   jobId,
+  scheduleId,
   status: "pending",
   progress: 0,
   currentPhase: "Starting…",
   error: null,
   warnings: [],
+  since: Date.now(),
 });
+
+/** "8 seconds so far": counted here, so it moves also while an answer is slow. */
+function timeSoFar(since: number, now: number): string {
+  const s = Math.max(0, Math.floor((now - since) / 1000));
+  const seconds = countOf(s % 60, "second");
+  return `${s < 60 ? seconds : `${countOf(Math.floor(s / 60), "minute")} ${seconds}`} so far`;
+}
 
 const isActiveJob = (m: GroupMember) =>
   m.job?.status === "pending" || m.job?.status === "running";
@@ -265,6 +283,7 @@ function ScoreBar({ label, score }: { label: string; score: number | null }) {
 
 function ScenariosPageContent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const { addToast } = useToast();
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [selectedScheduleId, setSelectedScheduleId] = useState<string>(
@@ -287,6 +306,8 @@ function ScenariosPageContent() {
   /** What applying the option asked about closes; null: nothing. */
   const [applyCloses, setApplyCloses] = useState<string[] | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // The time now, while a run is under way: see `timeSoFar`.
+  const [now, setNow] = useState(0);
   // Draft schedules with exactly these dates, tightest unit first; "Generate
   // all units" is offered only when there are several.
   const [groupMembers, setGroupMembers] = useState<GroupMember[]>([]);
@@ -300,41 +321,101 @@ function ScenariosPageContent() {
   const [showGroup, setShowGroup] = useState(false);
   const [groupError, setGroupError] = useState<string | null>(null);
   const groupPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const selectedRef = useRef(selectedScheduleId);
+  useEffect(() => {
+    selectedRef.current = selectedScheduleId;
+  }, [selectedScheduleId]);
   const groupIdsRef = useRef<string[]>([]);
   // Opened by "Generate all units" on the schedule page (?group=1): the run may
   // be over before this page has loaded, so its outcome is shown on arrival.
   const arrivedFromGroupStartRef = useRef(searchParams.get("group") === "1");
-  // The run started by "Generate Schedule" on the schedule page (?job=): this
-  // page follows it and never starts one by itself.
+  // A run already started (?job=): this page follows it.
   const arrivedJobRef = useRef(searchParams.get("job"));
+  // Opened by "Generate Schedule" on the schedule page (?start=1): the run is
+  // started here, once, and the address then names its job instead.
+  const startOnArrivalRef = useRef(
+    searchParams.get("start") === "1" && !!searchParams.get("scheduleId"),
+  );
+  const onScreenRef = useRef(true);
+  const openedWithoutScheduleRef = useRef(!searchParams.get("scheduleId"));
+  // The page's address as last set here, and the runs whose end was announced.
+  const addressRef = useRef(`/scenarios?${searchParams}`);
+  const announcedRef = useRef(new Set<string>());
+  // For the functions that follow a run, which outlive a render.
+  const latestRef = useRef({ router, addToast });
+  useEffect(() => {
+    latestRef.current = { router, addToast };
+  });
+
+  /** Names the run in the address, without a step in the browser's history. */
+  const showInAddress = useCallback((scheduleId: string, jobId?: string) => {
+    const address = `/scenarios?scheduleId=${scheduleId}${jobId ? `&job=${jobId}` : ""}`;
+    if (addressRef.current === address) return;
+    addressRef.current = address;
+    latestRef.current.router.replace(address);
+  }, []);
 
   useEffect(() => {
+    // Opened without a schedule: the one being generated now is the one (1.41.10).
+    const underWay = openedWithoutScheduleRef.current
+      ? fetchJson<{ run: { scheduleId: string } | null }>(
+          "/api/scenarios/generate/status?active=1",
+        ).catch(() => null)
+      : null;
     fetch("/api/schedules")
       .then((r) => r.json())
-      .then((all: Schedule[]) => {
+      .then(async (all: Schedule[]) => {
         setSchedules(all);
-        // Opened without a schedule: the only one with options is the one.
+        // Else the only one with options.
         const withOptions = all.filter((s) => s.hasOptions);
-        if (withOptions.length === 1)
-          setSelectedScheduleId((chosen) => chosen || withOptions[0].id);
+        const id =
+          (await underWay)?.run?.scheduleId ??
+          (withOptions.length === 1 ? withOptions[0].id : "");
+        if (id) setSelectedScheduleId((chosen) => chosen || id);
       });
   }, []);
 
+  // Gives the options it read, or null when it could not.
   const fetchScenarios = useCallback(async (scheduleId: string) => {
     setLoading(true);
     setLoadError(null);
     try {
-      setScenarios(
-        await fetchJson<Scenario[]>(`/api/scenarios?scheduleId=${scheduleId}`),
+      const rows = await fetchJson<Scenario[]>(
+        `/api/scenarios?scheduleId=${scheduleId}`,
       );
+      setScenarios(rows);
+      return rows;
     } catch {
       setLoadError(
         "Couldn't load the schedule options. The server may be restarting — try again in a moment.",
       );
+      return null;
     } finally {
       setLoading(false);
     }
   }, []);
+
+  // Once for each run, whichever way it is followed.
+  const announceReady = useCallback(
+    (jobId: string, rows: Scenario[] | null) => {
+      const cards = visibleCards(rows ?? []).length;
+      if (cards === 0 || !onScreenRef.current) return;
+      if (announcedRef.current.has(jobId)) return;
+      announcedRef.current.add(jobId);
+      // Why there is one: the line the page has in place of the second card.
+      const why =
+        cards === 1
+          ? rows!.map((r) => costCheckNote(r)?.line).find(Boolean)
+          : undefined;
+      latestRef.current.addToast({
+        title: cards === 1 ? "One option is ready." : "Two options are ready.",
+        description: why,
+        duration: why ? 10_000 : undefined,
+        variant: "success",
+      });
+    },
+    [],
+  );
 
   useEffect(() => {
     if (selectedScheduleId) {
@@ -361,7 +442,9 @@ function ScenariosPageContent() {
 
   // Stop polling when component unmounts
   useEffect(() => {
+    onScreenRef.current = true;
     return () => {
+      onScreenRef.current = false;
       if (pollRef.current) clearInterval(pollRef.current);
       if (groupPollRef.current) clearInterval(groupPollRef.current);
     };
@@ -401,29 +484,43 @@ function ScenariosPageContent() {
   }
 
   // Polls the group's jobs until none is pending or running, then reloads the
-  // variants of the schedule on screen.
+  // variants of the schedule on screen; also when its own job ends before.
   const startGroupPolling = useCallback(
-    (scheduleId: string) => {
+    (scheduleId: string, now: GroupMember[]) => {
+      const ownIn = (members: GroupMember[]) =>
+        members.find((m) => m.scheduleId === scheduleId);
+      const first = ownIn(now);
+      let ownRuns = !!first && isActiveJob(first);
       stopGroupPolling();
       groupPollRef.current = setInterval(async () => {
-        const members = await fetchGroup(scheduleId);
-        if (members.some(isActiveJob)) return;
-        stopGroupPolling();
-        await fetchScenarios(scheduleId);
-        window.dispatchEvent(new Event("onboarding-refresh"));
+        const members = await lookupGroup(scheduleId);
+        if (members === null) return; // try again at the next look
+        const own = ownIn(members);
+        const ownEnded = ownRuns && !!own && !isActiveJob(own);
+        if (ownEnded) ownRuns = false;
+        const over = !members.some(isActiveJob);
+        if (over) stopGroupPolling();
+        if ((over || ownEnded) && selectedRef.current === scheduleId) {
+          const rows = await fetchScenarios(scheduleId);
+          if (ownEnded && own.job?.status === "completed")
+            announceReady(own.job.jobId, rows);
+        }
+        if (over) window.dispatchEvent(new Event("onboarding-refresh"));
       }, 2000);
     },
-    [fetchGroup, fetchScenarios],
+    [lookupGroup, fetchScenarios, announceReady],
   );
 
-  const selectedRef = useRef(selectedScheduleId);
-  useEffect(() => {
-    selectedRef.current = selectedScheduleId;
-  }, [selectedScheduleId]);
-
   // Reads a job until it is over, then reloads the options of its schedule.
+  // Every run followed goes through here, so its job is in the address however
+  // it was started; it stays there after the run, where it does nothing more.
+  // `runs`: known to be under way. An address alone does not say so, and an end
+  // that was before this page opened is not announced.
   const startPolling = useCallback(
-    (jobId: string, scheduleId: string) => {
+    (jobId: string, scheduleId: string, runs = true) => {
+      // The manager may have gone to another page meanwhile: leave it alone.
+      if (!onScreenRef.current) return;
+      showInAddress(scheduleId, jobId);
       const stop = () => {
         if (pollRef.current) clearInterval(pollRef.current);
         pollRef.current = null;
@@ -442,7 +539,20 @@ function ScenariosPageContent() {
         );
         if (selectedRef.current) void fetchGroup(selectedRef.current);
       };
+      // One look at a time: looks that wait for an answer do not pile up.
+      let looking = false;
       const look = async () => {
+        if (looking) return;
+        looking = true;
+        try {
+          await lookOnce();
+        } catch {
+          // No answer: try again at the next look.
+        } finally {
+          looking = false;
+        }
+      };
+      const lookOnce = async () => {
         const res = await fetch(
           `/api/scenarios/generate/status?jobId=${jobId}`,
         );
@@ -453,22 +563,37 @@ function ScenariosPageContent() {
           return;
         }
         if (!res.ok) return; // try again at the next look
-        const status: JobStatus = await res.json();
-        setJobStatus(status);
-        if (status.status !== "completed" && status.status !== "failed") return;
+        const status: Omit<JobStatus, "since" | "scheduleId"> & {
+          runningSeconds?: number | null;
+        } = await res.json();
+        // A page opened during the run counts from when the run began.
+        const began = Date.now() - (status.runningSeconds ?? 0) * 1000;
+        setJobStatus((shown) => ({
+          ...status,
+          scheduleId,
+          since: Math.min(shown?.since ?? began, began),
+        }));
+        if (status.status !== "completed" && status.status !== "failed") {
+          runs = true;
+          return;
+        }
         over(status.status);
+        // Another schedule may have been chosen meanwhile: its options stay.
+        // After a failed run too: the earlier options may be gone.
+        const rows =
+          selectedRef.current === scheduleId
+            ? await fetchScenarios(scheduleId)
+            : null;
         if (status.status === "completed") {
-          // Another schedule may have been chosen meanwhile: its options stay.
-          if (selectedRef.current === scheduleId)
-            await fetchScenarios(scheduleId);
+          if (runs) announceReady(jobId, rows);
           // Generation done — advance the sidebar next-step beacon.
           window.dispatchEvent(new Event("onboarding-refresh"));
         }
       };
-      pollRef.current = setInterval(look, 2000);
+      pollRef.current = setInterval(look, 1000);
       void look();
     },
-    [fetchGroup, fetchScenarios],
+    [fetchGroup, fetchScenarios, announceReady, showInAddress],
   );
 
   // On choosing a schedule: which schedules share its dates, and whether the
@@ -491,7 +616,8 @@ function ScenariosPageContent() {
       arrivedFromGroupStartRef.current = false;
       groupIdsRef.current = view.shownIds;
       setShowGroup(view.show);
-      if (view.poll) startGroupPolling(selectedScheduleId);
+      if (view.poll) startGroupPolling(selectedScheduleId, members);
+      else stopGroupPolling();
       // A run of this schedule alone that nobody here follows yet.
       const job = members.find((m) => m.scheduleId === selectedScheduleId)?.job;
       if (
@@ -499,7 +625,7 @@ function ScenariosPageContent() {
         !pollRef.current &&
         (job?.status === "pending" || job?.status === "running")
       ) {
-        setJobStatus(startingJob(job.jobId));
+        setJobStatus(startingJob(job.jobId, selectedScheduleId));
         startPolling(job.jobId, selectedScheduleId);
       }
     });
@@ -512,8 +638,8 @@ function ScenariosPageContent() {
     const jobId = arrivedJobRef.current;
     arrivedJobRef.current = null;
     if (!jobId || !selectedScheduleId) return;
-    setJobStatus(startingJob(jobId));
-    startPolling(jobId, selectedScheduleId);
+    setJobStatus(startingJob(jobId, selectedScheduleId));
+    startPolling(jobId, selectedScheduleId, false);
   }, [selectedScheduleId, startPolling]);
 
   // A draft with people on it asks first, as on the schedule page: the run
@@ -521,46 +647,89 @@ function ScenariosPageContent() {
   // starts. A schedule that is not a draft has no group: the server says why.
   async function handleGenerate() {
     if (!selectedScheduleId) return;
+    if (await clearToStart()) await startGenerate();
+  }
+
+  async function clearToStart(): Promise<boolean> {
     setGroupError(null);
     const members = await lookupGroup(selectedScheduleId);
     if (members === null) {
       setGroupError(CANNOT_CHECK_MESSAGE);
-      return;
+      return false;
     }
     const own = members.find((m) => m.scheduleId === selectedScheduleId);
+    // Already under way (this page refreshed while it started): follow it.
+    if (own?.job && isActiveJob(own)) {
+      setJobStatus(startingJob(own.job.jobId, selectedScheduleId));
+      startPolling(own.job.jobId, selectedScheduleId);
+      return false;
+    }
     if (own && decideGenerate({ status: "draft", ...own }) === "ask") {
       setConfirmDraft(own);
-      return;
+      return false;
     }
-    await startGenerate();
+    return true;
   }
 
-  async function startGenerate() {
+  // No list of what it depends on: the ref lets it through once, also when
+  // React runs effects twice in development.
+  useEffect(() => {
+    if (!startOnArrivalRef.current) return;
+    startOnArrivalRef.current = false;
+    void startOnArrival();
+  });
+
+  // The bar shows at once. The question was answered on the schedule page; when
+  // it was not (an address typed or refreshed), this page checks and asks.
+  async function startOnArrival() {
+    setJobStatus(startingJob("", selectedScheduleId));
+    const mayStart =
+      takeReplaceConfirmed(selectedScheduleId) || (await clearToStart());
+    // Unless a run found under way is followed by now.
+    if (!mayStart) setJobStatus((job) => (job?.jobId ? job : null));
+    if (mayStart) await startGenerate(true);
+    // Nothing runs: a refresh must not start it either.
+    if (onScreenRef.current && /[?&]start=1/.test(addressRef.current))
+      showInAddress(selectedScheduleId);
+  }
+
+  async function startGenerate(onArrival = false): Promise<void> {
     if (!selectedScheduleId) return;
     // A new generation replaces the list of the last all-units run.
     groupIdsRef.current = [];
     setShowGroup(false);
-    setJobStatus(startingJob(""));
+    setJobStatus(startingJob("", selectedScheduleId));
 
-    const res = await fetch("/api/scenarios/generate", {
+    const data = await fetch("/api/scenarios/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ scheduleId: selectedScheduleId }),
-    });
+    })
+      .then((res) => res.json())
+      .catch(() => ({}));
+    if (!onScreenRef.current) return;
 
-    if (!res.ok) {
-      const err = await res.json();
-      setJobStatus((prev) => ({
-        ...prev!,
-        status: "failed",
-        error: err.error ?? "Unknown error",
+    // A run already under way is refused with its job: follow that one.
+    if (typeof data.jobId === "string") {
+      setJobStatus((shown) => ({
+        ...startingJob(data.jobId, selectedScheduleId),
+        since: shown?.since ?? Date.now(),
       }));
+      startPolling(data.jobId, selectedScheduleId);
       return;
     }
-
-    const { jobId } = await res.json();
-    setJobStatus((prev) => ({ ...prev!, jobId, status: "pending" }));
-    startPolling(jobId, selectedScheduleId);
+    const error = errorTextFrom(data, "Please try again.");
+    setJobStatus({
+      ...startingJob("", selectedScheduleId),
+      status: "failed",
+      error,
+    });
+    if (onArrival)
+      addToast({
+        title: "Could not generate the schedule",
+        description: error,
+        variant: "error",
+      });
   }
 
   // The run replaces every listed unit's schedule, and the server does not
@@ -599,7 +768,7 @@ function ScenariosPageContent() {
     const members = await fetchGroup(selectedScheduleId);
     groupIdsRef.current = members.map((m) => m.scheduleId);
     setShowGroup(true);
-    startGroupPolling(selectedScheduleId);
+    startGroupPolling(selectedScheduleId, members);
   }
 
   // An option with contract cuts (1.28.0) asks for the reason first; the
@@ -687,6 +856,21 @@ function ScenariosPageContent() {
   const noOptions = noOptionsWords(groupMembers, selectedScheduleId);
   const isGenerating =
     jobStatus?.status === "pending" || jobStatus?.status === "running";
+  useEffect(() => {
+    if (!isGenerating) return;
+    const tick = () => setNow(Date.now());
+    tick();
+    const clock = setInterval(tick, 1000);
+    return () => clearInterval(clock);
+  }, [isGenerating]);
+
+  // The cards are of the run before while this schedule is generated again; the
+  // server refuses to apply one until that is over (`generationBlock`).
+  const cardsAreEarlier =
+    (isGenerating && jobStatus?.scheduleId === selectedScheduleId) ||
+    groupMembers.some(
+      (m) => m.scheduleId === selectedScheduleId && isActiveJob(m),
+    );
 
   // Why no option can be applied to the schedule on screen (it is not a draft).
   const notADraft = applyRefusal(selectedSchedule?.status ?? "draft");
@@ -958,8 +1142,8 @@ function ScenariosPageContent() {
                     )}
                     {jobStatus.currentPhase ?? "Starting…"}
                   </span>
-                  <span className="text-sm text-muted-foreground">
-                    {jobStatus.progress}%
+                  <span className="text-sm text-muted-foreground tabular-nums">
+                    {timeSoFar(jobStatus.since, now)}
                   </span>
                 </div>
                 <div className="h-3 w-full rounded-full bg-muted overflow-hidden shadow-inner">
@@ -1153,7 +1337,17 @@ function ScenariosPageContent() {
               </span>
             </h2>
           )}
-          <div className={variantGridClass(visibleCards(scenarios).length)}>
+          {cardsAreEarlier && scenarios.length > 0 && (
+            <p role="status" className="mb-3 text-sm font-medium">
+              These are the options from the last run. New ones are being built.
+            </p>
+          )}
+          <div
+            className={cn(
+              variantGridClass(visibleCards(scenarios).length),
+              cardsAreEarlier && "opacity-50 grayscale",
+            )}
+          >
             {visibleCards(scenarios).map((s) => {
               const description = s.notOffered
                 ? variantDescription(s.description, true, s.notOfferedReason)
@@ -1169,34 +1363,27 @@ function ScenariosPageContent() {
                     },
                   );
               // Every line below is finished by a helper; null means no line.
-              // Weekends worked against the limit (1.26.0); options stored
-              // before it show their weekend-shift line instead.
+              // The top of the card: six short lines. Options stored before
+              // 1.24.0 show their weekend-shift line instead of the summary.
               const weekend = s.fairnessFigures
-                ? (weekendLimitLine(s.fairnessFigures, s.figureNames) ??
-                  weekendLine(s.facts, s.fairnessFigures, s.figureNames))
+                ? (weekendSummaryLine(
+                    s.fairnessFigures,
+                    s.figureNames,
+                    !!s.runsIntoNextLine,
+                  ) ?? weekendLine(s.facts, s.fairnessFigures, s.figureNames))
                 : null;
-              const weekendHandOff = s.fairnessFigures
-                ? weekendHandOffFolded(s.fairnessFigures)
-                : null;
-              const weekendKept = s.fairnessFigures
-                ? weekendKeptWithAgencyLine(s.fairnessFigures)
-                : null;
-              // A charge nurse or supervisor added to a full shift in the
-              // final check (1.27.1); absent on options stored before.
-              const finalFill = s.fairnessFigures
-                ? finalFillFolded(s.fairnessFigures)
-                : null;
-              const weekendRuns = weekendsInARow(
-                s.fairnessFigures &&
-                  weekendRunsLine(s.fairnessFigures, s.figureNames),
-                s.runsIntoNextLine ?? null,
-              );
-              // The earlier schedules read when it was generated (1.34.0).
-              const history = historyLine(s.fairnessFigures?.history);
-              // The later ones, when some were there already (1.41.1).
-              const laterSchedules = laterSchedulesLine(
-                s.fairnessFigures?.history,
-              );
+              // Everything else, under headings, behind "More detail".
+              const detail = s.fairnessFigures
+                ? optionDetail({
+                    figures: s.fairnessFigures,
+                    names: s.figureNames,
+                    facts: s.facts,
+                    runsIntoNextLine: s.runsIntoNextLine,
+                    perDiemWeekendsLine: s.perDiemWeekendsLine,
+                    perDiemNurses: s.perDiemNurses,
+                  })
+                : [];
+              const missingRates = s.estimatedCost?.uncosted.staffCount ?? 0;
               const badge = statusBadge(s.status);
               const costDifference = costDifferenceLine(
                 s.costDifferenceFromFairness,
@@ -1211,7 +1398,10 @@ function ScenariosPageContent() {
                 s.fairnessAssignments !== null
                   ? changesSentence(s.changedAssignments, s.fairnessAssignments)
                   : null;
-              const lessFair = s.comparison ? lessFairLine(s.comparison) : null;
+              const lessFair = [
+                ...(s.comparison ? lessFairRows(s.comparison) : []),
+                ...(s.alsoWorseRows ?? []),
+              ];
               // A Cost option offered with contract cuts (1.28.0): who loses
               // hours and ends under contract; null on every other card.
               const cutsWarning = s.notOffered
@@ -1222,7 +1412,7 @@ function ScenariosPageContent() {
               // it gives more of them.
               const pastContract =
                 s.name === SCENARIO_NAMES.fair
-                  ? pastContractNote(s.fairnessFigures, s.figureNames)
+                  ? pastContractFolded(s.fairnessFigures, s.figureNames)
                   : null;
               const extraHours = s.notOffered
                 ? null
@@ -1288,62 +1478,44 @@ function ScenariosPageContent() {
                           <p>
                             {preferencesLine(s.fairnessFigures, s.figureNames)}
                           </p>
-                          <FoldedNote
-                            line={weekendDaysOffFolded(s.fairnessFigures)}
-                          />
-                          {weekendRuns && <p>{weekendRuns}</p>}
                           {weekend && <p>{weekend}</p>}
-                          {s.perDiemWeekendsLine && (
-                            <p>{s.perDiemWeekendsLine}</p>
-                          )}
-                          <WeekendShareNote
-                            share={s.fairnessFigures?.weekendShare}
-                            holidays={s.fairnessFigures?.holidayShare}
-                            names={s.figureNames}
-                            where="generated"
-                          />
-                          <FoldedNote line={weekendHandOff} />
-                          {weekendKept && (
-                            <p className="text-xs text-muted-foreground">
-                              {weekendKept}
-                            </p>
-                          )}
-                          <FoldedNote line={finalFill} />
-                          {history && (
-                            <p className="text-xs text-muted-foreground">
-                              {history}
-                            </p>
-                          )}
-                          {laterSchedules && (
-                            <p className="text-xs text-muted-foreground">
-                              {laterSchedules}
-                            </p>
-                          )}
                         </>
                       )}
                       <p>{agencyLine(s.facts)}</p>
-                      <NursesNoteText note={pastContract} />
-                      {s.status === "selected" && nowLine && (
-                        <p className="text-xs text-muted-foreground">
-                          {nowLine}
-                        </p>
-                      )}
-                      {s.estimatedCost &&
-                        s.estimatedCost.uncosted.staffCount > 0 && (
+                      {s.perDiemLine && <p>{s.perDiemLine}</p>}
+                    </div>
+
+                    {(pastContract ||
+                      (s.status === "selected" && nowLine) ||
+                      missingRates > 0) && (
+                      <div className="space-y-0.5 text-sm break-words">
+                        <NursesNoteText note={pastContract} />
+                        {pastContract && (
+                          <Why ask={pastContract.ask}>
+                            <p>It would have meant one of these:</p>
+                            <Reasons reasons={pastContract.reasons} />
+                          </Why>
+                        )}
+                        {s.status === "selected" && nowLine && (
+                          <p className="text-xs text-muted-foreground">
+                            {nowLine}
+                          </p>
+                        )}
+                        {missingRates > 0 && (
                           <p className="text-xs text-muted-foreground">
                             {missingRateNote(
-                              s.estimatedCost.uncosted.staffCount,
+                              missingRates,
                               s.estimatedCost.uncosted.hours,
                             )}
                           </p>
                         )}
-                    </div>
+                      </div>
+                    )}
 
                     {(costDifference ||
                       costlier ||
-                      lessFair ||
+                      lessFair.length > 0 ||
                       extraHours ||
-                      s.alsoWorseLine ||
                       changesLine) && (
                       <div className="space-y-1 border-t pt-2 text-sm break-words">
                         {costDifference && <p>{costDifference}</p>}
@@ -1353,8 +1525,7 @@ function ScenariosPageContent() {
                           </p>
                         )}
                         <NursesNoteText note={extraHours} />
-                        {lessFair && <p>{lessFair}</p>}
-                        {s.alsoWorseLine && <p>{s.alsoWorseLine}</p>}
+                        <LessFairTable rows={lessFair} />
                         {changesLine && (
                           <p className="text-xs text-muted-foreground">
                             {changesLine}
@@ -1398,6 +1569,8 @@ function ScenariosPageContent() {
                       </details>
                     )}
 
+                    <OptionDetail sections={detail} />
+
                     <details className="border-t pt-2">
                       <summary className="cursor-pointer text-sm font-medium">
                         Score details
@@ -1406,12 +1579,12 @@ function ScenariosPageContent() {
                         <ScoreBar label="Coverage" score={s.coverageScore} />
                         <ScoreBar label="Cost" score={s.costScore} />
                         <ScoreBar
-                          label="Preferences met"
+                          label="All wishes met"
                           score={s.preferenceScore}
                         />
                         <p className="text-xs text-muted-foreground">
-                          Preferences met: all wishes, weekend days off
-                          included.
+                          All wishes met: the share of all wishes on the shifts
+                          worked, weekend days off included.
                         </p>
                         <ScoreBar label="Skill Mix" score={s.skillMixScore} />
                       </div>
@@ -1433,7 +1606,7 @@ function ScenariosPageContent() {
                             <Button
                               size="sm"
                               onClick={() => requestApply(s)}
-                              disabled={applyingId === s.id}
+                              disabled={applyingId === s.id || cardsAreEarlier}
                             >
                               {applyingId === s.id ? "Applying…" : "Apply"}
                             </Button>
@@ -1443,6 +1616,7 @@ function ScenariosPageContent() {
                               size="sm"
                               variant="outline"
                               onClick={() => handleReject(s.id)}
+                              disabled={cardsAreEarlier}
                             >
                               Reject
                             </Button>

@@ -9,10 +9,13 @@ import { Button } from "@/components/ui/button";
 import { InfoTip, TERM_HELP } from "@/components/ui/info-tip";
 import { SkeletonCard } from "@/components/ui/skeleton";
 import { DoughnutChart } from "@/components/ui/doughnut-chart";
+import { useToast } from "@/components/ui/toast";
 import { useOnboarding } from "@/lib/onboarding/use-onboarding";
 import {
-  LEARN_STEPS,
   learnProgress,
+  learnSteps,
+  practiceRemovedMessage,
+  skippedLines,
   gettingStartedSteps,
 } from "@/lib/onboarding/guide";
 import {
@@ -153,6 +156,7 @@ function scheduleHeading(info: ShownInfo | null, unit?: string): string {
 }
 
 export default function DashboardPage() {
+  const { addToast } = useToast();
   const {
     guide,
     counts,
@@ -173,7 +177,8 @@ export default function DashboardPage() {
   // Practice-mode UI state for the Learn card v2.
   const [practiceError, setPracticeError] = useState<string | null>(null);
   const [practiceBusy, setPracticeBusy] = useState(false);
-  const [practiceRemovedMsg, setPracticeRemovedMsg] = useState(false);
+  /** What the last press of Remove could not put back; stays on the card. */
+  const [practiceNote, setPracticeNote] = useState<string | null>(null);
 
   // Only the answer to the latest request is used: with quick clicks on the
   // unit switcher an older, slower answer must not replace a newer one.
@@ -245,10 +250,13 @@ export default function DashboardPage() {
 
   async function handleStartPractice() {
     setPracticeError(null);
+    setPracticeNote(null);
     setPracticeBusy(true);
     const err = await startPractice();
     setPracticeBusy(false);
     if (err) setPracticeError(err);
+    // A sick call is on the schedule at once.
+    else fetchDashboard();
   }
 
   async function handleRemovePractice() {
@@ -259,13 +267,14 @@ export default function DashboardPage() {
     // removed mid-tutorial, the cleared flags return the card to its
     // "Start practice mode" state on the next render (no half-done checklist).
     const wasAllComplete = learnProgress(practice, visits).allComplete;
-    await removePractice();
+    const kept = await removePractice();
     setPracticeBusy(false);
-    if (wasAllComplete) {
-      dismissLearn();
-    } else {
-      setPracticeRemovedMsg(true);
-    }
+    const message = practiceRemovedMessage(kept);
+    addToast({ ...message, duration: kept?.length ? 20_000 : 8_000 });
+    setPracticeNote(message.variant === "success" ? null : message.description);
+    if (!kept) return;
+    fetchDashboard();
+    if (kept.length === 0 && wasAllComplete) dismissLearn();
   }
 
   if (loadError) {
@@ -920,7 +929,7 @@ export default function DashboardPage() {
                         by acting on a few clearly-labeled example requests.
                       </p>
                       <ul className="mt-4 space-y-3">
-                        {LEARN_STEPS.map((item) => (
+                        {learnSteps(practice).map((item) => (
                           <li key={item.key} className="flex items-start gap-3">
                             <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-primary/40 text-[10px] font-bold text-primary">
                               {item.order}
@@ -950,8 +959,19 @@ export default function DashboardPage() {
                         {practiceBusy ? "Starting…" : "Start practice mode"}
                       </Button>
                       {practiceError && (
-                        <p className="mt-2 text-xs text-destructive">
+                        <p
+                          role="status"
+                          className="mt-2 text-sm text-muted-foreground"
+                        >
                           {practiceError}
+                        </p>
+                      )}
+                      {practiceNote && (
+                        <p
+                          role="status"
+                          className="mt-2 text-sm text-muted-foreground"
+                        >
+                          {practiceNote}
                         </p>
                       )}
                     </>
@@ -960,10 +980,10 @@ export default function DashboardPage() {
                       <p className="mt-0.5 text-sm text-muted-foreground">
                         {learnDone.allComplete
                           ? "Remove the practice entries to finish."
-                          : `Practice in progress — ${learnDone.completedCount} of 6 steps done. Follow the highlighted next step in the sidebar.`}
+                          : `Practice in progress — ${learnDone.completedCount} of ${learnDone.total} steps done. Follow the highlighted next step in the sidebar.`}
                       </p>
                       <ul className="mt-4 space-y-3">
-                        {LEARN_STEPS.map((item) => {
+                        {learnSteps(practice).map((item) => {
                           const done = learnDone.done[item.key];
                           return (
                             <li
@@ -1016,6 +1036,14 @@ export default function DashboardPage() {
                           );
                         })}
                       </ul>
+                      {skippedLines(practice).map((line) => (
+                        <p
+                          key={line}
+                          className="mt-3 text-xs text-muted-foreground"
+                        >
+                          {line}
+                        </p>
+                      ))}
                       <Button
                         variant="outline"
                         className="mt-4"
@@ -1027,10 +1055,12 @@ export default function DashboardPage() {
                           ? "Removing…"
                           : "Remove my practice entries"}
                       </Button>
-                      {practiceRemovedMsg && (
-                        <p className="mt-2 text-xs text-green-700 dark:text-green-400">
-                          Practice entries removed — your schedule is back to
-                          normal.
+                      {practiceNote && (
+                        <p
+                          role="status"
+                          className="mt-2 text-sm text-muted-foreground"
+                        >
+                          {practiceNote}
                         </p>
                       )}
                     </>

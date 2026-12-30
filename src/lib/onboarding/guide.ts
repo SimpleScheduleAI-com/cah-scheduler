@@ -33,44 +33,58 @@ export interface GuideFlags {
 
 export type Stage = "S0" | "S1" | "S2" | "S3" | "S4" | "S5" | "S6" | "S7";
 
+/** A practice leave, with the unit's callout threshold in days. */
+interface PracticeLeave {
+  id: string;
+  status: string;
+  staffName?: string | null;
+  date?: string | null;
+  thresholdDays?: number;
+}
+
+/** A step practice mode has no example for: "Skipped: <why>." */
+export interface PracticeSkip {
+  step: LearnStepKey;
+  why: string;
+}
+
 /**
- * Status of the seeded practice chain (GET /api/practice-examples). The
- * generated records appear only after the manager approves the practice leaves:
- * approving Leave A creates `generatedCallout`, Leave B creates
- * `generatedOpenShift`. This is what makes the causal chain the curriculum.
+ * Status of the seeded practice chain (GET /api/practice-examples). When the
+ * schedule has a shift inside the callout threshold, approving Leave A creates
+ * `generatedCallout`; otherwise there is no Leave A and the callout is a sick call
+ * made at the start (`direct`). Approving Leave B creates `generatedOpenShift`.
  */
 export interface PracticeStatus {
   active: boolean;
   items: {
-    /** staffName + date are joined server-side so the nudge can name the actual
-     *  nurse and shift; both may be null for older seeded data (pre-join). */
-    leaveA: {
-      id: string;
-      status: string;
-      staffName?: string | null;
-      date?: string | null;
-    } | null;
-    leaveB: {
-      id: string;
-      status: string;
-      staffName?: string | null;
-      date?: string | null;
-    } | null;
+    /** Names and dates let the nudge name the actual nurse and shift; they may be
+     *  absent in older data. */
+    leaveA: PracticeLeave | null;
+    leaveB: PracticeLeave | null;
     swap: {
       id: string;
       status: string;
       requestingName?: string | null;
       targetName?: string | null;
+      /** Why approving would be refused now: a rule, or a shift that changed since. */
+      blocked?: "rule" | "changed" | null;
     } | null;
-    generatedCallout: { id: string; status: string } | null;
+    generatedCallout: (PracticeLeave & { direct?: boolean }) | null;
     generatedOpenShift: { id: string; status: string } | null;
   };
+  /** Steps the schedule has no shift for, decided at the start. */
+  skipped?: PracticeSkip[];
 }
 
-/** Local per-step visit flags set once a page is seen while practice is active. */
+/**
+ * What the manager said with a button of the banner, never by opening a page: "move
+ * on" from an example that is still open, or "done" with the census and the audit
+ * trail.
+ */
 export interface LearnVisitFlags {
   callouts: boolean;
   openShifts: boolean;
+  swaps?: boolean;
   census: boolean;
   audit: boolean;
 }
@@ -329,7 +343,8 @@ export interface LearnStep {
  * The six daily tools, in the order the tutorial teaches them. The order is the
  * causal chain: approving a short-notice leave makes a callout; a planned one
  * makes an open shift; then swaps, census, and finally the audit trail that
- * recorded everything.
+ * recorded everything. The blurbs are true before practice starts; `learnSteps`
+ * says what was made.
  */
 export const LEARN_STEPS: readonly LearnStep[] = [
   {
@@ -338,7 +353,7 @@ export const LEARN_STEPS: readonly LearnStep[] = [
     href: "/leave",
     title: "Approve time off",
     blurb:
-      "Two example requests. Approve the short-notice one and it becomes a callout; approve the planned one and it becomes an open shift.",
+      "Approve an example request and the app asks for cover: a callout when the shift is close, an open shift when there is time to plan.",
   },
   {
     key: "callouts",
@@ -346,7 +361,7 @@ export const LEARN_STEPS: readonly LearnStep[] = [
     href: "/callouts",
     title: "Handle a callout",
     blurb:
-      "The callout you just created. Open it to review the ranked replacement candidates, the way you would for a real short-notice gap.",
+      "A nurse is out at short notice. Open the callout to review the ranked replacement candidates, the way you would for a real gap.",
   },
   {
     key: "open-shifts",
@@ -354,7 +369,7 @@ export const LEARN_STEPS: readonly LearnStep[] = [
     href: "/open-shifts",
     title: "Fill an open shift",
     blurb:
-      "The planned leave landed here instead of Callouts — beyond the 7-day callout threshold, so you have time to plan coverage, not escalate.",
+      "Planned leave lands here instead of Callouts. The shift is beyond your unit's callout threshold, so you have time to plan coverage, not escalate.",
   },
   {
     key: "swaps",
@@ -382,14 +397,65 @@ export const LEARN_STEPS: readonly LearnStep[] = [
   },
 ] as const;
 
+const DEFAULT_THRESHOLD = 7;
+
+/** "1 day", "7 days". */
+export const dayCount = (n: number): string => `${n} day${n === 1 ? "" : "s"}`;
+
+/** What the examples of this run are, where the general blurb does not say it. */
+function blurbFor(key: LearnStepKey, items: PracticeStatus["items"]) {
+  const { leaveA, leaveB, generatedCallout } = items;
+  const within = `within ${dayCount(leaveB?.thresholdDays ?? DEFAULT_THRESHOLD)} of the shift`;
+  if (key === "leave" && leaveA && leaveB)
+    return "Two example requests. Approve the short-notice one and it becomes a callout; approve the planned one and it becomes an open shift.";
+  if (key === "leave" && leaveA)
+    return "One short-notice example request. Approve it and it becomes a callout.";
+  if (key === "leave" && leaveB)
+    return `One planned example request. Approve it and it becomes an open shift. Leave approved ${within} (your unit's setting) goes to Callouts in the same way.`;
+  if (key === "callouts" && generatedCallout?.direct)
+    return "A nurse called in sick for a coming shift. Open the callout to review the ranked replacement candidates, the way you would for a real gap.";
+  if (key === "callouts")
+    return "The callout your approval creates. Open it to review the ranked replacement candidates, the way you would for a real short-notice gap.";
+  if (key === "open-shifts")
+    return `The planned leave lands here instead of Callouts. The shift is more than ${dayCount(leaveB?.thresholdDays ?? DEFAULT_THRESHOLD)} away, so you have time to plan coverage, not escalate.`;
+  return null;
+}
+
+/**
+ * The steps of this run, numbered from 1: all six before practice starts, and
+ * without those that have no example (`skipped`) once it has.
+ */
+export function learnSteps(
+  practice: PracticeStatus | null | undefined,
+): LearnStep[] {
+  if (!practice?.active) return [...LEARN_STEPS];
+  const skipped = new Set(practice.skipped?.map((x) => x.step));
+  return LEARN_STEPS.filter((st) => !skipped.has(st.key)).map((st, i) => ({
+    ...st,
+    order: i + 1,
+    blurb: blurbFor(st.key, practice.items) ?? st.blurb,
+  }));
+}
+
+/** One line for each step without an example, for the panel. */
+export const skippedLines = (
+  practice: PracticeStatus | null | undefined,
+): string[] =>
+  (practice?.active ? (practice.skipped ?? []) : []).map(
+    ({ step, why }) =>
+      `Skipped: ${LEARN_STEPS.find((st) => st.key === step)!.title}. The reason: ${why}.`,
+  );
+
 export interface LearnProgress {
   /** Completed step keys. */
   done: Record<LearnStepKey, boolean>;
   /** First incomplete step in order, or null when the tutorial is finished. */
   next: LearnStepKey | null;
-  /** How many of the six steps are complete. */
+  /** How many of the steps are complete. */
   completedCount: number;
-  /** All six done. */
+  /** How many steps there are: six, less the skipped ones. */
+  total: number;
+  /** All done. */
   allComplete: boolean;
 }
 
@@ -400,55 +466,58 @@ const NO_VISITS: LearnVisitFlags = {
   audit: false,
 };
 
+/** Open shifts the manager has acted on; the others still wait for somebody. */
+const OPEN_SHIFT_ACTED = ["filled", "cancelled", "approved"];
+
+const answeredWithoutApproval = (leave: PracticeLeave | null): boolean =>
+  !!leave && leave.status !== "pending" && leave.status !== "approved";
+
 /**
- * Derive per-step completion from the practice status + local visit flags.
- * Pure: pass everything in.
+ * Which steps are done, from what the manager did. Opening a page does nothing.
  *
- * 1 leave       — both practice leaves approved (that is what generates 2 & 3).
- * 2 callouts    — the generated callout exists AND the page was visited (or it
- *                 was acted on, i.e. status moved off "open").
- * 3 open-shifts — the generated open shift exists AND the page was visited (or
- *                 it was acted on, i.e. status moved off "pending_approval").
- * 4 swaps       — the practice swap is no longer pending (approved or denied).
- * 5 census      — the census page was visited while practice was active.
- * 6 audit       — the audit page was visited while practice was active.
+ * 1 leave       every practice leave is answered.
+ * 2 callouts    the practice callout is filled or closed.
+ * 3 open-shifts the practice open shift is filled, cancelled, or asked of an agency.
+ * 4 swaps       the practice swap is approved or denied.
+ * 5 census, 6 audit: the manager pressed "done" there.
+ *
+ * Steps 2 to 4 are also done when the manager moved on with the button. Steps 2 and
+ * 3 also when their leave was not approved: then nothing will come to those pages.
  */
 export function learnProgress(
   practice: PracticeStatus | null | undefined,
   visits: LearnVisitFlags = NO_VISITS,
 ): LearnProgress {
   const items = practice?.items;
-
-  const leaveDone =
-    items?.leaveA?.status === "approved" &&
-    items?.leaveB?.status === "approved";
-
+  const leaves = [items?.leaveA, items?.leaveB].filter((l) => !!l);
   const callout = items?.generatedCallout ?? null;
-  const calloutDone =
-    !!callout && (visits.callouts || callout.status !== "open");
-
-  const os = items?.generatedOpenShift ?? null;
-  const openShiftsDone =
-    !!os && (visits.openShifts || os.status !== "pending_approval");
-
-  const swapDone = !!items?.swap && items.swap.status !== "pending";
-
-  const censusDone = visits.census;
-  const auditDone = visits.audit;
+  const open = items?.generatedOpenShift ?? null;
 
   const done: Record<LearnStepKey, boolean> = {
-    leave: !!leaveDone,
-    callouts: !!calloutDone,
-    "open-shifts": !!openShiftsDone,
-    swaps: !!swapDone,
-    census: !!censusDone,
-    audit: !!auditDone,
+    leave: leaves.length > 0 && leaves.every((l) => l!.status !== "pending"),
+    callouts: callout
+      ? visits.callouts || callout.status !== "open"
+      : answeredWithoutApproval(items?.leaveA ?? null),
+    "open-shifts": open
+      ? visits.openShifts || OPEN_SHIFT_ACTED.includes(open.status)
+      : answeredWithoutApproval(items?.leaveB ?? null),
+    swaps: !!items?.swap && (!!visits.swaps || items.swap.status !== "pending"),
+    census: visits.census,
+    audit: visits.audit,
   };
 
-  const next = LEARN_STEPS.find((st) => !done[st.key])?.key ?? null;
-  const completedCount = LEARN_STEPS.filter((st) => done[st.key]).length;
+  const steps = learnSteps(practice);
+  const next = steps.find((st) => !done[st.key])?.key ?? null;
+  const completedCount = steps.filter((st) => done[st.key]).length;
+  const total = steps.length;
 
-  return { done, next, completedCount, allComplete: completedCount === 6 };
+  return {
+    done,
+    next,
+    completedCount,
+    total,
+    allComplete: completedCount === total,
+  };
 }
 
 /** The first incomplete learn step's key, or null when finished. */
@@ -463,7 +532,13 @@ export interface Nudge {
   message: string;
   href?: string;
   linkLabel?: string;
-  action?: "staff-reviewed" | "learn-census-done" | "learn-audit-done";
+  action?:
+    | "staff-reviewed"
+    | "learn-callouts-done"
+    | "learn-open-shifts-done"
+    | "learn-swaps-done"
+    | "learn-census-done"
+    | "learn-audit-done";
   actionLabel?: string;
 }
 
@@ -477,10 +552,31 @@ function isScheduleDetail(pathname: string): boolean {
   return /^\/schedule\/[^/]+$/.test(pathname);
 }
 
-/** Progress suffix shared by every learn-loop nudge: " Step n of 6." */
-function stepSuffix(order: number): string {
-  return ` Step ${order} of 6.`;
-}
+/** How the page of a finished step names the next one. */
+const NEXT_LINES: Record<LearnStepKey, { message: string; linkLabel: string }> =
+  {
+    leave: {
+      message: "Next: answer the practice leave.",
+      linkLabel: "Go to Leave",
+    },
+    callouts: {
+      message: "Next: handle the callout.",
+      linkLabel: "Go to Callouts",
+    },
+    "open-shifts": {
+      message: "Next: the open shift.",
+      linkLabel: "Go to Open Shifts",
+    },
+    swaps: {
+      message: "Next: review the shift swap.",
+      linkLabel: "Go to Shift Swaps",
+    },
+    census: { message: "Next: adjust the census.", linkLabel: "Go to Census" },
+    audit: {
+      message: "Next: read the audit trail.",
+      linkLabel: "Go to Audit Trail",
+    },
+  };
 
 /**
  * Format a "YYYY-MM-DD" leave date as "Mon D" for nudge copy, in a pure, locale-
@@ -513,182 +609,237 @@ function formatNudgeDate(dateStr: string | null | undefined): string | null {
 }
 
 /**
- * The S6 practice-loop nudge for a page. Each page's nudge says what to do, then
- * what happened, then where to go next; wherever the manager wanders, an
- * off-loop page pulls them back to the current step. Assumes practice.active.
+ * The S6 practice-loop nudge for a page. While the step of the page is not done
+ * (`learnProgress`), it says what to do there; once it is, where to go next.
+ * Any other page pulls the manager back to the current step. Assumes
+ * practice.active.
  */
 function getLearnNudge(
   pathname: string,
   practice: PracticeStatus,
   visits: LearnVisitFlags,
 ): Nudge | null {
-  const { items } = practice;
+  const { leaveA, leaveB, swap, ...made } = practice.items;
+  const callout = made.generatedCallout;
+  const openShift = made.generatedOpenShift;
   const progress = learnProgress(practice, visits);
-  const leaveA = items.leaveA;
-  const leaveB = items.leaveB;
+  const steps = learnSteps(practice);
+  /** The step this page teaches; a skipped one has none. */
+  const here = steps.find((st) => pathname.startsWith(st.href));
 
-  // /leave — approve the two practice requests. Copy names the actual seeded
-  // nurses (and Leave A's shift date) when the server-joined names are present,
-  // so the manager acts on the PRACTICE rows and not a real imported request.
-  if (pathname.startsWith("/leave")) {
-    const aApproved = leaveA?.status === "approved";
-    const bApproved = leaveB?.status === "approved";
-    const aName = leaveA?.staffName ?? null;
-    const bName = leaveB?.staffName ?? null;
-    const aDate = formatNudgeDate(leaveA?.date);
-    if (aApproved && bApproved) {
-      return {
-        message:
-          "Done here. Next: handle the callout you just created." +
-          stepSuffix(1),
-        href: "/callouts",
-        linkLabel: "Go to Callouts",
-      };
-    }
-    if (aApproved) {
-      const nextClause = bName
-        ? `Now approve ${bName}'s planned PRACTICE leave too`
-        : "Now approve the planned leave too";
-      return {
-        message:
-          `That shift just became a callout (within 7 days of the shift, your unit's callout threshold). ${nextClause} — it's beyond 7 days, so it becomes an open shift instead.` +
-          stepSuffix(1),
-      };
-    }
-    if (aName) {
-      const dateClause = aDate
-        ? `the shift on ${aDate} is inside your 7-day callout threshold`
-        : "the shift is inside your 7-day callout threshold";
-      const thenClause = bName ? ` Then approve ${bName}'s.` : "";
-      return {
-        message:
-          `Approve ${aName}'s PRACTICE request first — ${dateClause} (a unit setting), so approving creates a callout.${thenClause}` +
-          stepSuffix(1),
-      };
-    }
-    return {
-      message:
-        "Two [PRACTICE] requests below. Approve the short-notice one first — the nurse's shift is inside your 7-day callout threshold (a unit setting), so approving creates a callout." +
-        stepSuffix(1),
-    };
+  if (!here) {
+    const step = steps.find((st) => st.key === progress.next);
+    return step
+      ? {
+          message: `Practice in progress. Next: ${step.title}.`,
+          href: step.href,
+          linkLabel: `Go to ${step.title}`,
+        }
+      : null;
   }
 
-  // /callouts — review the generated callout's ranked candidates.
-  if (pathname.startsWith("/callouts")) {
-    if (!items.generatedCallout) return null;
-    if (visits.callouts || items.generatedCallout.status !== "open") {
-      return {
-        message: "Next: the open shift." + stepSuffix(2),
-        href: "/open-shifts",
-        linkLabel: "Go to Open Shifts",
-      };
-    }
-    return {
-      message:
-        "This callout came from the leave you approved. Open it and review the ranked replacement candidates — that's how you'd fill a real one. Then continue." +
-        stepSuffix(2),
-    };
-  }
+  const say = (message: string, rest: Partial<Nudge> = {}): Nudge => ({
+    message: `${message} Step ${here.order} of ${steps.length}.`,
+    ...rest,
+  });
+  /** From a finished step to the next open one: after it, else one left out before. */
+  const goOn = (what = "Done here."): Nudge => {
+    const open = steps.filter((st) => !progress.done[st.key]);
+    const next = open.find((st) => st.order > here.order) ?? open[0];
+    if (!next)
+      return say(
+        "That's the whole daily loop. Remove your practice entries from the dashboard Learn card whenever you're ready.",
+        { href: "/dashboard", linkLabel: "Back to Dashboard" },
+      );
+    const line = NEXT_LINES[next.key];
+    return say(`${what} ${line.message}`, {
+      href: next.href,
+      linkLabel: line.linkLabel,
+    });
+  };
+  /** A page whose example comes from a leave that is not approved yet. */
+  const afterLeave = (what: string, leave: PracticeLeave | null): Nudge =>
+    say(
+      `${what} appears here once you approve ${leave?.staffName ? `${leave.staffName}'s` : "the"} practice leave.`,
+      { href: "/leave", linkLabel: NEXT_LINES.leave.linkLabel },
+    );
+  const threshold =
+    (leaveA ?? leaveB ?? callout)?.thresholdDays ?? DEFAULT_THRESHOLD;
+  /** Without a short-notice example the rule is said, not shown. */
+  const sameWay = (where: string) =>
+    `Leave approved within ${dayCount(threshold)} of the shift (a unit setting) ${where} in the same way.`;
+  const done = progress.done[here.key];
 
-  // /open-shifts — the planned-leave coverage request.
-  if (pathname.startsWith("/open-shifts")) {
-    if (!items.generatedOpenShift) return null;
-    if (
-      visits.openShifts ||
-      items.generatedOpenShift.status !== "pending_approval"
-    ) {
-      return {
-        message: "Next: review the shift swap." + stepSuffix(3),
-        href: "/swaps",
-        linkLabel: "Go to Shift Swaps",
-      };
+  switch (here.key) {
+    // Copy names the actual nurses and dates when the server knows them, so the
+    // manager acts on the PRACTICE rows and not on a real request.
+    case "leave": {
+      if (done) {
+        const became =
+          leaveB?.status === "approved" && callout?.direct
+            ? " That leave became an open shift."
+            : "";
+        if (progress.done.callouts || !callout)
+          return goOn(`Done here.${became}`);
+        const date = formatNudgeDate(callout.date);
+        const line = callout.direct
+          ? `Next: handle the callout. ${callout.staffName ?? "A nurse"} called in sick for ${date ? `the shift on ${date}` : "a coming shift"}.`
+          : "Next: handle the callout you just created.";
+        return say(`Done here.${became} ${line}`, {
+          href: "/callouts",
+          linkLabel: NEXT_LINES.callouts.linkLabel,
+        });
+      }
+      const waitsA = leaveA?.status === "pending" ? leaveA : null;
+      const waitsB = leaveB?.status === "pending" ? leaveB : null;
+      if (waitsA) {
+        const date = formatNudgeDate(waitsA.date);
+        const inside = `${date && waitsA.staffName ? `the shift on ${date}` : "the shift"} is inside your ${threshold}-day callout threshold (a unit setting), so approving creates a callout.`;
+        if (!waitsA.staffName)
+          return say(
+            `${waitsB ? "Two [PRACTICE] requests below. Approve the short-notice one first" : "Approve the short-notice [PRACTICE] request below"}: ${inside}`,
+          );
+        const then = waitsB?.staffName
+          ? ` Then approve ${waitsB.staffName}'s.`
+          : "";
+        return say(
+          `Approve ${waitsA.staffName}'s PRACTICE request${waitsB ? " first" : ""}: ${inside}${then}`,
+        );
+      }
+      const beyond = dayCount(waitsB?.thresholdDays ?? threshold);
+      if (leaveA?.status === "approved")
+        return say(
+          `That shift just became a callout (within ${dayCount(threshold)} of the shift, your unit's callout threshold). Now approve ${waitsB?.staffName ? `${waitsB.staffName}'s planned PRACTICE leave` : "the planned leave"} too. It is beyond ${beyond}, so it becomes an open shift instead.`,
+        );
+      const date = formatNudgeDate(waitsB?.date);
+      return say(
+        `Approve ${waitsB?.staffName ? `${waitsB.staffName}'s planned PRACTICE leave` : "the planned [PRACTICE] leave"}. ${date ? `The shift on ${date}` : "The shift"} is more than ${beyond} away, so approving creates an open shift. ${sameWay("goes to Callouts")}`,
+      );
     }
-    return {
-      message:
-        "This coverage request came from the planned leave — beyond the 7-day threshold, so it's an open shift, not a callout: you have time to plan instead of escalate. Review the candidates, then continue." +
-        stepSuffix(3),
-    };
-  }
 
-  // /swaps — approve or deny the practice swap.
-  if (pathname.startsWith("/swaps")) {
-    const swapActed = !!items.swap && items.swap.status !== "pending";
-    if (swapActed) {
-      return {
-        message: "Next: adjust the census." + stepSuffix(4),
-        href: "/census",
-        linkLabel: "Go to Census",
-      };
+    case "callouts": {
+      if (!callout)
+        return done
+          ? goOn(
+              "No callout came, because the practice leave was not approved.",
+            )
+          : afterLeave("The practice callout", leaveA);
+      if (done)
+        return goOn(
+          callout.status === "open"
+            ? "The practice callout is still open."
+            : undefined,
+        );
+      const date = formatNudgeDate(callout.date);
+      const origin = callout.direct
+        ? `${callout.staffName ?? "A nurse"} called in sick for ${date ? `the shift on ${date}` : "a coming shift"} (PRACTICE).`
+        : `${callout.staffName ? `${callout.staffName}'s PRACTICE callout` : "The PRACTICE callout"} came from the leave you approved.`;
+      return say(
+        `${origin} Press Find Replacement on it, review the ranked candidates and assign one.${callout.direct ? ` ${sameWay("comes here")}` : ""}`,
+        {
+          action: "learn-callouts-done",
+          actionLabel: "Move on without filling it",
+        },
+      );
     }
-    const requestingName = items.swap?.requestingName ?? null;
-    const targetName = items.swap?.targetName ?? null;
-    if (requestingName && targetName) {
-      return {
-        message:
-          `${requestingName} wants to trade with ${targetName} — approve or deny the PRACTICE swap. Compliance rules (60-hour caps, rest, competency) are checked automatically first.` +
-          stepSuffix(4),
-      };
-    }
-    return {
-      message:
-        "Approve or deny the [PRACTICE] swap below — compliance rules (60-hour caps, rest, competency) are checked automatically before it can go through." +
-        stepSuffix(4),
-    };
-  }
 
-  // /census — raise a tier and watch staffing change. Completing this step is
-  // explicit (the "Done" button below), so the ①②③ walkthrough stays on screen
-  // until the manager has actually worked through it — a mere visit no longer
-  // silently marks it done and kills the guidance.
-  if (pathname.startsWith("/census")) {
-    if (visits.census) {
-      return {
-        message: "Next: read the audit trail." + stepSuffix(5),
-        href: "/audit",
-        linkLabel: "Go to Audit Trail",
-      };
+    case "open-shifts": {
+      if (!openShift)
+        return done
+          ? goOn(
+              "No open shift came, because the planned practice leave was not approved.",
+            )
+          : afterLeave("The practice open shift", leaveB);
+      if (done)
+        return goOn(
+          OPEN_SHIFT_ACTED.includes(openShift.status)
+            ? undefined
+            : "The practice open shift is still open.",
+        );
+      const origin = `The PRACTICE open shift came from ${leaveB?.staffName ? `${leaveB.staffName}'s` : "the"} planned leave. It is more than ${dayCount(leaveB?.thresholdDays ?? threshold)} away, so you have time to plan.`;
+      return say(
+        `${origin} Press Review on it, look at the candidates and assign one.`,
+        {
+          action: "learn-open-shifts-done",
+          actionLabel: "Move on without filling it",
+        },
+      );
     }
-    return {
-      message:
-        "① Pick a date in your published schedule ② raise the census tier ③ watch required staffing change and the schedule flag new gaps. Set it back when you're done." +
-        stepSuffix(5),
-      action: "learn-census-done",
-      actionLabel: "Done with census — continue",
-    };
-  }
 
-  // /audit — the paper trail. Completing this = tutorial done. Explicit finish
-  // so the audit step is no longer a dead end: the button marks it done and
-  // returns the manager to the dashboard, where the Learn card shows completion.
-  if (pathname.startsWith("/audit")) {
-    if (visits.audit) {
-      return {
-        message:
-          "That's the whole daily loop. Remove your practice entries from the dashboard Learn card whenever you're ready." +
-          stepSuffix(6),
-        href: "/dashboard",
-        linkLabel: "Back to Dashboard",
-      };
+    case "swaps": {
+      if (done || !swap)
+        return goOn(
+          swap?.status === "pending"
+            ? "The practice swap is still waiting."
+            : undefined,
+        );
+      if (swap.blocked)
+        return say(
+          `This swap cannot be approved now, because ${swap.blocked === "rule" ? "it would break a scheduling rule" : "one of its shifts has changed since"}. Deny it, or continue.`,
+          { action: "learn-swaps-done", actionLabel: "Continue" },
+        );
+      const checked =
+        "Compliance rules (60-hour caps, rest, competency) are checked automatically first.";
+      return say(
+        swap.requestingName && swap.targetName
+          ? `${swap.requestingName} wants to trade with ${swap.targetName}. Approve or deny the PRACTICE swap. ${checked}`
+          : `Approve or deny the [PRACTICE] swap below. ${checked}`,
+      );
     }
-    return {
-      message:
-        "Everything you just did — the approvals, the callout, the swap — was recorded here automatically. This is your paper trail for state surveys and staffing disputes." +
-        stepSuffix(6),
-      action: "learn-audit-done",
-      actionLabel: "Finish tutorial — back to Dashboard",
-    };
-  }
 
-  // Any OTHER page during S6 with practice active: pull them to the next step.
-  if (progress.next) {
-    const step = LEARN_STEPS.find((st) => st.key === progress.next)!;
-    return {
-      message: `Practice in progress — next: ${step.title}.`,
-      href: step.href,
-      linkLabel: `Go to ${step.title}`,
-    };
+    // The walkthrough stays until the manager says it is done.
+    case "census":
+      return done
+        ? goOn()
+        : say(
+            "① Pick a date in your published schedule ② raise the census tier ③ watch required staffing change and the schedule flag new gaps. Set it back when you're done.",
+            {
+              action: "learn-census-done",
+              actionLabel: "Done with census — continue",
+            },
+          );
+
+    // The last step. The button returns the manager to the dashboard, where the
+    // Learn card shows completion.
+    case "audit":
+      return done
+        ? goOn()
+        : say(
+            `Everything you just did is recorded here automatically: the approvals, the callout${swap ? ", the swap" : ""}. This is your paper trail for state surveys and staffing disputes.`,
+            {
+              action: "learn-audit-done",
+              actionLabel: "Finish tutorial — back to Dashboard",
+            },
+          );
   }
-  return null;
+}
+
+/**
+ * What the manager reads after "Remove my practice entries". `kept` are the
+ * sentences of what could not be put back; null when nothing was removed.
+ */
+export function practiceRemovedMessage(kept: string[] | null): {
+  title: string;
+  description: string;
+  variant: "success" | "warning" | "error";
+} {
+  if (!kept)
+    return {
+      title: "Practice entries not removed.",
+      description: "Something went wrong. Try again.",
+      variant: "error",
+    };
+  return kept.length > 0
+    ? {
+        title: "Practice entries removed.",
+        description: kept.join(" "),
+        variant: "warning",
+      }
+    : {
+        title: "Practice entries removed.",
+        description: "Your schedule is back as it was.",
+        variant: "success",
+      };
 }
 
 /** An open schedule with shifts filled, on its own page: what stands before publishing. */

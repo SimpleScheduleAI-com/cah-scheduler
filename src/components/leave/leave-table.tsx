@@ -7,13 +7,15 @@ import {
   ListHeader,
   ListRow,
   ListTable,
-  OneLine,
+  WrappedText,
   PracticeBadge,
   StatusCell,
   TwoLines,
 } from "@/components/ui/list-table";
 import { RowActions } from "@/components/ui/row-actions";
-import { formatDayRange, formatStamp } from "@/lib/date/display";
+import { formatDayRange, formatStamp, notInYearOf } from "@/lib/date/display";
+import { hospitalToday } from "@/lib/date/hospital-time";
+import type { LeaveColumn, SortDirection } from "@/lib/leave/leave-order";
 import {
   LEAVE_STATUS_LABELS,
   shownLeaveStatus,
@@ -74,6 +76,54 @@ export function isPracticeLeave(
   return isPracticeText(req.notes) || isPracticeText(req.reason);
 }
 
+export interface LeaveSort {
+  column: LeaveColumn;
+  direction: SortDirection;
+}
+
+/** A column heading that sorts by its column. */
+function SortHead({
+  column,
+  label,
+  sort,
+  onSort,
+  ...props
+}: {
+  column: LeaveColumn;
+  label: string;
+  sort: LeaveSort | null;
+  onSort: (column: LeaveColumn) => void;
+  className?: string;
+  wide?: boolean;
+}) {
+  const direction = sort?.column === column ? sort.direction : null;
+  return (
+    <ListHead
+      aria-sort={
+        direction
+          ? direction === "asc"
+            ? "ascending"
+            : "descending"
+          : undefined
+      }
+      {...props}
+    >
+      <button
+        type="button"
+        onClick={() => onSort(column)}
+        className="cursor-pointer hover:underline"
+      >
+        {label}
+        {direction && (
+          <span aria-hidden="true" className="ml-1">
+            {direction === "asc" ? "↑" : "↓"}
+          </span>
+        )}
+      </button>
+    </ListHead>
+  );
+}
+
 export function LeaveTable<T extends LeaveRow>({
   rows,
   saving,
@@ -81,6 +131,8 @@ export function LeaveTable<T extends LeaveRow>({
   onDeny,
   onCancel,
   onView,
+  sort,
+  onSort,
 }: {
   rows: T[];
   saving: boolean;
@@ -88,14 +140,34 @@ export function LeaveTable<T extends LeaveRow>({
   onDeny: (row: T) => void;
   onCancel: (row: T) => void;
   onView: (row: T) => void;
+  /** The column the rows are in order of; null is the page's own order. */
+  sort: LeaveSort | null;
+  onSort: (column: LeaveColumn) => void;
 }) {
+  const sorting = { sort, onSort };
+  const today = hospitalToday();
   return (
     <ListTable>
       <ListHeader>
-        <ListHead className="w-[24%] lg:w-[20%]">Staff</ListHead>
-        <ListHead className="lg:w-[27%]">Leave</ListHead>
-        <ListHead wide>Submitted</ListHead>
-        <ListHead className="w-22 lg:w-[17%]">Status</ListHead>
+        <SortHead
+          column="staff"
+          label="Staff"
+          className="w-[24%] lg:w-[20%]"
+          {...sorting}
+        />
+        <SortHead
+          column="leave"
+          label="Leave"
+          className="lg:w-[27%]"
+          {...sorting}
+        />
+        <SortHead column="submitted" label="Submitted" wide {...sorting} />
+        <SortHead
+          column="status"
+          label="Status"
+          className="w-22 lg:w-[17%]"
+          {...sorting}
+        />
         <ListHead className="w-30">
           <span className="sr-only">Actions</span>
         </ListHead>
@@ -117,7 +189,11 @@ export function LeaveTable<T extends LeaveRow>({
               </ListCell>
               <ListCell on="what">
                 <TwoLines
-                  main={formatDayRange(req.startDate, req.endDate)}
+                  main={formatDayRange(
+                    req.startDate,
+                    req.endDate,
+                    notInYearOf(today, req.startDate, req.endDate),
+                  )}
                   sub={`${LEAVE_TYPE_LABELS[req.leaveType] || req.leaveType}, ${countOf(leaveDays(req.startDate, req.endDate), "day")}`}
                 />
               </ListCell>
@@ -125,7 +201,7 @@ export function LeaveTable<T extends LeaveRow>({
                 <div className="text-xs leading-4 text-muted-foreground max-md:hidden">
                   {formatStamp(req.submittedAt, "MMM d, yyyy")}
                 </div>
-                <OneLine text={stripPracticeMarker(req.reason)} />
+                <WrappedText text={stripPracticeMarker(req.reason)} />
               </ListCell>
               <StatusCell
                 label={LEAVE_STATUS_LABELS[status]}

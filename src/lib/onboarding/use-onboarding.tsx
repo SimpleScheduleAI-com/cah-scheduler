@@ -40,11 +40,12 @@ const FLAG_KEYS = {
   dismissed: "fcg:dismissed",
 } as const;
 
-// Per-step visit flags for the S6 practice loop. Set once a page is seen while
-// practice is active AND its prerequisite record exists.
+// What the manager said with a button in the S6 practice loop: moved on from an
+// example that is still open, or done with the census or the audit trail.
 const LEARN_VISIT_KEYS = {
   callouts: "fcg:learn:callouts",
   openShifts: "fcg:learn:open-shifts",
+  swaps: "fcg:learn:swaps",
   census: "fcg:learn:census",
   audit: "fcg:learn:audit",
 } as const;
@@ -77,6 +78,7 @@ function readVisits(): LearnVisitFlags {
   return {
     callouts: localStorage.getItem(LEARN_VISIT_KEYS.callouts) === "true",
     openShifts: localStorage.getItem(LEARN_VISIT_KEYS.openShifts) === "true",
+    swaps: localStorage.getItem(LEARN_VISIT_KEYS.swaps) === "true",
     census: localStorage.getItem(LEARN_VISIT_KEYS.census) === "true",
     audit: localStorage.getItem(LEARN_VISIT_KEYS.audit) === "true",
   };
@@ -94,16 +96,21 @@ interface OnboardingContextValue {
   refresh: () => void;
   /** Seed the practice chain then refresh. Returns the API error message on 4xx (e.g. 422). */
   startPractice: () => Promise<string | null>;
-  /** Tear down the practice chain then refresh. */
-  removePractice: () => Promise<void>;
-  /** Mark a learn step complete (writes fcg:learn:<key> + updates state). Used by
-   *  the explicit "Done with census / Finish tutorial" nudge buttons. */
-  markLearnStep: (key: "callouts" | "openShifts" | "census" | "audit") => void;
+  /** Tear down the practice chain then refresh. Returns what could not be put back,
+   *  a sentence each; null when nothing was removed (`practiceRemovedMessage`). */
+  removePractice: () => Promise<string[] | null>;
+  /** The manager is done with a learn step, or moves on from it: the buttons of the
+   *  banner. Writes fcg:learn:<key> and updates state. */
+  markLearnStep: (key: keyof LearnVisitFlags) => void;
 }
 
 const OnboardingContext = createContext<OnboardingContextValue | null>(null);
 
-export function OnboardingProvider({ children }: { children: React.ReactNode }) {
+export function OnboardingProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   const pathname = usePathname();
   const [counts, setCounts] = useState<OnboardingCounts | null>(null);
   const [practice, setPractice] = useState<PracticeStatus | null>(null);
@@ -203,7 +210,9 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
       setCounts(null);
       setPractice(null);
       Object.values(FLAG_KEYS).forEach((k) => localStorage.removeItem(k));
-      Object.values(LEARN_VISIT_KEYS).forEach((k) => localStorage.removeItem(k));
+      Object.values(LEARN_VISIT_KEYS).forEach((k) =>
+        localStorage.removeItem(k),
+      );
       LEGACY_KEYS.forEach((k) => localStorage.removeItem(k));
       setFlags(readFlags());
       setVisits(readVisits());
@@ -222,10 +231,19 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
 
   const markStaffReviewed = useCallback(
     () => writeFlag("staffReviewed"),
-    [writeFlag]
+    [writeFlag],
   );
-  const markCelebrated = useCallback(() => writeFlag("celebrated"), [writeFlag]);
+  const markCelebrated = useCallback(
+    () => writeFlag("celebrated"),
+    [writeFlag],
+  );
   const dismiss = useCallback(() => writeFlag("dismissed"), [writeFlag]);
+
+  /** No step is behind the manager: a run starts, or is over. */
+  const clearVisits = useCallback(() => {
+    Object.values(LEARN_VISIT_KEYS).forEach((k) => localStorage.removeItem(k));
+    setVisits(readVisits());
+  }, []);
 
   // Seed the practice chain. Returns null on success, or the API error message
   // (e.g. the 422 "publish a schedule first" copy) so the Learn card can show it.
@@ -236,68 +254,36 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
         const data = await res.json().catch(() => ({}));
         return data.error ?? "Could not start practice mode.";
       }
+      clearVisits();
       refresh();
       return null;
     } catch {
       return "Could not start practice mode.";
     }
-  }, [refresh]);
+  }, [clearVisits, refresh]);
 
   // Tear down the practice chain and clear the local visit flags so a future
   // practice run starts clean.
-  const removePractice = useCallback(async (): Promise<void> => {
+  const removePractice = useCallback(async (): Promise<string[] | null> => {
+    let kept: string[];
     try {
-      await fetch("/api/practice-examples", { method: "DELETE" });
+      const res = await fetch("/api/practice-examples", { method: "DELETE" });
+      if (!res.ok) return null;
+      kept = (await res.json()).kept ?? [];
     } catch {
-      /* best effort — refresh below reconciles from the server */
+      return null;
     }
-    Object.values(LEARN_VISIT_KEYS).forEach((k) => localStorage.removeItem(k));
-    setVisits(readVisits());
+    clearVisits();
     refresh();
-  }, [refresh]);
+    return kept;
+  }, [clearVisits, refresh]);
 
-  // Set the per-step visit flag when the manager lands on a learn page WHILE
-  // practice is active AND that step's prerequisite record exists. Only the
-  // callouts/open-shifts steps auto-complete on visit (and only once the
-  // generated record exists, so a premature visit does not skip the lesson).
-  //
-  // Census and audit do NOT auto-complete on visit: a mere-visit flag killed
-  // their walkthrough nudge the instant the page loaded, so the ①②③ guidance
-  // never got a chance to guide. Those two steps are now completed explicitly
-  // by the nudge's action button (markLearnStep), which lets the walkthrough
-  // stay on screen until the manager says they are done.
-  useEffect(() => {
-    const p = practice;
-    if (!p?.active) return;
-    const mark = (key: string) => {
-      if (localStorage.getItem(key) !== "true") {
-        localStorage.setItem(key, "true");
-        setVisits(readVisits());
-      }
-    };
-    if (pathname.startsWith("/callouts") && p.items.generatedCallout) {
-      mark(LEARN_VISIT_KEYS.callouts);
-    } else if (pathname.startsWith("/open-shifts") && p.items.generatedOpenShift) {
-      mark(LEARN_VISIT_KEYS.openShifts);
-    }
-    // Re-run when the practice status changes too: a manager already sitting on
-    // /callouts when the generated callout appears should still be marked.
-  }, [pathname, practice]);
-
-  // Explicitly complete a learn step (fcg:learn:<key>). The census/audit nudges
-  // call this from their "Done / Finish" action button so their walkthrough is
-  // dismissed on the manager's command, not on arrival. Same-tab writes don't
-  // fire "storage", so we update React state directly.
-  const markLearnStep = useCallback(
-    (key: "callouts" | "openShifts" | "census" | "audit") => {
-      const storageKey = LEARN_VISIT_KEYS[key];
-      if (localStorage.getItem(storageKey) !== "true") {
-        localStorage.setItem(storageKey, "true");
-        setVisits(readVisits());
-      }
-    },
-    []
-  );
+  // The only way a flag is set: a step is never done because its page was opened.
+  // Same-tab writes don't fire "storage", so the state is updated directly.
+  const markLearnStep = useCallback((key: keyof LearnVisitFlags) => {
+    localStorage.setItem(LEARN_VISIT_KEYS[key], "true");
+    setVisits(readVisits());
+  }, []);
 
   // Route changes don't refetch on their own, but stale counts strand a surface
   // on a milestone that already advanced. On each pathname change, refetch when
@@ -312,7 +298,7 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
   // S6 beacon reads practice + visits to point at the next incomplete step.
   const guide = useMemo(
     () => (counts ? deriveGuide(counts, flags, practice, visits) : null),
-    [counts, flags, practice, visits]
+    [counts, flags, practice, visits],
   );
 
   const value = useMemo<OnboardingContextValue>(
@@ -343,7 +329,7 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
       startPractice,
       removePractice,
       markLearnStep,
-    ]
+    ],
   );
 
   return (

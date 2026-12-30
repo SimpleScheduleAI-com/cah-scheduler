@@ -8,7 +8,7 @@ import {
   ListHeader,
   ListRow,
   ListTable,
-  OneLine,
+  WrappedText,
   PracticeBadge,
   StatusCell,
 } from "@/components/ui/list-table";
@@ -18,7 +18,8 @@ import {
   stillNeedsNurse,
 } from "@/lib/coverage/open-shift-status";
 import { coverageAnswer } from "@/lib/coverage/request-view";
-import { formatDay } from "@/lib/date/display";
+import { dayInList } from "@/lib/date/display";
+import { hospitalToday } from "@/lib/date/hospital-time";
 
 export const OPEN_SHIFT_SOURCE_LABELS: Record<string, string> = {
   float: "Float Pool",
@@ -68,6 +69,7 @@ export function OpenShiftTable<T extends OpenShiftTableRow>({
   onReview: (row: T) => void;
   onCancel: (row: T) => void;
 }) {
+  const today = hospitalToday();
   return (
     <ListTable>
       <ListHeader>
@@ -85,7 +87,7 @@ export function OpenShiftTable<T extends OpenShiftTableRow>({
           const { candidate, line } = coverageAnswer(req);
           const badge = openShiftStatusBadge(req);
           const waits = stillNeedsNurse(req.status);
-          const day = formatDay(req.shiftDate);
+          const day = dayInList(req.shiftDate, today);
           const hands = req.interests?.length ?? 0;
           return (
             <ListRow
@@ -114,20 +116,20 @@ export function OpenShiftTable<T extends OpenShiftTableRow>({
               <ListCell on="detail" wide>
                 {candidate ? (
                   <>
-                    <div className="truncate leading-[1.1rem]">
+                    <div className="leading-[1.1rem]">
                       {candidate.staffName}
                       <span className="text-xs text-muted-foreground">
                         {" · "}
                         {OPEN_SHIFT_SOURCE_LABELS[candidate.source]}
                       </span>
                     </div>
-                    <OneLine
+                    <WrappedText
                       className="max-md:hidden"
                       text={candidate.reasons[0]}
                     />
                   </>
                 ) : (
-                  <OneLine
+                  <WrappedText
                     text={line}
                     className={waits ? "text-amber-600" : undefined}
                   />

@@ -313,6 +313,35 @@ describe("every reader agrees on need and coverage", () => {
     expect(rows[1].join(" | ")).toContain("RN 1/2 · LVN 0/1 · CNA 1/1");
   });
 
+  it("the export's columns are wide enough for their longest cell", async () => {
+    await seed();
+    const route = await import("@/app/api/schedules/[id]/export/route");
+    const res = await route.GET(
+      new Request("http://x/api/schedules/sch1/export"),
+      { params: Promise.resolve({ id: "sch1" }) },
+    );
+    const XLSX = await import("xlsx");
+    // cellStyles: the column widths are read back only with it.
+    const wb = XLSX.read(new Uint8Array(await res.arrayBuffer()), {
+      type: "array",
+      cellStyles: true,
+    });
+    for (const name of wb.SheetNames) {
+      const rows = XLSX.utils.sheet_to_json<string[]>(wb.Sheets[name], {
+        header: 1,
+        defval: "",
+      });
+      const cols = wb.Sheets[name]["!cols"] ?? [];
+      rows[0].forEach((_, i) => {
+        const longest = Math.max(...rows.map((r) => String(r[i] ?? "").length));
+        expect(cols[i]?.wch, `${name} column ${i}`).toBeGreaterThanOrEqual(
+          Math.min(longest, 120),
+        );
+        expect(cols[i]?.wch).toBeLessThanOrEqual(120);
+      });
+    }
+  });
+
   it("the Minimum Staff rule reports the same shortfall", async () => {
     await seed();
     const { evaluateSchedule } = await import("@/lib/engine/rule-engine");

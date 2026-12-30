@@ -529,7 +529,10 @@ export async function GET(request: Request) {
   const shortStaffed =
     new URL(request.url).searchParams.get("sample") === "short-staffed";
   if (staffCount === 0 || shortStaffed) {
-    const buffer = buildSampleWorkbook(new Date(), { shortStaffed });
+    const buffer = buildSampleWorkbook(new Date(), {
+      shortStaffed,
+      trimmed: !shortStaffed,
+    });
     return new NextResponse(buffer, {
       status: 200,
       headers: {

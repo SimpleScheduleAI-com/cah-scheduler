@@ -7,7 +7,7 @@ import {
 describe("firstDownload", () => {
   it("no staff yet: it is a sample roster and says so", () => {
     expect(firstDownload(0).button).toBe("Download sample roster (.xlsx)");
-    expect(firstDownload(0).description).toContain("46 staff");
+    expect(firstDownload(0).description).toContain("43 staff");
   });
 
   it("with staff: it is the hospital's own data, never called a sample", () => {

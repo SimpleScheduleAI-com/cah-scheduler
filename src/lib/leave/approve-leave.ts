@@ -38,6 +38,10 @@ import {
   insertNotification,
   type NotificationDraft,
 } from "@/lib/notifications/notify";
+import {
+  isPracticeEntry,
+  markedAsPractice,
+} from "@/lib/onboarding/practice-marker";
 import { placeCheckFor } from "@/lib/coverage/place-check";
 import { hospitalToday, shiftHasEnded } from "@/lib/date/hospital-time";
 import { parseUTC } from "@/lib/date/week";
@@ -185,7 +189,9 @@ function openCoverage(
   plan: CoveragePlan,
   staffId: string,
   staffName: string,
+  practice: boolean,
 ): void {
+  const detail = (text: string) => (practice ? markedAsPractice(text) : text);
   if (plan.isUrgent) {
     const created = db
       .insert(callout)
@@ -194,7 +200,7 @@ function openCoverage(
         staffId,
         shiftId: a.shiftId,
         reason: "other",
-        reasonDetail: LEAVE_CALLOUT_DETAIL,
+        reasonDetail: detail(LEAVE_CALLOUT_DETAIL),
         status: "open",
       })
       .returning()
@@ -211,7 +217,7 @@ function openCoverage(
   }
 
   const { candidates, escalationStepsChecked } = plan.search!;
-  const ownStaff = candidates.filter((c) => c.staffId !== "agency").length;
+  const ownStaff = candidates.filter((c) => c.source !== "agency").length;
   const status = ownStaff > 0 ? "pending_approval" : "no_candidates";
   db.insert(openShift)
     .values({
@@ -221,7 +227,7 @@ function openCoverage(
       originalAssignmentId: a.assignmentId,
       reason: "leave_approved",
       // Not who was found: that changes, and the page asks again each time.
-      reasonDetail: "Leave approved",
+      reasonDetail: detail("Leave approved"),
       status,
       priority: plan.daysUntilShift > 14 ? "low" : "normal",
       recommendations: candidates.slice(0, 3),
@@ -272,6 +278,7 @@ function cancelForLeave(
   plan: CoveragePlan | null,
   staffId: string,
   staffName: string,
+  practice: boolean,
 ): VoidedSwap[] {
   db.update(assignment)
     .set({ status: "cancelled", updatedAt: new Date().toISOString() })
@@ -279,16 +286,19 @@ function cancelForLeave(
     .run();
 
   // A waiting swap for this shift could otherwise be approved later and move a
-  // cancelled assignment.
-  const voided = voidPendingSwaps({
-    assignmentIds: [a.assignmentId],
-    denialReason: `Assignment cancelled due to approved leave for ${staffName}`,
-    auditDescription: `Swap request automatically denied — assignment on ${a.date} was cancelled by approved leave for ${staffName}`,
-  });
+  // cancelled assignment. Practice leave does not deny a real request: it cannot
+  // be approved while the shift is off, and can again once practice is removed.
+  const voided = practice
+    ? []
+    : voidPendingSwaps({
+        assignmentIds: [a.assignmentId],
+        denialReason: `Assignment cancelled due to approved leave for ${staffName}`,
+        auditDescription: `Swap request automatically denied — assignment on ${a.date} was cancelled by approved leave for ${staffName}`,
+      });
 
   if (plan) {
     dropUnavailable(a, plan, staffId);
-    openCoverage(a, plan, staffId, staffName);
+    openCoverage(a, plan, staffId, staffName, practice);
     return voided;
   }
   logAuditEvent({
@@ -310,7 +320,7 @@ function cancelForLeave(
 function announce(a: AffectedShift, plan: CoveragePlan, staffId: string): void {
   if (!plan.isReal) return;
   for (const c of plan.search?.candidates ?? []) {
-    // Agency rows are placeholders, not staff to notify.
+    // Agency staff are booked by the manager, not asked.
     if (c.source === "agency" || c.staffId === staffId) continue;
     const about = {
       staffId: c.staffId,
@@ -395,6 +405,7 @@ export async function approveLeave(params: {
 
   const { leave, shifts, voided, schedules } = db.transaction(() => {
     const leave = params.save();
+    const practice = isPracticeEntry(leave);
     // Refused while a schedule that holds one of her shifts is being generated:
     // the run would rewrite what is cancelled here.
     if (generationBlockForLeave(staffId, leave.startDate, leave.endDate))
@@ -426,7 +437,7 @@ export async function approveLeave(params: {
         throw new LeaveRefused(
           `${staffName}'s shifts changed while the leave was being saved. Nothing was changed. Please try again.`,
         );
-      voided.push(...cancelForLeave(a, plan, staffId, staffName));
+      voided.push(...cancelForLeave(a, plan, staffId, staffName, practice));
     }
     // On leave = not working the holiday = no holiday credit.
     syncHolidayRowsForShifts(shifts.map(({ a }) => a.shiftId));
@@ -448,6 +459,8 @@ export async function approveLeave(params: {
     alreadyOver: shifts.length - inDrafts.length - covered,
   };
 
+  // Practice mode: no nurse asked for this leave, and nobody is asked to cover it.
+  if (isPracticeEntry(leave)) return { ...leave, outcome };
   sendLeaveNotice(
     composeLeaveDecided({
       staffId,

@@ -1,6 +1,7 @@
 /**
- * Regenerates public/sample-hospital-data.xlsx and
- * public/sample-hospital-short-staffed.xlsx (the same hospital minus
+ * Regenerates public/sample-hospital-data.xlsx (the full roster minus
+ * DEMO_LEFT_OUT, as the app serves it) and
+ * public/sample-hospital-short-staffed.xlsx (the full roster minus
  * SHORT_STAFFED_VACANCIES) from the code in src/lib/demo/sample-hospital.ts,
  * with leave dates placed relative to today.
  *
@@ -27,6 +28,9 @@ for (const [file, shortStaffed] of [
   ["sample-hospital-short-staffed.xlsx", true],
 ] as const) {
   const target = path.join(process.cwd(), "public", file);
-  fs.writeFileSync(target, buildSampleWorkbook(today, { shortStaffed }));
+  fs.writeFileSync(
+    target,
+    buildSampleWorkbook(today, { shortStaffed, trimmed: !shortStaffed }),
+  );
   console.log(`Wrote ${target}`);
 }

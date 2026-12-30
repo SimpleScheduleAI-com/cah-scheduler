@@ -12,6 +12,7 @@ import { actionablePlaces } from "@/lib/coverage/actionable-place";
 import { findCandidatesForShift } from "@/lib/coverage/find-candidates";
 import { STILL_OPEN_STATUSES } from "@/lib/coverage/open-shift-status";
 import { reopenIfCoverable } from "@/lib/coverage/reopen-open-shift";
+import { isPracticeEntry } from "@/lib/onboarding/practice-marker";
 import { hospitalToday } from "@/lib/date/hospital-time";
 
 /**
@@ -45,6 +46,7 @@ export async function GET(request: Request) {
       scheduleId: shift.scheduleId,
       originalStaffId: openShift.originalStaffId,
       reason: openShift.reason,
+      reasonDetail: openShift.reasonDetail,
       status: openShift.status,
       priority: openShift.priority,
       shiftDate: shift.date,
@@ -71,10 +73,11 @@ export async function GET(request: Request) {
     .all();
 
   // A nurse never sees their own vacated shift as pick-up-able, nor one that has
-  // started or whose schedule was archived or replaced.
+  // started or whose schedule was archived or replaced, nor a practice one.
   const { forNurses } = actionablePlaces();
   const candidateRows = rows.filter(
     (r) =>
+      !isPracticeEntry(r) &&
       r.originalStaffId !== callerStaffId &&
       forNurses({ ...r, date: r.shiftDate }),
   );
@@ -94,7 +97,12 @@ export async function GET(request: Request) {
       !reopenIfCoverable(r, r.shiftDate, found)
     )
       continue;
-    if (found.candidates.some((c) => c.staffId === callerStaffId)) {
+    // Agency staff are booked by the manager.
+    if (
+      found.candidates.some(
+        (c) => c.staffId === callerStaffId && c.source !== "agency",
+      )
+    ) {
       eligible.push(r);
     }
   }

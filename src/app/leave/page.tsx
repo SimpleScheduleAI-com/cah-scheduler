@@ -48,11 +48,18 @@ import {
   LEAVE_STATUS_COLORS,
   LEAVE_TYPE_LABELS,
   leaveDays,
+  type LeaveSort,
   LeaveTable,
 } from "@/components/leave/leave-table";
 import { CancelLeaveDialog } from "@/components/leave/cancel-leave-dialog";
 import { parseDbTime } from "@/lib/date/db-time";
 import { endBeforeStart } from "@/lib/date/period";
+import { hospitalToday } from "@/lib/date/hospital-time";
+import {
+  defaultLeaveOrder,
+  type LeaveColumn,
+  sortLeave,
+} from "@/lib/leave/leave-order";
 
 interface LeaveRequest {
   id: string;
@@ -96,6 +103,8 @@ export default function LeavePage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [filter, setFilter] = useState<"all" | ShownLeaveStatus>("all");
+  // Null until a heading is pressed: pending first, then by date.
+  const [sort, setSort] = useState<LeaveSort | null>(null);
 
   // Guard: acting on a REAL request while the tutorial is active asks first.
   const [confirmRealOpen, setConfirmRealOpen] = useState(false);
@@ -332,6 +341,17 @@ export default function LeavePage() {
       ? leaveRequests
       : leaveRequests.filter((r) => shownLeaveStatus(r) === filter);
 
+  const shownRequests = sort
+    ? sortLeave(filteredRequests, sort.column, sort.direction)
+    : defaultLeaveOrder(filteredRequests, hospitalToday());
+
+  const sortBy = (column: LeaveColumn) =>
+    setSort((now) => ({
+      column,
+      direction:
+        now?.column === column && now.direction === "asc" ? "desc" : "asc",
+    }));
+
   const pendingCount = leaveRequests.filter(
     (r) => r.status === "pending",
   ).length;
@@ -423,7 +443,9 @@ export default function LeavePage() {
             </div>
           ) : (
             <LeaveTable
-              rows={filteredRequests}
+              rows={shownRequests}
+              sort={sort}
+              onSort={sortBy}
               saving={saving}
               onApprove={(req) =>
                 guardRealAction(req, () => handleApprove(req.id))

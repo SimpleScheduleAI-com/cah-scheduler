@@ -17,6 +17,7 @@
  * up front, from staff and grids only; each member's context is built by its
  * own job, after the members before it were written.
  */
+import { performance } from "node:perf_hooks";
 import { GENERATION_FAILED } from "@/lib/plain-error";
 import { db } from "@/db";
 import {
@@ -102,9 +103,26 @@ export async function withGenerationLock<T>(
   }
 }
 
-/** Lets pending I/O (status polls) run; used between phases and between members. */
-export function yieldToEventLoop(): Promise<void> {
-  return new Promise((resolve) => setImmediate(resolve));
+/** How long the server is left to itself at least, and at most while it is busy. */
+const QUIET_MS = 20;
+const MOST_MS = 500;
+
+/**
+ * Lets the server answer what is waiting (status polls, a page that is loaded
+ * again); used before every job, before every build and between its steps. An
+ * answer takes several turns of the event loop, each step of it queued by the
+ * one before, so a single turn (`setImmediate`) answers nobody: this waits
+ * `atLeast` ms on a timer, and goes on while the server is still busy
+ * answering, for half a second at most (docs/KNOWN-TRAPS.md).
+ */
+export async function yieldToEventLoop(atLeast = QUIET_MS): Promise<void> {
+  const until = performance.now() + MOST_MS;
+  for (let wait = atLeast; ; wait = QUIET_MS) {
+    const before = performance.eventLoopUtilization();
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    const { utilization } = performance.eventLoopUtilization(before);
+    if (utilization < 0.2 || performance.now() >= until) return;
+  }
 }
 
 // ─── Test seam ────────────────────────────────────────────────────────────────
@@ -514,8 +532,6 @@ export async function runGenerationGroup(
         testHooks.stopAfter.reached();
         await new Promise(() => {});
       }
-      // Let status polls be answered before the next member starts.
-      await yieldToEventLoop();
     }
   } finally {
     abandonGroupJobs(members);

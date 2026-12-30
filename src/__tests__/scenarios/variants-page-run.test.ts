@@ -11,17 +11,29 @@ import { ClosesRequests } from "@/components/schedule/closes-requests";
 import { ChangeReasonDialog } from "@/components/schedule/change-reason-dialog";
 import { Button } from "@/components/ui/button";
 import { GuideNudge } from "@/components/ui/guide-nudge";
+import { Select } from "@/components/ui/select";
+import {
+  confirmReplace,
+  takeReplaceConfirmed,
+} from "@/lib/scenarios/replace-confirmed";
 import { act, mount, open, textOf } from "../helpers/page-harness";
 
-const go = vi.hoisted(() => ({ query: "" }));
+const go = vi.hoisted(() => ({
+  query: "",
+  replaced: [] as string[],
+  toasts: [] as object[],
+}));
 vi.mock("@/components/ui/toast", () => ({
-  useToast: () => ({ addToast: () => {} }),
+  useToast: () => ({ addToast: (t: object) => go.toasts.push(t) }),
 }));
 vi.mock("@/lib/onboarding/use-onboarding", () => ({
   useOnboarding: () => ({ practice: null, guide: null }),
 }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: () => {} }),
+  useRouter: () => ({
+    push: () => {},
+    replace: (to: string) => go.replaced.push(to),
+  }),
   usePathname: () => "/scenarios",
   useSearchParams: () => new URLSearchParams(go.query),
 }));
@@ -32,13 +44,21 @@ let assignmentCount: number;
 let groupAnswers: boolean;
 let waitingRequests: object | undefined;
 let posts: string[];
+let answer: () => Response | Promise<Response>;
 let looks: (() => void)[];
+/** The build the run is at and for how long it has run; whether polls are answered. */
+let phase: string | null;
+let runningSeconds: number | null;
+let statusAnswers: boolean;
+let statusAsked: number;
 /** Which schedules have options, and another unit's old run beside this one. */
 let hasOptions: string[];
 let otherUnitDone: boolean;
 /** The options of the schedule, and what was applied. */
 let options: object[];
 let applied: string[];
+/** What the server says is under way, for a page opened without a schedule. */
+let underWay: { jobId: string; scheduleId: string } | null;
 
 beforeEach(() => {
   go.query = "scheduleId=ms&job=job-1";
@@ -47,11 +67,20 @@ beforeEach(() => {
   groupAnswers = true;
   waitingRequests = undefined;
   posts = [];
+  answer = () => Response.json({ jobId: "job-2" });
+  go.replaced = [];
+  go.toasts = [];
+  takeReplaceConfirmed("");
   looks = [];
+  phase = null;
+  runningSeconds = null;
+  statusAnswers = true;
+  statusAsked = 0;
   hasOptions = [];
   otherUnitDone = false;
   options = [];
   applied = [];
+  underWay = null;
   vi.stubGlobal("window", { dispatchEvent: () => true });
   // The page looks every two seconds; here a look is made when the test says so.
   vi.stubGlobal("setInterval", (look: () => void) => looks.push(look));
@@ -61,7 +90,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     if (url === "/api/scenarios/generate") {
       posts.push(String(init?.body));
-      return Response.json({ jobId: "job-2" });
+      return answer();
     }
     if (url === "/api/schedules")
       return Response.json(
@@ -70,11 +99,22 @@ beforeEach(() => {
           { id: "icu", name: "January ICU", status: "draft", unit: "ICU" },
         ].map((s) => ({ ...s, hasOptions: hasOptions.includes(s.id) })),
       );
-    const state = { progress: 50, currentPhase: null, error: null };
-    if (url.startsWith("/api/scenarios/generate/status"))
+    const state = { progress: 50, currentPhase: phase, error: null };
+    if (url === "/api/scenarios/generate/status?active=1")
+      return Response.json({ run: underWay });
+    if (url.startsWith("/api/scenarios/generate/status")) {
+      statusAsked++;
+      if (!statusAnswers) return new Promise(() => {});
       return job === "gone"
         ? Response.json({}, { status: 404 })
-        : Response.json({ jobId: "j", status: job, warnings: [], ...state });
+        : Response.json({
+            jobId: "j",
+            status: job,
+            warnings: [],
+            runningSeconds,
+            ...state,
+          });
+    }
     if (url.startsWith("/api/scenarios/generate/group"))
       return groupAnswers
         ? Response.json({
@@ -173,6 +213,37 @@ describe("the Generate button after a run", () => {
   });
 });
 
+describe("the bar while a run goes (1.41.10)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("a page opened during the run says which build it is at and for how long it has run, also while no answer comes", async () => {
+    vi.useFakeTimers({
+      toFake: ["Date"],
+      now: new Date("2026-12-27T10:00:00"),
+    });
+    phase = "Building schedule 2 of 5";
+    runningSeconds = 27;
+    const page = await arrive();
+    expect(page.text()).toContain("Building schedule 2 of 5");
+    expect(page.text()).toContain("27 seconds so far");
+    expect(page.text()).not.toContain("%");
+
+    statusAnswers = false;
+    const later = async (seconds: number) => {
+      vi.setSystemTime(Date.now() + seconds * 1000);
+      for (const look of [...looks]) look();
+      await page.settle();
+    };
+    const asked = statusAsked;
+    await later(3);
+    expect(page.text()).toContain("30 seconds so far");
+    await later(35);
+    expect(page.text()).toContain("1 minute 5 seconds so far");
+    // One look waits for its answer; the others are not sent on top of it.
+    expect(statusAsked).toBe(asked + 1);
+  });
+});
+
 describe("Generate on the variants page", () => {
   beforeEach(() => {
     go.query = "scheduleId=ms";
@@ -213,6 +284,114 @@ describe("Generate on the variants page", () => {
     await page.settle();
     expect(posts).toEqual([]);
     expect(page.text()).toContain("Could not check what would be replaced");
+  });
+});
+
+describe("opened by Generate Schedule on the schedule page (?start=1)", () => {
+  beforeEach(() => {
+    go.query = "scheduleId=ms&start=1";
+    job = "gone";
+  });
+  const shell = () =>
+    mount(ScenariosPage)
+      .all()
+      .find((e) => typeof e.type === "function")!;
+  const followed = "/scenarios?scheduleId=ms&job=job-2";
+
+  it.each([false, true])(
+    "starts one run and puts its job in the address (effects run twice: %s)",
+    async (strict) => {
+      const page = open(shell(), { strict });
+      await page.settle();
+      expect(posts).toEqual([JSON.stringify({ scheduleId: "ms" })]);
+      expect(go.replaced).toEqual([followed]);
+      expect(go.toasts).toEqual([]);
+    },
+  );
+
+  it("shows the bar before the server has answered", async () => {
+    let reply = (_: Response) => {};
+    answer = () => new Promise<Response>((r) => (reply = r));
+    const page = open(shell());
+    expect(posts).toEqual([]);
+    await page.settle();
+    expect(posts).toHaveLength(1);
+    expect(page.text()).toContain("Starting…");
+    expect(page.text()).toContain("Building schedules");
+    expect(generate(page).props.disabled).toBe(true);
+    expect(go.replaced).toEqual([]);
+    job = "running";
+    phase = "Building schedule 1 of 5";
+    reply(Response.json({ jobId: "job-2" }));
+    await page.settle();
+    expect(page.text()).toContain("Building schedule 1 of 5");
+    expect(go.replaced).toEqual([followed]);
+  });
+
+  it("a yes given on the schedule page is not asked for again, and counts once", async () => {
+    assignmentCount = 252;
+    confirmReplace("ms");
+    await arrive();
+    expect(posts).toHaveLength(1);
+    expect(go.replaced).toEqual([followed]);
+    const again = await arrive();
+    expect(posts).toHaveLength(1);
+    expect(again.get(ReplaceDraftDialog).props.open).toBe(true);
+  });
+
+  it("an address typed for a filled draft asks first", async () => {
+    assignmentCount = 252;
+    confirmReplace("icu");
+    const page = await arrive();
+    expect(posts).toEqual([]);
+    expect(page.get(ReplaceDraftDialog).props.open).toBe(true);
+    expect(generate(page).props.disabled).toBe(false);
+    expect(go.replaced).toEqual(["/scenarios?scheduleId=ms"]);
+    act(page.get(ReplaceDraftDialog), "onConfirm");
+    await page.settle();
+    expect(posts).toHaveLength(1);
+  });
+
+  it("refreshed while the run goes: follows it and starts nothing", async () => {
+    job = "running";
+    assignmentCount = 100;
+    const page = await arrive();
+    expect(posts).toEqual([]);
+    expect(page.get(ReplaceDraftDialog).props.open).toBe(false);
+    expect(generate(page).props.disabled).toBe(true);
+    expect(go.replaced).toEqual(["/scenarios?scheduleId=ms&job=j"]);
+  });
+
+  it("refused because a run is under way: follows that run", async () => {
+    answer = () => {
+      job = "running";
+      return Response.json(
+        { error: "Running", jobId: "job-0" },
+        { status: 409 },
+      );
+    };
+    const page = await arrive();
+    expect(go.replaced).toEqual(["/scenarios?scheduleId=ms&job=job-0"]);
+    expect(go.toasts).toEqual([]);
+    expect(textOf(generate(page))).toBe("Generating…");
+  });
+
+  it.each([
+    ["No staff", () => Response.json({ error: "No staff" }, { status: 422 })],
+    ["Please try again.", () => Promise.reject(new Error("offline"))],
+  ])("could not start (%s): says so and frees the button", async (why, a) => {
+    answer = a;
+    const page = await arrive();
+    expect(go.toasts).toEqual([
+      {
+        title: "Could not generate the schedule",
+        description: why,
+        variant: "error",
+      },
+    ]);
+    expect(page.text()).toContain(`Generation failed: ${why}`);
+    expect(generate(page).props.disabled).toBe(false);
+    expect(go.replaced).toEqual(["/scenarios?scheduleId=ms"]);
   });
 });
 
@@ -424,4 +603,165 @@ it("one unit's own run never opens the list of all units, and is followed to its
   await page.settle();
   expect(page.text()).not.toContain(list);
   expect(generate(page).props.disabled).toBe(false);
+});
+
+describe("opened without a schedule while a run goes (1.41.10)", () => {
+  beforeEach(() => {
+    go.query = "";
+    hasOptions = ["icu"];
+  });
+
+  it("the schedule being generated is chosen, before the only one with options, and its bar shows", async () => {
+    underWay = { jobId: "j", scheduleId: "ms" };
+    phase = "Building schedule 4 of 15";
+    const page = await arrive();
+    expect(page.get(Select).props.value).toBe("ms");
+    expect(page.text()).toContain("Building schedule 4 of 15");
+    expect(page.text()).not.toContain("No schedule chosen");
+    expect(go.replaced).toEqual(["/scenarios?scheduleId=ms&job=j"]);
+  });
+
+  it("nothing under way: as before", async () => {
+    job = "completed";
+    const page = await arrive();
+    expect(page.get(Select).props.value).toBe("icu");
+    expect(page.text()).not.toContain("Building schedules");
+    expect(go.replaced).toEqual([]);
+  });
+});
+
+describe("the address, the cards and the end of a run (1.41.10)", () => {
+  const card = (id: string, name: string, more: object = {}) => ({
+    id,
+    scheduleId: "ms",
+    name,
+    description: null,
+    status: "draft",
+    offered: null,
+    notOffered: false,
+    legacy: false,
+    notOfferedReason: null,
+    changedAssignments: null,
+    fairnessAssignments: null,
+    staffWithoutRate: 0,
+    costDifferenceFromFairness: null,
+    figureNames: {},
+    facts: { agencyShifts: 0, floatShifts: 0, overtimeShifts: 0 },
+    fairnessFigures: null,
+    ...more,
+  });
+  const fair = card("fair", "Fairness Optimized");
+  const cost = card("cost", "Cost Optimized", { offered: true });
+  const notOffered = card("cost", "Cost Optimized", {
+    offered: false,
+    notOffered: true,
+    notOfferedReason: "cost_none_cheaper",
+  });
+  const EARLIER =
+    "These are the options from the last run. New ones are being built.";
+  const buttons = (page: Page) =>
+    page
+      .all()
+      .filter((e) => e.type === Button && /^(Apply|Reject)$/.test(textOf(e)))
+      .map((e) => !!e.props.disabled);
+  const end = async (page: Page, how: Status = "completed") => {
+    job = how;
+    for (const look of [...looks]) look();
+    await page.settle();
+  };
+
+  /** The two ways a run starts. */
+  const ways = [
+    ["the page's own button", "scheduleId=ms"],
+    ["the schedule page", "scheduleId=ms&start=1"],
+  ] as const;
+  const started = async (query: string) => {
+    go.query = query;
+    job = "completed";
+    options = [fair, cost];
+    answer = () => {
+      job = "running";
+      return Response.json({ jobId: "job-2" });
+    };
+    const page = await arrive();
+    if (!query.includes("start=1")) {
+      expect(page.text()).not.toContain(EARLIER);
+      expect(buttons(page)).toEqual([false, false, false, false]);
+      act(generate(page), "onClick");
+      await page.settle();
+    }
+    return page;
+  };
+
+  it.each(ways)(
+    "started from %s: job= in the address, the old cards marked and not to be applied, two options announced once",
+    async (_, query) => {
+      const page = await started(query);
+      const address = ["/scenarios?scheduleId=ms&job=job-2"];
+      expect(go.replaced).toEqual(address);
+      expect(page.text()).toContain(EARLIER);
+      expect(buttons(page)).toEqual([true, true, true, true]);
+      expect(go.toasts).toEqual([]);
+
+      await end(page);
+      expect(go.replaced).toEqual(address);
+      expect(page.text()).not.toContain(EARLIER);
+      expect(buttons(page)).toEqual([false, false, false, false]);
+      expect(go.toasts).toMatchObject([
+        { title: "Two options are ready.", variant: "success" },
+      ]);
+    },
+  );
+
+  it("one option: the reason on the page is in the message", async () => {
+    const page = await started("scheduleId=ms");
+    options = [fair, notOffered];
+    await end(page);
+    expect(go.toasts).toHaveLength(1);
+    const { title, description } = go.toasts[0] as Record<string, string>;
+    expect(title).toBe("One option is ready.");
+    expect(description).toMatch(/^Cost check: /);
+    expect(page.text()).toContain(description);
+  });
+
+  it("a failed run announces nothing, and the cards are normal again", async () => {
+    const page = await started("scheduleId=ms");
+    await end(page, "failed");
+    expect(go.toasts).toEqual([]);
+    expect(page.text()).toContain("Generation failed");
+    expect(page.text()).not.toContain(EARLIER);
+  });
+
+  it("an address whose run was over before announces nothing", async () => {
+    job = "completed";
+    options = [fair, cost];
+    const page = await arrive();
+    expect(go.toasts).toEqual([]);
+    expect(go.replaced).toEqual([]);
+    expect(buttons(page)).toEqual([false, false, false, false]);
+  });
+
+  it("another schedule chosen during the run: its cards are its own", async () => {
+    const page = await started("scheduleId=ms");
+    act(page.get(Select), "onValueChange", "icu");
+    await page.settle();
+    expect(page.text()).toContain("Building schedules");
+    expect(page.text()).not.toContain(EARLIER);
+  });
+
+  it("two units with drafts for these dates: still announced once, also after a look without an answer", async () => {
+    go.query = "scheduleId=ms";
+    otherUnitDone = true;
+    options = [fair, cost];
+    const page = await arrive();
+    expect(page.text()).toContain(EARLIER);
+    groupAnswers = false;
+    for (const look of [...looks]) look();
+    await page.settle();
+    groupAnswers = true;
+    await end(page);
+    expect(go.toasts).toHaveLength(1);
+    expect(page.text()).not.toContain(EARLIER);
+    expect(generate(page).props.disabled).toBe(false);
+  });
 });

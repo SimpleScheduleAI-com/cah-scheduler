@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { staffLeave, staff } from "@/db/schema";
 import { eq, and, gte, lte, or } from "drizzle-orm";
+import { isPracticeEntry } from "@/lib/onboarding/practice-marker";
 import { NextResponse } from "next/server";
 import { logAuditEvent } from "@/lib/audit/logger";
 import {
@@ -85,12 +86,17 @@ export async function GET(request: Request) {
     .leftJoin(staff, eq(staffLeave.staffId, staff.id))
     .orderBy(staffLeave.startDate);
 
+  // A practice request is the manager's lesson: the nurse never sees it.
+  const shown = <T extends { notes: string | null; reason: string | null }>(
+    rows: T[],
+  ) => (role === "nurse" ? rows.filter((r) => !isPracticeEntry(r)) : rows);
+
   if (conditions.length > 0) {
     const results = query.where(and(...conditions)).all();
-    return NextResponse.json(results);
+    return NextResponse.json(shown(results));
   }
 
-  return NextResponse.json(query.all());
+  return NextResponse.json(shown(query.all()));
 }
 
 export async function POST(request: Request) {

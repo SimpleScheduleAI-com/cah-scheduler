@@ -67,7 +67,10 @@ type RankedCandidate = CandidateRecommendation & { leftAlone: number };
  * 1. Float pool staff
  * 2. PRN (Per Diem) staff who are available
  * 3. Regular staff for overtime
- * 4. Agency (marked but requires external contact)
+ * 4. The agency nurses on the hospital's staff list
+ *
+ * After them comes one entry that names nobody (staffId "agency"): ask an
+ * outside agency.
  */
 export async function findCandidatesForShift(
   shiftId: string,
@@ -91,83 +94,79 @@ export async function findCandidatesForShift(
     return { candidates: [], escalationStepsChecked: [] };
   }
 
-  const allCandidates: RankedCandidate[] = [];
+  const ownStaff: RankedCandidate[] = [];
   const escalationStepsChecked: string[] = [];
   for (const tier of ["float", "per_diem", "overtime"] as const) {
     escalationStepsChecked.push(tier);
-    allCandidates.push(...findTierCandidates(place, tier));
+    ownStaff.push(...findTierCandidates(place, tier));
   }
-
-  let nobodyReason = allCandidates.length === 0 ? whyNobody(place) : undefined;
-
-  // Agency is a last-resort tier. If this is a charge nurse shift, agency
-  // staff cannot be charge-qualified, so including them would surface the same
-  // hard-rule-violation warning we are trying to eliminate. Skip them entirely
-  // — if there are zero qualified candidates, the UI already shows "No
-  // coverage candidates found", which is the correct signal for the manager.
+  // Agency is the last resort. The agency nurses on the staff list are asked the
+  // same place check as everybody else, the charge duty included.
   escalationStepsChecked.push("agency");
-  if (place.chargeRequired) {
-    if (nobodyReason)
-      nobodyReason += ` If you call an agency: ask for ${place.agencyRequest}.`;
-  } else {
-    allCandidates.push({
-      staffId: "agency",
-      staffName: "Request Agency Staff",
-      role: "Agency",
-      icuCompetencyLevel: 0,
-      isChargeNurseQualified: false,
-      source: "agency",
-      reasons: [
-        `Ask for ${place.agencyRequest}`,
-        "External staffing agency",
-        "Requires phone call to agency",
-      ],
-      cautions: ["Higher cost option", ...place.agencyCautions],
-      score: 10,
-      isOvertime: false,
-      hoursThisWeek: 0,
-      // A placeholder for a phone call, not a person: no rate to cost.
-      estimatedCost: null,
-      overtimeHours: 0,
-      weekendsThisPeriod: 0,
-      consecutiveDaysBeforeShift: 0,
-      leftAlone: 0,
-    });
-  }
+  const agencyNurses = findTierCandidates(place, "agency");
+
+  let nobodyReason = ownStaff.length === 0 ? whyNobody(place) : undefined;
+  if (nobodyReason && place.chargeRequired)
+    nobodyReason += ` If you call an agency: ask for ${place.agencyRequest}.`;
 
   // Ordering rule: cost order, cheapest labor first (byCostOrder in scoring.ts,
   // shared with the callout list): agency always last, then no overtime before
   // overtime, then the score (float keeps its tier bonus).
-  const sortedCandidates = allCandidates
-    .sort((a, b) =>
-      byCostOrder(
-        {
-          agency: a.source === "agency",
-          overtime: a.isOvertime,
-          score: a.score,
-          leftAlone: a.leftAlone,
-        },
-        {
-          agency: b.source === "agency",
-          overtime: b.isOvertime,
-          score: b.score,
-          leftAlone: b.leftAlone,
-        },
-      ),
-    )
-    .slice(0, Number.isFinite(limit) ? limit : allCandidates.length)
+  const key = (c: RankedCandidate) => ({
+    agency: c.source === "agency",
+    overtime: c.isOvertime,
+    score: c.score,
+    leftAlone: c.leftAlone,
+  });
+  const people = [...ownStaff, ...agencyNurses]
+    .sort((a, b) => byCostOrder(key(a), key(b)))
     .map((ranked): CandidateRecommendation => {
       // For the order only; the sentences themselves are in `cautions`.
       const { leftAlone, ...candidate } = ranked;
       void leftAlone;
       return candidate;
     });
+  // Asking an outside agency names nobody, so it comes after every person. A
+  // charge place has no such entry: whom to ask for is said by `chargePlace` and
+  // `nobodyReason`.
+  const allCandidates = place.chargeRequired
+    ? people
+    : [...people, outsideAgency(place)];
+  const sortedCandidates = allCandidates.slice(
+    0,
+    Number.isFinite(limit) ? limit : allCandidates.length,
+  );
 
   return {
     candidates: sortedCandidates,
     escalationStepsChecked,
     ...(nobodyReason ? { nobodyReason } : {}),
     ...(place.chargeRequired ? { chargePlace: true } : {}),
+  };
+}
+
+/** The entry for a phone call to an outside agency: no person, so no rate to cost. */
+function outsideAgency(place: PlaceCheck): CandidateRecommendation {
+  return {
+    staffId: "agency",
+    staffName: "Request Agency Staff",
+    role: "Agency",
+    icuCompetencyLevel: 0,
+    isChargeNurseQualified: false,
+    source: "agency",
+    reasons: [
+      `Ask for ${place.agencyRequest}`,
+      "External staffing agency",
+      "Requires phone call to agency",
+    ],
+    cautions: ["Higher cost option", ...place.agencyCautions],
+    score: 10,
+    isOvertime: false,
+    hoursThisWeek: 0,
+    estimatedCost: null,
+    overtimeHours: 0,
+    weekendsThisPeriod: 0,
+    consecutiveDaysBeforeShift: 0,
   };
 }
 
@@ -258,12 +257,13 @@ function costFields(
 // ---------------------------------------------------------------------------
 
 type StaffRow = PlaceCheck["staff"][number];
-type Tier = "float" | "per_diem" | "overtime";
+type Tier = CandidateRecommendation["source"];
 
 const TIER_EMPLOYMENT: Record<Tier, readonly StaffRow["employmentType"][]> = {
   float: ["float"],
   per_diem: ["per_diem"],
   overtime: ["full_time", "part_time"],
+  agency: ["agency"],
 };
 
 function tierReasons(place: PlaceCheck, tier: Tier, s: StaffRow): string[] {
@@ -273,11 +273,10 @@ function tierReasons(place: PlaceCheck, tier: Tier, s: StaffRow): string[] {
   if (tier === "per_diem")
     reasons.push("PRN staff - marked available for this date");
   // Overtime/hours context is shown as a con in the UI, not included in reasons.
-  reasons.push(
-    place.isHomeUnit(s)
-      ? `Home unit is ${place.shift.unit}`
-      : `Cross-trained for ${place.shift.unit}`,
-  );
+  if (place.isHomeUnit(s)) reasons.push(`Home unit is ${place.shift.unit}`);
+  // Agency staff are exempt from unit training, so nothing is claimed about it.
+  else if (tier === "agency") reasons.push("Agency nurse on your staff list");
+  else reasons.push(`Cross-trained for ${place.shift.unit}`);
   if (tier === "float" && s.icuCompetencyLevel >= 3)
     reasons.push(`Competency Level ${s.icuCompetencyLevel}`);
   if (tier === "per_diem" && s.reliabilityRating >= 4)
@@ -321,6 +320,7 @@ function findTierCandidates(place: PlaceCheck, tier: Tier): RankedCandidate[] {
       weekendsThisPeriod,
       shiftIsWeekend: isWeekend(date),
       recentPickups,
+      agency: tier === "agency",
       hoursThisWeek,
       durationHours,
     });
@@ -334,7 +334,13 @@ function findTierCandidates(place: PlaceCheck, tier: Tier): RankedCandidate[] {
       reasons,
       cautions: [
         ...answer.leftAlone,
-        ...buildCautions(adj.notes, recentPickups, answer),
+        ...(tier === "agency" ? ["Agency: last resort"] : []),
+        // How often somebody was asked lately is a point about own staff only.
+        ...buildCautions(
+          adj.notes,
+          recentPickups,
+          tier === "agency" ? {} : answer,
+        ),
       ],
       leftAlone: answer.leftAlone.length,
       score:

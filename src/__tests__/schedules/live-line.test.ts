@@ -21,6 +21,9 @@ import { act, mount, textOf } from "../helpers/page-harness";
 
 const TODAY = "2027-01-15";
 let publishedCount = 0;
+vi.mock("@/components/ui/toast", () => ({
+  useToast: () => ({ addToast: () => {} }),
+}));
 vi.mock("@/lib/onboarding/use-onboarding", () => ({
   useOnboarding: () => ({
     guide: { stage: "S6", showLearn: true, dismissed: false },

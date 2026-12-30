@@ -6,12 +6,12 @@ import { cn } from "@/lib/utils";
 
 /*
  * The table of the pages a manager works from (Leave, Callouts, Open Shifts,
- * Swaps, Staff). From a 768 px window (`md`) it is a table with fixed column
- * widths, so it always fits its box and nothing is pinned over anything: a row is
- * one or two lines, what belongs together shares a cell, and long free text is one
- * line that opens on a click. Between 768 and 1024 px the menu leaves little room:
- * a `wide` column waits for `lg`. Under 768 px each row is a card of four lines:
- * who and the status, what and when, one line of detail, the note and the buttons.
+ * Swaps, Staff, Audit Trail, Census). From a 768 px window (`md`) it is a table with fixed column
+ * widths, so it always fits its box and nothing is pinned over anything: what
+ * belongs together shares a cell, text wraps and is not cut, and free text of more
+ * than three lines opens on a click. Between 768 and 1024 px the menu leaves little room:
+ * a `wide` column waits for `lg`. Under 768 px each row is a card:
+ * who and the status, what and when, the detail, the note and the buttons.
  */
 function ListTable({ className, ...props }: React.ComponentProps<"table">) {
   return (
@@ -42,7 +42,7 @@ function ListHead({
   return (
     <th
       className={cn(
-        "h-9 px-1.5 text-left align-middle font-medium xl:px-2",
+        "h-9 px-1.5 py-1 text-left align-middle font-medium xl:px-2",
         wide && "max-lg:hidden",
         className,
       )}
@@ -112,7 +112,7 @@ function ListCell({
 }
 
 // globals.css gives a <div> its own line height, so the lines set theirs.
-/** Two lines in a table, one on a card: "Mon, Dec 28 · Night Shift". */
+/** Two lines in a table, running text on a card: "Mon, Dec 28 · Night Shift". */
 function TwoLines({
   main,
   sub,
@@ -124,19 +124,12 @@ function TwoLines({
   subOnCard?: boolean;
 }) {
   return (
-    <div className="max-md:flex max-md:items-baseline max-md:gap-1.5">
-      <div
-        className={cn(
-          "leading-[1.1rem]",
-          sub && subOnCard && "max-md:shrink-0",
-        )}
-      >
-        {main}
-      </div>
+    <div>
+      <div className="leading-[1.1rem] max-md:inline">{main}</div>
       {sub && (
         <div
           className={cn(
-            "min-w-0 text-xs leading-4 font-normal text-muted-foreground max-md:before:content-['·_'] max-md:truncate",
+            "min-w-0 text-xs leading-4 font-normal text-muted-foreground max-md:inline max-md:before:content-['_·_']",
             !subOnCard && "max-md:hidden",
           )}
         >
@@ -147,8 +140,8 @@ function TwoLines({
   );
 }
 
-/** Free text on one line; the whole text on hover, and in place on a click. */
-function OneLine({
+/** Free text, wrapped. Beyond three lines: the whole text on hover, and in place on a click. */
+function WrappedText({
   text,
   className,
 }: {
@@ -164,12 +157,14 @@ function OneLine({
       aria-expanded={open}
       onClick={() => setOpen(!open)}
       className={cn(
-        "block w-full max-w-full text-left text-xs leading-4 text-muted-foreground",
-        open ? "break-words whitespace-normal" : "truncate",
+        "block w-full max-w-full text-left text-xs leading-4 break-words whitespace-normal text-muted-foreground",
         className,
       )}
     >
-      {text}
+      {/* Not on the button itself: a button cannot be clamped. */}
+      <span className={cn("block leading-4", !open && "line-clamp-3")}>
+        {text}
+      </span>
     </button>
   );
 }
@@ -178,6 +173,10 @@ function OneLine({
 const PracticeBadge = () => (
   <Badge className="px-1.5 py-0 text-[10px]">Practice</Badge>
 );
+
+/** A badge whose words wrap: it is never cut. */
+const WRAPPING_BADGE =
+  "max-w-full shrink rounded-xl px-2 py-px text-left break-words whitespace-normal";
 
 /** The badge (a long one wraps, it is never cut) and the line that explains it. */
 function StatusCell({
@@ -195,17 +194,14 @@ function StatusCell({
   return (
     <ListCell on="status">
       <div className="flex min-w-0 flex-wrap gap-1 max-md:col-start-2 max-md:row-start-1 max-md:max-w-36 max-md:justify-end max-md:self-start">
-        <Badge
-          variant={variant}
-          className="max-w-full shrink rounded-xl px-2 py-px text-left break-words whitespace-normal"
-        >
+        <Badge variant={variant} className={WRAPPING_BADGE}>
           {label}
         </Badge>
         {children}
       </div>
       {note && (
         <div className="min-w-0 max-md:col-start-1 max-md:row-start-4 max-md:self-center md:mt-0.5">
-          <OneLine text={note} />
+          <WrappedText text={note} />
         </div>
       )}
     </ListCell>
@@ -220,7 +216,8 @@ export {
   ListRow,
   ListCell,
   TwoLines,
-  OneLine,
+  WrappedText,
   PracticeBadge,
   StatusCell,
+  WRAPPING_BADGE,
 };

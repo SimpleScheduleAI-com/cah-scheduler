@@ -536,8 +536,8 @@ ordinary per-schedule job and reads the earlier ones as outside assignments.
   under `Symbol.for("cah-scheduler.generation-lock")`, so it is one per process
   even when the bundler gives routes their own copy of the module. A job that has
   to wait reports the phase `WAITING_PHASE` ("Waiting for another generation to
-  finish"). The runner yields between phases (so progress polls are answered during
-  a run) and, when a waiting job's turn comes, re-checks its schedule and job: a
+  finish"). The runner pauses before every build and between the long steps of one
+  (`yieldToEventLoop`, a real wait: polls and pages are answered during a run) and, when a waiting job's turn comes, re-checks its schedule and job: a
   schedule that was published, archived or deleted, or a job that was replaced,
   makes it fail with the reason instead of running.
 - **Pause while generating** — `src/lib/schedules/generation-status.ts`.
@@ -873,16 +873,22 @@ re-derives on the `onboarding-refresh` window event (same-tab milestone
 actions) and the `storage` event (cross-tab flag sync). `onboarding-reset`
 clears all flags back to S0-eligible.
 
-The S6 practice tutorial seeds fake leave/swap requests tagged with a
-`"[PRACTICE]"` marker in their `notes` column (no schema change) via
-`POST /api/practice-examples`; `DELETE` on the same route is a deterministic,
-idempotent teardown wrapped in a `db.transaction()` that reverts the whole
-chain (including foreign-key-ordered deletes) so practice data never leaks
-into real records.
+The S6 practice tutorial makes example requests on the real published schedule,
+tagged with a `"[PRACTICE]"` marker in their text (no schema change), via
+`POST /api/practice-examples` (`practice-start.ts`): short-notice leave when a shift
+is inside the unit's callout threshold, otherwise a sick call logged through
+`logCallout`, the function behind Log Callout; planned leave; a swap. A step without
+a shift for it is skipped with a reason. Approving a practice leave writes the marker
+on the callout or open shift that follows. `isPracticeEntry` (`practice-marker.ts`)
+is the one answer to "is this a practice row": such a row sends no message and is
+not shown to nurses. `DELETE` (`practice-remove.ts`) undoes the whole chain in one
+`db.transaction()`, idempotently: replacements, the approved swap, overtime marks,
+holiday credit.
 
 Key files: `src/lib/onboarding/guide.ts`,
 `src/lib/onboarding/use-onboarding.tsx`,
-`src/app/api/practice-examples/route.ts`.
+`src/app/api/practice-examples/route.ts`,
+`src/lib/onboarding/practice-{start,records,remove}.ts`.
 
 ## Auth
 
@@ -1084,6 +1090,9 @@ back to pristine (bearer `DEMO_RESET_SECRET` or same-origin; 60s limit;
 /api/import` on an empty database builds it fresh, so leave and holiday dates
 follow the day of download. `public/sample-hospital-data.xlsx` is a committed
 snapshot (`scripts/build-sample-workbook.ts`), frozen at the day it was made.
+Both are built with `trimmed: true`: the full roster minus `DEMO_LEFT_OUT` (three
+nurses) with `DEMO_CHANGES` (two rows), so that a first schedule shows two
+options and Fairness Optimized puts nobody on too many weekends. Tests use the full roster.
 A second sample (1.22.0), `buildSampleWorkbook(today, { shortStaffed: true })`,
 leaves out `SHORT_STAFFED_VACANCIES` (two Med-Surg RNs) so the two options
 differ; `GET /api/import?sample=short-staffed` serves it on an empty database

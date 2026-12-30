@@ -20,14 +20,20 @@ const internals = (
 const same = (a?: readonly unknown[], b?: readonly unknown[]) =>
   !!a && !!b && a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
 
-export function mount(component: Component, props: object = {}) {
+/** `strict`: every effect of the first render runs, is cleaned up and runs again, as React does in development. */
+export function mount(
+  component: Component,
+  props: object = {},
+  { strict = false } = {},
+) {
   if (!internals)
     throw new Error("React has no hook dispatcher to stand in for");
   const cells: { value?: unknown; deps?: readonly unknown[] }[] = [];
   let at = 0;
   let tree: ReactNode = null;
   let dirty = true;
-  let effects: (() => void)[] = [];
+  let first = true;
+  let effects: (() => unknown)[] = [];
 
   const cell = (first: () => unknown) => {
     const i = at++;
@@ -79,7 +85,12 @@ export function mount(component: Component, props: object = {}) {
       } finally {
         internals.H = before;
       }
-      for (const run of effects) run();
+      const cleanups = effects.map((run) => run());
+      if (strict && first) {
+        for (const undo of cleanups) if (typeof undo === "function") undo();
+        for (const run of effects) run();
+      }
+      first = false;
     }
   };
   render();
@@ -127,7 +138,8 @@ export function textOf(node: ReactNode): string {
 }
 
 /** Runs a component found on a page, with the props the page gave it. */
-export const open = (e: Element) => mount(e.type as Component, e.props);
+export const open = (e: Element, options?: { strict?: boolean }) =>
+  mount(e.type as Component, e.props, options);
 
 /** Presses a button, or chooses a value. */
 export const act = (e: Element, handler: string, ...args: unknown[]) =>

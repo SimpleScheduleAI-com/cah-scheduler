@@ -31,6 +31,20 @@ import {
 } from "@/lib/staffing/load";
 import { computeCoverage, formatCoverageLine } from "@/lib/staffing/coverage";
 
+/** The widest a column is made, in characters. */
+const WIDEST = 120;
+
+/** Each column as wide as its longest cell, so the next cell does not cut it off. */
+function columnWidths(rows: (string | number)[][]) {
+  return rows[0].map((_, i) => ({
+    wch: Math.min(
+      WIDEST,
+      rows.reduce((most, r) => Math.max(most, String(r[i] ?? "").length), 0) +
+        2,
+    ),
+  }));
+}
+
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -222,12 +236,7 @@ export async function GET(
   }
 
   const gridSheet = XLSX.utils.aoa_to_sheet(gridRows);
-  // Set column widths
-  gridSheet["!cols"] = [
-    { wch: 12 }, // Date
-    { wch: 5 }, // Day
-    ...shiftTypes.map(() => ({ wch: 50 })),
-  ];
+  gridSheet["!cols"] = columnWidths(gridRows);
   XLSX.utils.book_append_sheet(wb, gridSheet, "Schedule Grid");
 
   // ── Sheet 2: Leave & Callouts ─────────────────────────────────────────────
@@ -266,14 +275,7 @@ export async function GET(
   }
 
   const lcSheet = XLSX.utils.aoa_to_sheet(lcRows);
-  lcSheet["!cols"] = [
-    { wch: 10 },
-    { wch: 22 },
-    { wch: 12 },
-    { wch: 28 },
-    { wch: 18 },
-    { wch: 18 },
-  ];
+  lcSheet["!cols"] = columnWidths(lcRows);
   XLSX.utils.book_append_sheet(wb, lcSheet, "Leave & Callouts");
 
   // ── Sheet 3: Per-Staff List ───────────────────────────────────────────────
@@ -401,23 +403,7 @@ export async function GET(
   }
 
   const staffSheet = XLSX.utils.aoa_to_sheet(staffRows);
-  staffSheet["!cols"] = [
-    { wch: 22 },
-    { wch: 10 },
-    { wch: 12 },
-    { wch: 6 },
-    { wch: 14 },
-    { wch: 8 },
-    { wch: 8 },
-    { wch: 13 },
-    { wch: 10 },
-    { wch: 27 },
-    { wch: 50 },
-    { wch: 48 },
-    { wch: 40 },
-    { wch: 50 },
-    { wch: 42 },
-  ];
+  staffSheet["!cols"] = columnWidths(staffRows);
   XLSX.utils.book_append_sheet(wb, staffSheet, "Per-Staff List");
 
   // ── Serialize and return ──────────────────────────────────────────────────

@@ -37,6 +37,10 @@ import {
 } from "@/lib/leave/approve-leave";
 import { LeaveRefused } from "@/lib/leave/leave-decision";
 import type { LeaveCancelOutcome } from "@/lib/leave/leave-outcome";
+import {
+  isPracticeEntry,
+  stripPracticeMarker,
+} from "@/lib/onboarding/practice-marker";
 import { shownLeaveStatus } from "@/lib/leave/leave-status";
 import { composeLeaveCancelled } from "@/lib/notifications/notify";
 import { notifyOpenShiftDecided } from "@/lib/notifications/open-shift-outcome";
@@ -106,7 +110,7 @@ function cancelledShifts(leave: LeaveRow) {
  * something else cancelled it. A request without a log entry is from before the
  * log named it, and is taken as this leave's.
  */
-function takenOffBy(
+export function takenOffBy(
   assignmentId: string,
   approvedAt: number,
 ): { since: number } | null {
@@ -117,7 +121,10 @@ function takenOffBy(
     .where(eq(callout.assignmentId, assignmentId))
     .all()) {
     const since = logPosition(c.id, "callout_logged");
-    if (c.reasonDetail === LEAVE_CALLOUT_DETAIL && ours(since))
+    if (
+      stripPracticeMarker(c.reasonDetail) === LEAVE_CALLOUT_DETAIL &&
+      ours(since)
+    )
       return { since };
   }
   for (const o of db
@@ -259,6 +266,7 @@ export function cancelLeave(params: {
     return { leave, outcome, closed };
   });
 
+  if (isPracticeEntry(leave)) return { ...leave, outcome };
   const posted = <T extends { draft: string | null }>(shifts: T[]) =>
     shifts.filter((s) => s.draft === null);
   sendLeaveNotice(

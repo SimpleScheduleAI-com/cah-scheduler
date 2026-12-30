@@ -48,7 +48,7 @@ import {
   publishedNotListedText,
   type NotListed,
 } from "@/lib/coverage/not-listed";
-import { visibleCandidates } from "@/lib/coverage/visible-candidates";
+import { shownCandidates } from "@/lib/coverage/visible-candidates";
 import { candidateCostLabel } from "@/lib/cost/format";
 
 interface CandidateRecommendation {
@@ -137,6 +137,173 @@ const SOURCE_COLORS: Record<string, string> = {
 /** A "[PRACTICE]" marker in the open shift's own reasonDetail text. */
 function isPracticeOpenShiftMarker(req: CoverageRequestData): boolean {
   return isPracticeText(req.reasonDetail);
+}
+
+/** One person who can take the shift. `rank` is given to own staff only. */
+function CandidateRow({
+  candidate,
+  rank,
+  durationHours,
+  chargeLeft,
+  saving,
+  onApprove,
+}: {
+  candidate: CandidateRecommendation;
+  rank?: number;
+  durationHours: number;
+  /** The nurse who left was the charge nurse. */
+  chargeLeft: boolean;
+  saving: boolean;
+  onApprove: () => void;
+}) {
+  return (
+    <div className="rounded-lg border p-4 hover:bg-muted/50 transition-colors">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 space-y-1.5">
+          {/* Name row */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-semibold">
+              {rank !== undefined && `${rank}. `}
+              {candidate.staffName}
+            </span>
+            {rank === 1 && <Badge className="text-xs">Best match</Badge>}
+            {candidate.role && (
+              <Badge variant="secondary" className="text-xs">
+                {roleLabel(candidate.role)}
+              </Badge>
+            )}
+            {candidate.icuCompetencyLevel !== undefined && (
+              <span className="text-xs text-muted-foreground">
+                Lv {candidate.icuCompetencyLevel}/5
+              </span>
+            )}
+            {candidate.isChargeNurseQualified && (
+              <Badge variant="outline" className="text-xs">
+                Charge RN
+              </Badge>
+            )}
+            <span
+              className={`text-xs px-2 py-0.5 rounded font-medium ${SOURCE_COLORS[candidate.source]}`}
+            >
+              {OPEN_SHIFT_SOURCE_LABELS[candidate.source]}
+            </span>
+            {candidate.isOvertime && (
+              <span className="text-xs px-2 py-0.5 rounded font-medium bg-red-100 text-red-700">
+                OT — {candidate.hoursThisWeek}h + {durationHours}h
+              </span>
+            )}
+          </div>
+
+          {/* What this shift would cost with her (not a score) */}
+          {(() => {
+            const cost = candidateCostLabel(candidate);
+            if (cost === null) return null;
+            return (
+              <p className="text-xs text-muted-foreground">
+                Cost of this shift: {cost}
+              </p>
+            );
+          })()}
+
+          {/* Pros */}
+          {candidate.reasons.length > 0 && (
+            <ul className="space-y-0.5">
+              {candidate.reasons.map((reason, i) => (
+                <li
+                  key={i}
+                  className="flex items-start gap-1.5 text-xs text-muted-foreground"
+                >
+                  <span className="mt-px shrink-0 text-green-600 font-medium">
+                    ✓
+                  </span>
+                  {reason}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {/* Cons */}
+          {(() => {
+            const cons: { text: string; red?: boolean }[] = [];
+            if (candidate.isOvertime)
+              cons.push({
+                text: `Would be paid overtime: already ${candidate.hoursThisWeek}h this week, and this shift is ${durationHours}h`,
+              });
+            for (const caution of candidate.cautions ?? [])
+              cons.push({ text: caution });
+            if (chargeLeft && !candidate.isChargeNurseQualified)
+              cons.push({
+                text: "Not charge nurse qualified — will create hard rule violation",
+                red: true,
+              });
+            if (cons.length === 0) return null;
+            return (
+              <ul className="space-y-0.5">
+                {cons.map((con, i) => (
+                  <li
+                    key={i}
+                    className={`flex items-start gap-1.5 text-xs ${con.red ? "text-red-600" : "text-amber-600"}`}
+                  >
+                    <span className="mt-px shrink-0">
+                      {con.red ? "✗" : "⚠"}
+                    </span>
+                    {con.text}
+                  </li>
+                ))}
+              </ul>
+            );
+          })()}
+
+          {/* Hours this week — only for overtime-tier candidates who aren't hitting OT */}
+          {candidate.source === "overtime" && !candidate.isOvertime && (
+            <p
+              className={`text-xs ${
+                candidate.hoursThisWeek + durationHours >
+                (candidate.fteHoursPerWeek ?? 40)
+                  ? "text-amber-600"
+                  : "text-muted-foreground"
+              }`}
+            >
+              · {candidate.hoursThisWeek}h this week —{" "}
+              {candidate.hoursThisWeek + durationHours >
+              (candidate.fteHoursPerWeek ?? 40)
+                ? "FTE exceeded, no OT cost"
+                : "within contracted hours"}
+            </p>
+          )}
+
+          {candidate.source === "agency" && (
+            <p className="text-xs text-muted-foreground">
+              · {candidate.hoursThisWeek}h this week
+            </p>
+          )}
+
+          {/* Rest before shift */}
+          <p
+            className={`text-xs ${
+              candidate.restHoursBefore !== undefined &&
+              candidate.restHoursBefore < 12
+                ? "text-amber-600"
+                : "text-muted-foreground"
+            }`}
+          >
+            · Rest before shift:{" "}
+            {candidate.restHoursBefore !== undefined
+              ? `${Math.round(candidate.restHoursBefore)}h${candidate.restHoursBefore < 12 ? " — short turnaround" : ""}`
+              : "24h+"}
+          </p>
+        </div>
+        <Button
+          onClick={onApprove}
+          disabled={saving}
+          variant="outline"
+          className="shrink-0"
+        >
+          Approve
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 export default function CoverageRequestsPage() {
@@ -354,16 +521,14 @@ export default function CoverageRequestsPage() {
     (r) => r.counted && stillNeedsNurse(r.status),
   ).length;
 
-  // An agency is a phone call, not a person: it has its own line in the window.
-  const ownStaff = (selectedRequest?.recommendations ?? []).filter(
-    (c) => c.staffId !== "agency",
-  );
+  const candidates = selectedRequest?.recommendations ?? [];
+  const ownStaff = candidates.filter((c) => c.source !== "agency");
   const windowLine = selectedRequest
     ? coverageAnswer(selectedRequest).line
     : null;
   // Shifts in published schedules that need cover and have no request here.
   const missing = notListed?.publishedShifts ?? 0;
-  const shownStaff = visibleCandidates(ownStaff, showAllCandidates);
+  const shown = shownCandidates(candidates, showAllCandidates);
 
   return (
     <div>
@@ -600,170 +765,46 @@ export default function CoverageRequestsPage() {
               {/* Candidate Recommendations */}
               <div className="space-y-3">
                 <h4 className="font-medium">
-                  {ownStaff.length > shownStaff.length
-                    ? `Top ${shownStaff.length} Recommendations`
+                  {ownStaff.length > shown.staff.length
+                    ? `Top ${shown.staff.length} Recommendations`
                     : "Recommendations"}
                 </h4>
                 {windowLine && (
                   <p className="text-sm text-amber-600">{windowLine}</p>
                 )}
-                {shownStaff.map((candidate, index) => (
-                  <div
+                {shown.staff.map((candidate, index) => (
+                  <CandidateRow
                     key={candidate.staffId}
-                    className="rounded-lg border p-4 hover:bg-muted/50 transition-colors"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 space-y-1.5">
-                        {/* Name row */}
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-semibold">
-                            {index + 1}. {candidate.staffName}
-                          </span>
-                          {index === 0 && (
-                            <Badge className="text-xs">Best match</Badge>
-                          )}
-                          {candidate.role && (
-                            <Badge variant="secondary" className="text-xs">
-                              {roleLabel(candidate.role)}
-                            </Badge>
-                          )}
-                          {candidate.icuCompetencyLevel !== undefined && (
-                            <span className="text-xs text-muted-foreground">
-                              Lv {candidate.icuCompetencyLevel}/5
-                            </span>
-                          )}
-                          <span
-                            className={`text-xs px-2 py-0.5 rounded font-medium ${SOURCE_COLORS[candidate.source]}`}
-                          >
-                            {OPEN_SHIFT_SOURCE_LABELS[candidate.source]}
-                          </span>
-                          {candidate.isOvertime && (
-                            <span className="text-xs px-2 py-0.5 rounded font-medium bg-red-100 text-red-700">
-                              OT — {candidate.hoursThisWeek}h +{" "}
-                              {selectedRequest.durationHours}h
-                            </span>
-                          )}
-                        </div>
-
-                        {/* What this shift would cost with her (not a score) */}
-                        {(() => {
-                          const cost = candidateCostLabel(candidate);
-                          if (cost === null) return null;
-                          return (
-                            <p className="text-xs text-muted-foreground">
-                              Cost of this shift: {cost}
-                            </p>
-                          );
-                        })()}
-
-                        {/* Pros */}
-                        {candidate.reasons.length > 0 && (
-                          <ul className="space-y-0.5">
-                            {candidate.reasons.map((reason, i) => (
-                              <li
-                                key={i}
-                                className="flex items-start gap-1.5 text-xs text-muted-foreground"
-                              >
-                                <span className="mt-px shrink-0 text-green-600 font-medium">
-                                  ✓
-                                </span>
-                                {reason}
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-
-                        {/* Cons */}
-                        {(() => {
-                          const cons: { text: string; red?: boolean }[] = [];
-                          if (candidate.isOvertime)
-                            cons.push({
-                              text: `Would be paid overtime: already ${candidate.hoursThisWeek}h this week, and this shift is ${selectedRequest.durationHours}h`,
-                            });
-                          for (const caution of candidate.cautions ?? [])
-                            cons.push({ text: caution });
-                          if (
-                            selectedRequest.originalWasChargeNurse &&
-                            !candidate.isChargeNurseQualified
-                          )
-                            cons.push({
-                              text: "Not charge nurse qualified — will create hard rule violation",
-                              red: true,
-                            });
-                          if (cons.length === 0) return null;
-                          return (
-                            <ul className="space-y-0.5">
-                              {cons.map((con, i) => (
-                                <li
-                                  key={i}
-                                  className={`flex items-start gap-1.5 text-xs ${con.red ? "text-red-600" : "text-amber-600"}`}
-                                >
-                                  <span className="mt-px shrink-0">
-                                    {con.red ? "✗" : "⚠"}
-                                  </span>
-                                  {con.text}
-                                </li>
-                              ))}
-                            </ul>
-                          );
-                        })()}
-
-                        {/* Hours this week — only for overtime-tier candidates who aren't hitting OT */}
-                        {candidate.source === "overtime" &&
-                          !candidate.isOvertime && (
-                            <p
-                              className={`text-xs ${
-                                candidate.hoursThisWeek +
-                                  selectedRequest.durationHours >
-                                (candidate.fteHoursPerWeek ?? 40)
-                                  ? "text-amber-600"
-                                  : "text-muted-foreground"
-                              }`}
-                            >
-                              · {candidate.hoursThisWeek}h this week —{" "}
-                              {candidate.hoursThisWeek +
-                                selectedRequest.durationHours >
-                              (candidate.fteHoursPerWeek ?? 40)
-                                ? "FTE exceeded, no OT cost"
-                                : "within contracted hours"}
-                            </p>
-                          )}
-
-                        {/* Rest before shift */}
-                        <p
-                          className={`text-xs ${
-                            candidate.restHoursBefore !== undefined &&
-                            candidate.restHoursBefore < 12
-                              ? "text-amber-600"
-                              : "text-muted-foreground"
-                          }`}
-                        >
-                          · Rest before shift:{" "}
-                          {candidate.restHoursBefore !== undefined
-                            ? `${Math.round(candidate.restHoursBefore)}h${candidate.restHoursBefore < 12 ? " — short turnaround" : ""}`
-                            : "24h+"}
-                        </p>
-                      </div>
-                      <Button
-                        onClick={() =>
-                          handleApproveCandidate(candidate.staffId)
-                        }
-                        disabled={saving}
-                        variant="outline"
-                        className="shrink-0"
-                      >
-                        Approve
-                      </Button>
-                    </div>
-                  </div>
+                    candidate={candidate}
+                    rank={index + 1}
+                    durationHours={selectedRequest.durationHours}
+                    chargeLeft={selectedRequest.originalWasChargeNurse === true}
+                    saving={saving}
+                    onApprove={() => handleApproveCandidate(candidate.staffId)}
+                  />
                 ))}
-                {shownStaff.length < ownStaff.length && (
+                {shown.agency.length > 0 && (
+                  <h5 className="text-sm font-medium">
+                    Agency nurses on your staff list
+                  </h5>
+                )}
+                {shown.agency.map((candidate) => (
+                  <CandidateRow
+                    key={candidate.staffId}
+                    candidate={candidate}
+                    durationHours={selectedRequest.durationHours}
+                    chargeLeft={selectedRequest.originalWasChargeNurse === true}
+                    saving={saving}
+                    onApprove={() => handleApproveCandidate(candidate.staffId)}
+                  />
+                ))}
+                {shown.staff.length + shown.agency.length < shown.total && (
                   <Button
                     size="sm"
                     variant="outline"
                     onClick={() => setShowAllCandidates(true)}
                   >
-                    Show all ({ownStaff.length})
+                    Show all ({shown.total})
                   </Button>
                 )}
                 <div className="flex items-center justify-between gap-3 rounded-lg border p-4">

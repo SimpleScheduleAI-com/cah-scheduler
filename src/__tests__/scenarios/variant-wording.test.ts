@@ -205,10 +205,13 @@ describe("weekend days off that gave way are never unmet preferences (1.38.2)", 
       },
     });
   it("the line is the number the fairness order compares, whatever gave way", () => {
-    expect(preferencesLine(f(10, 7), NAMES)).toBe("Unmet preferences: none");
-    expect(preferencesLine(f(10, 7, 1), NAMES)).toBe(
-      "Unmet preferences: 1 (Marcus Reyes)",
+    expect(preferencesLine(f(10, 7), NAMES)).toBe(
+      "Unmet preferences: none besides weekend days off",
     );
+    expect(preferencesLine(f(10, 7, 1), NAMES)).toBe(
+      "Unmet preferences: 1 (Marcus Reyes), besides weekend days off",
+    );
+    expect(preferencesLine(f(0, 0), NAMES)).toBe("Unmet preferences: none");
   });
   it("the days off have a line of their own, whose answer stands alone", () => {
     expect(weekendDaysOffFolded(f(10, 7, 1))).toEqual({

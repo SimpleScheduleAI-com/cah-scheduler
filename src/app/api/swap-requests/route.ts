@@ -19,6 +19,7 @@ import {
   composeSwapProposed,
   composeSwapRequested,
 } from "@/lib/notifications/notify";
+import { isPracticeEntry } from "@/lib/onboarding/practice-marker";
 import { hospitalToday } from "@/lib/date/hospital-time";
 import {
   tellAgreementRecorded,
@@ -54,7 +55,12 @@ export async function GET(request: Request) {
     role === "nurse" && callerStaffId ? callerStaffId : queryStaffId;
 
   // Everything the rows need, read once for the whole list.
-  const allRequests = db.select().from(shiftSwapRequest).all();
+  const allRequests = db
+    .select()
+    .from(shiftSwapRequest)
+    .all()
+    // A practice swap is the manager's lesson: its nurses never see it.
+    .filter((r) => role !== "nurse" || !isPracticeEntry(r));
   const people = new Map(
     db
       .select({

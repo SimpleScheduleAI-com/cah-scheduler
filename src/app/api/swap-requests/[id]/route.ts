@@ -40,6 +40,7 @@ import {
   voidPendingSwaps,
   type VoidedSwap,
 } from "@/lib/swap/swap-request-state";
+import { isPracticeEntry } from "@/lib/onboarding/practice-marker";
 import { handOver } from "@/lib/schedules/replaced-record";
 import { tellVoidedSwaps } from "@/lib/swap/voided-swap-notices";
 import { reflagOvertimeForWeeks } from "@/lib/staffing/overtime-flag";
@@ -114,6 +115,14 @@ export async function PUT(
   // closes it. The nurse who asked may "withdraw" her request until it is decided.
   // -------------------------------------------------------------------------
   const role = request.headers.get("x-user-role");
+  const practice = isPracticeEntry(existing);
+  if (role === "nurse" && practice) {
+    // Not shown to her (GET /api/swap-requests), so there is nothing to answer.
+    return NextResponse.json(
+      { error: "Swap request not found" },
+      { status: 404 },
+    );
+  }
   if (role === "nurse") {
     const callerStaffId = request.headers.get("x-staff-id");
     const action = body.action;
@@ -276,15 +285,20 @@ export async function PUT(
       .returning()
       .get();
 
-  /** Another request for a shift that has just changed hands is void. */
+  /**
+   * Another request for a shift that has just changed hands is void. Not after a
+   * practice swap: the shifts go back when practice is removed.
+   */
   const voidCompetingRequests = (assignmentIds: string[]) =>
-    voidPendingSwaps({
-      assignmentIds,
-      exceptRequestId: id,
-      denialReason: "Another swap for this shift was approved.",
-      auditDescription:
-        "Swap request automatically denied — another swap for this shift was approved",
-    });
+    practice
+      ? []
+      : voidPendingSwaps({
+          assignmentIds,
+          exceptRequestId: id,
+          denialReason: "Another swap for this shift was approved.",
+          auditDescription:
+            "Swap request automatically denied — another swap for this shift was approved",
+        });
 
   let updated: ReturnType<typeof saveRequest> | undefined;
   let voided: VoidedSwap[] = [];
@@ -590,7 +604,7 @@ export async function PUT(
   // requester, and the target too when the swap is directed. A refused or
   // repeated decision returned above, so this fires once. Best-effort — never
   // break the manager decision.
-  if (body.status === "approved" || body.status === "denied") {
+  if (!practice && (body.status === "approved" || body.status === "denied")) {
     try {
       const recipients = new Set<string>([existing.requestingStaffId]);
       if (existing.targetStaffId) recipients.add(existing.targetStaffId);

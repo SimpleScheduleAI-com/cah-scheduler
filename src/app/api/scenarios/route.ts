@@ -25,10 +25,14 @@ import {
   perDiemWeekendsOf,
   runsIntoNextOf,
 } from "@/lib/scenarios/runs-into-next";
+import { perDiemUse } from "@/lib/scenarios/per-diem-use";
+import { buildSchedulerContext } from "@/lib/engine/scheduler";
 import { optionFlagsOf } from "@/lib/scenarios/option-flags";
 import {
   GONE_NURSE_NAME,
   alsoWorseLine,
+  alsoWorseRows,
+  perDiemLine,
   perDiemWeekendsLine,
   runsIntoNextLine,
 } from "@/lib/scenarios/variant-wording";
@@ -229,10 +233,13 @@ export async function GET(request: Request) {
   /** With the next schedule as it is today, as on the schedule page. */
   const intoNextOf = (r: (typeof rows)[number]) =>
     intoNext.get(r.scheduleId)!(datedRows(r));
-  // Only a schedule with a card has the line.
+  // Only a schedule with a card has the two lines on per-diem nurses.
   const perDiemOf = new Map(
     [...new Set(rows.filter((r) => !r.legacy).map((r) => r.scheduleId))].map(
-      (id) => [id, perDiemWeekendsOf(id)],
+      (id) => {
+        const context = buildSchedulerContext(id);
+        return [id, { context, weekends: perDiemWeekendsOf(id, context) }];
+      },
     ),
   );
 
@@ -280,22 +287,32 @@ export async function GET(request: Request) {
           : null;
       // Flags the order does not compare, by the schedule page's own rules.
       const runs = intoNextOf(row);
+      const perDiem = perDiemOf.get(row.scheduleId);
       const flagsOf = compared && fair ? optionFlagsOf(row.scheduleId) : null;
+      const alsoWorse = flagsOf && {
+        cost: flagsOf(row.assignmentSnapshot ?? []),
+        fairness: flagsOf(fair?.assignmentSnapshot ?? []),
+        today: changedSince.get(row.scheduleId) ?? false,
+      };
+      const perDiemOfOption =
+        perDiem && perDiemUse(row.assignmentSnapshot ?? [], perDiem.context);
       return {
         ...row,
         alsoWorseLine:
-          flagsOf &&
-          alsoWorseLine(
-            flagsOf(row.assignmentSnapshot ?? []),
-            flagsOf(fair?.assignmentSnapshot ?? []),
-            changedSince.get(row.scheduleId) ?? false,
-          ),
+          alsoWorse &&
+          alsoWorseLine(alsoWorse.cost, alsoWorse.fairness, alsoWorse.today),
+        /** The same, as rows of the card's comparison. */
+        alsoWorseRows: alsoWorse
+          ? alsoWorseRows(alsoWorse.cost, alsoWorse.fairness, alsoWorse.today)
+          : [],
         /** The figures are not today's any more: the card says so. */
         figuresChangedSince: changedSince.get(row.scheduleId) ?? false,
         runsIntoNextLine: runsIntoNextLine(runs),
         perDiemWeekendsLine: perDiemWeekendsLine(
-          perDiemOf.get(row.scheduleId)?.(datedRows(row)) ?? [],
+          perDiem?.weekends(datedRows(row)) ?? [],
         ),
+        perDiemLine: perDiemOfOption && perDiemLine(perDiemOfOption),
+        perDiemNurses: perDiemOfOption?.nurses,
         estimatedCost: {
           total: cost.total,
           overtimePremium: cost.overtimePremium,

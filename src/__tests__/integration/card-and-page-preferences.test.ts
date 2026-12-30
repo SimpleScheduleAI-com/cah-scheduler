@@ -98,7 +98,9 @@ it("the card's two lines are the schedule page's two rows, for each option", asy
   expect(words.lessFairLine(cost.comparison!)).toMatch(
     /^Less fair because: (?!.*weekend days? off)/,
   );
-  expect(fairCard.lines[0]).toBe("Unmet preferences: none");
+  expect(fairCard.lines[0]).toBe(
+    "Unmet preferences: none besides weekend days off",
+  );
   expect(fairCard.lines[1]).toMatch(
     /^Weekend days off that gave way: \d+ shifts, \d+ nurses$/,
   );

@@ -4,9 +4,11 @@
  * the answers of the real routes; look-back-only.test.ts tests when there is a
  * line. Scratch database.
  */
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import SchedulePage from "@/app/schedule/[id]/page";
 import ScenariosPage from "@/app/scenarios/page";
+import { OptionDetail } from "@/components/scenarios/option-detail";
 import { StaleFiguresNote } from "@/components/schedule/stale-figures-note";
 import { fairnessFigures } from "@/lib/scenarios/fairness-order";
 import { leaveWorld, setUpLeaveDatabase } from "../helpers/leave-world";
@@ -132,15 +134,23 @@ it("the schedule page and the card say it", async () => {
   const content = shell.all().find((e) => typeof e.type === "function")!;
   const cards = open(content);
   await cards.settle();
+  // The top claims this schedule only; the line itself is under "More detail".
   expect(cards.text()).toMatch(
+    /Weekends: .*over \d+ in a row inside this schedule/,
+  );
+  const detail = renderToStaticMarkup(cards.get(OptionDetail)).replace(
+    /&quot;|&#x27;/g,
+    (c) => (c === "&quot;" ? '"' : "'"),
+  );
+  expect(detail).toMatch(
     /Weekends in a row: no regular nurse over \d+ inside this schedule\. With the schedule that follows/,
   );
-  expect(cards.text()).toContain(LINE);
+  expect(detail).toContain(LINE);
   // Per-diem nurses are named beside the lines that do not count them (1.41.2),
   // on the schedule page too, once, in the same words (1.41.3).
   const PER_DIEM =
     "pat Test (per diem) works 3 weekends in a row, Mar 7 to Mar 22, and 3 of the 4 weekends in this schedule. These are days the nurse offered; the app does not limit a per-diem nurse's weekends.";
-  expect(cards.text()).toContain(PER_DIEM);
+  expect(detail).toContain(PER_DIEM);
   expect(page.text().split(PER_DIEM)).toHaveLength(2);
   // The old-figures line: once, above the cards (1.38.2).
   expect(cards.all().filter((e) => e.type === StaleFiguresNote)).toHaveLength(

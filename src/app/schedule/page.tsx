@@ -28,6 +28,8 @@ import { SkeletonCard } from "@/components/ui/skeleton";
 import { fetchJson } from "@/lib/fetch-json";
 import { errorTextFrom } from "@/lib/api-error";
 import { earliestPeriodEnd, periodEndError } from "@/lib/date/period";
+import { hospitalToday } from "@/lib/date/hospital-time";
+import { exampleScheduleName } from "@/lib/schedules/example-name";
 
 interface Schedule {
   id: string;
@@ -359,7 +361,12 @@ export default function SchedulePage() {
                 <Label htmlFor="sched-name">Schedule Name</Label>
                 <Input
                   id="sched-name"
-                  placeholder="e.g. ICU — Feb/Mar 2026"
+                  placeholder={`e.g. ${exampleScheduleName(
+                    selectedUnit === ALL_UNITS ? null : selectedUnit || null,
+                    startDate,
+                    endDate,
+                    hospitalToday(),
+                  )}`}
                   value={name}
                   onChange={(e) => {
                     setName(e.target.value);

@@ -442,7 +442,7 @@ describe("learnProgress — step completion mapping", () => {
     expect(bothApproved.next).toBe("callouts");
   });
 
-  it("callouts step: generated callout must exist AND be visited/acted", () => {
+  it("callouts step: filled or closed, or the manager moved on", () => {
     // Exists but not visited and still open → not done.
     const notYet = learnProgress(
       practiceStatus({ generatedCallout: { id: "c", status: "open" } }),
@@ -450,7 +450,7 @@ describe("learnProgress — step completion mapping", () => {
     );
     expect(notYet.done.callouts).toBe(false);
 
-    // Visited → done.
+    // Moved on → done.
     const visited = learnProgress(
       practiceStatus({ generatedCallout: { id: "c", status: "open" } }),
       { ...noVisits, callouts: true },
@@ -465,7 +465,7 @@ describe("learnProgress — step completion mapping", () => {
     expect(acted.done.callouts).toBe(true);
   });
 
-  it("open-shifts step: generated open shift must exist AND be visited/acted", () => {
+  it("open-shifts step: acted on", () => {
     const notYet = learnProgress(
       practiceStatus({
         generatedOpenShift: { id: "o", status: "pending_approval" },
@@ -502,7 +502,7 @@ describe("learnProgress — step completion mapping", () => {
     ).toBe(false);
   });
 
-  it("census + audit steps are visit-driven", () => {
+  it("census + audit steps are done with their buttons", () => {
     const p = learnProgress(practiceStatus(), {
       ...noVisits,
       census: true,
@@ -682,13 +682,270 @@ describe("getNudge S6 — practice-aware copy per page", () => {
   });
 
   it("/audit after completion points back to the dashboard, no action button", () => {
-    const n = getNudge("S6", "/audit", null, practiceStatus(), {
+    const n = getNudge("S6", "/audit", null, allDone(), {
       ...noVisits,
+      census: true,
       audit: true,
     });
     expect(n?.action).toBeUndefined();
     expect(n?.href).toBe("/dashboard");
     expect(n?.linkLabel).toBe("Back to Dashboard");
+  });
+
+  it("/audit finished with a step left out before: sends the manager to that step", () => {
+    const n = getNudge("S6", "/audit", null, allDone({ swap: pendingSwap }), {
+      ...noVisits,
+      census: true,
+      audit: true,
+    });
+    expect(n?.message).toBe(
+      "Done here. Next: review the shift swap. Step 6 of 6.",
+    );
+    expect(n?.href).toBe("/swaps");
+  });
+});
+
+const pendingSwap = {
+  id: "sw",
+  status: "pending",
+  requestingName: "Ada Lin",
+  targetName: "Ben Ortiz",
+};
+/** Every example acted on. */
+const allDone = (over: Partial<PracticeStatus["items"]> = {}) =>
+  practiceStatus({
+    leaveA: { id: "la", status: "approved" },
+    leaveB: { id: "lb", status: "approved" },
+    generatedCallout: { id: "c", status: "filled" },
+    generatedOpenShift: { id: "o", status: "filled" },
+    swap: { ...pendingSwap, status: "approved" },
+    ...over,
+  });
+
+describe("a banner says what to do on its page until that is done", () => {
+  const leaveOf = (staffName: string, date: string) => ({
+    id: staffName,
+    status: "pending",
+    staffName,
+    date,
+    thresholdDays: 7,
+  });
+  /** Both ways practice can start, before the manager does anything. */
+  const START: Record<string, PracticeStatus["items"]> = {
+    "a shift inside the threshold": {
+      leaveA: leaveOf("Ann Out", "2026-03-04"),
+      leaveB: leaveOf("Pat Plan", "2026-03-11"),
+      swap: pendingSwap,
+      generatedCallout: null,
+      generatedOpenShift: null,
+    },
+    "a schedule that starts later": {
+      leaveA: null,
+      leaveB: leaveOf("Pat Plan", "2026-03-11"),
+      swap: pendingSwap,
+      generatedCallout: {
+        ...leaveOf("Ann Out", "2026-03-10"),
+        status: "open",
+        direct: true,
+      },
+      generatedOpenShift: null,
+    },
+  };
+  const NEXT = {
+    callouts: "Next: handle the callout",
+    open: "Done here. Next: the open shift. Step 2 of 6.",
+    swaps: "Done here. Next: review the shift swap. Step 3 of 6.",
+    census: "Done here. Next: adjust the census. Step 4 of 6.",
+    audit: "Done here. Next: read the audit trail. Step 5 of 6.",
+  };
+
+  it.each(Object.entries(START))("%s", (path, items) => {
+    const later = !items.leaveA;
+    let now = items;
+    let visits: LearnVisitFlags = noVisits;
+    const at = (page: string) =>
+      getNudge("S6", page, null, { active: true, items: now }, visits);
+    const text = (page: string) => at(page)?.message;
+
+    // Before the leave is approved.
+    expect(text("/leave")).toMatch(
+      later
+        ? /^Approve Pat Plan's planned PRACTICE leave\. .* Step 1 of 6\.$/
+        : /^Approve Ann Out's PRACTICE request first: .* Then approve Pat Plan's\. Step 1 of 6\.$/,
+    );
+    if (!later)
+      expect(at("/callouts")).toMatchObject({
+        message:
+          "The practice callout appears here once you approve Ann Out's practice leave. Step 2 of 6.",
+        href: "/leave",
+      });
+    expect(at("/open-shifts")).toMatchObject({
+      message:
+        "The practice open shift appears here once you approve Pat Plan's practice leave. Step 3 of 6.",
+      href: "/leave",
+    });
+
+    // Approved: the callout and the open shift are there, nothing done with them.
+    now = {
+      ...now,
+      leaveA: now.leaveA && { ...now.leaveA, status: "approved" },
+      leaveB: { ...now.leaveB!, status: "approved" },
+      generatedCallout: now.generatedCallout ?? {
+        ...leaveOf("Ann Out", "2026-03-04"),
+        status: "open",
+      },
+      generatedOpenShift: { id: "o", status: "pending_approval" },
+    };
+    expect(text("/leave")).toContain(NEXT.callouts);
+    expect(text("/leave")).toMatch(/^Done here\. .* Step 1 of 6\.$/);
+    expect(at("/callouts")).toEqual({
+      message: later
+        ? "Ann Out called in sick for the shift on Mar 10 (PRACTICE). Press Find Replacement on it, review the ranked candidates and assign one. Leave approved within 7 days of the shift (a unit setting) comes here in the same way. Step 2 of 6."
+        : "Ann Out's PRACTICE callout came from the leave you approved. Press Find Replacement on it, review the ranked candidates and assign one. Step 2 of 6.",
+      action: "learn-callouts-done",
+      actionLabel: "Move on without filling it",
+    });
+    now = {
+      ...now,
+      generatedCallout: { ...now.generatedCallout!, status: "filled" },
+    };
+    expect(at("/callouts")).toMatchObject({
+      message: NEXT.open,
+      href: "/open-shifts",
+    });
+
+    for (const status of ["pending_approval", "no_candidates"]) {
+      now = { ...now, generatedOpenShift: { id: "o", status } };
+      expect(at("/open-shifts")).toEqual({
+        message:
+          "The PRACTICE open shift came from Pat Plan's planned leave. It is more than 7 days away, so you have time to plan. Press Review on it, look at the candidates and assign one. Step 3 of 6.",
+        action: "learn-open-shifts-done",
+        actionLabel: "Move on without filling it",
+      });
+    }
+    now = { ...now, generatedOpenShift: { id: "o", status: "filled" } };
+    expect(at("/open-shifts")).toMatchObject({
+      message: NEXT.swaps,
+      href: "/swaps",
+    });
+
+    expect(text("/swaps")).toBe(
+      "Ada Lin wants to trade with Ben Ortiz. Approve or deny the PRACTICE swap. Compliance rules (60-hour caps, rest, competency) are checked automatically first. Step 4 of 6.",
+    );
+    now = { ...now, swap: { ...pendingSwap, status: "denied" } };
+    expect(at("/swaps")).toMatchObject({
+      message: NEXT.census,
+      href: "/census",
+    });
+
+    expect(text("/census")).toMatch(/raise the census tier.* Step 5 of 6\.$/);
+    visits = { ...visits, census: true };
+    expect(at("/census")).toMatchObject({
+      message: NEXT.audit,
+      href: "/audit",
+    });
+
+    expect(text("/audit")).toMatch(/recorded here.* Step 6 of 6\.$/);
+    visits = { ...visits, audit: true };
+    expect(at("/audit")).toMatchObject({
+      message:
+        "That's the whole daily loop. Remove your practice entries from the dashboard Learn card whenever you're ready. Step 6 of 6.",
+      href: "/dashboard",
+    });
+  });
+
+  it("the manager moves on from what is still open", () => {
+    const status = allDone({
+      generatedCallout: { id: "c", status: "open" },
+      generatedOpenShift: { id: "o", status: "pending_approval" },
+      swap: pendingSwap,
+    });
+    const moved = {
+      ...noVisits,
+      callouts: true,
+      openShifts: true,
+      swaps: true,
+    };
+    const at = (page: string) =>
+      getNudge("S6", page, null, status, moved)?.message;
+    expect(at("/callouts")).toBe(
+      "The practice callout is still open. Next: adjust the census. Step 2 of 6.",
+    );
+    expect(at("/open-shifts")).toMatch(
+      /^The practice open shift is still open/,
+    );
+    expect(at("/swaps")).toMatch(/^The practice swap is still waiting/);
+    expect(learnProgress(status, moved).next).toBe("census");
+  });
+
+  it("a practice leave that was denied: nothing waits for its callout or open shift", () => {
+    const status = practiceStatus({
+      leaveA: { id: "la", status: "denied" },
+      leaveB: { id: "lb", status: "denied" },
+      swap: pendingSwap,
+    });
+    const at = (page: string) =>
+      getNudge("S6", page, null, status, noVisits)?.message;
+    expect(at("/leave")).toBe(
+      "Done here. Next: review the shift swap. Step 1 of 6.",
+    );
+    expect(at("/callouts")).toBe(
+      "No callout came, because the practice leave was not approved. Next: review the shift swap. Step 2 of 6.",
+    );
+    expect(at("/open-shifts")).toBe(
+      "No open shift came, because the planned practice leave was not approved. Next: review the shift swap. Step 3 of 6.",
+    );
+  });
+
+  it("one leave answered, the other still waiting: asks only for that one", () => {
+    const n = getNudge(
+      "S6",
+      "/leave",
+      null,
+      practiceStatus({
+        leaveA: leaveOf("Ann Out", "2026-03-04"),
+        leaveB: { ...leaveOf("Pat Plan", "2026-03-11"), status: "approved" },
+      }),
+      noVisits,
+    );
+    expect(n?.message).toMatch(/^Approve Ann Out's PRACTICE request: /);
+    expect(n?.message).not.toContain("Pat Plan");
+  });
+
+  it("a skipped step: its page points to the current step, and the others are numbered without it", () => {
+    const status = {
+      ...allDone({ leaveB: null, generatedOpenShift: null, swap: pendingSwap }),
+      skipped: [{ step: "open-shifts" as const, why: "no shift" }],
+    };
+    const at = (page: string) =>
+      getNudge("S6", page, null, status, noVisits)?.message;
+    expect(at("/open-shifts")).toBe(
+      "Practice in progress. Next: Review a shift swap.",
+    );
+    expect(at("/callouts")).toBe(
+      "Done here. Next: review the shift swap. Step 2 of 5.",
+    );
+    expect(at("/swaps")).toContain("Step 3 of 5.");
+  });
+
+  it("a swap that can no longer be approved: says so, and lets the manager go on", () => {
+    const at = (blocked: "rule" | "changed") =>
+      getNudge(
+        "S6",
+        "/swaps",
+        null,
+        allDone({ swap: { ...pendingSwap, blocked } }),
+        noVisits,
+      );
+    expect(at("rule")).toEqual({
+      message:
+        "This swap cannot be approved now, because it would break a scheduling rule. Deny it, or continue. Step 4 of 6.",
+      action: "learn-swaps-done",
+      actionLabel: "Continue",
+    });
+    expect(at("changed")?.message).toContain(
+      "because one of its shifts has changed since",
+    );
   });
 });
 

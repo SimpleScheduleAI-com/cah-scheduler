@@ -240,9 +240,20 @@ export async function PUT(
     const selectedCandidate = recommendations.find(
       (r) => r.staffId === body.selectedStaffId,
     );
-    const source = selectedCandidate?.source || body.source || "manual";
+    // An agency nurse is one by the staff list, whoever sent the request: the
+    // stored list is short and may not have her.
+    const isAgencyNurse =
+      db
+        .select({ employmentType: staff.employmentType })
+        .from(staff)
+        .where(eq(staff.id, body.selectedStaffId))
+        .get()?.employmentType === "agency";
+    const source = isAgencyNurse
+      ? "agency"
+      : selectedCandidate?.source || body.source || "manual";
 
-    // Handle agency selection differently - just mark as approved, no assignment
+    // The word "agency" is no staff member: an outside agency was asked. Just
+    // mark as approved, no assignment. A named agency nurse is filled below.
     if (body.selectedStaffId === "agency") {
       const outcome = saveAtomically(() => {
         const current = readOpenShift(id);

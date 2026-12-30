@@ -245,6 +245,7 @@ export function getEscalationOptions(
       weekendsThisPeriod,
       shiftIsWeekend: isWeekend(shiftRow.date),
       recentPickups: countRecentPickups(s.id),
+      agency: source === "agency",
       hoursThisWeek,
       durationHours: shiftRow.durationHours,
     });

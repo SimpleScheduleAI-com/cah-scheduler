@@ -105,6 +105,18 @@ describe("the By nurse view", () => {
       "Cover: places filled of places needed, by day",
     ]);
     expect(html.match(/<th scope="row"/g)).toHaveLength(4 + 2);
+    // The hours column stays in view, over the days, and not on paper (1.41.10):
+    // a heading and rows for each of the three tables.
+    const last = [
+      ...html.matchAll(
+        /<t[hd][^>]*class="([^"]*)"[^>]*>(?:(?!<t[hd]).)*?<\/t[hd]><\/tr>/g,
+      ),
+    ];
+    expect(last).toHaveLength(3 + 4 + 2);
+    for (const [, classes] of last)
+      expect(classes).toMatch(
+        /^(?=.*\bsticky right-0 z-10\b)(?=.*\bprint:static\b)(?=.*\bbg-(card|muted)(\s|$))/,
+      );
     expect(html).toContain(
       'aria-label="ann Test, Tue, Mar 3: day shift, charge nurse"',
     );

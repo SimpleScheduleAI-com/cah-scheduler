@@ -41,7 +41,7 @@ interface SamplePerson {
   hired: string;
   shift: PreferredShift;
   daysOff: string[];
-  /** Per-diem only: three weekdays the person is available. */
+  /** Per-diem only: the days of the week the person is available. */
   prnDays?: string[];
   weekendExempt?: boolean;
   vto?: boolean;
@@ -529,27 +529,78 @@ export const SHORT_STAFFED_VACANCIES: readonly string[] = [
 ];
 
 /**
+ * The staff left out of the sample the app hands out (`buildSampleWorkbook`
+ * with `trimmed`: the import page's download and its committed snapshot), by
+ * full name: two Med-Surg LVNs and one ICU RN. With them, regular staff hold
+ * about 11% more contract hours than the shifts need, nothing is left to save,
+ * and the first schedule shows one option. Without them a few shifts go to
+ * per-diem nurses, and Fairness Optimized and Cost Optimized differ.
+ *
+ * No Med-Surg RN is left out: with one RN fewer, the unit's day charge nurses
+ * work three or four weekends of four on the card named Fairness (measured,
+ * docs/DECISIONS.md, 2026-12-27). Nobody here is charge-qualified,
+ * cross-trained, weekend exempt or ICU Level 2, so every rule the demo shows
+ * stays visible (src/__tests__/integration/demo-sample-two-options.test.ts).
+ * The full roster stays the default of `buildSampleWorkbook`, because many
+ * tests are measured on it.
+ */
+export const DEMO_LEFT_OUT: readonly string[] = [
+  "Brenda Jenkins",
+  "Tamara Hughes",
+  "Leah Hartman",
+];
+
+/**
+ * What the sample the app hands out (`trimmed`) changes on the rows it keeps,
+ * by full name:
+ *  - Emily Cooper, the weekend-exempt RN, is part-time: she fills fewer
+ *    weekday places, so the others need fewer weekends to reach their hours;
+ *  - Naomi Whitaker, the ICU's per-diem RN, offers five days, so a week of
+ *    leave goes to her and not to agency.
+ */
+export const DEMO_CHANGES: Readonly<
+  Record<string, Partial<Pick<SamplePerson, "employment" | "fte" | "prnDays">>>
+> = {
+  "Emily Cooper": { employment: "part_time", fte: 0.6 },
+  "Naomi Whitaker": { prnDays: ["Mon", "Tue", "Wed", "Thu", "Sat"] },
+};
+
+/**
  * The demo hospital as an .xlsx buffer in the import template's layout, with
  * leave and holiday dates placed relative to `today`.
  *
  * `shortStaffed` leaves out the people named in SHORT_STAFFED_VACANCIES (their
  * Staff rows and their own Staff Leave rows); everything else, every other
  * person's row included (phone numbers and rates too), is the default sample.
+ * `trimmed` is the sample the app hands out: the people in DEMO_LEFT_OUT are
+ * left out the same way, DEMO_CHANGES is applied, and the pending week of
+ * vacation Brenda Jenkins has on the full roster is Yolanda Long's, so there is
+ * still an LVN's request to approve in a demo.
  */
 export function buildSampleWorkbook(
   today: Date,
-  opts: { shortStaffed?: boolean } = {},
+  opts: { shortStaffed?: boolean; trimmed?: boolean } = {},
 ): Buffer<ArrayBuffer> {
   const workbook = XLSX.utils.book_new();
+  const leftOut = [
+    ...(opts.shortStaffed ? SHORT_STAFFED_VACANCIES : []),
+    ...(opts.trimmed ? DEMO_LEFT_OUT : []),
+  ];
   const isPresent = (first: string, last: string) =>
-    !opts.shortStaffed || !SHORT_STAFFED_VACANCIES.includes(`${first} ${last}`);
+    !leftOut.includes(`${first} ${last}`);
+  const asHandedOut = (person: SamplePerson): SamplePerson =>
+    opts.trimmed
+      ? { ...person, ...DEMO_CHANGES[`${person.first} ${person.last}`] }
+      : person;
 
   const staffSheet = XLSX.utils.aoa_to_sheet([
     STAFF_HEADERS,
     // The row index is the person's place in the full roster, so a vacancy
     // does not change anyone else's phone number.
     ...ALL_STAFF.flatMap((person, i) =>
-      isPresent(person.first, person.last) ? [staffRow(person, i, today)] : [],
+      isPresent(person.first, person.last)
+        ? [staffRow(asHandedOut(person), i, today)]
+        : [],
     ),
   ]);
   XLSX.utils.book_append_sheet(workbook, staffSheet, "Staff");
@@ -633,8 +684,7 @@ export function buildSampleWorkbook(
       "Flu",
     ],
     [
-      "Brenda",
-      "Jenkins",
+      ...(opts.trimmed ? ["Yolanda", "Long"] : ["Brenda", "Jenkins"]),
       "vacation",
       dateOffset(today, 20),
       dateOffset(today, 27),

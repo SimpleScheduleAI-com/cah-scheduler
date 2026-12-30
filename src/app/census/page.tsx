@@ -18,14 +18,20 @@ import {
 } from "@/components/ui/select";
 import {
   Table,
-  TableActionsCell,
-  TableActionsHead,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  ListBody,
+  ListCell,
+  ListHead,
+  ListHeader,
+  ListRow,
+  ListTable,
+} from "@/components/ui/list-table";
 import { GuideNudge } from "@/components/ui/guide-nudge";
 import { fetchJson } from "@/lib/fetch-json";
 import { tiersForUnit } from "@/lib/units/band-tiers";
@@ -356,30 +362,26 @@ export default function CensusPage() {
                 </div>
               ) : (
                 <>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Shift</TableHead>
-                        <TableHead>Hours</TableHead>
-                        <TableHead>Unit</TableHead>
-                        <TableHead>Current Tier</TableHead>
-                        <TableActionsHead>Set Tier</TableActionsHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
+                  <ListTable>
+                    <ListHeader>
+                      <ListHead>Shift, Hours, Unit</ListHead>
+                      <ListHead className="w-[24%]">Current Tier</ListHead>
+                      <ListHead className="w-56">Set Tier</ListHead>
+                    </ListHeader>
+                    <ListBody>
                       {shifts.map((s) => {
                         const pendingColor = pending[s.id]?.acuityLevel ?? null;
                         const displayColor = pendingColor ?? s.acuityLevel;
                         const isDirty = !!pending[s.id];
 
                         return (
-                          <TableRow
+                          <ListRow
                             key={s.id}
                             className={isDirty ? "bg-muted/40" : ""}
                           >
-                            <TableCell>
-                              <div className="flex items-center gap-2">
-                                <span className="font-medium">{s.name}</span>
+                            <ListCell on="who" className="md:py-2">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                {s.name}
                                 <Badge variant="secondary" className="text-xs">
                                   {s.shiftType}
                                 </Badge>
@@ -389,17 +391,19 @@ export default function CensusPage() {
                                   </span>
                                 )}
                               </div>
-                            </TableCell>
-                            <TableCell className="text-sm text-muted-foreground">
-                              {s.startTime} – {s.endTime}
-                            </TableCell>
-                            <TableCell className="text-sm text-muted-foreground">
-                              {s.unit}
-                            </TableCell>
-                            <TableCell>
-                              <TierDot color={s.acuityLevel} />
-                            </TableCell>
-                            <TableActionsCell>
+                              <div className="text-xs leading-4 font-normal text-muted-foreground">
+                                {s.startTime} – {s.endTime}, {s.unit}
+                              </div>
+                            </ListCell>
+                            <ListCell on="status">
+                              <div className="max-md:col-start-2 max-md:row-start-1">
+                                <TierDot color={s.acuityLevel} />
+                              </div>
+                            </ListCell>
+                            <ListCell
+                              on="actions"
+                              className="max-md:col-span-2 max-md:col-start-1 max-md:mt-1 max-md:justify-self-stretch"
+                            >
                               <Select
                                 value={displayColor ?? ""}
                                 onValueChange={(v) =>
@@ -409,7 +413,10 @@ export default function CensusPage() {
                                   )
                                 }
                               >
-                                <SelectTrigger size="sm" className="w-48">
+                                <SelectTrigger
+                                  size="sm"
+                                  className="w-52 px-3 max-md:w-full"
+                                >
                                   <SelectValue placeholder="Select tier…" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -431,12 +438,12 @@ export default function CensusPage() {
                                   ))}
                                 </SelectContent>
                               </Select>
-                            </TableActionsCell>
-                          </TableRow>
+                            </ListCell>
+                          </ListRow>
                         );
                       })}
-                    </TableBody>
-                  </Table>
+                    </ListBody>
+                  </ListTable>
 
                   <div className="mt-4 flex items-center gap-3">
                     <Button

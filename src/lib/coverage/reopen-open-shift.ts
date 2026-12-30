@@ -18,8 +18,8 @@ export function reopenIfCoverable(
   found: Awaited<ReturnType<typeof findCandidatesForShift>>,
 ): boolean {
   if (row.status !== "no_candidates") return false;
-  // The agency line is a phone call, not a candidate (as for a new posting).
-  const own = found.candidates.filter((c) => c.staffId !== "agency");
+  // Agency nurses are not the hospital's own staff (as for a new posting).
+  const own = found.candidates.filter((c) => c.source !== "agency");
   if (own.length === 0 || shiftDate < hospitalToday()) return false;
 
   return db.transaction(() => {

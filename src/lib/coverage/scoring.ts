@@ -126,6 +126,8 @@ export interface AdjustmentInput {
   shiftIsWeekend: boolean;
   /** Coverage pickups (callouts covered + open shifts filled) in the window. */
   recentPickups: number;
+  /** An agency nurse: covering is the job, so recent pickups do not count. */
+  agency?: boolean;
   /** Current scheduled hours this week. */
   hoursThisWeek: number;
   /** Duration of the shift being covered. */
@@ -149,6 +151,7 @@ export interface Adjustment {
  *   is itself on a weekend.
  * - Recent pickups: whoever covered for the unit most recently yields the
  *   top spot — spreads the asks instead of burning out the reliable one.
+ *   The hospital's own staff only.
  * - OT hours: WITHIN the overtime tier (both rankers already sort
  *   straight-time first), fewer projected OT hours ranks higher — 4h of OT
  *   is cheaper than 12h.
@@ -182,7 +185,7 @@ export function bestPickAdjustment(input: AdjustmentInput): Adjustment {
     );
   }
 
-  if (input.recentPickups > 0) {
+  if (input.recentPickups > 0 && !input.agency) {
     const penalty = Math.min(input.recentPickups * 6, 12);
     delta -= penalty;
     notes.push(

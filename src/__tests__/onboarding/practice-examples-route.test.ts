@@ -137,6 +137,8 @@ async function seed(opts: {
           role: entry.role,
           employmentType: "full_time",
           hireDate: "2024-01-01",
+          homeUnit: "ICU",
+          icuCompetencyLevel: 4,
         })
         .run();
     }
@@ -201,15 +203,31 @@ describe("POST /api/practice-examples preconditions", () => {
     expect(body.error).not.toMatch(/Publish a schedule first/);
   });
 
-  it("published but nothing in the next 14 days: says so instead of 'publish first'", async () => {
+  it("published with the first shift 20 days out: starts with a sick call", async () => {
     const route = await seed({
       scheduleStatus: "published",
       shifts: [{ staffId: "nurseA", role: "RN", daysOut: 20 }],
     });
     const { status, body } = await postAndParse(route);
+    expect(status).toBe(201);
+    expect(body.created).toMatchObject({
+      leaveA: null,
+      leaveB: null,
+      swap: null,
+      callout: { staff: "nurseA Test", daysOut: 20 },
+    });
+  });
+
+  it("published but nobody assigned ahead: names the period, not 'publish first'", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 2, 2, 12, 0, 0));
+    const { status, body } = await postAndParse(
+      await seed({ scheduleStatus: "published", shifts: [] }),
+    );
     expect(status).toBe(422);
-    expect(body.error).toMatch(/no upcoming shifts in the next 14 days/);
-    expect(body.error).not.toMatch(/Publish a schedule first/);
+    expect(body.error).toBe(
+      "Nobody is assigned to a coming shift in your published schedule (Mar 2 – Mar 29, 2026). Put nurses on its shifts, then start practice mode.",
+    );
   });
 
   it("the practice swap leaves out today's shift once it has started", async () => {
@@ -240,7 +258,7 @@ describe("POST /api/practice-examples preconditions", () => {
     });
   });
 
-  it("names the missing ingredient when the window has shifts but no two RNs", async () => {
+  it("no two RNs to trade: starts without the swap and says why", async () => {
     const route = await seed({
       scheduleStatus: "published",
       shifts: [
@@ -249,9 +267,11 @@ describe("POST /api/practice-examples preconditions", () => {
       ],
     });
     const { status, body } = await postAndParse(route);
-    expect(status).toBe(422);
-    expect(body.error).toMatch(/two RNs/);
-    expect(body.error).not.toMatch(/Publish a schedule first/);
+    expect(status).toBe(201);
+    expect(body.created.swap).toBeNull();
+    expect(body.skipped).toEqual([
+      { step: "swaps", why: expect.stringMatching(/two RNs/) },
+    ]);
   });
 
   it("seeds the full chain at the widened window boundaries (2 and 8 days out)", async () => {

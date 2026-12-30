@@ -7,14 +7,15 @@ import {
   ListHeader,
   ListRow,
   ListTable,
-  OneLine,
+  WrappedText,
   PracticeBadge,
   StatusCell,
   TwoLines,
 } from "@/components/ui/list-table";
 import { RowActions } from "@/components/ui/row-actions";
 import { calloutAnswer } from "@/lib/callout/callout-counts";
-import { formatDay, formatStamp } from "@/lib/date/display";
+import { dayInList, formatStamp } from "@/lib/date/display";
+import { hospitalToday } from "@/lib/date/hospital-time";
 import { stripPracticeMarker } from "@/lib/onboarding/practice-marker";
 
 export type CalloutRow = Parameters<typeof calloutAnswer>[0] & {
@@ -54,11 +55,12 @@ export function CalloutTable<T extends CalloutRow>({
   onClose: (row: T) => void;
   onView: (row: T) => void;
 }) {
+  const today = hospitalToday();
   return (
     <ListTable>
       <ListHeader>
         <ListHead className="w-[24%] lg:w-[17%]">Staff</ListHead>
-        <ListHead className="w-[22%] lg:w-[16%]">Shift</ListHead>
+        <ListHead className="w-[22%] lg:w-[19%]">Shift</ListHead>
         <ListHead wide>Reason, Called Out</ListHead>
         <ListHead>Status</ListHead>
         <ListHead className="w-31 lg:w-44">
@@ -83,12 +85,12 @@ export function CalloutTable<T extends CalloutRow>({
               </ListCell>
               <ListCell on="what">
                 <TwoLines
-                  main={c.shiftDate ? formatDay(c.shiftDate) : "—"}
+                  main={c.shiftDate ? dayInList(c.shiftDate, today) : "—"}
                   sub={c.shiftName}
                 />
               </ListCell>
               <ListCell on="detail" wide>
-                <OneLine
+                <WrappedText
                   className="text-inherit"
                   text={[
                     CALLOUT_REASON_LABELS[c.reason] ?? c.reason,
@@ -99,7 +101,7 @@ export function CalloutTable<T extends CalloutRow>({
                 />
                 <div
                   title={formatStamp(c.calledOutAt)}
-                  className="truncate text-xs leading-4 text-muted-foreground max-md:hidden"
+                  className="text-xs leading-4 text-muted-foreground max-md:hidden"
                 >
                   {formatStamp(c.calledOutAt, "MMM d, h:mm a")}
                 </div>

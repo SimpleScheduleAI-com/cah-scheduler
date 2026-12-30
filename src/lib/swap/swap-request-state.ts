@@ -20,6 +20,7 @@ import {
   sidesStillToAgree,
   type NotAgreed,
 } from "@/lib/swap/swap-agreement";
+import { isPracticeEntry } from "@/lib/onboarding/practice-marker";
 import { readSwapShift, swapStopRule } from "@/lib/swap/swap-shift";
 
 /** Why a swap request can no longer be approved. */
@@ -186,10 +187,13 @@ export function voidPendingSwaps(params: {
       })
       .run();
   }
-  return stale.map((s) => ({
-    requestingStaffId: s.requestingStaffId,
-    targetStaffId: s.targetStaffId,
-    requesterShiftDate: dateOfAssignment(s.requestingAssignmentId),
-    targetShiftDate: dateOfAssignment(s.targetAssignmentId),
-  }));
+  // Nobody made a practice request, so nobody hears that it closed.
+  return stale
+    .filter((s) => !isPracticeEntry(s))
+    .map((s) => ({
+      requestingStaffId: s.requestingStaffId,
+      targetStaffId: s.targetStaffId,
+      requesterShiftDate: dateOfAssignment(s.requestingAssignmentId),
+      targetShiftDate: dateOfAssignment(s.targetAssignmentId),
+    }));
 }

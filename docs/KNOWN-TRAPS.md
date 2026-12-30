@@ -538,6 +538,19 @@ subagent completes work in the same tree, before building on top of them.
   the others); its other drafts are left as they are. "Generate all units for
   these dates" shows only when the group has two or more members, and asks first
   when a member already has assignments.
+- **One turn of the event loop does not flush a response (1.41.10).** The builds
+  are synchronous work in the web server's own process, so while one runs nothing
+  is answered: no status poll, no page. The job gave the server one `setImmediate`
+  between builds. An answer over the network takes several turns (accept, read,
+  route, write), so polls and the page itself waited behind build after build and
+  the run looked stuck until it was over. `yieldToEventLoop` (`group.ts`) waits on
+  a timer, longer while the server is still busy. Use it, never a bare
+  `setImmediate`, wherever long work shares the process, and before each long step.
+  A test of this must poll over a real connection (`run-is-visible.test.ts`); a
+  route handler called directly answers in one turn and hides the fault. One step
+  of a build still blocks for a few seconds on an 8-week schedule, so the page
+  counts the seconds itself and sends one poll at a time. `router.replace` also
+  asks the server, so the address changes only when the server answers.
 - **A job rebuilds its context for the Fairness and Cost runs after yielding.**
   The context is built again for the fairness and cost builds, and the job
   yields to the event loop between phases. An input changed in between by a
@@ -744,7 +757,7 @@ subagent completes work in the same tree, before building on top of them.
   days); timestamps with a time (`createdAt`, `submittedAt`) are real instants;
   `src/db/seed-core.ts` (development seed). Still local and known: day counts
   made from two local midnights with `Math.ceil` (`lib/leave/approve-leave.ts`,
-  `dashboard/route.ts`, `practice-examples/route.ts`) are an hour off across a
+  `dashboard/route.ts`) are an hour off across a
   clock change; `greedy.ts` builds its look-ahead cutoff with a local
   `setDate` on a UTC date (off by a day across a clock change; generator, not
   touched in this fix); the Audit Trail's from/to filter compares dates with
@@ -1297,7 +1310,14 @@ weekendPart)`: the preferences goal and the run part of the weekend goal
   included. Her shifts there stay; a mark can change. Each schedule is marked as seen
   from itself: its own shifts plus the real work elsewhere (1.34.1).
 - **What approval does, the practice examples' removal must undo**, the overtime mark
-  included (`DELETE /api/practice-examples`).
+  included, for everybody who was moved: the replacements and both swap nurses too
+  (`practice-remove.ts`; `practice-round-trip.test.ts` compares the whole state).
+- **A new message to nurses, or a new list they see, must ask `isPracticeEntry`.**
+  Practice rows sit on real nurses and real shifts.
+- **A practice step is done by what the manager did, not by opening its page**
+  (`learnProgress` in `guide.ts`): a flag set on a visit made the banner point past
+  a callout that was still open. The example swap is chosen with the approval's own
+  check, as if its two nurses also covered the other examples (`pickSwap`).
 
 ## Fairness across schedules: limits to know (2026-12-23, 1.34.0)
 
@@ -1432,8 +1452,8 @@ context)`; `new SchedulerState()` seeded with the prior rows alone stops countin
 ## Pages: tables and dates (2026-12-24)
 
 - **A pinned column covers what is under it, and cards on a laptop show too few rows.**
-  Leave, Callouts, Open Shifts, Swaps and Staff use `src/components/ui/list-table.tsx`:
-  a table that fits from 768 px (merged columns, long text on one line and opened with
+  Leave, Callouts, Open Shifts, Swaps, Staff, the Audit Trail and Daily Census use `src/components/ui/list-table.tsx`:
+  a table that fits from 768 px (merged columns, text wraps, free text beyond three lines opens with
   a click, one button and a "⋯" menu from `row-actions.tsx`), cards of about four lines
   below. `ui/list-tables.test.ts` holds the parts; the fit itself was measured in
   headless Chromium at 390, 768, 1024, 1280 and 1440 px, so measure again after adding

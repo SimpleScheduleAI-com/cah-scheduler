@@ -28,6 +28,7 @@ import {
   insertNotification,
   type OpenShiftOutcome,
 } from "@/lib/notifications/notify";
+import { isPracticeEntry } from "@/lib/onboarding/practice-marker";
 
 type Posting = typeof openShift.$inferSelect;
 
@@ -98,6 +99,8 @@ export function withoutClosedOpenShifts<
  * were told then. An agency request tells nobody, so they are told when the shift
  * is filled or cancelled after it.
  *
+ * Nobody is told of a practice posting.
+ *
  * Best-effort: never throws, so a failed notification cannot fail the fill.
  */
 export function notifyOpenShiftDecided(
@@ -105,6 +108,7 @@ export function notifyOpenShiftDecided(
   outcome: OpenShiftOutcome,
   assignedStaffId: string | null,
 ): void {
+  if (isPracticeEntry(posting)) return;
   try {
     const row = db
       .select({

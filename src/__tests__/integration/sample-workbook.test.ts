@@ -51,9 +51,9 @@ const SHORT_STAFFED_SNAPSHOT_PATH = path.join(
 /** The committed snapshots, each with the call that builds it. */
 const SNAPSHOTS = [
   {
-    label: "default",
+    label: "default (trimmed)",
     file: SNAPSHOT_PATH,
-    build: () => buildSampleWorkbook(TODAY),
+    build: () => buildSampleWorkbook(TODAY, { trimmed: true }),
   },
   {
     label: "short-staffed",
@@ -551,7 +551,40 @@ describe("the demo workbook", () => {
     },
   );
 
-  it("GET /api/import on an empty database serves a freshly built workbook", async () => {
+  it("the sample the app hands out is the full roster minus three named nurses, with two rows and one leave request changed and nothing else", () => {
+    const leftOut = ["Brenda Jenkins", "Tamara Hughes", "Leah Hartman"];
+    const full = buildSampleWorkbook(TODAY);
+    const trimmed = buildSampleWorkbook(TODAY, { trimmed: true });
+    const rows = staffSheetRows(full);
+    const nameOf = (r: unknown[]) => `${r[0]} ${r[1]}`;
+    expect(rows.map(nameOf)).toEqual(expect.arrayContaining(leftOut));
+    const column = (name: string) => rows[0].indexOf(name);
+    const changed: Record<string, Record<string, unknown>> = {
+      "Emily Cooper": { "Employment Type": "part_time", FTE: 0.6 },
+      "Naomi Whitaker": { "PRN Available Days": "Mon, Tue, Wed, Thu, Sat" },
+    };
+    expect(staffSheetRows(trimmed)).toEqual(
+      rows
+        .filter((r) => !leftOut.includes(nameOf(r)))
+        .map((r) => {
+          const copy = [...r];
+          for (const [name, value] of Object.entries(changed[nameOf(r)] ?? {}))
+            copy[column(name)] = value as (typeof copy)[number];
+          return copy;
+        }),
+    );
+    expect(staffSheetRows(trimmed)).toHaveLength(1 + 43);
+    for (const sheet of ["Units", "Holidays", "Census Bands"])
+      expect(sheetRows(trimmed, sheet), sheet).toEqual(sheetRows(full, sheet));
+    // The LVN's pending week belongs to an LVN who is in the file.
+    expect(sheetRows(trimmed, "Staff Leave")).toEqual(
+      sheetRows(full, "Staff Leave").map((r) =>
+        nameOf(r) === "Brenda Jenkins" ? ["Yolanda", "Long", ...r.slice(2)] : r,
+      ),
+    );
+  });
+
+  it("GET /api/import on an empty database serves the trimmed sample, freshly built", async () => {
     vi.resetModules();
     const dbMod = await import("@/db");
     trackHandle(dbMod.sqlite);
@@ -562,7 +595,9 @@ describe("the demo workbook", () => {
     );
     const served = Buffer.from(await res.arrayBuffer());
     // The fake clock is pinned to TODAY, so the served leave dates match it.
-    expect(served.equals(buildSampleWorkbook(TODAY))).toBe(true);
+    expect(served.equals(buildSampleWorkbook(TODAY, { trimmed: true }))).toBe(
+      true,
+    );
   });
 
   it("GET /api/import?sample=short-staffed on an empty database serves the short-staffed workbook; any other value serves the default one", async () => {
@@ -594,7 +629,7 @@ describe("the demo workbook", () => {
       );
       expect(
         Buffer.from(await other.arrayBuffer()).equals(
-          buildSampleWorkbook(TODAY),
+          buildSampleWorkbook(TODAY, { trimmed: true }),
         ),
         query,
       ).toBe(true);

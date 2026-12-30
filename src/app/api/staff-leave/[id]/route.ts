@@ -16,6 +16,7 @@ import {
 } from "@/lib/leave/leave-decision";
 import { shownLeaveStatus } from "@/lib/leave/leave-status";
 import { composeLeaveDecided } from "@/lib/notifications/notify";
+import { isPracticeEntry } from "@/lib/onboarding/practice-marker";
 
 function leaveById(id: string) {
   return db.select().from(staffLeave).where(eq(staffLeave.id, id)).get();
@@ -150,6 +151,7 @@ export async function PUT(
         });
         return row;
       });
+      if (isPracticeEntry(denied)) return NextResponse.json(denied);
       sendLeaveNotice(
         composeLeaveDecided({
           staffId: denied.staffId,

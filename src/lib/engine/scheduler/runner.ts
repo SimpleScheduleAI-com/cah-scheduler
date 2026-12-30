@@ -635,14 +635,15 @@ const FREE_EXCHANGE_ROUNDS = 5;
  * `changed` counts the pairs every taken round changed; `reason` is the first
  * round's (null when it was taken), as before 1.24.0.
  */
-function freeExchangesAndRuns(
+async function freeExchangesAndRuns(
   generated: GenerationResult,
   context: SchedulerContext,
-): {
+  breathe: () => Promise<void>,
+): Promise<{
   result: GenerationResult;
   changed: number;
   reason: FreeExchangeRefusal | null;
-} {
+}> {
   let current = generated;
   let changed = 0;
   let reason: FreeExchangeRefusal | null = null;
@@ -650,10 +651,12 @@ function freeExchangesAndRuns(
     const free = takeFreeFairnessExchanges(current, context);
     if (round === 0) reason = free.reason;
     if (free.taken) changed += free.changed;
+    await breathe();
     current = afterClosingPhase(free.result, context, BALANCED);
     // afterClosingPhase returns its input itself when it moved nothing; then
     // the exchanges have already seen this schedule.
     if (current === free.result) break;
+    await breathe();
   }
   return { result: current, changed, reason };
 }
@@ -1066,9 +1069,17 @@ interface FiveBuildsInput {
   costRates: Map<string, CostStaff>;
   seeds: { baseline: number; fairness: number; cost: number };
   source: (way: BuildWay) => BuildSource;
-  /** Reports that build `n` of these five starts, `percent` as for five builds in all. */
-  progress: (percent: number, n: number) => void;
+  /**
+   * Reports that build `n` of these five starts, `percent` as for five builds
+   * in all, and lets the server answer before it does.
+   */
+  progress: (percent: number, n: number) => Promise<void>;
 }
+
+/** The pause before the first build: the answer to the click and the page's first look. */
+const FIRST_PAUSE_MS = 250;
+/** Within a build the server is let to answer between two steps this long after the last time. */
+const PAUSE_EVERY_MS = 500;
 
 /**
  * The five builds of a run, by the same steps, with the same seeds and in the
@@ -1112,9 +1123,17 @@ async function makeFiveBuilds({
   // quick turnarounds). It is the pool's coverage reference and its first
   // member.
   let made = 0;
+  let answered = 0;
   const step = async (percent: number) => {
-    if (made > 0) await yieldToEventLoop();
-    progress(percent, ++made);
+    await progress(percent, ++made);
+    answered = performance.now();
+  };
+  // Between two steps of a build, when the last pause is a while ago. It only
+  // waits: every step reads what the one before it returned, as without it.
+  const breathe = async () => {
+    if (performance.now() - answered < PAUSE_EVERY_MS) return;
+    await yieldToEventLoop();
+    answered = performance.now();
   };
   await step(10);
   // The closing phase runs after the free exchanges, not before them
@@ -1130,7 +1149,13 @@ async function makeFiveBuilds({
     balancedSeed,
     { callerRunsClosingPhase: true, ...records, recentWeekends },
   );
-  const freeExchanges = freeExchangesAndRuns(balancedGenerated, context);
+  await breathe();
+  const freeExchanges = await freeExchangesAndRuns(
+    balancedGenerated,
+    context,
+    breathe,
+  );
+  await breathe();
   // The build ends with the final fill (fillOpenGaps, 1.27.0: an open place
   // a person is free and legal for is filled, by repair's own steps) and
   // the charge flag (ensureChargeFlags, 1.25.1), as every build does; its
@@ -1226,8 +1251,14 @@ async function makeFiveBuilds({
     // still over the weekend limit gives a whole weekend to per-diem, a
     // regular nurse with room, or agency (handOffExtraWeekends).
     // The weekend trade before it, as in generateSchedule.
+    const fairClosed = closingPhase(
+      levelAndRelieve(fairAgency, context, FAIR),
+      context,
+      FAIR,
+    );
+    await breathe();
     const fairEnded = finishWithBothTrades(
-      closingPhase(levelAndRelieve(fairAgency, context, FAIR), context, FAIR),
+      fairClosed,
       context,
       measured,
       FAIR,
@@ -1317,12 +1348,14 @@ async function makeFiveBuilds({
     COST_OPTIMIZED,
   );
   recomputeOvertimeFlags(costAgency, context.priorAssignments ?? []);
+  const costClosed = closingPhase(
+    levelAndRelieve(costAgency, costContext, COST_OPTIMIZED),
+    costContext,
+    COST_OPTIMIZED,
+  );
+  await breathe();
   const costEnded = finishWithBothTrades(
-    closingPhase(
-      levelAndRelieve(costAgency, costContext, COST_OPTIMIZED),
-      costContext,
-      COST_OPTIMIZED,
-    ),
+    costClosed,
     costContext,
     { ...measured, hourlyRates },
     COST_OPTIMIZED,
@@ -1466,9 +1499,11 @@ async function runLockedJob(
       .where(eq(generationJob.id, jobId))
       .run();
 
-    setProgress(jobId, 5, "Preparing schedule context");
-    // Phase boundaries yield to the event loop so status polls are answered;
-    // safe because the generation lock keeps any other job out meanwhile.
+    setProgress(jobId, 5, "Reading staff and shifts");
+    // The answer to the click goes out before the work starts. The run pauses
+    // here, before every build and between the long steps of one, so that status
+    // polls and pages are answered (yieldToEventLoop); safe because the
+    // generation lock keeps any other job out meanwhile.
     await yieldToEventLoop();
 
     // ── 0. Seed generation ────────────────────────────────────────────────
@@ -1552,14 +1587,17 @@ async function runLockedJob(
       fairness: fairSeed,
       cost: costSeed,
     };
-    const reportFrom = (first: number) => (percent: number, n: number) => {
-      const share = (percent - 10) / (82 - 10);
-      setProgress(
-        jobId,
-        Math.round(10 + ((first + share * 5) / total) * (82 - 10)),
-        `Building schedules (${first + n} of ${total})`,
-      );
-    };
+    const reportFrom =
+      (first: number) => async (percent: number, n: number) => {
+        const share = (percent - 10) / (82 - 10);
+        const build = first + n;
+        setProgress(
+          jobId,
+          Math.round(10 + ((first + share * 5) / total) * (82 - 10)),
+          `Building schedule ${build} of ${total}`,
+        );
+        await yieldToEventLoop(build === 1 ? FIRST_PAUSE_MS : undefined);
+      };
     const counted = await makeFiveBuilds({
       scheduleId,
       context,
@@ -1623,6 +1661,7 @@ async function runLockedJob(
     // score by the rule without dollars. See eligiblePool, pickFairest and
     // decideCost in @/lib/scenarios/variants.
     setProgress(jobId, 82, "Choosing the fairest and the cheapest");
+    await yieldToEventLoop();
     const pool = eligiblePool(builds);
     // Then, on the Fairness pick alone, a per-diem nurse goes before a regular
     // nurse past contract (1.41.0). After the pick, so the builds, the pool and

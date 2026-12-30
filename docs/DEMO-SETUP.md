@@ -80,7 +80,7 @@ real first-time user would.
 ### What the sample hospital contains
 
 A Texas-style critical access hospital with two units, **Med-Surg** (21-bed
-Medical-Surgical and Swing Bed) and **ICU** (4 beds), 46 staff in all, each
+Medical-Surgical and Swing Bed) and **ICU** (4 beds), 43 staff in all, each
 unit with its own people, built so the schedule generator can staff every
 shift of either unit. Three nurses are cross-trained for the other unit (see
 below); everyone else works only in her home unit. Both units get their Day
@@ -88,24 +88,21 @@ and Night shifts when the workbook is imported.
 
 **Med-Surg**
 
-- **33 staff** (all fictional except the two demo logins, James Wilson and
-  Olivia Bennett): 16 RNs, 7 LVNs and 10 CNAs. By employment type: 8 full-time
-  RNs (2 at Level 5 and 4 at Level 4, all charge-qualified), 2 part-time RNs,
+- **31 staff** (all fictional except the two demo logins, James Wilson and
+  Olivia Bennett): 16 RNs, 5 LVNs and 10 CNAs. By employment type: 7 full-time
+  RNs (2 at Level 5 and 4 at Level 4, all charge-qualified), 3 part-time RNs,
   1 float RN, 2 per-diem RNs and 3 agency RNs (two of them agency charge
-  nurses, below); 4 full-time LVNs, 2 part-time
-  LVNs and 1 per-diem LVN; 6 full-time CNAs, 1 part-time CNA, 1 float CNA,
+  nurses, below); 3 full-time LVNs, 1 part-time
+  LVN and 1 per-diem LVN; 6 full-time CNAs, 1 part-time CNA, 1 float CNA,
   1 per-diem CNA and 1 agency CNA. Per-diem staff each list three available
   weekdays, and between them every day of the week is covered.
 - **Sized to the shifts it has to fill.** The regular staff (full-time,
-  part-time and float) hold contract hours 10% to 14% above what the shifts
-  need (RNs 111%, LVNs 114%, CNAs 110%), with per-diem and agency staff on top
-  as the reserve. So when you generate a schedule, each regular nurse is
-  scheduled close to her contract hours rather than far under it. Shift
-  preferences can all be met: for each role, the nurses who prefer nights or
-  have no preference hold enough hours for the night shifts, and the same for
-  days. One RN is weekend exempt and works no weekends. The float RN (Laura
-  Peterson) is Level 3 and not charge-qualified, so six of the unit's own RNs
-  can be charge: James Wilson and Carol Ramirez (Level 5) and four at Level 4.
+  part-time and float) hold about the contract hours the shifts
+  need (RNs 107%, LVNs 79%, CNAs 110%). Per-diem nurses take the shifts that
+  are left, 6 to 10 in four weeks, and agency staff are the reserve. So
+  each regular nurse is scheduled close to her contract hours, and there is
+  something for the two options to differ on. One RN is weekend exempt and
+  works no weekends. Six of the unit's own RNs can be charge: James Wilson and Carol Ramirez (Level 5) and four at Level 4.
 - **Two agency charge nurses** (Yvonne Marsh and Zachary Nolan, agency RNs at
   Level 4, marked charge-qualified). They are the reserve for a week when the
   unit's own charge nurses cannot cover every shift, for example when several
@@ -131,20 +128,20 @@ and Night shifts when the workbook is imported.
 
 **ICU**
 
-- **13 staff**, all RNs (no LVNs or CNAs work in the ICU): 9 full-time RNs
+- **12 staff**, all RNs (no LVNs or CNAs work in the ICU): 8 full-time RNs
   (36 hours a week), 2 part-time RNs (24 hours), 1 per-diem RN and 1 agency
   charge nurse (Abigail Owens, Level 4, charge-qualified: booked only for a
   shift none of the ICU's own charge nurses can cover). Of the ICU's own
   nurses two are Level 5 and four are Level 4, all six charge-qualified (one Level 5 prefers
-  days and one nights); four are Level 3 (three full-time and the per-diem RN)
+  days and one nights); three are Level 3 (two full-time and the per-diem RN)
   and two (the part-time RNs) are Level 2, who work the ICU only with a Level 4 or 5 RN on the shift, which
   the charge nurse provides. Nobody is Level 1.
 - **Sized to the shifts it has to fill.** Four beds, usual census 2 to 3. At
   Normal Census every shift needs 2 RNs, day and night, so the weekly need is
-  336 hours; the 11 regular RNs hold 372 hours of contract (111%), with the
+  336 hours; the 10 regular RNs hold 336 hours of contract (100%), with the
   per-diem RN as the reserve. Nurses who prefer nights (or have no preference)
-  hold 204 contract hours against the 168 hours of night places, and the same
-  for days.
+  hold 204 contract hours against the 168 hours of night places; for days it is
+  168 against 168.
 - **A three-band staffing grid** (Low Census 1 patient: 1 RN; Normal Census
   2 to 3 patients: 2 RNs; High Census 4 patients: 3 RNs), the same by day and
   by night. The unit minimum is 2 on every shift, so at Low Census the minimum
@@ -155,15 +152,24 @@ and Night shifts when the workbook is imported.
 
 A schedule generated from this sample, for either unit, is fully staffed with
 no agency shifts and no overtime, gives each regular nurse hours close to her
-contract, and holds only nurses trained for that unit (tests check that,
-`src/__tests__/integration/sample-workbook.test.ts` and
+contract, and holds only nurses trained for that unit. The first 4-week
+schedule of each unit shows both options
+(`src/__tests__/integration/demo-sample-two-options.test.ts`).
+
+The download leaves out three nurses of the full roster in the code
+(`DEMO_LEFT_OUT`: Brenda Jenkins, Tamara Hughes and Leah Hartman), because with
+them there is nothing to save and one option shows. It also has Emily Cooper
+part-time and Naomi Whitaker offering five days (`DEMO_CHANGES`), so that
+Fairness Optimized puts no regular nurse over the weekend limit. Most
+tests use the full roster of 46
+(`src/__tests__/integration/sample-workbook.test.ts`,
 `src/__tests__/integration/fair-hours.test.ts`). The two units' schedules are
 also checked together, for nurses who work in both
 (`src/__tests__/integration/two-units.test.ts`).
 
 **Hourly rates (since 1.18.0)**
 
-- **All 46 staff carry a sample hourly rate**, set by one rule in
+- **All 43 staff carry a sample hourly rate**, set by one rule in
   `src/lib/demo/sample-hospital.ts` (`sampleHourlyRate`), so labor cost shows in
   dollars from the first schedule. RNs start at $36, plus $2 for each
   competency level above 3 and $0.50 for each full year of service, up to $45
@@ -173,8 +179,8 @@ also checked together, for nurses who work in both
   to $0.25. Years of service count to 1 January of the year the workbook is
   built, so the committed snapshot changes once a year.
 - These are illustrative sample rates, not a survey of what hospitals pay. On
-  a generated sample Med-Surg costs about $137,000 and the ICU
-  about $85,500 for the six weeks, with no overtime premium (the sample has no
+  a generated sample Med-Surg costs about $137,000 to $139,000 and the ICU
+  about $86,000 to $87,000 for six weeks, with no overtime premium (the sample has no
   overtime).
 
 **Cross-trained nurses**
@@ -255,17 +261,16 @@ yourself) through it in this order:
    "Hours against contract" gives the total, straight time, overtime premium,
    per-diem, agency and the total by role. On **Schedule Variants** every card
    says "Estimated cost as generated $X", then its staff overtime, unmet
-   preferences, weekend shifts and agency. On the default sample the two
-   options are close: in testing (12 December 2026) the Cost Optimized card
-   was $90 less on Med-Surg in one run of two (the other run showed one card
-   and the note "Cost check: No overtime or agency to remove, and no schedule
-   at least $50 cheaper was found.") and $60 less on ICU in both. Its last
-   line says what the saving costs the nurses, for example "Less fair
-   because: one nurse has 5 unmet preferences where the most in Fairness
-   Optimized is 3." To show a bigger difference, import the "Short-staffed
-   sample (two RN vacancies)" instead (always offered on Import / Export). There the Med-Surg Cost card was $282 to $492
-   less, with "Less fair because: one nurse has 11 unmet preferences where
-   the most in Fairness Optimized is 4." Open "See the N changes" on it to
+   preferences, weekend shifts and agency. On the default sample both units
+   show two options: in testing (27 December 2026, 14 import dates, first
+   4-week schedule) the Cost Optimized card was $396 to $660 less on Med-Surg
+   and $78 to $174 less on ICU. Fairness Optimized gives a few shifts to
+   per-diem nurses; Cost Optimized gives most of them to regular nurses past
+   their contract hours for a week, and the card says so. Use this sample to
+   show the two options. The "Short-staffed sample (two RN vacancies)" (always
+   offered on Import / Export) shows how two open RN jobs are covered; its ICU
+   showed one option in testing, and its Med-Surg saving on a 4-week schedule
+   was smaller ($72 to $210). Open "See the N changes" on it to
    show who works which shift instead of whom. On a roster that needs
    overtime, Fairness Optimized books agency before asking a staff nurse for
    overtime and costs more (for example an agency nurse instead of a staff

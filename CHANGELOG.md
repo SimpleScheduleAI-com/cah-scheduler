@@ -6,6 +6,78 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.41.10] - 2026-12-27
+
+What the founder's own check of 1.41.9 found, and a clean-up of unused code. No rule, weight, threshold or order of
+choice in the schedule builder changed: the same data gives the same schedule (same result in six runs before and
+after). No database change. The sample hospital is different (43 staff), so a fresh import gives other schedules than
+before.
+
+### Fixed
+
+- **Generate on a long schedule looked stuck, and the bar never showed.** The run gave the server no time to answer
+  anything else, so the move to Schedule Variants and its progress requests waited until the run was over. The run now
+  pauses for real between its steps. One press of Generate opens Schedule Variants first; the bar reads "Building
+  schedule 3 of 15" with the seconds so far, comes back after a reload, and shows when the page is opened from the
+  sidebar during a run. Options from the last run are marked and cannot be applied while new ones are built, and a
+  message says when the new ones are ready.
+- **Too much text on the two option cards.** Each card has six lines. The rest is under "More detail" with headings
+  (weekends in this schedule, weekends over six months, holidays, per-diem nurses, what was looked back at) and the
+  nurses under each. The Cost card's reasons are a short list with one figure for each option.
+- **No agency nurse was offered for an open shift.** The agency nurses on the staff list who pass the place check are
+  named on Open Shifts, for a charge place those who can be charge, below staff. The Callouts window always shows the
+  best agency nurse under the staff who can take the shift. An agency nurse no longer gets the "rotating the ask" note
+  or its penalty.
+- **Practice mode would not start on a schedule beginning more than 6 days ahead.** It starts on any published schedule
+  with shifts ahead; when no shift is inside the callout threshold, the callout example is a nurse who called in sick.
+  The swap it offers passes the same check as Approve. Each banner says what to do until that step is done. "Remove my
+  practice entries" puts back the nurses, charge marks, overtime marks, holiday credit and the approved swap, and says
+  so; it names what it could not put back, such as a census tier left raised. Practice entries send nurses no messages
+  and are not offered to them.
+- **The schedule's Excel file could not be read:** columns are now as wide as their text.
+- **The grid's scroll bar covered the Night cover row,** and the Hours column was cut off on a narrower window. The
+  Hours column now stays in view.
+- Text cut off in the Audit, Census and other lists; dates in another year now show the year.
+
+### Changed
+
+- **The sample hospital has 43 staff** (was 46). A first 4-week schedule shows both options in Med-Surg and in ICU, and
+  Fairness Optimized has no regular nurse over the weekend limit. The test roster and the short-staffed sample are as
+  before.
+- **Leave list:** column headings sort.
+- **Cards:** a "Per-diem nurses" list with shifts and days offered; "Unmet preferences: none besides weekend days off".
+- New Schedule: the example name follows today's date.
+
+### Removed
+
+- 14 unused screen parts and type files, the stale `drizzle/` folder with the `db:generate` and `db:migrate` commands,
+  `FEATURES.md`, five starter images, a one-off script, and five unused packages.
+- The two superseded rule files (`overtime-cost`, `weekend-fairness`), which nothing registered or used.
+- Import and demo reset clear the tables through one function, with a test over every table; a test holds the import's
+  and the sample data's default rules together.
+
+### Known
+
+- While a run goes, other requests are answered. An edit to staff or census made during a run can reach its later
+  builds.
+- During practice the real schedule is changed until the entries are removed.
+
+### Files
+
+- New: `lib/scenarios/replace-confirmed.ts`, `per-diem-use.ts`, `components/scenarios/option-detail.tsx`,
+  `lib/leave/leave-order.ts`, `lib/callout/log-callout.ts`, `lib/onboarding/practice-start.ts`, `practice-records.ts`,
+  `practice-remove.ts`, `lib/schedules/example-name.ts`, `lib/db/clear-all-data.ts`
+- `engine/scheduler/group.ts`, `runner.ts` (pauses only), `coverage/find-candidates.ts`, `visible-candidates.ts`,
+  `scoring.ts`, `scenarios/variant-wording.ts`, `demo/sample-hospital.ts`, `api/practice-examples`, `api/import`,
+  `api/schedules/[id]/export`, `api/scenarios/generate/status`. Pages: Schedule, Schedule Variants, Open Shifts,
+  Callouts, Leave, Swaps, Dashboard, Audit, Census
+- Tests: 12 new files, among them `integration/run-is-visible`, `integration/demo-sample-two-options`,
+  `onboarding/practice-round-trip`, `coverage/agency-candidates`, `rules/default-rules-agree`
+- Documents: `RULES_SPECIFICATION.md` (1.32.8), `docs/06`, `07`, `09`, `11`, `ARCHITECTURE`, `DECISIONS`,
+  `KNOWN-TRAPS`, `DEMO-SETUP`
+
+---
+
 ## [1.41.9] - 2026-12-27
 
 What a second browser walk found in the windows of 1.41.8. No rule, weight, threshold or order of choice changed, every

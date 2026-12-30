@@ -91,7 +91,8 @@ For each shift:
   1. Search Float Pool staff
   2. Search PRN staff (who marked date as available)
   3. Search Regular staff for overtime
-  4. Include Agency as fallback (it says whom to ask for)
+  4. Search the agency nurses on your staff list
+  5. Offer to contact an outside agency (it says whom to ask for)
       ↓
 Rank candidates by suitability
       ↓
@@ -104,14 +105,14 @@ Manager approves one → Assignment created!
 
 - Go to Coverage page (`/open-shifts`)
 - See "Pending Approval" requests
-- Click "Review" to see the first 3 candidates; **Show all** lists the others
+- Click "Review" to see the first 3 candidates from your own staff. Under them, **Agency nurses on your staff list** shows the best agency nurse who can take the shift, if there is one. For a charge place she must be able to be charge nurse. **Show all** lists everybody, staff and agency nurses
 - Each candidate card shows a **Pros / Cons** breakdown:
   - **Pros (green ✓):** float pool source, competency level, home unit match, reliability rating, charge-qualified (when the original nurse held the charge role)
   - **Cons (amber ✗):** overtime cost, weekend burden (≥ 3 weekends already worked this period), consecutive-day fatigue (≥ 4 consecutive days before this shift)
   - **Cons (red ✗):** "Not charge nurse qualified — will create hard rule violation" when the original nurse was charge and this candidate is not
 - A **charge nurse warning banner** appears at the top of the dialog when the original nurse held the charge role and none of the candidates are charge-qualified (Level 4+)
 - Click "Approve" on chosen candidate
-- If none of them fits, click **Contact Agency**. This records that you asked an agency; nobody is assigned yet. The request stays in the Pending list as "Agency requested" until you assign somebody or cancel it
+- If none of them fits, click **Contact Agency**. This records that you asked an outside agency; nobody is assigned yet. The request stays in the Pending list as "Agency requested" until you assign somebody or cancel it
 - Assignment is created automatically
 - The rules are checked again when you click Approve. If the nurse can no longer take the shift, nothing is changed and the app gives the reason. If a colleague has already filled it, the app says who was assigned
 
@@ -418,7 +419,7 @@ Managers can see:
 - List of all leave requests, filtered by All / Pending / Approved / Denied
 - Staff name and role, leave type, dates with the number of days, reason, submission date (on wide screens), and status
 - One button on every row, and a **⋯** menu with the other things you can do and the **History** of the request
-- Long reasons are cut to one line: click one to read it all
+- A reason longer than three lines is cut: click it to read it all
 
 **What you can do:**
 
